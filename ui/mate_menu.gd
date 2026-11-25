@@ -1,0 +1,258 @@
+class_name MateMenu
+## The right-click menu of a mate. It is built fresh every time it opens, so it always
+## shows the current state (which character, which tempo, what is switched on...).
+##
+## Each menu item is given a number (its "id"); [member _actions] remembers which function
+## to run for each id, and [method _on_id_pressed] runs it when the item is clicked.
+
+var _stage: MateStage
+var _popup: PopupMenu
+var _actions: Dictionary = {}  # item id -> Callable
+var _next_id := 0
+
+# The submenus that are filled in again when a move is switched on or off.
+var _moves_menu: PopupMenu
+var _routines_menu: PopupMenu
+var _routines_index := -1
+var _checklist: PopupMenu
+var _checklist_keys: Dictionary = {}  # item id -> settings key of the move
+var _checklist_built_in: Dictionary = {}  # item id -> true for built-in moves
+
+
+func _init(stage: MateStage) -> void:
+	_stage = stage
+
+
+## Builds the menu and shows it where the mouse is.
+func open() -> void:
+	if _popup != null and is_instance_valid(_popup):
+		_popup.queue_free()
+	_actions.clear()
+	_next_id = 0
+	_popup = _new_menu()
+	_build()
+	_stage.add_child(_popup)
+	_popup.reset_size()
+	_popup.position = DisplayServer.mouse_get_position()
+	_popup.popup()
+
+
+# ---- Building blocks ------------------------------------------------------------------
+
+func _new_menu() -> PopupMenu:
+	var menu := PopupMenu.new()
+	menu.id_pressed.connect(_on_id_pressed)
+	return menu
+
+
+func _add_item(menu: PopupMenu, label: String, action: Callable) -> int:
+	var id := _take_id()
+	menu.add_item(label, id)
+	_actions[id] = action
+	return id
+
+
+func _add_check(menu: PopupMenu, label: String, checked: bool, action: Callable) -> int:
+	var id := _take_id()
+	menu.add_check_item(label, id)
+	menu.set_item_checked(menu.get_item_index(id), checked)
+	_actions[id] = action
+	return id
+
+
+func _add_radio(menu: PopupMenu, label: String, checked: bool, action: Callable) -> int:
+	var id := _take_id()
+	menu.add_radio_check_item(label, id)
+	menu.set_item_checked(menu.get_item_index(id), checked)
+	_actions[id] = action
+	return id
+
+
+func _add_submenu(menu: PopupMenu, label: String) -> PopupMenu:
+	var sub := _new_menu()
+	menu.add_submenu_node_item(label, sub, _take_id())
+	return sub
+
+
+func _take_id() -> int:
+	_next_id += 1
+	return _next_id
+
+
+func _on_id_pressed(id: int) -> void:
+	if _actions.has(id):
+		var action: Callable = _actions[id]
+		action.call()
+
+
+# ---- The menu itself ------------------------------------------------------------------
+
+func _build() -> void:
+	var app := _stage.app
+	var brain := _stage.brain
+	var settings := app.settings
+	var menu := _popup
+
+	_add_item(menu, "Stop dancing" if brain.is_dancing() else "Dance!", _stage.toggle_dance)
+	_moves_menu = _add_submenu(menu, "Dance move")
+	_routines_menu = _add_submenu(menu, "Routine")
+	_routines_index = menu.item_count - 1
+	_fill_dances()
+	_checklist = _add_submenu(menu, "Moves to use")
+	_fill_checklist()
+	_add_check(menu, "Dance party (everyone, non-stop)", app.conductor.party_on,
+		func() -> void: app.set_party(not app.conductor.party_on))
+	var tempo := _add_submenu(menu, "Tempo")
+	for bpm in [80, 100, 120, 140, 160]:
+		_add_radio(tempo, "%d BPM" % bpm, absf(settings.bpm - bpm) < 0.5, func() -> void: app.set_tempo(bpm))
+	menu.add_separator()
+
+	_add_item(menu, "Sit down", brain.sit)
+	_add_item(menu, "Take a nap", brain.sleep)
+	_add_check(menu, "Wander around", settings.wander, func() -> void: _toggle_setting("wander"))
+	_add_check(menu, "Dance on its own", settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
+	_add_check(menu, "Fall to the floor when dropped", settings.gravity, func() -> void: _toggle_setting("gravity"))
+	_add_check(menu, "Notes and sparkles", settings.effects, func() -> void: _toggle_setting("effects"))
+	menu.add_separator()
+
+	var characters := _add_submenu(menu, "Character")
+	for info in app.library.available():
+		var label := info.display_name
+		if app.library.error_for(info.id) != "":
+			label += " (could not load, see log)"
+		var id := info.id
+		_add_radio(characters, label, info.id == _stage.character.id, func() -> void: _stage.set_character(id))
+	characters.add_separator()
+	_add_item(characters, "Open characters folder", app.open_characters_folder)
+	_add_item(characters, "Reload characters", app.reload_characters)
+	_add_item(characters, "Check characters...", func() -> void: app.show_character_report(_stage))
+
+	var sizes := _add_submenu(menu, "Size")
+	for scale in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]:
+		_add_radio(sizes, "%d%%" % roundi(scale * 100.0), absf(_stage.settings.scale - scale) < 0.01,
+			func() -> void: _stage.set_scale(scale))
+
+	var add := _add_submenu(menu, "Add another mate")
+	for info in app.library.available():
+		var id := info.id
+		_add_item(add, info.display_name, func() -> void: app.add_mate(id))
+	if app.stages.size() > 1:
+		_add_item(menu, "Remove this mate", func() -> void: app.remove_mate(_stage))
+	_add_check(menu, "Always on top", settings.always_on_top,
+		func() -> void: app.set_always_on_top(not settings.always_on_top))
+	_add_check(menu, "Click through empty space", settings.click_through,
+		func() -> void: _toggle_setting("click_through"))
+	menu.add_separator()
+	_add_item(menu, "Quit", app.quit)
+
+
+## Flips one of the on/off settings (by its name in [AppSettings]) and saves.
+func _toggle_setting(setting: String) -> void:
+	var settings := _stage.app.settings
+	settings.set(setting, not settings.get(setting))
+	settings.save()
+
+
+## Fills in the "Dance move" and "Routine" submenus, leaving out moves that are switched off.
+func _fill_dances() -> void:
+	var brain := _stage.brain
+	_moves_menu.clear()
+	for move in brain.available_moves():
+		var chosen := move
+		_add_item(_moves_menu, move.display_name, func() -> void: _dance_twice(chosen))
+
+	# A routine plays without its switched-off moves, and is left out if that leaves none.
+	_routines_menu.clear()
+	var built_in := _stage.app.settings.built_in_moves()
+	for routine in Routine.all():
+		var steps := routine.resolve_enabled(built_in)
+		if not steps.is_empty():
+			_add_item(_routines_menu, routine.display_name, func() -> void: brain.start_dance(steps))
+	_popup.set_item_disabled(_routines_index, _routines_menu.item_count == 0)
+
+
+## Dances [param move] twice in a row (a single run of some moves is over very quickly).
+func _dance_twice(move: DanceMove) -> void:
+	var twice: Array[DanceMove] = []
+	twice.append(move)
+	twice.append(move)
+	_stage.brain.start_dance(twice)
+
+
+## Fills in the "Moves to use" checklist: this character's own dances and the built-in
+## moves, each ticked if it is switched on. It stays open while boxes are ticked, so several
+## can be changed in one go. The last built-in move still on cannot be switched off, so
+## there is always something to dance.
+func _fill_checklist() -> void:
+	var brain := _stage.brain
+	_checklist.hide_on_checkable_item_selection = false
+	_checklist.hide_on_item_selection = false
+	_checklist_keys.clear()
+	_checklist_built_in.clear()
+
+	var own: Array[DanceMove] = []
+	var built_in: Array[DanceMove] = []
+	for move in brain.all_moves():
+		if move.clip == "":
+			built_in.append(move)
+		else:
+			own.append(move)
+
+	if not own.is_empty():
+		_checklist.add_separator("%s's own dances" % _stage.character.display_name)
+		for move in own:
+			_add_checklist_box(move, false)
+	_checklist.add_separator("Built-in moves")
+	for move in built_in:
+		_add_checklist_box(move, true)
+	_checklist.add_separator()
+	_add_item(_checklist, "Switch them all back on", _switch_all_moves_on)
+	_refresh_checklist()
+
+
+func _add_checklist_box(move: DanceMove, is_built_in: bool) -> void:
+	var key := _stage.brain.key_of(move)
+	var id := _add_check(_checklist, move.display_name, false, func() -> void: _toggle_move(key, is_built_in))
+	_checklist_keys[id] = key
+	_checklist_built_in[id] = is_built_in
+
+
+## Switches a move on or off, unless it is the last built-in move still on.
+func _toggle_move(key: String, is_built_in: bool) -> void:
+	var settings := _stage.app.settings
+	if not (is_built_in and _is_last_built_in(key)):
+		settings.set_move_enabled(key, not settings.move_enabled(key))
+	_moves_changed()
+
+
+func _switch_all_moves_on() -> void:
+	for key: String in _checklist_keys.values():
+		_stage.app.settings.set_move_enabled(key, true)
+	_moves_changed()
+
+
+## True if [param key] is the only built-in move still switched on.
+func _is_last_built_in(key: String) -> bool:
+	var settings := _stage.app.settings
+	if not settings.move_enabled(key):
+		return false
+	var on := 0
+	for id: int in _checklist_keys.keys():
+		if _checklist_built_in[id] and settings.move_enabled(_checklist_keys[id]):
+			on += 1
+	return on <= 1
+
+
+func _refresh_checklist() -> void:
+	var settings := _stage.app.settings
+	for id: int in _checklist_keys.keys():
+		var key: String = _checklist_keys[id]
+		var index := _checklist.get_item_index(id)
+		_checklist.set_item_checked(index, settings.move_enabled(key))
+		_checklist.set_item_disabled(index, _checklist_built_in[id] and _is_last_built_in(key))
+
+
+func _moves_changed() -> void:
+	_stage.app.settings.save()
+	_fill_dances()
+	_refresh_checklist()

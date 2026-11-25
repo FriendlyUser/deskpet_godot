@@ -1,0 +1,321 @@
+# Making your own character
+
+There are two kinds of character, and you can make either:
+
+- **A picture character**, like Kori the ice cube: a folder of images. No programming at all.
+  Anyone can do this, including people who only have the finished app.
+- **A drawn character**, like Remix the DJ: a GDScript file that draws the character with
+  simple shapes. Every arm and leg then follows the dance moves. This needs the Godot project.
+
+Only use artwork you made or have permission to use.
+
+---
+
+## Part 1: Picture characters
+
+### The quick version
+
+One image is enough. Make a folder with a picture called `idle.png` in it:
+
+```
+my-character/
+    idle.png
+```
+
+That gives you a character that stands, waddles around, sits, naps and does all 15 dance
+moves, because the app moves the picture about as a whole.
+
+Use a **transparent background**: PNG and WebP keep transparency. If a picture has no
+transparency at all and its four corners are the same colour, that colour is removed
+automatically, working inwards from the edges, so a drawing on a plain white or green backdrop
+also works. A photo with a busy background will not.
+
+### Where to put the folder
+
+- **In the app:** right-click a mate and choose **Character > Open characters folder**. Put
+  your folder in there, then choose **Character > Reload characters**. Your character is now
+  in the **Character** menu.
+- **In the Godot project:** put the folder in `res://characters` to ship it with the app (see
+  "Exporting" in the [README](../README.md) for one setting to change on its pictures).
+- **Anywhere else**, while testing: start the app with `-- --characters <the folder holding it>`.
+
+A folder in the user's characters folder wins over one of the same name in the project, so
+users can replace a character that comes with the app. Folders whose names start with `.` or
+`_` are skipped everywhere: that is the place for working files (Kori keeps its scripts in
+`_source`).
+
+**You do not have to write any of the settings below by hand.** The animation editor
+(`tools/animation_editor.tscn`, press **F6**) lets you pick a character, point each animation at
+its picture, set the grid, the speed and the feet by clicking, watch it play, and save. The rest
+of this part explains what it writes, for when you want to know or prefer a text editor.
+
+The fastest way to start is to copy the template: `res://characters/_templates/image_pack`
+is a complete character made of every kind of file described below. Copy the folder, rename it,
+and replace its pictures with yours. In the Godot editor, `tools/new_character.gd` does the
+copying for you: open it, set `NAME` at the top, and choose **File > Run**.
+
+### Adding animations
+
+Name each file after what it is for. Everything is optional except some kind of idle.
+
+| File name | Used when the mate is |
+| --- | --- |
+| `idle` | standing still |
+| `walk` | wandering along the floor |
+| `sit` | sitting |
+| `sleep` | napping (if there is none, `sit` is used) |
+| `drag` | being carried by the mouse (if there is none, `fall` is used) |
+| `fall` | dropping through the air (if there is none, `drag` is used) |
+| `dance`, `dance_anything` | each one becomes its own entry under **Dance move** |
+| any other name | also becomes a dance, so no animation goes to waste |
+
+Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
+`walk`, `nap` means `sleep`, `hold` and `grab` mean `drag`, and so on. Upper and lower case,
+spaces and dashes do not matter (`Ice Skate.png` is the dance `dance_ice_skate`).
+
+A missing animation is covered by the idle picture plus built-in motion. When you do supply
+`walk`, the built-in waddle is switched off so your frames are shown as drawn. The plain `dance`
+animation is shown during all 15 built-in moves (which add their own body motion on top);
+`dance_something` animations are dances of their own, shown exactly as drawn.
+
+An animation can be supplied in two ways:
+
+1. **A sprite sheet**: one picture holding a grid of frames of the same size, read left to
+   right, then top to bottom. Put the grid size at the end of the name: `walk_8x1.png` is
+   8 columns by 1 row, `dance_spin_4x3.png` is 4 columns by 3 rows.
+2. **A folder of frames**: `walk/001.png`, `walk/002.png`, ... played in name order
+   (`frame2` comes before `frame10`).
+
+**Sprite maps.** Several animations can also share one big picture. Say `hero.png` is a grid 8
+frames across and 4 rows down, with walking in the first row and a dance in the third. In
+`character.json` (or in the animation editor) each animation says which part it uses:
+
+```json
+"clips": {
+  "walk":       { "file": "hero.png", "columns": 8, "rows": 4, "row": 0 },
+  "dance_spin": { "file": "hero.png", "columns": 8, "rows": 4, "start": 16, "count": 6 }
+}
+```
+
+`"row"` takes one whole row (rows count from 0 at the top). `"start"` and `"count"` take any run
+of cells: cells are numbered from 0 at the top left, going across and then down. For a sprite
+map whose frames are not on a grid, list the rectangle of each frame instead:
+`"frames": [[0, 0, 64, 64], [64, 0, 64, 64]]` (x, y, width, height, in pixels; the frames
+should all be the same size).
+
+Draw every animation at the same size as your idle picture, so the character does not grow or
+shrink between them. Empty margins are trimmed automatically, and the bottom middle of the
+drawing is taken to be the point between the feet. If that guess is off (a character holding
+something out to one side, say), set an `anchor` in `character.json` (below).
+
+### GIF and animated WebP files
+
+Godot cannot read animated GIFs, and reads only the first picture of an animated WebP. The app
+tells you so (in **Character > Check characters...**) instead of guessing. Turn them into sprite
+sheets with the converter in `tools` (it needs Python and Pillow):
+
+```
+pip install pillow
+python3 tools/convert_animation.py my-character/ --update
+```
+
+That converts every GIF and WebP in the folder into a sheet, and writes how long each frame is
+shown into `character.json`. Then move the original GIF and WebP files out of the folder.
+
+### character.json (optional)
+
+Add a file called `character.json` to the folder to adjust things. Every setting is optional,
+and you may write `// comments` in it.
+
+```json
+{
+  "name": "My Character",
+  "height": 150,
+  "facing": "right",
+  "pixelArt": false,
+  "fps": 10,
+  "removeBackground": "auto",
+  "tolerance": 28,
+  "normalize": false,
+  "clips": {
+    "walk": { "file": "walk.png", "columns": 8, "rows": 1, "fps": 12 },
+    "dance_spin": { "folder": "spin", "name": "Spin", "fps": 15, "loop": true },
+    "sleep": { "file": "nap.png", "scale": 0.9, "anchor": [64, 120] },
+    "dance_wave": { "file": "wave_5x1.png", "name": "Wave", "durations": [100, 100, 400, 100, 100] }
+  }
+}
+```
+
+For the whole character:
+
+| Setting | Meaning |
+| --- | --- |
+| `name` | Name shown in the menu. Defaults to the folder name. |
+| `height` | Height on screen in pixels at 100% size. Default 150. |
+| `facing` | Which way the artwork faces, `"right"` or `"left"`. It is mirrored when the mate walks the other way. |
+| `pixelArt` | `true` keeps hard pixel edges when scaled up. |
+| `fps` | Frames per second for sheets and frame folders. Default 10. |
+| `removeBackground` | `"auto"` (default), `false` to never touch the pictures, or a colour such as `"#00ff00"` to remove that colour even from pictures that already have transparency. |
+| `tolerance` | How close to the background colour a pixel must be to be removed, 0 to 200. Default 28. |
+| `normalize` | `true` scales every animation to the same height as idle. Useful when your pictures come in different sizes. |
+
+For each animation, inside `clips` (the name on the left is the animation, as in the table of
+file names above):
+
+| Setting | Meaning |
+| --- | --- |
+| `file` or `folder` | Where the frames are, inside the character's folder. |
+| `columns`, `rows` | The sprite sheet's grid, if it is not in the file name. |
+| `count` | How many cells of the sheet are used, if not all of them. |
+| `start` | The first cell used, counting from 0 at the top left. Default 0. |
+| `row` | Use one whole row of the sheet (0 is the top row). Short for `start` and `count`. |
+| `frames` | Instead of a grid: a list of `[x, y, width, height]` rectangles, one per frame. |
+| `fps` | Frames per second for this animation. |
+| `durations` | How long each frame is shown, in milliseconds, one number per frame. Overrides `fps`. |
+| `loop` | `false` plays it once and holds the last frame. Default `true`. |
+| `name` | Menu name for a dance. Defaults to the file name in words (`dance_ice_skate` is "Ice Skate"). |
+| `scale` | Size multiplier for this animation only. |
+| `anchor` | `[x, y]`: the point between the feet, in pixels of one frame, if the automatic guess is off. |
+
+Kori's own `character.json` (in `res://characters/kori`) is a real example with sheets,
+durations and anchors.
+
+### Checking your character
+
+- The animation editor (`tools/animation_editor.tscn`) shows each animation playing, the grid on
+  the whole picture, and where the feet are; saving also checks that the app can load the result.
+- In the Godot editor, open `tools/character_preview.tscn` and press **F6**. Pick your character
+  and something for it to do. Tick **Show feet**: the red cross should sit on the floor line,
+  between the feet. **Check character** writes a report on its files.
+- In the app, **Character > Check characters...** shows the same report for every character.
+- From a terminal: `godot --headless --path . -- --check-character "path/to/my-character"`.
+
+The report lists every animation with its frame count, length, size and feet, and says what
+is wrong if something is.
+
+### If it does not show up
+
+- The folder needs at least one picture in it, or in a folder inside it.
+- If the menu says "could not load, see log", the reason is in `deskdancer.log` in the app's
+  user folder, and in **Character > Check characters...**. The mate uses Remix until it is
+  fixed. If only one animation is damaged, the mate keeps its character and the idle picture
+  is shown where that animation would be.
+- Very large pictures are scaled down to 640 pixels on their longest side when loaded (pixel
+  art is not), and an animation is limited to 400 frames.
+- Frames take memory once they are unpacked: four bytes for every pixel of every frame. The idle
+  animation is kept for as long as the character is on screen; each other one is loaded the
+  first time the mate needs it and let go again when it has not been shown for a minute.
+
+---
+
+## Part 2: Drawn characters
+
+A drawn character is one GDScript file, `character.gd`, in its own folder in `res://characters`.
+
+1. Make a folder, for example `res://characters/blobby/`. The folder name is the character's
+   id: lower case, no spaces.
+2. Copy `res://characters/_templates/drawn_character_template.gd` into it and rename the copy
+   to `character.gd`. (Or run `tools/new_character.gd` with `KIND := "drawn"`.)
+3. Run the project, or the character preview. Your character is in the **Character** menu.
+
+The template draws "Blobby", a round blob with stubby arms and legs, and every line of it is
+explained. Change the colours at the top first, then the shapes.
+
+### What a drawn character file contains
+
+```gdscript
+extends DrawnCharacter
+
+func _init() -> void:
+	display_name = "Blobby"   # the name in the menu
+	preferred_height = 140.0  # pixels tall at 100% size
+	aspect_ratio = 0.8        # width divided by height
+	is_rigged = true          # the brain sends arm and leg angles
+
+func paint(p: Painter, frame: CharacterFrame) -> void:
+	p.oval(Color.ORANGE, 0.0, 0.42, 0.34, 0.33)  # the body
+	# ... more shapes, using frame.limbs for the pose
+```
+
+`paint` is called for every frame. Shapes are drawn in order, so draw what is at the back
+first. The app has already moved, turned, squashed and mirrored everything for the dance move,
+so you only ever draw the character standing upright, facing right.
+
+### Character units
+
+Positions and sizes are in **character units**: 1.0 is the character's full height, `x = 0` is
+the middle (negative is left) and `y = 0` is the floor between the feet, with **y going up**.
+So a character's head is usually around `y = 0.8`.
+
+### The painter's shapes
+
+| Call | Draws |
+| --- | --- |
+| `p.oval(fill, cx, cy, rx, ry)` | an ellipse centred on (cx, cy) with radii rx and ry |
+| `p.box(fill, cx, cy, w, h, r)` | a box centred on (cx, cy), w wide and h tall, with corners of radius r |
+| `p.line(color, width, x1, y1, x2, y2)` | a thick line with round ends |
+| `p.tube(color, width, x1, y1, x2, y2, outline, outline_width)` | a line with an outline round it: good for arms and legs |
+| `p.arc(color, width, cx, cy, rx, ry, from, to)` | part of an ellipse as a line; angles in degrees, 0 is right and 90 is up |
+| `p.polygon(fill, points)` | a filled shape through a `PackedVector2Array` of points (convex shapes, or shapes that are round about their middle) |
+| `p.push_rotation(x, y, degrees)` ... `p.pop()` | turns everything drawn in between about the point (x, y), for a head that tilts or a foot that turns |
+
+`oval` and `box` take an optional outline: `p.box(fill, cx, cy, w, h, r, outline_colour, outline_width)`.
+Colours can be written `Color("#ff8800")`, with two more digits for transparency
+(`Color("#ffffff80")` is half see-through white).
+
+### The pose
+
+`frame.limbs` (a `LimbPose`) is where the dance moves tell you how to stand. Angles are in
+degrees.
+
+| Setting | Meaning |
+| --- | --- |
+| `arm_l`, `arm_r` | shoulder: 0 hangs straight down, 90 points out sideways, 180 points straight up |
+| `elbow_l`, `elbow_r` | elbow bend, added to the shoulder angle; negative folds the forearm in |
+| `leg_l`, `leg_r` | hip: positive swings the leg outwards |
+| `lift_l`, `lift_r` | 0 to 1: how far each foot is pulled up |
+| `crouch` | 0 standing, 1 sitting on the floor |
+| `head_tilt` | the head's lean, in degrees |
+| `head_bob` | the head's up-and-down offset, in character units |
+| `look_x`, `look_y` | -1 to 1: where the eyes look |
+| `eye_open` | 0 shut (a blink), 1 open |
+| `face` | the expression: `LimbPose.Face.NORMAL`, `HAPPY`, `WIDE`, `SLEEPY`, `DIZZY`, `WINK`, `COOL` or `LOVE` |
+
+A handy pattern for an arm or a leg, used by both Remix and the template: turn the angle into a
+direction with `sin` and `cos`, and multiply by the side (-1 for left, 1 for right):
+
+```gdscript
+var a := deg_to_rad(limbs.arm_r)
+var elbow_x := shoulder_x + side * sin(a) * 0.12
+var elbow_y := shoulder_y - cos(a) * 0.12
+```
+
+`frame` also has `time` (seconds since the mate appeared, for breathing or blinking lights),
+`beat` (the music's beat; `Ease.frac(frame.beat)` goes 0 to 1 every beat), `energy` (0 at rest,
+1 while dancing) and `trail` (how many degrees loose parts such as cables or tails should swing
+behind the movement).
+
+Remix (`res://characters/remix/character.gd`) uses every one of these and is the best example to
+read once the template makes sense.
+
+---
+
+## Part 3: New dance moves and routines
+
+Every built-in move is a small script in `res://engine/moves/`. To add one:
+
+1. Copy `res://engine/moves/bounce.gd` (the simplest) to a new file, say `wave.gd`.
+2. Change its `id` (unique, lower case), `display_name` and `beats`, and write `evaluate`.
+3. Add it to the list in `res://engine/moves.gd`: one `preload` line at the top, one
+   `list.append(...)` line in `all()`.
+
+`evaluate(t, dir)` gets the number of beats since the move started (`t`, from 0 to `beats`) and
+the direction to travel in (`dir`, 1 or -1), and returns a `MoveFrame`: a `body` (`BodyPose`:
+`x`, `y`, `lean`, `spin`, `turn`, `skew`, `facing`, and `squash()`) and `limbs` (`LimbPose`, as
+above). Distances are in character heights. The helpers in `Ease` turn the beat into smooth
+motion: `Ease.arc(Ease.frac(t))` is a hop on every beat, `Ease.sin_turns(t / 2.0)` sways once
+every two beats. A move that ends somewhere else on the floor sets `travels = true`, and
+`add_effect(beat, Fx.SPARKLE)` (or `CONFETTI`, `STOMP`, `HEARTS`) throws sparkles at that beat.
+
+Routines (named lists of moves in the **Routine** menu) are in `res://engine/routine.gd`: add a
+line with a name and the move ids.

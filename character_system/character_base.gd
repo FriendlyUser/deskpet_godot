@@ -1,0 +1,67 @@
+class_name CharacterBase
+## The base class every character extends. It describes what a character looks like and
+## how it is drawn; the [MateBrain] decides what it does.
+##
+## There are two kinds of character, and you never need to extend this class directly:
+## [br]- [SpriteCharacter]: made from image files in a folder (Kori). No code needed;
+##   see [code]docs/MAKING_CHARACTERS.md[/code].
+## [br]- [DrawnCharacter]: drawn with code, so every limb can be posed (Remix the DJ).
+##
+## [b]Coordinates.[/b] A character draws itself in a space whose origin is the point
+## between its feet, with y pointing [i]down[/i] the screen. The renderer has already
+## moved, turned and squashed that space for the current [BodyPose], so a character only
+## has to draw itself standing upright.
+
+## The id: the name of the character's folder, e.g. [code]"kori"[/code].
+var id := ""
+## The name shown in the menu.
+var display_name := ""
+## Resting width divided by height. Used for the shadow and the clickable area.
+var aspect_ratio := 0.66
+## Height in pixels at 100% size (before the user's Size setting and screen scaling).
+var preferred_height := 150.0
+## True when the character has limbs driven by [LimbPose] (code-drawn characters).
+## Picture characters set this to false, and get some extra motion from the brain instead.
+var is_rigged := false
+## True for pixel art, which should be scaled up without smoothing.
+var pixel_art := false
+## +1 when the art faces right, -1 when it faces left. Decides when to mirror it.
+var natural_facing := 1
+## The character's own dances, listed first in the "Dance move" menu.
+var dance_clips: Array[DanceClip] = []
+
+
+## True if the character has its own animation for [param clip] ("walk", "sit"...).
+## When it does not, the brain fakes one by moving the idle picture about.
+func has_clip(_clip: String) -> bool:
+	return false
+
+
+## Says [param clip] is about to be shown, so a character that loads its pictures
+## lazily can start on them now. Drawn characters have nothing to load.
+func prepare(_clip: String) -> void:
+	pass
+
+
+## Draws the character onto [param canvas] (call only from a [code]_draw()[/code]).
+## [param xform] places the point between the feet on screen and applies the body pose;
+## [param height] is the body height in pixels.
+func draw_character(_canvas: CanvasItem, _xform: Transform2D, _height: float, _frame: CharacterFrame) -> void:
+	pass
+
+
+## Lets go of pictures that have not been shown for [param unused_for] seconds, and returns
+## how many bytes that freed. Only picture characters have anything to let go of.
+func release_unused(_unused_for: float) -> int:
+	return 0
+
+
+## What is wrong with the character, if anything (an empty string when all is well).
+func problem() -> String:
+	return ""
+
+
+## Finishes any background work and lets go of everything loaded. Called before the
+## character is thrown away (for example when the characters are reloaded).
+func close() -> void:
+	pass

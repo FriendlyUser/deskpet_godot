@@ -1,0 +1,8 @@
+# Godot's own cache and imported files: rebuilt when the project is opened.
+.godot/
+# Exported builds.
+/build/
+*.tmp
+# Kori's contact sheet (python3 make_frames.py --sheet).
+characters/*/_source/sheet.png
+__pycache__/

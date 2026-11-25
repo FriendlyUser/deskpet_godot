@@ -1,0 +1,22 @@
+{
+  // Everything in this file is optional. Delete any line you do not need.
+  // Comments like this one are allowed, and so is a comma after the last item.
+  "name": "My Character",
+  "height": 150,
+  "facing": "right",
+  "fps": 8,
+  "clips": {
+    // A folder of numbered frames: idle/001.png, idle/002.png, ...
+    "idle": { "folder": "idle", "fps": 6 },
+    // Sprite sheets: the grid size is in the file name (8 columns by 1 row).
+    "walk": { "file": "walk_8x1.png", "fps": 12 },
+    "fall": { "file": "fall_4x1.png", "fps": 12 },
+    // Anything starting with "dance" becomes an entry under "Dance move".
+    "dance_groove": { "file": "dance_groove_8x2.png", "name": "Groove", "fps": 8 },
+    "dance_star_jump": { "file": "dance_star_jump_6x1.png", "name": "Star Jump (frames)", "fps": 12 },
+    // Animations can share a picture (a "sprite map"). This one is just the second row of
+    // the groove sheet: "row" counts from 0 at the top. "start" and "count" pick any cells.
+    "dance_half_groove": { "file": "dance_groove_8x2.png", "row": 1, "name": "Half Groove", "fps": 8 },
+  }
+  // sit.png, sleep.png and drag.png are not listed: they are found by their names.
+}
