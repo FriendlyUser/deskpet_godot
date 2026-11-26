@@ -42,6 +42,7 @@ var _draw: Button
 var _key_note: Label
 
 
+## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	studio.selection_changed.connect(_on_selection)

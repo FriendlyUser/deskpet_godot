@@ -40,7 +40,7 @@ Folders can be written as:
 
 | Written as | Means |
 | --- | --- |
-| `{user}/characters` | the app's user folder (Windows `%APPDATA%\DeskDancer`, macOS `~/Library/Application Support/DeskDancer`, Linux `~/.local/share/DeskDancer`) |
+| `{user}/characters` | the app's user folder (Windows `%APPDATA%\Buddy Studio Desktop`, macOS `~/Library/Application Support/Buddy Studio Desktop`, Linux `~/.local/share/Buddy Studio Desktop`) |
 | `{exe}/characters` | next to the program. From the Godot editor, `{exe}` is the project folder. |
 | `{documents}/Buddies`, `{desktop}/Buddies` | the player's Documents or Desktop folder |
 | `res://characters` | inside the build (read-only once exported) |
@@ -160,10 +160,10 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
 
 - Windows: set the company name, version and icon under the preset's *Application* options. Code
   signing avoids SmartScreen warnings.
-- macOS: change `application/bundle_identifier` from `com.example.deskdancer` to your own, and
+- macOS: change `application/bundle_identifier` from `com.example.buddystudiodesktop` to your own, and
   sign and notarise the app.
 - The see-through, always-on-top window is a desktop feature; the Web build is for previews.
-- Android: change `package/unique_name` from `com.example.deskdancer` to your own, and sign
+- Android: change `package/unique_name` from `com.example.buddystudiodesktop` to your own, and sign
   with your own key (the top of `.github/workflows/build.yml` lists the repository secrets the
   automatic build looks for). On a phone the mates live inside the app and some features are
   left out; the README's "On a phone or tablet" has the list, and `app/platform.gd` decides it.
@@ -176,8 +176,8 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
 - The macOS build is universal (Intel and Apple Silicon), which is why *Import ETC2 ASTC* is
   switched on in Project Settings > Rendering > Textures. Leave it on, or the macOS export fails.
 - **Buddy Studio ships in every desktop build.** Players open it from a mate's menu or with
-  `--studio`; the automatic builds add launchers named after `GAME_NAME` (`DeskDancer Studio.cmd`
-  on Windows, `deskdancer-studio.sh` on Linux). `"studio_in_menu": false` removes the menu item
+  `--studio`; the automatic builds add launchers (`Open Buddy Studio.cmd`
+  on Windows, `open-buddy-studio.sh` on Linux). `"studio_in_menu": false` removes the menu item
   only; `--studio` and the launchers still open it. Leave the launcher step out of
   `.github/workflows/build.yml` if you do not want them in your packages.
 

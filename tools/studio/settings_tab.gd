@@ -31,6 +31,7 @@ var _auto_note: Label
 var _status: Label
 
 
+## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	_settings = studio.settings

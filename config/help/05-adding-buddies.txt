@@ -17,7 +17,7 @@ Something with the same name as a buddy you already have updates that buddy: dro
 The **Buddies** tab has **New buddy...**, **Import folder...**, **Import files...** and **Add sprites to this buddy...**. You can also drag files onto the Studio's window.
 
 ## 5. From the command line
-`DeskDancer --add-character my-buddy.zip` (see *The command line*).
+`BuddyStudioDesktop --add-character my-buddy.zip` (see *The command line*).
 
 ## What can be added
 | You add | You get |

@@ -21,6 +21,7 @@ func _init() -> void:
 	_keys.append(key(0.0, -0.12, 160.0, 0.0, 160.0, 0.0, 0.0, LimbPose.Face.HAPPY))
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, dir: int) -> MoveFrame:
 	var i := clampi(int(floorf(t)), 0, 7)
 	var b := t - i

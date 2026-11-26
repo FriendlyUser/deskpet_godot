@@ -5,7 +5,7 @@ class_name BatchCommands
 ##
 ## Example: add every .zip in a downloads folder as a buddy (Windows PowerShell):
 ## [codeblock]
-## Get-ChildItem *.zip | ForEach-Object { .\DeskDancer.exe --add-character $_.FullName }
+## Get-ChildItem *.zip | ForEach-Object { .\BuddyStudioDesktop.exe --add-character $_.FullName }
 ## [/codeblock]
 
 ## Does every job asked for in [param options], in a fixed order. Returns the exit code.

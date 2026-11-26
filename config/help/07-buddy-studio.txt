@@ -1,6 +1,6 @@
 # Buddy Studio
 
-Buddy Studio is where buddies are made and changed. Open it from a buddy (right-click > **Character > Buddy Studio...**), or start {app} with `--studio` to open it on its own. A finished program may also have a launcher next to it: `DeskDancer Studio.cmd` on Windows, `deskdancer-studio.sh` on Linux. With several screens, it opens on the one your mouse is on.
+Buddy Studio is where buddies are made and changed. Open it from a buddy (right-click > **Character > Buddy Studio...**), or start {app} with `--studio` to open it on its own. A finished program may also have a launcher next to it: `Open Buddy Studio.cmd` on Windows, `open-buddy-studio.sh` on Linux. With several screens, it opens on the one your mouse is on.
 
 ## The tabs
 | Tab | What it is for |

@@ -1,14 +1,14 @@
 class_name Log
 ## A tiny logger. Messages go to the Godot output panel and, for errors, also to
-## [code]user://deskdancer.log[/code] so a user can send it to you when something goes wrong.
+## [code]user://buddy-studio-desktop.log[/code] so a user can send it to you when something goes wrong.
 ##
 ## Where is [code]user://[/code]? Because the project sets a custom user folder named
-## "DeskDancer", it is:
-## [br]- Windows: [code]%APPDATA%\DeskDancer[/code]
-## [br]- macOS: [code]~/Library/Application Support/DeskDancer[/code]
-## [br]- Linux: [code]~/.local/share/DeskDancer[/code]
+## "Buddy Studio Desktop", it is:
+## [br]- Windows: [code]%APPDATA%\Buddy Studio Desktop[/code]
+## [br]- macOS: [code]~/Library/Application Support/Buddy Studio Desktop[/code]
+## [br]- Linux: [code]~/.local/share/Buddy Studio Desktop[/code]
 
-const FILE_PATH := "user://deskdancer.log"
+const FILE_PATH := "user://buddy-studio-desktop.log"
 const MAX_BYTES := 512 * 1024
 
 ## When true, [method info] messages are printed too (start with [code]--verbose[/code]).

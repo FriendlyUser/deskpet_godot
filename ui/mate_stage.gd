@@ -22,7 +22,7 @@ const TOUCH_THRESHOLD := 12
 const HOLD_SECONDS := 0.55
 
 ## The app this mate belongs to.
-var app: DeskDancerApp
+var app: BuddyDesktopApp
 ## The window this mate lives in.
 var window: Window
 ## This mate's saved settings (character and size).
@@ -63,7 +63,7 @@ var _solid_applied := false
 
 
 ## Sets the mate up in [param host_window]. Call once, right after creating the stage.
-func setup(owner_app: DeskDancerApp, host_window: Window, mate_settings: MateSettings) -> void:
+func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateSettings) -> void:
 	app = owner_app
 	window = host_window
 	settings = mate_settings

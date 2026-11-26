@@ -1,4 +1,4 @@
-class_name DeskDancerApp
+class_name BuddyDesktopApp
 extends Node
 ## The app: owns everything the mates share (settings, characters, the beat clock and the
 ## dance party) and every mate on the desktop. This script is on the root node of
@@ -123,8 +123,8 @@ func _ready() -> void:
 
 
 ## Shows Buddy Studio in the app's own window instead of the mates. Used by --studio, which the
-## launchers in a finished build ("DeskDancer Studio.cmd" on Windows, "deskdancer-studio.sh" on
-## Linux) pass, and which works on macOS with: open DeskDancer.app --args --studio
+## launchers in a finished build ("Open Buddy Studio.cmd" on Windows, "open-buddy-studio.sh" on
+## Linux) pass, and which works on macOS with: open BuddyStudioDesktop.app --args --studio
 func _run_studio_only() -> void:
 	var window := get_window()
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))

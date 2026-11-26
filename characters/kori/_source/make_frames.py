@@ -6,8 +6,7 @@
 
 Godot version: each clip is saved as a PNG sprite sheet (a grid of frames, read left to
 right, top to bottom), and how long each frame is shown goes into character.json as
-"durations", in milliseconds. Godot cannot read animated WebP or GIF files, which is what
-the original desktop app used.
+"durations", in milliseconds. (Godot cannot read animated WebP or GIF files.)
 
 Nothing here starts from a picture. Kori is a cube of ice drawn by this script: a box with
 rounded edges, seen from a little above, so the top shows as well as the front, with two

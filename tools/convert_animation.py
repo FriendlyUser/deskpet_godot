@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns an animated GIF, animated WebP or animated PNG into a sprite sheet DeskDancer can use.
+"""Turns an animated GIF, animated WebP or animated PNG into a sprite sheet Buddy Studio Desktop can use.
 
 Godot cannot read animated GIF or WebP files, so each animation of a character is a
 "sprite sheet": one PNG holding every frame in a grid, read left to right, top to bottom.
@@ -41,7 +41,7 @@ def read_frames(path):
         image.seek(index)
         image.load()
         frames.append(image.convert("RGBA"))
-        # Browsers treat a GIF frame time of 0 or 10 ms as 100 ms, and so does DeskDancer.
+        # Browsers treat a GIF frame time of 0 or 10 ms as 100 ms, and so does Buddy Studio Desktop.
         ms = image.info.get("duration") or 100
         durations.append(100 if ms <= 10 else int(ms))
     return frames, durations

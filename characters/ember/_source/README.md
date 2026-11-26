@@ -1,14 +1,13 @@
 # How Ember was made
 
-Ember is a ball of fire drawn by a script, an original character made for this project. It
-comes from the DeskDancer desktop app, and this is the same script with a different way of saving.
+Ember is a ball of fire drawn by a script, an original character made for this project.
 
 **Godot version.** Godot cannot read animated WebP files, so in this project every clip is a
 sprite sheet (a grid of frames, ten across, read left to right and top to bottom), and how
 long each frame is shown is listed in `character.json` as `"durations"`, in milliseconds. The
 sheets are single WebP pictures rather than PNGs: Ember is all soft glow and flickering flame,
-which PNG stores badly (about six times the size). Their colours are very slightly lossy, as
-the desktop app's clips are, and their transparency is exact. Next to each sheet is a small
+which PNG stores badly (about six times the size). Their colours are very slightly lossy, and
+their transparency is exact. Next to each sheet is a small
 `.import` file that tells Godot to keep the picture as it is ("Keep File"): the app reads the
 pictures itself, and a kept file is still there to read in an exported game. There is no picture behind it: every frame of every clip is drawn fresh. The app never reads
 this folder (its name starts with `_`); it is here so the animations can be changed and

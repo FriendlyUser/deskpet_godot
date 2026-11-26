@@ -40,6 +40,18 @@ const DEFAULT_MODELS := {
 	"anthropic/text": "claude-sonnet-5-5",
 }
 
+## The models offered in the AI keys tab until the latest list has been fetched from the
+## provider (see [method model_choices]), and whenever it cannot be: the built-in backup. The
+## first of each list is the default above. Update these when providers release new models;
+## the names come from each provider's own documentation.
+const FALLBACK_MODELS := {
+	"gemini/text": ["gemini-4-hydrogen", "gemini-4-argon", "gemini-4-neon", "gemini-4-carbon",
+		"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
+	"gemini/image": ["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image",
+		"gemini-3-pro-image", "gemini-2.5-flash-image"],
+	"anthropic/text": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
+}
+
 ## Environment variables that can hold a key, checked in this order.
 const ENVIRONMENT := {
 	GEMINI: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
@@ -118,6 +130,40 @@ static func set_model(provider: String, kind: String, model_name: String) -> Str
 	return _save(config)
 
 
+## The models to offer for [param provider] and [param kind], recommended ones first: the list
+## last fetched from the provider (see [method remember_models]), or the built-in
+## [constant FALLBACK_MODELS] if none was. The model in use is always in the list.
+static func model_choices(provider: String, kind: String) -> PackedStringArray:
+	var key := provider + "/" + kind
+	var choices := PackedStringArray()
+	var fetched: Variant = _load().get_value("model_lists", key, null)
+	if fetched is Array and not (fetched as Array).is_empty():
+		for name: Variant in fetched:
+			if name is String and not choices.has(name):
+				choices.append(name)
+	else:
+		choices = PackedStringArray(FALLBACK_MODELS.get(key, []))
+	var current := model(provider, kind)
+	if current != "" and not choices.has(current):
+		choices.insert(0, current)
+	return choices
+
+
+## Keeps the lists of models just fetched from [param provider] ([param lists]: kind -> names),
+## with today's date. Returns "" or what went wrong.
+static func remember_models(provider: String, lists: Dictionary) -> String:
+	var config := _load()
+	for kind: String in lists.keys():
+		config.set_value("model_lists", provider + "/" + kind, Array(lists[kind]))
+	config.set_value("model_lists", provider + "/fetched_at", int(Time.get_unix_time_from_system()))
+	return _save(config)
+
+
+## When the list of models was last fetched from [param provider] (seconds since 1970), or 0.
+static func models_fetched_at(provider: String) -> int:
+	return int(_load().get_value("model_lists", provider + "/fetched_at", 0))
+
+
 ## Which provider writes text when both have a key ("gemini" or "anthropic").
 static func text_provider() -> String:
 	var chosen := str(_load().get_value("settings", "text_provider", GEMINI))
@@ -128,6 +174,7 @@ static func text_provider() -> String:
 	return chosen
 
 
+## Chooses which provider writes descriptions when both have a key ("gemini" or "anthropic").
 static func set_text_provider(provider: String) -> String:
 	var config := _load()
 	config.set_value("settings", "text_provider", provider)
@@ -154,7 +201,7 @@ static func scrub(text: String, key: String) -> String:
 ## useless elsewhere. (The web has no computer id; keys are a desktop feature.)
 static func _password() -> String:
 	var machine := "" if OS.has_feature("web") else OS.get_unique_id()
-	return "deskdancer-ai-keys/" + machine
+	return "buddy-studio-desktop-ai-keys/" + machine
 
 
 static func _load() -> ConfigFile:

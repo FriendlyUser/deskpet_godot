@@ -45,6 +45,7 @@ var _preview_index := 0
 var _preview_clock := 0.0
 
 
+## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	studio.characters_changed.connect(_fill_buddies)

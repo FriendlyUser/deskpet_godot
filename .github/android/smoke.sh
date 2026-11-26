@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tries the Android build on an emulated phone. Run by .github/workflows/build.yml.
 #
-#   bash .github/android/smoke.sh DeskDancer.apk out-dir
+#   bash .github/android/smoke.sh BuddyStudioDesktop.apk out-dir
 #
 # The APK is one exported with --verbose built in (see the workflow), so the app says in the
 # phone's log what it is doing and where its buttons are. The script installs and starts it,
@@ -13,7 +13,7 @@ set -uo pipefail
 
 apk=$1
 out=$2
-pkg=com.example.deskdancer
+pkg=com.example.buddystudiodesktop
 mkdir -p "$out"
 failed=0
 

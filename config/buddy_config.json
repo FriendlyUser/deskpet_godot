@@ -11,7 +11,7 @@
 //  Scripts can add another file on the command line:  --config path/to/settings.json
 //
 //  WRITING FOLDERS
-//    {user}/characters      the app's user folder  (Windows: %APPDATA%\DeskDancer)
+//    {user}/characters      the app's user folder  (Windows: %APPDATA%\Buddy Studio Desktop)
 //    {exe}/characters       next to the program: a "portable" build. From the Godot
 //                           editor, {exe} is this project's folder.
 //    {documents}/Buddies    the user's Documents folder ({desktop} works too)

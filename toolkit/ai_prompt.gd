@@ -78,10 +78,12 @@ class Brief:
 	## Width and height of one frame, in pixels.
 	var frame_size := 256
 
+	## This brief as a Dictionary, in the form it is saved in (_ai/brief.json).
 	func to_dict() -> Dictionary:
 		return {"name": name, "description": description, "personality": personality, "style": style,
 			"colours": colours, "background": background, "facing": facing, "frame_size": frame_size}
 
+	## A brief read back from [method to_dict]'s Dictionary; anything missing keeps its default.
 	static func from_dict(d: Dictionary) -> Brief:
 		var b := Brief.new()
 		for key in ["name", "description", "personality", "style", "colours", "background", "facing"]:

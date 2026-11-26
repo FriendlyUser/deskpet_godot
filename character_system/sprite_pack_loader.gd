@@ -75,6 +75,7 @@ class ClipSource:
 	## Only the first frame is used, and held: an idle clip borrowed from another clip.
 	var still := false
 
+	## A copy of this source that shows only its first frame, held, under [param new_key]: an idle borrowed from another clip.
 	func copy_as_still(new_key: String) -> ClipSource:
 		var c := ClipSource.new()
 		c.key = new_key

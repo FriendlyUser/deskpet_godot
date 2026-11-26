@@ -24,6 +24,7 @@ func paint(_p: Painter, _frame: CharacterFrame) -> void:
 	pass
 
 
+## Draws the character for one frame (see [method CharacterBase.draw_character]).
 func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	var painter := Painter.new(canvas, xform, height)
 	paint(painter, frame)

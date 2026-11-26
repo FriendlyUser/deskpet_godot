@@ -491,6 +491,19 @@ func _set_picture(src: SpritePackLoader.ClipSource, choice: String) -> void:
 	else:
 		src.file = choice
 		src.folder = ""
+	# A new picture starts with the grid its name gives, as the app reads it when it loads the
+	# character: walk_8x1.png is 8 frames across and 1 down; a name without a grid is 1 x 1.
+	var from_name := SpritePackLoader.normalise_key(choice.trim_suffix("/").get_basename())
+	src.columns = from_name[1] if src.file != "" else 1
+	src.rows = from_name[2] if src.file != "" else 1
+	src.start = 0
+	src.count = 0
+	src.rects.clear()
+
+
+## The "Picture" list's entry for [param src]: its file, or its folder followed by "/".
+func _choice_of(src: SpritePackLoader.ClipSource) -> String:
+	return src.folder + "/" if src.folder != "" else src.file
 
 
 # ---- Editing --------------------------------------------------------------------------------
@@ -509,12 +522,22 @@ func _on_form_changed(_value: Variant = null) -> void:
 	if src == null:
 		return
 	var layout_before := _layout_of(src)
-	if _picture.selected >= 0 and _picture.selected < _choices.size():
+	var new_picture := _picture.selected >= 0 and _picture.selected < _choices.size() \
+			and _choices[_picture.selected] != _choice_of(src)
+	if new_picture:
+		# Another picture: its grid comes from its name, and the boxes below show it.
 		_set_picture(src, _choices[_picture.selected])
-	src.columns = int(_columns.value)
-	src.rows = int(_rows.value)
-	src.start = int(_start.value)
-	src.count = int(_count.value)
+		_loading = true
+		_columns.value = src.columns
+		_rows.value = src.rows
+		_start.value = src.start
+		_count.value = src.count
+		_loading = false
+	else:
+		src.columns = int(_columns.value)
+		src.rows = int(_rows.value)
+		src.start = int(_start.value)
+		src.count = int(_count.value)
 	src.fps = _fps.value
 	src.loop = _loop.button_pressed
 	src.display_name = _menu_name.text.strip_edges()
@@ -565,7 +588,9 @@ func _reload_frames() -> void:
 				used = Rect2i(0, 0, int(_frame_size.x), int(_frame_size.y))
 			_auto_feet = Vector2(used.position.x + used.size.x / 2.0, used.end.y)
 			_say("%s: %d frames of %d x %d pixels" % [_key, _frames.size(), int(_frame_size.x), int(_frame_size.y)])
-			if src.file != "" and (src.columns * src.rows > 1 or not src.rects.is_empty()):
+			# Any animation made from one file can show the whole of it (a 1 x 1 "sheet" too), so
+			# "Show the whole picture" always shows the picture and its grid.
+			if src.file != "":
 				var whole: Variant = SpritePackLoader.read_image(_dir.path_join(src.file))
 				if whole is Image:
 					_sheet = ImageTexture.create_from_image(whole)
@@ -616,6 +641,10 @@ func _show_frame_details() -> void:
 		_feet_y.value = feet.y
 		_feet_x.editable = src.has_anchor
 		_feet_y.editable = src.has_anchor
+		# A folder of separate frames has no one picture to show whole.
+		_show_sheet.disabled = src.file == ""
+		if _show_sheet.disabled:
+			_show_sheet.set_pressed_no_signal(false)
 	_loading = false
 
 

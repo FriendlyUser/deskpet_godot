@@ -1,5 +1,5 @@
 class_name Credits
-## Who made the DeskDancer Buddy Toolkit, and how to reach them. Shown on the "About and
+## Who made Buddy Studio Desktop, and how to reach them. Shown on the "About and
 ## credits" page of the in-app help (Buddy Studio > Help, or right-click a mate > Help and
 ## about...), in the README, and by [code]--help[/code] on the command line.
 ##
@@ -10,10 +10,6 @@ class_name Credits
 const AUTHOR := "David Li"
 ## Where to write for more information, questions, or custom buddies.
 const EMAIL := "davidli012345@gmail.com"
-## Where the code lives.
-const WEBSITE := "https://github.com/FriendlyUser/deskpet_godot"
-## The desktop app this toolkit was ported from.
-const ORIGINAL := "https://github.com/FriendlyUser/deskdancer"
 
 
 ## The app's version, from Project Settings > Application > Config > Version.

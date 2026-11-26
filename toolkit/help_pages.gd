@@ -96,12 +96,11 @@ static func about_page(values: Dictionary) -> Dictionary:
 		"| %s | %s |" % [Labels.text("help.about_version"), Credits.version()],
 		"| %s | **%s** |" % [Labels.text("help.about_made_by"), Credits.AUTHOR],
 		"| %s | [%s](mailto:%s) |" % [Labels.text("help.about_contact"), Credits.EMAIL, Credits.EMAIL],
-		"| %s | [%s](%s) |" % [Labels.text("help.about_code"), Credits.WEBSITE.trim_prefix("https://"), Credits.WEBSITE],
 		"",
 		Labels.text("help.about_more", {"email": "[%s](mailto:%s)" % [Credits.EMAIL, Credits.EMAIL]}),
 		"",
 		"## " + Labels.text("help.about_thanks_heading"),
-		Labels.text("help.about_thanks", {"original": "[%s](%s)" % [Credits.ORIGINAL.trim_prefix("https://"), Credits.ORIGINAL]}),
+		Labels.text("help.about_thanks"),
 	])
 	return {"id": ABOUT_ID, "title": Labels.text("help.about_title"),
 		"text": to_bbcode(fill("\n".join(lines), values))}

@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased: model lists, and a fix in the Animations tab
+
+### New
+- **AI keys: models are picked from a list.** Saving a key (or pressing **Refresh the list**)
+  fetches the models that key can use from Google or Anthropic (free; nothing is fetched
+  otherwise), recommended ones first, then the newest. The list is kept with its date. Until
+  then, or when the provider cannot be reached, a built-in backup list is offered
+  (`AiKeys.FALLBACK_MODELS`). **Other (type its name)...** still takes any model name, and a
+  model chosen earlier always stays in the list.
+
+### Fixed
+- **Animations tab:** a new animation, or a newly chosen picture, now takes its grid from the
+  file name (`walk_8x1.png` is 8 x 1), as the app does when it loads a character. Before, it was
+  left at 1 x 1, so a whole sprite sheet counted as one frame and **Show the whole picture**
+  had nothing to show; ticking and unticking it changed nothing.
+- **Show the whole picture** now works for any animation made from one file, and is greyed out
+  for one made from a folder of separate frames (which has no single picture to show).
+
+## Unreleased: Buddy Studio Desktop
+
+### Changed
+- **The app is now called Buddy Studio Desktop.** Window titles, menus, the help, the credits and
+  every guide use the new name; Buddy Studio keeps its name as the app's editing window.
+- Program and download names: `BuddyStudioDesktop.exe`, `.x86_64`, `.app` and `.apk`, and
+  `BuddyStudioDesktop-windows-x86_64.zip` and so on. The Buddy Studio launchers in the automatic
+  builds are `Open Buddy Studio.cmd` (Windows) and `open-buddy-studio.sh` (Linux).
+- The app's user folder is now `Buddy Studio Desktop` (Windows `%APPDATA%\Buddy Studio Desktop`),
+  and its log `buddy-studio-desktop.log`. Settings, buddies and AI keys saved by an earlier
+  version stay in the old folder: copy its contents into the new one to keep them.
+- App IDs are `com.example.buddystudiodesktop` (macOS and Android); the main class is
+  `BuddyDesktopApp`.
+- The About page and README credit David Li only; links to code hosting were removed. (The
+  automatic build still downloads Godot itself from Godot's official release page.)
+- On a phone, and in the Settings-only window, the page's heading is just "Settings", so it
+  fits beside the Help and Close buttons.
+
+## Unreleased: tutorials, a video, and a guide for programmers
+
+### New
+- **A video tour** (`docs/tutorial.mp4`, 75 s): the buddies and every tab of Buddy Studio,
+  recorded from the app itself by a scripted scene (`tools/tutorial/tutorial_video.tscn`) with
+  Godot's Movie Maker. `sh tools/tutorial/render_video.sh` records it again after any change.
+- **`docs/TUTORIALS.md`**: six step-by-step tutorials with screenshots, from a first buddy made
+  from a GIF to a branded app with builds for every platform.
+- **`docs/EXTENDING.md`**: for programmers. How the code fits together, the house rules, where
+  to make each kind of change, and tutorials for adding a dance move, a setting, a menu item, a
+  Buddy Studio tab, a command-line job and a help page. Every tutorial was followed in a copy of
+  the project, exactly as written, with all the automatic checks passing afterwards.
+- `docs/buddies.gif` at the top of the README.
+
+### Changed
+- Every public function now has a doc comment (38 were missing, mostly overrides).
+- Two checks no longer assume there are exactly 15 dance moves, so adding one only needs the
+  move-count check changed.
+
 ## Unreleased: help inside the app
 
 ### New
@@ -11,7 +66,7 @@
 - The pages are plain text files in `config/help/` (a little Markdown, turned into rich text by
   `toolkit/help_pages.gd`), with this computer's real folders filled in, so builds can rewrite
   or translate them.
-- **About and credits**: right-click a mate > **About DeskDancer...**, the last help page, the
+- **About and credits**: right-click a mate > **About Buddy Studio Desktop...**, the last help page, the
   README and `--help` credit David Li, with davidli012345@gmail.com for more information
   (`app/credits.gd`).
 - New automatic checks for the help pages and credits.
@@ -19,12 +74,11 @@
 ## 1.5.0: Ember
 
 ### New
-- **Ember**, a ball of fire with a flame on its head, brought over from the DeskDancer desktop
-  app: a third buddy, under **Character** (or `-- --character ember`). Its flame never keeps
+- **Ember**, a ball of fire with a flame on its head: a third buddy, under **Character** (or `-- --character ember`). Its flame never keeps
   still, it glows, lets embers drift up, burns down to a flicker with a wisp of smoke when it
   naps, and has three dances of its own: **Flare Up**, **Hot Potato** and **Fireworks**. Ten
   animations, 294 frames, about 5 MB.
-- Ember's script (`characters/ember/_source/make_frames.py`) is the desktop app's, saving
+- Ember's script (`characters/ember/_source/make_frames.py`) draws every frame and saves
   sprite sheets instead of animated WebP files. The sheets are single **WebP** pictures: for a
   buddy made of glow and flame they are about a sixth of the size of PNGs.
 
@@ -78,7 +132,7 @@
   `app/platform.gd` decides what a phone leaves out; `--inside` tries it on a computer.
 - **Adding a character on a phone**: Settings > Add a character from a file... uses the phone's
   own file picker; `BuddyImporter` reads the "content://" addresses it hands back.
-- **Automatic Android build**: the workflow builds `DeskDancer-android.apk`, then installs a
+- **Automatic Android build**: the workflow builds `BuddyStudioDesktop-android.apk`, then installs a
   copy of it on an emulated phone and tries it with a "finger" (`.github/android/smoke.sh`):
   the room, the Settings page, a switch, adding a character from a GIF with the phone's file
   picker, the Back button.
@@ -119,8 +173,8 @@
 
 ### New
 - `--studio` opens Buddy Studio on its own, without a mate, in the finished program on Windows,
-  Linux and macOS (`open DeskDancer.app --args --studio`). The automatic Windows and Linux
-  builds include launchers for it: `DeskDancer Studio.cmd` and `deskdancer-studio.sh`.
+  Linux and macOS (`open BuddyStudioDesktop.app --args --studio`). The automatic Windows and Linux
+  builds include launchers for it: `Open Buddy Studio.cmd` and `open-buddy-studio.sh`.
 - **GitHub Actions** (`.github/workflows/build.yml`): every push and pull request runs the tests,
   then builds Windows, Linux, macOS (universal) and Web; a `v...` tag publishes a GitHub Release
   with all four. Optional deployment of the web build to GitHub Pages.
@@ -197,4 +251,4 @@
 - The message for a GIF in a buddy's folder now explains how to have it converted.
 
 ## 0.1.0
-- First Godot version of DeskDancer, with Remix and Kori.
+- First Godot version of Buddy Studio Desktop, with Remix and Kori.

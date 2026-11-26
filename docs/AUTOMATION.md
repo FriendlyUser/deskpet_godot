@@ -28,7 +28,7 @@ folder after a couple of seconds, then moved to the inbox's `_done` folder. Anyt
 not be added goes to `_failed`, next to a `.txt` file saying why.
 
 - Open it from a mate: **Character > Open inbox folder**.
-- Out of the box it is `{user}/inbox` (on Windows, `%APPDATA%\DeskDancer\inbox`). Change it,
+- Out of the box it is `{user}/inbox` (on Windows, `%APPDATA%\Buddy Studio Desktop\inbox`). Change it,
   how often it is checked, or switch it off in `config/buddy_config.json` for a whole build, or
   in `user://buddy_config.json` for one computer ([CUSTOMIZING.md](CUSTOMIZING.md)).
 - A phone has no inbox: nothing else can put files in an app's own storage there. Use
@@ -52,7 +52,7 @@ first, and that copy then takes its place.)
 
 ## The command line
 
-From a finished build, give the options directly: `DeskDancer.exe --add-character cat.zip`.
+From a finished build, give the options directly: `BuddyStudioDesktop.exe --add-character cat.zip`.
 From the Godot project, put them after `--`: `godot --headless --path . -- --add-character cat.zip`.
 
 Each of these does its job, prints a report and quits without showing a mate. The exit code is
@@ -75,7 +75,7 @@ Each of these does its job, prints a report and quits without showing a mate. Th
 
 One more option opens a window instead of doing a job: `--studio` starts Buddy Studio on its own,
 without a mate (and can be combined with `--config` and `--characters`). It is what the
-`DeskDancer Studio.cmd` and `deskdancer-studio.sh` launchers in the automatic builds run.
+`Open Buddy Studio.cmd` and `open-buddy-studio.sh` launchers in the automatic builds run.
 
 Export options: `--clip <name|all>` (default all), `--format gif|sheet|frames` (default gif),
 `--out <folder>` (default the exports folder), `--scale 0.5`, `--background "#ffffff"`.
@@ -89,7 +89,7 @@ Windows PowerShell, add every .zip in Downloads:
 
 ```powershell
 Get-ChildItem "$env:USERPROFILE\Downloads\*.zip" | ForEach-Object {
-    .\DeskDancer.exe --add-character $_.FullName
+    .\BuddyStudioDesktop.exe --add-character $_.FullName
     if ($LASTEXITCODE -ne 0) { Write-Warning "Could not add $($_.Name)" }
 }
 ```
@@ -97,14 +97,14 @@ Get-ChildItem "$env:USERPROFILE\Downloads\*.zip" | ForEach-Object {
 macOS / Linux shell, update a buddy from a folder of new art, then export its walk as a GIF:
 
 ```sh
-./DeskDancer --add-character ~/art/kori --update
-./DeskDancer --export kori --clip walk --format gif --out ~/Desktop
+./BuddyStudioDesktop --add-character ~/art/kori --update
+./BuddyStudioDesktop --export kori --clip walk --format gif --out ~/Desktop
 ```
 
 An installer that puts a starter set of buddies in place:
 
 ```text
-DeskDancer.exe --add-character "starter\cat.zip" --add-character "starter\dog.zip"
+BuddyStudioDesktop.exe --add-character "starter\cat.zip" --add-character "starter\dog.zip"
 ```
 
 A build pipeline that makes shop-page sprite sheets of every animation at half size:

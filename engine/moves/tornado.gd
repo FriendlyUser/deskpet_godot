@@ -12,6 +12,7 @@ func _init() -> void:
 	add_effect(3.2, Fx.STOMP)
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, dir: int) -> MoveFrame:
 	var f := happy()
 	var lift := Ease.arc(Ease.span(t, 0.2, 3.2))

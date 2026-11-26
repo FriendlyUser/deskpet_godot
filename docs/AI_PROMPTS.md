@@ -128,9 +128,12 @@ Both buttons ask before sending anything, because **the provider bills your acco
 pictures rarely line up with a sprite-sheet grid perfectly, so check the frames in the
 **Animations** tab afterwards (you can change the columns, rows and frame count there).
 
-**Models.** The AI keys tab shows which model each provider uses, and every one can be changed:
-providers release new models and retire old ones, so if you get a "does not know that model"
-message, type the current name from the provider's documentation.
+**Models.** Each model is picked from a list. When you save a key (or press **Refresh the list**)
+the app asks the provider which models your key can use, which is free, and lists them with the
+recommended ones first; the note under the lists says when they were fetched. Until then, or if
+the provider cannot be reached, a built-in list is offered instead (`FALLBACK_MODELS` in
+`toolkit/ai_keys.gd`; game makers can update it there). Nothing is fetched unless you press one of
+those buttons. **Other (type its name)...** takes any model name the list does not have.
 
 **Where your key is kept.** Only on your computer, in the app's user folder (`ai_keys.cfg`),
 encrypted with a password made from this computer's id, so the file cannot be read as plain text
@@ -157,9 +160,9 @@ The code is `toolkit/ai_keys.gd` (keeping keys), `toolkit/ai_client.gd` (the req
 ## From the command line
 
 ```text
-DeskDancer --ai-prompt kori --clip walk      one animation of an existing buddy
-DeskDancer --ai-prompt kori                  every animation it has (plus a reference sheet)
-DeskDancer --ai-prompt "Mochi"               the standard set for a new buddy called Mochi
+BuddyStudioDesktop --ai-prompt kori --clip walk      one animation of an existing buddy
+BuddyStudioDesktop --ai-prompt kori                  every animation it has (plus a reference sheet)
+BuddyStudioDesktop --ai-prompt "Mochi"               the standard set for a new buddy called Mochi
 ```
 
 (From the Godot project, put `godot --headless --path . --` in front.)

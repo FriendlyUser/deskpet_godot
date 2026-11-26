@@ -6,3 +6,5 @@
 # Kori's contact sheet (python3 make_frames.py --sheet).
 characters/*/_source/sheet.png
 __pycache__/
+# Only there while the tutorial video is recorded.
+/override.cfg

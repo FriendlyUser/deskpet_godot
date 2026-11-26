@@ -6,15 +6,15 @@ class_name CommandLine
 ## [codeblock]
 ## godot --path . -- --character remix --fresh
 ## [/codeblock]
-## An exported game reads them directly: [code]DeskDancer.exe --character remix[/code].
+## An exported game reads them directly: [code]BuddyStudioDesktop.exe --character remix[/code].
 ##
 ## The options in the "automation" part of [constant HELP_TEXT] do one job and quit, without
 ## showing a mate, so scripts, installers and build pipelines can add buddies and make exports.
 ## They are carried out by [BatchCommands].
 
-const HELP_TEXT := """DeskDancer - a dancing desktop mate
+const HELP_TEXT := """Buddy Studio Desktop - a dancing desktop mate
 
-Usage: DeskDancer [options]
+Usage: BuddyStudioDesktop [options]
 
 Running the mates
   --character <id>            Start with this character (a folder name, such as kori or remix)

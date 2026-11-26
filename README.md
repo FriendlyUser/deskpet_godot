@@ -1,4 +1,9 @@
-# DeskDancer Buddy Toolkit for Godot
+# Buddy Studio Desktop for Godot
+
+![Remix, Kori and Ember dancing](docs/buddies.gif)
+
+**New here?** Watch [the 75-second tour](docs/tutorial.mp4), then follow
+[docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
 
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
 about, sits, naps, can be picked up and thrown, and breaks into dance moves on its own or
@@ -31,7 +36,7 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 245 automatic checks cover the engine and the toolkit.
+  setting is commented. 264 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
@@ -53,7 +58,7 @@ mate starts as.
 ![Ember in six poses](docs/ember.png)
 
 **Ember** is a ball of fire with a flame on its head, another picture buddy drawn by a script
-(in `characters/ember/_source`), brought over from the DeskDancer desktop app. Its flame
+(in `characters/ember/_source`). Its flame
 flickers all the time, leans back when Ember moves and stays upright when it leans, and burns
 down to a little flicker with a wisp of smoke when it naps. It glows, lets embers drift up,
 waddles about on stubby legs and has three dances of its own: **Flare Up**, when its flame
@@ -65,6 +70,9 @@ burst in the sky. Pick it under **Character**, or start with `-- --character emb
 
 | Guide | For |
 | --- | --- |
+| [docs/tutorial.mp4](docs/tutorial.mp4) | A 75-second video tour of the buddies and every tab of Buddy Studio |
+| [docs/TUTORIALS.md](docs/TUTORIALS.md) | Step-by-step: your first buddy, real animations, changing a bundled buddy, AI pictures, sharing, your own branded app |
+| [docs/EXTENDING.md](docs/EXTENDING.md) | For programmers: how the code fits together, the house rules, and tutorials for adding a dance move, a setting, a menu item, a Studio tab, a command-line job and a help page |
 | [docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md) | Making buddies from pictures or code; every file name and setting |
 | [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md) | Making a buddy's pictures with an AI tool, with sample prompts |
 | [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
@@ -111,7 +119,7 @@ Right-click a mate and choose **Help...** (or open Buddy Studio's **Help** tab) 
 inside the app: getting started, the menu, Settings, adding and making buddies, Buddy Studio,
 exporting, AI prompts and keys, renaming, where every file is on *this* computer, the command
 line, and troubleshooting. It has a search box, and on a phone it is behind the Settings page's
-**Help** button. **About DeskDancer...** in the same menu goes straight to the credits.
+**Help** button. **About Buddy Studio Desktop...** in the same menu goes straight to the credits.
 
 The pages are plain text files in `config/help/`, so a build can rewrite or translate them
 (see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)).
@@ -141,7 +149,7 @@ tools for editing characters are one click away; in a build that hides the Studi
   imports, editable copies of the bundled buddies, renaming, deleting, **Add sprites**, and
   **Open its folder**. Its **Animations** tab edits a character by pointing and clicking.
 - Or **Settings > Add a character from a file...**
-- From a script: `DeskDancer --add-character my-buddy.zip`.
+- From a script: `BuddyStudioDesktop --add-character my-buddy.zip`.
 
 See [docs/AUTOMATION.md](docs/AUTOMATION.md) for the details.
 
@@ -158,9 +166,9 @@ and edited without Godot. There are two ways to open it:
 
 | System | To open Buddy Studio on its own |
 | --- | --- |
-| Windows | Double-click `DeskDancer Studio.cmd` (next to `DeskDancer.exe` in the build), or run `DeskDancer.exe --studio` |
-| Linux | Run `./deskdancer-studio.sh` (next to `DeskDancer.x86_64`), or `./DeskDancer.x86_64 --studio` |
-| macOS | In Terminal: `open DeskDancer.app --args --studio` |
+| Windows | Double-click `Open Buddy Studio.cmd` (next to `BuddyStudioDesktop.exe` in the build), or run `BuddyStudioDesktop.exe --studio` |
+| Linux | Run `./open-buddy-studio.sh` (next to `BuddyStudioDesktop.x86_64`), or `./BuddyStudioDesktop.x86_64 --studio` |
+| macOS | In Terminal: `open BuddyStudioDesktop.app --args --studio` |
 
 (The `.cmd` and `.sh` launchers are included by the automatic GitHub builds. A build made with
 Project > Export has the program only; `--studio` works the same.)
@@ -177,7 +185,7 @@ works the same in the finished program.
 
 ### Command line
 
-Put DeskDancer's options after a lone `--` when starting it with the `godot` command
+Put Buddy Studio Desktop's options after a lone `--` when starting it with the `godot` command
 (an exported game takes them directly):
 
 ```
@@ -195,7 +203,7 @@ godot --headless --path . -- --help      every option, including the automation 
 
 ### Where things are saved
 
-Settings (`settings.json`), the log (`deskdancer.log`), the user's own characters (the
+Settings (`settings.json`), the log (`buddy-studio-desktop.log`), the user's own characters (the
 `characters` folder), the inbox and exports are in the app's user folder, unless the build's
 settings say otherwise (see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)). The **Settings** page
 shows both folders and opens them, and lets the user keep their characters somewhere else
@@ -204,9 +212,9 @@ characters folder** in the menu opens the characters folder too.
 
 | System | Folder |
 | --- | --- |
-| Windows | `%APPDATA%\DeskDancer` |
-| macOS | `~/Library/Application Support/DeskDancer` |
-| Linux | `~/.local/share/DeskDancer` |
+| Windows | `%APPDATA%\Buddy Studio Desktop` |
+| macOS | `~/Library/Application Support/Buddy Studio Desktop` |
+| Linux | `~/.local/share/Buddy Studio Desktop` |
 | Android | the app's own private storage (shown on the Settings page; other apps cannot open it) |
 
 ## How the project is laid out
@@ -219,7 +227,7 @@ config/                the build's settings: edit these to customise a build
   labels.json          every text the app shows, ready to rename or translate
   help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
-app/                   the app: settings, logging, command line, and DeskDancerApp itself
+app/                   the app: settings, logging, command line, and BuddyDesktopApp itself
   app_settings.gd      what is remembered between runs, and how it is saved
   buddy_config.gd      reads config/ (and the user's own settings)
   labels.gd            every text the app shows, by key
@@ -272,6 +280,7 @@ tools/                 for people making characters
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
+tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
                        android/smoke.sh, which tries the Android build on an emulated phone
 docs/                  this documentation (ignored by Godot)
@@ -334,10 +343,10 @@ checklist for branding and selling a build.
 | A tag such as `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) | The same, then a **GitHub Release** with the five builds attached. |
 | Actions tab > Build > **Run workflow** | The same as a push, whenever you like. |
 
-The builds are `DeskDancer-windows-x86_64.zip` (with a `DeskDancer Studio.cmd` launcher),
-`DeskDancer-linux-x86_64.tar.gz` (keeps the program executable; with a `deskdancer-studio.sh`
-launcher), `DeskDancer-macos.zip` (the `.app`), `DeskDancer-web.zip` and
-`DeskDancer-android.apk`. The launchers open Buddy Studio on its own (see "Buddy Studio in the
+The builds are `BuddyStudioDesktop-windows-x86_64.zip` (with a `Open Buddy Studio.cmd` launcher),
+`BuddyStudioDesktop-linux-x86_64.tar.gz` (keeps the program executable; with a `open-buddy-studio.sh`
+launcher), `BuddyStudioDesktop-macos.zip` (the `.app`), `BuddyStudioDesktop-web.zip` and
+`BuddyStudioDesktop-android.apk`. The launchers open Buddy Studio on its own (see "Buddy Studio in the
 finished program" above). Godot and its
 export templates are downloaded from the official Godot release and cached, so later runs are
 quick. To build with another Godot version, change `GODOT_VERSION` at the top of the workflow.
@@ -372,7 +381,7 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
 characters and their settings.
 
-![The room, the menu and the Settings page on a phone](docs/phone.png)
+![The room and the Settings page on a phone](docs/phone.png)
 
 To try all of this without a phone, start the app with `--inside`:
 
@@ -382,13 +391,13 @@ godot --path . -- --inside
 
 To build the APK yourself, install Godot's export templates and set the Android SDK and Java
 paths in Editor Settings > Export > Android, then export the **Android** preset. Change
-`package/unique_name` from `com.example.deskdancer` to your own first. The automatic build
-does all of this and attaches `DeskDancer-android.apk`; it is signed with a key made up for
+`package/unique_name` from `com.example.buddystudiodesktop` to your own first. The automatic build
+does all of this and attaches `BuddyStudioDesktop-android.apk`; it is signed with a key made up for
 each build unless the repository has a key of its own (the top of
 `.github/workflows/build.yml` says which secrets to add), so a newer APK has to replace an
 older one by hand until then.
 
-## Things that differ from the original desktop app
+## Known limitations
 
 - The window still shows in the taskbar or dock, because Godot has no way to hide it.
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
@@ -397,19 +406,18 @@ older one by hand until then.
   the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
 - Godot picks the rectangle of the window that takes mouse clicks ("click through empty space").
   On Windows, Godot also hides anything drawn outside that rectangle, so while a mate is dancing
-  or throwing sparkles its whole window takes clicks, exactly as in the original. On Linux with
+  or throwing sparkles its whole window takes clicks. On Linux with
   Wayland, Godot may not support click-through at all.
 - Characters drawn in code (like Remix) can only live inside the project. Loading code from a
   user's folder would let any download run programs on their computer.
 
 ## Credits
 
-The DeskDancer Buddy Toolkit is made by **David Li**. For more information, questions, ideas or
+Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori and Ember are original characters made for DeskDancer. The Godot version was ported
-from the C# app at https://github.com/FriendlyUser/deskdancer, and follows its behaviour move for
-move.
+Remix, Kori and Ember are original characters made for Buddy Studio Desktop, which is built with
+the Godot engine.
 
-The same credits are inside the app (right-click a mate > **About DeskDancer...**, or Buddy
+The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

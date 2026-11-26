@@ -252,7 +252,7 @@ static func ensure_folder(folder: String) -> String:
 		var file := FileAccess.open(readme, FileAccess.WRITE)
 		if file != null:
 			file.store_string("\n".join(PackedStringArray([
-				"DeskDancer characters",
+				"Buddy Studio Desktop characters",
 				"=====================",
 				"",
 				"Each character is a folder in here. Put your own image files in it:",

@@ -1,6 +1,6 @@
 # The command line
 
-{app} can be started with options, from a terminal or a shortcut. On Windows: `DeskDancer.exe --studio`. On macOS: `open DeskDancer.app --args --studio`. `--help` lists them all.
+{app} can be started with options, from a terminal or a shortcut. On Windows: `BuddyStudioDesktop.exe --studio`. On macOS: `open BuddyStudioDesktop.app --args --studio`. `--help` lists them all.
 
 ## Starting
 | Option | Does |

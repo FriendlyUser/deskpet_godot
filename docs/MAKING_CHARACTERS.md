@@ -10,7 +10,7 @@ There are two kinds of character, and you can make either:
 Only use artwork you made or have permission to use.
 
 **The easy way: Buddy Studio.** Right-click a mate and choose **Character > Buddy Studio...**,
-start the finished program with `--studio` (or its `DeskDancer Studio.cmd` / `deskdancer-studio.sh`
+start the finished program with `--studio` (or its `Open Buddy Studio.cmd` / `open-buddy-studio.sh`
 launcher), or open `tools/buddy_studio.tscn` in Godot and press **F6**. It works the same in
 the finished program on Windows, Linux and macOS as in Godot. It makes new buddies, imports
 pictures, GIFs, folders and .zip files, adds sprites to a buddy, sets up every animation by
@@ -239,7 +239,7 @@ is wrong if something is.
 ### If it does not show up
 
 - The folder needs at least one picture in it, or in a folder inside it.
-- If the menu says "could not load, see log", the reason is in `deskdancer.log` in the app's
+- If the menu says "could not load, see log", the reason is in `buddy-studio-desktop.log` in the app's
   user folder, and in **Character > Check characters...**. The mate uses Remix until it is
   fixed. If only one animation is damaged, the mate keeps its character and the idle picture
   is shown where that animation would be.

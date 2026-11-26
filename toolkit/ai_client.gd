@@ -29,6 +29,11 @@ extends Node
 const GEMINI_URL := "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 const ANTHROPIC_URL := "https://api.anthropic.com/v1/messages"
 const ANTHROPIC_VERSION := "2023-06-01"
+## Where each provider lists the models a key can use. Listing models is free.
+const GEMINI_MODELS_URL := "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+const ANTHROPIC_MODELS_URL := "https://api.anthropic.com/v1/models?limit=1000"
+## Gemini models that generateContent can call but that are not for text or pictures.
+const GEMINI_OTHER := ["embedding", "tts", "live", "audio", "aqa"]
 ## The most Claude may write back. A description is a few sentences; the rest is room for a
 ## model that thinks before it answers, which counts towards the limit too.
 const ANTHROPIC_MAX_TOKENS := 16000
@@ -225,11 +230,99 @@ static func _decode_picture(mime: String, base64: String) -> Image:
 # ---- Sending -----------------------------------------------------------------------------------
 
 ## Sends a request and waits for the reply: {"code", "body"} or {"error"}.
+## Asks [param provider] which models the user's key can use, so the AI keys tab can offer the
+## latest. Returns {kind: PackedStringArray} ("text", and for Gemini "image") or {"error"}.
+## Listing models costs nothing; the AI keys tab only does it when the user saves a key or
+## presses "Refresh the list".
+func list_models(provider: String) -> Dictionary:
+	var key := AiKeys.get_key(provider)
+	if key == "":
+		return {"error": "There is no %s key." % AiKeys.NAMES.get(provider, provider)}
+	var reply := await _send(build_models_request(provider, key))
+	if reply.has("error"):
+		return _scrubbed(reply, key)
+	return _scrubbed(parse_models_reply(provider, reply["code"], reply["body"]), key)
+
+
+## The request for the list of models: {"url", "headers", "method"}.
+static func build_models_request(provider: String, key: String) -> Dictionary:
+	if provider == AiKeys.ANTHROPIC:
+		return {"url": ANTHROPIC_MODELS_URL, "method": HTTPClient.METHOD_GET, "body": "",
+			"headers": PackedStringArray(["x-api-key: " + key, "anthropic-version: " + ANTHROPIC_VERSION])}
+	return {"url": GEMINI_MODELS_URL, "method": HTTPClient.METHOD_GET, "body": "",
+		"headers": PackedStringArray(["x-goog-api-key: " + key])}
+
+
+## The models in a reply to [method build_models_request], sorted for a dropdown: the built-in
+## recommended ones (in [constant AiKeys.FALLBACK_MODELS]) first, in their order, then the rest
+## newest first. Returns {kind: PackedStringArray} or {"error"}.
+static func parse_models_reply(provider: String, code: int, body: String) -> Dictionary:
+	var data: Variant = JSON.parse_string(body)
+	if code < 200 or code >= 300:
+		return {"error": error_message(provider, code, data)}
+	if not data is Dictionary:
+		return {"error": "The list of models could not be read."}
+	var found := {}  # kind -> PackedStringArray
+	if provider == AiKeys.ANTHROPIC:
+		var names := PackedStringArray()
+		for entry: Variant in (data as Dictionary).get("data", []):
+			if entry is Dictionary and str(entry.get("id", "")) != "" and not names.has(str(entry["id"])):
+				names.append(str(entry["id"]))  # Anthropic lists the newest first already
+		found[AiKeys.KIND_TEXT] = names
+	else:
+		var text := PackedStringArray()
+		var image := PackedStringArray()
+		for entry: Variant in (data as Dictionary).get("models", []):
+			if not entry is Dictionary:
+				continue
+			# "models/gemini-4-hydrogen" is called as "gemini-4-hydrogen".
+			var id := str(entry.get("name", "")).trim_prefix("models/")
+			var methods: Variant = entry.get("supportedGenerationMethods", [])
+			if id == "" or not (methods is Array and (methods as Array).has("generateContent")):
+				continue
+			var other := false
+			for word: String in GEMINI_OTHER:
+				other = other or id.contains(word)
+			if other:
+				continue
+			var is_image := id.contains("image") or id.contains("nano-banana")
+			var into := image if is_image else text
+			if not into.has(id):
+				into.append(id)
+		found[AiKeys.KIND_TEXT] = text
+		found[AiKeys.KIND_IMAGE] = image
+	var total := 0
+	for kind: String in found.keys():
+		var recommended: Array = AiKeys.FALLBACK_MODELS.get(provider + "/" + kind, [])
+		found[kind] = _recommended_first(found[kind], recommended, provider == AiKeys.GEMINI)
+		total += (found[kind] as PackedStringArray).size()
+	if total == 0:
+		return {"error": "%s listed no models this app can use." % AiKeys.NAMES.get(provider, provider)}
+	return found
+
+
+## [param names] with those in [param recommended] first (in that order), then the rest;
+## with [param newest_first], the rest sorted so higher version numbers come first.
+static func _recommended_first(names: PackedStringArray, recommended: Array, newest_first: bool) -> PackedStringArray:
+	var out := PackedStringArray()
+	for model_name: String in recommended:
+		if names.has(model_name):
+			out.append(model_name)
+	var rest: Array = []
+	for model_name in names:
+		if not out.has(model_name):
+			rest.append(model_name)
+	if newest_first:
+		rest.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) > 0)
+	out.append_array(PackedStringArray(rest))
+	return out
+
+
 func _send(request: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT
 	add_child(http)
-	var started := http.request(request["url"], request["headers"], HTTPClient.METHOD_POST, request["body"])
+	var started := http.request(request["url"], request["headers"], request.get("method", HTTPClient.METHOD_POST), request["body"])
 	if started != OK:
 		http.queue_free()
 		return {"error": "The request could not be sent (%s)." % error_string(started)}

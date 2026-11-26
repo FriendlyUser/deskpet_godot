@@ -57,6 +57,7 @@ static func create(character_id: String, name: String, clips: Dictionary, height
 	return c
 
 
+## True if the character has its own [param clip] animation (see [method CharacterBase.has_clip]).
 func has_clip(clip: String) -> bool:
 	return _clips.has(clip)
 
@@ -108,6 +109,7 @@ func _resolve(clip: String) -> LazyClip:
 	return _idle
 
 
+## Starts loading the frames [param clip] will need (see [method CharacterBase.prepare]).
 func prepare(clip: String) -> void:
 	_resolve(clip).fetch()
 
@@ -173,6 +175,7 @@ func close() -> void:
 		clip.release()
 
 
+## Draws the character for one frame (see [method CharacterBase.draw_character]).
 func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	# The idle clip stands in while another is being decoded, so it is wanted every time.
 	var idle := _idle.frames(true)

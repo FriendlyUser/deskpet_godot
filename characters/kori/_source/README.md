@@ -5,7 +5,7 @@ Kori is an ice cube drawn by a script, an original character made for this proje
 **Godot version.** Godot cannot read animated WebP files, so in this project every clip is a
 PNG sprite sheet (a grid of frames, ten across, read left to right and top to bottom), and how
 long each frame is shown is listed in `character.json` as `"durations"`, in milliseconds.
-Every visible pixel of every frame is the same as in the WebP clips of the desktop app. Next to
+Next to
 each sheet is a small `.import` file that tells Godot to keep the PNG as it is ("Keep File"):
 the app reads the pictures itself, and a kept file is still there to read in an exported game. There
 is no picture behind it: every frame of every clip is drawn fresh, which is why it can turn

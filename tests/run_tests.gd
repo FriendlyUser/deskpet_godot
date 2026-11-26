@@ -16,7 +16,7 @@ const SCRATCH := "user://_tests"
 
 
 func _initialize() -> void:
-	print("DeskDancer tests")
+	print("Buddy Studio Desktop tests")
 	# Known settings, so nothing in this computer's user folder (its own buddies, renamed
 	# labels, settings) can change what the tests see.
 	var config := BuddyConfig.new()
@@ -153,10 +153,10 @@ func _test_settings() -> void:
 	s.persist = false
 	_check(s.move_enabled("backflip"), "moves start switched on")
 	s.set_move_enabled("Backflip", false)
-	_check(not s.move_enabled("backflip") and s.built_in_moves().size() == 14, "switching a move off")
+	_check(not s.move_enabled("backflip") and s.built_in_moves().size() == Moves.all().size() - 1, "switching a move off")
 	for move in Moves.all():
 		s.set_move_enabled(move.id, false)
-	_check(s.built_in_moves().size() == 15, "with every move off, all count as on")
+	_check(s.built_in_moves().size() == Moves.all().size(), "with every move off, all count as on")
 	var m := MateSettings.from_dict({"character": "remix", "scale": 9})
 	_check(m.character == "remix" and is_equal_approx(m.scale, 4.0), "mate settings are read and kept in range")
 
@@ -329,7 +329,7 @@ func _test_labels() -> void:
 	print("Labels")
 	_check(Labels.text("menu.quit") == "Quit", "a default label")
 	_check(Labels.text("menu.tempo_bpm", {"bpm": 120}) == "120 BPM", "placeholders are filled in")
-	_check(Labels.text("app.report_title") == "DeskDancer characters", "{app} is always available")
+	_check(Labels.text("app.report_title") == "Buddy Studio Desktop characters", "{app} is always available")
 	_check(Labels.text("no.such.key") == "no.such.key", "an unknown key shows itself")
 	_check(Labels.text("move.unknown", {}, "Fallback") == "Fallback", "a fallback for keys not listed")
 	Labels.set_overrides({"menu.quit": "Bye!", "app.name": "PetPal", "move.moonwalk": "Space Glide", "x": 5})
@@ -630,6 +630,39 @@ func _test_ai_keys() -> void:
 	_check(AiClient.parse_image_reply(200, '{"candidates":[{"content":{"parts":[{"text":"I cannot"}]}}]}').has("error"), "a reply without a picture is explained")
 	_check(AiPrompt.description_request(AiPrompt.Brief.new()).contains("desktop pet"), "the description request is worded from the templates")
 
+	# The lists of models: built-in until fetched, then the latest (recommended first).
+	DirAccess.remove_absolute(AiKeys.file_path)
+	var builtin := AiKeys.model_choices(AiKeys.GEMINI, AiKeys.KIND_IMAGE)
+	_check(builtin == PackedStringArray(AiKeys.FALLBACK_MODELS["gemini/image"]) and builtin[0] == AiKeys.DEFAULT_MODELS["gemini/image"]
+		and AiKeys.models_fetched_at(AiKeys.GEMINI) == 0, "until a list is fetched, the built-in one is offered, the default first")
+	var list_request := AiClient.build_models_request(AiKeys.GEMINI, fake)
+	_check(list_request["method"] == HTTPClient.METHOD_GET and not str(list_request["url"]).contains(fake)
+		and (list_request["headers"] as PackedStringArray).has("x-goog-api-key: " + fake), "the list of models is asked for with the key in a header")
+	var gemini_list := AiClient.parse_models_reply(AiKeys.GEMINI, 200, JSON.stringify({"models": [
+		{"name": "models/gemini-9-zeta", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+		{"name": "models/gemini-4-hydrogen", "supportedGenerationMethods": ["generateContent"]},
+		{"name": "models/gemini-3.6-flash", "supportedGenerationMethods": ["generateContent"]},
+		{"name": "models/gemini-nano-banana-2.1", "supportedGenerationMethods": ["generateContent"]},
+		{"name": "models/gemini-9-flash-image", "supportedGenerationMethods": ["generateContent"]},
+		{"name": "models/text-embedding-9", "supportedGenerationMethods": ["embedContent"]},
+		{"name": "models/gemini-9-flash-tts", "supportedGenerationMethods": ["generateContent"]},
+		{"name": "models/imagen-9", "supportedGenerationMethods": ["predict"]}]}))
+	_check(gemini_list.get("text") == PackedStringArray(["gemini-4-hydrogen", "gemini-3.6-flash", "gemini-9-zeta"]),
+		"Gemini's text models: recommended first, then the newest; no embeddings, speech or other kinds: %s" % [gemini_list.get("text")])
+	_check(gemini_list.get("image") == PackedStringArray(["gemini-nano-banana-2.1", "gemini-9-flash-image"]), "Gemini's picture models")
+	var claude_list := AiClient.parse_models_reply(AiKeys.ANTHROPIC, 200, JSON.stringify({"data": [
+		{"type": "model", "id": "claude-next-6", "display_name": "Claude Next"},
+		{"type": "model", "id": "claude-sonnet-5-5", "display_name": "Claude Sonnet 5.5"}], "has_more": false}))
+	_check(claude_list.get("text") == PackedStringArray(["claude-sonnet-5-5", "claude-next-6"]), "Claude's models, recommended first")
+	_check(str(AiClient.parse_models_reply(AiKeys.ANTHROPIC, 401, '{"type":"error","error":{"message":"invalid x-api-key"}}').get("error")).contains("refused the key"),
+		"a refused key is explained when listing models too")
+	_check(AiClient.parse_models_reply(AiKeys.GEMINI, 200, '{"models": []}').has("error"), "an empty list is explained, and the old list kept")
+	AiKeys.remember_models(AiKeys.GEMINI, gemini_list)
+	_check(AiKeys.model_choices(AiKeys.GEMINI, AiKeys.KIND_TEXT)[2] == "gemini-9-zeta" and AiKeys.models_fetched_at(AiKeys.GEMINI) > 0,
+		"a fetched list replaces the built-in one, with its date")
+	AiKeys.set_model(AiKeys.GEMINI, AiKeys.KIND_TEXT, "my-own-model")
+	_check(AiKeys.model_choices(AiKeys.GEMINI, AiKeys.KIND_TEXT)[0] == "my-own-model", "a model typed by hand stays in the list")
+
 	DirAccess.remove_absolute(AiKeys.file_path)
 	AiKeys.file_path = real_file
 	for variable: String in saved_environment.keys():
@@ -752,6 +785,23 @@ func _test_studio() -> void:
 		"nine tabs, Settings first and Help last")
 	var settings_tab: Control = studio.call("tab", "settings")
 	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
+
+	# Animations: a new animation takes its sheet's grid from the file name, and can show it whole.
+	studio.call("select_id", "kori")
+	var editor: Node = studio.call("tab", "animations")
+	(editor.get("_new_name") as LineEdit).text = "dance_check"
+	editor.call("_add_clip")
+	_check(editor.get("_key") == "dance_check" and (editor.get("_columns") as SpinBox).value == 10
+		and (editor.get("_rows") as SpinBox).value == 3 and (editor.get("_frames") as Array).size() == 30,
+		"a new animation uses its sheet's grid (dance_10x3.png is 10 x 3)")
+	_check(editor.get("_sheet") != null and not (editor.get("_show_sheet") as CheckBox).disabled,
+		"and \"Show the whole picture\" has the whole picture to show")
+	var picture: OptionButton = editor.get("_picture")
+	var walk_index: int = (editor.get("_choices") as Array).find("walk_10x2.png")
+	picture.select(walk_index)
+	picture.item_selected.emit(walk_index)
+	_check((editor.get("_columns") as SpinBox).value == 10 and (editor.get("_rows") as SpinBox).value == 2
+		and (editor.get("_frames") as Array).size() == 20, "picking another picture takes its grid too")
 
 	var switches := settings_tab.find_children("*", "CheckButton", true, false)
 	var wander: CheckButton = null

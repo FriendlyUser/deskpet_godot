@@ -11,6 +11,7 @@ func _init() -> void:
 	add_effect(2.6, Fx.SPARKLE)
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, dir: int) -> MoveFrame:
 	var f := happy()
 	if t < 0.6:

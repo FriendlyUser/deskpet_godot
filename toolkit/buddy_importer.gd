@@ -1,7 +1,7 @@
 class_name BuddyImporter
 ## Adds, updates, copies, renames and deletes picture characters ("buddies") on disk. This is
 ## the one place that writes into characters folders, and everything that adds buddies uses it:
-## [br]- dropping files on a mate, and Character > "Add a buddy from a file..." ([DeskDancerApp])
+## [br]- dropping files on a mate, and Character > "Add a buddy from a file..." ([BuddyDesktopApp])
 ## [br]- the inbox folder, checked automatically ([method process_inbox])
 ## [br]- Buddy Studio's Buddies and Animations tabs
 ## [br]- the command line: [code]--add-character[/code], [code]--new-character[/code], [code]--import-inbox[/code]

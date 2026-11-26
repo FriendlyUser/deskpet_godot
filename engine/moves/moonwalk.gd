@@ -10,6 +10,7 @@ func _init() -> void:
 	add_effect(7.1, Fx.SPARKLE)
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, dir: int) -> MoveFrame:
 	var f := MoveFrame.neutral()
 	f.limbs.face = LimbPose.Face.COOL

@@ -7,8 +7,7 @@
 
 Godot version: each clip is saved as a sprite sheet (a grid of frames, read left to right,
 top to bottom), and how long each frame is shown goes into character.json as "durations", in
-milliseconds. Godot cannot read animated WebP or GIF files, which is what the original
-desktop app used.
+milliseconds. (Godot cannot read animated WebP or GIF files.)
 
 Nothing here starts from a picture. Ember is drawn by this script: a round, glowing ball of
 fire on two stubby legs, with stubby arms, bead eyes, cheeks and a mouth, and a crown of
@@ -894,8 +893,8 @@ def save_clip(stem, images):
     (idle_10x6.webp). Returns the file name and the grid.
 
     Ember is all soft glow and flickering flame, which PNG stores badly, so the sheets are
-    WebP pictures, a little lossy in their colours and exact in their transparency, as the
-    desktop app's clips are. (These are single pictures; it is animated WebP Godot cannot read.)"""
+    WebP pictures, a little lossy in their colours and exact in their transparency. (These
+    are single pictures; it is animated WebP Godot cannot read.)"""
     columns = min(len(images), SHEET_COLUMNS)
     rows = -(-len(images) // columns)
     w, h = images[0].size

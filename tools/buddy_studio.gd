@@ -132,7 +132,9 @@ func _build() -> void:
 	# as narrow as a phone, so that line goes underneath and a Close button takes its place.
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 12)
-	var title := StudioUI.heading(Labels.text("app.settings_title" if compact else "app.studio_title"))
+	# Compact, the window may be as narrow as a phone: the heading is just "Settings" (the
+	# window's own title, set by the app, still says "<app> - Settings").
+	var title := StudioUI.heading(Labels.text("studio.tab_settings" if compact else "app.studio_title"))
 	title.add_theme_font_size_override("font_size", 22)
 	bar.add_child(title)
 	column.add_child(bar)

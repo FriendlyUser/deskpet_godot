@@ -23,4 +23,4 @@ Switch on **Click through empty space**. While a buddy is dancing or sparkling, 
 The program is not signed with a certificate, so Windows SmartScreen or macOS Gatekeeper warns about it. On Windows choose **More info > Run anyway**; on macOS right-click the app and choose **Open** the first time.
 
 ## Still stuck?
-The log, `deskdancer.log` in `{user_folder}`, says what went wrong. Write to {author} at [{email}](mailto:{email}) and include it.
+The log, `buddy-studio-desktop.log` in `{user_folder}`, says what went wrong. Write to {author} at [{email}](mailto:{email}) and include it.

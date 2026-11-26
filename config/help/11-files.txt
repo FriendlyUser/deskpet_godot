@@ -12,7 +12,7 @@ These are the real folders on this computer:
 
 ## In the app's folder
 - `settings.json`: what you chose in the menu and in Settings.
-- `deskdancer.log`: what went wrong, if anything did. Send it along if you ask for help.
+- `buddy-studio-desktop.log`: what went wrong, if anything did. Send it along if you ask for help.
 - `labels.json` and `buddy_config.json`: your own labels and folder settings, if you changed any.
 - `ai_keys.cfg`: your own AI key, encrypted, if you added one.
 

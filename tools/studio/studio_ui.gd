@@ -97,6 +97,7 @@ static func _box(colour: Color, radius: int, border: Color = Color(0, 0, 0, 0), 
 
 # ---- Controls ----------------------------------------------------------------------------
 
+## A label showing [param text]; with [param wrapped], long text wraps onto more lines.
 static func label(text: String, wrapped: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -121,6 +122,7 @@ static func note(text: String) -> Label:
 	return l
 
 
+## A button showing [param text] that calls [param pressed] when clicked.
 static func button(text: String, pressed: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -144,6 +146,7 @@ static func field(form: Container, caption: String, control: Control, control_wi
 	return row
 
 
+## A one-line text box holding [param text], with [param placeholder] shown while it is empty.
 static func line_edit(text: String = "", placeholder: String = "") -> LineEdit:
 	var e := LineEdit.new()
 	e.text = text
@@ -151,6 +154,7 @@ static func line_edit(text: String = "", placeholder: String = "") -> LineEdit:
 	return e
 
 
+## A number box from [param lowest] to [param highest] in steps of [param step], set to [param value].
 static func spin(lowest: float, highest: float, step: float, value: float) -> SpinBox:
 	var s := SpinBox.new()
 	s.min_value = lowest
@@ -160,6 +164,7 @@ static func spin(lowest: float, highest: float, step: float, value: float) -> Sp
 	return s
 
 
+## A drop-down list of [param items].
 static func options(items: Array) -> OptionButton:
 	var o := OptionButton.new()
 	for item in items:
@@ -167,6 +172,7 @@ static func options(items: Array) -> OptionButton:
 	return o
 
 
+## A tick box showing [param text], ticked if [param on].
 static func check(text: String, on: bool) -> CheckBox:
 	var c := CheckBox.new()
 	c.text = text

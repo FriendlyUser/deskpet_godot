@@ -12,6 +12,8 @@ If you have your own **Google Gemini** or **Anthropic Claude** key, paste it int
 - **Write the description with my AI** turns a few words into a clear description of your buddy.
 - **Draw this picture with Gemini** asks Gemini to draw the picture and adds it to your buddy.
 
-Both ask before sending anything, because the AI company charges **your** account. Your key is kept only on this computer, encrypted, and is never put in a buddy, an export or a log. **Remove** deletes it. {app} itself never comes with a key.
+Pick the model for each in the AI keys tab. Saving your key fetches the latest models it can use (that is free), with the recommended ones first; **Refresh the list** fetches them again. Until then a built-in list is shown, and **Other (type its name)...** takes any model name.
+
+Both buttons ask before sending anything, because the AI company charges **your** account. Your key is kept only on this computer, encrypted, and is never put in a buddy, an export or a log. **Remove** deletes it. {app} itself never comes with a key.
 
 AI pictures rarely line up with a grid perfectly: check the frames in the **Animations** tab afterwards.

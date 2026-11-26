@@ -19,6 +19,7 @@ var _thumbnails: Dictionary = {}  # folder -> Texture2D (made once, in the backg
 var _thumbnails_wanted := false  # true while a background job is making them
 
 
+## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	studio.characters_changed.connect(_fill)

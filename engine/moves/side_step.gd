@@ -11,6 +11,7 @@ func _init() -> void:
 	beats = 8
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, dir: int) -> MoveFrame:
 	var f := happy()
 	var i := clampi(int(floorf(t)), 0, 7)  # which step we are on

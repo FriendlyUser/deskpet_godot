@@ -16,6 +16,7 @@ var _targets := PackedStringArray()
 var _edited := {}  # key -> text typed in this session (kept while the filter changes)
 
 
+## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	_build()

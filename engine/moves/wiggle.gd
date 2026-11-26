@@ -8,6 +8,7 @@ func _init() -> void:
 	beats = 4
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, _dir: int) -> MoveFrame:
 	var f := happy()
 	var w := Ease.sin_turns(t * 2.0)  # two wiggles per beat

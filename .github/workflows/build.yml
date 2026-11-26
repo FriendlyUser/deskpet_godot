@@ -10,12 +10,12 @@
 #    - by hand: Actions tab > Build > Run workflow
 #
 #  What it makes (from the presets in export_presets.cfg)
-#    DeskDancer-windows-x86_64.zip   DeskDancer.exe + DeskDancer.pck + "DeskDancer Studio.cmd"
-#    DeskDancer-linux-x86_64.tar.gz  DeskDancer.x86_64 + DeskDancer.pck + deskdancer-studio.sh
+#    BuddyStudioDesktop-windows-x86_64.zip   BuddyStudioDesktop.exe + BuddyStudioDesktop.pck + "Open Buddy Studio.cmd"
+#    BuddyStudioDesktop-linux-x86_64.tar.gz  BuddyStudioDesktop.x86_64 + BuddyStudioDesktop.pck + open-buddy-studio.sh
 #                                    (still executable)
-#    DeskDancer-macos.zip            DeskDancer.app (universal: Intel and Apple Silicon)
-#    DeskDancer-web.zip              index.html and friends, for any static web host
-#    DeskDancer-android.apk          for phones and tablets (arm64, and x86_64 for emulators)
+#    BuddyStudioDesktop-macos.zip            BuddyStudioDesktop.app (universal: Intel and Apple Silicon)
+#    BuddyStudioDesktop-web.zip              index.html and friends, for any static web host
+#    BuddyStudioDesktop-android.apk          for phones and tablets (arm64, and x86_64 for emulators)
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
 #  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
@@ -27,7 +27,7 @@
 #
 #  Buddy Studio (making and editing buddies) is in every desktop build: right-click a mate >
 #  Character > Buddy Studio..., or start the program with --studio. The Windows and Linux
-#  packages include a launcher that does that; on macOS: open DeskDancer.app --args --studio
+#  packages include a launcher that does that; on macOS: open BuddyStudioDesktop.app --args --studio
 #
 #  Signing: the builds are not code-signed. Windows SmartScreen and macOS Gatekeeper warn
 #  about unsigned programs (on macOS: right-click the app > Open, the first time). Signing
@@ -52,7 +52,7 @@ on:
 env:
   GODOT_VERSION: "4.7.2"
   GODOT_STATUS: "stable"
-  GAME_NAME: "DeskDancer"
+  GAME_NAME: "BuddyStudioDesktop"
 
 permissions:
   contents: read
@@ -96,17 +96,17 @@ jobs:
           - name: Windows
             preset: Windows Desktop
             folder: windows
-            file: DeskDancer.exe
+            file: BuddyStudioDesktop.exe
             package: windows-x86_64.zip
           - name: Linux
             preset: Linux
             folder: linux
-            file: DeskDancer.x86_64
+            file: BuddyStudioDesktop.x86_64
             package: linux-x86_64.tar.gz
           - name: macOS
             preset: macOS
             folder: macos
-            file: DeskDancer.zip
+            file: BuddyStudioDesktop.zip
             package: macos.zip
           - name: Web
             preset: Web
@@ -148,9 +148,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ matrix.folder }}" = windows ]; then
-            printf '@echo off\r\nrem Opens Buddy Studio (make and edit buddies) without the desktop mate.\r\nstart "" "%%~dp0%s.exe" --studio\r\n' "$GAME_NAME" > "$FOLDER/$GAME_NAME Studio.cmd"
+            printf '@echo off\r\nrem Opens Buddy Studio (make and edit buddies) without the desktop mate.\r\nstart "" "%%~dp0%s.exe" --studio\r\n' "$GAME_NAME" > "$FOLDER/Open Buddy Studio.cmd"
           else
-            launcher="$FOLDER/$(echo "$GAME_NAME" | tr '[:upper:]' '[:lower:]')-studio.sh"
+            launcher="$FOLDER/open-buddy-studio.sh"
             printf '#!/bin/sh\n# Opens Buddy Studio (make and edit buddies) without the desktop mate.\ncd "$(dirname "$0")" && exec ./%s.x86_64 --studio "$@"\n' "$GAME_NAME" > "$launcher"
             chmod +x "$launcher"
           fi
@@ -237,12 +237,12 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          keystore="$RUNNER_TEMP/deskdancer.keystore"
+          keystore="$RUNNER_TEMP/buddystudiodesktop.keystore"
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
             echo "Signing with the repository's key"
           else
-            KEY_ALIAS=deskdancer
+            KEY_ALIAS=buddystudiodesktop
             KEYSTORE_PASSWORD=made-up-for-this-build
             keytool -genkeypair -keystore "$keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
               -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=$GAME_NAME test build"
@@ -259,7 +259,7 @@ jobs:
 
       - name: Export the APK
         env:
-          OUT: build/android/DeskDancer.apk
+          OUT: build/android/BuddyStudioDesktop.apk
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$OUT")" dist
@@ -276,7 +276,7 @@ jobs:
       # (Android does not let anything outside an app hand it options when starting it.)
       - name: Export a talkative APK for the test
         env:
-          OUT: build/android/DeskDancer-talkative.apk
+          OUT: build/android/BuddyStudioDesktop-talkative.apk
         run: |
           set -euo pipefail
           sed -i 's|^command_line/extra_args=""|command_line/extra_args="--verbose"|' export_presets.cfg
@@ -328,7 +328,7 @@ jobs:
           # allows too few uniforms, and the screen stays blank.
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash .github/android/smoke.sh build/android/DeskDancer-talkative.apk smoke-android
+          script: bash .github/android/smoke.sh build/android/BuddyStudioDesktop-talkative.apk smoke-android
 
       - name: Upload the emulator's screenshots and log
         uses: actions/upload-artifact@v4

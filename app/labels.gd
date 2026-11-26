@@ -29,13 +29,13 @@ class_name Labels
 ## The text of every label, before anything renames it. Grouped by where it appears.
 const DEFAULTS := {
 	# ---- The app ---------------------------------------------------------------------------
-	"app.name": "DeskDancer",
-	"app.embedded_help": "DeskDancer lives on your desktop, not inside the Godot editor.\n\nTo let it out:\n1. Stop the project (F8).\n2. Click \"Game\" at the top of the editor.\n3. Open the menu at the right-hand end of the bar (three dots).\n4. Untick \"Embed Game on Next Play\".\n5. Press F5 again. The mate drops in at the bottom of your screen.",
+	"app.name": "Buddy Studio Desktop",
+	"app.embedded_help": "Buddy Studio Desktop lives on your desktop, not inside the Godot editor.\n\nTo let it out:\n1. Stop the project (F8).\n2. Click \"Game\" at the top of the editor.\n3. Open the menu at the right-hand end of the bar (three dots).\n4. Untick \"Embed Game on Next Play\".\n5. Press F5 again. The mate drops in at the bottom of your screen.",
 	"app.report_title": "{app} characters",
 	"app.import_title": "Add a buddy",
 	"app.import_done": "Added: {names}",
 	"app.import_failed": "Could not add it:\n{reason}",
-	"app.studio_title": "{app} - Buddy Studio",
+	"app.studio_title": "Buddy Studio",
 	"app.settings_title": "{app} - Settings",
 
 	# ---- The right-click menu ---------------------------------------------------------------
@@ -103,10 +103,9 @@ const DEFAULTS := {
 	"help.about_version": "Version",
 	"help.about_made_by": "Made by",
 	"help.about_contact": "Contact",
-	"help.about_code": "Source code",
 	"help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
 	"help.about_thanks_heading": "Thanks",
-	"help.about_thanks": "Remix, Kori and Ember are original characters made for DeskDancer. This version is built with the Godot engine and was ported from the DeskDancer desktop app ({original}), following it move for move.",
+	"help.about_thanks": "Remix, Kori and Ember are original characters made for {app}. {app} is built with the Godot engine.",
 	"studio.ok": "OK",
 	"studio.cancel": "Cancel",
 	"studio.save": "Save",
@@ -320,6 +319,12 @@ const DEFAULTS := {
 	"studio.keys_from_env": "Using the key in the {variable} environment variable: {key}",
 	"studio.keys_model_text": "Model for text",
 	"studio.keys_model_image": "Model for pictures",
+	"studio.keys_model_other": "Other (type its name)...",
+	"studio.keys_refresh": "Refresh the list",
+	"studio.keys_models_builtin": "The built-in list of models. Save your key (or press Refresh) to get the latest from {provider}; listing models is free.",
+	"studio.keys_models_fetched": "The latest models from {provider}, as of {date}.",
+	"studio.keys_models_failed": "Could not get the latest models, so the list is as before. ({reason})",
+	"studio.keys_models_updated": "Got {count} models from {provider}.",
 	"studio.keys_claude_text_only": "Claude writes text only, so it is used for descriptions, not pictures.",
 	"studio.keys_text_provider": "Write descriptions with",
 	"studio.keys_where": "Keys are kept only on this computer, encrypted, in {path}. They are never put in buddies, exports, logs or builds.",

@@ -18,6 +18,7 @@ var _text: RichTextLabel
 var _empty: Label
 
 
+## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	_pages = HelpPages.pages()

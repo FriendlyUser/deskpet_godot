@@ -40,6 +40,7 @@ func _init() -> void:
 	natural_facing = 1
 
 
+## Draws Remix for one frame, standing upright and facing right (see [method DrawnCharacter.paint]).
 func paint(p: Painter, frame: CharacterFrame) -> void:
 	var limbs := frame.limbs
 	# The hips drop when crouching; the body sits on the hips.

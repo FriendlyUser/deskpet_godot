@@ -14,6 +14,7 @@ func _init() -> void:
 	_point_left = key(0.0, 0.0, 152.0, 0.0, 32.0, -115.0, -6.0)
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(t: float, dir: int) -> MoveFrame:
 	var i := clampi(int(floorf(t)), 0, 7)    # which beat
 	var b := t - i                          # 0..1 through the beat

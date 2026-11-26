@@ -13,5 +13,6 @@ func _init(clip_id: String = "dance", menu_name: String = "Dance", length_beats:
 	clip = clip_id
 
 
+## This move's pose [param t] beats after it started (see [method DanceMove.evaluate]).
 func evaluate(_t: float, _dir: int) -> MoveFrame:
 	return happy()
