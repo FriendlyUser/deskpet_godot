@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0: Ember
+
+### New
+- **Ember**, a ball of fire with a flame on its head, brought over from the DeskDancer desktop
+  app: a third buddy, under **Character** (or `-- --character ember`). Its flame never keeps
+  still, it glows, lets embers drift up, burns down to a flicker with a wisp of smoke when it
+  naps, and has three dances of its own: **Flare Up**, **Hot Potato** and **Fireworks**. Ten
+  animations, 294 frames, about 5 MB.
+- Ember's script (`characters/ember/_source/make_frames.py`) is the desktop app's, saving
+  sprite sheets instead of animated WebP files. The sheets are single **WebP** pictures: for a
+  buddy made of glow and flame they are about a sixth of the size of PNGs.
+
+### Fixed
+- The faint outside of a soft glow or shadow (pixels less than 5% visible) was cut off a
+  picture buddy's frames, leaving a straight edge through it. It is now kept. It still does
+  not count towards the buddy's size or where its feet are, so nothing moves or changes size.
+
+### Checked
+- 13 more automatic checks (245 in all): Ember loads and every animation decodes, its dances
+  are listed in order, the edge of its glow is kept, and it lives a simulated minute and a
+  half like the other two.
+
 ## 1.4.0: the AI features are back
 
 1.3.0 took the AI features out. They are back, as they were in 1.2, on top of the faster Studio.
