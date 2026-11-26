@@ -72,6 +72,10 @@ Each of these does its job, prints a report and quits without showing a mate. Th
 | `--list-labels` / `--write-labels <file>` | Prints, or writes, every renamable text ([CUSTOMIZING.md](CUSTOMIZING.md)). |
 | `--config <file>` | Reads extra toolkit settings from this file (works with every option). |
 
+One more option opens a window instead of doing a job: `--studio` starts Buddy Studio on its own,
+without a mate (and can be combined with `--config` and `--characters`). It is what the
+`DeskDancer Studio.cmd` and `deskdancer-studio.sh` launchers in the automatic builds run.
+
 Export options: `--clip <name|all>` (default all), `--format gif|sheet|frames` (default gif),
 `--out <folder>` (default the exports folder), `--scale 0.5`, `--background "#ffffff"`.
 

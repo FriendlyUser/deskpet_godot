@@ -9,8 +9,10 @@ There are two kinds of character, and you can make either:
 
 Only use artwork you made or have permission to use.
 
-**The easy way: Buddy Studio.** Right-click a mate and choose **Character > Buddy Studio...**
-(or open `tools/buddy_studio.tscn` in Godot and press **F6**). It makes new buddies, imports
+**The easy way: Buddy Studio.** Right-click a mate and choose **Character > Buddy Studio...**,
+start the finished program with `--studio` (or its `DeskDancer Studio.cmd` / `deskdancer-studio.sh`
+launcher), or open `tools/buddy_studio.tscn` in Godot and press **F6**. It works the same in
+the finished program on Windows, Linux and macOS as in Godot. It makes new buddies, imports
 pictures, GIFs, folders and .zip files, adds sprites to a buddy, sets up every animation by
 pointing and clicking, previews it, and exports GIFs and PNGs. Everything below is what it does
 for you, for when you want to know or prefer to work by hand.

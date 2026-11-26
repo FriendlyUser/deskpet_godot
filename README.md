@@ -117,6 +117,36 @@ tools for editing characters are one click away; in a build that hides the Studi
 
 See [docs/AUTOMATION.md](docs/AUTOMATION.md) for the details.
 
+### Buddy Studio in the finished program
+
+Buddy Studio is part of every desktop build (Windows, Linux and macOS), so buddies can be made
+and edited without Godot. There are two ways to open it:
+
+- **From a mate:** right-click it and choose **Character > Buddy Studio...** (or **Settings...**,
+  which opens the same window on its Settings tab). Whatever is made or changed in it shows up
+  on the desktop straight away.
+- **On its own, without a mate:** start the program with `--studio`. It opens on the Settings
+  tab, with every other tab one click away.
+
+| System | To open Buddy Studio on its own |
+| --- | --- |
+| Windows | Double-click `DeskDancer Studio.cmd` (next to `DeskDancer.exe` in the build), or run `DeskDancer.exe --studio` |
+| Linux | Run `./deskdancer-studio.sh` (next to `DeskDancer.x86_64`), or `./DeskDancer.x86_64 --studio` |
+| macOS | In Terminal: `open DeskDancer.app --args --studio` |
+
+(The `.cmd` and `.sh` launchers are included by the automatic GitHub builds. A build made with
+Project > Export has the program only; `--studio` works the same.)
+
+With several monitors, the Studio opens on the screen the mouse pointer is on. Choosing Buddy
+Studio again while it is open brings the same window back to the front.
+
+In a finished build, the buddies that ship with it live inside the program's package and are
+read-only. For a picture buddy such as Kori, the Studio says so and offers **Make an editable
+copy...**: the copy goes in the user's own characters folder, where it can be renamed, given new
+sprites, updated and deleted like any other buddy. Buddies drawn in code (Remix) can only be
+made or copied in the Godot editor, and so can labels saved into the project; everything else
+works the same in the finished program.
+
 ### Command line
 
 Put DeskDancer's options after a lone `--` when starting it with the `godot` command
@@ -267,9 +297,11 @@ checklist for branding and selling a build.
 | A tag such as `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) | The same, then a **GitHub Release** with the five builds attached. |
 | Actions tab > Build > **Run workflow** | The same as a push, whenever you like. |
 
-The builds are `DeskDancer-windows-x86_64.zip`, `DeskDancer-linux-x86_64.tar.gz` (keeps the
-program executable), `DeskDancer-macos.zip` (the `.app`), `DeskDancer-web.zip` and
-`DeskDancer-android.apk`. Godot and its
+The builds are `DeskDancer-windows-x86_64.zip` (with a `DeskDancer Studio.cmd` launcher),
+`DeskDancer-linux-x86_64.tar.gz` (keeps the program executable; with a `deskdancer-studio.sh`
+launcher), `DeskDancer-macos.zip` (the `.app`), `DeskDancer-web.zip` and
+`DeskDancer-android.apk`. The launchers open Buddy Studio on its own (see "Buddy Studio in the
+finished program" above). Godot and its
 export templates are downloaded from the official Godot release and cached, so later runs are
 quick. To build with another Godot version, change `GODOT_VERSION` at the top of the workflow.
 

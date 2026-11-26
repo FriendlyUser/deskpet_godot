@@ -148,6 +148,11 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   "Export"; the workflow leaves builds unsigned until you do.
 - The macOS build is universal (Intel and Apple Silicon), which is why *Import ETC2 ASTC* is
   switched on in Project Settings > Rendering > Textures. Leave it on, or the macOS export fails.
+- **Buddy Studio ships in every desktop build.** Players open it from a mate's menu or with
+  `--studio`; the automatic builds add launchers named after `GAME_NAME` (`DeskDancer Studio.cmd`
+  on Windows, `deskdancer-studio.sh` on Linux). `"studio_in_menu": false` removes the menu item
+  only; `--studio` and the launchers still open it. Leave the launcher step out of
+  `.github/workflows/build.yml` if you do not want them in your packages.
 
 ## Making buddies part of your build
 

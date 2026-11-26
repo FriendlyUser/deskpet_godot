@@ -54,6 +54,9 @@
 ## 1.2.0: automatic builds
 
 ### New
+- `--studio` opens Buddy Studio on its own, without a mate, in the finished program on Windows,
+  Linux and macOS (`open DeskDancer.app --args --studio`). The automatic Windows and Linux
+  builds include launchers for it: `DeskDancer Studio.cmd` and `deskdancer-studio.sh`.
 - **GitHub Actions** (`.github/workflows/build.yml`): every push and pull request runs the tests,
   then builds Windows, Linux, macOS (universal) and Web; a `v...` tag publishes a GitHub Release
   with all four. Optional deployment of the web build to GitHub Pages.
@@ -64,6 +67,14 @@
 - *Import ETC2 ASTC* is switched on (Project Settings > Rendering > Textures), which the
   universal macOS export requires. It changes nothing for this project's pictures.
 - `.gitattributes` marks GIF, JPEG, ZIP and ICNS files as binary.
+
+### Fixed
+- With several monitors, Buddy Studio (and the animation editor and preview, run on their own)
+  could open on a different screen from the one being used, and behind other windows, so it
+  looked as if nothing happened. They now open on the screen the mouse pointer is on, sized to
+  fit it, and in front. Choosing Buddy Studio again while it is open brings it back.
+- In a finished build, the Buddies tab says a bundled buddy is read-only (and offers an editable
+  copy) instead of showing a meaningless folder, and "Open its folder" is greyed out for it.
 
 ## 1.1.0: bring your own AI key
 
