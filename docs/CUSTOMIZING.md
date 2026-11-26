@@ -8,6 +8,7 @@ toolkit.
 | --- | --- |
 | Where buddies live, the inbox, exports, menu items | `config/buddy_config.json` |
 | Every text the app shows (menu, dances, messages, Buddy Studio) | `config/labels.json` |
+| How AI prompts are worded | `config/ai_prompts.json` |
 | The app's name in the user folder, its icon, its window | Project Settings |
 | Builds for Windows, macOS, Linux, the web and Android | `export_presets.cfg` (Project > Export) |
 | What a phone leaves out | `app/platform.gd` |
@@ -33,6 +34,7 @@ and Buddy Studio's **Labels** tab writes `user://labels.json`.
 | `settings_in_menu` | `true` | Show "Settings..." in the right-click menu. |
 | `studio_in_menu` | `true` | Show "Buddy Studio..." in the right-click menu. With `false`, "Settings..." opens the Settings page on its own, without the tabs for editing buddies. |
 | `character_tools_in_menu` | `true` | Show the folder, reload and check items in the Character menu. |
+| `allow_api_keys` | `true` | Let each user add their **own** Gemini or Anthropic key in Buddy Studio > AI keys ([AI_PROMPTS.md](AI_PROMPTS.md)). `false` hides it, and nothing ever contacts an AI service. There is no setting for a shared key: never ship one in a build. |
 
 Folders can be written as:
 
@@ -74,7 +76,8 @@ Folders can be written as:
   "inbox_enabled": false,
   "accept_dropped_files": false,
   "studio_in_menu": false,
-  "character_tools_in_menu": false
+  "character_tools_in_menu": false,
+  "allow_api_keys": false
 }
 ```
 

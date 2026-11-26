@@ -15,6 +15,10 @@ extends Control
 ##   its pictures, set the grid, speed and feet, and save.
 ## [br]- [b]Preview[/b]: the buddy doing anything it can do (tools/character_preview.gd).
 ## [br]- [b]Export GIF / PNG[/b]: save animations, or a recorded performance, as files.
+## [br]- [b]AI prompts[/b]: prompts to paste into any AI image tool. (No AI is built in.)
+## [br]- [b]AI keys[/b]: where a user can add their OWN Google Gemini or Anthropic key, so the AI
+##   prompts tab can write descriptions and draw pictures with it. Optional, never shipped with
+##   a key, and left out when config/buddy_config.json says "allow_api_keys": false.
 ## [br]- [b]Labels[/b]: rename any text the app shows.
 ##
 ## [b]Compact.[/b] With [member compact] set, the Studio is the Settings page alone, with a Close
@@ -37,10 +41,11 @@ signal settings_changed(what: String)
 signal close_requested
 
 ## The tabs, in order, and the label each one's title comes from. Each tab is built by
-## [method _make_tab] the first time it is shown.
-const TABS := ["settings", "buddies", "animations", "preview", "export", "labels"]
+## [method _make_tab] the first time it is shown. (A build can leave the "keys" tab out; see
+## [member BuddyConfig.allow_api_keys].)
+const TABS := ["settings", "buddies", "animations", "preview", "export", "ai", "keys", "labels"]
 const TAB_TITLES := ["studio.tab_settings", "studio.tab_buddies", "studio.tab_animations", "studio.tab_preview",
-	"studio.tab_export", "studio.tab_labels"]
+	"studio.tab_export", "studio.tab_ai", "studio.tab_keys", "studio.tab_labels"]
 
 ## True when the app is showing the Studio; false when it was run on its own (F6), in which
 ## case it reads the settings and sets up the window itself.
@@ -61,6 +66,7 @@ var jobs: BackgroundJobs
 var _selected: CharacterLibrary.CharacterInfo = null
 var _status: Label
 var _tabs: TabContainer
+var _shown := PackedStringArray()  # the names of the tabs this Studio has, in the order they are shown
 var _built := {}  # tab name -> the Control built for it
 
 
@@ -150,14 +156,17 @@ func _build() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_tabs)
 	for i in range(TABS.size()):
+		if TABS[i] == "keys" and not BuddyConfig.current().allow_api_keys:
+			continue
 		# An empty holder for now: what goes in it is made when the tab is first shown.
 		var holder := MarginContainer.new()
 		holder.name = TABS[i]
 		_tabs.add_child(holder)
-		_tabs.set_tab_title(i, Labels.text(TAB_TITLES[i]))
-	_tabs.tab_changed.connect(func(index: int) -> void: tab(TABS[index]))
+		_tabs.set_tab_title(_shown.size(), Labels.text(TAB_TITLES[i]))
+		_shown.append(TABS[i])
+	_tabs.tab_changed.connect(func(index: int) -> void: tab(_shown[index]))
 	show_tab(start_tab)
-	tab(TABS[_tabs.current_tab])
+	tab(_shown[_tabs.current_tab])
 
 
 ## The Control of the tab called [param key] (one of [constant TABS]), building it if this is
@@ -165,11 +174,11 @@ func _build() -> void:
 func tab(key: String) -> Control:
 	if _built.has(key):
 		return _built[key]
-	if _tabs == null or not TABS.has(key):
+	if _tabs == null or not _shown.has(key):
 		return null
 	var made := _make_tab(key)
 	_built[key] = made
-	_tabs.get_child(TABS.find(key)).add_child(made)
+	_tabs.get_child(_shown.find(key)).add_child(made)
 	# The editor and the preview keep a list of their own; put them on the buddy that is picked.
 	if _selected != null and made.has_method("open_folder"):
 		made.call("open_folder", _selected.folder)
@@ -187,6 +196,10 @@ func _make_tab(key: String) -> Control:
 			made = preload("res://tools/studio/buddies_tab.gd").new()
 		"export":
 			made = preload("res://tools/studio/export_tab.gd").new()
+		"ai":
+			made = preload("res://tools/studio/ai_tab.gd").new()
+		"keys":
+			made = preload("res://tools/studio/keys_tab.gd").new()
 		"labels":
 			made = preload("res://tools/studio/labels_tab.gd").new()
 		"animations":
@@ -194,6 +207,9 @@ func _make_tab(key: String) -> Control:
 			made.connect("export_requested", func(folder: String, clip: String) -> void:
 				tab("export").call("show_clip", folder, clip)
 				show_tab("export"))
+			made.connect("prompt_requested", func(folder: String, clip: String) -> void:
+				tab("ai").call("show_clip", folder, clip)
+				show_tab("ai"))
 			made.connect("saved", func(_folder: String) -> void: refresh())
 		"preview":
 			made = preload("res://tools/character_preview.tscn").instantiate()
@@ -208,8 +224,8 @@ func _make_tab(key: String) -> Control:
 
 ## Switches to the tab called [param key] (one of [constant TABS]).
 func show_tab(key: String) -> void:
-	if _tabs != null and TABS.has(key):
-		_tabs.current_tab = TABS.find(key)
+	if _tabs != null and _shown.has(key):
+		_tabs.current_tab = _shown.find(key)
 
 
 # ---- Shared state -----------------------------------------------------------------------------

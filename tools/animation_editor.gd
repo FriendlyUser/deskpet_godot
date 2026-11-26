@@ -27,6 +27,8 @@ extends Control
 
 ## Asks Buddy Studio to show the export settings for this animation (only shown when embedded).
 signal export_requested(folder: String, clip: String)
+## Asks Buddy Studio to write an AI prompt for this animation (only shown when embedded).
+signal prompt_requested(folder: String, clip: String)
 ## Emitted after character.json was saved, or pictures were added.
 signal saved(folder: String)
 
@@ -185,6 +187,10 @@ func _build_ui() -> void:
 		export_button.text = Labels.text("studio.anim_export")
 		export_button.pressed.connect(func() -> void: export_requested.emit(_dir, _key))
 		bar.add_child(export_button)
+		var prompt := Button.new()
+		prompt.text = Labels.text("studio.anim_prompt")
+		prompt.pressed.connect(func() -> void: prompt_requested.emit(_dir, _key))
+		bar.add_child(prompt)
 	# What just happened, on a line of its own so it is never squeezed out by the buttons.
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL

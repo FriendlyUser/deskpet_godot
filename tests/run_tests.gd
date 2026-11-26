@@ -38,6 +38,8 @@ func _initialize() -> void:
 	_test_command_line()
 	_test_gif()
 	_test_exporter()
+	_test_ai_prompt()
+	_test_ai_keys()
 	_test_saving()
 	_test_characters_folder()
 	_test_platform()
@@ -486,6 +488,105 @@ func _test_exporter() -> void:
 	_check(again is GifDecoder.Decoded and (again as GifDecoder.Decoded).frames.size() == 8, "an animated GIF")
 
 
+func _test_ai_prompt() -> void:
+	print("AI prompts")
+	var brief := AiPrompt.Brief.new()
+	brief.name = "Mochi"
+	brief.frame_size = 256
+	var walk := AiPrompt.animation_prompt(brief, "walk")
+	_check(walk.contains("Mochi") and walk.contains("walk_8x1.png") and walk.contains("2048 x 256"), "a sheet prompt gives the grid, size and file name")
+	_check(not walk.contains("{"), "every placeholder is filled in")
+	brief.background = "green"
+	var dance := AiPrompt.animation_prompt(brief, "dance_wave", 4, 2)
+	_check(dance.contains("#00FF00") and dance.contains("dance_wave_4x2.png") and dance.contains("Wave"), "a green-screen dance with its own grid")
+	var pack := AiPrompt.pack_prompt(brief, AiPrompt.standard_keys())
+	_check(pack.contains("idle_8x1.png") and pack.contains("dance_8x2.png") and pack.contains("Character design sheet"), "a whole buddy at once")
+	_check(AiPrompt.gif_prompt(brief, "sleep").contains("sleep.gif"), "a prompt for animation tools that make GIFs")
+	var copy := AiPrompt.Brief.from_dict(brief.to_dict())
+	_check(copy.name == "Mochi" and copy.background == "green", "a brief can be saved and read back")
+	var kori := AiPrompt.load_brief("res://characters/kori")
+	_check(kori.name == "Kori" and kori.description.contains("ice cube"), "Kori ships with a sample brief")
+
+
+func _test_ai_keys() -> void:
+	print("Your own AI keys (offline: nothing is sent anywhere)")
+	# The real environment is put aside, so a developer's own key cannot affect (or leak into) the tests.
+	var saved_environment := {}
+	for provider: String in AiKeys.PROVIDERS:
+		for variable: String in AiKeys.ENVIRONMENT[provider]:
+			saved_environment[variable] = OS.get_environment(variable)
+			OS.unset_environment(variable)
+	var real_file := AiKeys.file_path
+	AiKeys.file_path = SCRATCH.path_join("ai_keys.cfg")
+	DirAccess.remove_absolute(AiKeys.file_path)
+	var fake := "FAKE-TEST-KEY-1234"
+
+	_check(not AiKeys.has_key(AiKeys.GEMINI) and not AiKeys.has_key(AiKeys.ANTHROPIC), "no key until the user adds one")
+	_check(AiKeys.set_key(AiKeys.GEMINI, "  " + fake + "  ") == "" and AiKeys.get_key(AiKeys.GEMINI) == fake, "a key can be saved (spaces trimmed)")
+	_check(AiKeys.key_source(AiKeys.GEMINI) == "saved" and AiKeys.masked(fake) == "••••••••1234", "it is only ever shown masked")
+	_check(not FileAccess.get_file_as_bytes(AiKeys.file_path).get_string_from_ascii().contains(fake), "it is not stored as plain text")
+	_check(AiKeys.set_key(AiKeys.GEMINI, "two words") != "" and AiKeys.set_key("other", fake) != "" and AiKeys.set_key(AiKeys.GEMINI, "") != "",
+		"nonsense keys and unknown providers are refused")
+	_check(AiKeys.text_provider() == AiKeys.GEMINI, "text uses the provider that has a key")
+	OS.set_environment("ANTHROPIC_API_KEY", "ENV-FAKE-9999")
+	_check(AiKeys.get_key(AiKeys.ANTHROPIC) == "ENV-FAKE-9999" and AiKeys.key_source(AiKeys.ANTHROPIC) == "ANTHROPIC_API_KEY", "an environment variable works too")
+	OS.unset_environment("ANTHROPIC_API_KEY")
+	_check(AiKeys.remove_key(AiKeys.GEMINI) == "" and not AiKeys.has_key(AiKeys.GEMINI), "a key can be removed")
+	_check(AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_IMAGE) == AiKeys.DEFAULT_MODELS["gemini/image"], "models start at the defaults")
+	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "my-model")
+	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == "my-model", "a model can be chosen")
+	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "")
+	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == AiKeys.DEFAULT_MODELS["anthropic/text"], "and set back to the default")
+	_check(not AiKeys.scrub("refused key " + fake, fake).contains(fake), "a key is taken out of any message")
+
+	# Requests, built but never sent.
+	var gemini := AiClient.build_text_request(AiKeys.GEMINI, fake, "gemini-test", "Hello")
+	var gemini_body: Dictionary = JSON.parse_string(gemini["body"])
+	_check(gemini["url"] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent"
+		and (gemini["headers"] as PackedStringArray).has("x-goog-api-key: " + fake)
+		and gemini_body["contents"][0]["parts"][0]["text"] == "Hello" and not gemini["url"].contains(fake),
+		"a Gemini request (the key goes in a header, never in the address)")
+	var claude := AiClient.build_text_request(AiKeys.ANTHROPIC, fake, "claude-test", "Hello")
+	var claude_body: Dictionary = JSON.parse_string(claude["body"])
+	_check(claude["url"] == "https://api.anthropic.com/v1/messages" and (claude["headers"] as PackedStringArray).has("x-api-key: " + fake)
+		and (claude["headers"] as PackedStringArray).has("anthropic-version: 2023-06-01") and claude_body["model"] == "claude-test"
+		and claude_body["messages"][0]["content"] == "Hello" and claude_body["max_tokens"] > 0, "an Anthropic request")
+	var picture := AiClient.build_image_request(fake, "image-test", "Draw", ["TEXT", "IMAGE"])
+	_check((JSON.parse_string(picture["body"]) as Dictionary)["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"], "a Gemini picture request")
+
+	# Replies, as the providers send them.
+	_check(AiClient.parse_text_reply(AiKeys.GEMINI, 200, '{"candidates":[{"content":{"parts":[{"text":"A cube."}]}}]}').get("text") == "A cube.", "reads Gemini's text")
+	_check(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 200, '{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"A cube."}]}').get("text") == "A cube.",
+		"reads Claude's text, skipping its thinking")
+	_check(str(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 401, '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}').get("error")).contains("refused the key"),
+		"a refused key is explained")
+	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 400, '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}').get("error")).contains("refused the key"),
+		"Gemini's way of refusing a key is explained the same way")
+	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 404, '{"error":{"code":404,"message":"not found"}}').get("error")).contains("model"), "an unknown model is explained")
+	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 200, '{"promptFeedback":{"blockReason":"SAFETY"}}').get("error")).contains("blocked"), "a blocked request is explained")
+	_check(str(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 200, '{"content":[],"stop_reason":"refusal"}').get("error")).contains("declined"),
+		"a request Claude declines is explained")
+	_check(str(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 200, '{"content":[{"type":"thinking","thinking":"hmm"}],"stop_reason":"max_tokens"}').get("error")).contains("cut short"),
+		"and so is an answer that ran out of room")
+	var png := Image.create_empty(6, 4, false, Image.FORMAT_RGBA8)
+	png.fill(Color.RED)
+	var data := Marshalls.raw_to_base64(png.save_png_to_buffer())
+	var draft := Marshalls.raw_to_base64(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8).save_png_to_buffer())
+	var image_reply := AiClient.parse_image_reply(200, JSON.stringify({"candidates": [{"content": {"parts": [
+		{"text": "Here it is"}, {"inlineData": {"mimeType": "image/png", "data": data}},
+		{"thought": true, "inlineData": {"mimeType": "image/png", "data": draft}}]}}]}))
+	_check(image_reply.has("image") and (image_reply["image"] as Image).get_size() == Vector2i(6, 4) and image_reply["text"] == "Here it is",
+		"reads Gemini's picture, skipping drafts")
+	_check(AiClient.parse_image_reply(200, '{"candidates":[{"content":{"parts":[{"text":"I cannot"}]}}]}').has("error"), "a reply without a picture is explained")
+	_check(AiPrompt.description_request(AiPrompt.Brief.new()).contains("desktop pet"), "the description request is worded from the templates")
+
+	DirAccess.remove_absolute(AiKeys.file_path)
+	AiKeys.file_path = real_file
+	for variable: String in saved_environment.keys():
+		if saved_environment[variable] != "":
+			OS.set_environment(variable, saved_environment[variable])
+
+
 func _test_saving() -> void:
 	print("Saving settings")
 	var real_file := AppSettings.file_path
@@ -597,7 +698,7 @@ func _test_studio() -> void:
 	studio.connect("settings_changed", func(what: String) -> void: changes.append(what))
 	root.add_child(studio)
 	var tabs: TabContainer = studio.find_children("*", "TabContainer", true, false)[0]
-	_check(tabs.get_tab_count() == 6 and tabs.get_tab_title(0) == "Settings", "six tabs, Settings first")
+	_check(tabs.get_tab_count() == 8 and tabs.get_tab_title(0) == "Settings", "eight tabs, Settings first")
 	var settings_tab: Control = studio.call("tab", "settings")
 	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
 
@@ -616,15 +717,48 @@ func _test_studio() -> void:
 		shown = shown or StudioUI.shown_path(label) == folder
 	_check(shown, "it says where characters are saved: %s" % folder)
 
-	for key: String in ["buddies", "animations", "preview", "export", "labels"]:
-		studio.call("show_tab", key)
-		_check(studio.call("tab", key) != null and tabs.get_child(tabs.current_tab).get_child_count() == 1, "the %s tab opens" % key)
 	var kori: CharacterLibrary.CharacterInfo = (studio.get("library") as CharacterLibrary).find("kori")
 	studio.call("select", kori)
+	for key: String in ["buddies", "animations", "preview", "export", "ai", "keys", "labels"]:
+		studio.call("show_tab", key)
+		_check(studio.call("tab", key) != null and tabs.get_child(tabs.current_tab).get_child_count() == 1
+			and tabs.get_child(tabs.current_tab).name == key, "the %s tab opens" % key)
 	studio.call("refresh")
 	_check(studio.call("selected") != null and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "kori",
 		"the buddy that is picked stays picked when the list is read again")
+
+	# The AI prompts tab is made the first time it is shown, long after Kori was picked.
+	var ai_tab: Control = studio.call("tab", "ai")
+	var described := false
+	for box: TextEdit in ai_tab.find_children("*", "TextEdit", true, false):
+		described = described or box.text.contains("ice cube")
+	_check(described, "the AI prompts tab starts from the description of the buddy that is picked")
+	studio.call("show_tab", "animations")
+	(studio.call("tab", "animations") as Node).emit_signal("prompt_requested", kori.folder, "walk")
+	var prompt := ""
+	for box: TextEdit in ai_tab.find_children("*", "TextEdit", true, false):
+		if box.text.contains("walk_8x1.png"):
+			prompt = box.text
+	_check(tabs.get_child(tabs.current_tab).name == "ai" and prompt.contains("Kori"), "the animation editor can ask for an animation's AI prompt")
 	studio.free()
+
+	# A build can leave the AI keys tab out.
+	var locked := BuddyConfig.new()
+	locked.characters_search = BuddyConfig.current().characters_search
+	locked.allow_api_keys = false
+	var usual := BuddyConfig.current()
+	BuddyConfig.use(locked)
+	var keyless: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	keyless.set("hosted", true)
+	keyless.set("settings", settings)
+	root.add_child(keyless)
+	var keyless_tabs: TabContainer = keyless.find_children("*", "TabContainer", true, false)[0]
+	keyless.call("show_tab", "labels")
+	_check(keyless_tabs.get_tab_count() == 7 and keyless.call("tab", "keys") == null and keyless.call("tab", "ai") != null
+		and keyless_tabs.get_tab_title(keyless_tabs.current_tab) == Labels.text("studio.tab_labels") and keyless.call("tab", "labels") != null,
+		"a build with \"allow_api_keys\": false has no AI keys tab (and the other tabs still line up)")
+	keyless.free()
+	BuddyConfig.use(usual)
 
 	# Compact: what a phone shows, and builds without the Studio.
 	var compact: Node = load("res://tools/buddy_studio.tscn").instantiate()

@@ -8,7 +8,7 @@ everything needed to make, change, brand and ship buddies of your own:
 - **A clean Settings page**: the switches, where your characters are saved (with a button that
   opens the folder), and how settings are saved, on one page.
 - **Buddy Studio**: one window to make buddies, import art, set up every animation by pointing
-  and clicking, preview them, export GIFs and PNGs, and rename every label.
+  and clicking, preview them, export GIFs and PNGs, write AI prompts, and rename every label.
 - **Drop-in art**: drag pictures, **animated GIFs**, folders or .zip files onto a mate and it
   becomes a new buddy. GIFs are converted for you, in pure GDScript.
 - **Automation**: a watched **inbox** folder and a **command line** for scripts, installers and
@@ -18,15 +18,20 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Phones and tablets too**: an Android build in which the mates live inside the app, a finger
   does what the mouse does, and the Settings page fills the screen (a smaller feature set; see
   "On a phone or tablet" below).
-- **Nothing online**: the toolkit never contacts any service. There are no accounts, no keys
-  and no AI integrations in it.
+- **AI-ready, AI-free**: Buddy Studio writes prompts for whatever AI image tool you already use.
+  Out of the box nothing calls an AI, sends anything anywhere, or costs anything, and no API key
+  is included.
+- **Bring your own key (optional)**: users can paste their own Google Gemini or Anthropic key in
+  Buddy Studio > **AI keys** to have descriptions written and (Gemini) sprite sheets drawn and
+  added for them. Keys stay encrypted on the user's own computer, every request asks first, and
+  game makers can switch the feature off.
 - **Customise every build**: every text is renamable (or translatable), and each build decides
   where its buddies live (user folder, next to the program, Documents, anywhere), all in
   commented JSON files, without touching code.
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 194 automatic checks cover the engine and the toolkit.
+  setting is commented. 232 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
@@ -50,6 +55,7 @@ mate starts as.
 | Guide | For |
 | --- | --- |
 | [docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md) | Making buddies from pictures or code; every file name and setting |
+| [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md) | Making a buddy's pictures with an AI tool, with sample prompts |
 | [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
 | [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) | Renaming everything, where buddies live, branding and builds |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
@@ -132,7 +138,7 @@ godot --path . -- --inside               keep the mates inside the app's window,
 godot --path . -- --verbose              print details while running
 godot --headless --path . -- --help      every option, including the automation ones:
     --add-character, --new-character, --import-inbox, --check-character, --list-characters,
-    --export, --list-labels, --write-labels
+    --export, --ai-prompt, --list-labels, --write-labels
 ```
 
 ### Where things are saved
@@ -159,6 +165,7 @@ main.tscn              the scene Godot starts with; its script is app/main.gd
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
+  ai_prompts.json      changes to how AI prompts are worded
 app/                   the app: settings, logging, command line, and DeskDancerApp itself
   app_settings.gd      what is remembered between runs, and how it is saved
   buddy_config.gd      reads config/ (and the user's own settings)
@@ -191,6 +198,9 @@ toolkit/               making and changing buddies, with no windows in it
   gif_decoder.gd, gif_encoder.gd
                        reads and writes animated GIFs, in plain GDScript
   frame_exporter.gd    saves animations as GIF, PNG sprite sheets or PNG frames
+  ai_prompt.gd         writes prompts for AI image tools (calls no AI)
+  ai_keys.gd, ai_client.gd
+                       the user's own Gemini / Anthropic key, and the requests that use it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
   mate_room.gd         the room the mates share on a phone (and with --inside)
 characters/            the characters that come with the app
@@ -201,6 +211,8 @@ tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
   studio/settings_tab.gd
                        the Settings page (the Studio's first tab; all of it on a phone)
+  studio/ai_tab.gd, studio/keys_tab.gd
+                       the AI prompts tab, and the tab for the user's own AI key
   animation_editor.tscn, character_preview.tscn
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
@@ -243,10 +255,11 @@ The tests check the maths, every dance move, dance sessions, the settings, the p
 sprite maps, both characters, a simulated minute and a half of each mate's life, and the whole
 toolkit: labels (including that every label used in a script exists), folder settings, the
 command line, GIF writing and reading (against a GIF made by another program too), exports,
-saving settings (automatically and by hand), choosing where characters are saved, Buddy Studio
-and its Settings page (built without a screen), and adding, updating, replacing and unzipping
-buddies, the files a phone's file picker hands over, the inbox, and that damaged downloads
-leave nothing behind. The exit code is 0 when everything passes. (While they run,
+AI prompts, the user's own AI keys (the requests are built and the replies read, but nothing is
+ever sent), saving settings (automatically and by hand), choosing where characters are saved,
+Buddy Studio and its Settings page (built without a screen), and adding, updating, replacing
+and unzipping buddies, the files a phone's file picker hands over, the inbox, and that damaged
+downloads leave nothing behind. The exit code is 0 when everything passes. (While they run,
 Godot prints a few errors about a damaged `idle.png`: that picture is broken on purpose.)
 
 ## Exporting (making a program to hand out)
@@ -297,7 +310,7 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | Settings is a tab of Buddy Studio | **Settings** (the button in the corner, or the menu) fills the screen; the Back button closes it |
 | Open the characters folder, choose another one | The folder is shown, and its path can be copied; it is the app's private storage |
 | Drag files onto a mate, the inbox folder | **Settings > Add a character from a file...** opens the phone's own file picker |
-| Buddy Studio's editors, export and labels tabs | Not on a phone: make and edit characters on a computer |
+| Buddy Studio's editors, export, AI and labels tabs | Not on a phone: make and edit characters on a computer |
 | Always on top, click through empty space | Not needed |
 
 Everything else is the same code: the brain, the dance moves, the party, the menu, the

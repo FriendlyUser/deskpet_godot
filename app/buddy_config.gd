@@ -64,6 +64,10 @@ var settings_in_menu := true
 var studio_in_menu := true
 ## Show the folder and checking items in the Character menu.
 var character_tools_in_menu := true
+## Let users add their OWN Google Gemini or Anthropic key in Buddy Studio (the "AI keys" tab),
+## and use it from the AI prompts tab. The toolkit never ships a key; switch this off for builds
+## that should never contact an AI service at all.
+var allow_api_keys := true
 
 # The settings in use, the extra file they were read with, and the files they came from.
 static var _current: BuddyConfig = null
@@ -136,6 +140,7 @@ func apply(data: Dictionary) -> void:
 	settings_in_menu = _bool(data, "settings_in_menu", settings_in_menu)
 	studio_in_menu = _bool(data, "studio_in_menu", studio_in_menu)
 	character_tools_in_menu = _bool(data, "character_tools_in_menu", character_tools_in_menu)
+	allow_api_keys = _bool(data, "allow_api_keys", allow_api_keys)
 
 
 ## These settings as a Dictionary, in the same form as the JSON files.
@@ -153,6 +158,7 @@ func to_dict() -> Dictionary:
 		"settings_in_menu": settings_in_menu,
 		"studio_in_menu": studio_in_menu,
 		"character_tools_in_menu": character_tools_in_menu,
+		"allow_api_keys": allow_api_keys,
 	}
 
 

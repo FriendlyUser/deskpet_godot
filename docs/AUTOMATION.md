@@ -69,6 +69,7 @@ Each of these does its job, prints a report and quits without showing a mate. Th
 | `--check-character <folder or id>` | Prints a report on a buddy. |
 | `--list-characters` | Lists every buddy and where it lives. |
 | `--export <id or folder>` | Saves a buddy's animations as files (see below). |
+| `--ai-prompt <id or name>` | Prints AI prompts for a buddy ([AI_PROMPTS.md](AI_PROMPTS.md)). |
 | `--list-labels` / `--write-labels <file>` | Prints, or writes, every renamable text ([CUSTOMIZING.md](CUSTOMIZING.md)). |
 | `--config <file>` | Reads extra toolkit settings from this file (works with every option). |
 

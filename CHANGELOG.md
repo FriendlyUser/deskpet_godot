@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0: the AI features are back
+
+1.3.0 took the AI features out. They are back, as they were in 1.2, on top of the faster Studio.
+
+### Back
+- **AI prompts** tab in Buddy Studio, `--ai-prompt` on the command line, `toolkit/ai_prompt.gd`,
+  `config/ai_prompts.json`, Kori's sample brief and [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md).
+  As before, writing a prompt calls no AI: it is text to copy into any tool.
+- **AI keys** tab: each user can add their **own** Google Gemini or Anthropic key, to have
+  descriptions written and (with Gemini) pictures drawn and added. The toolkit still ships with
+  no key, asks before every request, and `"allow_api_keys": false` in
+  `config/buddy_config.json` takes the feature out of a build. (A key saved by 1.1 or 1.2 is
+  found again.)
+- The Animations tab's **AI prompt for this animation** button.
+
+### Changed
+- Both tabs are made the first time they are shown, like every other tab, so Buddy Studio still
+  opens as fast as in 1.3.0 and builds nothing for AI until someone looks at it.
+- A request Claude declines is now explained ("declined this request") instead of reported as
+  an empty reply, and Claude is given more room to answer (up to 16,000 tokens instead of
+  4,096), so a model that thinks first is less likely to be cut short.
+- Phones and tablets are unchanged: the Android build shows the Settings page only, has no AI
+  tab, and cannot contact an AI service.
+- 38 more automatic checks (232 in all): the AI prompts and keys, the two new replies, the AI
+  tabs opening, a build without the keys tab, and the animation editor's prompt button.
+
 ## 1.3.0: a clean Settings page, no AI, and phones
 
 ### New
