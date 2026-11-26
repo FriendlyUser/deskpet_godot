@@ -1,0 +1,260 @@
+class_name AiClient
+extends Node
+## Sends a request to Google Gemini or Anthropic Claude with the USER'S OWN key (see [AiKeys]).
+##
+## [b]Nothing here runs by itself.[/b] Buddy Studio only calls it when the user has added a key
+## and pressed a button that says it uses it (after asking first), so the toolkit never spends
+## anyone's money behind their back. Requests go straight from this computer to the provider;
+## there is no server in between.
+##
+## What each provider is used for:
+## [br]- [b]Text[/b] (both): turning a few words about a buddy into a clear description to draw from.
+## [br]- [b]Pictures[/b] (Gemini only; Claude does not make pictures): a sprite sheet or a reference
+##   sheet from one of [AiPrompt]'s prompts.
+##
+## Add it to the scene tree, then await its functions. Every function returns a Dictionary
+## that has "error" (a plain-language message) when something went wrong.
+## [codeblock]
+## var client := AiClient.new()
+## add_child(client)
+## var reply := await client.write_text(AiKeys.ANTHROPIC, "Describe a cute ice cube mascot.")
+## if reply.has("error"):
+##     print(reply["error"])
+## else:
+##     print(reply["text"])
+## [/codeblock]
+## The request-building and reply-reading functions are static and need no network, which is
+## how the automatic tests check them without a key.
+
+const GEMINI_URL := "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
+const ANTHROPIC_URL := "https://api.anthropic.com/v1/messages"
+const ANTHROPIC_VERSION := "2023-06-01"
+## The most Claude may write back. A description is a few sentences; the rest is room for a
+## model that thinks before it answers, which counts towards the limit too.
+const ANTHROPIC_MAX_TOKENS := 16000
+## Seconds to wait for a reply. Pictures can take a while.
+const TIMEOUT := 180.0
+
+
+## Asks [param provider] to write text for [param prompt]. Returns {"text"} or {"error"}.
+func write_text(provider: String, prompt: String) -> Dictionary:
+	var key := AiKeys.get_key(provider)
+	if key == "":
+		return {"error": "There is no %s key. Add yours in Buddy Studio > AI keys." % AiKeys.NAMES.get(provider, provider)}
+	var request := build_text_request(provider, key, AiKeys.model(provider, AiKeys.KIND_TEXT), prompt)
+	var reply := await _send(request)
+	if reply.has("error"):
+		return _scrubbed(reply, key)
+	return _scrubbed(parse_text_reply(provider, reply["code"], reply["body"]), key)
+
+
+## Asks Gemini to draw [param prompt]. Returns {"image": Image, "text"} or {"error"}.
+func make_image(prompt: String) -> Dictionary:
+	var key := AiKeys.get_key(AiKeys.GEMINI)
+	if key == "":
+		return {"error": "Pictures need a Google Gemini key. Add yours in Buddy Studio > AI keys."}
+	var model := AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_IMAGE)
+	var reply := await _send(build_image_request(key, model, prompt, ["TEXT", "IMAGE"]))
+	if not reply.has("error") and int(reply["code"]) == 400 and str(reply["body"]).to_lower().contains("modalit"):
+		# Some picture models only answer with a picture; ask again for just that.
+		reply = await _send(build_image_request(key, model, prompt, ["IMAGE"]))
+	if reply.has("error"):
+		return _scrubbed(reply, key)
+	return _scrubbed(parse_image_reply(reply["code"], reply["body"]), key)
+
+
+# ---- Building requests (no network) -------------------------------------------------------
+
+## The request for a text answer: {"url", "headers", "body"}.
+static func build_text_request(provider: String, key: String, model: String, prompt: String) -> Dictionary:
+	if provider == AiKeys.ANTHROPIC:
+		return {
+			"url": ANTHROPIC_URL,
+			"headers": PackedStringArray(["Content-Type: application/json", "x-api-key: " + key,
+				"anthropic-version: " + ANTHROPIC_VERSION]),
+			"body": JSON.stringify({
+				"model": model,
+				"max_tokens": ANTHROPIC_MAX_TOKENS,
+				"messages": [{"role": "user", "content": prompt}],
+			}),
+		}
+	return {
+		"url": GEMINI_URL % model.uri_encode(),
+		"headers": PackedStringArray(["Content-Type: application/json", "x-goog-api-key: " + key]),
+		"body": JSON.stringify({"contents": [{"role": "user", "parts": [{"text": prompt}]}]}),
+	}
+
+
+## The request for a Gemini picture. [param modalities] is what the reply may hold.
+static func build_image_request(key: String, model: String, prompt: String, modalities: Array) -> Dictionary:
+	return {
+		"url": GEMINI_URL % model.uri_encode(),
+		"headers": PackedStringArray(["Content-Type: application/json", "x-goog-api-key: " + key]),
+		"body": JSON.stringify({
+			"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+			"generationConfig": {"responseModalities": modalities},
+		}),
+	}
+
+
+# ---- Reading replies (no network) ------------------------------------------------------------
+
+## The text in a reply: {"text"} or {"error"}.
+static func parse_text_reply(provider: String, code: int, body: String) -> Dictionary:
+	var data: Variant = JSON.parse_string(body)
+	if code < 200 or code >= 300:
+		return {"error": error_message(provider, code, data)}
+	if not data is Dictionary:
+		return {"error": "The reply could not be read."}
+	var pieces := PackedStringArray()
+	if provider == AiKeys.ANTHROPIC:
+		# Claude can decline a request: the reply is then a success with nothing to use in it.
+		if str((data as Dictionary).get("stop_reason", "")) == "refusal":
+			return {"error": "%s declined this request. Try wording it differently." % AiKeys.NAMES[AiKeys.ANTHROPIC]}
+		# Claude may think before answering; only the "text" blocks are the answer.
+		for block: Variant in (data as Dictionary).get("content", []):
+			if block is Dictionary and block.get("type") == "text":
+				pieces.append(str(block.get("text", "")))
+	else:
+		for part: Dictionary in _gemini_parts(data):
+			if part.has("text") and not part.get("thought", false):
+				pieces.append(str(part["text"]))
+	var text := "".join(pieces).strip_edges()
+	if text == "":
+		return {"error": _empty_reason(provider, data)}
+	return {"text": text}
+
+
+## The picture in a Gemini reply: {"image": Image, "text"} or {"error"}.
+static func parse_image_reply(code: int, body: String) -> Dictionary:
+	var data: Variant = JSON.parse_string(body)
+	if code < 200 or code >= 300:
+		return {"error": error_message(AiKeys.GEMINI, code, data)}
+	if not data is Dictionary:
+		return {"error": "The reply could not be read."}
+	var image: Image = null
+	var texts := PackedStringArray()
+	for part: Dictionary in _gemini_parts(data):
+		if part.get("thought", false):
+			continue  # a draft from the model's thinking, not the answer
+		var inline: Variant = part.get("inlineData", part.get("inline_data"))
+		if inline is Dictionary:
+			var decoded := _decode_picture(str(inline.get("mimeType", inline.get("mime_type", ""))), str(inline.get("data", "")))
+			if decoded != null:
+				image = decoded  # the last picture is the finished one
+		elif part.has("text"):
+			texts.append(str(part["text"]))
+	if image == null:
+		var said := " It said: " + " ".join(texts).strip_edges().left(300) if not texts.is_empty() else ""
+		return {"error": _empty_reason(AiKeys.GEMINI, data) + said}
+	return {"image": image, "text": " ".join(texts).strip_edges()}
+
+
+## A plain-language explanation of an error reply.
+static func error_message(provider: String, code: int, data: Variant) -> String:
+	var detail := ""
+	if data is Dictionary and (data as Dictionary).get("error") is Dictionary:
+		detail = str(data["error"].get("message", ""))
+	var who: String = AiKeys.NAMES.get(provider, provider)
+	var reason: String
+	# Gemini answers a bad key with error 400 rather than 401, so the message is checked too.
+	if code == 400 and (detail.to_lower().contains("api key") or detail.contains("API_KEY_INVALID")):
+		code = 401
+	match code:
+		400:
+			reason = "%s could not use the request." % who
+		401, 403:
+			reason = "%s refused the key. Check it in Buddy Studio > AI keys." % who
+		404:
+			reason = "%s does not know that model. Check the model name in Buddy Studio > AI keys." % who
+		429:
+			reason = "%s says there have been too many requests, or the account is out of credit." % who
+		_:
+			reason = "%s is not answering properly right now (error %d). Try again in a moment." % [who, code] if code >= 500 \
+					else "%s answered with error %d." % [who, code]
+	return reason + (" (" + detail.left(400) + ")" if detail != "" else "")
+
+
+static func _gemini_parts(data: Dictionary) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = []
+	var candidates: Variant = data.get("candidates")
+	if candidates is Array and not (candidates as Array).is_empty() and candidates[0] is Dictionary:
+		var content: Variant = candidates[0].get("content")
+		if content is Dictionary and content.get("parts") is Array:
+			for part: Variant in content["parts"]:
+				if part is Dictionary:
+					parts.append(part)
+	return parts
+
+
+## Why a successful reply had nothing in it (usually a safety block).
+static func _empty_reason(provider: String, data: Variant) -> String:
+	if data is Dictionary:
+		var feedback: Variant = data.get("promptFeedback")
+		if feedback is Dictionary and feedback.get("blockReason"):
+			return "The request was blocked (%s). Try wording it differently." % feedback["blockReason"]
+		var candidates: Variant = data.get("candidates")
+		if candidates is Array and not (candidates as Array).is_empty() and candidates[0] is Dictionary:
+			var finish := str(candidates[0].get("finishReason", ""))
+			if finish != "" and finish != "STOP":
+				return "Nothing came back (%s). Try wording it differently." % finish
+		if str(data.get("stop_reason", "")) == "max_tokens":
+			return "The answer was cut short before any text came back."
+	return "%s sent back nothing usable." % AiKeys.NAMES.get(provider, provider)
+
+
+static func _decode_picture(mime: String, base64: String) -> Image:
+	if base64 == "":
+		return null
+	var bytes := Marshalls.base64_to_raw(base64)
+	var image := Image.new()
+	var error: Error
+	match mime.to_lower():
+		"image/jpeg", "image/jpg":
+			error = image.load_jpg_from_buffer(bytes)
+		"image/webp":
+			error = image.load_webp_from_buffer(bytes)
+		_:
+			error = image.load_png_from_buffer(bytes)
+	if error != OK or image.is_empty():
+		return null
+	image.convert(Image.FORMAT_RGBA8)
+	return image
+
+
+# ---- Sending -----------------------------------------------------------------------------------
+
+## Sends a request and waits for the reply: {"code", "body"} or {"error"}.
+func _send(request: Dictionary) -> Dictionary:
+	var http := HTTPRequest.new()
+	http.timeout = TIMEOUT
+	add_child(http)
+	var started := http.request(request["url"], request["headers"], HTTPClient.METHOD_POST, request["body"])
+	if started != OK:
+		http.queue_free()
+		return {"error": "The request could not be sent (%s)." % error_string(started)}
+	var result: Array = await http.request_completed  # [result, response code, headers, body]
+	http.queue_free()
+	if result[0] != HTTPRequest.RESULT_SUCCESS:
+		return {"error": _connection_problem(result[0])}
+	return {"code": int(result[1]), "body": (result[3] as PackedByteArray).get_string_from_utf8()}
+
+
+static func _connection_problem(result: int) -> String:
+	match result:
+		HTTPRequest.RESULT_TIMEOUT:
+			return "No reply within %d seconds. Try again." % int(TIMEOUT)
+		HTTPRequest.RESULT_CANT_RESOLVE, HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_CONNECTION_ERROR:
+			return "Could not reach the provider. Check the internet connection."
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
+			return "A secure connection could not be made. Check the computer's date and time."
+	return "The request failed (code %d)." % result
+
+
+## [param reply] with the key taken out of any message, just in case a provider echoes it.
+static func _scrubbed(reply: Dictionary, key: String) -> Dictionary:
+	if reply.has("error"):
+		reply["error"] = AiKeys.scrub(str(reply["error"]), key)
+	if reply.has("text"):
+		reply["text"] = AiKeys.scrub(str(reply["text"]), key)
+	return reply

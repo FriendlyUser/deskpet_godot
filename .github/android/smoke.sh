@@ -116,14 +116,33 @@ collector=$!
 
 # An emulated phone with no graphics card is slow, and Android sometimes offers to close an
 # app (often its own home screen) that is taking its time. Say "Wait", so the box is not in
-# the way of the next touch.
+# the way of the next touch. There can be more than one box, one behind the other, and one can
+# take a moment to go, so this looks again until none is left.
 patience() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  if adb shell cat /sdcard/ui.xml 2> /dev/null | grep -q "isn't responding"; then
+  local round
+  for round in 1 2 3 4; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    if ! adb shell cat /sdcard/ui.xml 2> /dev/null | grep -q "isn't responding"; then
+      return 0
+    fi
     echo "(Android says something isn't responding: choosing Wait)"
-    tap_text "Wait" "wait-$1" || true
-    sleep 2
-  fi
+    tap_text "Wait" "wait-$1-$round" || true
+    sleep 3
+  done
+}
+# Presses the button called $1 and waits up to $3 seconds for the app to log $2. A touch can be
+# swallowed by one of Android's own boxes (see patience), so when the app says nothing, whatever
+# is in the way is dealt with and the button is pressed again: three tries in all. (A touch that
+# did arrive is logged well within the wait, so a switch is never flipped twice.)
+press_until() {
+  local try
+  for try in 1 2 3; do
+    press "$1" || return 1
+    wait_for "$2" "$3" && return 0
+    echo "(the app did not answer that touch: try $try of 3)"
+    patience "retry-$try"
+  done
+  return 1
 }
 
 log "starting the app"
@@ -143,8 +162,7 @@ if [ -z "$(adb shell pidof $pkg)" ]; then
 fi
 
 log "opening Settings"
-press "Settings"
-wait_for "Settings opened" 30
+press_until "Settings" "Settings opened" 30
 wait_for 'Settings button "Close" at ' 20
 sleep 3
 patience settings
@@ -155,8 +173,7 @@ check "and says where characters are added from" 'Settings button "Add a charact
 app_log | grep -F "Settings button" | sed -E 's/.*(Settings button)/  \1/'
 
 log "flipping a switch"
-press "Wander around"
-wait_for "Setting wander is now false" 20
+press_until "Wander around" "Setting wander is now false" 20
 check "a switch on the page changes the setting" "Setting wander is now false"
 shot 3-switch
 

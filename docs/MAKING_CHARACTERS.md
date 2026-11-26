@@ -14,8 +14,9 @@ start the finished program with `--studio` (or its `DeskDancer Studio.cmd` / `de
 launcher), or open `tools/buddy_studio.tscn` in Godot and press **F6**. It works the same in
 the finished program on Windows, Linux and macOS as in Godot. It makes new buddies, imports
 pictures, GIFs, folders and .zip files, adds sprites to a buddy, sets up every animation by
-pointing and clicking, previews it, and exports GIFs and PNGs. Everything below is what it does
-for you, for when you want to know or prefer to work by hand.
+pointing and clicking, previews it, exports GIFs and PNGs, and writes prompts for AI image tools
+([AI_PROMPTS.md](AI_PROMPTS.md)). Everything below is what it does for you, for when you want to
+know or prefer to work by hand.
 
 ---
 

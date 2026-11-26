@@ -45,6 +45,8 @@ Automation (each does its job, prints a report and quits; exit code 0 = success)
       --out <folder>          ...into this folder (default: the exports folder)
       --scale <number>        ...resized (0.5 = half size)
       --background <colour>   ...over a colour such as "#ffffff" instead of transparent
+  --ai-prompt <id or name>    Print AI prompts for a buddy's pictures (copy them into any AI
+      --clip <name|all>       image tool; nothing is sent anywhere). Default: every picture.
   --list-labels               Print every renamable label and its current text, as JSON
   --write-labels <file>       Write every label to a JSON file, ready to edit
 """
@@ -81,7 +83,7 @@ var import_inbox := false
 var list_characters := false
 ## A buddy to export (--export), or "".
 var export_character := ""
-## The animation to export (--clip): a name, or "all".
+## The animation to export or write a prompt for (--clip): a name, or "all".
 var clip := "all"
 ## "gif", "sheet" or "frames" (--format).
 var export_format := "gif"
@@ -91,6 +93,8 @@ var out_folder := ""
 var scale := 1.0
 ## A colour to export over (--background), or "" for transparent.
 var background := ""
+## A buddy (or a new buddy's name) to write AI prompts for (--ai-prompt), or "".
+var ai_prompt := ""
 ## Print the labels, then quit (--list-labels).
 var list_labels := false
 ## A file to write every label to (--write-labels), or "".
@@ -146,6 +150,8 @@ static func parse(args: PackedStringArray) -> CommandLine:
 				o.scale = clampf(next.to_float(), 0.05, 8.0) if next.is_valid_float() else 1.0
 			"--background":
 				o.background = next
+			"--ai-prompt":
+				o.ai_prompt = next
 			"--write-labels":
 				o.write_labels = next
 			_:
@@ -178,5 +184,5 @@ static func parse(args: PackedStringArray) -> CommandLine:
 ## True when the options ask for a job to be done instead of starting the mates.
 func is_batch() -> bool:
 	return check_character != "" or not add_characters.is_empty() or new_character != "" \
-			or import_inbox or list_characters or export_character != "" \
+			or import_inbox or list_characters or export_character != "" or ai_prompt != "" \
 			or list_labels or write_labels != ""

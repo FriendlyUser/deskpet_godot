@@ -67,4 +67,12 @@
   // Show "Open characters folder", "Reload characters" and "Check characters..." in the
   // Character menu.
   "character_tools_in_menu": true,
+
+  // YOUR OWN AI KEY (optional). Lets each user paste their own Google Gemini or Anthropic
+  // Claude key into Buddy Studio > AI keys, and use it to write descriptions and (Gemini)
+  // draw sprite sheets. The toolkit never contains a key and there is no place in this file
+  // for one: never put an API key in a build. Keys stay on the user's own computer, and
+  // nothing contacts an AI unless the user presses a button that says so.
+  // false = hide the AI keys tab and those buttons; nothing ever contacts an AI service.
+  "allow_api_keys": true,
 }
