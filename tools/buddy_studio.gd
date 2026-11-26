@@ -20,10 +20,12 @@ extends Control
 ##   prompts tab can write descriptions and draw pictures with it. Optional, never shipped with
 ##   a key, and left out when config/buddy_config.json says "allow_api_keys": false.
 ## [br]- [b]Labels[/b]: rename any text the app shows.
+## [br]- [b]Help[/b]: the in-app guide to everything above, and "About and credits"
+##   (tools/studio/help_tab.gd; the pages are text files in res://config/help/, see [HelpPages]).
 ##
 ## [b]Compact.[/b] With [member compact] set, the Studio is the Settings page alone, with a Close
-## button: that is what a phone shows (see [Platform]), and what "Settings..." opens in a build
-## whose [BuddyConfig] hides the Studio.
+## button and a Help button that swaps the page for the help: that is what a phone shows (see
+## [Platform]), and what "Settings..." opens in a build whose [BuddyConfig] hides the Studio.
 ##
 ## [b]Quick to open.[/b] A tab is only built the first time it is shown, the tabs share one
 ## [CharacterLibrary] and one selected buddy (picking a buddy in one tab picks it in the
@@ -43,9 +45,9 @@ signal close_requested
 ## The tabs, in order, and the label each one's title comes from. Each tab is built by
 ## [method _make_tab] the first time it is shown. (A build can leave the "keys" tab out; see
 ## [member BuddyConfig.allow_api_keys].)
-const TABS := ["settings", "buddies", "animations", "preview", "export", "ai", "keys", "labels"]
+const TABS := ["settings", "buddies", "animations", "preview", "export", "ai", "keys", "labels", "help"]
 const TAB_TITLES := ["studio.tab_settings", "studio.tab_buddies", "studio.tab_animations", "studio.tab_preview",
-	"studio.tab_export", "studio.tab_ai", "studio.tab_keys", "studio.tab_labels"]
+	"studio.tab_export", "studio.tab_ai", "studio.tab_keys", "studio.tab_labels", "studio.tab_help"]
 
 ## True when the app is showing the Studio; false when it was run on its own (F6), in which
 ## case it reads the settings and sets up the window itself.
@@ -68,6 +70,9 @@ var _status: Label
 var _tabs: TabContainer
 var _shown := PackedStringArray()  # the names of the tabs this Studio has, in the order they are shown
 var _built := {}  # tab name -> the Control built for it
+# Compact only: the column the page sits in, and the button that swaps Settings and Help.
+var _compact_column: VBoxContainer
+var _help_button: Button
 
 
 func _ready() -> void:
@@ -150,6 +155,14 @@ func _build() -> void:
 		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		column.add_child(page)
 		_built["settings"] = page
+		# The help is one button away, next to Close.
+		_compact_column = column
+		_help_button = StudioUI.button(Labels.text("studio.help_button"), func() -> void:
+			show_tab("settings" if _compact_help_showing() else "help"))
+		bar.add_child(_help_button)
+		bar.move_child(_help_button, bar.get_child_count() - 2)
+		if start_tab == "help":
+			show_tab("help")
 		return
 
 	_tabs = TabContainer.new()
@@ -202,6 +215,8 @@ func _make_tab(key: String) -> Control:
 			made = preload("res://tools/studio/keys_tab.gd").new()
 		"labels":
 			made = preload("res://tools/studio/labels_tab.gd").new()
+		"help":
+			made = preload("res://tools/studio/help_tab.gd").new()
 		"animations":
 			made = preload("res://tools/animation_editor.tscn").instantiate()
 			made.connect("export_requested", func(folder: String, clip: String) -> void:
@@ -222,10 +237,43 @@ func _make_tab(key: String) -> Control:
 	return made
 
 
-## Switches to the tab called [param key] (one of [constant TABS]).
+## Switches to the tab called [param key] (one of [constant TABS]). Compact, only "settings"
+## and "help" exist, and the Help button swaps between them.
 func show_tab(key: String) -> void:
+	if compact:
+		if key == "help" or key == "settings":
+			_show_compact_page(key)
+		return
 	if _tabs != null and _shown.has(key):
 		_tabs.current_tab = _shown.find(key)
+
+
+## Opens the help on the page with this id (see [HelpPages]); "about" is About and credits.
+func show_help(page_id: String = "") -> void:
+	show_tab("help")
+	var help := tab("help")
+	if help != null and page_id != "":
+		help.call("show_topic", page_id)
+
+
+## Compact: shows the Settings page or the help in the one column, building the help the
+## first time it is wanted.
+func _show_compact_page(key: String) -> void:
+	if _compact_column == null:
+		return
+	if key == "help" and not _built.has("help"):
+		var help := _make_tab("help")
+		help.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_compact_column.add_child(help)
+		_built["help"] = help
+	if _built.has("help"):
+		(_built["help"] as Control).visible = key == "help"
+	(_built["settings"] as Control).visible = key != "help"
+	_help_button.text = Labels.text("studio.help_back") if key == "help" else Labels.text("studio.help_button")
+
+
+func _compact_help_showing() -> bool:
+	return _built.has("help") and (_built["help"] as Control).visible
 
 
 # ---- Shared state -----------------------------------------------------------------------------

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased: help inside the app
+
+### New
+- **Help inside the app**: right-click a mate > **Help...**, or Buddy Studio's new **Help** tab.
+  Thirteen pages (getting started, the menu, Settings, adding and making buddies, Buddy Studio,
+  exporting, AI prompts and keys, renaming, where every file is on this computer, the command
+  line, troubleshooting) with a search box. On a phone, and in the Settings-only window, a
+  **Help** button swaps the Settings page for the help.
+- The pages are plain text files in `config/help/` (a little Markdown, turned into rich text by
+  `toolkit/help_pages.gd`), with this computer's real folders filled in, so builds can rewrite
+  or translate them.
+- **About and credits**: right-click a mate > **About DeskDancer...**, the last help page, the
+  README and `--help` credit David Li, with davidli012345@gmail.com for more information
+  (`app/credits.gd`).
+- New automatic checks for the help pages and credits.
+
 ## 1.5.0: Ember
 
 ### New

@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_test_remix()
 	_test_brain()
 	_test_labels()
+	_test_help()
 	_test_config()
 	_test_command_line()
 	_test_gif()
@@ -345,7 +346,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -373,6 +374,30 @@ func _scripts(dir: String) -> PackedStringArray:
 		if not sub.begins_with("."):
 			out.append_array(_scripts(dir.path_join(sub)))
 	return out
+
+
+func _test_help() -> void:
+	print("In-app help")
+	var pages := HelpPages.pages()
+	_check(pages.size() >= 14, "the help has its pages (%d)" % pages.size())
+	var problems := PackedStringArray()
+	var known := RegEx.create_from_string("\\{(app|version|characters_folder|user_folder|inbox|exports|settings_file|author|email)\\}")
+	for page in pages:
+		if str(page["title"]).strip_edges() == "" or str(page["text"]).strip_edges() == "":
+			problems.append("%s is empty" % page["id"])
+		if known.search(str(page["title"]) + str(page["text"])) != null:
+			problems.append("%s has a placeholder left" % page["id"])
+		if str(page["text"]).contains("**") or str(page["text"]).contains("]("):
+			problems.append("%s has Markdown left over" % page["id"])
+	_check(problems.is_empty(), "every page has a title and text, all filled in: %s" % [problems])
+	var about: Dictionary = pages[pages.size() - 1]
+	_check(about["id"] == HelpPages.ABOUT_ID and str(about["text"]).contains(Credits.AUTHOR)
+		and str(about["text"]).contains("[url=mailto:%s]" % Credits.EMAIL), "the last page is About and credits, with the author and a link to e-mail them")
+	_check(HelpPages.to_bbcode("**Bold** and `code` and [a link](https://x.y)") == "[b]Bold[/b] and [code][color=%s]code[/color][/code] and [url=https://x.y]a link[/url]" % HelpPages.CODE_COLOR,
+		"bold, code and links")
+	_check(HelpPages.to_bbcode("a point [x, y]") == "a point [lb]x, y[rb]", "stray brackets are shown, not read as tags")
+	_check(HelpPages.to_bbcode("| A | B |\n| --- | --- |\n| 1 | 2 |").begins_with("[table=2][cell][b]A[/b]"), "tables, with a bold header")
+	_check(Credits.line().contains(Credits.EMAIL), "--help names the author and their e-mail address")
 
 
 func _test_config() -> void:
@@ -723,7 +748,8 @@ func _test_studio() -> void:
 	studio.connect("settings_changed", func(what: String) -> void: changes.append(what))
 	root.add_child(studio)
 	var tabs: TabContainer = studio.find_children("*", "TabContainer", true, false)[0]
-	_check(tabs.get_tab_count() == 8 and tabs.get_tab_title(0) == "Settings", "eight tabs, Settings first")
+	_check(tabs.get_tab_count() == 9 and tabs.get_tab_title(0) == "Settings" and tabs.get_tab_title(8) == "Help",
+		"nine tabs, Settings first and Help last")
 	var settings_tab: Control = studio.call("tab", "settings")
 	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
 
@@ -779,7 +805,7 @@ func _test_studio() -> void:
 	root.add_child(keyless)
 	var keyless_tabs: TabContainer = keyless.find_children("*", "TabContainer", true, false)[0]
 	keyless.call("show_tab", "labels")
-	_check(keyless_tabs.get_tab_count() == 7 and keyless.call("tab", "keys") == null and keyless.call("tab", "ai") != null
+	_check(keyless_tabs.get_tab_count() == 8 and keyless.call("tab", "keys") == null and keyless.call("tab", "ai") != null
 		and keyless_tabs.get_tab_title(keyless_tabs.current_tab) == Labels.text("studio.tab_labels") and keyless.call("tab", "labels") != null,
 		"a build with \"allow_api_keys\": false has no AI keys tab (and the other tabs still line up)")
 	keyless.free()

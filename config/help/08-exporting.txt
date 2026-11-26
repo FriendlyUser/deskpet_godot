@@ -1,0 +1,20 @@
+# Exporting GIFs and PNGs
+
+Buddy Studio's **Export GIF / PNG** tab saves your buddies as files, to share or to use somewhere else.
+
+## Two kinds of export
+- **An animation, exactly as drawn**: one animation (or every one) of a picture buddy, frame for frame, with its own timing.
+- **A performance**: any buddy, including ones drawn in code, doing a move: a dance, walking, sitting or napping, with its shadow and sparkles. Choose how many seconds and how many frames per second.
+
+## Three formats
+| Format | What you get |
+| --- | --- |
+| **Animated GIF** | one `.gif` that plays anywhere: chats, web pages, shop pages |
+| **PNG sprite sheet** | one `.png` holding every frame in a grid, named the way {app} reads it (such as `walk_8x1.png`), so it can go straight into another buddy |
+| **PNG frames** | a folder with one `.png` per frame |
+
+**Size (%)** makes the export bigger or smaller. GIFs can keep a **transparent background**, or be drawn over a colour you pick (soft edges look best over the colour they will be shown on).
+
+## Where the files go
+`{exports}`
+**Open export folder** opens it. You can choose another folder each time.

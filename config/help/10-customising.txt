@@ -1,0 +1,12 @@
+# Renaming and customising
+
+## Rename anything
+Buddy Studio's **Labels** tab lists every piece of text {app} shows: the menu, the dance moves, the routines, messages, and Buddy Studio itself. Double-click a line in **Your text**, type, and press **Save**. The menu uses the new text the next time it opens. Words in braces, such as `{name}`, are filled in by {app}: keep them where you want the value to appear.
+
+To rename a buddy, pick it in **Buddies** and press **Rename...**; to rename one of its dances, use the **Animations** tab.
+
+## Change where things are
+**Settings > Your characters > Change...** picks the folder your characters are saved in. For someone making their own version of {app}, the file `config/buddy_config.json` decides where buddies are looked for, where new ones go, the inbox, the exports folder, and which menu items are shown. Every setting in it is explained.
+
+## For people making their own version
+{app} is also a toolkit for making desktop buddies of your own, written in GDScript for the Godot engine. Everything is commented, and it comes with guides: `README.md`, and in `docs/`, `MAKING_CHARACTERS.md`, `AUTOMATION.md`, `CUSTOMIZING.md` and `AI_PROMPTS.md`. These help pages are plain text files in `config/help/`, so they can be rewritten or translated too.

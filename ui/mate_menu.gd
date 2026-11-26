@@ -169,6 +169,9 @@ func _build() -> void:
 	menu.add_separator()
 	if config.settings_in_menu:
 		_add_item(menu, Labels.text("menu.settings"), func() -> void: app.open_studio("settings", _stage))
+	# The in-app guide, and who made the app (always there).
+	_add_item(menu, Labels.text("menu.help"), func() -> void: app.open_help("", _stage))
+	_add_item(menu, Labels.text("menu.about"), func() -> void: app.open_help(HelpPages.ABOUT_ID, _stage))
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 

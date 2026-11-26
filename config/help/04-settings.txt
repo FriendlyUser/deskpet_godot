@@ -1,0 +1,20 @@
+# Settings
+
+Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every change takes effect straight away.
+
+| Card | What is on it |
+| --- | --- |
+| **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, and the tempo. |
+| **On the desktop** | Always on top, and click through empty space. |
+| **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
+| **Saving** | **Save changes as I make them**, **Save now**, **Reset to defaults**, and where the settings file is. |
+
+## Where your characters are saved
+On this computer that is:
+`{characters_folder}`
+**Change...** picks another folder (the characters that come with the app stay available). **Use the usual folder** goes back.
+
+## How settings are saved
+With **Save changes as I make them** ticked (the usual), every change is saved at once. Untick it to try things out: changes then last until you quit, unless you press **Save now**. **Reset to defaults** puts every setting back as it was when {app} was new. The settings file is:
+`{settings_file}`

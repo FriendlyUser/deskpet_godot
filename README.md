@@ -105,6 +105,17 @@ choose the character and size, add more mates, open **Settings** or **Buddy Stud
 wandering, dancing on its own, gravity, effects, always-on-top and click-through on and off.
 Everything is remembered between runs.
 
+### Help inside the app
+
+Right-click a mate and choose **Help...** (or open Buddy Studio's **Help** tab) for a full guide
+inside the app: getting started, the menu, Settings, adding and making buddies, Buddy Studio,
+exporting, AI prompts and keys, renaming, where every file is on *this* computer, the command
+line, and troubleshooting. It has a search box, and on a phone it is behind the Settings page's
+**Help** button. **About DeskDancer...** in the same menu goes straight to the credits.
+
+The pages are plain text files in `config/help/`, so a build can rewrite or translate them
+(see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)).
+
 ### Settings
 
 Right-click a mate and choose **Settings...** It is one page:
@@ -206,6 +217,7 @@ main.tscn              the scene Godot starts with; its script is app/main.gd
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
+  help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
 app/                   the app: settings, logging, command line, and DeskDancerApp itself
   app_settings.gd      what is remembered between runs, and how it is saved
@@ -392,5 +404,12 @@ older one by hand until then.
 
 ## Credits
 
-Remix and Kori are original characters made for DeskDancer. The Godot version was ported from
-the C# app at https://github.com/FriendlyUser/deskdancer, and follows its behaviour move for move.
+The DeskDancer Buddy Toolkit is made by **David Li**. For more information, questions, ideas or
+custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
+
+Remix, Kori and Ember are original characters made for DeskDancer. The Godot version was ported
+from the C# app at https://github.com/FriendlyUser/deskdancer, and follows its behaviour move for
+move.
+
+The same credits are inside the app (right-click a mate > **About DeskDancer...**, or Buddy
+Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

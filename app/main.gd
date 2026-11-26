@@ -54,7 +54,7 @@ func _ready() -> void:
 	Log.verbose = options.verbose or OS.is_stdout_verbose()
 	Platform.force_inside = options.inside
 	if options.help:
-		print(CommandLine.HELP_TEXT)
+		print(CommandLine.HELP_TEXT + "\n" + Credits.line())
 		get_tree().quit()
 		return
 
@@ -452,6 +452,15 @@ func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
 	_studio.connect("settings_changed", func(_what: String) -> void: apply_settings())
 	_studio.connect("characters_changed", _rescan)
 	Log.info("Settings opened")
+
+
+## Opens the in-app help (Buddy Studio's Help tab; on a phone, the help behind the Settings
+## page's Help button), on the page with this id: "" for the first page, "about" for About and
+## credits. See [HelpPages].
+func open_help(page_id: String = "", stage: MateStage = null) -> void:
+	open_studio("help", stage)
+	if _studio != null:
+		_studio.call("show_help", page_id)
 
 
 ## Closes Buddy Studio (or the Settings page), if it is open.

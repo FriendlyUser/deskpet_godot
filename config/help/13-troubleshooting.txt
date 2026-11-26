@@ -1,0 +1,26 @@
+# Troubleshooting
+
+## Buddy Studio or Settings does not seem to open
+With more than one screen, it opens on the screen your mouse pointer is on. Choose it again from the menu to bring it to the front.
+
+## A character says "could not load"
+Right-click > **Character > Check characters...** says what is wrong with it, file by file. The buddy shows Remix until it is fixed. Common reasons:
+- there is no picture in its folder;
+- a sprite sheet's grid in its name does not match the picture (`walk_8x1.png` must be 8 frames across);
+- an animated WebP, which has to be turned into a GIF or a sprite sheet first;
+- a mistake in its `character.json` (Buddy Studio's **Animations** tab rewrites it correctly).
+
+## A new buddy does not show up
+Choose **Character > Reload characters**. A buddy must be in its own folder, with at least one picture in it. Something left in the inbox that could not be added is in the inbox's `_failed` folder, next to a note saying why.
+
+## The buddy is too big, too small, or floats
+Change **Size** in the menu. If it floats above the floor or sinks into it, open the **Animations** tab, tick **Set the feet myself**, and click between its feet.
+
+## Clicks do not reach the windows behind it
+Switch on **Click through empty space**. While a buddy is dancing or sparkling, its whole window takes clicks on Windows; that stops when it is still again.
+
+## A Windows or macOS warning when it starts
+The program is not signed with a certificate, so Windows SmartScreen or macOS Gatekeeper warns about it. On Windows choose **More info > Run anyway**; on macOS right-click the app and choose **Open** the first time.
+
+## Still stuck?
+The log, `deskdancer.log` in `{user_folder}`, says what went wrong. Write to {author} at [{email}](mailto:{email}) and include it.

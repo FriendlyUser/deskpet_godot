@@ -1,0 +1,20 @@
+# Using your buddy
+
+## With the mouse
+| Do this | And your buddy |
+| --- | --- |
+| Click it | hops and throws out hearts |
+| Double-click it | dances; double-click again to stop |
+| Drag it | is carried along; let go in mid-air and it falls, or throw it |
+| Drop pictures, GIFs, a folder or a .zip on it | turns into a new buddy made from them |
+| Right-click it | opens the menu |
+| Move the mouse over it | its eyes follow the pointer (for buddies drawn with eyes) |
+
+## On its own
+When you leave it be, your buddy wanders along the bottom of the screen, stops for a while, sits down, takes naps, and now and then breaks into a dance. Each of those can be switched off: see *The right-click menu* and *Settings*.
+
+## On a phone or tablet
+The buddies live inside the app's window, standing on a floor. Tap, double-tap and drag work like clicking, double-clicking and dragging. **Hold a finger on a buddy** to open its menu. The **Settings** button in the corner opens the settings; the Back button closes them.
+
+## More than one buddy
+Right-click > **Add another mate** and pick a character. Every buddy has its own window, its own character and its own size, and they all dance to the same beat. **Remove this mate** takes one away (there is always at least one). A **Dance party** gets every buddy dancing together, non-stop.

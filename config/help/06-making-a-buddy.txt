@@ -1,0 +1,34 @@
+# Making your own buddy
+
+A buddy made of pictures needs no programming at all. One picture is enough: a buddy with only an idle picture still walks, sits, naps and does all 15 built-in dances, because {app} moves the picture about for it.
+
+## The pictures
+Use a **transparent background** (PNG or WebP). A drawing on a plain white or green background also works: a flat colour that touches all four corners is removed for you.
+
+Name each file after what it is for:
+
+| File name | Used when the buddy is |
+| --- | --- |
+| `idle` | standing still |
+| `walk` | wandering along the floor |
+| `sit` | sitting |
+| `sleep` | napping (without it, `sit` is used) |
+| `drag` | being carried (without it, `fall` is used) |
+| `fall` | dropping through the air (without it, `drag` is used) |
+| `dance`, `dance_anything` | each one becomes its own dance in the menu |
+
+## Animations
+An animation can be:
+- **an animated GIF**, such as `walk.gif`;
+- **a sprite sheet**: one picture holding a grid of frames, with the grid at the end of the name. `walk_8x1.png` is 8 frames across and 1 down; `dance_spin_4x3.png` is 4 across and 3 down. Frames are read left to right, then top to bottom;
+- **a folder of frames**: `walk/001.png`, `walk/002.png` and so on.
+
+Draw every animation at the same size as the idle picture, with the character standing on the bottom of its frame.
+
+## Fine-tuning
+A file called `character.json` in the buddy's folder can set its name, height, which way it faces, the speed of each animation and more. You never have to write it by hand: Buddy Studio's **Animations** tab writes it for you. The full list of settings is in the guide that comes with the toolkit, `docs/MAKING_CHARACTERS.md`.
+
+## Changing a buddy that came with the app
+The buddies that come with {app} cannot be changed where they are. In Buddy Studio pick one and press **Make an editable copy...**: the copy is yours to change. Buddies drawn in code, such as Remix, can only be changed in the Godot editor.
+
+## Please use artwork you made, or have permission to use.

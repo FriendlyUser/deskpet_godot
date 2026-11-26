@@ -1,0 +1,26 @@
+# Buddy Studio
+
+Buddy Studio is where buddies are made and changed. Open it from a buddy (right-click > **Character > Buddy Studio...**), or start {app} with `--studio` to open it on its own. A finished program may also have a launcher next to it: `DeskDancer Studio.cmd` on Windows, `deskdancer-studio.sh` on Linux. With several screens, it opens on the one your mouse is on.
+
+## The tabs
+| Tab | What it is for |
+| --- | --- |
+| **Settings** | The switches, where your characters are saved, and how settings are saved (see *Settings*). |
+| **Buddies** | Every buddy, with its picture and a check of its files. Make, import, copy, rename and delete buddies, add sprites to one, or open its folder. |
+| **Animations** | Point each animation at its pictures, set the grid, the speed and where the feet are, watch it play, and save. |
+| **Preview** | Watch a buddy do anything it can do, at any size and tempo. **Show feet** marks where {app} thinks its feet are. |
+| **Export GIF / PNG** | Save animations as GIFs or PNGs (see *Exporting GIFs and PNGs*). |
+| **AI prompts** | Prompts to paste into an AI image tool (see *AI prompts and keys*). |
+| **AI keys** | Where you can add your own AI key, if you want to. |
+| **Labels** | Rename anything {app} shows (see *Renaming and customising*). |
+| **Help** | This guide. |
+
+## The Animations tab, step by step
+- Pick the buddy at the top, and an animation in the list on the left (or type a name such as `dance_spin` and press **Add animation**).
+- Choose the picture it comes from, and how many columns and rows of frames it has. Tick **Show the whole picture** to see the grid.
+- Set the frames per second, press **Play** to watch it, and click the picture to set where the feet are.
+- Press **Save**. Your buddy on the desktop changes straight away.
+- **Add pictures...** copies new pictures or GIFs into the buddy; **Replace this animation's pictures...** swaps one animation's pictures for new ones.
+
+## Good to know
+Slow jobs, such as adding a big GIF or exporting, run in the background, so the window never freezes. Whatever you change shows up on your desktop straight away.

@@ -71,6 +71,8 @@ const DEFAULTS := {
 	"menu.always_on_top": "Always on top",
 	"menu.click_through": "Click through empty space",
 	"menu.settings": "Settings...",
+	"menu.help": "Help...",
+	"menu.about": "About {app}...",
 	"menu.quit": "Quit",
 
 	# ---- Routines (named lists of moves, see engine/routine.gd) -----------------------------
@@ -88,6 +90,23 @@ const DEFAULTS := {
 	"studio.tab_ai": "AI prompts",
 	"studio.tab_keys": "AI keys",
 	"studio.tab_labels": "Labels",
+	"studio.tab_help": "Help",
+	"studio.help_search": "Search the help",
+	"studio.help_none": "No page mentions that.",
+	"studio.help_button": "Help",
+	"studio.help_back": "Settings",
+
+	# ---- The in-app help: the About and credits page (see toolkit/help_pages.gd) -----------------
+	"help.about_title": "About and credits",
+	"help.about_heading": "About {app}",
+	"help.about_intro": "{app} is a little buddy that lives on your desktop and dances, and a toolkit for making buddies of your own.",
+	"help.about_version": "Version",
+	"help.about_made_by": "Made by",
+	"help.about_contact": "Contact",
+	"help.about_code": "Source code",
+	"help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
+	"help.about_thanks_heading": "Thanks",
+	"help.about_thanks": "Remix, Kori and Ember are original characters made for DeskDancer. This version is built with the Godot engine and was ported from the DeskDancer desktop app ({original}), following it move for move.",
 	"studio.ok": "OK",
 	"studio.cancel": "Cancel",
 	"studio.save": "Save",

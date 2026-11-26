@@ -1,0 +1,31 @@
+# Adding buddies
+
+There are five ways to add a buddy. They all check the new buddy carefully before it is added, so a broken download can never spoil a buddy that already works.
+
+## 1. Drag it onto your buddy
+Drag pictures, an animated GIF, a character folder or a .zip file onto a buddy. A new buddy is made from them and your buddy turns into it.
+
+## 2. From the menu
+Right-click > **Character > Add a buddy from a file...** (or **Settings > Add a character from a file...**) and pick the files.
+
+## 3. The inbox folder
+Anything put in the inbox folder is added by itself after a few seconds, then moved to the inbox's `_done` folder. Anything that could not be added goes to `_failed`, with a `.txt` note saying why. The inbox is:
+`{inbox}`
+Something with the same name as a buddy you already have updates that buddy: drop in a folder called `kori` holding just a new `walk.gif`, and Kori gets a new walk.
+
+## 4. Buddy Studio
+The **Buddies** tab has **New buddy...**, **Import folder...**, **Import files...** and **Add sprites to this buddy...**. You can also drag files onto the Studio's window.
+
+## 5. From the command line
+`DeskDancer --add-character my-buddy.zip` (see *The command line*).
+
+## What can be added
+| You add | You get |
+| --- | --- |
+| One picture or GIF, of any name | a new buddy that stands as that picture |
+| Several pictures and GIFs together | one buddy; each file is the animation its name says, such as `walk.gif` or `dance_spin.png` |
+| A character folder | that buddy, with its settings |
+| A folder of character folders | each of them |
+| A .zip of any of these | the same |
+
+Animated GIFs are turned into sprite sheets for you, and the original is kept in the buddy's `_originals` folder.

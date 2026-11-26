@@ -112,6 +112,30 @@ When you add text to the UI in your own code, add its key to `Labels.DEFAULTS` a
 `Labels.text("your.key")`. The automatic tests fail if a script uses a key that is not listed,
 so a missing label is caught before it ships.
 
+## The help inside the app
+
+Right-click a mate > **Help...** (and Buddy Studio's **Help** tab) shows the pages in
+`config/help/`, one plain text file per page, in the order of their file names. They ship inside
+every build, so you can rewrite, add, remove or translate pages without touching code:
+
+```text
+# The page's title (always the first line)
+
+## A heading
+Plain text, **bold**, *italic*, `a file name`, and [a link](https://example.com).
+- a bullet point
+
+| A table | with a header row |
+| --- | --- |
+| and | rows |
+```
+
+Words in braces are filled in with the player's real values, so a page can say exactly where
+things are: `{app}`, `{version}`, `{characters_folder}`, `{user_folder}`, `{inbox}`, `{exports}`,
+`{settings_file}`, `{author}` and `{email}`. The last page, **About and credits**, is made in code
+(`toolkit/help_pages.gd`) from `app/credits.gd` and the `help.about_*` labels, so it is always
+there; its wording can be changed in the Labels tab like any other text.
+
 ## Branding
 
 - **The app's name** in window titles and messages: `app.name` in `config/labels.json`.

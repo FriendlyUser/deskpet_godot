@@ -1,0 +1,35 @@
+# The right-click menu
+
+Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Everything you choose is remembered the next time {app} starts.
+
+## Dancing
+- **Dance!** / **Stop dancing**: starts a few random dances, or stops.
+- **Dance move**: picks one move. A buddy's own dances (drawn by its artist) come first, then the 15 built-in moves, from Bounce to Moonwalk and Backflip.
+- **Routine**: a named sequence of moves, such as Disco Fever or Acrobat.
+- **Moves to use**: tick the moves you like. Switched-off moves are left out of random dances, routines and the dance party. The list stays open, so you can change several at once.
+- **Dance party (everyone, non-stop)**: every buddy dances together until you switch it off.
+- **Tempo**: how fast the music's beat is, from 80 to 160 beats per minute. Every buddy dances on the beat.
+
+## What it does on its own
+- **Sit down** and **Take a nap**: right now.
+- **Wander around**: walks about by itself.
+- **Dance on its own**: breaks into a dance now and then.
+- **Fall to the floor when dropped**: without it, a buddy stays where you let go.
+- **Notes and sparkles**: the music notes, sparkles, hearts and confetti.
+
+## Character
+- The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.
+- **Buddy Studio...**: everything for making and changing buddies (see *Buddy Studio*).
+- **Add a buddy from a file...**: pick pictures, GIFs or a .zip to make a new buddy.
+- **Open characters folder** and **Open inbox folder**: open those folders (see *Where your files are*).
+- **Reload characters**: looks for new or changed characters.
+- **Check characters...**: a report on every character's files, and what is wrong with any of them.
+
+## The rest
+- **Size**: from 50% to 300%.
+- **Add another mate** / **Remove this mate**.
+- **Always on top**: stays above other windows.
+- **Click through empty space**: clicks on the empty space round a buddy reach the window underneath.
+- **Settings...**, **Help...**, **About {app}...** and **Quit**.
+
+The person who made your copy of {app} may have hidden some of these, or given them other names.

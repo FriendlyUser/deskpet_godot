@@ -1,0 +1,28 @@
+# The command line
+
+{app} can be started with options, from a terminal or a shortcut. On Windows: `DeskDancer.exe --studio`. On macOS: `open DeskDancer.app --args --studio`. `--help` lists them all.
+
+## Starting
+| Option | Does |
+| --- | --- |
+| `--studio` | opens Buddy Studio on its own, without a buddy |
+| `--character kori` | starts as this character, this time only |
+| `--fresh` | ignores your saved settings this time, and saves none |
+| `--inside` | keeps the buddies inside the app's window, as on a phone |
+| `--characters <folder>` | also looks for characters in this folder |
+| `--config <file>` | also reads settings from this file |
+| `--verbose` | prints details while running |
+
+## Jobs (each does one thing, says what happened and quits)
+| Option | Does |
+| --- | --- |
+| `--add-character <path>` | adds a buddy from a folder, .zip, picture or GIF; add `--name`, `--update`, `--replace` or `--to <folder>` |
+| `--new-character <name>` | makes a new buddy from the example pictures |
+| `--import-inbox` | adds everything waiting in the inbox |
+| `--check-character <id or folder>` | prints a report on a buddy's files |
+| `--list-characters` | lists every buddy and where it lives |
+| `--export <id or folder>` | saves animations; add `--clip`, `--format gif`, `sheet` or `frames`, `--out`, `--scale`, `--background` |
+| `--ai-prompt <id or name>` | prints AI prompts (nothing is sent anywhere) |
+| `--list-labels`, `--write-labels <file>` | prints, or writes, every renamable text |
+
+Each job ends with exit code 0 if it worked and 1 if anything failed, so scripts can check.
