@@ -194,14 +194,10 @@ jobs:
           path: build/web
 
   android:
-    name: Android (build, then try it on an emulated phone, ${{ matrix.gpu }})
+    name: Android (build, then try it on an emulated phone)
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        gpu: [swiftshader_indirect, swangle_indirect]
     steps:
       - uses: actions/checkout@v4
 
@@ -275,8 +271,21 @@ jobs:
           cp "$OUT" "dist/$GAME_NAME-android.apk"
           ls -la dist
 
+      # The same APK again with --verbose built in, for the emulator: the app then says in the
+      # phone's log what it is doing and where its buttons are, which is what the test goes by.
+      # (Android does not let anything outside an app hand it options when starting it.)
+      - name: Export a talkative APK for the test
+        env:
+          OUT: build/android/DeskDancer-talkative.apk
+        run: |
+          set -euo pipefail
+          sed -i 's|^command_line/extra_args=""|command_line/extra_args="--verbose"|' export_presets.cfg
+          grep -n '^command_line/extra_args' export_presets.cfg
+          godot --headless --export-release "Android" "$OUT" > export-talkative.log 2>&1 || (tail -30 export-talkative.log; exit 1)
+          git checkout export_presets.cfg
+          ls -la "$OUT"
+
       - name: Upload Android
-        if: matrix.gpu == 'swiftshader_indirect'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.GAME_NAME }}-android
@@ -297,10 +306,13 @@ jobs:
 
       # The emulator needs hardware virtualisation, which the runner has but does not open up.
       - name: Enable KVM
+        id: machine
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          echo "cores=$(nproc)" >> "$GITHUB_OUTPUT"
+          nproc
 
       - name: Try it on an emulated phone (Android 14)
         uses: reactivecircus/android-emulator-runner@v2
@@ -310,15 +322,19 @@ jobs:
           target: google_apis
           # A phone-sized screen, so everything is scaled the way it is on a real phone.
           profile: pixel_6
-          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
+          cores: ${{ steps.machine.outputs.cores }}
+          # The runner has no graphics card. Of the emulator's software ones, "swangle" (ANGLE
+          # over SwiftShader) is the one that can build Godot's shaders; plain "swiftshader"
+          # allows too few uniforms, and the screen stays blank.
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash .github/android/smoke.sh dist/${{ env.GAME_NAME }}-android.apk smoke-android
+          script: bash .github/android/smoke.sh build/android/DeskDancer-talkative.apk smoke-android
 
       - name: Upload the emulator's screenshots and log
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-android-${{ matrix.gpu }}
+          name: smoke-android
           path: smoke-android
           if-no-files-found: ignore
           retention-days: 14

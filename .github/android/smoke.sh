@@ -3,8 +3,9 @@
 #
 #   bash .github/android/smoke.sh DeskDancer.apk out-dir
 #
-# Installs the APK and starts it with --verbose, so the app says in the phone's log what it
-# is doing and where its buttons are. Then, as a person would with a finger: opens Settings,
+# The APK is one exported with --verbose built in (see the workflow), so the app says in the
+# phone's log what it is doing and where its buttons are. The script installs and starts it,
+# then, as a person would with a finger: opens Settings,
 # flips a switch, adds a character from a GIF with the phone's own file picker, and closes
 # Settings again with the Back button. Screenshots and the log are kept in out-dir, and the
 # script fails if any step did not happen.
@@ -22,8 +23,9 @@ shot() {
   python3 "$(dirname "$0")/look.py" "$out/$1.png" || true
 }
 log() { echo "== $*"; }
-# The app's own lines in the phone's log (Godot prints under the tag "godot").
-app_log() { adb logcat -d -s godot:V 2> /dev/null; }
+# The app's own lines in the phone's log (Godot prints under the tag "godot"). They are
+# collected in a file as they come, so none is lost when the phone's log fills up and starts over.
+app_log() { cat "$out/app-log.txt" 2> /dev/null; }
 # check "what is being checked" "a line the app must have logged"
 check() {
   if app_log | grep -q -F -- "$2"; then
@@ -109,14 +111,29 @@ adb shell content call --method scan_volume --uri content://media --arg external
 # screen" tip over it that swallows the first touch. Say it has been seen.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
+adb logcat -s godot:V > "$out/app-log.txt" 2> /dev/null &
+collector=$!
+
+# An emulated phone with no graphics card is slow, and Android sometimes offers to close an
+# app (often its own home screen) that is taking its time. Say "Wait", so the box is not in
+# the way of the next touch.
+patience() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  if adb shell cat /sdcard/ui.xml 2> /dev/null | grep -q "isn't responding"; then
+    echo "(Android says something isn't responding: choosing Wait)"
+    tap_text "Wait" "wait-$1" || true
+    sleep 2
+  fi
+}
 
 log "starting the app"
-adb shell am start -W -n $pkg/com.godot.game.GodotAppLauncher --esa command_line_params "--verbose"
-if ! wait_for 'button "Settings" at ' 90; then
+adb shell am start -W -n $pkg/com.godot.game.GodotAppLauncher
+if ! wait_for 'button "Settings" at ' 240; then
   echo "FAIL  the app did not get as far as showing its room"
   failed=1
 fi
-sleep 6  # the mate drops in and settles
+sleep 8  # the mate drops in and settles
+patience room
 shot 1-room
 check "the room is shown, scaled for the phone's screen" "Room "
 app_log | grep -F "Room " | tail -1
@@ -127,9 +144,10 @@ fi
 
 log "opening Settings"
 press "Settings"
-wait_for "Settings opened" 15
-wait_for 'Settings button "Close" at ' 10
-sleep 2
+wait_for "Settings opened" 30
+wait_for 'Settings button "Close" at ' 20
+sleep 3
+patience settings
 shot 2-settings
 check "the Settings button opens the Settings page" "Settings opened"
 check "the page has a Close button" 'Settings button "Close" at '
@@ -138,13 +156,14 @@ app_log | grep -F "Settings button" | sed -E 's/.*(Settings button)/  \1/'
 
 log "flipping a switch"
 press "Wander around"
-wait_for "Setting wander is now false" 10
+wait_for "Setting wander is now false" 20
 check "a switch on the page changes the setting" "Setting wander is now false"
 shot 3-switch
 
 log "adding a character with the phone's file picker"
 press "Add a character from a file..."
-sleep 6
+sleep 8
+patience picker
 shot 4-picker
 # The picker opens on "Recent", which is empty on a new phone: go to Downloads, then the file.
 picked=0
@@ -174,8 +193,9 @@ else
 fi
 
 log "closing Settings with the Back button"
+patience back
 adb shell input keyevent KEYCODE_BACK
-wait_for "Settings closed" 10
+wait_for "Settings closed" 20
 sleep 2
 shot 7-closed
 check "Back closes the Settings page" "Settings closed"
@@ -187,6 +207,7 @@ else
 fi
 
 adb logcat -d > "$out/logcat.txt"
+kill "$collector" 2> /dev/null || true
 log "what the app logged"
 app_log | grep -E "Room |Settings (opened|closed)|Setting .* is now|The mate is now|Added |Could not add|OpenGL API|SCRIPT ERROR" | tail -30
 log "errors the app logged (the emulator's software graphics card is known to refuse some of Godot's shaders)"
