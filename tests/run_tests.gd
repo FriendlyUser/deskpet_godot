@@ -1,5 +1,5 @@
 extends SceneTree
-## Automatic checks for the engine and the character system. Run them from the project
+## Automatic checks for the engine, the character system and the toolkit. Run them from the project
 ## folder with:
 ## [codeblock]
 ## godot --headless --import            # once, so Godot knows every class
@@ -38,12 +38,20 @@ func _initialize() -> void:
 	_test_command_line()
 	_test_gif()
 	_test_exporter()
-	_test_ai_prompt()
-	_test_ai_keys()
+	_test_saving()
+	_test_characters_folder()
+	_test_platform()
+
+
+## The rest of the checks put windows together, which needs the scene tree to be running; it
+## is not yet in _initialize, so they run in the first frame instead.
+func _process(_delta: float) -> bool:
+	_test_studio()
 	_test_importer()
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+	return true
 
 
 func _check(condition: bool, what: String) -> void:
@@ -310,7 +318,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|editor|preview)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -376,6 +384,7 @@ func _test_command_line() -> void:
 	_check(CommandLine.parse(PackedStringArray(["--scale", "nope"])).scale == 1.0, "a bad number is ignored")
 	var studio := CommandLine.parse(PackedStringArray(["--studio", "--config", "x.json"]))
 	_check(studio.studio and studio.config_file == "x.json" and not studio.is_batch(), "--studio opens Buddy Studio (it is not a job that quits)")
+	_check(CommandLine.parse(PackedStringArray(["--inside"])).inside and not studio.inside, "--inside keeps the mates in the app's window")
 
 
 ## A test picture: a strip of see-through pixels on the left, then more colours than a GIF can hold.
@@ -477,99 +486,161 @@ func _test_exporter() -> void:
 	_check(again is GifDecoder.Decoded and (again as GifDecoder.Decoded).frames.size() == 8, "an animated GIF")
 
 
-func _test_ai_prompt() -> void:
-	print("AI prompts")
-	var brief := AiPrompt.Brief.new()
-	brief.name = "Mochi"
-	brief.frame_size = 256
-	var walk := AiPrompt.animation_prompt(brief, "walk")
-	_check(walk.contains("Mochi") and walk.contains("walk_8x1.png") and walk.contains("2048 x 256"), "a sheet prompt gives the grid, size and file name")
-	_check(not walk.contains("{"), "every placeholder is filled in")
-	brief.background = "green"
-	var dance := AiPrompt.animation_prompt(brief, "dance_wave", 4, 2)
-	_check(dance.contains("#00FF00") and dance.contains("dance_wave_4x2.png") and dance.contains("Wave"), "a green-screen dance with its own grid")
-	var pack := AiPrompt.pack_prompt(brief, AiPrompt.standard_keys())
-	_check(pack.contains("idle_8x1.png") and pack.contains("dance_8x2.png") and pack.contains("Character design sheet"), "a whole buddy at once")
-	_check(AiPrompt.gif_prompt(brief, "sleep").contains("sleep.gif"), "a prompt for animation tools that make GIFs")
-	var copy := AiPrompt.Brief.from_dict(brief.to_dict())
-	_check(copy.name == "Mochi" and copy.background == "green", "a brief can be saved and read back")
-	var kori := AiPrompt.load_brief("res://characters/kori")
-	_check(kori.name == "Kori" and kori.description.contains("ice cube"), "Kori ships with a sample brief")
+func _test_saving() -> void:
+	print("Saving settings")
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("saved_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(AppSettings.file_path)
+
+	var s := AppSettings.new()
+	s.wander = false
+	s.bpm = 140.0
+	s.set_move_enabled("backflip", false)
+	_check(s.save() == "" and FileAccess.file_exists(AppSettings.file_path) and not s.unsaved, "a change is written straight away")
+	var back := AppSettings.load_from_disk()
+	_check(not back.wander and is_equal_approx(back.bpm, 140.0) and not back.move_enabled("backflip") and back.auto_save,
+		"and read back")
+
+	# With automatic saving off, changes wait for "Save now".
+	s.auto_save = false
+	_check(s.save(true) == "" and not AppSettings.load_from_disk().auto_save, "switching automatic saving off is itself saved")
+	s.gravity = false
+	_check(s.save() == "" and s.unsaved and AppSettings.load_from_disk().gravity, "after that a change is only noted, not written")
+	_check(s.save(true) == "" and not s.unsaved and not AppSettings.load_from_disk().gravity, "until it is saved by hand")
+
+	s.mates[0].scale = 2.0
+	s.reset_to_defaults()
+	_check(s.wander and s.gravity and s.auto_save and is_equal_approx(s.bpm, 120.0) and s.move_enabled("backflip"),
+		"reset puts every switch, the tempo and the moves back")
+	_check(is_equal_approx(s.mates[0].scale, 2.0), "and keeps the mates as they are")
+
+	var throwaway := AppSettings.new()
+	throwaway.persist = false
+	throwaway.effects = false
+	DirAccess.remove_absolute(AppSettings.file_path)
+	_check(throwaway.save(true) == "" and not FileAccess.file_exists(AppSettings.file_path), "a throwaway run never writes")
+	var junk := FileAccess.open(AppSettings.file_path, FileAccess.WRITE)
+	junk.store_string("not json {")
+	junk.close()
+	print("  (Godot prints an error about the settings file next: it is damaged on purpose.)")
+	_check(AppSettings.load_from_disk().wander, "a damaged settings file gives the defaults")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
 
 
-func _test_ai_keys() -> void:
-	print("Your own AI keys (offline: nothing is sent anywhere)")
-	# The real environment is put aside, so a developer's own key cannot affect (or leak into) the tests.
-	var saved_environment := {}
-	for provider: String in AiKeys.PROVIDERS:
-		for variable: String in AiKeys.ENVIRONMENT[provider]:
-			saved_environment[variable] = OS.get_environment(variable)
-			OS.unset_environment(variable)
-	var real_file := AiKeys.file_path
-	AiKeys.file_path = SCRATCH.path_join("ai_keys.cfg")
-	DirAccess.remove_absolute(AiKeys.file_path)
-	var fake := "FAKE-TEST-KEY-1234"
+func _test_characters_folder() -> void:
+	print("Where characters are saved")
+	var real_file := BuddyConfig.user_file
+	BuddyConfig.user_file = SCRATCH.path_join("buddy_config.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(BuddyConfig.user_file)
+	BuddyConfig.use(BuddyConfig.load_all())
+	_check(BuddyConfig.uses_build_characters_folder() and BuddyConfig.current().save_folder() == "user://characters",
+		"out of the box, characters are saved in the user folder")
 
-	_check(not AiKeys.has_key(AiKeys.GEMINI) and not AiKeys.has_key(AiKeys.ANTHROPIC), "no key until the user adds one")
-	_check(AiKeys.set_key(AiKeys.GEMINI, "  " + fake + "  ") == "" and AiKeys.get_key(AiKeys.GEMINI) == fake, "a key can be saved (spaces trimmed)")
-	_check(AiKeys.key_source(AiKeys.GEMINI) == "saved" and AiKeys.masked(fake) == "••••••••1234", "it is only ever shown masked")
-	_check(not FileAccess.get_file_as_bytes(AiKeys.file_path).get_string_from_ascii().contains(fake), "it is not stored as plain text")
-	_check(AiKeys.set_key(AiKeys.GEMINI, "two words") != "" and AiKeys.set_key("other", fake) != "" and AiKeys.set_key(AiKeys.GEMINI, "") != "",
-		"nonsense keys and unknown providers are refused")
-	_check(AiKeys.text_provider() == AiKeys.GEMINI, "text uses the provider that has a key")
-	OS.set_environment("ANTHROPIC_API_KEY", "ENV-FAKE-9999")
-	_check(AiKeys.get_key(AiKeys.ANTHROPIC) == "ENV-FAKE-9999" and AiKeys.key_source(AiKeys.ANTHROPIC) == "ANTHROPIC_API_KEY", "an environment variable works too")
-	OS.unset_environment("ANTHROPIC_API_KEY")
-	_check(AiKeys.remove_key(AiKeys.GEMINI) == "" and not AiKeys.has_key(AiKeys.GEMINI), "a key can be removed")
-	_check(AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_IMAGE) == AiKeys.DEFAULT_MODELS["gemini/image"], "models start at the defaults")
-	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "my-model")
-	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == "my-model", "a model can be chosen")
-	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "")
-	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == AiKeys.DEFAULT_MODELS["anthropic/text"], "and set back to the default")
-	_check(not AiKeys.scrub("refused key " + fake, fake).contains(fake), "a key is taken out of any message")
+	var mine := SCRATCH.path_join("my buddies")
+	_check(BuddyConfig.set_characters_folder(mine) == "" and DirAccess.dir_exists_absolute(mine), "a folder can be chosen (and is made)")
+	var config := BuddyConfig.current()
+	_check(config.save_folder() == mine and not BuddyConfig.uses_build_characters_folder(), "new characters are saved there")
+	_check(config.search_folders()[0] == mine and config.search_folders().has("res://characters"),
+		"it is searched first, and the characters that come with the app are still found: %s" % [config.search_folders()])
+	_check(BuddyConfig.load_all().save_folder() == mine, "the choice is remembered")
+	_check(BuddyConfig.save_user_settings({"inbox_enabled": false}) == "" and BuddyConfig.set_characters_folder("") == ""
+		and BuddyConfig.uses_build_characters_folder() and not BuddyConfig.current().inbox_enabled,
+		"going back to the usual folder keeps the user's other settings")
+	_check(BuddyConfig.set_characters_folder("res://characters") == "" if OS.has_feature("editor")
+		else BuddyConfig.set_characters_folder("res://characters") != "", "a folder inside a finished build is refused")
+	BuddyConfig.set_characters_folder("")
 
-	# Requests, built but never sent.
-	var gemini := AiClient.build_text_request(AiKeys.GEMINI, fake, "gemini-test", "Hello")
-	var gemini_body: Dictionary = JSON.parse_string(gemini["body"])
-	_check(gemini["url"] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent"
-		and (gemini["headers"] as PackedStringArray).has("x-goog-api-key: " + fake)
-		and gemini_body["contents"][0]["parts"][0]["text"] == "Hello" and not gemini["url"].contains(fake),
-		"a Gemini request (the key goes in a header, never in the address)")
-	var claude := AiClient.build_text_request(AiKeys.ANTHROPIC, fake, "claude-test", "Hello")
-	var claude_body: Dictionary = JSON.parse_string(claude["body"])
-	_check(claude["url"] == "https://api.anthropic.com/v1/messages" and (claude["headers"] as PackedStringArray).has("x-api-key: " + fake)
-		and (claude["headers"] as PackedStringArray).has("anthropic-version: 2023-06-01") and claude_body["model"] == "claude-test"
-		and claude_body["messages"][0]["content"] == "Hello" and claude_body["max_tokens"] > 0, "an Anthropic request")
-	var picture := AiClient.build_image_request(fake, "image-test", "Draw", ["TEXT", "IMAGE"])
-	_check((JSON.parse_string(picture["body"]) as Dictionary)["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"], "a Gemini picture request")
+	DirAccess.remove_absolute(BuddyConfig.user_file)
+	BuddyConfig.user_file = real_file
+	var restore := BuddyConfig.new()
+	restore.characters_search = PackedStringArray(["res://characters"])
+	BuddyConfig.use(restore)
 
-	# Replies, as the providers send them.
-	_check(AiClient.parse_text_reply(AiKeys.GEMINI, 200, '{"candidates":[{"content":{"parts":[{"text":"A cube."}]}}]}').get("text") == "A cube.", "reads Gemini's text")
-	_check(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 200, '{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"A cube."}]}').get("text") == "A cube.",
-		"reads Claude's text, skipping its thinking")
-	_check(str(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 401, '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}').get("error")).contains("refused the key"),
-		"a refused key is explained")
-	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 400, '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}').get("error")).contains("refused the key"),
-		"Gemini's way of refusing a key is explained the same way")
-	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 404, '{"error":{"code":404,"message":"not found"}}').get("error")).contains("model"), "an unknown model is explained")
-	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 200, '{"promptFeedback":{"blockReason":"SAFETY"}}').get("error")).contains("blocked"), "a blocked request is explained")
-	var png := Image.create_empty(6, 4, false, Image.FORMAT_RGBA8)
-	png.fill(Color.RED)
-	var data := Marshalls.raw_to_base64(png.save_png_to_buffer())
-	var draft := Marshalls.raw_to_base64(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8).save_png_to_buffer())
-	var image_reply := AiClient.parse_image_reply(200, JSON.stringify({"candidates": [{"content": {"parts": [
-		{"text": "Here it is"}, {"inlineData": {"mimeType": "image/png", "data": data}},
-		{"thought": true, "inlineData": {"mimeType": "image/png", "data": draft}}]}}]}))
-	_check(image_reply.has("image") and (image_reply["image"] as Image).get_size() == Vector2i(6, 4) and image_reply["text"] == "Here it is",
-		"reads Gemini's picture, skipping drafts")
-	_check(AiClient.parse_image_reply(200, '{"candidates":[{"content":{"parts":[{"text":"I cannot"}]}}]}').has("error"), "a reply without a picture is explained")
-	_check(AiPrompt.description_request(AiPrompt.Brief.new()).contains("desktop pet"), "the description request is worded from the templates")
 
-	DirAccess.remove_absolute(AiKeys.file_path)
-	AiKeys.file_path = real_file
-	for variable: String in saved_environment.keys():
-		if saved_environment[variable] != "":
-			OS.set_environment(variable, saved_environment[variable])
+func _test_platform() -> void:
+	print("Phones and computers")
+	_check(not Platform.inside_window() and Platform.can_open_folders() and is_equal_approx(Platform.ui_scale(), 1.0),
+		"a computer gets windows, folders and no scaling")
+	Platform.force_inside = true
+	_check(Platform.inside_window() and Platform.can_open_folders(), "--inside keeps the mates in one window, on a computer")
+	Platform.force_inside = false
+	_check(Platform.safe_margins(root) == [0.0, 0.0, 0.0, 0.0], "nothing to keep clear of on a computer")
+
+	# A job on a background thread hands its result back on the main one.
+	var jobs := BackgroundJobs.new()
+	root.add_child(jobs)
+	var got := []
+	jobs.run(func() -> int: return 6 * 7, func(result: Variant) -> void: got.append(result))
+	_check(jobs.busy(), "a job is running")
+	var waited := 0
+	while jobs.busy() and waited < 200:
+		OS.delay_msec(10)
+		jobs._process(0.0)
+		waited += 1
+	_check(got == [42] and not jobs.busy(), "and its result comes back")
+	jobs.free()
+
+
+## The windows are built and used without a screen, which catches mistakes in the code that
+## builds them. (What they look like is for a person to judge.)
+func _test_studio() -> void:
+	print("Buddy Studio and the Settings page")
+	var settings := AppSettings.new()
+	settings.persist = false
+	var changes := []
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", settings)
+	studio.connect("settings_changed", func(what: String) -> void: changes.append(what))
+	root.add_child(studio)
+	var tabs: TabContainer = studio.find_children("*", "TabContainer", true, false)[0]
+	_check(tabs.get_tab_count() == 6 and tabs.get_tab_title(0) == "Settings", "six tabs, Settings first")
+	var settings_tab: Control = studio.call("tab", "settings")
+	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
+
+	var switches := settings_tab.find_children("*", "CheckButton", true, false)
+	var wander: CheckButton = null
+	for switch: CheckButton in switches:
+		if switch.text == Labels.text("menu.wander"):
+			wander = switch
+	_check(wander != null and wander.button_pressed, "the page shows the settings as they are")
+	if wander != null:
+		wander.button_pressed = false
+	_check(not settings.wander and changes == ["wander"], "flipping a switch changes the setting and tells the app")
+	var folder := ProjectSettings.globalize_path(BuddyConfig.current().save_folder())
+	var shown := false
+	for label: Label in settings_tab.find_children("*", "Label", true, false):
+		shown = shown or label.text == folder
+	_check(shown, "it says where characters are saved: %s" % folder)
+
+	for key: String in ["buddies", "animations", "preview", "export", "labels"]:
+		studio.call("show_tab", key)
+		_check(studio.call("tab", key) != null and tabs.get_child(tabs.current_tab).get_child_count() == 1, "the %s tab opens" % key)
+	var kori: CharacterLibrary.CharacterInfo = (studio.get("library") as CharacterLibrary).find("kori")
+	studio.call("select", kori)
+	studio.call("refresh")
+	_check(studio.call("selected") != null and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "kori",
+		"the buddy that is picked stays picked when the list is read again")
+	studio.free()
+
+	# Compact: what a phone shows, and builds without the Studio.
+	var compact: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	compact.set("hosted", true)
+	compact.set("compact", true)
+	compact.set("settings", settings)
+	var closed := []
+	compact.connect("close_requested", func() -> void: closed.append(true))
+	root.add_child(compact)
+	_check(compact.find_children("*", "TabContainer", true, false).is_empty() and compact.call("tab", "settings") != null
+		and compact.call("tab", "animations") == null, "compact is the Settings page alone")
+	for button: Button in compact.find_children("*", "Button", true, false):
+		if button.text == Labels.text("studio.close"):
+			button.pressed.emit()
+	_check(closed == [true], "with a Close button")
+	compact.free()
 
 
 func _test_importer() -> void:
@@ -596,6 +667,19 @@ func _test_importer() -> void:
 	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 6, "and it loads with all 6 frames")
 	if loaded is SpriteCharacter:
 		(loaded as SpriteCharacter).close()
+
+	# What a phone's file picker hands over: an address, not a path.
+	_check(BuddyImporter.kind_of(FileAccess.get_file_as_bytes(gif)) == "gif"
+		and BuddyImporter.kind_of(FileAccess.get_file_as_bytes(template.path_join("sit.png"))) == "png"
+		and BuddyImporter.kind_of("just some text, not a picture".to_utf8_buffer()) == "", "a file's kind is told from how it starts")
+	_check(BuddyImporter.fetched_name("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fmy%20cat%20walk_8x1.gif", "gif")
+		== "my cat walk_8x1.gif", "a phone's address that carries the file's name keeps it")
+	_check(BuddyImporter.fetched_name("content://com.android.providers.media.documents/document/image%3A1234", "png") == "buddy.png"
+		and BuddyImporter.fetched_name("content://media/picker/0/photo", "jpg") == "photo.jpg", "one that is only a number becomes \"buddy\"")
+	_check(BuddyImporter.fetch(gif, SCRATCH) == gif, "an ordinary path is used as it is")
+	print("  (Godot may print an error about a content:// address next: there is no such file, on purpose.)")
+	var unreadable := BuddyImporter.import_paths(PackedStringArray(["content://nowhere/document/1"]), dest)
+	_check(unreadable.size() == 1 and not unreadable[0].ok, "an address that cannot be read is refused")
 
 	# A character folder, twice: the second is a copy with a number.
 	var first := BuddyImporter.import_folder(template, dest)[0]

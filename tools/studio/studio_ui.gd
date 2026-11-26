@@ -1,6 +1,7 @@
 class_name StudioUI
-## Small building blocks shared by Buddy Studio's tabs: labelled form rows, buttons, file
-## pickers, a name prompt, and the Studio's look ([method make_theme]).
+## Small building blocks shared by Buddy Studio's tabs and the app's own dialogs: labelled form
+## rows, settings cards, buttons, file pickers, message boxes, and the Studio's look
+## ([method make_theme]).
 ##
 ## Everything is built in code rather than in .tscn scenes, so each tab can be read top to
 ## bottom in one file, and so every visible word can come from [Labels].
@@ -17,45 +18,71 @@ const WARNING := Color("#ffb85c")
 
 
 ## The Studio's look: dark panels, rounded buttons, a bright accent. Applied to the Studio's
-## root, so it never changes the look of anything else.
-static func make_theme() -> Theme:
+## root, so it never changes the look of anything else. With [param touch], everything is a
+## little bigger, for fingers (see [Platform]).
+static func make_theme(touch: bool = false) -> Theme:
 	var theme := Theme.new()
-	theme.default_font_size = 15
-	theme.set_color("font_color", "Label", TEXT)
-	theme.set_color("font_color", "Button", TEXT)
-	theme.set_color("font_color", "CheckBox", TEXT)
-	theme.set_color("font_color", "LineEdit", TEXT)
-	theme.set_color("font_color", "TextEdit", TEXT)
-	theme.set_color("font_color", "ItemList", TEXT)
+	var pad := 10 if touch else 5
+	theme.default_font_size = 16 if touch else 15
+	for kind in ["Label", "Button", "CheckBox", "CheckButton", "LineEdit", "TextEdit", "ItemList"]:
+		theme.set_color("font_color", kind, TEXT)
 	theme.set_color("font_selected_color", "ItemList", Color.BLACK)
 	theme.set_color("font_hover_color", "Button", Color.WHITE)
 	theme.set_color("font_pressed_color", "Button", Color.BLACK)
+	theme.set_color("font_disabled_color", "Button", MUTED.darkened(0.3))
 
-	theme.set_stylebox("normal", "Button", _box(PANEL.lightened(0.08), 8, ACCENT_DARK, 1))
-	theme.set_stylebox("hover", "Button", _box(PANEL.lightened(0.18), 8, ACCENT, 1))
-	theme.set_stylebox("pressed", "Button", _box(ACCENT, 8))
-	theme.set_stylebox("disabled", "Button", _box(PANEL, 8))
-	theme.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), 8, ACCENT, 1))
+	theme.set_stylebox("normal", "Button", _box(PANEL.lightened(0.08), 8, ACCENT_DARK, 1, 10, pad))
+	theme.set_stylebox("hover", "Button", _box(PANEL.lightened(0.18), 8, ACCENT, 1, 10, pad))
+	theme.set_stylebox("pressed", "Button", _box(ACCENT, 8, Color(0, 0, 0, 0), 0, 10, pad))
+	theme.set_stylebox("disabled", "Button", _box(PANEL, 8, Color(0, 0, 0, 0), 0, 10, pad))
+	theme.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), 8, ACCENT, 1, 10, pad))
+	# Tick boxes and switches are buttons too, but only their little box should light up, not
+	# the whole row.
+	for kind in ["CheckBox", "CheckButton"]:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			theme.set_stylebox(state, kind, _box(Color(0, 0, 0, 0), 8, Color(0, 0, 0, 0), 0, 2, pad))
+		for colour in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(colour, kind, Color.WHITE)
+	# A switch that is on shows the accent colour, so on and off can be told apart at a glance.
+	for mirrored in ["", "_mirrored"]:
+		theme.set_icon("checked" + mirrored, "CheckButton", _switch_icon(mirrored == "", ACCENT, FIELD))
+		theme.set_icon("unchecked" + mirrored, "CheckButton", _switch_icon(mirrored != "", PANEL.lightened(0.25), MUTED))
 	for kind in ["LineEdit", "TextEdit", "SpinBox"]:
-		theme.set_stylebox("normal", kind, _box(FIELD, 6, PANEL.lightened(0.2), 1))
-		theme.set_stylebox("focus", kind, _box(FIELD, 6, ACCENT, 1))
+		theme.set_stylebox("normal", kind, _box(FIELD, 6, PANEL.lightened(0.2), 1, 8, pad))
+		theme.set_stylebox("focus", kind, _box(FIELD, 6, ACCENT, 1, 8, pad))
+	theme.set_stylebox("read_only", "LineEdit", _box(FIELD, 6, Color(0, 0, 0, 0), 0, 8, pad))
 	theme.set_stylebox("panel", "ItemList", _box(FIELD, 8))
 	theme.set_stylebox("selected", "ItemList", _box(ACCENT, 6))
 	theme.set_stylebox("selected_focus", "ItemList", _box(ACCENT, 6))
 	theme.set_stylebox("panel", "Tree", _box(FIELD, 8))
 	theme.set_stylebox("panel", "PanelContainer", _box(PANEL, 10))
 	theme.set_stylebox("panel", "TabContainer", _box(PANEL, 10))
-	theme.set_stylebox("tab_selected", "TabContainer", _box(ACCENT, 8, Color(0, 0, 0, 0), 0, 14))
-	theme.set_stylebox("tab_unselected", "TabContainer", _box(BACKGROUND.lightened(0.06), 8, Color(0, 0, 0, 0), 0, 14))
-	theme.set_stylebox("tab_hovered", "TabContainer", _box(PANEL.lightened(0.2), 8, Color(0, 0, 0, 0), 0, 14))
+	theme.set_stylebox("tab_selected", "TabContainer", _box(ACCENT, 8, Color(0, 0, 0, 0), 0, 14, pad))
+	theme.set_stylebox("tab_unselected", "TabContainer", _box(BACKGROUND.lightened(0.06), 8, Color(0, 0, 0, 0), 0, 14, pad))
+	theme.set_stylebox("tab_hovered", "TabContainer", _box(PANEL.lightened(0.2), 8, Color(0, 0, 0, 0), 0, 14, pad))
 	theme.set_color("font_selected_color", "TabContainer", Color.BLACK)
 	theme.set_color("font_unselected_color", "TabContainer", MUTED)
 	theme.set_color("font_hovered_color", "TabContainer", TEXT)
+	# A "card": one group of settings, a shade lighter than whatever it sits on (see card()).
+	theme.set_type_variation("Card", "PanelContainer")
+	theme.set_stylebox("panel", "Card", _box(PANEL.lightened(0.04), 12, PANEL.lightened(0.16), 1, 14, 12))
+	# A place where a folder's path is shown (see path_label()).
+	theme.set_type_variation("PathBox", "PanelContainer")
+	theme.set_stylebox("panel", "PathBox", _box(FIELD, 6, Color(0, 0, 0, 0), 0, 10, 8))
 	return theme
 
 
+## The picture of an on/off switch: a rounded track with a knob at one end. It is drawn from
+## a little SVG, so it stays sharp however much a phone's screen scales the window.
+static func _switch_icon(knob_right: bool, track: Color, knob: Color) -> Texture2D:
+	var svg := "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"42\" height=\"24\">" \
+			+ "<rect x=\"1\" y=\"1\" width=\"40\" height=\"22\" rx=\"11\" fill=\"#%s\"/>" % track.to_html(false) \
+			+ "<circle cx=\"%d\" cy=\"12\" r=\"8\" fill=\"#%s\"/></svg>" % [30 if knob_right else 12, knob.to_html(false)]
+	return DPITexture.create_from_string(svg)
+
+
 static func _box(colour: Color, radius: int, border: Color = Color(0, 0, 0, 0), border_width: int = 0,
-		side_margin: int = 8) -> StyleBoxFlat:
+		side_margin: int = 8, top_margin: int = 5) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = colour
 	box.set_corner_radius_all(radius)
@@ -63,8 +90,8 @@ static func _box(colour: Color, radius: int, border: Color = Color(0, 0, 0, 0), 
 	box.set_border_width_all(border_width)
 	box.content_margin_left = side_margin
 	box.content_margin_right = side_margin
-	box.content_margin_top = 5
-	box.content_margin_bottom = 5
+	box.content_margin_top = top_margin
+	box.content_margin_bottom = top_margin
 	return box
 
 
@@ -102,11 +129,12 @@ static func button(text: String, pressed: Callable) -> Button:
 
 
 ## A row with [param caption] on the left and [param control] on the right, added to [param form].
-static func field(form: Container, caption: String, control: Control, control_width: float = 260.0) -> HBoxContainer:
+static func field(form: Container, caption: String, control: Control, control_width: float = 260.0,
+		caption_width: float = 210.0) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	var l := label(caption)
 	# A fixed caption width keeps every row's control lined up under the one above.
-	l.custom_minimum_size = Vector2(210, 0)
+	l.custom_minimum_size = Vector2(caption_width, 0)
 	l.clip_text = true
 	row.add_child(l)
 	control.custom_minimum_size = Vector2(control_width, 0)
@@ -146,6 +174,51 @@ static func check(text: String, on: bool) -> CheckBox:
 	return c
 
 
+## An on/off switch with its caption on the left, for a row of a settings card.
+static func switch(text: String, toggled: Callable) -> CheckButton:
+	var s := CheckButton.new()
+	s.text = text
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.toggled.connect(toggled)
+	return s
+
+
+## A card: a rounded panel with a heading, for one group of settings. Added to [param parent];
+## returns the column to add the card's rows to.
+static func card(parent: Container, title: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "Card"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	column.add_child(heading(title))
+	return column
+
+
+## A row of buttons that wraps onto the next line when the window is narrow (as on a phone).
+static func button_row(parent: Container) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	parent.add_child(row)
+	return row
+
+
+## A box showing a folder's path, which wraps instead of running off the edge. Added to
+## [param parent]; returns the label whose text is the path.
+static func path_label(parent: Container) -> Label:
+	var box := PanelContainer.new()
+	box.theme_type_variation = "PathBox"
+	parent.add_child(box)
+	var l := Label.new()
+	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	l.custom_minimum_size = Vector2(120, 0)
+	box.add_child(l)
+	return l
+
+
 ## A read-only text box with a fixed-width font, for reports.
 static func report_box() -> TextEdit:
 	var t := TextEdit.new()
@@ -176,12 +249,22 @@ static func pick(parent: Node, title: String, mode: FileDialog.FileMode, filters
 	dialog.dir_selected.connect(func(path: String) -> void: finish.call(PackedStringArray([path])))
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered(Vector2i(900, 600))
+	dialog.popup_centered(_fitted(parent, Vector2i(900, 600)))
 
 
-## The filters for pictures, GIFs and ZIP files.
+## The filters for pictures, GIFs and ZIP files. (The part after the second ";" is for phones,
+## whose file pickers go by kind of file rather than by the end of its name.)
 static func buddy_file_filters() -> PackedStringArray:
-	return PackedStringArray(["*.png, *.gif, *.zip, *.webp, *.jpg, *.jpeg ; Pictures, GIFs and ZIP files"])
+	return PackedStringArray(["*.png, *.gif, *.zip, *.webp, *.jpg, *.jpeg ; Pictures, GIFs and ZIP files ; image/png, image/gif, image/webp, image/jpeg, application/zip"])
+
+
+## [param wanted], or as much of it as fits in the window [param parent] is in (a dialog on a
+## phone is drawn inside the app's own window, which is far narrower than a desktop dialog).
+static func _fitted(parent: Node, wanted: Vector2i) -> Vector2i:
+	var room := Vector2i(parent.get_viewport().get_visible_rect().size) - Vector2i(24, 24)
+	if not parent.get_viewport().gui_embed_subwindows:
+		return wanted
+	return Vector2i(mini(wanted.x, room.x), mini(wanted.y, room.y))
 
 
 ## Asks for a line of text. [param done] gets the text (only if OK was pressed and it is not empty).
@@ -204,7 +287,7 @@ static func ask_text(parent: Node, title: String, caption: String, start: String
 			done.call(text))
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered(Vector2i(420, 140))
+	dialog.popup_centered(_fitted(parent, Vector2i(420, 140)))
 	edit.grab_focus()
 	edit.select_all()
 
@@ -214,6 +297,7 @@ static func confirm(parent: Node, title: String, text: String, done: Callable) -
 	var dialog := ConfirmationDialog.new()
 	dialog.title = title
 	dialog.dialog_text = text
+	dialog.dialog_autowrap = true
 	dialog.ok_button_text = Labels.text("studio.ok")
 	dialog.cancel_button_text = Labels.text("studio.cancel")
 	dialog.confirmed.connect(func() -> void:
@@ -221,7 +305,7 @@ static func confirm(parent: Node, title: String, text: String, done: Callable) -
 		done.call())
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered()
+	dialog.popup_centered(_fitted(parent, Vector2i(440, 0)))
 
 
 ## A message box.
@@ -229,7 +313,23 @@ static func tell(parent: Node, title: String, text: String) -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = title
 	dialog.dialog_text = text
+	dialog.dialog_autowrap = true
 	dialog.ok_button_text = Labels.text("studio.ok")
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	parent.add_child(dialog)
+	dialog.popup_centered(_fitted(parent, Vector2i(520, 0)))
+
+
+## A message box holding a long report in a fixed-width font, which can be scrolled and copied.
+static func tell_report(parent: Node, title: String, text: String) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = title
+	dialog.ok_button_text = Labels.text("studio.ok")
+	var box := report_box()
+	box.text = text
+	box.custom_minimum_size = Vector2(_fitted(parent, Vector2i(760, 520)))
+	dialog.add_child(box)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
@@ -295,14 +395,22 @@ static func make_window_ordinary(window: Window, title: String, wanted: Vector2i
 static func thumbnail(info: CharacterLibrary.CharacterInfo, size: int = 64) -> Texture2D:
 	if info.drawn:
 		return load("res://icon.svg") as Texture2D
-	var described: Variant = SpritePackLoader.describe_pack(info.folder)
+	var image := thumbnail_image(info.folder, size)
+	return ImageTexture.create_from_image(image) if image != null else null
+
+
+## The picture [method thumbnail] shows for the picture character in [param folder], or null.
+## Reading it means decoding a whole sprite sheet, so this is safe to call on a background
+## thread; make the texture from it back on the main thread.
+static func thumbnail_image(folder: String, size: int = 64) -> Image:
+	var described: Variant = SpritePackLoader.describe_pack(folder)
 	if described is String:
 		return null
 	var sources: Dictionary = described["sources"]
 	if sources.is_empty():
 		return null
 	var src: SpritePackLoader.ClipSource = sources["idle"] if sources.has("idle") else sources.values()[0]
-	var read: Variant = SpritePackLoader.read_frames(info.folder, src, described["options"], 1)
+	var read: Variant = SpritePackLoader.read_frames(folder, src, described["options"], 1)
 	if read is String or (read as Array).is_empty():
 		return null
 	var image: Image = (read as Array)[0]
@@ -314,4 +422,4 @@ static func thumbnail(info: CharacterLibrary.CharacterInfo, size: int = 64) -> T
 		var scale := float(size) / longest
 		image.resize(maxi(1, roundi(image.get_width() * scale)), maxi(1, roundi(image.get_height() * scale)),
 			Image.INTERPOLATE_LANCZOS)
-	return ImageTexture.create_from_image(image)
+	return image

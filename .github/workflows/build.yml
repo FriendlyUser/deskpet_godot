@@ -1,11 +1,11 @@
 # ============================================================================================
-#  BUILD: tests the project, then exports it for Windows, Linux, macOS and the web.
+#  BUILD: tests the project, then exports it for Windows, Linux, macOS, the web and Android.
 # ============================================================================================
 #
 #  When it runs
-#    - every push to main, and every pull request: tests + all four builds, downloadable from
+#    - every push to main, and every pull request: tests + all five builds, downloadable from
 #      the run's "Artifacts" section (kept for 14 days)
-#    - pushing a tag such as v1.2.0: the same, then a GitHub Release with the four builds
+#    - pushing a tag such as v1.2.0: the same, then a GitHub Release with the five builds
 #        git tag v1.2.0 && git push origin v1.2.0
 #    - by hand: Actions tab > Build > Run workflow
 #
@@ -15,6 +15,15 @@
 #                                    (still executable)
 #    DeskDancer-macos.zip            DeskDancer.app (universal: Intel and Apple Silicon)
 #    DeskDancer-web.zip              index.html and friends, for any static web host
+#    DeskDancer-android.apk          for phones and tablets (arm64, and x86_64 for emulators)
+#
+#  Android: the APK is then installed on an emulated phone and tried with a "finger"
+#  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
+#  the phone's file picker, the Back button. Its screenshots are in the "smoke-android"
+#  artifact. The APK is signed with a key made up for that build, so a newer one has to
+#  replace it by hand; to sign with your own key, add the repository secrets
+#  ANDROID_KEYSTORE_BASE64 (the keystore file, base64), ANDROID_KEY_ALIAS and
+#  ANDROID_KEYSTORE_PASSWORD (Godot uses the one password for the keystore and the key).
 #
 #  Buddy Studio (making and editing buddies) is in every desktop build: right-click a mate >
 #  Character > Buddy Studio..., or start the program with --studio. The Windows and Linux
@@ -184,16 +193,132 @@ jobs:
         with:
           path: build/web
 
+  android:
+    name: Android (build, then try it on an emulated phone)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "true"
+
+      # Godot looks in its editor settings for the Android SDK and Java, which the runner has.
+      # (The settings file is named after the first two parts of the version: 4.7.2 -> 4.7.)
+      - name: Point Godot at the Android SDK
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.config/godot
+          {
+            echo '[gd_resource type="EditorSettings" format=3]'
+            echo
+            echo '[resource]'
+            echo "export/android/android_sdk_path = \"$ANDROID_HOME\""
+            echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+          } > ~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
+          cat ~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
+          ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platform-tools" | head -20
+
+      # Signed with the repository's own key when it has one (see the top of this file), so
+      # that a new build installs over the last. Otherwise with a key made up for this build.
+      - name: Choose the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/deskdancer.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+            echo "Signing with the repository's key"
+          else
+            KEY_ALIAS=deskdancer
+            KEYSTORE_PASSWORD=made-up-for-this-build
+            keytool -genkeypair -keystore "$keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=$GAME_NAME test build"
+            echo "No signing key in the repository's secrets: signing with a key made for this build"
+          fi
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$keystore"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEY_ALIAS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Import the project
+        run: godot --headless --import
+
+      - name: Export the APK
+        env:
+          OUT: build/android/DeskDancer.apk
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$OUT")" dist
+          godot --headless --export-release "Android" "$OUT" 2>&1 | grep -v "^ADDING: " | tee export.log
+          if [ ! -s "$OUT" ]; then
+            echo "::error::The Android export did not produce $OUT"
+            exit 1
+          fi
+          cp "$OUT" "dist/$GAME_NAME-android.apk"
+          ls -la dist
+
+      - name: Upload Android
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-android
+          path: dist/${{ env.GAME_NAME }}-android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # The emulator needs hardware virtualisation, which the runner has but does not open up.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Try it on an emulated phone (Android 14)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          # A phone-sized screen, so everything is scaled the way it is on a real phone.
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash .github/android/smoke.sh dist/${{ env.GAME_NAME }}-android.apk smoke-android
+
+      - name: Upload the emulator's screenshots and log
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-android
+          path: smoke-android
+          if-no-files-found: ignore
+          retention-days: 14
+
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: export
+    needs: [export, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # (Only the builds: the emulator's screenshots are not part of a release.)
       - uses: actions/download-artifact@v4
         with:
+          pattern: ${{ env.GAME_NAME }}-*
           path: dist
           merge-multiple: true
 

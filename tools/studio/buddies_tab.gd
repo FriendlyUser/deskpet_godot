@@ -3,7 +3,8 @@ extends HSplitContainer
 ## rename and delete them, or to add sprites to one.
 ##
 ## All the work is done by [BuddyImporter]; this tab only asks the questions and shows the
-## answers. Buddies that ship inside a finished build cannot be changed in place, so the tab
+## answers. The little pictures in the list are made in the background, and a buddy's files are
+## only checked when "Check its files" is pressed, so picking a buddy is instant. Buddies that ship inside a finished build cannot be changed in place, so the tab
 ## offers "Make an editable copy" for those: the copy goes in the user's own folder and, because
 ## that folder is searched first, can even keep the original's name and replace it.
 
@@ -14,7 +15,8 @@ var _picture: TextureRect
 var _details: Label
 var _report: TextEdit
 var _buttons: Dictionary = {}  # label key -> Button, to enable and disable them
-var _thumbnails: Dictionary = {}  # folder -> Texture2D (made once; they are slow-ish to make)
+var _thumbnails: Dictionary = {}  # folder -> Texture2D (made once, in the background)
+var _thumbnails_wanted := false  # true while a background job is making them
 
 
 func setup(studio: Node) -> void:
@@ -22,6 +24,8 @@ func setup(studio: Node) -> void:
 	studio.characters_changed.connect(_fill)
 	studio.selection_changed.connect(_show)
 	_build()
+	_fill()
+	_show(studio.selected())
 
 
 func _build() -> void:
@@ -43,13 +47,11 @@ func _build() -> void:
 	grid.columns = 2
 	left.add_child(grid)
 	for key in ["studio.new_buddy", "studio.import_folder", "studio.import_files", "studio.add_sprites",
-			"studio.duplicate", "studio.rename", "studio.delete", "studio.open_folder"]:
+			"studio.duplicate", "studio.rename", "studio.delete", "studio.open_folder", "studio.check", "studio.reload"]:
 		var b := StudioUI.button(Labels.text(key), _on_button.bind(key))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(b)
 		_buttons[key] = b
-	var reload := StudioUI.button(Labels.text("studio.reload"), func() -> void: _studio.refresh())
-	left.add_child(reload)
 	left.add_child(StudioUI.note(Labels.text("studio.drop_hint")))
 
 	# Right: the buddy's picture, where it lives, and the checker's report.
@@ -73,6 +75,7 @@ func _build() -> void:
 	top.add_child(_details)
 	_report = StudioUI.report_box()
 	_report.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_report.placeholder_text = Labels.text("studio.check_hint")
 	right.add_child(_report)
 
 
@@ -81,12 +84,45 @@ func _build() -> void:
 func _fill() -> void:
 	_infos = _studio.library.available().duplicate()
 	_list.clear()
+	var missing := PackedStringArray()
 	for info in _infos:
-		if not _thumbnails.has(info.folder):
+		if info.drawn and not _thumbnails.has(info.folder):
 			_thumbnails[info.folder] = StudioUI.thumbnail(info)
+		elif not _thumbnails.has(info.folder):
+			missing.append(info.folder)
 		var where := Labels.text("studio.where_builtin") if info.is_bundled() else Labels.text("studio.where_user")
 		var kind := Labels.text("studio.kind_drawn") if info.drawn else Labels.text("studio.kind_pictures")
-		_list.add_item("%s   (%s, %s)" % [info.display_name, kind, where], _thumbnails[info.folder])
+		_list.add_item("%s   (%s, %s)" % [info.display_name, kind, where], _thumbnails.get(info.folder))
+	_make_thumbnails(missing)
+
+
+## Makes the little pictures for [param folders] on a background thread (each means reading a
+## whole sprite sheet), then puts them in the list.
+func _make_thumbnails(folders: PackedStringArray) -> void:
+	if folders.is_empty() or _thumbnails_wanted:
+		return
+	_thumbnails_wanted = true
+	_studio.jobs.run(func() -> Dictionary:
+		var images := {}
+		for folder in folders:
+			images[folder] = StudioUI.thumbnail_image(folder)
+		return images,
+		func(images: Variant) -> void:
+			_thumbnails_wanted = false
+			for folder: String in (images as Dictionary).keys():
+				var image: Image = images[folder]
+				_thumbnails[folder] = ImageTexture.create_from_image(image) if image != null else null
+			for i in range(_infos.size()):
+				_list.set_item_icon(i, _thumbnails.get(_infos[i].folder))
+			var now: CharacterLibrary.CharacterInfo = _studio.selected()
+			if now != null:
+				_picture.texture = _thumbnails.get(now.folder)
+			# Buddies that turned up while these were being made are done next.
+			var later := PackedStringArray()
+			for info in _infos:
+				if not _thumbnails.has(info.folder):
+					later.append(info.folder)
+			_make_thumbnails(later))
 
 
 func _show(info: CharacterLibrary.CharacterInfo) -> void:
@@ -96,35 +132,40 @@ func _show(info: CharacterLibrary.CharacterInfo) -> void:
 		_list.ensure_current_is_visible()
 	var none := info == null
 	for key: String in _buttons.keys():
-		(_buttons[key] as Button).disabled = none and key not in ["studio.new_buddy", "studio.import_folder", "studio.import_files"]
+		(_buttons[key] as Button).disabled = none and key not in ["studio.new_buddy", "studio.import_folder",
+			"studio.import_files", "studio.reload"]
+	_report.text = ""
 	if none:
 		_picture.texture = null
 		_details.text = ""
-		_report.text = ""
 		return
 	var editable := info.writable and not (info.drawn and info.id == CharacterLibrary.BUILT_IN_ID)
 	(_buttons["studio.rename"] as Button).disabled = not editable
 	(_buttons["studio.delete"] as Button).disabled = not editable
 	(_buttons["studio.add_sprites"] as Button).disabled = not info.writable or info.drawn
 	# A buddy inside a finished build lives in its package, not in a folder on disk.
-	(_buttons["studio.open_folder"] as Button).disabled = not info.writable
+	(_buttons["studio.open_folder"] as Button).disabled = not info.writable or not Platform.can_open_folders()
 	_picture.texture = _thumbnails.get(info.folder)
 	var where := ProjectSettings.globalize_path(info.folder) if info.writable \
 			else Labels.text("studio.read_only", {"name": info.display_name})
 	_details.text = "%s\nid: %s\n%s\n%s" % [info.display_name, info.id, where,
 		(Labels.text("studio.where_builtin") if info.is_bundled() else Labels.text("studio.where_user"))]
+
+
+## Writes the checker's report on [param info]. The full check decodes every animation, so it
+## runs in the background.
+func _check(info: CharacterLibrary.CharacterInfo) -> void:
 	if info.drawn:
 		_report.text = PackChecker.report_for_folder(info.folder)
-	else:
-		# The full check decodes every animation, so it runs in the background.
-		_report.text = Labels.text("studio.working")
-		var folder := info.folder
-		_studio.run_job(func() -> String: return PackChecker.report_for_folder(folder),
-			func(text: Variant) -> void:
-				var now: CharacterLibrary.CharacterInfo = _studio.selected()
-				if now != null and now.folder == folder:
-					_report.text = str(text)
-				_studio.say(""))
+		return
+	_report.text = Labels.text("studio.working")
+	var folder := info.folder
+	_studio.run_job(func() -> String: return PackChecker.report_for_folder(folder),
+		func(text: Variant) -> void:
+			var now: CharacterLibrary.CharacterInfo = _studio.selected()
+			if now != null and now.folder == folder:
+				_report.text = str(text)
+			_studio.say(""))
 
 
 # ---- The buttons -----------------------------------------------------------------------------------
@@ -137,10 +178,9 @@ func _on_button(key: String) -> void:
 			_ask_new_buddy()
 		"studio.import_folder":
 			StudioUI.pick(self, Labels.text(key), FileDialog.FILE_MODE_OPEN_DIR, PackedStringArray(),
-				func(paths: PackedStringArray) -> void: _import(paths, dest))
+				func(paths: PackedStringArray) -> void: _studio.add_paths(paths))
 		"studio.import_files":
-			StudioUI.pick(self, Labels.text(key), FileDialog.FILE_MODE_OPEN_FILES, StudioUI.buddy_file_filters(),
-				func(paths: PackedStringArray) -> void: _import(paths, dest))
+			_studio.add_from_files()
 		"studio.add_sprites":
 			if info == null:
 				return
@@ -189,12 +229,14 @@ func _on_button(key: String) -> void:
 						_studio.say(Labels.text("studio.done_deleted", {"name": old_name})))
 		"studio.open_folder":
 			if info != null:
-				OS.shell_open(ProjectSettings.globalize_path(info.folder))
-
-
-func _import(paths: PackedStringArray, dest: String) -> void:
-	_studio.run_job(func() -> Array: return BuddyImporter.import_paths(paths, dest, BuddyImporter.Mode.NEW),
-		func(results: Variant) -> void: _studio.report_import(results))
+				var problem := Platform.open_folder(info.folder)
+				if problem != "":
+					_studio.say(problem, true)
+		"studio.check":
+			if info != null:
+				_check(info)
+		"studio.reload":
+			_studio.refresh()
 
 
 ## The "New buddy" dialog: a name, what to start from, and where to save it.

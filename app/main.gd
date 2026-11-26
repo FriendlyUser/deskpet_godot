@@ -10,11 +10,14 @@ extends Node
 ## [br]- [AppSettings]: what is remembered between runs.
 ## [br]- [CharacterLibrary]: finds and loads characters (Remix, Kori, the user's own).
 ## [br]- [BuddyImporter]: adds buddies dropped on a mate, chosen from the menu, or left in the
-##   inbox folder. Imports run on a background thread so the mates never stutter.
-## [br]- Buddy Studio ([code]tools/buddy_studio.tscn[/code]): opens in a window of its own.
+##   inbox folder. Imports run in the background ([BackgroundJobs]) so the mates never stutter.
+## [br]- Buddy Studio ([code]tools/buddy_studio.tscn[/code]): the Settings page and the tools for
+##   making buddies, in a window of its own.
 ## [br]- [BeatClock] and [Conductor]: the music's beat and the dance party.
 ## [br]- [MateStage]: one per mate; a window with a [MateBrain] (what it does) and a
 ##   [MateView] (how it is drawn).
+## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
+##   window, in a [MateRoom], and the Settings page fills the screen.
 
 ## Everything remembered between runs.
 var settings := AppSettings.new()
@@ -28,20 +31,25 @@ var conductor: Conductor
 var stages: Array[MateStage] = []
 ## The options the app was started with.
 var options: CommandLine
+## Runs imports in the background.
+var jobs := BackgroundJobs.new()
+## The room the mates live in when they share the app's window (see [Platform]); null on a desktop.
+var room: MateRoom
 
 var _release_timer: Timer
 var _inbox_timer: Timer
-var _studio_window: Window
-
-# Imports running on a background thread: each is {"task": id, "results": [Array], "done": Callable}.
-var _jobs: Array[Dictionary] = []
 # True while the inbox is being checked, so two checks never overlap.
 var _inbox_busy := false
+# Buddy Studio while it is open, and what holds it: a Window on a computer, a layer drawn
+# over the mates on a phone.
+var _studio: Node
+var _studio_holder: Node
 
 
 func _ready() -> void:
 	options = CommandLine.parse_current()
 	Log.verbose = options.verbose
+	Platform.force_inside = options.inside
 	if options.help:
 		print(CommandLine.HELP_TEXT)
 		get_tree().quit()
@@ -54,23 +62,25 @@ func _ready() -> void:
 		# A job for a script (adding buddies, exporting...): do it and quit, no mates.
 		get_tree().quit(BatchCommands.run(options, library))
 		return
+	add_child(jobs)
+	if options.fresh:
+		settings = AppSettings.new()
+		settings.persist = false
+	else:
+		settings = AppSettings.load_from_disk()
 	if options.studio:
 		# Buddy Studio on its own (--studio): the same Studio as in the menu, in this window.
 		_run_studio_only()
 		return
 
-	if Engine.is_embedded_in_editor():
+	var inside := Platform.inside_window()
+	if Engine.is_embedded_in_editor() and not inside:
 		# Godot is showing the game inside the editor, where a see-through window that walks
 		# about the desktop cannot work. Say how to switch that off, and stop there.
 		_show_embedding_help()
 		return
 
 	library.scan()
-	if options.fresh:
-		settings = AppSettings.new()
-		settings.persist = false
-	else:
-		settings = AppSettings.load_from_disk()
 	if options.character != "":
 		var only: Array[MateSettings] = []
 		only.append(MateSettings.new(options.character))
@@ -81,7 +91,10 @@ func _ready() -> void:
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 
-	_set_up_main_window()
+	if inside:
+		_set_up_room()
+	else:
+		_set_up_main_window()
 	# Every so often, pictures that have not been shown for a while are let go of.
 	_release_timer = Timer.new()
 	_release_timer.wait_time = 10.0
@@ -89,9 +102,10 @@ func _ready() -> void:
 	add_child(_release_timer)
 	_release_timer.start()
 
-	# The inbox: checked once now, then every few seconds if the settings say so.
+	# The inbox: checked once now, then every few seconds if the settings say so. (Not on a
+	# phone, where nobody else can put anything in the app's own folders.)
 	var config := BuddyConfig.current()
-	if config.inbox() != "":
+	if config.inbox() != "" and not Platform.is_mobile():
 		check_inbox()
 		if config.inbox_watch_seconds > 0.0:
 			_inbox_timer = Timer.new()
@@ -111,10 +125,7 @@ func _run_studio_only() -> void:
 	var window := get_window()
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))
 	window.min_size = Vector2i(800, 560)
-	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
-	studio.set("hosted", true)  # the settings, and any --config, are read already
-	(studio.get("library") as CharacterLibrary).extra_folder = options.characters_folder
-	add_child(studio)
+	add_child(_new_studio("settings", null, false))
 
 
 ## Explains, inside the editor's game view, how to let the mates out onto the desktop.
@@ -135,27 +146,19 @@ func _show_embedding_help() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		quit()
-
-
-## Finishes background imports: hands their results to whoever asked, on the main thread.
-func _process(_delta: float) -> void:
-	for job in _jobs.duplicate():
-		if WorkerThreadPool.is_task_completed(job["task"]):
-			WorkerThreadPool.wait_for_task_completion(job["task"])
-			_jobs.erase(job)
-			var done: Callable = job["done"]
-			done.call(job["results"])
-
-
-## Runs [param work] (which returns an Array of [BuddyImporter.Result]) on a background thread,
-## then calls [param done] with those results on the main thread.
-func _run_in_background(work: Callable, done: Callable) -> void:
-	var job := {"results": [], "done": done}
-	job["task"] = WorkerThreadPool.add_task(func() -> void:
-		(job["results"] as Array).append_array(work.call()), false, "Import buddies")
-	_jobs.append(job)
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			quit()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			# A phone's Back button closes the Settings page first, then the app.
+			if _studio != null:
+				close_studio()
+			else:
+				quit()
+		NOTIFICATION_APPLICATION_PAUSED:
+			# A phone may close an app that is out of sight without telling it again.
+			if conductor != null:
+				settings.save()
 
 
 ## The app's own window becomes the first mate's stage: see-through, no frame, on top.
@@ -170,6 +173,22 @@ func _set_up_main_window() -> void:
 	root.title = Labels.app_name()
 
 
+## The app's own window becomes a room that every mate lives in (see [Platform]). On a
+## computer (--inside) it is an ordinary window the shape of a phone.
+func _set_up_room() -> void:
+	var root := get_window()
+	root.transparent_bg = false
+	if not Platform.is_mobile():
+		StudioUI.make_window_ordinary(root, Labels.app_name(), Vector2i(412, 892))
+	root.content_scale_factor = Platform.ui_scale()
+	# Menus and message boxes are drawn inside the room too, as a phone has no other windows.
+	root.gui_embed_subwindows = true
+	get_tree().quit_on_go_back = false  # (see _notification)
+	room = MateRoom.new()
+	room.settings_pressed.connect(func() -> void: open_studio("settings", stages[0] if not stages.is_empty() else null))
+	add_child(room)
+
+
 func _spawn_saved_mates() -> void:
 	var count := settings.mates.size()
 	for i in range(count):
@@ -178,10 +197,8 @@ func _spawn_saved_mates() -> void:
 
 
 func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
-	var host: Window
-	if stages.is_empty():
-		host = get_window()
-	else:
+	var host := get_window()
+	if not stages.is_empty() and room == null:
 		host = Window.new()
 		host.title = Labels.app_name()
 		host.transparent = true
@@ -202,7 +219,8 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	stage.place_on_screen(fraction)
 	stages.append(stage)
 	# Files dropped on the mate become a new buddy, which this mate then shows.
-	host.files_dropped.connect(func(files: PackedStringArray) -> void: import_files(files, stage))
+	if host != get_window() or stages.size() == 1:
+		host.files_dropped.connect(func(files: PackedStringArray) -> void: import_files(files, stage))
 	return stage
 
 
@@ -221,7 +239,11 @@ func remove_mate(stage: MateStage) -> void:
 	if stages.size() <= 1:
 		return
 	settings.mates.erase(stage.settings)
-	if stage.window == get_window():
+	if room != null:
+		# In a room the mates share one window, so only the mate goes.
+		stages.erase(stage)
+		stage.queue_free()
+	elif stage.window == get_window():
 		# The main window cannot close while the app runs, so it takes over the last mate
 		# instead, and that mate's own window goes.
 		var last: MateStage = stages[stages.size() - 1]
@@ -243,16 +265,26 @@ func set_party(on: bool) -> void:
 ## Changes the tempo for every mate.
 func set_tempo(bpm: float) -> void:
 	settings.bpm = bpm
-	clock.set_bpm(bpm)
 	settings.save()
+	apply_settings()
 
 
 ## Keeps the mates above other windows, or not.
 func set_always_on_top(on: bool) -> void:
 	settings.always_on_top = on
-	for stage in stages:
-		stage.window.always_on_top = on
 	settings.save()
+	apply_settings()
+
+
+## Passes on the settings that something other than [AppSettings] has to know about: the
+## tempo to the clock, and "always on top" to the windows. (The rest are read from
+## [member settings] as they are needed.) Called after any setting changed.
+func apply_settings() -> void:
+	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
+		clock.set_bpm(settings.bpm)
+	if room == null:
+		for stage in stages:
+			stage.window.always_on_top = settings.always_on_top
 
 
 ## Looks for characters again (after the user added or changed one) and reloads every mate's.
@@ -278,13 +310,13 @@ func open_inbox_folder() -> void:
 	var inbox := BuddyConfig.current().inbox()
 	if inbox != "":
 		BuddyImporter.ensure_inbox(inbox)
-		_open_folder(ProjectSettings.globalize_path(inbox))
+		_open_folder(inbox)
 
 
-func _open_folder(path: String) -> void:
-	var error := OS.shell_open(path)
-	if error != OK:
-		Log.error("Could not open the folder %s (%s)" % [path, error_string(error)])
+func _open_folder(folder: String) -> void:
+	var problem := Platform.open_folder(folder)
+	if problem != "":
+		Log.error(problem)
 
 
 # ---- Adding buddies --------------------------------------------------------------------
@@ -299,8 +331,8 @@ func check_inbox() -> void:
 	_inbox_busy = true
 	var dest := CharacterLibrary.save_folder()
 	var mode := BatchCommands.mode_from_text(config.inbox_mode)
-	_run_in_background(func() -> Array: return BuddyImporter.process_inbox(inbox, dest, mode),
-		func(results: Array) -> void:
+	jobs.run(func() -> Array: return BuddyImporter.process_inbox(inbox, dest, mode),
+		func(results: Variant) -> void:
 			_inbox_busy = false
 			var added := false
 			for result: BuddyImporter.Result in results:
@@ -319,8 +351,8 @@ func import_files(files: PackedStringArray, stage: MateStage) -> void:
 	if not BuddyConfig.current().accept_dropped_files or files.is_empty():
 		return
 	var dest := CharacterLibrary.save_folder()
-	_run_in_background(func() -> Array: return BuddyImporter.import_paths(files, dest, BuddyImporter.Mode.NEW),
-		func(results: Array) -> void: _show_import_results(results, stage))
+	jobs.run(func() -> Array: return BuddyImporter.import_paths(files, dest, BuddyImporter.Mode.NEW),
+		func(results: Variant) -> void: _show_import_results(results, stage))
 
 
 func _show_import_results(results: Array, stage: MateStage) -> void:
@@ -345,82 +377,83 @@ func _show_import_results(results: Array, stage: MateStage) -> void:
 		var text := Labels.text("app.import_failed", {"reason": "\n\n".join(problems)})
 		if not added.is_empty():
 			text = Labels.text("app.import_done", {"names": ", ".join(added)}) + "\n\n" + text
-		_message(stage, Labels.text("app.import_title"), text)
+		StudioUI.tell(stage, Labels.text("app.import_title"), text)
 
 
 ## Asks for pictures, GIFs or .zip files to add as a buddy (Character > Add a buddy from a file...).
 func choose_files_to_import(stage: MateStage) -> void:
-	var dialog := FileDialog.new()
-	dialog.title = Labels.text("app.import_title")
-	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
-	dialog.access = FileDialog.ACCESS_FILESYSTEM
-	dialog.use_native_dialog = true
-	dialog.filters = PackedStringArray(["*.png, *.gif, *.zip, *.webp, *.jpg, *.jpeg ; Pictures, GIFs and ZIP files"])
-	dialog.files_selected.connect(func(paths: PackedStringArray) -> void:
-		dialog.queue_free()
-		import_files(paths, stage))
-	dialog.canceled.connect(dialog.queue_free)
-	stage.add_child(dialog)
-	dialog.popup_centered(Vector2i(900, 600))
+	StudioUI.pick(stage, Labels.text("app.import_title"), FileDialog.FILE_MODE_OPEN_FILES, StudioUI.buddy_file_filters(),
+		func(paths: PackedStringArray) -> void: import_files(paths, stage))
 
 
-## A simple message box near [param stage].
-func _message(stage: MateStage, title: String, text: String) -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = title
-	dialog.dialog_text = text
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	stage.add_child(dialog)
-	dialog.popup_centered()
+# ---- Buddy Studio and the Settings page ----------------------------------------------------
 
-
-## Opens Buddy Studio in a window of its own (or brings it to the front), on the screen the
-## mouse is on, so with several monitors it opens where the user is looking. Closing it reloads
-## the characters, so whatever was made or changed in it shows up straight away.
-func open_studio() -> void:
-	if _studio_window != null and is_instance_valid(_studio_window):
-		StudioUI.bring_to_front(_studio_window)
+## Opens Buddy Studio on the tab called [param tab] ("settings", "buddies"...), or brings it to
+## the front. [param stage] is the mate whose menu asked for it: the Settings page can change
+## that mate's character and size.
+##
+## On a computer the Studio gets a window of its own, on the screen the mouse is on (so with
+## several monitors it opens where the user is looking). On a phone, and in builds whose
+## [BuddyConfig] hides the Studio, it is the Settings page alone. Whatever is made or changed
+## in it shows up on the desktop straight away.
+func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
+	if _studio != null:
+		_studio.call("set_stage", stage)
+		_studio.call("show_tab", tab)
+		if _studio_holder is Window:
+			StudioUI.bring_to_front(_studio_holder as Window)
 		return
-	var window := Window.new()
-	window.title = Labels.text("app.studio_title")
-	window.min_size = Vector2i(800, 560)
-	window.transparent = false
-	window.transparent_bg = false
-	window.always_on_top = false
-	window.unfocusable = false
+	var compact := room != null or not BuddyConfig.current().studio_in_menu
+	_studio = _new_studio(tab, stage, compact)
+	if room != null:
+		var layer := CanvasLayer.new()
+		layer.layer = 10  # above the mates
+		layer.add_child(_studio)
+		_studio_holder = layer
+		add_child(layer)
+	else:
+		var window := Window.new()
+		window.title = Labels.text("app.settings_title" if compact else "app.studio_title")
+		window.min_size = Vector2i(420, 480) if compact else Vector2i(800, 560)
+		window.transparent = false
+		window.transparent_bg = false
+		window.always_on_top = false
+		window.unfocusable = false
+		window.add_child(_studio)
+		window.close_requested.connect(close_studio)
+		_studio_holder = window
+		add_child(window)
+		StudioUI.show_on_current_screen(window, Vector2i(560, 760) if compact else Vector2i(1280, 820))
+	_studio.connect("close_requested", close_studio)
+	_studio.connect("settings_changed", func(_what: String) -> void: apply_settings())
+	_studio.connect("characters_changed", _rescan)
+	Log.info("Settings opened")
+
+
+## Closes Buddy Studio (or the Settings page), if it is open.
+func close_studio() -> void:
+	if _studio_holder != null:
+		_studio_holder.queue_free()
+		Log.info("Settings closed")
+	_studio = null
+	_studio_holder = null
+
+
+## Makes a Buddy Studio that works on this app's settings.
+func _new_studio(tab: String, stage: MateStage, compact: bool) -> Node:
 	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
-	studio.set("hosted", true)
-	window.add_child(studio)
-	window.close_requested.connect(func() -> void:
-		window.queue_free()
-		_studio_window = null
-		_rescan())
-	add_child(window)
-	StudioUI.show_on_current_screen(window, Vector2i(1280, 820))
-	_studio_window = window
+	studio.set("hosted", true)  # the build's settings, and any --config, are read already
+	studio.set("compact", compact)
+	studio.set("settings", settings)
+	studio.set("stage", stage)
+	studio.set("start_tab", tab)
+	(studio.get("library") as CharacterLibrary).extra_folder = options.characters_folder
+	return studio
 
 
 ## Shows a window with a report on every character: what was found, and what is wrong.
 func show_character_report(near: MateStage) -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = Labels.text("app.report_title")
-	dialog.dialog_text = ""
-	var text := TextEdit.new()
-	text.text = PackChecker.report_for_library(library)
-	text.editable = false
-	text.custom_minimum_size = Vector2(760, 520)
-	# A fixed-width font keeps the columns of the report lined up.
-	var mono := SystemFont.new()
-	mono.font_names = PackedStringArray(["Consolas", "Menlo", "DejaVu Sans Mono", "monospace"])
-	text.add_theme_font_override("font", mono)
-	dialog.add_child(text)
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	near.add_child(dialog)
-	var screen := DisplayServer.get_primary_screen()
-	var area := DisplayServer.screen_get_usable_rect(screen)
-	dialog.popup(Rect2i(area.position + (area.size - Vector2i(800, 600)) / 2, Vector2i(800, 600)))
+	StudioUI.tell_report(near, Labels.text("app.report_title"), PackChecker.report_for_library(library))
 
 
 ## Saves the settings and closes the app.
@@ -428,8 +461,6 @@ func quit() -> void:
 	if conductor != null:
 		settings.save()
 	# Imports still running are left to finish, so no buddy is left half-written.
-	for job in _jobs:
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-	_jobs.clear()
+	jobs.finish_all()
 	library.close_all()
 	get_tree().quit()

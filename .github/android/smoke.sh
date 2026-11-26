@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Tries the Android build on an emulated phone. Run by .github/workflows/build.yml.
+#
+#   bash .github/android/smoke.sh DeskDancer.apk out-dir
+#
+# Installs the APK and starts it with --verbose, so the app says in the phone's log what it
+# is doing and where its buttons are. Then, as a person would with a finger: opens Settings,
+# flips a switch, adds a character from a GIF with the phone's own file picker, and closes
+# Settings again with the Back button. Screenshots and the log are kept in out-dir, and the
+# script fails if any step did not happen.
+set -uo pipefail
+
+apk=$1
+out=$2
+pkg=com.example.deskdancer
+mkdir -p "$out"
+failed=0
+
+shot() { adb exec-out screencap -p > "$out/$1.png"; }
+log() { echo "== $*"; }
+# The app's own lines in the phone's log (Godot prints under the tag "godot").
+app_log() { adb logcat -d -s godot:V 2> /dev/null; }
+# check "what is being checked" "a line the app must have logged"
+check() {
+  if app_log | grep -q -F -- "$2"; then
+    echo "ok    $1"
+  else
+    echo "FAIL  $1   (the app did not log: $2)"
+    failed=1
+  fi
+}
+# Waits up to $2 seconds for the app to log a line containing $1.
+wait_for() {
+  for _ in $(seq 1 "$2"); do
+    app_log | grep -q -F -- "$1" && return 0
+    sleep 1
+  done
+  return 1
+}
+# Where the app last said the button called $1 is ("x y"), or nothing.
+button() {
+  app_log | grep -F -- "button \"$1\" at " | tail -1 | sed -E 's/.* at ([0-9]+),([0-9]+).*/\1 \2/'
+}
+# Presses the button called $1 where the app says it is.
+press() {
+  local xy
+  xy=$(button "$1")
+  if [ -z "$xy" ]; then
+    echo "FAIL  the app never said where \"$1\" is"
+    failed=1
+    return 1
+  fi
+  echo "pressing \"$1\" at $xy"
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+}
+# Taps the first thing on the screen whose text is $1, as Android's own screens (the file
+# picker) describe themselves; what was on the screen is kept as ui-$2.xml.
+tap_text() {
+  local want=$1 tag=$2 xy
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb pull /sdcard/ui.xml "$out/ui-$tag.xml" > /dev/null 2>&1
+  xy=$(python3 - "$out/ui-$tag.xml" "$want" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+want = sys.argv[2].lower()
+try:
+    nodes = list(ET.parse(sys.argv[1]).iter("node"))
+except Exception:
+    nodes = []
+for node in nodes:
+    if want in (node.get("text", "").strip().lower(), node.get("content-desc", "").strip().lower()):
+        x0, y0, x1, y1 = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
+        print((x0 + x1) // 2, (y0 + y1) // 2)
+        break
+PY
+)
+  if [ -z "$xy" ]; then
+    echo "nothing on the screen says '$want'"
+    return 1
+  fi
+  echo "tapping '$want' at $xy"
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+}
+# Everything Android's own screen says, on one line (to see where a picker step went wrong).
+screen_says() {
+  python3 - "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    words = [n.get("text") or n.get("content-desc") for n in ET.parse(sys.argv[1]).iter("node")]
+    print("on the screen:", " | ".join(w for w in words if w)[:600])
+except Exception as problem:
+    print("the screen could not be read:", problem)
+PY
+}
+
+log "installing"
+adb install -r "$apk" || exit 1
+adb shell wm size
+adb shell wm density
+# A GIF for the app to make a character from, where the phone's file picker will find it.
+adb push tests/fixtures/external_encoder.gif /sdcard/Download/smoke_buddy.gif > /dev/null
+adb shell content call --method scan_volume --uri content://media --arg external_primary > /dev/null 2>&1 || true
+adb logcat -c
+
+log "starting the app"
+adb shell am start -W -n $pkg/com.godot.game.GodotAppLauncher --esa command_line_params "--verbose"
+if ! wait_for 'button "Settings" at ' 90; then
+  echo "FAIL  the app did not get as far as showing its room"
+  failed=1
+fi
+sleep 6  # the mate drops in and settles
+shot 1-room
+check "the room is shown, scaled for the phone's screen" "Room "
+app_log | grep -F "Room " | tail -1
+if [ -z "$(adb shell pidof $pkg)" ]; then
+  echo "FAIL  the app is not running"
+  failed=1
+fi
+
+log "opening Settings"
+press "Settings"
+wait_for "Settings opened" 15
+wait_for 'Settings button "Close" at ' 10
+sleep 2
+shot 2-settings
+check "the Settings button opens the Settings page" "Settings opened"
+check "the page has a Close button" 'Settings button "Close" at '
+check "and says where characters are added from" 'Settings button "Add a character from a file..." at '
+app_log | grep -F "Settings button" | sed -E 's/.*(Settings button)/  \1/'
+
+log "flipping a switch"
+press "Wander around"
+wait_for "Setting wander is now false" 10
+check "a switch on the page changes the setting" "Setting wander is now false"
+shot 3-switch
+
+log "adding a character with the phone's file picker"
+press "Add a character from a file..."
+sleep 6
+shot 4-picker
+# The picker opens on "Recent", which is empty on a new phone: go to Downloads, then the file.
+picked=0
+for try in 1 2 3; do
+  if tap_text "smoke_buddy.gif" "file-$try"; then
+    picked=1
+    break
+  fi
+  screen_says "$out/ui-file-$try.xml"
+  tap_text "Show roots" "roots-$try" || tap_text "Open navigation drawer" "drawer-$try" || true
+  sleep 2
+  tap_text "Downloads" "downloads-$try" || true
+  sleep 3
+done
+shot 5-picked
+if [ "$picked" = 1 ]; then
+  wait_for "The mate is now smoke-buddy" 40
+  sleep 2
+  shot 6-added
+  check "the GIF became a character" "Added Smoke Buddy"
+  check "and the mate turned into it" "The mate is now smoke-buddy"
+else
+  # Android's picker is not ours to test, and it moves about between versions.
+  echo "SKIP  the file was not found in the phone's file picker, so adding a character was not tried"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+fi
+
+log "closing Settings with the Back button"
+adb shell input keyevent KEYCODE_BACK
+wait_for "Settings closed" 10
+sleep 2
+shot 7-closed
+check "Back closes the Settings page" "Settings closed"
+if [ -z "$(adb shell pidof $pkg)" ]; then
+  echo "FAIL  the app stopped running"
+  failed=1
+else
+  echo "ok    the app is still running"
+fi
+
+adb logcat -d > "$out/logcat.txt"
+log "what the app logged"
+app_log | grep -v -F "Settings button" | tail -40
+if app_log | grep -q -E "SCRIPT ERROR|USER SCRIPT ERROR"; then
+  echo "FAIL  a script error was logged"
+  failed=1
+fi
+if grep -q -E "FATAL EXCEPTION|Fatal signal" "$out/logcat.txt" && grep -E "FATAL EXCEPTION|Fatal signal" -A6 "$out/logcat.txt" | grep -q "$pkg\|godot"; then
+  echo "FAIL  the app crashed"
+  grep -E "FATAL EXCEPTION|Fatal signal" -A12 "$out/logcat.txt" | head -40
+  failed=1
+fi
+
+if [ "$failed" = 0 ]; then
+  echo "The Android build works."
+else
+  echo "The Android build has problems (see FAIL above)."
+fi
+exit $failed

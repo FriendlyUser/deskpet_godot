@@ -7,7 +7,8 @@ class_name MateMenu
 ##
 ## Every text in the menu comes from [Labels] (keys starting "menu."), so it can all be
 ## renamed in config/labels.json or in Buddy Studio's Labels tab without changing this file.
-## Which tool items appear is decided by [BuddyConfig].
+## Which tool items appear is decided by [BuddyConfig], and by what the device can do
+## ([Platform]): a phone has no folders to open and no desktop to stay on top of.
 
 var _stage: MateStage
 var _popup: PopupMenu
@@ -37,7 +38,10 @@ func open() -> void:
 	_build()
 	_stage.add_child(_popup)
 	_popup.reset_size()
-	_popup.position = DisplayServer.mouse_get_position()
+	# Inside a room the menu is drawn in the app's own window, so it goes by the window's
+	# pixels; on the desktop it is a window of its own, placed by the screen's.
+	_popup.position = Vector2i(_stage.window.get_mouse_position()) if _stage.window.gui_embed_subwindows \
+			else DisplayServer.mouse_get_position()
 	_popup.popup()
 
 
@@ -46,6 +50,10 @@ func open() -> void:
 func _new_menu() -> PopupMenu:
 	var menu := PopupMenu.new()
 	menu.id_pressed.connect(_on_id_pressed)
+	if _stage.inside:
+		# Rows tall enough for a finger.
+		menu.add_theme_constant_override("v_separation", 16)
+		menu.add_theme_font_size_override("font_size", 16)
 	return menu
 
 
@@ -109,7 +117,7 @@ func _build() -> void:
 	_add_check(menu, Labels.text("menu.party"), app.conductor.party_on,
 		func() -> void: app.set_party(not app.conductor.party_on))
 	var tempo := _add_submenu(menu, Labels.text("menu.tempo"))
-	for bpm in [80, 100, 120, 140, 160]:
+	for bpm: int in AppSettings.TEMPOS:
 		_add_radio(tempo, Labels.text("menu.tempo_bpm", {"bpm": bpm}), absf(settings.bpm - bpm) < 0.5,
 			func() -> void: app.set_tempo(bpm))
 	menu.add_separator()
@@ -130,19 +138,20 @@ func _build() -> void:
 		var id := info.id
 		_add_radio(characters, label, info.id == _stage.character.id, func() -> void: _stage.set_character(id))
 	characters.add_separator()
-	if config.studio_in_menu:
-		_add_item(characters, Labels.text("menu.studio"), app.open_studio)
-	if config.accept_dropped_files:
+	if config.studio_in_menu and not _stage.inside:
+		_add_item(characters, Labels.text("menu.studio"), func() -> void: app.open_studio("buddies", _stage))
+	if config.accept_dropped_files and Platform.can_pick_files():
 		_add_item(characters, Labels.text("menu.import"), func() -> void: app.choose_files_to_import(_stage))
 	if config.character_tools_in_menu:
-		_add_item(characters, Labels.text("menu.open_characters_folder"), app.open_characters_folder)
-		if config.inbox() != "":
-			_add_item(characters, Labels.text("menu.open_inbox"), app.open_inbox_folder)
+		if Platform.can_open_folders():
+			_add_item(characters, Labels.text("menu.open_characters_folder"), app.open_characters_folder)
+			if config.inbox() != "":
+				_add_item(characters, Labels.text("menu.open_inbox"), app.open_inbox_folder)
 		_add_item(characters, Labels.text("menu.reload_characters"), app.reload_characters)
 		_add_item(characters, Labels.text("menu.check_characters"), func() -> void: app.show_character_report(_stage))
 
 	var sizes := _add_submenu(menu, Labels.text("menu.size"))
-	for scale in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]:
+	for scale: float in MateSettings.SIZES:
 		_add_radio(sizes, Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}),
 			absf(_stage.settings.scale - scale) < 0.01, func() -> void: _stage.set_scale(scale))
 
@@ -152,11 +161,14 @@ func _build() -> void:
 		_add_item(add, info.display_name, func() -> void: app.add_mate(id))
 	if app.stages.size() > 1:
 		_add_item(menu, Labels.text("menu.remove_mate"), func() -> void: app.remove_mate(_stage))
-	_add_check(menu, Labels.text("menu.always_on_top"), settings.always_on_top,
-		func() -> void: app.set_always_on_top(not settings.always_on_top))
-	_add_check(menu, Labels.text("menu.click_through"), settings.click_through,
-		func() -> void: _toggle_setting("click_through"))
+	if not _stage.inside:
+		_add_check(menu, Labels.text("menu.always_on_top"), settings.always_on_top,
+			func() -> void: app.set_always_on_top(not settings.always_on_top))
+		_add_check(menu, Labels.text("menu.click_through"), settings.click_through,
+			func() -> void: _toggle_setting("click_through"))
 	menu.add_separator()
+	if config.settings_in_menu:
+		_add_item(menu, Labels.text("menu.settings"), func() -> void: app.open_studio("settings", _stage))
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 

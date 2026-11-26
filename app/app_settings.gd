@@ -1,8 +1,17 @@
 class_name AppSettings
 ## Everything the app remembers between runs. Saved as JSON in
 ## [code]user://settings.json[/code] (see [Log] for where [code]user://[/code] is).
+##
+## Each change is written straight away, unless the user has switched [member auto_save] off
+## on the Settings page; then changes last until the app quits, or until "Save now" is pressed.
 
-const FILE_PATH := "user://settings.json"
+## Where the settings are saved. (Tests point this somewhere else.)
+static var file_path := "user://settings.json"
+
+## The on/off settings, by name. They are saved under the same names.
+const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save"]
+## The tempos offered in the menu and on the Settings page, in beats per minute.
+const TEMPOS := [80, 100, 120, 140, 160]
 
 ## Every mate on the desktop. There is always at least one.
 var mates: Array[MateSettings] = [MateSettings.new()]
@@ -20,6 +29,9 @@ var effects := true
 var always_on_top := true
 ## Let clicks on the empty space around a mate reach the windows underneath.
 var click_through := true
+## Write every change to disk as it is made. When off, [method save] only remembers that
+## something changed ([member unsaved]) until it is called with [code]true[/code].
+var auto_save := true
 ## Dance moves the user switched off. A built-in move is listed by its id ("backflip") and a
 ## character's own dance by the character and its clip ("kori/dance_meltdown"), so switching
 ## one off leaves other characters' dances alone. A move that is switched off is left out of
@@ -27,17 +39,18 @@ var click_through := true
 var disabled_moves := PackedStringArray()
 ## False for throwaway runs (tests, [code]--fresh[/code]) that must not overwrite the saved settings.
 var persist := true
+## True when something changed that has not been written to disk (only with [member auto_save] off).
+var unsaved := false
 
 
 ## Reads the saved settings, or returns the defaults if there are none or they are broken.
 static func load_from_disk() -> AppSettings:
 	var s := AppSettings.new()
-	if not FileAccess.file_exists(FILE_PATH):
+	if not FileAccess.file_exists(file_path):
 		return s
-	var text := FileAccess.get_file_as_string(FILE_PATH)
-	var data: Variant = JSON.parse_string(text)
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file_path))
 	if not data is Dictionary:
-		Log.error("Could not read %s, using the default settings" % FILE_PATH)
+		Log.error("Could not read %s, using the default settings" % file_path)
 		return s
 	var d: Dictionary = data
 	if d.get("mates") is Array:
@@ -49,12 +62,9 @@ static func load_from_disk() -> AppSettings:
 	var saved_bpm: Variant = d.get("bpm")
 	if saved_bpm is float or saved_bpm is int:
 		s.bpm = clampf(float(saved_bpm), 40.0, 240.0)
-	s.wander = _read_bool(d, "wander", s.wander)
-	s.auto_dance = _read_bool(d, "auto_dance", s.auto_dance)
-	s.gravity = _read_bool(d, "gravity", s.gravity)
-	s.effects = _read_bool(d, "effects", s.effects)
-	s.always_on_top = _read_bool(d, "always_on_top", s.always_on_top)
-	s.click_through = _read_bool(d, "click_through", s.click_through)
+	for switch: String in SWITCHES:
+		if d.get(switch) is bool:
+			s.set(switch, d[switch])
 	if d.get("disabled_moves") is Array:
 		for key in d["disabled_moves"]:
 			if key is String and not s.disabled_moves.has((key as String).to_lower()):
@@ -96,35 +106,43 @@ func built_in_moves() -> Array[DanceMove]:
 	return on if not on.is_empty() else Moves.all()
 
 
-## [param d][[param key]] if it is a true/false value, otherwise [param fallback].
-static func _read_bool(d: Dictionary, key: String, fallback: bool) -> bool:
-	var value: Variant = d.get(key)
-	if value is bool:
-		return value
-	return fallback
+## Puts the tempo, every switch and the moves back to how a new copy of the app has them.
+## The mates themselves (which characters, how big) are kept. Call [method save] afterwards.
+func reset_to_defaults() -> void:
+	var fresh := AppSettings.new()
+	bpm = fresh.bpm
+	for switch: String in SWITCHES:
+		set(switch, fresh.get(switch))
+	disabled_moves = PackedStringArray()
 
 
-## Writes the settings to disk (unless [member persist] is off).
-func save() -> void:
-	if not persist:
-		return
+## These settings as a Dictionary, in the form they are saved in.
+func to_dict() -> Dictionary:
 	var mate_list: Array = []
 	for m in mates:
 		mate_list.append(m.to_dict())
-	var data := {
-		"mates": mate_list,
-		"bpm": bpm,
-		"wander": wander,
-		"auto_dance": auto_dance,
-		"gravity": gravity,
-		"effects": effects,
-		"always_on_top": always_on_top,
-		"click_through": click_through,
-		"disabled_moves": Array(disabled_moves),
-	}
-	var file := FileAccess.open(FILE_PATH, FileAccess.WRITE)
+	var data := {"mates": mate_list, "bpm": bpm}
+	for switch: String in SWITCHES:
+		data[switch] = get(switch)
+	data["disabled_moves"] = Array(disabled_moves)
+	return data
+
+
+## Writes the settings to disk. Nothing is written when [member persist] is off, or when
+## [member auto_save] is off and [param now] is not true (the change is then only noted in
+## [member unsaved]). Returns "" or what went wrong.
+func save(now: bool = false) -> String:
+	if not persist:
+		return ""
+	if not auto_save and not now:
+		unsaved = true
+		return ""
+	var file := FileAccess.open(file_path, FileAccess.WRITE)
 	if file == null:
-		Log.error("Could not save the settings to %s (error %d)" % [FILE_PATH, FileAccess.get_open_error()])
-		return
-	file.store_string(JSON.stringify(data, "\t"))
+		var problem := "Could not save the settings to %s (%s)" % [file_path, error_string(FileAccess.get_open_error())]
+		Log.error(problem)
+		return problem
+	file.store_string(JSON.stringify(to_dict(), "\t", false))
 	file.close()
+	unsaved = false
+	return ""

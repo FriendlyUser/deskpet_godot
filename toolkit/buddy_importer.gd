@@ -7,7 +7,9 @@ class_name BuddyImporter
 ## [br]- the command line: [code]--add-character[/code], [code]--new-character[/code], [code]--import-inbox[/code]
 ##
 ## [b]What it accepts.[/b] A character folder; a folder holding several character folders; a
-## .zip of either; or loose pictures and animated GIFs (which together become one buddy).
+## .zip of either; or loose pictures and animated GIFs (which together become one buddy). A
+## phone's file picker hands over "content://" addresses instead of paths; those are copied
+## in first ([method fetch]).
 ## Animated GIFs are turned into sprite sheets on the way in ([GifDecoder]), and the original
 ## is kept in the buddy's [code]_originals[/code] folder, which the app ignores.
 ##
@@ -47,6 +49,10 @@ const SHEET_COLUMNS := 8
 const KEEP_IMPORT := "[remap]\n\nimporter=\"keep\"\n"
 ## Files that are never copied: Godot's own bookkeeping.
 const SKIP_EXTENSIONS := ["import", "uid", "remap"]
+## Where files handed over as "content://" addresses are copied to while they are added.
+const FETCHED := "user://.fetched"
+## The kinds of file [method kind_of] can tell apart, by the end of their names.
+const FETCHABLE := ["png", "gif", "jpg", "jpeg", "webp", "zip"]
 
 
 ## What happened to one buddy.
@@ -82,8 +88,17 @@ class Result:
 static func import_paths(paths: PackedStringArray, dest_root: String, mode: Mode = Mode.NEW, name: String = "") -> Array[Result]:
 	var results: Array[Result] = []
 	var loose := PackedStringArray()
+	# Files that arrive as "content://" addresses are copied here first, then tidied away.
+	var fetched := FETCHED.path_join(str(Time.get_ticks_usec()))
+	var unnamed := false
 	for raw in paths:
 		var path := raw.replace("\\", "/").trim_suffix("/")
+		if path.begins_with("content://"):
+			path = fetch(path, fetched)
+			unnamed = true
+			if path == "":
+				results.append(_failure(raw, "This file could not be read, or is not a picture, GIF or .zip."))
+				continue
 		if DirAccess.dir_exists_absolute(path):
 			results.append_array(import_folder(path, dest_root, mode, name))
 		elif path.get_extension().to_lower() == "zip":
@@ -93,8 +108,72 @@ static func import_paths(paths: PackedStringArray, dest_root: String, mode: Mode
 		else:
 			results.append(_failure(path, "Not found, or not a picture, GIF, .zip or folder."))
 	if not loose.is_empty():
-		results.append(import_files(loose, dest_root, mode, name))
+		# Several pictures from a phone's picker have no folder to be named after.
+		results.append(import_files(loose, dest_root, mode, "My Buddy" if name == "" and unnamed and loose.size() > 1 else name))
+	if DirAccess.dir_exists_absolute(fetched):
+		_remove_tree(fetched)
 	return results
+
+
+## A phone's file picker hands back a "content://" address rather than a path: it may have no
+## file name to speak of, and no extension. This copies such a file into the folder
+## [param into] under a proper name and returns where it put it. Any other [param path] is
+## returned as it is. Returns "" if the file cannot be read, or is not a picture, GIF or .zip.
+static func fetch(path: String, into: String) -> String:
+	if not path.begins_with("content://"):
+		return path
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var kind := kind_of(bytes)
+	if kind == "":
+		return ""
+	DirAccess.make_dir_recursive_absolute(into)
+	var file := fetched_name(path, kind)
+	var number := 2
+	while FileAccess.file_exists(into.path_join(file)):
+		file = "%s-%d.%s" % [fetched_name(path, kind).get_basename(), number, kind]
+		number += 1
+	var out := FileAccess.open(into.path_join(file), FileAccess.WRITE)
+	if out == null:
+		return ""
+	out.store_buffer(bytes)
+	out.close()
+	return into.path_join(file)
+
+
+## What kind of file [param bytes] is, going by how it starts: "png", "gif", "jpg", "webp" or
+## "zip", or "" for anything else.
+static func kind_of(bytes: PackedByteArray) -> String:
+	if bytes.size() < 12:
+		return ""
+	var start := bytes.slice(0, 4)
+	if start == PackedByteArray([0x89, 0x50, 0x4E, 0x47]):
+		return "png"
+	if start.get_string_from_ascii() == "GIF8":
+		return "gif"
+	if start == PackedByteArray([0x50, 0x4B, 0x03, 0x04]):
+		return "zip"
+	if start.get_string_from_ascii() == "RIFF" and bytes.slice(8, 12).get_string_from_ascii() == "WEBP":
+		return "webp"
+	if bytes[0] == 0xFF and bytes[1] == 0xD8:
+		return "jpg"
+	return ""
+
+
+## The file name to keep a "content://" [param address] under, given what [param kind] of file
+## it is. The name the user knows it by is used when the phone will say it, or when the address
+## carries it (".../primary%3ADownload%2Fwalk_8x1.gif" is "walk_8x1.gif"), so the animation and
+## its grid are still read from the name; an address that is only the phone's own number for
+## the file becomes "buddy".
+static func fetched_name(address: String, kind: String) -> String:
+	var last := Platform.content_name(address)
+	if last == "":
+		last = address.get_slice("?", 0).uri_decode().replace("\\", "/").get_file()
+		last = last.get_slice(":", last.get_slice_count(":") - 1)
+	var base := last.get_basename() if FETCHABLE.has(last.get_extension().to_lower()) else last
+	base = base.strip_edges().validate_filename()
+	if base.is_valid_int() or make_id(base) == "":
+		base = "buddy"
+	return "%s.%s" % [base, kind]
 
 
 ## Adds the character folder [param src] (or, for a folder of character folders, each of them).

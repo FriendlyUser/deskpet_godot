@@ -52,6 +52,8 @@ func setup(studio: Node) -> void:
 	_recorder = Recorder.new()
 	add_child(_recorder)
 	_build()
+	_fill_buddies()
+	_on_studio_selection(studio.selected())
 
 
 func _build() -> void:
@@ -110,8 +112,9 @@ func _build() -> void:
 	_go.custom_minimum_size = Vector2(160, 40)
 	actions.add_child(_go)
 	actions.add_child(StudioUI.button(Labels.text("studio.export_open"), func() -> void:
-		DirAccess.make_dir_recursive_absolute(_folder.text)
-		OS.shell_open(_folder.text)))
+		var problem := Platform.open_folder(_folder.text)
+		if problem != "":
+			_studio.say(problem, true)))
 	form.add_child(actions)
 	_result_label = StudioUI.note("")
 	form.add_child(_result_label)
