@@ -36,7 +36,7 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 264 automatic checks cover the engine and the toolkit.
+  setting is commented. 297 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 

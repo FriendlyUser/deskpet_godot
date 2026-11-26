@@ -20,6 +20,10 @@ class_name GifDecoder
 const MAX_FRAMES := 400
 ## GIFs larger than this many pixels are refused (16 megapixels).
 const MAX_PIXELS := 16000000
+## The most pixels all the frames together may have: what fits in one sprite sheet the app
+## can read back (see [constant SpritePackLoader.MAX_PIXELS]). Every frame is kept as a whole
+## picture, so without this a few kilobytes of GIF could ask for tens of gigabytes of memory.
+const MAX_TOTAL_PIXELS := SpritePackLoader.MAX_PIXELS
 
 
 ## A decoded GIF.
@@ -150,6 +154,10 @@ static func decode(bytes: PackedByteArray) -> Variant:
 			if image_flags & 0x40:
 				indices = _deinterlace(indices, fw, fh)
 
+			if (gif.frames.size() + 1) * gif.width * gif.height > MAX_TOTAL_PIXELS:
+				@warning_ignore("integer_division")
+				return "The GIF is too big to turn into a buddy: its frames are %d x %d pixels, which leaves room for %d of them. Make it smaller or shorter." % [
+					gif.width, gif.height, MAX_TOTAL_PIXELS / (gif.width * gif.height)]
 			var before := canvas.duplicate() if disposal == 3 else PackedByteArray()
 			_paint(canvas, gif.width, gif.height, indices, left, top, fw, fh, palette, transparent)
 			# A copy, so painting the next frame cannot change this one.

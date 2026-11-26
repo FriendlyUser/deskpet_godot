@@ -1,5 +1,6 @@
 {
   "app.embedded_help": "Buddy Studio Desktop lives on your desktop, not inside the Godot editor.\n\nTo let it out:\n1. Stop the project (F8).\n2. Click \"Game\" at the top of the editor.\n3. Open the menu at the right-hand end of the bar (three dots).\n4. Untick \"Embed Game on Next Play\".\n5. Press F5 again. The mate drops in at the bottom of your screen.",
+  "app.help_title": "{app} - Help",
   "app.import_done": "Added: {names}",
   "app.import_failed": "Could not add it:\n{reason}",
   "app.import_title": "Add a buddy",

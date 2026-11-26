@@ -49,6 +49,10 @@ const SHEET_COLUMNS := 8
 const KEEP_IMPORT := "[remap]\n\nimporter=\"keep\"\n"
 ## Files that are never copied: Godot's own bookkeeping.
 const SKIP_EXTENSIONS := ["import", "uid", "remap"]
+## The only kinds of file taken from a folder or .zip someone hands the app: pictures, GIFs,
+## character.json (and a buddy's other notes). Everything else is left behind, above all
+## anything Godot could run or load: a script or a scene in a download is not a picture.
+const WANTED_EXTENSIONS := ["png", "webp", "jpg", "jpeg", "bmp", "tga", "svg", "gif", "json", "txt", "md"]
 ## Where files handed over as "content://" addresses are copied to while they are added.
 const FETCHED := "user://.fetched"
 ## The kinds of file [method kind_of] can tell apart, by the end of their names.
@@ -202,6 +206,7 @@ static func import_zip(path: String, dest_root: String, mode: Mode = Mode.NEW, n
 	var root := temp.path_join(path.get_file().get_basename())
 	var total := 0
 	var skipped := 0
+	var left_out := PackedStringArray()
 	var problem := ""
 	for entry in zip.get_files():
 		var clean := entry.replace("\\", "/")
@@ -213,6 +218,9 @@ static func import_zip(path: String, dest_root: String, mode: Mode = Mode.NEW, n
 			continue
 		if clean.begins_with("__MACOSX/") or clean.get_file().begins_with("."):
 			continue
+		if not WANTED_EXTENSIONS.has(clean.get_extension().to_lower()):
+			left_out.append(clean.get_file())
+			continue  # (and never unpacked: it cannot take up memory either)
 		var bytes := zip.read_file(entry)
 		total += bytes.size()
 		if total > ZIP_LIMIT_MB * 1024 * 1024:
@@ -241,6 +249,8 @@ static func import_zip(path: String, dest_root: String, mode: Mode = Mode.NEW, n
 		result.source = path
 		if skipped > 0:
 			result.notes.append("%d entries of the .zip were skipped because they point outside it." % skipped)
+		if not left_out.is_empty():
+			result.notes.append(_left_out_note(left_out))
 	return results
 
 
@@ -561,8 +571,15 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 		result.notes.append("'%s' is the built-in character's name, so this one is '%s'." % [CharacterLibrary.BUILT_IN_ID, id])
 	var dest := dest_root.path_join(id)
 	var exists := DirAccess.dir_exists_absolute(dest)
-	if exists and mode == Mode.NEW:
-		id = unique_id(dest_root, id)
+	if mode == Mode.NEW and (exists or (not exact_folder and _is_taken_elsewhere(id, dest_root))):
+		# A new buddy never takes the place of one that is there: not in this folder, and not
+		# of one that comes with the app either (a picture called kori.png dropped on a mate
+		# would otherwise quietly replace Kori in the menu). It gets a name of its own.
+		var wanted := id
+		var number := 2
+		while DirAccess.dir_exists_absolute(dest_root.path_join(id)) or (not exact_folder and _is_taken_elsewhere(id, dest_root)):
+			id = "%s-%d" % [wanted, number]
+			number += 1
 		dest = dest_root.path_join(id)
 		exists = false
 	if exists and ResourceLoader.exists(dest.path_join(CharacterLibrary.DRAWN_SCRIPT)):
@@ -659,6 +676,8 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 				clips[key] = _keep_identity(old, new_entry)
 				var what: String = new_entry["file"] if new_entry.has("file") else new_entry["folder"] + "/"
 				result.notes.append("'%s' now uses %s." % [key, what])
+		else:
+			_remove_superseded(staging, key, changed[key], clips)
 	for key: String in src_manifest.keys():
 		if key == "clips" and src_manifest[key] is Dictionary:
 			for clip: String in (src_manifest["clips"] as Dictionary).keys():
@@ -697,6 +716,35 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 ## Copies [param file] into [param staging]. A GIF becomes a sprite sheet. With [param target_key]
 ## the file is renamed to that animation (keeping any _8x1 grid in its name).
 ## Returns {"key", "file"} or {"key", "converted": character.json entry}, or a [String] problem.
+## Takes away the pictures the animation [param key] had before it was given [param now]
+## ({"file"} or {"folder"}). An animation that character.json says nothing about is found by
+## its file name, and of two files for one animation (walk_2x1.png and a new walk_4x1.png)
+## the app would go on using whichever name sorts first: the old one, as likely as not.
+static func _remove_superseded(staging: String, key: String, now: Dictionary, clips: Dictionary) -> void:
+	var named := {}  # pictures character.json points at (a shared sprite map, say): never removed
+	for value: Variant in clips.values():
+		var listed: Variant = value if value is String else (value as Dictionary).get("file", (value as Dictionary).get("folder")) if value is Dictionary else null
+		if listed is String:
+			named[(listed as String).trim_suffix("/")] = true
+	for file in SpritePackLoader.list_files(staging):
+		if file != now.get("file", "") and not named.has(file) and SpritePackLoader.is_image(file) \
+				and SpritePackLoader.normalise_key(file.get_basename())[0] == key:
+			DirAccess.remove_absolute(staging.path_join(file))
+	for folder in _all_dirs(staging):
+		if folder != now.get("folder", "") and not named.has(folder) and not folder.begins_with("_") and not folder.begins_with(".") \
+				and SpritePackLoader.normalise_key(folder)[0] == key:
+			_remove_tree(staging.path_join(folder))
+
+
+## True if a buddy called [param id] is in one of the characters folders other than
+## [param dest_root].
+static func _is_taken_elsewhere(id: String, dest_root: String) -> bool:
+	for folder in BuddyConfig.current().search_folders():
+		if folder.trim_suffix("/") != dest_root.trim_suffix("/") and DirAccess.dir_exists_absolute(folder.path_join(id)):
+			return true
+	return false
+
+
 static func _place_file(file: String, staging: String, target_key: String, result: Result) -> Variant:
 	var base := file.get_file().get_basename()
 	var ext := file.get_extension().to_lower()
@@ -802,6 +850,11 @@ static func _write_drawn(result: Result, source: String, name: String, dest_root
 
 # ---- Files and folders ----------------------------------------------------------------------------------
 
+static func _left_out_note(files: PackedStringArray) -> String:
+	return "Left out, because buddies are made of pictures only: %s%s" % [", ".join(files.slice(0, 5)),
+		" and %d more" % (files.size() - 5) if files.size() > 5 else ""]
+
+
 ## Copies the folder [param from] into [param to]. With [param gifs] (a Dictionary), animated
 ## GIFs at the top of the folder are converted (their entries go into it) instead of copied;
 ## GIFs deeper down are skipped with a note. Skips Godot's bookkeeping files and hidden files.
@@ -810,6 +863,10 @@ static func _copy_tree(from: String, to: String, gifs: Variant, result: Result, 
 	DirAccess.make_dir_recursive_absolute(to)
 	for file in SpritePackLoader.list_files(from):
 		if SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
+			continue
+		if gifs != null and not WANTED_EXTENSIONS.has(file.get_extension().to_lower()):
+			# From outside (not a copy of a buddy that is installed already): pictures only.
+			result.notes.append(_left_out_note(PackedStringArray([file])))
 			continue
 		if depth == 0 and file == SpritePackLoader.MANIFEST_NAME and gifs != null:
 			continue  # the installer writes character.json itself
