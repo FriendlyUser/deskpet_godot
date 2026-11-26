@@ -76,6 +76,10 @@ var _built := {}  # tab name -> the Control built for it
 # Compact only: the column the page sits in, and the button that swaps Settings and Help.
 var _compact_column: VBoxContainer
 var _help_button: Button
+# For --verbose (see _log_buttons): whether scrolling is being listened for, and whether a
+# fresh list of the buttons is already on its way.
+var _logs_after_scrolling := false
+var _log_is_due := false
 
 
 func _ready() -> void:
@@ -106,11 +110,27 @@ func _ready() -> void:
 func _log_buttons() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if not _logs_after_scrolling:
+		# A page longer than the screen: the buttons are somewhere else once it is scrolled,
+		# so they are listed again whenever it comes to rest.
+		_logs_after_scrolling = true
+		for scroller: ScrollContainer in find_children("*", "ScrollContainer", true, false):
+			scroller.get_v_scroll_bar().value_changed.connect(_log_buttons_soon)
 	var scale := get_window().content_scale_factor
 	for button: Button in find_children("*", "Button", true, false):
 		if button.text != "" and button.is_visible_in_tree():
 			var press := (button.global_position + button.size / 2.0) * scale
 			Log.info("Settings button \"%s\" at %d,%d" % [button.text, press.x, press.y])
+
+
+# Lists the buttons again a moment after the page was scrolled (not once for every pixel).
+func _log_buttons_soon(_scrolled_to: float = 0.0) -> void:
+	if _log_is_due:
+		return
+	_log_is_due = true
+	await get_tree().create_timer(0.6).timeout
+	_log_is_due = false
+	_log_buttons()
 
 
 func _build() -> void:

@@ -47,14 +47,31 @@ wait_for() {
 button() {
   app_log | grep -F -- "button \"$1\" at " | tail -1 | sed -E 's/.* at ([0-9]+),([0-9]+).*/\1 \2/'
 }
-# Presses the button called $1 where the app says it is.
+# Presses the button called $1 where the app says it is. A button further down a long page
+# than the screen reaches is brought into view first, as a finger would: the page is pushed
+# up, and the app says where its buttons are now.
 press() {
-  local xy
+  local xy height
   xy=$(button "$1")
   if [ -z "$xy" ]; then
     echo "FAIL  the app never said where \"$1\" is"
     failed=1
     return 1
+  fi
+  height=$(adb shell wm size | tr -d '\r' | sed -n -E 's/.*x([0-9]+)$/\1/p' | tail -1)
+  if [ -n "$height" ] && [ "${xy#* }" -gt $((height - 150)) ]; then
+    echo "\"$1\" is at $xy, below the bottom of the screen ($height): scrolling the page"
+    # A page is moved by a finger on its background, not on a button, and the script cannot
+    # see which is which: it tries down the right, the middle and the left of the screen.
+    local across
+    for across in 1040 540 40; do
+      adb shell input swipe "$across" $((height * 3 / 4)) "$across" $((height / 4)) 1500
+      sleep 4
+      xy=$(button "$1")
+      if [ "${xy#* }" -le $((height - 150)) ]; then
+        break
+      fi
+    done
   fi
   echo "pressing \"$1\" at $xy"
   # shellcheck disable=SC2086
@@ -205,8 +222,14 @@ if [ "$picked" = 1 ]; then
 else
   # Android's picker is not ours to test, and it moves about between versions.
   echo "SKIP  the file was not found in the phone's file picker, so adding a character was not tried"
-  adb shell input keyevent KEYCODE_BACK
-  sleep 2
+  # Back closes the picker. If the picker never opened, the app is still in front, and Back
+  # would close its Settings page instead (and the next Back, the app).
+  if adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | grep -q "$pkg"; then
+    echo "(the picker is not open)"
+  else
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  fi
 fi
 
 log "closing Settings with the Back button"
