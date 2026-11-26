@@ -348,6 +348,11 @@ static func delete_character(dir: String) -> String:
 
 # ---- The inbox ------------------------------------------------------------------------------------
 
+# What is in the inbox but could not be moved out of it after it was dealt with: its path,
+# and when it last changed. (The inbox is only ever checked by one job at a time.)
+static var _stuck := {}
+
+
 ## Adds everything waiting in the [param inbox] folder to [param dest_root], then moves each
 ## original into the inbox's _done folder (or _failed, with a .txt note saying why). Things
 ## changed in the last couple of seconds are left for next time, as they may still be arriving.
@@ -369,8 +374,11 @@ static func process_inbox(inbox: String, dest_root: String, mode: Mode = Mode.UP
 		if not file.begins_with(".") and (ext == "zip" or SpritePackLoader.is_image(file)):
 			waiting.append(inbox.path_join(file))
 	for path in waiting:
-		if _newest_change(path) > now - SETTLE_SECONDS:
+		var changed := _newest_change(path)
+		if changed > now - SETTLE_SECONDS:
 			continue
+		if _stuck.get(path, -1) == changed:
+			continue  # dealt with already, but it could not be moved away (see below)
 		var batch := import_paths(PackedStringArray([path]), dest_root, mode)
 		var all_ok := not batch.is_empty()
 		var lines := PackedStringArray()
@@ -381,7 +389,14 @@ static func process_inbox(inbox: String, dest_root: String, mode: Mode = Mode.UP
 		DirAccess.make_dir_recursive_absolute(target_dir)
 		var target := _free_name(target_dir, path.get_file())
 		if DirAccess.rename_absolute(path, target) != OK:
-			Log.error("Could not move %s out of the inbox" % path)
+			# Still open in another program, or the folder cannot be written to. It stays
+			# where it is, and is left alone until it changes: adding it again every few
+			# seconds would make a new copy each time and keep the mates reloading.
+			_stuck[path] = changed
+			Log.error("Could not move %s out of the inbox; it will be tried again when it changes" % path)
+			results.append_array(batch)
+			continue
+		_stuck.erase(path)
 		if not all_ok:
 			_write_text(target + ".txt", "\n\n".join(lines) + "\n")
 		results.append_array(batch)

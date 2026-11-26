@@ -49,6 +49,12 @@ var _studio_holder: Node
 
 func _ready() -> void:
 	options = CommandLine.parse_current()
+	if options.problem != "":
+		# A slip on the command line stops here, with a non-zero exit code for scripts,
+		# rather than starting the mates as if nothing had been asked for.
+		printerr(options.problem + "\nTry --help for every option.")
+		get_tree().quit(2)
+		return
 	# (An exported game given --verbose directly never sees it: Godot keeps that one for
 	# itself. Asking Godot whether it is being verbose covers both.)
 	Log.verbose = options.verbose or OS.is_stdout_verbose()
@@ -58,7 +64,14 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
-	# The build's settings and labels come first: everything else reads them.
+	# Files from when the app had another name come along first, before anything is read.
+	for brought in UserFiles.bring_old_files():
+		Log.info("Brought over from an earlier version: %s" % brought)
+	# The build's settings and labels come next: everything else reads them.
+	if options.config_file != "" and not FileAccess.file_exists(options.config_file):
+		printerr("--config: there is no file %s" % options.config_file)
+		get_tree().quit(2)
+		return
 	BuddyConfig.use(BuddyConfig.load_all(options.config_file))
 	library.extra_folder = options.characters_folder
 	if options.is_batch():
@@ -242,9 +255,16 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	stage.setup(self, host, mate)
 	stage.place_on_screen(fraction)
 	stages.append(stage)
-	# Files dropped on the mate become a new buddy, which this mate then shows.
+	# Files dropped on the mate become a new buddy, which this mate then shows. (The window
+	# can outlive the mate, when another mate takes it over or the mates share a room; then
+	# the buddy goes to whichever mate comes first.)
 	if host != get_window() or stages.size() == 1:
-		host.files_dropped.connect(func(files: PackedStringArray) -> void: import_files(files, stage))
+		var mate_ref: WeakRef = weakref(stage)
+		host.files_dropped.connect(func(files: PackedStringArray) -> void:
+			var onto: MateStage = mate_ref.get_ref()
+			if onto == null and not stages.is_empty():
+				onto = stages[0]
+			import_files(files, onto))
 	return stage
 
 
@@ -427,8 +447,13 @@ func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
 		if _studio_holder is Window:
 			StudioUI.bring_to_front(_studio_holder as Window)
 		return
-	var compact := room != null or not BuddyConfig.current().studio_in_menu
+	var config := BuddyConfig.current()
+	var compact := room != null or not config.studio_in_menu
+	# A build that takes Settings out of the menu has Help left in it: that opens the help
+	# alone. (A phone's Settings is a button in the room, so there it is always in reach.)
+	var help_only := compact and room == null and not config.settings_in_menu
 	_studio = _new_studio(tab, stage, compact)
+	_studio.set("help_only", help_only)
 	if room != null:
 		var layer := CanvasLayer.new()
 		layer.layer = 10  # above the mates
@@ -437,7 +462,7 @@ func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
 		add_child(layer)
 	else:
 		var window := Window.new()
-		window.title = Labels.text("app.settings_title" if compact else "app.studio_title")
+		window.title = Labels.text("app.studio_title" if not compact else "app.help_title" if help_only else "app.settings_title")
 		window.min_size = Vector2i(420, 480) if compact else Vector2i(800, 560)
 		window.transparent = false
 		window.transparent_bg = false

@@ -39,6 +39,9 @@ const GEMINI_OTHER := ["embedding", "tts", "live", "audio", "aqa"]
 const ANTHROPIC_MAX_TOKENS := 16000
 ## Seconds to wait for a reply. Pictures can take a while.
 const TIMEOUT := 180.0
+## The largest reply accepted, in bytes. A picture comes back as text and can be several
+## megabytes; anything far beyond that is not an answer worth holding in memory.
+const MAX_REPLY_BYTES := 64 * 1024 * 1024
 
 
 ## Asks [param provider] to write text for [param prompt]. Returns {"text"} or {"error"}.
@@ -229,7 +232,6 @@ static func _decode_picture(mime: String, base64: String) -> Image:
 
 # ---- Sending -----------------------------------------------------------------------------------
 
-## Sends a request and waits for the reply: {"code", "body"} or {"error"}.
 ## Asks [param provider] which models the user's key can use, so the AI keys tab can offer the
 ## latest. Returns {kind: PackedStringArray} ("text", and for Gemini "image") or {"error"}.
 ## Listing models costs nothing; the AI keys tab only does it when the user saves a key or
@@ -241,6 +243,7 @@ func list_models(provider: String) -> Dictionary:
 	var reply := await _send(build_models_request(provider, key))
 	if reply.has("error"):
 		return _scrubbed(reply, key)
+	# (Only a message is scrubbed: the lists of models are kept as the lists they are.)
 	return _scrubbed(parse_models_reply(provider, reply["code"], reply["body"]), key)
 
 
@@ -265,19 +268,18 @@ static func parse_models_reply(provider: String, code: int, body: String) -> Dic
 	var found := {}  # kind -> PackedStringArray
 	if provider == AiKeys.ANTHROPIC:
 		var names := PackedStringArray()
-		for entry: Variant in (data as Dictionary).get("data", []):
-			if entry is Dictionary and str(entry.get("id", "")) != "" and not names.has(str(entry["id"])):
-				names.append(str(entry["id"]))  # Anthropic lists the newest first already
+		for entry: Variant in _list_in(data, "data"):
+			var id := _model_id(entry, "id")
+			if id != "" and not names.has(id):
+				names.append(id)  # Anthropic lists the newest first already
 		found[AiKeys.KIND_TEXT] = names
 	else:
 		var text := PackedStringArray()
 		var image := PackedStringArray()
-		for entry: Variant in (data as Dictionary).get("models", []):
-			if not entry is Dictionary:
-				continue
+		for entry: Variant in _list_in(data, "models"):
 			# "models/gemini-4-hydrogen" is called as "gemini-4-hydrogen".
-			var id := str(entry.get("name", "")).trim_prefix("models/")
-			var methods: Variant = entry.get("supportedGenerationMethods", [])
+			var id := _model_id(entry, "name").trim_prefix("models/")
+			var methods: Variant = entry.get("supportedGenerationMethods", []) if entry is Dictionary else []
 			if id == "" or not (methods is Array and (methods as Array).has("generateContent")):
 				continue
 			var other := false
@@ -318,9 +320,14 @@ static func _recommended_first(names: PackedStringArray, recommended: Array, new
 	return out
 
 
+## Sends a request and waits for the reply: {"code", "body"} or {"error"}.
 func _send(request: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT
+	# The key travels in a header, and a redirect would carry the header along to wherever it
+	# points. Neither provider redirects these addresses, so none is followed.
+	http.max_redirects = 0
+	http.body_size_limit = MAX_REPLY_BYTES
 	add_child(http)
 	var started := http.request(request["url"], request["headers"], request.get("method", HTTPClient.METHOD_POST), request["body"])
 	if started != OK:
@@ -341,13 +348,31 @@ static func _connection_problem(result: int) -> String:
 			return "Could not reach the provider. Check the internet connection."
 		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
 			return "A secure connection could not be made. Check the computer's date and time."
+		HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+			return "The reply was too large to accept."
+		HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED:
+			return "The provider sent the request somewhere else, which this app does not follow."
 	return "The request failed (code %d)." % result
 
 
 ## [param reply] with the key taken out of any message, just in case a provider echoes it.
+## Only text is touched: a reply's other values (a picture, the lists of models, which are
+## filed under "text" and "image" too) are passed on as they are.
 static func _scrubbed(reply: Dictionary, key: String) -> Dictionary:
-	if reply.has("error"):
-		reply["error"] = AiKeys.scrub(str(reply["error"]), key)
-	if reply.has("text"):
-		reply["text"] = AiKeys.scrub(str(reply["text"]), key)
+	for part: String in ["error", "text"]:
+		if reply.get(part) is String:
+			reply[part] = AiKeys.scrub(reply[part], key)
 	return reply
+
+
+## The list called [param name] in a reply, or an empty one if the reply has none there.
+static func _list_in(data: Variant, name: String) -> Array:
+	var list: Variant = (data as Dictionary).get(name) if data is Dictionary else null
+	return list if list is Array else []
+
+
+## The model's name in one entry of a list of models, or "" if the entry has none.
+static func _model_id(entry: Variant, field: String) -> String:
+	if entry is Dictionary and (entry as Dictionary).get(field) is String:
+		return (entry[field] as String).strip_edges()
+	return ""

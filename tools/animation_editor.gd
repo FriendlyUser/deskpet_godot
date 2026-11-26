@@ -437,8 +437,7 @@ func _on_clip_selected(index: int) -> void:
 	_key = _keys[index]
 	var src := _src()
 	_loading = true
-	var choice := src.folder + "/" if src.folder != "" else src.file
-	_picture.select(_choices.find(choice))
+	_picture.select(_choices.find(_choice_of(src)))
 	_columns.value = src.columns
 	_rows.value = src.rows
 	_start.value = src.start
@@ -787,12 +786,10 @@ func _save() -> void:
 	data["clips"] = clips
 
 	var path := _dir.path_join(SpritePackLoader.MANIFEST_NAME)
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		_say("Could not write %s (%s)" % [path, error_string(FileAccess.get_open_error())])
+	var problem := UserFiles.write_text(path, JSON.stringify(data, "  ") + "\n")
+	if problem != "":
+		_say(problem)
 		return
-	file.store_string(JSON.stringify(data, "  ") + "\n")
-	file.close()
 	_manifest = data
 
 	# Load the character the way the app will, to catch any mistake straight away.

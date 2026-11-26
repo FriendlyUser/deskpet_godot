@@ -59,7 +59,7 @@ static func parse(source: String, values: Dictionary) -> Dictionary:
 		return {}
 	var title := fill(lines[start].substr(2).strip_edges(), values)
 	var body := "\n".join(lines.slice(start + 1))
-	return {"title": title, "text": to_bbcode(fill(body, values))}
+	return {"title": title, "text": fill_rich(to_bbcode(body), values)}
 
 
 ## The words in braces that pages may use, with this computer's values.
@@ -84,6 +84,16 @@ static func fill(text: String, values: Dictionary) -> String:
 	return text.format(values)
 
 
+## The same for text that has already been turned into rich text by [method to_bbcode]. The
+## values go in last and as plain text, so a folder called "my *new* [stuff] | notes" is shown
+## exactly like that instead of being read as bold, a tag or a table.
+static func fill_rich(bbcode: String, values: Dictionary) -> String:
+	var plain := {}
+	for key: Variant in values.keys():
+		plain[key] = _escape_brackets(str(values[key]))
+	return bbcode.format(plain)
+
+
 ## The "About and credits" page. Made in code (from [Credits] and [Labels]), so it is always in
 ## the help, whatever is in config/help/.
 static func about_page(values: Dictionary) -> Dictionary:
@@ -103,7 +113,7 @@ static func about_page(values: Dictionary) -> Dictionary:
 		Labels.text("help.about_thanks"),
 	])
 	return {"id": ABOUT_ID, "title": Labels.text("help.about_title"),
-		"text": to_bbcode(fill("\n".join(lines), values))}
+		"text": fill_rich(to_bbcode("\n".join(lines)), values)}
 
 
 # ---- The little Markdown -------------------------------------------------------------------
@@ -161,26 +171,46 @@ static func _table(rows: PackedStringArray) -> String:
 
 ## Bold, italic, code and links inside one line; every other square bracket is escaped.
 static func _inline(text: String) -> String:
-	# Links first, kept out of the way of the escaping with placeholders.
-	var links: Array = []
-	var link := RegEx.create_from_string("\\[([^\\]]+)\\]\\(([^)\\s]+)\\)")
-	for m in link.search_all(text):
-		links.append([m.get_string(1), m.get_string(2)])
-	var marked := link.sub(text, "\u0001", true)
+	# Code and links are lifted out first and put back last, so nothing inside them is read
+	# as anything else: `*.png` stays a file name, and a link's address stays an address.
+	var kept: Array[String] = []
+	var marked := text.replace(_MARK, "")
+	marked = _lift(marked, _pattern("`([^`]+)`"), kept, func(m: RegExMatch) -> String:
+		return "[code][color=%s]%s[/color][/code]" % [CODE_COLOR, _escape_brackets(m.get_string(1))])
+	# (An address with a square bracket in it is not a link: it could close the tag early.)
+	marked = _lift(marked, _pattern("\\[([^\\]]+)\\]\\(([^)\\s\\[\\]]+)\\)"), kept, func(m: RegExMatch) -> String:
+		return "[url=%s]%s[/url]" % [m.get_string(2), _escape_brackets(m.get_string(1))])
 	marked = _escape_brackets(marked)
-	var code := RegEx.create_from_string("`([^`]+)`")
-	marked = code.sub(marked, "[code][color=%s]$1[/color][/code]" % CODE_COLOR, true)
-	var bold := RegEx.create_from_string("\\*\\*([^*]+)\\*\\*")
-	marked = bold.sub(marked, "[b]$1[/b]", true)
-	var italic := RegEx.create_from_string("\\*([^*]+)\\*")
-	marked = italic.sub(marked, "[i]$1[/i]", true)
-	for pair: Array in links:
-		var at := marked.find("\u0001")
-		if at < 0:
-			break
-		var tag := "[url=%s]%s[/url]" % [pair[1], _escape_brackets(str(pair[0]))]
-		marked = marked.substr(0, at) + tag + marked.substr(at + 1)
+	marked = _pattern("\\*\\*([^*]+)\\*\\*").sub(marked, "[b]$1[/b]", true)
+	marked = _pattern("\\*([^*]+)\\*").sub(marked, "[i]$1[/i]", true)
+	for i in range(kept.size()):
+		marked = marked.replace(_MARK + str(i) + _MARK, kept[i])
 	return marked
+
+
+# What stands in for a lifted-out piece while the rest of the line is converted: its number
+# between two of these (a character no page contains).
+const _MARK := "\u0001"
+# The patterns above, each compiled once.
+static var _patterns := {}
+
+
+static func _pattern(source: String) -> RegEx:
+	if not _patterns.has(source):
+		_patterns[source] = RegEx.create_from_string(source)
+	return _patterns[source]
+
+
+## [param text] with every match of [param pattern] replaced by a stand-in, and what
+## [param convert] makes of the match added to [param kept] for putting back later.
+static func _lift(text: String, pattern: RegEx, kept: Array[String], convert: Callable) -> String:
+	var out := ""
+	var at := 0
+	for m in pattern.search_all(text):
+		out += text.substr(at, m.get_start() - at) + _MARK + str(kept.size()) + _MARK
+		kept.append(convert.call(m))
+		at = m.get_end()
+	return out + text.substr(at)
 
 
 ## Square brackets shown as they are, rather than read as rich-text tags.

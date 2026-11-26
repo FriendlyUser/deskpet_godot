@@ -4,6 +4,15 @@ class_name AppSettings
 ##
 ## Each change is written straight away, unless the user has switched [member auto_save] off
 ## on the Settings page; then changes last until the app quits, or until "Save now" is pressed.
+##
+## [b]Safe to save.[/b] The file is written whole or not at all ([method UserFiles.write_text]),
+## and a file that cannot be read is kept as [code]settings.json.unreadable[/code] before
+## anything is saved over it.
+##
+## [b]Two copies of the app.[/b] Buddy Studio can be started on its own ([code]--studio[/code])
+## while the mates are running, and both save this file. So a save first looks at what is on
+## disk: a setting the other copy changed, and this one did not, is taken over rather than
+## written back to what it was. (See [method save].)
 
 ## Where the settings are saved. (Tests point this somewhere else.)
 static var file_path := "user://settings.json"
@@ -42,43 +51,63 @@ var persist := true
 ## True when something changed that has not been written to disk (only with [member auto_save] off).
 var unsaved := false
 
+# The file as it was when it was last read or written by this copy of the app (see save).
+var _on_disk := {}
+
 
 ## Reads the saved settings, or returns the defaults if there are none or they are broken.
 static func load_from_disk() -> AppSettings:
 	var s := AppSettings.new()
 	if not FileAccess.file_exists(file_path):
 		return s
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file_path))
+	var data: Variant = _read_file()
 	if not data is Dictionary:
-		Log.error("Could not read %s, using the default settings" % file_path)
+		var kept := UserFiles.keep_unreadable(file_path)
+		Log.error("Could not read %s, using the default settings%s" % [file_path,
+			" (what was in it is kept in %s)" % kept if kept != "" else ""])
 		return s
-	var d: Dictionary = data
+	s.apply(data)
+	s._on_disk = data
+	return s
+
+
+## Takes over the settings in [param d] (a Dictionary as [method to_dict] makes, or as read
+## from the file). Anything missing or of the wrong kind is left as it is.
+func apply(d: Dictionary) -> void:
 	if d.get("mates") is Array:
 		var list: Array[MateSettings] = []
 		for entry in d["mates"]:
 			list.append(MateSettings.from_dict(entry))
 		if not list.is_empty():
-			s.mates = list
+			mates = list
 	var saved_bpm: Variant = d.get("bpm")
 	if saved_bpm is float or saved_bpm is int:
-		s.bpm = clampf(float(saved_bpm), 40.0, 240.0)
+		bpm = clampf(float(saved_bpm), 40.0, 240.0)
 	for switch: String in SWITCHES:
 		if d.get(switch) is bool:
-			s.set(switch, d[switch])
+			set(switch, d[switch])
 	if d.get("disabled_moves") is Array:
+		disabled_moves = PackedStringArray()
 		for key in d["disabled_moves"]:
-			if key is String and not s.disabled_moves.has((key as String).to_lower()):
-				s.disabled_moves.append((key as String).to_lower())
+			if key is String and not disabled_moves.has((key as String).to_lower()):
+				disabled_moves.append((key as String).to_lower())
 	# Something must be left to dance: a file that switches off every built-in move
 	# switches none of them off.
 	var any_on := false
 	for move in Moves.all():
-		if s.move_enabled(move.id):
+		if move_enabled(move.id):
 			any_on = true
 	if not any_on:
 		for move in Moves.all():
-			s.set_move_enabled(move.id, true)
-	return s
+			set_move_enabled(move.id, true)
+
+
+# The settings file as a Dictionary, or null if it is missing or cannot be read.
+static func _read_file() -> Variant:
+	if not FileAccess.file_exists(file_path):
+		return null
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file_path))
+	return data if data is Dictionary else null
 
 
 ## True unless the move with this settings key (see [member disabled_moves]) was switched off.
@@ -137,12 +166,24 @@ func save(now: bool = false) -> String:
 	if not auto_save and not now:
 		unsaved = true
 		return ""
-	var file := FileAccess.open(file_path, FileAccess.WRITE)
-	if file == null:
-		var problem := "Could not save the settings to %s (%s)" % [file_path, error_string(FileAccess.get_open_error())]
+	# What this copy has now, in the form it has on disk (numbers and lists as JSON reads them).
+	var mine: Dictionary = JSON.parse_string(JSON.stringify(to_dict()))
+	var theirs: Variant = _read_file()
+	if theirs is Dictionary and theirs != _on_disk:
+		# Another copy of the app saved since this one last looked. Whatever it changed that
+		# this copy did not is taken over; what this copy changed wins.
+		var changed_here := false
+		for key: String in mine.keys():
+			if theirs.has(key) and mine[key] == _on_disk.get(key) and theirs[key] != mine[key]:
+				mine[key] = theirs[key]
+				changed_here = true
+		if changed_here:
+			apply(mine)
+			mine = JSON.parse_string(JSON.stringify(to_dict()))
+	var problem := UserFiles.write_text(file_path, JSON.stringify(mine, "\t", false))
+	if problem != "":
 		Log.error(problem)
 		return problem
-	file.store_string(JSON.stringify(to_dict(), "\t", false))
-	file.close()
+	_on_disk = mine
 	unsaved = false
 	return ""

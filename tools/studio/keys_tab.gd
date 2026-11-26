@@ -89,9 +89,14 @@ func _provider_card(provider: String) -> PanelContainer:
 		var custom := StudioUI.line_edit("", AiKeys.DEFAULT_MODELS[provider + "/" + kind])
 		custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		custom.visible = false
-		custom.text_changed.connect(func(text: String) -> void:
-			if text.strip_edges() != "":
-				AiKeys.set_model(provider, kind, text))
+		# Kept when the name is finished (Enter, or moving on), not letter by letter: every
+		# save rewrites the encrypted file, and half a name is not a model. An empty box
+		# means the usual model.
+		var keep := func() -> void:
+			if custom.visible:
+				AiKeys.set_model(provider, kind, custom.text)
+		custom.text_submitted.connect(func(_text: String) -> void: keep.call())
+		custom.focus_exited.connect(keep)
 		picker.item_selected.connect(_on_model_picked.bind(provider, kind))
 		var pair := HBoxContainer.new()
 		pair.add_child(picker)

@@ -37,6 +37,7 @@ const DEFAULTS := {
 	"app.import_failed": "Could not add it:\n{reason}",
 	"app.studio_title": "Buddy Studio",
 	"app.settings_title": "{app} - Settings",
+	"app.help_title": "{app} - Help",
 
 	# ---- The right-click menu ---------------------------------------------------------------
 	"menu.dance": "Dance!",

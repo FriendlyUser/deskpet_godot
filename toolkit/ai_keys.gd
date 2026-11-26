@@ -136,7 +136,7 @@ static func set_model(provider: String, kind: String, model_name: String) -> Str
 static func model_choices(provider: String, kind: String) -> PackedStringArray:
 	var key := provider + "/" + kind
 	var choices := PackedStringArray()
-	var fetched: Variant = _load().get_value("model_lists", key, null)
+	var fetched: Variant = _load().get_value("model_lists", key, [])
 	if fetched is Array and not (fetched as Array).is_empty():
 		for name: Variant in fetched:
 			if name is String and not choices.has(name):
@@ -197,25 +197,45 @@ static func scrub(text: String, key: String) -> String:
 
 # ---- The file --------------------------------------------------------------------------
 
+## What the file's password starts with. The rest is this computer's id (see [method _password]).
+const PASSWORD_PREFIX := "buddy-studio-desktop-ai-keys/"
+## What it started with in earlier versions (the app was called DeskDancer up to 1.5.0). A file
+## saved by one of those is still read, and gets today's password the next time it is saved.
+const OLD_PASSWORD_PREFIXES := ["deskdancer-ai-keys/"]
+
+# The file that could not be read, if one could not: it is copied aside before it is replaced.
+static var _unreadable := ""
+
+
 ## The password the file is encrypted with: made from this computer's id, so a copied file is
 ## useless elsewhere. (The web has no computer id; keys are a desktop feature.)
-static func _password() -> String:
+static func _password(prefix: String = PASSWORD_PREFIX) -> String:
 	var machine := "" if OS.has_feature("web") else OS.get_unique_id()
-	return "buddy-studio-desktop-ai-keys/" + machine
+	return prefix + machine
 
 
 static func _load() -> ConfigFile:
-	var config := ConfigFile.new()
-	if FileAccess.file_exists(file_path) and config.load_encrypted_pass(file_path, _password()) != OK:
-		# Made on another computer, or damaged: start afresh rather than fail.
+	if not FileAccess.file_exists(file_path):
+		return ConfigFile.new()
+	for prefix: String in [PASSWORD_PREFIX] + OLD_PASSWORD_PREFIXES:
+		var config := ConfigFile.new()
+		if config.load_encrypted_pass(file_path, _password(prefix)) == OK:
+			return config
+	# Made on another computer, or damaged: start afresh rather than fail. (Said once, not
+	# every time a key is looked up.)
+	if _unreadable != file_path:
+		_unreadable = file_path
 		Log.error("Could not read the saved AI keys in %s; they need to be added again" % file_path)
-		config = ConfigFile.new()
-	return config
+	return ConfigFile.new()
 
 
 static func _save(config: ConfigFile) -> String:
 	DirAccess.make_dir_recursive_absolute(file_path.get_base_dir())
+	if _unreadable == file_path and FileAccess.file_exists(file_path):
+		# Whatever is in the file that could not be read is kept, next to the new one.
+		DirAccess.copy_absolute(file_path, file_path + ".unreadable")
 	var error := config.save_encrypted_pass(file_path, _password())
 	if error != OK:
 		return "Could not save %s (%s)" % [file_path, error_string(error)]
+	_unreadable = ""
 	return ""
