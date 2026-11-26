@@ -95,7 +95,7 @@ func _build() -> void:
 	if Platform.can_open_folders():
 		folder_buttons.add_child(StudioUI.button(Labels.text("settings.open_folder"), _open_characters_folder))
 	folder_buttons.add_child(StudioUI.button(Labels.text("settings.copy_path"), func() -> void:
-		_studio.copy_to_clipboard(_folder.text)))
+		_studio.copy_to_clipboard(StudioUI.shown_path(_folder))))
 	if desktop:
 		folder_buttons.add_child(StudioUI.button(Labels.text("settings.change_folder"), _choose_folder))
 		_usual_folder = StudioUI.button(Labels.text("settings.usual_folder"), func() -> void: _set_folder(""))
@@ -117,7 +117,7 @@ func _build() -> void:
 	save_buttons.add_child(StudioUI.button(Labels.text("settings.reset"), func() -> void:
 		StudioUI.confirm(self, Labels.text("settings.reset"), Labels.text("settings.reset_confirm"), _reset)))
 	saving.add_child(StudioUI.label(Labels.text("settings.saved_in"), true))
-	StudioUI.path_label(saving).text = ProjectSettings.globalize_path(AppSettings.file_path)
+	StudioUI.show_path(StudioUI.path_label(saving), ProjectSettings.globalize_path(AppSettings.file_path))
 	if Platform.can_open_folders():
 		StudioUI.button_row(saving).add_child(StudioUI.button(Labels.text("settings.open_folder"), func() -> void:
 			_say_problem(Platform.open_folder(AppSettings.file_path.get_base_dir()))))
@@ -147,7 +147,7 @@ func refresh() -> void:
 	for setting: String in _switches.keys():
 		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
 	_tempo.select(_nearest(AppSettings.TEMPOS, _settings.bpm))
-	_folder.text = ProjectSettings.globalize_path(BuddyConfig.current().save_folder())
+	StudioUI.show_path(_folder, ProjectSettings.globalize_path(BuddyConfig.current().save_folder()))
 	if _usual_folder != null:
 		_usual_folder.disabled = BuddyConfig.uses_build_characters_folder()
 	var mate := _mate()
@@ -268,4 +268,4 @@ func _set_folder(folder: String) -> void:
 		_studio.say(problem, true)
 		return
 	_studio.refresh()  # (looks in the new folder, and tells the app to)
-	_studio.say(Labels.text("settings.folder_changed", {"path": _folder.text}))
+	_studio.say(Labels.text("settings.folder_changed", {"path": StudioUI.shown_path(_folder)}))

@@ -206,17 +206,31 @@ static func button_row(parent: Container) -> HFlowContainer:
 	return row
 
 
-## A box showing a folder's path, which wraps instead of running off the edge. Added to
-## [param parent]; returns the label whose text is the path.
+## A box for showing a folder's path, which wraps instead of running off the edge. Added to
+## [param parent]; put a path in the label it returns with [method show_path].
 static func path_label(parent: Container) -> Label:
 	var box := PanelContainer.new()
 	box.theme_type_variation = "PathBox"
 	parent.add_child(box)
 	var l := Label.new()
-	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(120, 0)
 	box.add_child(l)
 	return l
+
+
+## Shows [param path] in a label made by [method path_label]. A long path is broken after a
+## slash rather than in the middle of a folder's name; [method shown_path] gives the path back
+## exactly as it was, for copying.
+static func show_path(l: Label, path: String) -> void:
+	l.set_meta("path", path)
+	# (A zero-width space is somewhere a line may be broken, and takes up no room.)
+	l.text = path.replace("/", "/\u200b").replace("\\", "\\\u200b")
+
+
+## The path a label was given with [method show_path].
+static func shown_path(l: Label) -> String:
+	return l.get_meta("path", "")
 
 
 ## A read-only text box with a fixed-width font, for reports.

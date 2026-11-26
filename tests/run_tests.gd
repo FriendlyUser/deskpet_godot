@@ -613,7 +613,7 @@ func _test_studio() -> void:
 	var folder := ProjectSettings.globalize_path(BuddyConfig.current().save_folder())
 	var shown := false
 	for label: Label in settings_tab.find_children("*", "Label", true, false):
-		shown = shown or label.text == folder
+		shown = shown or StudioUI.shown_path(label) == folder
 	_check(shown, "it says where characters are saved: %s" % folder)
 
 	for key: String in ["buddies", "animations", "preview", "export", "labels"]:

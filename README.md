@@ -5,31 +5,30 @@ about, sits, naps, can be picked up and thrown, and breaks into dance moves on i
 whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.7, plus
 everything needed to make, change, brand and ship buddies of your own:
 
+- **A clean Settings page**: the switches, where your characters are saved (with a button that
+  opens the folder), and how settings are saved, on one page.
 - **Buddy Studio**: one window to make buddies, import art, set up every animation by pointing
-  and clicking, preview them, export GIFs and PNGs, write AI prompts, rename every label, and
-  choose where buddies live.
+  and clicking, preview them, export GIFs and PNGs, and rename every label.
 - **Drop-in art**: drag pictures, **animated GIFs**, folders or .zip files onto a mate and it
   becomes a new buddy. GIFs are converted for you, in pure GDScript.
 - **Automation**: a watched **inbox** folder and a **command line** for scripts, installers and
   build pipelines (`--add-character`, `--export`, `--import-inbox`...).
 - **GIF and PNG export**: any animation as an animated GIF, a sprite sheet or single frames, or a
   recorded **performance** of any buddy doing any move.
-- **AI-ready, AI-free**: Buddy Studio writes prompts for whatever AI image tool you already use.
-  Out of the box nothing calls an AI, sends anything anywhere, or costs anything, and no API key
-  is included.
-- **Bring your own key (optional)**: users can paste their own Google Gemini or Anthropic key in
-  Buddy Studio > **AI keys** to have descriptions written and (Gemini) sprite sheets drawn and
-  added for them. Keys stay encrypted on the user's own computer, every request asks first, and
-  game makers can switch the feature off.
+- **Phones and tablets too**: an Android build in which the mates live inside the app, a finger
+  does what the mouse does, and the Settings page fills the screen (a smaller feature set; see
+  "On a phone or tablet" below).
+- **Nothing online**: the toolkit never contacts any service. There are no accounts, no keys
+  and no AI integrations in it.
 - **Customise every build**: every text is renamable (or translatable), and each build decides
   where its buddies live (user folder, next to the program, Documents, anywhere), all in
   commented JSON files, without touching code.
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 184 automatic checks cover the engine and the toolkit.
+  setting is commented. 194 automatic checks cover the engine and the toolkit.
 
-![Buddy Studio](docs/studio.png)
+![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
 It comes with two buddies:
 
@@ -51,7 +50,6 @@ mate starts as.
 | Guide | For |
 | --- | --- |
 | [docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md) | Making buddies from pictures or code; every file name and setting |
-| [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md) | Making a buddy's pictures with an AI tool, with sample prompts |
 | [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
 | [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) | Renaming everything, where buddies live, branding and builds |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
@@ -86,9 +84,25 @@ editor's game view.)
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, sit or nap,
-choose the character and size, add more mates, open **Buddy Studio**, and switch wandering,
-dancing on its own, gravity, effects, always-on-top and click-through on and off. Everything is
-remembered between runs.
+choose the character and size, add more mates, open **Settings** or **Buddy Studio**, and switch
+wandering, dancing on its own, gravity, effects, always-on-top and click-through on and off.
+Everything is remembered between runs.
+
+### Settings
+
+Right-click a mate and choose **Settings...** It is one page:
+
+| Card | What is on it |
+| --- | --- |
+| **This mate** | Its character and its size. |
+| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo. |
+| **On the desktop** | Always on top, click through empty space. |
+| **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
+| **Saving** | **Save changes as I make them** (on to begin with; off, changes last until you quit unless you press **Save now**), **Reset to defaults**, and where the settings file is, with **Open folder**. |
+
+Every change takes effect straight away. Settings is the first tab of Buddy Studio, so the
+tools for editing characters are one click away; in a build that hides the Studio (see
+[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)), and on a phone, it is the whole window.
 
 ### Adding buddies
 
@@ -96,7 +110,9 @@ remembered between runs.
 - Put them in the **inbox** folder (**Character > Open inbox folder**): they are added by
   themselves within a few seconds.
 - Use Buddy Studio's **Buddies** tab: new buddies from the example pictures or your own files,
-  imports, editable copies of the bundled buddies, renaming, deleting, and **Add sprites**.
+  imports, editable copies of the bundled buddies, renaming, deleting, **Add sprites**, and
+  **Open its folder**. Its **Animations** tab edits a character by pointing and clicking.
+- Or **Settings > Add a character from a file...**
 - From a script: `DeskDancer --add-character my-buddy.zip`.
 
 See [docs/AUTOMATION.md](docs/AUTOMATION.md) for the details.
@@ -111,24 +127,29 @@ godot --path . -- --character remix      start as Remix (does not change the sav
 godot --path . -- --fresh                ignore the saved settings this time
 godot --path . -- --characters <folder>  also look for characters in <folder>
 godot --path . -- --config <file>        also read toolkit settings from <file>
+godot --path . -- --studio               open Buddy Studio instead of the mates
+godot --path . -- --inside               keep the mates inside the app's window, as on a phone
 godot --path . -- --verbose              print details while running
 godot --headless --path . -- --help      every option, including the automation ones:
     --add-character, --new-character, --import-inbox, --check-character, --list-characters,
-    --export, --ai-prompt, --list-labels, --write-labels
+    --export, --list-labels, --write-labels
 ```
 
 ### Where things are saved
 
-Settings, the log (`deskdancer.log`), the user's own characters (the `characters` folder), the
-inbox and exports are in the app's user folder, unless the build's settings say otherwise (see
-[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)). The menu item **Character > Open characters folder**
-opens the characters folder.
+Settings (`settings.json`), the log (`deskdancer.log`), the user's own characters (the
+`characters` folder), the inbox and exports are in the app's user folder, unless the build's
+settings say otherwise (see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)). The **Settings** page
+shows both folders and opens them, and lets the user keep their characters somewhere else
+(that choice is saved in `buddy_config.json`, in the same user folder). **Character > Open
+characters folder** in the menu opens the characters folder too.
 
 | System | Folder |
 | --- | --- |
 | Windows | `%APPDATA%\DeskDancer` |
 | macOS | `~/Library/Application Support/DeskDancer` |
 | Linux | `~/.local/share/DeskDancer` |
+| Android | the app's own private storage (shown on the Settings page; other apps cannot open it) |
 
 ## How the project is laid out
 
@@ -138,11 +159,13 @@ main.tscn              the scene Godot starts with; its script is app/main.gd
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
-  ai_prompts.json      changes to how AI prompts are worded
 app/                   the app: settings, logging, command line, and DeskDancerApp itself
+  app_settings.gd      what is remembered between runs, and how it is saved
   buddy_config.gd      reads config/ (and the user's own settings)
   labels.gd            every text the app shows, by key
   batch_commands.gd    the command line's automation jobs
+  platform.gd          what this device can do (a computer, or a phone with fewer features)
+  background_jobs.gd   runs slow work on a background thread
 engine/                what the mates do, with no drawing in it
   ease.gd              maths helpers for smooth motion
   body_pose.gd, limb_pose.gd, move_frame.gd
@@ -168,22 +191,23 @@ toolkit/               making and changing buddies, with no windows in it
   gif_decoder.gd, gif_encoder.gd
                        reads and writes animated GIFs, in plain GDScript
   frame_exporter.gd    saves animations as GIF, PNG sprite sheets or PNG frames
-  ai_prompt.gd         writes prompts for AI image tools (calls no AI)
-  ai_keys.gd, ai_client.gd
-                       the user's own Gemini / Anthropic key, and the requests that use it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
+  mate_room.gd         the room the mates share on a phone (and with --inside)
 characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
-  kori/                Kori the ice cube (pictures, character.json, _ai and _source)
+  kori/                Kori the ice cube (pictures, character.json and _source)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
+  studio/settings_tab.gd
+                       the Settings page (the Studio's first tab; all of it on a phone)
   animation_editor.tscn, character_preview.tscn
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
-.github/               automatic builds: workflows/build.yml, and actions/setup-godot
+.github/               automatic builds: workflows/build.yml, actions/setup-godot, and
+                       android/smoke.sh, which tries the Android build on an emulated phone
 docs/                  this documentation (ignored by Godot)
 ```
 
@@ -218,16 +242,18 @@ godot --headless -s tests/run_tests.gd
 The tests check the maths, every dance move, dance sessions, the settings, the picture loader,
 sprite maps, both characters, a simulated minute and a half of each mate's life, and the whole
 toolkit: labels (including that every label used in a script exists), folder settings, the
-command line, GIF writing and reading (against a GIF made by another program too), exports, AI
-prompts, and adding, updating, replacing and unzipping buddies, the inbox, and that damaged
-downloads leave nothing behind. The exit code is 0 when everything passes. (While they run,
+command line, GIF writing and reading (against a GIF made by another program too), exports,
+saving settings (automatically and by hand), choosing where characters are saved, Buddy Studio
+and its Settings page (built without a screen), and adding, updating, replacing and unzipping
+buddies, the files a phone's file picker hands over, the inbox, and that damaged downloads
+leave nothing behind. The exit code is 0 when everything passes. (While they run,
 Godot prints a few errors about a damaged `idle.png`: that picture is broken on purpose.)
 
 ## Exporting (making a program to hand out)
 
 `export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS** (universal: Intel
-and Apple Silicon) and **Web**, each already set to include every `.json` and `.txt` file (the
-`config/` files and every `character.json`). Install the export templates (Editor > Manage Export
+and Apple Silicon), **Web** and **Android**, each already set to include every `.json` and
+`.txt` file (the `config/` files and every `character.json`). Install the export templates (Editor > Manage Export
 Templates), then use **Project > Export**. [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) has the
 checklist for branding and selling a build.
 
@@ -237,12 +263,13 @@ checklist for branding and selling a build.
 
 | When | What happens |
 | --- | --- |
-| A push to `main`, or a pull request | The tests run; if they pass, all four builds are made and can be downloaded from the run's **Artifacts** (kept 14 days). |
-| A tag such as `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) | The same, then a **GitHub Release** with the four builds attached. |
+| A push to `main`, or a pull request | The tests run; if they pass, all five builds are made and can be downloaded from the run's **Artifacts** (kept 14 days). The Android build is then installed on an emulated phone and tried. |
+| A tag such as `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) | The same, then a **GitHub Release** with the five builds attached. |
 | Actions tab > Build > **Run workflow** | The same as a push, whenever you like. |
 
 The builds are `DeskDancer-windows-x86_64.zip`, `DeskDancer-linux-x86_64.tar.gz` (keeps the
-program executable), `DeskDancer-macos.zip` (the `.app`) and `DeskDancer-web.zip`. Godot and its
+program executable), `DeskDancer-macos.zip` (the `.app`), `DeskDancer-web.zip` and
+`DeskDancer-android.apk`. Godot and its
 export templates are downloaded from the official Godot release and cached, so later runs are
 quick. To build with another Godot version, change `GODOT_VERSION` at the top of the workflow.
 
@@ -257,6 +284,40 @@ Studio saves into `res://characters` get them automatically. If you copy a pictu
 `res://characters` by hand, select its images in the FileSystem dock and set **Import As: Keep
 File** in the Import dock, then click **Reimport**. (Characters in the user's own folders need
 nothing: they are never part of the export.)
+
+## On a phone or tablet (Android)
+
+A phone has no desktop for a see-through window to walk about on, so the Android build has a
+smaller feature set, and [Platform](app/platform.gd) is the one place that decides what is in it:
+
+| On a computer | On a phone |
+| --- | --- |
+| Each mate is a window of its own on the desktop | The mates share the app's window, standing on a floor ([MateRoom](ui/mate_room.gd)) |
+| Click, double-click, drag, right-click | Tap, double-tap, drag, and **hold a finger on the mate** for the menu |
+| Settings is a tab of Buddy Studio | **Settings** (the button in the corner, or the menu) fills the screen; the Back button closes it |
+| Open the characters folder, choose another one | The folder is shown, and its path can be copied; it is the app's private storage |
+| Drag files onto a mate, the inbox folder | **Settings > Add a character from a file...** opens the phone's own file picker |
+| Buddy Studio's editors, export and labels tabs | Not on a phone: make and edit characters on a computer |
+| Always on top, click through empty space | Not needed |
+
+Everything else is the same code: the brain, the dance moves, the party, the menu, the
+characters and their settings.
+
+![The room, the menu and the Settings page on a phone](docs/phone.png)
+
+To try all of this without a phone, start the app with `--inside`:
+
+```
+godot --path . -- --inside
+```
+
+To build the APK yourself, install Godot's export templates and set the Android SDK and Java
+paths in Editor Settings > Export > Android, then export the **Android** preset. Change
+`package/unique_name` from `com.example.deskdancer` to your own first. The automatic build
+does all of this and attaches `DeskDancer-android.apk`; it is signed with a key made up for
+each build unless the repository has a key of its own (the top of
+`.github/workflows/build.yml` says which secrets to add), so a newer APK has to replace an
+older one by hand until then.
 
 ## Things that differ from the original desktop app
 

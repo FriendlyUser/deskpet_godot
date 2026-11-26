@@ -29,8 +29,10 @@ not be added goes to `_failed`, next to a `.txt` file saying why.
 
 - Open it from a mate: **Character > Open inbox folder**.
 - Out of the box it is `{user}/inbox` (on Windows, `%APPDATA%\DeskDancer\inbox`). Change it,
-  how often it is checked, or switch it off in Buddy Studio > **Folders**, or for a whole build
-  in `config/buddy_config.json`.
+  how often it is checked, or switch it off in `config/buddy_config.json` for a whole build, or
+  in `user://buddy_config.json` for one computer ([CUSTOMIZING.md](CUSTOMIZING.md)).
+- A phone has no inbox: nothing else can put files in an app's own storage there. Use
+  **Settings > Add a character from a file...** instead.
 - It is also checked when the app starts and when you choose **Character > Reload characters**.
 - Files changed in the last two seconds are left for the next check, so a big download or copy
   is never picked up half-written.
@@ -67,7 +69,6 @@ Each of these does its job, prints a report and quits without showing a mate. Th
 | `--check-character <folder or id>` | Prints a report on a buddy. |
 | `--list-characters` | Lists every buddy and where it lives. |
 | `--export <id or folder>` | Saves a buddy's animations as files (see below). |
-| `--ai-prompt <id or name>` | Prints AI prompts for a buddy ([AI_PROMPTS.md](AI_PROMPTS.md)). |
 | `--list-labels` / `--write-labels <file>` | Prints, or writes, every renamable text ([CUSTOMIZING.md](CUSTOMIZING.md)). |
 | `--config <file>` | Reads extra toolkit settings from this file (works with every option). |
 
