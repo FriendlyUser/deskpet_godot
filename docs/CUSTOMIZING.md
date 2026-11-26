@@ -1,0 +1,152 @@
+# Customising the toolkit and your builds
+
+Everything a player sees can be renamed, and every build can decide where its buddies live,
+without changing any code. This page is for people making their own desktop-buddy app from the
+toolkit.
+
+| What | Where |
+| --- | --- |
+| Where buddies live, the inbox, exports, menu items | `config/buddy_config.json` |
+| Every text the app shows (menu, dances, messages, Buddy Studio) | `config/labels.json` |
+| How AI prompts are worded | `config/ai_prompts.json` |
+| The app's name in the user folder, its icon, its window | Project Settings |
+| Builds for Windows, macOS, Linux and the web | `export_presets.cfg` (Project > Export) |
+| Buddy Studio's colours | `tools/studio/studio_ui.gd` |
+
+Each `config/` file ships inside every build. Players can lay their own settings over the
+first two from Buddy Studio (**Folders** and **Labels** tabs), which writes
+`user://buddy_config.json` and `user://labels.json` on their computer only.
+
+## Where buddies live
+
+`config/buddy_config.json` explains every setting in comments. The important ones:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `characters_search` | `{user}/characters`, `{exe}/characters`, `res://characters` | Folders searched for buddies, in order. When two hold a buddy with the same folder name, the first wins: that is how a player's copy of a buddy replaces the bundled one. |
+| `characters_save_to` | `{user}/characters` | Where new, copied and imported buddies go. Must be writable. |
+| `default_character` | `kori` | The buddy a new mate starts as (a folder name). |
+| `inbox_enabled`, `inbox_folder`, `inbox_watch_seconds`, `inbox_mode` | on, `{user}/inbox`, 5, `update` | The inbox ([AUTOMATION.md](AUTOMATION.md)). |
+| `accept_dropped_files` | `true` | Files dropped on a mate become a buddy; also shows "Add a buddy from a file...". |
+| `exports_folder` | `{user}/exports` | Where GIF and PNG exports go. |
+| `studio_in_menu` | `true` | Show "Buddy Studio..." in the right-click menu. |
+| `character_tools_in_menu` | `true` | Show the folder, reload and check items in the Character menu. |
+| `allow_api_keys` | `true` | Let each user add their **own** Gemini or Anthropic key in Buddy Studio > AI keys ([AI_PROMPTS.md](AI_PROMPTS.md)). `false` hides it, and nothing ever contacts an AI service. There is no setting for a shared key: never ship one in a build. |
+
+Folders can be written as:
+
+| Written as | Means |
+| --- | --- |
+| `{user}/characters` | the app's user folder (Windows `%APPDATA%\DeskDancer`, macOS `~/Library/Application Support/DeskDancer`, Linux `~/.local/share/DeskDancer`) |
+| `{exe}/characters` | next to the program. From the Godot editor, `{exe}` is the project folder. |
+| `{documents}/Buddies`, `{desktop}/Buddies` | the player's Documents or Desktop folder |
+| `res://characters` | inside the build (read-only once exported) |
+| `D:/Shared/Buddies` | any full path; a plain relative path is next to the program |
+
+### Recipes
+
+**A portable build** (runs from a USB stick, keeps everything beside the program):
+
+```json
+{
+  "characters_search": ["{exe}/characters", "res://characters"],
+  "characters_save_to": "{exe}/characters",
+  "inbox_folder": "{exe}/inbox",
+  "exports_folder": "{exe}/exports"
+}
+```
+
+**Buddies in Documents**, where players can find them easily:
+
+```json
+{
+  "characters_search": ["{documents}/My Buddies", "res://characters"],
+  "characters_save_to": "{documents}/My Buddies"
+}
+```
+
+**A locked-down build** that only shows the buddies you ship:
+
+```json
+{
+  "characters_search": ["res://characters"],
+  "inbox_enabled": false,
+  "accept_dropped_files": false,
+  "studio_in_menu": false,
+  "character_tools_in_menu": false,
+  "allow_api_keys": false
+}
+```
+
+**One build, several setups**: start it with `--config path/to/settings.json`. That file is laid
+over everything else, so a shortcut or installer can pick a setup without a rebuild.
+
+## Renaming anything
+
+Every text the app shows has a key, listed with its default text in `app/labels.gd` (`DEFAULTS`)
+and, ready to edit, in `config/labels.json`:
+
+```json
+{
+  "app.name": "PetPal",
+  "menu.dance": "Boogie!",
+  "menu.character": "Pet",
+  "move.moonwalk": "Space Glide",
+  "routine.disco_fever": "Party Mix"
+}
+```
+
+- Words in braces such as `{name}` or `{bpm}` are filled in by the app. Keep them where you want
+  the value; `{app}` (the app's name) works in every label.
+- `move.<id>` renames a built-in dance move (ids are in `engine/moves/`). A buddy's own dances
+  are named in its `character.json`, or in Buddy Studio's **Animations** tab.
+- Keys you leave out keep their default, so a file only needs what you change.
+- In Buddy Studio's **Labels** tab, double-click a line to change it, then save for this computer
+  or (from the Godot editor) for the project. The menu uses new text the next time it opens.
+- `--write-labels labels.json` writes every label to a file, for translators.
+
+When you add text to the UI in your own code, add its key to `Labels.DEFAULTS` and use
+`Labels.text("your.key")`. The automatic tests fail if a script uses a key that is not listed,
+so a missing label is caught before it ships.
+
+## Branding
+
+- **The app's name** in window titles and messages: `app.name` in `config/labels.json`.
+- **The user folder's name** (the `{user}` above): Project Settings > Application > Config >
+  *Custom User Dir Name*. Change it before your first release: players' settings and buddies live
+  there.
+- **The icon**: replace `icon.svg` (Project Settings > Application > Config > Icon), and set
+  Windows and macOS icons in the export presets.
+- **The default buddy**: `default_character` in `config/buddy_config.json`. Put your own buddy's
+  folder in `res://characters` (see the README's "Exporting" for the one import setting its
+  pictures need; buddies added with Buddy Studio from the editor get it automatically).
+- **The fallback buddy** shown when another cannot be loaded is Remix
+  (`characters/remix/character.gd`). Restyle it, or make it look like your mascot.
+- **Buddy Studio's look**: the colour constants at the top of `tools/studio/studio_ui.gd`.
+
+## Builds
+
+`export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS** and **Web**. Each
+already includes every `.json` and `.txt` file (so the `config/` files and every
+`character.json` ship) and leaves out the tests and working folders. Install Godot's export
+templates (Editor > Manage Export Templates), then use Project > Export. Before you sell:
+
+- Windows: set the company name, version and icon under the preset's *Application* options. Code
+  signing avoids SmartScreen warnings.
+- macOS: change `application/bundle_identifier` from `com.example.deskdancer` to your own, and
+  sign and notarise the app.
+- The see-through, always-on-top window is a desktop feature; the Web build is for previews.
+- **Automatic builds**: `.github/workflows/build.yml` tests and builds all four platforms on
+  GitHub Actions on every push, and publishes a GitHub Release when you push a `v...` tag (see
+  the README's "Automatic builds on GitHub"). If you rename the program, change `GAME_NAME` there
+  and the file names in `export_presets.cfg` together. Signing needs secrets of your own (your
+  certificate and its password, stored as repository secrets) and a signing step added after
+  "Export"; the workflow leaves builds unsigned until you do.
+- The macOS build is universal (Intel and Apple Silicon), which is why *Import ETC2 ASTC* is
+  switched on in Project Settings > Rendering > Textures. Leave it on, or the macOS export fails.
+
+## Making buddies part of your build
+
+Put picture buddies in `res://characters/<id>/`. Buddy Studio does this for you when run from the
+Godot editor (choose `res://characters` under **Save it in** when making a buddy). Drawn-in-code
+buddies are explained in [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md), Part 2.

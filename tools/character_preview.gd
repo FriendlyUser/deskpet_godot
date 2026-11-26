@@ -9,13 +9,20 @@ extends Control
 ##
 ## The mate here is driven by the same [MateBrain] as on the desktop, so what you see is
 ## exactly what the app will do.
+##
+## This preview is also the Preview tab of Buddy Studio (tools/buddy_studio.gd), which sets
+## [member embedded] and calls [method open_folder] and [method refresh].
 
 const BACKGROUND_TOP := Color("#1b1d3a")
 const BACKGROUND_BOTTOM := Color("#2e2a5c")
 const FLOOR_LINE := Color(1.0, 1.0, 1.0, 0.25)
 
-## Things the mate can be asked to do (dance moves are added after these).
-const ACTIONS := ["Stand", "Walk to and fro", "Sit", "Nap", "Drop from above", "Random dances"]
+## Things the mate can be asked to do, as label keys (dance moves are added after these).
+const ACTIONS := ["preview.stand", "preview.walk", "preview.sit", "preview.nap", "preview.drop", "preview.random"]
+
+## True when this preview is a tab inside Buddy Studio rather than a window of its own. Set it
+## before the preview is added to the scene.
+var embedded := false
 
 var library := CharacterLibrary.new()
 var clock := BeatClock.new()
@@ -27,6 +34,9 @@ var character: CharacterBase
 var _infos: Array[CharacterLibrary.CharacterInfo] = []
 var _moves: Array[DanceMove] = []
 var _action := 0
+# True until the mate has been put in the middle of the canvas. A hidden Buddy Studio tab has
+# no size yet, so this waits for the first frame the canvas is really there.
+var _needs_placing := true
 var _frame := CharacterFrame.new()
 
 var _character_list: OptionButton
@@ -39,7 +49,8 @@ var _report: TextEdit
 
 
 func _ready() -> void:
-	_make_window_ordinary()
+	if not embedded:
+		_make_window_ordinary()
 	# The preview never saves anything, and the mate only does what it is told.
 	settings.persist = false
 	settings.wander = false
@@ -49,29 +60,44 @@ func _ready() -> void:
 	_build_ui()
 	# Wait one frame so the window has its size before the mate is placed in it.
 	await get_tree().process_frame
+	if character != null:
+		return  # Buddy Studio has picked one already
 	var start := 0
 	for i in range(_infos.size()):
-		if _infos[i].id == CharacterLibrary.DEFAULT_ID:
+		if _infos[i].id == CharacterLibrary.default_id():
 			start = i
 	_character_list.select(start)
 	_use_character(start)
 
 
+## Looks for characters again (after one was added or changed), keeping the one shown.
+func refresh() -> void:
+	var keep := _infos[_character_list.selected].folder if _character_list.selected >= 0 and _character_list.selected < _infos.size() else ""
+	library.scan()
+	_infos = library.available()
+	_character_list.clear()
+	for info in _infos:
+		_character_list.add_item(info.display_name)
+	# The characters were loaded afresh, so the one shown is too (or the first, if it has gone).
+	if not open_folder(keep) and not _infos.is_empty():
+		_character_list.select(0)
+		_use_character(0)
+
+
+## Shows the character in [param folder]. Returns false if there is no such character.
+func open_folder(folder: String) -> bool:
+	for i in range(_infos.size()):
+		if _infos[i].folder == folder:
+			_character_list.select(i)
+			_use_character(i)
+			return true
+	return false
+
+
 ## The project makes its window see-through and frameless for the desktop mates. This tool
 ## wants an ordinary window instead.
 func _make_window_ordinary() -> void:
-	var w := get_window()
-	w.transparent_bg = false
-	if Engine.is_embedded_in_editor():
-		return  # shown inside the Godot editor, which looks after the window itself
-	w.transparent = false
-	w.borderless = false
-	w.always_on_top = false
-	w.unfocusable = false
-	w.unresizable = false
-	w.title = "DeskDancer - character preview"
-	w.size = Vector2i(1180, 760)
-	w.move_to_center()
+	StudioUI.make_window_ordinary(get_window(), Labels.text("preview.title"), Vector2i(1180, 760))
 
 
 # ---- The controls ---------------------------------------------------------------------
@@ -91,7 +117,7 @@ func _build_ui() -> void:
 	bar.add_theme_constant_override("separation", 10)
 	column.add_child(bar)
 
-	bar.add_child(_label("Character"))
+	bar.add_child(_label(Labels.text("preview.character")))
 	_character_list = OptionButton.new()
 	_infos = library.available()
 	for info in _infos:
@@ -99,20 +125,20 @@ func _build_ui() -> void:
 	_character_list.item_selected.connect(_use_character)
 	bar.add_child(_character_list)
 
-	bar.add_child(_label("Do"))
+	bar.add_child(_label(Labels.text("preview.do")))
 	_action_list = OptionButton.new()
 	_action_list.item_selected.connect(_on_action_selected)
 	bar.add_child(_action_list)
 
-	bar.add_child(_label("Tempo"))
+	bar.add_child(_label(Labels.text("preview.tempo")))
 	_tempo_list = OptionButton.new()
 	for bpm in [80, 100, 120, 140, 160]:
-		_tempo_list.add_item("%d BPM" % bpm, bpm)
+		_tempo_list.add_item(Labels.text("menu.tempo_bpm", {"bpm": bpm}), bpm)
 	_tempo_list.select(2)
 	_tempo_list.item_selected.connect(func(index: int) -> void: clock.set_bpm(_tempo_list.get_item_id(index)))
 	bar.add_child(_tempo_list)
 
-	bar.add_child(_label("Size"))
+	bar.add_child(_label(Labels.text("preview.size")))
 	_size_slider = HSlider.new()
 	_size_slider.min_value = 0.5
 	_size_slider.max_value = 3.0
@@ -123,11 +149,11 @@ func _build_ui() -> void:
 	bar.add_child(_size_slider)
 
 	_show_feet = CheckBox.new()
-	_show_feet.text = "Show feet"
+	_show_feet.text = Labels.text("preview.show_feet")
 	bar.add_child(_show_feet)
 
 	var check := Button.new()
-	check.text = "Check character"
+	check.text = Labels.text("preview.check")
 	check.pressed.connect(_check_character)
 	bar.add_child(check)
 
@@ -146,7 +172,7 @@ func _build_ui() -> void:
 	_report = TextEdit.new()
 	_report.editable = false
 	_report.custom_minimum_size = Vector2(380, 0)
-	_report.placeholder_text = "Press \"Check character\" for a report on the character's files."
+	_report.placeholder_text = Labels.text("preview.report_hint")
 	var mono := SystemFont.new()
 	mono.font_names = PackedStringArray(["Consolas", "Menlo", "DejaVu Sans Mono", "monospace"])
 	_report.add_theme_font_override("font", mono)
@@ -173,18 +199,17 @@ func _use_character(index: int) -> void:
 	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if character.pixel_art \
 			else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_report.text = ""
-	_update_world()
-	brain.place(_canvas.size.x / 2.0, brain.floor_y)
-	brain.wake()
+	_needs_placing = true
+	_place_if_needed()
 
 	# The list of things to do: the actions, then every dance this character knows.
 	_moves = brain.all_moves()
 	_action_list.clear()
 	for action: String in ACTIONS:
-		_action_list.add_item(action)
-	_action_list.add_separator("Dances")
+		_action_list.add_item(Labels.text(action))
+	_action_list.add_separator(Labels.text("preview.dances"))
 	for move in _moves:
-		_action_list.add_item(move.display_name)
+		_action_list.add_item(Labels.move_name(move))
 	_action_list.select(0)
 	_action = 0
 
@@ -259,9 +284,20 @@ func _update_world() -> void:
 	brain.floor_y = _canvas.size.y - 50.0
 
 
-func _process(delta: float) -> void:
-	if brain == null:
+## Stands the mate in the middle of the canvas, once the canvas has a size.
+func _place_if_needed() -> void:
+	if not _needs_placing or brain == null or _canvas.size.x < 2.0:
 		return
+	_update_world()
+	brain.place(_canvas.size.x / 2.0, brain.floor_y)
+	brain.wake()
+	_needs_placing = false
+
+
+func _process(delta: float) -> void:
+	if brain == null or not is_visible_in_tree():
+		return  # (a hidden Buddy Studio tab does no work)
+	_place_if_needed()
 	_update_world()
 	brain.update(delta)
 	_keep_going()

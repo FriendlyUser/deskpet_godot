@@ -11,9 +11,18 @@ extends SceneTree
 var _passed := 0
 var _failed := 0
 
+## Scratch folder for the toolkit tests; deleted again at the end.
+const SCRATCH := "user://_tests"
+
 
 func _initialize() -> void:
 	print("DeskDancer tests")
+	# Known settings, so nothing in this computer's user folder (its own buddies, renamed
+	# labels, settings) can change what the tests see.
+	var config := BuddyConfig.new()
+	config.characters_search = PackedStringArray(["res://characters"])
+	BuddyConfig.use(config)
+	Labels.set_overrides({})
 	_test_ease()
 	_test_moves()
 	_test_sessions()
@@ -24,6 +33,14 @@ func _initialize() -> void:
 	_test_sprite_maps()
 	_test_remix()
 	_test_brain()
+	_test_labels()
+	_test_config()
+	_test_command_line()
+	_test_gif()
+	_test_exporter()
+	_test_ai_prompt()
+	_test_ai_keys()
+	_test_importer()
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -268,3 +285,413 @@ func _test_brain() -> void:
 		_check(brain.state == MateBrain.State.FALL, "%s falls when dropped in mid-air" % id)
 		_check(brain.available_moves().size() == brain.all_moves().size(), "%s: every move is on to begin with" % id)
 	library.close_all()
+
+
+# ---- The buddy toolkit ------------------------------------------------------------------------
+
+func _test_labels() -> void:
+	print("Labels")
+	_check(Labels.text("menu.quit") == "Quit", "a default label")
+	_check(Labels.text("menu.tempo_bpm", {"bpm": 120}) == "120 BPM", "placeholders are filled in")
+	_check(Labels.text("app.report_title") == "DeskDancer characters", "{app} is always available")
+	_check(Labels.text("no.such.key") == "no.such.key", "an unknown key shows itself")
+	_check(Labels.text("move.unknown", {}, "Fallback") == "Fallback", "a fallback for keys not listed")
+	Labels.set_overrides({"menu.quit": "Bye!", "app.name": "PetPal", "move.moonwalk": "Space Glide", "x": 5})
+	_check(Labels.text("menu.quit") == "Bye!", "a renamed label")
+	_check(Labels.text("app.report_title") == "PetPal characters", "the renamed app name is used everywhere")
+	_check(Labels.move_name(Moves.find("moonwalk")) == "Space Glide", "a built-in move can be renamed")
+	_check(Routine.all()[0].display_name == "Disco Fever", "routines are named by labels")
+	_check(not Labels.overrides().has("x"), "only text is accepted as a label")
+	Labels.set_overrides({"app.name": "{app} loop"})
+	_check(Labels.text("app.report_title") == "{app} loop characters", "a name containing {app} cannot loop for ever")
+	Labels.set_overrides({})
+
+	# Every label key written in a script must be listed in Labels.DEFAULTS.
+	var known := {}
+	for entry: Array in Labels.entries():
+		known[entry[0]] = true
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|editor|preview)\\.[a-z0-9_]+)\"")
+	var missing := PackedStringArray()
+	for path in _scripts("res://"):
+		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
+			if not known.has(m.get_string(1)):
+				missing.append("%s (%s)" % [m.get_string(1), path.get_file()])
+	_check(missing.is_empty(), "every label used in a script is listed: missing %s" % [missing])
+	var shipped := BuddyConfig.read_json_object(BuddyConfig.PROJECT_LABELS)
+	var unknown := PackedStringArray()
+	for key: String in shipped.keys():
+		if not known.has(key):
+			unknown.append(key)
+	_check(not shipped.is_empty() and unknown.is_empty(), "config/labels.json only has known keys: %s" % [unknown])
+
+
+## Every .gd file under [param dir], skipping hidden folders.
+func _scripts(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var access := DirAccess.open(dir)
+	if access == null:
+		return out
+	for file in access.get_files():
+		if file.ends_with(".gd"):
+			out.append(dir.path_join(file))
+	for sub in access.get_directories():
+		if not sub.begins_with("."):
+			out.append_array(_scripts(dir.path_join(sub)))
+	return out
+
+
+func _test_config() -> void:
+	print("Toolkit settings")
+	_check(BuddyConfig.resolve_path("{user}/characters") == "user://characters", "{user} is the user folder")
+	_check(BuddyConfig.resolve_path("{user}") == "user://", "{user} alone")
+	_check(BuddyConfig.resolve_path("res://characters/") == "res://characters", "res:// paths are kept")
+	_check(BuddyConfig.resolve_path("D:\\Buddies\\") == "D:/Buddies", "back slashes and trailing slashes are tidied")
+	_check(BuddyConfig.resolve_path("{exe}/characters") == "res://characters", "{exe} is the project folder from the editor")
+	_check(BuddyConfig.resolve_path("") == "", "an empty path stays empty")
+	var config := BuddyConfig.new()
+	config.apply({"characters_search": ["{user}/characters", "{exe}/characters", "res://characters", 5],
+		"inbox_mode": "nonsense", "inbox_watch_seconds": -3, "default_character": "Remix", "studio_in_menu": "yes"})
+	_check(config.search_folders() == PackedStringArray(["user://characters", "res://characters"]),
+		"search folders are resolved and repeats dropped: %s" % [config.search_folders()])
+	_check(config.search_folders("C:/extra")[0] == "C:/extra", "the command line's folder comes first")
+	_check(config.inbox_mode == "update" and is_equal_approx(config.inbox_watch_seconds, 0.0), "bad values are ignored or kept in range")
+	_check(config.default_character == "remix" and config.studio_in_menu, "ids are lower case; values of the wrong type are ignored")
+	var shipped := BuddyConfig.new()
+	_check(FileAccess.file_exists(BuddyConfig.PROJECT_FILE) and shipped.apply_file(BuddyConfig.PROJECT_FILE) == "",
+		"config/buddy_config.json is valid")
+	_check(shipped.to_dict() == BuddyConfig.new().to_dict(), "the shipped settings match the defaults they document")
+	_check(BuddyConfig.is_writable("res://characters") == OS.has_feature("editor"), "res:// is only writable from the editor")
+
+
+func _test_command_line() -> void:
+	print("Command line")
+	var o := CommandLine.parse(PackedStringArray(["--add-character", "a.zip", "--add-character", "b", "--update",
+		"--name", "Bob", "--export", "kori", "--format", "SHEET", "--scale", "0.5", "--verbose"]))
+	_check(o.add_characters == PackedStringArray(["a.zip", "b"]) and o.mode == "update" and o.name == "Bob",
+		"--add-character can be repeated, with --name and --update")
+	_check(o.export_character == "kori" and o.export_format == "sheet" and is_equal_approx(o.scale, 0.5) and o.verbose,
+		"export options")
+	_check(o.is_batch() and not CommandLine.parse(PackedStringArray(["--character", "remix"])).is_batch(),
+		"jobs are told apart from running the mates")
+	_check(CommandLine.parse(PackedStringArray(["--scale", "nope"])).scale == 1.0, "a bad number is ignored")
+	var studio := CommandLine.parse(PackedStringArray(["--studio", "--config", "x.json"]))
+	_check(studio.studio and studio.config_file == "x.json" and not studio.is_batch(), "--studio opens Buddy Studio (it is not a job that quits)")
+
+
+## A test picture: a strip of see-through pixels on the left, then more colours than a GIF can hold.
+func _gradient(w: int, h: int, shift: int) -> Image:
+	var image := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			if x < 4:
+				image.set_pixel(x, y, Color(0, 0, 0, 0))
+			else:
+				image.set_pixel(x, y, Color8((x * 7 + shift) % 256, (y * 9) % 256, ((x + y) * 5) % 256, 255))
+	return image
+
+
+func _test_gif() -> void:
+	print("GIF encoder and decoder")
+	var frames: Array[Image] = [_gradient(40, 30, 0), _gradient(40, 30, 90)]
+	var options := GifEncoder.Options.new()
+	var bytes := GifEncoder.encode(frames, PackedFloat64Array([0.1, 0.25]), options)
+	_check(GifDecoder.is_gif(bytes), "writes a GIF")
+	var decoded: Variant = GifDecoder.decode(bytes)
+	_check(decoded is GifDecoder.Decoded, "reads it back: %s" % (decoded if decoded is String else "yes"))
+	if not decoded is GifDecoder.Decoded:
+		return
+	var gif: GifDecoder.Decoded = decoded
+	_check(gif.frames.size() == 2 and gif.width == 40 and gif.height == 30, "frame count and size survive")
+	_check(gif.durations == PackedFloat64Array([0.1, 0.25]) and gif.loop_count == 0, "timing and looping survive")
+	_check(gif.frames[1].get_pixel(1, 1).a == 0.0 and gif.frames[1].get_pixel(20, 20).a == 1.0, "see-through stays see-through")
+	var error := 0.0
+	for y in range(30):
+		for x in range(4, 40):
+			var a := frames[1].get_pixel(x, y)
+			var b := gif.frames[1].get_pixel(x, y)
+			error += absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+	_check(error / (30 * 36 * 3) < 0.03, "1000+ colours squeeze into 255 closely (%.4f)" % (error / (30 * 36 * 3)))
+
+	# Few colours over many pixels: the palette is exact, and the compression table fills up and
+	# starts again many times, which must decode to exactly the same picture.
+	var colours := [Color8(255, 0, 0), Color8(0, 255, 0), Color8(0, 0, 255), Color8(255, 255, 255)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var noise := Image.create_empty(300, 300, false, Image.FORMAT_RGBA8)
+	for y in range(300):
+		for x in range(300):
+			noise.set_pixel(x, y, colours[rng.randi_range(0, 3)])
+	var one: Array[Image] = [noise]
+	options.loop_count = 1
+	var back: GifDecoder.Decoded = GifDecoder.decode(GifEncoder.encode(one, PackedFloat64Array([0.05]), options))
+	_check(back.frames[0].get_data() == noise.get_data(), "a 300x300 picture of 4 colours comes back exactly")
+	_check(back.loop_count == 1, "a GIF that plays once says so")
+	var tiny: Array[Image] = [Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)]
+	_check(GifDecoder.decode(GifEncoder.encode(tiny, PackedFloat64Array([0.0]), GifEncoder.Options.new())) is GifDecoder.Decoded,
+		"a 1x1 see-through picture works")
+	var no_frames: Array[Image] = []
+	_check(GifEncoder.encode(no_frames, PackedFloat64Array(), null).is_empty(), "no frames, no file")
+	_check(GifDecoder.decode(PackedByteArray([1, 2, 3])) is String, "rubbish is reported, not crashed on")
+	# A GIF made by another program.
+	var outside: Variant = GifDecoder.decode_file("res://tests/fixtures/external_encoder.gif")
+	_check(outside is GifDecoder.Decoded and (outside as GifDecoder.Decoded).frames.size() == 6
+		and (outside as GifDecoder.Decoded).width == 300, "reads a GIF made by another program")
+
+
+func _test_exporter() -> void:
+	print("Exporting")
+	_check(FrameExporter.grid_for(16, 8) == [8, 2], "16 frames: 8 x 2")
+	_check(FrameExporter.grid_for(5, 8) == [5, 1], "fewer frames than columns: one row")
+	_check(FrameExporter.grid_for(12, 8) == [6, 2], "an exactly full grid is preferred")
+	_check(FrameExporter.grid_for(13, 8, 300) == [13, 1], "a prime number of frames: one row, if it fits")
+	_check(FrameExporter.grid_for(13, 8, 2000) == [8, 2], "otherwise the last row is part-empty")
+	var entry := FrameExporter.manifest_entry("x_8x2.png", {"columns": 8, "rows": 2, "count": 13}, PackedFloat64Array([0.1, 0.1]))
+	_check(entry["count"] == 13 and is_equal_approx(entry["fps"], 10.0) and not entry.has("durations"), "a sheet's character.json entry")
+	var uneven := FrameExporter.manifest_entry("x.png", {"columns": 2, "rows": 1, "count": 2}, PackedFloat64Array([0.1, 0.3]))
+	_check(uneven["durations"] == [100, 300] and not uneven.has("count"), "uneven timing is listed frame by frame")
+
+	var dir := "res://characters/_templates/image_pack"
+	var clip: Variant = FrameExporter.clip_frames(dir, "walk")
+	_check(clip is FrameExporter.Clip and (clip as FrameExporter.Clip).frames.size() == 8, "reads an animation's frames")
+	_check(FrameExporter.clip_frames(dir, "nope") is String, "an unknown animation is reported")
+	if not clip is FrameExporter.Clip:
+		return
+	var walk: FrameExporter.Clip = clip
+	_check(is_equal_approx(walk.durations[0], 1.0 / 12.0), "with the timing the app uses")
+	var request := FrameExporter.Request.new()
+	var out := SCRATCH.path_join("export")
+	request.format = FrameExporter.Format.SHEET
+	var sheet: Variant = FrameExporter.save_frames(walk.frames, walk.durations, out.path_join("walk"), request)
+	_check(sheet is PackedStringArray and (sheet as PackedStringArray)[0].ends_with("walk_8x1.png")
+		and FileAccess.file_exists((sheet as PackedStringArray)[0]), "a PNG sprite sheet named the way the app reads it")
+	request.format = FrameExporter.Format.FRAMES
+	request.scale = 0.5
+	var many: Variant = FrameExporter.save_frames(walk.frames, walk.durations, out.path_join("walk_frames"), request)
+	_check(many is PackedStringArray and (many as PackedStringArray).size() == 8, "one PNG per frame")
+	var half: Variant = SpritePackLoader.read_image((many as PackedStringArray)[0]) if many is PackedStringArray else many
+	_check(half is Image and (half as Image).get_width() == roundi(walk.frames[0].get_width() * 0.5), "resized on the way out")
+	request.format = FrameExporter.Format.GIF
+	request.scale = 1.0
+	var gif_path: Variant = FrameExporter.save_frames(walk.frames, walk.durations, out.path_join("walk"), request)
+	var again: Variant = GifDecoder.decode_file((gif_path as PackedStringArray)[0]) if gif_path is PackedStringArray else gif_path
+	_check(again is GifDecoder.Decoded and (again as GifDecoder.Decoded).frames.size() == 8, "an animated GIF")
+
+
+func _test_ai_prompt() -> void:
+	print("AI prompts")
+	var brief := AiPrompt.Brief.new()
+	brief.name = "Mochi"
+	brief.frame_size = 256
+	var walk := AiPrompt.animation_prompt(brief, "walk")
+	_check(walk.contains("Mochi") and walk.contains("walk_8x1.png") and walk.contains("2048 x 256"), "a sheet prompt gives the grid, size and file name")
+	_check(not walk.contains("{"), "every placeholder is filled in")
+	brief.background = "green"
+	var dance := AiPrompt.animation_prompt(brief, "dance_wave", 4, 2)
+	_check(dance.contains("#00FF00") and dance.contains("dance_wave_4x2.png") and dance.contains("Wave"), "a green-screen dance with its own grid")
+	var pack := AiPrompt.pack_prompt(brief, AiPrompt.standard_keys())
+	_check(pack.contains("idle_8x1.png") and pack.contains("dance_8x2.png") and pack.contains("Character design sheet"), "a whole buddy at once")
+	_check(AiPrompt.gif_prompt(brief, "sleep").contains("sleep.gif"), "a prompt for animation tools that make GIFs")
+	var copy := AiPrompt.Brief.from_dict(brief.to_dict())
+	_check(copy.name == "Mochi" and copy.background == "green", "a brief can be saved and read back")
+	var kori := AiPrompt.load_brief("res://characters/kori")
+	_check(kori.name == "Kori" and kori.description.contains("ice cube"), "Kori ships with a sample brief")
+
+
+func _test_ai_keys() -> void:
+	print("Your own AI keys (offline: nothing is sent anywhere)")
+	# The real environment is put aside, so a developer's own key cannot affect (or leak into) the tests.
+	var saved_environment := {}
+	for provider: String in AiKeys.PROVIDERS:
+		for variable: String in AiKeys.ENVIRONMENT[provider]:
+			saved_environment[variable] = OS.get_environment(variable)
+			OS.unset_environment(variable)
+	var real_file := AiKeys.file_path
+	AiKeys.file_path = SCRATCH.path_join("ai_keys.cfg")
+	DirAccess.remove_absolute(AiKeys.file_path)
+	var fake := "FAKE-TEST-KEY-1234"
+
+	_check(not AiKeys.has_key(AiKeys.GEMINI) and not AiKeys.has_key(AiKeys.ANTHROPIC), "no key until the user adds one")
+	_check(AiKeys.set_key(AiKeys.GEMINI, "  " + fake + "  ") == "" and AiKeys.get_key(AiKeys.GEMINI) == fake, "a key can be saved (spaces trimmed)")
+	_check(AiKeys.key_source(AiKeys.GEMINI) == "saved" and AiKeys.masked(fake) == "••••••••1234", "it is only ever shown masked")
+	_check(not FileAccess.get_file_as_bytes(AiKeys.file_path).get_string_from_ascii().contains(fake), "it is not stored as plain text")
+	_check(AiKeys.set_key(AiKeys.GEMINI, "two words") != "" and AiKeys.set_key("other", fake) != "" and AiKeys.set_key(AiKeys.GEMINI, "") != "",
+		"nonsense keys and unknown providers are refused")
+	_check(AiKeys.text_provider() == AiKeys.GEMINI, "text uses the provider that has a key")
+	OS.set_environment("ANTHROPIC_API_KEY", "ENV-FAKE-9999")
+	_check(AiKeys.get_key(AiKeys.ANTHROPIC) == "ENV-FAKE-9999" and AiKeys.key_source(AiKeys.ANTHROPIC) == "ANTHROPIC_API_KEY", "an environment variable works too")
+	OS.unset_environment("ANTHROPIC_API_KEY")
+	_check(AiKeys.remove_key(AiKeys.GEMINI) == "" and not AiKeys.has_key(AiKeys.GEMINI), "a key can be removed")
+	_check(AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_IMAGE) == AiKeys.DEFAULT_MODELS["gemini/image"], "models start at the defaults")
+	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "my-model")
+	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == "my-model", "a model can be chosen")
+	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "")
+	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == AiKeys.DEFAULT_MODELS["anthropic/text"], "and set back to the default")
+	_check(not AiKeys.scrub("refused key " + fake, fake).contains(fake), "a key is taken out of any message")
+
+	# Requests, built but never sent.
+	var gemini := AiClient.build_text_request(AiKeys.GEMINI, fake, "gemini-test", "Hello")
+	var gemini_body: Dictionary = JSON.parse_string(gemini["body"])
+	_check(gemini["url"] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent"
+		and (gemini["headers"] as PackedStringArray).has("x-goog-api-key: " + fake)
+		and gemini_body["contents"][0]["parts"][0]["text"] == "Hello" and not gemini["url"].contains(fake),
+		"a Gemini request (the key goes in a header, never in the address)")
+	var claude := AiClient.build_text_request(AiKeys.ANTHROPIC, fake, "claude-test", "Hello")
+	var claude_body: Dictionary = JSON.parse_string(claude["body"])
+	_check(claude["url"] == "https://api.anthropic.com/v1/messages" and (claude["headers"] as PackedStringArray).has("x-api-key: " + fake)
+		and (claude["headers"] as PackedStringArray).has("anthropic-version: 2023-06-01") and claude_body["model"] == "claude-test"
+		and claude_body["messages"][0]["content"] == "Hello" and claude_body["max_tokens"] > 0, "an Anthropic request")
+	var picture := AiClient.build_image_request(fake, "image-test", "Draw", ["TEXT", "IMAGE"])
+	_check((JSON.parse_string(picture["body"]) as Dictionary)["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"], "a Gemini picture request")
+
+	# Replies, as the providers send them.
+	_check(AiClient.parse_text_reply(AiKeys.GEMINI, 200, '{"candidates":[{"content":{"parts":[{"text":"A cube."}]}}]}').get("text") == "A cube.", "reads Gemini's text")
+	_check(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 200, '{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"A cube."}]}').get("text") == "A cube.",
+		"reads Claude's text, skipping its thinking")
+	_check(str(AiClient.parse_text_reply(AiKeys.ANTHROPIC, 401, '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}').get("error")).contains("refused the key"),
+		"a refused key is explained")
+	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 400, '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}').get("error")).contains("refused the key"),
+		"Gemini's way of refusing a key is explained the same way")
+	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 404, '{"error":{"code":404,"message":"not found"}}').get("error")).contains("model"), "an unknown model is explained")
+	_check(str(AiClient.parse_text_reply(AiKeys.GEMINI, 200, '{"promptFeedback":{"blockReason":"SAFETY"}}').get("error")).contains("blocked"), "a blocked request is explained")
+	var png := Image.create_empty(6, 4, false, Image.FORMAT_RGBA8)
+	png.fill(Color.RED)
+	var data := Marshalls.raw_to_base64(png.save_png_to_buffer())
+	var draft := Marshalls.raw_to_base64(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8).save_png_to_buffer())
+	var image_reply := AiClient.parse_image_reply(200, JSON.stringify({"candidates": [{"content": {"parts": [
+		{"text": "Here it is"}, {"inlineData": {"mimeType": "image/png", "data": data}},
+		{"thought": true, "inlineData": {"mimeType": "image/png", "data": draft}}]}}]}))
+	_check(image_reply.has("image") and (image_reply["image"] as Image).get_size() == Vector2i(6, 4) and image_reply["text"] == "Here it is",
+		"reads Gemini's picture, skipping drafts")
+	_check(AiClient.parse_image_reply(200, '{"candidates":[{"content":{"parts":[{"text":"I cannot"}]}}]}').has("error"), "a reply without a picture is explained")
+	_check(AiPrompt.description_request(AiPrompt.Brief.new()).contains("desktop pet"), "the description request is worded from the templates")
+
+	DirAccess.remove_absolute(AiKeys.file_path)
+	AiKeys.file_path = real_file
+	for variable: String in saved_environment.keys():
+		if saved_environment[variable] != "":
+			OS.set_environment(variable, saved_environment[variable])
+
+
+func _test_importer() -> void:
+	print("Adding buddies")
+	BuddyImporter._remove_tree(SCRATCH)
+	var dest := SCRATCH.path_join("chars")
+	var src := SCRATCH.path_join("src")
+	var gif := "res://tests/fixtures/external_encoder.gif"
+	var template := "res://characters/_templates/image_pack"
+	var config := BuddyConfig.new()
+	config.characters_search = PackedStringArray([dest, "res://characters"])
+	BuddyConfig.use(config)
+	var new_mode := BuddyImporter.Mode.NEW
+
+	_check(BuddyImporter.make_id("My Cool Buddy!") == "my-cool-buddy" and BuddyImporter.make_id("??") == "", "folder names from names")
+	_check(BuddyImporter.pretty("cool_cat_8x1") == "Cool Cat" and BuddyImporter.pretty("Mr Whiskers") == "Mr Whiskers", "menu names from file names")
+
+	# A single GIF becomes a buddy whose idle animation it is.
+	var one := BuddyImporter.import_files(PackedStringArray([gif]), dest, new_mode, "Gif Buddy")
+	_check(one.ok and one.id == "gif-buddy" and one.display_name == "Gif Buddy", "a GIF becomes a buddy: %s" % one.summary())
+	_check(FileAccess.file_exists(dest.path_join("gif-buddy/idle_6x1.png"))
+		and FileAccess.file_exists(dest.path_join("gif-buddy/_originals/external_encoder.gif")), "as a sprite sheet, keeping the original")
+	var loaded: Variant = SpritePackLoader.load_pack("gif-buddy", dest.path_join("gif-buddy"))
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 6, "and it loads with all 6 frames")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	# A character folder, twice: the second is a copy with a number.
+	var first := BuddyImporter.import_folder(template, dest)[0]
+	var second := BuddyImporter.import_folder(template, dest)[0]
+	_check(first.ok and first.id == "image-pack" and second.ok and second.id == "image-pack-2", "a folder, and a copy beside it")
+	_check(FileAccess.get_file_as_string(dest.path_join("image-pack/character.json")).contains("// Everything in this file is optional"),
+		"its character.json keeps its comments")
+
+	# A new buddy from the template keeps the comments too, and can be renamed.
+	var fresh := BuddyImporter.create("Fresh Buddy", dest)
+	var fresh_json := dest.path_join("fresh-buddy/character.json")
+	_check(fresh.ok and SpritePackLoader.read_display_name(dest.path_join("fresh-buddy")) == "Fresh Buddy"
+		and FileAccess.get_file_as_string(fresh_json).contains("// Everything"), "a new buddy from the template")
+	_check(BuddyImporter.rename_character(dest.path_join("fresh-buddy"), "Renamed \"Q\"") == ""
+		and SpritePackLoader.read_display_name(dest.path_join("fresh-buddy")) == "Renamed \"Q\""
+		and FileAccess.get_file_as_string(fresh_json).contains("// Everything"), "renaming keeps the comments, and quotes are safe")
+	_check(BuddyImporter.import_files(PackedStringArray([gif]), dest, new_mode, "Remix").id == "remix-2", "the built-in character's name is never taken")
+
+	# Updating: a GIF replaces one animation, and everything else stays.
+	var pack := dest.path_join("image-pack")
+	var added := BuddyImporter.add_files(pack, PackedStringArray([gif]), "walk")
+	var manifest := BuddyImporter.read_manifest(pack)
+	_check(added.ok and manifest["clips"]["walk"]["file"] == "walk_6x1.png" and manifest["name"] == "My Character",
+		"add sprites: the walk now uses the new pictures, the name is kept")
+	var updated: Variant = SpritePackLoader.load_pack("image-pack", pack)
+	_check(updated is SpriteCharacter and (updated as SpriteCharacter).get_clip("walk").frames(true).frame_count() == 6
+		and (updated as SpriteCharacter).has_clip("dance_groove"), "the new walk plays, the other animations are still there")
+	if updated is SpriteCharacter:
+		(updated as SpriteCharacter).close()
+	var odd := dest.path_join("Odd_Name")
+	DirAccess.make_dir_recursive_absolute(odd)
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(template.path_join("sit.png")), ProjectSettings.globalize_path(odd.path_join("idle.png")))
+	_check(BuddyImporter.add_files(odd, PackedStringArray([gif])).folder == odd, "adding sprites uses the folder as it is named")
+
+	DirAccess.make_dir_recursive_absolute(src.path_join("image-pack"))
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(gif), ProjectSettings.globalize_path(src.path_join("image-pack/sit.gif")))
+	var update := BuddyImporter.import_folder(src.path_join("image-pack"), dest, BuddyImporter.Mode.UPDATE)[0]
+	manifest = BuddyImporter.read_manifest(pack)
+	_check(update.ok and update.id == "image-pack" and manifest["clips"].has("sit") and manifest["clips"].has("dance_groove"),
+		"a folder of the same name updates the buddy")
+	var replace := BuddyImporter.import_folder(src.path_join("image-pack"), dest, BuddyImporter.Mode.REPLACE)[0]
+	_check(replace.ok and not FileAccess.file_exists(pack.path_join("walk_8x1.png")) and FileAccess.file_exists(pack.path_join("sit_6x1.png")),
+		"or replaces it")
+
+	# A .zip, with an entry that tries to escape.
+	var zip_path := SCRATCH.path_join("zippy.zip")
+	var packer := ZIPPacker.new()
+	packer.open(zip_path)
+	packer.start_file("Zippy/idle.png")
+	packer.write_file(FileAccess.get_file_as_bytes(template.path_join("sit.png")))
+	packer.close_file()
+	packer.start_file("../evil.png")
+	packer.write_file(PackedByteArray([1, 2, 3]))
+	packer.close_file()
+	packer.close()
+	var zipped := BuddyImporter.import_zip(zip_path, dest)
+	_check(zipped.size() == 1 and zipped[0].ok and zipped[0].id == "zippy", "a .zip of a buddy folder")
+	_check(not FileAccess.file_exists("user://evil.png") and not FileAccess.file_exists(SCRATCH.path_join("evil.png"))
+		and not zipped[0].notes.is_empty(), "an entry pointing outside the .zip is skipped, and said so")
+
+	# Things that go wrong leave nothing behind.
+	DirAccess.make_dir_recursive_absolute(src.path_join("broken"))
+	var junk := FileAccess.open(src.path_join("broken/idle.png"), FileAccess.WRITE)
+	junk.store_string("not a picture")
+	junk.close()
+	print("  (Godot prints a few errors about 'idle.png' next: that damaged picture is on purpose.)")
+	var broken := BuddyImporter.import_folder(src.path_join("broken"), dest)[0]
+	_check(not broken.ok and not DirAccess.dir_exists_absolute(dest.path_join("broken")), "a damaged picture is refused: %s" % broken.error)
+	DirAccess.make_dir_recursive_absolute(src.path_join("empty"))
+	_check(not BuddyImporter.import_folder(src.path_join("empty"), dest)[0].ok, "a folder with no pictures is refused")
+	var leftovers := 0
+	for sub in DirAccess.get_directories_at(dest):
+		if sub.begins_with("."):
+			leftovers += 1
+	_check(leftovers == 0, "no staging folders are left behind")
+
+	# The inbox.
+	var inbox := SCRATCH.path_join("inbox")
+	DirAccess.make_dir_recursive_absolute(inbox)
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(gif), ProjectSettings.globalize_path(inbox.path_join("inboxy.gif")))
+	_check(BuddyImporter.process_inbox(inbox, dest).is_empty(), "something still arriving is left for later")
+	OS.delay_msec((BuddyImporter.SETTLE_SECONDS + 1) * 1000)
+	var arrived := BuddyImporter.process_inbox(inbox, dest)
+	_check(arrived.size() == 1 and arrived[0].ok and arrived[0].id == "inboxy"
+		and FileAccess.file_exists(inbox.path_join("_done/inboxy.gif")), "the inbox adds it and moves it to _done")
+
+	# The library finds them all.
+	var library := CharacterLibrary.new()
+	library.folders = PackedStringArray([dest, "res://characters"])
+	library.scan()
+	_check(library.find("gif-buddy") != null and library.find("zippy") != null and library.find("inboxy") != null
+		and library.find("kori") != null, "the library lists the new buddies with the bundled ones")
+	library.close_all()
+
+	var restore := BuddyConfig.new()
+	restore.characters_search = PackedStringArray(["res://characters"])
+	BuddyConfig.use(restore)
+	BuddyImporter._remove_tree(SCRATCH)
+	_check(not DirAccess.dir_exists_absolute(SCRATCH), "the scratch folder is cleaned up")

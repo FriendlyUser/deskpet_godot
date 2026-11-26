@@ -1,0 +1,319 @@
+class_name BuddyConfig
+## The toolkit's settings for a build: where buddies live, where new ones are saved, the
+## inbox that adds buddies automatically, where exports go, and what is shown to users.
+##
+## [b]Who sets what.[/b]
+## [br]- [b]Game makers[/b] edit [code]res://config/buddy_config.json[/code]. It ships inside every
+##   build, and every setting in it is explained with a comment.
+## [br]- [b]Users[/b] change the same settings for their own computer in Buddy Studio's Folders tab,
+##   which writes [code]user://buddy_config.json[/code].
+## [br]- [b]Scripts and installers[/b] can add [code]--config <file>[/code] on the command line.
+## [br]Each file is laid over the one before (defaults, then the project's file, then the user's,
+## then the command line's). A file only needs the settings it changes.
+##
+## [b]Paths.[/b] A folder can be written as any of:
+## [br]- [code]{user}/characters[/code]: the app's user folder (see [Log] for where that is).
+## [br]- [code]{exe}/characters[/code]: next to the program, for "portable" builds on a USB stick.
+##   (When run from the Godot editor, [code]{exe}[/code] is the project folder.)
+## [br]- [code]{documents}/My Buddies[/code], [code]{desktop}/Buddies[/code]: the user's Documents or
+##   Desktop folder.
+## [br]- [code]res://characters[/code]: inside the project (read-only in an exported build).
+## [br]- [code]user://...[/code], or a full path such as [code]D:/Buddies[/code].
+##
+## [b]Labels[/b] (every text the app shows) are configured in separate files; see [Labels].
+##
+## Everywhere else in the code, read the settings with [code]BuddyConfig.current()[/code].
+
+## The project's settings, shipped with every build.
+const PROJECT_FILE := "res://config/buddy_config.json"
+## This computer's settings (Buddy Studio writes this one).
+const USER_FILE := "user://buddy_config.json"
+## The project's renamed labels, shipped with every build.
+const PROJECT_LABELS := "res://config/labels.json"
+## This computer's renamed labels.
+const USER_LABELS := "user://labels.json"
+
+## Folders searched for buddies, in order. When two folders hold a buddy with the same folder
+## name, the earlier one wins; that is how a user's copy replaces a bundled buddy.
+var characters_search := PackedStringArray(["{user}/characters", "{exe}/characters", "res://characters"])
+## Where new, copied and imported buddies are saved. Must be a folder users can write to.
+var characters_save_to := "{user}/characters"
+## The buddy a brand new mate starts as (a folder name).
+var default_character := "kori"
+## A folder watched for new buddies: drop a folder, ZIP, picture or GIF in it and it is added
+## to [member characters_save_to] by itself, then moved to the inbox's "_done" folder.
+var inbox_folder := "{user}/inbox"
+## False switches the inbox off completely.
+var inbox_enabled := true
+## How often the running app looks in the inbox, in seconds. 0 = only at start-up and when
+## the characters are reloaded.
+var inbox_watch_seconds := 5.0
+## What happens when something in the inbox has the same name as a buddy that is already in
+## [member characters_save_to]: "update" adds and replaces files in it (keeping the rest),
+## "replace" deletes the old one first, "new" keeps both (the new one gets a number).
+var inbox_mode := "update"
+## Pictures, GIFs, folders and ZIP files dropped on a mate become a new buddy.
+var accept_dropped_files := true
+## Where Buddy Studio and the command line save GIF and PNG exports.
+var exports_folder := "{user}/exports"
+## Show "Buddy Studio..." in the right-click menu. Builds for people who should not edit
+## buddies can switch it off.
+var studio_in_menu := true
+## Show the folder and checking items in the Character menu.
+var character_tools_in_menu := true
+## Let users add their OWN Google Gemini or Anthropic key in Buddy Studio (the "AI keys" tab),
+## and use it from the AI prompts tab. The toolkit never ships a key; switch this off for builds
+## that should never contact an AI service at all.
+var allow_api_keys := true
+
+# The settings in use, and the files they came from.
+static var _current: BuddyConfig = null
+var _sources := PackedStringArray()
+
+
+## The settings in use. Read from the files the first time it is asked for.
+static func current() -> BuddyConfig:
+	if _current == null:
+		_current = load_all()
+	return _current
+
+
+## Makes [param config] the settings in use (and applies its labels). Tests and tools use
+## this to run with known settings.
+static func use(config: BuddyConfig) -> void:
+	_current = config
+
+
+## Reads the defaults, the project's file and the user's file (and [param extra_file], if
+## given) and applies the renamed labels. Problems are logged and skipped, never fatal.
+static func load_all(extra_file: String = "") -> BuddyConfig:
+	var config := BuddyConfig.new()
+	for path in [PROJECT_FILE, USER_FILE, extra_file]:
+		if path != "" and FileAccess.file_exists(path):
+			config.apply_file(path)
+	var labels := {}
+	for path in [PROJECT_LABELS, USER_LABELS]:
+		labels.merge(read_json_object(path), true)
+	Labels.set_overrides(labels)
+	return config
+
+
+## Lays the settings in a JSON file over these. Returns "" or what was wrong with the file.
+func apply_file(path: String) -> String:
+	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		var problem := "%s is not a JSON object, so it was ignored" % path
+		Log.error(problem)
+		return problem
+	apply(data)
+	_sources.append(path)
+	return ""
+
+
+## Lays the settings in [param data] over these. Unknown keys and values of the wrong type
+## are ignored, so an old or hand-written file can never break the app.
+func apply(data: Dictionary) -> void:
+	var search: Variant = data.get("characters_search")
+	if search is Array:
+		var list := PackedStringArray()
+		for entry: Variant in search:
+			if entry is String and (entry as String).strip_edges() != "":
+				list.append((entry as String).strip_edges())
+		characters_search = list
+	characters_save_to = _string(data, "characters_save_to", characters_save_to)
+	default_character = _string(data, "default_character", default_character).to_lower()
+	inbox_folder = _string(data, "inbox_folder", inbox_folder)
+	inbox_enabled = _bool(data, "inbox_enabled", inbox_enabled)
+	var watch: Variant = data.get("inbox_watch_seconds")
+	if watch is float or watch is int:
+		inbox_watch_seconds = clampf(float(watch), 0.0, 3600.0)
+	var mode := _string(data, "inbox_mode", inbox_mode).to_lower()
+	if mode in ["update", "replace", "new"]:
+		inbox_mode = mode
+	accept_dropped_files = _bool(data, "accept_dropped_files", accept_dropped_files)
+	exports_folder = _string(data, "exports_folder", exports_folder)
+	studio_in_menu = _bool(data, "studio_in_menu", studio_in_menu)
+	character_tools_in_menu = _bool(data, "character_tools_in_menu", character_tools_in_menu)
+	allow_api_keys = _bool(data, "allow_api_keys", allow_api_keys)
+
+
+## These settings as a Dictionary, in the same form as the JSON files.
+func to_dict() -> Dictionary:
+	return {
+		"characters_search": Array(characters_search),
+		"characters_save_to": characters_save_to,
+		"default_character": default_character,
+		"inbox_folder": inbox_folder,
+		"inbox_enabled": inbox_enabled,
+		"inbox_watch_seconds": inbox_watch_seconds,
+		"inbox_mode": inbox_mode,
+		"accept_dropped_files": accept_dropped_files,
+		"exports_folder": exports_folder,
+		"studio_in_menu": studio_in_menu,
+		"character_tools_in_menu": character_tools_in_menu,
+		"allow_api_keys": allow_api_keys,
+	}
+
+
+## The files these settings were read from, in order.
+func sources() -> PackedStringArray:
+	return _sources
+
+
+# ---- Folders ----------------------------------------------------------------------------
+
+## The folders searched for buddies, resolved (see [method resolve_path]) and without repeats.
+## [param extra] (from [code]--characters[/code] on the command line) comes first.
+func search_folders(extra: String = "") -> PackedStringArray:
+	var out := PackedStringArray()
+	var raw := PackedStringArray()
+	if extra != "":
+		raw.append(extra)
+	raw.append_array(characters_search)
+	for entry in raw:
+		var folder := resolve_path(entry)
+		if folder != "" and not out.has(folder):
+			out.append(folder)
+	return out
+
+
+## Where new buddies are saved, resolved.
+func save_folder() -> String:
+	return resolve_path(characters_save_to)
+
+
+## The inbox folder, resolved ("" when the inbox is switched off).
+func inbox() -> String:
+	return resolve_path(inbox_folder) if inbox_enabled else ""
+
+
+## The exports folder, resolved.
+func exports() -> String:
+	return resolve_path(exports_folder)
+
+
+## Turns a folder as written in the settings into one Godot can open: the tokens
+## [code]{user}[/code], [code]{exe}[/code], [code]{documents}[/code] and [code]{desktop}[/code]
+## are replaced, back slashes become forward ones, and a full path inside the project becomes a
+## [code]res://[/code] path (so the project's own folder is recognised however it is written).
+## A path with no token and no drive or [code]xxx://[/code] prefix is taken to be next to the
+## program, like [code]{exe}[/code].
+static func resolve_path(raw: String) -> String:
+	var path := raw.strip_edges().replace("\\", "/")
+	if path == "":
+		return ""
+	var tokens := {
+		"{user}": "user://",
+		"{exe}": _program_folder(),
+		"{documents}": OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).replace("\\", "/"),
+		"{desktop}": OS.get_system_dir(OS.SYSTEM_DIR_DESKTOP).replace("\\", "/"),
+	}
+	for token: String in tokens.keys():
+		if path.begins_with(token):
+			var base: String = tokens[token]
+			if base == "":
+				return ""  # that place does not exist on this system (no Documents folder, say)
+			var rest := path.substr(token.length()).lstrip("/")
+			path = base if rest == "" else _join(base, rest)
+			break
+	if not path.contains("://") and not path.is_absolute_path():
+		path = _join(_program_folder(), path)
+	path = path.simplify_path()
+	if not path.begins_with("res://") and not path.begins_with("user://") and OS.has_feature("editor"):
+		# A folder inside the project, written as a full path, is the res:// folder.
+		var local := ProjectSettings.localize_path(path)
+		if local.begins_with("res://"):
+			path = local
+	return path.trim_suffix("/") if not path.ends_with("://") else path
+
+
+## The folder holding the program. From the Godot editor that is the project folder, so
+## "{exe}/characters" means the same folder in development as next to the finished program.
+static func _program_folder() -> String:
+	if OS.has_feature("editor"):
+		return ProjectSettings.globalize_path("res://").trim_suffix("/")
+	return OS.get_executable_path().get_base_dir().replace("\\", "/")
+
+
+## Joins two parts of a path with exactly one "/" between them.
+static func _join(base: String, rest: String) -> String:
+	if base.ends_with("/"):
+		return base + rest
+	return base + "/" + rest
+
+
+## True if new files can be written into [param folder] (it is not inside an exported
+## build's read-only package).
+static func is_writable(folder: String) -> bool:
+	if folder.begins_with("res://"):
+		return OS.has_feature("editor")
+	return true
+
+
+# ---- Saving the user's settings -----------------------------------------------------------
+
+## Saves [param changes] into the user's settings file, keeping whatever else is in it, then
+## applies them to the settings in use. Returns "" or what went wrong.
+static func save_user_settings(changes: Dictionary) -> String:
+	var data := read_json_object(USER_FILE)
+	data.merge(changes, true)
+	var problem := write_json(USER_FILE, data)
+	if problem == "":
+		current().apply(changes)
+	return problem
+
+
+## Saves the renamed labels to [param path] ([constant USER_LABELS] or [constant PROJECT_LABELS])
+## and starts using them. Only labels that differ from their default are written to the user's
+## file; the project's file lists every label, so game makers can see them all in one place.
+static func save_labels(path: String, renamed: Dictionary) -> String:
+	var data := {}
+	if path == PROJECT_LABELS:
+		for entry: Array in Labels.entries():
+			data[entry[0]] = renamed.get(entry[0], entry[1])
+	else:
+		for key: String in renamed.keys():
+			if renamed[key] is String and renamed[key] != Labels.default_text(key):
+				data[key] = renamed[key]
+	var problem := write_json(path, data)
+	if problem == "":
+		var all := read_json_object(PROJECT_LABELS)
+		all.merge(read_json_object(USER_LABELS), true)
+		Labels.set_overrides(all)
+	return problem
+
+
+# ---- JSON helpers ---------------------------------------------------------------------------
+
+## Reads a JSON object from [param path] (comments allowed). An empty Dictionary if the file is
+## missing or is not a JSON object.
+static func read_json_object(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
+	if data is Dictionary:
+		return data
+	Log.error("%s is not a JSON object, so it was ignored" % path)
+	return {}
+
+
+## Writes [param data] to [param path] as tidy JSON, keeping the order of its keys.
+## Returns "" or what went wrong.
+static func write_json(path: String, data: Variant) -> String:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return "Could not write %s (%s)" % [path, error_string(FileAccess.get_open_error())]
+	file.store_string(JSON.stringify(data, "  ", false) + "\n")
+	file.close()
+	return ""
+
+
+static func _string(d: Dictionary, key: String, fallback: String) -> String:
+	var value: Variant = d.get(key)
+	return value if value is String and (value as String).strip_edges() != "" else fallback
+
+
+static func _bool(d: Dictionary, key: String, fallback: bool) -> bool:
+	var value: Variant = d.get(key)
+	return value if value is bool else fallback

@@ -7,28 +7,94 @@ class_name CommandLine
 ## godot --path . -- --character remix --fresh
 ## [/codeblock]
 ## An exported game reads them directly: [code]DeskDancer.exe --character remix[/code].
+##
+## The options in the "automation" part of [constant HELP_TEXT] do one job and quit, without
+## showing a mate, so scripts, installers and build pipelines can add buddies and make exports.
+## They are carried out by [BatchCommands].
 
 const HELP_TEXT := """DeskDancer - a dancing desktop mate
 
 Usage: DeskDancer [options]
 
+Running the mates
   --character <id>            Start with this character (a folder name, such as kori or remix)
-  --characters <folder>       Also look for character folders here
+  --characters <folder>       Also look for character folders here (searched first)
+  --config <file>             Also read toolkit settings from this JSON file (see config/)
+  --studio                    Open Buddy Studio (make and edit buddies) instead of the mates
   --fresh                     Ignore saved settings for this run, and do not save any
   --verbose                   Print details while running
-  --check-character <folder>  Check a character folder, print a report and quit
   --help                      Show this text and quit
+
+Automation (each does its job, prints a report and quits; exit code 0 = success)
+  --add-character <path>      Add a buddy from a folder, .zip, picture or GIF. Repeat it to
+                              add several; loose pictures given together make one buddy.
+      --name <text>           ...and call it this (its menu name; the folder is made from it)
+      --update                ...updating a buddy of the same name instead of adding a copy
+      --replace               ...replacing a buddy of the same name
+      --to <folder>           ...into this characters folder instead of the usual one
+  --new-character <name>      Make a new buddy from the example pictures (use --to as above)
+  --import-inbox              Add everything waiting in the inbox folder
+  --check-character <folder>  Check a character folder and print a report
+  --list-characters           List every buddy that can be picked, and where it lives
+  --export <id or folder>     Save a buddy's animations as files:
+      --clip <name|all>       ...this animation, or all of them (default: all)
+      --format <gif|sheet|frames>   ...as an animated GIF (default), a PNG sprite sheet,
+                              or one PNG per frame
+      --out <folder>          ...into this folder (default: the exports folder)
+      --scale <number>        ...resized (0.5 = half size)
+      --background <colour>   ...over a colour such as "#ffffff" instead of transparent
+  --ai-prompt <id or name>    Print AI prompts for a buddy's pictures (copy them into any AI
+      --clip <name|all>       image tool; nothing is sent anywhere). Default: every picture.
+  --list-labels               Print every renamable label and its current text, as JSON
+  --write-labels <file>       Write every label to a JSON file, ready to edit
 """
 
 ## The character to start with, or "" for the saved one.
 var character := ""
 ## An extra folder to look for characters in, or "".
 var characters_folder := ""
+## An extra settings file, or "".
+var config_file := ""
 ## A character folder to check (and then quit), or "".
 var check_character := ""
 var fresh := false
 var verbose := false
 var help := false
+## Open Buddy Studio on its own, instead of the desktop mates (--studio).
+var studio := false
+
+## Paths to add as buddies (--add-character, repeatable).
+var add_characters := PackedStringArray()
+## The name for an added or new buddy (--name).
+var name := ""
+## "new", "update" or "replace" (--update, --replace).
+var mode := "new"
+## The characters folder to add to (--to), or "" for the usual one.
+var destination := ""
+## The name of a buddy to make from the template (--new-character), or "".
+var new_character := ""
+## Add what is in the inbox, then quit (--import-inbox).
+var import_inbox := false
+## List the buddies, then quit (--list-characters).
+var list_characters := false
+## A buddy to export (--export), or "".
+var export_character := ""
+## The animation to export or write a prompt for (--clip): a name, or "all".
+var clip := "all"
+## "gif", "sheet" or "frames" (--format).
+var export_format := "gif"
+## Where exports go (--out), or "" for the exports folder.
+var out_folder := ""
+## Size multiplier for exports (--scale).
+var scale := 1.0
+## A colour to export over (--background), or "" for transparent.
+var background := ""
+## A buddy (or a new buddy's name) to write AI prompts for (--ai-prompt), or "".
+var ai_prompt := ""
+## Print the labels, then quit (--list-labels).
+var list_labels := false
+## A file to write every label to (--write-labels), or "".
+var write_labels := ""
 
 
 ## Reads the options the app was started with.
@@ -48,21 +114,69 @@ static func parse(args: PackedStringArray) -> CommandLine:
 	while i < args.size():
 		var word := args[i]
 		var next := args[i + 1] if i + 1 < args.size() else ""
+		# Options that take a value use up the next word too.
+		var takes_value := true
 		match word:
 			"--character":
 				o.character = next
-				i += 1
 			"--characters":
 				o.characters_folder = next
-				i += 1
+			"--config":
+				o.config_file = next
 			"--check-character":
 				o.check_character = next
-				i += 1
-			"--fresh":
-				o.fresh = true
-			"--verbose":
-				o.verbose = true
-			"--help", "-h":
-				o.help = true
-		i += 1
+			"--add-character":
+				if next != "":
+					o.add_characters.append(next)
+			"--name":
+				o.name = next
+			"--to":
+				o.destination = next
+			"--new-character":
+				o.new_character = next
+			"--export":
+				o.export_character = next
+			"--clip":
+				o.clip = next if next != "" else "all"
+			"--format":
+				o.export_format = next.to_lower()
+			"--out":
+				o.out_folder = next
+			"--scale":
+				o.scale = clampf(next.to_float(), 0.05, 8.0) if next.is_valid_float() else 1.0
+			"--background":
+				o.background = next
+			"--ai-prompt":
+				o.ai_prompt = next
+			"--write-labels":
+				o.write_labels = next
+			_:
+				takes_value = false
+				match word:
+					"--fresh":
+						o.fresh = true
+					"--verbose":
+						o.verbose = true
+					"--studio":
+						o.studio = true
+					"--help", "-h":
+						o.help = true
+					"--update":
+						o.mode = "update"
+					"--replace":
+						o.mode = "replace"
+					"--import-inbox":
+						o.import_inbox = true
+					"--list-characters":
+						o.list_characters = true
+					"--list-labels":
+						o.list_labels = true
+		i += 2 if takes_value else 1
 	return o
+
+
+## True when the options ask for a job to be done instead of starting the mates.
+func is_batch() -> bool:
+	return check_character != "" or not add_characters.is_empty() or new_character != "" \
+			or import_inbox or list_characters or export_character != "" or ai_prompt != "" \
+			or list_labels or write_labels != ""

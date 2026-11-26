@@ -15,12 +15,31 @@ extends Control
 ## 4. Set the speed, press Play to watch it, and click the picture to say where the feet are.
 ## 5. Press Save. That writes character.json in the character's folder.
 ##
+## "Add pictures..." copies pictures and animated GIFs into the character's folder (a GIF is
+## turned into a sprite sheet); a file named after an animation replaces that animation's
+## pictures. "Replace this animation's pictures..." points the selected animation at a new
+## picture, whatever it is called. Both keep the character's other settings.
+##
+## This editor is also the Animations tab of Buddy Studio (tools/buddy_studio.gd), which sets
+## [member embedded] and listens to the signals below.
+##
 ## Good to know: saving rewrites character.json, so any // comments in it are lost.
+
+## Asks Buddy Studio to show the export settings for this animation (only shown when embedded).
+signal export_requested(folder: String, clip: String)
+## Asks Buddy Studio to write an AI prompt for this animation (only shown when embedded).
+signal prompt_requested(folder: String, clip: String)
+## Emitted after character.json was saved, or pictures were added.
+signal saved(folder: String)
 
 const BACKGROUND := Color("#2b2f45")
 const GRID_COLOR := Color(1.0, 1.0, 1.0, 0.25)
 const USED_COLOR := Color("#3cf2ff")
 const FEET_COLOR := Color("#ff5f5f")
+
+## True when this editor is a tab inside Buddy Studio rather than a window of its own. Set it
+## before the editor is added to the scene.
+var embedded := false
 
 var _library := CharacterLibrary.new()
 var _folders: Array[String] = []   # the folder of each character in the list
@@ -75,37 +94,51 @@ var _same_time: Button
 
 
 func _ready() -> void:
-	_make_window_ordinary()
+	if not embedded:
+		_make_window_ordinary()
 	_build_ui()
+	_fill_characters()
+	if _folders.is_empty():
+		_say("No picture characters found. Make one in Buddy Studio, or with tools/new_character.gd.")
+		return
+	# Wait one frame so the window has its size before anything is drawn.
+	await get_tree().process_frame
+	if _dir == "":  # (Buddy Studio may have opened one already)
+		_character_list.select(0)
+		_open_character(0)
+
+
+## Lists the picture characters again (after one was added or renamed), keeping the one open.
+func refresh() -> void:
+	var keep := _dir
+	_fill_characters()
+	if keep != "":
+		open_folder(keep)
+
+
+## Opens the character in [param folder], if it is a picture character.
+func open_folder(folder: String) -> void:
+	var index := _folders.find(folder)
+	if index < 0:
+		return  # a drawn character, which has no pictures to edit
+	_character_list.select(index)
+	_open_character(index)
+
+
+func _fill_characters() -> void:
 	_library.scan()
+	_folders.clear()
+	_character_list.clear()
 	for info in _library.available():
 		if not info.drawn:
 			_folders.append(info.folder)
 			_character_list.add_item("%s  (%s)" % [info.display_name, info.folder])
-	if _folders.is_empty():
-		_say("No picture characters found. Make one with tools/new_character.gd first.")
-		return
-	# Wait one frame so the window has its size before anything is drawn.
-	await get_tree().process_frame
-	_character_list.select(0)
-	_open_character(0)
 
 
 ## The project makes its window see-through and frameless for the desktop mates. This tool
 ## wants an ordinary window instead.
 func _make_window_ordinary() -> void:
-	var w := get_window()
-	w.transparent_bg = false
-	if Engine.is_embedded_in_editor():
-		return  # shown inside the Godot editor, which looks after the window itself
-	w.transparent = false
-	w.borderless = false
-	w.always_on_top = false
-	w.unfocusable = false
-	w.unresizable = false
-	w.title = "DeskDancer - animation editor"
-	w.size = Vector2i(1280, 800)
-	w.move_to_center()
+	StudioUI.make_window_ordinary(get_window(), Labels.text("editor.title"), Vector2i(1280, 800))
 
 
 # ---- Building the window ----------------------------------------------------------------
@@ -121,20 +154,41 @@ func _build_ui() -> void:
 	add_child(column)
 
 	# Top bar: which character, Save, and a line that says what just happened.
-	var bar := HBoxContainer.new()
+	# A flow container wraps the buttons onto a second line when the window is narrow.
+	var bar := HFlowContainer.new()
 	column.add_child(bar)
-	bar.add_child(_label("Character"))
+	bar.add_child(_label(Labels.text("editor.character")))
 	_character_list = OptionButton.new()
 	_character_list.item_selected.connect(_open_character)
+	_character_list.fit_to_longest_item = false
+	_character_list.custom_minimum_size = Vector2(220, 0)
 	bar.add_child(_character_list)
 	var save := Button.new()
-	save.text = "Save"
+	save.text = Labels.text("studio.save")
 	save.pressed.connect(_save)
 	bar.add_child(save)
+	var add_pictures := Button.new()
+	add_pictures.text = Labels.text("studio.anim_add_pictures")
+	add_pictures.pressed.connect(_choose_pictures.bind(false))
+	bar.add_child(add_pictures)
+	var replace := Button.new()
+	replace.text = Labels.text("studio.anim_replace")
+	replace.pressed.connect(_choose_pictures.bind(true))
+	bar.add_child(replace)
+	if embedded:
+		var export_button := Button.new()
+		export_button.text = Labels.text("studio.anim_export")
+		export_button.pressed.connect(func() -> void: export_requested.emit(_dir, _key))
+		bar.add_child(export_button)
+		var prompt := Button.new()
+		prompt.text = Labels.text("studio.anim_prompt")
+		prompt.pressed.connect(func() -> void: prompt_requested.emit(_dir, _key))
+		bar.add_child(prompt)
+	# What just happened, on a line of its own so it is never squeezed out by the buttons.
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.clip_text = true
-	bar.add_child(_status)
+	column.add_child(_status)
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -144,20 +198,20 @@ func _build_ui() -> void:
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(220, 0)
 	body.add_child(left)
-	left.add_child(_label("Animations"))
+	left.add_child(_label(Labels.text("editor.animations")))
 	_clip_list = ItemList.new()
 	_clip_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_clip_list.item_selected.connect(_on_clip_selected)
 	left.add_child(_clip_list)
 	_new_name = LineEdit.new()
-	_new_name.placeholder_text = "new name, e.g. dance_spin"
+	_new_name.placeholder_text = Labels.text("editor.new_name_hint")
 	left.add_child(_new_name)
 	var add := Button.new()
-	add.text = "Add animation"
+	add.text = Labels.text("editor.add")
 	add.pressed.connect(_add_clip)
 	left.add_child(add)
 	var remove := Button.new()
-	remove.text = "Remove animation"
+	remove.text = Labels.text("editor.remove")
 	remove.pressed.connect(_remove_clip)
 	left.add_child(remove)
 
@@ -174,7 +228,7 @@ func _build_ui() -> void:
 	var player := HBoxContainer.new()
 	middle.add_child(player)
 	_play = Button.new()
-	_play.text = "Play"
+	_play.text = Labels.text("editor.play")
 	_play.custom_minimum_size = Vector2(70, 0)
 	_play.pressed.connect(_toggle_play)
 	player.add_child(_play)
@@ -184,11 +238,11 @@ func _build_ui() -> void:
 	_frame_slider.step = 1.0
 	_frame_slider.value_changed.connect(_on_frame_slider)
 	player.add_child(_frame_slider)
-	_frame_label = _label("Frame 0 of 0")
+	_frame_label = _label(Labels.text("editor.frame_of", {"frame": 0, "count": 0}))
 	_frame_label.custom_minimum_size = Vector2(120, 0)
 	player.add_child(_frame_label)
 	_show_sheet = CheckBox.new()
-	_show_sheet.text = "Show the whole picture"
+	_show_sheet.text = Labels.text("editor.show_sheet")
 	_show_sheet.toggled.connect(_redraw)
 	player.add_child(_show_sheet)
 
@@ -201,64 +255,64 @@ func _build_ui() -> void:
 	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(form)
 
-	form.add_child(_heading("The character"))
+	form.add_child(_heading(Labels.text("editor.heading_character")))
 	_name_edit = LineEdit.new()
 	_name_edit.text_changed.connect(_on_form_changed)
-	_field(form, "Name in the menu", _name_edit)
+	_field(form, Labels.text("editor.name"), _name_edit)
 	_height = _number(24, 1000, 1, _on_form_changed)
-	_field(form, "Height on screen (pixels)", _height)
+	_field(form, Labels.text("editor.height"), _height)
 	_facing = OptionButton.new()
-	_facing.add_item("right")
-	_facing.add_item("left")
+	_facing.add_item(Labels.text("editor.facing_right"))  # item 0 is "right" in character.json
+	_facing.add_item(Labels.text("editor.facing_left"))   # item 1 is "left"
 	_facing.item_selected.connect(_on_form_changed)
-	_field(form, "The artwork faces", _facing)
+	_field(form, Labels.text("editor.facing"), _facing)
 	_pixel_art = CheckBox.new()
-	_pixel_art.text = "Pixel art (keep hard edges)"
+	_pixel_art.text = Labels.text("editor.pixel_art")
 	_pixel_art.toggled.connect(_on_form_changed)
 	form.add_child(_pixel_art)
 	_default_fps = _number(0.5, 120, 0.5, _on_form_changed)
-	_field(form, "Usual frames per second", _default_fps)
+	_field(form, Labels.text("editor.fps"), _default_fps)
 
-	form.add_child(_heading("This animation"))
+	form.add_child(_heading(Labels.text("editor.heading_animation")))
 	_picture = OptionButton.new()
 	_picture.item_selected.connect(_on_form_changed)
-	_field(form, "Picture (or folder of frames)", _picture)
+	_field(form, Labels.text("editor.picture"), _picture)
 	_columns = _number(1, 256, 1, _on_form_changed)
-	_field(form, "Columns in the picture", _columns)
+	_field(form, Labels.text("editor.columns"), _columns)
 	_rows = _number(1, 256, 1, _on_form_changed)
-	_field(form, "Rows in the picture", _rows)
+	_field(form, Labels.text("editor.rows"), _rows)
 	_start = _number(0, 65535, 1, _on_form_changed)
-	_field(form, "First cell (0 = top left)", _start)
+	_field(form, Labels.text("editor.start"), _start)
 	_count = _number(0, 65535, 1, _on_form_changed)
-	_field(form, "Frames used (0 = all the rest)", _count)
+	_field(form, Labels.text("editor.count"), _count)
 	_fps = _number(0, 120, 0.5, _on_form_changed)
-	_field(form, "Frames per second (0 = usual)", _fps)
+	_field(form, Labels.text("editor.clip_fps"), _fps)
 	_loop = CheckBox.new()
-	_loop.text = "Repeat (loop)"
+	_loop.text = Labels.text("editor.loop")
 	_loop.toggled.connect(_on_form_changed)
 	form.add_child(_loop)
 	_menu_name = LineEdit.new()
-	_menu_name.placeholder_text = "for dances; empty = from its name"
+	_menu_name.placeholder_text = Labels.text("editor.menu_name_hint")
 	_menu_name.text_changed.connect(_on_form_changed)
-	_field(form, "Name in the Dance move menu", _menu_name)
+	_field(form, Labels.text("editor.menu_name"), _menu_name)
 	_scale = _number(0.05, 20, 0.05, _on_form_changed)
-	_field(form, "Size (1 = same as idle)", _scale)
+	_field(form, Labels.text("editor.scale"), _scale)
 
-	form.add_child(_heading("Feet"))
+	form.add_child(_heading(Labels.text("editor.heading_feet")))
 	_own_feet = CheckBox.new()
-	_own_feet.text = "Set the feet myself (click the picture)"
+	_own_feet.text = Labels.text("editor.own_feet")
 	_own_feet.toggled.connect(_on_form_changed)
 	form.add_child(_own_feet)
 	_feet_x = _number(-4096, 8192, 0.1, _on_form_changed)
-	_field(form, "Feet: pixels from the left", _feet_x)
+	_field(form, Labels.text("editor.feet_x"), _feet_x)
 	_feet_y = _number(-4096, 8192, 0.1, _on_form_changed)
-	_field(form, "Feet: pixels from the top", _feet_y)
+	_field(form, Labels.text("editor.feet_y"), _feet_y)
 
-	form.add_child(_heading("Timing of single frames"))
+	form.add_child(_heading(Labels.text("editor.heading_timing")))
 	_frame_ms = _number(1, 60000, 1, _on_frame_ms_changed)
-	_field(form, "This frame lasts (milliseconds)", _frame_ms)
+	_field(form, Labels.text("editor.frame_ms"), _frame_ms)
 	_same_time = Button.new()
-	_same_time.text = "Give every frame the same time again"
+	_same_time.text = Labels.text("editor.same_time")
 	_same_time.pressed.connect(_clear_durations)
 	form.add_child(_same_time)
 
@@ -331,7 +385,7 @@ func _open_character(index: int) -> void:
 			_picture.add_item(file)
 	for sub in SpritePackLoader.list_dirs(_dir):
 		_choices.append(sub + "/")
-		_picture.add_item("%s/  (folder of frames)" % sub)
+		_picture.add_item(Labels.text("editor.folder_of_frames", {"name": sub + "/"}))
 
 	_loading = true
 	_name_edit.text = _options.display_name if _options.display_name != "" else _dir.trim_suffix("/").get_file()
@@ -540,7 +594,7 @@ func _seconds_of(index: int) -> float:
 func _show_frame_details() -> void:
 	var src := _src()
 	_loading = true
-	_frame_label.text = "Frame %d of %d" % [mini(_frame + 1, _frames.size()), _frames.size()]
+	_frame_label.text = Labels.text("editor.frame_of", {"frame": mini(_frame + 1, _frames.size()), "count": _frames.size()})
 	_frame_slider.value = _frame
 	_frame_ms.value = roundf(_seconds_of(_frame) * 1000.0)
 	if src != null:
@@ -590,7 +644,7 @@ func _clear_durations() -> void:
 
 func _toggle_play() -> void:
 	_playing = not _playing
-	_play.text = "Pause" if _playing else "Play"
+	_play.text = Labels.text("editor.pause") if _playing else Labels.text("editor.play")
 	_clock = 0.0
 
 
@@ -712,3 +766,37 @@ func _save() -> void:
 	else:
 		(check as SpriteCharacter).close()
 		_say("Saved %s. In the app: right-click a mate, Character > Reload characters." % path)
+	saved.emit(_dir)
+
+
+# ---- Adding pictures ------------------------------------------------------------------------------
+
+## Asks for pictures or GIFs to add to the character. With [param replace_selected], one file
+## becomes the selected animation's pictures ("update an existing model").
+func _choose_pictures(replace_selected: bool) -> void:
+	if _dir == "":
+		return
+	if replace_selected and _key == "":
+		_say("Pick the animation to replace first.")
+		return
+	var mode := FileDialog.FILE_MODE_OPEN_FILE if replace_selected else FileDialog.FILE_MODE_OPEN_FILES
+	var title := Labels.text("studio.anim_replace") if replace_selected else Labels.text("studio.anim_add_pictures")
+	StudioUI.pick(self, title, mode, StudioUI.buddy_file_filters(), func(paths: PackedStringArray) -> void:
+		_add_pictures(paths, _key if replace_selected else ""))
+
+
+## Copies [param paths] into the character's folder (GIFs become sprite sheets) and reopens it.
+func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
+	var result := BuddyImporter.add_files(_dir, paths, clip_key)
+	if not result.ok:
+		_say(result.error)
+		return
+	var keep := clip_key if clip_key != "" else _key
+	var index := _folders.find(_dir)
+	if index >= 0:
+		_open_character(index)
+	if _keys.has(keep):
+		_clip_list.select(_keys.find(keep))
+		_on_clip_selected(_keys.find(keep))
+	_say("Added. " + " ".join(result.notes))
+	saved.emit(_dir)

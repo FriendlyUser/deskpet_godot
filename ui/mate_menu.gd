@@ -4,6 +4,10 @@ class_name MateMenu
 ##
 ## Each menu item is given a number (its "id"); [member _actions] remembers which function
 ## to run for each id, and [method _on_id_pressed] runs it when the item is clicked.
+##
+## Every text in the menu comes from [Labels] (keys starting "menu."), so it can all be
+## renamed in config/labels.json or in Buddy Studio's Labels tab without changing this file.
+## Which tool items appear is decided by [BuddyConfig].
 
 var _stage: MateStage
 var _popup: PopupMenu
@@ -93,57 +97,67 @@ func _build() -> void:
 	var settings := app.settings
 	var menu := _popup
 
-	_add_item(menu, "Stop dancing" if brain.is_dancing() else "Dance!", _stage.toggle_dance)
-	_moves_menu = _add_submenu(menu, "Dance move")
-	_routines_menu = _add_submenu(menu, "Routine")
+	var config := BuddyConfig.current()
+
+	_add_item(menu, Labels.text("menu.stop_dancing") if brain.is_dancing() else Labels.text("menu.dance"), _stage.toggle_dance)
+	_moves_menu = _add_submenu(menu, Labels.text("menu.dance_move"))
+	_routines_menu = _add_submenu(menu, Labels.text("menu.routine"))
 	_routines_index = menu.item_count - 1
 	_fill_dances()
-	_checklist = _add_submenu(menu, "Moves to use")
+	_checklist = _add_submenu(menu, Labels.text("menu.moves_to_use"))
 	_fill_checklist()
-	_add_check(menu, "Dance party (everyone, non-stop)", app.conductor.party_on,
+	_add_check(menu, Labels.text("menu.party"), app.conductor.party_on,
 		func() -> void: app.set_party(not app.conductor.party_on))
-	var tempo := _add_submenu(menu, "Tempo")
+	var tempo := _add_submenu(menu, Labels.text("menu.tempo"))
 	for bpm in [80, 100, 120, 140, 160]:
-		_add_radio(tempo, "%d BPM" % bpm, absf(settings.bpm - bpm) < 0.5, func() -> void: app.set_tempo(bpm))
+		_add_radio(tempo, Labels.text("menu.tempo_bpm", {"bpm": bpm}), absf(settings.bpm - bpm) < 0.5,
+			func() -> void: app.set_tempo(bpm))
 	menu.add_separator()
 
-	_add_item(menu, "Sit down", brain.sit)
-	_add_item(menu, "Take a nap", brain.sleep)
-	_add_check(menu, "Wander around", settings.wander, func() -> void: _toggle_setting("wander"))
-	_add_check(menu, "Dance on its own", settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
-	_add_check(menu, "Fall to the floor when dropped", settings.gravity, func() -> void: _toggle_setting("gravity"))
-	_add_check(menu, "Notes and sparkles", settings.effects, func() -> void: _toggle_setting("effects"))
+	_add_item(menu, Labels.text("menu.sit"), brain.sit)
+	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
+	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
+	_add_check(menu, Labels.text("menu.auto_dance"), settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
+	_add_check(menu, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
+	_add_check(menu, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
 	menu.add_separator()
 
-	var characters := _add_submenu(menu, "Character")
+	var characters := _add_submenu(menu, Labels.text("menu.character"))
 	for info in app.library.available():
 		var label := info.display_name
 		if app.library.error_for(info.id) != "":
-			label += " (could not load, see log)"
+			label = Labels.text("menu.character_broken", {"name": info.display_name})
 		var id := info.id
 		_add_radio(characters, label, info.id == _stage.character.id, func() -> void: _stage.set_character(id))
 	characters.add_separator()
-	_add_item(characters, "Open characters folder", app.open_characters_folder)
-	_add_item(characters, "Reload characters", app.reload_characters)
-	_add_item(characters, "Check characters...", func() -> void: app.show_character_report(_stage))
+	if config.studio_in_menu:
+		_add_item(characters, Labels.text("menu.studio"), app.open_studio)
+	if config.accept_dropped_files:
+		_add_item(characters, Labels.text("menu.import"), func() -> void: app.choose_files_to_import(_stage))
+	if config.character_tools_in_menu:
+		_add_item(characters, Labels.text("menu.open_characters_folder"), app.open_characters_folder)
+		if config.inbox() != "":
+			_add_item(characters, Labels.text("menu.open_inbox"), app.open_inbox_folder)
+		_add_item(characters, Labels.text("menu.reload_characters"), app.reload_characters)
+		_add_item(characters, Labels.text("menu.check_characters"), func() -> void: app.show_character_report(_stage))
 
-	var sizes := _add_submenu(menu, "Size")
+	var sizes := _add_submenu(menu, Labels.text("menu.size"))
 	for scale in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]:
-		_add_radio(sizes, "%d%%" % roundi(scale * 100.0), absf(_stage.settings.scale - scale) < 0.01,
-			func() -> void: _stage.set_scale(scale))
+		_add_radio(sizes, Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}),
+			absf(_stage.settings.scale - scale) < 0.01, func() -> void: _stage.set_scale(scale))
 
-	var add := _add_submenu(menu, "Add another mate")
+	var add := _add_submenu(menu, Labels.text("menu.add_mate"))
 	for info in app.library.available():
 		var id := info.id
 		_add_item(add, info.display_name, func() -> void: app.add_mate(id))
 	if app.stages.size() > 1:
-		_add_item(menu, "Remove this mate", func() -> void: app.remove_mate(_stage))
-	_add_check(menu, "Always on top", settings.always_on_top,
+		_add_item(menu, Labels.text("menu.remove_mate"), func() -> void: app.remove_mate(_stage))
+	_add_check(menu, Labels.text("menu.always_on_top"), settings.always_on_top,
 		func() -> void: app.set_always_on_top(not settings.always_on_top))
-	_add_check(menu, "Click through empty space", settings.click_through,
+	_add_check(menu, Labels.text("menu.click_through"), settings.click_through,
 		func() -> void: _toggle_setting("click_through"))
 	menu.add_separator()
-	_add_item(menu, "Quit", app.quit)
+	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 
 ## Flips one of the on/off settings (by its name in [AppSettings]) and saves.
@@ -159,7 +173,7 @@ func _fill_dances() -> void:
 	_moves_menu.clear()
 	for move in brain.available_moves():
 		var chosen := move
-		_add_item(_moves_menu, move.display_name, func() -> void: _dance_twice(chosen))
+		_add_item(_moves_menu, Labels.move_name(move), func() -> void: _dance_twice(chosen))
 
 	# A routine plays without its switched-off moves, and is left out if that leaves none.
 	_routines_menu.clear()
@@ -199,20 +213,20 @@ func _fill_checklist() -> void:
 			own.append(move)
 
 	if not own.is_empty():
-		_checklist.add_separator("%s's own dances" % _stage.character.display_name)
+		_checklist.add_separator(Labels.text("menu.own_dances", {"name": _stage.character.display_name}))
 		for move in own:
 			_add_checklist_box(move, false)
-	_checklist.add_separator("Built-in moves")
+	_checklist.add_separator(Labels.text("menu.built_in_moves"))
 	for move in built_in:
 		_add_checklist_box(move, true)
 	_checklist.add_separator()
-	_add_item(_checklist, "Switch them all back on", _switch_all_moves_on)
+	_add_item(_checklist, Labels.text("menu.all_moves_on"), _switch_all_moves_on)
 	_refresh_checklist()
 
 
 func _add_checklist_box(move: DanceMove, is_built_in: bool) -> void:
 	var key := _stage.brain.key_of(move)
-	var id := _add_check(_checklist, move.display_name, false, func() -> void: _toggle_move(key, is_built_in))
+	var id := _add_check(_checklist, Labels.move_name(move), false, func() -> void: _toggle_move(key, is_built_in))
 	_checklist_keys[id] = key
 	_checklist_built_in[id] = is_built_in
 

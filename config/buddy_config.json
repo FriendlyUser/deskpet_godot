@@ -1,0 +1,76 @@
+// ============================================================================================
+//  BUDDY TOOLKIT SETTINGS - edit this file to customise your build.
+// ============================================================================================
+//
+//  This file ships inside every build you export. Every setting is optional: delete a line
+//  and the built-in default (shown here) is used. Comments like this one are allowed, and
+//  so is a comma after the last item.
+//
+//  Users can change the same settings for their own computer in Buddy Studio > Folders,
+//  which writes "user://buddy_config.json". Their file wins over this one.
+//  Scripts can add another file on the command line:  --config path/to/settings.json
+//
+//  WRITING FOLDERS
+//    {user}/characters      the app's user folder  (Windows: %APPDATA%\DeskDancer)
+//    {exe}/characters       next to the program: a "portable" build. From the Godot
+//                           editor, {exe} is this project's folder.
+//    {documents}/Buddies    the user's Documents folder ({desktop} works too)
+//    res://characters       inside the project (read-only once exported)
+//    D:/Shared/Buddies      any full path; a plain relative path is next to the program
+//
+//  To rename the app's folder in the user's AppData (the "{user}" above), change
+//  Project Settings > Application > Config > Custom User Dir Name.
+//  To rename any text the app shows, see config/labels.json.
+// ============================================================================================
+{
+  // Folders searched for buddies, in order. When two folders contain a buddy with the same
+  // folder name, the FIRST one wins: that is how a user's own copy of a buddy replaces the
+  // one that ships with the app. Folders that do not exist are skipped.
+  "characters_search": [
+    "{user}/characters",
+    "{exe}/characters",
+    "res://characters"
+  ],
+
+  // Where new buddies, editable copies and imported buddies are saved. Must be a folder the
+  // user can write to (so not res:// in an exported build).
+  "characters_save_to": "{user}/characters",
+
+  // The buddy a brand-new mate starts as: the name of its folder.
+  "default_character": "kori",
+
+  // THE INBOX: drop a buddy folder, a .zip, a picture or a GIF in here and the app adds it
+  // to "characters_save_to" by itself, then moves the original into the inbox's _done folder
+  // (or _failed, with a note saying why). Handy for downloads, scripts and shared folders.
+  "inbox_enabled": true,
+  "inbox_folder": "{user}/inbox",
+  // How often the running app looks in the inbox, in seconds (0 = only at start-up and
+  // when the user chooses Character > Reload characters).
+  "inbox_watch_seconds": 5,
+  // When something in the inbox has the same name as an existing buddy:
+  //   "update"   add its files to the existing buddy, replacing files of the same name
+  //   "replace"  delete the old buddy first
+  //   "new"      keep both; the new one gets a number on the end
+  "inbox_mode": "update",
+
+  // Pictures, GIFs, folders and .zip files dragged onto a mate become a new buddy.
+  "accept_dropped_files": true,
+
+  // Where GIF and PNG exports are saved.
+  "exports_folder": "{user}/exports",
+
+  // Show "Buddy Studio..." in the right-click menu. Switch off for builds whose users
+  // should not edit buddies.
+  "studio_in_menu": true,
+  // Show "Open characters folder", "Reload characters" and "Check characters..." in the
+  // Character menu.
+  "character_tools_in_menu": true,
+
+  // YOUR OWN AI KEY (optional). Lets each user paste their own Google Gemini or Anthropic
+  // Claude key into Buddy Studio > AI keys, and use it to write descriptions and (Gemini)
+  // draw sprite sheets. The toolkit never contains a key and there is no place in this file
+  // for one: never put an API key in a build. Keys stay on the user's own computer, and
+  // nothing contacts an AI unless the user presses a button that says so.
+  // false = hide the AI keys tab and those buttons; nothing ever contacts an AI service.
+  "allow_api_keys": true,
+}

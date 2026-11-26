@@ -1,8 +1,9 @@
 class_name Routine
 ## A named sequence of moves, picked from the menu under "Routine".
 ##
-## To add your own, add a line to [method all] with a name and a list of move ids
-## (the [code]id[/code] of each move, see [code]res://engine/moves/[/code]).
+## To add your own, add a line to [method all] with a label key and a list of move ids
+## (the [code]id[/code] of each move, see [code]res://engine/moves/[/code]), and add the key
+## with its menu name to [constant Labels.DEFAULTS] (so it can be renamed like every label).
 
 ## The name shown in the menu.
 var display_name := ""
@@ -18,10 +19,10 @@ func _init(menu_name: String = "", ids: PackedStringArray = PackedStringArray())
 ## Every routine, in menu order.
 static func all() -> Array[Routine]:
 	var list: Array[Routine] = []
-	list.append(Routine.new("Disco Fever", PackedStringArray(["strut", "disco", "sway", "twirl", "sidestep", "disco", "twirl"])))
-	list.append(Routine.new("Street", PackedStringArray(["poplock", "shuffle", "headbang", "moonwalk", "backflip"])))
-	list.append(Routine.new("Acrobat", PackedStringArray(["starjump", "cartwheel", "tornado", "backflip", "twirl"])))
-	list.append(Routine.new("Chill", PackedStringArray(["sway", "bounce", "wiggle", "sidestep", "sway"])))
+	list.append(Routine.new(Labels.text("routine.disco_fever"), PackedStringArray(["strut", "disco", "sway", "twirl", "sidestep", "disco", "twirl"])))
+	list.append(Routine.new(Labels.text("routine.street"), PackedStringArray(["poplock", "shuffle", "headbang", "moonwalk", "backflip"])))
+	list.append(Routine.new(Labels.text("routine.acrobat"), PackedStringArray(["starjump", "cartwheel", "tornado", "backflip", "twirl"])))
+	list.append(Routine.new(Labels.text("routine.chill"), PackedStringArray(["sway", "bounce", "wiggle", "sidestep", "sway"])))
 	return list
 
 

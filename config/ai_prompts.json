@@ -1,0 +1,31 @@
+// ============================================================================================
+//  AI PROMPT WORDING - optional. Change how Buddy Studio's "AI prompts" tab words its prompts.
+// ============================================================================================
+//
+//  Nothing in the toolkit calls an AI: these are only the words it writes for people to paste
+//  into the AI image tool they already use.
+//
+//  The built-in wording is in toolkit/ai_prompt.gd (TEMPLATES). To change a piece of it,
+//  copy its key and text into the object below and edit it. Keys you leave out keep the
+//  built-in text. Users can do the same for their own computer in user://ai_prompts.json.
+//
+//  The keys:
+//    "reference"               the character design sheet prompt
+//    "sheet"                   one animation as a sprite sheet
+//    "gif"                     one animation for video / animation AIs, saved as a GIF
+//    "rules"                   the rules added to every sprite sheet prompt
+//    "pack_intro", "pack_heading"   the "every animation" prompt's opening and headings
+//    "background_transparent", "background_green"   how each background is described
+//    "describe"                what is sent to the user's OWN AI (Buddy Studio > AI keys) when
+//                              they ask it to write a buddy's description
+//
+//  Words in braces are filled in for you:
+//    {name} {description} {personality} {style} {colours} {background} {facing} {frame}
+//    {columns} {rows} {frames} {sheet_width} {sheet_height} {motion} {file} {gif_file}
+//    {animation} {rules}
+//
+//  Example: to use the line inside the object below, remove the // in front of it.
+// ============================================================================================
+{
+  // "background_green": "a flat, solid pure green (#00FF00) background, no shadow, no scenery",
+}

@@ -9,6 +9,13 @@ There are two kinds of character, and you can make either:
 
 Only use artwork you made or have permission to use.
 
+**The easy way: Buddy Studio.** Right-click a mate and choose **Character > Buddy Studio...**
+(or open `tools/buddy_studio.tscn` in Godot and press **F6**). It makes new buddies, imports
+pictures, GIFs, folders and .zip files, adds sprites to a buddy, sets up every animation by
+pointing and clicking, previews it, exports GIFs and PNGs, and writes prompts for AI image tools
+([AI_PROMPTS.md](AI_PROMPTS.md)). Everything below is what it does for you, for when you want to
+know or prefer to work by hand.
+
 ---
 
 ## Part 1: Picture characters
@@ -32,9 +39,17 @@ also works. A photo with a busy background will not.
 
 ### Where to put the folder
 
+- **Drag it onto a mate** (the folder, a .zip of it, or just its pictures and GIFs). It is
+  checked, copied into your characters folder, and the mate turns into it.
 - **In the app:** right-click a mate and choose **Character > Open characters folder**. Put
   your folder in there, then choose **Character > Reload characters**. Your character is now
   in the **Character** menu.
+- **The inbox:** anything put in the inbox folder (**Character > Open inbox folder**) is added
+  automatically after a few seconds. See [AUTOMATION.md](AUTOMATION.md) for the inbox and the
+  command line.
+- Which folders are searched, and where new buddies go, can be changed in Buddy Studio's
+  **Folders** tab, or for a whole build in `config/buddy_config.json` (see
+  [CUSTOMIZING.md](CUSTOMIZING.md)).
 - **In the Godot project:** put the folder in `res://characters` to ship it with the app (see
   "Exporting" in the [README](../README.md) for one setting to change on its pictures).
 - **Anywhere else**, while testing: start the app with `-- --characters <the folder holding it>`.
@@ -50,9 +65,15 @@ its picture, set the grid, the speed and the feet by clicking, watch it play, an
 of this part explains what it writes, for when you want to know or prefer a text editor.
 
 The fastest way to start is to copy the template: `res://characters/_templates/image_pack`
-is a complete character made of every kind of file described below. Copy the folder, rename it,
-and replace its pictures with yours. In the Godot editor, `tools/new_character.gd` does the
-copying for you: open it, set `NAME` at the top, and choose **File > Run**.
+is a complete character made of every kind of file described below. In Buddy Studio, press
+**New buddy...** and choose *The example pictures*; then replace them one by one with
+**Animations > Replace this animation's pictures...**. By hand: copy the folder, rename it,
+and replace its pictures with yours. In the Godot editor, `tools/new_character.gd` also does the
+copying: open it, set `NAME` at the top, and choose **File > Run**.
+
+**Changing a buddy that ships with the app** ("update an existing model"): in Buddy Studio pick
+it and press **Make an editable copy...**. The copy goes in your own characters folder; give it
+the same folder name (or update it through the inbox) and it replaces the original everywhere.
 
 ### Adding animations
 
@@ -108,11 +129,19 @@ shrink between them. Empty margins are trimmed automatically, and the bottom mid
 drawing is taken to be the point between the feet. If that guess is off (a character holding
 something out to one side, say), set an `anchor` in `character.json` (below).
 
-### GIF and animated WebP files
+### Animated GIFs
 
-Godot cannot read animated GIFs, and reads only the first picture of an animated WebP. The app
-tells you so (in **Character > Check characters...**) instead of guessing. Turn them into sprite
-sheets with the converter in `tools` (it needs Python and Pillow):
+Animated GIFs are converted for you whenever they are added: dropped on a mate, put in the inbox,
+imported or added as sprites in Buddy Studio, or given to `--add-character`. Each GIF becomes a
+sprite sheet (`walk.gif` becomes `walk_8x2.png`, say) with its exact frame timing written into
+`character.json`, and the original is kept in the buddy's `_originals` folder. The converter is
+plain GDScript (`toolkit/gif_decoder.gd`), so nothing needs installing.
+
+A GIF copied into a buddy's folder by hand is not converted (the app says so in
+**Character > Check characters...**); add it with one of the ways above instead.
+
+Godot reads only the first picture of an **animated WebP** or **APNG**. For those, use the
+Python converter in `tools` (it needs Python and Pillow):
 
 ```
 pip install pillow
@@ -120,7 +149,16 @@ python3 tools/convert_animation.py my-character/ --update
 ```
 
 That converts every GIF and WebP in the folder into a sheet, and writes how long each frame is
-shown into `character.json`. Then move the original GIF and WebP files out of the folder.
+shown into `character.json`. Then move the original files out of the folder.
+
+### Exporting animations
+
+Buddy Studio's **Export GIF / PNG** tab saves any animation as an animated GIF, a PNG sprite
+sheet or one PNG per frame, at any size. It can also record a **performance**: any buddy (drawn
+ones too) doing any dance move, walking or napping, with its shadow and sparkles, on a
+transparent background. Sheets are named the way the app reads them (`walk_8x1.png`), so an
+exported sheet can go straight into another buddy. From the command line:
+`--export kori --clip walk --format gif` (see [AUTOMATION.md](AUTOMATION.md)).
 
 ### character.json (optional)
 
@@ -182,8 +220,10 @@ durations and anchors.
 
 ### Checking your character
 
-- The animation editor (`tools/animation_editor.tscn`) shows each animation playing, the grid on
-  the whole picture, and where the feet are; saving also checks that the app can load the result.
+- Buddy Studio's **Buddies** tab shows the full report for whichever buddy is picked.
+- The animation editor (`tools/animation_editor.tscn`, also Buddy Studio's **Animations** tab)
+  shows each animation playing, the grid on the whole picture, and where the feet are; saving
+  also checks that the app can load the result.
 - In the Godot editor, open `tools/character_preview.tscn` and press **F6**. Pick your character
   and something for it to do. Tick **Show feet**: the red cross should sit on the floor line,
   between the feet. **Check character** writes a report on its files.

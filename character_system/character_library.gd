@@ -1,26 +1,30 @@
 class_name CharacterLibrary
 ## Finds every character the user can pick, and loads them when they are wanted.
 ##
-## Characters are folders inside a "characters" folder. Three places are searched, in this
+## Characters are folders inside a "characters" folder. Several places are searched, in this
 ## order, and the first folder with a given name wins (so a user can replace a bundled
 ## character by making a folder of the same name in their own characters folder):
 ## [br]1. a folder given on the command line with [code]--characters <folder>[/code]
-## [br]2. the user's own folder, [code]user://characters[/code] (see [Log] for where that is)
-## [br]3. the characters that ship with the app, [code]res://characters[/code]
+## [br]2. the folders listed in [code]characters_search[/code] in [BuddyConfig]; out of the box
+##   that is the user's own folder ([code]user://characters[/code]), a [code]characters[/code]
+##   folder next to the program, and the characters that ship with the app
+##   ([code]res://characters[/code]).
 ##
 ## A folder is a [b]picture character[/b] if it holds images, and a [b]drawn character[/b]
-## if it holds a [code]character.gd[/code] script (only inside [code]res://characters[/code],
-## because loading scripts from a user's folder would let anyone run code on their computer).
+## if it holds a [code]character.gd[/code] script (only inside the project, in a
+## [code]res://[/code] folder, because loading scripts from a user's folder would let any
+## download run code on their computer).
 ## Folders whose names start with "." or "_" are skipped; that is where templates and working
 ## files live.
 
 ## The character drawn in code that every other one falls back to. It is always there.
 const BUILT_IN_ID := "remix"
-## What a brand new mate starts as.
+## What a brand new mate starts as when [BuddyConfig] does not say (see [method default_id]).
 const DEFAULT_ID := "kori"
 ## The characters that ship with the app.
 const APP_FOLDER := "res://characters"
-## The user's own characters.
+## The user's own characters, out of the box. The folder actually used for new characters is
+## [code]characters_save_to[/code] in [BuddyConfig] (see [method save_folder]).
 const USER_FOLDER := "user://characters"
 ## The script a drawn character's folder must contain.
 const DRAWN_SCRIPT := "character.gd"
@@ -39,16 +43,26 @@ class CharacterInfo:
 	var folder := ""
 	## True for a drawn character (a character.gd script), false for a picture character.
 	var drawn := false
+	## True if its files can be changed here (false for characters inside an exported build).
+	var writable := false
 
 	func _init(character_id: String, name: String, path: String, is_drawn: bool) -> void:
 		id = character_id
 		display_name = name
 		folder = path
 		drawn = is_drawn
+		writable = BuddyConfig.is_writable(path)
+
+	## True for a character that ships inside the app (a res:// folder).
+	func is_bundled() -> bool:
+		return folder.begins_with("res://")
 
 
 ## Extra folder to search, from the command line. Empty for none.
 var extra_folder := ""
+## The folders to search, in order. Empty (the usual) means "the ones in [BuddyConfig]";
+## tests and tools can set their own.
+var folders := PackedStringArray()
 ## True while mates are on screen: a picture character then only decodes the clips it is
 ## showing, and lets them go again later. Tools that want every frame up front turn it off.
 var clips_on_demand := true
@@ -103,10 +117,11 @@ func scan() -> void:
 	list.append(CharacterInfo.new(BUILT_IN_ID, _built_in.display_name, APP_FOLDER.path_join(BUILT_IN_ID), true))
 	seen[BUILT_IN_ID] = true
 
-	for root in [extra_folder, USER_FOLDER, APP_FOLDER]:
-		if root == "" or DirAccess.open(root) == null:
+	for root in search_folders():
+		if DirAccess.open(root) == null:
 			continue
-		var in_app: bool = root == APP_FOLDER
+		# Code is only ever loaded from inside the project.
+		var in_app: bool = root.begins_with("res://")
 		for sub in SpritePackLoader.list_dirs(root):
 			var id := sub.to_lower()
 			if seen.has(id):
@@ -126,6 +141,29 @@ func scan() -> void:
 			seen[id] = true
 			list.append(CharacterInfo.new(id, SpritePackLoader.read_display_name(folder), folder, false))
 	_available = list
+
+
+## The folders searched by [method scan], in order: the command line's, then [member folders]
+## (or, if that is empty, the ones in [BuddyConfig]).
+func search_folders() -> PackedStringArray:
+	if folders.is_empty():
+		return BuddyConfig.current().search_folders(extra_folder)
+	var out := PackedStringArray()
+	for folder in ([extra_folder] if extra_folder != "" else []) + Array(folders):
+		if not out.has(folder):
+			out.append(folder)
+	return out
+
+
+## The character a brand new mate starts as (from [BuddyConfig]).
+static func default_id() -> String:
+	var id := BuddyConfig.current().default_character
+	return id if id != "" else DEFAULT_ID
+
+
+## The folder new and imported characters are saved in (from [BuddyConfig]).
+static func save_folder() -> String:
+	return BuddyConfig.current().save_folder()
 
 
 ## The [CharacterInfo] with this id, or null.
@@ -150,7 +188,7 @@ func load_character(id: String) -> CharacterBase:
 		if info == null:
 			# The default character is a pack on disk. A copy of the app without it has
 			# nothing wrong with it; the built-in one just stands in.
-			if key == DEFAULT_ID:
+			if key == default_id():
 				Log.info("The default character '%s' is not installed; using the built-in one" % key)
 			else:
 				_errors[key] = "Character folder not found."
@@ -198,12 +236,19 @@ func close_all() -> void:
 		character.close()
 
 
-## Creates the user's characters folder, with a short how-to in it, and returns its full path
-## on disk (ready to open in the file manager).
+## Creates the folder new characters are saved in, with a short how-to in it, and returns
+## its full path on disk (ready to open in the file manager).
 static func ensure_user_folder() -> String:
-	DirAccess.make_dir_recursive_absolute(USER_FOLDER)
-	var readme := USER_FOLDER.path_join("README.txt")
-	if not FileAccess.file_exists(readme):
+	return ensure_folder(save_folder())
+
+
+## Creates [param folder] (a characters folder) with a short how-to in it, if it is writable,
+## and returns its full path on disk.
+static func ensure_folder(folder: String) -> String:
+	if BuddyConfig.is_writable(folder):
+		DirAccess.make_dir_recursive_absolute(folder)
+	var readme := folder.path_join("README.txt")
+	if BuddyConfig.is_writable(folder) and not FileAccess.file_exists(readme):
 		var file := FileAccess.open(readme, FileAccess.WRITE)
 		if file != null:
 			file.store_string("\n".join(PackedStringArray([
@@ -220,15 +265,17 @@ static func ensure_user_folder() -> String:
 				"Animations are sprite sheets: one picture holding a grid of frames, with the grid",
 				"size in the name (walk_8x1.png is 8 frames across, 1 row down). A folder of",
 				"numbered frames works as well: walk/001.png, walk/002.png, ...",
-				"GIF and animated WebP files cannot be read; turn them into sprite sheets first.",
+				"Animated GIFs are converted for you: drop them on a mate, put them in the inbox",
+				"folder, or use Buddy Studio > Add sprites. (Animated WebP files cannot be read.)",
 				"",
 				"Then right-click the mate and choose Character > Reload characters.",
 				"",
 				"An optional character.json sets the name, size, frame rate and more.",
+				"Buddy Studio (right-click a mate) does all of this by pointing and clicking.",
 				"",
 			])))
 			file.close()
-	return ProjectSettings.globalize_path(USER_FOLDER)
+	return ProjectSettings.globalize_path(folder)
 
 
 func _make_drawn(id: String, folder: String) -> CharacterBase:

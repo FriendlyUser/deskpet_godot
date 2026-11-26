@@ -1,0 +1,953 @@
+class_name BuddyImporter
+## Adds, updates, copies, renames and deletes picture characters ("buddies") on disk. This is
+## the one place that writes into characters folders, and everything that adds buddies uses it:
+## [br]- dropping files on a mate, and Character > "Add a buddy from a file..." ([DeskDancerApp])
+## [br]- the inbox folder, checked automatically ([method process_inbox])
+## [br]- Buddy Studio's Buddies and Animations tabs
+## [br]- the command line: [code]--add-character[/code], [code]--new-character[/code], [code]--import-inbox[/code]
+##
+## [b]What it accepts.[/b] A character folder; a folder holding several character folders; a
+## .zip of either; or loose pictures and animated GIFs (which together become one buddy).
+## Animated GIFs are turned into sprite sheets on the way in ([GifDecoder]), and the original
+## is kept in the buddy's [code]_originals[/code] folder, which the app ignores.
+##
+## [b]Safe by design.[/b] Every change is built in a hidden staging folder next to the
+## destination, then checked by loading it exactly as the app will. Only if that works is the
+## old folder swapped for the new one, so a broken download can never damage a buddy that
+## already works. Nothing here ever runs code from a download.
+##
+## [b]When a buddy of that name already exists[/b], [enum Mode] decides: NEW keeps both (the new
+## one gets a number), UPDATE adds the new files to the existing buddy (replacing files with the
+## same name, and pointing its animations at new pictures), REPLACE starts it afresh.
+##
+## Every function returns [BuddyImporter.Result]s (or a [String] problem), never throws, and is
+## safe to run on a background thread.
+
+## What to do when the destination already has a buddy of that name. See the class description.
+enum Mode { NEW, UPDATE, REPLACE }
+
+## The example picture character copied by [method create] with "template".
+const TEMPLATE_PICTURES := "res://characters/_templates/image_pack"
+## The drawn-in-code template copied by [method create] with "drawn".
+const TEMPLATE_DRAWN := "res://characters/_templates/drawn_character_template.gd"
+## Where converted GIFs are kept inside a buddy (the app ignores folders starting with "_").
+const ORIGINALS := "_originals"
+## Inbox sub-folders for what was added and what could not be.
+const DONE := "_done"
+const FAILED := "_failed"
+## Files changed less than this many seconds ago are left in the inbox for now: they may
+## still be being copied in.
+const SETTLE_SECONDS := 2
+## The most a .zip may unpack to, in megabytes.
+const ZIP_LIMIT_MB := 512
+## Columns of the sprite sheets made from GIFs (fewer when the frames do not fill them).
+const SHEET_COLUMNS := 8
+## What a ".import" file must say so Godot exports a picture as it is (see the README's
+## "Exporting"). Written next to pictures saved inside the project.
+const KEEP_IMPORT := "[remap]\n\nimporter=\"keep\"\n"
+## Files that are never copied: Godot's own bookkeeping.
+const SKIP_EXTENSIONS := ["import", "uid", "remap"]
+
+
+## What happened to one buddy.
+class Result:
+	## True if the buddy was added or changed and loads correctly.
+	var ok := false
+	## Its folder name (the id the app knows it by), and its name in the menu.
+	var id := ""
+	var display_name := ""
+	## Where it now lives ("" if nothing was written).
+	var folder := ""
+	## What it was made from.
+	var source := ""
+	## Why it failed ("" if it did not).
+	var error := ""
+	## What was done along the way, and anything worth knowing.
+	var notes := PackedStringArray()
+
+	## One or more lines for a message box or a log.
+	func summary() -> String:
+		var head := ("Added %s (%s) in %s" % [display_name, id, folder]) if ok \
+				else ("Could not add %s: %s" % [source.get_file() if source != "" else "it", error])
+		if notes.is_empty():
+			return head
+		return head + "\n  - " + "\n  - ".join(notes)
+
+
+# ---- Adding buddies ---------------------------------------------------------------------------
+
+## Adds everything in [param paths] to [param dest_root]: each folder and .zip is one buddy (or
+## several, for a collection), and loose pictures and GIFs together make one more. [param name],
+## if given, names the buddy (when there is only one).
+static func import_paths(paths: PackedStringArray, dest_root: String, mode: Mode = Mode.NEW, name: String = "") -> Array[Result]:
+	var results: Array[Result] = []
+	var loose := PackedStringArray()
+	for raw in paths:
+		var path := raw.replace("\\", "/").trim_suffix("/")
+		if DirAccess.dir_exists_absolute(path):
+			results.append_array(import_folder(path, dest_root, mode, name))
+		elif path.get_extension().to_lower() == "zip":
+			results.append_array(import_zip(path, dest_root, mode, name))
+		elif SpritePackLoader.is_image(path) and FileAccess.file_exists(path):
+			loose.append(path)
+		else:
+			results.append(_failure(path, "Not found, or not a picture, GIF, .zip or folder."))
+	if not loose.is_empty():
+		results.append(import_files(loose, dest_root, mode, name))
+	return results
+
+
+## Adds the character folder [param src] (or, for a folder of character folders, each of them).
+static func import_folder(src: String, dest_root: String, mode: Mode = Mode.NEW, name: String = "") -> Array[Result]:
+	var results: Array[Result] = []
+	var packs := packs_in(src)
+	if packs.is_empty():
+		results.append(_failure(src, "No pictures were found in this folder."))
+		return results
+	for pack in packs:
+		results.append(_install(pack, PackedStringArray(), dest_root, mode,
+			name if packs.size() == 1 else "", pack.get_file(), true, "", false))
+	return results
+
+
+## Adds the buddy (or buddies) inside a .zip file. Entries that try to escape the folder they
+## are unpacked into ("../") are skipped.
+static func import_zip(path: String, dest_root: String, mode: Mode = Mode.NEW, name: String = "") -> Array[Result]:
+	var results: Array[Result] = []
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		results.append(_failure(path, "This .zip file could not be opened."))
+		return results
+	var temp := "user://.buddy_import_tmp".path_join("%d_%d" % [Time.get_ticks_usec(), randi() % 100000])
+	# The zip's own name becomes the folder name, so a zip of loose pictures is named after it.
+	var root := temp.path_join(path.get_file().get_basename())
+	var total := 0
+	var skipped := 0
+	var problem := ""
+	for entry in zip.get_files():
+		var clean := entry.replace("\\", "/")
+		if clean.ends_with("/"):
+			continue  # a folder; folders are made as their files are written
+		var parts := clean.split("/")
+		if clean.begins_with("/") or clean.contains(":") or parts.has("..") or parts.has("."):
+			skipped += 1
+			continue
+		if clean.begins_with("__MACOSX/") or clean.get_file().begins_with("."):
+			continue
+		var bytes := zip.read_file(entry)
+		total += bytes.size()
+		if total > ZIP_LIMIT_MB * 1024 * 1024:
+			problem = "The .zip unpacks to more than %d MB." % ZIP_LIMIT_MB
+			break
+		var out := root.path_join(clean)
+		DirAccess.make_dir_recursive_absolute(out.get_base_dir())
+		var file := FileAccess.open(out, FileAccess.WRITE)
+		if file == null:
+			problem = "Could not unpack %s." % clean
+			break
+		file.store_buffer(bytes)
+		file.close()
+	zip.close()
+	if problem == "":
+		if DirAccess.dir_exists_absolute(root):
+			results = import_folder(root, dest_root, mode, name)
+		else:
+			problem = "The .zip file is empty."
+	_remove_tree(temp)
+	if problem != "":
+		results.clear()
+		results.append(_failure(path, problem))
+		return results
+	for result in results:
+		result.source = path
+		if skipped > 0:
+			result.notes.append("%d entries of the .zip were skipped because they point outside it." % skipped)
+	return results
+
+
+## Makes one buddy from loose pictures and animated GIFs. Each file becomes the animation its
+## name says (walk.gif is "walk", see docs/MAKING_CHARACTERS.md); if none of them names a
+## standard animation, the first becomes the idle one.
+static func import_files(files: PackedStringArray, dest_root: String, mode: Mode = Mode.NEW, name: String = "") -> Result:
+	if files.is_empty():
+		return _failure("", "No files were given.")
+	var hint := name
+	if hint == "":
+		hint = files[0].get_file().get_basename() if files.size() == 1 else files[0].get_base_dir().get_file()
+		hint = _strip_sheet_suffix(hint)
+	return _install("", files, dest_root, mode, name, hint, true, "", false)
+
+
+## Adds pictures and GIFs to the existing buddy in [param character_dir] ("add sprites").
+## A file named after an animation the buddy already has replaces that animation's pictures.
+## With [param clip_key] the (single) file becomes that animation, whatever it is called.
+static func add_files(character_dir: String, files: PackedStringArray, clip_key: String = "") -> Result:
+	var dir := character_dir.trim_suffix("/")
+	if ResourceLoader.exists(dir.path_join(CharacterLibrary.DRAWN_SCRIPT)):
+		return _failure(dir, "This buddy is drawn in code; pictures cannot be added to it.")
+	if not DirAccess.dir_exists_absolute(dir):
+		return _failure(dir, "The buddy's folder was not found.")
+	if files.is_empty():
+		return _failure(dir, "No files were given.")
+	# The folder is used exactly as it is named, whatever its name looks like.
+	return _install("", files, dir.get_base_dir(), Mode.UPDATE, "", dir.get_file(), false, clip_key, true)
+
+
+## Makes a new buddy called [param name] in [param dest_root]. [param start] is "template" (a
+## copy of the example pictures, to replace one by one) or "drawn" (the drawn-in-code template,
+## which only works inside the project, from the Godot editor).
+static func create(name: String, dest_root: String, start: String = "template") -> Result:
+	if name.strip_edges() == "":
+		return _failure("", "Give the buddy a name.")
+	if start == "drawn":
+		return _create_drawn(name, dest_root)
+	return _install(TEMPLATE_PICTURES, PackedStringArray(), dest_root, Mode.NEW, name, name, false, "", false)
+
+
+## Copies the buddy in [param src_dir] to [param dest_root] under a new [param name], so it can
+## be changed without touching the original ("update an existing model" safely). A buddy that
+## ships with the app is copied this way before it is edited.
+static func duplicate_character(src_dir: String, dest_root: String, name: String) -> Result:
+	var src := src_dir.trim_suffix("/")
+	if ResourceLoader.exists(src.path_join(CharacterLibrary.DRAWN_SCRIPT)):
+		return _copy_drawn(src, dest_root, name)
+	return _install(src, PackedStringArray(), dest_root, Mode.NEW, name, name, false, "", false)
+
+
+# ---- Renaming and deleting ----------------------------------------------------------------------
+
+## Changes the name the menu shows for the buddy in [param dir]. Its folder (and so its id and
+## the settings that refer to it) stays the same. Returns "" or what went wrong.
+static func rename_character(dir: String, name: String) -> String:
+	var clean := name.strip_edges()
+	if clean == "":
+		return "Give the buddy a name."
+	if not BuddyConfig.is_writable(dir):
+		return "This buddy is part of the app and cannot be changed here. Make an editable copy first."
+	var script_path := dir.path_join(CharacterLibrary.DRAWN_SCRIPT)
+	if FileAccess.file_exists(script_path):
+		var source := FileAccess.get_file_as_string(script_path)
+		var regex := RegEx.create_from_string("display_name\\s*=\\s*\"(?:[^\"\\\\]|\\\\.)*\"")
+		if regex.search(source) == null:
+			return "Could not find display_name = \"...\" in %s." % script_path
+		source = regex.sub(source, "display_name = \"%s\"" % clean.c_escape())
+		return _write_text(script_path, source)
+	return set_display_name(dir, clean)
+
+
+## Sets "name" in the character.json of [param dir], keeping its comments when possible.
+## Returns "" or what went wrong.
+static func set_display_name(dir: String, name: String) -> String:
+	var path := dir.path_join(SpritePackLoader.MANIFEST_NAME)
+	if not FileAccess.file_exists(path):
+		return write_manifest(dir, {"name": name})
+	var text := FileAccess.get_file_as_string(path)
+	var edited := _name_set_in_text(text, name)
+	if edited != "":
+		return _write_text(path, edited)
+	var data: Variant = SpritePackLoader.parse_json(text)
+	if not data is Dictionary:
+		return "%s has a mistake in it; fix it first." % path
+	(data as Dictionary)["name"] = name
+	return write_manifest(dir, data)
+
+
+## Moves the buddy in [param dir] to the recycle bin (so it can be got back). Returns "" or what
+## went wrong. Buddies inside an exported build, and the built-in drawn one, cannot be deleted.
+static func delete_character(dir: String) -> String:
+	if not BuddyConfig.is_writable(dir):
+		return "This buddy is part of the app and cannot be deleted."
+	if dir.trim_suffix("/").get_file().to_lower() == CharacterLibrary.BUILT_IN_ID and dir.begins_with("res://"):
+		return "The built-in character is needed by the app and cannot be deleted."
+	if not DirAccess.dir_exists_absolute(dir):
+		return "The folder was not found."
+	var error := OS.move_to_trash(ProjectSettings.globalize_path(dir))
+	if error != OK:
+		return "Could not move %s to the recycle bin (%s)." % [dir, error_string(error)]
+	return ""
+
+
+# ---- The inbox ------------------------------------------------------------------------------------
+
+## Adds everything waiting in the [param inbox] folder to [param dest_root], then moves each
+## original into the inbox's _done folder (or _failed, with a .txt note saying why). Things
+## changed in the last couple of seconds are left for next time, as they may still be arriving.
+static func process_inbox(inbox: String, dest_root: String, mode: Mode = Mode.UPDATE) -> Array[Result]:
+	var results: Array[Result] = []
+	if inbox == "":
+		return results
+	ensure_inbox(inbox)
+	var access := DirAccess.open(inbox)
+	if access == null:
+		return results
+	var now := int(Time.get_unix_time_from_system())
+	var waiting := PackedStringArray()
+	for sub in access.get_directories():
+		if not sub.begins_with(".") and not sub.begins_with("_"):
+			waiting.append(inbox.path_join(sub))
+	for file in access.get_files():
+		var ext := file.get_extension().to_lower()
+		if not file.begins_with(".") and (ext == "zip" or SpritePackLoader.is_image(file)):
+			waiting.append(inbox.path_join(file))
+	for path in waiting:
+		if _newest_change(path) > now - SETTLE_SECONDS:
+			continue
+		var batch := import_paths(PackedStringArray([path]), dest_root, mode)
+		var all_ok := not batch.is_empty()
+		var lines := PackedStringArray()
+		for result in batch:
+			all_ok = all_ok and result.ok
+			lines.append(result.summary())
+		var target_dir := inbox.path_join(DONE if all_ok else FAILED)
+		DirAccess.make_dir_recursive_absolute(target_dir)
+		var target := _free_name(target_dir, path.get_file())
+		if DirAccess.rename_absolute(path, target) != OK:
+			Log.error("Could not move %s out of the inbox" % path)
+		if not all_ok:
+			_write_text(target + ".txt", "\n\n".join(lines) + "\n")
+		results.append_array(batch)
+	return results
+
+
+## Creates the inbox folder with a short how-to in it.
+static func ensure_inbox(inbox: String) -> void:
+	DirAccess.make_dir_recursive_absolute(inbox)
+	var readme := inbox.path_join("README.txt")
+	if FileAccess.file_exists(readme):
+		return
+	_write_text(readme, "\n".join(PackedStringArray([
+		"INBOX: buddies put here are added automatically.",
+		"",
+		"Drop any of these in this folder while the app is running (or before it starts):",
+		"  - a character folder (pictures, GIFs and an optional character.json)",
+		"  - a .zip of a character folder, or of several",
+		"  - a single picture or animated GIF (it becomes a new buddy)",
+		"",
+		"After a few seconds it is added to your characters folder and moved into _done.",
+		"Anything that could not be added goes into _failed, with a .txt file saying why.",
+		"",
+		"A folder with the same name as an existing buddy updates that buddy (this can be",
+		"changed with inbox_mode in the settings), so to improve a buddy, drop in a folder",
+		"named after it holding just the new or changed files.",
+		"",
+	])))
+
+
+# ---- Checking -------------------------------------------------------------------------------------
+
+## Loads the picture character in [param dir] exactly as the app would, decoding every one of
+## its animations, and returns "" if all is well or what is wrong.
+static func validate(dir: String) -> String:
+	var loaded: Variant = SpritePackLoader.load_pack("check", dir)
+	if loaded is String:
+		return loaded
+	var character: SpriteCharacter = loaded
+	var problem := ""
+	for key: String in character.clip_names():
+		var lazy := character.get_clip(key)
+		if lazy.frames(true) == null:
+			problem = "Animation '%s': %s" % [key, lazy.failure()]
+			break
+	character.close()
+	return problem
+
+
+## Which folders inside [param dir] are characters: [param dir] itself if it holds pictures or a
+## character.json, otherwise each sub-folder that is clearly a character (a collection). A
+## folder of plain frame folders (idle/001.png...) counts as one character.
+static func packs_in(dir: String) -> PackedStringArray:
+	var packs := PackedStringArray()
+	if _is_pack_root(dir):
+		packs.append(dir)
+		return packs
+	for sub in _all_dirs(dir):
+		if sub.begins_with("_"):
+			continue
+		var path := dir.path_join(sub)
+		if _clearly_a_pack(path):
+			packs.append(path)
+	if packs.is_empty() and SpritePackLoader.looks_like_pack(dir):
+		packs.append(dir)  # only frame folders: one character
+	return packs
+
+
+# ---- character.json --------------------------------------------------------------------------------
+
+## The character.json of [param dir] as a Dictionary (comments allowed); empty if there is none
+## or it cannot be read.
+static func read_manifest(dir: String) -> Dictionary:
+	var path := dir.path_join(SpritePackLoader.MANIFEST_NAME)
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
+	return data if data is Dictionary else {}
+
+
+## Writes [param data] as the character.json of [param dir]. Returns "" or what went wrong.
+static func write_manifest(dir: String, data: Dictionary) -> String:
+	return BuddyConfig.write_json(dir.path_join(SpritePackLoader.MANIFEST_NAME), data)
+
+
+# ---- Names ------------------------------------------------------------------------------------------
+
+## "My Cool Buddy!" becomes "my-cool-buddy": lower case letters and digits, with dashes.
+## Empty if [param text] has no letters or digits a folder name can use.
+static func make_id(text: String) -> String:
+	var id := ""
+	for ch in text.strip_edges().to_lower():
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+			id += ch
+		elif id != "" and not id.ends_with("-"):
+			id += "-"
+	return id.trim_suffix("-")
+
+
+## [param id] if [param root] has no folder of that name, otherwise id-2, id-3...
+static func unique_id(root: String, id: String) -> String:
+	if not DirAccess.dir_exists_absolute(root.path_join(id)):
+		return id
+	var n := 2
+	while DirAccess.dir_exists_absolute(root.path_join("%s-%d" % [id, n])):
+		n += 1
+	return "%s-%d" % [id, n]
+
+
+## A name for the menu from a file or folder name: "cool_cat" becomes "Cool Cat"; a name that
+## already has capitals or spaces is kept as it is.
+static func pretty(hint: String) -> String:
+	var text := _strip_sheet_suffix(hint).strip_edges()
+	if text == "":
+		return "My Buddy"
+	if text != text.to_lower() or text.contains(" "):
+		return text
+	var words := PackedStringArray()
+	for word in text.replace("_", " ").replace("-", " ").split(" ", false):
+		words.append(word.substr(0, 1).to_upper() + word.substr(1))
+	return " ".join(words) if not words.is_empty() else "My Buddy"
+
+
+# ---- The installer itself ------------------------------------------------------------------------------
+
+## Builds a buddy in a staging folder, checks it, and swaps it in. Everything above ends here.
+## [param src_dir]: a character folder to copy ("" for none). [param files]: loose pictures and
+## GIFs. [param name]: the menu name ("" = keep or work one out from [param hint]).
+## [param first_becomes_idle]: if no file names a standard animation, the first is the idle one.
+## [param clip_key]: make the single loose file this animation.
+## [param exact_folder]: [param hint] is the existing folder's name, used as it is.
+static func _install(src_dir: String, files: PackedStringArray, dest_root: String, mode: Mode, name: String,
+		hint: String, first_becomes_idle: bool, clip_key: String, exact_folder: bool) -> Result:
+	var result := Result.new()
+	result.source = src_dir if src_dir != "" else ", ".join(files)
+	dest_root = dest_root.trim_suffix("/")
+	if not BuddyConfig.is_writable(dest_root):
+		result.error = "%s is read-only in a finished build. Choose another folder for new buddies." % dest_root
+		return result
+	CharacterLibrary.ensure_folder(dest_root)
+	if not DirAccess.dir_exists_absolute(dest_root):
+		result.error = "The folder %s could not be created." % dest_root
+		return result
+
+	# The source's own character.json, if it has one.
+	var src_manifest := {}
+	var src_manifest_text := ""
+	if src_dir != "" and FileAccess.file_exists(src_dir.path_join(SpritePackLoader.MANIFEST_NAME)):
+		src_manifest_text = FileAccess.get_file_as_string(src_dir.path_join(SpritePackLoader.MANIFEST_NAME))
+		var parsed: Variant = SpritePackLoader.parse_json(src_manifest_text)
+		if not parsed is Dictionary:
+			result.error = "Its character.json has a mistake in it (check the commas and quotes)."
+			return result
+		src_manifest = parsed
+
+	# The folder name (id), and whether that buddy exists already.
+	var id := hint if exact_folder else make_id(name if name != "" else hint)
+	if id == "":
+		id = "buddy"
+	if id.to_lower() == CharacterLibrary.BUILT_IN_ID and not exact_folder:
+		id += "-2"
+		result.notes.append("'%s' is the built-in character's name, so this one is '%s'." % [CharacterLibrary.BUILT_IN_ID, id])
+	var dest := dest_root.path_join(id)
+	var exists := DirAccess.dir_exists_absolute(dest)
+	if exists and mode == Mode.NEW:
+		id = unique_id(dest_root, id)
+		dest = dest_root.path_join(id)
+		exists = false
+	if exists and ResourceLoader.exists(dest.path_join(CharacterLibrary.DRAWN_SCRIPT)):
+		result.error = "%s is drawn in code; it cannot be replaced by pictures." % id
+		return result
+
+	var staging := dest_root.path_join(".staging-%s-%d" % [id, Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(staging)
+	var problem := _build(result, staging, src_dir, files, dest, mode, name, hint, first_becomes_idle,
+		clip_key, src_manifest, src_manifest_text, id)
+	if problem == "":
+		problem = validate(staging)
+	if problem == "" and dest_root.begins_with("res://"):
+		_write_keep_imports(staging)
+	if problem == "":
+		problem = _swap_in(staging, dest)
+	if problem != "":
+		_remove_tree(staging)
+		result.error = problem
+		return result
+	result.ok = true
+	result.id = id
+	result.folder = dest
+	result.display_name = SpritePackLoader.read_display_name(dest)
+	return result
+
+
+## Fills the staging folder. Returns "" or what went wrong.
+static func _build(result: Result, staging: String, src_dir: String, files: PackedStringArray, dest: String,
+		mode: Mode, name: String, hint: String, first_becomes_idle: bool, clip_key: String,
+		src_manifest: Dictionary, src_manifest_text: String, id: String) -> String:
+	# 1. Start from the buddy as it is (when updating).
+	var manifest := {}
+	var seeded := false
+	if mode == Mode.UPDATE:
+		var seed := dest if DirAccess.dir_exists_absolute(dest) else _find_existing(id, dest.get_base_dir())
+		if seed != "":
+			var copied := _copy_tree(seed, staging, null, result)
+			if copied != "":
+				return copied
+			manifest = read_manifest(seed)
+			seeded = true
+			if seed != dest:
+				result.notes.append("Started from the existing %s in %s." % [id, seed.get_base_dir()])
+
+	# 2. The new pictures. "changed" collects (clip key -> new file or folder) for animations
+	# whose pictures are new; "converted" collects character.json entries for GIFs.
+	var changed := {}
+	var converted := {}
+	if src_dir != "":
+		var copied := _copy_tree(src_dir, staging, converted, result)
+		if copied != "":
+			return copied
+		for file in SpritePackLoader.list_files(src_dir):
+			if SpritePackLoader.is_image(file) and file.get_extension().to_lower() != "gif":
+				changed[SpritePackLoader.normalise_key(file.get_basename())[0]] = {"file": file}
+		for sub in SpritePackLoader.list_dirs(src_dir):
+			changed[SpritePackLoader.normalise_key(sub)[0]] = {"folder": sub}
+
+	var idle_from := ""
+	if not files.is_empty():
+		if clip_key != "" and files.size() == 1:
+			idle_from = files[0]
+		elif first_becomes_idle and not seeded:
+			var names_a_standard := false
+			for file in files:
+				var key: String = SpritePackLoader.normalise_key(file.get_file().get_basename())[0]
+				if SpritePackLoader.KNOWN_CLIPS.has(key) or file.get_file().to_lower().begins_with("dance"):
+					names_a_standard = true
+			if not names_a_standard:
+				idle_from = files[0]
+	for file in files:
+		var target_key := ""
+		if file == idle_from:
+			target_key = clip_key if clip_key != "" else "idle"
+		var placed: Variant = _place_file(file, staging, target_key, result)
+		if placed is String:
+			return placed
+		var entry: Dictionary = placed
+		if entry.has("converted"):
+			converted[entry["key"]] = entry["converted"]
+		else:
+			changed[entry["key"]] = {"file": entry["file"]}
+
+	# 3. character.json: what was there, pointed at the new pictures, then the source's own
+	# settings, then the converted GIFs. Settings that only fit the old pictures (frame timing,
+	# where the feet are) are dropped when an animation gets new pictures; its menu name stays.
+	var clips: Dictionary = manifest.get("clips", {}) if manifest.get("clips") is Dictionary else {}
+	for key: String in changed.keys():
+		if clips.has(key) and clips[key] is Dictionary:
+			var old: Dictionary = clips[key]
+			var new_entry: Dictionary = changed[key]
+			if old.get("file", "") != new_entry.get("file", "") or old.get("folder", "") != new_entry.get("folder", ""):
+				clips[key] = _keep_identity(old, new_entry)
+				var what: String = new_entry["file"] if new_entry.has("file") else new_entry["folder"] + "/"
+				result.notes.append("'%s' now uses %s." % [key, what])
+	for key: String in src_manifest.keys():
+		if key == "clips" and src_manifest[key] is Dictionary:
+			for clip: String in (src_manifest["clips"] as Dictionary).keys():
+				clips[SpritePackLoader.normalise_key(clip)[0]] = src_manifest["clips"][clip]
+		else:
+			manifest[key] = src_manifest[key]
+	for key: String in converted.keys():
+		var before: Variant = clips.get(key)
+		clips[key] = _keep_identity(before, converted[key]) if before is Dictionary else converted[key]
+	if not clips.is_empty():
+		manifest["clips"] = clips
+	elif manifest.has("clips"):
+		manifest.erase("clips")
+
+	var wanted_name := name.strip_edges()
+	if wanted_name == "" and not (manifest.get("name") is String and (manifest["name"] as String).strip_edges() != ""):
+		wanted_name = pretty(hint)
+
+	# Write it, keeping the source's comments when nothing but its name changes.
+	var manifest_path := staging.path_join(SpritePackLoader.MANIFEST_NAME)
+	# (Without a starting point or converted GIFs, the manifest is exactly the source's.)
+	var plain_copy := src_manifest_text != "" and not seeded and converted.is_empty()
+	if plain_copy:
+		var text := src_manifest_text
+		if wanted_name != "":
+			text = _name_set_in_text(text, wanted_name)
+		if text != "":
+			return _write_text(manifest_path, text)
+	if wanted_name != "":
+		manifest["name"] = wanted_name
+	if manifest.is_empty():
+		return ""
+	return write_manifest(staging, manifest)
+
+
+## Copies [param file] into [param staging]. A GIF becomes a sprite sheet. With [param target_key]
+## the file is renamed to that animation (keeping any _8x1 grid in its name).
+## Returns {"key", "file"} or {"key", "converted": character.json entry}, or a [String] problem.
+static func _place_file(file: String, staging: String, target_key: String, result: Result) -> Variant:
+	var base := file.get_file().get_basename()
+	var ext := file.get_extension().to_lower()
+	if ext == "gif":
+		var key: String = target_key if target_key != "" else SpritePackLoader.normalise_key(base)[0]
+		var converted: Variant = convert_gif(file, staging, key, result)
+		if converted is String:
+			return converted
+		return {"key": key, "converted": converted}
+	var parsed := SpritePackLoader.normalise_key(base)
+	var key: String = parsed[0]
+	var target_name := file.get_file()
+	if target_key != "":
+		key = target_key
+		var grid := "_%dx%d" % [parsed[1], parsed[2]] if int(parsed[1]) * int(parsed[2]) > 1 else ""
+		target_name = "%s%s.%s" % [target_key, grid, ext]
+	var copied := _copy_file(file, staging.path_join(target_name))
+	if copied != "":
+		return copied
+	return {"key": key, "file": target_name}
+
+
+## Turns an animated GIF into a sprite sheet inside [param dest_dir], keeps the original in
+## [constant ORIGINALS], and returns the character.json entry for it (or a [String] problem).
+static func convert_gif(gif_path: String, dest_dir: String, key: String, result: Result = null) -> Variant:
+	var decoded: Variant = GifDecoder.decode_file(gif_path)
+	if decoded is String:
+		return decoded
+	var gif: GifDecoder.Decoded = decoded
+	var sheet := FrameExporter.make_sheet(gif.frames, SHEET_COLUMNS)
+	if sheet.has("error"):
+		return "%s: %s" % [gif_path.get_file(), sheet["error"]]
+	var file := "%s_%dx%d.png" % [_safe_base(key), sheet["columns"], sheet["rows"]]
+	var error := (sheet["image"] as Image).save_png(dest_dir.path_join(file))
+	if error != OK:
+		return "Could not write %s (%s)" % [file, error_string(error)]
+	DirAccess.make_dir_recursive_absolute(dest_dir.path_join(ORIGINALS))
+	_copy_file(gif_path, dest_dir.path_join(ORIGINALS).path_join(gif_path.get_file()))
+	var entry := FrameExporter.manifest_entry(file, sheet, gif.durations)
+	if gif.loop_count == 1 and not SpritePackLoader.KNOWN_CLIPS.has(key):
+		entry["loop"] = false  # a GIF made to play once is a dance that plays once
+	if result != null:
+		result.notes.append("%s: %d frames turned into %s." % [gif_path.get_file(), gif.frames.size(), file])
+		if gif.truncated:
+			result.notes.append("%s has more than %d frames; the rest were left out." % [gif_path.get_file(), GifDecoder.MAX_FRAMES])
+	return entry
+
+
+## A new character.json entry for an animation that keeps the old one's menu name, looping and
+## size (things about the animation, not about its old pictures).
+static func _keep_identity(old: Variant, new_entry: Dictionary) -> Dictionary:
+	var entry := new_entry.duplicate(true)
+	if old is Dictionary:
+		for keep in ["name", "loop", "scale"]:
+			if (old as Dictionary).has(keep) and not entry.has(keep):
+				entry[keep] = old[keep]
+	return entry
+
+
+## Makes the drawn-in-code template into res://characters/<id>/character.gd.
+static func _create_drawn(name: String, dest_root: String) -> Result:
+	var result := Result.new()
+	result.source = TEMPLATE_DRAWN
+	if not dest_root.begins_with("res://") or not OS.has_feature("editor"):
+		result.error = "Drawn characters are code, so they can only be made inside the project, from the Godot editor."
+		return result
+	var source := FileAccess.get_file_as_string(TEMPLATE_DRAWN)
+	source = source.replace("display_name = \"Blobby\"", "display_name = \"%s\"" % name.strip_edges().c_escape())
+	return _write_drawn(result, source, name, dest_root)
+
+
+## Copies a drawn character's script under a new name (inside the project only).
+static func _copy_drawn(src: String, dest_root: String, name: String) -> Result:
+	var result := Result.new()
+	result.source = src
+	if not dest_root.begins_with("res://") or not OS.has_feature("editor"):
+		result.error = "Drawn characters are code, so they can only be copied inside the project, from the Godot editor."
+		return result
+	var source := FileAccess.get_file_as_string(src.path_join(CharacterLibrary.DRAWN_SCRIPT))
+	var regex := RegEx.create_from_string("display_name\\s*=\\s*\"(?:[^\"\\\\]|\\\\.)*\"")
+	source = regex.sub(source, "display_name = \"%s\"" % name.strip_edges().c_escape())
+	return _write_drawn(result, source, name, dest_root)
+
+
+static func _write_drawn(result: Result, source: String, name: String, dest_root: String) -> Result:
+	var id := make_id(name)
+	if id == "":
+		id = "buddy"
+	id = unique_id(dest_root, id)
+	var folder := dest_root.path_join(id)
+	DirAccess.make_dir_recursive_absolute(folder)
+	var problem := _write_text(folder.path_join(CharacterLibrary.DRAWN_SCRIPT), source)
+	if problem != "":
+		result.error = problem
+		return result
+	result.ok = true
+	result.id = id
+	result.folder = folder
+	result.display_name = name.strip_edges()
+	result.notes.append("Open %s in the Godot editor to change its shapes and colours, then run the project again." % folder.path_join(CharacterLibrary.DRAWN_SCRIPT))
+	return result
+
+
+# ---- Files and folders ----------------------------------------------------------------------------------
+
+## Copies the folder [param from] into [param to]. With [param gifs] (a Dictionary), animated
+## GIFs at the top of the folder are converted (their entries go into it) instead of copied;
+## GIFs deeper down are skipped with a note. Skips Godot's bookkeeping files and hidden files.
+## Returns "" or what went wrong.
+static func _copy_tree(from: String, to: String, gifs: Variant, result: Result, depth: int = 0) -> String:
+	DirAccess.make_dir_recursive_absolute(to)
+	for file in SpritePackLoader.list_files(from):
+		if SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
+			continue
+		if depth == 0 and file == SpritePackLoader.MANIFEST_NAME and gifs != null:
+			continue  # the installer writes character.json itself
+		if file.get_extension().to_lower() == "gif" and gifs != null:
+			if depth > 0:
+				result.notes.append("Skipped %s: GIFs inside a folder of frames are not used. Put it at the top of the buddy's folder." % from.path_join(file))
+				continue
+			var key: String = SpritePackLoader.normalise_key(file.get_basename())[0]
+			var converted: Variant = convert_gif(from.path_join(file), to, key, result)
+			if converted is String:
+				return converted
+			(gifs as Dictionary)[key] = converted
+			continue
+		var copied := _copy_file(from.path_join(file), to.path_join(file))
+		if copied != "":
+			return copied
+	for sub in _all_dirs(from):
+		var deeper := _copy_tree(from.path_join(sub), to.path_join(sub), gifs, result, depth + 1)
+		if deeper != "":
+			return deeper
+	return ""
+
+
+## Copies one file. Pictures inside an exported build that Godot imported as textures are
+## saved back out as pictures. Returns "" or what went wrong.
+static func _copy_file(from: String, to: String) -> String:
+	var bytes := PackedByteArray()
+	if FileAccess.file_exists(from):
+		bytes = FileAccess.get_file_as_bytes(from)
+	elif from.begins_with("res://") and SpritePackLoader.is_image(from):
+		var image: Variant = SpritePackLoader.read_image(from)
+		if image is String:
+			return image
+		match from.get_extension().to_lower():
+			"png":
+				bytes = (image as Image).save_png_to_buffer()
+			"webp":
+				bytes = (image as Image).save_webp_to_buffer(false)
+			"jpg", "jpeg":
+				bytes = (image as Image).save_jpg_to_buffer(0.92)
+			_:
+				return "Could not copy %s out of the app." % from.get_file()
+	else:
+		return "File not found: %s" % from
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	var file := FileAccess.open(to, FileAccess.WRITE)
+	if file == null:
+		return "Could not write %s (%s)" % [to, error_string(FileAccess.get_open_error())]
+	file.store_buffer(bytes)
+	file.close()
+	return ""
+
+
+static func _write_text(path: String, text: String) -> String:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return "Could not write %s (%s)" % [path, error_string(FileAccess.get_open_error())]
+	file.store_string(text)
+	file.close()
+	return ""
+
+
+## Puts the staging folder where [param dest] is, keeping the old one until the new one is in
+## place (and putting it back if that fails). Returns "" or what went wrong.
+static func _swap_in(staging: String, dest: String) -> String:
+	var old := ""
+	if DirAccess.dir_exists_absolute(dest):
+		old = dest.get_base_dir().path_join(".old-%s-%d" % [dest.get_file(), Time.get_ticks_usec()])
+		if DirAccess.rename_absolute(dest, old) != OK:
+			return "Could not replace %s: is one of its files open in another program?" % dest
+	if DirAccess.rename_absolute(staging, dest) != OK:
+		if old != "":
+			DirAccess.rename_absolute(old, dest)
+		return "Could not move the new files into %s." % dest
+	if old != "":
+		_remove_tree(old)
+	return ""
+
+
+## Deletes a folder and everything in it (only ever used on staging and temporary folders).
+static func _remove_tree(path: String) -> void:
+	var access := DirAccess.open(path)
+	if access == null:
+		return
+	access.include_hidden = true
+	for file in access.get_files():
+		DirAccess.remove_absolute(path.path_join(file))
+	for sub in access.get_directories():
+		_remove_tree(path.path_join(sub))
+	DirAccess.remove_absolute(path)
+
+
+## Every sub-folder that is not hidden (names starting with "_" included, unlike
+## [method SpritePackLoader.list_dirs], so working folders are copied too).
+static func _all_dirs(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var access := DirAccess.open(dir)
+	if access == null:
+		return out
+	for sub in access.get_directories():
+		if not sub.begins_with("."):
+			out.append(sub)
+	return SpritePackLoader.natural_sort(out)
+
+
+## Writes a "keep" .import file next to every picture under [param dir] (see [constant KEEP_IMPORT]).
+static func _write_keep_imports(dir: String) -> void:
+	for file in SpritePackLoader.list_files(dir):
+		if SpritePackLoader.is_image(file) and not FileAccess.file_exists(dir.path_join(file + ".import")):
+			_write_text(dir.path_join(file + ".import"), KEEP_IMPORT)
+	for sub in _all_dirs(dir):
+		_write_keep_imports(dir.path_join(sub))
+
+
+## The picture character with this id in another characters folder, to start an update from
+## (so updating a bundled buddy keeps all of its animations). "" if there is none.
+static func _find_existing(id: String, dest_root: String) -> String:
+	for folder in BuddyConfig.current().search_folders():
+		if folder == dest_root:
+			continue
+		var candidate := folder.path_join(id)
+		if DirAccess.dir_exists_absolute(candidate) and not ResourceLoader.exists(candidate.path_join(CharacterLibrary.DRAWN_SCRIPT)) \
+				and SpritePackLoader.looks_like_pack(candidate):
+			return candidate
+	return ""
+
+
+## True if [param dir] holds a character.json or pictures of its own.
+static func _is_pack_root(dir: String) -> bool:
+	if FileAccess.file_exists(dir.path_join(SpritePackLoader.MANIFEST_NAME)):
+		return true
+	for file in SpritePackLoader.list_files(dir):
+		if SpritePackLoader.is_image(file):
+			return true
+	return false
+
+
+## True if [param dir] is clearly a whole character rather than a folder of frames: it has a
+## character.json, folders of frames of its own, or a picture named after a standard animation.
+static func _clearly_a_pack(dir: String) -> bool:
+	if FileAccess.file_exists(dir.path_join(SpritePackLoader.MANIFEST_NAME)):
+		return true
+	for sub in SpritePackLoader.list_dirs(dir):
+		for file in SpritePackLoader.list_files(dir.path_join(sub)):
+			if SpritePackLoader.is_image(file):
+				return true
+	for file in SpritePackLoader.list_files(dir):
+		if SpritePackLoader.is_image(file):
+			var key: String = SpritePackLoader.normalise_key(file.get_basename())[0]
+			if SpritePackLoader.KNOWN_CLIPS.has(key) or key == "dance" or file.to_lower().begins_with("dance"):
+				return true
+	return false
+
+
+## The most recent time anything in [param path] was changed (seconds since 1970).
+static func _newest_change(path: String) -> int:
+	if not DirAccess.dir_exists_absolute(path):
+		return FileAccess.get_modified_time(path)
+	var newest := 0
+	var access := DirAccess.open(path)
+	if access == null:
+		return newest
+	for file in access.get_files():
+		newest = maxi(newest, FileAccess.get_modified_time(path.path_join(file)))
+	for sub in access.get_directories():
+		newest = maxi(newest, _newest_change(path.path_join(sub)))
+	return newest
+
+
+## A name in [param dir] like [param name] that is not taken yet ("cat.gif", "cat (2).gif"...).
+static func _free_name(dir: String, name: String) -> String:
+	var candidate := dir.path_join(name)
+	var n := 2
+	while FileAccess.file_exists(candidate) or DirAccess.dir_exists_absolute(candidate):
+		var ext := name.get_extension()
+		var stem := name.get_basename() if ext != "" else name
+		candidate = dir.path_join("%s (%d)%s" % [stem, n, ("." + ext) if ext != "" else ""])
+		n += 1
+	return candidate
+
+
+## "Walk Cycle_8x1" without its grid: "Walk Cycle".
+static func _strip_sheet_suffix(text: String) -> String:
+	var regex := RegEx.create_from_string("[_ -]\\d+x\\d+$")
+	return regex.sub(text, "")
+
+
+## A clip key made safe for a file name ("dance_ice_skate").
+static func _safe_base(key: String) -> String:
+	var out := ""
+	for ch in key.to_lower():
+		out += ch if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") or ch == "_" else "_"
+	return out if out != "" else "clip"
+
+
+## [param text] (a character.json) with its "name" set to [param name], everything else
+## (comments included) exactly as it was. "" if that could not be done safely; the result is
+## always checked by reading it back.
+static func _name_set_in_text(text: String, name: String) -> String:
+	var data: Variant = SpritePackLoader.parse_json(text)
+	if not data is Dictionary:
+		return ""
+	var before: Dictionary = data
+	var quoted := JSON.stringify(name)
+	if before.get("name") is String:
+		var regex := RegEx.create_from_string("\"name\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*\"")
+		for m in regex.search_all(text):
+			var attempt := text.substr(0, m.get_start()) + "\"name\": " + quoted + text.substr(m.get_end())
+			if _only_name_differs(before, attempt, name):
+				return attempt
+		return ""
+	var at := text.find("{")
+	while at >= 0:
+		var attempt := text.substr(0, at + 1) + "\n  \"name\": " + quoted + "," + text.substr(at + 1)
+		if _only_name_differs(before, attempt, name):
+			return attempt
+		at = text.find("{", at + 1)
+	return ""
+
+
+static func _only_name_differs(before: Dictionary, text: String, name: String) -> bool:
+	var after: Variant = SpritePackLoader.parse_json(text)
+	if not after is Dictionary:
+		return false
+	var expected := before.duplicate(true)
+	expected["name"] = name
+	return after == expected
+
+
+static func _failure(source: String, error: String) -> Result:
+	var result := Result.new()
+	result.source = source
+	result.error = error
+	return result

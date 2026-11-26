@@ -3,13 +3,14 @@ class_name MateSettings
 
 ## Which character this mate is: the name of a folder in a characters folder,
 ## such as [code]"kori"[/code] or [code]"remix"[/code].
-var character := CharacterLibrary.DEFAULT_ID
+var character := ""
 ## Size multiplier on top of the character's own preferred height (1 = 100%).
 var scale := 1.0
 
 
-func _init(character_id: String = CharacterLibrary.DEFAULT_ID, size_scale: float = 1.0) -> void:
-	character = character_id
+## An empty [param character_id] means the default character (set in [BuddyConfig]).
+func _init(character_id: String = "", size_scale: float = 1.0) -> void:
+	character = character_id if character_id != "" else CharacterLibrary.default_id()
 	scale = size_scale
 
 

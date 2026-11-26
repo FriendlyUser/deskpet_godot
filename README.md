@@ -1,24 +1,60 @@
-# DeskDancer for Godot
+# DeskDancer Buddy Toolkit for Godot
 
-A little mate that lives on your desktop and dances. It stands on your taskbar, wanders about,
-sits down, naps, and breaks into dance moves on its own or whenever you ask. This is the
-Godot 4 version of [DeskDancer](https://github.com/FriendlyUser/deskdancer), written in GDScript, with two characters:
+Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
+about, sits, naps, can be picked up and thrown, and breaks into dance moves on its own or
+whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.7, plus
+everything needed to make, change, brand and ship buddies of your own:
+
+- **Buddy Studio**: one window to make buddies, import art, set up every animation by pointing
+  and clicking, preview them, export GIFs and PNGs, write AI prompts, rename every label, and
+  choose where buddies live.
+- **Drop-in art**: drag pictures, **animated GIFs**, folders or .zip files onto a mate and it
+  becomes a new buddy. GIFs are converted for you, in pure GDScript.
+- **Automation**: a watched **inbox** folder and a **command line** for scripts, installers and
+  build pipelines (`--add-character`, `--export`, `--import-inbox`...).
+- **GIF and PNG export**: any animation as an animated GIF, a sprite sheet or single frames, or a
+  recorded **performance** of any buddy doing any move.
+- **AI-ready, AI-free**: Buddy Studio writes prompts for whatever AI image tool you already use.
+  Out of the box nothing calls an AI, sends anything anywhere, or costs anything, and no API key
+  is included.
+- **Bring your own key (optional)**: users can paste their own Google Gemini or Anthropic key in
+  Buddy Studio > **AI keys** to have descriptions written and (Gemini) sprite sheets drawn and
+  added for them. Keys stay encrypted on the user's own computer, every request asks first, and
+  game makers can switch the feature off.
+- **Customise every build**: every text is renamable (or translatable), and each build decides
+  where its buddies live (user folder, next to the program, Documents, anywhere), all in
+  commented JSON files, without touching code.
+- **Safe by design**: every import is built and checked in a staging folder before it replaces
+  anything, and downloads are never run as code.
+- **A template to learn from**: every script starts with what it is for, and every function and
+  setting is commented. 184 automatic checks cover the engine and the toolkit.
+
+![Buddy Studio](docs/studio.png)
+
+It comes with two buddies:
 
 ![Remix in five poses](docs/remix.png)
 
 **Remix the DJ** is a robot in a hoodie drawn entirely in code, with arms, legs, headphones and
 an LED face. Every limb follows the choreography, so Remix does all 15 dance moves with the
-whole body. It is also the character every other one falls back to if it cannot be loaded.
+whole body. It is also the buddy every other one falls back to if it cannot be loaded.
 
 ![Kori in six poses](docs/kori.png)
 
-**Kori the ice cube** is a picture character: its animations are sprite sheets drawn by a
-script (in `characters/kori/_source`). It blinks, shivers, drips, waddles and sits on a little
-puddle, and has three dances of its own: **Ice Skate**, **Meltdown** and **Brr!**. Kori is the
-character a new mate starts as.
+**Kori the ice cube** is a picture buddy: its animations are sprite sheets drawn by a script (in
+`characters/kori/_source`). It blinks, shivers, drips, waddles and sits on a little puddle, and
+has three dances of its own: **Ice Skate**, **Meltdown** and **Brr!**. Kori is the buddy a new
+mate starts as.
 
-Anyone can add characters of their own, with pictures or with code. See
-[docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md).
+## The guides
+
+| Guide | For |
+| --- | --- |
+| [docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md) | Making buddies from pictures or code; every file name and setting |
+| [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md) | Making a buddy's pictures with an AI tool, with sample prompts |
+| [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
+| [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) | Renaming everything, where buddies live, branding and builds |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
 
 ## Running it
 
@@ -33,9 +69,9 @@ Anyone can add characters of their own, with pictures or with code. See
    of a mate.
 4. Press **F5** (Run Project). Kori drops in at the bottom of your screen.
 
-To try a character in an ordinary window instead, open `tools/character_preview.tscn` and
-press **F6** (Run Current Scene). To set up a character's animations by pointing and clicking,
-open `tools/animation_editor.tscn` and press **F6**. (These two tools are happy inside the
+To open Buddy Studio without the mates, open `tools/buddy_studio.tscn` and press **F6** (Run
+Current Scene). The animation editor (`tools/animation_editor.tscn`) and the character preview
+(`tools/character_preview.tscn`) also run on their own. (These tools are happy inside the
 editor's game view.)
 
 ## Using it
@@ -45,12 +81,25 @@ editor's game view.)
 | Click it | hops and throws out hearts |
 | Double-click it | dances (double-click again to stop) |
 | Drag it | is carried; let go in mid-air and it falls, or throw it |
+| Drop pictures, GIFs, a folder or a .zip on it | turns into a new buddy made from them |
 | Right-click it | opens the menu |
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, sit or nap,
-choose the character and size, add more mates, and switch wandering, dancing on its own, gravity,
-effects, always-on-top and click-through on and off. Everything is remembered between runs.
+choose the character and size, add more mates, open **Buddy Studio**, and switch wandering,
+dancing on its own, gravity, effects, always-on-top and click-through on and off. Everything is
+remembered between runs.
+
+### Adding buddies
+
+- Drag files onto a mate, or choose **Character > Add a buddy from a file...**
+- Put them in the **inbox** folder (**Character > Open inbox folder**): they are added by
+  themselves within a few seconds.
+- Use Buddy Studio's **Buddies** tab: new buddies from the example pictures or your own files,
+  imports, editable copies of the bundled buddies, renaming, deleting, and **Add sprites**.
+- From a script: `DeskDancer --add-character my-buddy.zip`.
+
+See [docs/AUTOMATION.md](docs/AUTOMATION.md) for the details.
 
 ### Command line
 
@@ -61,15 +110,19 @@ Put DeskDancer's options after a lone `--` when starting it with the `godot` com
 godot --path . -- --character remix      start as Remix (does not change the saved settings)
 godot --path . -- --fresh                ignore the saved settings this time
 godot --path . -- --characters <folder>  also look for characters in <folder>
+godot --path . -- --config <file>        also read toolkit settings from <file>
 godot --path . -- --verbose              print details while running
-godot --headless --path . -- --check-character <folder>
-                                         check a character folder, print a report and quit
+godot --headless --path . -- --help      every option, including the automation ones:
+    --add-character, --new-character, --import-inbox, --check-character, --list-characters,
+    --export, --ai-prompt, --list-labels, --write-labels
 ```
 
 ### Where things are saved
 
-Settings, the log (`deskdancer.log`) and the user's own characters (the `characters` folder)
-are in the app's user folder. The menu item **Character > Open characters folder** opens it.
+Settings, the log (`deskdancer.log`), the user's own characters (the `characters` folder), the
+inbox and exports are in the app's user folder, unless the build's settings say otherwise (see
+[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)). The menu item **Character > Open characters folder**
+opens the characters folder.
 
 | System | Folder |
 | --- | --- |
@@ -82,7 +135,14 @@ are in the app's user folder. The menu item **Character > Open characters folder
 ```
 project.godot          the project settings (see-through, frameless, always-on-top window)
 main.tscn              the scene Godot starts with; its script is app/main.gd
+config/                the build's settings: edit these to customise a build
+  buddy_config.json    where buddies live, the inbox, exports, which menu items show
+  labels.json          every text the app shows, ready to rename or translate
+  ai_prompts.json      changes to how AI prompts are worded
 app/                   the app: settings, logging, command line, and DeskDancerApp itself
+  buddy_config.gd      reads config/ (and the user's own settings)
+  labels.gd            every text the app shows, by key
+  batch_commands.gd    the command line's automation jobs
 engine/                what the mates do, with no drawing in it
   ease.gd              maths helpers for smooth motion
   body_pose.gd, limb_pose.gd, move_frame.gd
@@ -103,20 +163,33 @@ character_system/      how characters are found, loaded and drawn
                        characters made of pictures
   character_library.gd finds every character; falls back to Remix if one is broken
   pack_checker.gd      writes a plain-language report on a character folder
+toolkit/               making and changing buddies, with no windows in it
+  buddy_importer.gd    adds, updates, copies, renames and deletes buddies (safely)
+  gif_decoder.gd, gif_encoder.gd
+                       reads and writes animated GIFs, in plain GDScript
+  frame_exporter.gd    saves animations as GIF, PNG sprite sheets or PNG frames
+  ai_prompt.gd         writes prompts for AI image tools (calls no AI)
+  ai_keys.gd, ai_client.gd
+                       the user's own Gemini / Anthropic key, and the requests that use it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
 characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
-  kori/                Kori the ice cube (pictures, character.json, and _source)
+  kori/                Kori the ice cube (pictures, character.json, _ai and _source)
   _templates/          starting points for your own characters (not shown in the menu)
-tools/                 for people making characters: the animation editor, the preview, a
-                       new-character script, and a converter for GIF and animated WebP files
-tests/run_tests.gd     automatic checks
+tools/                 for people making characters
+  buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
+  animation_editor.tscn, character_preview.tscn
+                       the animation editor and the preview (also tabs of the Studio)
+  new_character.gd     makes a character folder from a template (File > Run)
+  convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
+tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
+.github/               automatic builds: workflows/build.yml, and actions/setup-godot
 docs/                  this documentation (ignored by Godot)
 ```
 
 Every script starts with a description of what it is for, and every function and setting
 has a comment, which Godot shows in its built-in help: press **F1** in the editor and search
-for a class such as `MateBrain`, `Painter` or `DanceMove`.
+for a class such as `BuddyImporter`, `Labels`, `MateBrain` or `Painter`.
 
 ### How one frame works
 
@@ -131,6 +204,10 @@ for a class such as `MateBrain`, `Painter` or `DanceMove`.
 4. The view draws the shadow, then the character (`MateRenderer.draw_character` applies the body
    pose, and the character draws itself standing upright), then the particles.
 
+The performance recorder (`tools/studio/performance_recorder.gd`) runs the very same brain and
+drawing into an off-screen picture, with a clock it controls, which is how a performance is
+exported as a GIF.
+
 ## Checking it
 
 ```
@@ -139,29 +216,55 @@ godot --headless -s tests/run_tests.gd
 ```
 
 The tests check the maths, every dance move, dance sessions, the settings, the picture loader,
-sprite maps, both characters and a simulated minute and a half of each mate's life. The exit code is 0 when
-everything passes.
+sprite maps, both characters, a simulated minute and a half of each mate's life, and the whole
+toolkit: labels (including that every label used in a script exists), folder settings, the
+command line, GIF writing and reading (against a GIF made by another program too), exports, AI
+prompts, and adding, updating, replacing and unzipping buddies, the inbox, and that damaged
+downloads leave nothing behind. The exit code is 0 when everything passes. (While they run,
+Godot prints a few errors about a damaged `idle.png`: that picture is broken on purpose.)
 
 ## Exporting (making a program to hand out)
 
-Use **Project > Export** as usual. Two things to know:
+`export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS** (universal: Intel
+and Apple Silicon) and **Web**, each already set to include every `.json` and `.txt` file (the
+`config/` files and every `character.json`). Install the export templates (Editor > Manage Export
+Templates), then use **Project > Export**. [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) has the
+checklist for branding and selling a build.
 
-- In the **Resources** tab, add `*.json` to *Filters to export non-resource files/folders*, so
-  every `character.json` is included. (Godot normally exports JSON files as resources anyway;
-  the filter makes sure.)
-- The pictures of a picture character are read by the app itself. Kori's sheets and the template
-  have small `.import` files that tell Godot to "Keep File (exported as is)". If you add a
-  picture character inside `res://characters`, select its images in the FileSystem dock and set
-  **Import As: Keep File** in the Import dock, then click **Reimport**. (Characters in the user's
-  own folder need nothing: they are never part of the export.)
+### Automatic builds on GitHub
+
+`.github/workflows/build.yml` builds everything for you on GitHub Actions, with no setup:
+
+| When | What happens |
+| --- | --- |
+| A push to `main`, or a pull request | The tests run; if they pass, all four builds are made and can be downloaded from the run's **Artifacts** (kept 14 days). |
+| A tag such as `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) | The same, then a **GitHub Release** with the four builds attached. |
+| Actions tab > Build > **Run workflow** | The same as a push, whenever you like. |
+
+The builds are `DeskDancer-windows-x86_64.zip`, `DeskDancer-linux-x86_64.tar.gz` (keeps the
+program executable), `DeskDancer-macos.zip` (the `.app`) and `DeskDancer-web.zip`. Godot and its
+export templates are downloaded from the official Godot release and cached, so later runs are
+quick. To build with another Godot version, change `GODOT_VERSION` at the top of the workflow.
+
+The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn about them (on
+macOS, right-click the app and choose **Open** the first time). To publish the web build on
+GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
+variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
+
+The pictures of a picture character are read by the app itself. Kori's sheets and the template
+have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
+Studio saves into `res://characters` get them automatically. If you copy a picture character into
+`res://characters` by hand, select its images in the FileSystem dock and set **Import As: Keep
+File** in the Import dock, then click **Reimport**. (Characters in the user's own folders need
+nothing: they are never part of the export.)
 
 ## Things that differ from the original desktop app
 
 - The window still shows in the taskbar or dock, because Godot has no way to hide it.
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
   using Godot's line anti-aliasing, which changed in Godot 4.7. They look the same either way.
-- GIF and animated WebP files cannot be read by Godot, so animations are sprite sheets or folders
-  of frames. `tools/convert_animation.py` turns a GIF or WebP into a sheet.
+- Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by
+  the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
 - Godot picks the rectangle of the window that takes mouse clicks ("click through empty space").
   On Windows, Godot also hides anything drawn outside that rectangle, so while a mate is dancing
   or throwing sparkles its whole window takes clicks, exactly as in the original. On Linux with

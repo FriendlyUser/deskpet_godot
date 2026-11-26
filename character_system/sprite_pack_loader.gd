@@ -545,8 +545,9 @@ static func _measure_clip(dir: String, src: ClipSource, options: PackOptions) ->
 static func _unreadable_reason(path: String) -> String:
 	var ext := path.get_extension().to_lower()
 	if UNSUPPORTED_EXTENSIONS.has(ext):
-		return ("%s is a GIF, which Godot cannot read. Turn it into a sprite sheet with "
-			+ "tools/convert_animation.py (see docs/MAKING_CHARACTERS.md).") % path.get_file()
+		return ("%s is a GIF, which has to be converted before the app can play it. Drop it on a "
+			+ "mate, put it in the inbox folder, or use Buddy Studio > Add sprites, and it is turned "
+			+ "into a sprite sheet for you (see docs/MAKING_CHARACTERS.md).") % path.get_file()
 	if ext == "webp" and _is_animated_webp(path):
 		return ("%s is an animated WebP. Godot only reads the first picture of one, so turn it "
 			+ "into a sprite sheet with tools/convert_animation.py (see docs/MAKING_CHARACTERS.md).") % path.get_file()
@@ -718,6 +719,13 @@ static func describe_pack(dir: String) -> Variant:
 			return problem
 	_discover(dir, sources, claimed)
 	return {"options": options, "sources": sources}
+
+
+## How long each frame of a clip is shown, in seconds, exactly as the app will play it.
+## Returns a [PackedFloat64Array], or a [String] saying what is wrong with the clip.
+## (The exporter in toolkit/ uses this, so a GIF keeps the timing of the animation.)
+static func clip_durations(dir: String, src: ClipSource, options: PackOptions) -> Variant:
+	return _measure_clip(dir, src, options)
 
 
 ## How many frames a clip has, or a [String] saying what is wrong with it.

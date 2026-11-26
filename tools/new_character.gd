@@ -3,6 +3,9 @@ extends EditorScript
 ## NEW CHARACTER: makes a folder for a new character, copied from a template, ready for you
 ## to change.
 ##
+## (Buddy Studio does the same and more, without editing code: open tools/buddy_studio.tscn
+## and press F6, then "New buddy...". This script is kept for people who prefer it.)
+##
 ## How to use it:
 ## 1. Open this file in Godot's script editor.
 ## 2. Change NAME and KIND just below.
