@@ -27,8 +27,6 @@ extends Control
 
 ## Asks Buddy Studio to show the export settings for this animation (only shown when embedded).
 signal export_requested(folder: String, clip: String)
-## Asks Buddy Studio to write an AI prompt for this animation (only shown when embedded).
-signal prompt_requested(folder: String, clip: String)
 ## Emitted after character.json was saved, or pictures were added.
 signal saved(folder: String)
 
@@ -40,8 +38,10 @@ const FEET_COLOR := Color("#ff5f5f")
 ## True when this editor is a tab inside Buddy Studio rather than a window of its own. Set it
 ## before the editor is added to the scene.
 var embedded := false
+## The characters to list. Buddy Studio passes its own (and looks for characters itself);
+## on its own the editor makes one.
+var library: CharacterLibrary = null
 
-var _library := CharacterLibrary.new()
 var _folders: Array[String] = []   # the folder of each character in the list
 var _dir := ""                     # the folder being edited
 var _manifest: Dictionary = {}     # character.json as it was read, to keep settings this tool does not edit
@@ -96,6 +96,8 @@ var _same_time: Button
 func _ready() -> void:
 	if not embedded:
 		_make_window_ordinary()
+	if library == null:
+		library = CharacterLibrary.new()
 	_build_ui()
 	_fill_characters()
 	if _folders.is_empty():
@@ -108,28 +110,31 @@ func _ready() -> void:
 		_open_character(0)
 
 
-## Lists the picture characters again (after one was added or renamed), keeping the one open.
+## Lists the picture characters again (after one was added or renamed), and reads the one that
+## is open again, as its files may have changed.
 func refresh() -> void:
 	var keep := _dir
+	_dir = ""
 	_fill_characters()
-	if keep != "":
-		open_folder(keep)
+	open_folder(keep)
 
 
-## Opens the character in [param folder], if it is a picture character.
+## Opens the character in [param folder], if it is a picture character. (Nothing happens if it
+## is the one already open, so switching tabs never loses what is being edited.)
 func open_folder(folder: String) -> void:
 	var index := _folders.find(folder)
-	if index < 0:
-		return  # a drawn character, which has no pictures to edit
+	if index < 0 or folder == _dir:
+		return  # a drawn character, which has no pictures to edit; or nothing to do
 	_character_list.select(index)
 	_open_character(index)
 
 
 func _fill_characters() -> void:
-	_library.scan()
+	if not embedded:
+		library.scan()  # (Buddy Studio has just looked)
 	_folders.clear()
 	_character_list.clear()
-	for info in _library.available():
+	for info in library.available():
 		if not info.drawn:
 			_folders.append(info.folder)
 			_character_list.add_item("%s  (%s)" % [info.display_name, info.folder])
@@ -180,10 +185,6 @@ func _build_ui() -> void:
 		export_button.text = Labels.text("studio.anim_export")
 		export_button.pressed.connect(func() -> void: export_requested.emit(_dir, _key))
 		bar.add_child(export_button)
-		var prompt := Button.new()
-		prompt.text = Labels.text("studio.anim_prompt")
-		prompt.pressed.connect(func() -> void: prompt_requested.emit(_dir, _key))
-		bar.add_child(prompt)
 	# What just happened, on a line of its own so it is never squeezed out by the buttons.
 	_status = Label.new()
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL

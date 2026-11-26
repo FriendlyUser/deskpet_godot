@@ -5,8 +5,9 @@ class_name BuddyConfig
 ## [b]Who sets what.[/b]
 ## [br]- [b]Game makers[/b] edit [code]res://config/buddy_config.json[/code]. It ships inside every
 ##   build, and every setting in it is explained with a comment.
-## [br]- [b]Users[/b] change the same settings for their own computer in Buddy Studio's Folders tab,
-##   which writes [code]user://buddy_config.json[/code].
+## [br]- [b]Users[/b] choose where their own characters are saved on the Settings page, which
+##   writes [code]user://buddy_config.json[/code] (see [method set_characters_folder]). The same
+##   file can hold any of the other settings too.
 ## [br]- [b]Scripts and installers[/b] can add [code]--config <file>[/code] on the command line.
 ## [br]Each file is laid over the one before (defaults, then the project's file, then the user's,
 ## then the command line's). A file only needs the settings it changes.
@@ -26,8 +27,8 @@ class_name BuddyConfig
 
 ## The project's settings, shipped with every build.
 const PROJECT_FILE := "res://config/buddy_config.json"
-## This computer's settings (Buddy Studio writes this one).
-const USER_FILE := "user://buddy_config.json"
+## This computer's settings (the Settings page writes this one). Tests point it somewhere else.
+static var user_file := "user://buddy_config.json"
 ## The project's renamed labels, shipped with every build.
 const PROJECT_LABELS := "res://config/labels.json"
 ## This computer's renamed labels.
@@ -56,18 +57,17 @@ var inbox_mode := "update"
 var accept_dropped_files := true
 ## Where Buddy Studio and the command line save GIF and PNG exports.
 var exports_folder := "{user}/exports"
+## Show "Settings..." in the right-click menu.
+var settings_in_menu := true
 ## Show "Buddy Studio..." in the right-click menu. Builds for people who should not edit
-## buddies can switch it off.
+## buddies can switch it off; "Settings..." then opens the Settings page on its own.
 var studio_in_menu := true
 ## Show the folder and checking items in the Character menu.
 var character_tools_in_menu := true
-## Let users add their OWN Google Gemini or Anthropic key in Buddy Studio (the "AI keys" tab),
-## and use it from the AI prompts tab. The toolkit never ships a key; switch this off for builds
-## that should never contact an AI service at all.
-var allow_api_keys := true
 
-# The settings in use, and the files they came from.
+# The settings in use, the extra file they were read with, and the files they came from.
 static var _current: BuddyConfig = null
+static var _extra_file := ""
 var _sources := PackedStringArray()
 
 
@@ -87,8 +87,9 @@ static func use(config: BuddyConfig) -> void:
 ## Reads the defaults, the project's file and the user's file (and [param extra_file], if
 ## given) and applies the renamed labels. Problems are logged and skipped, never fatal.
 static func load_all(extra_file: String = "") -> BuddyConfig:
+	_extra_file = extra_file
 	var config := BuddyConfig.new()
-	for path in [PROJECT_FILE, USER_FILE, extra_file]:
+	for path in [PROJECT_FILE, user_file, extra_file]:
 		if path != "" and FileAccess.file_exists(path):
 			config.apply_file(path)
 	var labels := {}
@@ -132,9 +133,9 @@ func apply(data: Dictionary) -> void:
 		inbox_mode = mode
 	accept_dropped_files = _bool(data, "accept_dropped_files", accept_dropped_files)
 	exports_folder = _string(data, "exports_folder", exports_folder)
+	settings_in_menu = _bool(data, "settings_in_menu", settings_in_menu)
 	studio_in_menu = _bool(data, "studio_in_menu", studio_in_menu)
 	character_tools_in_menu = _bool(data, "character_tools_in_menu", character_tools_in_menu)
-	allow_api_keys = _bool(data, "allow_api_keys", allow_api_keys)
 
 
 ## These settings as a Dictionary, in the same form as the JSON files.
@@ -149,9 +150,9 @@ func to_dict() -> Dictionary:
 		"inbox_mode": inbox_mode,
 		"accept_dropped_files": accept_dropped_files,
 		"exports_folder": exports_folder,
+		"settings_in_menu": settings_in_menu,
 		"studio_in_menu": studio_in_menu,
 		"character_tools_in_menu": character_tools_in_menu,
-		"allow_api_keys": allow_api_keys,
 	}
 
 
@@ -255,12 +256,54 @@ static func is_writable(folder: String) -> bool:
 ## Saves [param changes] into the user's settings file, keeping whatever else is in it, then
 ## applies them to the settings in use. Returns "" or what went wrong.
 static func save_user_settings(changes: Dictionary) -> String:
-	var data := read_json_object(USER_FILE)
+	var data := read_json_object(user_file)
 	data.merge(changes, true)
-	var problem := write_json(USER_FILE, data)
+	var problem := write_json(user_file, data)
 	if problem == "":
 		current().apply(changes)
 	return problem
+
+
+## Makes [param folder] the place this computer's characters are saved, and the first place
+## they are looked for; the folders the build itself searches stay searched after it, so the
+## characters that come with the app are still there. An empty [param folder] goes back to the
+## build's own folders. Returns "" or what went wrong (and then nothing is changed).
+static func set_characters_folder(folder: String) -> String:
+	var path := folder.strip_edges().replace("\\", "/")
+	var data := read_json_object(user_file)
+	if path == "":
+		data.erase("characters_save_to")
+		data.erase("characters_search")
+	else:
+		var resolved := resolve_path(path)
+		if resolved == "" or not is_writable(resolved):
+			return "Characters cannot be saved in %s" % path
+		if not DirAccess.dir_exists_absolute(resolved) and DirAccess.make_dir_recursive_absolute(resolved) != OK:
+			return "Could not make the folder %s" % ProjectSettings.globalize_path(resolved)
+		var search: Array = [path]
+		for entry in build_settings().characters_search:
+			if resolve_path(entry) != resolved:
+				search.append(entry)
+		data["characters_save_to"] = path
+		data["characters_search"] = search
+	var problem := write_json(user_file, data)
+	if problem == "":
+		use(load_all(_extra_file))
+	return problem
+
+
+## True if this computer saves its characters where the build says, rather than in a folder
+## chosen with [method set_characters_folder].
+static func uses_build_characters_folder() -> bool:
+	return current().save_folder() == build_settings().save_folder()
+
+
+## The settings as the build has them, before this computer's own file is laid over them.
+static func build_settings() -> BuddyConfig:
+	var config := BuddyConfig.new()
+	if FileAccess.file_exists(PROJECT_FILE):
+		config.apply_file(PROJECT_FILE)
+	return config
 
 
 ## Saves the renamed labels to [param path] ([constant USER_LABELS] or [constant PROJECT_LABELS])

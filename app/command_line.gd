@@ -20,7 +20,9 @@ Running the mates
   --character <id>            Start with this character (a folder name, such as kori or remix)
   --characters <folder>       Also look for character folders here (searched first)
   --config <file>             Also read toolkit settings from this JSON file (see config/)
-  --studio                    Open Buddy Studio (make and edit buddies) instead of the mates
+  --studio                    Open Buddy Studio (settings, and making and editing buddies)
+                              instead of the mates
+  --inside                    Keep the mates inside the app's own window, as on a phone
   --fresh                     Ignore saved settings for this run, and do not save any
   --verbose                   Print details while running
   --help                      Show this text and quit
@@ -43,8 +45,6 @@ Automation (each does its job, prints a report and quits; exit code 0 = success)
       --out <folder>          ...into this folder (default: the exports folder)
       --scale <number>        ...resized (0.5 = half size)
       --background <colour>   ...over a colour such as "#ffffff" instead of transparent
-  --ai-prompt <id or name>    Print AI prompts for a buddy's pictures (copy them into any AI
-      --clip <name|all>       image tool; nothing is sent anywhere). Default: every picture.
   --list-labels               Print every renamable label and its current text, as JSON
   --write-labels <file>       Write every label to a JSON file, ready to edit
 """
@@ -62,6 +62,8 @@ var verbose := false
 var help := false
 ## Open Buddy Studio on its own, instead of the desktop mates (--studio).
 var studio := false
+## Keep the mates inside the app's own window, as on a phone (--inside). See [Platform].
+var inside := false
 
 ## Paths to add as buddies (--add-character, repeatable).
 var add_characters := PackedStringArray()
@@ -79,7 +81,7 @@ var import_inbox := false
 var list_characters := false
 ## A buddy to export (--export), or "".
 var export_character := ""
-## The animation to export or write a prompt for (--clip): a name, or "all".
+## The animation to export (--clip): a name, or "all".
 var clip := "all"
 ## "gif", "sheet" or "frames" (--format).
 var export_format := "gif"
@@ -89,8 +91,6 @@ var out_folder := ""
 var scale := 1.0
 ## A colour to export over (--background), or "" for transparent.
 var background := ""
-## A buddy (or a new buddy's name) to write AI prompts for (--ai-prompt), or "".
-var ai_prompt := ""
 ## Print the labels, then quit (--list-labels).
 var list_labels := false
 ## A file to write every label to (--write-labels), or "".
@@ -146,8 +146,6 @@ static func parse(args: PackedStringArray) -> CommandLine:
 				o.scale = clampf(next.to_float(), 0.05, 8.0) if next.is_valid_float() else 1.0
 			"--background":
 				o.background = next
-			"--ai-prompt":
-				o.ai_prompt = next
 			"--write-labels":
 				o.write_labels = next
 			_:
@@ -159,6 +157,8 @@ static func parse(args: PackedStringArray) -> CommandLine:
 						o.verbose = true
 					"--studio":
 						o.studio = true
+					"--inside":
+						o.inside = true
 					"--help", "-h":
 						o.help = true
 					"--update":
@@ -178,5 +178,5 @@ static func parse(args: PackedStringArray) -> CommandLine:
 ## True when the options ask for a job to be done instead of starting the mates.
 func is_batch() -> bool:
 	return check_character != "" or not add_characters.is_empty() or new_character != "" \
-			or import_inbox or list_characters or export_character != "" or ai_prompt != "" \
+			or import_inbox or list_characters or export_character != "" \
 			or list_labels or write_labels != ""

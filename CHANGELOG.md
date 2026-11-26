@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.3.0: a clean Settings page, no AI, and phones
+
+### New
+- **Settings page**: right-click a mate > **Settings...** One page with the switches and tempo,
+  **where your characters are saved** (Open folder, Copy path, Change..., Use the usual folder,
+  Add a character from a file...), and **how settings are saved** (as you make them, or with
+  Save now; Reset to defaults; where the settings file is). It is Buddy Studio's first tab, and
+  the whole window in builds that hide the Studio (`tools/studio/settings_tab.gd`).
+- **Phones and tablets**: an **Android** export preset and build. The mates live inside the
+  app's own window (`ui/mate_room.gd`), a finger does what the mouse does (hold it on the mate
+  for the menu), and the Settings page fills the screen with a smaller feature set.
+  `app/platform.gd` decides what a phone leaves out; `--inside` tries it on a computer.
+- **Adding a character on a phone**: Settings > Add a character from a file... uses the phone's
+  own file picker; `BuddyImporter` reads the "content://" addresses it hands back.
+- **Automatic Android build**: the workflow builds `DeskDancer-android.apk`, then installs a
+  copy of it on an emulated phone and tries it with a "finger" (`.github/android/smoke.sh`):
+  the room, the Settings page, a switch, adding a character from a GIF with the phone's file
+  picker, the Back button.
+- `"settings_in_menu"` in `config/buddy_config.json`; `--inside` on the command line.
+- "Save changes as I make them" can be switched off (`auto_save` in `settings.json`).
+- 41 new automatic checks; the 32 that covered the AI code went with it (194 in all).
+
+### Removed
+- **All AI features**: the AI prompts and AI keys tabs, `toolkit/ai_prompt.gd`,
+  `toolkit/ai_keys.gd`, `toolkit/ai_client.gd`, `config/ai_prompts.json`, `docs/AI_PROMPTS.md`,
+  `--ai-prompt`, the `"allow_api_keys"` setting and Kori's `_ai/brief.json`. Nothing in the
+  toolkit can contact an AI service, or any other service. (A key saved by 1.1 or 1.2 is left
+  in `user://ai_keys.cfg`, which nothing reads any more: delete that file to be rid of it.)
+- **The Folders tab**. Where characters are saved is on the Settings page; the search order,
+  the inbox and the exports folder are still set in `config/buddy_config.json` (or, for one
+  computer, `user://buddy_config.json`).
+
+### Faster and smaller
+- Buddy Studio opens from a mate in about a sixth of the time (about 0.15 s instead of 0.9 s
+  on the machine it was measured on): each tab is built the first time it is shown, the tabs
+  share one character library instead of scanning the folders three times over, the list's
+  little pictures are made in the background, and a buddy's files are checked when you press
+  **Check its files** rather than every time one is picked.
+- Saving in the Animations tab shows on the desktop straight away (no "Reload characters").
+- The app and the Studio share their background jobs (`app/background_jobs.gd`), dialogs,
+  folder opening and size/tempo lists instead of each having a copy.
+- Less code than 1.2.0 even with the Settings page and the phone mode added: about 1,900
+  lines of GDScript went and 1,600 came.
+
+### Changed
+- Tick boxes and switches no longer light up their whole row in Buddy Studio.
+- `--verbose` given straight to an exported build now reaches the app. (Godot keeps that
+  option for itself, so before it only worked after a lone `--`.)
+- On Android the app follows the phone's orientation (Project Settings > Display > Window >
+  Handheld > Orientation is "Sensor").
+
 ## 1.2.0: automatic builds
 
 ### New

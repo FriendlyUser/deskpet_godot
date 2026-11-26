@@ -1,75 +1,102 @@
 extends Control
-## BUDDY STUDIO: everything for making and changing buddies, in one window.
+## BUDDY STUDIO: the settings, and everything for making and changing buddies, in one window.
 ##
-## Open it from a mate (right-click > Character > Buddy Studio...), or in the Godot editor open
-## res://tools/buddy_studio.tscn and press F6 (Run Current Scene).
+## Open it from a mate (right-click > Settings..., or Character > Buddy Studio...), start the
+## app with [code]--studio[/code], or in the Godot editor open res://tools/buddy_studio.tscn and
+## press F6 (Run Current Scene).
 ##
 ## The tabs:
+## [br]- [b]Settings[/b]: the switches, where your characters are saved, and how settings are
+##   saved (tools/studio/settings_tab.gd).
 ## [br]- [b]Buddies[/b]: every buddy, where it lives, and buttons to make, import, copy, rename and
-##   delete them, or add sprites to one. Pictures, GIFs, folders and .zip files can also be
-##   dragged onto the window.
+##   delete them, add sprites to one, or open its folder. Pictures, GIFs, folders and .zip files
+##   can also be dragged onto the window.
 ## [br]- [b]Animations[/b]: the animation editor (tools/animation_editor.gd): point each animation at
 ##   its pictures, set the grid, speed and feet, and save.
 ## [br]- [b]Preview[/b]: the buddy doing anything it can do (tools/character_preview.gd).
 ## [br]- [b]Export GIF / PNG[/b]: save animations, or a recorded performance, as files.
-## [br]- [b]AI prompts[/b]: prompts to paste into any AI image tool. (No AI is built in.)
-## [br]- [b]AI keys[/b]: where a user can add their OWN Google Gemini or Anthropic key, so the AI
-##   prompts tab can write descriptions and draw pictures with it. Optional, never shipped with
-##   a key, and hidden when config/buddy_config.json says "allow_api_keys": false.
 ## [br]- [b]Labels[/b]: rename any text the app shows.
-## [br]- [b]Folders[/b]: where buddies live, the inbox, and where exports go.
 ##
-## The tabs share one [CharacterLibrary] and one selected buddy: picking a buddy in one tab
-## picks it in the others. Long jobs (imports, exports) run on a background thread via
+## [b]Compact.[/b] With [member compact] set, the Studio is the Settings page alone, with a Close
+## button: that is what a phone shows (see [Platform]), and what "Settings..." opens in a build
+## whose [BuddyConfig] hides the Studio.
+##
+## [b]Quick to open.[/b] A tab is only built the first time it is shown, the tabs share one
+## [CharacterLibrary] and one selected buddy (picking a buddy in one tab picks it in the
+## others), and slow jobs (imports, exports, checks) run on a background thread via
 ## [method run_job], so the window never freezes.
 
 ## Emitted when the list of buddies may have changed (after an import, a rename...).
 signal characters_changed
 ## Emitted when another buddy is picked. [param info] may be null when there are none.
 signal selection_changed(info: CharacterLibrary.CharacterInfo)
+## Emitted when the Settings tab changed something: [param what] is the name of the setting in
+## [AppSettings] ("wander", "bpm"...), or "reset" when they all went back to their defaults.
+signal settings_changed(what: String)
+## Emitted by the Close button (compact only). Whoever shows the Studio takes it away.
+signal close_requested
 
-const TabBuddies := preload("res://tools/studio/buddies_tab.gd")
-const TabExport := preload("res://tools/studio/export_tab.gd")
-const TabAi := preload("res://tools/studio/ai_tab.gd")
-const TabLabels := preload("res://tools/studio/labels_tab.gd")
-const TabFolders := preload("res://tools/studio/folders_tab.gd")
-const TabKeys := preload("res://tools/studio/keys_tab.gd")
-const AnimationEditorScene := preload("res://tools/animation_editor.tscn")
-const PreviewScene := preload("res://tools/character_preview.tscn")
+## The tabs, in order, and the label each one's title comes from. Each tab is built by
+## [method _make_tab] the first time it is shown.
+const TABS := ["settings", "buddies", "animations", "preview", "export", "labels"]
+const TAB_TITLES := ["studio.tab_settings", "studio.tab_buddies", "studio.tab_animations", "studio.tab_preview",
+	"studio.tab_export", "studio.tab_labels"]
 
-## True when the app opened the Studio in a window of its own; false when it was run on its
-## own (F6), in which case it sets up the window itself.
+## True when the app is showing the Studio; false when it was run on its own (F6), in which
+## case it reads the settings and sets up the window itself.
 var hosted := false
+## Only the Settings page, with a Close button. Set it before the Studio is added to the scene.
+var compact := false
+## The settings the Settings tab changes. The app passes its own; otherwise they are read from disk.
+var settings: AppSettings = null
+## The mate that opened the Studio, if any: the Settings tab can change its character and size.
+var stage: MateStage = null
+## The tab to start on (one of [constant TABS]).
+var start_tab := "settings"
 ## Every buddy, shared by the tabs.
 var library := CharacterLibrary.new()
+## Runs slow work in the background (see [method run_job]).
+var jobs: BackgroundJobs
 
 var _selected: CharacterLibrary.CharacterInfo = null
 var _status: Label
 var _tabs: TabContainer
-var _editor: Control
-var _preview: Control
-var _export_tab: Control
-var _ai_tab: Control
-var _jobs: Array[Dictionary] = []
+var _built := {}  # tab name -> the Control built for it
 
 
 func _ready() -> void:
 	if not hosted:
 		# Run on its own (F6): read the settings the app would, and use an ordinary window.
 		BuddyConfig.use(BuddyConfig.load_all())
-		_make_window_ordinary()
-	theme = StudioUI.make_theme()
-	_build()
-	get_window().files_dropped.connect(_on_files_dropped)
+		StudioUI.make_window_ordinary(get_window(), Labels.text("app.studio_title"), Vector2i(1280, 820))
+	if settings == null:
+		settings = AppSettings.load_from_disk()
+	theme = StudioUI.make_theme(Platform.inside_window())
+	jobs = BackgroundJobs.new()
+	add_child(jobs)
 	library.scan()
-	characters_changed.emit()
-	# The default buddy is picked first; it is the one people are most likely to look at.
-	var start := library.find(CharacterLibrary.default_id())
-	select(start if start != null else (library.available()[0] if not library.available().is_empty() else null))
+	# Start on the buddy of the mate that opened the Studio, else the one a new mate starts as.
+	var wanted := stage.settings.character if stage != null else CharacterLibrary.default_id()
+	_selected = library.find(wanted)
+	if _selected == null and not library.available().is_empty():
+		_selected = library.available()[0]
+	_build()
+	if not Platform.inside_window():
+		get_window().files_dropped.connect(add_paths)
+	if Log.verbose and compact:
+		_log_buttons()
 
 
-func _make_window_ordinary() -> void:
-	StudioUI.make_window_ordinary(get_window(), Labels.text("app.studio_title"), Vector2i(1280, 820))
+## With --verbose, says where each button of the Settings page is, in screen pixels, once the
+## page has been laid out. The automatic test on a phone presses them by these.
+func _log_buttons() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var scale := get_window().content_scale_factor
+	for button: Button in find_children("*", "Button", true, false):
+		if button.text != "" and button.is_visible_in_tree():
+			var press := (button.global_position + button.size / 2.0) * scale
+			Log.info("Settings button \"%s\" at %d,%d" % [button.text, press.x, press.y])
 
 
 func _build() -> void:
@@ -78,73 +105,111 @@ func _build() -> void:
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 
+	# On a phone the page keeps clear of the status bar and the camera cut-out.
+	var keep_clear := Platform.safe_margins(get_window())
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
+	var sides := ["left", "top", "right", "bottom"]
+	for i in range(4):
+		margin.add_theme_constant_override("margin_" + sides[i], 10 + roundi(keep_clear[i]))
 	add_child(margin)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	margin.add_child(column)
 
-	# Title bar: the Studio's name and a line saying what just happened.
+	# Title bar: the name, and a line saying what just happened. Compact, the window may be
+	# as narrow as a phone, so that line goes underneath and a Close button takes its place.
 	var bar := HBoxContainer.new()
-	var title := StudioUI.heading(Labels.text("app.studio_title"))
+	bar.add_theme_constant_override("separation", 12)
+	var title := StudioUI.heading(Labels.text("app.settings_title" if compact else "app.studio_title"))
 	title.add_theme_font_size_override("font_size", 22)
 	bar.add_child(title)
+	column.add_child(bar)
 	_status = StudioUI.note("")
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_status.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_status.clip_text = true
-	bar.add_child(_status)
-	column.add_child(bar)
+	if compact:
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title.clip_text = true
+		bar.add_child(StudioUI.button(Labels.text("studio.close"), func() -> void: close_requested.emit()))
+		_status.visible = false  # (shown when there is something to say)
+		column.add_child(_status)
+	else:
+		_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_status.clip_text = true
+		bar.add_child(_status)
+
+	if compact:
+		var page := _make_tab("settings")
+		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_child(page)
+		_built["settings"] = page
+		return
 
 	_tabs = TabContainer.new()
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_tabs)
-
-	_add_tab(TabBuddies.new(), "studio.tab_buddies")
-	_editor = AnimationEditorScene.instantiate()
-	_editor.set("embedded", true)
-	_add_tab(_editor, "studio.tab_animations")
-	_editor.connect("export_requested", func(folder: String, clip: String) -> void:
-		_export_tab.call("show_clip", folder, clip)
-		show_tab(_export_tab))
-	_editor.connect("prompt_requested", func(folder: String, clip: String) -> void:
-		_ai_tab.call("show_clip", folder, clip)
-		show_tab(_ai_tab))
-	_editor.connect("saved", func(_folder: String) -> void: refresh())
-	_preview = PreviewScene.instantiate()
-	_preview.set("embedded", true)
-	_add_tab(_preview, "studio.tab_preview")
-	_export_tab = TabExport.new()
-	_add_tab(_export_tab, "studio.tab_export")
-	_ai_tab = TabAi.new()
-	_add_tab(_ai_tab, "studio.tab_ai")
-	if BuddyConfig.current().allow_api_keys:
-		_add_tab(TabKeys.new(), "studio.tab_keys")
-	_add_tab(TabLabels.new(), "studio.tab_labels")
-	_add_tab(TabFolders.new(), "studio.tab_folders")
-
-	# The editor and the preview have lists of their own; keep them on the same buddy.
-	selection_changed.connect(func(info: CharacterLibrary.CharacterInfo) -> void:
-		if info != null:
-			_editor.call("open_folder", info.folder)
-			_preview.call("open_folder", info.folder))
+	for i in range(TABS.size()):
+		# An empty holder for now: what goes in it is made when the tab is first shown.
+		var holder := MarginContainer.new()
+		holder.name = TABS[i]
+		_tabs.add_child(holder)
+		_tabs.set_tab_title(i, Labels.text(TAB_TITLES[i]))
+	_tabs.tab_changed.connect(func(index: int) -> void: tab(TABS[index]))
+	show_tab(start_tab)
+	tab(TABS[_tabs.current_tab])
 
 
-## Adds a tab; tabs written for the Studio get [code]setup(studio)[/code] called first.
-func _add_tab(tab: Control, label_key: String) -> void:
-	if tab.has_method("setup"):
-		tab.call("setup", self)
-	_tabs.add_child(tab)
-	_tabs.set_tab_title(_tabs.get_tab_count() - 1, Labels.text(label_key))
+## The Control of the tab called [param key] (one of [constant TABS]), building it if this is
+## the first time it is wanted. Null when there is no such tab (as in [member compact]).
+func tab(key: String) -> Control:
+	if _built.has(key):
+		return _built[key]
+	if _tabs == null or not TABS.has(key):
+		return null
+	var made := _make_tab(key)
+	_built[key] = made
+	_tabs.get_child(TABS.find(key)).add_child(made)
+	# The editor and the preview keep a list of their own; put them on the buddy that is picked.
+	if _selected != null and made.has_method("open_folder"):
+		made.call("open_folder", _selected.folder)
+	return made
 
 
-## Switches to [param tab].
-func show_tab(tab: Control) -> void:
-	_tabs.current_tab = tab.get_index()
+## Builds the tab called [param key]. Tabs written for the Studio get [code]setup(studio)[/code]
+## called, and read what is picked from the Studio themselves.
+func _make_tab(key: String) -> Control:
+	var made: Control
+	match key:
+		"settings":
+			made = preload("res://tools/studio/settings_tab.gd").new()
+		"buddies":
+			made = preload("res://tools/studio/buddies_tab.gd").new()
+		"export":
+			made = preload("res://tools/studio/export_tab.gd").new()
+		"labels":
+			made = preload("res://tools/studio/labels_tab.gd").new()
+		"animations":
+			made = preload("res://tools/animation_editor.tscn").instantiate()
+			made.connect("export_requested", func(folder: String, clip: String) -> void:
+				tab("export").call("show_clip", folder, clip)
+				show_tab("export"))
+			made.connect("saved", func(_folder: String) -> void: refresh())
+		"preview":
+			made = preload("res://tools/character_preview.tscn").instantiate()
+	if made.has_method("setup"):
+		made.call("setup", self)
+	else:
+		# The editor and the preview also run on their own; here they share the Studio's buddies.
+		made.set("embedded", true)
+		made.set("library", library)
+	return made
+
+
+## Switches to the tab called [param key] (one of [constant TABS]).
+func show_tab(key: String) -> void:
+	if _tabs != null and TABS.has(key):
+		_tabs.current_tab = TABS.find(key)
 
 
 # ---- Shared state -----------------------------------------------------------------------------
@@ -158,6 +223,18 @@ func selected() -> CharacterLibrary.CharacterInfo:
 func select(info: CharacterLibrary.CharacterInfo) -> void:
 	_selected = info
 	selection_changed.emit(info)
+	if info != null:
+		for key: String in ["animations", "preview"]:
+			if _built.has(key):
+				_built[key].call("open_folder", info.folder)
+
+
+## Makes [param mate] the mate the Settings tab changes the character and size of.
+func set_stage(mate: MateStage) -> void:
+	if mate != null and mate != stage:
+		stage = mate
+		if _built.has("settings"):
+			_built["settings"].call("refresh")
 
 
 ## Picks the buddy with this id (if there is one).
@@ -172,8 +249,9 @@ func select_id(id: String) -> void:
 func refresh(select_after: String = "") -> void:
 	var keep := select_after if select_after != "" else (_selected.id if _selected != null else "")
 	library.scan()
-	_editor.call("refresh")
-	_preview.call("refresh")
+	for key: String in ["animations", "preview"]:
+		if _built.has(key):
+			_built[key].call("refresh")
 	characters_changed.emit()
 	var info := library.find(keep)
 	if info == null and not library.available().is_empty():
@@ -184,6 +262,8 @@ func refresh(select_after: String = "") -> void:
 ## Shows a message in the title bar.
 func say(text: String, problem: bool = false) -> void:
 	_status.text = text
+	if compact:
+		_status.visible = text != ""
 	_status.add_theme_color_override("font_color", StudioUI.WARNING if problem else StudioUI.MUTED)
 	if problem:
 		Log.error(text)
@@ -199,47 +279,46 @@ func copy_to_clipboard(text: String) -> void:
 ## thread. Used for imports and exports, which can take a few seconds for big animations.
 func run_job(work: Callable, done: Callable) -> void:
 	say(Labels.text("studio.working"))
-	var job := {"result": [], "done": done}
-	job["task"] = WorkerThreadPool.add_task(func() -> void: (job["result"] as Array).append(work.call()),
-		false, "Buddy Studio job")
-	_jobs.append(job)
+	jobs.run(work, done, "Buddy Studio job")
 
 
-## Shows what an import did, and picks the first buddy it added or changed.
-func report_import(results: Array) -> void:
+# ---- Adding buddies ---------------------------------------------------------------------------
+
+## Asks for pictures, GIFs or .zip files and adds them as a new buddy. With [param adopt], the
+## mate that opened the Studio then becomes that buddy.
+func add_from_files(adopt: bool = false) -> void:
+	StudioUI.pick(self, Labels.text("app.import_title"), FileDialog.FILE_MODE_OPEN_FILES, StudioUI.buddy_file_filters(),
+		func(paths: PackedStringArray) -> void: add_paths(paths, adopt))
+
+
+## Adds [param paths] (pictures, GIFs, folders, .zip files) as new buddies. Files dragged onto
+## the Studio end up here too.
+func add_paths(paths: PackedStringArray, adopt: bool = false) -> void:
+	var dest := CharacterLibrary.save_folder()
+	run_job(func() -> Array: return BuddyImporter.import_paths(paths, dest, BuddyImporter.Mode.NEW),
+		func(results: Variant) -> void: report_import(results, adopt))
+
+
+## Shows what an import did, and picks the first buddy it added or changed. With [param adopt],
+## the mate that opened the Studio becomes that buddy.
+func report_import(results: Array, adopt: bool = false) -> void:
 	var lines := PackedStringArray()
 	var first := ""
 	var problems := false
 	for result: BuddyImporter.Result in results:
 		lines.append(result.summary())
+		Log.info(result.summary())
 		if result.ok and first == "":
 			first = result.id
 		problems = problems or not result.ok
 	refresh(first)
+	if adopt and first != "" and stage != null and is_instance_valid(stage) and stage.brain != null:
+		stage.set_character(first)
+		characters_changed.emit()  # (so the Settings tab shows the mate's new character)
 	say(lines[0].get_slice("\n", 0) if not lines.is_empty() else "", problems)
 	if problems or lines.size() > 1:
 		StudioUI.tell(self, Labels.text("app.import_title"), "\n\n".join(lines))
 
 
-func _process(_delta: float) -> void:
-	for job in _jobs.duplicate():
-		if WorkerThreadPool.is_task_completed(job["task"]):
-			WorkerThreadPool.wait_for_task_completion(job["task"])
-			_jobs.erase(job)
-			var result: Variant = (job["result"] as Array)[0] if not (job["result"] as Array).is_empty() else null
-			(job["done"] as Callable).call(result)
-
-
 func _exit_tree() -> void:
-	# A job still running is allowed to finish, so nothing is left half-written.
-	for job in _jobs:
-		WorkerThreadPool.wait_for_task_completion(job["task"])
-	_jobs.clear()
 	library.close_all()
-
-
-## Files dragged onto the Studio become a new buddy.
-func _on_files_dropped(files: PackedStringArray) -> void:
-	var dest := CharacterLibrary.save_folder()
-	run_job(func() -> Array: return BuddyImporter.import_paths(files, dest, BuddyImporter.Mode.NEW),
-		func(results: Variant) -> void: report_import(results))

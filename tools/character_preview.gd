@@ -24,7 +24,9 @@ const ACTIONS := ["preview.stand", "preview.walk", "preview.sit", "preview.nap",
 ## before the preview is added to the scene.
 var embedded := false
 
-var library := CharacterLibrary.new()
+## The characters to show. Buddy Studio passes its own (and looks for characters itself); on
+## its own the preview makes one.
+var library: CharacterLibrary = null
 var clock := BeatClock.new()
 var settings := AppSettings.new()
 var conductor: Conductor
@@ -32,6 +34,7 @@ var brain: MateBrain
 var character: CharacterBase
 
 var _infos: Array[CharacterLibrary.CharacterInfo] = []
+var _shown := ""  # the folder of the character on show
 var _moves: Array[DanceMove] = []
 var _action := 0
 # True until the mate has been put in the middle of the canvas. A hidden Buddy Studio tab has
@@ -56,7 +59,10 @@ func _ready() -> void:
 	settings.wander = false
 	settings.auto_dance = false
 	conductor = Conductor.new(clock)
-	library.scan()
+	if library == null:
+		library = CharacterLibrary.new()
+	if not embedded:
+		library.scan()
 	_build_ui()
 	# Wait one frame so the window has its size before the mate is placed in it.
 	await get_tree().process_frame
@@ -72,20 +78,25 @@ func _ready() -> void:
 
 ## Looks for characters again (after one was added or changed), keeping the one shown.
 func refresh() -> void:
-	var keep := _infos[_character_list.selected].folder if _character_list.selected >= 0 and _character_list.selected < _infos.size() else ""
-	library.scan()
+	var keep := _shown
+	if not embedded:
+		library.scan()  # (Buddy Studio has just looked)
 	_infos = library.available()
 	_character_list.clear()
 	for info in _infos:
 		_character_list.add_item(info.display_name)
 	# The characters were loaded afresh, so the one shown is too (or the first, if it has gone).
+	_shown = ""
 	if not open_folder(keep) and not _infos.is_empty():
 		_character_list.select(0)
 		_use_character(0)
 
 
 ## Shows the character in [param folder]. Returns false if there is no such character.
+## (Nothing happens if it is the one already shown, so it carries on with what it was doing.)
 func open_folder(folder: String) -> bool:
+	if folder != "" and folder == _shown:
+		return true
 	for i in range(_infos.size()):
 		if _infos[i].folder == folder:
 			_character_list.select(i)
@@ -132,7 +143,7 @@ func _build_ui() -> void:
 
 	bar.add_child(_label(Labels.text("preview.tempo")))
 	_tempo_list = OptionButton.new()
-	for bpm in [80, 100, 120, 140, 160]:
+	for bpm: int in AppSettings.TEMPOS:
 		_tempo_list.add_item(Labels.text("menu.tempo_bpm", {"bpm": bpm}), bpm)
 	_tempo_list.select(2)
 	_tempo_list.item_selected.connect(func(index: int) -> void: clock.set_bpm(_tempo_list.get_item_id(index)))
@@ -191,6 +202,7 @@ func _label(text: String) -> Label:
 func _use_character(index: int) -> void:
 	if index < 0 or index >= _infos.size():
 		return
+	_shown = _infos[index].folder
 	character = library.load_character(_infos[index].id)
 	if brain == null:
 		brain = MateBrain.new(clock, conductor, settings, character)

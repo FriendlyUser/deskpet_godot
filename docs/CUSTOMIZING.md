@@ -8,14 +8,15 @@ toolkit.
 | --- | --- |
 | Where buddies live, the inbox, exports, menu items | `config/buddy_config.json` |
 | Every text the app shows (menu, dances, messages, Buddy Studio) | `config/labels.json` |
-| How AI prompts are worded | `config/ai_prompts.json` |
 | The app's name in the user folder, its icon, its window | Project Settings |
-| Builds for Windows, macOS, Linux and the web | `export_presets.cfg` (Project > Export) |
+| Builds for Windows, macOS, Linux, the web and Android | `export_presets.cfg` (Project > Export) |
+| What a phone leaves out | `app/platform.gd` |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
-Each `config/` file ships inside every build. Players can lay their own settings over the
-first two from Buddy Studio (**Folders** and **Labels** tabs), which writes
-`user://buddy_config.json` and `user://labels.json` on their computer only.
+Each `config/` file ships inside every build. Players can lay their own over them, on their
+computer only: the **Settings** page's "Your characters" card writes the folder they choose to
+`user://buddy_config.json` (a file that may hold any of the settings below, written by hand),
+and Buddy Studio's **Labels** tab writes `user://labels.json`.
 
 ## Where buddies live
 
@@ -29,9 +30,9 @@ first two from Buddy Studio (**Folders** and **Labels** tabs), which writes
 | `inbox_enabled`, `inbox_folder`, `inbox_watch_seconds`, `inbox_mode` | on, `{user}/inbox`, 5, `update` | The inbox ([AUTOMATION.md](AUTOMATION.md)). |
 | `accept_dropped_files` | `true` | Files dropped on a mate become a buddy; also shows "Add a buddy from a file...". |
 | `exports_folder` | `{user}/exports` | Where GIF and PNG exports go. |
-| `studio_in_menu` | `true` | Show "Buddy Studio..." in the right-click menu. |
+| `settings_in_menu` | `true` | Show "Settings..." in the right-click menu. |
+| `studio_in_menu` | `true` | Show "Buddy Studio..." in the right-click menu. With `false`, "Settings..." opens the Settings page on its own, without the tabs for editing buddies. |
 | `character_tools_in_menu` | `true` | Show the folder, reload and check items in the Character menu. |
-| `allow_api_keys` | `true` | Let each user add their **own** Gemini or Anthropic key in Buddy Studio > AI keys ([AI_PROMPTS.md](AI_PROMPTS.md)). `false` hides it, and nothing ever contacts an AI service. There is no setting for a shared key: never ship one in a build. |
 
 Folders can be written as:
 
@@ -73,8 +74,7 @@ Folders can be written as:
   "inbox_enabled": false,
   "accept_dropped_files": false,
   "studio_in_menu": false,
-  "character_tools_in_menu": false,
-  "allow_api_keys": false
+  "character_tools_in_menu": false
 }
 ```
 
@@ -126,8 +126,8 @@ so a missing label is caught before it ships.
 
 ## Builds
 
-`export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS** and **Web**. Each
-already includes every `.json` and `.txt` file (so the `config/` files and every
+`export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS**, **Web** and
+**Android**. Each already includes every `.json` and `.txt` file (so the `config/` files and every
 `character.json` ship) and leaves out the tests and working folders. Install Godot's export
 templates (Editor > Manage Export Templates), then use Project > Export. Before you sell:
 
@@ -136,7 +136,11 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
 - macOS: change `application/bundle_identifier` from `com.example.deskdancer` to your own, and
   sign and notarise the app.
 - The see-through, always-on-top window is a desktop feature; the Web build is for previews.
-- **Automatic builds**: `.github/workflows/build.yml` tests and builds all four platforms on
+- Android: change `package/unique_name` from `com.example.deskdancer` to your own, and sign
+  with your own key (the top of `.github/workflows/build.yml` lists the repository secrets the
+  automatic build looks for). On a phone the mates live inside the app and some features are
+  left out; the README's "On a phone or tablet" has the list, and `app/platform.gd` decides it.
+- **Automatic builds**: `.github/workflows/build.yml` tests and builds all five platforms on
   GitHub Actions on every push, and publishes a GitHub Release when you push a `v...` tag (see
   the README's "Automatic builds on GitHub"). If you rename the program, change `GAME_NAME` there
   and the file names in `export_presets.cfg` together. Signing needs secrets of your own (your

@@ -8,9 +8,18 @@ extends Node
 ## poke, double-click to dance, drag to carry and throw, right-click for the menu.
 ##
 ## The first mate uses the app's main window; every other mate gets a window of its own.
+##
+## [b]Inside a room.[/b] On a phone (see [Platform]) the mates cannot have windows of their own,
+## so they all live in the app's one window, in a [MateRoom]: [member inside] is true, nothing
+## about the window is moved or resized, and the mate is simply drawn where it is. A finger
+## works like the mouse, and holding it still on the mate opens the menu.
 
 ## How far (in pixels) the mouse must move with the button held before it counts as a drag.
 const DRAG_THRESHOLD := 4
+## The same for a finger, which is never as still as a mouse (in the room's units).
+const TOUCH_THRESHOLD := 12
+## How long (in seconds) a finger must rest on the mate to open the menu, inside a room.
+const HOLD_SECONDS := 0.55
 
 ## The app this mate belongs to.
 var app: DeskDancerApp
@@ -24,6 +33,9 @@ var brain: MateBrain
 var character: CharacterBase
 ## Frames drawn so far (handy for tests).
 var frame_count := 0
+## True when the mate lives inside the app's window, in a [MateRoom], instead of in a window
+## of its own that follows it about the desktop.
+var inside := false
 
 var view: MateView
 var _rng := RandomNumberGenerator.new()
@@ -42,7 +54,8 @@ var _last_pos := Vector2i(-1000000, -1000000)
 var _pressed := false
 var _dragging := false
 var _released_frames := 0
-var _press_at := Vector2i.ZERO
+var _press_at := Vector2.ZERO
+var _held := 0.0
 var _grab := Vector2.ZERO
 
 var _solid_area := Rect2i()
@@ -62,19 +75,22 @@ func setup(owner_app: DeskDancerApp, host_window: Window, mate_settings: MateSet
 	add_child(view)
 	_menu = MateMenu.new(self)
 	window.mouse_exited.connect(_on_mouse_exited)
+	inside = app.room != null
 	_screen = DisplayServer.get_primary_screen()
-	_scaling = _screen_scale(_screen)
+	# (Inside a room the whole window is scaled for the screen already.)
+	_scaling = 1.0 if inside else _screen_scale(_screen)
 	_apply_character()
 
 
 ## Picks a starting spot on the main screen and lets the mate drop in from above.
 ## [param fraction] is how far across the screen (0..1); a negative value picks at random.
 func place_on_screen(fraction: float = -1.0) -> void:
-	_screen = DisplayServer.get_primary_screen()
-	_scaling = _screen_scale(_screen)
+	if not inside:
+		_screen = DisplayServer.get_primary_screen()
+		_scaling = _screen_scale(_screen)
 	_apply_layout()
 	_update_world()
-	var area := DisplayServer.screen_get_usable_rect(_screen)
+	var area := _world()
 	var across := fraction if fraction >= 0.0 else 0.2 + 0.6 * _rng.randf()
 	brain.place(area.position.x + area.size.x * across, area.position.y + area.size.y * 0.4)
 	brain.drop()
@@ -95,24 +111,35 @@ func _apply_layout() -> void:
 	_stage_w = ceili(maxf(1.7 * h, (character.aspect_ratio + 1.0) * h))
 	_stage_h = ceili(1.95 * h)
 	_feet_y = _stage_h - roundi(0.14 * h)
-	if window.size != Vector2i(_stage_w, _stage_h):
+	if not inside and window.size != Vector2i(_stage_w, _stage_h):
 		window.size = Vector2i(_stage_w, _stage_h)
 	brain.height = h
 	view.character_height = h
 
 
-## Tells the brain about the screen the mate is on: its edges, and where the floor is.
+## Where the mate may go: the usable part of the screen it is on, or, inside a room, the
+## room (whose bottom edge is the floor).
+func _world() -> Rect2:
+	if inside:
+		return app.room.world
+	return Rect2(DisplayServer.screen_get_usable_rect(_screen))
+
+
+## Tells the brain about the place the mate is in: its edges, and where the floor is.
 func _update_world() -> void:
-	var area := DisplayServer.screen_get_usable_rect(_screen)
+	var area := _world()
 	brain.left_x = area.position.x
 	brain.right_x = area.end.x
 	brain.top_y = area.position.y
-	# Stand a few pixels above the edge of the usable area so the whole shadow is visible.
-	brain.floor_y = area.end.y - roundf(0.04 * brain.height)
+	# On the desktop, stand a few pixels above the edge of the usable area so the whole
+	# shadow is visible.
+	brain.floor_y = area.end.y if inside else area.end.y - roundf(0.04 * brain.height)
 
 
 ## Moves the window so the feet are where the brain says they are.
 func _apply_position() -> void:
+	if inside:
+		return  # the window stays put, and the mate is drawn where it is (view.origin is zero)
 	var pos := Vector2i(roundi(brain.foot_x - _stage_w / 2.0), roundi(brain.foot_y - _feet_y))
 	if pos != _last_pos:
 		window.position = pos
@@ -147,7 +174,9 @@ func _process(delta: float) -> void:
 	# Work out which monitor the mate is on. While it is carried or thrown it can cross
 	# monitors, so check every frame then, and only now and then otherwise.
 	_screen_check_in -= delta
-	if _screen_check_in <= 0.0 or brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL:
+	if inside:
+		pass  # one window, one screen
+	elif _screen_check_in <= 0.0 or brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL:
 		var probe := Vector2i(int(brain.foot_x), int(brain.foot_y - brain.height * 0.5))
 		var found := _screen_at(probe)
 		if found >= 0:
@@ -161,11 +190,36 @@ func _process(delta: float) -> void:
 	_update_world()
 	if _pressed:
 		_follow_pointer()
+		_held += delta
+		if inside and _pressed and not _dragging and _held >= HOLD_SECONDS:
+			# A finger resting on the mate is the right-click of a touch screen.
+			_finish_press(false)
+			_menu.open()
 	brain.update(delta)
 	_apply_position()
-	_update_click_through()
+	if not inside:
+		_update_click_through()
 	view.queue_redraw()
 	frame_count += 1
+
+
+## The rectangle around the character, in the window's own pixels: what a click must land in
+## to be meant for the mate.
+func _body_rect() -> Rect2:
+	var h := brain.height
+	var aspect := character.aspect_ratio
+	var half_w := (maxf(0.5 * aspect, 0.2 + 0.2 * aspect) + 0.16) * h
+	var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
+	var top := feet.y - (brain.body.y + 1.22) * h
+	return Rect2(feet.x - half_w, top, 2.0 * half_w, feet.y + 0.1 * h - top)
+
+
+## Where the pointer (or finger) is, in the units the brain works in: screen pixels on the
+## desktop, the window's own inside a room.
+func _pointer() -> Vector2:
+	if inside:
+		return window.get_mouse_position()
+	return Vector2(DisplayServer.mouse_get_position())
 
 
 ## Keeps clicks on the empty part of the stage from being swallowed, by telling the window
@@ -179,18 +233,13 @@ func _update_click_through() -> void:
 			and brain.particles.items.is_empty() and brain.energy < 0.02
 	var clips_drawing := OS.get_name() == "Windows"
 	if app.settings.click_through and (resting or not clips_drawing):
-		var h := brain.height
-		var aspect := character.aspect_ratio
-		var half_w := (maxf(0.5 * aspect, 0.2 + 0.2 * aspect) + 0.16) * h
-		var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
-		var top := feet.y - (brain.body.y + 1.22) * h
-		var bottom := feet.y + 0.1 * h
+		var body := _body_rect()
 		# Snap to a coarse grid so tiny movements do not make a new shape every frame.
-		var grid := maxi(4, int(h * 0.06))
-		var x0 := floori((feet.x - half_w) / grid) * grid
-		var x1 := ceili((feet.x + half_w) / grid) * grid
-		var y0 := floori(top / grid) * grid
-		var y1 := ceili(bottom / grid) * grid
+		var grid := maxi(4, int(brain.height * 0.06))
+		var x0 := floori(body.position.x / grid) * grid
+		var x1 := ceili(body.end.x / grid) * grid
+		var y0 := floori(body.position.y / grid) * grid
+		var y1 := ceili(body.end.y / grid) * grid
 		wanted = Rect2i(x0, y0, x1 - x0, y1 - y0)
 		want = true
 
@@ -214,16 +263,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
+		# In a room the window is shared, so a press is only this mate's if it lands on it.
+		# (A release always is, to finish a press or a drag that started here.)
+		if inside and button.pressed and not _body_rect().has_point(button.position):
+			return
+		if inside and not button.pressed and not _pressed:
+			return
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			if button.pressed:
 				if button.double_click:
 					_finish_press(false)
 					toggle_dance()
 				else:
-					var at := DisplayServer.mouse_get_position()
+					var at := _pointer()
 					_pressed = true
 					_dragging = false
 					_released_frames = 0
+					_held = 0.0
 					_press_at = at
 					_grab = Vector2(at.x - brain.foot_x, at.y - brain.foot_y)
 			else:
@@ -243,15 +299,17 @@ func _unhandled_input(event: InputEvent) -> void:
 ## While the button is held: start a drag once the pointer has moved far enough, and carry
 ## the mate along with it.
 func _follow_pointer() -> void:
-	var at := DisplayServer.mouse_get_position()
-	if not _dragging and (absi(at.x - _press_at.x) > DRAG_THRESHOLD or absi(at.y - _press_at.y) > DRAG_THRESHOLD):
+	var at := _pointer()
+	var slack := TOUCH_THRESHOLD if inside else DRAG_THRESHOLD
+	if not _dragging and (absf(at.x - _press_at.x) > slack or absf(at.y - _press_at.y) > slack):
 		_dragging = true
 		brain.begin_drag()
 	if _dragging:
 		brain.drag_to(at.x - _grab.x, at.y - _grab.y)
 	# If the release happened somewhere the window never heard about it, let go anyway. A
 	# few frames' grace leaves time for the normal release event to arrive first.
-	if (DisplayServer.mouse_get_button_state() & MOUSE_BUTTON_MASK_LEFT) == 0:
+	var buttons := Input.get_mouse_button_mask() if inside else DisplayServer.mouse_get_button_state()
+	if (buttons & MOUSE_BUTTON_MASK_LEFT) == 0:
 		_released_frames += 1
 		if _released_frames >= 3:
 			_finish_press(false)
@@ -293,6 +351,7 @@ func set_character(id: String) -> void:
 	character = app.library.load_character(id)
 	_apply_character()
 	app.settings.save()
+	Log.info("The mate is now %s" % character.id)
 
 
 ## Reads this mate's character again after the character folders were rescanned.

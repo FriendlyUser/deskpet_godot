@@ -1,0 +1,117 @@
+class_name Platform
+## What this device can do, in one place, so the rest of the app never has to ask "is this a
+## phone?" itself.
+##
+## On a computer each mate is a little see-through window of its own that walks about the
+## desktop. A phone or tablet cannot do that, so there the app has a [b]smaller feature set[/b]:
+## [br]- the mates live [b]inside[/b] the app's own window, on a floor drawn by [MateRoom];
+## [br]- a finger does what the mouse does: tap to poke, double-tap to dance, drag to carry, and
+##   hold still to open the menu (there is no right-click);
+## [br]- the Settings page fills the screen, and leaves out what needs a desktop: opening a
+##   folder in the file manager, choosing another folder, Buddy Studio's editors, always-on-top
+##   and click-through.
+##
+## Start the app with [code]--inside[/code] on a computer to try all of that without a phone.
+
+## Set by [code]--inside[/code] on the command line: behave like a phone on a computer.
+static var force_inside := false
+
+
+## True on phones and tablets (Android and iOS).
+static func is_mobile() -> bool:
+	return OS.has_feature("mobile")
+
+
+## True when the mates live inside the app's own window instead of in windows of their own.
+static func inside_window() -> bool:
+	return force_inside or is_mobile()
+
+
+## True where a folder can be shown in the system's file manager.
+static func can_open_folders() -> bool:
+	return not is_mobile() and not OS.has_feature("web")
+
+
+## True where the user can be asked for a file to add (the system's own file picker). Phones
+## have one too; it hands back a "content://" address, which [BuddyImporter] knows how to read.
+static func can_pick_files() -> bool:
+	if OS.has_feature("web"):
+		return false
+	return not is_mobile() or DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+
+
+## How many screen pixels make one unit of the interface. 1 on a computer. On a phone the
+## screen is small and dense, so everything is scaled up to the size Android itself uses for
+## text and buttons (160 units to the inch).
+static func ui_scale() -> float:
+	if not is_mobile():
+		return 1.0
+	return clampf(DisplayServer.screen_get_dpi() / 160.0, 1.0, 4.0)
+
+
+## How far the system's bars and the camera cut-out reach into [param window] from each edge,
+## as [code][left, top, right, bottom][/code] in the window's own units. All zero on a computer.
+static func safe_margins(window: Window) -> Array[float]:
+	var none: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	if not is_mobile():
+		return none
+	var safe := DisplayServer.get_display_safe_area()
+	var size := DisplayServer.window_get_size(window.get_window_id())
+	if safe.size.x <= 0 or safe.size.y <= 0 or size.x <= 0 or size.y <= 0:
+		return none
+	var scale := maxf(window.content_scale_factor, 0.01)
+	# Never more than a fifth of the screen, whatever the system reports.
+	var most := Vector2(size) * 0.2
+	var margins: Array[float] = [
+		clampf(safe.position.x, 0.0, most.x) / scale,
+		clampf(safe.position.y, 0.0, most.y) / scale,
+		clampf(size.x - safe.end.x, 0.0, most.x) / scale,
+		clampf(size.y - safe.end.y, 0.0, most.y) / scale,
+	]
+	return margins
+
+
+## The name a phone's file picker shows for the file at a "content://" [param address] (such as
+## "walk_8x1.png"), or "" if the phone will not say. The address itself often holds only a
+## number, and the name matters: it says which animation a picture is, and its grid.
+## (Android only; asked of Android's own ContentResolver, as Godot has no call for it.)
+static func content_name(address: String) -> String:
+	var found: Variant = _ask_android_for_name(address) if OS.has_feature("android") else null
+	return found if found is String else ""
+
+
+# Kept apart from content_name(): if Android refuses any step here, only this function stops,
+# and the caller carries on without a name.
+static func _ask_android_for_name(address: String) -> Variant:
+	if not Engine.has_singleton("AndroidRuntime"):
+		return null
+	var activity: Variant = Engine.get_singleton("AndroidRuntime").call("getActivity")
+	var uri_class: Variant = JavaClassWrapper.wrap("android.net.Uri")
+	if activity == null or uri_class == null:
+		return null
+	var resolver: Variant = activity.call("getContentResolver")
+	var uri: Variant = uri_class.call("parse", address)
+	if resolver == null or uri == null:
+		return null
+	var cursor: Variant = resolver.call("query", uri, PackedStringArray(["_display_name"]), null, null)
+	if cursor == null:
+		return null
+	var found: Variant = null
+	if cursor.call("moveToFirst"):
+		found = cursor.call("getString", 0)
+	cursor.call("close")
+	return found
+
+
+## Shows [param folder] in the file manager, creating it first if it is not there yet.
+## Returns "" or what went wrong.
+static func open_folder(folder: String) -> String:
+	var path := ProjectSettings.globalize_path(folder)
+	if not can_open_folders():
+		return "Folders cannot be opened on this device: %s" % path
+	if not DirAccess.dir_exists_absolute(path):
+		DirAccess.make_dir_recursive_absolute(path)
+	var error := OS.shell_open(path)
+	if error != OK:
+		return "Could not open the folder %s (%s)" % [path, error_string(error)]
+	return ""

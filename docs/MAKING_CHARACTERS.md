@@ -12,9 +12,8 @@ Only use artwork you made or have permission to use.
 **The easy way: Buddy Studio.** Right-click a mate and choose **Character > Buddy Studio...**
 (or open `tools/buddy_studio.tscn` in Godot and press **F6**). It makes new buddies, imports
 pictures, GIFs, folders and .zip files, adds sprites to a buddy, sets up every animation by
-pointing and clicking, previews it, exports GIFs and PNGs, and writes prompts for AI image tools
-([AI_PROMPTS.md](AI_PROMPTS.md)). Everything below is what it does for you, for when you want to
-know or prefer to work by hand.
+pointing and clicking, previews it, and exports GIFs and PNGs. Everything below is what it does
+for you, for when you want to know or prefer to work by hand.
 
 ---
 
@@ -47,9 +46,9 @@ also works. A photo with a busy background will not.
 - **The inbox:** anything put in the inbox folder (**Character > Open inbox folder**) is added
   automatically after a few seconds. See [AUTOMATION.md](AUTOMATION.md) for the inbox and the
   command line.
-- Which folders are searched, and where new buddies go, can be changed in Buddy Studio's
-  **Folders** tab, or for a whole build in `config/buddy_config.json` (see
-  [CUSTOMIZING.md](CUSTOMIZING.md)).
+- Where new buddies go is shown on the **Settings** page ("Your characters"), which can open
+  that folder or change it. Which folders are searched can be set for a whole build in
+  `config/buddy_config.json` (see [CUSTOMIZING.md](CUSTOMIZING.md)).
 - **In the Godot project:** put the folder in `res://characters` to ship it with the app (see
   "Exporting" in the [README](../README.md) for one setting to change on its pictures).
 - **Anywhere else**, while testing: start the app with `-- --characters <the folder holding it>`.
@@ -220,7 +219,8 @@ durations and anchors.
 
 ### Checking your character
 
-- Buddy Studio's **Buddies** tab shows the full report for whichever buddy is picked.
+- Buddy Studio's **Buddies** tab writes the full report for the buddy that is picked when you
+  press **Check its files**.
 - The animation editor (`tools/animation_editor.tscn`, also Buddy Studio's **Animations** tab)
   shows each animation playing, the grid on the whole picture, and where the feet are; saving
   also checks that the app can load the result.

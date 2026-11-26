@@ -1,6 +1,6 @@
 class_name BatchCommands
 ## Carries out the command line's automation options (see [CommandLine]): adding buddies,
-## exports, prompts and labels, without showing a mate. Each job prints a plain report and
+## exports and labels, without showing a mate. Each job prints a plain report and
 ## [method run] returns an exit code (0 = everything worked), so scripts can check it.
 ##
 ## Example: add every .zip in a downloads folder as a buddy (Windows PowerShell):
@@ -67,8 +67,6 @@ static func run(options: CommandLine, library: CharacterLibrary) -> int:
 	if options.export_character != "":
 		failed = _export(options, library) or failed
 
-	if options.ai_prompt != "":
-		print(_prompts(options, library))
 	return 1 if failed else 0
 
 
@@ -121,24 +119,6 @@ static func _export(options: CommandLine, library: CharacterLibrary) -> bool:
 			for path: String in written:
 				print("Saved %s" % ProjectSettings.globalize_path(path))
 	return failed
-
-
-## AI prompts for an existing buddy (its saved brief), or for a new one of that name.
-static func _prompts(options: CommandLine, library: CharacterLibrary) -> String:
-	var folder := _find_folder(options.ai_prompt, library)
-	var brief: AiPrompt.Brief
-	var keys := AiPrompt.standard_keys()
-	if DirAccess.dir_exists_absolute(folder):
-		brief = AiPrompt.load_brief(folder)
-		var listed: Variant = FrameExporter.clip_keys(folder)
-		if listed is PackedStringArray and not (listed as PackedStringArray).is_empty():
-			keys = listed
-	else:
-		brief = AiPrompt.Brief.new()
-		brief.name = options.ai_prompt
-	if options.clip != "all":
-		return AiPrompt.animation_prompt(brief, SpritePackLoader.normalise_key(options.clip)[0])
-	return AiPrompt.pack_prompt(brief, keys)
 
 
 ## A folder given on the command line, or the folder of the buddy with that id.

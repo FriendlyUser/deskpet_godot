@@ -1,6 +1,9 @@
 class_name MateSettings
 ## The saved settings of one mate on the desktop.
 
+## The sizes offered in the menu and on the Settings page (1 = 100%).
+const SIZES := [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
+
 ## Which character this mate is: the name of a folder in a characters folder,
 ## such as [code]"kori"[/code] or [code]"remix"[/code].
 var character := ""
