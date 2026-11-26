@@ -100,7 +100,8 @@ func _build() -> void:
 		folder_buttons.add_child(StudioUI.button(Labels.text("settings.open_folder"), _open_characters_folder))
 	folder_buttons.add_child(StudioUI.button(Labels.text("settings.copy_path"), func() -> void:
 		_studio.copy_to_clipboard(StudioUI.shown_path(_folder))))
-	if desktop:
+	if Platform.can_open_folders():
+		# (Only where there are folders of the user's own to choose from: not on a phone or the web.)
 		folder_buttons.add_child(StudioUI.button(Labels.text("settings.change_folder"), _choose_folder))
 		_usual_folder = StudioUI.button(Labels.text("settings.usual_folder"), func() -> void: _set_folder(""))
 		folder_buttons.add_child(_usual_folder)

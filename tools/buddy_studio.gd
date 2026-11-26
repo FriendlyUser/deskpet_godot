@@ -56,7 +56,7 @@ var start_tab := "settings"
 ## Every buddy, shared by the tabs.
 var library := CharacterLibrary.new()
 ## Runs slow work in the background (see [method run_job]).
-var jobs := BackgroundJobs.new()
+var jobs: BackgroundJobs
 
 var _selected: CharacterLibrary.CharacterInfo = null
 var _status: Label
@@ -72,6 +72,7 @@ func _ready() -> void:
 	if settings == null:
 		settings = AppSettings.load_from_disk()
 	theme = StudioUI.make_theme(Platform.inside_window())
+	jobs = BackgroundJobs.new()
 	add_child(jobs)
 	library.scan()
 	# Start on the buddy of the mate that opened the Studio, else the one a new mate starts as.

@@ -31,8 +31,9 @@ var conductor: Conductor
 var stages: Array[MateStage] = []
 ## The options the app was started with.
 var options: CommandLine
-## Runs imports in the background.
-var jobs := BackgroundJobs.new()
+## Runs imports in the background. (Made once the app knows it is staying: a command-line
+## job quits before it would be used.)
+var jobs: BackgroundJobs
 ## The room the mates live in when they share the app's window (see [Platform]); null on a desktop.
 var room: MateRoom
 
@@ -62,6 +63,7 @@ func _ready() -> void:
 		# A job for a script (adding buddies, exporting...): do it and quit, no mates.
 		get_tree().quit(BatchCommands.run(options, library))
 		return
+	jobs = BackgroundJobs.new()
 	add_child(jobs)
 	if options.fresh:
 		settings = AppSettings.new()
@@ -481,6 +483,7 @@ func quit() -> void:
 	if conductor != null:
 		settings.save()
 	# Imports still running are left to finish, so no buddy is left half-written.
-	jobs.finish_all()
+	if jobs != null:
+		jobs.finish_all()
 	library.close_all()
 	get_tree().quit()
