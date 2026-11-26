@@ -14,8 +14,10 @@
   `app/platform.gd` decides what a phone leaves out; `--inside` tries it on a computer.
 - **Adding a character on a phone**: Settings > Add a character from a file... uses the phone's
   own file picker; `BuddyImporter` reads the "content://" addresses it hands back.
-- **Automatic Android build**: the workflow builds `DeskDancer-android.apk`, installs it on an
-  emulated phone and tries it with a "finger" (`.github/android/smoke.sh`).
+- **Automatic Android build**: the workflow builds `DeskDancer-android.apk`, then installs a
+  copy of it on an emulated phone and tries it with a "finger" (`.github/android/smoke.sh`):
+  the room, the Settings page, a switch, adding a character from a GIF with the phone's file
+  picker, the Back button.
 - `"settings_in_menu"` in `config/buddy_config.json`; `--inside` on the command line.
 - "Save changes as I make them" can be switched off (`auto_save` in `settings.json`).
 - 41 new automatic checks; the 32 that covered the AI code went with it (194 in all).
@@ -44,6 +46,8 @@
 
 ### Changed
 - Tick boxes and switches no longer light up their whole row in Buddy Studio.
+- `--verbose` given straight to an exported build now reaches the app. (Godot keeps that
+  option for itself, so before it only worked after a lone `--`.)
 - On Android the app follows the phone's orientation (Project Settings > Display > Window >
   Handheld > Orientation is "Sensor").
 
