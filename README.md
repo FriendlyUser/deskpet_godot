@@ -94,7 +94,7 @@ Right-click a mate and choose **Settings...** It is one page:
 
 | Card | What is on it |
 | --- | --- |
-| **This mate** | Its character and its size. |
+| **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo. |
 | **On the desktop** | Always on top, click through empty space. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |

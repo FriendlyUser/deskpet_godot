@@ -98,6 +98,7 @@ const DEFAULTS := {
 	"settings.mate": "This mate",
 	"settings.character": "Character",
 	"settings.size": "Size",
+	"settings.edit_character": "Edit this character...",
 	"settings.touch_help": "Tap the mate to poke it, double-tap to make it dance, drag it to carry it, and hold a finger on it for the menu.",
 	"settings.behaviour": "What the mates do",
 	"settings.tempo": "Tempo",

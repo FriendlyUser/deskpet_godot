@@ -121,6 +121,7 @@
   "settings.characters": "Your characters",
   "settings.characters_saved_in": "Characters you add or make are saved in:",
   "settings.copy_path": "Copy path",
+  "settings.edit_character": "Edit this character...",
   "settings.folder_changed": "Your characters are now saved in {path}",
   "settings.mate": "This mate",
   "settings.open_folder": "Open folder",

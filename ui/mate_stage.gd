@@ -16,6 +16,8 @@ extends Node
 
 ## How far (in pixels) the mouse must move with the button held before it counts as a drag.
 const DRAG_THRESHOLD := 4
+## The same for a finger, which is never as still as a mouse (in the room's units).
+const TOUCH_THRESHOLD := 12
 ## How long (in seconds) a finger must rest on the mate to open the menu, inside a room.
 const HOLD_SECONDS := 0.55
 
@@ -298,7 +300,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## the mate along with it.
 func _follow_pointer() -> void:
 	var at := _pointer()
-	if not _dragging and (absf(at.x - _press_at.x) > DRAG_THRESHOLD or absf(at.y - _press_at.y) > DRAG_THRESHOLD):
+	var slack := TOUCH_THRESHOLD if inside else DRAG_THRESHOLD
+	if not _dragging and (absf(at.x - _press_at.x) > slack or absf(at.y - _press_at.y) > slack):
 		_dragging = true
 		brain.begin_drag()
 	if _dragging:

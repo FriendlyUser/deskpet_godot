@@ -3,7 +3,8 @@ extends ScrollContainer
 ##
 ## It is the first tab of Buddy Studio on a computer, and the whole of the settings screen on a
 ## phone (see [Platform]). The cards:
-## [br]- [b]This mate[/b]: which character it is and how big (only when a mate opened the page).
+## [br]- [b]This mate[/b]: which character it is and how big, and a button that opens that
+##   character in the Studio's editor (only when a mate opened the page).
 ## [br]- [b]What the mates do[/b]: wandering, dancing on their own, gravity, sparkles, the tempo.
 ## [br]- [b]On the desktop[/b]: always on top, click-through (computers only).
 ## [br]- [b]Your characters[/b]: [i]where they are saved[/i], with buttons to open that folder,
@@ -73,6 +74,9 @@ func _build() -> void:
 		StudioUI.field(mate, Labels.text("settings.size"), _size, 150, 110)
 		if not desktop:
 			mate.add_child(StudioUI.note(Labels.text("settings.touch_help")))
+		elif not _studio.compact:
+			# Straight to the tools for changing this character, in the Studio's other tabs.
+			StudioUI.button_row(mate).add_child(StudioUI.button(Labels.text("settings.edit_character"), _edit_character))
 
 	var behaviour := StudioUI.card(left, Labels.text("settings.behaviour"))
 	for switch: String in ["wander", "auto_dance", "gravity", "effects"]:
@@ -225,6 +229,17 @@ func _on_character_selected(index: int) -> void:
 	if not _loading and mate != null and index >= 0 and index < _characters.size():
 		mate.set_character(_characters[index].id)
 		_show_saving()
+
+
+## Opens the mate's character in the Animations tab (or, for a character drawn in code, which
+## has no pictures to edit, shows it in the Buddies tab).
+func _edit_character() -> void:
+	var mate := _mate()
+	if mate == null:
+		return
+	_studio.select_id(mate.settings.character)
+	var picked: CharacterLibrary.CharacterInfo = _studio.selected()
+	_studio.show_tab("buddies" if picked == null or picked.drawn else "animations")
 
 
 func _on_size_selected(index: int) -> void:

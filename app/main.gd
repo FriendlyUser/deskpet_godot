@@ -150,8 +150,11 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			quit()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			# A phone's Back button closes the Settings page first, then the app.
-			if _studio != null:
+			# A phone's Back button closes whatever is on top: a menu or a message box, then
+			# the Settings page, then the app.
+			if _close_menus_and_messages():
+				pass
+			elif _studio != null:
 				close_studio()
 			else:
 				quit()
@@ -159,6 +162,23 @@ func _notification(what: int) -> void:
 			# A phone may close an app that is out of sight without telling it again.
 			if conductor != null:
 				settings.save()
+
+
+## Closes every menu and message box that is open. Returns true if there was one.
+func _close_menus_and_messages() -> bool:
+	var closed := false
+	for node in get_tree().root.find_children("*", "Window", true, false):
+		var window := node as Window
+		if not window.visible:
+			continue
+		if window is Popup:
+			window.hide()
+			closed = true
+		elif window is AcceptDialog and not window is FileDialog:
+			window.hide()
+			(window as AcceptDialog).canceled.emit()  # (as if Cancel was pressed: it tidies itself away)
+			closed = true
+	return closed
 
 
 ## The app's own window becomes the first mate's stage: see-through, no frame, on top.
