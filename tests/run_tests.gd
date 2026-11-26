@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_test_settings()
 	_test_loader_helpers()
 	_test_kori()
+	_test_ember()
 	_test_image_template()
 	_test_sprite_maps()
 	_test_remix()
@@ -194,6 +195,30 @@ func _test_kori() -> void:
 	kori.close()
 
 
+func _test_ember() -> void:
+	print("Ember (picture character with WebP sprite sheets)")
+	var result: Variant = SpritePackLoader.load_pack("ember", "res://characters/ember")
+	_check(result is SpriteCharacter, "Ember loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var ember: SpriteCharacter = result
+	_check(ember.load_now(true) and ember.problem() == "", "every clip of Ember decodes")
+	_check(ember.display_name == "Ember" and is_equal_approx(ember.preferred_height, 163.0), "name and height")
+	_check(ember.clip_names().size() == 10, "ten clips")
+	var dance_names := []
+	for clip in ember.dance_clips:
+		dance_names.append(clip.display_name)
+	_check(dance_names == ["Happy Flames", "Fireworks", "Flare Up", "Hot Potato"], "dances in order: %s" % [dance_names])
+	var idle := ember.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
+	# The sheet's cells are 267 x 432 with two empty pixels all round. The outside of Ember's
+	# glow is very faint: it does not count as the drawing, but it must not be cut off either.
+	_check(idle.frame_size == Vector2i(265, 430) and idle.content_width < 255.0,
+		"the faint edge of the glow is kept: frames of %s, the drawing %d wide" % [idle.frame_size, idle.content_width])
+	_check(is_equal_approx(ember.get_clip("dance_fireworks").seconds, 2.0), "Fireworks lasts two seconds")
+	ember.close()
+
+
 func _test_image_template() -> void:
 	print("Picture template")
 	var result: Variant = SpritePackLoader.load_pack("template", "res://characters/_templates/image_pack")
@@ -249,7 +274,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	_check(ids.has("remix") and ids.has("kori"), "the library finds Remix and Kori: %s" % [ids])
+	_check(ids.has("remix") and ids.has("kori") and ids.has("ember"), "the library finds Remix, Kori and Ember: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")
@@ -265,7 +290,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori"]:
+	for id in ["remix", "kori", "ember"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42

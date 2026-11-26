@@ -766,17 +766,22 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 			continue
 		bounds = used if not found else bounds.merge(used)
 		found = true
+	# Everything drawn, however faintly: this much of each frame is kept.
+	var drawn := bounds
 	if found:
+		# What counts as the drawing, for its size and where its feet are.
 		bounds = _ignore_faint_edges(frames, bounds)
 		found = bounds.size.x > 0 and bounds.size.y > 0
 	if not found:
 		bounds = Rect2i(0, 0, frame_w, frame_h)
+		drawn = bounds
 
-	# Trim the empty margin, leaving a pixel of breathing room for smooth edges.
-	var crop_left := maxi(0, bounds.position.x - 1)
-	var crop_top := maxi(0, bounds.position.y - 1)
-	var crop_right := mini(frame_w, bounds.end.x + 1)
-	var crop_bottom := mini(frame_h, bounds.end.y + 1)
+	# Trim the empty margin, leaving a pixel of breathing room for smooth edges. The faint
+	# edges are kept: cutting them off would leave a straight line through a soft glow or shadow.
+	var crop_left := maxi(0, drawn.position.x - 1)
+	var crop_top := maxi(0, drawn.position.y - 1)
+	var crop_right := mini(frame_w, drawn.end.x + 1)
+	var crop_bottom := mini(frame_h, drawn.end.y + 1)
 	var crop := Rect2i(crop_left, crop_top, crop_right - crop_left, crop_bottom - crop_top)
 
 	var shrink := 1.0

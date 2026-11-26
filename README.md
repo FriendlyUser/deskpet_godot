@@ -31,11 +31,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 232 automatic checks cover the engine and the toolkit.
+  setting is commented. 245 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with two buddies:
+It comes with three buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -49,6 +49,17 @@ whole body. It is also the buddy every other one falls back to if it cannot be l
 `characters/kori/_source`). It blinks, shivers, drips, waddles and sits on a little puddle, and
 has three dances of its own: **Ice Skate**, **Meltdown** and **Brr!**. Kori is the buddy a new
 mate starts as.
+
+![Ember in six poses](docs/ember.png)
+
+**Ember** is a ball of fire with a flame on its head, another picture buddy drawn by a script
+(in `characters/ember/_source`), brought over from the DeskDancer desktop app. Its flame
+flickers all the time, leans back when Ember moves and stays upright when it leans, and burns
+down to a little flicker with a wisp of smoke when it naps. It glows, lets embers drift up,
+waddles about on stubby legs and has three dances of its own: **Flare Up**, when its flame
+roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot to foot on a
+floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
+burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
 
 ## The guides
 
@@ -236,6 +247,7 @@ ui/                    the windows: one MateStage per mate, its MateView, the me
 characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
+  ember/               Ember the fireball (the same, with WebP sprite sheets)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -282,7 +294,7 @@ godot --headless -s tests/run_tests.gd
 ```
 
 The tests check the maths, every dance move, dance sessions, the settings, the picture loader,
-sprite maps, both characters, a simulated minute and a half of each mate's life, and the whole
+sprite maps, all three characters, a simulated minute and a half of each mate's life, and the whole
 toolkit: labels (including that every label used in a script exists), folder settings, the
 command line, GIF writing and reading (against a GIF made by another program too), exports,
 AI prompts, the user's own AI keys (the requests are built and the replies read, but nothing is
@@ -323,7 +335,7 @@ macOS, right-click the app and choose **Open** the first time). To publish the w
 GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
 variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
 
-The pictures of a picture character are read by the app itself. Kori's sheets and the template
+The pictures of a picture character are read by the app itself. Kori's and Ember's sheets and the template
 have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
 Studio saves into `res://characters` get them automatically. If you copy a picture character into
 `res://characters` by hand, select its images in the FileSystem dock and set **Import As: Keep
