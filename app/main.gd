@@ -49,7 +49,9 @@ var _studio_holder: Node
 
 func _ready() -> void:
 	options = CommandLine.parse_current()
-	Log.verbose = options.verbose
+	# (An exported game given --verbose directly never sees it: Godot keeps that one for
+	# itself. Asking Godot whether it is being verbose covers both.)
+	Log.verbose = options.verbose or OS.is_stdout_verbose()
 	Platform.force_inside = options.inside
 	if options.help:
 		print(CommandLine.HELP_TEXT)

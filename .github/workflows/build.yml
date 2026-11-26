@@ -194,10 +194,14 @@ jobs:
           path: build/web
 
   android:
-    name: Android (build, then try it on an emulated phone)
+    name: Android (build, then try it on an emulated phone, ${{ matrix.gpu }})
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [swiftshader_indirect, swangle_indirect]
     steps:
       - uses: actions/checkout@v4
 
@@ -272,6 +276,7 @@ jobs:
           ls -la dist
 
       - name: Upload Android
+        if: matrix.gpu == 'swiftshader_indirect'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.GAME_NAME }}-android
@@ -286,6 +291,9 @@ jobs:
           df -h / | tail -1
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL
           df -h / | tail -1
+
+      - name: Tools for looking at the screenshots
+        run: python3 -m pip install --quiet pillow
 
       # The emulator needs hardware virtualisation, which the runner has but does not open up.
       - name: Enable KVM
@@ -302,7 +310,7 @@ jobs:
           target: google_apis
           # A phone-sized screen, so everything is scaled the way it is on a real phone.
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/android/smoke.sh dist/${{ env.GAME_NAME }}-android.apk smoke-android
 
@@ -310,7 +318,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-android
+          name: smoke-android-${{ matrix.gpu }}
           path: smoke-android
           if-no-files-found: ignore
           retention-days: 14

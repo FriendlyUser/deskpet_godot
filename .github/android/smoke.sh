@@ -16,7 +16,11 @@ pkg=com.example.deskdancer
 mkdir -p "$out"
 failed=0
 
-shot() { adb exec-out screencap -p > "$out/$1.png"; }
+# Takes a screenshot, and says in the log what is in it (see look.py).
+shot() {
+  adb exec-out screencap -p > "$out/$1.png"
+  python3 "$(dirname "$0")/look.py" "$out/$1.png" || true
+}
 log() { echo "== $*"; }
 # The app's own lines in the phone's log (Godot prints under the tag "godot").
 app_log() { adb logcat -d -s godot:V 2> /dev/null; }
@@ -101,6 +105,9 @@ adb shell wm density
 # A GIF for the app to make a character from, where the phone's file picker will find it.
 adb push tests/fixtures/external_encoder.gif /sdcard/Download/smoke_buddy.gif > /dev/null
 adb shell content call --method scan_volume --uri content://media --arg external_primary > /dev/null 2>&1 || true
+# The app fills the screen, and the first time any app does, Android lays a "Viewing full
+# screen" tip over it that swallows the first touch. Say it has been seen.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 
 log "starting the app"
@@ -181,7 +188,9 @@ fi
 
 adb logcat -d > "$out/logcat.txt"
 log "what the app logged"
-app_log | grep -v -F "Settings button" | tail -40
+app_log | grep -E "Room |Settings (opened|closed)|Setting .* is now|The mate is now|Added |Could not add|OpenGL API|SCRIPT ERROR" | tail -30
+log "errors the app logged (the emulator's software graphics card is known to refuse some of Godot's shaders)"
+app_log | grep -E " E godot" | grep -v -E "^\s*$" | sed -E 's/^.* E godot *: //' | sort | uniq -c | sort -rn | head -12
 if app_log | grep -q -E "SCRIPT ERROR|USER SCRIPT ERROR"; then
   echo "FAIL  a script error was logged"
   failed=1
