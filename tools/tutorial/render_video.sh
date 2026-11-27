@@ -9,6 +9,12 @@
 # than real time) and closes by itself.
 set -e
 GODOT="${1:-godot}"
+# The recording needs its own override.cfg for a moment. One that is there already is yours:
+# it is not touched, and the recording does not start.
+if [ -e override.cfg ]; then
+	echo "There is an override.cfg in this folder already. Move it away first, then run this again." >&2
+	exit 1
+fi
 cp tools/tutorial/movie_override.cfg override.cfg
 trap 'rm -f override.cfg' EXIT
 mkdir -p build

@@ -22,7 +22,7 @@ extends Control
 ## The script: [function to call, seconds, caption]. Captions may use {app}, {author}, {email}.
 const STEPS := [
 	["_title", 5.0, ""],
-	["_show_dancers", 6.0, "Three buddies come with {app}: Remix the DJ, Kori the ice cube and Ember the fireball."],
+	["_show_dancers", 6.0, "Buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sprig the swordsman, Sherlock and Dracula."],
 	["_more_dancing", 6.0, "On your desktop: click a buddy to say hello, double-click to dance, drag to carry it, right-click for the menu."],
 	["_studio_settings", 5.0, "Buddy Studio: right-click a buddy > Character > Buddy Studio... Settings is its first tab."],
 	["_studio_buddies", 5.0, "Buddies: every buddy, with its files checked. Make, import, copy, rename and delete them."],

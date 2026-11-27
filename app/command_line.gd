@@ -99,6 +99,12 @@ var ai_prompt := ""
 var list_labels := false
 ## A file to write every label to (--write-labels), or "".
 var write_labels := ""
+## What is wrong with the options ("" if nothing): one that needs a value was given none, or
+## was given one it cannot use. The app says so and quits rather than guessing.
+var problem := ""
+
+## The values --format takes.
+const FORMATS := ["gif", "sheet", "frames"]
 
 
 ## Reads the options the app was started with.
@@ -118,6 +124,8 @@ static func parse(args: PackedStringArray) -> CommandLine:
 	while i < args.size():
 		var word := args[i]
 		var next := args[i + 1] if i + 1 < args.size() else ""
+		if next.begins_with("--"):
+			next = ""  # the next option, not a value for this one
 		# Options that take a value use up the next word too.
 		var takes_value := true
 		match word:
@@ -144,6 +152,8 @@ static func parse(args: PackedStringArray) -> CommandLine:
 				o.clip = next if next != "" else "all"
 			"--format":
 				o.export_format = next.to_lower()
+				if next != "" and not FORMATS.has(o.export_format):
+					o.problem = "--format takes one of: %s (not \"%s\")" % [", ".join(FORMATS), next]
 			"--out":
 				o.out_folder = next
 			"--scale":
@@ -177,7 +187,9 @@ static func parse(args: PackedStringArray) -> CommandLine:
 						o.list_characters = true
 					"--list-labels":
 						o.list_labels = true
-		i += 2 if takes_value else 1
+		if takes_value and next == "" and o.problem == "":
+			o.problem = "%s needs a value after it" % word
+		i += 2 if takes_value and next != "" else 1
 	return o
 
 

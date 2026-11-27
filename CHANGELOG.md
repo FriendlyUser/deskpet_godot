@@ -1,5 +1,142 @@
 # Changelog
 
+## Unreleased: Sherlock and Dracula
+
+### New
+- **Sherlock**, a pocket-sized detective in a deerstalker and a tweed Inverness coat, with his
+  magnifying glass: he looks about through it (his eye huge behind the lens), examines his
+  shoes when he sits, and naps with his hat over his eyes. He waves the glass on every beat of
+  the built-in moves (**Glass Wave**) and has three dances of his own: **Violin Solo**,
+  **Elementary!** and **On the Case**, a ten-second mystery that ends with a kitten riding on
+  his hat. Pick him under **Character**, or start with `-- --character sherlock`.
+- **Dracula**, a little vampire count in a cape that is black outside and crimson inside, with
+  a pet bat that hangs from his collar and now and then flies a lap round his head. He sips from
+  a goblet when he sits, naps wrapped in his cape, and folds his arms, not amused, when he is
+  picked up. He flings his cape wide on every beat (**Cape Swish**) and has two dances of his
+  own: **Bat Swarm** and **Night Flight**, ten seconds as a bat under a crescent moon. Pick him
+  under **Character**, or start with `-- --character dracula`.
+- Both are original designs of public-domain characters, drawn entirely by the scripts in their
+  `_source` folders with `tools/chibi_art.py`, a set of drawing tools any picture buddy drawn
+  by a script can use: smooth shapes, cel shading and rim light, eyes, brows and mouths, arms
+  that bend at the elbow, cloth that swings on springs, and the writing of the sheets, their
+  `.import` files and `character.json`. Their long dances are saved at fewer pixels and drawn
+  back up to size, so each buddy takes about 140 MB with every animation loaded and under 4 MB
+  on disk. `python3 make_frames.py --showcase` draws their pictures in the README.
+
+### Checked
+- 26 more automatic checks (335 in all): Sherlock and Dracula load with every animation, with
+  their names, heights, dances and timings; their long dances are drawn at full size and no
+  animation is shrunk on loading; and both live a simulated minute and a half like the others.
+
+## Unreleased: Sprig, and choosing which buddies a build ships with
+
+### New
+- **Sprig**, the little swordsman in a green cap, comes over from the DeskDancer desktop app:
+  every animation (Sword Pump, the Spin Attack, idle, walk, kneeling, napping, carried) with
+  its frames and frame times exactly as they are there. Pick him under **Character**, or start
+  with `-- --character sprig`.
+- **Choose which buddies a build ships with**: `python3 tools/choose_characters.py kori sprig`
+  leaves the others out of every export preset (`--all` puts them back). The automatic build
+  takes the same choice when run by hand. Remix always ships.
+- **Character packs**: the automatic build zips every buddy on its own
+  (`BuddyStudioDesktop-character-<id>.zip`, also attached to releases), so a player of a build
+  without that buddy adds it by dropping the zip on a mate.
+- `tools/convert_animation.py` can save the sheets as WebP (`--format webp`, much smaller for
+  painted art), write the `.import` files a shipped buddy needs (`--import-files`) and take the
+  converted files away (`--remove-originals`). It is how a buddy of the desktop app comes over.
+
+### Fixed
+- `tools/convert_animation.py` read every frame of an animated WebP as lasting 0.1 s (the
+  picture library it uses does not report WebP frame times), which changed the speed of every
+  WebP it converted. It now reads the times from the file. Long animations whose frames divide
+  into only two columns are no longer laid out as a strip thousands of pixels tall.
+
+### Checked
+- 12 more automatic checks (309 in all): Sprig loads with every animation and its timings, he
+  lives a simulated minute and a half like the others, and a character pack made from a
+  shipped buddy installs with every animation.
+
+## Unreleased: a review before release
+
+The whole app was read through for the things that only show once it is in people's hands:
+lost settings, files from strangers, and running all day. Thirty-three automatic checks were
+added with the fixes (297 in all).
+
+### Your files
+- **Nothing is lost to the new name.** Settings, buddies, renamed labels and AI keys kept in
+  the old `DeskDancer` user folder are moved into the `Buddy Studio Desktop` one the first time
+  the app starts (`app/user_files.gd`). Nothing already in the new folder is replaced.
+- **AI keys saved before the rename are read again.** The rename had also changed the password
+  the key file is locked with, so the old file could not be opened, and the next save wrote
+  over it.
+- **Settings are written whole or not at all.** The file used to be emptied and then filled, so
+  closing the computer at the wrong moment left an empty file and the app quietly started again
+  from its defaults. A file that cannot be read (settings, the folder settings, AI keys) is now
+  kept as `<name>.unreadable` before anything is saved over it.
+- **Buddy Studio on its own and the mates no longer undo each other's settings.** Each used to
+  write the whole file as it remembered it; now a save takes over what the other one changed.
+
+### Fixed
+- **AI keys: the list of models could never be fetched.** The reply was turned into a piece of
+  text on its way to the tab, which stopped with an error and stayed on "Working...". A model
+  name typed by hand is now kept when it is finished, not letter by letter, and an empty box
+  means the usual model again.
+- **A mate on a monitor that is unplugged** stayed on a screen that no longer existed, out of
+  sight for good. It now moves to the main screen.
+- **The inbox** added the same file again every few seconds (a new copy each time, in "new"
+  mode) when it could not move it away afterwards, for instance while another program had it
+  open. It now waits until the file changes.
+- **Updating a buddy** with a picture whose file name differs (`walk_4x1.png` over
+  `walk_2x1.png`) reported success and went on using the old picture.
+- **A new buddy named like one that comes with the app** (a picture called `kori.png` dropped
+  on a mate) took Kori's place in the menu. It is now called `kori-2`.
+- **Help in a build that hides Settings** led to the Settings page through its Help button.
+  Such a build's Help now opens the help alone.
+- **The command line:** an option with its value missing (`--add-character` and nothing after
+  it) started the mates and never finished; it is now an error, with exit code 2, as are a
+  `--config` file that is not there and an unknown `--format`. `--check-character` exits with 1
+  when it finds a problem. `--to` with a plain folder name means that folder where the
+  command is run, like `--out`.
+- **Help pages:** a file name such as `*.png` in a code span was shown as italics, and a
+  characters folder with `*`, `|` or `[` in its name broke the page it was shown on.
+- A file dropped on the app after the first mate had been removed (phones, `--inside`) was
+  added without a word, with an error in the log.
+
+### Safer with files from strangers
+- **Only pictures are taken from a download.** A .zip or folder dropped on the app is searched
+  for pictures, GIFs, `character.json` and text notes; scripts, scenes and anything else are
+  left out, and the report says so. (In a project that keeps its buddies inside `res://`, a
+  script in a download would have been run.)
+- **An animation's name can no longer be a path.** A `character.json` naming a clip
+  `dance/../../x` could make an export, or a sprite added in Buddy Studio, land outside its
+  folder. A clip's picture must also be inside the buddy's own folder.
+- **Memory:** a GIF of a few kilobytes could ask for tens of gigabytes (every frame was kept
+  whole, with no limit on the total), and so could a `character.json` listing the same large
+  rectangle many times. Both now have a budget, a PNG that claims to be enormous is refused
+  before it is unpacked, and a GIF that is too big says how many frames of its size would fit.
+- **AI requests** do not follow redirects (the key travels in a header), and a reply has a
+  size limit.
+
+### Running all day
+- The app draws at most 60 times a second, instead of as fast as the monitor refreshes.
+- The Documents and Desktop folders are looked up once, not on every inbox check (on Linux
+  each lookup started another program).
+- The log file is added to, instead of being read and rewritten whole for every line.
+
+### Builds
+- The tutorial recorder (`tools/tutorial/`), the guides' pictures and the project's tooling
+  files are no longer packed into the builds.
+- `tools/tutorial/render_video.sh` refuses to run over an `override.cfg` of your own instead of
+  replacing and then deleting it.
+
+### Not changed, and worth knowing
+- The Android and macOS app IDs are still `com.example.buddystudiodesktop`. An app store needs
+  an ID of your own; changing it later makes the stores treat it as a different app.
+- On Android the rename made a different app, so a phone keeps the old one and its buddies
+  next to the new one; one app cannot read another's files there.
+- The web build still takes the desktop's path (windows that move about), which a browser does
+  not offer. It was not tried in a browser for this review.
+
 ## Unreleased: model lists, and a fix in the Animations tab
 
 ### New
@@ -28,7 +165,8 @@
   builds are `Open Buddy Studio.cmd` (Windows) and `open-buddy-studio.sh` (Linux).
 - The app's user folder is now `Buddy Studio Desktop` (Windows `%APPDATA%\Buddy Studio Desktop`),
   and its log `buddy-studio-desktop.log`. Settings, buddies and AI keys saved by an earlier
-  version stay in the old folder: copy its contents into the new one to keep them.
+  version are moved over from the old folder the first time the app starts (see the review
+  above).
 - App IDs are `com.example.buddystudiodesktop` (macOS and Android); the main class is
   `BuddyDesktopApp`.
 - The About page and README credit David Li only; links to code hosting were removed. (The

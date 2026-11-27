@@ -36,11 +36,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 264 automatic checks cover the engine and the toolkit.
+  setting is commented. 335 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with three buddies:
+It comes with six buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -65,6 +65,52 @@ waddles about on stubby legs and has three dances of its own: **Flare Up**, when
 roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot to foot on a
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
+
+![Sprig in five poses](docs/sprig.png)
+
+**Sprig**, a little swordsman in a green cap, comes from the DeskDancer desktop app. He blinks,
+the long tail of his cap swings after him when he moves, he kneels with the point of his sword
+in the ground, and he punches the sword up on every beat of the built-in dance moves. His own
+move is the **Spin Attack**: the blade charges up with light, he spins round twice leaving a
+ring of light behind it, and comes out of it with the sword held high in a shower of sparks.
+Pick him under **Character**, or start with `-- --character sprig`. How he was brought over is
+in `characters/sprig/_source`. Sprig is fan art of a Nintendo character, and Nintendo had no
+part in it.
+
+![Sherlock in seven poses](docs/sherlock.png)
+
+**Sherlock** is a pocket-sized detective in a deerstalker and a tweed Inverness coat, never
+without his magnifying glass. He raises it to look about (his eye swims up huge behind the
+lens), strokes his chin in thought, examines his shoes when he sits down, and dozes with his hat
+tipped over his eyes; his cape and coat tails swing after him when he moves. He waves his glass
+on every beat of the built-in dance moves, and has three dances of his own: **Violin Solo**,
+playing with his eyes closed as the notes float up; **Elementary!**, puzzling under a "?" until
+it comes to him in a burst of sparkles; and **On the Case**, a ten-second mystery in which he
+spots paw prints, sneaks after them through his glass and finds the kitten that made them,
+which rides home on his hat. Pick him under **Character**, or start with
+`-- --character sherlock`.
+
+![Dracula in six poses](docs/dracula.png)
+
+**Dracula** is a little vampire count with a widow's peak, red eyes and two small fangs, in a
+tall-collared cape that is black outside and crimson inside, with a pet bat that hangs from his
+collar. His cape stirs as he stands, his bat wakes now and then to fly once round his head, he
+sips from a goblet when he sits, and he naps wrapped in his cape with the bat asleep upside
+down beside him. He flings his cape wide on every beat of the built-in dance moves, and has two
+dances of his own: **Bat Swarm**, vanishing in a puff of smoke while a swarm of bats circles
+where he stood; and **Night Flight**, ten seconds as a bat looping under a crescent moon with
+his little bat close behind, before he lands as himself with a bow. Pick him under
+**Character**, or start with `-- --character dracula`.
+
+Sherlock Holmes (from Arthur Conan Doyle's stories) and Count Dracula (from Bram Stoker's novel)
+are public-domain characters. These two are original designs, drawn entirely by the scripts in
+their `_source` folders with the drawing tools in `tools/chibi_art.py`; nothing in them is
+traced or taken from a picture.
+
+A build does not have to ship every buddy: `python3 tools/choose_characters.py kori sprig`
+ships just those two, and every buddy is also made as a zip of its own that adds it to a build
+made without it. See "Which buddies a build ships with" in
+[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md).
 
 ## The guides
 
@@ -268,6 +314,8 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
+  sprig/               Sprig, from the DeskDancer desktop app (WebP sprite sheets)
+  sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -279,6 +327,8 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula)
+  choose_characters.py which buddies a build ships with
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
@@ -356,7 +406,7 @@ macOS, right-click the app and choose **Open** the first time). To publish the w
 GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
 variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
 
-The pictures of a picture character are read by the app itself. Kori's and Ember's sheets and the template
+The pictures of a picture character are read by the app itself. The shipped buddies' sheets and the template
 have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
 Studio saves into `res://characters` get them automatically. If you copy a picture character into
 `res://characters` by hand, select its images in the FileSystem dock and set **Import As: Keep
@@ -417,7 +467,9 @@ Buddy Studio Desktop is made by **David Li**. For more information, questions, i
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
 Remix, Kori and Ember are original characters made for Buddy Studio Desktop, which is built with
-the Godot engine.
+the Godot engine. Sherlock and Dracula are original designs of two public-domain characters,
+Arthur Conan Doyle's detective and Bram Stoker's vampire. Sprig is fan art of a Nintendo
+character, from a drawing commissioned by the project's owner; Nintendo had no part in it.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

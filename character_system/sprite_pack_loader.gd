@@ -26,6 +26,14 @@ const UNSUPPORTED_EXTENSIONS := ["gif"]
 const MAX_FRAMES_PER_CLIP := 400
 ## Pictures bigger than this many pixels in total are refused (64 megapixels).
 const MAX_PIXELS := 64000000
+## The most pixels one animation's frames may add up to (96 megapixels, 384 MB once they are
+## unpacked). A sheet cut into a grid can never pass it; a list of frame rectangles or a
+## folder of frames could ask for far more than the pictures on disk suggest.
+const MAX_CLIP_PIXELS := 96000000
+## The longest side a frame rectangle may have, and the furthest it may start from the corner.
+const MAX_SIDE := 32768
+## character.json files (and the other settings files) longer than this are refused.
+const MAX_JSON_CHARACTERS := 2000000
 
 ## Frames longer than this on their longest side are shrunk when a pack is loaded. The
 ## shrink is cancelled out when drawing, so it changes how sharp a mate is, never how big.
@@ -375,6 +383,9 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 					if not (entry is Array and (entry as Array).size() == 4 and _is_number(entry[0])
 							and _is_number(entry[1]) and _is_number(entry[2]) and _is_number(entry[3])):
 						return "Clip '%s': every entry of \"frames\" must be [x, y, width, height]." % clip_name
+					for number: Variant in entry:
+						if float(number) < 0.0 or float(number) > MAX_SIDE:
+							return "Clip '%s': a frame in \"frames\" is outside the picture." % clip_name
 					src.rects.append(Rect2i(int(entry[0]), int(entry[1]), int(entry[2]), int(entry[3])))
 			src.fps = _number(c, "fps", 0.0)
 			if c.get("loop") is bool:
@@ -406,9 +417,19 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 			if src.count == 0:
 				src.count = src.columns
 
+		for place: String in [src.file, src.folder]:
+			if _leaves_folder(place):
+				return "Clip '%s': \"%s\" is not inside the buddy's own folder." % [clip_name, place]
 		claimed[(src.file if src.file != "" else src.folder).replace("\\", "/")] = true
 		sources[src.key] = src
 	return ""
+
+
+## True if [param place], a file or folder named in character.json, points anywhere but
+## inside the buddy's folder: a full path, or one that climbs out with "..".
+static func _leaves_folder(place: String) -> bool:
+	var path := place.replace("\\", "/")
+	return path.begins_with("/") or path.contains(":") or path.split("/").has("..")
 
 
 static func _is_number(value: Variant) -> bool:
@@ -427,6 +448,10 @@ static func normalise_key(raw: String) -> Array:
 	var columns := 1
 	var rows := 1
 	var key := raw.strip_edges().to_lower().replace(" ", "_").replace("-", "_")
+	# A key is used as a file name (exports, sprites added to a buddy), so nothing that means
+	# something in a path may be in one: no "/", no "..", no drive letters.
+	for unsafe: String in ["/", "\\", ":", ".", "*", "?", "\"", "<", ">", "|"]:
+		key = key.replace(unsafe, "_")
 	var sheet := RegEx.create_from_string("_(\\d+)x(\\d+)$")
 	var m := sheet.search(key)
 	if m != null:
@@ -575,6 +600,10 @@ static func _load_image_bytes(image: Image, path: String) -> Error:
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if bytes.is_empty():
 		return ERR_FILE_CANT_READ
+	if _png_pixels(bytes) > MAX_PIXELS:
+		# A PNG says how big it is in its first bytes. One that is far too big is turned
+		# away here, before unpacking it takes gigabytes of memory.
+		return ERR_OUT_OF_MEMORY
 	match path.get_extension().to_lower():
 		"png":
 			return image.load_png_from_buffer(bytes)
@@ -600,6 +629,8 @@ static func read_image(path: String) -> Variant:
 	if FileAccess.file_exists(path):
 		image = Image.new()
 		var error := _load_image_bytes(image, path)
+		if error == ERR_OUT_OF_MEMORY:
+			return "%s is too large." % path.get_file()
 		if error != OK:
 			return "Could not read %s (%s). Is it really a picture?" % [path.get_file(), error_string(error)]
 	elif path.begins_with("res://") and ResourceLoader.exists(path):
@@ -659,6 +690,7 @@ static func read_frames(dir: String, src: ClipSource, options: PackOptions, want
 	var frames: Array[Image] = []
 	if src.folder != "":
 		var folder := dir.path_join(src.folder)
+		var pixels := 0
 		for file in list_files(folder):
 			if frames.size() >= wanted:
 				break
@@ -668,6 +700,9 @@ static func read_frames(dir: String, src: ClipSource, options: PackOptions, want
 			if one is String:
 				return one
 			var image: Image = one
+			pixels += image.get_width() * image.get_height()
+			if pixels > MAX_CLIP_PIXELS:
+				return _too_many_pixels(src.folder + "/")
 			_maybe_remove_background(image, options)
 			frames.append(image)
 		return frames
@@ -680,8 +715,12 @@ static func read_frames(dir: String, src: ClipSource, options: PackOptions, want
 	var whole := Rect2i(0, 0, sheet.get_width(), sheet.get_height())
 	if not src.rects.is_empty():
 		# A sprite map with a rectangle for each frame.
+		var pixels := 0
 		for i in range(mini(wanted, src.rects.size())):
 			var rect := src.rects[i]
+			pixels += rect.size.x * rect.size.y
+			if pixels > MAX_CLIP_PIXELS:
+				return _too_many_pixels(src.file)
 			if rect.size.x < 1 or rect.size.y < 1 or not whole.encloses(rect):
 				return "Frame %d of \"frames\" (%d, %d, %d, %d) is not inside %s, which is %dx%d." % [
 					i + 1, rect.position.x, rect.position.y, rect.size.x, rect.size.y, src.file, whole.size.x, whole.size.y]
@@ -703,6 +742,21 @@ static func read_frames(dir: String, src: ClipSource, options: PackOptions, want
 			var cell_y := (cell / src.columns) * cell_h
 			frames.append(sheet.get_region(Rect2i(cell_x, cell_y, cell_w, cell_h)))
 	return frames
+
+
+static func _too_many_pixels(what: String) -> String:
+	return "The frames of %s add up to more than %d million pixels. Use fewer or smaller frames." % [
+		what, MAX_CLIP_PIXELS / 1000000]
+
+
+## How many pixels a PNG says it has (width x height, from its header), or 0 if [param bytes]
+## is not a PNG.
+static func _png_pixels(bytes: PackedByteArray) -> int:
+	if bytes.size() < 24 or bytes[0] != 0x89 or bytes[1] != 0x50 or bytes[2] != 0x4E or bytes[3] != 0x47:
+		return 0
+	var width := (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19]
+	var height := (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23]
+	return width * height
 
 
 ## Everything a pack is made of, without loading it: its settings and where each clip's
@@ -1038,6 +1092,8 @@ static func _strip_trailing_commas(text: String) -> String:
 
 ## Parses JSON leniently (see [method strip_json_extras]). Returns null if it is not valid.
 static func parse_json(text: String) -> Variant:
+	if text.length() > MAX_JSON_CHARACTERS:
+		return null
 	var json := JSON.new()
 	if json.parse(strip_json_extras(text)) != OK:
 		return null

@@ -220,6 +220,30 @@ file names above):
 Kori's own `character.json` (in `res://characters/kori`) is a real example with sheets,
 durations and anchors.
 
+### Drawing one with a script
+
+Kori, Ember, Sherlock and Dracula have no pictures behind them: a Python script in each one's
+`_source` folder draws every frame. Sherlock's and Dracula's use `tools/chibi_art.py`, drawing
+tools for this kind of 2D chibi buddy (numpy and Pillow only): smooth shapes, cel shading and
+rim light, eyes, brows and mouths, arms that bend at the elbow, cloth that swings on springs,
+and `build_pack`, which draws each clip, saves frames that do not change only once, and writes
+the sheets, their `.import` files and `character.json`. Each clip is a short function from time
+to a pose and one `render` function draws any pose, so a new dance is a new function and a
+line in `CLIPS`. To start your own, copy one of the two `_source` folders into a new buddy's
+folder.
+
+```bash
+cd characters/sherlock/_source
+python3 make_frames.py                 # every animation (about two minutes)
+python3 make_frames.py idle walk       # only these
+python3 make_frames.py --sheet         # also sheet.png, a few frames of every animation
+python3 make_frames.py --showcase      # the picture in the README (docs/sherlock.png)
+```
+
+A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the size, and gets
+a `scale` in `character.json` so the app draws it back up to size: that is how the two
+ten-second dances keep their memory down.
+
 ### Checking your character
 
 - Buddy Studio's **Buddies** tab writes the full report for the buddy that is picked when you

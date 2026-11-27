@@ -31,15 +31,18 @@ static func error(message: String) -> void:
 	printerr(line)
 	# Logging must never take the app down, so every step here is allowed to fail quietly.
 	_mutex.lock()
-	var existing := ""
+	# The line is added to the end of the file. A file that has grown past MAX_BYTES is
+	# started again, so the log can never fill a disk.
+	var file: FileAccess = null
 	if FileAccess.file_exists(FILE_PATH):
-		var old := FileAccess.open(FILE_PATH, FileAccess.READ)
-		if old != null:
-			if old.get_length() <= MAX_BYTES:
-				existing = old.get_as_text()
-			old.close()
-	var file := FileAccess.open(FILE_PATH, FileAccess.WRITE)
+		file = FileAccess.open(FILE_PATH, FileAccess.READ_WRITE)
+		if file != null and file.get_length() > MAX_BYTES:
+			file.close()
+			file = null
+	if file == null:
+		file = FileAccess.open(FILE_PATH, FileAccess.WRITE)
 	if file != null:
-		file.store_string(existing + line + "\n")
+		file.seek_end()
+		file.store_string(line + "\n")
 		file.close()
 	_mutex.unlock()
