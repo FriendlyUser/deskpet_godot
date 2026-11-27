@@ -81,9 +81,11 @@ burst in the sky. Pick it under **Character**, or start with `-- --character emb
 
 ![Lark in six poses](docs/lark.png)
 
-**Lark the bard** carries a honey-coloured lute with a red ribbon on its neck, and plays it. She
-has a copper bob with one braid, freckles, a teal cap with a long cream feather tipped in
-scarlet, a laced teal vest, a plum skirt and striped stockings. She strums and sings along now
+**Lark the bard** carries a honey-coloured lute with a carved rosette and a red ribbon on its
+neck, and plays it. She has a copper bob with one braid, freckles, a teal cap with a gold band
+and two feathers (a long cream plume tipped in scarlet and a small barred one), lace at her
+throat and puffed sleeves slashed to show teal, a laced teal bodice trimmed with gold, a plum
+skirt over a lace petticoat, striped stockings and laced boots. She strums and sings along now
 and then as she stands about, plays on her lap when she sits, and naps hugging the lute with her
 cap slipped over her eyes. Her braid, the feather and the ribbon swing as she moves. Her four
 dances: **Strum Along**, **Ballad** (slow, eyes closed, singing), **Jig** (hopping from foot to
@@ -93,15 +95,18 @@ sparks, and a bow).
 ![Rowan in six poses](docs/rowan.png)
 
 **Rowan the swordsman** has spiky chestnut hair with a cowlick that will not lie down, a plaster
-on his cheek, a long crimson scarf, a steel breastplate over a navy tunic, and a plain steel
-sword that he carries on his shoulder (and twirls, now and then, finishing with a wink). He
+on his cheek, a long crimson scarf, a steel breastplate with a rowan leaf on it over a navy
+tunic, a steel guard on his sword arm's shoulder, leather bracers, and a steel sword with a
+sapphire in its gold cross-guard that he carries on his shoulder (and twirls, now and then,
+finishing with a wink). He
 polishes the blade when he sits and dozes with a bubble at his nose. His dances: **Sword
 Swing**, **Whirlwind** (a crouch while the wind gathers, two turns with the blade held out in a
 ring of wind, and the sword held high in a burst of sparks) and **Knight's Salute**.
 
 Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
-with a drawing kit for chibi people that they share (`characters/_chibi`): no picture went into
-them. They are original characters made for this app.
+with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
+part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part): no
+picture went into them. They are original characters made for this app.
 
 ## The guides
 

@@ -9,7 +9,7 @@ rebuilt.
 
 ```bash
 pip install numpy pillow
-python3 make_frames.py               # every clip and character.json, about a minute
+python3 make_frames.py               # every clip and character.json, a few minutes
 python3 make_frames.py idle dance    # only the clips named
 python3 make_frames.py --sheet       # also sheet.png, every frame on one page
 python3 make_frames.py --preview     # only preview.png: a few poses, for trying changes quickly
@@ -19,11 +19,16 @@ Then right-click a mate and choose **Character > Reload characters**.
 
 ## Who he is
 
-A young swordsman: spiky chestnut hair with a cowlick, round ears, amber eyes and a plaster on
-his cheek, a long crimson scarf, a navy tunic with a gold hem under a steel breastplate, a steel
-guard on his sword arm's shoulder, leather bracers, dark trousers and brown boots. His sword is
-a plain steel arming sword with a gold cross-guard and pommel, and an empty scabbard rides at his
-belt.
+A young swordsman: spiky chestnut hair (a darker layer of spikes behind the rest) with a
+cowlick, round ears, amber eyes and a plaster on his cheek, and a long crimson scarf with a
+fringe. He wears a navy tunic with an embroidered gold hem under a polished steel breastplate,
+riveted and trimmed with gold, with a rowan leaf and its berries raised on it (the tree he is
+named after); steel plates over his hips, a guard of three steel plates on his sword arm's
+shoulder, leather bracers strapped on with gold studs, a belt with an oval gold buckle set with
+a blue stone and a pouch, dark trousers, and brown boots with a strap and buckle. His sword is a
+steel arming sword with a fuller, the bevel facing the light bright and the other dull, a gold
+cross-guard with curled ends and a sapphire, a leather-wrapped grip and a gold pommel; its
+scabbard, dark red leather with gold fittings, rides at his belt.
 
 **Why he exists.** DeskDancer's swordsman, Sprig, is fan art of a video game character, so he
 cannot go into a build that is sold. Rowan fills the same role (a cheerful chibi swordsman with
@@ -35,16 +40,19 @@ or the character Sprig is drawn after beyond being a boy with a sword:
 | Hair, ears | blond, pointed ears | spiky chestnut with a cowlick, round ears |
 | Head | a long, floppy green cap | bare; a long crimson scarf at his neck |
 | Face | blue eyes | amber eyes, a plaster on his cheek |
-| Clothes | green tunic, brown belt and boots, a shield on his back | navy tunic, steel breastplate and shoulder guard, a scabbard at his belt |
-| Sword | (the game's) | a plain arming sword with a gold cross-guard |
+| Clothes | green tunic, brown belt and boots, a shield on his back | navy tunic, steel breastplate with a rowan leaf, steel shoulder guard, leather bracers, a scabbard at his belt |
+| Sword | (the game's) | an arming sword with a sapphire in a gold cross-guard |
 | Moves | Sword Pump, Spin Attack (charge, spin, glow) | Sword Swing, Whirlwind (wind gathers, two turns, a ring of wind), Knight's Salute |
 
 ## How it works
 
 **His shape.** Everything is a shape: a run of points along a smooth curve, or (his hair) a run
-of corners, each rounded off a little, so the spikes stay sharp. Each part has a dark edge round
-it and a band of shadow on the side away from the light, drawn four times larger than it is
-saved and averaged down.
+of corners, each rounded off a little, so the spikes stay sharp. Each part is lit by the kit
+(see `characters/_chibi/README.md`): a coloured edge, a gradient, soft bands of shadow on the
+side away from the light and a rim of light, drawn four times larger than it is saved and
+averaged down. His steel is lit harder than cloth (a stronger gradient, crisper shadow, a bright
+streak), and whichever bevel of the blade faces the light is the bright one, so it stays right
+as the sword turns.
 
 **The sword.** Each clip says where his sword hand is and which way the blade points; his arm
 reaches for the hand, bending at the elbow. The sword is drawn behind him, between his body and

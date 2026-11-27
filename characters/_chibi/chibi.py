@@ -5,16 +5,20 @@ make_frames.py out of shapes, the way Kori and Ember are. This file holds what t
 
 - shapes (smooth curves through points, ovals, ribbons that swell and thin) and moving them
   about (3x3 matrices);
-- a Canvas that draws parts with a dark edge round them and a band of shadow on the side
-  away from the light (cel shading), drawn four times larger and averaged down for smooth
-  edges;
+- light and colour: every colour is a Tone (its shadow, deep shadow, light, rim of light and
+  edge worked out from it: shadows go darker and a little lilac, lights warm), and a Canvas
+  paints each part lit the same way, from up and to the left: a gentle gradient across it,
+  two soft-edged bands of shadow on its far side, a cool rim of light, and a coloured edge
+  that is heavier on the shadow side; shadows cast from one part onto another, soft light,
+  the ring of shine on hair, stitching, and a dark line round the whole figure; all drawn
+  four times larger and averaged down, for smooth edges;
 - faces: big eyes that blink, smile, widen and narrow, mouths, brows, blush;
 - an arm in two parts that bends at the elbow, legs that swing and lift, a body that bends
   at the waist and a head that tilts;
 - springs that make hair, feathers and scarves trail behind and swing back;
 - music notes, sparkles and streaks of wind;
-- turning clips (functions of time) into frames, sprite sheets and character.json, as the app
-  reads them.
+- turning clips (functions of time) into frames (drawn on every processor there is), sprite
+  sheets and character.json, as the app reads them.
 
 Positions are in units: x = 0 runs up the buddy's middle, y = 0 is the floor and y grows
 downwards, as on screen. The folder's name starts with "_", so the app never loads it as a
@@ -22,8 +26,8 @@ buddy, and exports leave it out. Needs numpy and pillow.
 """
 import json
 import math
+import os
 import sys
-from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -135,6 +139,40 @@ def inset(points, by):
     return p + across * (by if clockwise else -by)
 
 
+def closed(points):
+    """A shape's outline as a line that comes back to where it starts (for `stroke`)."""
+    p = np.asarray(points, float)
+    return np.vstack([p, p[:1]])
+
+
+def along(points, step):
+    """Points every `step` units along a line, and the way the line runs at each."""
+    p = np.asarray(points, float)
+    seg = np.hypot(*np.diff(p, axis=0).T)
+    dist = np.concatenate([[0.0], np.cumsum(seg)])
+    at = np.arange(step / 2, dist[-1], step) if dist[-1] > step else np.array([dist[-1] / 2])
+    x = np.interp(at, dist, p[:, 0])
+    y = np.interp(at, dist, p[:, 1])
+    dx = np.interp(at, dist, np.gradient(p[:, 0]))
+    dy = np.interp(at, dist, np.gradient(p[:, 1]))
+    ang = np.degrees(np.arctan2(dy, dx))
+    return np.stack([x, y], 1), ang
+
+
+def dashes(points, on, off):
+    """A line cut into dashes `on` units long with gaps of `off`: for stitching."""
+    p = np.asarray(points, float)
+    seg = np.hypot(*np.diff(p, axis=0).T)
+    dist = np.concatenate([[0.0], np.cumsum(seg)])
+    out = []
+    start = off / 2
+    while start + on <= dist[-1]:
+        at = np.linspace(start, start + on, 4)
+        out.append(np.stack([np.interp(at, dist, p[:, 0]), np.interp(at, dist, p[:, 1])], 1))
+        start += on + off
+    return out
+
+
 def star(cx, cy, size, angle=0.0, thin=0.2):
     """A four-pointed sparkle."""
     pts = []
@@ -200,11 +238,62 @@ def ramp(stops, t):
     return out
 
 
+# ---------------------------------------------------------------- light and colour
+# The light comes from up and to the left. Every part is lit the same way: a gentle gradient
+# across it (lighter towards the light), a crisp band of shadow on its far side with a deeper
+# one at its very edge, and a thin cool rim of light along its right-hand edge, as if a second,
+# softer light were behind the buddy. Shadows lean cool and a little purple, lights warm: that
+# is most of what makes a flat colour look round.
+
+LIGHT_DIR = (-0.55, -0.835)     # towards the light (unit length)
+CEL = 0.42                      # how much of a part is in shadow: the share of its thickness
+RIM = 2.4                       # how wide the rim of light is, in units
+
+
+def thickness(shapes):
+    """About how thick some shapes are (twice their area over their outline: the radius of a
+    circle, the width of a long strip), in units."""
+    area = perim = 0.0
+    for s in shapes:
+        p = np.asarray(s, float)
+        if len(p) < 3:
+            continue
+        x, y = p[:, 0], p[:, 1]
+        area += abs(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)) / 2
+        perim += np.sum(np.hypot(*(np.roll(p, -1, 0) - p).T))
+    return 2 * area / max(perim, 1e-6)
+
+
+SHADE = (206, 184, 228)          # what shadow multiplies a colour by: darker, and a little lilac
+GLOW = (255, 246, 222)           # what light mixes a colour towards: paler, and a little warm
+SKY = (218, 236, 255)            # the colour of the rim of light
+
+
+def _times(c, t, k=1):
+    return tuple(int(round(v * (w / 255.0) ** k)) for v, w in zip(c[:3], t))
+
+
+class Tone:
+    """A colour and the colours it takes in light and in shade. Shadows are the colour
+    multiplied by a soft lilac (darker, cooler, a little purple, and richer, as real shadows
+    are); lights are the colour taken towards a warm white; the edge is a deep version of the
+    colour itself, so outlines are coloured rather than plain ink. Any of them can be given
+    instead, to tune a material (skin, metal, cloth)."""
+
+    def __init__(self, base, shadow=None, deep=None, light=None, rim=None, edge=None, ink=None):
+        self.base = tuple(base[:3])
+        self.shadow = tuple(shadow) if shadow else _times(self.base, SHADE)
+        self.deep = tuple(deep) if deep else _times(self.shadow, SHADE, 1.3)
+        self.light = tuple(light) if light else mix(self.base, GLOW, 0.36)
+        self.rim = tuple(rim) if rim else mix(mix(self.base, (255, 255, 255), 0.5), SKY, 0.5)
+        self.edge = tuple(edge) if edge else mix(_times(self.deep, SHADE, 2.2), INK if ink is None else ink, 0.45)
+
+
+def tone(c):
+    return c if isinstance(c, Tone) else Tone(c)
+
+
 # ---------------------------------------------------------------- drawing
-
-LIGHT = (-5.0, -6.0)    # the cel shadow: each part's shadow is what the part leaves uncovered
-                        # when moved this far towards the light (up and to the left)
-
 
 class Canvas:
     """A sheet to draw on. Everything is drawn hard-edged at SS times the saved size and
@@ -239,31 +328,6 @@ class Canvas:
                 d.polygon(self._flat(s - box[:2]), fill=value)
         return m
 
-    def fill(self, points, colour):
-        if len(points) >= 3:
-            self.pen.polygon(self._flat(self.px(points)), fill=colour)
-
-    def part(self, shapes, colour, line=None, shadow=None, light=LIGHT, edge=None):
-        """Shapes that belong together, drawn as one: a dark edge round the lot (none where
-        they overlap), filled with `colour`, with a band of `shadow` on the side away from
-        the light."""
-        line = LINE if line is None else line
-        pxs = [self.px(s) for s in shapes if len(s) >= 3]
-        if not pxs:
-            return
-        for s in pxs:
-            self.pen.polygon(self._flat(s), fill=edge or INK)
-        inner = [inset(s, line * OUT * SS) for s in pxs]
-        for s in inner:
-            self.pen.polygon(self._flat(s), fill=colour)
-        if shadow is not None:
-            off = np.array(light) * OUT * SS
-            box = self._box(inner)
-            if box:
-                lit = self._mask([s + off for s in inner], box)
-                m = ImageChops.subtract(self._mask(inner, box), lit)
-                self._paint(m, box, shadow)
-
     def _paint(self, mask, box, colour, alpha=1.0):
         if alpha < 1.0:
             mask = mask.point(lambda v: int(v * alpha))
@@ -271,9 +335,87 @@ class Canvas:
         layer.putalpha(mask)
         self.img.alpha_composite(layer, box[:2])
 
+    def fill(self, points, colour):
+        if len(points) >= 3:
+            self.pen.polygon(self._flat(self.px(points)), fill=tuple(colour[:3]))
+
+    def paint(self, shapes, colour, line=None, form=0.32, cel=1.0, core=0.4, rim=1.0, weight=0.7, edge=None,
+              gloss=(), cel_offset=None, soft=0.9):
+        """Shapes that belong together, drawn as one part: a coloured edge round the lot (heavier
+        on the side away from the light, none where they overlap), filled with the colour and lit
+        (see "light and colour" above). `gloss` shapes are laid on in the colour's light, for
+        shine. Set form, cel, core or rim to 0 to leave that out."""
+        t = tone(colour)
+        line = LINE if line is None else line
+        pxs = [self.px(s) for s in shapes if len(s) >= 3]
+        if not pxs:
+            return
+        scale = OUT * SS
+        ec = tuple(edge) if edge else t.edge
+        heavy = -np.array(LIGHT_DIR) * weight * scale
+        for s in pxs:
+            self.pen.polygon(self._flat(s), fill=ec)
+            if weight > 0:
+                self.pen.polygon(self._flat(s + heavy), fill=ec)
+        inner = [inset(s, line * scale) for s in pxs]
+        box = self._box(inner)
+        if not box:
+            return
+        m_in = self._mask(inner, box)
+        if form > 0:
+            tile = self._form_tile(box, inner, t, form)
+            tile.putalpha(m_in)
+            self.img.alpha_composite(tile, box[:2])
+        else:
+            self._paint(m_in, box, t.base)
+        to_light = np.array(LIGHT_DIR) * scale
+        depth = thickness(shapes) * CEL if cel_offset is None else cel_offset
+        depth = min(max(depth, 2.5), 30.0)
+        blur = ImageFilter.GaussianBlur(soft * scale) if soft > 0 else None
+        if cel > 0:
+            lit = self._mask([s + to_light * depth * cel for s in inner], box)
+            if blur:
+                lit = lit.filter(blur)
+            self._paint(ImageChops.multiply(m_in, ImageChops.invert(lit)), box, t.shadow)
+        if core > 0:
+            lit = self._mask([s + to_light * depth * core for s in inner], box)
+            if blur:
+                lit = lit.filter(blur)
+            self._paint(ImageChops.multiply(m_in, ImageChops.invert(lit)), box, t.deep, alpha=0.55)
+        if rim > 0:
+            off = np.array((-RIM, -RIM * 0.3)) * rim * scale
+            lit = self._mask([s + off for s in inner], box)
+            self._paint(ImageChops.subtract(m_in, lit), box, t.rim, alpha=0.8)
+        for g in gloss:
+            self.soft([g], mix(t.light, (255, 255, 255), 0.45), alpha=0.85, blur=0.6, clip=None)
+
+    def part(self, shapes, colour, line=None, shadow=None, edge=None):
+        """A part with a plain edge and a flat colour (and a band of `shadow`, if given): for
+        small things that need no more."""
+        t = Tone(colour, shadow=shadow) if shadow is not None else Tone(colour)
+        self.paint(shapes, t, line=line, form=0, cel=1.0 if shadow is not None else 0, core=0, rim=0, weight=0,
+                   edge=edge or INK)
+
+    def _form_tile(self, box, inner, t, form):
+        """The part's colour across its box: the shadow side's colour away from the light, the
+        light's colour towards it."""
+        x0, y0, x1, y1 = box
+        lx, ly = LIGHT_DIR
+        pts = np.concatenate(inner)
+        proj = pts[:, 0] * lx + pts[:, 1] * ly
+        lo, hi = float(proj.min()), float(proj.max())
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        u = ((xx * lx + yy * ly) - lo) / max(hi - lo, 1e-6)
+        base = np.array(t.base, np.float32)
+        dark = np.array(mix(t.base, t.shadow, 0.6), np.float32)
+        lite = np.array(t.light, np.float32)
+        a = (np.clip((0.55 - u) / 0.55, 0, 1) ** 1.2 * form)[..., None]
+        b = (np.clip((u - 0.55) / 0.45, 0, 1) ** 1.1 * form * 1.2)[..., None]
+        rgb = base + (dark - base) * a + (lite - base) * np.minimum(b, 1.0)
+        return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.full(u.shape, 255, np.float32)]).astype(np.uint8), "RGBA")
+
     def over(self, shapes, colour, alpha=1.0, clip=None):
-        """Shapes laid over what is there, `alpha` see-through, kept inside the `clip` shapes
-        (if any): shading, highlights, blush."""
+        """Shapes laid over what is there, `alpha` see-through, kept inside the `clip` shapes."""
         pxs = [self.px(s) for s in shapes if len(s) >= 3]
         if not pxs:
             return
@@ -284,6 +426,73 @@ class Canvas:
         if clip is not None:
             m = ImageChops.multiply(m, self._mask([self.px(s) for s in clip], box))
         self._paint(m, box, colour, alpha)
+
+    def soft(self, shapes, colour, alpha=1.0, blur=2.0, clip=None):
+        """Like `over`, with edges blurred `blur` units: blush, glows, soft light."""
+        pxs = [self.px(s) for s in shapes if len(s) >= 3]
+        if not pxs:
+            return
+        grow = int(blur * 3 * OUT * SS) + 2
+        box = self._box(pxs, grow)
+        if not box:
+            return
+        m = self._mask(pxs, box)
+        if blur > 0:
+            m = m.filter(ImageFilter.GaussianBlur(blur * OUT * SS))
+        if clip is not None:
+            m = ImageChops.multiply(m, self._mask([self.px(s) for s in clip], box))
+        self._paint(m, box, colour, alpha)
+
+    def darken(self, shapes, tint=(132, 110, 168), alpha=0.5, blur=3.0, clip=None):
+        """A shadow cast on what is already drawn: the shapes blurred `blur` units, kept inside
+        `clip`, and what is under them multiplied by `tint` (so the colours below show through,
+        only darker)."""
+        pxs = [self.px(s) for s in shapes if len(s) >= 3]
+        if not pxs:
+            return
+        grow = int(blur * 3 * OUT * SS) + 2
+        box = self._box(pxs, grow)
+        if not box:
+            return
+        m = self._mask(pxs, box)
+        if blur > 0:
+            m = m.filter(ImageFilter.GaussianBlur(blur * OUT * SS))
+        if clip is not None:
+            m = ImageChops.multiply(m, self._mask([self.px(s) for s in clip], box))
+        self._multiply(m, box, tint, alpha)
+
+    def _multiply(self, m, box, tint, alpha=1.0):
+        if alpha < 1.0:
+            m = m.point(lambda v: int(v * alpha))
+        region = self.img.crop(box)
+        rgb = region.convert("RGB")
+        dark = ImageChops.multiply(rgb, Image.new("RGB", rgb.size, tuple(tint)))
+        merged = Image.composite(dark, rgb, m)
+        merged.putalpha(region.getchannel("A"))
+        self.img.paste(merged, box[:2])
+
+    def cel(self, shapes, depth=None, tint=SHADE, alpha=1.0, soft=0.9, core=0.0):
+        """Shades what is already drawn inside the shapes the way `paint` shades a part: the
+        side away from the light multiplied by `tint` (and the very edge of it again, `core`
+        of the way). For parts drawn flat first, with stripes or patterns on them."""
+        pxs = [self.px(s) for s in shapes if len(s) >= 3]
+        if not pxs:
+            return
+        scale = OUT * SS
+        depth = min(max(thickness(shapes) * CEL, 2.5), 30.0) if depth is None else depth
+        box = self._box(pxs)
+        if not box:
+            return
+        m_in = self._mask(pxs, box)
+        to_light = np.array(LIGHT_DIR) * scale
+        blur = ImageFilter.GaussianBlur(soft * scale) if soft > 0 else None
+        for share, a in ((1.0, alpha), (core, alpha * 0.5)):
+            if share <= 0:
+                continue
+            lit = self._mask([s + to_light * depth * share for s in pxs], box)
+            if blur:
+                lit = lit.filter(blur)
+            self._multiply(ImageChops.multiply(m_in, ImageChops.invert(lit)), box, tint, a)
 
     def shaded(self, points, colour_at, clip=None):
         """A shape filled with colour that changes across it: colour_at(x, y) gets arrays of
@@ -307,9 +516,9 @@ class Canvas:
         px = [tuple(p) for p in np.rint(self.px(points)).astype(int).tolist()]
         w = max(1, round(width * OUT * SS))
         if alpha >= 1.0:
-            self.pen.line(px, fill=colour, width=w, joint="curve")
+            self.pen.line(px, fill=tuple(colour[:3]), width=w, joint="curve")
             for x, y in (px[0], px[-1]):
-                self.pen.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=colour)
+                self.pen.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=tuple(colour[:3]))
             return
         box = self._box([np.array(px, float)], grow=w)
         if not box:
@@ -322,7 +531,7 @@ class Canvas:
             d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=255)
         self._paint(m, box, colour, alpha)
 
-    def taper(self, points, w0, w1, colour=None, mid=None):
+    def taper(self, points, w0, w1, colour=None, mid=None, alpha=1.0, clip=None):
         """A stroke that goes from w0 wide to w1 (through `mid` in the middle, if given)."""
         n = len(points)
         if mid is None:
@@ -330,7 +539,11 @@ class Canvas:
         else:
             u = np.linspace(0, 1, n)
             widths = np.where(u < 0.5, w0 + (mid - w0) * u * 2, mid + (w1 - mid) * (u - 0.5) * 2)
-        self.fill(ribbon(points, widths), INK if colour is None else colour)
+        shape = ribbon(points, widths)
+        if alpha >= 1.0 and clip is None:
+            self.fill(shape, INK if colour is None else colour)
+        else:
+            self.over([shape], INK if colour is None else colour, alpha=alpha, clip=clip)
 
     def glow(self, shape, colour, blur, opacity):
         """A soft light: the shape blurred `blur` units all round its edge."""
@@ -352,16 +565,43 @@ class Canvas:
             sheet.img.putalpha(a)
         self.img.alpha_composite(sheet.img)
 
-    def finish(self):
-        """The drawing at its saved size, as an array."""
-        return np.asarray(self.img.convert("RGBa").reduce(SS).convert("RGBA"))
+    def finish(self, outline=1.3):
+        """The drawing at its saved size, as an array, with a dark line `outline` units wide
+        round the whole of it (so it stands out on any desktop)."""
+        img = self.img.convert("RGBa").reduce(SS).convert("RGBA")
+        if outline > 0:
+            a = img.getchannel("A")
+            grown = a.filter(ImageFilter.GaussianBlur(outline * OUT * 0.6)).point(lambda v: min(255, v * 3))
+            under = Image.new("RGBA", img.size, tuple(INK[:3]) + (255,))
+            under.putalpha(ImageChops.lighter(grown, a))
+            under.alpha_composite(img)
+            img = under
+        return np.asarray(img)
+
+
+def shine(c, m, clip, centre, radii, a0, a1, width=9.0, teeth=7, colour=(255, 240, 214), alpha=0.7):
+    """The ring of light across shiny hair: a band along an arc round `centre` (from angle a0
+    to a1, in degrees), thin at its ends, its inner edge cut into teeth like the strands of
+    hair, kept inside the `clip` shapes (already moved into place)."""
+    cx, cy = centre
+    rx, ry = radii
+    n = teeth * 4 + 1
+    a = np.radians(np.linspace(a0, a1, n))
+    u = np.linspace(0, 1, n)
+    swell = np.sin(np.pi * u) ** 0.7
+    tooth = np.where(np.arange(n) % 4 == 2, 1.0, np.where(np.arange(n) % 2 == 1, 0.45, 0.0))
+    top = np.stack([cx + (rx + width * 0.5 * swell) * np.cos(a), cy + (ry + width * 0.5 * swell) * np.sin(a)], 1)
+    reach = width * (0.5 + 0.9 * tooth) * swell
+    bottom = np.stack([cx + (rx - reach) * np.cos(a), cy + (ry - reach) * np.sin(a)], 1)
+    band = np.concatenate([top, bottom[::-1]])
+    c.soft([move(m, band)], colour, alpha=alpha, blur=0.35, clip=clip)
 
 
 # ---------------------------------------------------------------- faces
 
 class Face:
     """Where a face's features are, and their colours, in the head's own units (the head's
-    middle is (0, 0)). Drawn by `draw_face`."""
+    middle is (0, 0)). Drawn by `draw_face` and friends."""
 
     def __init__(self, **kw):
         self.eye_x, self.eye_y = 37.0, 22.0        # the right eye's middle (the left one mirrors it)
@@ -371,18 +611,27 @@ class Face:
         self.brow_y = -16.0
         self.blush = (56.0, 46.0, 14.0, 7.0)        # x, y, rx, ry
         self.skin = (255, 225, 205)
+        self.skin_shadow = (240, 180, 160)
         self.iris = ((40, 80, 160), (110, 180, 240))  # top and bottom of the iris
+        self.glint = (150, 220, 255)               # the light low in the iris
         self.pupil = (20, 26, 60)
         self.lash = INK
         self.mouth_in = (150, 40, 52)
         self.tongue = (240, 120, 130)
         self.cheek = (255, 120, 130)
         self.brow = INK
+        self.flicks = 2                             # lashes flicking out at the outer corner
         self.__dict__.update(kw)
 
 
-def _eye_outline(f, cx, cy, s=1.0):
-    return oval(cx, cy, f.eye_rx * s, f.eye_ry * s, n=48)
+def eye_shape(cx, cy, rx, ry, n=48):
+    """An eye: a rounded oblong, a little flatter on top."""
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    c, s = np.cos(a), np.sin(a)
+    x = rx * np.sign(c) * np.abs(c) ** (2 / 2.4)
+    y = ry * np.sign(s) * np.abs(s) ** (2 / (2.6 if True else 2.4))
+    y = np.where(y < 0, y * 0.96, y)
+    return np.stack([cx + x, cy + y], 1)
 
 
 def draw_eye(c, m, f, side, state, look):
@@ -391,26 +640,26 @@ def draw_eye(c, m, f, side, state, look):
     cx = side * f.eye_x + f.turned
     cy = f.eye_y
     rx, ry = f.eye_rx, f.eye_ry
+    lash_col = f.lash
     if state in ("happy", "wink"):
-        # ^ : a tapered stroke bowed upwards, its ends flicking down
-        pts = spline([(cx - rx * 1.05, cy + 6), (cx - rx * 0.5, cy - 7), (cx, cy - 10), (cx + rx * 0.5, cy - 7),
-                      (cx + rx * 1.05, cy + 6)], closed=False, n=8)
-        c.fill(move(m, ribbon(pts, np.concatenate([np.linspace(2.0, 6.5, len(pts) // 2),
-                                                   np.linspace(6.5, 2.0, len(pts) - len(pts) // 2)]))), f.lash)
+        pts = spline([(cx - rx * 1.05, cy + 7), (cx - rx * 0.5, cy - 7), (cx, cy - 10), (cx + rx * 0.5, cy - 7),
+                      (cx + rx * 1.05, cy + 7)], closed=False, n=8)
+        half = len(pts) // 2
+        c.fill(move(m, ribbon(pts, np.concatenate([np.linspace(2.4, 7.0, half), np.linspace(7.0, 2.4, len(pts) - half)]))), lash_col)
+        outer = pts[-1] if side > 0 else pts[0]
+        c.taper(move(m, [outer, (outer[0] + side * 5, outer[1] + 3)]), 3.0, 0.8, lash_col)
         return
     if state == "closed":
-        # a soft u, as in sleep
-        pts = spline([(cx - rx * 1.05, cy - 2), (cx - rx * 0.5, cy + 6), (cx, cy + 8), (cx + rx * 0.5, cy + 6),
-                      (cx + rx * 1.05, cy - 2)], closed=False, n=8)
-        c.fill(move(m, ribbon(pts, np.concatenate([np.linspace(2.0, 5.0, len(pts) // 2),
-                                                   np.linspace(5.0, 2.0, len(pts) - len(pts) // 2)]))), f.lash)
-        c.taper(move(m, [(cx + side * rx * 0.95, cy + 1), (cx + side * rx * 1.35, cy - 3)]), 3.0, 1.0, f.lash)
+        pts = spline([(cx - rx * 1.05, cy - 1), (cx - rx * 0.5, cy + 7), (cx, cy + 9), (cx + rx * 0.5, cy + 7),
+                      (cx + rx * 1.05, cy - 1)], closed=False, n=8)
+        half = len(pts) // 2
+        c.fill(move(m, ribbon(pts, np.concatenate([np.linspace(2.2, 5.6, half), np.linspace(5.6, 2.2, len(pts) - half)]))), lash_col)
+        outer = pts[-1] if side > 0 else pts[0]
+        c.taper(move(m, [outer, (outer[0] + side * 6, outer[1] - 4)]), 3.2, 0.8, lash_col)
         return
-    shut = 0.0
+    shut = float(state) if isinstance(state, (int, float)) else 0.0
     wide = state == "wide"
     narrow = state == "narrow"
-    if isinstance(state, (int, float)):
-        shut = float(state)
     if narrow:
         shut = 0.42
     if shut >= 0.97:
@@ -418,91 +667,94 @@ def draw_eye(c, m, f, side, state, look):
         return
     s = 1.08 if wide else 1.0
     lx, ly = look
-    white = _eye_outline(f, cx, cy, s)
-    lid_y = cy - ry * s + 2 * ry * s * shut          # the upper lid comes down
-    keep = np.array([(cx - 60, lid_y), (cx + 60, lid_y), (cx + 60, cy + 60), (cx - 60, cy + 60)])
-    if narrow:
-        # a flatter lid, lower at the inner corner: determined
-        tilt = 5.0 * side
-        keep = np.array([(cx - 60, lid_y + tilt * 2.4), (cx + 60, lid_y - tilt * 2.4), (cx + 60, cy + 60), (cx - 60, cy + 60)])
-    eye = [move(m, white)]
-    clip = [move(m, keep)] if shut > 0 else None
-    c.over(eye, (255, 255, 255), clip=clip)
-    # the iris: dark at the top under the lash, light at the bottom
-    irx, iry = rx * (0.78 if wide else 0.86), ry * (0.80 if wide else 0.90)
-    icx, icy = cx + lx * 0.25 * rx + side * 0.5, cy + 2.0 + ly * 0.2 * ry
+    white = eye_shape(cx, cy, rx * s, ry * s)
+    W_ = [move(m, white)]
+    c.over(W_, (255, 255, 255))
+    # the iris: dark under the lash, light and bright low down, a darker ring round its edge
+    irx, iry = rx * (0.80 if wide else 0.88), ry * (0.80 if wide else 0.90)
+    icx, icy = cx + lx * 0.28 * rx + side * 0.6, cy + 2.5 + ly * 0.2 * ry
     iris = move(m, oval(icx, icy, irx, iry, n=44))
-    top_y, bottom_y = point(m, (icx, icy - iry))[1], point(m, (icx, icy + iry))[1]
+    ccx, ccy = point(m, (icx, icy))
+    sx_ = np.hypot(*(np.array(point(m, (icx + irx, icy))) - (ccx, ccy)))
+    sy_ = np.hypot(*(np.array(point(m, (icx, icy + iry))) - (ccx, ccy)))
     a, b = f.iris
 
     def iris_colour(x, y):
-        u = (y - top_y) / max(bottom_y - top_y, 1e-6)
-        return ramp([(0.0, shade(a, 0.35)), (0.35, a), (0.85, b), (1.0, shade(b, -0.2))], u)
+        u = (y - (ccy - sy_)) / max(2 * sy_, 1e-6)
+        r = np.sqrt(((x - ccx) / max(sx_, 1e-6)) ** 2 + ((y - ccy) / max(sy_, 1e-6)) ** 2)
+        col = ramp([(0.0, shade(a, 0.45)), (0.28, a), (0.75, b), (1.0, shade(b, -0.25))], u)
+        ring = np.clip((r - 0.74) / 0.26, 0, 1)[..., None]
+        return col * (1 - 0.42 * ring)
 
-    c.shaded(iris, iris_colour, clip=[move(m, white)] + ([] if clip is None else []))
-    if clip is not None:
-        # cover what the lid hides again
-        c.over([move(m, white)], (255, 255, 255), clip=None, alpha=0.0)
-    prx, pry = irx * (0.36 if wide else 0.46), iry * (0.40 if wide else 0.50)
-    c.over([move(m, oval(icx, icy + 1, prx, pry, n=28))], f.pupil, clip=[move(m, white)])
-    # a lighter rim low in the iris, and the shine
-    c.over([move(m, arc(icx, icy, irx * 0.72, iry * 0.72, 20, 160, n=16).tolist()
-                     + arc(icx, icy, irx * 0.5, iry * 0.55, 160, 20, n=16).tolist())],
-           shade(b, -0.35), alpha=0.6, clip=[move(m, white)])
-    c.over([move(m, oval(icx - irx * 0.38, icy - iry * 0.42, irx * 0.36, iry * 0.26, tilt=-20, n=24))], (255, 255, 255))
-    c.over([move(m, oval(icx + irx * 0.42, icy + iry * 0.38, irx * 0.15, iry * 0.12, n=16))], (255, 255, 255))
-    if wide:
-        c.over([move(m, oval(icx + irx * 0.1, icy - iry * 0.05, irx * 0.12, iry * 0.1, n=12))], (255, 255, 255), alpha=0.9)
+    c.shaded(iris, iris_colour, clip=W_)
+    # thin streaks round the iris, for texture
+    for k_ in range(10):
+        ang = math.radians(k_ * 36 + 8)
+        p0 = (icx + math.cos(ang) * irx * 0.45, icy + math.sin(ang) * iry * 0.5)
+        p1 = (icx + math.cos(ang) * irx * 0.85, icy + math.sin(ang) * iry * 0.88)
+        c.stroke(move(m, [p0, p1]), 0.9, shade(a, 0.2), alpha=0.35)
+    prx, pry = irx * (0.38 if wide else 0.46), iry * (0.42 if wide else 0.52)
+    pupil = [move(m, oval(icx, icy + 1, prx, pry, n=28))]
+    c.over(pupil, f.pupil, clip=W_)
+    # light low in the iris, as if it were glass
+    c.soft([move(m, oval(icx, icy + iry * 0.48, irx * 0.62, iry * 0.30))], f.glint, alpha=0.75, blur=1.2, clip=[iris])
+    # the shadow of the upper lid across the top of the eye
+    c.darken([move(m, oval(cx, cy - ry * s * 0.95, rx * s * 1.2, ry * s * 0.5))], (150, 150, 196), alpha=0.75, blur=2.2, clip=W_)
+    # shine: a big soft one up and to the left, a small one low on the right
+    c.over([move(m, oval(icx - irx * 0.36, icy - iry * 0.40, irx * 0.40, iry * 0.30, tilt=-24, n=24))], (255, 255, 255))
+    c.over([move(m, oval(icx + irx * 0.40, icy + iry * 0.36, irx * 0.17, iry * 0.14, n=16))], (255, 255, 255))
+    c.soft([move(m, oval(icx + irx * 0.05, icy - iry * 0.6, irx * 0.12, iry * 0.08, n=12))], (255, 255, 255), alpha=0.8, blur=0.5)
     if shut > 0:
-        # skin over whatever is above the lid
-        above = np.array([(cx - rx * 1.6, cy - ry * 2.2), (cx + rx * 1.6, cy - ry * 2.2), (cx + rx * 1.6, lid_y), (cx - rx * 1.6, lid_y)])
+        lid_y = cy - ry * s + 2 * ry * s * shut
+        tilt = 5.0 * 2.4 * side if narrow else 0.0
+        above = np.array([(cx - rx * 1.7, cy - ry * 2.4), (cx + rx * 1.7, cy - ry * 2.4),
+                          (cx + rx * 1.7, lid_y - tilt * 1.7 * side * side), (cx - rx * 1.7, lid_y + tilt * 1.7)])
         if narrow:
-            above = np.array([(cx - rx * 1.6, cy - ry * 2.2), (cx + rx * 1.6, cy - ry * 2.2),
-                              (cx + rx * 1.6, lid_y - 5.0 * side * 2.4 * 1.6), (cx - rx * 1.6, lid_y + 5.0 * side * 2.4 * 1.6)])
-        c.over([move(m, above)], f.skin, clip=[move(m, oval(cx, cy, rx * s * 1.12, ry * s * 1.06))])
-    # the upper lash: thick, following the top of the eye (or the lid), flicking out at the
-    # outer corner
-    if shut > 0:
+            above = np.array([(cx - rx * 1.7, cy - ry * 2.4), (cx + rx * 1.7, cy - ry * 2.4),
+                              (cx + rx * 1.7, lid_y - side * 12.0), (cx - rx * 1.7, lid_y + side * 12.0)])
+        c.over([move(m, above)], f.skin, clip=[move(m, eye_shape(cx, cy, rx * s * 1.14, ry * s * 1.08))])
         if narrow:
-            y_in, y_out = lid_y + 5.0 * side * 2.4 * (-side), lid_y - 5.0 * side * 2.4 * (-side)
             lash = [(cx - side * rx * 1.05, lid_y + 6.0), (cx, lid_y + 0.5), (cx + side * rx * 1.08, lid_y - 3.0)]
         else:
             half = math.sqrt(max(0.0, 1 - ((lid_y - cy) / (ry * s)) ** 2))
             lash = [(cx - side * rx * s * max(half, 0.6) * 1.02, lid_y + 2), (cx, lid_y - 1.5 * (1 - shut)),
                     (cx + side * rx * s * max(half, 0.6) * 1.02, lid_y + 1)]
         pts = spline(lash, closed=False, n=8)
+        inner_to_outer = pts if (pts[-1][0] - pts[0][0]) * side > 0 else pts[::-1]
     else:
-        pts = arc(cx, cy, rx * s * 1.02, ry * s * 1.02, 200 if side > 0 else -20, 340 if side > 0 else -160, n=18)
-        if side < 0:
-            pts = pts[::-1]
-        # (now running from the inner corner to the outer one)
-        pts = pts if side > 0 else pts
-    inner_to_outer = pts if (pts[-1][0] - pts[0][0]) * side > 0 else pts[::-1]
-    c.fill(move(m, ribbon(inner_to_outer, np.linspace(3.0, 7.5, len(inner_to_outer)))), f.lash)
+        top = arc(cx, cy, rx * s * 1.03, ry * s * 1.02, 200, 340, n=20)
+        inner_to_outer = top if side > 0 else top[::-1]
+        # the crease of the eyelid, faint, above the lash
+        crease = arc(cx + side * 2, cy - 2, rx * s * 1.0, ry * s * 1.16, 225 if side > 0 else 255, 300 if side > 0 else 315, n=10)
+        c.taper(move(m, crease), 1.2, 0.5, mix(f.skin_shadow, lash_col, 0.35), alpha=0.8)
+    n = len(inner_to_outer)
+    widths = np.concatenate([np.linspace(2.6, 6.8, int(n * 0.65)), np.linspace(6.8, 7.8, n - int(n * 0.65))])
+    c.fill(move(m, ribbon(inner_to_outer, widths)), lash_col)
     tip = inner_to_outer[-1]
-    c.taper(move(m, [tip, (tip[0] + side * 6.5, tip[1] - 5.5)]), 5.0, 1.2, f.lash)
+    for dx_, dy_, w_ in ((7.0, -6.5, 5.0), (5.5, -1.0, 3.6))[:f.flicks]:
+        c.taper(move(m, [tip, (tip[0] + side * dx_, tip[1] + dy_)]), w_, 0.9, lash_col)
     if shut < 0.5 and not narrow:
-        # the lower lash, short and thin
-        lower = arc(cx, cy, rx * s * 0.9, ry * s * 0.98, 55 if side > 0 else 125, 25 if side > 0 else 155, n=6)
-        c.taper(move(m, lower), 1.2, 2.4, f.lash)
+        lower = arc(cx, cy, rx * s * 0.92, ry * s * 0.99, 58 if side > 0 else 122, 22 if side > 0 else 158, n=8)
+        c.taper(move(m, lower), 0.8, 2.6, mix(lash_col, f.skin_shadow, 0.35))
 
 
 def draw_mouth(c, m, f, mouth, open_=1.0):
     """The mouth: "smile", "grin", "open", "sing", "o", "shout", "firm", "cat", "smirk",
     "wobble"."""
     x, y = f.turned * 0.8, f.mouth_y
+    line_col = mix(f.lash, f.mouth_in, 0.35)
     if mouth == "smile":
-        c.taper(move(m, spline([(x - 9, y - 2), (x - 4, y + 3), (x + 4, y + 3), (x + 9, y - 2)], closed=False, n=6)), 2.2, 2.2, f.lash, mid=3.2)
+        c.taper(move(m, spline([(x - 9, y - 2), (x - 4, y + 3), (x + 4, y + 3), (x + 9, y - 2)], closed=False, n=6)), 2.0, 2.0, line_col, mid=3.2)
     elif mouth == "firm":
-        c.taper(move(m, [(x - 7, y + 1), (x, y), (x + 7, y + 1)]), 2.0, 2.0, f.lash, mid=3.0)
+        c.taper(move(m, [(x - 7, y + 1), (x, y), (x + 7, y + 1)]), 1.8, 1.8, line_col, mid=3.0)
     elif mouth == "smirk":
-        c.taper(move(m, spline([(x - 7, y + 1), (x, y + 2), (x + 6, y - 1), (x + 9, y - 4)], closed=False, n=6)), 2.0, 2.0, f.lash, mid=3.0)
+        c.taper(move(m, spline([(x - 7, y + 1), (x, y + 2), (x + 6, y - 1), (x + 9, y - 4)], closed=False, n=6)), 1.8, 1.8, line_col, mid=3.0)
     elif mouth == "cat":
         pts = [(x - 10, y - 1), (x - 5, y + 4), (x, y), (x + 5, y + 4), (x + 10, y - 1)]
-        c.taper(move(m, spline(pts, closed=False, n=5)), 2.0, 2.0, f.lash, mid=2.8)
+        c.taper(move(m, spline(pts, closed=False, n=5)), 1.8, 1.8, line_col, mid=2.8)
     elif mouth == "wobble":
         pts = [(x - 10, y + 2), (x - 5, y - 1), (x, y + 2), (x + 5, y - 1), (x + 10, y + 2)]
-        c.taper(move(m, spline(pts, closed=False, n=5)), 2.0, 2.0, f.lash, mid=2.6)
+        c.taper(move(m, spline(pts, closed=False, n=5)), 1.8, 1.8, line_col, mid=2.6)
     else:
         if mouth == "o":
             shape = oval(x, y + 2, 5.5, 6.5 * open_)
@@ -515,12 +767,23 @@ def draw_mouth(c, m, f, mouth, open_=1.0):
             shape = spline([(x - 15, y - 4), (x, y - 3), (x + 15, y - 4), (x + 9, y + 7 * open_), (x, y + 10 * open_), (x - 9, y + 7 * open_)], n=8)
         else:  # "open": a D, flat on top
             shape = spline([(x - 12, y - 4), (x, y - 3.5), (x + 12, y - 4), (x + 7, y + 7 * open_), (x, y + 10 * open_), (x - 7, y + 7 * open_)], n=8)
-        c.part([move(m, shape)], f.mouth_in, line=2.2)
+        inside = Tone(f.mouth_in, edge=line_col)
+        c.paint([move(m, shape)], inside, line=2.0, form=0.5, cel=0, core=0, rim=0, weight=0.3)
         inner = move(m, inset(shape, 2.0))
         if mouth != "o":
             c.over([move(m, oval(x + 1, y + 10 * open_, 9, 6 * open_))], f.tongue, clip=[inner])
+            c.over([move(m, oval(x - 2, y + 8 * open_, 3.2, 1.6))], mix(f.tongue, (255, 255, 255), 0.45), clip=[inner], alpha=0.8)
         if mouth in ("grin", "shout"):
             c.over([move(m, [(x - 16, y - 8), (x + 16, y - 8), (x + 16, y - 1), (x - 16, y - 1)])], (255, 255, 255), clip=[inner])
+        c.darken([move(m, [(x - 16, y - 8), (x + 16, y - 8), (x + 16, y - 2), (x - 16, y - 2)])], (120, 60, 90), alpha=0.35,
+                 blur=1.0, clip=[inner])
+
+
+def draw_nose(c, m, f):
+    """A hint of a nose: a small soft shadow and a point of light."""
+    x, y = f.turned * 0.9 + 2, f.mouth_y - 22
+    c.soft([move(m, oval(x + 2, y + 1, 3.2, 2.2))], f.skin_shadow, alpha=0.9, blur=0.8)
+    c.over([move(m, oval(x - 1.5, y - 1.5, 1.4, 1.1))], (255, 255, 255), alpha=0.75)
 
 
 def draw_brows(c, m, f, brows):
@@ -538,8 +801,7 @@ def draw_brows(c, m, f, brows):
             pts = [(cx - side * 12, y - 3), (cx, y - 1), (cx + side * 11, y + 4)]
         else:
             pts = [(cx - side * 11, y + 1), (cx, y - 2.5), (cx + side * 11, y)]
-        inner_to_outer = pts if side > 0 else pts
-        c.taper(move(m, spline(inner_to_outer, closed=False, n=5)), 4.2, 1.6, f.brow)
+        c.taper(move(m, spline(pts, closed=False, n=5)), 4.4, 1.4, f.brow)
 
 
 def draw_blush(c, m, f, amount=1.0, lines=True):
@@ -548,10 +810,10 @@ def draw_blush(c, m, f, amount=1.0, lines=True):
     bx, by, rx, ry = f.blush
     for side in (-1, 1):
         x = side * bx + f.turned * 0.6
-        c.over([move(m, oval(x, by, rx, ry, n=28))], f.cheek, alpha=0.38 * amount)
+        c.soft([move(m, oval(x, by, rx, ry, n=28))], f.cheek, alpha=0.55 * amount, blur=3.2)
         if lines and amount > 0.5:
-            for k in (-1, 0, 1):
-                c.stroke(move(m, [(x + k * 6 - 2, by + 3), (x + k * 6 + 2, by - 3)]), 1.3, shade(f.cheek, 0.15), alpha=0.65 * amount)
+            for k_ in (-1, 0, 1):
+                c.stroke(move(m, [(x + k_ * 6 - 2, by + 3), (x + k_ * 6 + 2, by - 3)]), 1.2, shade(f.cheek, 0.2), alpha=0.6 * amount)
 
 
 # ---------------------------------------------------------------- limbs
@@ -619,8 +881,9 @@ def draw_fx(c, fx):
             if alpha <= 0.02:
                 continue
             shapes = note_shape(x, y, size, beamed)
-            c.layer(lambda s, shapes=shapes, colour=colour: s.part(shapes, colour, line=1.8,
-                                                                     edge=shade(colour, 0.55)), alpha)
+            c.layer(lambda s, shapes=shapes, colour=colour: s.paint(
+                shapes, Tone(colour, light=mix(colour, (255, 255, 255), 0.55), edge=shade(colour, 0.55)), line=1.8,
+                form=0.45, cel=0.7, core=0, rim=0.8, weight=0.3), alpha)
         elif kind == "spark":
             _, x, y, size, angle, colour, alpha = f
             if size <= 0.5 or alpha <= 0.02:
@@ -793,12 +1056,25 @@ def save_import_files(pack):
         (pack / (picture.name + ".import")).write_text('[remap]\n\nimporter="keep"\n')
 
 
+def render_all(render, poses):
+    """Draws the poses, on every processor there is (each drawing is independent)."""
+    if len(poses) < 4 or os.environ.get("CHIBI_SERIAL"):
+        return [render(p) for p in poses]
+    try:
+        import multiprocessing
+        ctx = multiprocessing.get_context("fork")
+        with ctx.Pool(processes=os.cpu_count() or 2) as pool:
+            return pool.map(render, poses, chunksize=1)
+    except (ValueError, OSError, ImportError):
+        return [render(p) for p in poses]
+
+
 def build(clips, key, render, defaults, springs, frames_per_render=1):
     """Renders one clip: its frames cropped to what they use, their timings, and where the
     feet are in the cropped frames."""
     _, _, clip, seconds, fps = clips[key]
     timeline = animate(clip, seconds, fps, defaults, springs)
-    images = [render(pose) for pose, _ in timeline]
+    images = render_all(render, [pose for pose, _ in timeline])
     used = np.max([im[..., 3] for im in images], axis=0) > 0
     ys, xs = np.nonzero(used.any(axis=1))[0], np.nonzero(used.any(axis=0))[0]
     assert xs[0] > 0 and ys[0] > 0 and xs[-1] < W - 1 and ys[-1] < H - 1, f"{key} runs off the canvas"

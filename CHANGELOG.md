@@ -3,23 +3,29 @@
 ## Unreleased: Lark the bard and Rowan the swordsman
 
 ### New
-- **Lark**, a bard: a copper bob and one braid, freckles, a teal cap with a long cream feather
-  tipped in scarlet, a laced teal vest, a plum skirt, striped stockings, and a honey-coloured
-  lute with a red bow, which she plays. Ten clips: she riffs and sings as she stands about,
+- **Lark**, a bard: a copper bob and one braid, freckles, a teal cap with a gold band and two
+  feathers (a long cream plume tipped in scarlet, a small barred one), lace at her throat,
+  slashed puffed sleeves, a laced teal bodice trimmed with gold, a plum skirt over a lace
+  petticoat, striped stockings, laced boots, and a honey-coloured lute with a carved rosette and
+  a red bow, which she plays. Ten clips: she riffs and sings as she stands about,
   plays on her lap, naps hugging the lute with her cap over her eyes, and has four dances,
   **Strum Along**, **Ballad**, **Jig** and **Grand Finale**. Her braid, feather and ribbon swing
   on springs.
 - **Rowan**, a swordsman: spiky chestnut hair with a cowlick, a plaster on his cheek, a long
-  crimson scarf, a steel breastplate over a navy tunic, and a plain steel sword he carries on his
-  shoulder and twirls. Nine clips: he polishes the blade when he sits, dozes with a bubble at his
+  crimson scarf, a riveted steel breastplate with a rowan leaf on it over a navy tunic, a steel
+  shoulder guard, leather bracers, and a steel sword with a sapphire in its gold cross-guard,
+  which he carries on his shoulder and twirls. Nine clips: he polishes the blade when he sits, dozes with a bubble at his
   nose, and has three dances, **Sword Swing**, **Whirlwind** (two blurred turns in a ring of
   wind) and **Knight's Salute**. His scarf and cowlick swing on springs.
 - Both are original characters drawn by scripts out of shapes (`characters/lark/_source`,
   `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They fill the
   roles of DeskDancer's Lyra and Sprig, which cannot go into a build that is sold, and share
   nothing with them beyond the roles; each `_source/README.md` sets out the differences.
-- `characters/_chibi/chibi.py`: the drawing kit they share (cel-shaded parts with inked edges,
-  faces, arms that reach, springs, notes and sparks, sprite sheets and character.json).
+- `characters/_chibi/chibi.py`: the drawing kit they share: every part lit the same way (soft
+  cel shadows in two depths with hue-shifted colours, a gradient, a cool rim of light, coloured
+  outlines heavier on the shadow side, shadows cast from part to part, shine on hair, a line
+  round the whole figure), faces, arms that reach, springs, notes and sparks, and sprite sheets
+  and character.json, drawn on every processor there is.
 - `tools/showcase.gd` draws a buddy in a row of poses with the app's own renderer; it made
   `docs/lark.png` and `docs/rowan.png`.
 

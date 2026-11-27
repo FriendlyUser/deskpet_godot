@@ -9,7 +9,7 @@ rebuilt.
 
 ```bash
 pip install numpy pillow
-python3 make_frames.py               # every clip and character.json, about a minute
+python3 make_frames.py               # every clip and character.json, a few minutes
 python3 make_frames.py idle dance    # only the clips named
 python3 make_frames.py --sheet       # also sheet.png, every frame on one page
 python3 make_frames.py --preview     # only preview.png: a few poses, for trying changes quickly
@@ -19,11 +19,16 @@ Then right-click a mate and choose **Character > Reload characters**.
 
 ## Who she is
 
-A bard: a girl with a copper bob and one braid tied with a teal band, freckles and blue eyes, a
-teal cap with a gold band and brooch and a long cream feather tipped in scarlet, a cream blouse
-with puffed sleeves under a laced teal vest, a plum skirt with a gold hem, cream-and-plum
-striped stockings and brown boots. Her lute is honey-coloured with a dark neck, a gold rosette
-and a red bow on its neck.
+A bard: a girl with a copper bob and one braid (finished with a gold clasp and a little teal
+bow), freckles and blue eyes. Her teal cap has a band embroidered with gold diamonds and a
+brooch with a red stone, pinning two feathers: a long cream plume tipped in scarlet and a small
+barred one. She wears a cream blouse with lace ruffles at the throat (held with a gold pin),
+puffed sleeves slashed to show teal and lace at the wrists, a teal bodice trimmed with gold and
+laced up the front through gold eyelets, a belt with a pouch, a plum skirt with an embroidered
+gold hem over a lace-edged petticoat, cream-and-plum striped stockings and laced brown boots.
+Her lute is honey-coloured, with a grain, a line of inlay round its face, a carved star in its
+rosette, a ribbed bowl, a dark neck with frets and pegs, a strap over her shoulder and a red bow
+on its neck.
 
 **Why she exists.** DeskDancer's bard, Lyra, is a drawing by an artist who keeps its rights, so
 she cannot go into a build that is sold. Lark fills the same role (a cheerful chibi bard who
@@ -33,19 +38,22 @@ beyond being a bard:
 | | Lyra (DeskDancer) | Lark |
 | --- | --- | --- |
 | Hair | long, dark, wavy, worn up with a gold headpiece | short copper bob, one braid |
-| Head | bare, a beaded circlet | a teal cap with a feather |
+| Head | bare, a beaded circlet | a teal cap with two feathers |
 | Face | green eyes | blue eyes, freckles |
-| Clothes | red shawl, crop top, red spotted skirt, heeled sandals | cream blouse, laced teal vest, plum skirt, striped stockings, boots |
-| Instrument | a dark lute with gold scrollwork | a honey lute with a red bow |
+| Clothes | red shawl, crop top, red spotted skirt, heeled sandals | cream blouse with lace and slashed puffed sleeves, laced teal bodice, plum skirt over a petticoat, striped stockings, laced boots |
+| Instrument | a dark lute with gold scrollwork | a honey lute with a carved rosette and a red bow |
 | Dances | Strum Along, Serenade, Hair Flip, Wave Hello | Strum Along, Ballad, Jig, Grand Finale |
 
 ## How it works
 
-**Her shape.** Everything is a shape: a run of points along a smooth curve. Each part is drawn
-with a dark edge round it and a band of shadow on the side away from the light (cel shading),
-four times larger than it is saved and averaged down, for smooth edges. Her fringe is a cap of
-hair and nine separate locks, drawn as one so their edges merge, and its shadow falls on her
-forehead.
+**Her shape.** Everything is a shape: a run of points along a smooth curve. Each part is lit
+by the kit (see `characters/_chibi/README.md`): a coloured edge, a gradient, soft bands of
+shadow on the side away from the light and a rim of light, drawn four times larger than it is
+saved and averaged down, for smooth edges. Her fringe is a cap of hair and ten separate locks,
+drawn as one so their edges merge, with darker strands, a ring of shine, and its shadow on her
+forehead; the cap casts a shadow on her hair, her head on her collar, and the lute on her.
+Patterned parts (her stockings, the skirt's hem, the lute's face) are drawn flat and then
+shaded, so the pattern goes into shadow with the cloth.
 
 **Playing.** Her hands are placed on the lute (one on the strings, one on the neck) and her
 arms reach for them, bending at the elbow. So whatever the lute does (tipped up for a finale,
