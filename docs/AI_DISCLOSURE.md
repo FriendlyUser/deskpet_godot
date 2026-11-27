@@ -15,9 +15,10 @@ and steered, and merged into the project by David Li:
 - the automatic tests (`tests/run_tests.gd`) and the automatic builds (`.github/`);
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
-- the Python scripts that draw Kori, Ember, Lark and Rowan (`characters/*/_source/make_frames.py`),
-  the drawing kit Lark and Rowan share (`characters/_chibi/chibi.py`), and the code that draws
-  Remix.
+- the Python scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan
+  (`characters/*/_source/make_frames.py`), the drawing tools they use (`tools/chibi_art.py` for
+  Sherlock, Dracula and Pebble, `characters/_chibi/chibi.py` for Lark and Rowan), and the code
+  that draws Remix.
 
 The project's history shows it: of the 20 commits up to this disclosure, 13 are authored by
 Claude and carry a `Co-Authored-By: Claude ...` line naming the model (Claude Fable 5.2 for
@@ -25,11 +26,15 @@ twelve of them, Claude Opus 5.5 for one) and a link to the Claude Code session. 
 are David Li's: four changes of his own and three merges of Claude's pull requests. Later
 commits keep marking Claude's part the same way, with `git log` showing it.
 
-**What no AI made.** No AI image, video, music or voice generator made anything that comes with
-the app. Kori, Ember, Lark and Rowan's pictures are drawn by the Python scripts above (shapes,
-gradients and colours worked out in code; run them again and the same pictures come out), and
-Remix is drawn by the app's own code as it runs. No outside picture was traced, copied or used
-as a starting point for any of them. The app has no sound.
+**What no AI made.** No AI image, video, music or voice generator made the buddies above. Kori,
+Ember, Pebble, Sherlock, Dracula, Lark and Rowan's pictures are drawn by the Python scripts above
+(shapes, gradients and colours worked out in code; run them again and the same pictures come
+out), and Remix is drawn by the app's own code as it runs. No outside picture was traced, copied
+or used as a starting point for any of them. The app has no sound.
+
+**Sprig** is different: he comes from the DeskDancer desktop app, animated from a single drawing
+commissioned by David Li (see `characters/sprig/_source/README.md`). He is fan art of a Nintendo
+character, so the Steam builds leave him out (see [STEAM.md](STEAM.md), "Which buddies").
 
 **Who is responsible.** David Li decides what goes in, and is responsible for the app and for
 answering for it (see Help > About). Report problems to the address there.
@@ -57,6 +62,7 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > names and descriptions) and the scripts that draw the bundled characters were written with the
 > help of Anthropic's Claude, directed by the developer. No AI image, audio or video generator
 > was used: the bundled characters' pictures are drawn by those scripts, or by the app's code.
+> (This holds for the Steam builds, which leave out Sprig, the one buddy made from a drawing.)
 >
 > **Live-generated content.** Optional, and off unless the player sets it up: a player can add
 > their own Google Gemini or Anthropic Claude API key to have descriptions written and (Gemini)

@@ -37,6 +37,7 @@ const DEFAULTS := {
 	"app.import_failed": "Could not add it:\n{reason}",
 	"app.studio_title": "Buddy Studio",
 	"app.settings_title": "{app} - Settings",
+	"app.help_title": "{app} - Help",
 	"app.achievement_unlocked": "Achievement unlocked",
 
 	# ---- The right-click menu ---------------------------------------------------------------
@@ -108,9 +109,9 @@ const DEFAULTS := {
 	"help.about_contact": "Contact",
 	"help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
 	"help.about_thanks_heading": "Thanks",
-	"help.about_thanks": "Remix, Kori, Ember, Lark and Rowan are original characters made for {app}. {app} is built with the Godot engine.",
+	"help.about_thanks": "Remix, Kori, Ember, Pebble, Lark and Rowan are original characters made for {app}. Sherlock and Dracula are original designs of public-domain characters from the stories of Arthur Conan Doyle and Bram Stoker. Sprig is fan art of a Nintendo character, from a commissioned drawing; Nintendo had no part in it. {app} is built with the Godot engine.",
 	"help.about_ai_heading": "Made with AI",
-	"help.about_ai": "Most of {app}'s code, its help and guides, and the scripts that draw Kori, Ember, Lark and Rowan were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. No AI image, sound or video generator made anything that comes with the app: those four are drawn by the scripts, out of shapes, and Remix by the app's own code.",
+	"help.about_ai": "Most of {app}'s code, its help and guides, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Those seven are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image, sound or video generator made them. Sprig is animated from a drawing commissioned by {author}.",
 	"help.about_ai_in_app": "{app} itself only uses AI if you add your own Google Gemini or Anthropic Claude key in Buddy Studio's AI keys tab, and then only when you press a button that says so.",
 	"help.about_ai_none": "This version of {app} has no AI features: it never contacts an AI service.",
 	"help.about_licenses": "The licenses of the Godot engine and the other open-source parts {app} is built from are on the \"Open-source licenses\" page.",

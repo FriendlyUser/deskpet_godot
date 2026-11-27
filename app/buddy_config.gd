@@ -230,15 +230,9 @@ static func resolve_path(raw: String) -> String:
 	var path := raw.strip_edges().replace("\\", "/")
 	if path == "":
 		return ""
-	var tokens := {
-		"{user}": "user://",
-		"{exe}": _program_folder(),
-		"{documents}": OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).replace("\\", "/"),
-		"{desktop}": OS.get_system_dir(OS.SYSTEM_DIR_DESKTOP).replace("\\", "/"),
-	}
-	for token: String in tokens.keys():
+	for token: String in ["{user}", "{exe}", "{documents}", "{desktop}"]:
 		if path.begins_with(token):
-			var base: String = tokens[token]
+			var base := _token_folder(token)
 			if base == "":
 				return ""  # that place does not exist on this system (no Documents folder, say)
 			var rest := path.substr(token.length()).lstrip("/")
@@ -253,6 +247,29 @@ static func resolve_path(raw: String) -> String:
 		if local.begins_with("res://"):
 			path = local
 	return path.trim_suffix("/") if not path.ends_with("://") else path
+
+
+# The folders the tokens stand for, once each has been asked for.
+static var _token_folders := {}
+
+
+## The folder [param token] stands for ("" if this system has no such place). Remembered after
+## the first time: asking the system for the Documents folder starts another program on some
+## systems, and folders are resolved many times a minute (the inbox, every menu).
+static func _token_folder(token: String) -> String:
+	if not _token_folders.has(token):
+		var folder := ""
+		match token:
+			"{user}":
+				folder = "user://"
+			"{exe}":
+				folder = _program_folder()
+			"{documents}":
+				folder = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).replace("\\", "/")
+			"{desktop}":
+				folder = OS.get_system_dir(OS.SYSTEM_DIR_DESKTOP).replace("\\", "/")
+		_token_folders[token] = folder
+	return _token_folders[token]
 
 
 ## The folder holding the program. From the Godot editor that is the project folder, so
@@ -284,6 +301,10 @@ static func is_writable(folder: String) -> bool:
 ## applies them to the settings in use. Returns "" or what went wrong.
 static func save_user_settings(changes: Dictionary) -> String:
 	var data := read_json_object(user_file)
+	if data.is_empty() and FileAccess.file_exists(user_file) and FileAccess.get_file_as_string(user_file).strip_edges() != "":
+		# The file is there but could not be read (a slip of the pen in a hand-written
+		# file, say). It is about to be replaced, so what was in it is kept next to it.
+		UserFiles.keep_unreadable(user_file)
 	data.merge(changes, true)
 	var problem := write_json(user_file, data)
 	if problem == "":
@@ -370,13 +391,7 @@ static func read_json_object(path: String) -> Dictionary:
 ## Writes [param data] to [param path] as tidy JSON, keeping the order of its keys.
 ## Returns "" or what went wrong.
 static func write_json(path: String, data: Variant) -> String:
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return "Could not write %s (%s)" % [path, error_string(FileAccess.get_open_error())]
-	file.store_string(JSON.stringify(data, "  ", false) + "\n")
-	file.close()
-	return ""
+	return UserFiles.write_text(path, JSON.stringify(data, "  ", false) + "\n")
 
 
 static func _string(d: Dictionary, key: String, fallback: String) -> String:

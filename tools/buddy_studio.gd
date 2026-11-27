@@ -54,6 +54,9 @@ const TAB_TITLES := ["studio.tab_settings", "studio.tab_buddies", "studio.tab_an
 var hosted := false
 ## Only the Settings page, with a Close button. Set it before the Studio is added to the scene.
 var compact := false
+## Compact, and only the help: no Settings page behind it. For a build that hides Settings
+## (see [member BuddyConfig.settings_in_menu]), whose Help must not be a way round that.
+var help_only := false
 ## The settings the Settings tab changes. The app passes its own; otherwise they are read from disk.
 var settings: AppSettings = null
 ## The mate that opened the Studio, if any: the Settings tab can change its character and size.
@@ -73,6 +76,10 @@ var _built := {}  # tab name -> the Control built for it
 # Compact only: the column the page sits in, and the button that swaps Settings and Help.
 var _compact_column: VBoxContainer
 var _help_button: Button
+# For --verbose (see _log_buttons): whether scrolling is being listened for, and whether a
+# fresh list of the buttons is already on its way.
+var _logs_after_scrolling := false
+var _log_is_due := false
 
 
 func _ready() -> void:
@@ -103,11 +110,27 @@ func _ready() -> void:
 func _log_buttons() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if not _logs_after_scrolling:
+		# A page longer than the screen: the buttons are somewhere else once it is scrolled,
+		# so they are listed again whenever it comes to rest.
+		_logs_after_scrolling = true
+		for scroller: ScrollContainer in find_children("*", "ScrollContainer", true, false):
+			scroller.get_v_scroll_bar().value_changed.connect(_log_buttons_soon)
 	var scale := get_window().content_scale_factor
 	for button: Button in find_children("*", "Button", true, false):
 		if button.text != "" and button.is_visible_in_tree():
 			var press := (button.global_position + button.size / 2.0) * scale
 			Log.info("Settings button \"%s\" at %d,%d" % [button.text, press.x, press.y])
+
+
+# Lists the buttons again a moment after the page was scrolled (not once for every pixel).
+func _log_buttons_soon(_scrolled_to: float = 0.0) -> void:
+	if _log_is_due:
+		return
+	_log_is_due = true
+	await get_tree().create_timer(0.6).timeout
+	_log_is_due = false
+	_log_buttons()
 
 
 func _build() -> void:
@@ -134,7 +157,8 @@ func _build() -> void:
 	bar.add_theme_constant_override("separation", 12)
 	# Compact, the window may be as narrow as a phone: the heading is just "Settings" (the
 	# window's own title, set by the app, still says "<app> - Settings").
-	var title := StudioUI.heading(Labels.text("studio.tab_settings" if compact else "app.studio_title"))
+	var title := StudioUI.heading(Labels.text("app.studio_title" if not compact
+			else "studio.tab_help" if help_only else "studio.tab_settings"))
 	title.add_theme_font_size_override("font_size", 22)
 	bar.add_child(title)
 	column.add_child(bar)
@@ -153,12 +177,12 @@ func _build() -> void:
 		bar.add_child(_status)
 
 	if compact:
-		var page := _make_tab("settings")
-		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		column.add_child(page)
-		_built["settings"] = page
-		# The help is one button away, next to Close.
 		_compact_column = column
+		if help_only:
+			_show_compact_page("help")
+			return
+		_show_compact_page("settings")
+		# The help is one button away, next to Close.
 		_help_button = StudioUI.button(Labels.text("studio.help_button"), func() -> void:
 			show_tab("settings" if _compact_help_showing() else "help"))
 		bar.add_child(_help_button)
@@ -243,7 +267,7 @@ func _make_tab(key: String) -> Control:
 ## and "help" exist, and the Help button swaps between them.
 func show_tab(key: String) -> void:
 	if compact:
-		if key == "help" or key == "settings":
+		if key == "help" or (key == "settings" and not help_only):
 			_show_compact_page(key)
 		return
 	if _tabs != null and _shown.has(key):
@@ -258,20 +282,21 @@ func show_help(page_id: String = "") -> void:
 		help.call("show_topic", page_id)
 
 
-## Compact: shows the Settings page or the help in the one column, building the help the
-## first time it is wanted.
+## Compact: shows the Settings page or the help in the one column, building each the first
+## time it is wanted.
 func _show_compact_page(key: String) -> void:
 	if _compact_column == null:
 		return
-	if key == "help" and not _built.has("help"):
-		var help := _make_tab("help")
-		help.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_compact_column.add_child(help)
-		_built["help"] = help
-	if _built.has("help"):
-		(_built["help"] as Control).visible = key == "help"
-	(_built["settings"] as Control).visible = key != "help"
-	_help_button.text = Labels.text("studio.help_back") if key == "help" else Labels.text("studio.help_button")
+	if not _built.has(key):
+		var page := _make_tab(key)
+		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_compact_column.add_child(page)
+		_built[key] = page
+	for other: String in ["settings", "help"]:
+		if _built.has(other):
+			(_built[other] as Control).visible = other == key
+	if _help_button != null:
+		_help_button.text = Labels.text("studio.help_back") if key == "help" else Labels.text("studio.help_button")
 
 
 func _compact_help_showing() -> bool:

@@ -11,7 +11,9 @@ class_name BatchCommands
 ## Does every job asked for in [param options], in a fixed order. Returns the exit code.
 static func run(options: CommandLine, library: CharacterLibrary) -> int:
 	var failed := false
-	var dest := BuddyConfig.resolve_path(options.destination) if options.destination != "" else CharacterLibrary.save_folder()
+	# (A plain folder name is taken from the folder the command was run in, like --out and
+	# --add-character, not from next to the program.)
+	var dest := _local_path(options.destination) if options.destination != "" else CharacterLibrary.save_folder()
 	var mode := mode_from_text(options.mode)
 
 	if options.write_labels != "":
@@ -56,7 +58,10 @@ static func run(options: CommandLine, library: CharacterLibrary) -> int:
 				failed = failed or not result.ok
 
 	if options.check_character != "":
-		print(PackChecker.report_for_folder(_find_folder(options.check_character, library)))
+		var report := PackChecker.report_for_folder(_find_folder(options.check_character, library))
+		print(report)
+		# A script that checks a buddy before shipping it needs to hear about a problem.
+		failed = failed or report.contains("PROBLEM:")
 
 	if options.list_characters:
 		library.scan()

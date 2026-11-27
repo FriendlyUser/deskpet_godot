@@ -30,6 +30,10 @@ func _initialize() -> void:
 	_test_loader_helpers()
 	_test_kori()
 	_test_ember()
+	_test_sprig()
+	_test_sherlock()
+	_test_dracula()
+	_test_pebble()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -46,6 +50,8 @@ func _initialize() -> void:
 	_test_saving()
 	_test_characters_folder()
 	_test_platform()
+	_test_user_files()
+	_test_hardening()
 	_test_frame_rate()
 	_test_achievements()
 	_test_steam()
@@ -196,14 +202,122 @@ func _test_kori() -> void:
 	_check(kori.load_now(true) and kori.problem() == "", "every clip of Kori decodes")
 	_check(kori.display_name == "Kori" and is_equal_approx(kori.preferred_height, 150.0), "name and height")
 	_check(kori.clip_names().size() == 10, "ten clips")
-	var dance_names := []
-	for clip in kori.dance_clips:
-		dance_names.append(clip.display_name)
+	var dance_names := _dance_names(kori)
 	_check(dance_names == ["Cool Moves", "Brr!", "Ice Skate", "Meltdown"], "dances in order: %s" % [dance_names])
 	var idle := kori.get_clip("idle").frames(true)
 	_check(idle.frame_count() == 83 and is_equal_approx(idle.duration(), 10.0), "idle has 83 frames over 10 s")
 	_check(is_equal_approx(kori.get_clip("dance_brr").seconds, 1.0), "Brr! lasts a second")
 	kori.close()
+
+
+func _test_sprig() -> void:
+	print("Sprig (picture character brought over from the desktop app)")
+	var result: Variant = SpritePackLoader.load_pack("sprig", "res://characters/sprig")
+	_check(result is SpriteCharacter, "Sprig loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var sprig: SpriteCharacter = result
+	_check(sprig.load_now(true) and sprig.problem() == "", "every clip of Sprig decodes")
+	_check(sprig.display_name == "Sprig" and is_equal_approx(sprig.preferred_height, 165.0) and sprig.clip_names().size() == 7,
+		"name, height and seven clips")
+	var dance_names := _dance_names(sprig)
+	_check(dance_names == ["Sword Pump", "Spin Attack"], "dances in order: %s" % [dance_names])
+	# The desktop app's timings came over exactly, so the dances still keep to the beat.
+	var idle := sprig.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 58 and absf(idle.duration() - 14.29) < 0.001, "idle has 58 frames over 14.29 s, as in the desktop app")
+	_check(is_equal_approx(sprig.get_clip("dance_spin_attack").seconds, 2.0) and is_equal_approx(sprig.get_clip("dance").seconds, 1.0),
+		"Spin Attack lasts two beats' worth (2 s) and Sword Pump one second")
+	sprig.close()
+
+
+func _test_sherlock() -> void:
+	print("Sherlock (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("sherlock", "res://characters/sherlock")
+	_check(result is SpriteCharacter, "Sherlock loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var sherlock: SpriteCharacter = result
+	_check(sherlock.load_now(true) and sherlock.problem() == "", "every clip of Sherlock decodes")
+	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 173.0) and sherlock.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(sherlock)
+	_check(dance_names == ["Glass Wave", "Elementary!", "On the Case", "Violin Solo"], "dances in order: %s" % [dance_names])
+	# Frames that are the same as the one before are saved once, with a longer time.
+	var idle := sherlock.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 53 and is_equal_approx(idle.duration(), 8.0), "idle has 53 frames over 8 s")
+	_check(is_equal_approx(sherlock.get_clip("dance_violin_solo").seconds, 4.0), "Violin Solo lasts four seconds")
+	# The long dance is saved at 70% size, to keep its memory down, and drawn back up to full size.
+	var case := sherlock.get_clip("dance_on_the_case")
+	_check(is_equal_approx(case.seconds, 9.6) and absf(case.frames(true).scale - 1.0 / 0.7) < 0.001,
+		"On the Case lasts 9.6 s and is drawn at 1/0.7 of its saved size")
+	_check(_unshrunk(sherlock), "no clip of Sherlock is shrunk on loading")
+	sherlock.close()
+
+
+func _test_dracula() -> void:
+	print("Dracula (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("dracula", "res://characters/dracula")
+	_check(result is SpriteCharacter, "Dracula loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var dracula: SpriteCharacter = result
+	_check(dracula.load_now(true) and dracula.problem() == "", "every clip of Dracula decodes")
+	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 162.0) and dracula.clip_names().size() == 9,
+		"name, height and nine clips")
+	var dance_names := _dance_names(dracula)
+	_check(dance_names == ["Cape Swish", "Bat Swarm", "Night Flight"], "dances in order: %s" % [dance_names])
+	var idle := dracula.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 120 and is_equal_approx(idle.duration(), 8.0), "idle has 120 frames over 8 s")
+	var flight := dracula.get_clip("dance_night_flight")
+	_check(is_equal_approx(flight.seconds, 10.0) and absf(flight.frames(true).scale - 1.0 / 0.6) < 0.001,
+		"Night Flight lasts 10 s and is drawn at 1/0.6 of its saved size")
+	_check(not dracula.has_clip("action_bat_swarm") and dracula.has_clip("dance_bat_swarm"), "Bat Swarm is a dance")
+	_check(_unshrunk(dracula), "no clip of Dracula is shrunk on loading")
+	dracula.close()
+
+
+func _test_pebble() -> void:
+	print("Pebble (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("pebble", "res://characters/pebble")
+	_check(result is SpriteCharacter, "Pebble loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var pebble: SpriteCharacter = result
+	_check(pebble.load_now(true) and pebble.problem() == "", "every clip of Pebble decodes")
+	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 156.0) and pebble.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(pebble)
+	_check(dance_names == ["Flipper Flap", "Belly Slide", "Fish Snack", "Snow Day"], "dances in order: %s" % [dance_names])
+	var idle := pebble.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 74 and is_equal_approx(idle.duration(), 8.0), "idle has 74 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_belly_slide": 0.75, "dance_fish_snack": 0.7, "dance_snow_day": 0.65}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(pebble.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(pebble.get_clip("dance_snow_day").seconds, 10.0) and is_equal_approx(pebble.get_clip("dance_belly_slide").seconds, 4.0),
+		"Snow Day lasts 10 s and Belly Slide 4 s")
+	_check(_unshrunk(pebble), "no clip of Pebble is shrunk on loading")
+	pebble.close()
+
+
+## The names of [param character]'s dances, in the order the app lists them.
+func _dance_names(character: SpriteCharacter) -> Array:
+	var names := []
+	for clip in character.dance_clips:
+		names.append(clip.display_name)
+	return names
+
+
+## True if none of [param character]'s clips had to be made smaller when it was loaded, so
+## they are all as sharp as they were drawn.
+func _unshrunk(character: SpriteCharacter) -> bool:
+	for key: String in character.clip_names():
+		var clip := character.get_clip(key).frames(true)
+		if clip == null or not is_equal_approx(clip.shrink, 1.0):
+			return false
+	return true
 
 
 func _test_ember() -> void:
@@ -216,9 +330,7 @@ func _test_ember() -> void:
 	_check(ember.load_now(true) and ember.problem() == "", "every clip of Ember decodes")
 	_check(ember.display_name == "Ember" and is_equal_approx(ember.preferred_height, 163.0), "name and height")
 	_check(ember.clip_names().size() == 10, "ten clips")
-	var dance_names := []
-	for clip in ember.dance_clips:
-		dance_names.append(clip.display_name)
+	var dance_names := _dance_names(ember)
 	_check(dance_names == ["Happy Flames", "Fireworks", "Flare Up", "Hot Potato"], "dances in order: %s" % [dance_names])
 	var idle := ember.get_clip("idle").frames(true)
 	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
@@ -315,8 +427,9 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	_check(ids.has("remix") and ids.has("kori") and ids.has("ember") and ids.has("lark") and ids.has("rowan")
-		and not ids.has("_chibi"), "the library finds Remix, Kori, Ember, Lark and Rowan (and skips the drawing kit): %s" % [ids])
+	var wanted := ["remix", "kori", "ember", "sprig", "sherlock", "dracula", "pebble", "lark", "rowan"]
+	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
+	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")
@@ -332,7 +445,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sprig", "sherlock", "dracula", "pebble", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -717,6 +830,151 @@ func _test_ai_keys() -> void:
 			OS.set_environment(variable, saved_environment[variable])
 
 
+func _test_user_files() -> void:
+	print("The user's files: safe to save, kept when unreadable, brought along after the rename")
+	var base := SCRATCH.path_join("files")
+	BuddyImporter._remove_tree(base)
+	var file := base.path_join("deep/notes.json")
+	_check(UserFiles.write_text(file, "one") == "" and UserFiles.write_text(file, "two") == ""
+		and FileAccess.get_file_as_string(file) == "two" and not FileAccess.file_exists(file + ".tmp"),
+		"a file is written whole, over the old one, with nothing left lying about")
+
+	# An earlier version's folder, next to today's.
+	var old_folder := base.path_join("DeskDancer")
+	var new_folder := base.path_join("Buddy Studio Desktop")
+	DirAccess.make_dir_recursive_absolute(old_folder.path_join("characters/mine"))
+	DirAccess.make_dir_recursive_absolute(old_folder.path_join("characters/both"))
+	DirAccess.make_dir_recursive_absolute(new_folder.path_join("characters/both"))
+	for path: String in [old_folder.path_join(UserFiles.SETTINGS_FILE), old_folder.path_join("labels.json"),
+			old_folder.path_join("characters/mine/idle.png"), old_folder.path_join("deskdancer.log")]:
+		UserFiles.write_text(path, "old")
+	UserFiles.write_text(new_folder.path_join("labels.json"), "new")
+	var moved := UserFiles.bring_old_files(new_folder)
+	_check(FileAccess.get_file_as_string(new_folder.path_join(UserFiles.SETTINGS_FILE)) == "old"
+		and FileAccess.file_exists(new_folder.path_join("characters/mine/idle.png")) and moved.size() == 2,
+		"settings and buddies from the DeskDancer folder are brought over: %s" % [moved])
+	_check(FileAccess.get_file_as_string(new_folder.path_join("labels.json")) == "new"
+		and FileAccess.file_exists(old_folder.path_join("deskdancer.log")), "nothing that is there already is replaced, and logs stay behind")
+	_check(UserFiles.bring_old_files(new_folder).is_empty(), "and the second start has nothing left to do")
+
+	# Settings: an unreadable file is kept, and two copies of the app do not undo each other.
+	var real_settings := AppSettings.file_path
+	AppSettings.file_path = base.path_join("settings-test.json")
+	UserFiles.write_text(AppSettings.file_path, "{ \"bpm\": 16")
+	var from_broken := AppSettings.load_from_disk()
+	from_broken.save()
+	_check(FileAccess.get_file_as_string(AppSettings.file_path + ".unreadable") == "{ \"bpm\": 16"
+		and AppSettings.load_from_disk().bpm == 120.0, "a settings file that cannot be read is kept before it is replaced")
+	var mates := AppSettings.load_from_disk()
+	var studio := AppSettings.load_from_disk()
+	studio.bpm = 80.0
+	studio.gravity = false
+	studio.save()
+	mates.wander = false
+	mates.save()
+	var merged := AppSettings.load_from_disk()
+	_check(merged.bpm == 80.0 and not merged.gravity and not merged.wander and mates.bpm == 80.0,
+		"a second copy of the app (Buddy Studio on its own) and the mates keep each other's changes")
+	mates.bpm = 160.0
+	mates.save()
+	_check(AppSettings.load_from_disk().bpm == 160.0, "and a setting changed in both is the one saved last")
+	AppSettings.file_path = real_settings
+
+	# AI keys saved before the rename can still be read; an unreadable file is kept.
+	var saved_environment := {}
+	for provider: String in AiKeys.PROVIDERS:
+		for variable: String in AiKeys.ENVIRONMENT[provider]:
+			saved_environment[variable] = OS.get_environment(variable)
+			OS.unset_environment(variable)
+	var real_keys := AiKeys.file_path
+	AiKeys.file_path = base.path_join("ai_keys.cfg")
+	AiKeys.set_key(AiKeys.GEMINI, "OLD-FAKE-KEY-9876")
+	var as_saved := ConfigFile.new()
+	as_saved.load_encrypted_pass(AiKeys.file_path, AiKeys._password())
+	as_saved.save_encrypted_pass(AiKeys.file_path, AiKeys._password(AiKeys.OLD_PASSWORD_PREFIXES[0]))
+	_check(AiKeys.get_key(AiKeys.GEMINI) == "OLD-FAKE-KEY-9876", "a key saved when the app was called DeskDancer is still read")
+	AiKeys.set_model(AiKeys.GEMINI, AiKeys.KIND_TEXT, "some-model")
+	var resaved := ConfigFile.new()
+	_check(resaved.load_encrypted_pass(AiKeys.file_path, AiKeys._password()) == OK and AiKeys.get_key(AiKeys.GEMINI) == "OLD-FAKE-KEY-9876",
+		"and is kept, under today's password, when the file is next saved")
+	print("  (Godot prints an error or two about a key file next: it is unreadable on purpose.)")
+	UserFiles.write_text(AiKeys.file_path, "not a key file")
+	AiKeys.set_key(AiKeys.ANTHROPIC, "NEW-FAKE-KEY-1111")
+	_check(FileAccess.get_file_as_string(AiKeys.file_path + ".unreadable") == "not a key file" and AiKeys.get_key(AiKeys.ANTHROPIC) == "NEW-FAKE-KEY-1111",
+		"a key file that cannot be read is kept before a new one is written")
+	_check(AiKeys.model_choices(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT).has(AiKeys.DEFAULT_MODELS["anthropic/text"]), "the built-in models are offered until a list is fetched")
+	AiKeys.file_path = real_keys
+	for variable: String in saved_environment.keys():
+		if saved_environment[variable] != "":
+			OS.set_environment(variable, saved_environment[variable])
+	BuddyImporter._remove_tree(base)
+
+
+func _test_hardening() -> void:
+	print("Things that must not be trusted: replies, pages, options, pictures")
+	# Replies from an AI provider.
+	var lists := AiClient._scrubbed({"text": PackedStringArray(["model-a"]), "image": PackedStringArray()}, "KEY")
+	_check(lists["text"] is PackedStringArray and (lists["text"] as PackedStringArray)[0] == "model-a", "a list of models stays a list on its way to the AI keys tab")
+	var message := AiClient._scrubbed({"error": "bad key KEY-123456", "text": "you sent KEY-123456"}, "KEY-123456")
+	_check(not str(message["error"]).contains("KEY-123456") and not str(message["text"]).contains("KEY-123456"), "and a key is still taken out of any message")
+	_check(AiClient.parse_models_reply(AiKeys.ANTHROPIC, 200, "{\"data\": null}").has("error")
+		and AiClient.parse_models_reply(AiKeys.GEMINI, 200, "{\"models\": 7}").has("error"), "a reply with no list of models in it is an error, not an empty list")
+	var odd := AiClient.parse_models_reply(AiKeys.ANTHROPIC, 200, "{\"data\": [{\"id\": 7}, {\"id\": \"claude-x\"}, \"junk\"]}")
+	_check(odd.get("text") is PackedStringArray and (odd["text"] as PackedStringArray).size() == 1, "entries that are not model names are passed over")
+
+	# The help's little Markdown.
+	var code := HelpPages.to_bbcode("Use `*.png` and `*.gif` files")
+	_check(code.count("[code]") == 2 and not code.contains("[i]") and code.contains("*.png") and code.contains("*.gif"), "a file name in a code span is not read as italics")
+	var filled := HelpPages.fill_rich(HelpPages.to_bbcode("| Buddies | {characters_folder} |\n\nIn {characters_folder}."),
+		{"characters_folder": "/home/a|b/my *new* [stuff]"})
+	_check(filled.count("[cell]") == 2 and filled.contains("my *new* [lb]stuff[rb]") and not filled.contains("[i]"),
+		"a folder name is shown as it is, whatever characters it has")
+	_check(not HelpPages.to_bbcode("[x](http://a/[img]b)").contains("[url="), "an address with a square bracket in it is not made into a link")
+
+	# The command line.
+	var missing := CommandLine.parse(PackedStringArray(["--add-character"]))
+	_check(missing.problem != "" and not missing.is_batch(), "an option with its value missing is a mistake, said so: %s" % missing.problem)
+	var swallowed := CommandLine.parse(PackedStringArray(["--export", "--verbose"]))
+	_check(swallowed.problem != "" and swallowed.verbose, "the next option is not taken for the missing value")
+	_check(CommandLine.parse(PackedStringArray(["--export", "kori", "--format", "bogus"])).problem.contains("--format"), "an unknown --format is refused")
+	_check(CommandLine.parse(PackedStringArray(["--export", "kori", "--format", "GIF", "--path", "."])).problem == "", "good options have no problem")
+
+	# Names that become file names.
+	var key: String = SpritePackLoader.normalise_key("dance/../../../outside")[0]
+	_check(not key.contains("/") and not key.contains(".") and not key.contains("\\"), "an animation's name can never be a path: %s" % key)
+	_check(SpritePackLoader.normalise_key("Ice Skate_8x2") == ["dance_ice_skate", 8, 2], "and ordinary names are read as before")
+
+	# A character.json that points outside its folder, or asks for the impossible.
+	var pack := SCRATCH.path_join("hard/pack")
+	DirAccess.make_dir_recursive_absolute(pack)
+	var picture := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	picture.fill(Color.RED)
+	picture.save_png(pack.path_join("idle.png"))
+	picture.save_png(SCRATCH.path_join("hard/outside.png"))
+	UserFiles.write_text(pack.path_join("character.json"), "{\"clips\": {\"walk\": {\"file\": \"../outside.png\"}}}")
+	_check(SpritePackLoader.load_pack("pack", pack) is String, "a picture outside the buddy's folder is refused")
+	UserFiles.write_text(pack.path_join("character.json"), "{\"clips\": {\"walk\": {\"file\": \"idle.png\", \"frames\": [[1, 0, 2147483647, 1]]}}}")
+	_check(SpritePackLoader.load_pack("pack", pack) is String, "and so is a frame far outside its picture")
+	var huge := PackedByteArray([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+		0, 0, 0xEA, 0x60, 0, 0, 0xEA, 0x60, 1, 0, 0, 0, 0])
+	_check(SpritePackLoader._png_pixels(huge) == 60000 * 60000 and SpritePackLoader._png_pixels(picture.save_png_to_buffer()) == 64,
+		"a PNG's size is read from its first bytes, before it is unpacked")
+	var bomb := FileAccess.open(pack.path_join("idle.png"), FileAccess.WRITE)
+	bomb.store_buffer(huge)
+	bomb.close()
+	DirAccess.remove_absolute(pack.path_join("character.json"))
+	_check(str(SpritePackLoader.read_image(pack.path_join("idle.png"))).contains("too large"), "so one that claims to be enormous is turned away at once")
+
+	# A GIF of a few hundred bytes that asks for more memory than any buddy needs.
+	var gif := PackedByteArray([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0xE8, 0x03, 0xE8, 0x03, 0x80, 0, 0, 0, 0, 0, 255, 255, 255])
+	for i in range(70):
+		gif.append_array(PackedByteArray([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0]))
+	gif.append(0x3B)
+	var decoded: Variant = GifDecoder.decode(gif)
+	_check(decoded is String and str(decoded).contains("too big"), "a GIF whose frames add up to too much is refused: %s" % (decoded if decoded is String else "decoded!"))
+	BuddyImporter._remove_tree(SCRATCH.path_join("hard"))
+
+
 func _test_saving() -> void:
 	print("Saving settings")
 	var real_file := AppSettings.file_path
@@ -928,6 +1186,19 @@ func _test_studio() -> void:
 	_check(closed == [true], "with a Close button")
 	compact.free()
 
+	# A build that hides Settings: its Help is the help alone.
+	var help_only: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	help_only.set("hosted", true)
+	help_only.set("compact", true)
+	help_only.set("help_only", true)
+	help_only.set("settings", settings)
+	help_only.set("start_tab", "help")
+	root.add_child(help_only)
+	help_only.call("show_tab", "settings")
+	_check(help_only.call("tab", "help") != null and help_only.call("tab", "settings") == null
+		and help_only.find_children("*", "CheckButton", true, false).is_empty(), "Help in a build without Settings does not lead to the Settings page")
+	help_only.free()
+
 
 func _test_importer() -> void:
 	print("Adding buddies")
@@ -1025,6 +1296,64 @@ func _test_importer() -> void:
 	_check(zipped.size() == 1 and zipped[0].ok and zipped[0].id == "zippy", "a .zip of a buddy folder")
 	_check(not FileAccess.file_exists("user://evil.png") and not FileAccess.file_exists(SCRATCH.path_join("evil.png"))
 		and not zipped[0].notes.is_empty(), "an entry pointing outside the .zip is skipped, and said so")
+
+	# A download with more than pictures in it: only the pictures are taken.
+	var sneaky_path := SCRATCH.path_join("sneaky.zip")
+	packer = ZIPPacker.new()
+	packer.open(sneaky_path)
+	for entry: String in ["Sneaky/idle.png", "Sneaky/character.gd", "Sneaky/scene.tscn", "Sneaky/notes.txt"]:
+		packer.start_file(entry)
+		packer.write_file(FileAccess.get_file_as_bytes(template.path_join("sit.png")) if entry.ends_with(".png") else "extends Node".to_utf8_buffer())
+		packer.close_file()
+	packer.close()
+	var sneaky := BuddyImporter.import_zip(sneaky_path, dest)
+	_check(sneaky.size() == 1 and sneaky[0].ok and FileAccess.file_exists(dest.path_join("sneaky/idle.png"))
+		and FileAccess.file_exists(dest.path_join("sneaky/notes.txt")) and not FileAccess.file_exists(dest.path_join("sneaky/character.gd"))
+		and not FileAccess.file_exists(dest.path_join("sneaky/scene.tscn")) and "\n".join(sneaky[0].notes).contains("character.gd"),
+		"scripts and scenes in a download are left out, and said so")
+
+	# A new buddy never takes the place of one that comes with the app.
+	DirAccess.make_dir_recursive_absolute(src)
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(template.path_join("sit.png")), ProjectSettings.globalize_path(src.path_join("kori.png")))
+	var namesake := BuddyImporter.import_files(PackedStringArray([src.path_join("kori.png")]), dest, new_mode)
+	_check(namesake.ok and namesake.id == "kori-2", "a new buddy called like one that comes with the app gets its own name: %s" % namesake.id)
+
+	# New pictures for an animation replace the old ones, whatever the files are called.
+	var walker := src.path_join("walker")
+	DirAccess.make_dir_recursive_absolute(walker)
+	var strip := Image.create_empty(64, 32, false, Image.FORMAT_RGBA8)
+	strip.fill(Color.BLUE)
+	strip.save_png(walker.path_join("idle.png"))
+	strip.save_png(walker.path_join("walk_2x1.png"))
+	var walker_first := BuddyImporter.import_folder(walker, dest)[0]
+	DirAccess.remove_absolute(walker.path_join("walk_2x1.png"))
+	strip.save_png(walker.path_join("walk_4x1.png"))
+	var walker_again := BuddyImporter.import_folder(walker, dest, BuddyImporter.Mode.UPDATE)[0]
+	var walker_pack: Variant = SpritePackLoader.load_pack("walker", dest.path_join("walker"))
+	_check(walker_first.ok and walker_again.ok and walker_pack is SpriteCharacter
+		and (walker_pack as SpriteCharacter).get_clip("walk").frames(true).frame_count() == 4
+		and not FileAccess.file_exists(dest.path_join("walker/walk_2x1.png")), "an update with a differently named picture really uses the new one")
+	if walker_pack is SpriteCharacter:
+		(walker_pack as SpriteCharacter).close()
+
+	# A character pack: a shipped character's folder, zipped as the automatic build zips it,
+	# installs into a build that was made without it.
+	var pack_zip := SCRATCH.path_join("Sprig.zip")
+	packer = ZIPPacker.new()
+	packer.open(pack_zip)
+	for file in SpritePackLoader.list_files("res://characters/sprig"):
+		if file.get_extension() != "import":
+			packer.start_file("sprig/" + file)
+			packer.write_file(FileAccess.get_file_as_bytes("res://characters/sprig".path_join(file)))
+			packer.close_file()
+	packer.close()
+	var added_pack := BuddyImporter.import_zip(pack_zip, dest)
+	var installed: Variant = SpritePackLoader.load_pack("sprig", dest.path_join(added_pack[0].id)) if added_pack.size() == 1 and added_pack[0].ok else null
+	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 7
+		and (installed as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 58,
+		"a character pack (a shipped character, zipped) installs with every animation: %s" % (added_pack[0].summary() if added_pack.size() == 1 else "nothing"))
+	if installed is SpriteCharacter:
+		(installed as SpriteCharacter).close()
 
 	# Things that go wrong leave nothing behind.
 	DirAccess.make_dir_recursive_absolute(src.path_join("broken"))

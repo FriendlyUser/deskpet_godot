@@ -49,11 +49,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 362 automatic checks cover the engine and the toolkit.
+  setting is commented. 447 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with five buddies:
+It comes with nine buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -79,6 +79,61 @@ roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot t
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
 
+![Sprig in five poses](docs/sprig.png)
+
+**Sprig**, a little swordsman in a green cap, comes from the DeskDancer desktop app. He blinks,
+the long tail of his cap swings after him when he moves, he kneels with the point of his sword
+in the ground, and he punches the sword up on every beat of the built-in dance moves. His own
+move is the **Spin Attack**: the blade charges up with light, he spins round twice leaving a
+ring of light behind it, and comes out of it with the sword held high in a shower of sparks.
+Pick him under **Character**, or start with `-- --character sprig`. How he was brought over is
+in `characters/sprig/_source`. Sprig is fan art of a Nintendo character, and Nintendo had no
+part in it.
+
+![Sherlock in seven poses](docs/sherlock.png)
+
+**Sherlock** is a pocket-sized detective in a deerstalker and a tweed Inverness coat, never
+without his magnifying glass. He raises it to look about (his eye swims up huge behind the
+lens), strokes his chin in thought, examines his shoes when he sits down, and dozes with his hat
+tipped over his eyes; his cape and coat tails swing after him when he moves. He waves his glass
+on every beat of the built-in dance moves, and has three dances of his own: **Violin Solo**,
+playing with his eyes closed as the notes float up; **Elementary!**, puzzling under a "?" until
+it comes to him in a burst of sparkles; and **On the Case**, a ten-second mystery in which he
+spots paw prints, sneaks after them through his glass and finds the kitten that made them,
+which rides home on his hat. Pick him under **Character**, or start with
+`-- --character sherlock`.
+
+![Dracula in six poses](docs/dracula.png)
+
+**Dracula** is a little vampire count with a widow's peak, red eyes and two small fangs, in a
+tall-collared cape that is black outside and crimson inside, with a pet bat that hangs from his
+collar. His cape stirs as he stands, his bat wakes now and then to fly once round his head, he
+sips from a goblet when he sits, and he naps wrapped in his cape with the bat asleep upside
+down beside him. He flings his cape wide on every beat of the built-in dance moves, and has two
+dances of his own: **Bat Swarm**, vanishing in a puff of smoke while a swarm of bats circles
+where he stood; and **Night Flight**, ten seconds as a bat looping under a crescent moon with
+his little bat close behind, before he lands as himself with a bow. Pick him under
+**Character**, or start with `-- --character dracula`.
+
+Sherlock Holmes (from Arthur Conan Doyle's stories) and Count Dracula (from Bram Stoker's novel)
+are public-domain characters. These two are original designs, drawn entirely by the scripts in
+their `_source` folders with the drawing tools in `tools/chibi_art.py`; nothing in them is
+traced or taken from a picture.
+
+![Pebble in seven poses](docs/pebble.png)
+
+**Pebble** is a round little penguin with big glossy eyes, a tuft of feathers on top and a
+knitted coral scarf, and it treasures a smooth stone (penguins give each other pebbles as
+presents). It waddles from foot to foot, bounces for joy, tilts its head when something is
+curious, sits admiring and polishing its pebble, and naps hugging it, a sleepy bubble swelling
+at its beak. It flaps its flippers on every beat of the built-in dance moves (**Flipper Flap**)
+and has three dances of its own: **Belly Slide**, a flop and a long slide across the snow, a
+spin, and back; **Fish Snack**, catching a fish thrown to it and gulping it down, hearts and
+all; and **Snow Day**, ten seconds of falling snow in which it catches flakes, sneezes one off
+its beak, pats together a little snow penguin like itself, gives it a cuddle and waves it
+goodbye. It is an original character, drawn by the script in `characters/pebble/_source`. Pick
+it under **Character**, or start with `-- --character pebble`.
+
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** carries a honey-coloured lute with a carved rosette and a red ribbon on its
@@ -98,15 +153,21 @@ sparks, and a bow).
 on his cheek, a long crimson scarf, a steel breastplate with a rowan leaf on it over a navy
 tunic, a steel guard on his sword arm's shoulder, leather bracers, and a steel sword with a
 sapphire in its gold cross-guard that he carries on his shoulder (and twirls, now and then,
-finishing with a wink). He
-polishes the blade when he sits and dozes with a bubble at his nose. His dances: **Sword
+finishing with a wink). He polishes the blade when he sits and dozes with a bubble at his nose. His dances: **Sword
 Swing**, **Whirlwind** (a crouch while the wind gathers, two turns with the blade held out in a
 ring of wind, and the sword held high in a burst of sparks) and **Knight's Salute**.
 
 Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
 with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
 part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part): no
-picture went into them. They are original characters made for this app.
+picture went into them. They are original characters made for this app, and fill DeskDancer's
+Lyra and Sprig's places in a build that is sold (Lyra's drawing cannot ship, and Sprig is fan
+art).
+
+A build does not have to ship every buddy: `python3 tools/choose_characters.py kori sprig`
+ships just those two, and every buddy is also made as a zip of its own that adds it to a build
+made without it. See "Which buddies a build ships with" in
+[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md).
 
 ## The guides
 
@@ -318,6 +379,9 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
+  sprig/               Sprig, from the DeskDancer desktop app (WebP sprite sheets)
+  sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
+  pebble/              Pebble the penguin (the same)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)
@@ -331,6 +395,8 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble)
+  choose_characters.py which buddies a build ships with
   showcase.gd          draws a buddy in a row of poses, as in docs/lark.png (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
@@ -409,7 +475,7 @@ macOS, right-click the app and choose **Open** the first time). To publish the w
 GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
 variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
 
-The pictures of a picture character are read by the app itself. Kori's and Ember's sheets and the template
+The pictures of a picture character are read by the app itself. The shipped buddies' sheets and the template
 have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
 Studio saves into `res://characters` get them automatically. If you copy a picture character into
 `res://characters` by hand, select its images in the FileSystem dock and set **Import As: Keep
@@ -473,9 +539,11 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori, Ember, Lark and Rowan) was written by **Claude**, Anthropic's AI model,
-in Claude Code, with David Li directing the work. Every such commit says so in a
-`Co-Authored-By: Claude ...` line. No AI image or sound generator made any of the bundled art.
+help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan) was
+written by **Claude**, Anthropic's AI model, in Claude Code, with David Li directing the work.
+Every such commit says so in a `Co-Authored-By: Claude ...` line. Those seven buddies are drawn
+by the scripts, out of shapes, and Remix by the app's own code: no AI image or sound generator
+made them. Sprig is animated from a drawing commissioned by David Li.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -492,8 +560,10 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Lark and Rowan are original characters made for Buddy Studio Desktop, which is built with
-the Godot engine.
+Remix, Kori, Ember, Pebble, Lark and Rowan are original characters made for Buddy Studio Desktop,
+which is built with the Godot engine. Sherlock and Dracula are original designs of two public-domain
+characters, Arthur Conan Doyle's detective and Bram Stoker's vampire. Sprig is fan art of a Nintendo
+character, from a drawing commissioned by the project's owner; Nintendo had no part in it.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

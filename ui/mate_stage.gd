@@ -152,7 +152,20 @@ func _apply_layout() -> void:
 func _world() -> Rect2:
 	if inside:
 		return app.room.world
-	return Rect2(DisplayServer.screen_get_usable_rect(_screen))
+	return Rect2(_usable_area())
+
+
+## The usable part of the mate's screen. Should that screen be gone (a monitor unplugged, a
+## laptop undocked), the mate moves to the main screen instead of being left on a screen
+## that no longer exists, where nobody could see it or get it back.
+func _usable_area() -> Rect2i:
+	var area := Rect2i()
+	if _screen >= 0 and _screen < DisplayServer.get_screen_count():
+		area = DisplayServer.screen_get_usable_rect(_screen)
+	if area.size.x <= 0 or area.size.y <= 0:
+		_screen = DisplayServer.get_primary_screen()
+		area = DisplayServer.screen_get_usable_rect(_screen)
+	return area
 
 
 ## Tells the brain about the place the mate is in: its edges, and where the floor is.

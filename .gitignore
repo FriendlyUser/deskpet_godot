@@ -3,8 +3,10 @@
 # Exported builds.
 /build/
 *.tmp
-# Kori's contact sheet (python3 make_frames.py --sheet).
+# The contact sheets of buddies drawn by a script (python3 make_frames.py --sheet), and the
+# .import file Godot makes for one.
 characters/*/_source/sheet.png
+characters/*/_source/sheet.png.import
 __pycache__/
 # Only there while the tutorial video is recorded.
 /override.cfg
