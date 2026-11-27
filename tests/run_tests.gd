@@ -56,6 +56,8 @@ func _initialize() -> void:
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
+	_test_redraws()
+	_test_resting_stage()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -1817,3 +1819,170 @@ func _test_screen_scale() -> void:
 	DesktopInfo.fake = {"scale": 1.25}
 	_check(DesktopInfo.desktop_scale() == 1.25, "the desktop's own scale is read (X11's Xft.dpi)")
 	DesktopInfo.fake = {}
+
+
+func _test_redraws() -> void:
+	print("Performance: a mate is only drawn when it would look different")
+	var o := CommandLine.parse(PackedStringArray(["--dance", "--nap", "--character", "kori"]))
+	_check(o.dance and o.nap and o.character == "kori" and not o.is_batch(), "--dance and --nap start the mates dancing or asleep")
+	var library := CharacterLibrary.new()
+	library.scan()
+
+	# Which picture of a picture character shows: its key changes with each picture of the clip.
+	var kori: SpriteCharacter = SpritePackLoader.load_pack("kori", "res://characters/kori")
+	var idle := kori.get_clip("idle").frames(true)
+	var frame := CharacterFrame.new()
+	frame.clip = "idle"
+	var changes := 0
+	var last := kori.picture_key(frame)
+	var sequence_right := true
+	for i in range(300):
+		frame.clip_time = i / 30.0
+		var key := kori.picture_key(frame)
+		if key != last:
+			changes += 1
+		last = key
+		sequence_right = sequence_right and idle.frame_at(frame.clip_time) == idle.frame_at(idle.ends[idle.frame_index(frame.clip_time)] - 0.001)
+	_check(changes >= 50 and changes <= 83, "a picture character's key changes with each picture of its clip (%d times in Kori's 10 s idle)" % changes)
+	_check(sequence_right and idle.frame_index(0.0) == 0 and idle.frame_index(idle.duration() + 0.001) == 0,
+		"frame_index agrees with the frame drawn, and a looping clip starts again")
+	frame.clip_time = 0.0
+	var idle_key := kori.picture_key(frame)
+	frame.clip = "sit"
+	var standing_in := kori.picture_key(frame)
+	kori.get_clip("sit").frames(true)
+	var sitting := kori.picture_key(frame)
+	_check(sitting != idle_key and (standing_in == idle_key or standing_in == sitting),
+		"another clip is another picture, and the idle picture standing in for it until it is loaded is the idle one")
+	kori.close()
+	var remix := library.load_character("remix")
+	frame.time = 1.0
+	var tick := remix.picture_key(frame)
+	frame.time = 1.04
+	var same := remix.picture_key(frame)
+	frame.time = 1.16
+	_check(remix is DrawnCharacter and tick == same and remix.picture_key(frame) != tick,
+		"a drawn character ticks %d times a second for its own little animations" % (remix as DrawnCharacter).ambient_fps)
+
+	# Drift: half a pixel in all, or one part moving half a pixel.
+	var a := MatePicture.new()
+	a.whole = PackedFloat32Array([10.0, 20.0])
+	a.parts = PackedFloat32Array([1.0, 1.0])
+	var b := MatePicture.new()
+	b.whole = PackedFloat32Array([10.2, 20.1])
+	b.parts = PackedFloat32Array([1.1, 0.9])
+	_check(not a.looks_different(b) and is_equal_approx(a.drift_to(b), 0.4), "a few tenths of a pixel are not drawn again")
+	b.parts[1] = 1.3
+	_check(a.looks_different(b), "half a pixel is")
+	b.parts = PackedFloat32Array([1.0, 1.0])
+	b.whole = PackedFloat32Array([10.0, 20.0])
+	b.key = PackedInt64Array([1])
+	_check(a.looks_different(b), "so is any change in steps (another picture, the face, the size...)")
+	b.key = a.key
+	b.lively = true
+	_check(a.looks_different(b) and b.looks_different(a), "and anything lively, every frame, and the frame after it stops")
+
+	# A mate standing about, as the stage sees it 30 times a second.
+	var clock := BeatClock.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	settings.wander = false
+	settings.auto_dance = false
+	for id in ["kori", "lark", "remix"]:
+		var character := library.load_character(id)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var brain := MateBrain.new(clock, Conductor.new(clock), settings, character, rng)
+		brain.height = 150.0
+		brain.left_x = 0.0
+		brain.right_x = 1600.0
+		brain.floor_y = 900.0
+		brain.place(800.3, 900.0)
+		var view := MateView.new()
+		view.brain = brain
+		view.use_character(character)
+		view.character_height = 150.0
+		view.origin = Vector2(672.0, 615.0)
+		view.whole_pixels = true
+		var shown: MatePicture = null
+		var redraws := 0
+		var missed := 0
+		for i in range(600):
+			brain.update(1.0 / 30.0)
+			var next := view.picture()
+			var redraw := shown == null or shown.looks_different(next)
+			if not redraw and (next.key != shown.key or next.lively):
+				missed += 1
+			if redraw:
+				shown = next
+				redraws += 1
+		_check(redraws < 400 and redraws > 20 and missed == 0,
+			"%s standing about for 20 s is drawn %d times in 600 frames, never missing a change of picture" % [character.display_name, redraws])
+		_check(view.feet_in_window() == Vector2(128.0, 285.0), "its feet are drawn on a whole pixel of the window (%s)" % view.feet_in_window())
+		brain.poke()
+		brain.update(1.0 / 30.0)
+		_check(view.picture().lively, "a poke's hearts are drawn on every frame")
+		brain.start_random_dance(1)
+		brain.update(1.0 / 30.0)
+		_check(view.picture().lively, "and so is dancing")
+		view.free()
+
+	# Sleeping: the slow Zs alone do not wake the frame-rate governor; anything else does.
+	var particles := ParticleSystem.new()
+	var z := Particle.new()
+	z.kind = Particle.Kind.ZZZ
+	particles.add(z)
+	var heart := Particle.new()
+	heart.kind = Particle.Kind.HEART
+	_check(not particles.any_quick(), "a sleeping mate's Zs are slow")
+	particles.add(heart)
+	_check(particles.any_quick(), "hearts are quick")
+
+
+## A mate's stage, inside a room (as on a phone or with --inside: no window of its own to move),
+## going through frames as the app would: drawn only when it changes, and the frame-rate
+## governor told how busy it is.
+func _test_resting_stage() -> void:
+	print("Performance: a resting stage")
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()  # (an empty list, kept nowhere)
+	app.achievements.persist = false
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	for i in range(300):
+		stage._process(1.0 / 30.0)
+	_check(stage.frame_count == 300 and stage.redraw_count > 10 and stage.redraw_count < 200,
+		"standing about for 10 s, Kori is drawn %d times in %d frames" % [stage.redraw_count, stage.frame_count])
+	_check(stage.activity() == 1, "the governor hears a resting mate")
+	var before := stage.redraw_count
+	stage.redraw()
+	stage._process(1.0 / 30.0)
+	_check(stage.redraw_count == before + 1, "a redraw can be asked for (after a pause, a new size...)")
+	stage.start_nap()
+	for i in range(90):
+		stage._process(1.0 / 30.0)
+	_check(stage.brain.state == MateBrain.State.SLEEP and not stage.brain.particles.items.is_empty() and stage.activity() == 0,
+		"--nap: asleep, Zs floating up, and the governor lets it sleep at the slow rate")
+	for i in range(30 * 70):
+		stage._process(1.0 / 30.0)
+	_check(stage.brain.state == MateBrain.State.SLEEP, "and it sleeps on until it is clicked")
+	_check(BuddyDesktopApp.choose_frame_rate(60, false, stage.activity(), false) == 15, "15 frames a second for it")
+	before = stage.redraw_count
+	stage.brain.poke()
+	for i in range(15):
+		stage._process(1.0 / 30.0)
+	_check(stage.brain.state != MateBrain.State.SLEEP and stage.activity() == 2 and stage.redraw_count == before + 15,
+		"a click wakes it, and its hearts are drawn on every frame at the full rate")
+	stage.free()
+	window.free()
+	app.room.free()
+	app.free()

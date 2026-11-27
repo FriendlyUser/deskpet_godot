@@ -256,11 +256,12 @@ func sit() -> void:
 	_set_state(State.SIT, 6.0 + _rng.randf() * 8.0, 0.35)
 
 
-## Takes a nap.
-func sleep() -> void:
+## Takes a nap of [param seconds], or of 25 to 55 seconds picked at random when that is 0.
+## (A click wakes the mate either way.)
+func sleep(seconds: float = 0.0) -> void:
 	_stop_own_session()
 	_zzz_in = 0.8
-	_set_state(State.SLEEP, 25.0 + _rng.randf() * 30.0, 0.5)
+	_set_state(State.SLEEP, seconds if seconds > 0.0 else 25.0 + _rng.randf() * 30.0, 0.5)
 	happened.emit("nap", "")
 
 
