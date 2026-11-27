@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased: Lark the bard and Rowan the swordsman
+
+### New
+- **Lark**, a bard: a copper bob and one braid, freckles, a teal cap with a long cream feather
+  tipped in scarlet, a laced teal vest, a plum skirt, striped stockings, and a honey-coloured
+  lute with a red bow, which she plays. Ten clips: she riffs and sings as she stands about,
+  plays on her lap, naps hugging the lute with her cap over her eyes, and has four dances,
+  **Strum Along**, **Ballad**, **Jig** and **Grand Finale**. Her braid, feather and ribbon swing
+  on springs.
+- **Rowan**, a swordsman: spiky chestnut hair with a cowlick, a plaster on his cheek, a long
+  crimson scarf, a steel breastplate over a navy tunic, and a plain steel sword he carries on his
+  shoulder and twirls. Nine clips: he polishes the blade when he sits, dozes with a bubble at his
+  nose, and has three dances, **Sword Swing**, **Whirlwind** (two blurred turns in a ring of
+  wind) and **Knight's Salute**. His scarf and cowlick swing on springs.
+- Both are original characters drawn by scripts out of shapes (`characters/lark/_source`,
+  `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They fill the
+  roles of DeskDancer's Lyra and Sprig, which cannot go into a build that is sold, and share
+  nothing with them beyond the roles; each `_source/README.md` sets out the differences.
+- `characters/_chibi/chibi.py`: the drawing kit they share (cel-shaded parts with inked edges,
+  faces, arms that reach, springs, notes and sparks, sprite sheets and character.json).
+- `tools/showcase.gd` draws a buddy in a row of poses with the app's own renderer; it made
+  `docs/lark.png` and `docs/rowan.png`.
+
+### Changed
+- The About page, the README and `docs/AI_DISCLOSURE.md` name all five buddies, and say that
+  Lark and Rowan's scripts, like Kori and Ember's, were written with Claude.
+
+### Checked
+- 22 more automatic checks (362 in all): Lark and Rowan load, every clip decodes, their
+  dances are listed in order, and both live a simulated minute and a half like the others.
+
 ## Unreleased: out of the way, sharp everywhere, and honest about how it was made
 
 ### New

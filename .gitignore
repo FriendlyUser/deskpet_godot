@@ -15,3 +15,6 @@ steam_appid.txt
 /steam/output/
 /steam/build/
 /steam/content/
+characters/*/_source/preview.png
+characters/*/_source/still.png
+characters/*/_source/*.png.import

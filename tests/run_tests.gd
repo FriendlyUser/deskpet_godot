@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_loader_helpers()
 	_test_kori()
 	_test_ember()
+	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
 	_test_remix()
@@ -229,6 +230,36 @@ func _test_ember() -> void:
 	ember.close()
 
 
+## Lark the bard and Rowan the swordsman: drawn by characters/<id>/_source/make_frames.py with the
+## kit in characters/_chibi, saved as WebP sprite sheets.
+func _test_bard_and_swordsman() -> void:
+	print("Lark and Rowan (picture characters drawn by the chibi kit)")
+	var expected := {
+		"lark": ["Lark", 167.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
+		"rowan": ["Rowan", 162.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
+	}
+	for id: String in expected:
+		var want: Array = expected[id]
+		var result: Variant = SpritePackLoader.load_pack(id, "res://characters/" + id)
+		_check(result is SpriteCharacter, "%s loads: %s" % [want[0], result if result is String else "yes"])
+		if not result is SpriteCharacter:
+			continue
+		var buddy: SpriteCharacter = result
+		_check(buddy.load_now(true) and buddy.problem() == "", "every clip of %s decodes" % want[0])
+		_check(buddy.display_name == want[0] and is_equal_approx(buddy.preferred_height, want[1]), "%s: name and height" % want[0])
+		_check(buddy.clip_names().size() == want[2], "%s: %d clips" % [want[0], want[2]])
+		var dance_names := []
+		for clip in buddy.dance_clips:
+			dance_names.append(clip.display_name)
+		_check(dance_names == want[3], "%s's dances in order: %s" % [want[0], dance_names])
+		var idle := buddy.get_clip("idle").frames(true)
+		_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "%s's idle has 60 frames over 6 s" % want[0])
+		for key in ["walk", "sit", "sleep", "drag", "fall"]:
+			if not buddy.has_clip(key):
+				_check(false, "%s has a %s clip" % [want[0], key])
+		buddy.close()
+
+
 func _test_image_template() -> void:
 	print("Picture template")
 	var result: Variant = SpritePackLoader.load_pack("template", "res://characters/_templates/image_pack")
@@ -284,7 +315,8 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	_check(ids.has("remix") and ids.has("kori") and ids.has("ember"), "the library finds Remix, Kori and Ember: %s" % [ids])
+	_check(ids.has("remix") and ids.has("kori") and ids.has("ember") and ids.has("lark") and ids.has("rowan")
+		and not ids.has("_chibi"), "the library finds Remix, Kori, Ember, Lark and Rowan (and skips the drawing kit): %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")
@@ -300,7 +332,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember"]:
+	for id in ["remix", "kori", "ember", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42

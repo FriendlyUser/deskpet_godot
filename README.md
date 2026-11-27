@@ -49,11 +49,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 340 automatic checks cover the engine and the toolkit.
+  setting is commented. 362 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with three buddies:
+It comes with five buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -78,6 +78,30 @@ waddles about on stubby legs and has three dances of its own: **Flare Up**, when
 roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot to foot on a
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
+
+![Lark in six poses](docs/lark.png)
+
+**Lark the bard** carries a honey-coloured lute with a red ribbon on its neck, and plays it. She
+has a copper bob with one braid, freckles, a teal cap with a long cream feather tipped in
+scarlet, a laced teal vest, a plum skirt and striped stockings. She strums and sings along now
+and then as she stands about, plays on her lap when she sits, and naps hugging the lute with her
+cap slipped over her eyes. Her braid, the feather and the ribbon swing as she moves. Her four
+dances: **Strum Along**, **Ballad** (slow, eyes closed, singing), **Jig** (hopping from foot to
+foot) and **Grand Finale** (quick strums, a leap with the lute held high in a burst of notes and
+sparks, and a bow).
+
+![Rowan in six poses](docs/rowan.png)
+
+**Rowan the swordsman** has spiky chestnut hair with a cowlick that will not lie down, a plaster
+on his cheek, a long crimson scarf, a steel breastplate over a navy tunic, and a plain steel
+sword that he carries on his shoulder (and twirls, now and then, finishing with a wink). He
+polishes the blade when he sits and dozes with a bubble at his nose. His dances: **Sword
+Swing**, **Whirlwind** (a crouch while the wind gathers, two turns with the blade held out in a
+ring of wind, and the sword held high in a burst of sparks) and **Knight's Salute**.
+
+Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
+with a drawing kit for chibi people that they share (`characters/_chibi`): no picture went into
+them. They are original characters made for this app.
 
 ## The guides
 
@@ -289,6 +313,8 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
+  lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
+  _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -300,6 +326,7 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
+  showcase.gd          draws a buddy in a row of poses, as in docs/lark.png (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
@@ -441,7 +468,7 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori and Ember) was written by **Claude**, Anthropic's AI model,
+help, and the scripts that draw Kori, Ember, Lark and Rowan) was written by **Claude**, Anthropic's AI model,
 in Claude Code, with David Li directing the work. Every such commit says so in a
 `Co-Authored-By: Claude ...` line. No AI image or sound generator made any of the bundled art.
 The details, and how the app's own optional AI features work, are in
@@ -460,7 +487,7 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori and Ember are original characters made for Buddy Studio Desktop, which is built with
+Remix, Kori, Ember, Lark and Rowan are original characters made for Buddy Studio Desktop, which is built with
 the Godot engine.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
