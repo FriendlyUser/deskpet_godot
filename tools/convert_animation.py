@@ -28,8 +28,8 @@ character that is to ship inside the project (in res://characters).
 A character from the DeskDancer desktop app is brought over like this (its character.json,
 with each clip's anchor and menu name, works as it is):
 
-    cp -r ../deskdancer/characters/sprig characters/sprig && rm -rf characters/sprig/_source
-    python3 tools/convert_animation.py characters/sprig --update --format webp --import-files --remove-originals
+    cp -r ../deskdancer/characters/<name> characters/<name> && rm -rf characters/<name>/_source
+    python3 tools/convert_animation.py characters/<name> --update --format webp --import-files --remove-originals
 """
 import argparse
 import json

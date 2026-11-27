@@ -14,9 +14,9 @@
   every buddy 35% less: the shapes are built from cached pieces and native operations, giving
   exactly the same triangles as before (a test checks 1200 shapes against the old code).
 - Loading a buddy's animations is about twice as fast: the frames are prepared on several
-  threads at once. Opening Sprig went from 0.84 s to 0.38 s, and the slowest dance from 1.4 s
-  to 0.6 s. Opening a buddy also checks each animation by reading its picture instead of
-  preparing it in full.
+  threads at once. Opening Dracula went from 0.46 s to 0.19 s, and his slowest dance, Night
+  Flight, from 0.81 s to 0.32 s. Opening a buddy also checks each animation by reading its
+  picture instead of preparing it in full.
 - Writing GIFs is about 2.5 times as fast and reading them about 1.5 times, on several threads.
 
 ### Fixed
@@ -31,8 +31,8 @@
   with a real mouse: clicks, a double-click, a drag and a throw, the menu, sizes and characters,
   several mates and the party, a dropped GIF and the inbox, every Buddy Studio tab, and the frame
   rate following what is on screen (49 checks).
-- A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (40 checks).
-- Both run in the automatic build, after the 454 checks of `tests/run_tests.gd` (7 more).
+- A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (41 checks).
+- Both run in the automatic build, after the 443 checks of `tests/run_tests.gd` (7 more).
 - `tools/benchmark.gd` measures loading, drawing, GIFs and the whole app, and memory over time.
 
 ## Unreleased: Lark the bard and Rowan the swordsman
@@ -53,10 +53,10 @@
   nose, and has three dances, **Sword Swing**, **Whirlwind** (two blurred turns in a ring of
   wind) and **Knight's Salute**. His scarf and cowlick swing on springs.
 - Both are original characters drawn by scripts out of shapes (`characters/lark/_source`,
-  `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They fill the
-  roles of DeskDancer's Lyra and Sprig in a build that is sold (Lyra's drawing cannot ship, and
-  Sprig is fan art), and share nothing with them beyond the roles; each `_source/README.md` sets
-  out the differences.
+  `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They take the
+  roles DeskDancer's Lyra and Sprig have there (neither can come over: Lyra is an artist's
+  drawing, and Sprig is fan art), and share nothing with them beyond the roles; each
+  `_source/README.md` sets out the differences.
 - `characters/_chibi/chibi.py`: the drawing kit they share: every part lit the same way (soft
   cel shadows in two depths with hue-shifted colours, a gradient, a cool rim of light, coloured
   outlines heavier on the shadow side, shadows cast from part to part, shine on hair, a line
@@ -68,13 +68,20 @@
 ### Changed
 - The About page, the README and `docs/AI_DISCLOSURE.md` name every buddy, and say which are
   drawn by scripts written with Claude (Kori, Ember, Pebble, Sherlock, Dracula, Lark, Rowan).
-- The Steam job ships every buddy but Sprig, unless the repository variable `STEAM_CHARACTERS`
-  names the buddies to ship.
+- The Steam job ships every buddy, unless the repository variable `STEAM_CHARACTERS` names the
+  ones to ship.
+
+### Removed
+- **Sprig**, brought over from DeskDancer in "Sprig, and choosing which buddies a build ships
+  with" below: he is fan art of a Nintendo character, so he cannot go into a build that is
+  sold. He stays in DeskDancer; Rowan, an original swordsman, takes his place here. Choosing
+  which buddies a build ships with, the character packs and the converter stay.
 
 ### Checked
-- 23 more automatic checks (447 in all): Lark and Rowan load, every clip decodes, their
-  dances are listed in order, both live a simulated minute and a half like the others, and the
-  drawing kit's folder is not taken for a buddy.
+- 23 more automatic checks: Lark and Rowan load, every clip decodes, their dances are listed in
+  order, both live a simulated minute and a half like the others, and the drawing kit's folder
+  is not taken for a buddy. Sprig's 11 went with him, and the character pack test installs Lark
+  instead (436 in all).
 
 ## Unreleased: out of the way, sharp everywhere, and honest about how it was made
 

@@ -51,10 +51,9 @@ echo "Command line"
 "$GODOT" --headless --import > /dev/null 2>&1
 run 0 "--help lists every option" "--export <id or folder>" -- --help
 run 0 "--list-characters lists the buddies" "pebble" -- --list-characters
-for c in kori ember sherlock dracula pebble; do
+for c in kori ember sherlock dracula pebble lark rowan; do
 	run 0 "--check-character $c: everything looks good" "Everything looks good" -- --check-character "res://characters/$c"
 done
-run 0 "--check-character sprig: no problems (it has no fall animation, which is fine)" "Name: Sprig" -- --check-character res://characters/sprig
 run 1 "--check-character on a missing folder is a problem (exit 1)" "PROBLEM" -- --check-character /no/such/folder
 
 run 0 "--export a GIF" "-" -- --export pebble --clip dance --format gif --out "$OUT/gif"

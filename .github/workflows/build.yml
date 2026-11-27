@@ -22,7 +22,7 @@
 #                                    to add to a build made without it: drop the zip on a mate
 #
 #  Which characters a build ships with: all of them, unless the build is run by hand with
-#  "characters" filled in (folder names, such as: kori sprig). Remix always ships.
+#  "characters" filled in (folder names, such as: kori lark). Remix always ships.
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
 #  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
@@ -64,7 +64,7 @@ on:
   workflow_dispatch:
     inputs:
       characters:
-        description: "Characters to ship, by folder name (for example: kori sprig). Empty ships them all."
+        description: "Characters to ship, by folder name (for example: kori lark). Empty ships them all."
         required: false
         default: ""
 
@@ -565,20 +565,13 @@ jobs:
             echo "::warning::addons/godotsteam is not in the repository, so these builds have no achievements, Workshop or rich presence. See docs/STEAM.md."
           fi
 
-      # Which buddies go to Steam: those named in the repository variable STEAM_CHARACTERS
-      # (folder names), or every buddy but Sprig, who is fan art and must not be sold.
+      # Which buddies go to Steam: all of them, unless the repository variable STEAM_CHARACTERS
+      # names the ones to ship (folder names, such as: kori lark rowan).
       - name: Choose the characters for Steam
+        if: vars.STEAM_CHARACTERS != ''
         env:
           CHARACTERS: ${{ vars.STEAM_CHARACTERS }}
-        run: |
-          set -euo pipefail
-          if [ -z "$CHARACTERS" ]; then
-            CHARACTERS=$(for folder in characters/*/; do
-              id=$(basename "$folder")
-              case "$id" in _*|sprig) ;; *) echo "$id" ;; esac
-            done)
-          fi
-          python3 tools/choose_characters.py $CHARACTERS
+        run: python3 tools/choose_characters.py $CHARACTERS
 
       - name: Import the project
         run: godot --headless --import

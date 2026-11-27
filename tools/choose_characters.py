@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chooses which characters a build of Buddy Studio Desktop ships with.
 
-    python3 tools/choose_characters.py kori sprig     # ship Kori and Sprig only
+    python3 tools/choose_characters.py kori lark      # ship Kori and Lark only
     python3 tools/choose_characters.py --all          # ship every character again
     python3 tools/choose_characters.py --list         # say which characters are shipped now
 
