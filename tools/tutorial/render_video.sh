@@ -1,6 +1,8 @@
 #!/bin/sh
 # Records the tutorial video (tools/tutorial/tutorial_video.tscn) with Godot's Movie Maker and
-# turns it into docs/tutorial.mp4. Needs ffmpeg for the last step.
+# turns it into docs/tutorial.mp4, and docs/buddies.gif (the README's top picture: three seconds
+# of the first five buddies dancing, then three of the other five, each in a dance of its own).
+# Needs ffmpeg for the last steps.
 #
 #   sh tools/tutorial/render_video.sh                 (uses "godot" from the PATH)
 #   sh tools/tutorial/render_video.sh path/to/godot
@@ -22,3 +24,10 @@ mkdir -p build
 ffmpeg -y -loglevel error -i build/tutorial.avi -c:v libx264 -pix_fmt yuv420p -crf 24 -preset slow \
 	-movflags +faststart -an docs/tutorial.mp4
 echo "Made docs/tutorial.mp4"
+# The dancers stand on a floor at y = 600; the GIF is the strip above it, 70 ms a frame.
+ffmpeg -y -loglevel error -i build/tutorial.avi -filter_complex \
+"[0:v]trim=start=6.5:end=9.5,setpts=PTS-STARTPTS[a];[0:v]trim=start=18.5:end=21.5,setpts=PTS-STARTPTS[b];\
+[a][b]concat=n=2:v=1:a=0,crop=1280:340:0:290,scale=800:-1:flags=lanczos,fps=100/7,split[x][y];\
+[x]palettegen=max_colors=192:stats_mode=diff[p];[y][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
+	-loop 0 docs/buddies.gif
+echo "Made docs/buddies.gif"
