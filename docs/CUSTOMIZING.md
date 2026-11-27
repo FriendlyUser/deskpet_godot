@@ -14,6 +14,8 @@ toolkit.
 | What a phone leaves out | `app/platform.gd` |
 | The achievements, and what unlocks each | `config/achievements.json` |
 | Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
+| Per-monitor DPI awareness on Windows (on unless switched off) | Project Settings: `desktop_watch/per_monitor_dpi` |
+| The open-source notices shipped with each build | `tools/write_notices.gd` writes `THIRD_PARTY_NOTICES.txt` |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
 Each `config/` file ships inside every build. Players can lay their own over them, on their

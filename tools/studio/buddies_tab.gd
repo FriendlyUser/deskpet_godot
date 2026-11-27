@@ -313,7 +313,7 @@ func _ask_share() -> void:
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
-	dialog.popup_centered(Vector2i(660, 420))
+	StudioUI.popup_scaled(self, dialog, Vector2i(660, 380))
 	title.grab_focus()
 
 
@@ -431,5 +431,5 @@ func _ask_new_buddy() -> void:
 				func(results: Variant) -> void: _studio.report_import(results)))
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
-	dialog.popup_centered(Vector2i(600, 200))
+	StudioUI.popup_scaled(self, dialog, Vector2i(600, 200))
 	name_edit.grab_focus()

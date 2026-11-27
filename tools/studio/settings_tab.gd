@@ -28,6 +28,7 @@ var _character: OptionButton
 var _size: OptionButton
 var _tempo: OptionButton
 var _fps: OptionButton
+var _ui_scale: OptionButton
 var _autostart: CheckButton
 var _achievement_count: Label
 var _achievement_list: VBoxContainer
@@ -103,6 +104,19 @@ func _build() -> void:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
 		_add_switch(window, "always_on_top", "menu.always_on_top")
 		_add_switch(window, "click_through", "menu.click_through")
+		if TrayIcon.shown:
+			_add_switch(window, "ghost", "menu.ghost")
+			window.add_child(StudioUI.note(Labels.text("settings.ghost_note")))
+		if FullscreenWatch.supported():
+			_add_switch(window, "pause_for_fullscreen", "settings.pause_for_fullscreen")
+			window.add_child(StudioUI.note(Labels.text("settings.pause_note")))
+		_add_switch(window, "battery_saver", "settings.battery_saver")
+		_ui_scale = OptionButton.new()
+		for size: float in AppSettings.UI_SCALES:
+			_ui_scale.add_item(Labels.text("settings.ui_scale_value", {"percent": roundi(size * 100.0)}) if size > 0.0
+					else Labels.text("settings.ui_scale_auto"))
+		_ui_scale.item_selected.connect(_on_ui_scale_selected)
+		StudioUI.field(window, Labels.text("settings.ui_scale"), _ui_scale, 150, 110)
 		if Autostart.supported():
 			_autostart = StudioUI.switch(Labels.text("settings.autostart"), _on_autostart)
 			window.add_child(_autostart)
@@ -181,6 +195,8 @@ func refresh() -> void:
 		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
 	_tempo.select(_nearest(AppSettings.TEMPOS, _settings.bpm))
 	_fps.select(maxi(0, AppSettings.FRAME_RATES.find(_settings.fps_limit())))
+	if _ui_scale != null:
+		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
 	if _autostart != null:
 		_autostart.button_pressed = Autostart.is_on()
 	_show_achievements()
@@ -286,6 +302,12 @@ func _on_fps_selected(index: int) -> void:
 	if not _loading:
 		_settings.fps = AppSettings.FRAME_RATES[index]
 		_changed("fps")
+
+
+func _on_ui_scale_selected(index: int) -> void:
+	if not _loading:
+		_settings.ui_scale = AppSettings.UI_SCALES[index]
+		_changed("ui_scale")
 
 
 func _on_autostart(on: bool) -> void:

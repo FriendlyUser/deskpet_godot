@@ -20,6 +20,9 @@ class_name Platform
 
 ## Set by [code]--inside[/code] on the command line: behave like a phone on a computer.
 static var force_inside := false
+## The interface size the user chose on the Settings page (1 = 100%), or 0 to follow each
+## screen's own scale. The app keeps this in step with [member AppSettings.ui_scale].
+static var interface_scale := 0.0
 
 
 ## True on phones and tablets (Android and iOS).
@@ -61,6 +64,47 @@ static func ui_scale() -> float:
 	if not is_mobile():
 		return 1.0
 	return clampf(DisplayServer.screen_get_dpi() / 160.0, 1.0, 4.0)
+
+
+## How many pixels make one "point" on [param screen] of a computer: 1 at 100%, 1.5 at 150%
+## (Windows' display scaling), 2 on a Retina Mac or a 200% Wayland screen. Each screen can
+## have its own, so a mate or a window that moves to another screen asks again.
+## [br]- Windows: the screen's DPI / 96. (The DesktopWatch extension makes the app per-monitor
+##   DPI aware, so this is each screen's own; without it Windows reports the main screen's for
+##   all of them and stretches windows on the others.)
+## [br]- macOS and Wayland: Godot's screen scale.
+## [br]- X11: the scale the desktop set for X11 programs (Xft.dpi, or GDK_SCALE), for every
+##   screen, as X11 has no scale per screen.
+static func screen_scale(screen: int) -> float:
+	if is_mobile():
+		return ui_scale()
+	var s := DisplayServer.screen_get_scale(screen)
+	match OS.get_name():
+		"Windows":
+			s = maxf(s, DisplayServer.screen_get_dpi(screen) / 96.0)
+		"Linux", "FreeBSD":
+			if DisplayServer.get_name() == "X11":
+				var desktop := DesktopInfo.desktop_scale()
+				if desktop > 0.0:
+					s = maxf(s, desktop)
+	return clampf(s, 1.0, 4.0)
+
+
+## How big Buddy Studio, menus and message boxes are drawn on [param screen]: the size chosen
+## on the Settings page, or that screen's own scale ([method screen_scale]).
+static func ui_scale_on(screen: int) -> float:
+	if is_mobile():
+		return ui_scale()
+	if interface_scale > 0.0:
+		return clampf(interface_scale, 0.5, 4.0)
+	return screen_scale(screen)
+
+
+## True where letting clicks through part of a window also stops anything being drawn there
+## (Windows, where Godot does it with a window region). On Linux (X11) and macOS only clicks are
+## affected, so the clickable part can simply be the mate.
+static func click_through_clips_drawing() -> bool:
+	return OS.get_name() == "Windows"
 
 
 ## How far the system's bars and the camera cut-out reach into [param window] from each edge,

@@ -22,6 +22,10 @@ extends Node
 ##   Steam, Steam's achievements, rich presence and Workshop. Steam is optional: without the
 ##   GodotSteam add-on or an App ID, it is simply off.
 ## [br]- [TrayIcon] and [Autostart]: the icon by the clock, and starting when the user logs in.
+## [br]- [FullscreenWatch] and [DesktopInfo]: getting out of the way of a full-screen game or
+##   video, and what the rest of the desktop is doing (from the DesktopWatch extension).
+## [br]- The frame-rate governor ([method choose_frame_rate]): a buddy is on screen all day, so
+##   the app draws only as often as what is on screen needs.
 
 ## Everything remembered between runs.
 var settings := AppSettings.new()
@@ -46,10 +50,13 @@ var steam: SteamService
 var achievements: Achievements
 ## The icon by the clock (null where the system has none).
 var tray: TrayIcon
+## Watches for full-screen games and videos (null where that cannot be seen).
+var fullscreen: FullscreenWatch
 
 var _release_timer: Timer
 var _minute_timer: Timer
 var _presence_timer: Timer
+var _frame_rate_timer: Timer
 # The brain that last did something, so an achievement is shown by the mate that earned it.
 var _last_active: MateBrain
 var _inbox_timer: Timer
@@ -87,9 +94,13 @@ func _ready() -> void:
 	else:
 		settings = AppSettings.load_from_disk()
 	Engine.max_fps = settings.fps_limit()
+	Platform.interface_scale = settings.ui_scale
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
 	_start_achievements()
+	if DesktopInfo.watch() != null:
+		Log.info("DesktopWatch %s: asks %s; per-monitor DPI %s" % [DesktopInfo.watch().call("version"),
+			DesktopInfo.watch().call("backend"), "yes" if DesktopInfo.per_monitor_dpi() else "no"])
 	if options.studio:
 		# Buddy Studio on its own (--studio): the same Studio as in the menu, in this window.
 		_run_studio_only()
@@ -141,6 +152,17 @@ func _ready() -> void:
 	steam.workshop_changed.connect(_rescan)
 	if not inside:
 		tray = TrayIcon.make(self)
+		if FullscreenWatch.supported():
+			fullscreen = FullscreenWatch.new()
+			fullscreen.name = "FullscreenWatch"
+			fullscreen.changed.connect(func(_covered: Array[Rect2i]) -> void: _apply_fullscreen())
+			add_child(fullscreen)
+	# The frame-rate governor: looked at four times a second.
+	_frame_rate_timer = Timer.new()
+	_frame_rate_timer.wait_time = 0.25
+	_frame_rate_timer.timeout.connect(_update_frame_rate)
+	add_child(_frame_rate_timer)
+	_frame_rate_timer.start()
 	# Steam's "what are you doing", for the player's friends.
 	_presence_timer = Timer.new()
 	_presence_timer.wait_time = 10.0
@@ -178,6 +200,8 @@ func _start_achievements() -> void:
 	_minute_timer = Timer.new()
 	_minute_timer.wait_time = 60.0
 	_minute_timer.timeout.connect(func() -> void:
+		if not stages.is_empty() and _all_paused():
+			return  # (a full-screen game is in front: that is not time spent together)
 		achievements.add("minutes")
 		if achievements.value("minutes") % 5 == 0:
 			achievements.save())
@@ -227,6 +251,67 @@ func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
 		_studio.call("say", "%s: %s" % [title, definition.name])
 
 
+# ---- Ghost mode, full-screen games, and the frame rate ---------------------------------------
+
+## True when every click goes through the mates ("Let every click through"). Only where there
+## is a tray icon: with the mates letting every click through, its menu is the way back.
+func ghost_mode() -> bool:
+	return settings.ghost and tray != null
+
+
+## Turns "Let every click through" on or off.
+func set_ghost(on: bool) -> void:
+	settings.ghost = on
+	settings.save()
+
+
+## Hides and stops the mates that are in the way of a full-screen game or video, and brings back
+## the others (see [FullscreenWatch]).
+func _apply_fullscreen() -> void:
+	var covered: Array[Rect2i] = fullscreen.covered if fullscreen != null else []
+	for stage in stages:
+		stage.set_paused(settings.pause_for_fullscreen and FullscreenWatch.in_the_way(stage.screen_rect(), covered))
+
+
+func _all_paused() -> bool:
+	for stage in stages:
+		if not stage.paused:
+			return false
+	return true
+
+
+## Sets how often the app draws, from what is on screen now (see [method choose_frame_rate]).
+func _update_frame_rate() -> void:
+	var busiest := -1
+	for stage in stages:
+		busiest = maxi(busiest, stage.activity())
+	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
+	Engine.max_fps = choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+
+
+## How many frames a second to draw at most (0 = no limit). [param cap] is the Smoothness the
+## user chose; [param busiest] the busiest mate's [method MateStage.activity]. A mate that
+## moves gets the full [param cap]; resting ones 30 (a picture buddy's own animations run at
+## about 10 frames a second, and a standing buddy only breathes); sleeping ones 15; and while
+## every mate is hidden for a full-screen game, 5. Buddy Studio, while open, gets the full cap.
+## [param on_battery] limits it all to 30.
+static func choose_frame_rate(cap: int, studio_open: bool, busiest: int, on_battery: bool) -> int:
+	var wanted := cap
+	if not studio_open:
+		match busiest:
+			-1:
+				wanted = 5
+			0:
+				wanted = 15
+			1:
+				wanted = 30
+	if wanted == 0 or (cap > 0 and wanted > cap):
+		wanted = cap
+	if on_battery and (wanted == 0 or wanted > 30):
+		wanted = 30
+	return wanted
+
+
 ## Tells Steam what the first mate is up to (shown to the player's friends).
 func _update_presence() -> void:
 	if not steam.running or stages.is_empty():
@@ -250,8 +335,10 @@ func _update_presence() -> void:
 ## Linux) pass, and which works on macOS with: open BuddyStudioDesktop.app --args --studio
 func _run_studio_only() -> void:
 	var window := get_window()
+	window.min_size = Vector2i(800, 560)  # (in points: scaled for the screen by make_window_ordinary)
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))
-	window.min_size = Vector2i(800, 560)
+	# Buddy Studio on its own only needs drawing when something in it changes.
+	OS.low_processor_usage_mode = true
 	add_child(_new_studio("settings", null, false))
 
 
@@ -328,7 +415,7 @@ func _set_up_room() -> void:
 	if not Platform.is_mobile():
 		# Phone-shaped with --inside; the shape of the screen in a Steam Deck's gaming mode.
 		var shape := Vector2i(1280, 800) if Platform.in_gaming_mode() else Vector2i(412, 892)
-		StudioUI.make_window_ordinary(root, Labels.app_name(), shape)
+		StudioUI.make_window_ordinary(root, Labels.app_name(), shape, false)
 	root.content_scale_factor = Platform.ui_scale()
 	# Menus and message boxes are drawn inside the room too, as a phone has no other windows.
 	root.gui_embed_subwindows = true
@@ -368,6 +455,8 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	stage.place_on_screen(fraction)
 	stages.append(stage)
 	achievements.at_least("most_mates", stages.size())
+	if fullscreen != null:
+		_apply_fullscreen.call_deferred()
 	# Files dropped on the mate become a new buddy, which this mate then shows.
 	if host != get_window() or stages.size() == 1:
 		host.files_dropped.connect(func(files: PackedStringArray) -> void: import_files(files, stage))
@@ -442,9 +531,15 @@ func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
 	Engine.max_fps = settings.fps_limit()
+	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
+		Platform.interface_scale = settings.ui_scale
+		if _studio_holder is Window:
+			StudioUI.ScaleFollower.attach(_studio_holder as Window, (_studio_holder as Window).current_screen)
 	if room == null:
 		for stage in stages:
 			stage.window.always_on_top = settings.always_on_top
+		if fullscreen != null:
+			_apply_fullscreen()
 
 
 ## Looks for characters again (after the user added or changed one) and reloads every mate's.

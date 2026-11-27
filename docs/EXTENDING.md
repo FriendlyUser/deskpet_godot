@@ -56,6 +56,7 @@ Each folder has one job, and the arrows only point one way: `engine/` never draw
 | `Achievements` | `app/achievements.gd` | Counters and achievements (`config/achievements.json`), saved in `user://achievements.json`. |
 | `SteamService` | `app/steam.gd` | Steam, when there is Steam: achievements, stats, rich presence, the Workshop. Calls GodotSteam by name, so the project works without it. |
 | `TrayIcon`, `Autostart` | `app/tray_icon.gd`, `app/autostart.gd` | The icon by the clock, and "Start when I log in". |
+| `DesktopInfo`, `FullscreenWatch` | `app/desktop_info.gd`, `app/fullscreen_watch.gd` | What the rest of the desktop is doing (from the DesktopWatch GDExtension in `native/desktop_watch`), and stepping aside for full-screen games. |
 | `MateBrain` | `engine/mate_brain.gd` | Decides what a mate does each frame: walk, sit, nap, dance, fall. |
 | `DanceMove` | `engine/dance_move.gd` | The base class of every move: beats in, a pose out. |
 | `CharacterLibrary` | `character_system/character_library.gd` | Finds every character and loads them. |

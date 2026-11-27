@@ -269,7 +269,7 @@ static func pick(parent: Node, title: String, mode: FileDialog.FileMode, filters
 	dialog.dir_selected.connect(func(path: String) -> void: finish.call(PackedStringArray([path])))
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered(_fitted(parent, Vector2i(900, 600)))
+	popup_scaled(parent, dialog, Vector2i(900, 600))
 
 
 ## The filters for pictures, GIFs and ZIP files. (The part after the second ";" is for phones,
@@ -285,6 +285,19 @@ static func _fitted(parent: Node, wanted: Vector2i) -> Vector2i:
 	if not parent.get_viewport().gui_embed_subwindows:
 		return wanted
 	return Vector2i(mini(wanted.x, room.x), mini(wanted.y, room.y))
+
+
+## Shows [param dialog] (already added under [param parent]) in the middle of its window, as
+## close to [param wanted] in size (in points) as fits, drawn at the scale of the screen it opens
+## on (see [method Platform.ui_scale_on]). Inside a room the dialog is drawn in the app's window,
+## which is scaled already.
+static func popup_scaled(parent: Node, dialog: Window, wanted: Vector2i) -> void:
+	var scale := 1.0
+	if not parent.get_viewport().gui_embed_subwindows:
+		var host := parent.get_window()
+		scale = Platform.ui_scale_on(host.current_screen if host != null else screen_under_mouse())
+	dialog.content_scale_factor = scale
+	dialog.popup_centered(Vector2i(Vector2(_fitted(parent, wanted)) * scale))
 
 
 ## Asks for a line of text. [param done] gets the text (only if OK was pressed and it is not empty).
@@ -307,7 +320,7 @@ static func ask_text(parent: Node, title: String, caption: String, start: String
 			done.call(text))
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered(_fitted(parent, Vector2i(420, 140)))
+	popup_scaled(parent, dialog, Vector2i(420, 140))
 	edit.grab_focus()
 	edit.select_all()
 
@@ -325,7 +338,7 @@ static func confirm(parent: Node, title: String, text: String, done: Callable) -
 		done.call())
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered(_fitted(parent, Vector2i(440, 0)))
+	popup_scaled(parent, dialog, Vector2i(440, 0))
 
 
 ## A message box.
@@ -338,7 +351,7 @@ static func tell(parent: Node, title: String, text: String) -> void:
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered(_fitted(parent, Vector2i(520, 0)))
+	popup_scaled(parent, dialog, Vector2i(520, 0))
 
 
 ## A message box holding a long report in a fixed-width font, which can be scrolled and copied.
@@ -353,7 +366,7 @@ static func tell_report(parent: Node, title: String, text: String) -> void:
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.canceled.connect(dialog.queue_free)
 	parent.add_child(dialog)
-	dialog.popup_centered()
+	popup_scaled(parent, dialog, Vector2i.ZERO)
 
 
 # ---- Windows --------------------------------------------------------------------------------
@@ -362,10 +375,19 @@ static func tell_report(parent: Node, title: String, text: String) -> void:
 ## is looking at), as close to [param wanted] in size as that screen allows, and brings it to
 ## the front. (Godot's own move_to_center() uses the screen at the desktop's top-left corner,
 ## which with several monitors is often not the one the user is on.)
-static func show_on_current_screen(window: Window, wanted: Vector2i) -> void:
+##
+## [param wanted] and the window's [member Window.min_size] are in points: on a screen at 150%
+## the window is drawn 1.5 times as big, and it keeps following the scale of whichever screen
+## it is moved to ([ScaleFollower]). Pass [param follow] false for a window that looks after its
+## own scale (the room).
+static func show_on_current_screen(window: Window, wanted: Vector2i, follow: bool = true) -> void:
 	var screen := screen_under_mouse()
 	var area := DisplayServer.screen_get_usable_rect(screen)
-	var fitted := Vector2i(mini(wanted.x, area.size.x - 40), mini(wanted.y, area.size.y - 40))
+	var scale := 1.0
+	if follow and not Engine.is_embedded_in_editor():
+		scale = ScaleFollower.attach(window, screen)
+	var scaled := Vector2i(Vector2(wanted) * scale)
+	var fitted := Vector2i(mini(scaled.x, area.size.x - 40), mini(scaled.y, area.size.y - 40))
 	fitted = fitted.max(Vector2i(320, 240))
 	if window.mode == Window.MODE_MINIMIZED or window.mode == Window.MODE_MAXIMIZED:
 		window.mode = Window.MODE_WINDOWED
@@ -394,7 +416,7 @@ static func screen_under_mouse() -> int:
 
 ## Turns the app's see-through, frameless, always-on-top main window (made that way for the
 ## desktop mates) into an ordinary window, for the tools that run in it on their own.
-static func make_window_ordinary(window: Window, title: String, wanted: Vector2i) -> void:
+static func make_window_ordinary(window: Window, title: String, wanted: Vector2i, follow: bool = true) -> void:
 	window.transparent_bg = false
 	if Engine.is_embedded_in_editor():
 		return  # shown inside the Godot editor, which looks after the window itself
@@ -405,7 +427,66 @@ static func make_window_ordinary(window: Window, title: String, wanted: Vector2i
 	window.unresizable = false
 	window.mouse_passthrough_polygon = PackedVector2Array()
 	window.title = title
-	show_on_current_screen(window, wanted)
+	show_on_current_screen(window, wanted, follow)
+
+
+## Keeps a window drawn at the scale of the screen it is on ([method Platform.ui_scale_on]):
+## sets its [member Window.content_scale_factor], scales its minimum size, and, when it is moved
+## to a screen with another scale (or the interface size is changed on the Settings page),
+## grows or shrinks it to match. It looks twice a second; Godot has no signal for it.
+class ScaleFollower:
+	extends Node
+	## The window's minimum size in points.
+	var base_min := Vector2i.ZERO
+	var _screen := -2
+	var _wait := 0.0
+
+	## Puts a follower on [param window] (or updates the one it has) for [param screen], and
+	## returns the scale it set.
+	static func attach(window: Window, screen: int) -> float:
+		var follower: ScaleFollower = window.get_meta("scale_follower") if window.has_meta("scale_follower") else null
+		if follower == null or not is_instance_valid(follower):
+			follower = ScaleFollower.new()
+			follower.name = "ScaleFollower"
+			var old := maxf(window.content_scale_factor, 0.01)
+			follower.base_min = Vector2i(Vector2(window.min_size) / old)
+			window.set_meta("scale_follower", follower)
+			# (Deferred: the window may be the app's own, still being set up.)
+			window.add_child.call_deferred(follower, false, Node.INTERNAL_MODE_BACK)
+		follower._screen = screen
+		var scale := Platform.ui_scale_on(screen)
+		follower._apply(window, scale)
+		return scale
+
+	## Looks again straight away (after the interface size was changed).
+	func refresh() -> void:
+		_screen = -2
+		_wait = 0.0
+
+	func _process(delta: float) -> void:
+		_wait -= delta
+		if _wait > 0.0:
+			return
+		_wait = 0.5
+		var window := get_parent() as Window
+		if window == null or not window.visible or window.mode == Window.MODE_MINIMIZED:
+			return
+		var screen := window.current_screen
+		var scale := Platform.ui_scale_on(screen)
+		if screen == _screen and is_equal_approx(scale, window.content_scale_factor):
+			return
+		_screen = screen
+		var old := maxf(window.content_scale_factor, 0.01)
+		_apply(window, scale)
+		if not is_equal_approx(old, scale) and window.mode == Window.MODE_WINDOWED:
+			# Keep the same amount of room for the contents on the new screen, as far as it fits.
+			var area := DisplayServer.screen_get_usable_rect(screen)
+			var grown := Vector2i(Vector2(window.size) * scale / old)
+			window.size = grown.min(area.size - Vector2i(20, 20)).max(window.min_size)
+
+	func _apply(window: Window, scale: float) -> void:
+		window.content_scale_factor = scale
+		window.min_size = Vector2i(Vector2(base_min) * scale)
 
 
 # ---- Pictures -------------------------------------------------------------------------------

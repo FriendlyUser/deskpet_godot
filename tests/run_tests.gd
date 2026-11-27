@@ -49,12 +49,14 @@ func _initialize() -> void:
 	_test_achievements()
 	_test_steam()
 	_test_autostart()
+	_test_desktop()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
 ## is not yet in _initialize, so they run in the first frame instead.
 func _process(_delta: float) -> bool:
 	_test_studio()
+	_test_screen_scale()
 	_test_importer()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
@@ -1349,3 +1351,129 @@ func _test_autostart() -> void:
 	Autostart.home_override = ""
 	_check(Autostart.windows_command().begins_with("\"") and Autostart.windows_command().ends_with("\""),
 		"the Windows command is the program's path in quotes")
+
+
+# ---- The desktop around the mates: full-screen games, clicks, power, screen scales -----------
+
+func _test_desktop() -> void:
+	print("The desktop: full-screen games, click-through, the frame rate, power")
+	# The DesktopWatch extension (addons/desktop_watch) is built for this platform and loads.
+	var built := OS.get_name() in ["Linux", "Windows"]
+	_check(not built or (ClassDB.class_exists("DesktopWatch") and DesktopInfo.watch() != null
+		and str(DesktopInfo.watch().call("version")) != ""), "the DesktopWatch extension loads here")
+	if DesktopInfo.watch() != null:
+		var answer: Dictionary = DesktopInfo.watch().call("foreground_window")
+		_check(answer.has("ok"), "and answers (here: %s, backend %s)" % [answer, DesktopInfo.watch().call("backend")])
+
+	var game := {"ok": true, "window": true, "own": false, "desktop": false, "fullscreen": true,
+		"rect": Rect2i(0, 0, 1920, 1080), "screen_rect": Rect2i(0, 0, 1920, 1080)}
+	var covered := FullscreenWatch.covered_now(game)
+	_check(covered == [Rect2i(0, 0, 1920, 1080)], "a full-screen game covers its screen")
+	game["fullscreen"] = false
+	_check(FullscreenWatch.covered_now(game).is_empty() and FullscreenWatch.covered_now({"ok": false}).is_empty(),
+		"an ordinary window, or no answer, covers nothing")
+	_check(FullscreenWatch.in_the_way(Rect2i(1700, 900, 300, 300), covered)
+		and not FullscreenWatch.in_the_way(Rect2i(2000, 900, 300, 300), covered),
+		"only a mate on the game's screen steps aside")
+	DesktopInfo.fake = {"foreground": {"ok": true, "fullscreen": true, "screen_rect": Rect2i(0, 0, 800, 600)}}
+	var watch := FullscreenWatch.new()
+	var heard: Array = []
+	watch.changed.connect(func(areas: Array[Rect2i]) -> void: heard.append(areas.size()))
+	watch.check()
+	watch.check()
+	DesktopInfo.fake = {"foreground": {"ok": true, "fullscreen": false}}
+	watch.check()
+	_check(heard == [1, 0] and FullscreenWatch.supported(), "the watch says when it changes, and only then")
+	watch.free()
+	DesktopInfo.fake = {}
+
+	# Click-through on Windows: a hole around the pointer, inside the window, and nothing else.
+	var hole := MateStage.keyhole(Vector2i(200, 300), Rect2i(50, 60, 40, 40))
+	_check(hole.size() == 11 and hole[0] == Vector2.ZERO and hole[2] == Vector2(200, 300)
+		and hole.has(Vector2(50, 60)) and hole.has(Vector2(90, 100)) and hole[hole.size() - 1] == Vector2(0, 60),
+		"a keyhole: the window's outline, a cut in, round the hole and back out")
+	_check(_even_odd(hole, Vector2(70, 80)) == false and _even_odd(hole, Vector2(10, 10)) and _even_odd(hole, Vector2(150, 250)),
+		"by the even-odd rule the hole is left out and the rest is kept")
+	_check(MateStage.keyhole(Vector2i(200, 300), Rect2i(-100, -100, 40, 40)).is_empty(),
+		"a hole wholly outside the window leaves all of it")
+	_check(MateStage.keyhole(Vector2i(200, 300), Rect2i(-10, 20, 40, 40))[5] == Vector2(1, 20),
+		"a hole at the edge is kept a pixel inside")
+	_check(MateStage.rect_polygon(Rect2i(1, 2, 3, 4)) == PackedVector2Array([Vector2(1, 2), Vector2(4, 2), Vector2(4, 6), Vector2(1, 6)]),
+		"the mate's rectangle as a polygon")
+
+	# The frame-rate governor.
+	var cases := [
+		[60, false, 2, false, 60], [60, false, 1, false, 30], [60, false, 0, false, 15], [60, false, -1, false, 5],
+		[30, false, 1, false, 30], [30, false, 0, false, 15], [0, false, 2, false, 0], [0, false, 1, false, 30],
+		[60, true, 0, false, 60], [0, true, -1, false, 0], [60, false, 2, true, 30], [0, false, 2, true, 30],
+		[60, false, 0, true, 15],
+	]
+	var wrong := PackedStringArray()
+	for c: Array in cases:
+		var got := BuddyDesktopApp.choose_frame_rate(c[0], c[1], c[2], c[3])
+		if got != c[4]:
+			wrong.append("%s -> %d" % [c, got])
+	_check(wrong.is_empty(), "the frame rate follows what is on screen: %s" % [wrong])
+
+	# Power: Linux's /sys/class/power_supply and macOS's pmset.
+	var sys := SCRATCH.path_join("power_supply")
+	BuddyImporter._remove_tree(sys)
+	BuddyImporter._write_text(sys.path_join("BAT0/type"), "Battery\n")
+	BuddyImporter._write_text(sys.path_join("AC/type"), "Mains\n")
+	BuddyImporter._write_text(sys.path_join("AC/online"), "0\n")
+	_check(DesktopInfo.power_from_sysfs(sys) == 1, "a laptop unplugged is on battery")
+	BuddyImporter._write_text(sys.path_join("AC/online"), "1\n")
+	_check(DesktopInfo.power_from_sysfs(sys) == 0, "plugged in, on mains")
+	_check(DesktopInfo.power_from_sysfs(SCRATCH.path_join("nothing")) == -1, "no answer where there is nothing to read")
+	_check(DesktopInfo.power_from_pmset("Now drawing from 'Battery Power'\n -InternalBattery-0") == 1
+		and DesktopInfo.power_from_pmset("Now drawing from 'AC Power'") == 0, "macOS's pmset is understood")
+	BuddyImporter._remove_tree(sys)
+
+	# The settings that go with it.
+	AppSettings.file_path = SCRATCH.path_join("desktop_settings.json")
+	var s := AppSettings.new()
+	_check(not s.ghost and s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
+		"ghost mode off, the full-screen pause and battery saver on, the interface like the screen")
+	s.ghost = true
+	s.ui_scale = 1.5
+	s.save(true)
+	var back := AppSettings.load_from_disk()
+	_check(back.ghost and back.ui_scale == 1.5, "and they are saved")
+	BuddyConfig.write_json(AppSettings.file_path, {"ui_scale": 3.3})
+	_check(AppSettings.load_from_disk().ui_scale == 0.0, "an interface size that is not offered is ignored")
+	AppSettings.file_path = "user://settings.json"
+
+
+## True if [param point] is inside [param polygon] by the even-odd rule (as Windows fills it).
+func _even_odd(polygon: PackedVector2Array, point: Vector2) -> bool:
+	var inside := false
+	var j := polygon.size() - 1
+	for i in range(polygon.size()):
+		var a := polygon[i]
+		var b := polygon[j]
+		if (a.y > point.y) != (b.y > point.y) and point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x:
+			inside = not inside
+		j = i
+	return inside
+
+
+func _test_screen_scale() -> void:
+	print("Screen scales")
+	_check(Platform.screen_scale(0) >= 1.0, "a screen's scale is at least 1")
+	Platform.interface_scale = 1.5
+	_check(is_equal_approx(Platform.ui_scale_on(0), 1.5), "an interface size chosen on the Settings page wins")
+	var window := Window.new()
+	window.min_size = Vector2i(400, 300)
+	root.add_child(window)
+	var scale := StudioUI.ScaleFollower.attach(window, 0)
+	_check(is_equal_approx(scale, 1.5) and is_equal_approx(window.content_scale_factor, 1.5) and window.min_size == Vector2i(600, 450),
+		"a Studio window is drawn at that size, and its smallest size grows with it")
+	Platform.interface_scale = 2.0
+	StudioUI.ScaleFollower.attach(window, 0)
+	_check(window.min_size == Vector2i(800, 600) and window.get_meta("scale_follower") is StudioUI.ScaleFollower,
+		"changing the size again rescales from the size in points, with the same follower")
+	window.queue_free()
+	Platform.interface_scale = 0.0
+	DesktopInfo.fake = {"scale": 1.25}
+	_check(DesktopInfo.desktop_scale() == 1.25, "the desktop's own scale is read (X11's Xft.dpi)")
+	DesktopInfo.fake = {}

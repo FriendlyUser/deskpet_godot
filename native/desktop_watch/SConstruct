@@ -1,0 +1,32 @@
+#!/usr/bin/env python
+# Builds the DesktopWatch GDExtension into ../../addons/desktop_watch/bin/.
+#
+#   sh get_godot_cpp.sh                                   # once: fetches godot-cpp next to this folder
+#   scons platform=linux target=template_release          # Linux (needs the X11 headers, libx11-dev)
+#   scons platform=windows target=template_release use_mingw=yes   # Windows, from Linux with MinGW-w64
+#   scons platform=windows target=template_release        # Windows, on Windows with Visual Studio
+#
+# One library per platform serves the editor, debug and release builds alike (it has no editor
+# features), so only template_release is built. See README.md.
+import os
+
+godot_cpp = ARGUMENTS.get("godot_cpp", os.environ.get("GODOT_CPP", "godot-cpp"))
+env = SConscript(os.path.join(godot_cpp, "SConstruct"), {"api_version": "4.7"})
+
+env.Append(CPPPATH=["src/"])
+sources = Glob("src/*.cpp")
+
+platform = env["platform"]
+if platform == "windows":
+    env.Append(LIBS=["user32", "shell32"])
+    name = "desktop_watch.windows.{}.dll".format(env["arch"])
+elif platform in ("linux", "freebsd"):
+    env.Append(LIBS=["dl"])
+    name = "libdesktop_watch.{}.{}.so".format(platform, env["arch"])
+else:
+    name = "libdesktop_watch.{}.{}{}".format(platform, env["arch"], env["SHLIBSUFFIX"])
+
+library = env.SharedLibrary(os.path.join("..", "..", "addons", "desktop_watch", "bin", name), source=sources,
+                            SHLIBPREFIX="", SHLIBSUFFIX="")
+env.NoCache(library)
+Default(library)

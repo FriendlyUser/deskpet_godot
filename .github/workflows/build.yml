@@ -10,6 +10,8 @@
 #    - by hand: Actions tab > Build > Run workflow
 #
 #  What it makes (from the presets in export_presets.cfg)
+#    (every desktop package also holds THIRD_PARTY_NOTICES.txt, the open-source licenses, and the
+#    Windows and Linux ones the DesktopWatch library from addons/desktop_watch)
 #    BuddyStudioDesktop-windows-x86_64.zip   BuddyStudioDesktop.exe + BuddyStudioDesktop.pck + "Open Buddy Studio.cmd"
 #    BuddyStudioDesktop-linux-x86_64.tar.gz  BuddyStudioDesktop.x86_64 + BuddyStudioDesktop.pck + open-buddy-studio.sh
 #                                    (still executable)
@@ -91,6 +93,63 @@ jobs:
       - name: Run the tests
         run: godot --headless -s tests/run_tests.gd
 
+  # The DesktopWatch library (native/desktop_watch, C++) is committed ready-built in
+  # addons/desktop_watch/bin. This checks its source still builds for Linux and Windows, and
+  # keeps the libraries it built for 14 days in the run's Artifacts.
+  native:
+    name: Native library (build check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64 libx11-dev
+          python3 -m pip install --quiet scons
+
+      - name: Fetch godot-cpp
+        run: sh native/desktop_watch/get_godot_cpp.sh
+
+      - name: Build for Linux and Windows
+        working-directory: native/desktop_watch
+        run: |
+          set -euo pipefail
+          scons -j4 platform=linux target=template_release
+          scons -j4 platform=windows target=template_release use_mingw=yes
+          ls -la ../../addons/desktop_watch/bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-watch-libraries
+          path: addons/desktop_watch/bin
+          retention-days: 14
+
+  # Loads the committed Windows library in Godot's own Windows build, on Windows.
+  windows-check:
+    name: Native library on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot for Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
+          unzip -q godot.zip -d godot
+          ls godot
+
+      - name: Import, then load DesktopWatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=$(ls godot/*_console.exe)
+          "$exe" --headless --import
+          "$exe" --headless -s tests/check_native.gd
+
   export:
     name: Export ${{ matrix.name }}
     needs: test
@@ -146,6 +205,18 @@ jobs:
             exit 1
           fi
           ls -la "$(dirname "$OUT")"
+
+      # The open-source licenses of everything in the build, next to the program (the same as
+      # the app's Help > Open-source licenses page). The macOS package gets it beside the app.
+      - name: Add the open-source notices
+        env:
+          FOLDER: build/${{ matrix.folder }}
+        run: |
+          set -euo pipefail
+          godot --headless -s tools/write_notices.gd -- "$PWD/$FOLDER/THIRD_PARTY_NOTICES.txt"
+          if [ "${{ matrix.folder }}" = macos ]; then
+            (cd "$FOLDER" && zip -q "${{ matrix.file }}" THIRD_PARTY_NOTICES.txt)
+          fi
 
       # A double-clickable way to open Buddy Studio without the desktop mate.
       - name: Add the Buddy Studio launcher
@@ -415,6 +486,9 @@ jobs:
           godot --headless --export-release "macOS" build/macos/$GAME_NAME.zip 2>&1 | tail -3
           unzip -q build/macos/$GAME_NAME.zip -d $c/macos
           chmod +x $c/linux/$GAME_NAME.x86_64
+          for os in windows linux macos; do
+            godot --headless -s tools/write_notices.gd -- "$PWD/$c/$os/THIRD_PARTY_NOTICES.txt"
+          done
           for f in $c/windows/$GAME_NAME.exe $c/linux/$GAME_NAME.x86_64; do
             [ -s "$f" ] || { echo "::error::$f was not made"; exit 1; }
           done

@@ -9,13 +9,16 @@ class_name AppSettings
 static var file_path := "user://settings.json"
 
 ## The on/off settings, by name. They are saved under the same names.
-const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save"]
+const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
+	"ghost", "pause_for_fullscreen", "battery_saver"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
 ## A buddy is on screen all day, so the app draws at most 60 frames a second out of the box:
 ## on a 144 Hz screen that is less than half the work, and looks the same.
 const FRAME_RATES := [30, 60, 0]
+## The interface sizes offered on the Settings page (1 = 100%). 0 follows each screen's own scale.
+const UI_SCALES := [0.0, 1.0, 1.25, 1.5, 1.75, 2.0]
 
 ## Every mate on the desktop. There is always at least one.
 var mates: Array[MateSettings] = [MateSettings.new()]
@@ -35,6 +38,16 @@ var effects := true
 var always_on_top := true
 ## Let clicks on the empty space around a mate reach the windows underneath.
 var click_through := true
+## Let every click through, the mates too ("ghost mode"). Only offered where there is a tray icon,
+## which is then the way back.
+var ghost := false
+## Hide the mates (and stop them) while a full-screen game or video is in front on their screen.
+var pause_for_fullscreen := true
+## Draw at most 30 frames a second while the computer runs on battery.
+var battery_saver := true
+## How big Buddy Studio, menus and message boxes are (one of [constant UI_SCALES]; 0 = each
+## screen's own scale).
+var ui_scale := 0.0
 ## Write every change to disk as it is made. When off, [method save] only remembers that
 ## something changed ([member unsaved]) until it is called with [code]true[/code].
 var auto_save := true
@@ -68,6 +81,9 @@ static func load_from_disk() -> AppSettings:
 	var saved_bpm: Variant = d.get("bpm")
 	if saved_bpm is float or saved_bpm is int:
 		s.bpm = clampf(float(saved_bpm), 40.0, 240.0)
+	var saved_scale: Variant = d.get("ui_scale")
+	if (saved_scale is float or saved_scale is int) and UI_SCALES.has(float(saved_scale)):
+		s.ui_scale = float(saved_scale)
 	var saved_fps: Variant = d.get("fps")
 	if (saved_fps is float or saved_fps is int) and FRAME_RATES.has(int(saved_fps)):
 		s.fps = int(saved_fps)
@@ -126,6 +142,7 @@ func reset_to_defaults() -> void:
 	var fresh := AppSettings.new()
 	bpm = fresh.bpm
 	fps = fresh.fps
+	ui_scale = fresh.ui_scale
 	for switch: String in SWITCHES:
 		set(switch, fresh.get(switch))
 	disabled_moves = PackedStringArray()
@@ -136,7 +153,7 @@ func to_dict() -> Dictionary:
 	var mate_list: Array = []
 	for m in mates:
 		mate_list.append(m.to_dict())
-	var data := {"mates": mate_list, "bpm": bpm, "fps": fps}
+	var data := {"mates": mate_list, "bpm": bpm, "fps": fps, "ui_scale": ui_scale}
 	for switch: String in SWITCHES:
 		data[switch] = get(switch)
 	data["disabled_moves"] = Array(disabled_moves)

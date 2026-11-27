@@ -22,6 +22,27 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 Things a desktop pet needs that are not Steam features, also in the app:
 
+- **Getting out of the way of full-screen games and videos.** Mates on that screen step aside
+  (hidden and stopped) until it closes. The app asks which window is in front about once a
+  second, through the DesktopWatch library (`addons/desktop_watch`, C++ source in
+  `native/desktop_watch`): `GetForegroundWindow` and `GetWindowRect` on Windows, the window
+  manager's standard properties on Linux. **No hooks, no DLL injection, nothing read from the
+  game**: there is nothing for anti-cheat software to flag. A player running a game with strict
+  anti-cheat sees only an ordinary program asking the ordinary questions.
+- **Click-through that does not cut the mate off.** With "Click through empty space", only the
+  mate takes clicks; the pointer is polled (`DisplayServer.mouse_get_position()`, no mouse
+  hooks). On Windows, where Godot's click-through region also clips drawing, the window keeps
+  all of itself and only a small square around the pointer lets the click through, so sparkles
+  and shadows are never cut off. **Let every click through** (ghost mode, from the tray icon)
+  lets every click past the mates.
+- **Sharp on every screen.** Godot 4.7 makes Windows programs "system" DPI aware, so on a second
+  screen with another scale Windows stretches them (blurry). DesktopWatch makes the app
+  per-monitor DPI aware before Godot opens a window; mates, Buddy Studio, menus and message boxes
+  all follow the scale of the screen they are on (Retina Macs and Wayland too, and X11's Xft.dpi),
+  with an **Interface size** setting to override it.
+- **Light on the CPU.** The app draws as often as what is on screen needs: the Smoothness cap
+  (60 out of the box) while a mate moves, 30 while they rest, 15 while they sleep, 5 while
+  they are out of the way of a full-screen game, and at most 30 on battery.
 - **A tray icon** (Windows notification area, macOS menu bar, Linux trays that support it).
   Clicking it opens the menu, with **Call the mates back** for mates lost on an unplugged screen.
 - **Start when I log in**, off until the player switches it on (Settings > On the desktop). On
@@ -29,10 +50,16 @@ Things a desktop pet needs that are not Steam features, also in the app:
   achievements work and the playtime counts.
 - **A frame-rate limit** (Settings > Smoothness), 60 frames a second out of the box. A pet is on
   screen all day, and reviews often mention a pet that makes a laptop's fan spin.
-- **Open-source licenses** (Help > Open-source licenses). The Godot engine is under the MIT
-  license, which asks for its notice to go with every copy. The page is made from what is in
-  the build: Godot, the libraries inside Godot, and the license file of every add-on in
-  `addons/` (exports include `addons/*/LICENSE*`).
+- **Open-source licenses** (Help > Open-source licenses, and `THIRD_PARTY_NOTICES.txt` next to
+  the program in every desktop package and Steam depot). The Godot engine is under the MIT
+  license, which asks for its notice to go with every copy. Both are made from what is in the
+  build: Godot, the libraries inside Godot, and the license file of every add-on in `addons/`
+  (DesktopWatch's covers godot-cpp and, for Windows, the MinGW-w64 and GCC runtimes; GodotSteam's
+  its own). Exports include `addons/*/license*`. To write the file by hand:
+  `godot --headless -s tools/write_notices.gd`.
+- **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app
+  was written with Claude, Anthropic's AI model; no AI image or sound generator made any of its
+  art. That page also has the answers for Steam's content survey.
 
 ## Step 1: Steamworks and GodotSteam
 
@@ -195,7 +222,12 @@ days for each.
 - **AI.** Valve asks every game whether it uses generative AI for anything players see,
   pre-made or made while the game runs ("live-generated"), and for live-generated content, what
   guardrails stop it making something illegal. Players can report such content through the
-  overlay. In this app:
+  overlay. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) has the full story and suggested answers. In
+  short:
+  - **Pre-generated: yes.** Most of the code, the in-app text (help, menus, achievements) and the
+    scripts that draw the bundled characters were written with Claude (Anthropic), directed by
+    the developer; the commit history marks every such change. Say so in the survey and, if you
+    like, in the store description.
   - The bundled buddies are drawn by scripts (`characters/*/_source/make_frames.py`), not by an
     AI image tool.
   - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
@@ -253,9 +285,19 @@ add-on and your App ID:
 4. Share a buddy from Buddy Studio; accept the agreement on its page; subscribe from a second
    account: it appears under **Character** and in the Buddies tab as "from the Steam Workshop".
 5. Start the program directly (double-click): Steam starts it again.
-6. **The overlay.** Each mate is a small, see-through, borderless window that is always on top
+6. **Windows, two screens with different scales** (say a laptop at 150% and a monitor at 100%):
+   drag a mate from one to the other. It should stay sharp and keep its size, and Buddy Studio
+   should resize as it crosses. The log says `per-monitor DPI` at start-up when the DesktopWatch
+   library took effect (`tests/check_native.gd` prints it too).
+7. **A full-screen game**, ideally one with anti-cheat (any competitive online game): the mates
+   on its screen step aside within a second and come back when you alt-tab or quit. Also a video
+   in a browser's full screen, and a maximised ordinary window (the mates must stay).
+8. **Click-through on Windows**: click on the empty space round a dancing mate (the click should
+   reach the window below, and the sparkles should not be cut off), and try **Let every click
+   through** from the tray icon.
+9. **The overlay.** Each mate is a small, see-through, borderless window that is always on top
    and never takes focus. Check that Shift+Tab, the achievement pop-ups and the overlay's
    drawing do not leave a black box or a frame around a mate. If they do, the in-app note above
    the mate already announces achievements, so turning the overlay off for the game is fine.
-7. A Steam Deck in gaming mode, if you can: the mates should be in one landscape window.
-8. Steam Cloud: change a setting on one computer, start on another.
+10. A Steam Deck in gaming mode, if you can: the mates should be in one landscape window.
+11. Steam Cloud: change a setting on one computer, start on another.

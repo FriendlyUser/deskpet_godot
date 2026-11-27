@@ -40,10 +40,16 @@ everything needed to make, change, brand and ship buddies of your own:
 - **A good desktop citizen**: a tray icon, "Start when I log in" (off until switched on), a
   frame-rate limit so a pet that is on screen all day stays light, and the open-source licenses
   in the help.
+- **Out of the way when it should be**: buddies step aside while a full-screen game or video is
+  in front, let clicks through their empty space (or every click, in ghost mode), stay sharp on
+  every screen of a mixed-DPI desktop, and draw only as often as they need to (less when
+  resting, asleep or on battery). The desktop is only ever asked, never hooked: no DLL
+  injection, no global hooks, nothing an anti-cheat would mind. See
+  [native/desktop_watch](native/desktop_watch/README.md).
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 316 automatic checks cover the engine and the toolkit.
+  setting is commented. 340 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
@@ -85,6 +91,8 @@ burst in the sky. Pick it under **Character**, or start with `-- --character emb
 | [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
 | [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) | Renaming everything, where buddies live, branding and builds |
 | [docs/STEAM.md](docs/STEAM.md) | Selling it on Steam: GodotSteam, achievements, the Workshop, Steam Cloud, the store page, uploading builds |
+| [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md) | How AI (Anthropic's Claude) was used to make the app, and the answers for Steam's content survey |
+| [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) | The open-source licenses of everything in the app (also Help > Open-source licenses) |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 
 ## Running it
@@ -418,12 +426,34 @@ older one by hand until then.
   using Godot's line anti-aliasing, which changed in Godot 4.7. They look the same either way.
 - Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by
   the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
-- Godot picks the rectangle of the window that takes mouse clicks ("click through empty space").
-  On Windows, Godot also hides anything drawn outside that rectangle, so while a mate is dancing
-  or throwing sparkles its whole window takes clicks. On Linux with
-  Wayland, Godot may not support click-through at all.
+- Click-through on Windows goes through a window region, which also clips drawing, so a small
+  see-through square follows the pointer over a mate's empty space (and, in ghost mode, over the
+  mate). On Linux with Wayland, Godot may not support click-through at all.
+- The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
+  X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
+  the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.
+- Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7
+  itself asks for "system" awareness). Godot does not resize its own windows when they cross to a
+  screen with another scale; the app does that for the mates and Buddy Studio itself.
 - Characters drawn in code (like Remix) can only live inside the project. Loading code from a
   user's folder would let any download run programs on their computer.
+
+## Made with AI
+
+Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
+help, and the scripts that draw Kori and Ember) was written by **Claude**, Anthropic's AI model,
+in Claude Code, with David Li directing the work. Every such commit says so in a
+`Co-Authored-By: Claude ...` line. No AI image or sound generator made any of the bundled art.
+The details, and how the app's own optional AI features work, are in
+[docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
+
+## Open-source licenses
+
+Buddy Studio Desktop is built with the Godot engine (MIT license) and the libraries inside it,
+and, for DesktopWatch, godot-cpp (MIT) and on Windows the MinGW-w64 and GCC runtimes. All their
+notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), on the app's Help > Open-source
+licenses page, and next to the program in every desktop build. Regenerate the file with
+`godot --headless -s tools/write_notices.gd` after changing Godot or adding an add-on.
 
 ## Credits
 

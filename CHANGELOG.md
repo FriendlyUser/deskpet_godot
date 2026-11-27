@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased: out of the way, sharp everywhere, and honest about how it was made
+
+### New
+- **DesktopWatch**, a small C++ GDExtension (`native/desktop_watch`, built into
+  `addons/desktop_watch/bin` for Windows and Linux) that asks the desktop what it is doing:
+  which window is in front and whether it is full-screen (Windows: `GetForegroundWindow`,
+  `GetWindowRect`, `MonitorFromWindow`; Linux/X11: `_NET_ACTIVE_WINDOW`,
+  `_NET_WM_STATE_FULLSCREEN`), whether the computer is on battery, and X11's interface scale.
+  It only polls; no hooks, no DLL injection, no reading other programs' memory, so anti-cheat
+  software has nothing to flag. The app works without it (macOS, or a build without it): those
+  features are then simply not offered.
+- **Hide during full-screen games and videos** (Settings > On the desktop, on by default): mates
+  on that screen step aside, stopped, until it closes, and come back where they were. A maximised
+  ordinary window does not count. The app's main window, which Godot cannot hide, is minimised,
+  or moved out of sight where the system will not minimise it.
+- **Click-through, reworked.** The pointer is polled (no mouse hooks) and only the mate takes
+  clicks. On Windows, where Godot's click-through region also clips drawing, the window keeps all
+  of itself and only a small square around the pointer lets the click through, so sparkles and
+  shadows are no longer cut off and a dancing mate no longer swallows clicks on its empty space.
+- **Let every click through** (ghost mode): from the menu or the tray icon (and only where there
+  is one, as it is the way back). Every click passes the mates, which fade while the pointer is
+  near.
+- **Per-monitor DPI scaling.** On Windows, DesktopWatch makes the app per-monitor DPI aware
+  before Godot opens a window (Godot 4.7 asks for "system" awareness, which blurs windows on a
+  second screen with another scale); opt out with the project setting
+  `desktop_watch/per_monitor_dpi = false` or `DESKTOP_WATCH_DPI=system`. Buddy Studio, menus and
+  message boxes are now drawn at the scale of the screen they are on (before, they were tiny on a
+  150% or Retina screen) and follow a window to another screen. **Interface size** on the
+  Settings page overrides it.
+- **A frame-rate governor**: the Smoothness cap while a mate moves, 30 while they rest, 15 while
+  they sleep, 5 while they are all out of the way of a full-screen game. **Save power on
+  battery** (on by default) caps it at 30 on battery (Windows via DesktopWatch, Linux from
+  `/sys/class/power_supply`, macOS from `pmset`). Buddy Studio on its own (`--studio`) uses
+  Godot's low-processor mode.
+- **THIRD_PARTY_NOTICES.txt**: every open-source license in the build, written next to the
+  program in every desktop package and Steam depot (`tools/write_notices.gd`), the same as Help >
+  Open-source licenses. DesktopWatch's own notices (godot-cpp; MinGW-w64 and GCC runtimes) are in
+  `addons/desktop_watch/LICENSES.txt`.
+- **AI disclosure**: [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md), a "Made with AI" section on
+  the About page and in the README: most of the app was written by Claude, Anthropic's AI model,
+  in Claude Code, directed by David Li; no AI image or sound generator made its art. With
+  suggested answers for Steam's content survey.
+- Automatic builds: a job that builds DesktopWatch from source, and one that loads it in Godot's
+  Windows build on Windows (`tests/check_native.gd`).
+
+### Changed
+- The Web, Android and macOS export presets leave out `addons/desktop_watch/`; `native/` is
+  ignored by Godot (`.gdignore`).
+- Help: the menu, Settings and Troubleshooting pages cover the new switches.
+
+### Checked
+- 24 more automatic checks (340 in all): the extension loads and answers, the full-screen watch,
+  the keyhole polygon (by the even-odd rule), the frame-rate governor, power on Linux and macOS,
+  the new settings, and Studio windows following the interface size. By hand, on a virtual X11
+  desktop with a window manager: a full-screen window in front is seen and the mate steps aside
+  and comes back; Buddy Studio and menus at 150%.
+
 ## Unreleased: ready for Steam
 
 ### New

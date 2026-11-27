@@ -58,6 +58,16 @@ func _new_menu() -> PopupMenu:
 		# Rows tall enough for a finger.
 		menu.add_theme_constant_override("v_separation", 16)
 		menu.add_theme_font_size_override("font_size", 16)
+	else:
+		# As big as the screen the mate is on wants things (a menu window does not grow with its
+		# content scale, so its text and rows are made bigger instead).
+		var scale := Platform.ui_scale_on(_stage.screen())
+		if not is_equal_approx(scale, 1.0):
+			menu.add_theme_font_size_override("font_size", roundi(ThemeDB.fallback_font_size * scale))
+			menu.add_theme_constant_override("v_separation", roundi(4 * scale))
+			menu.add_theme_constant_override("h_separation", roundi(4 * scale))
+			menu.add_theme_constant_override("item_start_padding", roundi(2 * scale))
+			menu.add_theme_constant_override("item_end_padding", roundi(2 * scale))
 	return menu
 
 
@@ -170,6 +180,9 @@ func _build() -> void:
 			func() -> void: app.set_always_on_top(not settings.always_on_top))
 		_add_check(menu, Labels.text("menu.click_through"), settings.click_through,
 			func() -> void: _toggle_setting("click_through"))
+		if app.tray != null:
+			# Every click goes past the mates; the tray icon's menu is the way back.
+			_add_check(menu, Labels.text("menu.ghost"), settings.ghost, func() -> void: app.set_ghost(not settings.ghost))
 	menu.add_separator()
 	if config.settings_in_menu:
 		_add_item(menu, Labels.text("menu.settings"), func() -> void: app.open_studio("settings", _stage))
