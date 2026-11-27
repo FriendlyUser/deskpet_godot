@@ -36,7 +36,8 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 348 automatic checks cover the engine and the toolkit.
+  setting is commented. 362 automatic checks cover the engine and the toolkit, and a tour of
+  the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
@@ -345,6 +346,8 @@ tools/                 for people making characters
   chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble)
   choose_characters.py which buddies a build ships with
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
+tests/desktop/         the app in a real window, driven with a real mouse; every command-line option
+tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
                        android/smoke.sh, which tries the Android build on an emulated phone
@@ -389,6 +392,33 @@ Buddy Studio and its Settings page (built without a screen), and adding, updatin
 and unzipping buddies, the files a phone's file picker hands over, the inbox, and that damaged
 downloads leave nothing behind. The exit code is 0 when everything passes. (While they run,
 Godot prints a few errors about a damaged `idle.png`: that picture is broken on purpose.)
+
+Two more check the app from the outside, on Linux (both run in the automatic build too):
+
+```
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_tour.gd -- --fresh
+tests/desktop/command_line_check.sh
+```
+
+The **desktop tour** starts the real app in a window and uses it with a real mouse (through
+`tests/desktop/x11_input.py`): a click, a double-click, a drag and a throw, the right-click menu,
+sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
+left in the inbox, and every tab of Buddy Studio. It fails if anything is left behind when the app
+quits. The **command-line check** runs every option and checks its exit code, what it prints and
+the files it makes.
+
+**How fast it is.** `tools/benchmark.gd` measures how long each buddy takes to load, the brain and
+the drawing per frame, GIF writing and reading, and the whole app with several mates (frame time,
+CPU and memory, and with `BENCH_SOAK=1` that memory settles rather than grows):
+
+```
+godot --headless --path . -s tools/benchmark.gd
+BENCH=app BENCH_MATES=4 xvfb-run -a godot --path . -s tools/benchmark.gd -- --fresh
+```
+
+While every mate is quiet (standing about, sitting or asleep) the app draws 30 frames a second
+instead of 60 (`quiet_fps` in `config/buddy_config.json`): drawing its windows is most of what it
+costs while it sits on the desktop all day.
 
 ## Exporting (making a program to hand out)
 

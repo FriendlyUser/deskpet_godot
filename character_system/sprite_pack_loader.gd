@@ -287,8 +287,9 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 		# Decoding is done later, maybe more than once, so it is packed into a Callable that
 		# remembers everything it needs (".bind" fills in the arguments ahead of time).
 		var decode := Callable(SpritePackLoader, "decode_clip").bind(dir, src, options, idle_height, idle_shrink)
+		var verify := Callable(SpritePackLoader, "verify_clip").bind(dir, src, options)
 		var ready: SpriteClip = idle if key == "idle" else null
-		clips[key] = LazyClip.new(key, menu_name, seconds[key], dir, decode, ready, options.background_decoding)
+		clips[key] = LazyClip.new(key, menu_name, seconds[key], dir, decode, ready, options.background_decoding, verify)
 
 	var name := options.display_name if options.display_name != "" else dir.trim_suffix("/").get_file()
 	Log.info("Opened %s: %d clips; the idle one has %d frames, %.1f MB, decoded in %d ms" % [
@@ -683,6 +684,20 @@ static func decode_clip(dir: String, src: ClipSource, options: PackOptions, idle
 	return clip
 
 
+## Finds out whether a clip can be decoded, without the work that cannot go wrong: its
+## pictures are read and cut into frames, but not trimmed, smoothed or measured. Returns ""
+## if it can be, otherwise what is wrong. (Opening a pack checks every clip with this, in the
+## background, so a damaged one is reported straight away.)
+static func verify_clip(dir: String, src: ClipSource, options: PackOptions) -> String:
+	var measured: Variant = _measure_clip(dir, src, options)
+	if measured is String:
+		return measured
+	var read: Variant = read_frames(dir, src, options, (measured as PackedFloat64Array).size())
+	if read is String:
+		return read
+	return "No frames found." if (read as Array).is_empty() else ""
+
+
 ## Reads the pictures of a clip, uncropped: up to [param wanted] frames from its folder,
 ## its sprite sheet or sprite map. Returns an [code]Array[Image][/code], or a [String]
 ## saying what went wrong. (The animation editor uses this too.)
@@ -815,8 +830,7 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 	# The smallest box that holds everything drawn in any of the frames.
 	var bounds := Rect2i()
 	var found := false
-	for image in frames:
-		var used := image.get_used_rect()
+	for used: Rect2i in Parallel.map(frames, func(image: Image) -> Rect2i: return image.get_used_rect()):
 		if used.size.x <= 0 or used.size.y <= 0:
 			continue
 		bounds = used if not found else bounds.merge(used)
@@ -846,17 +860,21 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 	var out_w := maxi(1, roundi(crop.size.x * shrink))
 	var out_h := maxi(1, roundi(crop.size.y * shrink))
 
+	var pixel_art := options.pixel_art
 	var kept: Array[Image] = []
-	for image in frames:
-		var cell := image.get_region(crop)
-		if shrink < 1.0:
-			cell.resize(out_w, out_h, Image.INTERPOLATE_LANCZOS)
-		# Give the invisible pixels round the edge the colour of their visible neighbours, so
-		# smoothing when the picture is scaled does not leave a dark rim round the character.
-		cell.fix_alpha_edges()
-		if not options.pixel_art:
-			# Smaller copies for when the mate is drawn small, so it stays smooth.
-			cell.generate_mipmaps()
+	# Every frame is worked on by itself, so they are shared out over a few threads: this is
+	# where most of the time of loading a clip goes.
+	for cell: Image in Parallel.map(frames, func(image: Image) -> Image:
+			var cell := image.get_region(crop)
+			if shrink < 1.0:
+				cell.resize(out_w, out_h, Image.INTERPOLATE_LANCZOS)
+			# Give the invisible pixels round the edge the colour of their visible neighbours, so
+			# smoothing when the picture is scaled does not leave a dark rim round the character.
+			cell.fix_alpha_edges()
+			if not pixel_art:
+				# Smaller copies for when the mate is drawn small, so it stays smooth.
+				cell.generate_mipmaps()
+			return cell):
 		kept.append(cell)
 
 	var content_w := bounds.size.x * shrink

@@ -50,7 +50,15 @@ static func run(options: CommandLine, library: CharacterLibrary) -> int:
 		if inbox == "":
 			print("The inbox is switched off (inbox_enabled in the settings).")
 		else:
-			var results := BuddyImporter.process_inbox(inbox, dest, mode_from_text(BuddyConfig.current().inbox_mode))
+			var inbox_mode := mode_from_text(BuddyConfig.current().inbox_mode)
+			var results := BuddyImporter.process_inbox(inbox, dest, inbox_mode)
+			# Something put in the inbox a moment ago may still be being written, and is left
+			# for later. A script that has just put it there means "now", so wait for it.
+			var settling := BuddyImporter.settling_in_inbox(inbox)
+			if settling > 0:
+				print("Waiting %d seconds for %d thing(s) still arriving in the inbox..." % [BuddyImporter.SETTLE_SECONDS + 1, settling])
+				OS.delay_msec((BuddyImporter.SETTLE_SECONDS + 1) * 1000)
+				results.append_array(BuddyImporter.process_inbox(inbox, dest, inbox_mode))
 			if results.is_empty():
 				print("Nothing waiting in %s" % ProjectSettings.globalize_path(inbox))
 			for result in results:

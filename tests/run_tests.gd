@@ -36,8 +36,11 @@ func _initialize() -> void:
 	_test_pebble()
 	_test_image_template()
 	_test_sprite_maps()
+	_test_clip_check()
+	_test_painter()
 	_test_remix()
 	_test_brain()
+	_test_pacing()
 	_test_labels()
 	_test_help()
 	_test_config()
@@ -178,6 +181,27 @@ func _test_loader_helpers() -> void:
 	var json: Variant = SpritePackLoader.parse_json("{\n // note\n \"a\": [1, 2,], /* x */ \"b\": \"//not a comment\",\n}")
 	_check(json is Dictionary and (json as Dictionary)["b"] == "//not a comment" and (json as Dictionary)["a"].size() == 2,
 		"character.json may have comments and trailing commas")
+	# Loading shares the frames out over threads; the answers must come back in frame order.
+	var many: Array[Image] = []
+	for i in range(37):
+		many.append(Image.create(1 + i, 1, false, Image.FORMAT_RGBA8))
+	var widths := Parallel.map(many, func(image: Image) -> int: return image.get_width())
+	_check(widths == range(1, 38), "frames worked on by several threads come back in order")
+	# Loading a clip, and packing and unpacking GIFs, give exactly the same answer on one thread.
+	var clip_src: Dictionary = SpritePackLoader.describe_pack("res://characters/sherlock")
+	var exported: FrameExporter.Clip = FrameExporter.clip_frames("res://characters/sherlock", "dance_violin_solo")
+	var results := []
+	for threaded in [true, false]:
+		Parallel.enabled = threaded
+		var loaded: SpriteClip = SpritePackLoader.decode_clip("res://characters/sherlock", clip_src["sources"]["dance"],
+			clip_src["options"], 0.0, 1.0)
+		var first: Image = loaded.get("_images")[0]
+		var last: Image = loaded.get("_images")[loaded.frame_count() - 1]
+		var gif := GifEncoder.encode(exported.frames, exported.durations)
+		var back: GifDecoder.Decoded = GifDecoder.decode(gif)
+		results.append([first.get_data(), last.get_data(), loaded.frame_count(), gif, back.frames[17].get_data(), back.durations])
+	Parallel.enabled = true
+	_check(results[0] == results[1], "loading a clip and packing and unpacking a GIF on several threads gives exactly the same result")
 	var sorted := SpritePackLoader.natural_sort(PackedStringArray(["f10.png", "f2.png", "F1.png"]))
 	_check(sorted == PackedStringArray(["F1.png", "f2.png", "f10.png"]), "natural sort order")
 
@@ -380,6 +404,216 @@ func _test_sprite_maps() -> void:
 	_check(described is Dictionary and (described["sources"] as Dictionary).has("walk"), "a pack can be described without loading it")
 
 
+func _test_clip_check() -> void:
+	print("Opening a pack checks every clip, so a damaged one is reported straight away")
+	var dir := "user://_test_clip_check"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var idle := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	idle.fill_rect(Rect2i(10, 10, 20, 40), Color.RED)
+	idle.save_png(dir.path_join("idle.png"))
+	idle.save_png(dir.path_join("walk.png"))
+	var damaged := FileAccess.open(dir.path_join("dance_wiggle.png"), FileAccess.WRITE)
+	damaged.store_buffer("this is not a picture".to_utf8_buffer())
+	damaged.close()
+	print("  (Godot prints errors about 'dance_wiggle.png' next: that damaged picture is on purpose.)")
+	var result: Variant = SpritePackLoader.load_pack("check", dir)
+	_check(result is SpriteCharacter, "a pack with one damaged clip still opens")
+	if result is SpriteCharacter:
+		var pack: SpriteCharacter = result
+		pack.check_clips()
+		var waited := 0
+		while not pack.is_checked() and waited < 10000:
+			OS.delay_msec(10)
+			waited += 10
+		_check(pack.problem().contains("dance_wiggle") and pack.get_clip("walk").failure() == "",
+			"the damaged clip is reported, and only that one: %s" % pack.problem())
+		pack.close()
+	for file in ["idle.png", "walk.png", "dance_wiggle.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+func _test_painter() -> void:
+	print("Painter (shapes for characters drawn in code: the same triangles as before it was sped up)")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	var shapes := 0
+	var worst := 0.0
+	var mismatch := ""
+	for k in range(400):
+		var c := Vector2(rng.randf_range(-300.0, 300.0), rng.randf_range(-300.0, 300.0))
+		var a := Vector2(rng.randf_range(-200.0, 200.0), rng.randf_range(-200.0, 200.0))
+		# Every few shapes, an awkward one: no length, no radius, sides of no length, mirrored.
+		var b := a if k % 9 == 0 else a + Vector2(rng.randf_range(-80.0, 80.0), rng.randf_range(-80.0, 80.0))
+		var radius := 0.0 if k % 11 == 0 else (0.005 if k % 13 == 0 else rng.randf_range(0.2, 40.0))
+		var rx := rng.randf_range(0.3, 120.0) * (-1.0 if k % 7 == 0 else 1.0)
+		var ry := rng.randf_range(0.3, 120.0)
+		var w := rng.randf_range(1.0, 160.0)
+		var h := rng.randf_range(1.0, 160.0)
+		var r: float = [0.0, minf(w, h) / 2.0, rng.randf_range(0.0, 30.0), 0.4][k % 4]
+		var pairs := [
+			[Painter.ellipse_pixels(c, rx, ry), _old_ellipse(c, rx, ry)],
+			[Painter.capsule_pixels(a, b, radius), _old_capsule(a, b, radius)],
+			[Painter.round_rect_pixels(c, w, h, r), _old_round_rect(c, w, h, r)],
+		]
+		var colour := Color(rng.randf(), rng.randf(), rng.randf(), rng.randf())
+		var width: float = [0.4, 1.0, rng.randf_range(0.5, 12.0)][k % 3]
+		for pair in pairs:
+			shapes += 1
+			var now: PackedVector2Array = pair[0]
+			var before: PackedVector2Array = pair[1]
+			var meshes := [[Painter.fill_mesh(now, colour), _old_fill_mesh(before, colour)],
+				[Painter.outline_mesh(now, colour, width), _old_outline_mesh(before, colour, width)]]
+			if now.size() != before.size():
+				mismatch = "shape %d has %d points, was %d" % [shapes, now.size(), before.size()]
+				continue
+			for i in range(now.size()):
+				worst = maxf(worst, now[i].distance_to(before[i]))
+			for m in meshes:
+				var got: Array = m[0]
+				var want: Array = m[1]
+				if got.is_empty() != want.is_empty():
+					mismatch = "shape %d: one mesh is empty" % shapes
+					continue
+				if got.is_empty():
+					continue
+				if got[0] != want[0] or got[2] != want[2]:
+					mismatch = "shape %d: different triangles or colours" % shapes
+				for i in range((got[1] as PackedVector2Array).size()):
+					worst = maxf(worst, (got[1] as PackedVector2Array)[i].distance_to((want[1] as PackedVector2Array)[i]))
+	_check(mismatch == "", "every shape has the same points, triangles and colours as before%s" % ("" if mismatch == "" else ": " + mismatch))
+	_check(worst < 0.001, "and the same points to within a thousandth of a pixel (worst %.6f) across %d shapes" % [worst, shapes])
+
+
+# The painter as it was, for the test above.
+static func _old_ellipse(centre: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var segments := clampi(int(maxf(absf(rx), absf(ry)) * 0.8), 12, 64)
+	var points := PackedVector2Array()
+	for i in range(segments):
+		var a := TAU * i / float(segments)
+		points.append(centre + Vector2(cos(a) * rx, sin(a) * ry))
+	return points
+
+
+static func _old_capsule(a: Vector2, b: Vector2, radius: float) -> PackedVector2Array:
+	radius = absf(radius)
+	var along := b - a
+	var dir := along.normalized() if along.length() > 0.0001 else Vector2.RIGHT
+	var normal := Vector2(-dir.y, dir.x)
+	var start := normal.angle()
+	var steps := clampi(int(radius * 0.8), 4, 16)
+	var points := PackedVector2Array()
+	for s in range(steps + 1):
+		var t := start - PI * s / float(steps)
+		points.append(b + Vector2(cos(t), sin(t)) * radius)
+	for s in range(steps + 1):
+		var t := start + PI - PI * s / float(steps)
+		points.append(a + Vector2(cos(t), sin(t)) * radius)
+	return _old_dedupe(points)
+
+
+static func _old_round_rect(centre: Vector2, w: float, h: float, r: float) -> PackedVector2Array:
+	w = absf(w)
+	h = absf(h)
+	r = clampf(r, 0.0, minf(w, h) / 2.0)
+	var half := Vector2(w / 2.0, h / 2.0)
+	var points := PackedVector2Array()
+	var steps := clampi(int(r * 0.5), 2, 10)
+	var corners := [centre + Vector2(half.x - r, half.y - r), centre + Vector2(-half.x + r, half.y - r),
+		centre + Vector2(-half.x + r, -half.y + r), centre + Vector2(half.x - r, -half.y + r)]
+	for c in range(4):
+		var corner: Vector2 = corners[c]
+		for s in range(steps + 1):
+			var a := (c + s / float(steps)) * (PI / 2.0)
+			points.append(corner + Vector2(cos(a), sin(a)) * r)
+	return _old_dedupe(points)
+
+
+static func _old_dedupe(points: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for pt in points:
+		if out.is_empty() or out[out.size() - 1].distance_squared_to(pt) > 0.0001:
+			out.append(pt)
+	if out.size() > 1 and out[0].distance_squared_to(out[out.size() - 1]) <= 0.0001:
+		out.remove_at(out.size() - 1)
+	return out
+
+
+static func _old_normals(points: PackedVector2Array) -> PackedVector2Array:
+	var n := points.size()
+	var area := 0.0
+	for i in range(n):
+		area += points[i].cross(points[(i + 1) % n])
+	var side := 1.0 if area > 0.0 else -1.0
+	var normals := PackedVector2Array()
+	for i in range(n):
+		var before := (points[i] - points[(i - 1 + n) % n]).normalized()
+		var after := (points[(i + 1) % n] - points[i]).normalized()
+		var n1 := Vector2(before.y, -before.x) * side
+		var n2 := Vector2(after.y, -after.x) * side
+		var normal := (n1 + n2).normalized()
+		if normal == Vector2.ZERO:
+			normal = n1 if n1 != Vector2.ZERO else Vector2.UP
+		normals.append(normal / maxf(normal.dot(n1), 0.5))
+	return normals
+
+
+static func _old_fill_mesh(points: PackedVector2Array, color: Color) -> Array:
+	var n := points.size()
+	if n < 3:
+		return []
+	var centre := Vector2.ZERO
+	for pt in points:
+		centre += pt
+	centre /= n
+	var normals := _old_normals(points)
+	var reach := 0.0
+	for pt in points:
+		reach = maxf(reach, centre.distance_to(pt))
+	var half := minf(Painter.FEATHER * 0.5, reach * 0.25)
+	var vertices := PackedVector2Array([centre])
+	var colors := PackedColorArray([color])
+	var clear := Color(color.r, color.g, color.b, 0.0)
+	for i in range(n):
+		vertices.append(points[i] - normals[i] * half)
+		colors.append(color)
+	for i in range(n):
+		vertices.append(points[i] + normals[i] * half)
+		colors.append(clear)
+	var indices := PackedInt32Array()
+	for i in range(n):
+		var j := (i + 1) % n
+		indices.append_array([0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + n + j, 1 + i, 1 + n + j, 1 + j])
+	return [indices, vertices, colors]
+
+
+static func _old_outline_mesh(points: PackedVector2Array, color: Color, width: float) -> Array:
+	var n := points.size()
+	if n < 3 or width <= 0.0:
+		return []
+	var normals := _old_normals(points)
+	var core := maxf(width - Painter.FEATHER, 0.0) * 0.5
+	var edge := core + Painter.FEATHER
+	var solid := color
+	if width < Painter.FEATHER:
+		solid = Color(color.r, color.g, color.b, color.a * width / Painter.FEATHER)
+	var clear := Color(color.r, color.g, color.b, 0.0)
+	var offsets := [-edge, -core, core, edge]
+	var ring_colors := [clear, solid, solid, clear]
+	var vertices := PackedVector2Array()
+	var colors := PackedColorArray()
+	for r in range(4):
+		for i in range(n):
+			vertices.append(points[i] + normals[i] * float(offsets[r]))
+			colors.append(ring_colors[r])
+	var indices := PackedInt32Array()
+	for r in range(3):
+		for i in range(n):
+			var j := (i + 1) % n
+			indices.append_array([r * n + i, (r + 1) * n + i, (r + 1) * n + j, r * n + i, (r + 1) * n + j, r * n + j])
+	return [indices, vertices, colors]
+
+
 func _test_remix() -> void:
 	print("Remix (drawn character)")
 	var library := CharacterLibrary.new()
@@ -433,6 +667,43 @@ func _test_brain() -> void:
 		brain.end_drag()
 		_check(brain.state == MateBrain.State.FALL, "%s falls when dropped in mid-air" % id)
 		_check(brain.available_moves().size() == brain.all_moves().size(), "%s: every move is on to begin with" % id)
+	library.close_all()
+
+
+func _test_pacing() -> void:
+	print("Frame rate (full while a mate moves, lower while it is quiet)")
+	var clock := BeatClock.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	settings.wander = false
+	settings.auto_dance = false
+	var library := CharacterLibrary.new()
+	library.scan()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var brain := MateBrain.new(clock, Conductor.new(clock), settings, library.load_character("kori"), rng)
+	brain.height = 150.0
+	brain.left_x = 0.0
+	brain.right_x = 1600.0
+	brain.floor_y = 900.0
+	brain.place(800.0, 300.0)
+	brain.drop()
+	brain.update(1.0 / 60.0)
+	_check(brain.is_lively(), "a falling mate wants every frame")
+	for i in range(300):
+		brain.update(1.0 / 60.0)
+	var quiet_states := [MateBrain.State.IDLE, MateBrain.State.SIT, MateBrain.State.SLEEP]
+	_check(brain.state in quiet_states and not brain.is_lively(),
+		"once it has landed and is standing about (or sitting), it does not: %s" % MateBrain.State.keys()[brain.state])
+	brain.poke()
+	brain.update(1.0 / 60.0)
+	_check(brain.is_lively(), "a poke wants every frame for a moment")
+	for i in range(90):
+		brain.update(1.0 / 60.0)
+	_check(not brain.is_lively(), "and then it is quiet again")
+	brain.start_random_dance(2)
+	brain.update(1.0 / 60.0)
+	_check(brain.is_lively(), "dancing wants every frame")
 	library.close_all()
 
 
@@ -529,6 +800,12 @@ func _test_config() -> void:
 	_check(config.search_folders("C:/extra")[0] == "C:/extra", "the command line's folder comes first")
 	_check(config.inbox_mode == "update" and is_equal_approx(config.inbox_watch_seconds, 0.0), "bad values are ignored or kept in range")
 	_check(config.default_character == "remix" and config.studio_in_menu, "ids are lower case; values of the wrong type are ignored")
+	var paced := BuddyConfig.new()
+	_check(paced.quiet_fps == 30, "the quiet frame rate is 30 unless a build says otherwise")
+	paced.apply({"quiet_fps": 999})
+	var fast := paced.quiet_fps
+	paced.apply({"quiet_fps": "slow"})
+	_check(fast == 240 and paced.quiet_fps == 240, "a quiet frame rate is kept in range, and one that is not a number is ignored")
 	var shipped := BuddyConfig.new()
 	_check(FileAccess.file_exists(BuddyConfig.PROJECT_FILE) and shipped.apply_file(BuddyConfig.PROJECT_FILE) == "",
 		"config/buddy_config.json is valid")
@@ -1325,6 +1602,7 @@ func _test_importer() -> void:
 	DirAccess.make_dir_recursive_absolute(inbox)
 	DirAccess.copy_absolute(ProjectSettings.globalize_path(gif), ProjectSettings.globalize_path(inbox.path_join("inboxy.gif")))
 	_check(BuddyImporter.process_inbox(inbox, dest).is_empty(), "something still arriving is left for later")
+	_check(BuddyImporter.settling_in_inbox(inbox) == 1, "and counted as still arriving (--import-inbox waits for it)")
 	OS.delay_msec((BuddyImporter.SETTLE_SECONDS + 1) * 1000)
 	var arrived := BuddyImporter.process_inbox(inbox, dest)
 	_check(arrived.size() == 1 and arrived[0].ok and arrived[0].id == "inboxy"

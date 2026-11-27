@@ -18,6 +18,9 @@ var last_wanted := 0
 
 # A Callable that decodes the clip and returns a SpriteClip, or a String saying what went wrong.
 var _decode: Callable
+# A Callable that only finds out whether the clip can be decoded: "" if it can, otherwise why
+# not. (Optional: without one, checking decodes the clip in full.)
+var _verify: Callable
 var _where := ""
 var _frames: SpriteClip = null
 var _failure := ""
@@ -30,10 +33,12 @@ var _background := true
 
 ## [param decode] must return a [SpriteClip], or a [String] with the reason it could not.
 ## [param ready] is the decoded clip, if it has been decoded already. With [param background]
-## false the clip is always decoded on the main thread, when it is first drawn.
+## false the clip is always decoded on the main thread, when it is first drawn. [param verify],
+## if given, says whether the clip can be decoded ("" if it can) more cheaply than decoding it.
 func _init(clip_key: String, menu_name: String, length_seconds: float, folder: String,
-		decode: Callable, ready: SpriteClip = null, background: bool = true) -> void:
+		decode: Callable, ready: SpriteClip = null, background: bool = true, verify: Callable = Callable()) -> void:
 	_background = background
+	_verify = verify
 	key = clip_key
 	display_name = menu_name
 	seconds = length_seconds
@@ -99,13 +104,18 @@ func frames(wait: bool = false) -> SpriteClip:
 	return _frames
 
 
-## Decodes the clip once and throws the frames away, just to find out whether it can be
-## decoded at all. Meant to be run on a background thread; it only leaves its verdict in
+## Finds out whether the clip can be decoded at all (reading its pictures, and throwing them
+## away again). Meant to be run on a background thread; it only leaves its verdict in
 ## [method failure].
 func check() -> void:
-	var result: Variant = _decode.call()
-	if not result is SpriteClip:
-		var reason := str(result) if result is String else "Unknown error"
+	var reason := ""
+	if _verify.is_valid():
+		reason = str(_verify.call())
+	else:
+		var result: Variant = _decode.call()
+		if not result is SpriteClip:
+			reason = str(result) if result is String else "Unknown error"
+	if reason != "":
 		_mutex.lock()
 		_unreadable = reason
 		_mutex.unlock()

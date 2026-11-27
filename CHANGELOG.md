@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased: lighter on the computer, and checked from end to end before launch
+
+### Faster
+- **Half the frames while the mates are quiet.** Standing about, sitting or asleep, the app now
+  draws 30 frames a second instead of 60, and goes back to 60 the moment anything moves, is
+  picked up, dances, or a menu or Buddy Studio opens. Drawing the windows is most of what the app
+  costs while it sits on the desktop all day. Measured with one mate: 19% of a core before,
+  9% standing still and 13% going about now (`quiet_fps` in `config/buddy_config.json`; 0 keeps 60).
+- Each mate asked the window system for the screen's size and usable area every frame, a round
+  trip that took over a quarter of a millisecond on Linux. The mates now share one reading,
+  renewed every second.
+- Characters drawn in code (Remix) take 40% less time to draw, and the shadow and effects under
+  every buddy 35% less: the shapes are built from cached pieces and native operations, giving
+  exactly the same triangles as before (a test checks 1200 shapes against the old code).
+- Loading a buddy's animations is about twice as fast: the frames are prepared on several
+  threads at once. Opening Sprig went from 0.84 s to 0.38 s, and the slowest dance from 1.4 s
+  to 0.6 s. Opening a buddy also checks each animation by reading its picture instead of
+  preparing it in full.
+- Writing GIFs is about 2.5 times as fast and reading them about 1.5 times, on several threads.
+
+### Fixed
+- A mate whose menu had been opened was never freed when it was taken off the desktop: the menu
+  kept itself, the mate's brain and its character alive. The app now quits with nothing left
+  behind.
+- `--import-inbox` said "Nothing waiting" about something put in the inbox a moment before it
+  ran, and left it there. It now waits a few seconds for it and adds it.
+
+### Checked
+- A **desktop tour** (`tests/desktop/desktop_tour.gd`) starts the real app in a window and uses it
+  with a real mouse: clicks, a double-click, a drag and a throw, the menu, sizes and characters,
+  several mates and the party, a dropped GIF and the inbox, and every Buddy Studio tab (50 checks).
+- A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (40 checks).
+- Both run in the automatic build, after the 362 checks of `tests/run_tests.gd` (14 more).
+- `tools/benchmark.gd` measures loading, drawing, GIFs and the whole app, and memory over time.
+
 ## Unreleased: Pebble the penguin
 
 ### New

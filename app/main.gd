@@ -45,6 +45,14 @@ var _inbox_busy := false
 # over the mates on a phone.
 var _studio: Node
 var _studio_holder: Node
+# The frame rate while anything moves (the project's own, normally 60), and how long every
+# mate has been quiet. See _process.
+var _full_fps := 60
+var _quiet_for := 0.0
+
+## How long every mate must have been quiet before the frame rate drops, in seconds. (A short
+## wait keeps it from going up and down when a mate pauses for a moment.)
+const QUIET_AFTER := 0.5
 
 
 func _ready() -> void:
@@ -105,6 +113,7 @@ func _ready() -> void:
 		settings.persist = false
 	clock.set_bpm(settings.bpm)
 	conductor = Conductor.new(clock)
+	_full_fps = int(ProjectSettings.get_setting("application/run/max_fps", 60))
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 
@@ -179,6 +188,28 @@ func _notification(what: int) -> void:
 			# A phone may close an app that is out of sight without telling it again.
 			if conductor != null:
 				settings.save()
+
+
+## Draws at the full frame rate while anything moves, and at [member BuddyConfig.quiet_fps] once
+## every mate has been quiet for [constant QUIET_AFTER] seconds: standing about, sitting or
+## asleep, nothing held, no dance, no menu and no Buddy Studio. Most of what the app costs
+## while it sits on the desktop all day is drawing its windows, so that roughly halves it.
+func _process(delta: float) -> void:
+	if stages.is_empty():
+		return
+	var quiet_fps := BuddyConfig.current().quiet_fps
+	var lively := quiet_fps <= 0 or _studio != null
+	if not lively:
+		for stage in stages:
+			if stage.wants_full_speed():
+				lively = true
+				break
+	_quiet_for = 0.0 if lively else _quiet_for + delta
+	var fps := _full_fps if _quiet_for < QUIET_AFTER else quiet_fps
+	if _full_fps > 0 and fps > _full_fps:
+		fps = _full_fps  # never faster than the project's own limit
+	if Engine.max_fps != fps:
+		Engine.max_fps = fps
 
 
 ## Closes every menu and message box that is open. Returns true if there was one.

@@ -135,6 +135,14 @@ func set_character(value: CharacterBase) -> void:
 
 
 ## The animation clip to show this frame ("idle", "walk", "dance_ice_skate"...).
+## True while the mate is moving or reacting quickly: walking, dancing, carried, falling, or
+## just after a poke, a landing or a change of what it is doing. Standing about, sitting and
+## sleeping are slow enough to be drawn at a lower frame rate (see [member BuddyConfig.quiet_fps]).
+func is_lively() -> bool:
+	return state == State.WALK or state == State.DANCE or state == State.DRAG or state == State.FALL \
+			or _blend_t < _blend_dur or _poke_t < 0.9 or _land_t < 1.2 or energy > 0.02
+
+
 func clip() -> String:
 	return _clip
 

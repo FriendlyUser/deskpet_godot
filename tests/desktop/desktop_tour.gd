@@ -1,0 +1,227 @@
+extends SceneTree
+## The desktop app, started for real in a window and used the way a person would: real mouse
+## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
+## right-click menu, several mates, the dance party, sizes, characters, Buddy Studio and every
+## one of its tabs, and the frame rate dropping while the mates are quiet.
+##
+## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
+## Xvfb only, as the mouse is driven through X:
+## [codeblock]
+## xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_tour.gd -- --fresh
+## [/codeblock]
+## With SHOT_DIR set, it saves a screenshot of each Buddy Studio tab there. It quits with 0 when
+## every check passed and 1 otherwise.
+
+const INPUT := "res://tests/desktop/x11_input.py"
+
+var _app: BuddyDesktopApp
+var _passed := 0
+var _failed := 0
+var _shots := ""
+
+
+func _initialize() -> void:
+	_shots = OS.get_environment("SHOT_DIR")
+	_run.call_deferred()
+
+
+func _check(ok: bool, what: String) -> void:
+	if ok:
+		_passed += 1
+		print("  ok    " + what)
+	else:
+		_failed += 1
+		print("  FAIL  " + what)
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+## Waits until [param condition] is true, for at most [param seconds]. Returns whether it became true.
+func _until(condition: Callable, seconds: float) -> bool:
+	var end_at := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end_at:
+		if condition.call():
+			return true
+		await process_frame
+	return bool(condition.call())
+
+
+## Real mouse input, as a person would make it (see x11_input.py). Returns at once; the input
+## arrives over the next frames.
+func _input(args: Array) -> void:
+	var command := PackedStringArray([ProjectSettings.globalize_path(INPUT)])
+	for a in args:
+		command.append(str(a))
+	OS.create_process("python3", command)
+
+
+## True if [param library] has a buddy called [param display_name].
+func _has_buddy(library: CharacterLibrary, display_name: String) -> bool:
+	for info in library.available():
+		if info.display_name == display_name:
+			return true
+	return false
+
+
+## The middle of a mate's body, in screen pixels.
+func _body_centre(stage: MateStage) -> Vector2:
+	var rect := stage._body_rect()
+	return Vector2(stage.window.position) + rect.get_center()
+
+
+func _run() -> void:
+	print("Desktop tour (the app in a real window, driven by real mouse input)")
+	root.add_child(load("res://main.tscn").instantiate())
+	_app = root.get_child(root.get_child_count() - 1) as BuddyDesktopApp
+	_check(await _until(func() -> bool: return not _app.stages.is_empty(), 5.0), "the app starts with a mate")
+	var stage: MateStage = _app.stages[0]
+	# A quiet desktop: the mate stays put unless told otherwise.
+	_app.settings.wander = false
+	_app.settings.auto_dance = false
+
+	# ---- It arrives and stands on the floor ----
+	_check(await _until(func() -> bool: return stage.brain.state != MateBrain.State.FALL, 5.0), "it drops in and lands")
+	var area := DisplayServer.screen_get_usable_rect(DisplayServer.get_primary_screen())
+	_check(absf(stage.brain.foot_y - stage.brain.floor_y) < 1.0 and stage.brain.floor_y <= area.end.y,
+		"it stands on the bottom of the screen (feet at %d, floor %d)" % [stage.brain.foot_y, stage.brain.floor_y])
+	var feet_in_window := Vector2(stage.brain.foot_x, stage.brain.foot_y) - Vector2(stage.window.position)
+	_check(Rect2(Vector2.ZERO, Vector2(stage.window.size)).has_point(feet_in_window), "its window is where its feet are")
+	_check(not stage.window.mouse_passthrough_polygon.is_empty(), "clicks go through the empty part of its window")
+	_check(await _until(func() -> bool: return Engine.max_fps == BuddyConfig.current().quiet_fps, 3.0),
+		"standing quietly, the app draws %d frames a second" % BuddyConfig.current().quiet_fps)
+
+	# ---- A click: a happy hop ----
+	var at := _body_centre(stage)
+	_input(["click", at.x, at.y])
+	_check(await _until(func() -> bool: return stage.brain.get("_poke_t") < 0.9, 2.0), "a click makes it hop")
+	_check(Engine.max_fps == _app.get("_full_fps"), "and the frame rate goes back up at once")
+
+	# ---- A double-click: it dances, and again: it stops ----
+	await _until(func() -> bool: return stage.brain.get("_poke_t") >= 0.9, 2.0)
+	at = _body_centre(stage)
+	_input(["double", at.x, at.y])
+	_check(await _until(func() -> bool: return stage.brain.is_dancing(), 2.0), "a double-click starts a dance")
+	await _wait(0.8)  # (longer than a double-click takes, so the next click starts a new one)
+	at = _body_centre(stage)
+	_input(["double", at.x, at.y])
+	_check(await _until(func() -> bool: return not stage.brain.is_dancing(), 2.0), "and another stops it")
+
+	# ---- A drag and a throw ----
+	await _wait(0.6)
+	at = _body_centre(stage)
+	var start_x := stage.brain.foot_x
+	_input(["drag", at.x, at.y, at.x + 260, at.y - 220, 0.7])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.DRAG, 2.0), "it can be picked up")
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.FALL, 3.0), "let go in mid-air, it falls")
+	_check(await _until(func() -> bool: return stage.brain.state != MateBrain.State.FALL, 4.0) and stage.brain.foot_x > start_x + 100,
+		"and lands where it was carried (moved %d pixels)" % (stage.brain.foot_x - start_x))
+
+	# ---- The right-click menu ----
+	await _wait(0.5)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	var menu: MateMenu = stage.get("_menu")
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "a right-click opens the menu")
+	var popup: PopupMenu = menu.get("_popup")
+	var items := PackedStringArray()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	for wanted in ["menu.dance", "menu.settings", "menu.help", "menu.quit"]:
+		_check(Labels.text(wanted) in items, "the menu has %s" % Labels.text(wanted))
+	_check(Engine.max_fps == _app.get("_full_fps"), "the frame rate is full while the menu is open")
+	_input(["key", "Escape"])
+	_check(await _until(func() -> bool: return not menu.is_open(), 2.0), "Escape closes it")
+
+	# ---- Sizes and characters ----
+	var size_before := stage.window.size
+	stage.set_scale(1.5)
+	await process_frame
+	_check(stage.window.size.y > size_before.y * 1.4, "a bigger size makes a bigger window (%s to %s)" % [size_before, stage.window.size])
+	stage.set_scale(1.0)
+	for id: String in ["pebble", "sherlock", "remix", "kori"]:
+		stage.set_character(id)
+		await _wait(0.3)
+		_check(stage.character.id == id and stage.view.character == stage.character, "it can become %s" % id)
+
+	# ---- More mates, and the dance party ----
+	_app.add_mate("dracula")
+	_app.add_mate("ember")
+	_check(await _until(func() -> bool: return _app.stages.size() == 3 and _app.stages[2].brain.state != MateBrain.State.FALL, 5.0),
+		"two more mates arrive, each in a window of its own")
+	_check(_app.stages[1].window != stage.window and _app.stages[1].window.visible, "a second mate has its own window")
+	_app.set_party(true)
+	var all_dancing := func() -> bool:
+		return _app.stages.all(func(s: MateStage) -> bool: return s.brain.is_dancing())
+	_check(await _until(all_dancing, 3.0), "the dance party gets every mate dancing")
+	_check(_app.conductor.session != null and _app.stages.all(func(s: MateStage) -> bool: return s.brain.get("_session") == _app.conductor.session),
+		"all in step, in the same dance")
+	_app.set_party(false)
+	_check(await _until(func() -> bool: return not _app.stages.any(func(s: MateStage) -> bool: return s.brain.is_dancing()), 3.0),
+		"and stopping the party stops them")
+	_app.remove_mate(_app.stages[2])
+	_app.remove_mate(_app.stages[0])  # the main window's mate: the last one takes its place
+	await _wait(0.3)
+	_check(_app.stages.size() == 1 and _app.stages[0].window == root and _app.stages[0].character.id == "dracula",
+		"removing mates leaves one, in the main window")
+	stage = _app.stages[0]
+
+	# ---- Tempo and "always on top" ----
+	_app.set_tempo(90.0)
+	_check(is_equal_approx(_app.clock.get_bpm(), 90.0), "the tempo can be changed")
+	_app.set_tempo(120.0)
+	_app.set_always_on_top(false)
+	_check(not stage.window.always_on_top, "always on top can be switched off")
+	_app.set_always_on_top(true)
+	_check(stage.window.always_on_top, "and on again")
+
+	# ---- Buddy Studio, every tab ----
+	_app.open_studio("settings", stage)
+	var studio: Node = _app.get("_studio")
+	var holder: Window = _app.get("_studio_holder")
+	_check(studio != null and holder != null and await _until(func() -> bool: return holder.visible, 2.0), "Buddy Studio opens in a window")
+	for tab: String in studio.get("TABS"):
+		studio.call("show_tab", tab)
+		await _wait(0.4)
+		var tabs: TabContainer = studio.get("_tabs")
+		var shown: Array = studio.get("_shown")
+		_check(shown[tabs.current_tab] == tab and studio.call("tab", tab) != null, "the %s tab opens" % tab)
+		if _shots != "":
+			holder.get_texture().get_image().save_png(_shots.path_join("studio_%s.png" % tab))
+	_check(Engine.max_fps == _app.get("_full_fps"), "the frame rate is full while Buddy Studio is open")
+	_app.open_help(HelpPages.ABOUT_ID, stage)
+	await _wait(0.3)
+	_app.close_studio()
+	_check(await _until(func() -> bool: return _app.get("_studio") == null, 1.0), "and it closes")
+
+	# ---- New buddies: a GIF dropped on the mate, and a picture left in the inbox ----
+	var frames: Array[Image] = []
+	for i in range(6):
+		var picture := Image.create(48, 64, false, Image.FORMAT_RGBA8)
+		picture.fill_rect(Rect2i(8 + i * 2, 10, 24, 46), Color(0.2 + i * 0.1, 0.6, 0.9))
+		frames.append(picture)
+	var dropped := ProjectSettings.globalize_path("user://_tour/Tour Gif Buddy.gif")
+	DirAccess.make_dir_recursive_absolute(dropped.get_base_dir())
+	GifEncoder.save(frames, PackedFloat64Array([0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), dropped)
+	stage.window.files_dropped.emit(PackedStringArray([dropped]))
+	var became_it := func() -> bool: return stage.character.display_name == "Tour Gif Buddy"
+	_check(await _until(became_it, 10.0), "a GIF dropped on the mate becomes a buddy, and the mate turns into it (%s)" % stage.character.id)
+	var inbox := BuddyConfig.current().inbox()
+	BuddyImporter.ensure_inbox(inbox)
+	frames[0].save_png(inbox.path_join("Inbox Buddy.png"))
+	_app.check_inbox()
+	var library := _app.library
+	var in_library := func() -> bool: return _has_buddy(library, "Inbox Buddy")
+	_check(await _until(in_library, 10.0), "a picture left in the inbox is added as a buddy")
+	_check(FileAccess.file_exists(inbox.path_join(BuddyImporter.DONE).path_join("Inbox Buddy.png")), "and moved into the inbox's _done folder")
+	stage.set_character("dracula")
+
+	# ---- Characters reloaded ----
+	_app.reload_characters()
+	await _wait(0.5)
+	_check(stage.character != null and stage.character.id == "dracula", "reloading the characters keeps each mate's own")
+
+	print("\n%d passed, %d failed" % [_passed, _failed])
+	_app.quit()
+	quit(1 if _failed > 0 else 0)

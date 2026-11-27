@@ -59,6 +59,11 @@
   // Where GIF and PNG exports are saved.
   "exports_folder": "{user}/exports",
 
+  // Frames a second while every mate is quiet (standing about, sitting or asleep, nothing
+  // dragged, no dance, no menu or Buddy Studio open). Anything moving brings back the full
+  // rate at once. Saves power while the app sits on the desktop all day; 0 = never slow down.
+  "quiet_fps": 30,
+
   // Show "Settings..." in the right-click menu.
   "settings_in_menu": true,
   // Show "Buddy Studio..." in the right-click menu. Switch off for builds whose users

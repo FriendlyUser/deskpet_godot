@@ -31,6 +31,7 @@ and Buddy Studio's **Labels** tab writes `user://labels.json`.
 | `inbox_enabled`, `inbox_folder`, `inbox_watch_seconds`, `inbox_mode` | on, `{user}/inbox`, 5, `update` | The inbox ([AUTOMATION.md](AUTOMATION.md)). |
 | `accept_dropped_files` | `true` | Files dropped on a mate become a buddy; also shows "Add a buddy from a file...". |
 | `exports_folder` | `{user}/exports` | Where GIF and PNG exports go. |
+| `quiet_fps` | `30` | Frames a second while every mate is quiet (standing about, sitting or asleep, with nothing dragged, no dance, no menu or Buddy Studio open). Anything moving brings back the full rate (60) at once. It saves power while the app sits on the desktop all day; `0` keeps the full rate all the time. |
 | `settings_in_menu` | `true` | Show "Settings..." in the right-click menu. |
 | `studio_in_menu` | `true` | Show "Buddy Studio..." in the right-click menu. With `false`, "Settings..." opens the Settings page on its own, without the tabs for editing buddies. |
 | `character_tools_in_menu` | `true` | Show the folder, reload and check items in the Character menu. |

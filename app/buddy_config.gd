@@ -57,6 +57,11 @@ var inbox_mode := "update"
 var accept_dropped_files := true
 ## Where Buddy Studio and the command line save GIF and PNG exports.
 var exports_folder := "{user}/exports"
+## Frames a second while every mate is quiet: standing about, sitting or asleep, with nothing
+## dragged, no dance and no menu or Buddy Studio open. Anything moving brings back the full
+## rate at once. A lower rate saves power while the app sits on the desktop all day; 0 keeps
+## the full rate all the time.
+var quiet_fps := 30
 ## Show "Settings..." in the right-click menu.
 var settings_in_menu := true
 ## Show "Buddy Studio..." in the right-click menu. Builds for people who should not edit
@@ -137,6 +142,9 @@ func apply(data: Dictionary) -> void:
 		inbox_mode = mode
 	accept_dropped_files = _bool(data, "accept_dropped_files", accept_dropped_files)
 	exports_folder = _string(data, "exports_folder", exports_folder)
+	var quiet: Variant = data.get("quiet_fps")
+	if quiet is float or quiet is int:
+		quiet_fps = clampi(int(quiet), 0, 240)
 	settings_in_menu = _bool(data, "settings_in_menu", settings_in_menu)
 	studio_in_menu = _bool(data, "studio_in_menu", studio_in_menu)
 	character_tools_in_menu = _bool(data, "character_tools_in_menu", character_tools_in_menu)
@@ -155,6 +163,7 @@ func to_dict() -> Dictionary:
 		"inbox_mode": inbox_mode,
 		"accept_dropped_files": accept_dropped_files,
 		"exports_folder": exports_folder,
+		"quiet_fps": quiet_fps,
 		"settings_in_menu": settings_in_menu,
 		"studio_in_menu": studio_in_menu,
 		"character_tools_in_menu": character_tools_in_menu,

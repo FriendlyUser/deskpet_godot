@@ -61,6 +61,15 @@ var _grab := Vector2.ZERO
 var _solid_area := Rect2i()
 var _solid_applied := false
 
+# The screens, as last read from the window system. Asking it takes a round trip on some
+# systems (a fifth of a millisecond for the usable area on X11) and every mate needs to know
+# every frame, so all the mates share one reading, renewed once a second: soon enough for a
+# taskbar that moves or a monitor that is plugged in or out.
+const SCREENS_FRESH_MS := 1000
+static var _screens_read_at := 0
+static var _screen_rects: Array[Rect2i] = []
+static var _usable_rects: Array[Rect2i] = []
+
 
 ## Sets the mate up in [param host_window]. Call once, right after creating the stage.
 func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateSettings) -> void:
@@ -97,6 +106,11 @@ func place_on_screen(fraction: float = -1.0) -> void:
 	_apply_position()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _menu != null:
+		_menu.forget()  # (see MateMenu.forget: otherwise the menu, the brain and the character stay behind)
+
+
 # ---- Layout -------------------------------------------------------------------------
 
 func _apply_character() -> void:
@@ -129,13 +143,29 @@ func _world() -> Rect2:
 ## laptop undocked), the mate moves to the main screen instead of being left on a screen
 ## that no longer exists, where nobody could see it or get it back.
 func _usable_area() -> Rect2i:
+	_read_screens()
 	var area := Rect2i()
-	if _screen >= 0 and _screen < DisplayServer.get_screen_count():
-		area = DisplayServer.screen_get_usable_rect(_screen)
+	if _screen >= 0 and _screen < _usable_rects.size():
+		area = _usable_rects[_screen]
 	if area.size.x <= 0 or area.size.y <= 0:
 		_screen = DisplayServer.get_primary_screen()
-		area = DisplayServer.screen_get_usable_rect(_screen)
+		area = _usable_rects[_screen] if _screen >= 0 and _screen < _usable_rects.size() \
+				else DisplayServer.screen_get_usable_rect(_screen)
 	return area
+
+
+## Reads every screen's size and usable area again, if the last reading is over a second old
+## (or [param now] is true).
+static func _read_screens(now: bool = false) -> void:
+	var at := Time.get_ticks_msec()
+	if not now and not _screen_rects.is_empty() and at - _screens_read_at < SCREENS_FRESH_MS:
+		return
+	_screens_read_at = at
+	_screen_rects.clear()
+	_usable_rects.clear()
+	for i in range(DisplayServer.get_screen_count()):
+		_screen_rects.append(Rect2i(DisplayServer.screen_get_position(i), DisplayServer.screen_get_size(i)))
+		_usable_rects.append(DisplayServer.screen_get_usable_rect(i))
 
 
 ## Tells the brain about the place the mate is in: its edges, and where the floor is.
@@ -172,9 +202,9 @@ static func _screen_scale(screen: int) -> float:
 
 ## The screen holding [param point], or -1 if none does.
 static func _screen_at(point: Vector2i) -> int:
-	for i in range(DisplayServer.get_screen_count()):
-		var rect := Rect2i(DisplayServer.screen_get_position(i), DisplayServer.screen_get_size(i))
-		if rect.has_point(point):
+	_read_screens()
+	for i in range(_screen_rects.size()):
+		if _screen_rects[i].has_point(point):
 			return i
 	return -1
 
@@ -214,6 +244,12 @@ func _process(delta: float) -> void:
 		_update_click_through()
 	view.queue_redraw()
 	frame_count += 1
+
+
+## True while this mate needs every frame to look smooth: it is moving or reacting (see
+## [method MateBrain.is_lively]), the mouse button is held on it, or its menu is open.
+func wants_full_speed() -> bool:
+	return brain != null and (_pressed or brain.is_lively() or (_menu != null and _menu.is_open()))
 
 
 ## The rectangle around the character, in the window's own pixels: what a click must land in
