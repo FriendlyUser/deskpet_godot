@@ -49,7 +49,7 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 443 automatic checks cover the engine and the toolkit, and a tour of
+  setting is commented. 446 automatic checks cover the engine and the toolkit, and a tour of
   the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
@@ -446,8 +446,8 @@ The **desktop tour** starts the real app in a window and uses it with a real mou
 `tests/desktop/x11_input.py`): a click, a double-click, a drag and a throw, the right-click menu,
 sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
 left in the inbox, and every tab of Buddy Studio. It fails if anything is left behind when the app
-quits. The **command-line check** runs every option and checks its exit code, what it prints and
-the files it makes.
+quits, and it removes the buddies and files it added. The **command-line check** runs every
+option and checks its exit code, what it prints and the files it makes.
 
 **How fast it is.** `tools/benchmark.gd` measures how long each buddy takes to load, the brain and
 the drawing per frame, GIF writing and reading, and the whole app with several mates (frame time,

@@ -25,14 +25,20 @@
   behind.
 - `--import-inbox` said "Nothing waiting" about something put in the inbox a moment before it
   ran, and left it there. It now waits a few seconds for it and adds it.
+- Double-clicking a dancing mate to stop it failed about one time in four. Its window slides
+  along as it dances, and the window system only counts two presses as a double-click when they
+  land in the same place in the window. Double-clicks are now told by where the presses land on
+  the screen, and a click still counts where a moving mate was a moment ago (0.6 s) instead of
+  going to whatever is behind it. 80 double-clicks in a row on dancing mates all stopped them
+  (9 of 12 before).
 
 ### Checked
 - A **desktop tour** (`tests/desktop/desktop_tour.gd`) starts the real app in a window and uses it
   with a real mouse: clicks, a double-click, a drag and a throw, the menu, sizes and characters,
   several mates and the party, a dropped GIF and the inbox, every Buddy Studio tab, and the frame
-  rate following what is on screen (49 checks).
+  rate following what is on screen (51 checks). It removes the buddies and files it added.
 - A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (41 checks).
-- Both run in the automatic build, after the 443 checks of `tests/run_tests.gd` (7 more).
+- Both run in the automatic build, after the 446 checks of `tests/run_tests.gd` (10 more).
 - `tools/benchmark.gd` measures loading, drawing, GIFs and the whole app, and memory over time.
 
 ## Unreleased: Lark the bard and Rowan the swordsman

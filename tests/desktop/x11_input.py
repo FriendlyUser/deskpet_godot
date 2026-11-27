@@ -7,6 +7,11 @@ X Test extension, so the app gets them exactly as if a person had used the mouse
     python3 x11_input.py double X Y
     python3 x11_input.py drag X0 Y0 X1 Y1 [SECONDS]
     python3 x11_input.py key NAME                 # an X key name, such as Escape
+    python3 x11_input.py serve                    # the commands above, one a line, from stdin
+
+The tour keeps one helper running with "serve" and sends it its commands, so each one happens
+at once (starting Python and the X libraries for every click takes a few tenths of a second,
+long enough for a dancing mate to move from where the click was aimed).
 
 Linux with X11 (or Xvfb) only; needs libX11 and libXtst, which every desktop has.
 """
@@ -80,6 +85,14 @@ def main(args):
         time.sleep(0.04)
         xtst.XTestFakeKeyEvent(display, code, 0, 0)
         x11.XFlush(display)
+    elif action == "serve":
+        while True:
+            line = sys.stdin.readline()
+            words = line.split()
+            if not line or words == ["quit"]:
+                break
+            if words:
+                main(words)
     else:
         sys.exit("Unknown action: %s" % action)
 

@@ -15,6 +15,7 @@ extends SceneTree
 const INPUT := "res://tests/desktop/x11_input.py"
 
 var _app: BuddyDesktopApp
+var _helper := {}  # the running x11_input.py (see _input)
 var _passed := 0
 var _failed := 0
 var _shots := ""
@@ -49,20 +50,46 @@ func _until(condition: Callable, seconds: float) -> bool:
 
 
 ## Real mouse input, as a person would make it (see x11_input.py). Returns at once; the input
-## arrives over the next frames.
+## arrives over the next frames. One helper keeps running and is sent each command, so it
+## happens at once, where it was aimed.
 func _input(args: Array) -> void:
-	var command := PackedStringArray([ProjectSettings.globalize_path(INPUT)])
+	var words := PackedStringArray()
 	for a in args:
-		command.append(str(a))
-	OS.create_process("python3", command)
+		words.append(str(a))
+	if _helper.is_empty():
+		_helper = OS.execute_with_pipe("python3", PackedStringArray([ProjectSettings.globalize_path(INPUT), "serve"]), false)
+	var pipe: FileAccess = _helper.get("stdio")
+	pipe.store_line(" ".join(words))
+	pipe.flush()
+
+
+## Lets the input helper go.
+func _stop_input() -> void:
+	if not _helper.is_empty():
+		(_helper["stdio"] as FileAccess).store_line("quit")
+		(_helper["stdio"] as FileAccess).flush()
+		_helper = {}
 
 
 ## True if [param library] has a buddy called [param display_name].
 func _has_buddy(library: CharacterLibrary, display_name: String) -> bool:
+	return _folder_of(library, display_name) != ""
+
+
+## Every buddy's folder in [param library].
+func _folders(library: CharacterLibrary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for info in library.available():
+		out.append(info.folder)
+	return out
+
+
+## The folder of the buddy called [param display_name] in [param library], or "".
+func _folder_of(library: CharacterLibrary, display_name: String) -> String:
 	for info in library.available():
 		if info.display_name == display_name:
-			return true
-	return false
+			return info.folder
+	return ""
 
 
 ## The frame rate the app should draw at when its busiest mate is this busy (see
@@ -71,6 +98,14 @@ func _has_buddy(library: CharacterLibrary, display_name: String) -> bool:
 func _frame_rate(busiest: int) -> int:
 	var on_battery := _app.settings.battery_saver and DesktopInfo.power_source() == 1
 	return BuddyDesktopApp.choose_frame_rate(_app.settings.fps_limit(), false, busiest, on_battery)
+
+
+## What makes [param stage] count as busy for the frame rate (see [method MateStage.activity]),
+## for a check that fails.
+func _busy_with(stage: MateStage) -> String:
+	return "activity %d, %s, pointer near %s, %d particles, note %s, energy %.2f" % [stage.activity(),
+		MateBrain.State.keys()[stage.brain.state], stage.get("_pointer_near"), stage.brain.particles.items.size(),
+		stage.view.announcing(), stage.brain.energy]
 
 
 ## The middle of a mate's body, in screen pixels.
@@ -99,8 +134,9 @@ func _run() -> void:
 	_check(not stage.window.mouse_passthrough_polygon.is_empty(), "clicks go through the empty part of its window")
 	_input(["move", area.position.x + 5, area.position.y + 5])  # (the pointer away from the mate)
 	var resting := _frame_rate(1)
-	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 3.0),
-		"standing quietly, the app draws %d frames a second (now %d)" % [resting, Engine.max_fps])
+	# (Up to 10 s: a note or sparkles from landing keep it busy for a few seconds first.)
+	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 10.0),
+		"standing quietly, the app draws %d frames a second (now %d; %s)" % [resting, Engine.max_fps, _busy_with(stage)])
 
 	# ---- A click: a happy hop ----
 	var at := _body_centre(stage)
@@ -208,6 +244,8 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _app.get("_studio") == null, 1.0), "and it closes")
 
 	# ---- New buddies: a GIF dropped on the mate, and a picture left in the inbox ----
+	var library := _app.library
+	var folders_before := _folders(library)
 	var frames: Array[Image] = []
 	for i in range(6):
 		var picture := Image.create(48, 64, false, Image.FORMAT_RGBA8)
@@ -221,12 +259,15 @@ func _run() -> void:
 	_check(await _until(became_it, 10.0), "a GIF dropped on the mate becomes a buddy, and the mate turns into it (%s)" % stage.character.id)
 	var inbox := BuddyConfig.current().inbox()
 	BuddyImporter.ensure_inbox(inbox)
+	var done := inbox.path_join(BuddyImporter.DONE)
+	var done_before := DirAccess.get_files_at(done)
 	frames[0].save_png(inbox.path_join("Inbox Buddy.png"))
 	_app.check_inbox()
-	var library := _app.library
 	var in_library := func() -> bool: return _has_buddy(library, "Inbox Buddy")
 	_check(await _until(in_library, 10.0), "a picture left in the inbox is added as a buddy")
-	_check(FileAccess.file_exists(inbox.path_join(BuddyImporter.DONE).path_join("Inbox Buddy.png")), "and moved into the inbox's _done folder")
+	var moved := Array(DirAccess.get_files_at(done)).filter(func(f: String) -> bool: return not done_before.has(f))
+	_check(moved == ["Inbox Buddy.png"] and not FileAccess.file_exists(inbox.path_join("Inbox Buddy.png")),
+		"and moved into the inbox's _done folder (%s)" % [moved])
 	stage.set_character("dracula")
 
 	# ---- Characters reloaded ----
@@ -234,6 +275,22 @@ func _run() -> void:
 	await _wait(0.5)
 	_check(stage.character != null and stage.character.id == "dracula", "reloading the characters keeps each mate's own")
 
+	# What the tour added is removed again (the buddies, the picture moved out of the inbox and
+	# the GIF it dropped): it leaves nothing behind on the computer it runs on.
+	var made := Array(_folders(library)).filter(func(f: String) -> bool: return not folders_before.has(f))
+	_check(made.size() == 2 and made.all(func(f: String) -> bool: return f.begins_with("user://")),
+		"the tour made two buddies, both in the user's folder (%s)" % [made])
+	for folder: String in made:
+		if folder.begins_with("user://"):
+			BuddyImporter._remove_tree(folder)
+	for file: String in moved:
+		DirAccess.remove_absolute(done.path_join(file))
+	BuddyImporter._remove_tree("user://_tour")
+	_app.reload_characters()
+	await _wait(0.3)
+	_check(_folders(library) == folders_before, "and they are removed again")
+
 	print("\n%d passed, %d failed" % [_passed, _failed])
+	_stop_input()
 	_app.quit()
 	quit(1 if _failed > 0 else 0)

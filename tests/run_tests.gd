@@ -1975,6 +1975,17 @@ func _test_desktop() -> void:
 	_check(MateStage.rect_polygon(Rect2i(1, 2, 3, 4)) == PackedVector2Array([Vector2(1, 2), Vector2(4, 2), Vector2(4, 6), Vector2(1, 6)]),
 		"the mate's rectangle as a polygon")
 
+	# Double-clicks are told by where the presses land on the screen, not in the window (which
+	# slides along with a dancing mate).
+	var clicks := MateStage.new()
+	var first := clicks._second_press(Vector2(500, 400), 1000)
+	_check(not first and clicks._second_press(Vector2(503, 402), 1190), "a second press soon after, in the same place, is a double-click")
+	clicks._second_press(Vector2(500, 400), 5000)
+	_check(not clicks._second_press(Vector2(500, 400), 5000 + MateStage.DOUBLE_CLICK_MS + 1), "one that comes too late is not")
+	clicks._second_press(Vector2(500, 400), 9000)
+	_check(not clicks._second_press(Vector2(520, 400), 9100), "nor one somewhere else on the screen")
+	clicks.free()
+
 	# The frame-rate governor.
 	var cases := [
 		[60, false, 2, false, 60], [60, false, 1, false, 30], [60, false, 0, false, 15], [60, false, -1, false, 5],
