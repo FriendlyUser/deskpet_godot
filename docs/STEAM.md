@@ -208,7 +208,7 @@ days for each.
   1280 x 720, community icon 184 x 184, and at least 5 screenshots (1920 x 1080). Capsules may
   show only the game's art and name: no review scores, awards or "sale" text.
   `docs/buddies.gif`, `docs/studio.png` and the tutorial video are a start for screenshots.
-- **A trailer.** `tools/tutorial/` records the 75-second tour from the app itself; a shorter,
+- **A trailer.** `tools/tutorial/` records the 81-second tour from the app itself; a shorter,
   livelier cut makes a good store trailer.
 - **Description, tags, languages.** Tags that fit: Casual, Cute, Relaxing, Simulation, Idler,
   Level Editor (Buddy Studio). The

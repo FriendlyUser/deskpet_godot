@@ -22,7 +22,8 @@ extends Control
 ## The script: [function to call, seconds, caption]. Captions may use {app}, {author}, {email}.
 const STEPS := [
 	["_title", 5.0, ""],
-	["_show_dancers", 6.0, "Buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock, Dracula, Pebble the penguin, Lark the bard and Rowan the swordsman."],
+	["_show_dancers", 6.0, "Ten buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective and Dracula the vampire..."],
+	["_show_more_dancers", 6.0, "...Pebble the penguin, Scarecrow and his crow, Jester the court jester, Lark the bard and Rowan the swordsman."],
 	["_more_dancing", 6.0, "On your desktop: click a buddy to say hello, double-click to dance, drag to carry it, right-click for the menu."],
 	["_studio_settings", 5.0, "Buddy Studio: right-click a buddy > Character > Buddy Studio... Settings is its first tab."],
 	["_studio_buddies", 5.0, "Buddies: every buddy, with its files checked. Make, import, copy, rename and delete them."],
@@ -52,6 +53,12 @@ var _studio: Control     # Buddy Studio
 var _clock := BeatClock.new()
 var _dancers: Array[MateBrain] = []
 var _characters: Array[CharacterBase] = []
+var _library: CharacterLibrary   # where the dancers come from (every animation loaded up front)
+var _conductor: Conductor
+
+## The buddies on the stage: the first five, then the other five.
+const FIRST_DANCERS := ["remix", "kori", "ember", "sherlock", "dracula"]
+const MORE_DANCERS := ["pebble", "scarecrow", "jester", "lark", "rowan"]
 var _frame := CharacterFrame.new()
 
 
@@ -66,6 +73,12 @@ func _ready() -> void:
 	BuddyConfig.use(config)
 	StudioUI.make_window_ordinary(get_window(), Labels.text("app.studio_title"), Vector2i(1280, 800))
 	_clock.time_source = func() -> float: return _time
+	# Buddy Studio asks Steam about Workshop buddies. As in the app, one SteamService lives in
+	# the scene (so it goes when the scene does) and is the one everything asks.
+	var steam := SteamService.new()
+	steam.name = "Steam"
+	add_child(steam)
+	SteamService.use(steam)
 
 	var background := ColorRect.new()
 	background.color = StudioUI.BACKGROUND
@@ -145,35 +158,49 @@ func _show_dancers() -> void:
 	canvas.draw.connect(_draw_stage.bind(canvas))
 	add_child(canvas)
 	_stage = canvas
-	var library := CharacterLibrary.new()
-	library.clips_on_demand = false  # every animation ready before the first frame
-	library.scan()
+	_library = CharacterLibrary.new()
+	_library.clips_on_demand = false  # every animation ready before the first frame
+	_library.workshop = []
+	_library.scan()
+	_conductor = Conductor.new(_clock)
+	_place_dancers(FIRST_DANCERS)
+	_dance(["twirl", "", "", "", ""])  # Remix twirls; the others dance their own way, in step
+
+
+func _show_more_dancers() -> void:
+	_place_dancers(MORE_DANCERS)
+	_dance(["", "", "", "", ""])
+
+
+func _more_dancing() -> void:
+	# Each one's own dance.
+	_dance(["dance_fish_snack", "dance_hoedown", "dance_juggling_act", "dance_jig", "dance_whirlwind"])
+
+
+## Puts the buddies [param ids] on the stage, side by side, in place of the ones there.
+func _place_dancers(ids: Array) -> void:
+	for character in _characters:
+		character.close()
+	_characters.clear()
+	_dancers.clear()
 	var settings := AppSettings.new()
 	settings.persist = false
 	settings.wander = false
 	settings.auto_dance = false
-	var conductor := Conductor.new(_clock)
-	var places := [0.22, 0.5, 0.78]
-	var ids := ["remix", "kori", "ember"]
 	for i in range(ids.size()):
-		var character := library.load_character(ids[i])
+		var character := _library.load_character(ids[i])
 		_characters.append(character)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11 + i
-		var brain := MateBrain.new(_clock, conductor, settings, character, rng)
-		brain.height = 210.0
+		var brain := MateBrain.new(_clock, _conductor, settings, character, rng)
+		brain.height = 190.0
 		brain.left_x = 0.0
 		brain.right_x = 1280.0
 		brain.top_y = 0.0
 		brain.floor_y = 600.0
-		brain.place(1280.0 * places[i], 600.0)
+		brain.place(1280.0 * (0.12 + 0.19 * i), 600.0)
 		brain.wake()
 		_dancers.append(brain)
-	_dance(["twirl", "", ""])
-
-
-func _more_dancing() -> void:
-	_dance(["poplock", "", ""])
 
 
 func _studio_settings() -> void:
@@ -265,10 +292,19 @@ func _end() -> void:
 # ---- Drawing ------------------------------------------------------------------------------------
 
 ## Starts each dancer on a move: a built-in move's id, or "" for the buddy's own first dance.
+## Starts each dancer on [param moves] (one each, in order): a built-in move's id, one of its
+## own dances by clip name ("dance_jig"), or "" for its first one.
 func _dance(moves: Array) -> void:
 	for i in range(_dancers.size()):
 		var brain := _dancers[i]
-		var chosen: DanceMove = Moves.find(moves[i]) if moves[i] != "" else brain.all_moves()[0]
+		var wanted: String = moves[i] if i < moves.size() else ""
+		var chosen: DanceMove = brain.all_moves()[0]
+		if wanted.begins_with("dance"):
+			for move in brain.all_moves():
+				if move.clip == wanted:
+					chosen = move
+		elif wanted != "":
+			chosen = Moves.find(wanted)
 		var list: Array[DanceMove] = []
 		for n in range(8):
 			list.append(chosen)
