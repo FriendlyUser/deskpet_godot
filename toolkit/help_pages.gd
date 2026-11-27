@@ -25,6 +25,8 @@ class_name HelpPages
 const FOLDER := "res://config/help"
 ## The id of the page made in code.
 const ABOUT_ID := "about"
+## The id of the open-source licenses page, also made in code (see [method licenses_page]).
+const LICENSES_ID := "licenses"
 
 ## Heading colour (Buddy Studio's accent).
 const HEADING_COLOR := "#3cf2ff"
@@ -33,7 +35,8 @@ const CODE_COLOR := "#ffd98a"
 
 
 ## Every page, in order: an Array of {"id", "title", "text"} where "text" is ready for a
-## RichTextLabel (BBCode, with the placeholders filled in). The About page comes last.
+## RichTextLabel (BBCode, with the placeholders filled in). The open-source licenses come
+## next to last, and the About page last.
 static func pages() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var values := placeholders()
@@ -45,6 +48,7 @@ static func pages() -> Array[Dictionary]:
 			continue
 		page["id"] = file.get_basename()
 		list.append(page)
+	list.append(licenses_page())
 	list.append(about_page(values))
 	return list
 
@@ -101,9 +105,54 @@ static func about_page(values: Dictionary) -> Dictionary:
 		"",
 		"## " + Labels.text("help.about_thanks_heading"),
 		Labels.text("help.about_thanks"),
+		"",
+		Labels.text("help.about_licenses"),
 	])
 	return {"id": ABOUT_ID, "title": Labels.text("help.about_title"),
 		"text": to_bbcode(fill("\n".join(lines), values))}
+
+
+## The "Open-source licenses" page: the notices the licenses of the parts the app is built from
+## ask to go with every copy of it. Made in code from what is actually in this build: the
+## Godot Engine's license and those of the libraries inside it (from the engine itself), the
+## license file of every add-on in [code]res://addons[/code] (GodotSteam, for one), and a note
+## on the Steamworks SDK when it is in the build. Shipping a build without these notices
+## would break the MIT license the Godot Engine is under.
+static func licenses_page() -> Dictionary:
+	var parts := PackedStringArray()
+	parts.append(to_bbcode("## %s\n%s" % [Labels.text("help.licenses_heading"), Labels.text("help.licenses_intro")]))
+	parts.append(_license_section("Godot Engine", Engine.get_license_text()))
+	for addon in SpritePackLoader.list_dirs("res://addons"):
+		for file in SpritePackLoader.list_files("res://addons".path_join(addon)):
+			var lower := file.to_lower()
+			if lower.begins_with("license") or lower.begins_with("copying"):
+				parts.append(_license_section(addon, FileAccess.get_file_as_string("res://addons".path_join(addon).path_join(file))))
+	if SteamService.plugin_present():
+		parts.append(_license_section("Steamworks SDK", Labels.text("help.licenses_steamworks")))
+	var lines := PackedStringArray()
+	for component: Dictionary in Engine.get_copyright_info():
+		lines.append("[b]%s[/b]" % _escape_brackets(str(component.get("name", ""))))
+		for part: Dictionary in component.get("parts", []):
+			for holder: String in part.get("copyright", PackedStringArray()):
+				lines.append("Copyright (c) " + _escape_brackets(holder))
+			lines.append("License: " + _escape_brackets(str(part.get("license", ""))))
+		lines.append("")
+	parts.append(_heading(Labels.text("help.licenses_components")) + "\n" + "\n".join(lines).strip_edges())
+	var texts := Engine.get_license_info()
+	var names := texts.keys()
+	names.sort()
+	parts.append(_heading(Labels.text("help.licenses_texts")))
+	for license_name: String in names:
+		parts.append("[b]%s[/b]\n%s" % [_escape_brackets(license_name), _escape_brackets(str(texts[license_name]).strip_edges())])
+	return {"id": LICENSES_ID, "title": Labels.text("help.licenses_title"), "text": "\n\n".join(parts)}
+
+
+static func _license_section(title: String, text: String) -> String:
+	return "%s\n%s" % [_heading(title), _escape_brackets(text.strip_edges())]
+
+
+static func _heading(text: String) -> String:
+	return "[font_size=19][color=%s][b]%s[/b][/color][/font_size]" % [HEADING_COLOR, _escape_brackets(text)]
 
 
 # ---- The little Markdown -------------------------------------------------------------------

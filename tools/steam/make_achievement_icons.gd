@@ -1,0 +1,56 @@
+extends SceneTree
+## Makes a 256 x 256 PNG icon for every achievement in config/achievements.json, ready to upload
+## in Steamworks (App Admin > Stats & Achievements > Achievements: each achievement's "Achieved
+## icon"; Steamworks can make the grey "Unachieved" one from it). They are a starting point
+## made from Kori and Ember's own pictures; swap in drawn ones whenever you like.
+## Run from the project folder:
+## [codeblock]
+## godot --headless -s tools/steam/make_achievement_icons.gd
+## [/codeblock]
+## The icons go in steam/achievement_icons/, which Godot leaves out of the game.
+
+const OUT := "res://steam/achievement_icons"
+const SIZE := 256
+## Background colours, taken in turn.
+const COLOURS := ["#3cf2ff", "#ff6fb5", "#ffd166", "#7cf29a", "#a78bfa", "#ff8a5b"]
+
+
+func _initialize() -> void:
+	var achievements := Achievements.new()
+	achievements.read_list(Achievements.LIST_FILE)
+	var buddies: Array[Image] = []
+	for id in ["kori", "ember"]:
+		var image := StudioUI.thumbnail_image("res://characters".path_join(id), 150)
+		if image != null:
+			image.convert(Image.FORMAT_RGBA8)
+			buddies.append(image)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var made := 0
+	for i in range(achievements.definitions.size()):
+		var d := achievements.definitions[i]
+		var icon := _icon(Color(COLOURS[i % COLOURS.size()]), buddies[i % buddies.size()] if not buddies.is_empty() else null)
+		if icon.save_png(ProjectSettings.globalize_path(OUT.path_join(d.id + ".png"))) == OK:
+			made += 1
+	print("Made %d icons in %s" % [made, ProjectSettings.globalize_path(OUT)])
+	quit(0 if made == achievements.definitions.size() else 1)
+
+
+## A round badge: a soft glow of [param colour] on dark blue, a gold ring, and the buddy.
+func _icon(colour: Color, buddy: Image) -> Image:
+	var icon := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var centre := Vector2(SIZE, SIZE) / 2.0
+	var dark := Color("#1b1d3a")
+	var gold := Color("#ffd166")
+	for y in range(SIZE):
+		for x in range(SIZE):
+			var r := (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(centre) / (SIZE / 2.0)
+			var c := dark.lerp(colour, clampf(1.0 - r * 1.1, 0.0, 1.0) * 0.75)
+			if r > 0.90 and r <= 0.97:
+				c = gold
+			elif r > 0.97:
+				c = dark.darkened(0.3)
+			icon.set_pixel(x, y, c)
+	if buddy != null:
+		var at := Vector2i((SIZE - buddy.get_width()) / 2, (SIZE - buddy.get_height()) / 2 + 6)
+		icon.blend_rect(buddy, Rect2i(Vector2i.ZERO, buddy.get_size()), at)
+	return icon

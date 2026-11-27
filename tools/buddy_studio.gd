@@ -374,6 +374,8 @@ func report_import(results: Array, adopt: bool = false) -> void:
 	for result: BuddyImporter.Result in results:
 		lines.append(result.summary())
 		Log.info(result.summary())
+		if result.ok:
+			Achievements.current().add("buddies_made")
 		if result.ok and first == "":
 			first = result.id
 		problems = problems or not result.ok

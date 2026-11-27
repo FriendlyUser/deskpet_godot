@@ -18,6 +18,10 @@ extends Node
 ##   [MateView] (how it is drawn).
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
+## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
+##   Steam, Steam's achievements, rich presence and Workshop. Steam is optional: without the
+##   GodotSteam add-on or an App ID, it is simply off.
+## [br]- [TrayIcon] and [Autostart]: the icon by the clock, and starting when the user logs in.
 
 ## Everything remembered between runs.
 var settings := AppSettings.new()
@@ -36,8 +40,18 @@ var options: CommandLine
 var jobs: BackgroundJobs
 ## The room the mates live in when they share the app's window (see [Platform]); null on a desktop.
 var room: MateRoom
+## Steam (switched off when the app is not on Steam).
+var steam: SteamService
+## The player's achievements.
+var achievements: Achievements
+## The icon by the clock (null where the system has none).
+var tray: TrayIcon
 
 var _release_timer: Timer
+var _minute_timer: Timer
+var _presence_timer: Timer
+# The brain that last did something, so an achievement is shown by the mate that earned it.
+var _last_active: MateBrain
 var _inbox_timer: Timer
 # True while the inbox is being checked, so two checks never overlap.
 var _inbox_busy := false
@@ -72,6 +86,10 @@ func _ready() -> void:
 		settings.persist = false
 	else:
 		settings = AppSettings.load_from_disk()
+	Engine.max_fps = settings.fps_limit()
+	if _start_steam():
+		return  # Steam is starting the game again; this copy quits
+	_start_achievements()
 	if options.studio:
 		# Buddy Studio on its own (--studio): the same Studio as in the menu, in this window.
 		_run_studio_only()
@@ -120,6 +138,111 @@ func _ready() -> void:
 
 	# The mates are added once this node has finished starting up.
 	_spawn_saved_mates.call_deferred()
+	steam.workshop_changed.connect(_rescan)
+	if not inside:
+		tray = TrayIcon.make(self)
+	# Steam's "what are you doing", for the player's friends.
+	_presence_timer = Timer.new()
+	_presence_timer.wait_time = 10.0
+	_presence_timer.timeout.connect(_update_presence)
+	add_child(_presence_timer)
+	_presence_timer.start()
+	_update_presence.call_deferred()
+
+
+# ---- Steam and achievements ---------------------------------------------------------------
+
+## Starts Steam, if this build is on Steam (see [SteamService]). Returns true if the app must
+## quit because Steam is starting it again.
+func _start_steam() -> bool:
+	var config := BuddyConfig.current()
+	steam = SteamService.new()
+	steam.name = "Steam"
+	add_child(steam)
+	SteamService.use(steam)
+	if steam.start(config.steam_app_id, config.steam_restart_through_steam):
+		get_tree().quit()
+		return true
+	return false
+
+
+## Reads the achievements and their progress, and lines them up with Steam's.
+func _start_achievements() -> void:
+	achievements = Achievements.load_all()
+	achievements.enabled = BuddyConfig.current().achievements
+	achievements.persist = not options.fresh
+	Achievements.use(achievements)
+	achievements.sync_with_steam(steam)
+	achievements.unlocked.connect(_on_achievement_unlocked)
+	# Time spent together, a minute at a time; saved every few minutes and when the app quits.
+	_minute_timer = Timer.new()
+	_minute_timer.wait_time = 60.0
+	_minute_timer.timeout.connect(func() -> void:
+		achievements.add("minutes")
+		if achievements.value("minutes") % 5 == 0:
+			achievements.save())
+	add_child(_minute_timer)
+	_minute_timer.start()
+
+
+## Counts what a mate did towards the achievements (see [signal MateBrain.happened]).
+func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
+	_last_active = brain
+	match what:
+		"poke":
+			achievements.add("pokes")
+		"wake_up":
+			achievements.add("wake_ups")
+		"dance":
+			achievements.add("dances")
+		"move":
+			# A built-in move's key is its id; a character's own dance is "character/clip".
+			achievements.saw("own_dances" if detail.contains("/") else "moves_seen", detail)
+		"throw":
+			achievements.add("throws")
+		"nap":
+			achievements.add("naps")
+
+
+## A mate is showing the character [param id].
+func note_character(id: String) -> void:
+	if achievements == null:
+		return
+	achievements.saw("characters_seen", id)
+	if SteamService.is_workshop_id(id):
+		achievements.saw("workshop_buddies", id)
+
+
+func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
+	var title := Labels.text("app.achievement_unlocked")
+	var stage: MateStage = null
+	for each in stages:
+		if each.brain == _last_active:
+			stage = each
+	if stage == null and not stages.is_empty():
+		stage = stages[0]
+	if stage != null:
+		stage.announce(title, definition.name)
+	elif _studio != null:
+		_studio.call("say", "%s: %s" % [title, definition.name])
+
+
+## Tells Steam what the first mate is up to (shown to the player's friends).
+func _update_presence() -> void:
+	if not steam.running or stages.is_empty():
+		return
+	var brain := stages[0].brain
+	var buddy := stages[0].character.display_name
+	if _studio != null:
+		steam.set_presence("Status_Studio", {"buddy": buddy})
+	elif conductor.party_on:
+		steam.set_presence("Status_Party", {"buddy": buddy, "mates": str(stages.size())})
+	elif brain.is_dancing():
+		steam.set_presence("Status_Dancing", {"buddy": buddy, "move": brain.current_move_name()})
+	elif brain.state == MateBrain.State.SLEEP:
+		steam.set_presence("Status_Napping", {"buddy": buddy})
+	else:
+		steam.set_presence("Status_Idle", {"buddy": buddy})
 
 
 ## Shows Buddy Studio in the app's own window instead of the mates. Used by --studio, which the
@@ -203,7 +326,9 @@ func _set_up_room() -> void:
 	var root := get_window()
 	root.transparent_bg = false
 	if not Platform.is_mobile():
-		StudioUI.make_window_ordinary(root, Labels.app_name(), Vector2i(412, 892))
+		# Phone-shaped with --inside; the shape of the screen in a Steam Deck's gaming mode.
+		var shape := Vector2i(1280, 800) if Platform.in_gaming_mode() else Vector2i(412, 892)
+		StudioUI.make_window_ordinary(root, Labels.app_name(), shape)
 	root.content_scale_factor = Platform.ui_scale()
 	# Menus and message boxes are drawn inside the room too, as a phone has no other windows.
 	root.gui_embed_subwindows = true
@@ -242,6 +367,7 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	stage.setup(self, host, mate)
 	stage.place_on_screen(fraction)
 	stages.append(stage)
+	achievements.at_least("most_mates", stages.size())
 	# Files dropped on the mate become a new buddy, which this mate then shows.
 	if host != get_window() or stages.size() == 1:
 		host.files_dropped.connect(func(files: PackedStringArray) -> void: import_files(files, stage))
@@ -256,6 +382,13 @@ func add_mate(id: String) -> void:
 	settings.mates.append(mate)
 	settings.save()
 	_spawn(mate)
+
+
+## Drops every mate back in at the bottom of the main screen: for mates that walked off a
+## screen that was then unplugged, or got lost some other way (from the tray icon).
+func call_mates_back() -> void:
+	for i in range(stages.size()):
+		stages[i].place_on_screen((i + 1.0) / (stages.size() + 1.0))
 
 
 ## Takes a mate off the desktop (there is always at least one left).
@@ -283,6 +416,8 @@ func remove_mate(stage: MateStage) -> void:
 
 ## Starts or stops the dance party.
 func set_party(on: bool) -> void:
+	if on and not conductor.party_on:
+		achievements.add("parties")
 	conductor.set_party(on)
 
 
@@ -306,6 +441,7 @@ func set_always_on_top(on: bool) -> void:
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
+	Engine.max_fps = settings.fps_limit()
 	if room == null:
 		for stage in stages:
 			stage.window.always_on_top = settings.always_on_top
@@ -362,6 +498,7 @@ func check_inbox() -> void:
 			for result: BuddyImporter.Result in results:
 				if result.ok:
 					added = true
+					achievements.add("buddies_made")
 					Log.info(result.summary())
 				else:
 					Log.error("Inbox: " + result.summary())
@@ -386,6 +523,7 @@ func _show_import_results(results: Array, stage: MateStage) -> void:
 	for result: BuddyImporter.Result in results:
 		if result.ok:
 			added.append(result.display_name)
+			achievements.add("buddies_made")
 			if first_id == "":
 				first_id = result.id
 			Log.info(result.summary())
@@ -493,6 +631,12 @@ func show_character_report(near: MateStage) -> void:
 func quit() -> void:
 	if conductor != null:
 		settings.save()
+	if achievements != null:
+		achievements.save()
+	if steam != null:
+		steam.shut_down()
+	if tray != null:
+		tray.queue_free()
 	# Imports still running are left to finish, so no buddy is left half-written.
 	if jobs != null:
 		jobs.finish_all()

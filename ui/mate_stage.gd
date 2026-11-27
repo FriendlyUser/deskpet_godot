@@ -70,6 +70,9 @@ func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateS
 	_rng.randomize()
 	character = app.library.load_character(settings.character)
 	brain = MateBrain.new(app.clock, app.conductor, app.settings, character, _rng)
+	# What the mate does counts towards achievements. (Bound to the app, which outlives every
+	# stage, because a brain can move to another stage: see take_over_from.)
+	brain.happened.connect(app.on_mate_event.bind(brain))
 	view = MateView.new()
 	view.brain = brain
 	add_child(view)
@@ -103,6 +106,7 @@ func _apply_character() -> void:
 	view.use_character(character)
 	brain.set_character(character)
 	_apply_layout()
+	app.note_character(character.id)
 
 
 ## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip.
@@ -230,7 +234,7 @@ func _update_click_through() -> void:
 	var want := false
 	var resting := (brain.state == MateBrain.State.IDLE or brain.state == MateBrain.State.WALK
 			or brain.state == MateBrain.State.SIT or brain.state == MateBrain.State.SLEEP) \
-			and brain.particles.items.is_empty() and brain.energy < 0.02
+			and brain.particles.items.is_empty() and brain.energy < 0.02 and not view.announcing()
 	var clips_drawing := OS.get_name() == "Windows"
 	if app.settings.click_through and (resting or not clips_drawing):
 		var body := _body_rect()
@@ -334,6 +338,18 @@ func _on_mouse_exited() -> void:
 
 
 # ---- Commands (from the menu) --------------------------------------------------------
+
+## Opens this mate's menu where the mouse is. [param from_tray] is true when the tray icon
+## asked: the menu then starts with "Call the mates back".
+func open_menu(from_tray: bool = false) -> void:
+	_menu.open(from_tray)
+
+
+## Shows a note above the mate for a few seconds, with a burst of confetti.
+func announce(title: String, text: String) -> void:
+	view.announce(title, text)
+	brain.celebrate()
+
 
 ## Starts a random dance, or stops dancing (and the party) if already dancing.
 func toggle_dance() -> void:

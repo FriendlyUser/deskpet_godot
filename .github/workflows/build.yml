@@ -33,6 +33,13 @@
 #  about unsigned programs (on macOS: right-click the app > Open, the first time). Signing
 #  needs your own certificates; see docs/CUSTOMIZING.md > Builds.
 #
+#  Steam (optional): pushing a tag also exports Windows, Linux and macOS builds for Steam (the
+#  same, with the game's App ID in config/buddy_config.json) and uploads them with SteamPipe to
+#  a branch that is not the default one ("beta", or the variable STEAM_BRANCH), to try before
+#  putting it live by hand in Steamworks. It only runs when the repository has the variable
+#  STEAM_APP_ID and the secrets STEAM_USERNAME and STEAM_CONFIG_VDF; depots are App ID + 1
+#  (Windows), + 2 (Linux) and + 3 (macOS). See docs/STEAM.md and steam/README.md.
+#
 #  Web on GitHub Pages (optional): set Settings > Pages > Source to "GitHub Actions", and add
 #  a repository variable DEPLOY_WEB_TO_PAGES = true (Settings > Secrets and variables >
 #  Actions > Variables). Pushes to main then publish the web build.
@@ -360,6 +367,72 @@ jobs:
           files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true
+
+  steam:
+    name: Upload to Steam (beta branch)
+    if: startsWith(github.ref, 'refs/tags/v') && vars.STEAM_APP_ID != ''
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "true"
+
+      # Only these builds carry the App ID: the ones on the GitHub Release (for itch.io, your
+      # own site...) never touch Steam.
+      # (With the variable STEAM_ALLOW_API_KEYS = false, the AI keys tab is taken out of the
+      # Steam builds too, so they never generate anything with AI: see docs/STEAM.md, "AI".)
+      - name: Put the App ID in the settings
+        env:
+          APP_ID: ${{ vars.STEAM_APP_ID }}
+          ALLOW_API_KEYS: ${{ vars.STEAM_ALLOW_API_KEYS }}
+        run: |
+          set -euo pipefail
+          sed -i "s/\"steam_app_id\": 0,/\"steam_app_id\": $APP_ID,/" config/buddy_config.json
+          if [ "$ALLOW_API_KEYS" = "false" ]; then
+            sed -i 's/"allow_api_keys": true,/"allow_api_keys": false,/' config/buddy_config.json
+          fi
+          grep -n '"steam_app_id"\|"allow_api_keys"' config/buddy_config.json
+          if [ ! -d addons/godotsteam ]; then
+            echo "::warning::addons/godotsteam is not in the repository, so these builds have no achievements, Workshop or rich presence. See docs/STEAM.md."
+          fi
+
+      - name: Import the project
+        run: godot --headless --import
+
+      - name: Export for Steam
+        run: |
+          set -euo pipefail
+          c=steam/content
+          mkdir -p $c/windows $c/linux $c/macos build/macos
+          godot --headless --export-release "Windows Desktop" $c/windows/$GAME_NAME.exe 2>&1 | tail -3
+          godot --headless --export-release "Linux" $c/linux/$GAME_NAME.x86_64 2>&1 | tail -3
+          godot --headless --export-release "macOS" build/macos/$GAME_NAME.zip 2>&1 | tail -3
+          unzip -q build/macos/$GAME_NAME.zip -d $c/macos
+          chmod +x $c/linux/$GAME_NAME.x86_64
+          for f in $c/windows/$GAME_NAME.exe $c/linux/$GAME_NAME.x86_64; do
+            [ -s "$f" ] || { echo "::error::$f was not made"; exit 1; }
+          done
+          ls -laR $c | head -40
+
+      # SteamPipe, logged in as a build-only Steam account. STEAM_CONFIG_VDF is that account's
+      # config/config.vdf (base64) after one steamcmd login by hand, so Steam Guard knows it.
+      - uses: game-ci/steam-deploy@v3
+        with:
+          username: ${{ secrets.STEAM_USERNAME }}
+          configVdf: ${{ secrets.STEAM_CONFIG_VDF }}
+          appId: ${{ vars.STEAM_APP_ID }}
+          buildDescription: ${{ github.ref_name }}
+          rootPath: steam/content
+          depot1Path: windows
+          depot2Path: linux
+          depot3Path: macos
+          releaseBranch: ${{ vars.STEAM_BRANCH || 'beta' }}
 
   pages:
     name: Web build on GitHub Pages

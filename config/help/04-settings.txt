@@ -5,15 +5,22 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | Card | What is on it |
 | --- | --- |
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
-| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, and the tempo. |
-| **On the desktop** | Always on top, and click through empty space. |
+| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo, and **Smoothness**. |
+| **On the desktop** | Always on top, click through empty space, and **Start when I log in**. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
+| **Achievements** | How many you have unlocked, and how close you are to each of the others. |
 | **Saving** | **Save changes as I make them**, **Save now**, **Reset to defaults**, and where the settings file is. |
 
 ## Where your characters are saved
 On this computer that is:
 `{characters_folder}`
 **Change...** picks another folder (the characters that come with the app stay available). **Use the usual folder** goes back.
+
+## Smoothness
+How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120 or 144 Hz screen.
+
+## Start when I log in
+Switch it on and {app} starts by itself every time you log in to this computer. Switch it off again to stop that. (Not offered while running it from the Godot editor.)
 
 ## How settings are saved
 With **Save changes as I make them** ticked (the usual), every change is saved at once. Untick it to try things out: changes then last until you quit, unless you press **Save now**. **Reset to defaults** puts every setting back as it was when {app} was new. The settings file is:

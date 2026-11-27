@@ -12,6 +12,8 @@ toolkit.
 | The app's name in the user folder, its icon, its window | Project Settings |
 | Builds for Windows, macOS, Linux, the web and Android | `export_presets.cfg` (Project > Export) |
 | What a phone leaves out | `app/platform.gd` |
+| The achievements, and what unlocks each | `config/achievements.json` |
+| Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
 Each `config/` file ships inside every build. Players can lay their own over them, on their
@@ -180,6 +182,12 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   on Windows, `open-buddy-studio.sh` on Linux). `"studio_in_menu": false` removes the menu item
   only; `--studio` and the launchers still open it. Leave the launcher step out of
   `.github/workflows/build.yml` if you do not want them in your packages.
+
+- **Selling on Steam**: [STEAM.md](STEAM.md) covers GodotSteam, the App ID, achievements, the
+  Workshop, Steam Cloud, the store page and uploading builds.
+- **Licenses**: Help > Open-source licenses is made from what is in the build (Godot, its
+  libraries, and the license file of every add-on in `addons/`). Keep the desktop presets'
+  `addons/*/license*` include filter so add-on licenses ship with the build.
 
 ## Making buddies part of your build
 

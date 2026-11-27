@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased: ready for Steam
+
+### New
+- **Achievements**: 19 of them, unlocked just by living with the buddies (a click, a throw,
+  every dance move, a dance party, an hour together, making a buddy...). The buddy that earned
+  one says so above its head, with confetti, and the Settings page lists them all with each
+  one's progress. They work in every build and are saved in `user://achievements.json`; the
+  list is `config/achievements.json`. `"achievements": false` in `config/buddy_config.json`
+  switches them off.
+- **Steam, optional** (`app/steam.gd`), through the GodotSteam add-on, which the project looks
+  up by name so it still opens, runs and passes its tests without it. With the add-on and an App
+  ID (`"steam_app_id"`): Steam achievements and stats (achievements unlocked before are sent on
+  the first run, and ones from another computer are brought here), rich presence ("Dancing the
+  Moonwalk with Kori"), and starting again through Steam when started some other way.
+- **The Steam Workshop**: buddies a player subscribed to appear under **Character** and in Buddy
+  Studio, read-only (`workshop-<item number>`). Buddy Studio's Buddies tab has **Share on the
+  Steam Workshop...** for the player's own picture buddies: a clean copy without working files,
+  a preview picture, title, description and visibility, and **Update it** next time. Workshop
+  buddies are pictures and JSON only and, like every buddy, are never run as code.
+- **A tray icon** that opens the menu, with **Call the mates back** for mates lost on a screen
+  that was unplugged.
+- **Start when I log in** (Settings > On the desktop), off until switched on: a registry value
+  on Windows, a launch agent on macOS, a desktop entry on Linux.
+- **Smoothness** (Settings > What the mates do): the app now draws at most 60 frames a second
+  out of the box, instead of as fast as the screen refreshes (144 or 240 times a second on some
+  screens), for a pet that is on screen all day. 30, and "as smooth as the screen", are offered.
+- **Open-source licenses** in the help, made from what is in the build: Godot's MIT license, the
+  libraries inside Godot, and the license file of every add-on. The desktop export presets now
+  include `addons/*/license*`.
+- **Steam Deck**: in gaming mode (gamescope) the mates live in one landscape window, as on a
+  phone.
+- **Shipping to Steam**: [docs/STEAM.md](docs/STEAM.md) (setting up Steamworks, the store-page
+  checklist, Steam Cloud, the AI disclosure, what to test), `steam/upload.sh` and a SteamPipe
+  build template, the rich presence texts, and 256 x 256 achievement icons
+  (`tools/steam/make_achievement_icons.gd`). Pushing a `v...` tag uploads Steam builds to a beta
+  branch when the repository has `STEAM_APP_ID` and the upload secrets; only those builds carry
+  the App ID.
+- A new help page, **Achievements and Steam**.
+
+### Changed
+- The Web and Android export presets leave out `addons/godotsteam/`.
+- `MateBrain` has a `happened` signal (clicks, wake-ups, dances, moves, throws, naps).
+
+### Checked
+- 52 more automatic checks (316 in all): achievements, the frame rate, start at log-in files,
+  the licenses page, the Steam Deck mode, and Steam with a stand-in for GodotSteam (starting
+  up, the older start-up call, achievements waiting for Steam's stats, rich presence, the
+  Workshop list, sharing and updating an item).
+
 ## Unreleased: model lists, and a fix in the Animations tab
 
 ### New

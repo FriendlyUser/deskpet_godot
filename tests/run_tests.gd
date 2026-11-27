@@ -45,6 +45,10 @@ func _initialize() -> void:
 	_test_saving()
 	_test_characters_folder()
 	_test_platform()
+	_test_frame_rate()
+	_test_achievements()
+	_test_steam()
+	_test_autostart()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -52,6 +56,9 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	_test_studio()
 	_test_importer()
+	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
+	SteamService.current().free()
+	SteamService.use(null)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -387,7 +394,8 @@ func _test_help() -> void:
 			problems.append("%s is empty" % page["id"])
 		if known.search(str(page["title"]) + str(page["text"])) != null:
 			problems.append("%s has a placeholder left" % page["id"])
-		if str(page["text"]).contains("**") or str(page["text"]).contains("]("):
+		# (The licenses page is the licenses' own words, not Markdown, so it is left out of this one.)
+		if page["id"] != HelpPages.LICENSES_ID and (str(page["text"]).contains("**") or str(page["text"]).contains("](")):
 			problems.append("%s has Markdown left over" % page["id"])
 	_check(problems.is_empty(), "every page has a title and text, all filled in: %s" % [problems])
 	var about: Dictionary = pages[pages.size() - 1]
@@ -398,6 +406,11 @@ func _test_help() -> void:
 	_check(HelpPages.to_bbcode("a point [x, y]") == "a point [lb]x, y[rb]", "stray brackets are shown, not read as tags")
 	_check(HelpPages.to_bbcode("| A | B |\n| --- | --- |\n| 1 | 2 |").begins_with("[table=2][cell][b]A[/b]"), "tables, with a bold header")
 	_check(Credits.line().contains(Credits.EMAIL), "--help names the author and their e-mail address")
+	var licenses: Dictionary = pages[pages.size() - 2]
+	var license_text := str(licenses["text"])
+	_check(licenses["id"] == HelpPages.LICENSES_ID and license_text.contains("Godot Engine")
+		and license_text.contains("Permission is hereby granted") and license_text.contains("FreeType"),
+		"the open-source licenses come just before About: Godot's MIT license and its libraries'")
 
 
 func _test_config() -> void:
@@ -752,6 +765,10 @@ func _test_platform() -> void:
 	_check(Platform.inside_window() and Platform.can_open_folders(), "--inside keeps the mates in one window, on a computer")
 	Platform.force_inside = false
 	_check(Platform.safe_margins(root) == [0.0, 0.0, 0.0, 0.0], "nothing to keep clear of on a computer")
+	var desktop := OS.get_environment("XDG_CURRENT_DESKTOP")
+	OS.set_environment("XDG_CURRENT_DESKTOP", "gamescope")
+	_check(Platform.inside_window() == (OS.get_name() == "Linux"), "a Steam Deck's gaming mode keeps the mates in the app's window")
+	OS.set_environment("XDG_CURRENT_DESKTOP", desktop)
 
 	# A job on a background thread hands its result back on the main one.
 	var jobs := BackgroundJobs.new()
@@ -1014,3 +1031,321 @@ func _test_importer() -> void:
 	BuddyConfig.use(restore)
 	BuddyImporter._remove_tree(SCRATCH)
 	_check(not DirAccess.dir_exists_absolute(SCRATCH), "the scratch folder is cleaned up")
+
+
+# ---- Steam, achievements, and the rest of what a store release needs ------------------------
+
+func _test_frame_rate() -> void:
+	print("Frame rate")
+	var s := AppSettings.new()
+	_check(s.fps_limit() == 60, "60 frames a second to begin with (a buddy is on screen all day)")
+	AppSettings.file_path = SCRATCH.path_join("fps_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	s.fps = 30
+	s.save(true)
+	_check(AppSettings.load_from_disk().fps == 30, "the frame rate is saved")
+	BuddyConfig.write_json(AppSettings.file_path, {"fps": 47})
+	_check(AppSettings.load_from_disk().fps == 60, "a frame rate that is not offered is ignored")
+	s.reset_to_defaults()
+	_check(s.fps == 60, "Reset to defaults puts it back")
+	AppSettings.file_path = "user://settings.json"
+
+
+## Stands in for the GodotSteam singleton: the same method and signal names, and it remembers
+## what it was asked.
+class FakeSteam:
+	extends Object
+	signal item_created(result: int, file_id: int, accept_tos: bool)
+	signal item_updated(result: int, accept_tos: bool)
+	signal item_installed(app_id: int, file_id: int)
+	var app := 0
+	var stats_arrived := true
+	var achieved := {}
+	var stats := {}
+	var presence := {}
+	var stores := 0
+	var log: Array = []
+	var subscribed: Array = []
+	var installed := {}  # file id -> folder
+	var next_item := 999
+
+	func restartAppIfNecessary(app_id: int) -> bool:
+		log.append("restart %d" % app_id)
+		return true
+	func steamInitEx(app_id: int = 0, embed_callbacks: bool = false) -> Dictionary:
+		log.append("init %d %s" % [app_id, embed_callbacks])
+		app = app_id
+		return {"status": 0, "verbal": "Steamworks active."}
+	func getAppID() -> int:
+		return app
+	func run_callbacks() -> void:
+		pass
+	func setAchievement(api_name: String) -> bool:
+		if not stats_arrived:
+			return false
+		achieved[api_name] = true
+		return true
+	func getAchievement(api_name: String) -> Dictionary:
+		return {"ret": true, "achieved": achieved.has(api_name)}
+	func storeStats() -> bool:
+		stores += 1
+		return true
+	func setStatInt(api_name: String, value: int) -> bool:
+		stats[api_name] = value
+		return true
+	func getStatInt(api_name: String) -> int:
+		return int(stats.get(api_name, 0))
+	func setRichPresence(key: String, value: String) -> bool:
+		presence[key] = value
+		return true
+	func getSubscribedItems() -> Array:
+		return subscribed
+	func getItemState(file_id: int) -> int:
+		return SteamService.ITEM_SUBSCRIBED | (SteamService.ITEM_INSTALLED if installed.has(file_id) else 0)
+	func getItemInstallInfo(file_id: int) -> Dictionary:
+		return {"ret": true, "size": 1, "folder": installed[file_id], "timestamp": 0}
+	func downloadItem(file_id: int, high_priority: bool) -> bool:
+		log.append("download %d" % file_id)
+		return true
+	func createItem(app_id: int, file_type: int) -> void:
+		log.append("create %d %d" % [app_id, file_type])
+		item_created.emit(SteamService.RESULT_OK, next_item, false)
+	func startItemUpdate(app_id: int, file_id: int) -> int:
+		log.append("update %d" % file_id)
+		return 77
+	func setItemTitle(handle: int, title: String) -> bool:
+		log.append("title " + title)
+		return true
+	func setItemDescription(handle: int, description: String) -> bool:
+		return true
+	func setItemVisibility(handle: int, visibility: int) -> bool:
+		log.append("visibility %d" % visibility)
+		return true
+	func setItemTags(handle: int, tags: Array) -> bool:
+		return true
+	func setItemContent(handle: int, folder: String) -> bool:
+		log.append("content " + folder.get_file())
+		return DirAccess.dir_exists_absolute(folder)
+	func setItemPreview(handle: int, file: String) -> bool:
+		return FileAccess.file_exists(file)
+	func submitItemUpdate(handle: int, note: String) -> void:
+		log.append("submit " + note)
+		item_updated.emit(SteamService.RESULT_OK, true)
+	func getItemUpdateProgress(handle: int) -> Dictionary:
+		return {"status": 0, "processed": 1, "total": 2}
+
+
+## The older GodotSteam start-up call, whose first argument was "retrieve_stats".
+class OldSteam:
+	extends Object
+	var got: Array = []
+	var app := 0
+	func steamInit(retrieve_stats: bool = true, app_id: int = 0, embed_callbacks: bool = false) -> Dictionary:
+		got = [retrieve_stats, app_id, embed_callbacks]
+		app = app_id
+		return {"status": 1, "verbal": "Steamworks active."}
+	func getAppID() -> int:
+		return app
+
+
+func _test_achievements() -> void:
+	print("Achievements")
+	Achievements.save_path = SCRATCH.path_join("achievements.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(Achievements.save_path)
+	var a := Achievements.load_all()
+	var counters := ["pokes", "wake_ups", "dances", "moves_seen", "own_dances", "throws", "naps", "parties",
+		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies"]
+	var ids := {}
+	var unknown := PackedStringArray()
+	for d in a.definitions:
+		ids[d.id] = true
+		if not counters.has(d.stat):
+			unknown.append(d.stat)
+	_check(a.definitions.size() == 19 and ids.size() == 19, "19 achievements, each with an id of its own")
+	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
+	var full := -1
+	for d in a.definitions:
+		if d.id == "FULL_REPERTOIRE":
+			full = d.goal
+	_check(full == Moves.all().size(), "Full Repertoire asks for every built-in move")
+	for stat in a.steam_stats:
+		if not counters.has(stat):
+			_check(false, "Steam stat %s is a counter" % stat)
+
+	var got: Array = []
+	a.unlocked.connect(func(d: Achievements.Definition) -> void: got.append(d.id))
+	a.add("pokes")
+	_check(a.is_unlocked("HELLO_THERE") and got == ["HELLO_THERE"], "one click unlocks Hello There, and says so")
+	a.add("pokes", 498)
+	_check(not a.is_unlocked("BEST_FRIENDS") and a.value("pokes") == 499, "499 clicks are not yet 500")
+	a.add("pokes")
+	_check(a.is_unlocked("BEST_FRIENDS") and got.size() == 2, "500 are")
+	a.saw("moves_seen", "bounce")
+	a.saw("moves_seen", "bounce")
+	_check(a.value("moves_seen") == 1, "a move seen twice counts once")
+	a.at_least("most_mates", 3)
+	a.at_least("most_mates", 2)
+	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
+	a.add("workshop_shares")
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 17,
+		"without Steam the Workshop achievements are neither given nor shown")
+	_check(a.unlocked_count() == 3, "three unlocked so far")
+	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
+	var again := Achievements.load_all()
+	_check(again.is_unlocked("BEST_FRIENDS") and again.value("pokes") == 500 and again.value("moves_seen") == 1,
+		"and read back")
+	again.saw("moves_seen", "bounce")
+	_check(again.value("moves_seen") == 1, "moves seen before are remembered")
+	var off := Achievements.load_all()
+	off.enabled = false
+	off.add("dances")
+	_check(off.value("dances") == 0, "switched off, nothing counts")
+
+	# What a mate does reaches the app as events.
+	var clock := BeatClock.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	var library := CharacterLibrary.new()
+	library.scan()
+	var brain := MateBrain.new(clock, Conductor.new(clock), settings, library.load_character("kori"))
+	var events: Array = []
+	brain.happened.connect(func(what: String, detail: String) -> void: events.append([what, detail]))
+	brain.height = 150.0
+	brain.right_x = 1600.0
+	brain.floor_y = 900.0
+	brain.place(800.0, 900.0)
+	brain.sleep()
+	brain.poke()
+	var moves: Array[DanceMove] = [Moves.find("bounce")]
+	brain.start_dance(moves)
+	brain.update(1.0 / 60.0)
+	_check(events.has(["nap", ""]) and events.has(["poke", ""]) and events.has(["wake_up", ""]) and events.has(["dance", ""])
+		and events.has(["move", "bounce"]), "a mate tells the app when it naps, is clicked, wakes and dances: %s" % [events])
+	library.close_all()
+
+
+func _test_steam() -> void:
+	print("Steam (with a stand-in for GodotSteam)")
+	var off := SteamService.new()
+	_check(not off.start(0) and not off.running and off.status.contains("App ID"), "no App ID, no Steam")
+	_check(not off.start(480) and off.status.contains("GodotSteam"), "no GodotSteam add-on, no Steam, and it says why")
+	off.unlock("X")
+	off.set_presence("Status_Idle")
+	_check(off.workshop_buddies().is_empty(), "everything is safe to call without Steam")
+	_check(BuddyConfig.load_all().steam_app_id == 0
+		and FileAccess.get_file_as_string(BuddyConfig.PROJECT_FILE).contains("\"steam_app_id\": 0,")
+		and FileAccess.get_file_as_string(BuddyConfig.PROJECT_FILE).contains("\"allow_api_keys\": true,"),
+		"the project ships with no App ID, written the way the Steam build job looks for it")
+
+	var fake := FakeSteam.new()
+	var steam := SteamService.new()
+	_check(not steam.start(480, true, fake) and steam.running and fake.app == 480,
+		"started with the App ID as the first argument")
+	_check(not fake.log.has("restart 480"), "never restarted through Steam from the editor")
+	var old := OldSteam.new()
+	var older := SteamService.new()
+	older.start(480, false, old)
+	_check(older.running and old.got == [true, 480, false], "the older start-up call gets its arguments by name")
+	old.free()
+	older.free()
+
+	fake.stats_arrived = false
+	steam.unlock("HELLO_THERE")
+	steam.store()
+	_check(not fake.achieved.has("HELLO_THERE") and fake.stores == 1, "an achievement waits while Steam's stats are not in yet")
+	fake.stats_arrived = true
+	steam.store()
+	_check(fake.achieved.has("HELLO_THERE"), "and is sent with the next store")
+	steam.set_presence("Status_Dancing", {"buddy": "Kori", "move": "Bounce"})
+	_check(fake.presence.get("steam_display") == "#Status_Dancing" and fake.presence.get("buddy") == "Kori",
+		"rich presence names a token and fills in its words")
+
+	# Achievements and Steam agree.
+	fake.achieved["NAP_TIME"] = true
+	fake.stats["throws"] = 42
+	var a := Achievements.load_all()
+	a.sync_with_steam(steam)
+	_check(a.value("throws") == 42 and a.is_unlocked("YEET"), "a count Steam has higher is taken from Steam")
+	steam.store()  # (the app's next frame would)
+	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
+		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
+	_check(a.shown().size() == 19 and a.is_unlocked("SHARING_IS_CARING"),
+		"on Steam the Workshop achievements are shown, and one already earned is given")
+
+	# Workshop buddies the player subscribed to.
+	var ws := SCRATCH.path_join("workshop")
+	BuddyImporter._remove_tree(ws)
+	var installed := ProjectSettings.globalize_path(ws.path_join("111"))
+	DirAccess.make_dir_recursive_absolute(installed)
+	BuddyImporter._copy_file("res://characters/_templates/image_pack/sit.png", installed.path_join("idle.png"))
+	BuddyImporter.write_manifest(installed, {"name": "Shared Pal"})
+	fake.subscribed = [111, 222]
+	fake.installed = {111: installed}
+	var items := steam.workshop_buddies()
+	_check(items.size() == 1 and items[0]["id"] == "workshop-111" and fake.log.has("download 222"),
+		"installed Workshop items are listed, and one not yet downloaded is asked for")
+	var library := CharacterLibrary.new()
+	library.folders = PackedStringArray(["res://characters"])
+	library.workshop = items
+	library.scan()
+	var info := library.find("workshop-111")
+	_check(info != null and info.display_name == "Shared Pal" and info.is_workshop() and not info.writable,
+		"a Workshop buddy is in the library, read-only")
+	_check(library.load_character("workshop-111").id == "workshop-111", "and loads")
+	_check(SteamService.is_workshop_id("workshop-111") and not SteamService.is_workshop_id("kori"), "Workshop ids")
+	library.close_all()
+
+	# Sharing a buddy: a clean copy without working files, a new item, then the update.
+	SteamService.uploads_file = SCRATCH.path_join("workshop_uploads.json")
+	DirAccess.remove_absolute(SteamService.uploads_file)
+	var mine := ws.path_join("my-pal")
+	BuddyImporter._copy_tree("res://characters/_templates/image_pack", mine, null, BuddyImporter.Result.new())
+	DirAccess.make_dir_recursive_absolute(mine.path_join("_source"))
+	BuddyImporter._write_text(mine.path_join("_source/notes.txt"), "working file")
+	var staged := ws.path_join("staged")
+	_check(BuddyImporter.stage_for_workshop(mine, staged) == "" and FileAccess.file_exists(staged.path_join("character.json"))
+		and DirAccess.dir_exists_absolute(staged.path_join("idle")) and not DirAccess.dir_exists_absolute(staged.path_join("_source")),
+		"a buddy is got ready for the Workshop without its working files")
+	_check(BuddyImporter.stage_for_workshop("res://characters/remix", staged) != "", "a drawn buddy cannot be shared")
+	var preview := ws.path_join("workshop_preview.png")
+	_check(load("res://tools/studio/buddies_tab.gd")._make_preview(mine, preview) == "" and FileAccess.file_exists(preview),
+		"a preview picture is made")
+	var outcome: Array = []
+	steam.upload_finished.connect(func(ok: bool, _message: String, file_id: int, agreement: bool) -> void:
+		outcome.append([ok, file_id, agreement]))
+	_check(steam.upload(mine, staged, "My Pal", "A pal.", SteamService.VISIBILITY_FRIENDS, "", preview, PackedStringArray(["Buddy"])) == "",
+		"an upload starts")
+	_check(outcome == [[true, 999, true]] and fake.log.has("create 480 0") and fake.log.has("title My Pal")
+		and fake.log.has("visibility 1") and fake.log.has("content staged"),
+		"a new item is made, filled in and sent; the agreement still has to be accepted: %s" % [outcome])
+	_check(SteamService.uploaded_id(mine) == 999 and not steam.uploading(), "the item is remembered for next time")
+	fake.log.clear()
+	steam.upload(mine, staged, "My Pal", "A pal.", SteamService.VISIBILITY_PUBLIC, "New hat", preview, PackedStringArray())
+	_check(not fake.log.has("create 480 0") and fake.log.has("update 999") and fake.log.has("submit New hat"),
+		"sharing it again updates the same item")
+	_check(steam.upload(mine, staged, " ", "", 0, "", "", PackedStringArray()) != "", "an item needs a title")
+	steam.free()
+	fake.free()
+	off.free()
+	SteamService.uploads_file = "user://workshop_uploads.json"
+	Achievements.save_path = "user://achievements.json"
+
+
+func _test_autostart() -> void:
+	print("Starting when the user logs in")
+	_check(not Autostart.supported() and not Autostart.is_on(), "not offered from the Godot editor")
+	var entry := Autostart.desktop_entry("Buddy Pal", PackedStringArray(["/opt/My Games/pal.x86_64", "--x=50%"]))
+	_check(entry.contains("Exec=\"/opt/My Games/pal.x86_64\" --x=50%%") and entry.contains("Type=Application"),
+		"a Linux desktop entry quotes a path with spaces and doubles a %%: %s" % entry)
+	var odd := Autostart.desktop_entry("Pal", PackedStringArray(["/home/me/$HOME/pal"]))
+	_check(odd.contains("Exec=\"/home/me/\\\\$HOME/pal\""), "and escapes a $ the way the specification asks")
+	var agent := Autostart.launch_agent("com.example.pal", PackedStringArray(["/usr/bin/open", "-a", "/Applications/Pal & Co.app"]))
+	_check(agent.contains("<key>RunAtLoad</key>") and agent.contains("<string>/Applications/Pal &amp; Co.app</string>")
+		and agent.contains("<string>com.example.pal</string>"), "a macOS launch agent")
+	Autostart.home_override = ProjectSettings.globalize_path(SCRATCH)
+	_check(Autostart.entry_file().ends_with("/.config/autostart/buddy-studio-desktop.desktop") or OS.get_name() != "Linux",
+		"the desktop entry goes in ~/.config/autostart")
+	Autostart.home_override = ""
+	_check(Autostart.windows_command().begins_with("\"") and Autostart.windows_command().ends_with("\""),
+		"the Windows command is the program's path in quotes")

@@ -33,10 +33,17 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Customise every build**: every text is renamable (or translatable), and each build decides
   where its buddies live (user folder, next to the program, Documents, anywhere), all in
   commented JSON files, without touching code.
+- **Ready for Steam**: achievements (which work without Steam too), Steam stats, rich presence,
+  the **Steam Workshop** for sharing buddies, Steam Cloud, SteamPipe upload scripts and a Steam
+  Deck mode, all optional: without the GodotSteam add-on and an App ID, Steam is simply off. See
+  [docs/STEAM.md](docs/STEAM.md) for the whole road to a Steam release.
+- **A good desktop citizen**: a tray icon, "Start when I log in" (off until switched on), a
+  frame-rate limit so a pet that is on screen all day stays light, and the open-source licenses
+  in the help.
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
-  anything, and downloads are never run as code.
+  anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 264 automatic checks cover the engine and the toolkit.
+  setting is commented. 316 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
@@ -77,6 +84,7 @@ burst in the sky. Pick it under **Character**, or start with `-- --character emb
 | [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md) | Making a buddy's pictures with an AI tool, with sample prompts |
 | [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
 | [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) | Renaming everything, where buddies live, branding and builds |
+| [docs/STEAM.md](docs/STEAM.md) | Selling it on Steam: GodotSteam, achievements, the Workshop, Steam Cloud, the store page, uploading builds |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 
 ## Running it
@@ -227,12 +235,17 @@ config/                the build's settings: edit these to customise a build
   labels.json          every text the app shows, ready to rename or translate
   help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
+  achievements.json    the achievements, and what unlocks each
 app/                   the app: settings, logging, command line, and BuddyDesktopApp itself
   app_settings.gd      what is remembered between runs, and how it is saved
   buddy_config.gd      reads config/ (and the user's own settings)
   labels.gd            every text the app shows, by key
   batch_commands.gd    the command line's automation jobs
   platform.gd          what this device can do (a computer, or a phone with fewer features)
+  achievements.gd      the achievements: counts what happens, unlocks, saves
+  steam.gd             Steam (optional): achievements, rich presence, the Workshop
+  tray_icon.gd, autostart.gd
+                       the icon by the clock, and "Start when I log in"
   background_jobs.gd   runs slow work on a background thread
 engine/                what the mates do, with no drawing in it
   ease.gd              maths helpers for smooth motion
@@ -399,7 +412,8 @@ older one by hand until then.
 
 ## Known limitations
 
-- The window still shows in the taskbar or dock, because Godot has no way to hide it.
+- The window still shows in the taskbar or dock, because Godot has no way to hide it. (The tray
+  icon is there too, on systems that have a tray.)
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
   using Godot's line anti-aliasing, which changed in Godot 4.7. They look the same either way.
 - Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by

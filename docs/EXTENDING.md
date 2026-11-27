@@ -52,7 +52,10 @@ Each folder has one job, and the arrows only point one way: `engine/` never draw
 | `AppSettings` | `app/app_settings.gd` | What is remembered between runs (`user://settings.json`). |
 | `BuddyConfig` | `app/buddy_config.gd` | The build's settings from `config/buddy_config.json`: where buddies live, the inbox, menu items. |
 | `Labels` | `app/labels.gd` | Every text the app shows, by key, renamable in `config/labels.json`. |
-| `Platform` | `app/platform.gd` | The one place that decides what a phone leaves out. |
+| `Platform` | `app/platform.gd` | The one place that decides what a phone (or a Steam Deck in gaming mode) leaves out. |
+| `Achievements` | `app/achievements.gd` | Counters and achievements (`config/achievements.json`), saved in `user://achievements.json`. |
+| `SteamService` | `app/steam.gd` | Steam, when there is Steam: achievements, stats, rich presence, the Workshop. Calls GodotSteam by name, so the project works without it. |
+| `TrayIcon`, `Autostart` | `app/tray_icon.gd`, `app/autostart.gd` | The icon by the clock, and "Start when I log in". |
 | `MateBrain` | `engine/mate_brain.gd` | Decides what a mate does each frame: walk, sit, nap, dance, fall. |
 | `DanceMove` | `engine/dance_move.gd` | The base class of every move: beats in, a pose out. |
 | `CharacterLibrary` | `character_system/character_library.gd` | Finds every character and loads them. |

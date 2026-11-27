@@ -1,0 +1,17 @@
+// What a player's friends see in Steam while the game runs ("rich presence").
+// Upload it in Steamworks: App Admin > Community > Rich Presence (one file per language;
+// copy this one to translate it, changing "english" in both places).
+// The app picks the token (see SteamService.set_presence() and BuddyDesktopApp._update_presence())
+// and fills in %buddy% (the first mate's character), %move% (the dance move) and %mates%.
+"lang"
+{
+	"Language"	"english"
+	"Tokens"
+	{
+		"#Status_Idle"		"Hanging out with %buddy%"
+		"#Status_Dancing"	"Dancing the %move% with %buddy%"
+		"#Status_Napping"	"Letting %buddy% nap"
+		"#Status_Party"		"Throwing a dance party (%mates% buddies)"
+		"#Status_Studio"	"Making buddies in Buddy Studio"
+	}
+}

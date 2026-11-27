@@ -12,6 +12,11 @@ class_name Platform
 ##   and click-through.
 ##
 ## Start the app with [code]--inside[/code] on a computer to try all of that without a phone.
+##
+## [b]Steam Deck.[/b] In its gaming mode (and any other "gamescope" session) there is no desktop:
+## one window at a time fills the screen. The mates then live inside the app's window too, a
+## landscape one, the way they do on a phone. In the Deck's desktop mode they are on the desktop
+## as on any computer.
 
 ## Set by [code]--inside[/code] on the command line: behave like a phone on a computer.
 static var force_inside := false
@@ -24,7 +29,16 @@ static func is_mobile() -> bool:
 
 ## True when the mates live inside the app's own window instead of in windows of their own.
 static func inside_window() -> bool:
-	return force_inside or is_mobile()
+	return force_inside or is_mobile() or in_gaming_mode()
+
+
+## True in a Steam Deck's gaming mode, or any other session run by gamescope (Valve's
+## full-screen compositor), where see-through windows that walk about a desktop cannot work.
+static func in_gaming_mode() -> bool:
+	if OS.get_name() != "Linux":
+		return false
+	return OS.get_environment("XDG_CURRENT_DESKTOP").to_lower() == "gamescope" \
+			or OS.get_environment("GAMESCOPE_WAYLAND_DISPLAY") != ""
 
 
 ## True where a folder can be shown in the system's file manager.

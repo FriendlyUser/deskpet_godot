@@ -28,13 +28,17 @@ func _init(stage: MateStage) -> void:
 	_stage = stage
 
 
-## Builds the menu and shows it where the mouse is.
-func open() -> void:
+## Builds the menu and shows it where the mouse is. [param from_tray] adds "Call the mates
+## back" at the top, for the tray icon (a mate that can be right-clicked is on screen already).
+func open(from_tray: bool = false) -> void:
 	if _popup != null and is_instance_valid(_popup):
 		_popup.queue_free()
 	_actions.clear()
 	_next_id = 0
 	_popup = _new_menu()
+	if from_tray:
+		_add_item(_popup, Labels.text("menu.call_back"), _stage.app.call_mates_back)
+		_popup.add_separator()
 	_build()
 	_stage.add_child(_popup)
 	_popup.reset_size()

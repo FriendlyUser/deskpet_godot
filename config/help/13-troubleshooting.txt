@@ -22,5 +22,8 @@ Switch on **Click through empty space**. While a buddy is dancing or sparkling, 
 ## A Windows or macOS warning when it starts
 The program is not signed with a certificate, so Windows SmartScreen or macOS Gatekeeper warns about it. On Windows choose **More info > Run anyway**; on macOS right-click the app and choose **Open** the first time.
 
+## A buddy walked off the screen
+That happens when a screen it was on is unplugged. Click {app}'s icon by the clock (the tray, or the menu bar on a Mac) and choose **Call the mates back**.
+
 ## Still stuck?
 The log, `buddy-studio-desktop.log` in `{user_folder}`, says what went wrong. Write to {author} at [{email}](mailto:{email}) and include it.

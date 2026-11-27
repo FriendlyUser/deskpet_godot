@@ -12,11 +12,17 @@ static var file_path := "user://settings.json"
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
+## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
+## A buddy is on screen all day, so the app draws at most 60 frames a second out of the box:
+## on a 144 Hz screen that is less than half the work, and looks the same.
+const FRAME_RATES := [30, 60, 0]
 
 ## Every mate on the desktop. There is always at least one.
 var mates: Array[MateSettings] = [MateSettings.new()]
 ## Tempo of the music, in beats per minute.
 var bpm := 120.0
+## The most frames drawn per second (one of [constant FRAME_RATES]; 0 = no limit).
+var fps := 60
 ## Walk about on its own.
 var wander := true
 ## Break into a dance on its own now and then.
@@ -62,6 +68,9 @@ static func load_from_disk() -> AppSettings:
 	var saved_bpm: Variant = d.get("bpm")
 	if saved_bpm is float or saved_bpm is int:
 		s.bpm = clampf(float(saved_bpm), 40.0, 240.0)
+	var saved_fps: Variant = d.get("fps")
+	if (saved_fps is float or saved_fps is int) and FRAME_RATES.has(int(saved_fps)):
+		s.fps = int(saved_fps)
 	for switch: String in SWITCHES:
 		if d.get(switch) is bool:
 			s.set(switch, d[switch])
@@ -106,11 +115,17 @@ func built_in_moves() -> Array[DanceMove]:
 	return on if not on.is_empty() else Moves.all()
 
 
+## The frame-rate limit to give Godot ([member Engine.max_fps]; 0 = none).
+func fps_limit() -> int:
+	return fps if FRAME_RATES.has(fps) else 60
+
+
 ## Puts the tempo, every switch and the moves back to how a new copy of the app has them.
 ## The mates themselves (which characters, how big) are kept. Call [method save] afterwards.
 func reset_to_defaults() -> void:
 	var fresh := AppSettings.new()
 	bpm = fresh.bpm
+	fps = fresh.fps
 	for switch: String in SWITCHES:
 		set(switch, fresh.get(switch))
 	disabled_moves = PackedStringArray()
@@ -121,7 +136,7 @@ func to_dict() -> Dictionary:
 	var mate_list: Array = []
 	for m in mates:
 		mate_list.append(m.to_dict())
-	var data := {"mates": mate_list, "bpm": bpm}
+	var data := {"mates": mate_list, "bpm": bpm, "fps": fps}
 	for switch: String in SWITCHES:
 		data[switch] = get(switch)
 	data["disabled_moves"] = Array(disabled_moves)
