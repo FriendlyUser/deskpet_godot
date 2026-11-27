@@ -12,6 +12,11 @@
 # fails. Nothing outside a temporary folder is touched: HOME points into it for the run.
 set -u
 cd "$(dirname "$0")/../.."
+if ! python3 -c "import PIL" 2> /dev/null; then
+	echo "This check needs Python's Pillow, to make pictures and check the exported ones:"
+	echo "  sudo apt-get install python3-pil    (or: python3 -m pip install pillow)"
+	exit 1
+fi
 GODOT=${GODOT:-godot}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

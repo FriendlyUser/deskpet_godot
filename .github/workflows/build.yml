@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxtst6 > /dev/null
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxtst6 python3-pil zip > /dev/null
           xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . \
             -s tests/desktop/desktop_tour.gd -- --fresh 2>&1 | tee tour.log
           if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR" tour.log; then
@@ -109,12 +109,11 @@ jobs:
             exit 1
           fi
 
-      # Every command-line option: its exit code, what it prints and the files it makes.
+      # Every command-line option: its exit code, what it prints and the files it makes. (It
+      # uses the virtual screen and Python's Pillow installed in the step before.)
       - name: Check the command line
         shell: bash
-        run: |
-          pip install --quiet pillow
-          tests/desktop/command_line_check.sh
+        run: tests/desktop/command_line_check.sh
 
   export:
     name: Export ${{ matrix.name }}
