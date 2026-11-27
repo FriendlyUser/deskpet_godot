@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased: Scarecrow and Jester
+
+### New
+- **Scarecrow**, a friendly scarecrow with a burlap sack for a head, odd button eyes, rose
+  patches for cheeks and a stitched smile, in a floppy straw hat with a sunflower, a patched
+  flannel shirt and roped jeans, straw poking out at every cuff, and a little crow on his hat
+  for company. He sways in the breeze, catches a straw that slips out of his sleeve, sits on a
+  hay bale with the crow on his hand, and naps with his hat over his eyes. He hops on every beat
+  of the built-in moves (**Hay Shake**) and has three dances of his own: **Hoedown**,
+  **Straw Storm** (windmill arms until his stuffing bursts out, and he stuffs it back in) and
+  **Harvest Moon**, ten seconds of waltzing with a glowing pumpkin under a big orange moon. Pick
+  him under **Character**, or start with `-- --character scarecrow`.
+- **Jester**, a court jester in red and sunflower yellow, one colour on each side: a hood with
+  three floppy points and golden bells, a cream ruff, a tunic of diamonds and violet shoes that
+  curl up into a bell. He skips, rings his bells, tosses a ball and catches it, winks, bows, puts
+  on a puppet show with his marotte (a tiny jester's head on a stick, who talks back) and naps
+  with a point of his hood over his eyes. He jigs on every beat of the built-in moves
+  (**Jingle Jig**) and has three dances of his own: **Juggling Act** (three balls, and one comes
+  down on top of his head), **Cartwheels**, and **Banana Slip**, ten seconds of a banana peel, a
+  fall, stars, a marotte that laughs at him and a jig to make up. Pick him under **Character**,
+  or start with `-- --character jester`.
+- Both are original characters, drawn entirely by `characters/<id>/_source/make_frames.py` with
+  `tools/chibi_art.py`: Scarecrow takes about 138 MB with every animation loaded and 6 MB on
+  disk, Jester about 141 MB and 4.4 MB. The README, the About page, the help, the guides and the
+  AI disclosure name them.
+
+### Checked
+- 26 more automatic checks (472 in all): both load with every animation, with their names,
+  heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
+  loading; and each lives a simulated minute and a half like the others.
+- The command-line check runs `--check-character` on both (43 checks), and the desktop tour
+  turns a mate into each (53 checks).
+
 ## Unreleased: lighter on the computer, and checked from end to end before launch
 
 ### Faster

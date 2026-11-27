@@ -33,6 +33,8 @@ func _initialize() -> void:
 	_test_sherlock()
 	_test_dracula()
 	_test_pebble()
+	_test_scarecrow()
+	_test_jester()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -302,6 +304,58 @@ func _test_pebble() -> void:
 		"Snow Day lasts 10 s and Belly Slide 4 s")
 	_check(_unshrunk(pebble), "no clip of Pebble is shrunk on loading")
 	pebble.close()
+
+
+func _test_scarecrow() -> void:
+	print("Scarecrow (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("scarecrow", "res://characters/scarecrow")
+	_check(result is SpriteCharacter, "Scarecrow loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var scarecrow: SpriteCharacter = result
+	_check(scarecrow.load_now(true) and scarecrow.problem() == "", "every clip of Scarecrow decodes")
+	_check(scarecrow.display_name == "Scarecrow" and is_equal_approx(scarecrow.preferred_height, 197.0)
+			and scarecrow.clip_names().size() == 10, "name, height and ten clips")
+	var dance_names := _dance_names(scarecrow)
+	_check(dance_names == ["Hay Shake", "Harvest Moon", "Hoedown", "Straw Storm"], "dances in order: %s" % [dance_names])
+	var idle := scarecrow.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_hoedown": 0.62, "dance_straw_storm": 0.62, "dance_harvest_moon": 0.58}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(scarecrow.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	_check(is_equal_approx(scarecrow.get_clip("dance_harvest_moon").seconds, 10.0)
+			and is_equal_approx(scarecrow.get_clip("dance_hoedown").seconds, 4.0), "Harvest Moon lasts 10 s and Hoedown 4 s")
+	_check(_unshrunk(scarecrow), "no clip of Scarecrow is shrunk on loading")
+	scarecrow.close()
+
+
+func _test_jester() -> void:
+	print("Jester (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("jester", "res://characters/jester")
+	_check(result is SpriteCharacter, "Jester loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var jester: SpriteCharacter = result
+	_check(jester.load_now(true) and jester.problem() == "", "every clip of Jester decodes")
+	_check(jester.display_name == "Jester" and is_equal_approx(jester.preferred_height, 208.0) and jester.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(jester)
+	_check(dance_names == ["Jingle Jig", "Banana Slip", "Cartwheels", "Juggling Act"], "dances in order: %s" % [dance_names])
+	var idle := jester.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_juggling_act": 0.65, "dance_cartwheels": 0.62, "dance_banana_slip": 0.58}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(jester.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	_check(is_equal_approx(jester.get_clip("dance_banana_slip").seconds, 10.0) and is_equal_approx(jester.get_clip("dance_cartwheels").seconds, 4.0),
+		"Banana Slip lasts 10 s and Cartwheels 4 s")
+	_check(_unshrunk(jester), "no clip of Jester is shrunk on loading")
+	jester.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -639,7 +693,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
@@ -657,7 +711,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
