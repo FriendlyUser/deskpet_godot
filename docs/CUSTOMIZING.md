@@ -195,7 +195,7 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
 Every buddy in `res://characters` ships in every build, unless you choose:
 
 ```bash
-python3 tools/choose_characters.py kori sprig     # ship Kori and Sprig only
+python3 tools/choose_characters.py kori lark      # ship Kori and Lark only
 python3 tools/choose_characters.py --list         # which ship now
 python3 tools/choose_characters.py --all          # all of them again
 ```
@@ -208,16 +208,8 @@ templates Buddy Studio's **New buddy...** copies. If the buddy a new mate starts
 (`default_character`) is left out, the first one chosen takes its place.
 
 The automatic build does the same when it is run by hand (Actions > Build > Run workflow) with
-**characters** filled in, for example `kori sprig`. Left empty, and on every push, it ships
+**characters** filled in, for example `kori lark`. Left empty, and on every push, it ships
 them all.
-
-A build that is **sold** (on Steam, say) should leave Sprig out: he is fan art of a Nintendo
-character. Rowan, an original swordsman, and Lark, an original bard, were made to fill his and
-DeskDancer's Lyra's places:
-
-```bash
-python3 tools/choose_characters.py kori ember pebble sherlock dracula lark rowan
-```
 
 ### Character packs: adding a buddy later
 
@@ -229,8 +221,8 @@ So a build can ship small, and each player adds just the buddies they want. (Rem
 code, so it has no pack; it is in every build anyway.)
 
 Buddies from the **DeskDancer desktop app** come over with `tools/convert_animation.py`, which
-turns its animated WebP files into sprite sheets with the same frame timings; Sprig was brought
-over like that (`characters/sprig/_source/README.md` has the two lines).
+turns its animated WebP files into sprite sheets with the same frame timings (the top of the
+script shows the two lines it takes). Bring over only characters you have the rights to sell.
 
 ## Making buddies part of your build
 

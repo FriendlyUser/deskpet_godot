@@ -18,10 +18,10 @@
   nose, and has three dances, **Sword Swing**, **Whirlwind** (two blurred turns in a ring of
   wind) and **Knight's Salute**. His scarf and cowlick swing on springs.
 - Both are original characters drawn by scripts out of shapes (`characters/lark/_source`,
-  `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They fill the
-  roles of DeskDancer's Lyra and Sprig in a build that is sold (Lyra's drawing cannot ship, and
-  Sprig is fan art), and share nothing with them beyond the roles; each `_source/README.md` sets
-  out the differences.
+  `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They take the
+  roles DeskDancer's Lyra and Sprig have there (neither can come over: Lyra is an artist's
+  drawing, and Sprig is fan art), and share nothing with them beyond the roles; each
+  `_source/README.md` sets out the differences.
 - `characters/_chibi/chibi.py`: the drawing kit they share: every part lit the same way (soft
   cel shadows in two depths with hue-shifted colours, a gradient, a cool rim of light, coloured
   outlines heavier on the shadow side, shadows cast from part to part, shine on hair, a line
@@ -33,13 +33,20 @@
 ### Changed
 - The About page, the README and `docs/AI_DISCLOSURE.md` name every buddy, and say which are
   drawn by scripts written with Claude (Kori, Ember, Pebble, Sherlock, Dracula, Lark, Rowan).
-- The Steam job ships every buddy but Sprig, unless the repository variable `STEAM_CHARACTERS`
-  names the buddies to ship.
+- The Steam job ships every buddy, unless the repository variable `STEAM_CHARACTERS` names the
+  ones to ship.
+
+### Removed
+- **Sprig**, brought over from DeskDancer in "Sprig, and choosing which buddies a build ships
+  with" below: he is fan art of a Nintendo character, so he cannot go into a build that is
+  sold. He stays in DeskDancer; Rowan, an original swordsman, takes his place here. Choosing
+  which buddies a build ships with, the character packs and the converter stay.
 
 ### Checked
-- 23 more automatic checks (447 in all): Lark and Rowan load, every clip decodes, their
-  dances are listed in order, both live a simulated minute and a half like the others, and the
-  drawing kit's folder is not taken for a buddy.
+- 23 more automatic checks: Lark and Rowan load, every clip decodes, their dances are listed in
+  order, both live a simulated minute and a half like the others, and the drawing kit's folder
+  is not taken for a buddy. Sprig's 11 went with him, and the character pack test installs Lark
+  instead (436 in all).
 
 ## Unreleased: out of the way, sharp everywhere, and honest about how it was made
 

@@ -30,7 +30,6 @@ func _initialize() -> void:
 	_test_loader_helpers()
 	_test_kori()
 	_test_ember()
-	_test_sprig()
 	_test_sherlock()
 	_test_dracula()
 	_test_pebble()
@@ -208,26 +207,6 @@ func _test_kori() -> void:
 	_check(idle.frame_count() == 83 and is_equal_approx(idle.duration(), 10.0), "idle has 83 frames over 10 s")
 	_check(is_equal_approx(kori.get_clip("dance_brr").seconds, 1.0), "Brr! lasts a second")
 	kori.close()
-
-
-func _test_sprig() -> void:
-	print("Sprig (picture character brought over from the desktop app)")
-	var result: Variant = SpritePackLoader.load_pack("sprig", "res://characters/sprig")
-	_check(result is SpriteCharacter, "Sprig loads: %s" % (result if result is String else "yes"))
-	if not result is SpriteCharacter:
-		return
-	var sprig: SpriteCharacter = result
-	_check(sprig.load_now(true) and sprig.problem() == "", "every clip of Sprig decodes")
-	_check(sprig.display_name == "Sprig" and is_equal_approx(sprig.preferred_height, 165.0) and sprig.clip_names().size() == 7,
-		"name, height and seven clips")
-	var dance_names := _dance_names(sprig)
-	_check(dance_names == ["Sword Pump", "Spin Attack"], "dances in order: %s" % [dance_names])
-	# The desktop app's timings came over exactly, so the dances still keep to the beat.
-	var idle := sprig.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 58 and absf(idle.duration() - 14.29) < 0.001, "idle has 58 frames over 14.29 s, as in the desktop app")
-	_check(is_equal_approx(sprig.get_clip("dance_spin_attack").seconds, 2.0) and is_equal_approx(sprig.get_clip("dance").seconds, 1.0),
-		"Spin Attack lasts two beats' worth (2 s) and Sword Pump one second")
-	sprig.close()
 
 
 func _test_sherlock() -> void:
@@ -427,7 +406,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sprig", "sherlock", "dracula", "pebble", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
@@ -445,7 +424,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sprig", "sherlock", "dracula", "pebble", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1338,19 +1317,19 @@ func _test_importer() -> void:
 
 	# A character pack: a shipped character's folder, zipped as the automatic build zips it,
 	# installs into a build that was made without it.
-	var pack_zip := SCRATCH.path_join("Sprig.zip")
+	var pack_zip := SCRATCH.path_join("Lark.zip")
 	packer = ZIPPacker.new()
 	packer.open(pack_zip)
-	for file in SpritePackLoader.list_files("res://characters/sprig"):
+	for file in SpritePackLoader.list_files("res://characters/lark"):
 		if file.get_extension() != "import":
-			packer.start_file("sprig/" + file)
-			packer.write_file(FileAccess.get_file_as_bytes("res://characters/sprig".path_join(file)))
+			packer.start_file("lark/" + file)
+			packer.write_file(FileAccess.get_file_as_bytes("res://characters/lark".path_join(file)))
 			packer.close_file()
 	packer.close()
 	var added_pack := BuddyImporter.import_zip(pack_zip, dest)
-	var installed: Variant = SpritePackLoader.load_pack("sprig", dest.path_join(added_pack[0].id)) if added_pack.size() == 1 and added_pack[0].ok else null
-	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 7
-		and (installed as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 58,
+	var installed: Variant = SpritePackLoader.load_pack("lark", dest.path_join(added_pack[0].id)) if added_pack.size() == 1 and added_pack[0].ok else null
+	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 10
+		and (installed as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 60,
 		"a character pack (a shipped character, zipped) installs with every animation: %s" % (added_pack[0].summary() if added_pack.size() == 1 else "nothing"))
 	if installed is SpriteCharacter:
 		(installed as SpriteCharacter).close()

@@ -229,8 +229,7 @@ days for each.
     the developer; the commit history marks every such change. Say so in the survey and, if you
     like, in the store description.
   - The bundled buddies are drawn by scripts (`characters/*/_source/make_frames.py`), not by an
-    AI image tool. (Sprig is animated from a commissioned drawing instead, and does not go to
-    Steam: see "Which buddies" below.)
+    AI image tool.
   - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
     while the app runs. That is live-generated content. Either disclose it (guardrails: the
     player's own key and account, Google's own safety filters, the app asks before every
@@ -239,12 +238,11 @@ days for each.
     `STEAM_ALLOW_API_KEYS` to `false` (the Steam job then writes `"allow_api_keys": false`).
   - The **AI prompts** tab only writes text for the player to copy into a tool of their own; it
     makes nothing itself.
-- **Which buddies.** Sprig is fan art of a Nintendo character, so he must not go into anything
-  sold. The Steam job leaves him out (and ships every other buddy) unless the repository
-  variable `STEAM_CHARACTERS` names the buddies to ship, for example
-  `kori ember pebble sherlock dracula lark rowan`. Rowan and Lark are original characters made to
-  fill the places of DeskDancer's Sprig and Lyra. For builds made by hand, use
-  `python3 tools/choose_characters.py` the same way (see CUSTOMIZING.md).
+- **Which buddies.** The Steam builds ship every buddy in `characters/`, unless the repository
+  variable `STEAM_CHARACTERS` names the ones to ship (folder names, for example
+  `kori lark rowan`). For builds made by hand, use `python3 tools/choose_characters.py` the same
+  way (see CUSTOMIZING.md). Ship only characters you have the rights to sell: everything in the
+  repository now is original or public domain.
 - **Privacy.** The app sends nothing anywhere, except to Google or Anthropic when a player uses
   their own AI key, and to Steam. A short privacy policy saying so is worth linking from the
   store page.
@@ -271,7 +269,7 @@ the variable `STEAM_BRANCH`):
 | Variable | `STEAM_APP_ID` | the App ID |
 | Variable | `STEAM_BRANCH` | optional; a branch made in Steamworks (SteamPipe > Builds). Never `default`. |
 | Variable | `STEAM_ALLOW_API_KEYS` | optional; `false` takes the AI keys tab out of the Steam builds |
-| Variable | `STEAM_CHARACTERS` | optional; the buddies the Steam builds ship (folder names). Unset: every buddy but Sprig |
+| Variable | `STEAM_CHARACTERS` | optional; the buddies the Steam builds ship (folder names). Unset: all of them |
 | Secret | `STEAM_USERNAME` | a Steam account made only for uploading builds |
 | Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64, after logging in once with steamcmd so Steam Guard knows it (see [steam-deploy](https://github.com/game-ci/steam-deploy)) |
 

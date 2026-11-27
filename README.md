@@ -49,11 +49,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 447 automatic checks cover the engine and the toolkit.
+  setting is commented. 436 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with nine buddies:
+It comes with eight buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -78,17 +78,6 @@ waddles about on stubby legs and has three dances of its own: **Flare Up**, when
 roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot to foot on a
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
-
-![Sprig in five poses](docs/sprig.png)
-
-**Sprig**, a little swordsman in a green cap, comes from the DeskDancer desktop app. He blinks,
-the long tail of his cap swings after him when he moves, he kneels with the point of his sword
-in the ground, and he punches the sword up on every beat of the built-in dance moves. His own
-move is the **Spin Attack**: the blade charges up with light, he spins round twice leaving a
-ring of light behind it, and comes out of it with the sword held high in a shower of sparks.
-Pick him under **Character**, or start with `-- --character sprig`. How he was brought over is
-in `characters/sprig/_source`. Sprig is fan art of a Nintendo character, and Nintendo had no
-part in it.
 
 ![Sherlock in seven poses](docs/sherlock.png)
 
@@ -160,11 +149,11 @@ ring of wind, and the sword held high in a burst of sparks) and **Knight's Salut
 Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
 with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
 part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part): no
-picture went into them. They are original characters made for this app, and fill DeskDancer's
-Lyra and Sprig's places in a build that is sold (Lyra's drawing cannot ship, and Sprig is fan
+picture went into them. They are original characters made for this app, in the roles DeskDancer's
+Lyra and Sprig have there (neither can come over: Lyra is an artist's drawing, and Sprig is fan
 art).
 
-A build does not have to ship every buddy: `python3 tools/choose_characters.py kori sprig`
+A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
 made without it. See "Which buddies a build ships with" in
 [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md).
@@ -379,7 +368,6 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
-  sprig/               Sprig, from the DeskDancer desktop app (WebP sprite sheets)
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
   pebble/              Pebble the penguin (the same)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
@@ -543,7 +531,7 @@ help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and
 written by **Claude**, Anthropic's AI model, in Claude Code, with David Li directing the work.
 Every such commit says so in a `Co-Authored-By: Claude ...` line. Those seven buddies are drawn
 by the scripts, out of shapes, and Remix by the app's own code: no AI image or sound generator
-made them. Sprig is animated from a drawing commissioned by David Li.
+made any of the bundled art.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -562,8 +550,7 @@ custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com)
 
 Remix, Kori, Ember, Pebble, Lark and Rowan are original characters made for Buddy Studio Desktop,
 which is built with the Godot engine. Sherlock and Dracula are original designs of two public-domain
-characters, Arthur Conan Doyle's detective and Bram Stoker's vampire. Sprig is fan art of a Nintendo
-character, from a drawing commissioned by the project's owner; Nintendo had no part in it.
+characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
