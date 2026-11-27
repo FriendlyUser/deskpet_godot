@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
+	_test_mate_collisions()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -1817,3 +1818,315 @@ func _test_screen_scale() -> void:
 	DesktopInfo.fake = {"scale": 1.25}
 	_check(DesktopInfo.desktop_scale() == 1.25, "the desktop's own scale is read (X11's Xft.dpi)")
 	DesktopInfo.fake = {}
+
+
+# ---- Mates bumping into each other --------------------------------------------------------------
+
+func _test_mate_collisions() -> void:
+	print("Mates bumping into each other")
+	var library := CharacterLibrary.new()
+	library.scan()
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var settings := AppSettings.new()
+	settings.persist = false
+	# Nobody wanders off or starts dancing while being watched.
+	settings.wander = false
+	settings.auto_dance = false
+	_check(settings.collide and AppSettings.SWITCHES.has("collide"), "mates bump into each other unless that is switched off, and the switch is saved")
+	var make := func(id: String, x: float, h: float = 150.0) -> MateBrain:
+		return _crowd_brain(library.load_character(id), clock, conductor, settings, x, h)
+	var h := 150.0
+	var frame := h / 60.0  # one character height a second, in pixels a frame
+
+	# Walking into each other.
+	var a: MateBrain = make.call("kori", 600.0)
+	var b: MateBrain = make.call("ember", 1000.0)
+	a.walk_to(1400.0)
+	b.walk_to(200.0)
+	var seen := {"worst": -INF, "passed": false}
+	var push := _crowd_run([a, b], 5.0, func() -> void:
+		seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(a, b))
+		if a.foot_x >= b.foot_x:
+			seen["passed"] = true)
+	_check(not seen["passed"], "two mates walking into each other never walk through")
+	_check(seen["worst"] < 0.05 * h, "they only touch before turning round or stopping (overlapping %.1f px at most)" % seen["worst"])
+	_check(MateCrowd.overlap(a, b) <= 0.0 and a.walking_direction() != 1 and b.walking_direction() != -1,
+		"afterwards they are apart, and neither is still walking into the other")
+	_check(push < 1.0, "walking mates are hardly pushed at all (%.2f px a frame at most)" % push)
+
+	# A mate walking into one that stands still: it turns round (or stops), and the other wobbles.
+	a = make.call("kori", 700.0)
+	b = make.call("pebble", 900.0)
+	a.walk_to(1500.0)
+	seen = {"lean": 0.0}
+	_crowd_run([a, b], 3.0, func() -> void: seen["lean"] = maxf(seen["lean"], absf(b.body.lean)))
+	_check(a.walking_direction() != 1 and MateCrowd.overlap(a, b) <= 0.0 and a.foot_x < b.foot_x,
+		"a mate that walks into another turns round or stops")
+	_check(seen["lean"] > 2.0, "and the one it bumped into wobbles (leaning %.1f degrees)" % seen["lean"])
+
+	# Two mates standing on top of each other are eased apart: smoothly, on the floor, then still.
+	a = make.call("kori", 800.0)
+	b = make.call("pebble", 805.0)
+	seen = {"floor": true}
+	push = _crowd_run([a, b], 2.0, func() -> void:
+		if a.foot_y != a.floor_y or b.foot_y != b.floor_y:
+			seen["floor"] = false)
+	var rest_a := a.foot_x
+	var rest_b := b.foot_x
+	var rested := _crowd_run([a, b], 2.0)
+	_check(MateCrowd.overlap(a, b) <= 0.0 and a.foot_x < 800.0 and b.foot_x > 805.0, "two mates in the same spot are eased apart, each to its own side")
+	_check(push <= MateCrowd.EASE_SPEED * frame + 0.001, "smoothly: never more than %.1f px a frame (%.2f)" % [MateCrowd.EASE_SPEED * frame, push])
+	_check(seen["floor"], "and never off the floor")
+	_check(rested == 0.0 and a.foot_x == rest_a and b.foot_x == rest_b, "once apart they keep still: no jitter")
+
+	# Mates exactly on top of each other part the same way every time, the first to the left.
+	a = make.call("remix", 900.0)
+	b = make.call("remix", 900.0)
+	_crowd_run([a, b], 2.0)
+	_check(a.foot_x < 900.0 and b.foot_x > 900.0 and MateCrowd.overlap(a, b) <= 0.0, "mates in exactly the same place part too")
+
+	# Up against the screen edges.
+	a = make.call("kori", 0.0)
+	b = make.call("ember", 0.0)
+	a.place(a.min_x(), a.floor_y)
+	b.place(a.min_x() + 5.0, b.floor_y)
+	seen = {"edge": true}
+	_crowd_run([a, b], 2.0, func() -> void:
+		if a.foot_x < a.min_x() - 0.001 or b.foot_x < b.min_x() - 0.001:
+			seen["edge"] = false)
+	_check(seen["edge"] and MateCrowd.overlap(a, b) <= 0.0 and b.foot_x > a.foot_x,
+		"a mate against the screen edge is never pushed through it: the other one moves instead")
+	a = make.call("kori", 1500.0)
+	b = make.call("ember", 1500.0)
+	var c: MateBrain = make.call("pebble", 1500.0)
+	for each: MateBrain in [a, b, c]:
+		each.right_x = 1600.0
+		each.left_x = 1300.0  # (too narrow for all three)
+	seen = {"edge": true}
+	_crowd_run([a, b, c], 3.0, func() -> void:
+		for each: MateBrain in [a, b, c]:
+			if each.foot_x < each.min_x() - 0.001 or each.foot_x > each.max_x() + 0.001 or each.foot_y != each.floor_y:
+				seen["edge"] = false)
+	_check(seen["edge"], "three mates squeezed onto a screen too small for them stay inside it, on the floor")
+
+	# Thrown into a mate that is standing still.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 500.0)
+	b.place(500.0, a.floor_y - 0.6 * h)
+	b.drop(12.0 * h, 0.0)
+	seen = {"back": false, "hop": false, "lean": 0.0, "floor": true}
+	_crowd_run([a, b], 3.0, func() -> void:
+		if b.state == MateBrain.State.FALL and b.velocity().x < 0.0:
+			seen["back"] = true
+		if b.state == MateBrain.State.FALL and b.velocity().y < 0.0:
+			seen["hop"] = true
+		seen["lean"] = maxf(seen["lean"], absf(a.body.lean))
+		if a.foot_y != a.floor_y:
+			seen["floor"] = false)
+	_check(seen["back"] and seen["hop"], "a thrown mate that hits another bounces back off it, with a little hop")
+	_check(a.foot_x > 1000.0 + 0.1 * h and seen["lean"] > 2.0 and seen["floor"],
+		"the one it hit slides back along the floor (%.0f px) and wobbles" % (a.foot_x - 1000.0))
+	_check(b.on_floor() and b.foot_x < a.foot_x and MateCrowd.overlap(a, b) <= 0.0, "and the thrown one lands beside it")
+	var first := Vector2(b.foot_x, a.foot_x)
+
+	# The same again gives the same result: nothing in it is left to chance.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 500.0)
+	b.place(500.0, a.floor_y - 0.6 * h)
+	b.drop(12.0 * h, 0.0)
+	_crowd_run([a, b], 3.0)
+	_check(Vector2(b.foot_x, a.foot_x) == first, "the same throw always ends the same way")
+
+	# Thrown as hard as can be, at a low frame rate: never through the other.
+	a = make.call("ember", 1000.0)
+	b = make.call("ember", 300.0)
+	b.place(300.0, a.floor_y - 0.5 * h)
+	b.drop(26.0 * h, 0.0)
+	seen = {"through": false}
+	_crowd_run([a, b], 2.0, func() -> void:
+		if b.foot_x > a.foot_x:
+			seen["through"] = true, 20.0)
+	_check(not seen["through"], "a mate thrown as hard as it can be, at 20 frames a second, still does not go through")
+
+	# Dropped on another's head.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1010.0)
+	b.place(1010.0, 400.0)
+	b.drop()
+	seen = {"squash": 1.0}
+	_crowd_run([a, b], 3.0, func() -> void: seen["squash"] = minf(seen["squash"], a.body.scale_y))
+	_check(b.on_floor() and b.foot_x > a.foot_x and MateCrowd.overlap(a, b) <= 0.0,
+		"a mate dropped on another's head bounces off and lands beside it, on the side it was nearer")
+	_check(seen["squash"] < 0.95 and is_equal_approx(a.foot_x, 1000.0), "the one underneath is squashed, but stays where it was")
+
+	# Dropped onto two mates with no room between them (a phone-sized room): it must not keep
+	# bouncing from head to head, but come down and have them make room.
+	a = make.call("kori", 150.0)
+	b = make.call("ember", 180.0)
+	c = make.call("pebble", 312.0)
+	for each: MateBrain in [a, b, c]:
+		each.right_x = 412.0
+	b.place(180.0, b.floor_y - 500.0)
+	b.drop()
+	seen = {"air": 0, "edge": true}
+	_crowd_run([a, b, c], 4.0, func() -> void:
+		if b.state == MateBrain.State.FALL:
+			seen["air"] += 1
+		for each: MateBrain in [a, b, c]:
+			if each.foot_x < each.min_x() - 0.001 or each.foot_x > each.max_x() + 0.001:
+				seen["edge"] = false)
+	_check(b.on_floor() and seen["air"] < 2.5 * 60 and seen["edge"],
+		"one dropped where there is no room comes down within 2.5 seconds (%.2f), inside the room" % (seen["air"] / 60.0))
+	_check(MateCrowd.overlap(a, b) <= 0.0 and MateCrowd.overlap(b, c) <= 0.0 and a.foot_x < b.foot_x and b.foot_x < c.foot_x,
+		"and the others make room for it")
+
+	# Thrown at a mate that stands by the screen edge, from the edge side: no hovering in between.
+	a = make.call("kori", 120.0)
+	b = make.call("ember", 64.0)
+	b.place(64.0, b.floor_y - 0.4 * h)
+	b.drop(3.0 * h, 0.0)
+	seen = {"air": 0}
+	_crowd_run([a, b], 2.0, func() -> void:
+		if b.state == MateBrain.State.FALL:
+			seen["air"] += 1)
+	_check(b.on_floor() and seen["air"] < 0.6 * 60 and MateCrowd.overlap(a, b) <= 0.0 and b.foot_x >= b.min_x(),
+		"one caught between the screen edge and another mate comes straight down, and the other makes room")
+
+	# Two in the air.
+	a = make.call("kori", 600.0)
+	b = make.call("ember", 1100.0)
+	a.place(600.0, 500.0)
+	b.place(1100.0, 500.0)
+	a.drop(10.0 * h, -2.0 * h)
+	b.drop(-10.0 * h, -2.0 * h)
+	seen = {"turned": false}
+	_crowd_run([a, b], 3.0, func() -> void:
+		if a.state == MateBrain.State.FALL and a.velocity().x < 0.0:
+			seen["turned"] = true)
+	_check(seen["turned"] and a.foot_x < b.foot_x and MateCrowd.overlap(a, b) <= 0.0, "two mates thrown at each other bounce apart in mid-air")
+
+	# Different sizes.
+	a = make.call("kori", 800.0, 300.0)
+	b = make.call("kori", 820.0, 100.0)
+	_crowd_run([a, b], 3.0)
+	var big := absf(a.foot_x - 800.0)
+	var small := absf(b.foot_x - 820.0)
+	_check(MateCrowd.overlap(a, b) <= 0.0 and big < small * 0.5, "the bigger mate gives way less (%.0f px against %.0f)" % [big, small])
+
+	# Carried by the mouse: pushes the others aside, and is not moved itself.
+	a = make.call("kori", 600.0)
+	b = make.call("ember", 1000.0)
+	c = make.call("pebble", 1400.0)
+	a.begin_drag()
+	var held := true
+	var crowd: Array[MateBrain] = [a, b, c]
+	for i in range(90):
+		var to := Vector2(600.0 + 6.0 * i, a.floor_y - 0.1 * h)
+		a.drag_to(to.x, to.y)
+		for each in crowd:
+			each.update(1.0 / 60.0)
+		MateCrowd.step(crowd, 1.0 / 60.0)
+		if Vector2(a.foot_x, a.foot_y) != to:
+			held = false
+	_check(held, "a mate carried by the mouse is never moved by the others")
+	_check(b.foot_x > 1150.0 and MateCrowd.overlap(a, b) < 0.15 * h, "it pushes the others aside as it goes (to %.0f)" % b.foot_x)
+	a.end_drag()
+
+	# Dancers in the dance party are only nudged, so the dance goes on as it was.
+	conductor.set_party(true)
+	a = make.call("kori", 800.0)
+	b = make.call("ember", 830.0)
+	push = _crowd_run([a, b], 2.0)
+	_check(a.in_party() and b.in_party(), "two mates dancing in the party, overlapping, keep dancing")
+	_check(push > 0.0 and push <= MateCrowd.EASE_SPEED * MateCrowd.PARTY_GIVE * frame + 0.001,
+		"and are only nudged apart (%.2f px a frame at most)" % push)
+	conductor.set_party(false)
+
+	# Different screens.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1000.0)
+	b.left_x = 500.0  # (another monitor that happens to overlap this one's area)
+	b.right_x = 2420.0
+	_crowd_run([a, b], 1.0)
+	_check(not MateCrowd.same_place(a, b) and a.foot_x == 1000.0 and b.foot_x == 1000.0, "mates on different screens never meet")
+
+	# The switch.
+	settings.collide = false
+	a = make.call("kori", 600.0)
+	b = make.call("ember", 1000.0)
+	a.walk_to(1400.0)
+	b.walk_to(200.0)
+	_crowd_run([a, b], 4.0)
+	_check(a.foot_x > b.foot_x, "with the switch off, mates walk straight through each other")
+	settings.collide = true
+
+	# Nothing breaks, whatever it is given.
+	var odd: Array[MateBrain] = [make.call("kori", 50.0), null, make.call("ember", 50.0), make.call("pebble", 50.0, 1.0)]
+	for each in odd:
+		if each != null:
+			each.left_x = 0.0
+			each.right_x = 60.0  # narrower than a mate
+	MateCrowd.step(odd, 0.0)
+	MateCrowd.step(odd, NAN)
+	MateCrowd.step(odd, 50.0)
+	MateCrowd.step([] as Array[MateBrain], 1.0 / 60.0)
+	_crowd_run(odd, 2.0)
+	odd[0].place(30.0, 500.0)
+	odd[0].drop(NAN, INF)
+	odd[2].place(30.0, 500.0)
+	odd[2].drop(-5.0 * h, 0.0)
+	odd[3].place(30.0, 500.0)
+	odd[3].drop(5.0 * h, -3.0 * h)
+	_crowd_run(odd, 2.0)
+	var finite := true
+	for each in odd:
+		if each != null and not (is_finite(each.foot_x) and is_finite(each.foot_y) and each.velocity().is_finite()):
+			finite = false
+	_check(finite, "no NaN: no time at all, a NaN or huge frame, a NaN throw, a missing mate, a screen narrower than a mate, a 1-pixel mate")
+
+	# It costs next to nothing.
+	var four: Array[MateBrain] = [make.call("kori", 300.0), make.call("ember", 420.0), make.call("pebble", 900.0), make.call("lark", 1500.0)]
+	var started := Time.get_ticks_usec()
+	for i in range(2000):
+		MateCrowd.step(four, 1.0 / 60.0)
+	var each_step := (Time.get_ticks_usec() - started) / 2000.0
+	_check(each_step < 200.0, "four mates take %.1f microseconds a frame" % each_step)
+	library.close_all()
+
+
+## A mate called [param character], [param h] pixels tall, standing at [param x] on a 1920 by 1080
+## screen, for the checks above. Its random choices are always the same.
+func _crowd_brain(character: CharacterBase, clock: BeatClock, conductor: Conductor, settings: AppSettings,
+		x: float, h: float) -> MateBrain:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var brain := MateBrain.new(clock, conductor, settings, character, rng)
+	brain.height = h
+	brain.left_x = 0.0
+	brain.right_x = 1920.0
+	brain.top_y = 0.0
+	brain.floor_y = 1040.0
+	brain.place(x, brain.floor_y)
+	return brain
+
+
+## Moves [param brains] on by [param seconds] at [param fps] frames a second, bumping them into
+## each other after every frame as the app does, and calls [param watch] after each. Returns the
+## furthest the bumping moved a mate on the floor in one frame, in pixels.
+func _crowd_run(brains: Array[MateBrain], seconds: float, watch: Callable = Callable(), fps: float = 60.0) -> float:
+	var furthest := 0.0
+	var before := PackedFloat64Array()
+	before.resize(brains.size())
+	for i in range(roundi(seconds * fps)):
+		for k in range(brains.size()):
+			if brains[k] != null:
+				brains[k].update(1.0 / fps)
+				before[k] = brains[k].foot_x
+		MateCrowd.step(brains, 1.0 / fps)
+		for k in range(brains.size()):
+			if brains[k] != null and brains[k].on_floor():
+				furthest = maxf(furthest, absf(brains[k].foot_x - before[k]))
+		if watch.is_valid():
+			watch.call()
+	return furthest

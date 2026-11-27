@@ -9,6 +9,9 @@ class_name MateBrain
 ## It is a small "state machine": the mate is always in exactly one [enum State], and each
 ## state has its own function below ([method _idle_frame], [method _walk_frame], ...)
 ## that produces the pose for that state.
+##
+## Each brain moves as if it were alone; bumping into the other mates is worked out by
+## [MateCrowd] once every brain has moved, through the methods under "Other mates" below.
 
 ## What the mate is doing.
 enum State { IDLE, WALK, SIT, SLEEP, DANCE, DRAG, FALL }
@@ -26,6 +29,13 @@ const THROW_SPEED := 8.0
 const WALK_SPEED := 0.55     ## Walking speed in character heights per second.
 const GRAVITY_ACCEL := 15.0  ## Falling acceleration in character heights per second squared.
 const EDGE_MARGIN := 0.42    ## How close the feet may get to a screen edge, in character heights.
+## The fastest a mate knocked by another slides along the floor, in character heights per second
+## (see [method slide]).
+const MAX_SLIDE := 4.0
+## How quickly a slide along the floor slows down (per second; higher stops sooner).
+const SLIDE_FRICTION := 7.0
+## Bumps from other mates closer together than this (seconds) count as one (see [method bump]).
+const BUMP_REST := 0.6
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -107,6 +117,12 @@ var _sample_y := PackedFloat64Array()
 var _land_t := 10.0
 var _impact := 0.0
 var _poke_t := 10.0
+# A bump from another mate (see bump()): how long ago, which way it was pushed, and how hard.
+var _bump_t := 10.0
+var _bump_side := 0
+var _bump_strength := 0.0
+# Sliding along the floor after being knocked by a thrown mate, in pixels per second.
+var _slide_v := 0.0
 var _blink_in := 2.0
 var _blink_t := 0.0
 var _zzz_in := 0.0
@@ -170,10 +186,11 @@ func place(x: float, y: float) -> void:
 	foot_y = y
 
 
-## Lets go of the mate in mid-air so it falls to the floor, with an optional push.
+## Lets go of the mate in mid-air so it falls to the floor, with an optional push (pixels per
+## second; a push that is not a number is left out).
 func drop(vx: float = 0.0, vy: float = 0.0) -> void:
-	_vx = vx
-	_vy = vy
+	_vx = vx if is_finite(vx) else 0.0
+	_vy = vy if is_finite(vy) else 0.0
 	# A new mate drops in before its first frame is drawn, so this is early notice.
 	_character.prepare("fall")
 	_set_state(State.FALL, 0.0, 0.1)
@@ -303,14 +320,9 @@ func drag_to(x: float, y: float) -> void:
 func end_drag() -> void:
 	if state != State.DRAG:
 		return
-	var vx := 0.0
-	var vy := 0.0
-	var n := _sample_t.size()
-	if n >= 2:
-		var duration := _sample_t[n - 1] - _sample_t[0]
-		if duration > 0.015:
-			vx = (_sample_x[n - 1] - _sample_x[0]) / duration
-			vy = (_sample_y[n - 1] - _sample_y[0]) / duration
+	var moving := _drag_velocity()
+	var vx := moving.x
+	var vy := moving.y
 	var limit := 26.0 * height
 	vx = clampf(vx, -limit, limit)
 	vy = clampf(vy, -limit, limit)
@@ -355,6 +367,127 @@ func set_hover(hover: bool, look_x: float = 0.0, look_y: float = 0.0) -> void:
 	_look_y = clampf(look_y, -1.0, 1.0)
 
 
+# ---- Other mates (called by [MateCrowd], once every brain has moved) ---------------------------
+
+## True when this mate bumps into the others (the "Mates bump into each other" switch).
+func bumps_into_others() -> bool:
+	return _settings.collide
+
+
+## True while the mate is on the floor (or, with gravity off, standing in mid-air): standing,
+## walking, sitting, asleep or dancing. False while it is carried or falling.
+func on_floor() -> bool:
+	return state == State.IDLE or state == State.WALK or state == State.SIT \
+			or state == State.SLEEP or state == State.DANCE
+
+
+## True while dancing in the dance party, in step with every other mate.
+func in_party() -> bool:
+	return state == State.DANCE and _session != null and _session == _conductor.session
+
+
+## The furthest left the feet may go, in screen pixels (clear of the screen edge).
+func min_x() -> float:
+	return left_x + EDGE_MARGIN * height
+
+
+## The furthest right the feet may go, in screen pixels (clear of the screen edge).
+func max_x() -> float:
+	return right_x - EDGE_MARGIN * height
+
+
+## Which way the mate is walking: +1 right, -1 left, or 0 when it is not walking.
+func walking_direction() -> int:
+	if state != State.WALK:
+		return 0
+	return 1 if _walk_target - _base_x >= 0.0 else -1
+
+
+## How fast the mate is moving, in screen pixels per second: thrown or falling, carried by the
+## mouse, walking, or sliding along the floor after a knock. Zero when it stays where it is.
+func velocity() -> Vector2:
+	match state:
+		State.FALL:
+			return Vector2(_vx, _vy)
+		State.DRAG:
+			return _drag_velocity()
+		State.WALK:
+			return Vector2(walking_direction() * WALK_SPEED * height + _slide_v, 0.0)
+	return Vector2(_slide_v, 0.0)
+
+
+## Moves a mate that is on the floor sideways by up to [param dx] pixels, never past the screen
+## edges, and returns how far it really went. Used to ease mates apart; a mate in the air or
+## carried by the mouse is not moved (0 is returned).
+func shove(dx: float) -> float:
+	if dx == 0.0 or not on_floor() or is_nan(dx):
+		return 0.0
+	var to := foot_x + dx
+	# (A mate already past an edge, because the screen shrank, is not pushed further out; the
+	# next update brings it back in.)
+	if dx > 0.0:
+		to = minf(to, maxf(max_x(), foot_x))
+	else:
+		to = maxf(to, minf(min_x(), foot_x))
+	var moved := to - foot_x
+	_base_x += moved
+	foot_x = to
+	return moved
+
+
+## Gives a mate on the floor a push of [param vx] pixels per second that slides it along for a
+## moment, slowing as it goes: how it feels being hit by a thrown mate.
+func slide(vx: float) -> void:
+	if not on_floor() or is_nan(vx):
+		return
+	var limit := MAX_SLIDE * height
+	_slide_v = clampf(_slide_v + vx, -limit, limit)
+
+
+## Another mate bumped into this one, pushing it towards [param side] (+1 right, -1 left, 0 from
+## above): a little wobble and a surprised face. [param strength] goes from 0 (a brush) to 1 (a
+## hard knock); a hard one wakes it from a nap. Bumps closer together than [constant BUMP_REST]
+## seconds count as one, and a mate in the air or carried by the mouse does not wobble.
+func bump(side: int, strength: float) -> void:
+	if not on_floor() or _bump_t < BUMP_REST or is_nan(strength):
+		return
+	_bump_t = 0.0
+	_bump_side = signi(side)
+	_bump_strength = clampf(strength, 0.0, 1.0)
+	if state == State.SLEEP and strength >= 0.75:
+		wake()
+
+
+## The mate walked into another one on [param side] (+1: it is to the right): it turns round
+## and walks back the way it came, or, with no room behind it, stops. Nothing happens unless
+## it is walking that way.
+func walk_blocked(side: int) -> void:
+	if walking_direction() == 0 or walking_direction() != side:
+		return
+	var room := (_base_x - min_x()) if side > 0 else (max_x() - _base_x)
+	if room >= height and _rng.randf() < 0.75:
+		_walk_target = _base_x - side * minf(room, (0.8 + _rng.randf() * 1.6) * height)
+		_walk_phase = 0.0
+		_set_state(State.WALK, 0.0, 0.2)
+	else:
+		_set_state(State.IDLE, _random_idle(), 0.25)
+
+
+## While falling or thrown: puts the feet at [param at] and sets the speed to [param speed]
+## (screen pixels, and pixels per second), as when it bounces off another mate. The feet stay
+## inside the screen edges and never go below the floor. Does nothing unless falling.
+func fly(at: Vector2, speed: Vector2) -> void:
+	if state != State.FALL or not at.is_finite() or not speed.is_finite():
+		return
+	var limit := 26.0 * height
+	_vx = clampf(speed.x, -limit, limit)
+	_vy = clampf(speed.y, -limit, limit)
+	_base_x = _clamp_x(at.x)
+	_base_y = minf(at.y, floor_y)
+	foot_x = _base_x
+	foot_y = _base_y
+
+
 # ---- Simulation -------------------------------------------------------------------
 
 ## Moves the simulation on by [param dt] seconds. Call once per frame.
@@ -366,9 +499,7 @@ func update(dt: float) -> void:
 	_awake += dt
 	beat = _clock.beat()
 
-	var on_floor := state == State.IDLE or state == State.WALK or state == State.SIT \
-			or state == State.SLEEP or state == State.DANCE
-	if on_floor:
+	if on_floor():
 		# The floor can move: gravity toggled, taskbar resized, or dropped on another monitor.
 		if _base_y > floor_y:
 			_base_y = floor_y
@@ -378,6 +509,9 @@ func update(dt: float) -> void:
 		var party := _conductor.session
 		if _conductor.party_on and party != null and _session != party and state != State.FALL:
 			_begin_session(party)
+	# Knocked by a thrown mate: sliding along the floor for a moment.
+	if _slide_v != 0.0:
+		_slide_along(dt)
 
 	var target := MoveFrame.neutral()
 	var next_clip := "idle"
@@ -438,6 +572,10 @@ func update(dt: float) -> void:
 		frame.body.squash(-0.05 * hop + landing)
 		if state != State.SLEEP:
 			frame.limbs.face = LimbPose.Face.LOVE
+	# A wobble after another mate bumped into this one.
+	if _bump_t < 1.0:
+		_bump_t += dt
+		_add_bump_wobble(frame)
 
 	# Blink every few seconds.
 	_blink_in -= dt
@@ -485,6 +623,35 @@ func _clamp_x(x: float) -> float:
 	if hi > lo:
 		return clampf(x, lo, hi)
 	return (left_x + right_x) / 2.0
+
+
+## Moves the mate on along the floor while it slides from a knock (see [method slide]), slowing
+## all the time, and stopping at a screen edge.
+func _slide_along(dt: float) -> void:
+	if not on_floor():
+		_slide_v = 0.0
+		return
+	var step := _slide_v * dt
+	if absf(shove(step)) < absf(step) * 0.5:
+		_slide_v = 0.0  # up against an edge
+		return
+	_slide_v *= exp(-SLIDE_FRICTION * dt)
+	if absf(_slide_v) < 0.05 * height:
+		_slide_v = 0.0
+
+
+## Layers the wobble from a bump (see [method bump]) on top of this frame's pose: the body rocks
+## the way it was pushed (or squashes, when bumped from above), and the eyes go wide.
+func _add_bump_wobble(frame: MoveFrame) -> void:
+	var fade := _bump_strength * Ease.decay(_bump_t, 5.0)
+	var rock := cos(_bump_t * 17.0)
+	if _bump_side != 0:
+		frame.body.lean += _bump_side * 9.0 * fade * rock
+		frame.body.squash(0.03 * fade * absf(rock))
+	else:
+		frame.body.squash(0.12 * fade * rock)
+	if state != State.SLEEP and _bump_t < 0.45:
+		frame.limbs.face = LimbPose.Face.WIDE
 
 
 func _random_idle() -> float:
@@ -726,6 +893,16 @@ func _pick_direction(s: DanceSession) -> int:
 	if room_other >= need:
 		return -preferred
 	return 1 if room_right >= room_left else -1
+
+
+## How fast the mouse has been carrying the mate lately (pixels per second): the throwing speed.
+func _drag_velocity() -> Vector2:
+	var n := _sample_t.size()
+	if n >= 2:
+		var duration := _sample_t[n - 1] - _sample_t[0]
+		if duration > 0.015:
+			return Vector2((_sample_x[n - 1] - _sample_x[0]) / duration, (_sample_y[n - 1] - _sample_y[0]) / duration)
+	return Vector2.ZERO
 
 
 func _drag_frame(dt: float) -> MoveFrame:

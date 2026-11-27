@@ -138,6 +138,7 @@ const DEFAULTS := {
 	"settings.touch_help": "Tap the mate to poke it, double-tap to make it dance, drag it to carry it, and hold a finger on it for the menu.",
 	"settings.behaviour": "What the mates do",
 	"settings.tempo": "Tempo",
+	"settings.collide": "Mates bump into each other",
 	"settings.window": "On the desktop",
 	"settings.characters": "Your characters",
 	"settings.characters_saved_in": "Characters you add or make are saved in:",

@@ -89,6 +89,7 @@ func _build() -> void:
 	var behaviour := StudioUI.card(left, Labels.text("settings.behaviour"))
 	for switch: String in ["wander", "auto_dance", "gravity", "effects"]:
 		_add_switch(behaviour, switch, "menu." + switch)
+	_add_switch(behaviour, "collide", "settings.collide")
 	_tempo = OptionButton.new()
 	for bpm: int in AppSettings.TEMPOS:
 		_tempo.add_item(Labels.text("menu.tempo_bpm", {"bpm": bpm}))
