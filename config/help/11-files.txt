@@ -14,7 +14,9 @@ These are the real folders on this computer:
 - `settings.json`: what you chose in the menu and in Settings.
 - `buddy-studio-desktop.log`: what went wrong, if anything did. Send it along if you ask for help.
 - `labels.json` and `buddy_config.json`: your own labels and folder settings, if you changed any.
-- `ai_keys.cfg`: your own AI key, encrypted, if you added one.
+- `ai_keys.cfg`: your own AI key, encrypted, if you added one. It only opens on this computer.
+- `achievements.json`: your achievements and how far you have got towards the others.
+- `workshop_uploads.json`: which of your buddies you shared on the Steam Workshop (Steam only).
 
 ## Backing up
 Copy your characters folder to keep your buddies safe. To move them to another computer, copy the folder there, or zip it and drag the .zip onto a buddy.

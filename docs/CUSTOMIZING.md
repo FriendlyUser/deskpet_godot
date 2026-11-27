@@ -12,6 +12,10 @@ toolkit.
 | The app's name in the user folder, its icon, its window | Project Settings |
 | Builds for Windows, macOS, Linux, the web and Android | `export_presets.cfg` (Project > Export) |
 | What a phone leaves out | `app/platform.gd` |
+| The achievements, and what unlocks each | `config/achievements.json` |
+| Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
+| Per-monitor DPI awareness on Windows (on unless switched off) | Project Settings: `desktop_watch/per_monitor_dpi` |
+| The open-source notices shipped with each build | `tools/write_notices.gd` writes `THIRD_PARTY_NOTICES.txt` |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
 Each `config/` file ships inside every build. Players can lay their own over them, on their
@@ -180,13 +184,18 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   on Windows, `open-buddy-studio.sh` on Linux). `"studio_in_menu": false` removes the menu item
   only; `--studio` and the launchers still open it. Leave the launcher step out of
   `.github/workflows/build.yml` if you do not want them in your packages.
+- **Selling on Steam**: [STEAM.md](STEAM.md) covers GodotSteam, the App ID, achievements, the
+  Workshop, Steam Cloud, the store page and uploading builds.
+- **Licenses**: Help > Open-source licenses is made from what is in the build (Godot, its
+  libraries, and the license file of every add-on in `addons/`). Keep the desktop presets'
+  `addons/*/license*` include filter so add-on licenses ship with the build.
 
 ## Which buddies a build ships with
 
 Every buddy in `res://characters` ships in every build, unless you choose:
 
 ```bash
-python3 tools/choose_characters.py kori sprig     # ship Kori and Sprig only
+python3 tools/choose_characters.py kori lark      # ship Kori and Lark only
 python3 tools/choose_characters.py --list         # which ship now
 python3 tools/choose_characters.py --all          # all of them again
 ```
@@ -199,7 +208,7 @@ templates Buddy Studio's **New buddy...** copies. If the buddy a new mate starts
 (`default_character`) is left out, the first one chosen takes its place.
 
 The automatic build does the same when it is run by hand (Actions > Build > Run workflow) with
-**characters** filled in, for example `kori sprig`. Left empty, and on every push, it ships
+**characters** filled in, for example `kori lark`. Left empty, and on every push, it ships
 them all.
 
 ### Character packs: adding a buddy later
@@ -212,8 +221,8 @@ So a build can ship small, and each player adds just the buddies they want. (Rem
 code, so it has no pack; it is in every build anyway.)
 
 Buddies from the **DeskDancer desktop app** come over with `tools/convert_animation.py`, which
-turns its animated WebP files into sprite sheets with the same frame timings; Sprig was brought
-over like that (`characters/sprig/_source/README.md` has the two lines).
+turns its animated WebP files into sprite sheets with the same frame timings (the top of the
+script shows the two lines it takes). Bring over only characters you have the rights to sell.
 
 ## Making buddies part of your build
 

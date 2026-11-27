@@ -1,0 +1,9 @@
+/* Linux: the library shows Godot its entry point and nothing else. Its C++ runtime (operator
+   new/delete and the rest) stays private, so it can never be mixed up with the program's own
+   (that ends in a crash when the library is unloaded). */
+{
+	global:
+		desktop_watch_library_init;
+	local:
+		*;
+};

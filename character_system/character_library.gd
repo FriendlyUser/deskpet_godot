@@ -9,6 +9,9 @@ class_name CharacterLibrary
 ##   that is the user's own folder ([code]user://characters[/code]), a [code]characters[/code]
 ##   folder next to the program, and the characters that ship with the app
 ##   ([code]res://characters[/code]).
+## [br]3. on Steam, the Workshop buddies the player subscribed to ([SteamService]). Each is known
+##   as "workshop-" and its item number, and is read-only (Steam replaces its files when its
+##   author updates it); "Make an editable copy" in Buddy Studio gives the player one to change.
 ##
 ## A folder is a [b]picture character[/b] if it holds images, and a [b]drawn character[/b]
 ## if it holds a [code]character.gd[/code] script (only inside the project, in a
@@ -43,19 +46,27 @@ class CharacterInfo:
 	var folder := ""
 	## True for a drawn character (a character.gd script), false for a picture character.
 	var drawn := false
-	## True if its files can be changed here (false for characters inside an exported build).
+	## True if its files can be changed here (false for characters inside an exported build,
+	## and for Workshop buddies, whose files belong to Steam).
 	var writable := false
+	## The Steam Workshop item this buddy came from (0 for any other buddy).
+	var workshop_id := 0
 
-	func _init(character_id: String, name: String, path: String, is_drawn: bool) -> void:
+	func _init(character_id: String, name: String, path: String, is_drawn: bool, from_workshop: int = 0) -> void:
 		id = character_id
 		display_name = name
 		folder = path
 		drawn = is_drawn
-		writable = BuddyConfig.is_writable(path)
+		workshop_id = from_workshop
+		writable = from_workshop == 0 and BuddyConfig.is_writable(path)
 
 	## True for a character that ships inside the app (a res:// folder).
 	func is_bundled() -> bool:
 		return folder.begins_with("res://")
+
+	## True for a character that came from the Steam Workshop.
+	func is_workshop() -> bool:
+		return workshop_id != 0
 
 
 ## Extra folder to search, from the command line. Empty for none.
@@ -63,6 +74,8 @@ var extra_folder := ""
 ## The folders to search, in order. Empty (the usual) means "the ones in [BuddyConfig]";
 ## tests and tools can set their own.
 var folders := PackedStringArray()
+## The Workshop buddies, when a test or tool sets them itself; null (the usual) asks Steam.
+var workshop: Variant = null
 ## True while mates are on screen: a picture character then only decodes the clips it is
 ## showing, and lets them go again later. Tools that want every frame up front turn it off.
 var clips_on_demand := true
@@ -140,7 +153,29 @@ func scan() -> void:
 				continue
 			seen[id] = true
 			list.append(CharacterInfo.new(id, SpritePackLoader.read_display_name(folder), folder, false))
+
+	# Buddies from the Steam Workshop come last, so a copy in the user's own folder wins.
+	for item in workshop_items():
+		var id: String = item["id"]
+		var folder: String = item["folder"]
+		if seen.has(id) or not SpritePackLoader.looks_like_pack(folder):
+			continue
+		seen[id] = true
+		list.append(CharacterInfo.new(id, SpritePackLoader.read_display_name(folder), folder, false, int(item["file_id"])))
 	_available = list
+
+
+## The Workshop buddies to list: an Array of {"id", "file_id", "folder"}. Out of the box they come
+## from [SteamService] (none without Steam, or when [code]steam_workshop[/code] is off in
+## [BuddyConfig]); tests and tools can set [member workshop] instead.
+func workshop_items() -> Array[Dictionary]:
+	if workshop is Array:
+		var given: Array[Dictionary] = []
+		given.assign(workshop)
+		return given
+	if not BuddyConfig.current().steam_workshop:
+		return []
+	return SteamService.current().workshop_buddies()
 
 
 ## The folders searched by [method scan], in order: the command line's, then [member folders]

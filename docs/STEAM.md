@@ -1,0 +1,309 @@
+# Releasing Buddy Studio Desktop on Steam
+
+This guide is everything between "the app works" and "the app is on sale on Steam": what the
+app already does for Steam, what to switch on in Steamworks (Valve's site for developers), and a
+checklist for the store page and the release itself.
+
+Valve changes its rules and sizes now and then. Where a number matters (fees, waiting times,
+picture sizes), check it on the linked Steamworks page before relying on it.
+
+## What is already in the app
+
+| Steam feature (all free) | In this app | Where |
+| --- | --- | --- |
+| **Achievements** | 19, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
+| **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
+| **Rich presence** | Friends see "Dancing the Moonwalk with Kori". | `steam/rich_presence/english.vdf` |
+| **Steam Cloud** | Settings, buddies and achievements follow the player between computers. Needs no code: set up Auto-Cloud (below). | Steamworks only |
+| **SteamPipe** (uploading builds) | A script for uploading by hand, and an optional job in the automatic build. | `steam/upload.sh`, `.github/workflows/build.yml` |
+| **Steam Deck** | In gaming mode the mates live in the app's own window, as on a phone. In desktop mode they walk about the desktop. | `app/platform.gd` |
+| **Overlay, Families, Remote Play...** | Steam provides them without code. Test the overlay: see "Things to test". | |
+
+Things a desktop pet needs that are not Steam features, also in the app:
+
+- **Getting out of the way of full-screen games and videos.** Mates on that screen step aside
+  (hidden and stopped) until it closes. The app asks which window is in front about once a
+  second, through the DesktopWatch library (`addons/desktop_watch`, C++ source in
+  `native/desktop_watch`): `GetForegroundWindow` and `GetWindowRect` on Windows, the window
+  manager's standard properties on Linux. **No hooks, no DLL injection, nothing read from the
+  game**: there is nothing for anti-cheat software to flag. A player running a game with strict
+  anti-cheat sees only an ordinary program asking the ordinary questions.
+- **Click-through that does not cut the mate off.** With "Click through empty space", only the
+  mate takes clicks; the pointer is polled (`DisplayServer.mouse_get_position()`, no mouse
+  hooks). On Windows, where Godot's click-through region also clips drawing, the window keeps
+  all of itself and only a small square around the pointer lets the click through, so sparkles
+  and shadows are never cut off. **Let every click through** (ghost mode, from the tray icon)
+  lets every click past the mates.
+- **Sharp on every screen.** Godot 4.7 makes Windows programs "system" DPI aware, so on a second
+  screen with another scale Windows stretches them (blurry). DesktopWatch makes the app
+  per-monitor DPI aware before Godot opens a window; mates, Buddy Studio, menus and message boxes
+  all follow the scale of the screen they are on (Retina Macs and Wayland too, and X11's Xft.dpi),
+  with an **Interface size** setting to override it.
+- **Light on the CPU.** The app draws as often as what is on screen needs: the Smoothness cap
+  (60 out of the box) while a mate moves, 30 while they rest, 15 while they sleep, 5 while
+  they are out of the way of a full-screen game, and at most 30 on battery.
+- **A tray icon** (Windows notification area, macOS menu bar, Linux trays that support it).
+  Clicking it opens the menu, with **Call the mates back** for mates lost on an unplugged screen.
+- **Start when I log in**, off until the player switches it on (Settings > On the desktop). On
+  Steam the program then asks Steam to start it (see `steam_restart_through_steam`), so
+  achievements work and the playtime counts.
+- **A frame-rate limit** (Settings > Smoothness), 60 frames a second out of the box. A pet is on
+  screen all day, and reviews often mention a pet that makes a laptop's fan spin.
+- **Open-source licenses** (Help > Open-source licenses, and `THIRD_PARTY_NOTICES.txt` next to
+  the program in every desktop package and Steam depot). The Godot engine is under the MIT
+  license, which asks for its notice to go with every copy. Both are made from what is in the
+  build: Godot, the libraries inside Godot, and the license file of every add-on in `addons/`
+  (DesktopWatch's covers godot-cpp and, for Windows, the MinGW-w64 and GCC runtimes; GodotSteam's
+  its own). Exports include `addons/*/license*`. To write the file by hand:
+  `godot --headless -s tools/write_notices.gd`.
+- **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app
+  was written with Claude, Anthropic's AI model; no AI image or sound generator made any of its
+  art. That page also has the answers for Steam's content survey.
+
+## Step 1: Steamworks and GodotSteam
+
+1. **Join Steamworks** at [partner.steamgames.com](https://partner.steamgames.com/) and pay the
+   **Steam Direct fee**: US$100 per game, which Valve pays back once the game has made
+   US$1,000 ([Steam Direct](https://partner.steamgames.com/steamdirect)). Valve also asks for a
+   waiting period between paying the fee and releasing; see
+   [Onboarding](https://partner.steamgames.com/doc/gettingstarted/onboarding) for its length.
+   You get an **App ID**.
+2. **Add GodotSteam**, the add-on that connects Godot to Steam. In the Godot editor: AssetLib >
+   search "GodotSteam GDExtension 4.4+" > Download > Install. It goes in `addons/godotsteam/`
+   with Valve's Steam libraries for Windows, Linux and macOS. Commit it. Use version 4.14 or
+   newer (the project's code also copes with the older start-up call). GodotSteam's own
+   documentation is at [godotsteam.com](https://godotsteam.com/).
+   - The Web and Android export presets leave `addons/godotsteam/` out, as Steam is not on
+     those platforms.
+   - The app looks GodotSteam up by name while it runs, so the project still opens, runs and
+     passes its tests without it. Without it, Steam is simply off.
+3. **Set the App ID.** Do not commit it to `config/buddy_config.json` if you also sell the app
+   elsewhere (itch.io, your own site): a build with an App ID asks Steam to start it. Instead:
+   - **Automatic builds**: add the repository *variable* `STEAM_APP_ID`. The Steam job (Step 4)
+     writes it into the Steam builds only.
+   - **Trying it from the Godot editor**: put `{"steam_app_id": 1234560}` in the
+     `buddy_config.json` in your own user folder (Help > Where your files are), or start with
+     `--config my-steam.json`. Steam must be running, logged in to an account that owns the
+     game.
+   - **Trying an exported build outside Steam**: put a file named `steam_appid.txt` holding the
+     App ID next to the program. Never ship that file (it is in `.gitignore`).
+
+The settings for Steam in `config/buddy_config.json`:
+
+| Setting | Out of the box | What it does |
+| --- | --- | --- |
+| `steam_app_id` | `0` | The App ID. 0 = no Steam at all. |
+| `steam_restart_through_steam` | `true` | Started some other way (a double-click, "Start when I log in")? Steam starts it again, so achievements work and the playtime counts. Never from the editor or with a `steam_appid.txt`. |
+| `steam_workshop` | `true` | Show subscribed Workshop buddies, and the Share button in Buddy Studio. |
+| `achievements` | `true` | Keep achievements at all (with or without Steam). |
+
+Settings > Your characters shows **Find more on the Steam Workshop** while Steam is on, and the
+log says why Steam is off when it is (`Steam: ...`).
+
+## Step 2: set up the game in Steamworks
+
+All in Steamworks > your app > **App Admin** (Edit Steamworks Settings). Press **Publish**
+afterwards: nothing takes effect until it is published.
+
+### Achievements and stats (Stats & Achievements)
+
+Make each achievement with **exactly** the id below as its API name. The names and descriptions
+are the ones the app shows; change them in `config/achievements.json` and here together.
+Ready-made 256 x 256 icons are in `steam/achievement_icons/` (made by
+`godot --headless -s tools/steam/make_achievement_icons.gd` from Kori and Ember's pictures; swap
+in drawn ones whenever you like). Steamworks can make the grey "unachieved" icon from each.
+
+| API name | Name | Description | Unlocked when | Hidden |
+| --- | --- | --- | --- | --- |
+| `HELLO_THERE` | Hello There | Give your buddy a click. | 1 click | |
+| `BEST_FRIENDS` | Best Friends | Click your buddies 500 times. | 500 clicks | |
+| `RISE_AND_SHINE` | Rise and Shine | Wake a napping buddy with a click. | 1 wake-up | |
+| `FIRST_DANCE` | First Dance | Watch your buddy dance. | 1 dance | |
+| `DANCE_MACHINE` | Dance Machine | Watch 250 dances. | 250 dances | |
+| `FULL_REPERTOIRE` | Full Repertoire | See all 15 built-in dance moves. | 15 different moves | |
+| `SIGNATURE_MOVES` | Signature Moves | See 3 dances that belong to a character. | 3 characters' own dances | |
+| `YEET` | Yeet | Throw your buddy across the screen. | 1 throw | |
+| `FREQUENT_FLYER` | Frequent Flyer | Throw your buddies 100 times. | 100 throws | |
+| `NAP_TIME` | Nap Time | Catch your buddy taking a nap. | 1 nap | |
+| `PARTY_STARTER` | Party Starter | Start a dance party. | 1 party | |
+| `FULL_HOUSE` | Full House | Have 3 mates on the desktop at once. | 3 mates | |
+| `MEET_THE_GANG` | Meet the Gang | Meet 3 different characters. | 3 characters | |
+| `GOOD_COMPANY` | Good Company | Spend an hour together. | 60 minutes running | |
+| `OLD_FRIENDS` | Old Friends | Spend 24 hours together. | 1,440 minutes running | yes |
+| `BUDDY_MAKER` | Buddy Maker | Make or add a buddy of your own. | 1 buddy made or added | |
+| `SAY_CHEESE` | Say Cheese | Export an animation as a GIF or PNG. | 1 export | |
+| `SHARING_IS_CARING` | Sharing Is Caring | Share a buddy on the Steam Workshop. | 1 Workshop share | |
+| `ADOPTED` | Adopted | Bring a buddy home from the Steam Workshop. | 1 Workshop buddy shown | |
+
+Then make four **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
+`pokes`, `dances`, `throws`, `minutes`. To show a progress bar on an achievement, choose its
+stat under the achievement's "Progress Stat" (for example `BEST_FRIENDS` with `pokes`, min 0,
+max 500).
+
+### Rich presence (Community > Rich Presence)
+
+Upload `steam/rich_presence/english.vdf`. Copy it for each language you translate the store
+page into.
+
+### Steam Cloud (Steam Cloud)
+
+Use **Auto-Cloud**: Steam copies files from the player's folder itself; the app needs no code.
+
+- **Byte quota per user**: 100 MB (buddies are pictures); **files per user**: 2,000.
+- **Root paths** (one root, with overrides, so the files are shared between Windows, macOS and
+  Linux):
+
+  | Root | Subdirectory | Pattern | Recursive |
+  | --- | --- | --- | --- |
+  | `WinAppDataRoaming` | `Buddy Studio Desktop` | `*.json` | no |
+  | `WinAppDataRoaming` | `Buddy Studio Desktop/characters` | `*` | yes |
+
+  with **Root overrides** for both rows: macOS > `MacAppSupport`, Linux > `LinuxXdgDataHome`
+  (same subdirectory). These are the app's user folders: `%APPDATA%\Buddy Studio Desktop`,
+  `~/Library/Application Support/Buddy Studio Desktop` and `~/.local/share/Buddy Studio Desktop`.
+- `*.json` is `settings.json`, `achievements.json`, and the player's own `labels.json` and
+  `buddy_config.json`. **Leave out `ai_keys.cfg`**: it is encrypted with the computer's own id,
+  so it cannot be opened anywhere else.
+- If you rename the app's folder (Project Settings > Application > Config > Custom User Dir
+  Name), change the subdirectory here too.
+
+### The Workshop (Workshop > General)
+
+Switch on **Enable ISteamUGC for file transfer**, and make the Workshop visible to players when
+you are ready. Shared buddies carry the tag `Buddy`; add it to the Workshop's tags if you set
+tags up. Players must accept the Workshop agreement before their first item is visible to
+others; the app opens the item's page in Steam for that when Steam says so.
+
+### Installation and launch options (Installation > General, and SteamPipe > Depots)
+
+- **Depots**: one each for Windows, Linux and macOS. The automatic Steam job uploads to
+  App ID + 1 (Windows), + 2 (Linux) and + 3 (macOS), the way
+  [steam-deploy](https://github.com/game-ci/steam-deploy) numbers depots; Steamworks suggests
+  those numbers when the depots are added in that order. If yours differ, use
+  `steam/upload.sh`, which takes each depot's number.
+- **Launch options**:
+
+  | Description | Executable | Arguments | OS |
+  | --- | --- | --- | --- |
+  | (none: the default) | `BuddyStudioDesktop.exe` | | Windows |
+  | Open Buddy Studio | `BuddyStudioDesktop.exe` | `--studio` | Windows |
+  | (none) | `BuddyStudioDesktop.x86_64` | | Linux + SteamOS |
+  | Open Buddy Studio | `BuddyStudioDesktop.x86_64` | `--studio` | Linux + SteamOS |
+  | (none) | `BuddyStudioDesktop.app` | | macOS |
+  | Open Buddy Studio | `BuddyStudioDesktop.app` | `--studio` | macOS |
+
+## Step 3: the store page
+
+Make the store page early and set it to **Coming Soon**: wishlists collect from then on, and
+Valve asks for the page to be visible for a while before release (two weeks is the figure most
+guides give). Valve reviews the store page and the build separately before release
+([review process](https://partner.steamgames.com/doc/store/review_process)); allow several
+days for each.
+
+- **Pictures** (sizes from [Graphical assets](https://partner.steamgames.com/doc/store/assets);
+  check there, as they changed in 2024): header capsule 920 x 430, small capsule 462 x 174,
+  main capsule 1232 x 706, vertical capsule 748 x 896, page background 1438 x 810, library
+  capsule 600 x 900, library header 920 x 430, library hero 3840 x 1240, library logo
+  1280 x 720, community icon 184 x 184, and at least 5 screenshots (1920 x 1080). Capsules may
+  show only the game's art and name: no review scores, awards or "sale" text.
+  `docs/buddies.gif`, `docs/studio.png` and the tutorial video are a start for screenshots.
+- **A trailer.** `tools/tutorial/` records the 75-second tour from the app itself; a shorter,
+  livelier cut makes a good store trailer.
+- **Description, tags, languages.** Tags that fit: Casual, Cute, Relaxing, Simulation, Idler,
+  Level Editor (Buddy Studio). The
+  app is in English; every word in it can be translated (`config/labels.json`,
+  `config/help/`, `config/achievements.json`).
+- **System requirements.** Windows 10 or newer (64-bit), macOS (Intel or Apple Silicon), Linux
+  (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility" renderer).
+  Check Godot 4.7's own minimums for macOS.
+- **Content survey and age rating.** Fill in the content survey, and the free IARC
+  questionnaire in Steamworks for age ratings.
+- **AI.** Valve asks every game whether it uses generative AI for anything players see,
+  pre-made or made while the game runs ("live-generated"), and for live-generated content, what
+  guardrails stop it making something illegal. Players can report such content through the
+  overlay. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) has the full story and suggested answers. In
+  short:
+  - **Pre-generated: yes.** Most of the code, the in-app text (help, menus, achievements) and the
+    scripts that draw the bundled characters were written with Claude (Anthropic), directed by
+    the developer; the commit history marks every such change. Say so in the survey and, if you
+    like, in the store description.
+  - The bundled buddies are drawn by scripts (`characters/*/_source/make_frames.py`), not by an
+    AI image tool.
+  - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
+    while the app runs. That is live-generated content. Either disclose it (guardrails: the
+    player's own key and account, Google's own safety filters, the app asks before every
+    request, and the result stays on the player's computer unless they choose to share it), or
+    take the feature out of the Steam builds: set the repository variable
+    `STEAM_ALLOW_API_KEYS` to `false` (the Steam job then writes `"allow_api_keys": false`).
+  - The **AI prompts** tab only writes text for the player to copy into a tool of their own; it
+    makes nothing itself.
+- **Which buddies.** The Steam builds ship every buddy in `characters/`, unless the repository
+  variable `STEAM_CHARACTERS` names the ones to ship (folder names, for example
+  `kori lark rowan`). For builds made by hand, use `python3 tools/choose_characters.py` the same
+  way (see CUSTOMIZING.md). Ship only characters you have the rights to sell: everything in the
+  repository now is original or public domain.
+- **Privacy.** The app sends nothing anywhere, except to Google or Anthropic when a player uses
+  their own AI key, and to Steam. A short privacy policy saying so is worth linking from the
+  store page.
+
+**Before release, also change** `com.example.buddystudiodesktop` (the macOS bundle id and
+Android package name in `export_presets.cfg`) to an id of your own, such as
+`com.yourname.buddystudiodesktop`. Players will not see it, but Apple's notarization and Google
+Play use it, and it cannot be changed later without the Android app counting as a new one.
+
+**Free extras worth a look:** a **Playtest** (a free separate app for testers, with its own
+sign-up button on the store page), a **demo** (needed for Steam Next Fest), **Steam Trading
+Cards** (offered by Valve once a game sells enough; needs card art), and **Steam Inventory**
+(item drops such as hats for buddies; would need code).
+
+## Step 4: uploading builds
+
+**Automatically.** Pushing a tag such as `v1.6.0` runs the "Build" workflow. With these set in
+the repository (Settings > Secrets and variables > Actions), it also exports Windows, Linux and
+macOS builds with the App ID in them and uploads them with SteamPipe, to the branch `beta` (or
+the variable `STEAM_BRANCH`):
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `STEAM_APP_ID` | the App ID |
+| Variable | `STEAM_BRANCH` | optional; a branch made in Steamworks (SteamPipe > Builds). Never `default`. |
+| Variable | `STEAM_ALLOW_API_KEYS` | optional; `false` takes the AI keys tab out of the Steam builds |
+| Variable | `STEAM_CHARACTERS` | optional; the buddies the Steam builds ship (folder names). Unset: all of them |
+| Secret | `STEAM_USERNAME` | a Steam account made only for uploading builds |
+| Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64, after logging in once with steamcmd so Steam Guard knows it (see [steam-deploy](https://github.com/game-ci/steam-deploy)) |
+
+Try the build on the beta branch (Steam > the game > Properties > Betas), then put it live on
+the default branch in Steamworks > SteamPipe > Builds.
+
+**By hand.** `steam/upload.sh` lays the downloaded packages out for the depots and runs
+steamcmd; the top of the file explains it.
+
+## Things to test on Steam before release
+
+The Steam code is written against GodotSteam's documented calls and tested here with a
+stand-in that has the same names (`tests/run_tests.gd`, "Steam"). Try it once with the real
+add-on and your App ID:
+
+1. Start from Steam. The log (`buddy-studio-desktop.log`) says `Steam: started for app ...`.
+2. Click a buddy: **Hello There** appears above it and on Steam (it can take a few seconds).
+3. Friends list: your status reads "Hanging out with Kori".
+4. Share a buddy from Buddy Studio; accept the agreement on its page; subscribe from a second
+   account: it appears under **Character** and in the Buddies tab as "from the Steam Workshop".
+5. Start the program directly (double-click): Steam starts it again.
+6. **Windows, two screens with different scales** (say a laptop at 150% and a monitor at 100%):
+   drag a mate from one to the other. It should stay sharp and keep its size, and Buddy Studio
+   should resize as it crosses. The log says `per-monitor DPI` at start-up when the DesktopWatch
+   library took effect (`tests/check_native.gd` prints it too).
+7. **A full-screen game**, ideally one with anti-cheat (any competitive online game): the mates
+   on its screen step aside within a second and come back when you alt-tab or quit. Also a video
+   in a browser's full screen, and a maximised ordinary window (the mates must stay).
+8. **Click-through on Windows**: click on the empty space round a dancing mate (the click should
+   reach the window below, and the sparkles should not be cut off), and try **Let every click
+   through** from the tray icon.
+9. **The overlay.** Each mate is a small, see-through, borderless window that is always on top
+   and never takes focus. Check that Shift+Tab, the achievement pop-ups and the overlay's
+   drawing do not leave a black box or a frame around a mate. If they do, the in-app note above
+   the mate already announces achievements, so turning the overlay off for the game is fine.
+10. A Steam Deck in gaming mode, if you can: the mates should be in one landscape window.
+11. Steam Cloud: change a setting on one computer, start on another.

@@ -1,0 +1,56 @@
+// ============================================================================================
+//  ACHIEVEMENTS - edit this file to change, add or remove them. Ships inside every build.
+// ============================================================================================
+//
+//  Each achievement is unlocked when one of the app's counters ("stat") reaches "goal".
+//  The counters the app keeps:
+//    pokes           clicks (or taps) on a mate
+//    wake_ups        clicks that woke a napping mate
+//    dances          dances started (double-click, the menu, or on its own)
+//    moves_seen      different built-in dance moves danced (there are 15)
+//    own_dances      different dances of the characters' own danced (Kori's Ice Skate...)
+//    throws          mates thrown (let go while the mouse was moving fast)
+//    naps            naps
+//    parties         dance parties started
+//    most_mates      the most mates on the desktop at once
+//    characters_seen different characters shown
+//    minutes         minutes the app has been running
+//    buddies_made    buddies made or added (Buddy Studio, drag and drop, the inbox)
+//    exports         GIFs and PNGs exported from Buddy Studio
+//    workshop_shares buddies shared on the Steam Workshop
+//    workshop_buddies buddies from the Steam Workshop shown on the desktop
+//
+//  "id" is also the achievement's API name in Steamworks: on Steam, enter every one there with
+//  the same id, name and description (docs/STEAM.md shows how). Its icons are made there too.
+//  "hidden": true keeps the description secret until it is unlocked. "steam_only": true is
+//  for one that can only be had on Steam: builds without Steam leave it out.
+//  The names and descriptions here are the ones the app shows (translate them here too).
+//
+//  "stats" lists the counters that are also Steam stats (an INT stat with that API name must
+//  exist in Steamworks). Steam then shows progress towards the achievements that use them.
+// ============================================================================================
+{
+  "achievements": [
+    {"id": "HELLO_THERE", "name": "Hello There", "description": "Give your buddy a click.", "stat": "pokes", "goal": 1},
+    {"id": "BEST_FRIENDS", "name": "Best Friends", "description": "Click your buddies 500 times.", "stat": "pokes", "goal": 500},
+    {"id": "RISE_AND_SHINE", "name": "Rise and Shine", "description": "Wake a napping buddy with a click.", "stat": "wake_ups", "goal": 1},
+    {"id": "FIRST_DANCE", "name": "First Dance", "description": "Watch your buddy dance.", "stat": "dances", "goal": 1},
+    {"id": "DANCE_MACHINE", "name": "Dance Machine", "description": "Watch 250 dances.", "stat": "dances", "goal": 250},
+    {"id": "FULL_REPERTOIRE", "name": "Full Repertoire", "description": "See all 15 built-in dance moves.", "stat": "moves_seen", "goal": 15},
+    {"id": "SIGNATURE_MOVES", "name": "Signature Moves", "description": "See 3 dances that belong to a character.", "stat": "own_dances", "goal": 3},
+    {"id": "YEET", "name": "Yeet", "description": "Throw your buddy across the screen.", "stat": "throws", "goal": 1},
+    {"id": "FREQUENT_FLYER", "name": "Frequent Flyer", "description": "Throw your buddies 100 times.", "stat": "throws", "goal": 100},
+    {"id": "NAP_TIME", "name": "Nap Time", "description": "Catch your buddy taking a nap.", "stat": "naps", "goal": 1},
+    {"id": "PARTY_STARTER", "name": "Party Starter", "description": "Start a dance party.", "stat": "parties", "goal": 1},
+    {"id": "FULL_HOUSE", "name": "Full House", "description": "Have 3 mates on the desktop at once.", "stat": "most_mates", "goal": 3},
+    {"id": "MEET_THE_GANG", "name": "Meet the Gang", "description": "Meet 3 different characters.", "stat": "characters_seen", "goal": 3},
+    {"id": "GOOD_COMPANY", "name": "Good Company", "description": "Spend an hour together.", "stat": "minutes", "goal": 60},
+    {"id": "OLD_FRIENDS", "name": "Old Friends", "description": "Spend 24 hours together.", "stat": "minutes", "goal": 1440, "hidden": true},
+    {"id": "BUDDY_MAKER", "name": "Buddy Maker", "description": "Make or add a buddy of your own.", "stat": "buddies_made", "goal": 1},
+    {"id": "SAY_CHEESE", "name": "Say Cheese", "description": "Export an animation as a GIF or PNG.", "stat": "exports", "goal": 1},
+    {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true},
+    {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true},
+  ],
+
+  "stats": ["pokes", "dances", "throws", "minutes"],
+}

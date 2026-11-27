@@ -308,6 +308,7 @@ func _finish(result: Dictionary) -> void:
 	var problems: PackedStringArray = result["problems"]
 	var lines := PackedStringArray()
 	if not written.is_empty():
+		Achievements.current().add("exports")
 		var shown := written[0] if written.size() == 1 else "%s (+%d more)" % [written[0], written.size() - 1]
 		lines.append(Labels.text("studio.export_done", {"path": shown}))
 	for problem in problems:

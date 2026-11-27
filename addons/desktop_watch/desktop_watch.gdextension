@@ -1,0 +1,18 @@
+; DesktopWatch: asks the desktop whether a full-screen game or video is in front, whether the
+; computer is on battery, and the user's interface scale. Read-only questions, no hooks, no
+; injection. Source: native/desktop_watch (C++, godot-cpp). See native/desktop_watch/README.md.
+;
+; There is no macOS build: on a Mac a full-screen app has a Space of its own, where the buddies
+; are not shown anyway, and the app works without the extension (it checks with
+; ClassDB.class_exists("DesktopWatch")).
+
+[configuration]
+
+entry_symbol = "desktop_watch_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.x86_64 = "res://addons/desktop_watch/bin/desktop_watch.windows.x86_64.dll"
+linux.x86_64 = "res://addons/desktop_watch/bin/libdesktop_watch.linux.x86_64.so"

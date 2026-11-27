@@ -1,0 +1,15 @@
+// SteamPipe build script, filled in by steam/upload.sh (do not upload this file as it is).
+// ${...} are replaced by the script; see steam/README.md.
+"AppBuild"
+{
+	"AppID"		"${STEAM_APP_ID}"
+	"Desc"		"${DESCRIPTION}"
+	"ContentRoot"	"${CONTENT_ROOT}"
+	"BuildOutput"	"${BUILD_OUTPUT}"
+	"SetLive"	"${SET_LIVE}"
+	"Preview"	"${PREVIEW}"
+	"Depots"
+	{
+${DEPOTS}
+	}
+}

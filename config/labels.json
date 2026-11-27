@@ -50,7 +50,7 @@
   "help.about_intro": "{app} is a little buddy that lives on your desktop and dances, and a toolkit for making buddies of your own.",
   "help.about_made_by": "Made by",
   "help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
-  "help.about_thanks": "Remix, Kori, Ember and Pebble are original characters made for {app}. Sherlock and Dracula are original designs of public-domain characters from the stories of Arthur Conan Doyle and Bram Stoker. Sprig is fan art of a Nintendo character, from a commissioned drawing; Nintendo had no part in it. {app} is built with the Godot engine.",
+  "help.about_thanks": "Remix, Kori, Ember, Pebble, Lark and Rowan are original characters made for {app}. Sherlock and Dracula are original designs of public-domain characters from the stories of Arthur Conan Doyle and Bram Stoker. {app} is built with the Godot engine.",
   "help.about_thanks_heading": "Thanks",
   "help.about_title": "About and credits",
   "help.about_version": "Version",

@@ -75,4 +75,21 @@
   // nothing contacts an AI unless the user presses a button that says so.
   // false = hide the AI keys tab and those buttons; nothing ever contacts an AI service.
   "allow_api_keys": true,
+
+  // ACHIEVEMENTS: unlocked as the buddies are used (the list is config/achievements.json),
+  // kept on this computer and shown on the Settings page. On Steam they are Steam achievements
+  // too. false = no achievements anywhere.
+  "achievements": true,
+
+  // STEAM (only for a build that is sold on Steam). Steam is only used when the GodotSteam
+  // add-on is in the project too: see docs/STEAM.md. Leave the App ID at 0 for builds that
+  // are not on Steam (itch.io, your own site...): nothing then touches Steam.
+  "steam_app_id": 0,
+  // Started some other way than by Steam (double-clicking the program, "Start when I log in")?
+  // Steam starts it again itself, so achievements, the Workshop and playtime always work.
+  // (Not from the Godot editor, nor with a steam_appid.txt next to the program.)
+  "steam_restart_through_steam": true,
+  // Show the Steam Workshop buddies a player subscribed to, and "Share on the Steam Workshop"
+  // in Buddy Studio. Switch the Workshop on for the game in Steamworks first.
+  "steam_workshop": true,
 }

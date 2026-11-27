@@ -1,0 +1,5 @@
+#!/bin/sh
+# Zig as a C/C++ toolchain that targets an old glibc (see ../SConstruct, zig=yes).
+export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-${TMPDIR:-/tmp}/zig-cache}"
+export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$ZIG_GLOBAL_CACHE_DIR}"
+exec python3 -m ziglang ranlib "$@"
