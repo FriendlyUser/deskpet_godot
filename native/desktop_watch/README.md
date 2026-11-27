@@ -39,9 +39,18 @@ building anything. To rebuild them (after changing `src/`):
 
 ```bash
 sh get_godot_cpp.sh                                              # once: godot-cpp, pinned
-scons platform=linux target=template_release                    # needs libx11-dev
+pip install scons ziglang                                        # once
+scons platform=linux target=template_release zig=yes            # needs libx11-dev
 scons platform=windows target=template_release use_mingw=yes    # from Linux, needs mingw-w64
 ```
+
+**Linux: build with `zig=yes`.** It compiles with Zig's toolchain for glibc 2.28, the same
+old glibc Godot's own Linux builds need, so the library loads on older distributions and in
+Steam's Linux runtime. A plain build (without `zig=yes`) needs the glibc of the machine it was
+built on (2.38 on Ubuntu 24.04, say), and would not load on anything older: the app would then
+carry on without it. The Linux library exports only its entry point (`exports.map`) and stays
+loaded until the program exits (`-z nodelete`), so its C++ runtime's clean-up never runs after
+it has been unloaded. The automatic build checks both.
 
 On Windows with Visual Studio, `scons platform=windows target=template_release`. One library
 per platform serves the editor, debug and release builds (it has no editor features). The

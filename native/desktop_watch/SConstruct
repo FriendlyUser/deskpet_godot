@@ -2,7 +2,8 @@
 # Builds the DesktopWatch GDExtension into ../../addons/desktop_watch/bin/.
 #
 #   sh get_godot_cpp.sh                                   # once: fetches godot-cpp next to this folder
-#   scons platform=linux target=template_release          # Linux (needs the X11 headers, libx11-dev)
+#   scons platform=linux target=template_release zig=yes  # Linux, for glibc 2.28 (pip install ziglang;
+#                                                         # needs the X11 headers, libx11-dev)
 #   scons platform=windows target=template_release use_mingw=yes   # Windows, from Linux with MinGW-w64
 #   scons platform=windows target=template_release        # Windows, on Windows with Visual Studio
 #
@@ -11,12 +12,40 @@
 import os
 
 godot_cpp = ARGUMENTS.get("godot_cpp", os.environ.get("GODOT_CPP", "godot-cpp"))
-env = SConscript(os.path.join(godot_cpp, "SConstruct"), {"api_version": "4.7"})
+exports = {"api_version": "4.7"}
+
+# zig=yes (Linux): compile with Zig's toolchain (pip install ziglang) for glibc 2.28, the same
+# old glibc Godot's own Linux builds need, so the library loads on older distributions and in
+# Steam's Linux runtime too. A plain build needs the glibc of the machine it was built on.
+# The committed Linux library is built this way.
+if ARGUMENTS.pop("zig", "no") == "yes":
+    tools = os.path.join(Dir(".").srcnode().abspath, "zig")
+    base = Environment(tools=["default"], PLATFORM="")
+    base["CC"] = os.path.join(tools, "cc")
+    base["CXX"] = os.path.join(tools, "c++")
+    base["AR"] = os.path.join(tools, "ar")
+    base["RANLIB"] = os.path.join(tools, "ranlib")
+    exports["env"] = base
+    ARGUMENTS["use_static_cpp"] = "no"  # (Zig links its C++ library into the library itself)
+
+env = SConscript(os.path.join(godot_cpp, "SConstruct"), exports)
 
 env.Append(CPPPATH=["src/"])
 sources = Glob("src/*.cpp")
+if "env" in exports and env["platform"] in ("linux", "freebsd"):
+    # Zig brings its own C library headers; the X11 headers come from the system, looked at last.
+    env.Append(CCFLAGS=["-idirafter", "/usr/include"])
+    env["SHOBJSUFFIX"] = ".o"  # (Zig's linker only knows .o)
 
 platform = env["platform"]
+if platform in ("linux", "freebsd"):
+    # Only the entry point is exported (see exports.map). And the library stays in memory once
+    # loaded (-z nodelete): its C++ runtime's clean-up runs when the program exits, after Godot
+    # has let go of its extensions, and must still find its code there (without it, the
+    # program crashes on the way out).
+    env.Append(LINKFLAGS=["-Wl,--version-script=" + File("exports.map").srcnode().abspath, "-Wl,-Bsymbolic",
+                          "-Wl,-z,nodelete"])
+
 if platform == "windows":
     env.Append(LIBS=["user32", "shell32"])
     name = "desktop_watch.windows.{}.dll".format(env["arch"])

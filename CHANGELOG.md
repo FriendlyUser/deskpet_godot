@@ -44,6 +44,10 @@
   suggested answers for Steam's content survey.
 - Automatic builds: a job that builds DesktopWatch from source, and one that loads it in Godot's
   Windows build on Windows (`tests/check_native.gd`).
+- The Linux library is built with Zig for glibc 2.28 (`zig=yes`), so it loads on older
+  distributions and in Steam's Linux runtime (a plain build on Ubuntu 24.04 needed glibc 2.38).
+  It exports only its entry point and stays loaded until exit, which keeps the program from
+  crashing on the way out; the automatic build checks both.
 
 ### Changed
 - The Web, Android and macOS export presets leave out `addons/desktop_watch/`; `native/` is

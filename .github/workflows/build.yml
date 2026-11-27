@@ -107,7 +107,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q mingw-w64 libx11-dev
-          python3 -m pip install --quiet scons
+          python3 -m pip install --quiet scons ziglang
 
       - name: Fetch godot-cpp
         run: sh native/desktop_watch/get_godot_cpp.sh
@@ -116,9 +116,25 @@ jobs:
         working-directory: native/desktop_watch
         run: |
           set -euo pipefail
-          scons -j4 platform=linux target=template_release
+          scons -j4 platform=linux target=template_release zig=yes
           scons -j4 platform=windows target=template_release use_mingw=yes
           ls -la ../../addons/desktop_watch/bin
+
+      # The Linux library must load on old distributions and in Steam's Linux runtime: it may
+      # need glibc 2.28 at most (as Godot itself), and show Godot nothing but its entry point.
+      - name: Check the Linux library
+        run: |
+          set -euo pipefail
+          lib=addons/desktop_watch/bin/libdesktop_watch.linux.x86_64.so
+          newest=$(objdump -T "$lib" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "needs $newest"
+          if [ "$(printf '%s\nGLIBC_2.28\n' "$newest" | sort -V | tail -1)" != "GLIBC_2.28" ]; then
+            echo "::error::$lib needs $newest; build it with zig=yes"
+            exit 1
+          fi
+          exported=$(nm -D --defined-only "$lib" | awk '{print $3}')
+          echo "exports: $exported"
+          [ "$exported" = "desktop_watch_library_init" ]
 
       - uses: actions/upload-artifact@v4
         with:
