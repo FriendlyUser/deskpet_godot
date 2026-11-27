@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_loader_helpers()
 	_test_kori()
 	_test_ember()
+	_test_sprig()
 	_test_image_template()
 	_test_sprite_maps()
 	_test_remix()
@@ -198,6 +199,28 @@ func _test_kori() -> void:
 	kori.close()
 
 
+func _test_sprig() -> void:
+	print("Sprig (picture character brought over from the desktop app)")
+	var result: Variant = SpritePackLoader.load_pack("sprig", "res://characters/sprig")
+	_check(result is SpriteCharacter, "Sprig loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var sprig: SpriteCharacter = result
+	_check(sprig.load_now(true) and sprig.problem() == "", "every clip of Sprig decodes")
+	_check(sprig.display_name == "Sprig" and is_equal_approx(sprig.preferred_height, 165.0) and sprig.clip_names().size() == 7,
+		"name, height and seven clips")
+	var dance_names := []
+	for clip in sprig.dance_clips:
+		dance_names.append(clip.display_name)
+	_check(dance_names == ["Sword Pump", "Spin Attack"], "dances in order: %s" % [dance_names])
+	# The desktop app's timings came over exactly, so the dances still keep to the beat.
+	var idle := sprig.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 58 and absf(idle.duration() - 14.29) < 0.001, "idle has 58 frames over 14.29 s, as in the desktop app")
+	_check(is_equal_approx(sprig.get_clip("dance_spin_attack").seconds, 2.0) and is_equal_approx(sprig.get_clip("dance").seconds, 1.0),
+		"Spin Attack lasts two beats' worth (2 s) and Sword Pump one second")
+	sprig.close()
+
+
 func _test_ember() -> void:
 	print("Ember (picture character with WebP sprite sheets)")
 	var result: Variant = SpritePackLoader.load_pack("ember", "res://characters/ember")
@@ -277,7 +300,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	_check(ids.has("remix") and ids.has("kori") and ids.has("ember"), "the library finds Remix, Kori and Ember: %s" % [ids])
+	_check(ids.has("remix") and ids.has("kori") and ids.has("ember") and ids.has("sprig"), "the library finds Remix, Kori, Ember and Sprig: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")
@@ -293,7 +316,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember"]:
+	for id in ["remix", "kori", "ember", "sprig"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1173,6 +1196,25 @@ func _test_importer() -> void:
 		and not FileAccess.file_exists(dest.path_join("walker/walk_2x1.png")), "an update with a differently named picture really uses the new one")
 	if walker_pack is SpriteCharacter:
 		(walker_pack as SpriteCharacter).close()
+
+	# A character pack: a shipped character's folder, zipped as the automatic build zips it,
+	# installs into a build that was made without it.
+	var pack_zip := SCRATCH.path_join("Sprig.zip")
+	packer = ZIPPacker.new()
+	packer.open(pack_zip)
+	for file in SpritePackLoader.list_files("res://characters/sprig"):
+		if file.get_extension() != "import":
+			packer.start_file("sprig/" + file)
+			packer.write_file(FileAccess.get_file_as_bytes("res://characters/sprig".path_join(file)))
+			packer.close_file()
+	packer.close()
+	var added_pack := BuddyImporter.import_zip(pack_zip, dest)
+	var installed: Variant = SpritePackLoader.load_pack("sprig", dest.path_join(added_pack[0].id)) if added_pack.size() == 1 and added_pack[0].ok else null
+	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 7
+		and (installed as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 58,
+		"a character pack (a shipped character, zipped) installs with every animation: %s" % (added_pack[0].summary() if added_pack.size() == 1 else "nothing"))
+	if installed is SpriteCharacter:
+		(installed as SpriteCharacter).close()
 
 	# Things that go wrong leave nothing behind.
 	DirAccess.make_dir_recursive_absolute(src.path_join("broken"))

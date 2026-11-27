@@ -36,11 +36,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 297 automatic checks cover the engine and the toolkit.
+  setting is commented. 309 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with three buddies:
+It comes with four buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -65,6 +65,22 @@ waddles about on stubby legs and has three dances of its own: **Flare Up**, when
 roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot to foot on a
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
+
+![Sprig in five poses](docs/sprig.png)
+
+**Sprig**, a little swordsman in a green cap, comes from the DeskDancer desktop app. He blinks,
+the long tail of his cap swings after him when he moves, he kneels with the point of his sword
+in the ground, and he punches the sword up on every beat of the built-in dance moves. His own
+move is the **Spin Attack**: the blade charges up with light, he spins round twice leaving a
+ring of light behind it, and comes out of it with the sword held high in a shower of sparks.
+Pick him under **Character**, or start with `-- --character sprig`. How he was brought over is
+in `characters/sprig/_source`. Sprig is fan art of a Nintendo character, and Nintendo had no
+part in it.
+
+A build does not have to ship every buddy: `python3 tools/choose_characters.py kori sprig`
+ships just those two, and every buddy is also made as a zip of its own that adds it to a build
+made without it. See "Which buddies a build ships with" in
+[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md).
 
 ## The guides
 
@@ -268,6 +284,7 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
+  sprig/               Sprig, from the DeskDancer desktop app (WebP sprite sheets)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -356,7 +373,7 @@ macOS, right-click the app and choose **Open** the first time). To publish the w
 GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
 variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
 
-The pictures of a picture character are read by the app itself. Kori's and Ember's sheets and the template
+The pictures of a picture character are read by the app itself. The shipped buddies' sheets and the template
 have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
 Studio saves into `res://characters` get them automatically. If you copy a picture character into
 `res://characters` by hand, select its images in the FileSystem dock and set **Import As: Keep
@@ -417,7 +434,8 @@ Buddy Studio Desktop is made by **David Li**. For more information, questions, i
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
 Remix, Kori and Ember are original characters made for Buddy Studio Desktop, which is built with
-the Godot engine.
+the Godot engine. Sprig is fan art of a Nintendo character, from a drawing commissioned by the
+project's owner; Nintendo had no part in it.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

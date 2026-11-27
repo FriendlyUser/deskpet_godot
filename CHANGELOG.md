@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased: Sprig, and choosing which buddies a build ships with
+
+### New
+- **Sprig**, the little swordsman in a green cap, comes over from the DeskDancer desktop app:
+  every animation (Sword Pump, the Spin Attack, idle, walk, kneeling, napping, carried) with
+  its frames and frame times exactly as they are there. Pick him under **Character**, or start
+  with `-- --character sprig`.
+- **Choose which buddies a build ships with**: `python3 tools/choose_characters.py kori sprig`
+  leaves the others out of every export preset (`--all` puts them back). The automatic build
+  takes the same choice when run by hand. Remix always ships.
+- **Character packs**: the automatic build zips every buddy on its own
+  (`BuddyStudioDesktop-character-<id>.zip`, also attached to releases), so a player of a build
+  without that buddy adds it by dropping the zip on a mate.
+- `tools/convert_animation.py` can save the sheets as WebP (`--format webp`, much smaller for
+  painted art), write the `.import` files a shipped buddy needs (`--import-files`) and take the
+  converted files away (`--remove-originals`). It is how a buddy of the desktop app comes over.
+
+### Fixed
+- `tools/convert_animation.py` read every frame of an animated WebP as lasting 0.1 s (the
+  picture library it uses does not report WebP frame times), which changed the speed of every
+  WebP it converted. It now reads the times from the file. Long animations whose frames divide
+  into only two columns are no longer laid out as a strip thousands of pixels tall.
+
+### Checked
+- 12 more automatic checks (309 in all): Sprig loads with every animation and its timings, he
+  lives a simulated minute and a half like the others, and a character pack made from a
+  shipped buddy installs with every animation.
+
 ## Unreleased: a review before release
 
 The whole app was read through for the things that only show once it is in people's hands:

@@ -16,6 +16,11 @@
 #    BuddyStudioDesktop-macos.zip            BuddyStudioDesktop.app (universal: Intel and Apple Silicon)
 #    BuddyStudioDesktop-web.zip              index.html and friends, for any static web host
 #    BuddyStudioDesktop-android.apk          for phones and tablets (arm64, and x86_64 for emulators)
+#    BuddyStudioDesktop-character-<id>.zip   each character on its own (not Remix, which is code),
+#                                    to add to a build made without it: drop the zip on a mate
+#
+#  Which characters a build ships with: all of them, unless the build is run by hand with
+#  "characters" filled in (folder names, such as: kori sprig). Remix always ships.
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
 #  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
@@ -48,6 +53,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      characters:
+        description: "Characters to ship, by folder name (for example: kori sprig). Empty ships them all."
+        required: false
+        default: ""
 
 env:
   GODOT_VERSION: "4.7.2"
@@ -122,6 +132,14 @@ jobs:
           status: ${{ env.GODOT_STATUS }}
           templates: "true"
 
+      # Run by hand with "characters" filled in: only those go into the builds (see
+      # tools/choose_characters.py). Left empty, and on pushes, every character does.
+      - name: Choose the characters to ship
+        if: inputs.characters != ''
+        env:
+          CHARACTERS: ${{ inputs.characters }}
+        run: python3 tools/choose_characters.py $CHARACTERS
+
       - name: Import the project
         run: godot --headless --import
 
@@ -193,6 +211,35 @@ jobs:
         with:
           path: build/web
 
+  # Every character as a zip of its own, to add to a build that was made without it. The zip
+  # is the character's folder as it is in the project, less its working files.
+  character-packs:
+    name: Character packs
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zip each character
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for folder in characters/*/; do
+            id=$(basename "$folder")
+            case "$id" in _*|remix) continue ;; esac   # the templates, and the character drawn in code
+            (cd characters && zip -qr "../dist/$GAME_NAME-character-$id.zip" "$id" -x "$id/_source/*" "*.import")
+            echo "$id: $(du -h "dist/$GAME_NAME-character-$id.zip" | cut -f1)"
+          done
+
+      - name: Upload the character packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-character-packs
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
   android:
     name: Android (build, then try it on an emulated phone)
     needs: test
@@ -253,6 +300,14 @@ jobs:
             echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEY_ALIAS"
             echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD"
           } >> "$GITHUB_ENV"
+
+      # Run by hand with "characters" filled in: only those go into the builds (see
+      # tools/choose_characters.py). Left empty, and on pushes, every character does.
+      - name: Choose the characters to ship
+        if: inputs.characters != ''
+        env:
+          CHARACTERS: ${{ inputs.characters }}
+        run: python3 tools/choose_characters.py $CHARACTERS
 
       - name: Import the project
         run: godot --headless --import
@@ -342,7 +397,7 @@ jobs:
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [export, android]
+    needs: [export, android, character-packs]
     runs-on: ubuntu-latest
     permissions:
       contents: write

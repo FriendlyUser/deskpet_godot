@@ -106,7 +106,7 @@ const DEFAULTS := {
 	"help.about_contact": "Contact",
 	"help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
 	"help.about_thanks_heading": "Thanks",
-	"help.about_thanks": "Remix, Kori and Ember are original characters made for {app}. {app} is built with the Godot engine.",
+	"help.about_thanks": "Remix, Kori and Ember are original characters made for {app}. Sprig is fan art of a Nintendo character, from a commissioned drawing; Nintendo had no part in it. {app} is built with the Godot engine.",
 	"studio.ok": "OK",
 	"studio.cancel": "Cancel",
 	"studio.save": "Save",
