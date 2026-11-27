@@ -103,6 +103,27 @@ jobs:
       - name: Run the tests
         run: godot --headless -s tests/run_tests.gd
 
+      # The app for real, in a virtual screen, used with a real mouse: a click, a double-click,
+      # a drag and a throw, the menu, sizes, characters, several mates, the dance party and every
+      # tab of Buddy Studio. It also fails if anything is left behind when the app quits.
+      - name: Tour the desktop app
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxtst6 python3-pil zip > /dev/null
+          xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . \
+            -s tests/desktop/desktop_tour.gd -- --fresh 2>&1 | tee tour.log
+          if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR" tour.log; then
+            echo "::error::The desktop tour left something behind or hit a script error (above)."
+            exit 1
+          fi
+
+      # Every command-line option: its exit code, what it prints and the files it makes. (It
+      # uses the virtual screen and Python's Pillow installed in the step before.)
+      - name: Check the command line
+        shell: bash
+        run: tests/desktop/command_line_check.sh
+
   # The DesktopWatch library (native/desktop_watch, C++) is committed ready-built in
   # addons/desktop_watch/bin. This checks its source still builds for Linux and Windows, and
   # keeps the libraries it built for 14 days in the run's Artifacts.

@@ -135,6 +135,16 @@ func fill_pixels(points: PackedVector2Array, color: Color) -> void:
 	fill_on(canvas, points, color)
 
 
+# Everything below depends only on how many points a shape has, so it is worked out once per
+# point count and kept: the triangles of a filled or outlined shape, and points round a circle.
+# Characters drawn in code draw over a hundred shapes a frame, so this is where their time went.
+static var _fill_triangles := {}     # point count -> PackedInt32Array
+static var _outline_triangles := {}  # point count -> PackedInt32Array
+static var _circles := {}            # segments -> PackedVector2Array round a circle of radius 1
+static var _half_circles := {}       # steps -> PackedVector2Array: half a circle, steps + 1 points
+static var _quarters := {}           # steps -> Array of 4 PackedVector2Array: each corner's quarter
+
+
 ## Fills a shape given in pixel space on any canvas. The shape must be convex or
 ## star-shaped around its middle (true for circles, boxes, hearts and stars), which lets it
 ## be drawn as a fan of triangles that cannot fail.
@@ -143,65 +153,85 @@ func fill_pixels(points: PackedVector2Array, color: Color) -> void:
 ## built into the shape itself. That looks the same in every Godot version, and it works
 ## for see-through colours too.
 static func fill_on(canvas: CanvasItem, points: PackedVector2Array, color: Color) -> void:
+	var mesh := fill_mesh(points, color)
+	if not mesh.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), mesh[0], mesh[1], mesh[2])
+
+
+## The triangles [method fill_on] draws for a shape: [indices, vertices, colours], or an empty
+## Array if the shape has fewer than 3 points.
+static func fill_mesh(points: PackedVector2Array, color: Color) -> Array:
 	var n := points.size()
 	if n < 3:
-		return
+		return []
 	var centre := Vector2.ZERO
 	for pt in points:
 		centre += pt
 	centre /= n
-	var normals := outward_normals(points)
 	# The rim straddles the true edge: half inside, half outside. Tiny shapes get a thinner
 	# one so their inside does not turn inside out.
 	var reach := 0.0
 	for pt in points:
 		reach = maxf(reach, centre.distance_to(pt))
 	var half := minf(FEATHER * 0.5, reach * 0.25)
+	var normals := outward_normals(points)
 
 	# Vertex 0 is the middle; 1..n are the solid edge; n+1..2n are the faded-out rim.
-	var vertices := PackedVector2Array([centre])
-	var colors := PackedColorArray([color])
-	var clear := Color(color.r, color.g, color.b, 0.0)
+	var vertices := PackedVector2Array()
+	vertices.resize(1 + 2 * n)
+	vertices[0] = centre
 	for i in range(n):
-		vertices.append(points[i] - normals[i] * half)
-		colors.append(color)
-	for i in range(n):
-		vertices.append(points[i] + normals[i] * half)
-		colors.append(clear)
+		var out := normals[i] * half
+		vertices[1 + i] = points[i] - out
+		vertices[1 + n + i] = points[i] + out
+	var colors := _filled(1 + n, color)
+	colors.append_array(_filled(n, Color(color.r, color.g, color.b, 0.0)))
+	return [_fill_indices(n), vertices, colors]
+
+
+## For a fan of [param n] points with its rim: a slice of the solid middle and the piece of rim
+## outside it (two triangles) for each side.
+static func _fill_indices(n: int) -> PackedInt32Array:
+	var cached: Variant = _fill_triangles.get(n)
+	if cached != null:
+		return cached
 	var indices := PackedInt32Array()
 	for i in range(n):
 		var j := (i + 1) % n
-		# A slice of the solid middle...
-		indices.append(0)
-		indices.append(1 + i)
-		indices.append(1 + j)
-		# ...and the piece of rim outside it (two triangles).
-		indices.append(1 + i)
-		indices.append(1 + n + i)
-		indices.append(1 + n + j)
-		indices.append(1 + i)
-		indices.append(1 + n + j)
-		indices.append(1 + j)
-	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors)
+		indices.append_array([0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + n + j, 1 + i, 1 + n + j, 1 + j])
+	_fill_triangles[n] = indices
+	return indices
 
 
 ## The points of an ellipse in pixel space, enough of them for a smooth outline.
 static func ellipse_pixels(centre: Vector2, rx: float, ry: float) -> PackedVector2Array:
 	var segments := clampi(int(maxf(absf(rx), absf(ry)) * 0.8), 12, 64)
-	var points := PackedVector2Array()
-	for i in range(segments):
-		var a := TAU * i / float(segments)
-		points.append(centre + Vector2(cos(a) * rx, sin(a) * ry))
-	return points
+	var circle: Variant = _circles.get(segments)
+	if circle == null:
+		var made := PackedVector2Array()
+		for i in range(segments):
+			var a := TAU * i / float(segments)
+			made.append(Vector2(cos(a), sin(a)))
+		_circles[segments] = made
+		circle = made
+	return Transform2D(Vector2(rx, 0.0), Vector2(0.0, ry), centre) * (circle as PackedVector2Array)
 
 
 ## Draws a closed outline through the points (pixel space), [param width] pixels thick,
 ## centred on the shape's edge and with smoothed sides. It is built from triangles rather
 ## than Godot's line drawing, so it is the same thickness in every Godot version.
 static func outline_on(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float) -> void:
+	var mesh := outline_mesh(points, color, width)
+	if not mesh.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), mesh[0], mesh[1], mesh[2])
+
+
+## The triangles [method outline_on] draws: [indices, vertices, colours], or an empty Array if
+## there is nothing to draw.
+static func outline_mesh(points: PackedVector2Array, color: Color, width: float) -> Array:
 	var n := points.size()
 	if n < 3 or width <= 0.0:
-		return
+		return []
 	var normals := outward_normals(points)
 	# Four rings of points, from inside to outside: faded, solid, solid, faded.
 	var core := maxf(width - FEATHER, 0.0) * 0.5
@@ -211,17 +241,35 @@ static func outline_on(canvas: CanvasItem, points: PackedVector2Array, color: Co
 		# Thinner than the rim itself: draw it fainter instead.
 		solid = Color(color.r, color.g, color.b, color.a * width / FEATHER)
 	var clear := Color(color.r, color.g, color.b, 0.0)
-	var offsets := [-edge, -core, core, edge]
-	var ring_colors := [clear, solid, solid, clear]
 
 	var vertices := PackedVector2Array()
-	var colors := PackedColorArray()
-	for r in range(4):
-		var offset: float = offsets[r]
-		var ring_color: Color = ring_colors[r]
-		for i in range(n):
-			vertices.append(points[i] + normals[i] * offset)
-			colors.append(ring_color)
+	vertices.resize(4 * n)
+	for i in range(n):
+		var pt := points[i]
+		var nm := normals[i]
+		vertices[i] = pt + nm * -edge
+		vertices[n + i] = pt + nm * -core
+		vertices[2 * n + i] = pt + nm * core
+		vertices[3 * n + i] = pt + nm * edge
+	var colors := _filled(n, clear)
+	colors.append_array(_filled(2 * n, solid))
+	colors.append_array(_filled(n, clear))
+	return [_outline_indices(n), vertices, colors]
+
+
+## [param n] copies of [param color].
+static func _filled(n: int, color: Color) -> PackedColorArray:
+	var out := PackedColorArray()
+	out.resize(n)
+	out.fill(color)
+	return out
+
+
+## Two triangles joining each pair of neighbouring rings, for an outline of [param n] points.
+static func _outline_indices(n: int) -> PackedInt32Array:
+	var cached: Variant = _outline_triangles.get(n)
+	if cached != null:
+		return cached
 	var indices := PackedInt32Array()
 	for r in range(3):
 		for i in range(n):
@@ -230,13 +278,9 @@ static func outline_on(canvas: CanvasItem, points: PackedVector2Array, color: Co
 			var b := r * n + j
 			var c := (r + 1) * n + i
 			var d := (r + 1) * n + j
-			indices.append(a)
-			indices.append(c)
-			indices.append(d)
-			indices.append(a)
-			indices.append(d)
-			indices.append(b)
-	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors)
+			indices.append_array([a, c, d, a, d, b])
+	_outline_triangles[n] = indices
+	return indices
 
 
 ## For each point of a closed shape, the direction pointing straight out of the shape
@@ -245,20 +289,30 @@ static func outward_normals(points: PackedVector2Array) -> PackedVector2Array:
 	var n := points.size()
 	# Which way round the points go decides which side is "out".
 	var area := 0.0
-	for i in range(n):
-		area += points[i].cross(points[(i + 1) % n])
+	for i in range(n - 1):
+		area += points[i].cross(points[i + 1])
+	area += points[n - 1].cross(points[0])
 	var side := 1.0 if area > 0.0 else -1.0
+	# The direction of each side, from point i to point i + 1 (each worked out once: it is the
+	# way out of one point and the way into the next).
+	var sides := PackedVector2Array()
+	sides.resize(n)
+	for i in range(n - 1):
+		sides[i] = (points[i + 1] - points[i]).normalized()
+	sides[n - 1] = (points[0] - points[n - 1]).normalized()
 	var normals := PackedVector2Array()
+	normals.resize(n)
+	var before := sides[n - 1]
 	for i in range(n):
-		var before := (points[i] - points[(i - 1 + n) % n]).normalized()
-		var after := (points[(i + 1) % n] - points[i]).normalized()
+		var after := sides[i]
 		var n1 := Vector2(before.y, -before.x) * side
 		var n2 := Vector2(after.y, -after.x) * side
 		var normal := (n1 + n2).normalized()
 		if normal == Vector2.ZERO:
 			normal = n1 if n1 != Vector2.ZERO else Vector2.UP
 		# At a corner the average direction is shorter than it should be; stretch it (up to double).
-		normals.append(normal / maxf(normal.dot(n1), 0.5))
+		normals[i] = normal / maxf(normal.dot(n1), 0.5)
+		before = after
 	return normals
 
 
@@ -268,8 +322,18 @@ static func round_rect_pixels(centre: Vector2, w: float, h: float, r: float) -> 
 	h = absf(h)
 	r = clampf(r, 0.0, minf(w, h) / 2.0)
 	var half := Vector2(w / 2.0, h / 2.0)
-	var points := PackedVector2Array()
 	var steps := clampi(int(r * 0.5), 2, 10)
+	var quarters: Variant = _quarters.get(steps)
+	if quarters == null:
+		var made := []
+		for c in range(4):
+			var quarter := PackedVector2Array()
+			for s in range(steps + 1):
+				var a := (c + s / float(steps)) * (PI / 2.0)
+				quarter.append(Vector2(cos(a), sin(a)))
+			made.append(quarter)
+		_quarters[steps] = made
+		quarters = made
 	# Corner centres, going clockwise on screen from the bottom right.
 	var corners := [
 		centre + Vector2(half.x - r, half.y - r),
@@ -277,11 +341,13 @@ static func round_rect_pixels(centre: Vector2, w: float, h: float, r: float) -> 
 		centre + Vector2(-half.x + r, -half.y + r),
 		centre + Vector2(half.x - r, -half.y + r),
 	]
+	var points := PackedVector2Array()
 	for c in range(4):
-		var corner: Vector2 = corners[c]
-		for s in range(steps + 1):
-			var a := (c + s / float(steps)) * (PI / 2.0)
-			points.append(corner + Vector2(cos(a), sin(a)) * r)
+		points.append_array(Transform2D(Vector2(r, 0.0), Vector2(0.0, r), corners[c]) * (quarters[c] as PackedVector2Array))
+	# Points only ever coincide where a side or the corners have no length; otherwise every
+	# point is well clear of the one before.
+	if r >= 1.0 and w - 2.0 * r > 0.02 and h - 2.0 * r > 0.02:
+		return points
 	return dedupe(points)
 
 
@@ -293,14 +359,21 @@ static func capsule_pixels(a: Vector2, b: Vector2, radius: float) -> PackedVecto
 	var normal := Vector2(-dir.y, dir.x)
 	var start := normal.angle()
 	var steps := clampi(int(radius * 0.8), 4, 16)
-	var points := PackedVector2Array()
+	var arc: Variant = _half_circles.get(steps)
+	if arc == null:
+		var made := PackedVector2Array()
+		for s in range(steps + 1):
+			var t := -PI * s / float(steps)
+			made.append(Vector2(cos(t), sin(t)))
+		_half_circles[steps] = made
+		arc = made
+	var size := Vector2(radius, radius)
 	# Half circle round the end, then half circle round the start.
-	for s in range(steps + 1):
-		var t := start - PI * s / float(steps)
-		points.append(b + Vector2(cos(t), sin(t)) * radius)
-	for s in range(steps + 1):
-		var t := start + PI - PI * s / float(steps)
-		points.append(a + Vector2(cos(t), sin(t)) * radius)
+	var points := Transform2D(start, size, 0.0, b) * (arc as PackedVector2Array)
+	points.append_array(Transform2D(start + PI, size, 0.0, a) * (arc as PackedVector2Array))
+	# Points only coincide when the two ends do, or the line is too thin to see.
+	if along.length() > 0.02 and radius > 0.02:
+		return points
 	return dedupe(points)
 
 

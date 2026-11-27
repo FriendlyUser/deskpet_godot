@@ -42,6 +42,16 @@ const HOLE_POINTS := 44
 const NEAR_POINTS := 48
 ## How see-through a mate in ghost mode gets while the pointer is near it.
 const GHOST_ALPHA := 0.45
+## Two left presses at most this far apart in time (milliseconds) and on the screen (points)
+## are a double-click. The window system has its own test, but it compares where the presses
+## land inside the window, and a dancing mate's window slides along with it: the second press
+## of a double-click lands somewhere else in the window and the double-click is missed. This
+## one compares where they land on the screen. (400 ms, as Godot's own on Linux.)
+const DOUBLE_CLICK_MS := 400
+const DOUBLE_CLICK_POINTS := 6.0
+## How long (milliseconds) clicks still count where the mate just was (see [method _hit_rect]):
+## the length of a double-click, and a moment more for the hand to catch up with the eye.
+const TRAIL_MS := 600
 
 ## The app this mate belongs to.
 var app: BuddyDesktopApp
@@ -79,6 +89,12 @@ var _pressed := false
 var _dragging := false
 var _released_frames := 0
 var _press_at := Vector2.ZERO
+# When and where (see _pointer) the last left press was, for telling double-clicks.
+var _last_press_ms := -1000000
+var _last_press_at := Vector2(-1000000.0, -1000000.0)
+# Where the mate's body has been lately, in screen pixels: [time in ms, Rect2] pairs, oldest
+# first (see _hit_rect).
+var _body_trail: Array = []
 var _held := 0.0
 var _grab := Vector2.ZERO
 
@@ -86,6 +102,15 @@ var _grab := Vector2.ZERO
 var _applied_polygon := PackedVector2Array()
 var _applied_pass_all := false
 var _pointer_near := false
+
+# The screens, as last read from the window system. Asking it takes a round trip on some
+# systems (a fifth of a millisecond for the usable area on X11) and every mate needs to know
+# every frame, so all the mates share one reading, renewed once a second: soon enough for a
+# taskbar that moves or a monitor that is plugged in or out.
+const SCREENS_FRESH_MS := 1000
+static var _screens_read_at := 0
+static var _screen_rects: Array[Rect2i] = []
+static var _usable_rects: Array[Rect2i] = []
 
 
 ## Sets the mate up in [param host_window]. Call once, right after creating the stage.
@@ -126,6 +151,11 @@ func place_on_screen(fraction: float = -1.0) -> void:
 	_apply_position()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _menu != null:
+		_menu.forget()  # (see MateMenu.forget: otherwise the menu, the brain and the character stay behind)
+
+
 # ---- Layout -------------------------------------------------------------------------
 
 func _apply_character() -> void:
@@ -159,13 +189,29 @@ func _world() -> Rect2:
 ## laptop undocked), the mate moves to the main screen instead of being left on a screen
 ## that no longer exists, where nobody could see it or get it back.
 func _usable_area() -> Rect2i:
+	_read_screens()
 	var area := Rect2i()
-	if _screen >= 0 and _screen < DisplayServer.get_screen_count():
-		area = DisplayServer.screen_get_usable_rect(_screen)
+	if _screen >= 0 and _screen < _usable_rects.size():
+		area = _usable_rects[_screen]
 	if area.size.x <= 0 or area.size.y <= 0:
 		_screen = DisplayServer.get_primary_screen()
-		area = DisplayServer.screen_get_usable_rect(_screen)
+		area = _usable_rects[_screen] if _screen >= 0 and _screen < _usable_rects.size() \
+				else DisplayServer.screen_get_usable_rect(_screen)
 	return area
+
+
+## Reads every screen's size and usable area again, if the last reading is over a second old
+## (or [param now] is true).
+static func _read_screens(now: bool = false) -> void:
+	var at := Time.get_ticks_msec()
+	if not now and not _screen_rects.is_empty() and at - _screens_read_at < SCREENS_FRESH_MS:
+		return
+	_screens_read_at = at
+	_screen_rects.clear()
+	_usable_rects.clear()
+	for i in range(DisplayServer.get_screen_count()):
+		_screen_rects.append(Rect2i(DisplayServer.screen_get_position(i), DisplayServer.screen_get_size(i)))
+		_usable_rects.append(DisplayServer.screen_get_usable_rect(i))
 
 
 ## Tells the brain about the place the mate is in: its edges, and where the floor is.
@@ -198,9 +244,9 @@ static func _screen_scale(screen: int) -> float:
 
 ## The screen holding [param point], or -1 if none does.
 static func _screen_at(point: Vector2i) -> int:
-	for i in range(DisplayServer.get_screen_count()):
-		var rect := Rect2i(DisplayServer.screen_get_position(i), DisplayServer.screen_get_size(i))
-		if rect.has_point(point):
+	_read_screens()
+	for i in range(_screen_rects.size()):
+		if _screen_rects[i].has_point(point):
 			return i
 	return -1
 
@@ -236,14 +282,38 @@ func _process(delta: float) -> void:
 			_menu.open()
 	brain.update(delta)
 	_apply_position()
+	_remember_body()
 	if not inside:
 		_update_click_through()
 	view.queue_redraw()
 	frame_count += 1
 
 
-## The rectangle around the character, in the window's own pixels: what a click must land in
-## to be meant for the mate.
+## Adds where the body is now to [member _body_trail], and lets go of where it was longer
+## ago than [constant TRAIL_MS].
+func _remember_body() -> void:
+	var now := Time.get_ticks_msec()
+	var body := _body_rect()
+	_body_trail.append([now, Rect2(body.position + view.origin, body.size)])
+	while _body_trail.size() > 1 and now - int(_body_trail[0][0]) > TRAIL_MS:
+		_body_trail.pop_front()
+
+
+## What a click must land in to be meant for the mate, in the window's own pixels: the
+## rectangle around the character ([method _body_rect]), and around where it was over the
+## last [constant TRAIL_MS]. A mate that dances, walks or falls moves out from under the
+## pointer between the two presses of a double-click, and a click aimed at it a moment ago
+## would otherwise go to whatever is behind it.
+func _hit_rect() -> Rect2:
+	var hit := _body_rect()
+	for seen: Array in _body_trail:
+		var was: Rect2 = seen[1]
+		hit = hit.merge(Rect2(was.position - view.origin, was.size))
+	return hit.intersection(Rect2(Vector2.ZERO, Vector2(window.size))) if not inside else hit
+
+
+## The rectangle around the character, in the window's own pixels: where the mate is drawn.
+## (Clicks go by [method _hit_rect], which also covers where it just was.)
 func _body_rect() -> Rect2:
 	var h := brain.height
 	var aspect := character.aspect_ratio
@@ -283,7 +353,7 @@ func _update_click_through() -> void:
 			pass_all = true
 		else:
 			polygon = rect_polygon(_snapped_body())
-	elif inside_window and (ghost or not _body_rect().has_point(pointer)):
+	elif inside_window and (ghost or not _hit_rect().has_point(pointer)):
 		var side := roundi(HOLE_POINTS * points)
 		var grid := 8
 		@warning_ignore("integer_division")
@@ -298,10 +368,10 @@ func _update_click_through() -> void:
 		_applied_polygon = polygon
 
 
-## The rectangle around the mate, snapped to a coarse grid so small movements do not make a new
-## shape every frame.
+## The part of the window that takes clicks ([method _hit_rect]), snapped to a coarse grid so
+## small movements do not make a new shape every frame.
 func _snapped_body() -> Rect2i:
-	var body := _body_rect()
+	var body := _hit_rect()
 	var grid := maxi(4, int(brain.height * 0.06))
 	var x0 := floori(body.position.x / grid) * grid
 	var y0 := floori(body.position.y / grid) * grid
@@ -400,13 +470,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var button := event as InputEventMouseButton
 		# In a room the window is shared, so a press is only this mate's if it lands on it.
 		# (A release always is, to finish a press or a drag that started here.)
-		if inside and button.pressed and not _body_rect().has_point(button.position):
+		if inside and button.pressed and not _hit_rect().has_point(button.position):
 			return
 		if inside and not button.pressed and not _pressed:
 			return
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			if button.pressed:
-				if button.double_click:
+				if button.double_click or _second_press(_pointer(), Time.get_ticks_msec()):
+					_last_press_ms = -1000000  # (a third press starts a new double-click)
 					_finish_press(false)
 					toggle_dance()
 				else:
@@ -429,6 +500,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		var h := brain.height
 		var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
 		brain.set_hover(true, (local.x - feet.x) / (0.5 * h), (feet.y - 0.72 * h - local.y) / (0.5 * h))
+
+
+## True if a left press at [param at] (in [method _pointer]'s units) at [param now_ms]
+## makes a double-click with the press before it (see [constant DOUBLE_CLICK_MS]). Remembers
+## this press for the next one.
+func _second_press(at: Vector2, now_ms: int) -> bool:
+	var slop := DOUBLE_CLICK_POINTS * maxf(_scaling, 1.0)
+	var double := now_ms - _last_press_ms <= DOUBLE_CLICK_MS and at.distance_to(_last_press_at) <= slop
+	_last_press_ms = now_ms
+	_last_press_at = at
+	return double
 
 
 ## While the button is held: start a drag once the pointer has moved far enough, and carry

@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased: lighter on the computer, and checked from end to end before launch
+
+### Faster
+- **Measured with everything below in** (the frame-rate governor of "out of the way, sharp
+  everywhere" included; `tools/benchmark.gd`, 15 seconds each, Linux drawing in software): one
+  mate took 19% of a core before, and now 11% standing still and 15% going about; four mates
+  going about 111% before and 83% now; four dancing 133% before and 105% now.
+- Each mate asked the window system for the screen's size and usable area every frame, a round
+  trip that took over a quarter of a millisecond on Linux. The mates now share one reading,
+  renewed every second.
+- Characters drawn in code (Remix) take 40% less time to draw, and the shadow and effects under
+  every buddy 35% less: the shapes are built from cached pieces and native operations, giving
+  exactly the same triangles as before (a test checks 1200 shapes against the old code).
+- Loading a buddy's animations is about twice as fast: the frames are prepared on several
+  threads at once. Opening Dracula went from 0.46 s to 0.19 s, and his slowest dance, Night
+  Flight, from 0.81 s to 0.32 s. Opening a buddy also checks each animation by reading its
+  picture instead of preparing it in full.
+- Writing GIFs is about 2.5 times as fast and reading them about 1.5 times, on several threads.
+
+### Fixed
+- A mate whose menu had been opened was never freed when it was taken off the desktop: the menu
+  kept itself, the mate's brain and its character alive. The app now quits with nothing left
+  behind.
+- `--import-inbox` said "Nothing waiting" about something put in the inbox a moment before it
+  ran, and left it there. It now waits a few seconds for it and adds it.
+- Double-clicking a dancing mate to stop it failed about one time in four. Its window slides
+  along as it dances, and the window system only counts two presses as a double-click when they
+  land in the same place in the window. Double-clicks are now told by where the presses land on
+  the screen, and a click still counts where a moving mate was a moment ago (0.6 s) instead of
+  going to whatever is behind it. 80 double-clicks in a row on dancing mates all stopped them
+  (9 of 12 before).
+
+### Checked
+- A **desktop tour** (`tests/desktop/desktop_tour.gd`) starts the real app in a window and uses it
+  with a real mouse: clicks, a double-click, a drag and a throw, the menu, sizes and characters,
+  several mates and the party, a dropped GIF and the inbox, every Buddy Studio tab, and the frame
+  rate following what is on screen (51 checks). It removes the buddies and files it added.
+- A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (41 checks).
+- Both run in the automatic build, after the 446 checks of `tests/run_tests.gd` (10 more).
+- `tools/benchmark.gd` measures loading, drawing, GIFs and the whole app, and memory over time.
+
 ## Unreleased: Lark the bard and Rowan the swordsman
 
 ### New
