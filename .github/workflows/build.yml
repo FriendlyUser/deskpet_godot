@@ -107,9 +107,15 @@ jobs:
   # addons/desktop_watch/bin. This checks its source still builds for Linux and Windows, and
   # keeps the libraries it built for 14 days in the run's Artifacts.
   native:
-    name: Native library (build check)
+    # Linux and Windows build side by side: compiling godot-cpp takes about ten minutes each,
+    # which one after the other came close to the old 30-minute limit.
+    name: Native library (build check, ${{ matrix.platform }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows]
     steps:
       - uses: actions/checkout@v4
 
@@ -122,17 +128,21 @@ jobs:
       - name: Fetch godot-cpp
         run: sh native/desktop_watch/get_godot_cpp.sh
 
-      - name: Build for Linux and Windows
+      - name: Build for ${{ matrix.platform }}
         working-directory: native/desktop_watch
         run: |
           set -euo pipefail
-          scons -j4 platform=linux target=template_release zig=yes
-          scons -j4 platform=windows target=template_release use_mingw=yes
+          if [ "${{ matrix.platform }}" = linux ]; then
+            scons -j4 platform=linux target=template_release zig=yes
+          else
+            scons -j4 platform=windows target=template_release use_mingw=yes
+          fi
           ls -la ../../addons/desktop_watch/bin
 
       # The Linux library must load on old distributions and in Steam's Linux runtime: it may
       # need glibc 2.28 at most (as Godot itself), and show Godot nothing but its entry point.
       - name: Check the Linux library
+        if: matrix.platform == 'linux'
         run: |
           set -euo pipefail
           lib=addons/desktop_watch/bin/libdesktop_watch.linux.x86_64.so
@@ -148,7 +158,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-watch-libraries
+          name: desktop-watch-${{ matrix.platform }}
           path: addons/desktop_watch/bin
           retention-days: 14
 
