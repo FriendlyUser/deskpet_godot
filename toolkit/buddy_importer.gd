@@ -269,7 +269,9 @@ static func import_files(files: PackedStringArray, dest_root: String, mode: Mode
 
 ## Adds pictures and GIFs to the existing buddy in [param character_dir] ("add sprites").
 ## A file named after an animation the buddy already has replaces that animation's pictures.
-## With [param clip_key] the (single) file becomes that animation, whatever it is called.
+## With [param clip_key] the files become that animation, whatever they are called: one picture
+## or GIF, or several pictures as its frames (a new folder named after it; see
+## [method _place_frames]).
 static func add_files(character_dir: String, files: PackedStringArray, clip_key: String = "") -> Result:
 	var dir := character_dir.trim_suffix("/")
 	if ResourceLoader.exists(dir.path_join(CharacterLibrary.DRAWN_SCRIPT)):
@@ -649,11 +651,15 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 				return copied
 			manifest = read_manifest(seed)
 			seeded = true
+			var kept := _keep_unreadable_manifest(seed, staging, result)
+			if kept != "":
+				return kept
 			if seed != dest:
 				result.notes.append("Started from the existing %s in %s." % [id, seed.get_base_dir()])
 
 	# 2. The new pictures. "changed" collects (clip key -> new file or folder) for animations
-	# whose pictures are new; "converted" collects character.json entries for GIFs.
+	# whose pictures are new; "converted" collects character.json entries written as they are
+	# (GIFs, and folders of frames).
 	var changed := {}
 	var converted := {}
 	if src_dir != "":
@@ -667,6 +673,14 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 			changed[SpritePackLoader.normalise_key(sub)[0]] = {"folder": sub}
 
 	var idle_from := ""
+	if clip_key != "" and files.size() > 1:
+		# Several pictures for one animation: its frames.
+		var frames: Variant = _place_frames(files, staging, clip_key)
+		if frames is String:
+			return frames
+		converted[clip_key] = frames
+		result.notes.append("%d pictures are now the frames of '%s' (%s/)." % [files.size(), clip_key, frames["folder"]])
+		files = PackedStringArray()
 	if not files.is_empty():
 		if clip_key != "" and files.size() == 1:
 			idle_from = files[0]
@@ -740,9 +754,6 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 	return write_manifest(staging, manifest)
 
 
-## Copies [param file] into [param staging]. A GIF becomes a sprite sheet. With [param target_key]
-## the file is renamed to that animation (keeping any _8x1 grid in its name).
-## Returns {"key", "file"} or {"key", "converted": character.json entry}, or a [String] problem.
 ## Takes away the pictures the animation [param key] had before it was given [param now]
 ## ({"file"} or {"folder"}). An animation that character.json says nothing about is found by
 ## its file name, and of two files for one animation (walk_2x1.png and a new walk_4x1.png)
@@ -772,6 +783,9 @@ static func _is_taken_elsewhere(id: String, dest_root: String) -> bool:
 	return false
 
 
+## Copies [param file] into [param staging]. A GIF becomes a sprite sheet. With [param target_key]
+## the file is renamed to that animation (keeping any _8x1 grid in its name).
+## Returns {"key", "file"} or {"key", "converted": character.json entry}, or a [String] problem.
 static func _place_file(file: String, staging: String, target_key: String, result: Result) -> Variant:
 	var base := file.get_file().get_basename()
 	var ext := file.get_extension().to_lower()
@@ -792,6 +806,45 @@ static func _place_file(file: String, staging: String, target_key: String, resul
 	if copied != "":
 		return copied
 	return {"key": key, "file": target_name}
+
+
+## Copies several pictures into a new folder of frames in [param staging] for the animation
+## [param key], numbered in the order of their names (001.png, 002.png...). The folder is named
+## after the animation; if the buddy has a folder of that name already, the new one gets a
+## number, so old frames are never mixed in or lost. Returns the character.json entry
+## ({"folder": name}), or a [String] problem.
+static func _place_frames(files: PackedStringArray, staging: String, key: String) -> Variant:
+	for file in files:
+		if not SpritePackLoader.IMAGE_EXTENSIONS.has(file.get_extension().to_lower()):
+			return "%s cannot be one frame of an animation: pick pictures (a GIF is a whole animation, so add it on its own)." % file.get_file()
+	var base := _safe_base(key)
+	var folder := base
+	var number := 2
+	while DirAccess.dir_exists_absolute(staging.path_join(folder)) or FileAccess.file_exists(staging.path_join(folder)):
+		folder = "%s_%d" % [base, number]
+		number += 1
+	var ordered := Array(files)
+	ordered.sort_custom(func(a: String, b: String) -> bool: return SpritePackLoader._natural_less(a.get_file(), b.get_file()))
+	for i in range(ordered.size()):
+		var picture: String = ordered[i]
+		var copied := _copy_file(picture, staging.path_join(folder).path_join("%03d.%s" % [i + 1, picture.get_extension().to_lower()]))
+		if copied != "":
+			return copied
+	return {"folder": folder}
+
+
+## When the buddy being updated ([param seed]) has a character.json that cannot be read, a new
+## one is written; the old one is kept beside it as character.json.unreadable (copied into
+## [param staging]), so whatever was in it can still be fixed and put back. Returns "" or what
+## went wrong.
+static func _keep_unreadable_manifest(seed: String, staging: String, result: Result) -> String:
+	var path := seed.path_join(SpritePackLoader.MANIFEST_NAME)
+	if not FileAccess.file_exists(path) or SpritePackLoader.parse_json(FileAccess.get_file_as_string(path)) is Dictionary:
+		return ""
+	var copied := _copy_file(path, staging.path_join(SpritePackLoader.MANIFEST_NAME + ".unreadable"))
+	if copied == "":
+		result.notes.append("Its character.json had a mistake in it, so a new one was written; the old one is kept as %s.unreadable." % SpritePackLoader.MANIFEST_NAME)
+	return copied
 
 
 ## Turns an animated GIF into a sprite sheet inside [param dest_dir], keeps the original in
