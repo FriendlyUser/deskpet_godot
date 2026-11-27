@@ -10,3 +10,13 @@ characters/*/_source/sheet.png.import
 __pycache__/
 # Only there while the tutorial video is recorded.
 /override.cfg
+
+# A Steam App ID file for trying Steam builds locally (see docs/STEAM.md); never shipped.
+steam_appid.txt
+# SteamPipe output and the build scripts made from steam/*.vdf.
+/steam/output/
+/steam/build/
+/steam/content/
+characters/*/_source/preview.png
+characters/*/_source/still.png
+characters/*/_source/*.png.import

@@ -18,6 +18,14 @@ extends Node
 ##   [MateView] (how it is drawn).
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
+## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
+##   Steam, Steam's achievements, rich presence and Workshop. Steam is optional: without the
+##   GodotSteam add-on or an App ID, it is simply off.
+## [br]- [TrayIcon] and [Autostart]: the icon by the clock, and starting when the user logs in.
+## [br]- [FullscreenWatch] and [DesktopInfo]: getting out of the way of a full-screen game or
+##   video, and what the rest of the desktop is doing (from the DesktopWatch extension).
+## [br]- The frame-rate governor ([method choose_frame_rate]): a buddy is on screen all day, so
+##   the app draws only as often as what is on screen needs.
 
 ## Everything remembered between runs.
 var settings := AppSettings.new()
@@ -36,8 +44,21 @@ var options: CommandLine
 var jobs: BackgroundJobs
 ## The room the mates live in when they share the app's window (see [Platform]); null on a desktop.
 var room: MateRoom
+## Steam (switched off when the app is not on Steam).
+var steam: SteamService
+## The player's achievements.
+var achievements: Achievements
+## The icon by the clock (null where the system has none).
+var tray: TrayIcon
+## Watches for full-screen games and videos (null where that cannot be seen).
+var fullscreen: FullscreenWatch
 
 var _release_timer: Timer
+var _minute_timer: Timer
+var _presence_timer: Timer
+var _frame_rate_timer: Timer
+# The brain that last did something, so an achievement is shown by the mate that earned it.
+var _last_active: MateBrain
 var _inbox_timer: Timer
 # True while the inbox is being checked, so two checks never overlap.
 var _inbox_busy := false
@@ -45,14 +66,6 @@ var _inbox_busy := false
 # over the mates on a phone.
 var _studio: Node
 var _studio_holder: Node
-# The frame rate while anything moves (the project's own, normally 60), and how long every
-# mate has been quiet. See _process.
-var _full_fps := 60
-var _quiet_for := 0.0
-
-## How long every mate must have been quiet before the frame rate drops, in seconds. (A short
-## wait keeps it from going up and down when a mate pauses for a moment.)
-const QUIET_AFTER := 0.5
 
 
 func _ready() -> void:
@@ -93,6 +106,14 @@ func _ready() -> void:
 		settings.persist = false
 	else:
 		settings = AppSettings.load_from_disk()
+	Engine.max_fps = settings.fps_limit()
+	Platform.interface_scale = settings.ui_scale
+	if _start_steam():
+		return  # Steam is starting the game again; this copy quits
+	_start_achievements()
+	if DesktopInfo.watch() != null:
+		Log.info("DesktopWatch %s: asks %s; per-monitor DPI %s" % [DesktopInfo.watch().call("version"),
+			DesktopInfo.watch().call("backend"), "yes" if DesktopInfo.per_monitor_dpi() else "no"])
 	if options.studio:
 		# Buddy Studio on its own (--studio): the same Studio as in the menu, in this window.
 		_run_studio_only()
@@ -113,7 +134,6 @@ func _ready() -> void:
 		settings.persist = false
 	clock.set_bpm(settings.bpm)
 	conductor = Conductor.new(clock)
-	_full_fps = int(ProjectSettings.get_setting("application/run/max_fps", 60))
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 
@@ -142,6 +162,185 @@ func _ready() -> void:
 
 	# The mates are added once this node has finished starting up.
 	_spawn_saved_mates.call_deferred()
+	steam.workshop_changed.connect(_rescan)
+	if not inside:
+		tray = TrayIcon.make(self)
+		if FullscreenWatch.supported():
+			fullscreen = FullscreenWatch.new()
+			fullscreen.name = "FullscreenWatch"
+			fullscreen.changed.connect(func(_covered: Array[Rect2i]) -> void: _apply_fullscreen())
+			add_child(fullscreen)
+	# The frame-rate governor: looked at four times a second.
+	_frame_rate_timer = Timer.new()
+	_frame_rate_timer.wait_time = 0.25
+	_frame_rate_timer.timeout.connect(_update_frame_rate)
+	add_child(_frame_rate_timer)
+	_frame_rate_timer.start()
+	# Steam's "what are you doing", for the player's friends.
+	_presence_timer = Timer.new()
+	_presence_timer.wait_time = 10.0
+	_presence_timer.timeout.connect(_update_presence)
+	add_child(_presence_timer)
+	_presence_timer.start()
+	_update_presence.call_deferred()
+
+
+# ---- Steam and achievements ---------------------------------------------------------------
+
+## Starts Steam, if this build is on Steam (see [SteamService]). Returns true if the app must
+## quit because Steam is starting it again.
+func _start_steam() -> bool:
+	var config := BuddyConfig.current()
+	steam = SteamService.new()
+	steam.name = "Steam"
+	add_child(steam)
+	SteamService.use(steam)
+	if steam.start(config.steam_app_id, config.steam_restart_through_steam):
+		get_tree().quit()
+		return true
+	return false
+
+
+## Reads the achievements and their progress, and lines them up with Steam's.
+func _start_achievements() -> void:
+	achievements = Achievements.load_all()
+	achievements.enabled = BuddyConfig.current().achievements
+	achievements.persist = not options.fresh
+	Achievements.use(achievements)
+	achievements.sync_with_steam(steam)
+	achievements.unlocked.connect(_on_achievement_unlocked)
+	# Time spent together, a minute at a time; saved every few minutes and when the app quits.
+	_minute_timer = Timer.new()
+	_minute_timer.wait_time = 60.0
+	_minute_timer.timeout.connect(func() -> void:
+		if not stages.is_empty() and _all_paused():
+			return  # (a full-screen game is in front: that is not time spent together)
+		achievements.add("minutes")
+		if achievements.value("minutes") % 5 == 0:
+			achievements.save())
+	add_child(_minute_timer)
+	_minute_timer.start()
+
+
+## Counts what a mate did towards the achievements (see [signal MateBrain.happened]).
+func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
+	_last_active = brain
+	match what:
+		"poke":
+			achievements.add("pokes")
+		"wake_up":
+			achievements.add("wake_ups")
+		"dance":
+			achievements.add("dances")
+		"move":
+			# A built-in move's key is its id; a character's own dance is "character/clip".
+			achievements.saw("own_dances" if detail.contains("/") else "moves_seen", detail)
+		"throw":
+			achievements.add("throws")
+		"nap":
+			achievements.add("naps")
+
+
+## A mate is showing the character [param id].
+func note_character(id: String) -> void:
+	if achievements == null:
+		return
+	achievements.saw("characters_seen", id)
+	if SteamService.is_workshop_id(id):
+		achievements.saw("workshop_buddies", id)
+
+
+func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
+	var title := Labels.text("app.achievement_unlocked")
+	var stage: MateStage = null
+	for each in stages:
+		if each.brain == _last_active:
+			stage = each
+	if stage == null and not stages.is_empty():
+		stage = stages[0]
+	if stage != null:
+		stage.announce(title, definition.name)
+	elif _studio != null:
+		_studio.call("say", "%s: %s" % [title, definition.name])
+
+
+# ---- Ghost mode, full-screen games, and the frame rate ---------------------------------------
+
+## True when every click goes through the mates ("Let every click through"). Only where there
+## is a tray icon: with the mates letting every click through, its menu is the way back.
+func ghost_mode() -> bool:
+	return settings.ghost and tray != null
+
+
+## Turns "Let every click through" on or off.
+func set_ghost(on: bool) -> void:
+	settings.ghost = on
+	settings.save()
+
+
+## Hides and stops the mates that are in the way of a full-screen game or video, and brings back
+## the others (see [FullscreenWatch]).
+func _apply_fullscreen() -> void:
+	var covered: Array[Rect2i] = fullscreen.covered if fullscreen != null else []
+	for stage in stages:
+		stage.set_paused(settings.pause_for_fullscreen and FullscreenWatch.in_the_way(stage.screen_rect(), covered))
+
+
+func _all_paused() -> bool:
+	for stage in stages:
+		if not stage.paused:
+			return false
+	return true
+
+
+## Sets how often the app draws, from what is on screen now (see [method choose_frame_rate]).
+func _update_frame_rate() -> void:
+	var busiest := -1
+	for stage in stages:
+		busiest = maxi(busiest, stage.activity())
+	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
+	Engine.max_fps = choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+
+
+## How many frames a second to draw at most (0 = no limit). [param cap] is the Smoothness the
+## user chose; [param busiest] the busiest mate's [method MateStage.activity]. A mate that
+## moves gets the full [param cap]; resting ones 30 (a picture buddy's own animations run at
+## about 10 frames a second, and a standing buddy only breathes); sleeping ones 15; and while
+## every mate is hidden for a full-screen game, 5. Buddy Studio, while open, gets the full cap.
+## [param on_battery] limits it all to 30.
+static func choose_frame_rate(cap: int, studio_open: bool, busiest: int, on_battery: bool) -> int:
+	var wanted := cap
+	if not studio_open:
+		match busiest:
+			-1:
+				wanted = 5
+			0:
+				wanted = 15
+			1:
+				wanted = 30
+	if wanted == 0 or (cap > 0 and wanted > cap):
+		wanted = cap
+	if on_battery and (wanted == 0 or wanted > 30):
+		wanted = 30
+	return wanted
+
+
+## Tells Steam what the first mate is up to (shown to the player's friends).
+func _update_presence() -> void:
+	if not steam.running or stages.is_empty():
+		return
+	var brain := stages[0].brain
+	var buddy := stages[0].character.display_name
+	if _studio != null:
+		steam.set_presence("Status_Studio", {"buddy": buddy})
+	elif conductor.party_on:
+		steam.set_presence("Status_Party", {"buddy": buddy, "mates": str(stages.size())})
+	elif brain.is_dancing():
+		steam.set_presence("Status_Dancing", {"buddy": buddy, "move": brain.current_move_name()})
+	elif brain.state == MateBrain.State.SLEEP:
+		steam.set_presence("Status_Napping", {"buddy": buddy})
+	else:
+		steam.set_presence("Status_Idle", {"buddy": buddy})
 
 
 ## Shows Buddy Studio in the app's own window instead of the mates. Used by --studio, which the
@@ -149,8 +348,10 @@ func _ready() -> void:
 ## Linux) pass, and which works on macOS with: open BuddyStudioDesktop.app --args --studio
 func _run_studio_only() -> void:
 	var window := get_window()
+	window.min_size = Vector2i(800, 560)  # (in points: scaled for the screen by make_window_ordinary)
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))
-	window.min_size = Vector2i(800, 560)
+	# Buddy Studio on its own only needs drawing when something in it changes.
+	OS.low_processor_usage_mode = true
 	add_child(_new_studio("settings", null, false))
 
 
@@ -190,28 +391,6 @@ func _notification(what: int) -> void:
 				settings.save()
 
 
-## Draws at the full frame rate while anything moves, and at [member BuddyConfig.quiet_fps] once
-## every mate has been quiet for [constant QUIET_AFTER] seconds: standing about, sitting or
-## asleep, nothing held, no dance, no menu and no Buddy Studio. Most of what the app costs
-## while it sits on the desktop all day is drawing its windows, so that roughly halves it.
-func _process(delta: float) -> void:
-	if stages.is_empty():
-		return
-	var quiet_fps := BuddyConfig.current().quiet_fps
-	var lively := quiet_fps <= 0 or _studio != null
-	if not lively:
-		for stage in stages:
-			if stage.wants_full_speed():
-				lively = true
-				break
-	_quiet_for = 0.0 if lively else _quiet_for + delta
-	var fps := _full_fps if _quiet_for < QUIET_AFTER else quiet_fps
-	if _full_fps > 0 and fps > _full_fps:
-		fps = _full_fps  # never faster than the project's own limit
-	if Engine.max_fps != fps:
-		Engine.max_fps = fps
-
-
 ## Closes every menu and message box that is open. Returns true if there was one.
 func _close_menus_and_messages() -> bool:
 	var closed := false
@@ -247,7 +426,9 @@ func _set_up_room() -> void:
 	var root := get_window()
 	root.transparent_bg = false
 	if not Platform.is_mobile():
-		StudioUI.make_window_ordinary(root, Labels.app_name(), Vector2i(412, 892))
+		# Phone-shaped with --inside; the shape of the screen in a Steam Deck's gaming mode.
+		var shape := Vector2i(1280, 800) if Platform.in_gaming_mode() else Vector2i(412, 892)
+		StudioUI.make_window_ordinary(root, Labels.app_name(), shape, false)
 	root.content_scale_factor = Platform.ui_scale()
 	# Menus and message boxes are drawn inside the room too, as a phone has no other windows.
 	root.gui_embed_subwindows = true
@@ -286,6 +467,9 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	stage.setup(self, host, mate)
 	stage.place_on_screen(fraction)
 	stages.append(stage)
+	achievements.at_least("most_mates", stages.size())
+	if fullscreen != null:
+		_apply_fullscreen.call_deferred()
 	# Files dropped on the mate become a new buddy, which this mate then shows. (The window
 	# can outlive the mate, when another mate takes it over or the mates share a room; then
 	# the buddy goes to whichever mate comes first.)
@@ -307,6 +491,13 @@ func add_mate(id: String) -> void:
 	settings.mates.append(mate)
 	settings.save()
 	_spawn(mate)
+
+
+## Drops every mate back in at the bottom of the main screen: for mates that walked off a
+## screen that was then unplugged, or got lost some other way (from the tray icon).
+func call_mates_back() -> void:
+	for i in range(stages.size()):
+		stages[i].place_on_screen((i + 1.0) / (stages.size() + 1.0))
 
 
 ## Takes a mate off the desktop (there is always at least one left).
@@ -334,6 +525,8 @@ func remove_mate(stage: MateStage) -> void:
 
 ## Starts or stops the dance party.
 func set_party(on: bool) -> void:
+	if on and not conductor.party_on:
+		achievements.add("parties")
 	conductor.set_party(on)
 
 
@@ -357,9 +550,16 @@ func set_always_on_top(on: bool) -> void:
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
+	Engine.max_fps = settings.fps_limit()
+	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
+		Platform.interface_scale = settings.ui_scale
+		if _studio_holder is Window:
+			StudioUI.ScaleFollower.attach(_studio_holder as Window, (_studio_holder as Window).current_screen)
 	if room == null:
 		for stage in stages:
 			stage.window.always_on_top = settings.always_on_top
+		if fullscreen != null:
+			_apply_fullscreen()
 
 
 ## Looks for characters again (after the user added or changed one) and reloads every mate's.
@@ -413,6 +613,7 @@ func check_inbox() -> void:
 			for result: BuddyImporter.Result in results:
 				if result.ok:
 					added = true
+					achievements.add("buddies_made")
 					Log.info(result.summary())
 				else:
 					Log.error("Inbox: " + result.summary())
@@ -437,6 +638,7 @@ func _show_import_results(results: Array, stage: MateStage) -> void:
 	for result: BuddyImporter.Result in results:
 		if result.ok:
 			added.append(result.display_name)
+			achievements.add("buddies_made")
 			if first_id == "":
 				first_id = result.id
 			Log.info(result.summary())
@@ -549,6 +751,12 @@ func show_character_report(near: MateStage) -> void:
 func quit() -> void:
 	if conductor != null:
 		settings.save()
+	if achievements != null:
+		achievements.save()
+	if steam != null:
+		steam.shut_down()
+	if tray != null:
+		tray.queue_free()
 	# Imports still running are left to finish, so no buddy is left half-written.
 	if jobs != null:
 		jobs.finish_all()

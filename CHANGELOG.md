@@ -3,11 +3,10 @@
 ## Unreleased: lighter on the computer, and checked from end to end before launch
 
 ### Faster
-- **Half the frames while the mates are quiet.** Standing about, sitting or asleep, the app now
-  draws 30 frames a second instead of 60, and goes back to 60 the moment anything moves, is
-  picked up, dances, or a menu or Buddy Studio opens. Drawing the windows is most of what the app
-  costs while it sits on the desktop all day. Measured with one mate: 19% of a core before,
-  9% standing still and 13% going about now (`quiet_fps` in `config/buddy_config.json`; 0 keeps 60).
+- **Measured with everything below in** (the frame-rate governor of "out of the way, sharp
+  everywhere" included; `tools/benchmark.gd`, 15 seconds each, Linux drawing in software): one
+  mate took 19% of a core before, and now 11% standing still and 15% going about; four mates
+  going about 111% before and 83% now; four dancing 133% before and 105% now.
 - Each mate asked the window system for the screen's size and usable area every frame, a round
   trip that took over a quarter of a millisecond on Linux. The mates now share one reading,
   renewed every second.
@@ -30,10 +29,162 @@
 ### Checked
 - A **desktop tour** (`tests/desktop/desktop_tour.gd`) starts the real app in a window and uses it
   with a real mouse: clicks, a double-click, a drag and a throw, the menu, sizes and characters,
-  several mates and the party, a dropped GIF and the inbox, and every Buddy Studio tab (50 checks).
+  several mates and the party, a dropped GIF and the inbox, every Buddy Studio tab, and the frame
+  rate following what is on screen (49 checks).
 - A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (40 checks).
-- Both run in the automatic build, after the 362 checks of `tests/run_tests.gd` (14 more).
+- Both run in the automatic build, after the 454 checks of `tests/run_tests.gd` (7 more).
 - `tools/benchmark.gd` measures loading, drawing, GIFs and the whole app, and memory over time.
+
+## Unreleased: Lark the bard and Rowan the swordsman
+
+### New
+- **Lark**, a bard: a copper bob and one braid, freckles, a teal cap with a gold band and two
+  feathers (a long cream plume tipped in scarlet, a small barred one), lace at her throat,
+  slashed puffed sleeves, a laced teal bodice trimmed with gold, a plum skirt over a lace
+  petticoat, striped stockings, laced boots, and a honey-coloured lute with a carved rosette and
+  a red bow, which she plays. Ten clips: she riffs and sings as she stands about,
+  plays on her lap, naps hugging the lute with her cap over her eyes, and has four dances,
+  **Strum Along**, **Ballad**, **Jig** and **Grand Finale**. Her braid, feather and ribbon swing
+  on springs.
+- **Rowan**, a swordsman: spiky chestnut hair with a cowlick, a plaster on his cheek, a long
+  crimson scarf, a riveted steel breastplate with a rowan leaf on it over a navy tunic, a steel
+  shoulder guard, leather bracers, and a steel sword with a sapphire in its gold cross-guard,
+  which he carries on his shoulder and twirls. Nine clips: he polishes the blade when he sits, dozes with a bubble at his
+  nose, and has three dances, **Sword Swing**, **Whirlwind** (two blurred turns in a ring of
+  wind) and **Knight's Salute**. His scarf and cowlick swing on springs.
+- Both are original characters drawn by scripts out of shapes (`characters/lark/_source`,
+  `characters/rowan/_source`), with no picture behind them, like Kori and Ember. They fill the
+  roles of DeskDancer's Lyra and Sprig in a build that is sold (Lyra's drawing cannot ship, and
+  Sprig is fan art), and share nothing with them beyond the roles; each `_source/README.md` sets
+  out the differences.
+- `characters/_chibi/chibi.py`: the drawing kit they share: every part lit the same way (soft
+  cel shadows in two depths with hue-shifted colours, a gradient, a cool rim of light, coloured
+  outlines heavier on the shadow side, shadows cast from part to part, shine on hair, a line
+  round the whole figure), faces, arms that reach, springs, notes and sparks, and sprite sheets
+  and character.json, drawn on every processor there is.
+- `tools/showcase.gd` draws a buddy in a row of poses with the app's own renderer; it made
+  `docs/lark.png` and `docs/rowan.png`.
+
+### Changed
+- The About page, the README and `docs/AI_DISCLOSURE.md` name every buddy, and say which are
+  drawn by scripts written with Claude (Kori, Ember, Pebble, Sherlock, Dracula, Lark, Rowan).
+- The Steam job ships every buddy but Sprig, unless the repository variable `STEAM_CHARACTERS`
+  names the buddies to ship.
+
+### Checked
+- 23 more automatic checks (447 in all): Lark and Rowan load, every clip decodes, their
+  dances are listed in order, both live a simulated minute and a half like the others, and the
+  drawing kit's folder is not taken for a buddy.
+
+## Unreleased: out of the way, sharp everywhere, and honest about how it was made
+
+### New
+- **DesktopWatch**, a small C++ GDExtension (`native/desktop_watch`, built into
+  `addons/desktop_watch/bin` for Windows and Linux) that asks the desktop what it is doing:
+  which window is in front and whether it is full-screen (Windows: `GetForegroundWindow`,
+  `GetWindowRect`, `MonitorFromWindow`; Linux/X11: `_NET_ACTIVE_WINDOW`,
+  `_NET_WM_STATE_FULLSCREEN`), whether the computer is on battery, and X11's interface scale.
+  It only polls; no hooks, no DLL injection, no reading other programs' memory, so anti-cheat
+  software has nothing to flag. The app works without it (macOS, or a build without it): those
+  features are then simply not offered.
+- **Hide during full-screen games and videos** (Settings > On the desktop, on by default): mates
+  on that screen step aside, stopped, until it closes, and come back where they were. A maximised
+  ordinary window does not count. The app's main window, which Godot cannot hide, is minimised,
+  or moved out of sight where the system will not minimise it.
+- **Click-through, reworked.** The pointer is polled (no mouse hooks) and only the mate takes
+  clicks. On Windows, where Godot's click-through region also clips drawing, the window keeps all
+  of itself and only a small square around the pointer lets the click through, so sparkles and
+  shadows are no longer cut off and a dancing mate no longer swallows clicks on its empty space.
+- **Let every click through** (ghost mode): from the menu or the tray icon (and only where there
+  is one, as it is the way back). Every click passes the mates, which fade while the pointer is
+  near.
+- **Per-monitor DPI scaling.** On Windows, DesktopWatch makes the app per-monitor DPI aware
+  before Godot opens a window (Godot 4.7 asks for "system" awareness, which blurs windows on a
+  second screen with another scale); opt out with the project setting
+  `desktop_watch/per_monitor_dpi = false` or `DESKTOP_WATCH_DPI=system`. Buddy Studio, menus and
+  message boxes are now drawn at the scale of the screen they are on (before, they were tiny on a
+  150% or Retina screen) and follow a window to another screen. **Interface size** on the
+  Settings page overrides it.
+- **A frame-rate governor**: the Smoothness cap while a mate moves, 30 while they rest, 15 while
+  they sleep, 5 while they are all out of the way of a full-screen game. **Save power on
+  battery** (on by default) caps it at 30 on battery (Windows via DesktopWatch, Linux from
+  `/sys/class/power_supply`, macOS from `pmset`). Buddy Studio on its own (`--studio`) uses
+  Godot's low-processor mode.
+- **THIRD_PARTY_NOTICES.txt**: every open-source license in the build, written next to the
+  program in every desktop package and Steam depot (`tools/write_notices.gd`), the same as Help >
+  Open-source licenses. DesktopWatch's own notices (godot-cpp; MinGW-w64 and GCC runtimes) are in
+  `addons/desktop_watch/LICENSES.txt`.
+- **AI disclosure**: [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md), a "Made with AI" section on
+  the About page and in the README: most of the app was written by Claude, Anthropic's AI model,
+  in Claude Code, directed by David Li; no AI image or sound generator made its art. With
+  suggested answers for Steam's content survey.
+- Automatic builds: a job that builds DesktopWatch from source, and one that loads it in Godot's
+  Windows build on Windows (`tests/check_native.gd`).
+- The Linux library is built with Zig for glibc 2.28 (`zig=yes`), so it loads on older
+  distributions and in Steam's Linux runtime (a plain build on Ubuntu 24.04 needed glibc 2.38).
+  It exports only its entry point and stays loaded until exit, which keeps the program from
+  crashing on the way out; the automatic build checks both.
+
+### Changed
+- The Web, Android and macOS export presets leave out `addons/desktop_watch/`; `native/` is
+  ignored by Godot (`.gdignore`).
+- Help: the menu, Settings and Troubleshooting pages cover the new switches.
+
+### Checked
+- 24 more automatic checks (424 in all): the extension loads and answers, the full-screen watch,
+  the keyhole polygon (by the even-odd rule), the frame-rate governor, power on Linux and macOS,
+  the new settings, and Studio windows following the interface size. By hand, on a virtual X11
+  desktop with a window manager: a full-screen window in front is seen and the mate steps aside
+  and comes back; Buddy Studio and menus at 150%.
+
+## Unreleased: ready for Steam
+
+### New
+- **Achievements**: 19 of them, unlocked just by living with the buddies (a click, a throw,
+  every dance move, a dance party, an hour together, making a buddy...). The buddy that earned
+  one says so above its head, with confetti, and the Settings page lists them all with each
+  one's progress. They work in every build and are saved in `user://achievements.json`; the
+  list is `config/achievements.json`. `"achievements": false` in `config/buddy_config.json`
+  switches them off.
+- **Steam, optional** (`app/steam.gd`), through the GodotSteam add-on, which the project looks
+  up by name so it still opens, runs and passes its tests without it. With the add-on and an App
+  ID (`"steam_app_id"`): Steam achievements and stats (achievements unlocked before are sent on
+  the first run, and ones from another computer are brought here), rich presence ("Dancing the
+  Moonwalk with Kori"), and starting again through Steam when started some other way.
+- **The Steam Workshop**: buddies a player subscribed to appear under **Character** and in Buddy
+  Studio, read-only (`workshop-<item number>`). Buddy Studio's Buddies tab has **Share on the
+  Steam Workshop...** for the player's own picture buddies: a clean copy without working files,
+  a preview picture, title, description and visibility, and **Update it** next time. Workshop
+  buddies are pictures and JSON only and, like every buddy, are never run as code.
+- **A tray icon** that opens the menu, with **Call the mates back** for mates lost on a screen
+  that was unplugged.
+- **Start when I log in** (Settings > On the desktop), off until switched on: a registry value
+  on Windows, a launch agent on macOS, a desktop entry on Linux.
+- **Smoothness** (Settings > What the mates do): the app now draws at most 60 frames a second
+  out of the box, instead of as fast as the screen refreshes (144 or 240 times a second on some
+  screens), for a pet that is on screen all day. 30, and "as smooth as the screen", are offered.
+- **Open-source licenses** in the help, made from what is in the build: Godot's MIT license, the
+  libraries inside Godot, and the license file of every add-on. The desktop export presets now
+  include `addons/*/license*`.
+- **Steam Deck**: in gaming mode (gamescope) the mates live in one landscape window, as on a
+  phone.
+- **Shipping to Steam**: [docs/STEAM.md](docs/STEAM.md) (setting up Steamworks, the store-page
+  checklist, Steam Cloud, the AI disclosure, what to test), `steam/upload.sh` and a SteamPipe
+  build template, the rich presence texts, and 256 x 256 achievement icons
+  (`tools/steam/make_achievement_icons.gd`). Pushing a `v...` tag uploads Steam builds to a beta
+  branch when the repository has `STEAM_APP_ID` and the upload secrets; only those builds carry
+  the App ID.
+- A new help page, **Achievements and Steam**.
+
+### Changed
+- The Web and Android export presets leave out `addons/godotsteam/`.
+- `MateBrain` has a `happened` signal (clicks, wake-ups, dances, moves, throws, naps).
+
+### Checked
+- 52 more automatic checks (400 in all): achievements, the frame rate, start at log-in files,
+  the licenses page, the Steam Deck mode, and Steam with a stand-in for GodotSteam (starting
+  up, the older start-up call, achievements waiting for Steam's stats, rich presence, the
+  Workshop list, sharing and updating an item).
 
 ## Unreleased: Pebble the penguin
 

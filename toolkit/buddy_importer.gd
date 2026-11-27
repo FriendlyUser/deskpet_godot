@@ -475,6 +475,33 @@ static func validate(dir: String) -> String:
 	return problem
 
 
+## Gets the picture buddy in [param dir] ready to share on the Steam Workshop: checks it the way
+## [method validate] does, then copies what a player needs into [param staging] (emptied first):
+## the pictures, folders of frames and character.json. Working files are left out: folders
+## whose names start with "_" (a script's _source, _originals...), hidden files and Godot's
+## bookkeeping files. Returns "" or what is wrong.
+static func stage_for_workshop(dir: String, staging: String) -> String:
+	if not SpritePackLoader.looks_like_pack(dir):
+		return "Only buddies made of pictures can be shared."
+	var problem := validate(dir)
+	if problem != "":
+		return "Fix this first: %s" % problem
+	_remove_tree(staging)
+	DirAccess.make_dir_recursive_absolute(staging)
+	for file in SpritePackLoader.list_files(dir):
+		if SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
+			continue
+		var copied := _copy_file(dir.path_join(file), staging.path_join(file))
+		if copied != "":
+			return copied
+	var result := Result.new()
+	for sub in SpritePackLoader.list_dirs(dir):  # (skips "_" and "." folders)
+		var deeper := _copy_tree(dir.path_join(sub), staging.path_join(sub), null, result)
+		if deeper != "":
+			return deeper
+	return ""
+
+
 ## Which folders inside [param dir] are characters: [param dir] itself if it holds pictures or a
 ## character.json, otherwise each sub-folder that is clearly a character (a collection). A
 ## folder of plain frame folders (idle/001.png...) counts as one character.

@@ -6,9 +6,11 @@ extends ScrollContainer
 ## [br]- [b]This mate[/b]: which character it is and how big, and a button that opens that
 ##   character in the Studio's editor (only when a mate opened the page).
 ## [br]- [b]What the mates do[/b]: wandering, dancing on their own, gravity, sparkles, the tempo.
-## [br]- [b]On the desktop[/b]: always on top, click-through (computers only).
+## [br]- [b]On the desktop[/b]: always on top, click-through, starting when the user logs in
+##   (computers only).
 ## [br]- [b]Your characters[/b]: [i]where they are saved[/i], with buttons to open that folder,
 ##   choose another one, and add a character from a file.
+## [br]- [b]Achievements[/b]: how many are unlocked, and each one's progress ([Achievements]).
 ## [br]- [b]Saving[/b]: whether changes are saved as they are made, "Save now", "Reset to
 ##   defaults", and where the settings file is.
 ##
@@ -25,6 +27,11 @@ var _characters: Array[CharacterLibrary.CharacterInfo] = []
 var _character: OptionButton
 var _size: OptionButton
 var _tempo: OptionButton
+var _fps: OptionButton
+var _ui_scale: OptionButton
+var _autostart: CheckButton
+var _achievement_count: Label
+var _achievement_list: VBoxContainer
 var _folder: Label
 var _usual_folder: Button
 var _auto_note: Label
@@ -87,11 +94,33 @@ func _build() -> void:
 		_tempo.add_item(Labels.text("menu.tempo_bpm", {"bpm": bpm}))
 	_tempo.item_selected.connect(_on_tempo_selected)
 	StudioUI.field(behaviour, Labels.text("settings.tempo"), _tempo, 150, 110)
+	_fps = OptionButton.new()
+	for rate: int in AppSettings.FRAME_RATES:
+		_fps.add_item(Labels.text("settings.fps_value", {"fps": rate}) if rate > 0 else Labels.text("settings.fps_screen"))
+	_fps.item_selected.connect(_on_fps_selected)
+	StudioUI.field(behaviour, Labels.text("settings.frame_rate"), _fps, 150, 110)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
 		_add_switch(window, "always_on_top", "menu.always_on_top")
 		_add_switch(window, "click_through", "menu.click_through")
+		if TrayIcon.shown:
+			_add_switch(window, "ghost", "menu.ghost")
+			window.add_child(StudioUI.note(Labels.text("settings.ghost_note")))
+		if FullscreenWatch.supported():
+			_add_switch(window, "pause_for_fullscreen", "settings.pause_for_fullscreen")
+			window.add_child(StudioUI.note(Labels.text("settings.pause_note")))
+		_add_switch(window, "battery_saver", "settings.battery_saver")
+		_ui_scale = OptionButton.new()
+		for size: float in AppSettings.UI_SCALES:
+			_ui_scale.add_item(Labels.text("settings.ui_scale_value", {"percent": roundi(size * 100.0)}) if size > 0.0
+					else Labels.text("settings.ui_scale_auto"))
+		_ui_scale.item_selected.connect(_on_ui_scale_selected)
+		StudioUI.field(window, Labels.text("settings.ui_scale"), _ui_scale, 150, 110)
+		if Autostart.supported():
+			_autostart = StudioUI.switch(Labels.text("settings.autostart"), _on_autostart)
+			window.add_child(_autostart)
+			window.add_child(StudioUI.note(Labels.text("settings.autostart_note")))
 
 	var characters := StudioUI.card(right, Labels.text("settings.characters"))
 	characters.add_child(StudioUI.label(Labels.text("settings.characters_saved_in"), true))
@@ -113,6 +142,18 @@ func _build() -> void:
 	character_buttons.add_child(StudioUI.button(Labels.text("menu.reload_characters"), func() -> void:
 		_studio.refresh()
 		_studio.say(Labels.text("settings.reloaded", {"count": _studio.library.available().size()}))))
+	if SteamService.current().running and BuddyConfig.current().steam_workshop:
+		# Other players' buddies: subscribed ones show up here by themselves once Steam has them.
+		character_buttons.add_child(StudioUI.button(Labels.text("settings.workshop_browse"), func() -> void:
+			SteamService.current().open_workshop()))
+
+	if Achievements.current().enabled:
+		var trophies := StudioUI.card(right, Labels.text("settings.achievements"))
+		_achievement_count = StudioUI.label("", true)
+		trophies.add_child(_achievement_count)
+		_achievement_list = VBoxContainer.new()
+		_achievement_list.add_theme_constant_override("separation", 2)
+		trophies.add_child(_achievement_list)
 
 	var saving := StudioUI.card(right, Labels.text("settings.saving"))
 	_add_switch(saving, "auto_save", "settings.auto_save")
@@ -153,6 +194,12 @@ func refresh() -> void:
 	for setting: String in _switches.keys():
 		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
 	_tempo.select(_nearest(AppSettings.TEMPOS, _settings.bpm))
+	_fps.select(maxi(0, AppSettings.FRAME_RATES.find(_settings.fps_limit())))
+	if _ui_scale != null:
+		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
+	if _autostart != null:
+		_autostart.button_pressed = Autostart.is_on()
+	_show_achievements()
 	StudioUI.show_path(_folder, ProjectSettings.globalize_path(BuddyConfig.current().save_folder()))
 	if _usual_folder != null:
 		_usual_folder.disabled = BuddyConfig.uses_build_characters_folder()
@@ -167,6 +214,31 @@ func refresh() -> void:
 		_size.select(_nearest(MateSettings.SIZES, mate.settings.scale))
 	_loading = false
 	_show_saving()
+
+
+## Fills in the Achievements card: how many, then each one with its progress. A hidden one
+## keeps its description to itself until it is unlocked.
+func _show_achievements() -> void:
+	if _achievement_list == null:
+		return
+	var all := Achievements.current()
+	var shown := all.shown()
+	_achievement_count.text = Labels.text("settings.achievements_count", {"count": all.unlocked_count(), "total": shown.size()})
+	if all.on_steam():
+		_achievement_count.text += " " + Labels.text("settings.achievements_steam")
+	for child in _achievement_list.get_children():
+		child.queue_free()
+	for d in shown:
+		var done := all.is_unlocked(d.id)
+		var row := HBoxContainer.new()
+		var what := StudioUI.label("%s - %s" % [d.name, d.description if done or not d.hidden else Labels.text("settings.achievement_hidden")], true)
+		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(what)
+		var progress := Labels.text("settings.achievement_done") if done \
+				else "%d / %d" % [mini(all.value(d.stat), d.goal), d.goal]
+		row.add_child(StudioUI.label(progress))
+		row.modulate.a = 1.0 if done else 0.6
+		_achievement_list.add_child(row)
 
 
 ## The mate this page was opened for, if it is still on the desktop.
@@ -224,6 +296,30 @@ func _on_tempo_selected(index: int) -> void:
 	if not _loading:
 		_settings.bpm = AppSettings.TEMPOS[index]
 		_changed("bpm")
+
+
+func _on_fps_selected(index: int) -> void:
+	if not _loading:
+		_settings.fps = AppSettings.FRAME_RATES[index]
+		_changed("fps")
+
+
+func _on_ui_scale_selected(index: int) -> void:
+	if not _loading:
+		_settings.ui_scale = AppSettings.UI_SCALES[index]
+		_changed("ui_scale")
+
+
+func _on_autostart(on: bool) -> void:
+	if _loading:
+		return
+	var problem := Autostart.set_on(on)
+	_say_problem(problem)
+	if problem == "":
+		_studio.say(Labels.text("settings.autostart_on" if on else "settings.autostart_off"))
+	_loading = true
+	_autostart.button_pressed = Autostart.is_on()
+	_loading = false
 
 
 func _on_character_selected(index: int) -> void:

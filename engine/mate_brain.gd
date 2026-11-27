@@ -13,6 +13,16 @@ class_name MateBrain
 ## What the mate is doing.
 enum State { IDLE, WALK, SIT, SLEEP, DANCE, DRAG, FALL }
 
+## Something worth knowing about happened, for achievements and the like ([Achievements]):
+## "poke" (a click), "wake_up" (a click woke it), "dance" (a dance began), "move" (a move began;
+## [param detail] is its settings key, see [method key_of]), "throw" (let go while moving fast)
+## and "nap".
+signal happened(what: String, detail: String)
+
+## How fast the mouse must be moving when it lets go for that to count as a throw, in character
+## heights per second.
+const THROW_SPEED := 8.0
+
 const WALK_SPEED := 0.55     ## Walking speed in character heights per second.
 const GRAVITY_ACCEL := 15.0  ## Falling acceleration in character heights per second squared.
 const EDGE_MARGIN := 0.42    ## How close the feet may get to a screen edge, in character heights.
@@ -135,14 +145,6 @@ func set_character(value: CharacterBase) -> void:
 
 
 ## The animation clip to show this frame ("idle", "walk", "dance_ice_skate"...).
-## True while the mate is moving or reacting quickly: walking, dancing, carried, falling, or
-## just after a poke, a landing or a change of what it is doing. Standing about, sitting and
-## sleeping are slow enough to be drawn at a lower frame rate (see [member BuddyConfig.quiet_fps]).
-func is_lively() -> bool:
-	return state == State.WALK or state == State.DANCE or state == State.DRAG or state == State.FALL \
-			or _blend_t < _blend_dur or _poke_t < 0.9 or _land_t < 1.2 or energy > 0.02
-
-
 func clip() -> String:
 	return _clip
 
@@ -259,6 +261,7 @@ func sleep() -> void:
 	_stop_own_session()
 	_zzz_in = 0.8
 	_set_state(State.SLEEP, 25.0 + _rng.randf() * 30.0, 0.5)
+	happened.emit("nap", "")
 
 
 ## Walks over to [param x] (screen pixels), kept inside the screen edges.
@@ -312,6 +315,8 @@ func end_drag() -> void:
 	vx = clampf(vx, -limit, limit)
 	vy = clampf(vy, -limit, limit)
 	_awake = 0.0
+	if Vector2(vx, vy).length() >= THROW_SPEED * height:
+		happened.emit("throw", "")
 
 	if not _settings.gravity or _base_y >= floor_y - 1.0:
 		if _base_y > floor_y:
@@ -323,11 +328,20 @@ func end_drag() -> void:
 		drop(vx, vy)
 
 
+## A burst of confetti, for good news (an achievement). Nothing when effects are switched off.
+func celebrate() -> void:
+	if _settings.effects:
+		_emit(DanceMove.Fx.CONFETTI)
+		_emit(DanceMove.Fx.SPARKLE)
+
+
 ## A single click: a happy little hop and some hearts.
 func poke() -> void:
 	_poke_t = 0.0
 	_emit(DanceMove.Fx.HEARTS)
+	happened.emit("poke", "")
 	if state == State.SLEEP:
+		happened.emit("wake_up", "")
 		wake()
 	elif state == State.SIT:
 		_set_state(State.IDLE, _random_idle(), 0.3)
@@ -509,6 +523,7 @@ func _begin_session(session: DanceSession) -> void:
 	_awake = 0.0
 	if state != State.DANCE:
 		_set_state(State.DANCE, 0.0, 0.2)
+		happened.emit("dance", "")
 
 
 ## Picks what to do next once idling has gone on long enough.
@@ -677,6 +692,7 @@ func _dance_frame() -> Array:
 		_start_blend(minf(0.3, 0.35 * 60.0 / _clock.get_bpm()))
 		_move_dir = _pick_direction(s)
 		_prev_move_t = t - 0.000001
+		happened.emit("move", key_of(s.current))
 
 	var f := s.current.evaluate(t, _move_dir)
 	if _settings.effects:

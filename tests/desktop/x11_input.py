@@ -2,6 +2,7 @@
 """Real mouse and key input for the desktop tour (tests/desktop/desktop_tour.gd), through the
 X Test extension, so the app gets them exactly as if a person had used the mouse.
 
+    python3 x11_input.py move X Y
     python3 x11_input.py click X Y [BUTTON]       # BUTTON 1 left (default), 3 right
     python3 x11_input.py double X Y
     python3 x11_input.py drag X0 Y0 X1 Y1 [SECONDS]
@@ -52,7 +53,9 @@ def click(x, y, number=1):
 
 def main(args):
     action = args[0]
-    if action == "click":
+    if action == "move":
+        move(float(args[1]), float(args[2]))
+    elif action == "click":
         click(float(args[1]), float(args[2]), int(args[3]) if len(args) > 3 else 1)
     elif action == "double":
         click(float(args[1]), float(args[2]))

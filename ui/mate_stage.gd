@@ -9,6 +9,22 @@ extends Node
 ##
 ## The first mate uses the app's main window; every other mate gets a window of its own.
 ##
+## [b]Letting clicks through.[/b] With "Click through empty space" on, a click on the empty part
+## of the stage reaches the window underneath, and only the mate itself takes clicks. The pointer
+## is polled with [method DisplayServer.mouse_get_position] (no system-wide mouse hooks), and the
+## window's [member Window.mouse_passthrough_polygon] is set from where it is:
+## [br]- Linux (X11) and macOS: the clickable part is simply the rectangle around the mate (the
+##   system only uses it for clicks).
+## [br]- Windows: Godot makes that polygon a window region, which also stops anything being drawn
+##   outside it (sparkles, the shadow). So the window keeps all of itself, and only while the
+##   pointer is over its empty part does it get a small hole around the pointer, for the click to
+##   fall through. Nothing is cut off anywhere else.
+## [br]"Let every click through" (ghost mode, from the tray icon's menu) lets every click through,
+## the mate too, and fades the mate while the pointer is near.
+##
+## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
+## is in front on its screen (see [FullscreenWatch]).
+##
 ## [b]Inside a room.[/b] On a phone (see [Platform]) the mates cannot have windows of their own,
 ## so they all live in the app's one window, in a [MateRoom]: [member inside] is true, nothing
 ## about the window is moved or resized, and the mate is simply drawn where it is. A finger
@@ -20,6 +36,12 @@ const DRAG_THRESHOLD := 4
 const TOUCH_THRESHOLD := 12
 ## How long (in seconds) a finger must rest on the mate to open the menu, inside a room.
 const HOLD_SECONDS := 0.55
+## On Windows, the side of the see-through square around the pointer (points; see above).
+const HOLE_POINTS := 44
+## How close the pointer must be to the window (points) for the mate to count as pointed at.
+const NEAR_POINTS := 48
+## How see-through a mate in ghost mode gets while the pointer is near it.
+const GHOST_ALPHA := 0.45
 
 ## The app this mate belongs to.
 var app: BuddyDesktopApp
@@ -36,6 +58,8 @@ var frame_count := 0
 ## True when the mate lives inside the app's window, in a [MateRoom], instead of in a window
 ## of its own that follows it about the desktop.
 var inside := false
+## True while the mate is hidden and stopped for a full-screen game or video ([method set_paused]).
+var paused := false
 
 var view: MateView
 var _rng := RandomNumberGenerator.new()
@@ -58,8 +82,10 @@ var _press_at := Vector2.ZERO
 var _held := 0.0
 var _grab := Vector2.ZERO
 
-var _solid_area := Rect2i()
-var _solid_applied := false
+# What was last given to the window for letting clicks through, so it is only changed when needed.
+var _applied_polygon := PackedVector2Array()
+var _applied_pass_all := false
+var _pointer_near := false
 
 # The screens, as last read from the window system. Asking it takes a round trip on some
 # systems (a fifth of a millisecond for the usable area on X11) and every mate needs to know
@@ -79,6 +105,9 @@ func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateS
 	_rng.randomize()
 	character = app.library.load_character(settings.character)
 	brain = MateBrain.new(app.clock, app.conductor, app.settings, character, _rng)
+	# What the mate does counts towards achievements. (Bound to the app, which outlives every
+	# stage, because a brain can move to another stage: see take_over_from.)
+	brain.happened.connect(app.on_mate_event.bind(brain))
 	view = MateView.new()
 	view.brain = brain
 	add_child(view)
@@ -117,6 +146,7 @@ func _apply_character() -> void:
 	view.use_character(character)
 	brain.set_character(character)
 	_apply_layout()
+	app.note_character(character.id)
 
 
 ## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip.
@@ -191,13 +221,9 @@ func _apply_position() -> void:
 	view.origin = Vector2(pos)
 
 
-## How many pixels make one "point" on [param screen].
+## How many pixels make one "point" on [param screen] (see [method Platform.screen_scale]).
 static func _screen_scale(screen: int) -> float:
-	var s := DisplayServer.screen_get_scale(screen)
-	if OS.get_name() == "Windows":
-		# Windows reports its display scaling (100%, 150%...) as dots per inch.
-		s = maxf(s, DisplayServer.screen_get_dpi(screen) / 96.0)
-	return clampf(s, 1.0, 4.0)
+	return Platform.screen_scale(screen)
 
 
 ## The screen holding [param point], or -1 if none does.
@@ -212,7 +238,7 @@ static func _screen_at(point: Vector2i) -> int:
 # ---- Frame loop ---------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if brain == null:
+	if brain == null or paused:
 		return
 	# Work out which monitor the mate is on. While it is carried or thrown it can cross
 	# monitors, so check every frame then, and only now and then otherwise.
@@ -246,12 +272,6 @@ func _process(delta: float) -> void:
 	frame_count += 1
 
 
-## True while this mate needs every frame to look smooth: it is moving or reacting (see
-## [method MateBrain.is_lively]), the mouse button is held on it, or its menu is open.
-func wants_full_speed() -> bool:
-	return brain != null and (_pressed or brain.is_lively() or (_menu != null and _menu.is_open()))
-
-
 ## The rectangle around the character, in the window's own pixels: what a click must land in
 ## to be meant for the mate.
 func _body_rect() -> Rect2:
@@ -271,38 +291,134 @@ func _pointer() -> Vector2:
 	return Vector2(DisplayServer.mouse_get_position())
 
 
-## Keeps clicks on the empty part of the stage from being swallowed, by telling the window
-## which rectangle of it holds the character. On Windows that also hides anything drawn
-## outside the rectangle, so there it is only narrowed while the mate is standing quietly.
+## Keeps clicks on the empty part of the stage (or, in ghost mode, every click) from being
+## swallowed: see "Letting clicks through" at the top. Called every frame.
 func _update_click_through() -> void:
-	var wanted := Rect2i()
-	var want := false
-	var resting := (brain.state == MateBrain.State.IDLE or brain.state == MateBrain.State.WALK
-			or brain.state == MateBrain.State.SIT or brain.state == MateBrain.State.SLEEP) \
-			and brain.particles.items.is_empty() and brain.energy < 0.02
-	var clips_drawing := OS.get_name() == "Windows"
-	if app.settings.click_through and (resting or not clips_drawing):
-		var body := _body_rect()
-		# Snap to a coarse grid so tiny movements do not make a new shape every frame.
-		var grid := maxi(4, int(brain.height * 0.06))
-		var x0 := floori(body.position.x / grid) * grid
-		var x1 := ceili(body.end.x / grid) * grid
-		var y0 := floori(body.position.y / grid) * grid
-		var y1 := ceili(body.end.y / grid) * grid
-		wanted = Rect2i(x0, y0, x1 - x0, y1 - y0)
-		want = true
+	var ghost: bool = app.ghost_mode()
+	var points := maxf(_scaling, 1.0)
+	var pointer := Vector2(DisplayServer.mouse_get_position() - window.position)
+	var inside_window := Rect2(Vector2.ZERO, Vector2(window.size)).has_point(pointer)
+	_pointer_near = Rect2(Vector2.ZERO, Vector2(window.size)).grow(NEAR_POINTS * points).has_point(pointer)
+	# In ghost mode the mate fades while the pointer is near, so it is plain the clicks go past it.
+	var alpha := GHOST_ALPHA if ghost and _pointer_near else 1.0
+	if not is_equal_approx(view.modulate.a, alpha):
+		view.modulate.a = move_toward(view.modulate.a, alpha, 0.08)
 
-	if want == _solid_applied and (not want or wanted == _solid_area):
+	var polygon := PackedVector2Array()
+	var pass_all := false
+	if _pressed or (not app.settings.click_through and not ghost):
+		pass  # the whole window takes clicks
+	elif not Platform.click_through_clips_drawing():
+		if ghost:
+			pass_all = true
+		else:
+			polygon = rect_polygon(_snapped_body())
+	elif inside_window and (ghost or not _body_rect().has_point(pointer)):
+		var side := roundi(HOLE_POINTS * points)
+		var grid := 8
+		@warning_ignore("integer_division")
+		var corner := Vector2i(roundi(pointer.x - side / 2.0) / grid * grid, roundi(pointer.y - side / 2.0) / grid * grid)
+		polygon = keyhole(window.size, Rect2i(corner, Vector2i(side, side)))
+
+	if pass_all != _applied_pass_all:
+		window.mouse_passthrough = pass_all
+		_applied_pass_all = pass_all
+	if polygon != _applied_polygon:
+		window.mouse_passthrough_polygon = polygon
+		_applied_polygon = polygon
+
+
+## The rectangle around the mate, snapped to a coarse grid so small movements do not make a new
+## shape every frame.
+func _snapped_body() -> Rect2i:
+	var body := _body_rect()
+	var grid := maxi(4, int(brain.height * 0.06))
+	var x0 := floori(body.position.x / grid) * grid
+	var y0 := floori(body.position.y / grid) * grid
+	return Rect2i(x0, y0, ceili(body.end.x / grid) * grid - x0, ceili(body.end.y / grid) * grid - y0)
+
+
+## The four corners of [param rect], as a polygon.
+static func rect_polygon(rect: Rect2i) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(rect.position.x, rect.position.y), Vector2(rect.end.x, rect.position.y),
+		Vector2(rect.end.x, rect.end.y), Vector2(rect.position.x, rect.end.y),
+	])
+
+
+## A window of [param size] with a square hole [param hole] in it, as one polygon (a "keyhole":
+## the outline, a cut in from the left edge, round the hole, and back out along the cut). Windows
+## fills polygons by the even-odd rule, so the hole is left out. The hole is kept a pixel inside
+## the window; one with nothing left inside it gives an empty polygon (all of the window).
+static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
+	var inner := hole.intersection(Rect2i(1, 1, size.x - 2, size.y - 2))
+	if inner.size.x <= 0 or inner.size.y <= 0:
+		return PackedVector2Array()
+	var x0 := float(inner.position.x)
+	var y0 := float(inner.position.y)
+	var x1 := float(inner.end.x)
+	var y1 := float(inner.end.y)
+	return PackedVector2Array([
+		Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, size.y), Vector2(0, size.y),
+		Vector2(0, y0), Vector2(x0, y0), Vector2(x0, y1), Vector2(x1, y1), Vector2(x1, y0), Vector2(x0, y0),
+		Vector2(0, y0),
+	])
+
+
+## Hides the mate and stops it (true), or brings it back where it was (false). Used while a
+## full-screen game or video is in front on its screen.
+func set_paused(on: bool) -> void:
+	if on == paused or inside:
 		return
-	if want:
-		window.mouse_passthrough_polygon = PackedVector2Array([
-			Vector2(wanted.position.x, wanted.position.y), Vector2(wanted.end.x, wanted.position.y),
-			Vector2(wanted.end.x, wanted.end.y), Vector2(wanted.position.x, wanted.end.y),
-		])
+	paused = on
+	view.visible = not on
+	if window != get_tree().root:
+		window.visible = not on
+	elif on:
+		# Godot cannot hide the app's main window, so the mate living in it steps off the screen
+		# instead: minimised, or where the system will not minimise it (a window the window
+		# manager does not look after, on X11), made a pixel small, out of sight and not on top.
+		window.always_on_top = false
+		window.mode = Window.MODE_MINIMIZED
+		if window.mode != Window.MODE_MINIMIZED:
+			window.size = Vector2i.ONE
+			window.position = Vector2i(-20000, -20000)
 	else:
-		window.mouse_passthrough_polygon = PackedVector2Array()
-	_solid_area = wanted
-	_solid_applied = want
+		window.mode = Window.MODE_WINDOWED
+	if not on:
+		window.always_on_top = app.settings.always_on_top
+		_last_pos = Vector2i(-1000000, -1000000)
+		_apply_layout()
+		_apply_position()
+	Log.info("%s is %s (window mode %d)" % [name, "resting until the full-screen window closes" if on else "back", window.mode])
+
+
+## How busy the mate is, for the frame-rate governor ([method BuddyDesktopApp.choose_frame_rate]):
+## 2 when it moves (walking, dancing, carried, falling, sparkling, or pointed at), 1 when it
+## rests (standing or sitting), 0 asleep, and -1 while paused.
+func activity() -> int:
+	if paused:
+		return -1
+	if brain == null:
+		return 1
+	if _pressed or _pointer_near or not brain.particles.items.is_empty() or view.announcing() or brain.energy > 0.02:
+		return 2
+	match brain.state:
+		MateBrain.State.SLEEP:
+			return 0
+		MateBrain.State.IDLE, MateBrain.State.SIT:
+			return 1
+	return 2
+
+
+## The screen the mate is on.
+func screen() -> int:
+	return _screen
+
+
+## The mate's window, on the screen, in screen pixels.
+func screen_rect() -> Rect2i:
+	return Rect2i(window.position, window.size)
 
 
 # ---- Mouse --------------------------------------------------------------------------
@@ -384,6 +500,18 @@ func _on_mouse_exited() -> void:
 
 # ---- Commands (from the menu) --------------------------------------------------------
 
+## Opens this mate's menu where the mouse is. [param from_tray] is true when the tray icon
+## asked: the menu then starts with "Call the mates back".
+func open_menu(from_tray: bool = false) -> void:
+	_menu.open(from_tray)
+
+
+## Shows a note above the mate for a few seconds, with a burst of confetti.
+func announce(title: String, text: String) -> void:
+	view.announce(title, text)
+	brain.celebrate()
+
+
 ## Starts a random dance, or stops dancing (and the party) if already dancing.
 func toggle_dance() -> void:
 	if brain.is_dancing():
@@ -429,6 +557,6 @@ func take_over_from(other: MateStage) -> void:
 	_pressed = false
 	_dragging = false
 	_last_pos = Vector2i(-1000000, -1000000)
-	_solid_applied = not _solid_applied  # forces the clickable area to be set again
+	_applied_polygon = PackedVector2Array([Vector2.ONE])  # forces the clickable area to be set again
 	_apply_character()
 	_apply_position()

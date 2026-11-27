@@ -25,6 +25,8 @@ class_name HelpPages
 const FOLDER := "res://config/help"
 ## The id of the page made in code.
 const ABOUT_ID := "about"
+## The id of the open-source licenses page, also made in code (see [method licenses_page]).
+const LICENSES_ID := "licenses"
 
 ## Heading colour (Buddy Studio's accent).
 const HEADING_COLOR := "#3cf2ff"
@@ -33,7 +35,8 @@ const CODE_COLOR := "#ffd98a"
 
 
 ## Every page, in order: an Array of {"id", "title", "text"} where "text" is ready for a
-## RichTextLabel (BBCode, with the placeholders filled in). The About page comes last.
+## RichTextLabel (BBCode, with the placeholders filled in). The open-source licenses come
+## next to last, and the About page last.
 static func pages() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var values := placeholders()
@@ -45,6 +48,7 @@ static func pages() -> Array[Dictionary]:
 			continue
 		page["id"] = file.get_basename()
 		list.append(page)
+	list.append(licenses_page())
 	list.append(about_page(values))
 	return list
 
@@ -109,11 +113,114 @@ static func about_page(values: Dictionary) -> Dictionary:
 		"",
 		Labels.text("help.about_more", {"email": "[%s](mailto:%s)" % [Credits.EMAIL, Credits.EMAIL]}),
 		"",
+		"## " + Labels.text("help.about_ai_heading"),
+		Labels.text("help.about_ai"),
+		"",
+		Labels.text("help.about_ai_in_app" if BuddyConfig.current().allow_api_keys else "help.about_ai_none"),
+		"",
 		"## " + Labels.text("help.about_thanks_heading"),
 		Labels.text("help.about_thanks"),
+		"",
+		Labels.text("help.about_licenses"),
 	])
 	return {"id": ABOUT_ID, "title": Labels.text("help.about_title"),
 		"text": fill_rich(to_bbcode("\n".join(lines)), values)}
+
+
+## The "Open-source licenses" page: the notices the licenses of the parts the app is built from
+## ask to go with every copy of it. Made in code from what is actually in this build (see
+## [method license_sections]). Shipping a build without these notices would break the MIT
+## license the Godot Engine is under. The same notices are written next to the program in every
+## desktop build as THIRD_PARTY_NOTICES.txt ([method notices_text]).
+static func licenses_page() -> Dictionary:
+	var parts := PackedStringArray()
+	parts.append(to_bbcode("## %s\n%s" % [Labels.text("help.licenses_heading"), Labels.text("help.licenses_intro")]))
+	for section in license_sections():
+		if section.get("components") is Array:
+			var lines := PackedStringArray()
+			for component: Dictionary in section["components"]:
+				lines.append("[b]%s[/b]" % _escape_brackets(component["name"]))
+				for line: String in component["lines"]:
+					lines.append(_escape_brackets(line))
+				lines.append("")
+			parts.append(_heading(section["title"]) + "\n" + "\n".join(lines).strip_edges())
+		elif section.get("small", false):
+			parts.append("[b]%s[/b]\n%s" % [_escape_brackets(section["title"]), _escape_brackets(section["text"])])
+		else:
+			parts.append(_license_section(section["title"], section["text"]))
+	return {"id": LICENSES_ID, "title": Labels.text("help.licenses_title"), "text": "\n\n".join(parts)}
+
+
+## The open-source notices of what is in this build, in order: an Array of {"title", "text"}
+## (and "small": true for one of the license texts at the end), with one section of
+## {"title", "components"} listing every library inside the Godot engine and its copyright.
+## [br]- the Godot engine's own license;
+## [br]- the license file(s) of every add-on in [code]res://addons[/code]: DesktopWatch (godot-cpp,
+##   and the MinGW-w64 and GCC runtimes in its Windows build) and GodotSteam, when they are in
+##   the build;
+## [br]- a note on the Steamworks SDK when it is in the build;
+## [br]- the libraries inside the Godot engine, and the text of each license they use.
+static func license_sections() -> Array[Dictionary]:
+	var sections: Array[Dictionary] = []
+	sections.append({"title": "Godot Engine", "text": Engine.get_license_text().strip_edges()})
+	for addon in SpritePackLoader.list_dirs("res://addons"):
+		for file in SpritePackLoader.list_files("res://addons".path_join(addon)):
+			var lower := file.to_lower()
+			if lower.begins_with("license") or lower.begins_with("copying"):
+				var text := FileAccess.get_file_as_string("res://addons".path_join(addon).path_join(file))
+				sections.append({"title": addon, "text": text.strip_edges()})
+	if SteamService.plugin_present():
+		sections.append({"title": "Steamworks SDK", "text": Labels.text("help.licenses_steamworks")})
+	var components: Array = []
+	for component: Dictionary in Engine.get_copyright_info():
+		var lines := PackedStringArray()
+		for part: Dictionary in component.get("parts", []):
+			for holder: String in part.get("copyright", PackedStringArray()):
+				lines.append("Copyright (c) " + holder)
+			lines.append("License: " + str(part.get("license", "")))
+		components.append({"name": str(component.get("name", "")), "lines": lines})
+	sections.append({"title": Labels.text("help.licenses_components"), "components": components})
+	var texts := Engine.get_license_info()
+	var names := texts.keys()
+	names.sort()
+	sections.append({"title": Labels.text("help.licenses_texts"), "text": ""})
+	for license_name: String in names:
+		sections.append({"title": license_name, "text": str(texts[license_name]).strip_edges(), "small": true})
+	return sections
+
+
+## The notices of [method license_sections] as plain text, for THIRD_PARTY_NOTICES.txt.
+static func notices_text() -> String:
+	var out := PackedStringArray([
+		"%s: open-source licenses" % Labels.app_name(),
+		"=".repeat(Labels.app_name().length() + 23),
+		"",
+		Labels.text("help.licenses_intro"),
+		"",
+	])
+	for section in license_sections():
+		var title: String = section["title"]
+		out.append("")
+		out.append(title)
+		out.append(("-" if section.get("small", false) else "=").repeat(title.length()))
+		out.append("")
+		if section.get("components") is Array:
+			for component: Dictionary in section["components"]:
+				out.append(component["name"])
+				for line: String in component["lines"]:
+					out.append("    " + line)
+				out.append("")
+		elif str(section["text"]) != "":
+			out.append(str(section["text"]))
+	return "\n".join(out).strip_edges() + "\n"
+
+
+static func _license_section(title: String, text: String) -> String:
+	return "%s\n%s" % [_heading(title), _escape_brackets(text.strip_edges())]
+
+
+static func _heading(text: String) -> String:
+	return "[font_size=19][color=%s][b]%s[/b][/color][/font_size]" % [HEADING_COLOR, _escape_brackets(text)]
 
 
 # ---- The little Markdown -------------------------------------------------------------------

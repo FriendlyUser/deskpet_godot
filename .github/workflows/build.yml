@@ -10,6 +10,8 @@
 #    - by hand: Actions tab > Build > Run workflow
 #
 #  What it makes (from the presets in export_presets.cfg)
+#    (every desktop package also holds THIRD_PARTY_NOTICES.txt, the open-source licenses, and the
+#    Windows and Linux ones the DesktopWatch library from addons/desktop_watch)
 #    BuddyStudioDesktop-windows-x86_64.zip   BuddyStudioDesktop.exe + BuddyStudioDesktop.pck + "Open Buddy Studio.cmd"
 #    BuddyStudioDesktop-linux-x86_64.tar.gz  BuddyStudioDesktop.x86_64 + BuddyStudioDesktop.pck + open-buddy-studio.sh
 #                                    (still executable)
@@ -37,6 +39,13 @@
 #  Signing: the builds are not code-signed. Windows SmartScreen and macOS Gatekeeper warn
 #  about unsigned programs (on macOS: right-click the app > Open, the first time). Signing
 #  needs your own certificates; see docs/CUSTOMIZING.md > Builds.
+#
+#  Steam (optional): pushing a tag also exports Windows, Linux and macOS builds for Steam (the
+#  same, with the game's App ID in config/buddy_config.json) and uploads them with SteamPipe to
+#  a branch that is not the default one ("beta", or the variable STEAM_BRANCH), to try before
+#  putting it live by hand in Steamworks. It only runs when the repository has the variable
+#  STEAM_APP_ID and the secrets STEAM_USERNAME and STEAM_CONFIG_VDF; depots are App ID + 1
+#  (Windows), + 2 (Linux) and + 3 (macOS). See docs/STEAM.md and steam/README.md.
 #
 #  Web on GitHub Pages (optional): set Settings > Pages > Source to "GitHub Actions", and add
 #  a repository variable DEPLOY_WEB_TO_PAGES = true (Settings > Secrets and variables >
@@ -115,6 +124,79 @@ jobs:
         shell: bash
         run: tests/desktop/command_line_check.sh
 
+  # The DesktopWatch library (native/desktop_watch, C++) is committed ready-built in
+  # addons/desktop_watch/bin. This checks its source still builds for Linux and Windows, and
+  # keeps the libraries it built for 14 days in the run's Artifacts.
+  native:
+    name: Native library (build check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64 libx11-dev
+          python3 -m pip install --quiet scons ziglang
+
+      - name: Fetch godot-cpp
+        run: sh native/desktop_watch/get_godot_cpp.sh
+
+      - name: Build for Linux and Windows
+        working-directory: native/desktop_watch
+        run: |
+          set -euo pipefail
+          scons -j4 platform=linux target=template_release zig=yes
+          scons -j4 platform=windows target=template_release use_mingw=yes
+          ls -la ../../addons/desktop_watch/bin
+
+      # The Linux library must load on old distributions and in Steam's Linux runtime: it may
+      # need glibc 2.28 at most (as Godot itself), and show Godot nothing but its entry point.
+      - name: Check the Linux library
+        run: |
+          set -euo pipefail
+          lib=addons/desktop_watch/bin/libdesktop_watch.linux.x86_64.so
+          newest=$(objdump -T "$lib" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "needs $newest"
+          if [ "$(printf '%s\nGLIBC_2.28\n' "$newest" | sort -V | tail -1)" != "GLIBC_2.28" ]; then
+            echo "::error::$lib needs $newest; build it with zig=yes"
+            exit 1
+          fi
+          exported=$(nm -D --defined-only "$lib" | awk '{print $3}')
+          echo "exports: $exported"
+          [ "$exported" = "desktop_watch_library_init" ]
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-watch-libraries
+          path: addons/desktop_watch/bin
+          retention-days: 14
+
+  # Loads the committed Windows library in Godot's own Windows build, on Windows.
+  windows-check:
+    name: Native library on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot for Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
+          unzip -q godot.zip -d godot
+          ls godot
+
+      - name: Import, then load DesktopWatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=$(ls godot/*_console.exe)
+          "$exe" --headless --import
+          "$exe" --headless -s tests/check_native.gd
+
   export:
     name: Export ${{ matrix.name }}
     needs: test
@@ -178,6 +260,18 @@ jobs:
             exit 1
           fi
           ls -la "$(dirname "$OUT")"
+
+      # The open-source licenses of everything in the build, next to the program (the same as
+      # the app's Help > Open-source licenses page). The macOS package gets it beside the app.
+      - name: Add the open-source notices
+        env:
+          FOLDER: build/${{ matrix.folder }}
+        run: |
+          set -euo pipefail
+          godot --headless -s tools/write_notices.gd -- "$PWD/$FOLDER/THIRD_PARTY_NOTICES.txt"
+          if [ "${{ matrix.folder }}" = macos ]; then
+            (cd "$FOLDER" && zip -q "${{ matrix.file }}" THIRD_PARTY_NOTICES.txt)
+          fi
 
       # A double-clickable way to open Buddy Studio without the desktop mate.
       - name: Add the Buddy Studio launcher
@@ -436,6 +530,90 @@ jobs:
           files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true
+
+  steam:
+    name: Upload to Steam (beta branch)
+    if: startsWith(github.ref, 'refs/tags/v') && vars.STEAM_APP_ID != ''
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "true"
+
+      # Only these builds carry the App ID: the ones on the GitHub Release (for itch.io, your
+      # own site...) never touch Steam.
+      # (With the variable STEAM_ALLOW_API_KEYS = false, the AI keys tab is taken out of the
+      # Steam builds too, so they never generate anything with AI: see docs/STEAM.md, "AI".)
+      - name: Put the App ID in the settings
+        env:
+          APP_ID: ${{ vars.STEAM_APP_ID }}
+          ALLOW_API_KEYS: ${{ vars.STEAM_ALLOW_API_KEYS }}
+        run: |
+          set -euo pipefail
+          sed -i "s/\"steam_app_id\": 0,/\"steam_app_id\": $APP_ID,/" config/buddy_config.json
+          if [ "$ALLOW_API_KEYS" = "false" ]; then
+            sed -i 's/"allow_api_keys": true,/"allow_api_keys": false,/' config/buddy_config.json
+          fi
+          grep -n '"steam_app_id"\|"allow_api_keys"' config/buddy_config.json
+          if [ ! -d addons/godotsteam ]; then
+            echo "::warning::addons/godotsteam is not in the repository, so these builds have no achievements, Workshop or rich presence. See docs/STEAM.md."
+          fi
+
+      # Which buddies go to Steam: those named in the repository variable STEAM_CHARACTERS
+      # (folder names), or every buddy but Sprig, who is fan art and must not be sold.
+      - name: Choose the characters for Steam
+        env:
+          CHARACTERS: ${{ vars.STEAM_CHARACTERS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CHARACTERS" ]; then
+            CHARACTERS=$(for folder in characters/*/; do
+              id=$(basename "$folder")
+              case "$id" in _*|sprig) ;; *) echo "$id" ;; esac
+            done)
+          fi
+          python3 tools/choose_characters.py $CHARACTERS
+
+      - name: Import the project
+        run: godot --headless --import
+
+      - name: Export for Steam
+        run: |
+          set -euo pipefail
+          c=steam/content
+          mkdir -p $c/windows $c/linux $c/macos build/macos
+          godot --headless --export-release "Windows Desktop" $c/windows/$GAME_NAME.exe 2>&1 | tail -3
+          godot --headless --export-release "Linux" $c/linux/$GAME_NAME.x86_64 2>&1 | tail -3
+          godot --headless --export-release "macOS" build/macos/$GAME_NAME.zip 2>&1 | tail -3
+          unzip -q build/macos/$GAME_NAME.zip -d $c/macos
+          chmod +x $c/linux/$GAME_NAME.x86_64
+          for os in windows linux macos; do
+            godot --headless -s tools/write_notices.gd -- "$PWD/$c/$os/THIRD_PARTY_NOTICES.txt"
+          done
+          for f in $c/windows/$GAME_NAME.exe $c/linux/$GAME_NAME.x86_64; do
+            [ -s "$f" ] || { echo "::error::$f was not made"; exit 1; }
+          done
+          ls -laR $c | head -40
+
+      # SteamPipe, logged in as a build-only Steam account. STEAM_CONFIG_VDF is that account's
+      # config/config.vdf (base64) after one steamcmd login by hand, so Steam Guard knows it.
+      - uses: game-ci/steam-deploy@v3
+        with:
+          username: ${{ secrets.STEAM_USERNAME }}
+          configVdf: ${{ secrets.STEAM_CONFIG_VDF }}
+          appId: ${{ vars.STEAM_APP_ID }}
+          buildDescription: ${{ github.ref_name }}
+          rootPath: steam/content
+          depot1Path: windows
+          depot2Path: linux
+          depot3Path: macos
+          releaseBranch: ${{ vars.STEAM_BRANCH || 'beta' }}
 
   pages:
     name: Web build on GitHub Pages

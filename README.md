@@ -33,15 +33,28 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Customise every build**: every text is renamable (or translatable), and each build decides
   where its buddies live (user folder, next to the program, Documents, anywhere), all in
   commented JSON files, without touching code.
+- **Ready for Steam**: achievements (which work without Steam too), Steam stats, rich presence,
+  the **Steam Workshop** for sharing buddies, Steam Cloud, SteamPipe upload scripts and a Steam
+  Deck mode, all optional: without the GodotSteam add-on and an App ID, Steam is simply off. See
+  [docs/STEAM.md](docs/STEAM.md) for the whole road to a Steam release.
+- **A good desktop citizen**: a tray icon, "Start when I log in" (off until switched on), a
+  frame-rate limit so a pet that is on screen all day stays light, and the open-source licenses
+  in the help.
+- **Out of the way when it should be**: buddies step aside while a full-screen game or video is
+  in front, let clicks through their empty space (or every click, in ghost mode), stay sharp on
+  every screen of a mixed-DPI desktop, and draw only as often as they need to (less when
+  resting, asleep or on battery). The desktop is only ever asked, never hooked: no DLL
+  injection, no global hooks, nothing an anti-cheat would mind. See
+  [native/desktop_watch](native/desktop_watch/README.md).
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
-  anything, and downloads are never run as code.
+  anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 362 automatic checks cover the engine and the toolkit, and a tour of
+  setting is commented. 454 automatic checks cover the engine and the toolkit, and a tour of
   the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with seven buddies:
+It comes with nine buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -122,6 +135,36 @@ its beak, pats together a little snow penguin like itself, gives it a cuddle and
 goodbye. It is an original character, drawn by the script in `characters/pebble/_source`. Pick
 it under **Character**, or start with `-- --character pebble`.
 
+![Lark in six poses](docs/lark.png)
+
+**Lark the bard** carries a honey-coloured lute with a carved rosette and a red ribbon on its
+neck, and plays it. She has a copper bob with one braid, freckles, a teal cap with a gold band
+and two feathers (a long cream plume tipped in scarlet and a small barred one), lace at her
+throat and puffed sleeves slashed to show teal, a laced teal bodice trimmed with gold, a plum
+skirt over a lace petticoat, striped stockings and laced boots. She strums and sings along now
+and then as she stands about, plays on her lap when she sits, and naps hugging the lute with her
+cap slipped over her eyes. Her braid, the feather and the ribbon swing as she moves. Her four
+dances: **Strum Along**, **Ballad** (slow, eyes closed, singing), **Jig** (hopping from foot to
+foot) and **Grand Finale** (quick strums, a leap with the lute held high in a burst of notes and
+sparks, and a bow).
+
+![Rowan in six poses](docs/rowan.png)
+
+**Rowan the swordsman** has spiky chestnut hair with a cowlick that will not lie down, a plaster
+on his cheek, a long crimson scarf, a steel breastplate with a rowan leaf on it over a navy
+tunic, a steel guard on his sword arm's shoulder, leather bracers, and a steel sword with a
+sapphire in its gold cross-guard that he carries on his shoulder (and twirls, now and then,
+finishing with a wink). He polishes the blade when he sits and dozes with a bubble at his nose. His dances: **Sword
+Swing**, **Whirlwind** (a crouch while the wind gathers, two turns with the blade held out in a
+ring of wind, and the sword held high in a burst of sparks) and **Knight's Salute**.
+
+Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
+with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
+part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part): no
+picture went into them. They are original characters made for this app, and fill DeskDancer's
+Lyra and Sprig's places in a build that is sold (Lyra's drawing cannot ship, and Sprig is fan
+art).
+
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori sprig`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
 made without it. See "Which buddies a build ships with" in
@@ -138,6 +181,9 @@ made without it. See "Which buddies a build ships with" in
 | [docs/AI_PROMPTS.md](docs/AI_PROMPTS.md) | Making a buddy's pictures with an AI tool, with sample prompts |
 | [docs/AUTOMATION.md](docs/AUTOMATION.md) | The inbox, drag and drop, and the command line |
 | [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) | Renaming everything, where buddies live, branding and builds |
+| [docs/STEAM.md](docs/STEAM.md) | Selling it on Steam: GodotSteam, achievements, the Workshop, Steam Cloud, the store page, uploading builds |
+| [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md) | How AI (Anthropic's Claude) was used to make the app, and the answers for Steam's content survey |
+| [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) | The open-source licenses of everything in the app (also Help > Open-source licenses) |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 
 ## Running it
@@ -288,12 +334,17 @@ config/                the build's settings: edit these to customise a build
   labels.json          every text the app shows, ready to rename or translate
   help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
+  achievements.json    the achievements, and what unlocks each
 app/                   the app: settings, logging, command line, and BuddyDesktopApp itself
   app_settings.gd      what is remembered between runs, and how it is saved
   buddy_config.gd      reads config/ (and the user's own settings)
   labels.gd            every text the app shows, by key
   batch_commands.gd    the command line's automation jobs
   platform.gd          what this device can do (a computer, or a phone with fewer features)
+  achievements.gd      the achievements: counts what happens, unlocks, saves
+  steam.gd             Steam (optional): achievements, rich presence, the Workshop
+  tray_icon.gd, autostart.gd
+                       the icon by the clock, and "Start when I log in"
   background_jobs.gd   runs slow work on a background thread
 engine/                what the mates do, with no drawing in it
   ease.gd              maths helpers for smooth motion
@@ -332,6 +383,8 @@ characters/            the characters that come with the app
   sprig/               Sprig, from the DeskDancer desktop app (WebP sprite sheets)
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
   pebble/              Pebble the penguin (the same)
+  lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
+  _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -345,6 +398,7 @@ tools/                 for people making characters
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
   chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble)
   choose_characters.py which buddies a build ships with
+  showcase.gd          draws a buddy in a row of poses, as in docs/lark.png (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tests/desktop/         the app in a real window, driven with a real mouse; every command-line option
 tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
@@ -416,9 +470,10 @@ godot --headless --path . -s tools/benchmark.gd
 BENCH=app BENCH_MATES=4 xvfb-run -a godot --path . -s tools/benchmark.gd -- --fresh
 ```
 
-While every mate is quiet (standing about, sitting or asleep) the app draws 30 frames a second
-instead of 60 (`quiet_fps` in `config/buddy_config.json`): drawing its windows is most of what it
-costs while it sits on the desktop all day.
+Drawing the windows is most of what the app costs while it sits on the desktop all day, so it
+draws only as often as what is on screen needs: the Smoothness cap (60 out of the box) while a
+mate moves, 30 while they rest, 15 while they sleep, 5 while they are out of the way of a
+full-screen game, and at most 30 on battery (`BuddyDesktopApp.choose_frame_rate`).
 
 ## Exporting (making a program to hand out)
 
@@ -494,26 +549,51 @@ older one by hand until then.
 
 ## Known limitations
 
-- The window still shows in the taskbar or dock, because Godot has no way to hide it.
+- The window still shows in the taskbar or dock, because Godot has no way to hide it. (The tray
+  icon is there too, on systems that have a tray.)
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
   using Godot's line anti-aliasing, which changed in Godot 4.7. They look the same either way.
 - Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by
   the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
-- Godot picks the rectangle of the window that takes mouse clicks ("click through empty space").
-  On Windows, Godot also hides anything drawn outside that rectangle, so while a mate is dancing
-  or throwing sparkles its whole window takes clicks. On Linux with
-  Wayland, Godot may not support click-through at all.
+- Click-through on Windows goes through a window region, which also clips drawing, so a small
+  see-through square follows the pointer over a mate's empty space (and, in ghost mode, over the
+  mate). On Linux with Wayland, Godot may not support click-through at all.
+- The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
+  X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
+  the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.
+- Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7
+  itself asks for "system" awareness). Godot does not resize its own windows when they cross to a
+  screen with another scale; the app does that for the mates and Buddy Studio itself.
 - Characters drawn in code (like Remix) can only live inside the project. Loading code from a
   user's folder would let any download run programs on their computer.
+
+## Made with AI
+
+Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
+help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan) was
+written by **Claude**, Anthropic's AI model, in Claude Code, with David Li directing the work.
+Every such commit says so in a `Co-Authored-By: Claude ...` line. Those seven buddies are drawn
+by the scripts, out of shapes, and Remix by the app's own code: no AI image or sound generator
+made them. Sprig is animated from a drawing commissioned by David Li.
+The details, and how the app's own optional AI features work, are in
+[docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
+
+## Open-source licenses
+
+Buddy Studio Desktop is built with the Godot engine (MIT license) and the libraries inside it,
+and, for DesktopWatch, godot-cpp (MIT) and on Windows the MinGW-w64 and GCC runtimes. All their
+notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), on the app's Help > Open-source
+licenses page, and next to the program in every desktop build. Regenerate the file with
+`godot --headless -s tools/write_notices.gd` after changing Godot or adding an add-on.
 
 ## Credits
 
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember and Pebble are original characters made for Buddy Studio Desktop, which is
-built with the Godot engine. Sherlock and Dracula are original designs of two public-domain characters,
-Arthur Conan Doyle's detective and Bram Stoker's vampire. Sprig is fan art of a Nintendo
+Remix, Kori, Ember, Pebble, Lark and Rowan are original characters made for Buddy Studio Desktop,
+which is built with the Godot engine. Sherlock and Dracula are original designs of two public-domain
+characters, Arthur Conan Doyle's detective and Bram Stoker's vampire. Sprig is fan art of a Nintendo
 character, from a drawing commissioned by the project's owner; Nintendo had no part in it.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy

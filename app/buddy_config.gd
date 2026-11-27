@@ -57,11 +57,6 @@ var inbox_mode := "update"
 var accept_dropped_files := true
 ## Where Buddy Studio and the command line save GIF and PNG exports.
 var exports_folder := "{user}/exports"
-## Frames a second while every mate is quiet: standing about, sitting or asleep, with nothing
-## dragged, no dance and no menu or Buddy Studio open. Anything moving brings back the full
-## rate at once. A lower rate saves power while the app sits on the desktop all day; 0 keeps
-## the full rate all the time.
-var quiet_fps := 30
 ## Show "Settings..." in the right-click menu.
 var settings_in_menu := true
 ## Show "Buddy Studio..." in the right-click menu. Builds for people who should not edit
@@ -73,6 +68,17 @@ var character_tools_in_menu := true
 ## and use it from the AI prompts tab. The toolkit never ships a key; switch this off for builds
 ## that should never contact an AI service at all.
 var allow_api_keys := true
+## The game's App ID in Steamworks (0 = not on Steam). Steam is only used when the GodotSteam
+## add-on is in the build too; see [SteamService] and docs/STEAM.md.
+var steam_app_id := 0
+## When the program was started some other way than by Steam (a double-click, "Start when I log
+## in"), have Steam start it again, so achievements, the Workshop and playtime always work.
+var steam_restart_through_steam := true
+## Show the Steam Workshop buddies the player subscribed to, and "Share on the Workshop" in
+## Buddy Studio (only on Steam).
+var steam_workshop := true
+## Keep achievements (always on this computer; on Steam too, when there is Steam).
+var achievements := true
 
 # The settings in use, the extra file they were read with, and the files they came from.
 static var _current: BuddyConfig = null
@@ -142,13 +148,16 @@ func apply(data: Dictionary) -> void:
 		inbox_mode = mode
 	accept_dropped_files = _bool(data, "accept_dropped_files", accept_dropped_files)
 	exports_folder = _string(data, "exports_folder", exports_folder)
-	var quiet: Variant = data.get("quiet_fps")
-	if quiet is float or quiet is int:
-		quiet_fps = clampi(int(quiet), 0, 240)
 	settings_in_menu = _bool(data, "settings_in_menu", settings_in_menu)
 	studio_in_menu = _bool(data, "studio_in_menu", studio_in_menu)
 	character_tools_in_menu = _bool(data, "character_tools_in_menu", character_tools_in_menu)
 	allow_api_keys = _bool(data, "allow_api_keys", allow_api_keys)
+	var app_id: Variant = data.get("steam_app_id")
+	if (app_id is float or app_id is int) and float(app_id) >= 0.0:
+		steam_app_id = int(app_id)
+	steam_restart_through_steam = _bool(data, "steam_restart_through_steam", steam_restart_through_steam)
+	steam_workshop = _bool(data, "steam_workshop", steam_workshop)
+	achievements = _bool(data, "achievements", achievements)
 
 
 ## These settings as a Dictionary, in the same form as the JSON files.
@@ -163,11 +172,14 @@ func to_dict() -> Dictionary:
 		"inbox_mode": inbox_mode,
 		"accept_dropped_files": accept_dropped_files,
 		"exports_folder": exports_folder,
-		"quiet_fps": quiet_fps,
 		"settings_in_menu": settings_in_menu,
 		"studio_in_menu": studio_in_menu,
 		"character_tools_in_menu": character_tools_in_menu,
 		"allow_api_keys": allow_api_keys,
+		"steam_app_id": steam_app_id,
+		"steam_restart_through_steam": steam_restart_through_steam,
+		"steam_workshop": steam_workshop,
+		"achievements": achievements,
 	}
 
 

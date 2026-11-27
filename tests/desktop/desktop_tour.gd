@@ -65,6 +65,14 @@ func _has_buddy(library: CharacterLibrary, display_name: String) -> bool:
 	return false
 
 
+## The frame rate the app should draw at when its busiest mate is this busy (see
+## [method MateStage.activity]), as [method BuddyDesktopApp.choose_frame_rate] works it out
+## for this computer (on battery, it is lower).
+func _frame_rate(busiest: int) -> int:
+	var on_battery := _app.settings.battery_saver and DesktopInfo.power_source() == 1
+	return BuddyDesktopApp.choose_frame_rate(_app.settings.fps_limit(), false, busiest, on_battery)
+
+
 ## The middle of a mate's body, in screen pixels.
 func _body_centre(stage: MateStage) -> Vector2:
 	var rect := stage._body_rect()
@@ -89,14 +97,18 @@ func _run() -> void:
 	var feet_in_window := Vector2(stage.brain.foot_x, stage.brain.foot_y) - Vector2(stage.window.position)
 	_check(Rect2(Vector2.ZERO, Vector2(stage.window.size)).has_point(feet_in_window), "its window is where its feet are")
 	_check(not stage.window.mouse_passthrough_polygon.is_empty(), "clicks go through the empty part of its window")
-	_check(await _until(func() -> bool: return Engine.max_fps == BuddyConfig.current().quiet_fps, 3.0),
-		"standing quietly, the app draws %d frames a second" % BuddyConfig.current().quiet_fps)
+	_input(["move", area.position.x + 5, area.position.y + 5])  # (the pointer away from the mate)
+	var resting := _frame_rate(1)
+	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 3.0),
+		"standing quietly, the app draws %d frames a second (now %d)" % [resting, Engine.max_fps])
 
 	# ---- A click: a happy hop ----
 	var at := _body_centre(stage)
 	_input(["click", at.x, at.y])
 	_check(await _until(func() -> bool: return stage.brain.get("_poke_t") < 0.9, 2.0), "a click makes it hop")
-	_check(Engine.max_fps == _app.get("_full_fps"), "and the frame rate goes back up at once")
+	var moving := _frame_rate(2)
+	_check(await _until(func() -> bool: return Engine.max_fps == moving, 1.0),
+		"and with the pointer on it, the frame rate goes back up to %d (now %d)" % [moving, Engine.max_fps])
 
 	# ---- A double-click: it dances, and again: it stops ----
 	await _until(func() -> bool: return stage.brain.get("_poke_t") >= 0.9, 2.0)
@@ -130,7 +142,6 @@ func _run() -> void:
 		items.append(popup.get_item_text(i))
 	for wanted in ["menu.dance", "menu.settings", "menu.help", "menu.quit"]:
 		_check(Labels.text(wanted) in items, "the menu has %s" % Labels.text(wanted))
-	_check(Engine.max_fps == _app.get("_full_fps"), "the frame rate is full while the menu is open")
 	_input(["key", "Escape"])
 	_check(await _until(func() -> bool: return not menu.is_open(), 2.0), "Escape closes it")
 
@@ -189,7 +200,8 @@ func _run() -> void:
 		_check(shown[tabs.current_tab] == tab and studio.call("tab", tab) != null, "the %s tab opens" % tab)
 		if _shots != "":
 			holder.get_texture().get_image().save_png(_shots.path_join("studio_%s.png" % tab))
-	_check(Engine.max_fps == _app.get("_full_fps"), "the frame rate is full while Buddy Studio is open")
+	_check(await _until(func() -> bool: return Engine.max_fps == _app.settings.fps_limit(), 1.0),
+		"the frame rate is the full Smoothness while Buddy Studio is open (%d)" % Engine.max_fps)
 	_app.open_help(HelpPages.ABOUT_ID, stage)
 	await _wait(0.3)
 	_app.close_studio()

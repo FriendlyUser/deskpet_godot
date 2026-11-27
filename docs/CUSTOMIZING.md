@@ -12,6 +12,10 @@ toolkit.
 | The app's name in the user folder, its icon, its window | Project Settings |
 | Builds for Windows, macOS, Linux, the web and Android | `export_presets.cfg` (Project > Export) |
 | What a phone leaves out | `app/platform.gd` |
+| The achievements, and what unlocks each | `config/achievements.json` |
+| Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
+| Per-monitor DPI awareness on Windows (on unless switched off) | Project Settings: `desktop_watch/per_monitor_dpi` |
+| The open-source notices shipped with each build | `tools/write_notices.gd` writes `THIRD_PARTY_NOTICES.txt` |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
 Each `config/` file ships inside every build. Players can lay their own over them, on their
@@ -31,7 +35,6 @@ and Buddy Studio's **Labels** tab writes `user://labels.json`.
 | `inbox_enabled`, `inbox_folder`, `inbox_watch_seconds`, `inbox_mode` | on, `{user}/inbox`, 5, `update` | The inbox ([AUTOMATION.md](AUTOMATION.md)). |
 | `accept_dropped_files` | `true` | Files dropped on a mate become a buddy; also shows "Add a buddy from a file...". |
 | `exports_folder` | `{user}/exports` | Where GIF and PNG exports go. |
-| `quiet_fps` | `30` | Frames a second while every mate is quiet (standing about, sitting or asleep, with nothing dragged, no dance, no menu or Buddy Studio open). Anything moving brings back the full rate (60) at once. It saves power while the app sits on the desktop all day; `0` keeps the full rate all the time. |
 | `settings_in_menu` | `true` | Show "Settings..." in the right-click menu. |
 | `studio_in_menu` | `true` | Show "Buddy Studio..." in the right-click menu. With `false`, "Settings..." opens the Settings page on its own, without the tabs for editing buddies. |
 | `character_tools_in_menu` | `true` | Show the folder, reload and check items in the Character menu. |
@@ -181,6 +184,11 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   on Windows, `open-buddy-studio.sh` on Linux). `"studio_in_menu": false` removes the menu item
   only; `--studio` and the launchers still open it. Leave the launcher step out of
   `.github/workflows/build.yml` if you do not want them in your packages.
+- **Selling on Steam**: [STEAM.md](STEAM.md) covers GodotSteam, the App ID, achievements, the
+  Workshop, Steam Cloud, the store page and uploading builds.
+- **Licenses**: Help > Open-source licenses is made from what is in the build (Godot, its
+  libraries, and the license file of every add-on in `addons/`). Keep the desktop presets'
+  `addons/*/license*` include filter so add-on licenses ship with the build.
 
 ## Which buddies a build ships with
 
@@ -202,6 +210,14 @@ templates Buddy Studio's **New buddy...** copies. If the buddy a new mate starts
 The automatic build does the same when it is run by hand (Actions > Build > Run workflow) with
 **characters** filled in, for example `kori sprig`. Left empty, and on every push, it ships
 them all.
+
+A build that is **sold** (on Steam, say) should leave Sprig out: he is fan art of a Nintendo
+character. Rowan, an original swordsman, and Lark, an original bard, were made to fill his and
+DeskDancer's Lyra's places:
+
+```bash
+python3 tools/choose_characters.py kori ember pebble sherlock dracula lark rowan
+```
 
 ### Character packs: adding a buddy later
 
