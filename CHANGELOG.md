@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased: Sherlock and Dracula
+
+### New
+- **Sherlock**, a pocket-sized detective in a deerstalker and a tweed Inverness coat, with his
+  magnifying glass: he looks about through it (his eye huge behind the lens), examines his
+  shoes when he sits, and naps with his hat over his eyes. He waves the glass on every beat of
+  the built-in moves (**Glass Wave**) and has three dances of his own: **Violin Solo**,
+  **Elementary!** and **On the Case**, a ten-second mystery that ends with a kitten riding on
+  his hat. Pick him under **Character**, or start with `-- --character sherlock`.
+- **Dracula**, a little vampire count in a cape that is black outside and crimson inside, with
+  a pet bat that hangs from his collar and now and then flies a lap round his head. He sips from
+  a goblet when he sits, naps wrapped in his cape, and folds his arms, not amused, when he is
+  picked up. He flings his cape wide on every beat (**Cape Swish**) and has two dances of his
+  own: **Bat Swarm** and **Night Flight**, ten seconds as a bat under a crescent moon. Pick him
+  under **Character**, or start with `-- --character dracula`.
+- Both are original designs of public-domain characters, drawn entirely by the scripts in their
+  `_source` folders with `tools/chibi_art.py`, a set of drawing tools any picture buddy drawn
+  by a script can use: smooth shapes, cel shading and rim light, eyes, brows and mouths, arms
+  that bend at the elbow, cloth that swings on springs, and the writing of the sheets, their
+  `.import` files and `character.json`. Their long dances are saved at fewer pixels and drawn
+  back up to size, so each buddy takes about 140 MB with every animation loaded and under 4 MB
+  on disk. `python3 make_frames.py --showcase` draws their pictures in the README.
+
+### Checked
+- 26 more automatic checks (335 in all): Sherlock and Dracula load with every animation, with
+  their names, heights, dances and timings; their long dances are drawn at full size and no
+  animation is shrunk on loading; and both live a simulated minute and a half like the others.
+
 ## Unreleased: Sprig, and choosing which buddies a build ships with
 
 ### New

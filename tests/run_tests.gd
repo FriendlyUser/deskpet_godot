@@ -31,6 +31,8 @@ func _initialize() -> void:
 	_test_kori()
 	_test_ember()
 	_test_sprig()
+	_test_sherlock()
+	_test_dracula()
 	_test_image_template()
 	_test_sprite_maps()
 	_test_remix()
@@ -189,9 +191,7 @@ func _test_kori() -> void:
 	_check(kori.load_now(true) and kori.problem() == "", "every clip of Kori decodes")
 	_check(kori.display_name == "Kori" and is_equal_approx(kori.preferred_height, 150.0), "name and height")
 	_check(kori.clip_names().size() == 10, "ten clips")
-	var dance_names := []
-	for clip in kori.dance_clips:
-		dance_names.append(clip.display_name)
+	var dance_names := _dance_names(kori)
 	_check(dance_names == ["Cool Moves", "Brr!", "Ice Skate", "Meltdown"], "dances in order: %s" % [dance_names])
 	var idle := kori.get_clip("idle").frames(true)
 	_check(idle.frame_count() == 83 and is_equal_approx(idle.duration(), 10.0), "idle has 83 frames over 10 s")
@@ -209,9 +209,7 @@ func _test_sprig() -> void:
 	_check(sprig.load_now(true) and sprig.problem() == "", "every clip of Sprig decodes")
 	_check(sprig.display_name == "Sprig" and is_equal_approx(sprig.preferred_height, 165.0) and sprig.clip_names().size() == 7,
 		"name, height and seven clips")
-	var dance_names := []
-	for clip in sprig.dance_clips:
-		dance_names.append(clip.display_name)
+	var dance_names := _dance_names(sprig)
 	_check(dance_names == ["Sword Pump", "Spin Attack"], "dances in order: %s" % [dance_names])
 	# The desktop app's timings came over exactly, so the dances still keep to the beat.
 	var idle := sprig.get_clip("idle").frames(true)
@@ -219,6 +217,70 @@ func _test_sprig() -> void:
 	_check(is_equal_approx(sprig.get_clip("dance_spin_attack").seconds, 2.0) and is_equal_approx(sprig.get_clip("dance").seconds, 1.0),
 		"Spin Attack lasts two beats' worth (2 s) and Sword Pump one second")
 	sprig.close()
+
+
+func _test_sherlock() -> void:
+	print("Sherlock (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("sherlock", "res://characters/sherlock")
+	_check(result is SpriteCharacter, "Sherlock loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var sherlock: SpriteCharacter = result
+	_check(sherlock.load_now(true) and sherlock.problem() == "", "every clip of Sherlock decodes")
+	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 173.0) and sherlock.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(sherlock)
+	_check(dance_names == ["Glass Wave", "Elementary!", "On the Case", "Violin Solo"], "dances in order: %s" % [dance_names])
+	# Frames that are the same as the one before are saved once, with a longer time.
+	var idle := sherlock.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 53 and is_equal_approx(idle.duration(), 8.0), "idle has 53 frames over 8 s")
+	_check(is_equal_approx(sherlock.get_clip("dance_violin_solo").seconds, 4.0), "Violin Solo lasts four seconds")
+	# The long dance is saved at 70% size, to keep its memory down, and drawn back up to full size.
+	var case := sherlock.get_clip("dance_on_the_case")
+	_check(is_equal_approx(case.seconds, 9.6) and absf(case.frames(true).scale - 1.0 / 0.7) < 0.001,
+		"On the Case lasts 9.6 s and is drawn at 1/0.7 of its saved size")
+	_check(_unshrunk(sherlock), "no clip of Sherlock is shrunk on loading")
+	sherlock.close()
+
+
+func _test_dracula() -> void:
+	print("Dracula (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("dracula", "res://characters/dracula")
+	_check(result is SpriteCharacter, "Dracula loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var dracula: SpriteCharacter = result
+	_check(dracula.load_now(true) and dracula.problem() == "", "every clip of Dracula decodes")
+	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 162.0) and dracula.clip_names().size() == 9,
+		"name, height and nine clips")
+	var dance_names := _dance_names(dracula)
+	_check(dance_names == ["Cape Swish", "Bat Swarm", "Night Flight"], "dances in order: %s" % [dance_names])
+	var idle := dracula.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 120 and is_equal_approx(idle.duration(), 8.0), "idle has 120 frames over 8 s")
+	var flight := dracula.get_clip("dance_night_flight")
+	_check(is_equal_approx(flight.seconds, 10.0) and absf(flight.frames(true).scale - 1.0 / 0.6) < 0.001,
+		"Night Flight lasts 10 s and is drawn at 1/0.6 of its saved size")
+	_check(not dracula.has_clip("action_bat_swarm") and dracula.has_clip("dance_bat_swarm"), "Bat Swarm is a dance")
+	_check(_unshrunk(dracula), "no clip of Dracula is shrunk on loading")
+	dracula.close()
+
+
+## The names of [param character]'s dances, in the order the app lists them.
+func _dance_names(character: SpriteCharacter) -> Array:
+	var names := []
+	for clip in character.dance_clips:
+		names.append(clip.display_name)
+	return names
+
+
+## True if none of [param character]'s clips had to be made smaller when it was loaded, so
+## they are all as sharp as they were drawn.
+func _unshrunk(character: SpriteCharacter) -> bool:
+	for key: String in character.clip_names():
+		var clip := character.get_clip(key).frames(true)
+		if clip == null or not is_equal_approx(clip.shrink, 1.0):
+			return false
+	return true
 
 
 func _test_ember() -> void:
@@ -231,9 +293,7 @@ func _test_ember() -> void:
 	_check(ember.load_now(true) and ember.problem() == "", "every clip of Ember decodes")
 	_check(ember.display_name == "Ember" and is_equal_approx(ember.preferred_height, 163.0), "name and height")
 	_check(ember.clip_names().size() == 10, "ten clips")
-	var dance_names := []
-	for clip in ember.dance_clips:
-		dance_names.append(clip.display_name)
+	var dance_names := _dance_names(ember)
 	_check(dance_names == ["Happy Flames", "Fireworks", "Flare Up", "Hot Potato"], "dances in order: %s" % [dance_names])
 	var idle := ember.get_clip("idle").frames(true)
 	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
@@ -300,7 +360,8 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	_check(ids.has("remix") and ids.has("kori") and ids.has("ember") and ids.has("sprig"), "the library finds Remix, Kori, Ember and Sprig: %s" % [ids])
+	var wanted := ["remix", "kori", "ember", "sprig", "sherlock", "dracula"]
+	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")
@@ -316,7 +377,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sprig"]:
+	for id in ["remix", "kori", "ember", "sprig", "sherlock", "dracula"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
