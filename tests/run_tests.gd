@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
+	_test_settings_fixes()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -64,6 +65,7 @@ func _process(_delta: float) -> bool:
 	_test_studio()
 	_test_screen_scale()
 	_test_importer()
+	_test_settings_page_fixes()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
@@ -1817,3 +1819,151 @@ func _test_screen_scale() -> void:
 	DesktopInfo.fake = {"scale": 1.25}
 	_check(DesktopInfo.desktop_scale() == 1.25, "the desktop's own scale is read (X11's Xft.dpi)")
 	DesktopInfo.fake = {}
+
+
+## Settings bugs that were found and fixed: two copies of the app saving the same file, and a
+## change made in one of them reaching the other.
+func _test_settings_fixes() -> void:
+	print("Settings: two copies of the app, and passing changes on")
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("two_copies.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(AppSettings.file_path)
+
+	# On the first run there is no file yet: what the other copy saves first is still kept.
+	var mates := AppSettings.load_from_disk()
+	var studio := AppSettings.load_from_disk()
+	studio.wander = false
+	studio.save()
+	mates.bpm = 160.0
+	mates.save()
+	var both := AppSettings.load_from_disk()
+	_check(not both.wander and both.bpm == 160.0 and not mates.wander,
+		"before there is a settings file, two copies still keep each other's changes")
+
+	# A copy looks at the file now and then, and takes over what the other one saved.
+	var heard := [0]
+	mates.changed.connect(func() -> void: heard[0] += 1)
+	studio.gravity = false
+	studio.save()
+	mates.take_over_saved()
+	_check(not mates.gravity and heard[0] == 1, "a change saved by the other copy is taken over without waiting for a save here, and said")
+	mates.take_over_saved()
+	_check(heard[0] == 1, "and only once")
+	mates.effects = false
+	mates.save()
+	_check(heard[0] == 2, "every save says something changed, so the app and an open Settings page can follow")
+	var throwaway := AppSettings.new()
+	throwaway.persist = false
+	var told := [false]
+	throwaway.changed.connect(func() -> void: told[0] = true)
+	throwaway.wander = false
+	throwaway.save()
+	throwaway.take_over_saved()
+	_check(told[0] and throwaway.gravity, "even in a run that saves nothing, which takes nothing over either")
+
+	# The copy that shows the mates keeps its own list of them: each mate holds on to its entry.
+	mates.shows_mates = true
+	var entry: MateSettings = mates.mates[0]
+	studio.take_over_saved()
+	studio.auto_dance = false
+	studio.mates[0].scale = 3.0
+	studio.save()
+	entry.scale = 2.0
+	mates.save()
+	_check(mates.mates[0] == entry and not mates.auto_dance, "taking over the other copy's changes leaves the mates' own entries in place")
+	entry.scale = 1.5
+	mates.save()
+	_check(is_equal_approx(AppSettings.load_from_disk().mates[0].scale, 1.5), "so a mate's next change of size is still saved")
+
+	# Buddy Studio on its own shows no mates, so it takes over the mates' changes to them.
+	entry.character = "ember"
+	mates.save()
+	studio.take_over_saved()
+	studio.bpm = 80.0
+	studio.save()
+	_check(studio.mates[0].character == "ember" and AppSettings.load_from_disk().mates[0].character == "ember",
+		"Buddy Studio on its own takes over a mate's new character, and does not write the old one back")
+
+	# With automatic saving off, a change waiting for "Save now" is not lost to the other copy's.
+	studio.auto_save = false
+	studio.save(true)
+	studio.wander = true
+	studio.save()
+	mates.take_over_saved()
+	mates.click_through = false
+	mates.save(true)  # ("Save now": the mates took over automatic saving being off, too)
+	studio.take_over_saved()
+	_check(studio.wander and not studio.click_through and studio.unsaved and not mates.auto_save,
+		"a copy takes over the other's changes and keeps its own unsaved one")
+	studio.save(true)
+	var last := AppSettings.load_from_disk()
+	_check(last.wander and not last.click_through and last.bpm == 80.0, "until it is saved, with both")
+
+	# A value out of range in the file is read as the nearest one allowed, and is no change.
+	BuddyConfig.write_json(AppSettings.file_path, {"bpm": 999, "wander": "no"})
+	var odd := AppSettings.load_from_disk()
+	var odd_heard := [0]
+	odd.changed.connect(func() -> void: odd_heard[0] += 1)
+	odd.take_over_saved()
+	_check(odd.bpm == 240.0 and odd.wander and odd_heard[0] == 0, "a file with odd values in it is not taken for a change again and again")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+
+
+## Settings bugs that were found and fixed on the Settings page and in the windows around it.
+func _test_settings_page_fixes() -> void:
+	print("Settings page: in step with the menu, odd values, the interface size")
+	var settings := AppSettings.new()
+	settings.persist = false
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	var wander: CheckButton = (page.get("_switches") as Dictionary)["wander"]
+	var tempo: OptionButton = page.get("_tempo")
+
+	# A mate's menu changes the settings and saves them, while the page is in front.
+	settings.wander = false
+	settings.bpm = 160.0
+	settings.save()
+	_check(not wander.button_pressed and tempo.text == Labels.text("menu.tempo_bpm", {"bpm": 160}),
+		"the page shows a change made in a mate's menu while it is open")
+	settings.bpm = 90.0
+	settings.save()
+	_check(tempo.selected == -1 and tempo.text == Labels.text("menu.tempo_bpm", {"bpm": 90}),
+		"a tempo that is not one offered is shown as it is, not as the nearest one")
+	tempo.select(2)
+	tempo.item_selected.emit(2)
+	_check(settings.bpm == AppSettings.TEMPOS[2] and tempo.selected == 2, "and picking one from the list still works")
+
+	# The mate the page was opened for goes away (removed from its menu).
+	var gone := MateStage.new()
+	studio.set("stage", gone)
+	gone.free()
+	_check(page.call("_mate") == null, "a mate that was removed is no longer the page's mate")
+	settings.wander = true
+	settings.save()
+	_check(wander.button_pressed, "and the page carries on")
+	studio.free()
+
+	# Changing the interface size resizes Buddy Studio's window straight away.
+	var window := Window.new()
+	window.min_size = Vector2i(400, 300)
+	window.size = Vector2i(400, 300)
+	root.add_child(window)
+	StudioUI.ScaleFollower.attach(window, 0)
+	Platform.interface_scale = 1.5
+	StudioUI.ScaleFollower.rescale(window)
+	_check(is_equal_approx(window.content_scale_factor, 1.5) and window.size == Vector2i(600, 450),
+		"a bigger interface size makes the Studio's window bigger at once: %s" % window.size)
+	Platform.interface_scale = 1.0
+	StudioUI.ScaleFollower.rescale(window)
+	_check(is_equal_approx(window.content_scale_factor, 1.0) and window.size == Vector2i(400, 300),
+		"and a smaller one smaller again: %s" % window.size)
+	window.queue_free()  # (not free(): its follower is only added to it at the end of the frame)
+	Platform.interface_scale = 0.0
+	_check(StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 2.0, Vector2i(1920, 1040)) == Vector2i(1600, 1000)
+		and StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 1.5, Vector2i(1920, 1040)) == Vector2i(1200, 840),
+		"at 200% on a 1080p screen the Studio's smallest size still fits on the screen")

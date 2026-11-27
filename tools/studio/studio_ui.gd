@@ -432,8 +432,9 @@ static func make_window_ordinary(window: Window, title: String, wanted: Vector2i
 
 ## Keeps a window drawn at the scale of the screen it is on ([method Platform.ui_scale_on]):
 ## sets its [member Window.content_scale_factor], scales its minimum size, and, when it is moved
-## to a screen with another scale (or the interface size is changed on the Settings page),
-## grows or shrinks it to match. It looks twice a second; Godot has no signal for it.
+## to a screen with another scale, grows or shrinks it to match. It looks twice a second; Godot
+## has no signal for it. A change of interface size on the Settings page is followed at once
+## ([method rescale]).
 class ScaleFollower:
 	extends Node
 	## The window's minimum size in points.
@@ -455,13 +456,27 @@ class ScaleFollower:
 			window.add_child.call_deferred(follower, false, Node.INTERNAL_MODE_BACK)
 		follower._screen = screen
 		var scale := Platform.ui_scale_on(screen)
-		follower._apply(window, scale)
+		follower._apply(window, scale, screen)
 		return scale
 
 	## Looks again straight away (after the interface size was changed).
 	func refresh() -> void:
 		_screen = -2
 		_wait = 0.0
+
+	## Draws [param window] at the interface size chosen now, straight away, growing or
+	## shrinking it so its contents keep the same room, and keeping it on its screen. For when
+	## the interface size is changed on the Settings page.
+	static func rescale(window: Window) -> void:
+		var follower: ScaleFollower = window.get_meta("scale_follower") if window.has_meta("scale_follower") else null
+		if follower == null or not is_instance_valid(follower):
+			attach(window, window.current_screen)
+			return
+		var screen := window.current_screen
+		follower._follow(window, screen)
+		if window.mode == Window.MODE_WINDOWED:
+			var area := DisplayServer.screen_get_usable_rect(screen)
+			window.position = window.position.min(area.end - window.size).max(area.position)
 
 	func _process(delta: float) -> void:
 		_wait -= delta
@@ -475,18 +490,35 @@ class ScaleFollower:
 		var scale := Platform.ui_scale_on(screen)
 		if screen == _screen and is_equal_approx(scale, window.content_scale_factor):
 			return
+		_follow(window, screen)
+
+	# Draws the window at the scale [param screen] wants; if that is a new scale, the window
+	# grows or shrinks to keep the same amount of room for its contents, as far as it fits.
+	func _follow(window: Window, screen: int) -> void:
 		_screen = screen
+		var scale := Platform.ui_scale_on(screen)
 		var old := maxf(window.content_scale_factor, 0.01)
-		_apply(window, scale)
+		var room := window.size
+		_apply(window, scale, screen)
 		if not is_equal_approx(old, scale) and window.mode == Window.MODE_WINDOWED:
-			# Keep the same amount of room for the contents on the new screen, as far as it fits.
 			var area := DisplayServer.screen_get_usable_rect(screen)
-			var grown := Vector2i(Vector2(window.size) * scale / old)
+			var grown := Vector2i(Vector2(room) * scale / old)
 			window.size = grown.min(area.size - Vector2i(20, 20)).max(window.min_size)
 
-	func _apply(window: Window, scale: float) -> void:
+	# Sets the window's scale, and its smallest size to match (see smallest_size).
+	func _apply(window: Window, scale: float, screen: int) -> void:
 		window.content_scale_factor = scale
-		window.min_size = Vector2i(Vector2(base_min) * scale)
+		window.min_size = smallest_size(base_min, scale, DisplayServer.screen_get_usable_rect(screen).size)
+
+	## The smallest size, in pixels, of a window whose smallest size in points is [param points],
+	## drawn at [param scale] on a screen whose usable part is [param area]. Never more than
+	## the screen has room for (at 200% the smallest Studio is 1600 x 1120 pixels, and a 1080p
+	## screen is not that tall), so the bottom of the window stays on the screen. An [param area]
+	## of nothing (no screen to ask) leaves it as it is.
+	static func smallest_size(points: Vector2i, scale: float, area: Vector2i) -> Vector2i:
+		var wanted := Vector2i(Vector2(points) * scale)
+		var room := area - Vector2i(40, 40)
+		return wanted.min(room) if room.x > 0 and room.y > 0 else wanted
 
 
 # ---- Pictures -------------------------------------------------------------------------------

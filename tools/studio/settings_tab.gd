@@ -16,7 +16,9 @@ extends ScrollContainer
 ##
 ## Everything takes effect straight away. The switches live in [AppSettings] (settings.json) and
 ## the characters folder in [BuddyConfig] (buddy_config.json); the page tells the Studio what
-## changed with [signal BuddyStudio.settings_changed], and the app does the rest.
+## changed with [signal BuddyStudio.settings_changed], and the app does the rest. A change made
+## anywhere else (a mate's menu, or another copy of the app) shows on the page at once
+## ([signal AppSettings.changed]).
 
 var _studio: Node
 var _settings: AppSettings
@@ -49,6 +51,8 @@ func setup(studio: Node) -> void:
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
 			refresh())
+	# ...or while it is in front.
+	_settings.changed.connect(_on_settings_changed)
 
 
 func _build() -> void:
@@ -190,19 +194,27 @@ func _add_switch(card: Container, setting: String, label_key: String) -> void:
 
 ## Fills every control in from the settings as they are now.
 func refresh() -> void:
+	_show_settings()
 	_loading = true
-	for setting: String in _switches.keys():
-		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
-	_tempo.select(_nearest(AppSettings.TEMPOS, _settings.bpm))
-	_fps.select(maxi(0, AppSettings.FRAME_RATES.find(_settings.fps_limit())))
-	if _ui_scale != null:
-		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
 	if _autostart != null:
 		_autostart.button_pressed = Autostart.is_on()
+	_loading = false
 	_show_achievements()
 	StudioUI.show_path(_folder, ProjectSettings.globalize_path(BuddyConfig.current().save_folder()))
 	if _usual_folder != null:
 		_usual_folder.disabled = BuddyConfig.uses_build_characters_folder()
+
+
+## Fills in the controls for what is in [AppSettings], and the mate's character and size.
+## (Quick: it is done after every change, wherever it was made.)
+func _show_settings() -> void:
+	_loading = true
+	for setting: String in _switches.keys():
+		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
+	_show_choice(_tempo, AppSettings.TEMPOS, _settings.bpm, Labels.text("menu.tempo_bpm", {"bpm": roundi(_settings.bpm)}))
+	_fps.select(maxi(0, AppSettings.FRAME_RATES.find(_settings.fps_limit())))
+	if _ui_scale != null:
+		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
 	var mate := _mate()
 	if _character != null and mate != null:
 		_characters = _studio.library.available().duplicate()
@@ -211,9 +223,17 @@ func refresh() -> void:
 			_character.add_item(info.display_name)
 			if info.id == mate.settings.character.to_lower():
 				_character.select(_character.item_count - 1)
-		_size.select(_nearest(MateSettings.SIZES, mate.settings.scale))
+		_show_choice(_size, MateSettings.SIZES, mate.settings.scale,
+			Labels.text("menu.size_percent", {"percent": roundi(mate.settings.scale * 100.0)}))
 	_loading = false
 	_show_saving()
+
+
+## The settings changed (here, in a mate's menu, or in another copy of the app): the page shows
+## them, if it is in sight. (Out of sight, it catches up when it is shown again.)
+func _on_settings_changed() -> void:
+	if is_visible_in_tree() and not _loading:
+		_show_settings()
 
 
 ## Fills in the Achievements card: how many, then each one with its progress. A hidden one
@@ -243,8 +263,12 @@ func _show_achievements() -> void:
 
 ## The mate this page was opened for, if it is still on the desktop.
 func _mate() -> MateStage:
-	var mate: MateStage = _studio.stage
-	return mate if mate != null and is_instance_valid(mate) and mate.brain != null else null
+	# (Looked at as a Variant first: a mate that was removed is a freed object, which a typed
+	# variable refuses to hold.)
+	var mate: Variant = _studio.get("stage")
+	if mate == null or not is_instance_valid(mate):
+		return null
+	return mate if (mate as MateStage).brain != null else null
 
 
 ## The index of the entry of [param choices] closest to [param value].
@@ -254,6 +278,18 @@ static func _nearest(choices: Array, value: float) -> int:
 		if absf(float(choices[i]) - value) < absf(float(choices[best]) - value):
 			best = i
 	return best
+
+
+## Shows [param value] in [param box], whose items are [param choices]: the item that is that
+## value or, for a value none of them is (as a settings file edited by hand can have), that
+## value itself as [param text] with no item picked, rather than a neighbour that is not set.
+static func _show_choice(box: OptionButton, choices: Array, value: float, text: String) -> void:
+	var index := _nearest(choices, value)
+	if is_equal_approx(float(choices[index]), value):
+		box.select(index)
+	else:
+		box.select(-1)
+		box.text = text
 
 
 ## Says whether what is on the page has been written to disk.
