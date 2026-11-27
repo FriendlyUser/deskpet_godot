@@ -36,11 +36,11 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 335 automatic checks cover the engine and the toolkit.
+  setting is commented. 348 automatic checks cover the engine and the toolkit.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with six buddies:
+It comes with seven buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -106,6 +106,20 @@ Sherlock Holmes (from Arthur Conan Doyle's stories) and Count Dracula (from Bram
 are public-domain characters. These two are original designs, drawn entirely by the scripts in
 their `_source` folders with the drawing tools in `tools/chibi_art.py`; nothing in them is
 traced or taken from a picture.
+
+![Pebble in seven poses](docs/pebble.png)
+
+**Pebble** is a round little penguin with big glossy eyes, a tuft of feathers on top and a
+knitted coral scarf, and it treasures a smooth stone (penguins give each other pebbles as
+presents). It waddles from foot to foot, bounces for joy, tilts its head when something is
+curious, sits admiring and polishing its pebble, and naps hugging it, a sleepy bubble swelling
+at its beak. It flaps its flippers on every beat of the built-in dance moves (**Flipper Flap**)
+and has three dances of its own: **Belly Slide**, a flop and a long slide across the snow, a
+spin, and back; **Fish Snack**, catching a fish thrown to it and gulping it down, hearts and
+all; and **Snow Day**, ten seconds of falling snow in which it catches flakes, sneezes one off
+its beak, pats together a little snow penguin like itself, gives it a cuddle and waves it
+goodbye. It is an original character, drawn by the script in `characters/pebble/_source`. Pick
+it under **Character**, or start with `-- --character pebble`.
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori sprig`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -316,6 +330,7 @@ characters/            the characters that come with the app
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   sprig/               Sprig, from the DeskDancer desktop app (WebP sprite sheets)
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
+  pebble/              Pebble the penguin (the same)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -327,7 +342,7 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble)
   choose_characters.py which buddies a build ships with
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
@@ -466,8 +481,8 @@ older one by hand until then.
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori and Ember are original characters made for Buddy Studio Desktop, which is built with
-the Godot engine. Sherlock and Dracula are original designs of two public-domain characters,
+Remix, Kori, Ember and Pebble are original characters made for Buddy Studio Desktop, which is
+built with the Godot engine. Sherlock and Dracula are original designs of two public-domain characters,
 Arthur Conan Doyle's detective and Bram Stoker's vampire. Sprig is fan art of a Nintendo
 character, from a drawing commissioned by the project's owner; Nintendo had no part in it.
 

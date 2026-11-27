@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased: Pebble the penguin
+
+### New
+- **Pebble**, a round little penguin with big glossy eyes, a tuft of feathers on top and a
+  knitted coral scarf, who treasures a smooth stone. It waddles, bounces for joy, tilts its head,
+  sits admiring and polishing its pebble, and naps hugging it with a sleepy bubble at its beak.
+  It flaps its flippers on every beat of the built-in moves (**Flipper Flap**) and has three
+  dances of its own: **Belly Slide**, **Fish Snack** (catching a fish thrown to it) and
+  **Snow Day**, ten seconds in which it catches snowflakes, sneezes, and builds and cuddles a
+  little snow penguin like itself. Pick it under **Character**, or start with
+  `-- --character pebble`.
+- An original character, drawn entirely by `characters/pebble/_source/make_frames.py` with
+  `tools/chibi_art.py`. About 137 MB with every animation loaded, 3 MB on disk.
+
+### Checked
+- 13 more automatic checks (348 in all): Pebble loads with every animation, with its name,
+  height, dances and timings; its own dances are drawn at full size and nothing is shrunk on
+  loading; and it lives a simulated minute and a half like the others.
+
 ## Unreleased: Sherlock and Dracula
 
 ### New
