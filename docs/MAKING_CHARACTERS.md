@@ -222,14 +222,15 @@ durations and anchors.
 
 ### Drawing one with a script
 
-Kori, Ember, Sherlock and Dracula have no pictures behind them: a Python script in each one's
-`_source` folder draws every frame. Sherlock's and Dracula's use `tools/chibi_art.py`, drawing
+Kori, Ember, Sherlock, Dracula and Pebble have no pictures behind them: a Python script in each
+one's `_source` folder draws every frame. Sherlock's, Dracula's and Pebble's use
+`tools/chibi_art.py`, drawing
 tools for this kind of 2D chibi buddy (numpy and Pillow only): smooth shapes, cel shading and
 rim light, eyes, brows and mouths, arms that bend at the elbow, cloth that swings on springs,
 and `build_pack`, which draws each clip, saves frames that do not change only once, and writes
 the sheets, their `.import` files and `character.json`. Each clip is a short function from time
 to a pose and one `render` function draws any pose, so a new dance is a new function and a
-line in `CLIPS`. To start your own, copy one of the two `_source` folders into a new buddy's
+line in `CLIPS`. To start your own, copy one of those three `_source` folders into a new buddy's
 folder.
 
 ```bash
