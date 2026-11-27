@@ -7,7 +7,7 @@
 
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
 about, sits, naps, can be picked up and thrown, and breaks into dance moves on its own or
-whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.7, plus
+whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.8, plus
 everything needed to make, change, brand and ship buddies of your own:
 
 - **A clean Settings page**: the switches, where your characters are saved (with a button that
@@ -177,8 +177,9 @@ made without it. See "Which buddies a build ships with" in
 
 ## Running it
 
-1. Install [Godot 4.7](https://godotengine.org/download) (the standard version; the .NET
-   version is not needed). The project is written for Godot 4.7.
+1. Install [Godot 4.8](https://godotengine.org/download) (the standard version; the .NET
+   version is not needed). The project is written for Godot 4.8, for now its release candidate
+   (4.8 RC 1, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc1)).
 2. In Godot's Project Manager choose **Import**, pick the `project.godot` file in this folder,
    and open the project. The first time, Godot spends a few seconds importing it.
 3. **Let the game out of the editor (once).** Godot normally shows a running game inside the
@@ -549,8 +550,8 @@ older one by hand until then.
 - The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
   X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
   the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.
-- Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7
-  itself asks for "system" awareness). Godot does not resize its own windows when they cross to a
+- Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7 and
+  4.8 themselves ask for "system" awareness). Godot does not resize its own windows when they cross to a
   screen with another scale; the app does that for the mates and Buddy Studio itself.
 - Characters drawn in code (like Remix) can only live inside the project. Loading code from a
   user's folder would let any download run programs on their computer.

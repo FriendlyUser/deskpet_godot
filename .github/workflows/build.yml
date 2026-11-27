@@ -51,8 +51,9 @@
 #  a repository variable DEPLOY_WEB_TO_PAGES = true (Settings > Secrets and variables >
 #  Actions > Variables). Pushes to main then publish the web build.
 #
-#  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release)
-#  below. It must match the version the project is made with (project.godot, "config/features").
+#  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
+#  such as rc1) below. It must match the version the project is made with (project.godot,
+#  "config/features"). Godot comes from github.com/godotengine/godot-builds, which has both.
 # ============================================================================================
 name: Build
 
@@ -69,8 +70,8 @@ on:
         default: ""
 
 env:
-  GODOT_VERSION: "4.7.2"
-  GODOT_STATUS: "stable"
+  GODOT_VERSION: "4.8"
+  GODOT_STATUS: "rc1"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:
@@ -195,7 +196,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
+          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
           unzip -q godot.zip -d godot
           ls godot
 
@@ -385,7 +386,8 @@ jobs:
           templates: "true"
 
       # Godot looks in its editor settings for the Android SDK and Java, which the runner has.
-      # (The settings file is named after the first two parts of the version: 4.7.2 -> 4.7.)
+      # (The settings file is named after the first two parts of the version: 4.7.2 -> 4.7,
+      # and 4.8 -> 4.8.)
       - name: Point Godot at the Android SDK
         run: |
           set -euo pipefail
@@ -396,8 +398,8 @@ jobs:
             echo '[resource]'
             echo "export/android/android_sdk_path = \"$ANDROID_HOME\""
             echo "export/android/java_sdk_path = \"$JAVA_HOME\""
-          } > ~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
-          cat ~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
+          } > ~/.config/godot/editor_settings-$(echo "$GODOT_VERSION" | cut -d. -f1,2).tres
+          cat ~/.config/godot/editor_settings-$(echo "$GODOT_VERSION" | cut -d. -f1,2).tres
           ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platform-tools" | head -20
 
       # Signed with the repository's own key when it has one (see the top of this file), so

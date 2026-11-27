@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased: Godot 4.8 (release candidate 1)
+
+### Changed
+- **Made with Godot 4.8 RC 1** instead of 4.7.2. 4.8 is not final yet; this is the work done
+  ahead of it. `project.godot` says 4.8, and the automatic build gets Godot from
+  `godotengine/godot-builds`, which has every release candidate as well as every stable release
+  (`GODOT_VERSION` and `GODOT_STATUS` in `.github/workflows/build.yml` choose one).
+- Nothing in the app had to change: every script parses, every check passes, and the
+  DesktopWatch library built for 4.7 loads in 4.8 as it is (`compatibility_minimum = "4.7"`).
+  The only file 4.8 rewrote is `icon.svg.import` (two new import options).
+- The automatic build's Android step named Godot's settings file after the version with its
+  last part cut off, which worked for 4.7.2 (4.7) but would have given "4" for 4.8. It now
+  takes the first two parts.
+
+### Faster (measured with `tools/benchmark.gd`, same project and machine, 4.7.2 then 4.8 RC 1)
+- What each mate thinks every frame (its brain, all GDScript) takes 45% less time: 15 µs a
+  frame instead of 27, for every buddy. This is 4.8's faster property access (GH-122596).
+- The drawing scripts take about 8% less time. Loading buddies and writing and reading GIFs
+  take the same time (within 2%).
+- The whole app uses the same CPU and draws at the same frame rate (most of its time is the
+  graphics driver drawing the windows), and an exported Linux build uses the same memory
+  (369 MB against 374 MB, one mate).
+
+### Checked
+- On 4.8 RC 1: the 446 headless checks, the desktop tour (51), the command-line check (41),
+  and Windows, Linux, macOS (still universal: arm64 and x86_64) and Web exports. The exported
+  Linux build runs and quits cleanly.
+
 ## Unreleased: lighter on the computer, and checked from end to end before launch
 
 ### Faster

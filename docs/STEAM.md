@@ -35,7 +35,7 @@ Things a desktop pet needs that are not Steam features, also in the app:
   all of itself and only a small square around the pointer lets the click through, so sparkles
   and shadows are never cut off. **Let every click through** (ghost mode, from the tray icon)
   lets every click past the mates.
-- **Sharp on every screen.** Godot 4.7 makes Windows programs "system" DPI aware, so on a second
+- **Sharp on every screen.** Godot (4.7 and 4.8) makes Windows programs "system" DPI aware, so on a second
   screen with another scale Windows stretches them (blurry). DesktopWatch makes the app
   per-monitor DPI aware before Godot opens a window; mates, Buddy Studio, menus and message boxes
   all follow the scale of the screen they are on (Retina Macs and Wayland too, and X11's Xft.dpi),
@@ -216,7 +216,7 @@ days for each.
   `config/help/`, `config/achievements.json`).
 - **System requirements.** Windows 10 or newer (64-bit), macOS (Intel or Apple Silicon), Linux
   (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility" renderer).
-  Check Godot 4.7's own minimums for macOS.
+  Check Godot 4.8's own minimums for macOS.
 - **Content survey and age rating.** Fill in the content survey, and the free IARC
   questionnaire in Steamworks for age ratings.
 - **AI.** Valve asks every game whether it uses generative AI for anything players see,
