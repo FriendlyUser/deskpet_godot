@@ -26,6 +26,11 @@
   disk, Jester about 141 MB and 4.4 MB. The README, the About page, the help, the guides and the
   AI disclosure name them.
 
+### Changed
+- The video tour (`docs/tutorial.mp4`, now 81 s) and the dancing picture at the top of the
+  README (`docs/buddies.gif`) show all ten buddies: the first five dancing in step, then the
+  other five, each in a dance of its own. `tools/tutorial/render_video.sh` now makes both.
+
 ### Checked
 - 26 more automatic checks (472 in all): both load with every animation, with their names,
   heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on

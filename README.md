@@ -1,8 +1,8 @@
 # Buddy Studio Desktop for Godot
 
-![Remix, Kori and Ember dancing](docs/buddies.gif)
+![All ten buddies dancing](docs/buddies.gif)
 
-**New here?** Watch [the 75-second tour](docs/tutorial.mp4), then follow
+**New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
 
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
@@ -196,7 +196,7 @@ made without it. See "Which buddies a build ships with" in
 
 | Guide | For |
 | --- | --- |
-| [docs/tutorial.mp4](docs/tutorial.mp4) | A 75-second video tour of the buddies and every tab of Buddy Studio |
+| [docs/tutorial.mp4](docs/tutorial.mp4) | An 81-second video tour of the buddies and every tab of Buddy Studio |
 | [docs/TUTORIALS.md](docs/TUTORIALS.md) | Step-by-step: your first buddy, real animations, changing a bundled buddy, AI pictures, sharing, your own branded app |
 | [docs/EXTENDING.md](docs/EXTENDING.md) | For programmers: how the code fits together, the house rules, and tutorials for adding a dance move, a setting, a menu item, a Studio tab, a command-line job and a help page |
 | [docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md) | Making buddies from pictures or code; every file name and setting |
