@@ -15,7 +15,7 @@ toolkit.
 | The achievements, and what unlocks each | `config/achievements.json` |
 | Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
 | Per-monitor DPI awareness on Windows (on unless switched off) | Project Settings: `desktop_watch/per_monitor_dpi` |
-| Sound: there is none, so the audio driver is "Dummy" and opens no sound output (set it back to the default before adding sounds) | Project Settings: `audio/driver/driver` |
+| Sound: there is none, so the audio driver is "Dummy" and opens no sound output (set it back to the default before adding sounds; the tests fail until you do) | Project Settings: `audio/driver/driver` |
 | The open-source notices shipped with each build | `tools/write_notices.gd` writes `THIRD_PARTY_NOTICES.txt` |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 

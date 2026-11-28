@@ -39,12 +39,17 @@
   took 74% on average before and 72% now (single runs ranged from 68% to 78% as their frame rate
   varied), and the sound thread alone took 2.5% of a core before and next to nothing now. The app
   no longer shows up among the programs playing sound, and starting it on Linux without a sound
-  card no longer prints ALSA errors. To add sounds, set the driver back to its default first.
+  card no longer prints ALSA errors. To add sounds, set the driver back to its default first
+  (Project Settings > Audio > Driver, with Advanced Settings on); the tests fail until you do.
 
 ### Checked
 - 26 more automatic checks (472 in all): both load with every animation, with their names,
   heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
   loading; and each lives a simulated minute and a half like the others.
+- One more (473 in all): the audio driver is "Dummy" exactly while nothing in the project plays
+  sound (no sound files, and no script or scene using Godot's audio classes). A sound added later
+  fails it until the driver is set back, so it cannot ship unheard; and while nothing plays, the
+  driver cannot quietly go back to costing CPU.
 - The command-line check runs `--check-character` on both (43 checks), and the desktop tour
   turns a mate into each (53 checks).
 
