@@ -57,6 +57,7 @@ var _release_timer: Timer
 var _minute_timer: Timer
 var _presence_timer: Timer
 var _frame_rate_timer: Timer
+var _settings_timer: Timer
 # The brain that last did something, so an achievement is shown by the mate that earned it.
 var _last_active: MateBrain
 var _inbox_timer: Timer
@@ -115,6 +116,7 @@ func _ready() -> void:
 	# Windows each new frame of a see-through window makes the desktop compositor redo it).
 	OS.low_processor_usage_mode = true
 	Platform.interface_scale = settings.ui_scale
+	_watch_settings()
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
 	_start_achievements()
@@ -125,6 +127,7 @@ func _ready() -> void:
 		# Buddy Studio on its own (--studio): the same Studio as in the menu, in this window.
 		_run_studio_only()
 		return
+	settings.shows_mates = true
 
 	var inside := Platform.inside_window()
 	if Engine.is_embedded_in_editor() and not inside:
@@ -190,6 +193,18 @@ func _ready() -> void:
 	add_child(_presence_timer)
 	_presence_timer.start()
 	_update_presence.call_deferred()
+
+
+## Every change to the settings is passed on (see [method apply_settings]), however it was
+## made: the Settings page, a mate's menu, or another copy of the app (Buddy Studio on its own
+## and the mates can run at once), whose saves are looked for every couple of seconds.
+func _watch_settings() -> void:
+	settings.changed.connect(apply_settings)
+	_settings_timer = Timer.new()
+	_settings_timer.wait_time = 2.0
+	_settings_timer.timeout.connect(settings.take_over_saved)
+	add_child(_settings_timer)
+	_settings_timer.start()
 
 
 # ---- Steam and achievements ---------------------------------------------------------------
@@ -541,6 +556,9 @@ func remove_mate(stage: MateStage) -> void:
 	else:
 		stages.erase(stage)
 		stage.window.queue_free()
+	if _studio != null and not stages.has(_studio.get("stage")):
+		# The Settings page was about the mate that went: it shows another one instead.
+		_studio.call("set_stage", stages[0])
 	settings.save()
 
 
@@ -566,21 +584,34 @@ func set_always_on_top(on: bool) -> void:
 
 
 ## Passes on the settings that something other than [AppSettings] has to know about: the
-## tempo to the clock, and "always on top" to the windows. (The rest are read from
-## [member settings] as they are needed.) Called after any setting changed.
+## tempo to the clock, the frame rate and the interface size, and "always on top" to the
+## windows. (The rest are read from [member settings] as they are needed.) Called after any
+## setting changed ([signal AppSettings.changed]).
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
-	Engine.max_fps = settings.fps_limit()
+	_update_frame_rate()
 	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
 		Platform.interface_scale = settings.ui_scale
-		if _studio_holder is Window:
-			StudioUI.ScaleFollower.attach(_studio_holder as Window, (_studio_holder as Window).current_screen)
+		var studio_window := _studio_window()
+		if studio_window != null:
+			StudioUI.ScaleFollower.rescale(studio_window)
 	if room == null:
 		for stage in stages:
-			stage.window.always_on_top = settings.always_on_top
+			# (A mate hidden for a full-screen game is put back on top when it comes back.)
+			var on_top := settings.always_on_top and not stage.paused
+			if stage.window.always_on_top != on_top:
+				stage.window.always_on_top = on_top
 		if fullscreen != null:
 			_apply_fullscreen()
+
+
+## The window Buddy Studio is in while it is open in one: a window of its own, or with
+## --studio the app's own. Null when it is closed, or drawn over the mates in a room.
+func _studio_window() -> Window:
+	if _studio_holder is Window:
+		return _studio_holder
+	return get_window() if options != null and options.studio else null
 
 
 ## Looks for characters again (after the user added or changed one) and reloads every mate's.
