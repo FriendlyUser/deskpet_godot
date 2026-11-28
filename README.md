@@ -129,19 +129,21 @@ its own, gives it a cuddle and waves it goodbye. It is drawn by the script in
 
 ![Scarecrow in seven poses](docs/scarecrow.png)
 
-**Scarecrow** is a friendly scarecrow with a burlap sack for a head, two odd button eyes, rose
-patches for cheeks and a stitched smile, in a floppy straw hat with a sunflower in its band, a
-patched flannel shirt and jeans held up with a rope, straw poking out at every cuff. His best
-friend is a little crow who rides about on his hat. He sways in the breeze while the crow hops
-down to the brim to caw at him, catches a straw that slips out of his sleeve and tucks it back
-in, sits on a hay bale while the crow comes down to his hand, and naps with his hat over his
-eyes and the crow asleep on top. He does a floppy hop on every beat of the built-in dance moves
-(**Hay Shake**) and has three dances of his own: **Hoedown**, heel kicks, knee slaps and a heel
-click, and a "yee-haw!" that pops his hat off his head; **Straw Storm**, windmill arms until his
-stuffing bursts out and leaves him dizzy, and he stuffs it all back in; and **Harvest Moon**,
-ten seconds under a big orange moon in which a pumpkin pops into his hands, lights up with a
-friendly face, and waltzes with him while leaves swirl and his crow flies loops round them. He
-is an original character, drawn by the script in `characters/scarecrow/_source`. Pick him under
+**Scarecrow** is a friendly scarecrow, more than half of him head and hat: a big round burlap
+sack with seams sewn down its sides, two brown buttons for eyes with crossed thread, an orange
+patch of a nose and a long stitched smile, under a huge battered straw hat with a frayed brim, a
+blue patch, a green band and a sunflower. He wears an orange plaid flannel shirt with blue
+patches, a rope belt, short blue jeans and chunky brown boots, straw poking out at every cuff.
+His best friend is a little crow who rides about on his hat. He sways with a hand on his hip
+while the crow flutters up to caw at him, catches a straw that slips out of his sleeve and tucks
+it back in, sits on a hay bale while the crow comes down to his hand, and naps with his hat over
+his eyes and the crow asleep on the brim. He does a floppy hop on every beat of the built-in
+dance moves (**Hay Shake**) and has three dances of his own: **Hoedown**, heel kicks, knee slaps
+and a heel click, and a "yee-haw!" that pops his hat off his head; **Straw Storm**, windmill
+arms until his stuffing bursts out and leaves him dizzy, and he stuffs it all back in; and
+**Harvest Moon**, ten seconds under a big orange moon in which a pumpkin pops into his hands,
+lights up with a friendly face, and waltzes with him while leaves swirl and his crow flies loops
+round them. He is drawn by the script in `characters/scarecrow/_source`. Pick him under
 **Character**, or start with `-- --character scarecrow`.
 
 ![Jester in eight poses](docs/jester.png)
