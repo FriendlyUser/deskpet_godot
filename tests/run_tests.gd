@@ -4198,30 +4198,38 @@ func _check_tight_slots(make: Callable) -> void:
 ## above it, over its middle or a little before it): coming down gently on the head, it skims over
 ## it and flies on, landing at least a height past the spot beside it, at 60 and at 30 frames a
 ## second, instead of stopping dead in mid-air beside it (or being turned round) and dropping
-## straight down. [param make] makes a mate as in _test_mate_collisions.
+## straight down. Over Rowan as he is drawn and over a wider mate (one with a cape and a raised
+## sword, say), where at 30 frames a second the flier's feet are a pixel or two under the top of
+## the head as it comes to it, still going up: it goes over the corner, not back off the side.
+## [param make] makes a mate as in _test_mate_collisions.
 func _check_throws_over_heads(make: Callable) -> void:
-	for fps: float in [60.0, 30.0]:
-		var landed := []
-		var short := 0
-		var spot := 0.0
-		for d: float in [12.0, 20.0]:
-			for before_middle: float in [0.4, 0.0]:
-				var other: MateBrain = make.call("rowan", 1000.0)
-				var flier: MateBrain = make.call("kori", 0.0)
-				var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
-				var apex := Vector2(1000.0 - before_middle * (MateCrowd.half_width(other) + MateCrowd.half_width(flier)), top - d)
-				# Thrown 0.3 s before the top of the throw.
-				var fall := MateBrain.GRAVITY_ACCEL * flier.height
-				var speed := 10.0 * flier.height
-				flier.place(apex.x - 0.3 * speed, apex.y + 0.5 * fall * 0.3 * 0.3)
-				flier.drop(speed, -0.3 * fall)
-				_crowd_run([other, flier] as Array[MateBrain], 3.0, Callable(), fps)
-				spot = MateCrowd._spot_beside(flier, other, 1)
-				landed.append(roundi(flier.foot_x))
-				if not flier.on_floor() or flier.foot_x < spot + flier.height:
-					short += 1
-		_check(short == 0, "a mate thrown at 10 heights a second just above another's head flies on, landing at least a height past the spot beside it, at %d frames a second (landed at %s; the spot is at %d)"
-			% [fps, landed, roundi(spot)])
+	var rowan: CharacterBase = (make.call("rowan", 1000.0) as MateBrain).get_character()
+	var drawn := rowan.aspect_ratio
+	for aspect: float in [drawn, 1.11]:
+		rowan.aspect_ratio = aspect  # (the same character as every Rowan made below)
+		for fps: float in [60.0, 30.0]:
+			var landed := []
+			var short := 0
+			var spot := 0.0
+			for d: float in [12.0, 20.0]:
+				for before_middle: float in [0.4, 0.0]:
+					var other: MateBrain = make.call("rowan", 1000.0)
+					var flier: MateBrain = make.call("kori", 0.0)
+					var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+					var apex := Vector2(1000.0 - before_middle * (MateCrowd.half_width(other) + MateCrowd.half_width(flier)), top - d)
+					# Thrown 0.3 s before the top of the throw.
+					var fall := MateBrain.GRAVITY_ACCEL * flier.height
+					var speed := 10.0 * flier.height
+					flier.place(apex.x - 0.3 * speed, apex.y + 0.5 * fall * 0.3 * 0.3)
+					flier.drop(speed, -0.3 * fall)
+					_crowd_run([other, flier] as Array[MateBrain], 3.0, Callable(), fps)
+					spot = MateCrowd._spot_beside(flier, other, 1)
+					landed.append(roundi(flier.foot_x))
+					if not flier.on_floor() or flier.foot_x < spot + flier.height:
+						short += 1
+			_check(short == 0, "a mate thrown at 10 heights a second just above another's head (%s) flies on, landing at least a height past the spot beside it, at %d frames a second (landed at %s; the spot is at %d)"
+				% ["Rowan as drawn" if aspect == drawn else "a mate %.2f times as wide as tall" % aspect, fps, landed, roundi(spot)])
+	rowan.aspect_ratio = drawn
 
 
 ## A mate thrown along fast, low over the heads of mates standing close together, at 60 and at 30

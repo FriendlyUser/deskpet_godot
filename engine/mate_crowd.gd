@@ -320,6 +320,12 @@ static func _flier_hits(flier: MateBrain, other: MateBrain, dt: float, crowd: Ar
 	var top := _top(other)
 	if flier.foot_y <= top or flier.foot_y - BODY_HEIGHT * flier.height >= _bottom(other):
 		return  # above it or below it
+	# Still going up as it comes in from the side, its feet only just under the top of the head:
+	# it goes on up over the corner instead of bouncing off it (see _rises_over_corner). So a throw
+	# that clears a wide mate's head at 60 frames a second does not bounce back off it at 30.
+	if speed.y < 0.0 and absf(dx_before) >= reach and not through \
+			and _rises_over_corner(flier.foot_y - top, speed.y, dt, flier, other):
+		return
 	# Coming down on its head: from above it a frame ago, or, coming in from the side, over its
 	# corner (see _over_corner). (One that was in the other's body already, having come down where
 	# there was no room beside it, is not landing on it again, however fast it now falls.)
@@ -329,6 +335,16 @@ static func _flier_hits(flier: MateBrain, other: MateBrain, dt: float, crowd: Ar
 		_land_on_head(flier, other, speed, top, dt, crowd)
 	else:
 		_hit_side(flier, other, speed, dt, dx_before if dx_before != 0.0 else dx)
+
+
+## True if a flier that comes in from the side going up at [param rise] pixels a second (less
+## than 0), its feet [param below] pixels under the top of [param other]'s head, goes on up over
+## the corner rather than hitting the side: no more than [constant HEAD_ROOM] under it, and no
+## more than it will rise in the next frame (slowing as it goes up), so it is over the head by then.
+## (As [method _over_corner] is for one coming down.)
+static func _rises_over_corner(below: float, rise: float, dt: float, flier: MateBrain, other: MateBrain) -> bool:
+	var next_rise := -(rise + MateBrain.GRAVITY_ACCEL * flier.height * dt) * dt
+	return below <= HEAD_ROOM * other.height and below <= next_rise
 
 
 ## True if a flier that comes in from the side, its feet [param below] pixels under the top of
