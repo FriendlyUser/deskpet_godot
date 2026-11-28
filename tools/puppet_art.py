@@ -76,8 +76,11 @@ def mask_polygon(size, points, soft=0.0):
     return feather(mask, soft) if soft > 0 else mask
 
 
-def _flood(allowed, seeds):
-    """The pixels of the yes/no array `allowed` that can be reached from the seeds."""
+def flood(allowed, seeds):
+    """The pixels of the yes/no array `allowed` that can be reached from the seeds (a list of
+    (x, y) points), going up, down and sideways. `figure_mask` and `mask_flood` are built on
+    it; use it yourself when "close to one colour" is not what tells the background from the
+    figure (Lark's script says which pixels may be background by how much green they have)."""
     # (A copy, because an image made straight from an array cannot be written to.)
     image = Image.fromarray((allowed * 255).astype(np.uint8), "L").copy()
     h, w = allowed.shape
@@ -107,14 +110,19 @@ def mask_flood(picture, seeds, tolerance, within=None):
         allowed = np.abs(rgb - rgb[int(y), int(x)]).max(axis=2) <= tolerance
         if within is not None:
             allowed &= within > 0.5
-        out |= _flood(allowed, [(x, y)])
+        out |= flood(allowed, [(x, y)])
     return out.astype(np.float32)
 
 
 def figure_mask(picture, tolerance=24, background=None, seeds=None):
     """The figure in a picture with a plain background: everything that cannot be reached from
     the corners through pixels within `tolerance` of the background colour (the colour of the
-    top-left corner, unless given)."""
+    top-left corner, unless given).
+
+    Look at the result before trusting it. On a near-black background the figure's own dark
+    lines, hair and clothes are within the tolerance too, a JPEG leaves a row of pixels darker
+    than the background beside every line, and a floor shadow may or may not go: each of the
+    three buddies made with this kit mends the mask in its own script (see `flood`)."""
     rgb = np.asarray(picture.convert("RGB"), dtype=np.int16)
     h, w = rgb.shape[:2]
     if background is None:
@@ -122,7 +130,7 @@ def figure_mask(picture, tolerance=24, background=None, seeds=None):
     allowed = np.abs(rgb - np.array(background[:3], dtype=np.int16)).max(axis=2) <= tolerance
     if seeds is None:
         seeds = [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3), (w // 2, 2), (2, h // 2), (w - 3, h // 2)]
-    return (~_flood(allowed, seeds)).astype(np.float32)
+    return (~flood(allowed, seeds)).astype(np.float32)
 
 
 def grow(mask, radius):
@@ -144,14 +152,21 @@ def shrink(mask, radius):
 
 
 def feather(mask, radius):
-    """The mask with its edge softened over about `radius` pixels."""
+    """The mask with its edge softened over about `radius` pixels. It softens inwards as much
+    as outwards, so the part is a little see-through just inside its edge: right for something
+    laid on top of another part, wrong for the edge of the whole figure or for two parts that
+    meet (keep those masks solid, and add the soft pixel outside them)."""
     return np.clip(blur(mask, radius), 0.0, 1.0)
 
 
 def fill_in(picture, known, reach=(2, 4, 8, 16, 32, 64)):
     """Paints what is missing: every pixel outside the mask `known` takes the colour of the
     known pixels nearest it, blended. For what a part covered (the body under an arm, the hood
-    behind a sword); details there, such as a line or a fold, are painted on top afterwards."""
+    behind a sword); details there, such as a line or a fold, are painted on top afterwards.
+
+    Every known pixel counts, dark lines and neighbouring parts included, so give it only the
+    pixels the patch should take after; and a pixel further than the largest `reach` from
+    anything known keeps the picture's own colour, so work on a crop round the patch."""
     data = as_array(picture)
     rgb = data[..., :3].copy()
     have = (known > 0.5).astype(np.float32)

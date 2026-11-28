@@ -181,7 +181,7 @@ def find_figure():
     plain = (g >= 8) & (RGB.max(axis=2) <= 28) & (r - g <= 12)
     seeds = [(2, 2), (W - 3, 2), (2, H - 3), (W - 3, H - 3), (W // 2, 2), (2, H // 2), (W - 3, H // 2), (W // 2, H - 3),
              (640, 850)]                             # the last: a patch of background shut in by the cape and the sash
-    inside = ~pa._flood(plain, seeds)
+    inside = ~pa.flood(plain, seeds)
     patches, which = joined(inside)
     inside = which == patches[0][1]                  # specks round the figure go
     edge = np.clip((10.0 - g) / 5.0, 0.0, 1.0) * wider(inside)
