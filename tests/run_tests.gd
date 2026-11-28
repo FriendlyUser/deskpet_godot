@@ -58,6 +58,7 @@ func _initialize() -> void:
 	_test_desktop()
 	_test_redraws()
 	_test_resting_stage()
+	_test_desktop_stage()
 	_test_settings_fixes()
 	_test_mate_collisions()
 
@@ -1866,7 +1867,7 @@ func _test_redraws() -> void:
 	var same := remix.picture_key(frame)
 	frame.time = 1.16
 	_check(remix is DrawnCharacter and tick == same and remix.picture_key(frame) != tick,
-		"a drawn character ticks %d times a second for its own little animations" % (remix as DrawnCharacter).ambient_fps)
+		"a drawn character ticks %.1f times a second for its own little animations" % (remix as DrawnCharacter).ticks_per_second(frame))
 
 	# Drift: half a pixel in all, or one part moving half a pixel.
 	var a := MatePicture.new()
@@ -1910,18 +1911,31 @@ func _test_redraws() -> void:
 		view.whole_pixels = true
 		var shown: MatePicture = null
 		var redraws := 0
-		var missed := 0
+		# What the window shows, worked out the way the drawing works it out (not from
+		# MatePicture): the corners of the character's box and, for a picture character, the
+		# very texture drawn. A frame that is not drawn again must not differ in either.
+		var shown_corners := PackedVector2Array()
+		var shown_texture: Texture2D = null
+		var worst_drift := 0.0
+		var texture_missed := 0
 		for i in range(600):
 			brain.update(1.0 / 30.0)
 			var next := view.picture()
-			var redraw := shown == null or shown.looks_different(next)
-			if not redraw and (next.key != shown.key or next.lively):
-				missed += 1
-			if redraw:
+			var corners := _drawn_corners(view)
+			var texture := _drawn_texture(view)
+			if shown == null or shown.looks_different(next):
 				shown = next
+				shown_corners = corners
+				shown_texture = texture
 				redraws += 1
-		_check(redraws < 400 and redraws > 20 and missed == 0,
-			"%s standing about for 20 s is drawn %d times in 600 frames, never missing a change of picture" % [character.display_name, redraws])
+			else:
+				worst_drift = maxf(worst_drift, _farthest(shown_corners, corners))
+				if texture != shown_texture:
+					texture_missed += 1
+		_check(redraws < 400 and redraws > 20,
+			"%s standing about for 20 s is drawn %d times in 600 frames" % [character.display_name, redraws])
+		_check(worst_drift < 1.0 and texture_missed == 0,
+			"and between times its outline never moves a whole pixel (at most %.2f) and its picture never changes (%d times)" % [worst_drift, texture_missed])
 		_check(view.feet_in_window() == Vector2(128.0, 285.0), "its feet are drawn on a whole pixel of the window (%s)" % view.feet_in_window())
 		brain.poke()
 		brain.update(1.0 / 30.0)
@@ -1930,6 +1944,29 @@ func _test_redraws() -> void:
 		brain.update(1.0 / 30.0)
 		_check(view.picture().lively, "and so is dancing")
 		view.free()
+
+	# Every change to a pose that moves the drawing by a pixel or more is drawn.
+	for id in ["kori", "remix"]:
+		var mistakes := _picture_mistakes(library.load_character(id), clock, settings)
+		_check(mistakes.is_empty(), "every part of %s's pose that moves the drawing a pixel makes it drawn again%s" % [id,
+			"" if mistakes.is_empty() else " (wrong: %s)" % ", ".join(mistakes)])
+
+	# Clips are made on background threads, several at once: each still gets a serial of its own.
+	var serials: Array[int] = []
+	var serials_lock := Mutex.new()
+	var make_clips := func(_index: int) -> void:
+		var mine: Array[int] = []
+		for i in range(200):
+			mine.append(SpriteClip.create([] as Array[Image], Vector2i.ONE).serial)
+		serials_lock.lock()
+		serials.append_array(mine)
+		serials_lock.unlock()
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(make_clips, 8))
+	var distinct := {}
+	for serial in serials:
+		distinct[serial] = true
+	_check(serials.size() == 1600 and distinct.size() == 1600,
+		"clips made on 8 threads at once all get serials of their own (%d of %d)" % [distinct.size(), serials.size()])
 
 	# Sleeping: the slow Zs alone do not wake the frame-rate governor; anything else does.
 	var particles := ParticleSystem.new()
@@ -1941,6 +1978,141 @@ func _test_redraws() -> void:
 	_check(not particles.any_quick(), "a sleeping mate's Zs are slow")
 	particles.add(heart)
 	_check(particles.any_quick(), "hearts are quick")
+
+
+## The corners of the box the character is drawn in, in the window's pixels, worked out the way
+## [method MateRenderer.draw_character] places the drawing (not from [MatePicture]).
+func _drawn_corners(view: MateView) -> PackedVector2Array:
+	var brain := view.brain
+	var h := view.character_height
+	var feet := view.feet_in_window()
+	var flip := -1.0 if brain.facing * view.character.natural_facing < 0 else 1.0
+	var xform := Transform2D(0.0, Vector2(feet.x, feet.y - brain.body.y * h)) * MateRenderer.body_transform(brain.body, h, flip)
+	var half := 0.5 * view.character.aspect_ratio * h
+	return PackedVector2Array([xform * Vector2(-half, 0.0), xform * Vector2(half, 0.0),
+		xform * Vector2(-half, -h), xform * Vector2(half, -h)])
+
+
+## The texture a picture character would draw now (null for a character drawn in code).
+func _drawn_texture(view: MateView) -> Texture2D:
+	if not view.character is SpriteCharacter:
+		return null
+	var frame := view.current_frame()
+	var clip := (view.character as SpriteCharacter)._clip_for(frame.clip)
+	return clip.frame_at(frame.clip_time) if clip != null else null
+
+
+## How far the corner that moved most moved between [param a] and [param b], in pixels.
+func _farthest(a: PackedVector2Array, b: PackedVector2Array) -> float:
+	var most := 0.0
+	for i in range(mini(a.size(), b.size())):
+		most = maxf(most, a[i].distance_to(b[i]))
+	return most
+
+
+## Changes each part of a resting mate's pose in turn, by an amount that moves some part of
+## [param character]'s drawing (150 pixels tall) by a pixel or more, and returns what
+## [MatePicture] gets wrong: a change that is drawn but not noticed (the window would go on
+## showing the old picture), or a change to something the character does not draw that is
+## (drawn again for nothing). Empty when all is well. Every field of [BodyPose], [LimbPose] and
+## [CharacterFrame] has to be listed here, so a field added later is reported until it is; and
+## each step of the body is measured on the drawing's own outline, so it cannot be too small.
+func _picture_mistakes(character: CharacterBase, clock: BeatClock, settings: AppSettings) -> PackedStringArray:
+	var mistakes := PackedStringArray()
+	var brain := MateBrain.new(clock, Conductor.new(clock), settings, character, RandomNumberGenerator.new())
+	brain.height = 150.0
+	brain.place(400.0, 600.0)
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(character)
+	view.character_height = 150.0
+	view.whole_pixels = true
+	# A resting pose in which every part has room to move (turned a little, so turning shows).
+	var body := BodyPose.new()
+	body.turn = 30.0
+	brain.body = body
+	brain.limbs = LimbPose.rest()
+	var resting := view.picture()
+	var outline := _drawn_corners(view)
+
+	# The whole body: every character draws these.
+	var body_steps := {"y": 0.01, "lean": 1.0, "spin": 1.0, "turn": 3.0, "scale_x": 0.03, "scale_y": 0.01, "skew": 0.01}
+	for field: String in body_steps:
+		var changed := body.copy()
+		changed.set(field, float(changed.get(field)) + float(body_steps[field]))
+		brain.body = changed
+		var moved := _farthest(outline, _drawn_corners(view))
+		if moved < 1.0:
+			mistakes.append("body.%s (this test's step moves the drawing only %.2f px)" % [field, moved])
+		elif not resting.looks_different(view.picture()):
+			mistakes.append("body.%s" % field)
+		brain.body = body
+	# body.x is the sideways step of a move, which moves the feet; body.facing is passed on to
+	# brain.facing, which is what the drawing is turned by.
+	brain.foot_x += 1.0
+	if not resting.looks_different(view.picture()):
+		mistakes.append("body.x (the feet a pixel along)")
+	brain.foot_x -= 1.0
+	brain.facing = -brain.facing
+	if not resting.looks_different(view.picture()):
+		mistakes.append("body.facing (turned round)")
+	brain.facing = -brain.facing
+
+	# Arms, legs, head and face (degrees, or shares of the height, that move a hand, a foot, the
+	# head or the eyes a pixel or more): only a character drawn in code draws them.
+	var limb_steps := {"arm_l": 2.0, "arm_r": 2.0, "elbow_l": 3.0, "elbow_r": 3.0, "leg_l": 2.0, "leg_r": 2.0,
+		"lift_l": 0.05, "lift_r": 0.05, "crouch": 0.05, "head_tilt": 2.0, "head_bob": 0.008,
+		"look_x": 0.25, "look_y": 0.25, "eye_open": -0.15, "face": 1}
+	for field: String in limb_steps:
+		var limbs := LimbPose.rest()
+		limbs.set(field, limbs.get(field) + limb_steps[field])
+		brain.limbs = limbs
+		if resting.looks_different(view.picture()) != character.is_rigged:
+			mistakes.append("limbs.%s%s" % [field, "" if character.is_rigged else " (drawn again for nothing)"])
+		brain.limbs = LimbPose.rest()
+
+	# The rest of what the character is told (CharacterFrame), each with whether it shows.
+	var sprite := character as SpriteCharacter
+	var next_picture := 0.5
+	if sprite != null:
+		next_picture = sprite.get_clip("idle").frames(true).ends[0] + 0.001
+		sprite.get_clip("sit").frames(true)
+	var drawn := character as DrawnCharacter
+	var tick := 1.0 / drawn.ticks_per_second(view.current_frame()) if drawn != null else 0.1
+	var frame_changes := {
+		# The next picture of the clip, and another clip: only picture characters have clips.
+		"clip_time": [func() -> void: brain.clip_time = next_picture, sprite != null],
+		"clip": [func() -> void: brain._clip = "sit", sprite != null],
+		# A tick later: a drawn character's own little animations move on.
+		"time": [func() -> void: brain.time += tick, character is DrawnCharacter],
+		# Another size is another picture.
+		"height": [func() -> void: view.character_height += 1.0, true],
+		# Loose parts swinging out: drawn by characters drawn in code.
+		"trail": [func() -> void: brain.trail += 3.0, character.is_rigged],
+		# Dancing lights everything up (drawn every frame); the beat only shows while dancing.
+		"energy": [func() -> void: brain.energy = 0.5, true],
+		"beat": [func() -> void: brain.beat += 0.5, false],
+	}
+	for field: String in frame_changes:
+		var change: Array = frame_changes[field]
+		(change[0] as Callable).call()
+		if resting.looks_different(view.picture()) != bool(change[1]):
+			mistakes.append("frame.%s%s" % [field, " (drawn again for nothing)" if not change[1] else ""])
+		brain.clip_time = 0.0
+		brain._clip = "idle"
+		view.character_height = 150.0
+		brain.time = 0.0
+		brain.trail = 0.0
+		brain.energy = 0.0
+		brain.beat = 0.0
+
+	for listed: Array in [[BodyPose.new(), body_steps.keys() + ["x", "facing"]], [LimbPose.new(), limb_steps.keys()],
+			[CharacterFrame.new(), frame_changes.keys() + ["limbs"]]]:
+		for property in (listed[0] as Object).get_property_list():
+			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not (listed[1] as Array).has(property.name):
+				mistakes.append("%s (not in this test)" % property.name)
+	view.free()
+	return mistakes
 
 
 ## A mate's stage, inside a room (as on a phone or with --inside: no window of its own to move),
@@ -1989,6 +2161,168 @@ func _test_resting_stage() -> void:
 	stage.free()
 	window.free()
 	app.room.free()
+	app.free()
+
+
+## A mate's stage on a pretend desktop of two screens side by side, each 1920 pixels wide: the
+## left one with a taskbar along its bottom (usable down to y = 1040), the right one without
+## (usable down to 1080). It counts how often the usable area is asked for, and the tests move
+## the pointer and hold the button down. (Godot without a screen has no screens at all.)
+class TwoScreenStage extends MateStage:
+	## Times the usable area was asked for.
+	var area_lookups := 0
+	## Where the pretend pointer is, in screen pixels.
+	var pointer_at := Vector2.ZERO
+	## The pretend mouse buttons held down.
+	var buttons := 0
+
+	func _usable_area() -> Rect2i:
+		area_lookups += 1
+		# (The real one asks about the screen the mate was last seen on, by the same probe.)
+		return Rect2i(1920, 0, 1920, 1080) if brain.foot_x >= 1920.0 else Rect2i(0, 0, 1920, 1040)
+
+	func _pointer() -> Vector2:
+		return pointer_at
+
+	func _buttons_held() -> int:
+		return buttons
+
+
+## An app with its settings, characters and achievements, as the stages need, kept nowhere.
+func _quiet_app() -> BuddyDesktopApp:
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	return app
+
+
+## A Kori on [param app]'s pretend two-screen desktop, in a window of its own, standing at
+## [param x] on the floor of its screen.
+func _stage_on_two_screens(app: BuddyDesktopApp, x: float) -> TwoScreenStage:
+	var window := Window.new()
+	var stage := TwoScreenStage.new()
+	window.add_child(stage)
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage.place_on_screen(0.5)
+	stage.brain.place(x, stage.brain.floor_y)
+	stage.brain.wake()  # (standing, not falling in from above)
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+	return stage
+
+
+## Carries [param stage]'s mate to the right, 40 pixels a frame (and up a little with
+## [param in_air]), and lets go of it [param late] frames after it crosses onto the right-hand
+## screen.
+func _carry_across(stage: TwoScreenStage, late: int, in_air: bool) -> void:
+	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 60.0)
+	stage.buttons = MOUSE_BUTTON_MASK_LEFT
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	stage._unhandled_input(press)
+	var after := -1
+	while after < late:
+		stage.pointer_at += Vector2(40.0, -12.0 if in_air else 0.0)
+		stage._process(1.0 / 60.0)
+		if after >= 0 or stage.brain.foot_x >= 1920.0:
+			after += 1
+	stage.buttons = 0
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	stage._unhandled_input(release)
+
+
+## A mate in a window of its own on the desktop (not inside a room): drawn on whole pixels, only
+## when it changes, by having its own window drawn and shown once; the screen looked up now and
+## then; and a mate carried onto another screen landing there.
+func _test_desktop_stage() -> void:
+	print("Performance: a mate in its own window on the desktop")
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 800.3)
+	var window := stage.window
+	var view := stage.view
+	_check(not stage.inside and view.whole_pixels and view.feet_in_window() == view.feet_in_window().round()
+			and Vector2(window.position) == view.origin,
+		"the window sits on a whole pixel, and the feet on a whole pixel of it (%s at %s)" % [view.feet_in_window(), window.position])
+
+	# Each redraw has this window, and only this window, drawn and shown once.
+	var rid := window.get_viewport_rid()
+	RenderingServer.viewport_set_update_mode(rid, RenderingServer.VIEWPORT_UPDATE_DISABLED)
+	stage.redraw()
+	stage._process(1.0 / 60.0)
+	_check(RenderingServer.viewport_get_update_mode(rid) == RenderingServer.VIEWPORT_UPDATE_ONCE,
+		"a mate drawn again has its own window drawn and shown once")
+	var still := 0
+	for i in range(30):
+		RenderingServer.viewport_set_update_mode(rid, RenderingServer.VIEWPORT_UPDATE_DISABLED)
+		var before := stage.redraw_count
+		stage._process(1.0 / 60.0)
+		if stage.redraw_count == before and RenderingServer.viewport_get_update_mode(rid) == RenderingServer.VIEWPORT_UPDATE_DISABLED:
+			still += 1
+	_check(still > 0, "and a frame in which it does not change leaves the window alone (%d of 30)" % still)
+
+	# The screen's usable area is asked for once a second while the mate rests.
+	stage.area_lookups = 0
+	for i in range(180):
+		stage._process(1.0 / 60.0)
+	_check(stage.area_lookups >= 2 and stage.area_lookups <= 4,
+		"resting for 3 s, the usable area is looked up %d times (about once a second)" % stage.area_lookups)
+
+	# Walking: the window moves along by whole pixels, the feet stay on the same pixel of it, and
+	# the mate is drawn again only for the walking clip's next picture.
+	(stage.character as SpriteCharacter).get_clip("walk").frames(true)  # (decoded now, not in the background)
+	stage.brain.walk_to(stage.brain.foot_x + 400.0)
+	for i in range(30):
+		stage._process(1.0 / 60.0)  # (past the blend into walking)
+	var feet := view.feet_in_window()
+	var start_x := window.position.x
+	var feet_kept := true
+	var redraws := 0
+	var new_pictures := 0
+	var drawn_for_nothing := 0
+	var last_key := stage.character.picture_key(view.current_frame())
+	for i in range(60):
+		var before := stage.redraw_count
+		stage._process(1.0 / 60.0)
+		var key := stage.character.picture_key(view.current_frame())
+		var drawn := stage.redraw_count > before
+		redraws += 1 if drawn else 0
+		new_pictures += 1 if key != last_key else 0
+		drawn_for_nothing += 1 if drawn and key == last_key else 0
+		last_key = key
+		feet_kept = feet_kept and view.feet_in_window() == feet
+	_check(stage.brain.state == MateBrain.State.WALK and window.position.x - start_x >= 40 and feet_kept,
+		"walking, the window moves %d pixels and the feet stay on the same pixel of it" % (window.position.x - start_x))
+	_check(new_pictures > 3 and redraws == new_pictures and drawn_for_nothing == 0,
+		"and it is drawn %d times in 60 frames, once for each new picture of the walk (%d)" % [redraws, new_pictures])
+	window.free()
+
+	# Carried onto the other screen and let go of at once, or a frame or two later: it lands on
+	# that screen (and on its floor), not back on the edge of the one it was picked up on.
+	var landed := 0
+	var tries := 0
+	for in_air in [false, true]:
+		for late in range(3):
+			var carried := _stage_on_two_screens(app, 1700.0)
+			_carry_across(carried, late, in_air)
+			for i in range(120):
+				carried._process(1.0 / 60.0)
+			tries += 1
+			var right_floor := 1080.0 - roundf(0.04 * carried.brain.height)
+			if carried.brain.foot_x >= 1920.0 and carried.brain.on_floor() and is_equal_approx(carried.brain.foot_y, right_floor):
+				landed += 1
+			else:
+				print("        let go %d frames after crossing%s: x %.0f, y %.0f, %s" % [late, " in the air" if in_air else "",
+					carried.brain.foot_x, carried.brain.foot_y, MateBrain.State.keys()[carried.brain.state]])
+			carried.window.free()
+	_check(landed == tries, "carried onto the next screen and let go, it lands there, on its floor (%d of %d)" % [landed, tries])
 	app.free()
 
 

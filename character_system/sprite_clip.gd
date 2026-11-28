@@ -28,21 +28,34 @@ var decode_ms := 0.0
 ## the same-numbered picture of another clip (see [method SpriteCharacter.picture_key]).
 var serial := 0
 
+# How many clips have been made so far. Clips are made on background threads (several packs can
+# be decoding at once), so the count is only ever read and changed under _count_lock: two clips
+# can never be given the same serial.
 static var _clips_made := 0
+static var _count_lock := Mutex.new()
 
 var _images: Array[Image] = []
 var _textures: Array[Texture2D] = []
 
 
-## Makes a clip from its frames, which must all be [param size] pixels.
+## Makes a clip from its frames, which must all be [param size] pixels. Safe to call from any
+## thread.
 static func create(images: Array[Image], size: Vector2i) -> SpriteClip:
 	var clip := SpriteClip.new()
-	_clips_made += 1
-	clip.serial = _clips_made
+	clip.serial = _next_serial()
 	clip._images = images
 	clip.frame_size = size
 	clip._textures.resize(images.size())
 	return clip
+
+
+## A serial number no clip has had before, whichever thread asks.
+static func _next_serial() -> int:
+	_count_lock.lock()
+	_clips_made += 1
+	var serial_now := _clips_made
+	_count_lock.unlock()
+	return serial_now
 
 
 ## How many frames the clip has.

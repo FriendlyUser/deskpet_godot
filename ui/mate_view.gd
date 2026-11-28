@@ -91,6 +91,7 @@ func current_frame() -> CharacterFrame:
 	_frame.beat = brain.beat
 	_frame.energy = brain.energy
 	_frame.trail = brain.trail
+	_frame.height = character_height
 	return _frame
 
 

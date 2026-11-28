@@ -13,20 +13,37 @@ extends CharacterBase
 ##
 ## [method paint] works in character units with y pointing up: see [Painter].
 
+## How far (pixels) a little animation may move from one drawing to the next (see
+## [member ambient_speed]): less than the eye can see.
+const AMBIENT_STEP := 0.5
 
 ## How many times a second a drawn character is drawn anew while it stands still, for its own
 ## little animations that the pose does not show (Remix's chest lights, say). 0 for a character
 ## that draws the same thing for the same pose. (While it moves it is drawn every frame anyway.)
 var ambient_fps := 10.0
+## Instead of [member ambient_fps]: how fast the fastest of those little animations moves, in
+## character heights per second. The character is then drawn anew just often enough that none
+## of it moves half a pixel at a time, whatever size it is drawn at (a bigger buddy is drawn
+## more often). 0 to use [member ambient_fps].
+var ambient_speed := 0.0
 
 
 func _init() -> void:
 	is_rigged = true
 
 
-## Ticks [member ambient_fps] times a second (see [method CharacterBase.picture_key]).
+## How many times a second the character is drawn anew for its own little animations, at the
+## size [param frame] is drawn at (see [member ambient_fps] and [member ambient_speed]).
+func ticks_per_second(frame: CharacterFrame) -> float:
+	if ambient_speed > 0.0:
+		return ambient_speed * frame.height / AMBIENT_STEP
+	return ambient_fps
+
+
+## Ticks [method ticks_per_second] times a second (see [method CharacterBase.picture_key]).
 func picture_key(frame: CharacterFrame) -> int:
-	return floori(frame.time * ambient_fps) if ambient_fps > 0.0 else 0
+	var rate := ticks_per_second(frame)
+	return floori(frame.time * rate) if rate > 0.0 else 0
 
 
 ## Draw your character here using [param p] (a [Painter]). [param frame] holds the pose:

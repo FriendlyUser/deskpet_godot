@@ -24,9 +24,10 @@
 #  Which characters a build ships with: all of them, unless the build is run by hand with
 #  "characters" filled in (folder names, such as: kori lark). Remix always ships.
 #
-#  CPU use: the "CPU use (Windows and Linux)" job runs the mates on both systems and puts a
-#  table of how much CPU each scenario took on the run's summary page (tools/perf/measure_cpu.py,
-#  which also runs on any PC: python3 tools/perf/measure_cpu.py --help).
+#  CPU use: the "CPU use (Windows and Linux)" job runs the Windows and Linux packages this build
+#  made, as users get them, and puts a table of how much CPU each scenario took on the run's
+#  summary page, with a screenshot check that the mates are still to be seen at the end
+#  (tools/perf/measure_cpu.py, which also runs on any PC: python3 tools/perf/measure_cpu.py --help).
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
 #  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
@@ -192,19 +193,34 @@ jobs:
 
   # How much CPU the mates use, on Windows and on Linux (tools/perf/measure_cpu.py): one mate
   # standing about (pictures, a big picture pack, drawn in code), three at once, dancing and
-  # asleep, each with a user-data folder of its own. The table is on the run's summary page.
+  # asleep, each with a user-data folder of its own. What is measured is the package the "export"
+  # job made for that system, the release build users run. (The editor program, which the tests
+  # use, runs the scripts with extra checks; a second, smaller table measures it too, to compare.)
+  # A screenshot is taken before each run and at its end: a run whose mates cannot be seen on it
+  # fails, which catches a window that stopped showing its mate (only drawn when it changes).
+  # Each run settles for 25 s first: on start a picture buddy decodes every clip once in the
+  # background, to check them, which is not what a mate standing about costs.
   # The runners have no graphics card and draw in software, which costs far more CPU than a
   # real one does: the numbers are an upper bound to watch for changes, not what users see. So
-  # the job only fails if the app crashes, or a scenario keeps more than half a core busy.
+  # the job only fails if the app crashes, a scenario keeps more than half a core busy, or the
+  # mates cannot be seen.
   cpu:
     name: CPU use (Windows and Linux)
-    needs: test
+    needs: [test, export]
+    # (Measured even when another system's export failed, as long as this one's package is there.)
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            folder: windows
+            program: BuddyStudioDesktop.exe
+          - os: ubuntu-latest
+            folder: linux
+            program: BuddyStudioDesktop.x86_64
     steps:
       - uses: actions/checkout@v4
 
@@ -212,10 +228,34 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: psutil
-        run: python -m pip install --quiet psutil
+      - name: psutil and Pillow
+        run: python -m pip install --quiet psutil pillow
 
-      # Linux: the editor the tests use, a virtual screen (Xvfb) and Mesa's software OpenGL.
+      # The package the export job made for this system, unpacked as a user would.
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-${{ matrix.folder }}
+          path: package
+
+      - name: Unpack the release build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p game
+          for file in package/*; do
+            case "$file" in
+              *.zip) unzip -q "$file" -d game ;;
+              *.tar.gz) tar -xzf "$file" -C game ;;
+            esac
+          done
+          ls -la game
+          game="$PWD/game/${{ matrix.program }}"
+          # (On Windows, a path like D:/a/..., which both this shell and Python understand.)
+          if command -v cygpath > /dev/null; then game=$(cygpath -m "$game"); fi
+          echo "GAME=$game" >> "$GITHUB_ENV"
+
+      # Linux: a virtual screen (Xvfb) and Mesa's software OpenGL; the editor the tests use, for the
+      # second table.
       - uses: ./.github/actions/setup-godot
         if: runner.os == 'Linux'
         with:
@@ -230,8 +270,8 @@ jobs:
           sudo apt-get install -y -q xvfb libgl1-mesa-dri libglx-mesa0 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
           echo "GODOT=godot" >> "$GITHUB_ENV"
 
-      # Windows: Godot's own Windows editor. The runner has no OpenGL 3.3, so it draws through
-      # ANGLE (OpenGL on Direct3D 11, here Windows' software renderer, WARP).
+      # Windows: Godot's own Windows editor, for the second table. The runner has no OpenGL 3.3,
+      # so the app draws through ANGLE (OpenGL on Direct3D 11, here Windows' software renderer, WARP).
       - name: Download Godot (Windows)
         if: runner.os == 'Windows'
         shell: bash
@@ -239,20 +279,27 @@ jobs:
           set -euo pipefail
           curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
           unzip -q godot.zip -d godot-bin
-          # (A path like D:/a/..., which both this shell and Python understand.)
           echo "GODOT=$(cygpath -m "$(ls "$PWD"/godot-bin/*_console.exe)")" >> "$GITHUB_ENV"
           echo "DRIVER=opengl3_angle" >> "$GITHUB_ENV"
 
-      - name: Import the project
+      - name: Measure the release build
         shell: bash
         run: |
-          "$GODOT" --headless --import
+          python tools/perf/measure_cpu.py --game "$GAME" --driver "${DRIVER:-opengl3}" --seconds 20 --warmup 25 \
+            --max-percent 50 --screenshots --label "the release build (what users run)" \
+            --logs cpu-logs/release --json cpu-logs/release/results.json --summary "$GITHUB_STEP_SUMMARY"
 
-      - name: Measure
+      # The same app in the editor program, on two scenarios, to see what the release build saves.
+      # (Only a comparison: it does not fail the job.)
+      - name: Measure the editor program, to compare
+        if: always()
+        continue-on-error: true
         shell: bash
         run: |
-          python tools/perf/measure_cpu.py --godot "$GODOT" --driver "${DRIVER:-opengl3}" --seconds 20 --warmup 10 \
-            --max-percent 50 --logs cpu-logs --json cpu-logs/results.json --summary "$GITHUB_STEP_SUMMARY"
+          "$GODOT" --headless --import > /dev/null 2>&1 || true
+          python tools/perf/measure_cpu.py kori-still remix-still --godot "$GODOT" --driver "${DRIVER:-opengl3}" \
+            --seconds 20 --warmup 25 --label "the editor program, to compare" \
+            --logs cpu-logs/editor --json cpu-logs/editor/results.json --summary "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()

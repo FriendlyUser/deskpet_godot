@@ -36,8 +36,9 @@ extends Node
 ## [br]- The pointer is asked for once a frame for every mate together, and off Windows only now
 ##   and then while it is nowhere near ([method pointer_on_screen]).
 ## [br]- Which screen the mate is on, and that screen's usable area and scale, are looked up once
-##   a second rather than every frame (on X11 each is a round trip to the X server), and ten
-##   times a second while it is carried or falling, when it can cross to another screen.
+##   a second rather than every frame (on X11 each is a round trip to the X server), ten times a
+##   second while it is carried or falling, when it can cross to another screen, and once more
+##   the moment it is let go of, so it lands on the screen it was carried to.
 ## [br]How often frames come at all is up to the app's frame-rate governor ([method activity]).
 ##
 ## [b]Inside a room.[/b] On a phone (see [Platform]) the mates cannot have windows of their own,
@@ -65,6 +66,8 @@ const HOLE_POINTS := 44
 const NEAR_POINTS := 48
 ## How see-through a mate in ghost mode gets while the pointer is near it.
 const GHOST_ALPHA := 0.45
+## Where the mates stand when there is no screen at all (see [method _usable_area]).
+const NO_SCREEN_AREA := Rect2i(0, 0, 1920, 1080)
 
 ## The app this mate belongs to.
 var app: BuddyDesktopApp
@@ -212,6 +215,11 @@ func _usable_area() -> Rect2i:
 	if area.size.x <= 0 or area.size.y <= 0:
 		_screen = DisplayServer.get_primary_screen()
 		area = DisplayServer.screen_get_usable_rect(_screen)
+	if not area.has_area():
+		# No screen at all: Godot without a display (--headless), which tools/perf/measure_cpu.py
+		# uses to measure the app's own work. A pretend screen gives the mates a floor to stand
+		# on, away from the pointer (which is then at 0, 0), as on a desktop.
+		area = NO_SCREEN_AREA
 	return area
 
 
@@ -518,10 +526,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_grab = Vector2(at.x - brain.foot_x, at.y - brain.foot_y)
 			else:
 				_finish_press(true)
-			get_viewport().set_input_as_handled()
+			window.set_input_as_handled()
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
 			_menu.open()
-			get_viewport().set_input_as_handled()
+			window.set_input_as_handled()
 	elif event is InputEventMouseMotion and not _pressed:
 		# The eyes follow the pointer while it is over the stage.
 		var local := (event as InputEventMouseMotion).position
@@ -542,13 +550,18 @@ func _follow_pointer() -> void:
 		brain.drag_to(at.x - _grab.x, at.y - _grab.y)
 	# If the release happened somewhere the window never heard about it, let go anyway. A
 	# few frames' grace leaves time for the normal release event to arrive first.
-	var buttons := Input.get_mouse_button_mask() if inside else DisplayServer.mouse_get_button_state()
-	if (buttons & MOUSE_BUTTON_MASK_LEFT) == 0:
+	if (_buttons_held() & MOUSE_BUTTON_MASK_LEFT) == 0:
 		_released_frames += 1
 		if _released_frames >= 3:
 			_finish_press(false)
 	else:
 		_released_frames = 0
+
+
+## The mouse buttons held down now, as a [enum MouseButtonMask]: asked of the system on the
+## desktop, where the button may be let go of outside the window.
+func _buttons_held() -> int:
+	return Input.get_mouse_button_mask() if inside else DisplayServer.mouse_get_button_state()
 
 
 func _finish_press(clicked: bool) -> void:
@@ -557,6 +570,12 @@ func _finish_press(clicked: bool) -> void:
 	_pressed = false
 	if _dragging:
 		_dragging = false
+		if not inside:
+			# It may have been carried onto another screen since the screen was last looked up
+			# (that is only every so often): look again before it lands, or it would land on the
+			# edge of the screen it was picked up on.
+			_check_screen()
+			_update_world()
 		brain.end_drag()
 	elif clicked:
 		brain.poke()
