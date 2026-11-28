@@ -2387,6 +2387,7 @@ func _edit_throwaway_buddies(dest: String) -> void:
 		_check_same_names(studio, editor, folder)
 		_check_odd_places(studio, editor, dest)
 		_check_editing_edge_cases(studio, editor, dest)
+		_check_touched_up_pictures(studio, editor, dest)
 	studio.free()
 
 
@@ -2661,6 +2662,16 @@ func _check_odd_places(studio: Node, editor: Node, dest: String) -> void:
 	_check(described is Dictionary and (described["sources"] as Dictionary).size() == 3
 		and not (described["sources"] as Dictionary).has("dance_frames") and not (described["sources"] as Dictionary).has("dance_dot_2"),
 		"a folder or picture named \"frames/\" or \"./dot.png\" in character.json is not found again as another animation")
+	var nested := SCRATCH.path_join("nested-sheet")  # (not where the Studio looks for buddies)
+	DirAccess.make_dir_recursive_absolute(nested.path_join("sheets"))
+	_gradient(4 * 40, 50, 3).save_png(nested.path_join("sheets/walk_4x1.png"))
+	_gradient(40, 50, 11).save_png(nested.path_join("idle.png"))
+	BuddyImporter.write_manifest(nested, {"clips": {"walk": {"file": "sheets/walk_4x1.png"}}})
+	var nested_found: Variant = SpritePackLoader.describe_pack(nested)
+	_check(nested_found is Dictionary and (nested_found["sources"] as Dictionary).keys().size() == 2
+		and (nested_found["sources"] as Dictionary).has("walk") and (nested_found["sources"] as Dictionary).has("idle"),
+		"a folder holding a picture an animation uses (\"sheets/walk_4x1.png\") is not found again as an animation of its own")
+	BuddyImporter._remove_tree(nested)
 
 	studio.call("refresh")
 	studio.call("select_id", "odd-places")
@@ -2690,7 +2701,10 @@ func _check_odd_places(studio: Node, editor: Node, dest: String) -> void:
 func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void:
 	var folder := dest.path_join("edit-me")
 	var other := dest.path_join("other-one")
-	if editor.get("_dir") != folder or not _in_scratch(editor):
+	if not _in_scratch(editor):
+		return
+	if editor.get("_dir") != folder:
+		_check(false, "the editor is back on edit-me for the edge cases (it is on '%s')" % editor.get("_dir"))
 		return
 	for i in range(50):
 		if (editor.get("_keys") as Array).is_empty():
@@ -2821,6 +2835,133 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 	BuddyImporter._remove_tree(folder)
 	studio.call("refresh")
 	_check(editor.get("_dir") != folder, "when the buddy being edited is deleted, the editor moves on")
+	var picked: CharacterLibrary.CharacterInfo = studio.call("selected")
+	_check(picked != null and picked.folder == editor.get("_dir"),
+		"and the Studio's other tabs move on to the same buddy, not to the drawn one first in the list that the editor cannot show")
+
+
+## Pictures touched up outside the app (same name, new pixels) while the Studio is open: Reload
+## reads their frames again and keeps the changes not saved yet, "Not saved yet" and Undo (and
+## the changes, when another animation was added on disk at the same time). Also: Reload does
+## not put back what was said about frames that were read again, Save and Reload do not read the
+## frames again when nothing changed, what character.json says besides what is edited here is
+## kept when it is changed by hand, and a picture changed twice within one second is not taken
+## for unchanged.
+func _check_touched_up_pictures(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Touch Up", dest)
+	var folder := dest.path_join("touch-up")
+	studio.call("refresh")
+	studio.call("select_id", "touch-up")
+	if not made.ok or editor.get("_dir") != folder:
+		_check(false, "the Animations tab opens the throwaway buddy to touch up (it is on '%s')" % editor.get("_dir"))
+		return
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	(editor.get("_count") as SpinBox).value = 6
+	(editor.get("_own_feet") as CheckBox).button_pressed = true
+	(editor.get("_feet_x") as SpinBox).value = 42
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var edited := _clip_entry(editor, "walk")
+	var steps := (editor.get("_undo") as Array).size()
+	var sheet := folder.path_join("walk_8x1.png")
+	_touch_up(sheet, Color.RED)
+	studio.call("refresh")
+	_check(_clip_entry(editor, "walk") == edited and edited.get("count") == 6 and editor.call("has_unsaved_changes")
+		and (editor.get("_unsaved") as Label).visible and (editor.get("_undo") as Array).size() == steps,
+		"a picture touched up outside the app (same name, new pixels) keeps its animation's changes not saved (frames used, feet, a frame's time), \"Not saved yet\" and Undo after Reload")
+	_check(_first_frame_pixel(editor).is_equal_approx(Color.RED) and (editor.get("_frames") as Array).size() == 6,
+		"and its frames are read again, showing the new pixels")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	var undone := _clip_entry(editor, "walk")
+	_check(not undone.has("durations") and undone.get("count") == 6 and (undone.get("anchor", [0.0]) as Array)[0] == 42.0,
+		"and Undo then takes back the last change made before it, and only that")
+	var hop := SCRATCH.path_join("pictures/hop.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(60, 70, 13).save_png(hop)
+	_touch_up(sheet, Color.GREEN)
+	var hopped := BuddyImporter.add_files(folder, PackedStringArray([hop]))
+	studio.call("refresh")
+	var kept := _clip_entry(editor, "walk")
+	_check(hopped.ok and (editor.get("_keys") as Array).has("dance_hop") and kept.get("count") == 6
+		and (kept.get("anchor", [0.0]) as Array)[0] == 42.0 and editor.call("has_unsaved_changes")
+		and _first_frame_pixel(editor).is_equal_approx(Color.GREEN),
+		"and so are they when another animation was added on disk at the same time (in the Buddies tab, say)")
+	(editor.get("_scale") as SpinBox).value = 1.5  # (a change for Undo to take back: that clears it)
+
+	var status: Label = editor.get("_status")
+	_pick_animation(editor, "walk")
+	var said_before := status.text
+	_gradient(8 * 50, 60, 5).save_png(sheet)
+	studio.call("refresh")
+	_check(said_before.ends_with("300 x 330 pixels") and editor.get("_frame_size") == Vector2(50, 60)
+		and status.text == "walk: 6 frames of 50 x 60 pixels" and editor.call("has_unsaved_changes"),
+		"Reload says how big the frames read again are, rather than putting back what it said about the old ones")
+
+	var shown: Array = (editor.get("_frames") as Array).duplicate()
+	_press_save(editor)
+	studio.call("refresh")
+	var now_shown: Array = editor.get("_frames")
+	_check(not editor.call("has_unsaved_changes") and status.text.begins_with("Saved") and not shown.is_empty()
+		and now_shown.size() == shown.size() and now_shown[0] == shown[0],
+		"Save and Reload do not read the frames again when nothing changed (reading a big picture takes a while)")
+	steps = (editor.get("_undo") as Array).size()
+	_touch_up(sheet, Color.BLUE)
+	studio.call("refresh")
+	_check(_first_frame_pixel(editor).is_equal_approx(Color.BLUE) and not editor.call("has_unsaved_changes")
+		and steps > 0 and (editor.get("_undo") as Array).size() == steps,
+		"with nothing unsaved, a touched-up picture is read again too, and Undo still works")
+
+	var manifest := BuddyImporter.read_manifest(folder)
+	manifest["author"] = "Someone"
+	manifest["tolerance"] = 40
+	BuddyImporter.write_manifest(folder, manifest)
+	studio.call("refresh")
+	(editor.get("_height") as SpinBox).value = 199
+	_press_save(editor)
+	var saved := BuddyImporter.read_manifest(folder)
+	_check(saved.get("author") == "Someone" and saved.get("tolerance") == 40 and saved.get("height") == 199,
+		"a setting written into character.json by hand while the Studio is open is kept when it is saved")
+	(editor.get("_height") as SpinBox).value = 201
+	manifest = BuddyImporter.read_manifest(folder)
+	manifest["author"] = "Someone Else"
+	BuddyImporter.write_manifest(folder, manifest)
+	studio.call("refresh")
+	_press_save(editor)
+	saved = BuddyImporter.read_manifest(folder)
+	_check(saved.get("author") == "Someone Else" and saved.get("height") == 201,
+		"and so is one written while there are changes not saved here")
+
+	# File times are kept to the second: a file changed again within the second it was looked at
+	# in, keeping its size, must not be taken for unchanged once that second is long gone.
+	var same_size := SCRATCH.path_join("same_size.txt")
+	var first := ""
+	var at := -1
+	for attempt in range(3):  # (until both are written within one second)
+		UserFiles.write_text(same_size, "aaaa")
+		first = editor.call("_content_of", same_size)
+		at = FileAccess.get_modified_time(same_size)
+		UserFiles.write_text(same_size, "bbbb")
+		if FileAccess.get_modified_time(same_size) == at:
+			break
+	OS.delay_msec(maxi(0, int((at + 3.2 - Time.get_unix_time_from_system()) * 1000.0)))
+	_check(FileAccess.get_modified_time(same_size) == at and editor.call("_content_of", same_size) != first,
+		"a picture changed again within the second it was last looked at, keeping its size, is still seen to have changed")
+
+
+## Paints a corner of the picture at [param path] [param colour] and saves it again under the
+## same name, as a paint program would.
+func _touch_up(path: String, colour: Color) -> void:
+	var image := Image.load_from_file(ProjectSettings.globalize_path(path))
+	image.convert(Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(0, 0, 6, 6), colour)
+	image.save_png(path)
+
+
+## The colour of a pixel near the top left of the first frame the animation editor shows.
+func _first_frame_pixel(editor: Node) -> Color:
+	var frames: Array = editor.get("_frames")
+	return (frames[0] as Texture2D).get_image().get_pixel(2, 2) if not frames.is_empty() else Color.TRANSPARENT
 
 
 ## The scratch folder the editing checks make their throwaway buddies in.
