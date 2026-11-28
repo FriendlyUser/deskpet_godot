@@ -417,6 +417,8 @@ class Scene:
             part = part.part()
         image, rx, ry = part._at(self.work)
         m = self._to_canvas @ (identity() if matrix is None else matrix) @ move(*part.origin) @ scale(1.0 / rx, 1.0 / ry)
+        if abs(m[0, 0] * m[1, 1] - m[0, 1] * m[1, 0]) < 1e-12:
+            return  # squeezed to nothing (a card turn seen edge-on, a thing shrunk away): nothing to draw
         w, h = image.size
         corners = m @ np.array([[0, w, w, 0], [0, 0, h, h], [1, 1, 1, 1]], dtype=float)
         x0 = max(int(math.floor(corners[0].min())) - 1, 0)

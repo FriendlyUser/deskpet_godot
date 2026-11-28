@@ -44,6 +44,7 @@ the same files.
 ```bash
 python3 make_frames.py dance_fish_snack walk   # rebuilds only the clips named
 python3 make_frames.py --showcase              # draws docs/pebble.png, its picture in the README
+python3 make_frames.py --check                 # is Pebble standing still the picture? (numbers)
 python3 make_frames.py --parts /tmp/pebble     # saves every cut-out part there, to look at
 ```
 
@@ -103,8 +104,9 @@ frames as parts.
 
 **Checks worth repeating after a change to the cutting.** The first frame of the idle clip,
 drawn at the picture's full size, should be the picture: inside the figure no pixel differs by
-more than a few levels of 255. And frames should look clean on a white, a bright green and a
-nearly black ground.
+more than a few levels of 255 (`--check` prints the numbers). And frames should look clean on
+a white, a bright green and a nearly black ground (`--parts` saves Pebble standing on all
+three).
 
 ## The clips
 

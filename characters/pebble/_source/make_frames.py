@@ -4,6 +4,7 @@
     python3 make_frames.py                 # writes the sheets and character.json into the pack
     python3 make_frames.py idle walk       # only rebuilds the clips named
     python3 make_frames.py --showcase      # draws docs/pebble.png, the picture in the README
+    python3 make_frames.py --check         # is Pebble standing still the picture? (numbers)
     python3 make_frames.py --parts DIR     # saves every cut-out part and a few stills into DIR, to look at
 
 Pebble's look is a picture made by the project's author with an AI image generator:
@@ -1610,10 +1611,35 @@ def look(folder):
     print(f"{folder}: {len(named)} parts and standing.png")
 
 
+def check():
+    """Is Pebble standing still the picture? Draws the pose with nothing changed at the picture's
+    own size, compares it with the picture inside the figure, and says whether the idle clip
+    starts in that very pose."""
+    frame = render({}, 1.0)
+    x0, y0 = int(-VIEW[0] - FEET[0]), int(-VIEW[1] - FEET[1])     # where the picture's corner is in the frame
+    outside = frame.copy()
+    outside[y0:y0 + H, x0:x0 + W] = 0
+    full = frame[y0:y0 + H, x0:x0 + W]
+    alpha = full[..., 3].astype(np.float32) / 255.0
+    shown = full[..., :3].astype(np.float32) * alpha[..., None] + BACKGROUND * (1.0 - alpha[..., None])
+    colour = np.abs(shown - RGB).max(axis=2)[SOLID]
+    print(f"the figure: {int(SOLID.sum())} solid pixels of the picture's {W * H}")
+    print(f"colour inside it: differs by at most {int(colour.max())} of 255, on average {colour.mean():.3f} "
+          f"({int((colour > 1).sum())} pixels by more than 1, {int((colour > 16).sum())} by more than 16)")
+    print(f"its edge (how see-through): differs by at most {float(np.abs(alpha - ALPHA).max()):.3f} of 1 from the figure's own")
+    print(f"drawn outside the picture's frame: {int((outside[..., 3] > 0).sum())} pixels")
+    _, clip, seconds, fps, _ = CLIPS["idle"]
+    poses = prepare([clip(i / fps) for i in range(int(round(seconds * fps)))], fps, True)
+    print("the idle clip starts in this pose exactly:", "yes" if np.array_equal(render(poses[0], 1.0), frame) else "no")
+
+
 def main():
     args = sys.argv[1:]
     if "--showcase" in args:
         art.showcase(PACK.parent.parent / "docs" / "pebble.png", SHOWCASE, CLIPS, render, VIEW, {}, prepare=prepare)
+        return
+    if "--check" in args:
+        check()
         return
     if "--parts" in args:
         look(Path(args[args.index("--parts") + 1]))
