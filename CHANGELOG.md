@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased: five buddies redrawn
+
+### Changed
+- **Pebble, Scarecrow, Jester, Lark and Rowan have new looks**, each following a reference
+  picture supplied by the author, and **every one of their animations is redrawn** (49 clips).
+  Names, sizes, clips, dance names and timings are as before, so settings, saved moves and
+  shared setups carry over.
+  - **Pebble**: slate blue-grey with feather strokes, a tuft of three feathers, very large glossy
+    eyes with lashes, a chunky brick-red knitted scarf fastened with a big button and ending in
+    tassels, clawed orange feet. Hops crouch, stretch and squash; the waddle keeps its feet on
+    the floor; the snow penguin in Snow Day gets a scarf of its own.
+  - **Scarecrow**: more than half of him is head and hat. A big round burlap sack with sewn
+    seams, button eyes with crossed thread, an orange nose and a stitched smile; a huge battered
+    straw hat with a blue patch, a green band, a sunflower and his crow; an orange plaid shirt
+    with blue patches, short jeans and chunky boots. He sits facing front on his bale now, and
+    the crow flutters up to caw at him.
+  - **Jester**: a big head on a short body; a hood red on one side and yellow on the other with
+    three floppy points (a tall purple one on top) and golden bells, a studded purple band,
+    green eyes and a painted purple diamond, a white petal ruff, a harlequin tunic. His marotte
+    is now a stick topped with a striped ball, with no face of its own: he tosses it from hand
+    to hand, and in Banana Slip it lands on his head and jingles at him.
+  - **Lark** is a new character: deep brown skin, amber eyes and a wide grin, thick black locs
+    with gold cuffs under a silver headband, a teal cloak trimmed in gold with tassels, a sash
+    hung with charms, patterned trousers and a honey-gold lute. The locs, cloak, tassels,
+    earrings and charms swing and settle. Lark sits cross-legged to play, and leaps in Grand
+    Finale.
+  - **Rowan** is a new character: a wine-red hood over navy hair, amber eyes and a grin, a wine
+    tunic under a dark jerkin with crossed straps, a belt with a pouch, a long black cape, and a
+    broad sword held high. Sword swings have a wind-up, a trail of light and a follow-through.
+    He stands about an eighth bigger than the old Rowan (whose height counted his cowlick).
+- Lark's and Rowan's scripts draw their own README pictures now
+  (`python3 make_frames.py --showcase`), as the other picture buddies' scripts do, without Godot.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again with the new looks.
+- The five packs take 36 MB on disk together (27 MB before): knit, burlap, plaid and locs
+  compress less than flat colour. Memory in use is the same or a little lower.
+
+### Said plainly
+- The AI disclosure (`docs/AI_DISCLOSURE.md`), the README and the guides no longer say that no
+  outside picture was a starting point: these five follow reference pictures (which are not in
+  the app or the repository; every frame is still drawn from shapes by each buddy's script).
+  Where those pictures came from is for the author to state there before release.
+
+### Checked
+- The 496 headless checks pass with the five new packs (names, heights, clip counts, dance
+  names and timings unchanged; every clip decodes; nothing is shrunk on loading).
+
 ## Unreleased: no sound output while there is no sound
 
 ### Faster
