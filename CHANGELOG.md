@@ -7,16 +7,16 @@
   output open for it, mixing silence all day (on Linux it woke about 900 times a second to do so,
   and Godot's Windows driver works the same way). The project's audio driver is now Godot's
   "Dummy" (`audio/driver/driver`), which opens nothing. Measured with `tools/benchmark.gd` on
-  Godot 4.7.2 (`BENCH_STILL=1`, 150 seconds, three runs of each driver in turn, Linux with
-  PulseAudio, drawing in software): one mate standing still took 17% of a core before and 14 to
-  15% now, and the sound server another 1.3% before and none now. Four mates took 74% on average
-  before and 72% now (single runs ranged from 68% to 78% as their frame rate varied), and the
-  sound thread alone took 2.5% of a core before and next to nothing now. The app no longer shows
-  up among the programs playing sound, and starting it on Linux without a sound card no longer
-  prints ALSA errors. On a Mac, Godot 4.8 already lets the sound system sleep while nothing plays
-  (see below); now it is not opened at all. To add sounds, set the driver back to its default
-  first (Project Settings > Audio > Driver, with Advanced Settings on); the tests fail until you
-  do.
+  Godot 4.8 RC 1 (`BENCH_STILL=1`, 150 seconds, two runs of each driver in turn, Linux with
+  PulseAudio, drawing in software): one mate standing still took 16 to 18% of a core before and
+  14% now, and the sound server another 1.4% before and none now; four mates took 68 to 69%
+  before and 67% now. The sound thread alone took 2.7 to 3.1% of a core before and next to
+  nothing now. (On 4.7.2, three runs each: one mate 17% before and 14 to 15% now.) The app no
+  longer shows up among the programs playing sound, and starting it on Linux without a sound card
+  no longer prints ALSA errors. On a Mac, Godot 4.8 already lets the sound system sleep while
+  nothing plays (see below); now it is not opened at all. To add sounds, set the driver back to
+  its default first (Project Settings > Audio > Driver, with Advanced Settings on); the tests
+  fail until you do.
 
 ### Checked
 - One more automatic check (493 in all): the audio driver is "Dummy" exactly while nothing in
