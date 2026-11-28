@@ -533,17 +533,26 @@ func _process(delta: float) -> void:
 ## every frame from [method _process], which comes after every mate's own (see [member
 ## Node.process_priority] in [method _ready]); should the mates ever be moved from elsewhere,
 ## call it once they all have. It does its work once a frame, however often it is called. Mates
-## hidden for a full-screen game are left out.
+## hidden for a full-screen game are left out. The window of every mate the bumping moved follows
+## it straight away ([method MateStage.follow_brain]).
 func bump_mates(delta: float) -> void:
 	var frame := Engine.get_process_frames()
 	if frame == _bumped_frame or stages.size() < 2 or not settings.collide:
 		return
 	_bumped_frame = frame
+	var taking_part: Array[MateStage] = []
 	var brains: Array[MateBrain] = []
+	var was := PackedFloat64Array()
 	for stage in stages:
 		if stage.brain != null and not stage.paused:
+			taking_part.append(stage)
 			brains.append(stage.brain)
+			was.append(stage.brain.foot_x)
+			was.append(stage.brain.foot_y)
 	MateCrowd.step(brains, delta)
+	for i in range(brains.size()):
+		if brains[i].foot_x != was[2 * i] or brains[i].foot_y != was[2 * i + 1]:
+			taking_part[i].follow_brain()
 
 
 # ---- Commands (from the menus) ---------------------------------------------------------
