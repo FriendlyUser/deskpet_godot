@@ -785,7 +785,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lightbulb", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
@@ -803,7 +803,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lightbulb", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42

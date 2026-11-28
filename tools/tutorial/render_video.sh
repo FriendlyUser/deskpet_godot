@@ -1,7 +1,7 @@
 #!/bin/sh
 # Records the tutorial video (tools/tutorial/tutorial_video.tscn) with Godot's Movie Maker and
 # turns it into docs/tutorial.mp4, and docs/buddies.gif (the README's top picture: three seconds
-# of the first five buddies dancing, then three of the other five, each in a dance of its own).
+# of the first five buddies dancing, then three of the other six, each in a dance of its own).
 # Needs ffmpeg for the last steps.
 #
 #   sh tools/tutorial/render_video.sh                 (uses "godot" from the PATH)

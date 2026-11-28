@@ -222,7 +222,7 @@ durations and anchors.
 
 ### Drawing one with a script
 
-Kori, Ember, Sherlock, Dracula, Pebble, Scarecrow, Jester, Lark and Rowan have no pictures
+Kori, Ember, Sherlock, Dracula, Pebble, Scarecrow, Jester, Lightbulb, Lark and Rowan have no pictures
 behind them: a Python script in each one's `_source` folder draws every frame. Sherlock's,
 Dracula's, Pebble's, Scarecrow's and Jester's use `tools/chibi_art.py`, drawing
 tools for this kind of 2D chibi buddy (numpy and Pillow only): smooth shapes, cel shading and
