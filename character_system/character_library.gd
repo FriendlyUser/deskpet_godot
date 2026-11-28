@@ -265,10 +265,13 @@ func release_unused_clips(unused_for: float = CLIP_LIFETIME) -> int:
 	return freed
 
 
-## Finishes all background work. Call before the app quits.
+## Finishes all background work and closes every character loaded so far (see
+## [method CharacterBase.close]). Call before the app quits. A character asked for after this
+## is read afresh.
 func close_all() -> void:
 	for character: CharacterBase in _loaded.values():
 		character.close()
+	_loaded.clear()
 
 
 ## Creates the folder new characters are saved in, with a short how-to in it, and returns

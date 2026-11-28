@@ -53,8 +53,8 @@
   switch buddy again and again, then the app quits while their new animations are being decoded,
   and it must close by itself within 20 seconds, with no background work left. Before the fix it
   never closed (5 rounds of 5); now it closes within a second, also with every core busy (10 of
-  10). Ten more automatic checks (482 in all) cover the background work stopping and a closed
-  buddy staying closed.
+  10). Eleven more automatic checks (483 in all) cover the background work stopping, a closed
+  buddy staying closed, and the library reading a buddy afresh after closing them all.
 
 ## Unreleased: lighter on the computer, and checked from end to end before launch
 

@@ -571,6 +571,16 @@ func _test_background_work() -> void:
 		_check(sit == null and idle == null and pack.bytes_in_memory() == 0 and BackgroundWork.running() == 0,
 			"once closed, a buddy decodes nothing more, even when its animations are asked for")
 	BackgroundWork.restart()
+
+	# The library lets go of the buddies it closes, so one asked for again is read afresh.
+	var library := CharacterLibrary.new()
+	library.scan()
+	var before := library.load_character("pebble")
+	library.close_all()
+	var again := library.load_character("pebble") as SpriteCharacter
+	_check(again != before and again != null and again.bytes_in_memory() > 0,
+		"a buddy asked for after the library closed them all is read afresh, not handed back closed")
+	library.close_all()
 	for file in ["idle.png", "walk.png", "sit.png"]:
 		DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
