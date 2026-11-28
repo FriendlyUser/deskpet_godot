@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All ten buddies dancing](docs/buddies.gif)
+![All eleven buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
@@ -50,12 +50,12 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 472 automatic checks cover the engine and the toolkit, and a tour of
+  setting is commented. 509 automatic checks cover the engine and the toolkit, and a tour of
   the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with ten buddies:
+It comes with eleven buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -157,6 +157,19 @@ back; and **Banana Slip**, ten seconds in which he struts off with his nose in t
 a banana peel, sees stars, is laughed at by his marotte, laughs too and dances a jig with it. He
 is an original character, drawn by the script in `characters/jester/_source`. Pick him under
 **Character**, or start with `-- --character jester`.
+
+![Lightbulb in six poses](docs/lightbulb.png)
+
+**Lightbulb** is a little glass bulb on a silver screw base, with a coiled filament glowing inside
+it, drawn by a script like Ember (in `characters/lightbulb/_source`). It glows warm and steady
+with a faint hum, blinks, and now and then flickers off and on with a little zap and looks up at
+itself in surprise; it waddles about on stubby legs and naps dimmed down to a faint orange glow.
+Its glow pulses brighter on every beat of the built-in dance moves (**Glow Bop**), and it has three
+dances of its own: **Bright Idea**, thinking with its light turned low until a "!" pops up and it
+flares into a burst of rays; **Flicker**, a jerky robot dance with its light stuttering off and on
+in time and little sparks of electricity; and **Disco Glow**, spinning round while its light runs
+through the rainbow and throws spots of coloured light all round it. It is an original character.
+Pick it under **Character**, or start with `-- --character lightbulb`.
 
 ![Lark in six poses](docs/lark.png)
 
@@ -407,6 +420,7 @@ characters/            the characters that come with the app
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
   pebble/              Pebble the penguin (the same)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
+  lightbulb/           the Lightbulb (the same, WebP sprite sheets drawn like Ember's)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)

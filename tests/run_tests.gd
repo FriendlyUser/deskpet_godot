@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_test_pebble()
 	_test_scarecrow()
 	_test_jester()
+	_test_lightbulb()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -369,6 +370,32 @@ func _test_jester() -> void:
 		"Banana Slip lasts 10 s and Cartwheels 4 s")
 	_check(_unshrunk(jester), "no clip of Jester is shrunk on loading")
 	jester.close()
+
+
+func _test_lightbulb() -> void:
+	print("Lightbulb (picture character drawn by its own script, like Ember)")
+	var result: Variant = SpritePackLoader.load_pack("lightbulb", "res://characters/lightbulb")
+	_check(result is SpriteCharacter, "Lightbulb loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var bulb: SpriteCharacter = result
+	_check(bulb.load_now(true) and bulb.problem() == "", "every clip of Lightbulb decodes")
+	_check(bulb.display_name == "Lightbulb" and is_equal_approx(bulb.preferred_height, 162.0) and bulb.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(bulb)
+	_check(dance_names == ["Glow Bop", "Bright Idea", "Disco Glow", "Flicker"], "dances in order: %s" % [dance_names])
+	var idle := bulb.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_bright_idea": 0.9, "dance_flicker": 0.9, "dance_disco_glow": 0.8}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(bulb.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(bulb.get_clip("dance_disco_glow").seconds, 4.0) and is_equal_approx(bulb.get_clip("dance_bright_idea").seconds, 2.0),
+		"Disco Glow lasts 4 s and Bright Idea 2 s")
+	_check(_unshrunk(bulb), "no clip of Lightbulb is shrunk on loading")
+	bulb.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.

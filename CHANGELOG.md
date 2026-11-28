@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased: the Lightbulb
+
+### New
+- **Lightbulb**, a little glass bulb on a silver screw base with a coiled filament glowing
+  inside it. It glows warm and steady with a faint hum, blinks, and now and then flickers off and
+  on with a little zap and looks up at itself in surprise; it waddles about on stubby legs, sits
+  waggling its feet, and naps dimmed down to a faint orange glow. Its glow pulses brighter on
+  every beat of the built-in moves (**Glow Bop**), and it has three dances of its own:
+  **Bright Idea** (thinking with its light turned low until a "!" pops up and it flares into a
+  burst of rays), **Flicker** (a jerky robot dance, its light stuttering off and on in time with
+  little sparks of electricity) and **Disco Glow** (spinning round while its light runs through
+  the rainbow and throws spots of coloured light all round it). It looks right on light desktops
+  as well as dark ones. Pick it under **Character**, or start with `-- --character lightbulb`.
+- An original character, drawn entirely by `characters/lightbulb/_source/make_frames.py`, which
+  grew out of Ember's script (it now draws on every CPU core, with the same pictures every run).
+  About 122 MB with every animation loaded (Ember: 141 MB) and 5.5 MB on disk. The README, the
+  About page, the help, the guides and the AI disclosure name it.
+
+### Changed
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) show all eleven buddies: the second group now has six, the Lightbulb
+  dancing Disco Glow, spread across the stage by how many there are.
+
+### Checked
+- 13 more automatic checks (509 in all): it loads with every animation, with its name, height,
+  dances and timings; its own dances are drawn at full size and nothing is shrunk on loading;
+  and it lives a simulated minute and a half like the others.
+- The command-line check runs `--check-character` on it (44 checks), and the desktop tour turns a
+  mate into it (54 checks).
+
 ## Unreleased: no sound output while there is no sound
 
 ### Faster
