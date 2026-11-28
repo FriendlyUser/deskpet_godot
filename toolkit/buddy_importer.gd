@@ -21,6 +21,9 @@ class_name BuddyImporter
 ## [b]When a buddy of that name already exists[/b], [enum Mode] decides: NEW keeps both (the new
 ## one gets a number), UPDATE adds the new files to the existing buddy (replacing files with the
 ## same name, and pointing its animations at new pictures), REPLACE starts it afresh.
+## An old picture that a new one takes the place of (sleep.png, once sleep_4x1.png is added for
+## an animation found by its file name) is never deleted: it is moved into the buddy's
+## [constant SET_ASIDE] folder, which the app does not look in.
 ##
 ## Every function returns [BuddyImporter.Result]s (or a [String] problem), never throws, and is
 ## safe to run on a background thread.
@@ -34,6 +37,10 @@ const TEMPLATE_PICTURES := "res://characters/_templates/image_pack"
 const TEMPLATE_DRAWN := "res://characters/_templates/drawn_character_template.gd"
 ## Where converted GIFs are kept inside a buddy (the app ignores folders starting with "_").
 const ORIGINALS := "_originals"
+## Where pictures that are taken out of a buddy are moved, inside its folder, rather than
+## deleted: an animation's old picture once a new one takes its place (here), and the pictures
+## of animations removed in Buddy Studio (tools/animation_editor.gd). The app ignores it.
+const SET_ASIDE := "_removed"
 ## Inbox sub-folders for what was added and what could not be.
 const DONE := "_done"
 const FAILED := "_failed"
@@ -271,8 +278,12 @@ static func import_files(files: PackedStringArray, dest_root: String, mode: Mode
 ## A file named after an animation the buddy already has replaces that animation's pictures.
 ## With [param clip_key] the files become that animation, whatever they are called: one picture
 ## or GIF, or several pictures as its frames (a new folder named after it; see
-## [method _place_frames]).
-static func add_files(character_dir: String, files: PackedStringArray, clip_key: String = "") -> Result:
+## [method _place_frames]). [param in_use] are pictures and folders (named as character.json
+## would name them) that changes not saved yet still use, such as an animation renamed in Buddy
+## Studio: an animation's old picture among them stays where it is rather than being moved
+## aside (see [method _remove_superseded]).
+static func add_files(character_dir: String, files: PackedStringArray, clip_key: String = "",
+		in_use: PackedStringArray = PackedStringArray()) -> Result:
 	var dir := character_dir.trim_suffix("/")
 	if ResourceLoader.exists(dir.path_join(CharacterLibrary.DRAWN_SCRIPT)):
 		return _failure(dir, "This buddy is drawn in code; pictures cannot be added to it.")
@@ -281,7 +292,7 @@ static func add_files(character_dir: String, files: PackedStringArray, clip_key:
 	if files.is_empty():
 		return _failure(dir, "No files were given.")
 	# The folder is used exactly as it is named, whatever its name looks like.
-	return _install("", files, dir.get_base_dir(), Mode.UPDATE, "", dir.get_file(), false, clip_key, true)
+	return _install("", files, dir.get_base_dir(), Mode.UPDATE, "", dir.get_file(), false, clip_key, true, in_use)
 
 
 ## Makes a new buddy called [param name] in [param dest_root]. [param start] is "template" (a
@@ -586,8 +597,10 @@ static func pretty(hint: String) -> String:
 ## [param first_becomes_idle]: if no file names a standard animation, the first is the idle one.
 ## [param clip_key]: make the single loose file this animation.
 ## [param exact_folder]: [param hint] is the existing folder's name, used as it is.
+## [param in_use]: pictures that are not to be moved aside (see [method add_files]).
 static func _install(src_dir: String, files: PackedStringArray, dest_root: String, mode: Mode, name: String,
-		hint: String, first_becomes_idle: bool, clip_key: String, exact_folder: bool) -> Result:
+		hint: String, first_becomes_idle: bool, clip_key: String, exact_folder: bool,
+		in_use: PackedStringArray = PackedStringArray()) -> Result:
 	var result := Result.new()
 	result.source = src_dir if src_dir != "" else ", ".join(files)
 	dest_root = dest_root.trim_suffix("/")
@@ -637,7 +650,7 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 	var staging := dest_root.path_join(".staging-%s-%d" % [id, Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(staging)
 	var problem := _build(result, staging, src_dir, files, dest, mode, name, hint, first_becomes_idle,
-		clip_key, src_manifest, src_manifest_text, id)
+		clip_key, src_manifest, src_manifest_text, id, in_use)
 	if problem == "":
 		problem = validate(staging)
 	if problem == "" and dest_root.begins_with("res://"):
@@ -658,7 +671,7 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 ## Fills the staging folder. Returns "" or what went wrong.
 static func _build(result: Result, staging: String, src_dir: String, files: PackedStringArray, dest: String,
 		mode: Mode, name: String, hint: String, first_becomes_idle: bool, clip_key: String,
-		src_manifest: Dictionary, src_manifest_text: String, id: String) -> String:
+		src_manifest: Dictionary, src_manifest_text: String, id: String, in_use: PackedStringArray) -> String:
 	# 1. Start from the buddy as it is (when updating).
 	var manifest := {}
 	var seeded := false
@@ -736,8 +749,9 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 				clips[key] = _keep_identity(old, new_entry)
 				var what: String = new_entry["file"] if new_entry.has("file") else new_entry["folder"] + "/"
 				result.notes.append("'%s' now uses %s." % [key, what])
-		else:
-			_remove_superseded(staging, key, changed[key], clips)
+		elif _remove_superseded(staging, key, changed[key], clips, in_use, result):
+			# An old picture of it stays in the folder, so the app is told which one to use.
+			clips[key] = (changed[key] as Dictionary).duplicate()
 	for key: String in src_manifest.keys():
 		if key == "clips" and src_manifest[key] is Dictionary:
 			for clip: String in (src_manifest["clips"] as Dictionary).keys():
@@ -773,24 +787,79 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 	return write_manifest(staging, manifest)
 
 
-## Takes away the pictures the animation [param key] had before it was given [param now]
-## ({"file"} or {"folder"}). An animation that character.json says nothing about is found by
-## its file name, and of two files for one animation (walk_2x1.png and a new walk_4x1.png)
-## the app would go on using whichever name sorts first: the old one, as likely as not.
-static func _remove_superseded(staging: String, key: String, now: Dictionary, clips: Dictionary) -> void:
-	var named := {}  # pictures character.json points at (a shared sprite map, say): never removed
+## Moves the pictures the animation [param key] had before it was given [param now]
+## ({"file"} or {"folder"}) into the buddy's [constant SET_ASIDE] folder (inside
+## [param staging]), which the app does not look in: nothing is deleted. An animation that
+## character.json says nothing about is found by its file name, and of two files for one
+## animation (walk_2x1.png and a new walk_4x1.png) the app would go on using whichever name
+## sorts first: the old one, as likely as not. A picture that character.json points at (a
+## shared sprite map, say) stays where it is; so does one in [param in_use] (changes not saved
+## yet use it), and a folder that holds either. What was moved is noted in [param result].
+## Returns true if a picture of the animation stayed for one of those reasons (or could not be
+## moved): the animation must then be listed in character.json, so the app does not go on
+## finding the old picture by its name.
+static func _remove_superseded(staging: String, key: String, now: Dictionary, clips: Dictionary,
+		in_use: PackedStringArray, result: Result) -> bool:
+	var kept := {}  # (in the form SpritePackLoader.place_key gives)
 	for value: Variant in clips.values():
 		var listed: Variant = value if value is String else (value as Dictionary).get("file", (value as Dictionary).get("folder")) if value is Dictionary else null
 		if listed is String:
-			named[(listed as String).trim_suffix("/")] = true
+			kept[SpritePackLoader.place_key((listed as String).trim_suffix("/"))] = false
+	for place in in_use:
+		kept[SpritePackLoader.place_key(place.trim_suffix("/"))] = true
+	var stayed := false
+	var new_place: String = now.get("file", now.get("folder", ""))
+	var superseded := PackedStringArray()
 	for file in SpritePackLoader.list_files(staging):
-		if file != now.get("file", "") and not named.has(file) and SpritePackLoader.is_image(file) \
-				and SpritePackLoader.normalise_key(file.get_basename())[0] == key:
-			DirAccess.remove_absolute(staging.path_join(file))
+		if file != now.get("file", "") and SpritePackLoader.is_image(file) and SpritePackLoader.normalise_key(file.get_basename())[0] == key:
+			superseded.append(file)
 	for folder in _all_dirs(staging):
-		if folder != now.get("folder", "") and not named.has(folder) and not folder.begins_with("_") and not folder.begins_with(".") \
-				and SpritePackLoader.normalise_key(folder)[0] == key:
-			_remove_tree(staging.path_join(folder))
+		if folder != now.get("folder", "") and not folder.begins_with("_") and SpritePackLoader.normalise_key(folder)[0] == key:
+			superseded.append(folder)
+	for place in superseded:
+		var why := _kept_because(place, kept)
+		if why == "listed":
+			continue  # (character.json names it, so the app does not take it for this animation)
+		if why == "used":
+			stayed = true
+			result.notes.append("%s stays where it is, as another animation uses it, and character.json now says '%s' uses %s." % [
+				place, key, new_place])
+			continue
+		var moved := _set_aside(staging, place)
+		if moved == "":
+			stayed = true
+			result.notes.append("%s could not be moved aside, so it stays; character.json now says '%s' uses %s." % [place, key, new_place])
+		else:
+			result.notes.append("%s takes the place of %s for '%s', so %s was moved into %s%s." % [new_place, place, key,
+				place, SET_ASIDE, (" (as %s)" % moved) if moved != place.get_file() else ""])
+	return stayed
+
+
+## Why [param place] (a file or folder at the top of a buddy's folder) is not to be moved aside:
+## "listed" if character.json names it (so the app does not find it as an animation of its own);
+## "used" if changes not saved yet use it, or it is a folder holding something either uses; or
+## "" if it can go. [param kept] maps places (in the form [method SpritePackLoader.place_key]
+## gives) to true for those in use, false for those character.json names.
+static func _kept_because(place: String, kept: Dictionary) -> String:
+	var it := SpritePackLoader.place_key(place)
+	if kept.has(it) and not kept[it]:
+		return "listed"
+	for other: String in kept.keys():
+		if other == it or other.begins_with(it + "/"):
+			return "used"
+	return ""
+
+
+## Moves [param place], a file or folder at the top of [param dir], into its [constant SET_ASIDE]
+## folder under a name not taken there yet ("sleep (2).png" if an earlier sleep.png is there).
+## Returns that name, or "" if it could not be moved (it then stays where it is).
+static func _set_aside(dir: String, place: String) -> String:
+	var aside := dir.path_join(SET_ASIDE)
+	DirAccess.make_dir_recursive_absolute(aside)
+	var target := _free_name(aside, place)
+	if DirAccess.rename_absolute(dir.path_join(place), target) != OK:
+		return ""
+	return target.get_file()
 
 
 ## True if a buddy called [param id] is in one of the characters folders other than

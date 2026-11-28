@@ -3603,7 +3603,11 @@ func _edit_throwaway_buddies(dest: String) -> void:
 		_check_adding_then_undo(studio, editor, dest)
 		_check_undo_after_replacing(studio, editor, dest)
 		_check_saving_over_hand_edits(studio, editor, dest)
+		_check_adding_keeps_pictures(studio, editor, dest)
+		_check_adding_over_hand_edits(studio, editor, dest)
+		_check_merging_layouts_and_sizes(studio, editor, dest)
 	studio.free()
+	_check_adding_never_deletes(dest)
 
 
 ## Adding animations, switching between them, changing them, renaming, removing and Undo.
@@ -4354,7 +4358,8 @@ func _check_borrowed_frames(studio: Node, editor: Node, dest: String) -> void:
 
 
 ## Adding a new animation and giving it pictures here: Undo can still take that back (and what
-## came before), unless character.json was changed from outside meanwhile; a sheet whose name
+## came before), also when character.json was changed from outside meanwhile (that is taken in
+## first, as Save does, and Undo does not take it back); a sheet whose name
 ## gives no grid gets a hint to set its columns and rows; a name the app reads as another one
 ## ("rest" is idle) says so.
 func _check_adding_then_undo(studio: Node, editor: Node, dest: String) -> void:
@@ -4390,8 +4395,9 @@ func _check_adding_then_undo(studio: Node, editor: Node, dest: String) -> void:
 	BuddyImporter.write_manifest(folder, by_hand)
 	_type_animation_name(editor, "skip")
 	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_skip")
-	_check((editor.get("_undo") as Array).is_empty() and BuddyImporter.read_manifest(folder).get("author") == "Hand",
-		"but not when character.json was changed from outside meanwhile: that cannot be taken back here")
+	_check((editor.get("_undo") as Array).size() == 2 and BuddyImporter.read_manifest(folder).get("author") == "Hand"
+		and (editor.get("_status") as Label).text.contains("changed outside"),
+		"and when the buddy's files were changed from outside meanwhile, that is taken in first, as Save does: Undo is kept, the change outside stays, and it says so")
 
 	var pictures := SCRATCH.path_join("pictures")
 	DirAccess.make_dir_recursive_absolute(pictures)
@@ -4482,8 +4488,8 @@ func _check_undo_after_replacing(studio: Node, editor: Node, dest: String) -> vo
 	BuddyImporter.write_manifest(plain, by_hand)
 	(editor.get("_height") as SpinBox).value = 160
 	editor.call("_add_pictures", PackedStringArray([pictures.path_join("sleep_4x1.png")]), "")
-	_check(undo.disabled and status.text.contains("changed outside"),
-		"as does adding pictures after character.json was changed outside Buddy Studio, and it says why")
+	_check(not undo.disabled and status.text.contains("changed outside") and BuddyImporter.read_manifest(plain).get("author") == "Hand",
+		"but adding pictures after the buddy's files were changed outside Buddy Studio keeps Undo (that is taken in first, as Save does), and says so")
 	_press_save(editor)
 	DirAccess.remove_absolute(plain.path_join("idle.png"))  # (taken away outside the app)
 	studio.call("refresh")
@@ -4521,7 +4527,10 @@ func _check_saving_over_hand_edits(studio: Node, editor: Node, dest: String) -> 
 	var times: Array = walk.get("durations", [])
 	_check(walk.get("name") == "Walking" and walk.get("count") == 6 and times.size() == 6 and times[2] == 400
 		and (walk.get("anchor", [0]) as Array)[0] == 42 and (editor.get("_status") as Label).text.begins_with("Saved"),
-		"unsaved frame times, frames used and feet on walk, and walk's name and speed changed in character.json by hand: Save without Reload keeps both")
+		"unsaved frame times, frames used and feet on walk, and walk's name and speed changed in character.json by hand: Save without Reload keeps the name with the changes here")
+	var said := (editor.get("_status") as Label).text
+	_check(not walk.has("fps") and said.contains("except walk's speed") and said.contains("times of their own"),
+		"and it says that the speed set by hand is not used, as walk's frames have times of their own here (those are saved instead)")
 	var undo: Button = editor.get("_undo_button")
 	var steps := (editor.get("_undo") as Array).size()
 	undo.pressed.emit()
@@ -4616,6 +4625,295 @@ func _check_saving_over_hand_edits(studio: Node, editor: Node, dest: String) -> 
 		"nor when an animation changed here was taken out of the files meanwhile (saving it would name a picture that is gone)")
 	undo.pressed.emit()
 	_press_save(editor)
+
+
+## Adding pictures never deletes one an animation here uses. sleep renamed doze here, then
+## sleep_4x1.png added for a new sleep: sleep.png stays where it is (doze uses it, though the
+## files do not say so yet), the buddy saved loads, and Undo across it stays safe. Pictures
+## added some other way (the inbox), which knows nothing of the changes here, move sleep.png
+## aside into _removed instead, and the Animations tab then says plainly that doze has no
+## picture now.
+func _check_adding_keeps_pictures(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Doze Me", dest)
+	var folder := dest.path_join("doze-me")
+	studio.call("refresh")
+	studio.call("select_id", "doze-me")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to rename sleep in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var new_sleep := pictures.path_join("sleep_4x1.png")
+	_gradient(4 * 40, 50, 41).save_png(new_sleep)
+	editor.call("_rename_clip", "doze")
+	editor.call("_add_pictures", PackedStringArray([new_sleep]), "")
+	var undo: Button = editor.get("_undo_button")
+	_check(FileAccess.file_exists(folder.path_join("sleep.png")) and _clip_entry(editor, "dance_doze").get("file") == "sleep.png"
+		and _clip_entry(editor, "sleep").get("file") == "sleep_4x1.png" and not undo.disabled,
+		"sleep renamed doze here, then sleep_4x1.png added for a new sleep: sleep.png stays where it is, as doze still uses it, and Undo is kept")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("doze", folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_doze")
+		and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4,
+		"and the buddy saved then loads, doze on the old picture and sleep on the new one")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+	undo.pressed.emit()
+	undo.pressed.emit()
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("doze", folder)
+	_check(loaded is SpriteCharacter and not (loaded as SpriteCharacter).has_clip("dance_doze")
+		and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 1,
+		"and going back before both with Undo, then saving, gives a buddy that loads too, its sleep on sleep.png again")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var other := BuddyImporter.create("Inbox Doze", dest)
+	var other_folder := dest.path_join("inbox-doze")
+	studio.call("refresh")
+	studio.call("select_id", "inbox-doze")
+	if not other.ok or editor.get("_dir") != other_folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to from outside (it is on '%s')" % editor.get("_dir"))
+		return
+	var old_sleep := FileAccess.get_md5(other_folder.path_join("sleep.png"))
+	editor.call("_rename_clip", "doze")
+	var asked: PackedStringArray = studio.call("pictures_in_use", other_folder, PackedStringArray([new_sleep]))
+	_check(asked.has("sleep.png") and (studio.call("pictures_in_use", folder, PackedStringArray([new_sleep])) as PackedStringArray).is_empty(),
+		"Buddy Studio tells its Buddies tab which pictures doze, renamed here, still uses, so Add sprites there leaves sleep.png too (only for the buddy being edited)")
+	var outside := BuddyImporter.add_files(other_folder, PackedStringArray([new_sleep]))
+	_check(outside.ok and not FileAccess.file_exists(other_folder.path_join("sleep.png"))
+		and FileAccess.get_md5(other_folder.path_join("_removed/sleep.png")) == old_sleep and "\n".join(outside.notes).contains("_removed"),
+		"pictures added another way (the inbox, say) move the old sleep.png aside into _removed, rather than deleting it, and say so")
+	studio.call("refresh")
+	var status: Label = editor.get("_status")
+	_check(status.text.contains("No picture now for dance_doze (sleep.png)") and status.text.contains("_removed"),
+		"and the Animations tab then says plainly that doze, renamed here, has no picture now, and where it went")
+	if _pick_animation(editor, "dance_doze"):
+		_choose_picture(editor, "sleep_4x1.png")
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("doze", other_folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_doze")
+		and FileAccess.get_md5(other_folder.path_join("_removed/sleep.png")) == old_sleep,
+		"and once doze is given another picture, the buddy saved loads, the old sleep.png still kept in _removed")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	_gradient(40, 50, 45).save_png(other_folder.path_join("wave.png"))  # (dropped into the folder: found by its name)
+	studio.call("refresh")
+	_gradient(4 * 40, 50, 43).save_png(pictures.path_join("wave_4x1.png"))
+	_gradient(4 * 40, 50, 44).save_png(pictures.path_join("nod_4x1.png"))
+	_type_animation_name(editor, "perch")
+	_choose_picture(editor, "wave.png")
+	BuddyImporter.add_files(other_folder, PackedStringArray([pictures.path_join("wave_4x1.png")]))  # (the inbox again)
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("nod_4x1.png")]), "")
+	_check(status.text.contains("No picture now for dance_perch (wave.png)") and (editor.get("_keys") as Array).has("dance_nod"),
+		"Add pictures here says so too, when an animation added here borrows a picture that pictures added another way moved aside meanwhile")
+	if _pick_animation(editor, "dance_perch"):
+		_choose_picture(editor, "wave_4x1.png")
+	_press_save(editor)
+
+
+## Add pictures after the buddy's files were changed outside Buddy Studio takes that in first,
+## as Save does. On a clash nothing is added, and what to do (press Reload list first) comes
+## before the list of clashes, so it shows on the one line the message has. Otherwise Undo is
+## kept, and takes back only changes made here. A picture dropped into the folder is a change to
+## the buddy's files, and is called that, not a change to character.json.
+func _check_adding_over_hand_edits(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Hand Add", dest)
+	var folder := dest.path_join("hand-add")
+	studio.call("refresh")
+	studio.call("select_id", "hand-add")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to over a hand edit (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 71).save_png(pictures.path_join("hop_4x1.png"))
+	_gradient(4 * 40, 50, 72).save_png(pictures.path_join("bounce_4x1.png"))
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["durations"] = [100, 100, 100, 100, 100, 100, 100, 100]
+	BuddyImporter.write_manifest(folder, by_hand)
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var written := FileAccess.get_file_as_string(manifest)
+	var steps := (editor.get("_undo") as Array).size()
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("hop_4x1.png")]), "")
+	var status: Label = editor.get("_status")
+	var times: Array = _clip_entry(editor, "walk").get("durations", [])
+	_check(not FileAccess.file_exists(folder.path_join("hop_4x1.png")) and FileAccess.get_file_as_string(manifest) == written
+		and times.size() == 8 and times[2] == 400 and (editor.get("_undo") as Array).size() == steps
+		and status.text.begins_with("Nothing added") and status.text.contains("walk: frame times changed both"),
+		"Add pictures over a hand edit that clashes with the changes here (walk's frame times) adds nothing, and keeps the frame times set here")
+	_check(status.text.find("Reload list") >= 0 and status.text.find("Reload list") < status.text.find("walk: frame times"),
+		"and what to do (press Reload list first) is said before the clashes, so it shows on the message's one line")
+
+	var undo: Button = editor.get("_undo_button")
+	undo.pressed.emit()  # (the frame's time: walk is as it was here again, so nothing clashes)
+	(editor.get("_height") as SpinBox).value = 175
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("hop_4x1.png")]), "")
+	times = _clip_entry(editor, "walk").get("durations", [])
+	_check((editor.get("_keys") as Array).has("dance_hop") and times.size() == 8 and times[2] == 100
+		and (editor.get("_undo") as Array).size() == 2 and status.text.contains("The buddy's files were changed outside"),
+		"with no clash, it adds them, taking in the hand edit first (walk's frame times from the file); Undo is kept, and it says so")
+	undo.pressed.emit()
+	undo.pressed.emit()
+	times = _clip_entry(editor, "walk").get("durations", [])
+	_check((editor.get("_height") as SpinBox).value == 150 and times.size() == 8 and times[2] == 100,
+		"and Undo takes back only the changes made here (the height), not what was changed by hand")
+	_press_save(editor)
+
+	_gradient(40, 50, 5).save_png(folder.path_join("wave.png"))  # (dropped into the folder in a file manager)
+	(editor.get("_height") as SpinBox).value = 180
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("bounce_4x1.png")]), "")
+	_check(status.text.contains("The buddy's files were changed outside") and not status.text.contains("character.json was changed")
+		and (editor.get("_undo") as Array).size() == 2,
+		"a picture dropped into the folder meanwhile is called a change to the buddy's files, not to character.json, and Undo is kept then too")
+	_press_save(editor)
+
+
+## How the frames are laid out on a sheet (columns, rows, first cell, frames used) is one part
+## when changes on disk are put together with the changes here: 4 columns here and a first cell
+## of 5 on disk would make a buddy that does not load, so Save refuses that as a clash. And
+## what was just saved does not look changed on disk because a number does not come back from
+## character.json exactly as it was (a size of 1.4): Buddy Studio's look at the files after
+## saving keeps Undo.
+func _check_merging_layouts_and_sizes(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Lay Out", dest)
+	var folder := dest.path_join("lay-out")
+	studio.call("refresh")
+	studio.call("select_id", "lay-out")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to lay out frames in (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_columns") as SpinBox).value = 4
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["start"] = 5
+	(by_hand["clips"]["walk"] as Dictionary)["count"] = 3
+	BuddyImporter.write_manifest(folder, by_hand)
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var written := FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "walk").get("columns") == 4
+		and status.text.begins_with("Not saved") and status.text.contains("walk: frames changed both"),
+		"columns changed here and the first cell and frames used changed on disk are one layout changed on both sides: Save refuses, rather than write a walk that does not load")
+	_check(status.text.find("Undo yours") >= 0 and status.text.find("Undo yours") < status.text.find("walk: frames"),
+		"and what to do is said before the clashes")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_press_save(editor)  # (the columns taken back here, Save goes ahead with the file's layout)
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	(editor.get("_scale") as SpinBox).value = 1.4
+	_press_save(editor)
+	_check((editor.get("_undo") as Array).size() >= 2 and not editor.call("has_unsaved_changes"),
+		"a size of 1.4, which character.json gives back as a slightly different number, does not make the files look changed after saving: Undo is kept")
+	_press_save(editor)
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_frame_ms") as SpinBox).value = 250
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["fps"] = 6
+	BuddyImporter.write_manifest(folder, by_hand)
+	studio.call("refresh")
+	var times: Array = _clip_entry(editor, "walk").get("durations", [])
+	_check(times.size() == 3 and times[0] == 250 and status.text.contains("walk's speed from the files"),
+		"Reload list says too that a speed changed by hand is not used while walk's frames have times of their own here")
+	_press_save(editor)
+
+
+## The importer itself never deletes a picture. When a new picture takes the place of an
+## animation's old one (an unlisted sleep.png, once sleep_4x1.png is added; a folder of frames,
+## once a sheet of its name is added), the old one is moved into the buddy's _removed folder,
+## under a name of its own if one of that name is there already. One that changes not saved yet
+## still use stays where it is, and character.json then says which picture the animation uses.
+## Updating a buddy from a folder of the same name (as the inbox does) moves it aside too.
+func _check_adding_never_deletes(dest: String) -> void:
+	var made := BuddyImporter.create("Keep All", dest)
+	var folder := dest.path_join("keep-all")
+	if not made.ok:
+		_check(false, "the throwaway buddy to add pictures to is made: %s" % made.summary())
+		return
+	DirAccess.make_dir_recursive_absolute(folder.path_join("wave"))
+	_gradient(40, 50, 3).save_png(folder.path_join("wave/1.png"))
+	_gradient(40, 50, 4).save_png(folder.path_join("wave/2.png"))
+	var before := _pictures_in(folder)
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 51).save_png(pictures.path_join("sleep_4x1.png"))
+	_gradient(4 * 40, 50, 52).save_png(pictures.path_join("wave_4x1.png"))
+	_gradient(2 * 40, 50, 53).save_png(pictures.path_join("sleep_2x1.png"))
+	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sleep_4x1.png"), pictures.path_join("wave_4x1.png")]))
+	var after := _pictures_in(folder)
+	var all_kept := not before.is_empty()
+	for place: String in before.keys():
+		if after.get(place) != before[place] and after.get("_removed/" + place) != before[place]:
+			all_kept = false
+	_check(added.ok and all_kept and not FileAccess.file_exists(folder.path_join("sleep.png")) and not DirAccess.dir_exists_absolute(folder.path_join("wave"))
+		and "\n".join(added.notes).contains("sleep.png was moved into _removed") and "\n".join(added.notes).contains("wave was moved into _removed"),
+		"adding pictures deletes nothing: the old sleep.png and the folder of frames wave/ that new sheets take the place of are moved into _removed, and it says so")
+	var loaded: Variant = SpritePackLoader.load_pack("keep-all", folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4
+		and (loaded as SpriteCharacter).get_clip("dance_wave").frames(true).frame_count() == 4,
+		"and the buddy loads with the new sheets, not the old pictures")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	_gradient(40, 50, 61).save_png(folder.path_join("sleep.png"))  # (put back by hand, say)
+	var put_back := FileAccess.get_md5(folder.path_join("sleep.png"))
+	BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sleep_4x1.png")]))
+	_check(FileAccess.get_md5(folder.path_join("_removed/sleep.png")) == before["sleep.png"]
+		and FileAccess.get_md5(folder.path_join("_removed/sleep (2).png")) == put_back,
+		"a second sleep.png moved aside gets a name of its own there, so the first is not written over")
+
+	var kept := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sleep_2x1.png")]), "", PackedStringArray(["sleep_4x1.png"]))
+	loaded = SpritePackLoader.load_pack("keep-all", folder)
+	_check(kept.ok and FileAccess.file_exists(folder.path_join("sleep_4x1.png"))
+		and BuddyImporter.read_manifest(folder)["clips"].get("sleep", {}).get("file") == "sleep_2x1.png"
+		and loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 2,
+		"a picture that changes not saved yet still use stays where it is, and character.json says which picture sleep uses now")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var update := SCRATCH.path_join("update/keep-all")
+	DirAccess.make_dir_recursive_absolute(update)
+	_gradient(4 * 40, 50, 81).save_png(update.path_join("drag_4x1.png"))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	_check(updated.size() == 1 and updated[0].ok and not FileAccess.file_exists(folder.path_join("drag.png"))
+		and FileAccess.get_md5(folder.path_join("_removed/drag.png")) == before["drag.png"],
+		"updating a buddy from a folder of the same name (as the inbox does) moves the old drag.png aside too")
+
+	var borrow := dest.path_join("borrow-frame")
+	DirAccess.make_dir_recursive_absolute(borrow.path_join("idle"))
+	for i in range(3):
+		_gradient(40, 50, 20 + i).save_png(borrow.path_join("idle/f%d.png" % (i + 1)))
+	_gradient(40, 50, 30).save_png(borrow.path_join("sleep.png"))
+	BuddyImporter.write_manifest(borrow, {"name": "Borrow Frame", "clips": {"sit": {"file": "idle/f2.png"}, "dance_nap": {"file": "./sleep.png"}}})
+	_gradient(4 * 40, 50, 11).save_png(pictures.path_join("idle_4x1.png"))
+	var borrowed := BuddyImporter.add_files(borrow, PackedStringArray([pictures.path_join("idle_4x1.png"), pictures.path_join("sleep_4x1.png")]))
+	loaded = SpritePackLoader.load_pack("borrow-frame", borrow)
+	_check(borrowed.ok and FileAccess.file_exists(borrow.path_join("idle/f2.png")) and FileAccess.file_exists(borrow.path_join("sleep.png"))
+		and loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 4
+		and (loaded as SpriteCharacter).has_clip("dance_nap") and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4,
+		"a folder of frames another animation borrows a frame of (idle/f2.png), and a picture character.json names in another way (./sleep.png), stay where they are when new sheets are added for idle and sleep")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+
+## Every picture under [param dir], by its path inside it, with what is in it, to tell whether
+## any was lost. [param inside] is the path so far (for the folders in it).
+func _pictures_in(dir: String, inside: String = "") -> Dictionary:
+	var out := {}
+	var here := dir.path_join(inside) if inside != "" else dir
+	for file in DirAccess.get_files_at(here):
+		if SpritePackLoader.is_image(file):
+			out[inside.path_join(file) if inside != "" else file] = FileAccess.get_md5(here.path_join(file))
+	for sub in DirAccess.get_directories_at(here):
+		out.merge(_pictures_in(dir, inside.path_join(sub) if inside != "" else sub))
+	return out
 
 
 ## Paints a corner of the picture at [param path] [param colour] and saves it again under the
