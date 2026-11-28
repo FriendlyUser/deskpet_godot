@@ -37,6 +37,15 @@ func has_clip(_clip: String) -> bool:
 	return false
 
 
+## A number that changes whenever what [method draw_character] draws for [param frame] changes
+## for reasons the pose does not show: the next picture of a clip, or the tick of a drawn
+## character's own little animations. The same number means the same picture, so a mate that
+## is standing still need not be drawn again (see [MatePicture]). Characters that draw the
+## same thing for the same pose return 0.
+func picture_key(_frame: CharacterFrame) -> int:
+	return 0
+
+
 ## Says [param clip] is about to be shown, so a character that loads its pictures
 ## lazily can start on them now. Drawn characters have nothing to load.
 func prepare(_clip: String) -> void:

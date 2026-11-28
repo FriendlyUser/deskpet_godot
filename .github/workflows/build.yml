@@ -24,6 +24,10 @@
 #  Which characters a build ships with: all of them, unless the build is run by hand with
 #  "characters" filled in (folder names, such as: kori lark). Remix always ships.
 #
+#  CPU use: the "CPU use (Windows and Linux)" job runs the mates on both systems and puts a
+#  table of how much CPU each scenario took on the run's summary page (tools/perf/measure_cpu.py,
+#  which also runs on any PC: python3 tools/perf/measure_cpu.py --help).
+#
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
 #  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
 #  the phone's file picker, the Back button. Its screenshots are in the "smoke-android"
@@ -185,6 +189,78 @@ jobs:
           exe=$(ls godot/*_console.exe)
           "$exe" --headless --import
           "$exe" --headless -s tests/check_native.gd
+
+  # How much CPU the mates use, on Windows and on Linux (tools/perf/measure_cpu.py): one mate
+  # standing about (pictures, a big picture pack, drawn in code), three at once, dancing and
+  # asleep, each with a user-data folder of its own. The table is on the run's summary page.
+  # The runners have no graphics card and draw in software, which costs far more CPU than a
+  # real one does: the numbers are an upper bound to watch for changes, not what users see. So
+  # the job only fails if the app crashes, or a scenario keeps more than half a core busy.
+  cpu:
+    name: CPU use (Windows and Linux)
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: psutil
+        run: python -m pip install --quiet psutil
+
+      # Linux: the editor the tests use, a virtual screen (Xvfb) and Mesa's software OpenGL.
+      - uses: ./.github/actions/setup-godot
+        if: runner.os == 'Linux'
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "false"
+
+      - name: A virtual screen and software OpenGL (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri libglx-mesa0 libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
+          echo "GODOT=godot" >> "$GITHUB_ENV"
+
+      # Windows: Godot's own Windows editor. The runner has no OpenGL 3.3, so it draws through
+      # ANGLE (OpenGL on Direct3D 11, here Windows' software renderer, WARP).
+      - name: Download Godot (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
+          unzip -q godot.zip -d godot-bin
+          # (A path like D:/a/..., which both this shell and Python understand.)
+          echo "GODOT=$(cygpath -m "$(ls "$PWD"/godot-bin/*_console.exe)")" >> "$GITHUB_ENV"
+          echo "DRIVER=opengl3_angle" >> "$GITHUB_ENV"
+
+      - name: Import the project
+        shell: bash
+        run: |
+          "$GODOT" --headless --import
+
+      - name: Measure
+        shell: bash
+        run: |
+          python tools/perf/measure_cpu.py --godot "$GODOT" --driver "${DRIVER:-opengl3}" --seconds 20 --warmup 10 \
+            --max-percent 50 --logs cpu-logs --json cpu-logs/results.json --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cpu-use-${{ runner.os }}
+          path: cpu-logs
+          if-no-files-found: ignore
+          retention-days: 14
 
   export:
     name: Export ${{ matrix.name }}

@@ -175,16 +175,32 @@ func close() -> void:
 		clip.release()
 
 
-## Draws the character for one frame (see [method CharacterBase.draw_character]).
-func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
+## Which picture [param frame] shows: the clip drawn (or the idle clip standing in for it) and
+## its frame (see [method CharacterBase.picture_key]).
+func picture_key(frame: CharacterFrame) -> int:
+	var clip := _clip_for(frame.clip)
+	if clip == null:
+		return -1
+	return clip.serial * 65536 + clip.frame_index(frame.clip_time)
+
+
+## The clip drawn when [param wanted] is asked for: that one once its frames are in memory, and
+## the idle clip until then (and for clips the pack does not have). Null if not even the idle
+## clip can be read.
+func _clip_for(wanted: String) -> SpriteClip:
 	# The idle clip stands in while another is being decoded, so it is wanted every time.
 	var idle := _idle.frames(true)
-	var wanted := _resolve(frame.clip)
-	var clip: SpriteClip = idle
-	if wanted != _idle:
-		var frames := wanted.frames()
+	var lazy := _resolve(wanted)
+	if lazy != _idle:
+		var frames := lazy.frames()
 		if frames != null:
-			clip = frames
+			return frames
+	return idle
+
+
+## Draws the character for one frame (see [method CharacterBase.draw_character]).
+func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
+	var clip := _clip_for(frame.clip)
 	# Without an idle clip there is nothing to show. That only happens if its files have
 	# gone since the pack was opened, and it is in the log.
 	if clip == null:

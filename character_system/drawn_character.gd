@@ -14,8 +14,19 @@ extends CharacterBase
 ## [method paint] works in character units with y pointing up: see [Painter].
 
 
+## How many times a second a drawn character is drawn anew while it stands still, for its own
+## little animations that the pose does not show (Remix's chest lights, say). 0 for a character
+## that draws the same thing for the same pose. (While it moves it is drawn every frame anyway.)
+var ambient_fps := 10.0
+
+
 func _init() -> void:
 	is_rigged = true
+
+
+## Ticks [member ambient_fps] times a second (see [method CharacterBase.picture_key]).
+func picture_key(frame: CharacterFrame) -> int:
+	return floori(frame.time * ambient_fps) if ambient_fps > 0.0 else 0
 
 
 ## Draw your character here using [param p] (a [Painter]). [param frame] holds the pose:

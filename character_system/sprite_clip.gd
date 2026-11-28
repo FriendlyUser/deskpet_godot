@@ -24,6 +24,11 @@ var shrink := 1.0
 var frame_size := Vector2i(1, 1)
 ## How long decoding took, in milliseconds (for the log and the pack checker).
 var decode_ms := 0.0
+## A number no other clip loaded while the app runs has, so a picture can be told apart from
+## the same-numbered picture of another clip (see [method SpriteCharacter.picture_key]).
+var serial := 0
+
+static var _clips_made := 0
 
 var _images: Array[Image] = []
 var _textures: Array[Texture2D] = []
@@ -32,6 +37,8 @@ var _textures: Array[Texture2D] = []
 ## Makes a clip from its frames, which must all be [param size] pixels.
 static func create(images: Array[Image], size: Vector2i) -> SpriteClip:
 	var clip := SpriteClip.new()
+	_clips_made += 1
+	clip.serial = _clips_made
 	clip._images = images
 	clip.frame_size = size
 	clip._textures.resize(images.size())
@@ -53,17 +60,22 @@ func bytes() -> int:
 	return frame_size.x * frame_size.y * 4 * _images.size()
 
 
+## Which frame (counting from 0) is shown [param time] seconds into the clip.
+func frame_index(time: float) -> int:
+	var count := _images.size()
+	if count <= 1:
+		return 0
+	var length := duration()
+	var t := fmod(time, length) if loop else minf(time, length - 0.000001)
+	if t < 0.0:
+		t = 0.0
+	# The first frame whose end time is later than t.
+	return mini(ends.bsearch(t, false), count - 1)
+
+
 ## The frame to show [param time] seconds into the clip.
 func frame_at(time: float) -> Texture2D:
-	var i := 0
-	var count := _images.size()
-	if count > 1:
-		var length := duration()
-		var t := fmod(time, length) if loop else minf(time, length - 0.000001)
-		if t < 0.0:
-			t = 0.0
-		# The first frame whose end time is later than t.
-		i = mini(ends.bsearch(t, false), count - 1)
+	var i := frame_index(time)
 	if _textures[i] == null:
 		_textures[i] = ImageTexture.create_from_image(_images[i])
 		# The texture has its own copy now (on the graphics card), so this one can go.

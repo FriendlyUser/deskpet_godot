@@ -107,6 +107,11 @@ func _ready() -> void:
 	else:
 		settings = AppSettings.load_from_disk()
 	Engine.max_fps = settings.fps_limit()
+	# Draw a frame only when something on screen changed. A mate that stands still is then not
+	# drawn again (see MateStage and MatePicture), Buddy Studio only when something in it
+	# changes, and the system is not asked to put an unchanged window on the screen again (on
+	# Windows each new frame of a see-through window makes the desktop compositor redo it).
+	OS.low_processor_usage_mode = true
 	Platform.interface_scale = settings.ui_scale
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
@@ -307,7 +312,8 @@ func _update_frame_rate() -> void:
 ## moves gets the full [param cap]; resting ones 30 (a picture buddy's own animations run at
 ## about 10 frames a second, and a standing buddy only breathes); sleeping ones 15; and while
 ## every mate is hidden for a full-screen game, 5. Buddy Studio, while open, gets the full cap.
-## [param on_battery] limits it all to 30.
+## [param on_battery] limits it all to 30. (This is how often the app looks; a resting mate is
+## only drawn on the frames where it would look different: see [MatePicture].)
 static func choose_frame_rate(cap: int, studio_open: bool, busiest: int, on_battery: bool) -> int:
 	var wanted := cap
 	if not studio_open:
@@ -350,8 +356,7 @@ func _run_studio_only() -> void:
 	var window := get_window()
 	window.min_size = Vector2i(800, 560)  # (in points: scaled for the screen by make_window_ordinary)
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))
-	# Buddy Studio on its own only needs drawing when something in it changes.
-	OS.low_processor_usage_mode = true
+	# (Buddy Studio is only drawn when something in it changes: see low_processor_usage_mode.)
 	add_child(_new_studio("settings", null, false))
 
 
@@ -443,6 +448,12 @@ func _spawn_saved_mates() -> void:
 	for i in range(count):
 		var fraction := (i + 1.0) / (count + 1.0) if count > 1 else -1.0
 		_spawn(settings.mates[i], fraction)
+	# (--dance and --nap: for showing the mates off, and for measuring what each costs.)
+	if options.dance:
+		set_party(true)
+	if options.nap:
+		for stage in stages:
+			stage.start_nap()
 
 
 func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
