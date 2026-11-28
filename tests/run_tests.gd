@@ -71,6 +71,7 @@ func _process(_delta: float) -> bool:
 	_test_importer()
 	_test_character_editing()
 	_test_settings_page_fixes()
+	_test_settings_options()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
@@ -728,6 +729,8 @@ func _test_ai_keys() -> void:
 	_check(AiKeys.get_key(AiKeys.ANTHROPIC) == "ENV-FAKE-9999" and AiKeys.key_source(AiKeys.ANTHROPIC) == "ANTHROPIC_API_KEY", "an environment variable works too")
 	OS.unset_environment("ANTHROPIC_API_KEY")
 	_check(AiKeys.remove_key(AiKeys.GEMINI) == "" and not AiKeys.has_key(AiKeys.GEMINI), "a key can be removed")
+	_check(not FileAccess.file_exists(AiKeys.file_path) and AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_TEXT) == AiKeys.DEFAULT_MODELS["gemini/text"],
+		"with the last key gone and nothing else kept, no file is left (Godot reports an error when it encrypts nothing)")
 	_check(AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_IMAGE) == AiKeys.DEFAULT_MODELS["gemini/image"], "models start at the defaults")
 	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "my-model")
 	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == "my-model", "a model can be chosen")
@@ -2993,6 +2996,42 @@ func _test_settings_fixes() -> void:
 	odd.changed.connect(func() -> void: odd_heard[0] += 1)
 	odd.take_over_saved()
 	_check(odd.bpm == 240.0 and odd.wander and odd_heard[0] == 0, "a file with odd values in it is not taken for a change again and again")
+
+	# A value of the wrong kind typed into the file while the app runs, next to a good change.
+	_check(AppSettings.same_value(60, 60.0) and not AppSettings.same_value("no", true) and not AppSettings.same_value([], {})
+		and not AppSettings.same_value(null, false) and AppSettings.same_value([{"a": 1.0}], [{"a": 1.0}]),
+		"settings values are compared safely, whatever kinds they are")
+	var running := AppSettings.load_from_disk()
+	running.save()
+	var running_heard := [0]
+	running.changed.connect(func() -> void: running_heard[0] += 1)
+	var edited: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AppSettings.file_path))
+	edited["gravity"] = false
+	edited["wander"] = "no"
+	edited["mates"] = "kori"
+	edited["disabled_moves"] = {"backflip": true}
+	BuddyConfig.write_json(AppSettings.file_path, edited)
+	running.take_over_saved()
+	_check(not running.gravity and running.wander and running.mates.size() == 1 and running.move_enabled("backflip")
+		and running_heard[0] == 1, "a good change is taken over and the values of the wrong kind left out, said once")
+	edited["bpm"] = 100
+	BuddyConfig.write_json(AppSettings.file_path, edited)
+	running.effects = false
+	running.save()  # (a save looks at the file first, the same way)
+	var written := AppSettings.load_from_disk()
+	_check(written.bpm == 100.0 and not written.effects and not written.gravity and written.wander
+		and (JSON.parse_string(FileAccess.get_file_as_string(AppSettings.file_path)) as Dictionary)["wander"] == true,
+		"and a save takes over the good ones too, and writes sound values over the others")
+
+	# The file is broken while the app runs: kept before the next save writes over it.
+	DirAccess.remove_absolute(AppSettings.file_path + ".unreadable")
+	print("  (Godot prints an error about the settings file next: it is damaged on purpose.)")
+	UserFiles.write_text(AppSettings.file_path, "{\"wander\": fals")
+	running.take_over_saved()
+	running.save()
+	_check(FileAccess.get_file_as_string(AppSettings.file_path + ".unreadable") == "{\"wander\": fals"
+		and AppSettings.load_from_disk().bpm == 100.0, "a settings file broken while the app runs is kept before it is saved over")
+	DirAccess.remove_absolute(AppSettings.file_path + ".unreadable")
 	DirAccess.remove_absolute(AppSettings.file_path)
 	AppSettings.file_path = real_file
 
@@ -3053,6 +3092,55 @@ func _test_settings_page_fixes() -> void:
 	_check(StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 2.0, Vector2i(1920, 1040)) == Vector2i(1600, 1000)
 		and StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 1.5, Vector2i(1920, 1040)) == Vector2i(1200, 840),
 		"at 200% on a 1080p screen the Studio's smallest size still fits on the screen")
+	var follower := StudioUI.ScaleFollower.new()
+	var screen := Vector2i(1920, 1040)
+	var at_150 := follower.resized(Vector2i(1280, 820), 1.0, 1.5, screen, Vector2i(1200, 840))
+	var back_at_100 := follower.resized(at_150, 1.5, 1.0, screen, Vector2i(800, 560))
+	_check(at_150 == Vector2i(1900, 1020) and back_at_100 == Vector2i(1280, 820),
+		"150%% and back gives the Studio its own size again, though 150%% had to be cut down to fit: %s, %s" % [at_150, back_at_100])
+	_check(follower.resized(Vector2i(1000, 700), 1.0, 1.25, screen, Vector2i(1000, 700)) == Vector2i(1250, 875),
+		"a window the user resized in between grows from the size they gave it")
+	follower.free()
+
+
+## Starting options and Smoothness against the rest of the app: --dance and --nap, and how often
+## the app looks at the mates with "As smooth as the screen".
+func _test_settings_options() -> void:
+	print("Settings: --dance and --nap, and Smoothness")
+	var app := BuddyDesktopApp.new()
+	app.options = CommandLine.parse(PackedStringArray(["--dance", "--nap"]))
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()  # (an empty list, kept nowhere)
+	app.achievements.persist = false
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	app.start_as_asked()
+	_check(app.conductor.party_on and stage.brain.state == MateBrain.State.SLEEP and app.achievements.enabled
+		and app.achievements.value("parties") == 0 and app.achievements.value("naps") == 0,
+		"--dance and --nap start the party and the naps, and count for no achievement (nobody started or caught them)")
+	app.set_party(false)
+	app.set_party(true)
+	stage.brain.sleep()
+	_check(app.achievements.value("parties") == 1 and app.achievements.value("naps") == 1, "a party or a nap started afterwards counts")
+	stage.free()
+	window.free()
+	app.room.free()
+	app.free()
+
+	# Godot's usual wait between two looks (6.9 ms) would hold "As smooth as the screen" to 145
+	# frames a second on any screen.
+	var usual: int = ProjectSettings.get_setting("application/run/low_processor_mode_sleep_usec", 6900)
+	_check(BuddyDesktopApp.rest_between_frames(0, 240.0) == 4166 and BuddyDesktopApp.rest_between_frames(0, 165.0) == 6060,
+		"\"As smooth as the screen\" waits less between frames on a 240 or 165 Hz screen")
+	_check(BuddyDesktopApp.rest_between_frames(0, 60.0) == usual and BuddyDesktopApp.rest_between_frames(0, 0.0) == usual
+		and BuddyDesktopApp.rest_between_frames(60, 240.0) == usual and BuddyDesktopApp.rest_between_frames(30, 0.0) == usual
+		and BuddyDesktopApp.rest_between_frames(0, NAN) == usual and BuddyDesktopApp.rest_between_frames(0, -1.0) == usual,
+		"and the usual wait otherwise (a slower screen, one that does not say, or a set number of frames a second)")
 
 
 # ---- Mates bumping into each other --------------------------------------------------------------

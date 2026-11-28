@@ -71,6 +71,8 @@ var _studio_holder: Node
 var _studio_only: Node
 # The frame the mates last bumped into each other in (see bump_mates).
 var _bumped_frame := -1
+# The fastest screen's refresh rate, once looked up (see _fastest_refresh); -1 until then.
+var _refresh := -1.0
 
 
 func _ready() -> void:
@@ -328,7 +330,9 @@ func _update_frame_rate() -> void:
 	for stage in stages:
 		busiest = maxi(busiest, stage.activity())
 	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
-	Engine.max_fps = choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+	var rate := choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+	Engine.max_fps = rate
+	OS.low_processor_usage_mode_sleep_usec = rest_between_frames(rate, _fastest_refresh() if rate == 0 else 0.0)
 
 
 ## How many frames a second to draw at most (0 = no limit). [param cap] is the Smoothness the
@@ -353,6 +357,32 @@ static func choose_frame_rate(cap: int, studio_open: bool, busiest: int, on_batt
 	if on_battery and (wanted == 0 or wanted > 30):
 		wanted = 30
 	return wanted
+
+
+## How long the app waits before it looks at the mates again, in microseconds ([member
+## OS.low_processor_usage_mode_sleep_usec]), when it draws at most [param rate] frames a second
+## (0 = as fast as the screen) and the fastest screen shows [param refresh] a second (0 if not
+## known). Godot's usual wait, 6.9 ms, would hold the app to 145 frames a second, so "As smooth as
+## the screen" waits less on a faster screen (a 165 or 240 Hz one). Any other rate is kept by
+## [member Engine.max_fps], and the usual wait is shorter than that.
+static func rest_between_frames(rate: int, refresh: float) -> int:
+	var usual: int = ProjectSettings.get_setting("application/run/low_processor_mode_sleep_usec", 6900)
+	if rate == 0 and is_finite(refresh) and refresh > 0.0:
+		return mini(usual, int(1000000.0 / refresh))
+	return usual
+
+
+## The refresh rate of the fastest screen, in frames a second (0 if no screen says: a screen
+## that does not know gives -1, or on X11 without a refresh rate not even a number). Looked up
+## once, the first time "As smooth as the screen" needs it.
+func _fastest_refresh() -> float:
+	if _refresh < 0.0:
+		_refresh = 0.0
+		for screen in range(DisplayServer.get_screen_count()):
+			var refresh := DisplayServer.screen_get_refresh_rate(screen)
+			if is_finite(refresh) and refresh > _refresh:
+				_refresh = refresh
+	return _refresh
 
 
 ## Tells Steam what the first mate is up to (shown to the player's friends).
@@ -383,6 +413,7 @@ func _run_studio_only() -> void:
 	# (Buddy Studio is only drawn when something in it changes: see low_processor_usage_mode.)
 	_studio_only = _new_studio("settings", null, false)
 	add_child(_studio_only)
+	_update_frame_rate()  # (so Smoothness and the battery saver apply from the start, not only after a change)
 	# Closing the window quits only once unsaved animation changes are saved or let go.
 	get_tree().auto_accept_quit = false
 
@@ -480,12 +511,21 @@ func _spawn_saved_mates() -> void:
 	for i in range(count):
 		var fraction := (i + 1.0) / (count + 1.0) if count > 1 else -1.0
 		_spawn(settings.mates[i], fraction)
-	# (--dance and --nap: for showing the mates off, and for measuring what each costs.)
+	start_as_asked()
+
+
+## Carries out --dance and --nap: for showing the mates off, and for measuring what each costs.
+## Neither counts towards the achievements (Party Starter, Nap Time...): nobody started that
+## party or caught that nap, it was asked for on the command line.
+func start_as_asked() -> void:
+	var counting := achievements.enabled
+	achievements.enabled = false
 	if options.dance:
 		set_party(true)
 	if options.nap:
 		for stage in stages:
 			stage.start_nap()
+	achievements.enabled = counting
 
 
 func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:

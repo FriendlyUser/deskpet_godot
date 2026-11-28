@@ -265,13 +265,21 @@ func _take_over(text: String) -> bool:
 	_file_text = text
 	var theirs: Variant = JSON.parse_string(text) if text != "" else null
 	if not theirs is Dictionary:
+		if text != "":
+			# Broken while the app runs (edited by hand, say): the next save writes over it, so
+			# what is in it is kept first, as it is when the app starts.
+			var kept := UserFiles.keep_unreadable(file_path)
+			Log.error("Could not read %s, so nothing in it was taken over%s" % [file_path,
+				" (what was in it is kept in %s)" % kept if kept != "" else ""])
 		return false
 	var before := _saved_form()
 	var taken := {}
 	for key: String in before.keys():
 		if key == "mates" and shows_mates:
 			continue
-		if theirs.has(key) and before[key] == _base.get(key) and theirs[key] != before[key]:
+		# (A value of the wrong kind, such as "wander": "no" typed into the file by hand, is
+		# passed on too: apply() leaves it out, and the rest of the change is still taken over.)
+		if theirs.has(key) and same_value(before[key], _base.get(key)) and not same_value(theirs[key], before[key]):
 			taken[key] = theirs[key]
 	if taken.is_empty():
 		return false
@@ -279,4 +287,12 @@ func _take_over(text: String) -> bool:
 	var after := _saved_form()
 	for key: String in taken.keys():
 		_base[key] = after[key]
-	return after != before
+	return not same_value(after, before)
+
+
+## True when [param a] and [param b] are the same setting value: the same kind of value, and
+## equal (any two numbers count as one kind). Safe for values read from a file edited by hand,
+## where GDScript's own [code]==[/code] would stop with an error for, say, "no" and true.
+static func same_value(a: Variant, b: Variant) -> bool:
+	var numbers := (a is int or a is float) and (b is int or b is float)
+	return (numbers or typeof(a) == typeof(b)) and a == b
