@@ -45,12 +45,18 @@
     {"id": "FULL_HOUSE", "name": "Full House", "description": "Have 3 mates on the desktop at once.", "stat": "most_mates", "goal": 3},
     {"id": "MEET_THE_GANG", "name": "Meet the Gang", "description": "Meet 3 different characters.", "stat": "characters_seen", "goal": 3},
     {"id": "GOOD_COMPANY", "name": "Good Company", "description": "Spend an hour together.", "stat": "minutes", "goal": 60},
-    {"id": "OLD_FRIENDS", "name": "Old Friends", "description": "Spend 24 hours together.", "stat": "minutes", "goal": 1440, "hidden": true},
+    {"id": "OLD_FRIENDS", "name": "Old Friends", "description": "Spend 24 hours together.", "stat": "minutes", "goal": 1440},
     {"id": "BUDDY_MAKER", "name": "Buddy Maker", "description": "Make or add a buddy of your own.", "stat": "buddies_made", "goal": 1},
     {"id": "SAY_CHEESE", "name": "Say Cheese", "description": "Export an animation as a GIF or PNG.", "stat": "exports", "goal": 1},
     {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true},
     {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true},
+    // The long goals, for a buddy that stays on the desktop for weeks. (New achievements go at the
+    // end: tools/steam/make_achievement_icons.gd picks each icon's look by its place in this list.)
+    {"id": "THE_WHOLE_GANG", "name": "The Whole Gang", "description": "Meet 10 different characters.", "stat": "characters_seen", "goal": 10},
+    {"id": "SHOWSTOPPER", "name": "Showstopper", "description": "See 15 dances that belong to a character.", "stat": "own_dances", "goal": 15},
+    {"id": "PARTY_ANIMAL", "name": "Party Animal", "description": "Start 25 dance parties.", "stat": "parties", "goal": 25},
+    {"id": "A_WEEK_TOGETHER", "name": "A Week Together", "description": "Spend 168 hours together, a week's worth.", "stat": "minutes", "goal": 10080},
   ],
 
-  "stats": ["pokes", "dances", "throws", "minutes"],
+  "stats": ["pokes", "dances", "throws", "minutes", "moves_seen", "own_dances", "characters_seen", "parties"],
 }

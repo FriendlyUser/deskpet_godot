@@ -5,19 +5,21 @@ extends Node
 ## and sharing your own). See docs/STEAM.md for setting a game up on Steam.
 ##
 ## [b]Steam is optional.[/b] Everything here goes through the GodotSteam add-on
-## ([code]addons/godotsteam[/code], from the Godot Asset Library), looked up by name while the
-## app runs, so the project still opens, runs and passes its tests without it. Nothing happens
-## (and every call is safe) unless all of these are true:
+## ([code]addons/godotsteam[/code], put there by [code]tools/steam/get_godotsteam.sh[/code]),
+## looked up by name while the app runs, so the project would still open, run and pass its
+## tests without it. Nothing happens (and every call is safe) unless all of these are true:
 ## [br]- the add-on is in the build (it registers an engine singleton called "Steam"),
 ## [br]- [code]steam_app_id[/code] in config/buddy_config.json is the game's App ID,
 ## [br]- Steam is running and the player owns the game.
 ## [br][member status] says which one is missing; it is also in the log.
 ##
-## [b]Which GodotSteam.[/b] Written for GodotSteam 4.x (GDExtension "4.4+", Steamworks SDK 1.61
-## or newer). Calls are made by name, and the arguments of the start-up call are matched by
-## their names, so the older form (whose first argument was "retrieve_stats") works too.
-## Signal handlers take any number of arguments, so a version that adds one to a signal does
-## not break them.
+## [b]Which GodotSteam.[/b] The project ships GodotSteam 4.24 (GDExtension "4.4+", Steamworks
+## SDK 1.65), and the tests check that it has every method and signal used here, taking the
+## number of arguments given. Calls are made by name, and the arguments of the start-up call
+## are matched by their names, so older versions (whose first argument was "retrieve_stats")
+## work too. Signal handlers take any number of arguments, so a version that adds one to a
+## signal does not break them. Nothing is asked of Steam before it has started: GodotSteam
+## reports an error for every call made then.
 ##
 ## [b]Workshop items[/b] are other players' buddies. Steam downloads the ones the player
 ## subscribed to; [method workshop_buddies] lists their folders, and [CharacterLibrary] shows
@@ -38,8 +40,10 @@ signal upload_finished(ok: bool, message: String, file_id: int, needs_agreement:
 ## The values below are Steamworks' own (from its headers), the same in every GodotSteam version.
 ## EResult: success.
 const RESULT_OK := 1
-## ESteamAPIInitResult: started.
+## ESteamAPIInitResult: started (what steamInitEx answers).
 const INIT_OK := 0
+## What GodotSteam's steamInit answered for "started" before version 4.14 (it now says true).
+const OLD_INIT_OK := 1
 ## EWorkshopFileType: an item anyone can subscribe to.
 const FILE_TYPE_COMMUNITY := 0
 ## ERemoteStoragePublishedFileVisibility, in the order the upload dialog offers them.
@@ -131,7 +135,7 @@ func start(id: int, restart_through_steam: bool = false, steam: Object = null) -
 			Log.info("Steam: not started by Steam; asking Steam to start it")
 			return true
 
-	_run_callbacks = not bool(ProjectSettings.get_setting("steam/initialization/embed_callbacks", false))
+	_run_callbacks = true
 	var problem := _initialise(id)
 	if problem != "":
 		status = problem
@@ -154,8 +158,12 @@ func start(id: int, restart_through_steam: bool = false, steam: Object = null) -
 ## Starts the Steamworks API, unless something (GodotSteam's own "initialize on startup"
 ## project setting) already did. Returns "" or what went wrong.
 func _initialise(id: int) -> String:
-	if int(_call("getAppID", [], 0)) > 0:
-		return ""
+	if _godotsteam_setting("initialize_on_startup") and _has("get_steam_init_result"):
+		var early: Variant = _call("get_steam_init_result")
+		if early is Dictionary and int((early as Dictionary).get("status", -1)) == INIT_OK:
+			# Started as the program started; GodotSteam may also be running the callbacks.
+			_run_callbacks = not _godotsteam_setting("embed_callbacks")
+			return ""
 	var method := "steamInitEx" if _has("steamInitEx") else "steamInit"
 	if not _has(method):
 		return "This GodotSteam has no steamInit"
@@ -170,17 +178,27 @@ func _initialise(id: int) -> String:
 				args.append(false)
 			_:
 				break  # anything else keeps its default
+	# steamInitEx answers {"status", "verbal"}, status 0 meaning "started". steamInit answers
+	# true or false (GodotSteam 4.14 and newer), or before that {"status": 1} for "started".
 	var result: Variant = _call(method, args)
-	var started := int(_call("getAppID", [], 0)) > 0
-	if started:
-		return ""
 	var said := ""
 	if result is Dictionary:
 		said = str((result as Dictionary).get("verbal", ""))
+		if int((result as Dictionary).get("status", -1)) == (INIT_OK if method == "steamInitEx" else OLD_INIT_OK):
+			return ""
 	elif result is bool and result:
-		return ""  # a version without getAppID: it says it started
+		return ""
 	return "Steam could not be started%s. Is Steam running, and is the game in this account's library?" \
 			% (" (%s)" % said if said != "" else "")
+
+
+## One of GodotSteam's own project settings: [code]steam/initialization/processes/<name>[/code]
+## (or [code]steam/initialization/<name>[/code], in older versions). False when not set.
+static func _godotsteam_setting(name: String) -> bool:
+	for path in ["steam/initialization/processes/" + name, "steam/initialization/" + name]:
+		if ProjectSettings.has_setting(path):
+			return bool(ProjectSettings.get_setting(path))
+	return false
 
 
 func _process(delta: float) -> void:
@@ -247,7 +265,8 @@ func set_stat(api_name: String, value: int) -> void:
 func get_stat(api_name: String) -> int:
 	if not running or api_name == "":
 		return 0
-	return int(_call("getStatInt" if _has("getStatInt") else "getStat", [api_name], 0))
+	var method := "getStatInt" if _has("getStatInt") else "getStat"
+	return int(_call(method, [api_name], 0))
 
 
 ## Shows Steam's progress popup for an achievement that is not unlocked yet ("47/100").

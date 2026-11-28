@@ -107,7 +107,9 @@ func _ready() -> void:
 	library.extra_folder = options.characters_folder
 	if options.is_batch():
 		# A job for a script (adding buddies, exporting...): do it and quit, no mates.
-		get_tree().quit(BatchCommands.run(options, library))
+		var code := BatchCommands.run(options, library)
+		_finish_background_work()
+		get_tree().quit(code)
 		return
 	jobs = BackgroundJobs.new()
 	add_child(jobs)
@@ -230,6 +232,7 @@ func _start_steam() -> bool:
 	add_child(steam)
 	SteamService.use(steam)
 	if steam.start(config.steam_app_id, config.steam_restart_through_steam):
+		_finish_background_work()
 		get_tree().quit()
 		return true
 	return false
@@ -917,5 +920,14 @@ func quit_now() -> void:
 	# Imports still running are left to finish, so no buddy is left half-written.
 	if jobs != null:
 		jobs.finish_all()
-	library.close_all()
+	_finish_background_work()
 	get_tree().quit()
+
+
+## Lets no new background work start, waits for what is under way (see [BackgroundWork]), and
+## closes every character, so the mates draw nothing and decode nothing more in the frames
+## drawn before the app is gone. Godot cannot shut down while background work is still waiting
+## for a thread, so every way out of the app comes through here.
+func _finish_background_work() -> void:
+	BackgroundWork.stop()
+	library.close_all()

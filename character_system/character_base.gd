@@ -70,7 +70,8 @@ func problem() -> String:
 	return ""
 
 
-## Finishes any background work and lets go of everything loaded. Called before the
-## character is thrown away (for example when the characters are reloaded).
+## Finishes any background work and lets go of everything loaded, for good: a closed character
+## is not drawn again. Called before the character is thrown away (for example when the
+## characters are reloaded, or the app quits).
 func close() -> void:
 	pass

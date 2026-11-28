@@ -49,15 +49,19 @@
 #  same, with the game's App ID in config/buddy_config.json) and uploads them with SteamPipe to
 #  a branch that is not the default one ("beta", or the variable STEAM_BRANCH), to try before
 #  putting it live by hand in Steamworks. It only runs when the repository has the variable
-#  STEAM_APP_ID and the secrets STEAM_USERNAME and STEAM_CONFIG_VDF; depots are App ID + 1
-#  (Windows), + 2 (Linux) and + 3 (macOS). See docs/STEAM.md and steam/README.md.
+#  STEAM_APP_ID and the secrets STEAM_USERNAME and STEAM_CONFIG_VDF (no API key: SteamPipe logs
+#  in as a build account); depots are App ID + 1 (Windows), + 2 (Linux) and + 3 (macOS), unless
+#  the variables STEAM_DEPOT_WINDOWS, STEAM_DEPOT_LINUX and STEAM_DEPOT_MACOS say otherwise. The
+#  job runs in the "steam" environment, so the secrets can be kept there, and the environment
+#  can ask for your approval before each upload. See docs/STEAM.md and steam/README.md.
 #
 #  Web on GitHub Pages (optional): set Settings > Pages > Source to "GitHub Actions", and add
 #  a repository variable DEPLOY_WEB_TO_PAGES = true (Settings > Secrets and variables >
 #  Actions > Variables). Pushes to main then publish the web build.
 #
-#  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release)
-#  below. It must match the version the project is made with (project.godot, "config/features").
+#  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
+#  such as rc1) below. It must match the version the project is made with (project.godot,
+#  "config/features"). Godot comes from github.com/godotengine/godot-builds, which has both.
 # ============================================================================================
 name: Build
 
@@ -74,8 +78,8 @@ on:
         default: ""
 
 env:
-  GODOT_VERSION: "4.7.2"
-  GODOT_STATUS: "stable"
+  GODOT_VERSION: "4.8"
+  GODOT_STATUS: "rc1"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:
@@ -107,6 +111,33 @@ jobs:
       # Exits with 1 if any check fails, which fails the run (and so stops the builds).
       - name: Run the tests
         run: godot --headless -s tests/run_tests.gd
+
+      # The app for real, in a virtual screen, used with a real mouse: a click, a double-click,
+      # a drag and a throw, the menu, sizes, characters, several mates, the dance party and every
+      # tab of Buddy Studio. It also fails if anything is left behind when the app quits.
+      - name: Tour the desktop app
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxtst6 python3-pil zip > /dev/null
+          xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . \
+            -s tests/desktop/desktop_tour.gd -- --fresh 2>&1 | tee tour.log
+          if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR" tour.log; then
+            echo "::error::The desktop tour left something behind or hit a script error (above)."
+            exit 1
+          fi
+
+      # Quits right after heavy buddy switching, while animations are still being decoded: the
+      # app must close by itself every time (it once could hang there for good).
+      - name: Quit right after switching buddies
+        shell: bash
+        run: ROUNDS=3 tests/desktop/quit_check.sh
+
+      # Every command-line option: its exit code, what it prints and the files it makes. (It
+      # uses the virtual screen and Python's Pillow installed in the step before.)
+      - name: Check the command line
+        shell: bash
+        run: tests/desktop/command_line_check.sh
 
   # The DesktopWatch library (native/desktop_watch, C++) is committed ready-built in
   # addons/desktop_watch/bin. This checks its source still builds for Linux and Windows, and
@@ -179,11 +210,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
+          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
           unzip -q godot.zip -d godot
           ls godot
 
-      - name: Import, then load DesktopWatch
+      - name: Import, then load DesktopWatch and GodotSteam
         shell: bash
         run: |
           set -euo pipefail
@@ -277,7 +308,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
+          curl -fSL --retry 3 -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_STATUS}/Godot_v${GODOT_VERSION}-${GODOT_STATUS}_win64.exe.zip"
           unzip -q godot.zip -d godot-bin
           echo "GODOT=$(cygpath -m "$(ls "$PWD"/godot-bin/*_console.exe)")" >> "$GITHUB_ENV"
           echo "DRIVER=opengl3_angle" >> "$GITHUB_ENV"
@@ -487,7 +518,8 @@ jobs:
           templates: "true"
 
       # Godot looks in its editor settings for the Android SDK and Java, which the runner has.
-      # (The settings file is named after the first two parts of the version: 4.7.2 -> 4.7.)
+      # (The settings file is named after the first two parts of the version: 4.7.2 -> 4.7,
+      # and 4.8 -> 4.8.)
       - name: Point Godot at the Android SDK
         run: |
           set -euo pipefail
@@ -498,8 +530,8 @@ jobs:
             echo '[resource]'
             echo "export/android/android_sdk_path = \"$ANDROID_HOME\""
             echo "export/android/java_sdk_path = \"$JAVA_HOME\""
-          } > ~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
-          cat ~/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres
+          } > ~/.config/godot/editor_settings-$(echo "$GODOT_VERSION" | cut -d. -f1,2).tres
+          cat ~/.config/godot/editor_settings-$(echo "$GODOT_VERSION" | cut -d. -f1,2).tres
           ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platform-tools" | head -20
 
       # Signed with the repository's own key when it has one (see the top of this file), so
@@ -645,10 +677,14 @@ jobs:
 
   steam:
     name: Upload to Steam (beta branch)
+    # STEAM_APP_ID must be a repository variable: this line is read before the environment's.
     if: startsWith(github.ref, 'refs/tags/v') && vars.STEAM_APP_ID != ''
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Secrets may be kept in this environment (Settings > Environments > steam) rather than the
+    # repository's, and "Required reviewers" there makes every upload wait for your go-ahead.
+    environment: steam
     steps:
       - uses: actions/checkout@v4
 
@@ -718,6 +754,10 @@ jobs:
           depot1Path: windows
           depot2Path: linux
           depot3Path: macos
+          # Unset (empty): App ID + 1, + 2 and + 3.
+          depot1Id: ${{ vars.STEAM_DEPOT_WINDOWS }}
+          depot2Id: ${{ vars.STEAM_DEPOT_LINUX }}
+          depot3Id: ${{ vars.STEAM_DEPOT_MACOS }}
           releaseBranch: ${{ vars.STEAM_BRANCH || 'beta' }}
 
   pages:

@@ -21,9 +21,13 @@ func _ready() -> void:
 
 ## Runs [param work] on a background thread, then [param done] with what it returned, on the
 ## main thread. [param what] names the job in Godot's debugger.
+## [br]Once the app has started quitting ([method BackgroundWork.stop]) nothing new starts:
+## neither [param work] nor [param done] is called.
 func run(work: Callable, done: Callable, what: String = "Buddy Studio Desktop job") -> void:
 	var job := {"result": [], "done": done}
-	job["task"] = WorkerThreadPool.add_task(func() -> void: (job["result"] as Array).append(work.call()), false, what)
+	job["task"] = BackgroundWork.post(func() -> void: (job["result"] as Array).append(work.call()), what)
+	if job["task"] < 0:
+		return
 	_jobs.append(job)
 	set_process(true)
 

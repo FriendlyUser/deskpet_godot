@@ -52,95 +52,38 @@ func clear() -> void:
 
 ## Adds a filled shape through [param points] (pixel space), in [param color], with a smooth
 ## edge. The shape must be convex or star-shaped around its middle (true for circles, boxes,
-## hearts and stars), which lets it be drawn as a fan of triangles that cannot fail.
-## [param xform] is applied to the finished shape (see the class description).
+## hearts and stars), which lets it be drawn as a fan of triangles that cannot fail (see
+## [method Painter.fill_mesh]). [param xform] is applied to the finished shape (see the class
+## description).
 func add_fill(points: PackedVector2Array, color: Color, xform: Transform2D = Transform2D.IDENTITY) -> void:
-	var n := points.size()
-	if n < 3:
-		return
-	var centre := Vector2.ZERO
-	for pt in points:
-		centre += pt
-	centre /= n
-	var normals := Painter.outward_normals(points)
-	# The rim straddles the true edge: half inside, half outside. Tiny shapes get a thinner
-	# one so their inside does not turn inside out.
-	var reach := 0.0
-	for pt in points:
-		reach = maxf(reach, centre.distance_squared_to(pt))
-	var half := minf(FEATHER * 0.5, sqrt(reach) * 0.25)
-
-	# Corner 0 is the middle; 1..n are the solid edge; n+1..2n are the faded-out rim.
-	var corners := PackedVector2Array()
-	corners.resize(2 * n + 1)
-	corners[0] = centre
-	for i in range(n):
-		var push := normals[i] * half
-		corners[1 + i] = points[i] - push
-		corners[1 + n + i] = points[i] + push
-	var base := vertices.size()
-	vertices.append_array(corners if xform == Transform2D.IDENTITY else xform * corners)
-	_add_colours(color, n + 1)
-	_add_colours(Color(color.r, color.g, color.b, 0.0), n)
-	for i in range(n):
-		var a := base + 1 + i
-		var b := base + 1 + (i + 1) % n
-		# A slice of the solid middle...
-		indices.append(base)
-		indices.append(a)
-		indices.append(b)
-		# ...and the piece of rim outside it (two triangles).
-		indices.append(a)
-		indices.append(a + n)
-		indices.append(b + n)
-		indices.append(a)
-		indices.append(b + n)
-		indices.append(b)
-	shapes += 1
+	_add_mesh(Painter.fill_mesh(points, color), xform)
 
 
 ## Adds a closed outline through [param points] (pixel space), [param width] pixels thick,
 ## centred on the shape's edge and with smoothed sides. Thinner than the rim itself, it is drawn
-## fainter instead. [param xform] is applied to the finished outline (see the class description).
+## fainter instead (see [method Painter.outline_mesh]). [param xform] is applied to the finished
+## outline (see the class description).
 func add_outline(points: PackedVector2Array, color: Color, width: float,
 		xform: Transform2D = Transform2D.IDENTITY) -> void:
-	var n := points.size()
-	if n < 3 or width <= 0.0:
-		return
-	var normals := Painter.outward_normals(points)
-	# Four rings of points, from inside to outside: faded, solid, solid, faded.
-	var core := maxf(width - FEATHER, 0.0) * 0.5
-	var edge := core + FEATHER
-	var solid := color
-	if width < FEATHER:
-		solid = Color(color.r, color.g, color.b, color.a * width / FEATHER)
-	var clear_colour := Color(color.r, color.g, color.b, 0.0)
+	_add_mesh(Painter.outline_mesh(points, color, width), xform)
 
-	var rings := PackedVector2Array()
-	rings.resize(4 * n)
-	for i in range(n):
-		var pt := points[i]
-		var normal := normals[i]
-		rings[i] = pt - normal * edge
-		rings[n + i] = pt - normal * core
-		rings[2 * n + i] = pt + normal * core
-		rings[3 * n + i] = pt + normal * edge
+
+# Adds one shape's triangles ([indices, vertices, colours], or nothing) after the ones already
+# in the batch, its corners moved by [param xform].
+func _add_mesh(mesh: Array, xform: Transform2D) -> void:
+	if mesh.is_empty():
+		return
 	var base := vertices.size()
-	vertices.append_array(rings if xform == Transform2D.IDENTITY else xform * rings)
-	_add_colours(clear_colour, n)
-	_add_colours(solid, 2 * n)
-	_add_colours(clear_colour, n)
-	for r in range(3):
-		var ring := base + r * n
-		for i in range(n):
-			var a := ring + i
-			var b := ring + (i + 1) % n
-			indices.append(a)
-			indices.append(a + n)
-			indices.append(b + n)
-			indices.append(a)
-			indices.append(b + n)
-			indices.append(b)
+	var corners: PackedVector2Array = mesh[1]
+	vertices.append_array(corners if xform == Transform2D.IDENTITY else xform * corners)
+	colors.append_array(mesh[2])
+	var start := indices.size()
+	# (The shape's own indices are shared between every shape with that many points: copied,
+	# then counted on from where this shape's corners start.)
+	indices.append_array(mesh[0])
+	if base > 0:
+		for k in range(start, indices.size()):
+			indices[k] += base
 	shapes += 1
 
 
@@ -166,10 +109,3 @@ func draw_here(canvas: CanvasItem) -> void:
 	sent += 1
 	clear()
 
-
-## Adds [param count] copies of [param color] to [member colors].
-func _add_colours(color: Color, count: int) -> void:
-	var some := PackedColorArray()
-	some.resize(count)
-	some.fill(color)
-	colors.append_array(some)

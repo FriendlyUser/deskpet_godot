@@ -17,6 +17,9 @@ steam_appid.txt
 /steam/output/
 /steam/build/
 /steam/content/
+# The Steamworks SDK (partner.steamgames.com/downloads/list), if unzipped here for steam/upload.sh:
+# only Valve's runtime libraries may be shipped, and GodotSteam already has those.
+/steam/sdk/
 characters/*/_source/preview.png
 characters/*/_source/still.png
 characters/*/_source/*.png.import

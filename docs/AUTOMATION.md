@@ -65,7 +65,7 @@ Each of these does its job, prints a report and quits without showing a mate. Th
 | `--update` / `--replace` | Updates or replaces a buddy of the same name instead of adding a copy. |
 | `--to <folder>` | Adds to this characters folder instead of the usual one. |
 | `--new-character <name>` | Makes a new buddy from the example pictures. |
-| `--import-inbox` | Adds everything waiting in the inbox. |
+| `--import-inbox` | Adds everything waiting in the inbox. Something put there a moment ago (and so maybe still being written) is waited for, a few seconds, rather than left for later. |
 | `--check-character <folder or id>` | Prints a report on a buddy. |
 | `--list-characters` | Lists every buddy and where it lives. |
 | `--export <id or folder>` | Saves a buddy's animations as files (see below). |

@@ -10,6 +10,8 @@ extends SceneTree
 
 var _passed := 0
 var _failed := 0
+var _frames_run := 0
+var _fit_form: Control  # see _start_text_fit()
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
@@ -33,9 +35,14 @@ func _initialize() -> void:
 	_test_sherlock()
 	_test_dracula()
 	_test_pebble()
+	_test_scarecrow()
+	_test_jester()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
+	_test_clip_check()
+	_test_background_work()
+	_test_painter()
 	_test_remix()
 	_test_brain()
 	_test_labels()
@@ -52,6 +59,8 @@ func _initialize() -> void:
 	_test_user_files()
 	_test_hardening()
 	_test_frame_rate()
+	_test_sound()
+	_test_godot_48()
 	_test_achievements()
 	_test_steam()
 	_test_autostart()
@@ -67,19 +76,27 @@ func _initialize() -> void:
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
-## is not yet in _initialize, so they run in the first frame instead.
+## is not yet in _initialize, so they run in the first frame instead. (One looks at text Godot
+## lays out as it draws, so the run ends a few frames later.)
 func _process(_delta: float) -> bool:
-	_test_studio()
-	_test_screen_scale()
-	_test_importer()
-	_test_character_editing()
-	_test_settings_page_fixes()
-	_test_settings_options()
+	_frames_run += 1
+	if _frames_run == 1:
+		_test_studio()
+		_test_screen_scale()
+		_test_importer()
+		_test_character_editing()
+		_test_settings_page_fixes()
+		_test_settings_options()
+		_start_text_fit()
+	if _frames_run < 4:
+		return false
+	_finish_text_fit()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
+	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	quit(0 if _failed == 0 else 1)
 	return true
 
@@ -198,6 +215,27 @@ func _test_loader_helpers() -> void:
 	var json: Variant = SpritePackLoader.parse_json("{\n // note\n \"a\": [1, 2,], /* x */ \"b\": \"//not a comment\",\n}")
 	_check(json is Dictionary and (json as Dictionary)["b"] == "//not a comment" and (json as Dictionary)["a"].size() == 2,
 		"character.json may have comments and trailing commas")
+	# Loading shares the frames out over threads; the answers must come back in frame order.
+	var many: Array[Image] = []
+	for i in range(37):
+		many.append(Image.create(1 + i, 1, false, Image.FORMAT_RGBA8))
+	var widths := Parallel.map(many, func(image: Image) -> int: return image.get_width())
+	_check(widths == range(1, 38), "frames worked on by several threads come back in order")
+	# Loading a clip, and packing and unpacking GIFs, give exactly the same answer on one thread.
+	var clip_src: Dictionary = SpritePackLoader.describe_pack("res://characters/sherlock")
+	var exported: FrameExporter.Clip = FrameExporter.clip_frames("res://characters/sherlock", "dance_violin_solo")
+	var results := []
+	for threaded in [true, false]:
+		Parallel.enabled = threaded
+		var loaded: SpriteClip = SpritePackLoader.decode_clip("res://characters/sherlock", clip_src["sources"]["dance"],
+			clip_src["options"], 0.0, 1.0)
+		var first: Image = loaded.get("_images")[0]
+		var last: Image = loaded.get("_images")[loaded.frame_count() - 1]
+		var gif := GifEncoder.encode(exported.frames, exported.durations)
+		var back: GifDecoder.Decoded = GifDecoder.decode(gif)
+		results.append([first.get_data(), last.get_data(), loaded.frame_count(), gif, back.frames[17].get_data(), back.durations])
+	Parallel.enabled = true
+	_check(results[0] == results[1], "loading a clip and packing and unpacking a GIF on several threads gives exactly the same result")
 	var sorted := SpritePackLoader.natural_sort(PackedStringArray(["f10.png", "f2.png", "F1.png"]))
 	_check(sorted == PackedStringArray(["F1.png", "f2.png", "f10.png"]), "natural sort order")
 
@@ -290,6 +328,58 @@ func _test_pebble() -> void:
 		"Snow Day lasts 10 s and Belly Slide 4 s")
 	_check(_unshrunk(pebble), "no clip of Pebble is shrunk on loading")
 	pebble.close()
+
+
+func _test_scarecrow() -> void:
+	print("Scarecrow (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("scarecrow", "res://characters/scarecrow")
+	_check(result is SpriteCharacter, "Scarecrow loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var scarecrow: SpriteCharacter = result
+	_check(scarecrow.load_now(true) and scarecrow.problem() == "", "every clip of Scarecrow decodes")
+	_check(scarecrow.display_name == "Scarecrow" and is_equal_approx(scarecrow.preferred_height, 197.0)
+			and scarecrow.clip_names().size() == 10, "name, height and ten clips")
+	var dance_names := _dance_names(scarecrow)
+	_check(dance_names == ["Hay Shake", "Harvest Moon", "Hoedown", "Straw Storm"], "dances in order: %s" % [dance_names])
+	var idle := scarecrow.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_hoedown": 0.62, "dance_straw_storm": 0.62, "dance_harvest_moon": 0.58}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(scarecrow.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	_check(is_equal_approx(scarecrow.get_clip("dance_harvest_moon").seconds, 10.0)
+			and is_equal_approx(scarecrow.get_clip("dance_hoedown").seconds, 4.0), "Harvest Moon lasts 10 s and Hoedown 4 s")
+	_check(_unshrunk(scarecrow), "no clip of Scarecrow is shrunk on loading")
+	scarecrow.close()
+
+
+func _test_jester() -> void:
+	print("Jester (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("jester", "res://characters/jester")
+	_check(result is SpriteCharacter, "Jester loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var jester: SpriteCharacter = result
+	_check(jester.load_now(true) and jester.problem() == "", "every clip of Jester decodes")
+	_check(jester.display_name == "Jester" and is_equal_approx(jester.preferred_height, 208.0) and jester.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(jester)
+	_check(dance_names == ["Jingle Jig", "Banana Slip", "Cartwheels", "Juggling Act"], "dances in order: %s" % [dance_names])
+	var idle := jester.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_juggling_act": 0.65, "dance_cartwheels": 0.62, "dance_banana_slip": 0.58}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(jester.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	_check(is_equal_approx(jester.get_clip("dance_banana_slip").seconds, 10.0) and is_equal_approx(jester.get_clip("dance_cartwheels").seconds, 4.0),
+		"Banana Slip lasts 10 s and Cartwheels 4 s")
+	_check(_unshrunk(jester), "no clip of Jester is shrunk on loading")
+	jester.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -410,6 +500,295 @@ func _test_sprite_maps() -> void:
 	_check(described is Dictionary and (described["sources"] as Dictionary).has("walk"), "a pack can be described without loading it")
 
 
+func _test_clip_check() -> void:
+	print("Opening a pack checks every clip, so a damaged one is reported straight away")
+	var dir := "user://_test_clip_check"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var idle := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	idle.fill_rect(Rect2i(10, 10, 20, 40), Color.RED)
+	idle.save_png(dir.path_join("idle.png"))
+	idle.save_png(dir.path_join("walk.png"))
+	var damaged := FileAccess.open(dir.path_join("dance_wiggle.png"), FileAccess.WRITE)
+	damaged.store_buffer("this is not a picture".to_utf8_buffer())
+	damaged.close()
+	print("  (Godot prints errors about 'dance_wiggle.png' next: that damaged picture is on purpose.)")
+	var result: Variant = SpritePackLoader.load_pack("check", dir)
+	_check(result is SpriteCharacter, "a pack with one damaged clip still opens")
+	if result is SpriteCharacter:
+		var pack: SpriteCharacter = result
+		pack.check_clips()
+		var waited := 0
+		while not pack.is_checked() and waited < 10000:
+			OS.delay_msec(10)
+			waited += 10
+		_check(pack.problem().contains("dance_wiggle") and pack.get_clip("walk").failure() == "",
+			"the damaged clip is reported, and only that one: %s" % pack.problem())
+		pack.close()
+	for file in ["idle.png", "walk.png", "dance_wiggle.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+func _test_background_work() -> void:
+	print("Background work stops as the app quits, so Godot can always shut down")
+	# Godot runs one low-priority task at a time here and queues the rest: the case that
+	# once kept the app from ever exiting (see BackgroundWork).
+	var done: Array[int] = []
+	var lock := Mutex.new()
+	var work := func(i: int) -> void:
+		OS.delay_msec(60)
+		lock.lock()
+		done.append(i)
+		lock.unlock()
+	var started := Time.get_ticks_msec()
+	var ids: Array[int] = []
+	for i in range(3):
+		ids.append(BackgroundWork.post(work.bind(i), "test %d" % i))
+	_check(BackgroundWork.running() == 3, "three pieces of work are under way: %d" % BackgroundWork.running())
+	_check(BackgroundWork.stop(), "stopping waits until they have all finished")
+	_check(done.size() == 3 and BackgroundWork.running() == 0, "all three ran to the end: %s" % [done])
+	_check(Time.get_ticks_msec() - started >= 60, "(and it did wait for them)")
+	for id in ids:
+		WorkerThreadPool.wait_for_task_completion(id)  # (Godot needs every task waited for once)
+	var refused := BackgroundWork.post(func() -> void: done.append(99), "too late")
+	OS.delay_msec(50)
+	_check(refused == -1 and not done.has(99) and BackgroundWork.running() == 0,
+		"once stopped, nothing new starts")
+
+	# A buddy whose animations are wanted after that: nothing is decoded, nothing goes wrong.
+	var dir := "user://_test_background_work"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var picture := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(10, 10, 20, 40), Color.BLUE)
+	for file in ["idle.png", "walk.png", "sit.png"]:
+		picture.save_png(dir.path_join(file))
+	var result: Variant = SpritePackLoader.load_pack("work", dir)
+	_check(result is SpriteCharacter, "a buddy still opens while background work is stopped")
+	if result is SpriteCharacter:
+		var pack: SpriteCharacter = result
+		pack.check_clips()
+		pack.prepare("walk")
+		_check(pack.get_clip("walk").frames() == null and pack.get_clip("walk").failure() == ""
+				and BackgroundWork.running() == 0,
+			"its other animations are not decoded, and are not marked as broken either")
+		var jobs := BackgroundJobs.new()
+		var job_ran := [false]
+		jobs.run(func() -> bool: return true, func(_r: Variant) -> void: job_ran[0] = true)
+		_check(not jobs.busy() and not job_ran[0], "and no job starts")
+		jobs.free()
+
+		BackgroundWork.restart()
+		pack.prepare("walk")
+		var waited := 0
+		while pack.get_clip("walk").frames() == null and waited < 5000:
+			OS.delay_msec(10)
+			waited += 10
+		_check(pack.get_clip("walk").in_memory(), "once work may start again, the animation is decoded")
+
+		# A closed buddy decodes nothing more, even if something still asks it to.
+		pack.close()
+		pack.prepare("sit")
+		var sit := pack.get_clip("sit").frames()
+		var idle := pack.get_clip("idle").frames(true)
+		_check(sit == null and idle == null and pack.bytes_in_memory() == 0 and BackgroundWork.running() == 0,
+			"once closed, a buddy decodes nothing more, even when its animations are asked for")
+	BackgroundWork.restart()
+
+	# The library lets go of the buddies it closes, so one asked for again is read afresh.
+	var library := CharacterLibrary.new()
+	library.scan()
+	var before := library.load_character("pebble")
+	library.close_all()
+	var again := library.load_character("pebble") as SpriteCharacter
+	_check(again != before and again != null and again.bytes_in_memory() > 0,
+		"a buddy asked for after the library closed them all is read afresh, not handed back closed")
+	library.close_all()
+	for file in ["idle.png", "walk.png", "sit.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+func _test_painter() -> void:
+	print("Painter (shapes for characters drawn in code: the same triangles as before it was sped up)")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	var shapes := 0
+	var worst := 0.0
+	var mismatch := ""
+	for k in range(400):
+		var c := Vector2(rng.randf_range(-300.0, 300.0), rng.randf_range(-300.0, 300.0))
+		var a := Vector2(rng.randf_range(-200.0, 200.0), rng.randf_range(-200.0, 200.0))
+		# Every few shapes, an awkward one: no length, no radius, sides of no length, mirrored.
+		var b := a if k % 9 == 0 else a + Vector2(rng.randf_range(-80.0, 80.0), rng.randf_range(-80.0, 80.0))
+		var radius := 0.0 if k % 11 == 0 else (0.005 if k % 13 == 0 else rng.randf_range(0.2, 40.0))
+		var rx := rng.randf_range(0.3, 120.0) * (-1.0 if k % 7 == 0 else 1.0)
+		var ry := rng.randf_range(0.3, 120.0)
+		var w := rng.randf_range(1.0, 160.0)
+		var h := rng.randf_range(1.0, 160.0)
+		var r: float = [0.0, minf(w, h) / 2.0, rng.randf_range(0.0, 30.0), 0.4][k % 4]
+		var pairs := [
+			[Painter.ellipse_pixels(c, rx, ry), _old_ellipse(c, rx, ry)],
+			[Painter.capsule_pixels(a, b, radius), _old_capsule(a, b, radius)],
+			[Painter.round_rect_pixels(c, w, h, r), _old_round_rect(c, w, h, r)],
+		]
+		var colour := Color(rng.randf(), rng.randf(), rng.randf(), rng.randf())
+		var width: float = [0.4, 1.0, rng.randf_range(0.5, 12.0)][k % 3]
+		for pair in pairs:
+			shapes += 1
+			var now: PackedVector2Array = pair[0]
+			var before: PackedVector2Array = pair[1]
+			var meshes := [[Painter.fill_mesh(now, colour), _old_fill_mesh(before, colour)],
+				[Painter.outline_mesh(now, colour, width), _old_outline_mesh(before, colour, width)]]
+			if now.size() != before.size():
+				mismatch = "shape %d has %d points, was %d" % [shapes, now.size(), before.size()]
+				continue
+			for i in range(now.size()):
+				worst = maxf(worst, now[i].distance_to(before[i]))
+			for m in meshes:
+				var got: Array = m[0]
+				var want: Array = m[1]
+				if got.is_empty() != want.is_empty():
+					mismatch = "shape %d: one mesh is empty" % shapes
+					continue
+				if got.is_empty():
+					continue
+				if got[0] != want[0] or got[2] != want[2]:
+					mismatch = "shape %d: different triangles or colours" % shapes
+				for i in range((got[1] as PackedVector2Array).size()):
+					worst = maxf(worst, (got[1] as PackedVector2Array)[i].distance_to((want[1] as PackedVector2Array)[i]))
+	_check(mismatch == "", "every shape has the same points, triangles and colours as before%s" % ("" if mismatch == "" else ": " + mismatch))
+	_check(worst < 0.001, "and the same points to within a thousandth of a pixel (worst %.6f) across %d shapes" % [worst, shapes])
+
+
+# The painter as it was, for the test above.
+static func _old_ellipse(centre: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var segments := clampi(int(maxf(absf(rx), absf(ry)) * 0.8), 12, 64)
+	var points := PackedVector2Array()
+	for i in range(segments):
+		var a := TAU * i / float(segments)
+		points.append(centre + Vector2(cos(a) * rx, sin(a) * ry))
+	return points
+
+
+static func _old_capsule(a: Vector2, b: Vector2, radius: float) -> PackedVector2Array:
+	radius = absf(radius)
+	var along := b - a
+	var dir := along.normalized() if along.length() > 0.0001 else Vector2.RIGHT
+	var normal := Vector2(-dir.y, dir.x)
+	var start := normal.angle()
+	var steps := clampi(int(radius * 0.8), 4, 16)
+	var points := PackedVector2Array()
+	for s in range(steps + 1):
+		var t := start - PI * s / float(steps)
+		points.append(b + Vector2(cos(t), sin(t)) * radius)
+	for s in range(steps + 1):
+		var t := start + PI - PI * s / float(steps)
+		points.append(a + Vector2(cos(t), sin(t)) * radius)
+	return _old_dedupe(points)
+
+
+static func _old_round_rect(centre: Vector2, w: float, h: float, r: float) -> PackedVector2Array:
+	w = absf(w)
+	h = absf(h)
+	r = clampf(r, 0.0, minf(w, h) / 2.0)
+	var half := Vector2(w / 2.0, h / 2.0)
+	var points := PackedVector2Array()
+	var steps := clampi(int(r * 0.5), 2, 10)
+	var corners := [centre + Vector2(half.x - r, half.y - r), centre + Vector2(-half.x + r, half.y - r),
+		centre + Vector2(-half.x + r, -half.y + r), centre + Vector2(half.x - r, -half.y + r)]
+	for c in range(4):
+		var corner: Vector2 = corners[c]
+		for s in range(steps + 1):
+			var a := (c + s / float(steps)) * (PI / 2.0)
+			points.append(corner + Vector2(cos(a), sin(a)) * r)
+	return _old_dedupe(points)
+
+
+static func _old_dedupe(points: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for pt in points:
+		if out.is_empty() or out[out.size() - 1].distance_squared_to(pt) > 0.0001:
+			out.append(pt)
+	if out.size() > 1 and out[0].distance_squared_to(out[out.size() - 1]) <= 0.0001:
+		out.remove_at(out.size() - 1)
+	return out
+
+
+static func _old_normals(points: PackedVector2Array) -> PackedVector2Array:
+	var n := points.size()
+	var area := 0.0
+	for i in range(n):
+		area += points[i].cross(points[(i + 1) % n])
+	var side := 1.0 if area > 0.0 else -1.0
+	var normals := PackedVector2Array()
+	for i in range(n):
+		var before := (points[i] - points[(i - 1 + n) % n]).normalized()
+		var after := (points[(i + 1) % n] - points[i]).normalized()
+		var n1 := Vector2(before.y, -before.x) * side
+		var n2 := Vector2(after.y, -after.x) * side
+		var normal := (n1 + n2).normalized()
+		if normal == Vector2.ZERO:
+			normal = n1 if n1 != Vector2.ZERO else Vector2.UP
+		normals.append(normal / maxf(normal.dot(n1), 0.5))
+	return normals
+
+
+static func _old_fill_mesh(points: PackedVector2Array, color: Color) -> Array:
+	var n := points.size()
+	if n < 3:
+		return []
+	var centre := Vector2.ZERO
+	for pt in points:
+		centre += pt
+	centre /= n
+	var normals := _old_normals(points)
+	var reach := 0.0
+	for pt in points:
+		reach = maxf(reach, centre.distance_to(pt))
+	var half := minf(Painter.FEATHER * 0.5, reach * 0.25)
+	var vertices := PackedVector2Array([centre])
+	var colors := PackedColorArray([color])
+	var clear := Color(color.r, color.g, color.b, 0.0)
+	for i in range(n):
+		vertices.append(points[i] - normals[i] * half)
+		colors.append(color)
+	for i in range(n):
+		vertices.append(points[i] + normals[i] * half)
+		colors.append(clear)
+	var indices := PackedInt32Array()
+	for i in range(n):
+		var j := (i + 1) % n
+		indices.append_array([0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + n + j, 1 + i, 1 + n + j, 1 + j])
+	return [indices, vertices, colors]
+
+
+static func _old_outline_mesh(points: PackedVector2Array, color: Color, width: float) -> Array:
+	var n := points.size()
+	if n < 3 or width <= 0.0:
+		return []
+	var normals := _old_normals(points)
+	var core := maxf(width - Painter.FEATHER, 0.0) * 0.5
+	var edge := core + Painter.FEATHER
+	var solid := color
+	if width < Painter.FEATHER:
+		solid = Color(color.r, color.g, color.b, color.a * width / Painter.FEATHER)
+	var clear := Color(color.r, color.g, color.b, 0.0)
+	var offsets := [-edge, -core, core, edge]
+	var ring_colors := [clear, solid, solid, clear]
+	var vertices := PackedVector2Array()
+	var colors := PackedColorArray()
+	for r in range(4):
+		for i in range(n):
+			vertices.append(points[i] + normals[i] * float(offsets[r]))
+			colors.append(ring_colors[r])
+	var indices := PackedInt32Array()
+	for r in range(3):
+		for i in range(n):
+			var j := (i + 1) % n
+			indices.append_array([r * n + i, (r + 1) * n + i, (r + 1) * n + j, r * n + i, (r + 1) * n + j, r * n + j])
+	return [indices, vertices, colors]
+
+
 func _test_remix() -> void:
 	print("Remix (drawn character)")
 	var library := CharacterLibrary.new()
@@ -417,7 +796,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
@@ -435,7 +814,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1368,6 +1747,7 @@ func _test_importer() -> void:
 	DirAccess.make_dir_recursive_absolute(inbox)
 	DirAccess.copy_absolute(ProjectSettings.globalize_path(gif), ProjectSettings.globalize_path(inbox.path_join("inboxy.gif")))
 	_check(BuddyImporter.process_inbox(inbox, dest).is_empty(), "something still arriving is left for later")
+	_check(BuddyImporter.settling_in_inbox(inbox) == 1, "and counted as still arriving (--import-inbox waits for it)")
 	OS.delay_msec((BuddyImporter.SETTLE_SECONDS + 1) * 1000)
 	var arrived := BuddyImporter.process_inbox(inbox, dest)
 	_check(arrived.size() == 1 and arrived[0].ok and arrived[0].id == "inboxy"
@@ -1390,6 +1770,74 @@ func _test_importer() -> void:
 
 # ---- Steam, achievements, and the rest of what a store release needs ------------------------
 
+## What the app takes from Godot 4.8: a controller does nothing while another program has the
+## focus, and a mistyped search in Buddy Studio still finds what was meant (FuzzySearch).
+## Godot 4.8 fits a label's text to its place (see StudioUI.fit_text): a caption in a form that
+## is too long gets smaller text rather than being cut off, and a short one keeps its size.
+## Godot does that as it draws, so this is looked at a few frames later (_finish_text_fit).
+func _start_text_fit() -> void:
+	_fit_form = VBoxContainer.new()
+	_fit_form.theme = StudioUI.make_theme()
+	root.add_child(_fit_form)
+	StudioUI.field(_fit_form, "Wander", SpinBox.new())
+	StudioUI.field(_fit_form, "Size of every window and menu", LineEdit.new())
+	StudioUI.field(_fit_form, "A caption much, much too long for the room a form gives it", LineEdit.new())
+
+
+func _finish_text_fit() -> void:
+	print("Godot 4.8: text too long for its place gets smaller")
+	var sizes: Array[int] = []
+	var normal := 0
+	for row in _fit_form.get_children():
+		var caption := row.get_child(0) as Label
+		sizes.append(caption.get_rendered_font_size())
+		normal = caption.maximum_font_size
+	_check(sizes[0] == normal, "a short caption keeps the normal size, even beside a taller field: %d (normal %d)" % [sizes[0], normal])
+	_check(sizes[1] < normal and sizes[1] > StudioUI.SMALLEST_TEXT_SIZE,
+		"a longer one is made smaller to fit, rather than cut off: %d" % sizes[1])
+	_check(sizes[2] == StudioUI.SMALLEST_TEXT_SIZE, "one far too long goes no smaller than %d (and is cut off): %d" % [
+		StudioUI.SMALLEST_TEXT_SIZE, sizes[2]])
+	_fit_form.free()
+
+
+func _test_godot_48() -> void:
+	print("Godot 4.8")
+	_check(ProjectSettings.get_setting("input_devices/joypads/ignore_joypad_on_unfocused_application") == true,
+		"a controller does nothing to the app while another program has the focus (a game played with a gamepad)")
+	var words := PackedStringArray(["dance", "dances", "shortcut", "export", "inbox", "wander"])
+	_check(StudioUI.closest("dnace", words)[0] == "dance" and StudioUI.closest("zzzz", words).is_empty(),
+		"the closest word to a typo is found, and nothing for gibberish")
+	_check(StudioUI.corrected("exprot the inbx", words) == "export the inbox" and StudioUI.corrected("dance", words) == "",
+		"each mistyped word is corrected, short ones are left, and a search with no typo is left alone")
+	# A stand-in for Buddy Studio, with the one property the tabs read from it.
+	var studio_script := GDScript.new()
+	studio_script.source_code = "extends Node\nvar compact := false\n"
+	studio_script.reload()
+	var studio := Node.new()
+	studio.set_script(studio_script)
+	var help: Node = load("res://tools/studio/help_tab.gd").new()
+	help.call("setup", studio)
+	help.call("_filter", "dnace")
+	var found: Array = help.get("_visible_pages")
+	var note: Label = help.get("_empty")
+	_check(not found.is_empty() and note.visible and note.text.contains("dance"),
+		"the help, searched for \"dnace\", shows the pages about dancing and says so: %s" % note.text)
+	help.call("_filter", "zzzz")
+	_check((help.get("_visible_pages") as Array).is_empty() and note.text == Labels.text("studio.help_none"),
+		"and for gibberish says no page mentions it")
+	var labels: Node = load("res://tools/studio/labels_tab.gd").new()
+	labels.call("setup", studio)
+	(labels.get("_filter") as LineEdit).text = "menu." + "qiut"  # (two parts, so it is not taken for a label)
+	labels.call("_fill")
+	var tree: Tree = labels.get("_tree")
+	var first := tree.get_root().get_first_child()
+	_check(first != null and first.get_text(0) == "menu.quit" and (labels.get("_guessed") as Label).visible,
+		"the Labels tab, filtered by \"menu.qiut\", lists menu.quit and says why")
+	help.free()
+	labels.free()
+	studio.free()
+
+
 func _test_frame_rate() -> void:
 	print("Frame rate")
 	var s := AppSettings.new()
@@ -1404,6 +1852,43 @@ func _test_frame_rate() -> void:
 	s.reset_to_defaults()
 	_check(s.fps == 60, "Reset to defaults puts it back")
 	AppSettings.file_path = "user://settings.json"
+
+
+## The app plays no sound, so its audio driver is Godot's "Dummy": no sound output is kept open,
+## and no mixing thread wakes up every millisecond all day. The driver has to follow the sounds:
+## under "Dummy" nothing is heard (in the editor either), and the real driver costs CPU all day
+## when nothing plays. So the day something plays sound, this fails until audio/driver/driver is
+## set back to its default (Project Settings > Audio > Driver, with Advanced Settings on).
+## Android keeps its own driver either way (audio/driver/driver.android): with "Dummy", the app on
+## the automatic build's emulated phone stopped answering touches.
+func _test_sound() -> void:
+	print("Sound")
+	var driver := str(ProjectSettings.get_setting("audio/driver/driver"))
+	var sounds := _sound_users("res://")
+	if sounds.is_empty():
+		_check(driver == "Dummy", "nothing plays sound, so the audio driver is \"Dummy\" (it is \"%s\")" % driver)
+	else:
+		var named := ", ".join(sounds.slice(0, 3)) + ("" if sounds.size() <= 3 else " and %d more" % (sounds.size() - 3))
+		_check(driver != "Dummy", "something plays sound (%s), so the audio driver is a real one, not \"Dummy\" (it is \"%s\")" % [named, driver])
+
+
+## The sound files under [param dir], and the scripts and scenes that use Godot's audio classes
+## outside comments. Hidden folders and the tests are skipped.
+func _sound_users(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var access := DirAccess.open(dir)
+	if access == null:
+		return out
+	var audio := RegEx.create_from_string("(?m)^[^#\\n]*\\bAudio(?:Stream|Server)")
+	for file in access.get_files():
+		var path := dir.path_join(file)
+		var ext := file.get_extension().to_lower()
+		if ext in ["ogg", "wav", "mp3"] or (ext in ["gd", "tscn", "tres"] and audio.search(FileAccess.get_file_as_string(path)) != null):
+			out.append(path)
+	for sub in access.get_directories():
+		if not sub.begins_with(".") and dir.path_join(sub) != "res://tests":
+			out.append_array(_sound_users(dir.path_join(sub)))
+	return out
 
 
 ## Stands in for the GodotSteam singleton: the same method and signal names, and it remembers
@@ -1517,13 +2002,27 @@ func _test_achievements() -> void:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 19 and ids.size() == 19, "19 achievements, each with an id of its own")
+	_check(a.definitions.size() == 23 and ids.size() == 23, "23 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
 		if d.id == "FULL_REPERTOIRE":
 			full = d.goal
 	_check(full == Moves.all().size(), "Full Repertoire asks for every built-in move")
+	# The long goals ask for no more than the buddies that ship can give.
+	var bundled := CharacterLibrary.new()
+	bundled.workshop = []
+	bundled.scan()
+	var own_dances := 0
+	for info in bundled.available():
+		own_dances += bundled.load_character(info.id).dance_clips.size()
+	bundled.close_all()
+	var goals := {}
+	for d in a.definitions:
+		goals[d.id] = d.goal
+	_check(goals.get("THE_WHOLE_GANG", 0) <= bundled.available().size() and goals.get("SHOWSTOPPER", 0) <= own_dances,
+		"The Whole Gang and Showstopper can be had with the buddies that ship (%d characters, %d dances of their own)" % [
+			bundled.available().size(), own_dances])
 	for stat in a.steam_stats:
 		if not counters.has(stat):
 			_check(false, "Steam stat %s is a counter" % stat)
@@ -1543,7 +2042,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 17,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 21,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -1552,6 +2051,12 @@ func _test_achievements() -> void:
 		"and read back")
 	again.saw("moves_seen", "bounce")
 	_check(again.value("moves_seen") == 1, "moves seen before are remembered")
+	# A higher count from Steam (moves seen on another computer) is not lowered by a new one here.
+	var synced := Achievements.load_all()
+	synced.persist = false
+	synced.at_least("moves_seen", 7)
+	synced.saw("moves_seen", "sway")
+	_check(synced.value("moves_seen") == 7, "a count from Steam is never lowered by one seen here: %d" % synced.value("moves_seen"))
 	var off := Achievements.load_all()
 	off.enabled = false
 	off.add("dances")
@@ -1580,11 +2085,96 @@ func _test_achievements() -> void:
 	library.close_all()
 
 
+## The GodotSteam in addons/godotsteam (the real one) has every method app/steam.gd calls, each
+## taking the number of arguments it is given there, and every signal it listens to. The app calls
+## GodotSteam by name and quietly does without what is missing, so a method a new GodotSteam
+## renamed would otherwise only show as a Steam feature that does nothing. Steam is not started.
+func _check_godotsteam_api() -> void:
+	var steam := Engine.get_singleton("Steam")
+	var methods := {}
+	for entry: Dictionary in steam.get_method_list():
+		methods[entry["name"]] = entry
+	var source := FileAccess.get_file_as_string("res://app/steam.gd")
+	# Asked for only when an older GodotSteam has it (Steam has sent the player's stats by
+	# itself since Steamworks SDK 1.61).
+	var only_older := ["requestCurrentStats"]
+	var problems := PackedStringArray()
+	var calls := 0
+	for found in RegEx.create_from_string("_(call|has)\\(\"([A-Za-z_]+)\"").search_all(source):
+		var name := found.get_string(2)
+		if not methods.has(name):
+			if not name in only_older:
+				problems.append("no %s()" % name)
+			continue
+		if found.get_string(1) != "call":
+			continue
+		calls += 1
+		var given := 0
+		var rest := source.substr(found.get_end(), 3)
+		if rest.begins_with(", ["):
+			given = _items_in(source, found.get_end() + 2)
+		var takes: int = (methods[name]["args"] as Array).size()
+		var optional: int = (methods[name]["default_args"] as Array).size()
+		if given < takes - optional or given > takes:
+			problems.append("%s() is given %d arguments but takes %d to %d" % [name, given, takes - optional, takes])
+	for found in RegEx.create_from_string("_connect\\(\"([a-z_]+)\"").search_all(source):
+		if not steam.has_signal(found.get_string(1)):
+			problems.append("no signal " + found.get_string(1))
+	_check(problems.is_empty() and calls >= 20,
+		"the GodotSteam in addons/godotsteam has all %d calls and the signals the app uses, with their arguments%s" % [
+			calls, (": " + ", ".join(problems)) if not problems.is_empty() else ""])
+	var missing := PackedStringArray()
+	for file in ["win64/libgodotsteam.windows.template_release.x86_64.dll", "win64/steam_api64.dll",
+			"linux64/libgodotsteam.linux.template_release.x86_64.so", "linux64/libsteam_api.so",
+			"osx/libgodotsteam.macos.template_release.universal.dylib", "osx/libsteam_api.dylib", "license.md"]:
+		if not FileAccess.file_exists("res://addons/godotsteam/" + file):
+			missing.append(file)
+	_check(missing.is_empty(), "and it has the libraries for Windows, Linux and macOS, with Valve's Steam API for each%s" % (
+		(": missing " + ", ".join(missing)) if not missing.is_empty() else ""))
+
+
+## How many items the array literal at [param from] (its "[") in [param source] holds.
+static func _items_in(source: String, from: int) -> int:
+	var depth := 0
+	var commas := 0
+	var empty := true
+	var quote := ""
+	for i in range(from, source.length()):
+		var c := source[i]
+		if quote != "":
+			if c == quote and source[i - 1] != "\\":
+				quote = ""
+			continue
+		match c:
+			"\"", "'":
+				quote = c
+				empty = false
+			"[", "(", "{":
+				depth += 1
+				if depth > 1:
+					empty = false
+			"]", ")", "}":
+				depth -= 1
+				if depth == 0:
+					return 0 if empty else commas + 1
+			",":
+				if depth == 1:
+					commas += 1
+			" ", "\t", "\n":
+				pass
+			_:
+				empty = false
+	return -1
+
+
 func _test_steam() -> void:
 	print("Steam (with a stand-in for GodotSteam)")
 	var off := SteamService.new()
 	_check(not off.start(0) and not off.running and off.status.contains("App ID"), "no App ID, no Steam")
-	_check(not off.start(480) and off.status.contains("GodotSteam"), "no GodotSteam add-on, no Steam, and it says why")
+	if SteamService.plugin_present():
+		_check_godotsteam_api()
+	else:
+		_check(not off.start(480) and off.status.contains("GodotSteam"), "no GodotSteam add-on, no Steam, and it says why")
 	off.unlock("X")
 	off.set_presence("Status_Idle")
 	_check(off.workshop_buddies().is_empty(), "everything is safe to call without Steam")
@@ -1625,7 +2215,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 19 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(a.shown().size() == 23 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.
@@ -1753,6 +2343,17 @@ func _test_desktop() -> void:
 		"a hole at the edge is kept a pixel inside")
 	_check(MateStage.rect_polygon(Rect2i(1, 2, 3, 4)) == PackedVector2Array([Vector2(1, 2), Vector2(4, 2), Vector2(4, 6), Vector2(1, 6)]),
 		"the mate's rectangle as a polygon")
+
+	# Double-clicks are told by where the presses land on the screen, not in the window (which
+	# slides along with a dancing mate).
+	var clicks := MateStage.new()
+	var first := clicks._second_press(Vector2(500, 400), 1000)
+	_check(not first and clicks._second_press(Vector2(503, 402), 1190), "a second press soon after, in the same place, is a double-click")
+	clicks._second_press(Vector2(500, 400), 5000)
+	_check(not clicks._second_press(Vector2(500, 400), 5000 + MateStage.DOUBLE_CLICK_MS + 1), "one that comes too late is not")
+	clicks._second_press(Vector2(500, 400), 9000)
+	_check(not clicks._second_press(Vector2(520, 400), 9100), "nor one somewhere else on the screen")
+	clicks.free()
 
 	# The frame-rate governor.
 	var cases := [

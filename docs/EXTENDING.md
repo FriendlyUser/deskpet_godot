@@ -5,7 +5,7 @@ move, a setting, a menu item, a Buddy Studio tab, a command-line job or a help p
 whole project into a desktop-buddy app of their own. Every tutorial below was followed exactly as
 written, in a copy of this project, and the automatic tests passed afterwards.
 
-You need [Godot 4.7](https://godotengine.org/download) (the standard version) and a little
+You need [Godot 4.8](https://godotengine.org/download) (the standard version) and a little
 GDScript. For making characters out of pictures, no programming is needed: see
 [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md) instead.
 
@@ -113,6 +113,7 @@ The code follows a few rules everywhere. Keep to them and your additions will fi
 | add a picture character | a folder in `characters/` (see [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md), Part 1) |
 | add a character drawn in code | `characters/<id>/character.gd` (see [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md), Part 2) |
 | add a particle effect | `engine/particle.gd`, `engine/particle_system.gd`, `ui/mate_renderer.gd` |
+| play a sound | first set `audio/driver/driver` back to its default (Project Settings > Audio > Driver, with Advanced Settings on): while the app has no sounds it is "Dummy" on computers, which plays nothing, and the tests fail until you change it (phones already use their own driver) |
 | change the Studio's look | the colours at the top of `tools/studio/studio_ui.gd` |
 | change a build-wide setting | `config/buddy_config.json` (see [CUSTOMIZING.md](CUSTOMIZING.md)) |
 | change what a phone leaves out | `app/platform.gd` |

@@ -15,10 +15,10 @@ and steered, and merged into the project by David Li:
 - the automatic tests (`tests/run_tests.gd`) and the automatic builds (`.github/`);
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
-- the Python scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan
-  (`characters/*/_source/make_frames.py`), the drawing tools they use (`tools/chibi_art.py` for
-  Sherlock, Dracula and Pebble, `characters/_chibi/chibi.py` for Lark and Rowan), and the code
-  that draws Remix.
+- the Python scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
+  and Rowan (`characters/*/_source/make_frames.py`), the drawing tools they use
+  (`tools/chibi_art.py` for Sherlock, Dracula, Pebble, Scarecrow and Jester,
+  `characters/_chibi/chibi.py` for Lark and Rowan), and the code that draws Remix.
 
 The project's history shows it: of the 20 commits up to this disclosure, 13 are authored by
 Claude and carry a `Co-Authored-By: Claude ...` line naming the model (Claude Fable 5.2 for
@@ -27,9 +27,9 @@ are David Li's: four changes of his own and three merges of Claude's pull reques
 commits keep marking Claude's part the same way, with `git log` showing it.
 
 **What no AI made.** No AI image, video, music or voice generator made anything that comes with
-the app. Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan's pictures are drawn by the
-Python scripts above (shapes, gradients and colours worked out in code; run them again and the
-same pictures come out), and Remix is drawn by the app's own code as it runs. No outside picture
+the app. Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark and Rowan's pictures are
+drawn by the Python scripts above (shapes, gradients and colours worked out in code; run them
+again and the same pictures come out), and Remix is drawn by the app's own code as it runs. No outside picture
 was traced, copied or used as a starting point for any of them. The app has no sound.
 
 **Who is responsible.** David Li decides what goes in, and is responsible for the app and for
