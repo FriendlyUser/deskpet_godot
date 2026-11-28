@@ -30,6 +30,16 @@
 - The video tour (`docs/tutorial.mp4`, now 81 s) and the dancing picture at the top of the
   README (`docs/buddies.gif`) show all ten buddies: the first five dancing in step, then the
   other five, each in a dance of its own. `tools/tutorial/render_video.sh` now makes both.
+- **No sound output any more.** The app has no sounds, but Godot still kept the computer's sound
+  output open for it, mixing silence all day (on Linux it woke about 900 times a second to do so).
+  The project's audio driver is now Godot's "Dummy" (`audio/driver/driver`), which opens nothing.
+  Measured with `tools/benchmark.gd` (`BENCH_STILL=1`, 150 seconds, three runs of each driver in
+  turn, Linux with PulseAudio, drawing in software): one mate standing still took 17% of a core
+  before and 14 to 15% now, and the sound server another 1.3% before and none now. Four mates
+  took 74% on average before and 72% now (single runs ranged from 68% to 78% as their frame rate
+  varied), and the sound thread alone took 2.5% of a core before and next to nothing now. The app
+  no longer shows up among the programs playing sound, and starting it on Linux without a sound
+  card no longer prints ALSA errors. To add sounds, set the driver back to its default first.
 
 ### Checked
 - 26 more automatic checks (472 in all): both load with every animation, with their names,
