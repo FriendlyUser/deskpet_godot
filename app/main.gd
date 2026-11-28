@@ -15,7 +15,7 @@ extends Node
 ##   making buddies, in a window of its own.
 ## [br]- [BeatClock] and [Conductor]: the music's beat and the dance party.
 ## [br]- [MateStage]: one per mate; a window with a [MateBrain] (what it does) and a
-##   [MateView] (how it is drawn).
+##   [MateView] (how it is drawn). [MateCrowd] lets mates on the same screen bump into each other.
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -69,6 +69,8 @@ var _studio: Node
 var _studio_holder: Node
 # Buddy Studio when it is the whole app (--studio): closing the window asks it first.
 var _studio_only: Node
+# The frame the mates last bumped into each other in (see bump_mates).
+var _bumped_frame := -1
 
 
 func _ready() -> void:
@@ -147,6 +149,8 @@ func _ready() -> void:
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 
+	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
+	process_priority = 100
 	if inside:
 		_set_up_room()
 	else:
@@ -517,6 +521,29 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 				onto = stages[0]
 			import_files(files, onto))
 	return stage
+
+
+# ---- Bumping into each other -----------------------------------------------------------
+
+func _process(delta: float) -> void:
+	bump_mates(delta)
+
+
+## Lets the mates that share a screen (or the room) bump into each other ([MateCrowd]). Called
+## every frame from [method _process], which comes after every mate's own (see [member
+## Node.process_priority] in [method _ready]); should the mates ever be moved from elsewhere,
+## call it once they all have. It does its work once a frame, however often it is called. Mates
+## hidden for a full-screen game are left out.
+func bump_mates(delta: float) -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _bumped_frame or stages.size() < 2 or not settings.collide:
+		return
+	_bumped_frame = frame
+	var brains: Array[MateBrain] = []
+	for stage in stages:
+		if stage.brain != null and not stage.paused:
+			brains.append(stage.brain)
+	MateCrowd.step(brains, delta)
 
 
 # ---- Commands (from the menus) ---------------------------------------------------------

@@ -28,7 +28,7 @@ static var file_path := "user://settings.json"
 
 ## The on/off settings, by name. They are saved under the same names.
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
-	"ghost", "pause_for_fullscreen", "battery_saver"]
+	"ghost", "pause_for_fullscreen", "battery_saver", "collide"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -52,6 +52,9 @@ var auto_dance := true
 var gravity := true
 ## Music notes, sparkles, confetti and the like.
 var effects := true
+## Mates on the same screen bump into each other, instead of walking through one another (see
+## [MateCrowd]).
+var collide := true
 ## Stay above other windows.
 var always_on_top := true
 ## Let clicks on the empty space around a mate reach the windows underneath.
