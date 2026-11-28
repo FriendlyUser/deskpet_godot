@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All eleven buddies dancing](docs/buddies.gif)
+![All thirteen buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
@@ -50,12 +50,12 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 509 automatic checks cover the engine and the toolkit, and a tour of
+  setting is commented. 535 automatic checks cover the engine and the toolkit, and a tour of
   the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with eleven buddies:
+It comes with thirteen buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -170,6 +170,20 @@ flares into a burst of rays; **Flicker**, a jerky robot dance with its light stu
 in time and little sparks of electricity; and **Disco Glow**, spinning round while its light runs
 through the rainbow and throws spots of coloured light all round it. It is an original character.
 Pick it under **Character**, or start with `-- --character lightbulb`.
+
+![Scissors in six poses](docs/scissors.png)
+
+**Scissors** is a friendly pair of school scissors standing on the points of its two steel
+blades, which are its legs. Its coral and teal finger loops are its big round eyes, with a little
+face at the pivot screw, so every snip opens its eyes and its legs together. It walks with a
+snip-snip stride, blinks, gives a happy double snip, polishes a blade until it gleams, sits with
+its blades out in front swinging them, and naps shut, leaning on its points. It snips open and
+shut on every beat of the built-in dance moves (**Snip Step**) and has three dances of its own:
+**Confetti Cut**, snipping a sheet of coloured paper to pieces and flinging the confetti up;
+**Paper Chain**, cutting out a chain of little paper dolls that unfold and dance beside it before
+they flutter away; and **Scissor Kick**, a can-can of high kicks with its blades and a bow. It is
+an original character, drawn by its own script (in `characters/scissors/_source`), like the
+Lightbulb. Pick it under **Character**, or start with `-- --character scissors`.
 
 ![Gorilla in six poses](docs/gorilla.png)
 
@@ -435,6 +449,7 @@ characters/            the characters that come with the app
   pebble/              Pebble the penguin (the same)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
   lightbulb/           the Lightbulb (the same, WebP sprite sheets drawn like Ember's)
+  scissors/            Scissors (the same, drawn by a script grown out of the Lightbulb's)
   gorilla/             the Gorilla (the same, drawn with chibi_art.py like Pebble)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share

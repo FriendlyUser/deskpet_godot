@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased: Scissors and the Gorilla
+
+### New
+- **Scissors**, a friendly pair of school scissors standing on the points of its two steel blades,
+  which are its legs. Its coral and teal finger loops are its big round eyes, with a little face
+  at the pivot screw, so every snip opens its eyes and its legs together. It walks with a
+  snip-snip stride, gives a happy double snip, polishes a blade until it gleams, sits swinging its
+  blades and naps shut, leaning on its points. It snips open and shut on every beat of the
+  built-in moves (**Snip Step**) and has three dances of its own: **Confetti Cut** (a sheet of
+  coloured paper snipped to pieces and flung up), **Paper Chain** (a chain of little paper dolls
+  cut out, unfolding to dance beside it before they flutter away) and **Scissor Kick** (a can-can
+  of high kicks and a bow). Pick it under **Character**, or start with `-- --character scissors`.
+- **Gorilla**, a big, gentle chibi silverback: charcoal fur with a silver saddle, a lighter grey
+  face, chest, palms and soles, kind brown eyes, and long arms, so it stands and walks on its
+  knuckles. It scratches its head, pats its chest proudly, peels a banana and offers us a bite,
+  and naps sitting up with its arms folded. It bounces with its fists pumping on every beat of the
+  built-in moves (**Gorilla Groove**) and has three dances of its own: **Chest Drum** (booms going
+  out, then a proud, silent roar), **Banana Juggle** (three bananas, the last caught in its mouth)
+  and **Vine Swing** (a leafy vine drops in; out and back, and a thump). A cool rim light keeps
+  its dark fur clear on a dark desktop. Pick it under **Character**, or start with
+  `-- --character gorilla`.
+- Both are original characters drawn entirely by scripts: Scissors by its own
+  `characters/scissors/_source/make_frames.py` (grown out of the Lightbulb's), the Gorilla by
+  `characters/gorilla/_source/make_frames.py` with `tools/chibi_art.py`, which is unchanged.
+  Scissors takes about 105 MB with every animation loaded and 3.3 MB on disk, the Gorilla about
+  129 MB and 3.6 MB. The README, the About page, the help, the guides and the AI disclosure name
+  them.
+
+### Changed
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) show all thirteen buddies: six in the first group and seven in the
+  second, every dancer drawn a little smaller so seven side by side still leave room.
+
+### Checked
+- 26 more automatic checks (535 in all): both load with every animation, with their names,
+  heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
+  loading; and each lives a simulated minute and a half like the others.
+- The command-line check runs `--check-character` on both (46 checks), the desktop tour turns a
+  mate into each (56 checks), and the quit check still closes every round.
+
 ## Unreleased: the Lightbulb
 
 ### New

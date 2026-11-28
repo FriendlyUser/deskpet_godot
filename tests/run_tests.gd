@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_test_scarecrow()
 	_test_jester()
 	_test_lightbulb()
+	_test_scissors()
 	_test_gorilla()
 	_test_bard_and_swordsman()
 	_test_image_template()
@@ -397,6 +398,33 @@ func _test_lightbulb() -> void:
 		"Disco Glow lasts 4 s and Bright Idea 2 s")
 	_check(_unshrunk(bulb), "no clip of Lightbulb is shrunk on loading")
 	bulb.close()
+
+
+func _test_scissors() -> void:
+	print("Scissors (picture character drawn by its own script, like the Lightbulb)")
+	var result: Variant = SpritePackLoader.load_pack("scissors", "res://characters/scissors")
+	_check(result is SpriteCharacter, "Scissors loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var scissors: SpriteCharacter = result
+	_check(scissors.load_now(true) and scissors.problem() == "", "every clip of Scissors decodes")
+	_check(scissors.display_name == "Scissors" and is_equal_approx(scissors.preferred_height, 185.0) and scissors.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(scissors)
+	_check(dance_names == ["Snip Step", "Confetti Cut", "Paper Chain", "Scissor Kick"], "dances in order: %s" % [dance_names])
+	var idle := scissors.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
+	# Its everyday clips are saved at 1.1 pixels a unit and its three dances at fewer (0.9, 0.8 and
+	# 0.95), each with a scale that draws it back up to the same size as the rest.
+	var scales := {"dance_confetti_cut": 1.1 / 0.9, "dance_paper_chain": 1.1 / 0.8, "dance_scissor_kick": 1.1 / 0.95}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(scissors.get_clip(key).frames(true).scale - scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(scissors.get_clip("dance_paper_chain").seconds, 4.0) and is_equal_approx(scissors.get_clip("dance_confetti_cut").seconds, 2.0),
+		"Paper Chain lasts 4 s and Confetti Cut 2 s")
+	_check(_unshrunk(scissors), "no clip of Scissors is shrunk on loading")
+	scissors.close()
 
 
 func _test_gorilla() -> void:
