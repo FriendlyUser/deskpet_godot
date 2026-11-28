@@ -13,6 +13,19 @@
   no longer on GitHub), checks its SHA-256, and keeps only the platforms the app ships, without
   the editor's "updater" plug-in. 31 MB instead of 97.
 
+### Releasing on Steam
+- **No API key is needed to release**, and docs/STEAM.md (Step 4) now says what is: a build
+  account (a Steam login with two Steamworks permissions), Steam Guard once per computer, and
+  the depot IDs. The default branch is always put live by hand in Steamworks.
+- `steam/upload.sh` uses the steamcmd of the Steamworks SDK (from
+  partner.steamgames.com/downloads/list) when it is unzipped into `steam/sdk/` (git-ignored), or
+  any steamcmd on the PATH or in `STEAMCMD`. `--login` logs the build account in once and prints
+  the `gh secret set` commands for the automatic build.
+- The automatic build's Steam job runs in a GitHub environment, `steam`: its secrets can be kept
+  there, and it can ask for approval before each upload. Depot IDs can be given
+  (`STEAM_DEPOT_WINDOWS`, `STEAM_DEPOT_LINUX`, `STEAM_DEPOT_MACOS`) when they are not App ID +
+  1, 2, 3.
+
 ### Fixed
 - Starting Steam no longer asks GodotSteam anything before Steam has started (GodotSteam
   reports an error for each such call): the start-up call's own answer says whether it worked.

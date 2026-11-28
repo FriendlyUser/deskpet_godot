@@ -270,25 +270,70 @@ Cards** (offered by Valve once a game sells enough; needs card art), and **Steam
 
 ## Step 4: uploading builds
 
-**Automatically.** Pushing a tag such as `v1.6.0` runs the "Build" workflow. With these set in
-the repository (Settings > Secrets and variables > Actions), it also exports Windows, Linux and
-macOS builds with the App ID in them and uploads them with SteamPipe, to the branch `beta` (or
-the variable `STEAM_BRANCH`):
+**No API key is needed to release.** Builds go up with SteamPipe (Valve's `steamcmd`), which
+logs in as a Steam account: the *build account*. What it takes
+([Uploading to Steam](https://partner.steamgames.com/doc/sdk/uploading)):
+
+- **A build account**: a Steam account (best made just for this, at
+  [store.steampowered.com/join](https://store.steampowered.com/join)) that an administrator of
+  your Steamworks account adds and gives only the permissions **Edit App Metadata** and
+  **Publish App Changes To Steam**. Steam Guard asks for a code the first time it logs in on a
+  computer; after that the login is kept in steamcmd's `config/config.vdf`.
+- **The App ID and the depot IDs** (App Admin > SteamPipe > Depots): normally App ID + 1
+  (Windows), + 2 (Linux) and + 3 (macOS).
+- **Putting a build live on the default branch is always done by hand**, in Steamworks >
+  SteamPipe > Builds: Steam does not let a script do it. Scripts may put a build live on another
+  branch (`beta`). Valve also says a build account that sets builds live for a released game
+  needs a phone number or the Steam Mobile app on it, to confirm.
+- **A Steamworks Web API key is not involved.** Publisher Web API keys are for a game's own
+  servers calling Valve's Web API; this app has none. Valve's rule for them: never ship one in a
+  game, and never commit one.
+
+**What to get from [Steamworks downloads](https://partner.steamgames.com/downloads/list)** (it
+asks you to sign in to Steamworks): the **Steamworks SDK**. Of it, this project uses only
+`tools/ContentBuilder`, the uploader: unzip the SDK into `steam/` (making `steam/sdk/`, which git
+ignores) and `steam/upload.sh` uses its steamcmd. Everything else in it is already covered:
+Valve's runtime libraries come with GodotSteam (Step 1), and the automatic build downloads
+steamcmd by itself. Do not commit the SDK: only those runtime libraries may be shipped.
+
+**By hand** (a release whenever you choose; nothing stored on GitHub):
+
+1. Get the builds: download the Windows, Linux and macOS packages from the "Build" workflow (or
+   export them in Godot with the App ID set), then lay them out for the depots:
+   `sh steam/upload.sh --unpack DIR` (DIR holds the downloaded packages).
+2. Once per computer, log in so Steam Guard knows it (it asks for the password and a code):
+   `STEAM_USERNAME=YOUR_BUILD_ACCOUNT sh steam/upload.sh --login`
+3. Upload: `STEAM_APP_ID=... STEAM_DEPOT_WINDOWS=... STEAM_DEPOT_LINUX=... STEAM_DEPOT_MACOS=...
+   STEAM_USERNAME=YOUR_BUILD_ACCOUNT sh steam/upload.sh beta` (`PREVIEW=1` checks everything
+   without uploading; without `beta` the build is only uploaded).
+4. Try it on the beta branch, then put it live in Steamworks > SteamPipe > Builds.
+
+steamcmd comes from the SDK (above) or [on its own](https://developer.valvesoftware.com/wiki/SteamCMD)
+(on the PATH, or named by `STEAMCMD`).
+
+**Automatically.** Pushing a tag such as `v1.6.0` runs the "Build" workflow. With these set
+(Settings > Secrets and variables > Actions), it also exports Windows, Linux and macOS builds
+with the App ID in them and uploads them with SteamPipe to the branch `beta` (or
+`STEAM_BRANCH`), never to the default one:
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Variable | `STEAM_APP_ID` | the App ID |
+| Variable | `STEAM_APP_ID` | the App ID. A *repository* variable (the job checks it before it enters its environment). |
 | Variable | `STEAM_BRANCH` | optional; a branch made in Steamworks (SteamPipe > Builds). Never `default`. |
+| Variable | `STEAM_DEPOT_WINDOWS`, `STEAM_DEPOT_LINUX`, `STEAM_DEPOT_MACOS` | optional; the depot IDs, if they are not App ID + 1, + 2, + 3 |
 | Variable | `STEAM_ALLOW_API_KEYS` | optional; `false` takes the AI keys tab out of the Steam builds |
 | Variable | `STEAM_CHARACTERS` | optional; the buddies the Steam builds ship (folder names). Unset: all of them |
-| Secret | `STEAM_USERNAME` | a Steam account made only for uploading builds |
-| Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64, after logging in once with steamcmd so Steam Guard knows it (see [steam-deploy](https://github.com/game-ci/steam-deploy)) |
+| Secret | `STEAM_USERNAME` | the build account's name |
+| Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64: `sh steam/upload.sh --login` says where it is and prints the commands that store both secrets |
+
+The upload job runs in a GitHub **environment** named `steam` (GitHub makes it the first time).
+The two secrets can be repository secrets, or kept in that environment (Settings > Environments
+> steam > Environment secrets) so that only this job can read them. Add yourself under
+**Required reviewers** there and every upload waits for your approval. If steamcmd ever asks for
+a new Steam Guard code, run `--login` again and replace `STEAM_CONFIG_VDF`.
 
 Try the build on the beta branch (Steam > the game > Properties > Betas), then put it live on
 the default branch in Steamworks > SteamPipe > Builds.
-
-**By hand.** `steam/upload.sh` lays the downloaded packages out for the depots and runs
-steamcmd; the top of the file explains it.
 
 ## Things to test on Steam before release
 
