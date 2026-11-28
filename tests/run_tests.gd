@@ -39,6 +39,7 @@ func _initialize() -> void:
 	_test_image_template()
 	_test_sprite_maps()
 	_test_clip_check()
+	_test_background_work()
 	_test_painter()
 	_test_remix()
 	_test_brain()
@@ -74,6 +75,7 @@ func _process(_delta: float) -> bool:
 	SteamService.use(null)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
+	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	quit(0 if _failed == 0 else 1)
 	return true
 
@@ -502,6 +504,75 @@ func _test_clip_check() -> void:
 			"the damaged clip is reported, and only that one: %s" % pack.problem())
 		pack.close()
 	for file in ["idle.png", "walk.png", "dance_wiggle.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+func _test_background_work() -> void:
+	print("Background work stops as the app quits, so Godot can always shut down")
+	# Godot runs one low-priority task at a time here and queues the rest: the case that
+	# once kept the app from ever exiting (see BackgroundWork).
+	var done: Array[int] = []
+	var lock := Mutex.new()
+	var work := func(i: int) -> void:
+		OS.delay_msec(60)
+		lock.lock()
+		done.append(i)
+		lock.unlock()
+	var started := Time.get_ticks_msec()
+	var ids: Array[int] = []
+	for i in range(3):
+		ids.append(BackgroundWork.post(work.bind(i), "test %d" % i))
+	_check(BackgroundWork.running() == 3, "three pieces of work are under way: %d" % BackgroundWork.running())
+	_check(BackgroundWork.stop(), "stopping waits until they have all finished")
+	_check(done.size() == 3 and BackgroundWork.running() == 0, "all three ran to the end: %s" % [done])
+	_check(Time.get_ticks_msec() - started >= 60, "(and it did wait for them)")
+	for id in ids:
+		WorkerThreadPool.wait_for_task_completion(id)  # (Godot needs every task waited for once)
+	var refused := BackgroundWork.post(func() -> void: done.append(99), "too late")
+	OS.delay_msec(50)
+	_check(refused == -1 and not done.has(99) and BackgroundWork.running() == 0,
+		"once stopped, nothing new starts")
+
+	# A buddy whose animations are wanted after that: nothing is decoded, nothing goes wrong.
+	var dir := "user://_test_background_work"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var picture := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(10, 10, 20, 40), Color.BLUE)
+	for file in ["idle.png", "walk.png", "sit.png"]:
+		picture.save_png(dir.path_join(file))
+	var result: Variant = SpritePackLoader.load_pack("work", dir)
+	_check(result is SpriteCharacter, "a buddy still opens while background work is stopped")
+	if result is SpriteCharacter:
+		var pack: SpriteCharacter = result
+		pack.check_clips()
+		pack.prepare("walk")
+		_check(pack.get_clip("walk").frames() == null and pack.get_clip("walk").failure() == ""
+				and BackgroundWork.running() == 0,
+			"its other animations are not decoded, and are not marked as broken either")
+		var jobs := BackgroundJobs.new()
+		var job_ran := [false]
+		jobs.run(func() -> bool: return true, func(_r: Variant) -> void: job_ran[0] = true)
+		_check(not jobs.busy() and not job_ran[0], "and no job starts")
+		jobs.free()
+
+		BackgroundWork.restart()
+		pack.prepare("walk")
+		var waited := 0
+		while pack.get_clip("walk").frames() == null and waited < 5000:
+			OS.delay_msec(10)
+			waited += 10
+		_check(pack.get_clip("walk").in_memory(), "once work may start again, the animation is decoded")
+
+		# A closed buddy decodes nothing more, even if something still asks it to.
+		pack.close()
+		pack.prepare("sit")
+		var sit := pack.get_clip("sit").frames()
+		var idle := pack.get_clip("idle").frames(true)
+		_check(sit == null and idle == null and pack.bytes_in_memory() == 0 and BackgroundWork.running() == 0,
+			"once closed, a buddy decodes nothing more, even when its animations are asked for")
+	BackgroundWork.restart()
+	for file in ["idle.png", "walk.png", "sit.png"]:
 		DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
 

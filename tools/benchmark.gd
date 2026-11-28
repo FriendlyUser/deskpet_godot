@@ -68,6 +68,7 @@ func _run() -> void:
 			await _bench_draw()
 		if "gif" in _parts:
 			_bench_gif()
+	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	quit()
 
 

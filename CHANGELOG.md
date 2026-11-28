@@ -53,17 +53,35 @@
   disk, Jester about 141 MB and 4.4 MB. The README, the About page, the help, the guides and the
   AI disclosure name them.
 
+### Fixed
+- **The app could fail to close.** Now and then, quitting right after mates had switched buddy
+  (seen in long runs with four mates, two at once on a busy computer) left the process running
+  for good, with nothing on screen. As the app quit it let go of every animation, and the mates'
+  last frame asked for them all again; if two of those were being decoded at once, one was still
+  waiting for a thread when Godot shut its thread pool down, and Godot then waits forever. That
+  last part is a bug in Godot itself (4.7.2, 4.8 RC 1 and its master branch: two low-priority
+  tasks still running at quit are enough). Now all the app's background work goes through one
+  place (`app/background_work.gd`): once quitting begins nothing new starts, what had started is
+  waited for, and a closed buddy draws and decodes nothing more. Every way out of the app (and of
+  the tests, the benchmark and the video tour) goes through it.
+
 ### Changed
 - The video tour (`docs/tutorial.mp4`, now 81 s) and the dancing picture at the top of the
   README (`docs/buddies.gif`) show all ten buddies: the first five dancing in step, then the
   other five, each in a dance of its own. `tools/tutorial/render_video.sh` now makes both.
 
 ### Checked
-- 26 more automatic checks (472 in all): both load with every animation, with their names,
+- 26 more automatic checks (472 before the fix above): both load with every animation, with their names,
   heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
   loading; and each lives a simulated minute and a half like the others.
 - The command-line check runs `--check-character` on both (43 checks), and the desktop tour
   turns a mate into each (53 checks).
+- A **quit check** (`tests/desktop/quit_check.sh`, also in the automatic build): five mates
+  switch buddy again and again, then the app quits while their new animations are being decoded,
+  and it must close by itself within 20 seconds, with no background work left. Before the fix it
+  never closed (5 rounds of 5); now it closes within a second, also with every core busy (10 of
+  10). Ten more automatic checks (482 in all) cover the background work stopping and a closed
+  buddy staying closed.
 
 ## Unreleased: lighter on the computer, and checked from end to end before launch
 
