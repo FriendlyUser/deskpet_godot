@@ -81,35 +81,41 @@ roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot t
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
 
-![Sherlock in seven poses](docs/sherlock.png)
+![Sherlock in eight poses](docs/sherlock.png)
 
-**Sherlock** is a pocket-sized detective in a deerstalker and a tweed Inverness coat, never
-without his magnifying glass. He raises it to look about (his eye swims up huge behind the
-lens), strokes his chin in thought, examines his shoes when he sits down, and dozes with his hat
-tipped over his eyes; his cape and coat tails swing after him when he moves. He waves his glass
-on every beat of the built-in dance moves, and has three dances of his own: **Violin Solo**,
-playing with his eyes closed as the notes float up; **Elementary!**, puzzling under a "?" until
-it comes to him in a burst of sparkles; and **On the Case**, a ten-second mystery in which he
-spots paw prints, sneaks after them through his glass and finds the kitten that made them,
-which rides home on his hat. Pick him under **Character**, or start with
-`-- --character sherlock`.
+**Sherlock** is a pocket-sized detective in a checked deerstalker and a tan trench coat, with
+tousled brown hair, big blue eyes and a red tie, never without his magnifying glass. He stands
+with it at his chest, and every so often raises it to his eye (which swims up large behind the
+lens) and looks about through it, or gives a wave. When he sits he turns the glass on his own
+boots and taps his toes; he dozes with his hat slipped down over his brow. He waves his glass
+beside his head on every beat of the built-in dance moves, and has three dances of his own:
+**Violin Solo**, playing with his eyes closed as the notes float up; **Elementary!**, puzzling
+with a hand at his hat under a "?" until it comes to him in a burst of sparkles and a hop; and
+**On the Case**, a ten-second mystery in which paw prints appear, he follows them through his
+glass and finds the kitten that made them, which rides home on his hat. Pick him under
+**Character**, or start with `-- --character sherlock`.
 
-![Dracula in six poses](docs/dracula.png)
+![Dracula in eight poses](docs/dracula.png)
 
-**Dracula** is a little vampire count with a widow's peak, red eyes and two small fangs, in a
-tall-collared cape that is black outside and crimson inside, with a pet bat that hangs from his
-collar. His cape stirs as he stands, his bat wakes now and then to fly once round his head, he
-sips from a goblet when he sits, and he naps wrapped in his cape with the bat asleep upside
-down beside him. He flings his cape wide on every beat of the built-in dance moves, and has two
-dances of his own: **Bat Swarm**, vanishing in a puff of smoke while a swarm of bats circles
+**Dracula** is a little vampire count with slicked-back hair and a widow's peak, pointed ears,
+big ruby eyes and one small fang, in a tall collar and a black cape lined with crimson, with a
+lace jabot, an embroidered waistcoat and white gloves. He stands with his cape held out on one
+arm, and every so often raises his hand and waves, or sweeps the cape out with a glint on his
+fang. When he sits, his little bat flutters down onto his glove and he laughs; he naps with his
+head on one side. He flings his cape wide on every beat of the built-in dance moves, and has two
+dances of his own: **Bat Swarm**, vanishing in a burst of smoke while a swarm of bats circles
 where he stood; and **Night Flight**, ten seconds as a bat looping under a crescent moon with
 his little bat close behind, before he lands as himself with a bow. Pick him under
 **Character**, or start with `-- --character dracula`.
 
 Sherlock Holmes (from Arthur Conan Doyle's stories) and Count Dracula (from Bram Stoker's novel)
-are public-domain characters. These two are original designs, drawn entirely by the scripts in
-their `_source` folders with the drawing tools in `tools/chibi_art.py`; nothing in them is
-traced or taken from a picture.
+are public-domain characters. **Each of these two buddies is made from one picture**, which the
+app's author made with an AI image generator (`_source/picture.jpg` in the buddy's folder). A
+script lifts the figure off the paper, cuts it into parts along the drawn lines, paints in what
+the parts hid, and moves the parts like a paper puppet, with the tools in
+`tools/puppet_art.py`: every frame is that picture, moved, at 30 frames a second, so the buddy
+looks exactly like its picture whatever it is doing. Each buddy's `_source/README.md` tells how,
+and [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md) says what that means for the app.
 
 ![Pebble in seven poses](docs/pebble.png)
 
@@ -421,8 +427,8 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
-  sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
-  pebble/              Pebble the penguin (the same)
+  sherlock/, dracula/  Sherlock the detective and Dracula the vampire (each made from one picture by its _source script)
+  pebble/              Pebble the penguin (drawn by its _source script)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
@@ -437,7 +443,8 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Pebble, Scarecrow, Jester)
+  puppet_art.py        tools for buddies made from one picture, cut into parts and moved like a paper puppet (Sherlock, Dracula)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
@@ -617,13 +624,17 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
-and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
-directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those nine
-buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
-sound generator made any of the bundled pictures or animations. The designs of five of them
-(Pebble, Scarecrow, Jester, Lark and Rowan) follow AI-generated reference pictures made by the
-author, which are not in the app.
+help, and the scripts that draw or move its buddies) was written by **Claude**, Anthropic's AI
+model, in Claude Code, with David Li directing the work. Every such commit says so in a
+`Co-Authored-By: Claude ...` line.
+
+**Two buddies are made from AI-generated pictures.** Sherlock and Dracula are each one picture,
+made by the author with an AI image generator, which a script cuts into parts and moves: what
+you see of those two is AI-generated artwork, animated by code. The other buddies' pictures are
+not: Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are drawn by scripts, out of
+shapes, and Remix by the app's own code. The designs of five of those (Pebble, Scarecrow,
+Jester, Lark and Rowan) follow AI-generated reference pictures made by the author, which are
+not in the app. No AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -641,8 +652,8 @@ Buddy Studio Desktop is made by **David Li**. For more information, questions, i
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
 Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are original characters made for
-Buddy Studio Desktop, which is built with the Godot engine. Sherlock and Dracula are original
-designs of two public-domain characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
+Buddy Studio Desktop, which is built with the Godot engine. Sherlock and Dracula are chibi
+versions of two public-domain characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
