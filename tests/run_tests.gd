@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_test_scarecrow()
 	_test_jester()
 	_test_lightbulb()
+	_test_gorilla()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -396,6 +397,32 @@ func _test_lightbulb() -> void:
 		"Disco Glow lasts 4 s and Bright Idea 2 s")
 	_check(_unshrunk(bulb), "no clip of Lightbulb is shrunk on loading")
 	bulb.close()
+
+
+func _test_gorilla() -> void:
+	print("Gorilla (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("gorilla", "res://characters/gorilla")
+	_check(result is SpriteCharacter, "Gorilla loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var gorilla: SpriteCharacter = result
+	_check(gorilla.load_now(true) and gorilla.problem() == "", "every clip of Gorilla decodes")
+	_check(gorilla.display_name == "Gorilla" and is_equal_approx(gorilla.preferred_height, 203.0) and gorilla.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(gorilla)
+	_check(dance_names == ["Gorilla Groove", "Banana Juggle", "Chest Drum", "Vine Swing"], "dances in order: %s" % [dance_names])
+	# A frame the same as the one before is kept once and shown for longer, so idle has fewer.
+	var idle := gorilla.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 63 and is_equal_approx(idle.duration(), 8.0), "idle has 63 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var full_size := true
+	for key: String in ["dance_chest_drum", "dance_banana_juggle", "dance_vine_swing"]:
+		full_size = full_size and absf(gorilla.get_clip(key).frames(true).scale - 1.0 / 0.7) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(gorilla.get_clip("dance_vine_swing").seconds, 4.0) and is_equal_approx(gorilla.get_clip("dance_chest_drum").seconds, 2.0),
+		"Vine Swing lasts 4 s and Chest Drum 2 s")
+	_check(_unshrunk(gorilla), "no clip of Gorilla is shrunk on loading")
+	gorilla.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.

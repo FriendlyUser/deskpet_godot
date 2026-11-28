@@ -171,6 +171,20 @@ in time and little sparks of electricity; and **Disco Glow**, spinning round whi
 through the rainbow and throws spots of coloured light all round it. It is an original character.
 Pick it under **Character**, or start with `-- --character lightbulb`.
 
+![Gorilla in six poses](docs/gorilla.png)
+
+**Gorilla** is a big, gentle chibi silverback: charcoal-black fur with a silver saddle on its back,
+a lighter grey face, chest, palms and soles, kind brown eyes under a heavy brow, and long strong
+arms, so it stands and walks on its knuckles. It looks about, scratches its head, gives its chest
+two proud little pats, sits down to peel a banana and offers us a bite, and naps sitting up with
+its arms folded and its mouth open. It bounces with its fists pumping on every beat of the
+built-in dance moves (**Gorilla Groove**) and has three dances of its own: **Chest Drum**, rising
+up tall to drum its chest with booms going out, then a proud, silent roar; **Banana Juggle**,
+three bananas in a cascade until it catches the last one in its mouth; and **Vine Swing**, when a
+leafy vine drops in and it swings out and back and lands with a thump. It is an original
+character, drawn by the script in `characters/gorilla/_source` with the drawing tools below.
+Pick it under **Character**, or start with `-- --character gorilla`.
+
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** carries a honey-coloured lute with a carved rosette and a red ribbon on its
@@ -421,6 +435,7 @@ characters/            the characters that come with the app
   pebble/              Pebble the penguin (the same)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
   lightbulb/           the Lightbulb (the same, WebP sprite sheets drawn like Ember's)
+  gorilla/             the Gorilla (the same, drawn with chibi_art.py like Pebble)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)
@@ -434,7 +449,7 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester, Gorilla)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws a buddy in a row of poses, as in docs/lark.png (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
