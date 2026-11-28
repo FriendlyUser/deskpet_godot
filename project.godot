@@ -35,6 +35,10 @@ window/subwindows/embed_subwindows=false
 window/per_pixel_transparency/allowed=true
 window/handheld/orientation=6
 
+[input_devices]
+
+joypads/ignore_joypad_on_unfocused_application=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

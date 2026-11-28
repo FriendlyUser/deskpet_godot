@@ -154,6 +154,39 @@ static func line_edit(text: String = "", placeholder: String = "") -> LineEdit:
 	return e
 
 
+## The strings in [param among] closest to [param typed], best first and at most
+## [param at_most] of them, found with Godot's [FuzzySearch]: what a search box shows when
+## nothing has the letters exactly as they were typed (a typo). Only good matches are given:
+## FuzzySearch scores a close one above 0.
+static func closest(typed: String, among: PackedStringArray, at_most: int = 5) -> PackedStringArray:
+	var fuzzy := FuzzySearch.new()
+	fuzzy.max_results = at_most
+	var out := PackedStringArray()
+	for found: FuzzySearchMatch in fuzzy.search_all(typed, among):
+		if found.score > 0.0:
+			out.append(found.target)
+	return out
+
+
+## [param typed] with each word of four letters or more that is not in [param words] replaced
+## by the closest one that is (see [method closest]), or "" if no word needed changing or none
+## could be. Shorter words ("a", "the") are left as they are.
+static func corrected(typed: String, words: PackedStringArray) -> String:
+	var known := {}
+	for w in words:
+		known[w] = true
+	var out := PackedStringArray()
+	var changed := false
+	for word in typed.split(" ", false):
+		var better := closest(word, words, 1) if not known.has(word) and word.length() >= 4 else PackedStringArray()
+		if not better.is_empty():
+			out.append(better[0])
+			changed = true
+		else:
+			out.append(word)
+	return " ".join(out) if changed else ""
+
+
 ## A number box from [param lowest] to [param highest] in steps of [param step], set to [param value].
 static func spin(lowest: float, highest: float, step: float, value: float) -> SpinBox:
 	var s := SpinBox.new()

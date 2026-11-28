@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_user_files()
 	_test_hardening()
 	_test_frame_rate()
+	_test_godot_48()
 	_test_achievements()
 	_test_steam()
 	_test_autostart()
@@ -1664,6 +1665,46 @@ func _test_importer() -> void:
 
 
 # ---- Steam, achievements, and the rest of what a store release needs ------------------------
+
+## What the app takes from Godot 4.8: a controller does nothing while another program has the
+## focus, and a mistyped search in Buddy Studio still finds what was meant (FuzzySearch).
+func _test_godot_48() -> void:
+	print("Godot 4.8")
+	_check(ProjectSettings.get_setting("input_devices/joypads/ignore_joypad_on_unfocused_application") == true,
+		"a controller does nothing to the app while another program has the focus (a game played with a gamepad)")
+	var words := PackedStringArray(["dance", "dances", "shortcut", "export", "inbox", "wander"])
+	_check(StudioUI.closest("dnace", words)[0] == "dance" and StudioUI.closest("zzzz", words).is_empty(),
+		"the closest word to a typo is found, and nothing for gibberish")
+	_check(StudioUI.corrected("exprot the inbx", words) == "export the inbox" and StudioUI.corrected("dance", words) == "",
+		"each mistyped word is corrected, short ones are left, and a search with no typo is left alone")
+	# A stand-in for Buddy Studio, with the one property the tabs read from it.
+	var studio_script := GDScript.new()
+	studio_script.source_code = "extends Node\nvar compact := false\n"
+	studio_script.reload()
+	var studio := Node.new()
+	studio.set_script(studio_script)
+	var help: Node = load("res://tools/studio/help_tab.gd").new()
+	help.call("setup", studio)
+	help.call("_filter", "dnace")
+	var found: Array = help.get("_visible_pages")
+	var note: Label = help.get("_empty")
+	_check(not found.is_empty() and note.visible and note.text.contains("dance"),
+		"the help, searched for \"dnace\", shows the pages about dancing and says so: %s" % note.text)
+	help.call("_filter", "zzzz")
+	_check((help.get("_visible_pages") as Array).is_empty() and note.text == Labels.text("studio.help_none"),
+		"and for gibberish says no page mentions it")
+	var labels: Node = load("res://tools/studio/labels_tab.gd").new()
+	labels.call("setup", studio)
+	(labels.get("_filter") as LineEdit).text = "menu." + "qiut"  # (two parts, so it is not taken for a label)
+	labels.call("_fill")
+	var tree: Tree = labels.get("_tree")
+	var first := tree.get_root().get_first_child()
+	_check(first != null and first.get_text(0) == "menu.quit" and (labels.get("_guessed") as Label).visible,
+		"the Labels tab, filtered by \"menu.qiut\", lists menu.quit and says why")
+	help.free()
+	labels.free()
+	studio.free()
+
 
 func _test_frame_rate() -> void:
 	print("Frame rate")

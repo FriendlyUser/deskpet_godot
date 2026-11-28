@@ -10,6 +10,7 @@ extends VBoxContainer
 
 var _studio: Node
 var _filter: LineEdit
+var _guessed: Label  # says when the filter showed the closest labels instead (a typo)
 var _tree: Tree
 var _target: OptionButton
 var _targets := PackedStringArray()
@@ -46,6 +47,9 @@ func _build() -> void:
 			_edited[entry[0]] = entry[1]
 		_fill()))
 	add_child(bar)
+	_guessed = StudioUI.note("")
+	_guessed.visible = false
+	add_child(_guessed)
 
 	_tree = Tree.new()
 	_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -64,19 +68,48 @@ func _build() -> void:
 	add_child(_tree)
 
 
-## Lists every label whose key, default or current text contains the filter.
+## Lists every label whose key, default or current text contains the filter. If none does,
+## the filter may be mistyped, and the labels whose key is closest to it are listed instead
+## ([method StudioUI.closest]).
 func _fill() -> void:
 	_tree.clear()
 	var root := _tree.create_item()
 	var wanted := _filter.text.strip_edges().to_lower()
 	var current := Labels.overrides()
-	for entry: Array in Labels.entries():
+	var shown := _list(wanted, current, root)
+	_guessed.visible = false
+	if shown == 0 and wanted.length() >= 3:
+		var keys := PackedStringArray()
+		for entry: Array in Labels.entries():
+			keys.append(entry[0])
+		var guesses := StudioUI.closest(wanted, keys, 8)
+		if not guesses.is_empty():
+			_list("", current, root, guesses)
+			_guessed.text = Labels.text("studio.search_guessed", {"typed": _filter.text.strip_edges(), "found": guesses[0]})
+			_guessed.visible = true
+
+
+## Adds a row for every label that has [param wanted] in its key or text (or, if
+## [param only] is given, for those keys, in that order), and returns how many.
+func _list(wanted: String, current: Dictionary, root: TreeItem, only: PackedStringArray = PackedStringArray()) -> int:
+	var entries := Labels.entries()
+	if not only.is_empty():
+		var by_key := {}
+		for entry: Array in entries:
+			by_key[entry[0]] = entry
+		entries = []
+		for key in only:
+			if by_key.has(key):
+				entries.append(by_key[key])
+	var count := 0
+	for entry: Array in entries:
 		var key: String = entry[0]
 		var default_text: String = entry[1]
 		var yours: String = _edited.get(key, current.get(key, default_text))
 		if wanted != "" and not (key.to_lower().contains(wanted) or default_text.to_lower().contains(wanted)
 				or yours.to_lower().contains(wanted)):
 			continue
+		count += 1
 		var item := _tree.create_item(root)
 		item.set_text(0, key)
 		item.set_text(1, default_text.replace("\n", " / "))
@@ -87,6 +120,7 @@ func _fill() -> void:
 		item.set_edit_multiline(2, default_text.contains("\n"))
 		if yours != default_text:
 			item.set_custom_color(2, StudioUI.ACCENT)
+	return count
 
 
 func _save() -> void:
