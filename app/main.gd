@@ -130,6 +130,9 @@ func _ready() -> void:
 		_run_studio_only()
 		return
 	settings.shows_mates = true
+	# Closing the window goes through quit(), which asks Buddy Studio first if it is open with
+	# changes not saved yet.
+	get_tree().auto_accept_quit = false
 
 	var inside := Platform.inside_window()
 	if Engine.is_embedded_in_editor() and not inside:
@@ -404,12 +407,12 @@ func _show_embedding_help() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_CLOSE_REQUEST:
+			# (Asked once this notification has been passed on, so the question Buddy Studio
+			# may put up is not handed the same close request.)
 			if _studio_only != null:
-				# (Asked once this notification has been passed on, so the question it may
-				# put up is not handed the same close request.)
 				_studio_only.call_deferred("close_when_done", quit)
 			else:
-				quit()
+				call_deferred("quit")
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# A phone's Back button closes whatever is on top: a menu or a message box, then
 			# the Settings page, then the app.
@@ -833,8 +836,18 @@ func show_character_report(near: MateStage) -> void:
 	StudioUI.tell_report(near, Labels.text("app.report_title"), PackChecker.report_for_library(library))
 
 
-## Saves the settings and closes the app.
+## Closes the app (from a mate's menu, the tray icon's menu, or closing the window). If Buddy
+## Studio is open with animation changes that are not saved yet, it asks first, and the app
+## goes on running if the user goes back to them.
 func quit() -> void:
+	if _studio != null and is_instance_valid(_studio):
+		_studio.call("close_when_done", quit_now)
+	else:
+		quit_now()
+
+
+## Saves the settings and closes the app straight away.
+func quit_now() -> void:
 	if conductor != null:
 		settings.save()
 	if achievements != null:

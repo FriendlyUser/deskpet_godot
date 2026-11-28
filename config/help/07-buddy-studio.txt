@@ -16,11 +16,11 @@ Buddy Studio is where buddies are made and changed. Open it from a buddy (right-
 | **Help** | This guide. |
 
 ## The Animations tab, step by step
-- Pick the buddy at the top, and an animation in the list on the left (or type a name such as `dance_spin` and press **Add animation**, or Enter). **Rename animation** and **Remove animation** work on the one picked.
+- Pick the buddy at the top, and an animation in the list on the left (or type a name such as `dance_spin` and press **Add animation**, or Enter). A new animation starts with the picture named after it, if there is one. **Rename animation** and **Remove animation** work on the one picked.
 - Choose the picture it comes from, and how many columns and rows of frames it has. Tick **Show the whole picture** to see the grid.
-- Set the frames per second, press **Play** to watch it, and click the picture to set where the feet are.
-- Press **Save** (Ctrl+S). Your buddy on the desktop changes straight away. Until then, **Not saved yet** shows next to it, **Undo** (Ctrl+Z) takes back the last change, and picking another buddy or closing Buddy Studio asks whether to save first.
-- **Add pictures...** copies new pictures or GIFs into the buddy; **Replace this animation's pictures...** gives the animation picked a new picture or GIF, or makes several pictures its frames. Changes not saved yet are kept.
+- Set the frames per second, press **Play** to watch it, and click the picture to set where the feet are. Clicking into **This frame lasts** stops it on the frame shown, so you can give that frame its own time.
+- Press **Save** (Ctrl+S). Your buddy on the desktop changes straight away. Until then, **Not saved yet** shows next to it, **Undo** (Ctrl+Z) takes back the last change, and picking another buddy, closing Buddy Studio or quitting {app} asks whether to save first.
+- **Add pictures...** copies new pictures or GIFs into the buddy; **Replace this animation's pictures...** gives the animation picked a new picture or GIF, or makes several pictures its frames. Changes not saved yet are kept, and the new frames show straight away.
 - Nothing is deleted: when you save, the pictures of an animation you removed are moved into the buddy's `_removed` folder, so it does not come back by its file name.
 
 ## Good to know

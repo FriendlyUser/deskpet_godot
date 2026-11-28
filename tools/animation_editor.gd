@@ -18,7 +18,8 @@ extends Control
 ## 5. Press Save (Ctrl+S). That writes character.json in the character's folder.
 ##
 ## Until it is saved, "Not saved yet" shows next to Save, Undo (Ctrl+Z) takes back the last
-## change, and picking another buddy (or closing Buddy Studio) asks whether to save first.
+## change, and picking another buddy (or closing Buddy Studio, or quitting the app while it is
+## open) asks whether to save first.
 ##
 ## "Add pictures..." copies pictures and animated GIFs into the character's folder (a GIF is
 ## turned into a sprite sheet); a file named after an animation replaces that animation's
@@ -77,11 +78,15 @@ var _choices: Array[String] = []   # the files and folders offered in the "Pictu
 var _dirty := false                # true when there are changes that are not saved yet
 var _unreadable := false           # true when character.json could not be read: saving would lose what is in it
 var _problem := ""                 # what is wrong with it, then
+var _disk_problem := ""            # what is wrong with character.json, broken on disk under changes here (see _merge_from_disk)
+var _frames_problem := ""          # why the frames of the animation picked could not be read ("" if they could)
 var _base: Dictionary = {}         # the character as its files say (see _snapshot), to tell edits here from changes on disk
+var _contents: Dictionary = {}     # picture path -> [when it was last changed and its size, what is in it] (see _content_of)
 var _undo: Array[Dictionary] = []  # earlier states (see _state), the latest last
 var _last_change := ""             # which box was changed last, and when (see _remember)
 var _last_change_at := 0
 var _question: ConfirmationDialog = null  # "save the changes?", while it is waiting for an answer
+var _saved_message := ""           # what the last Save said
 
 var _frames: Array[Texture2D] = []
 var _frame_size := Vector2.ONE
@@ -156,10 +161,16 @@ func _ready() -> void:
 ## Lists the picture characters again (after one was added or renamed), and reads the one that
 ## is open again if its files changed. Changes not saved yet are kept (see
 ## [method _merge_from_disk]), and so are the animation picked and the message shown; if its
-## files did not change (as after Save), nothing about it changes, Undo included.
+## files did not change (as after Save), nothing about it changes, Undo included. The frames of
+## the animation picked are always read again, as a picture can be replaced by another of the
+## same name. The message shown before stays only if it still holds: not after character.json
+## was fixed or broken, nor when the frames can no longer be read.
 func refresh() -> void:
 	var keep := _dir
 	var message := _status.text
+	# (A problem with the frames is found again if it is still there.)
+	var still_holds := keep != "" and not _unreadable and _disk_problem == "" \
+			and (_frames_problem == "" or message != _frames_problem)
 	_fill_characters()
 	var index := _folders.find(keep)
 	if index < 0:
@@ -182,7 +193,9 @@ func refresh() -> void:
 		read = _merge_from_disk()
 	elif _unreadable or not _same(_disk_snapshot(), _base):
 		_open_character(index, _key)
-	if read and not _unreadable:
+	else:
+		_reload_picked()
+	if read and still_holds and not _unreadable and _frames_problem == "":
 		_say(message)  # (what was said before, such as "Saved...", still holds)
 
 
@@ -196,7 +209,9 @@ func open_folder(folder: String) -> void:
 		return  # a drawn character, which has no pictures to edit; or nothing to do
 	if _dirty:
 		var stay_with := _dir
-		_ask_to_save(_switch_to.bind(folder), func() -> void: character_picked.emit(stay_with))
+		# (Once answered, Buddy Studio is told again which buddy is open: an earlier question
+		# that this one replaced may have put it back on this one meanwhile.)
+		_ask_to_save(_pick.bind(folder), func() -> void: character_picked.emit(stay_with))
 		return
 	_switch_to(folder)
 
@@ -394,6 +409,7 @@ func _build_ui() -> void:
 
 	form.add_child(_heading(Labels.text("editor.heading_timing")))
 	_frame_ms = _number(1, 60000, 1, _on_frame_ms_changed)
+	_frame_ms.get_line_edit().focus_entered.connect(_on_frame_ms_focused)
 	_field(form, Labels.text("editor.frame_ms"), _frame_ms)
 	_same_time = Button.new()
 	_same_time.text = Labels.text("editor.same_time")
@@ -462,16 +478,20 @@ func _say(message: String) -> void:
 
 ## Turns each control on or off for what can be done now: nothing without a character, only
 ## fixing character.json when it cannot be read, and the animation's settings only while one is
-## picked (and of those, only the ones that mean something for it).
+## picked (and of those, only the ones that mean something for it). While character.json on
+## disk has a mistake in it that was made after the changes here began, those changes can go on
+## being made, but nothing is written to the character's folder until it is fixed.
 func _update_controls() -> void:
 	var editable := _dir != "" and _options != null and not _unreadable
+	var writable := editable and _disk_problem == ""
 	var src := _src()
 	var clip := editable and src != null
-	_save_button.disabled = not editable
+	_save_button.disabled = not writable
+	_save_button.tooltip_text = _disk_problem_message() if editable and not writable else ""
 	_undo_button.disabled = _undo.is_empty()
 	_unsaved.visible = _dirty
-	_add_pictures_button.disabled = not editable
-	_replace_button.disabled = not clip
+	_add_pictures_button.disabled = not writable
+	_replace_button.disabled = not clip or not writable
 	for button: Button in [_export_button, _prompt_button, _rename_button, _remove_button]:
 		if button != null:
 			button.disabled = not clip
@@ -540,12 +560,14 @@ func _switch_to(folder: String) -> void:
 
 ## Asks what to do with the changes that are not saved yet: Save them, let them go ("Don't
 ## save"), or Cancel and carry on editing. [param then] is called after saving or letting go;
-## [param stay] after Cancel, or when saving did not work.
+## [param stay] after Cancel, or when saving did not work. Only the latest question counts: one
+## still waiting for an answer (the window was closed while another buddy was being picked, say)
+## is put away first, as if it had been answered Cancel.
 func _ask_to_save(then: Callable, stay: Callable = Callable()) -> void:
-	if _question != null and is_instance_valid(_question):
-		_question.queue_free()  # (the latest question is the one that counts)
+	_withdraw_question()
 	var dialog := ConfirmationDialog.new()
 	_question = dialog
+	dialog.set_meta("stay", stay)
 	dialog.title = Labels.text("editor.unsaved_title")
 	dialog.dialog_text = Labels.text("editor.unsaved_question", {"name": _name_edit.text})
 	dialog.dialog_autowrap = true
@@ -559,6 +581,22 @@ func _ask_to_save(then: Callable, stay: Callable = Callable()) -> void:
 	StudioUI.popup_scaled(self, dialog, Vector2i(500, 0))
 
 
+## Puts away the "save first?" question that is waiting for an answer, if there is one, as if
+## it had been answered Cancel: whatever asked it goes back to how it was. (It is hidden at once,
+## so a question asked straight after can take its place in front of the window.)
+func _withdraw_question() -> void:
+	if _question == null or not is_instance_valid(_question):
+		_question = null
+		return
+	var earlier := _question
+	_question = null
+	earlier.hide()
+	earlier.queue_free()
+	var stay: Callable = earlier.get_meta("stay", Callable())
+	if stay.is_valid():
+		stay.call()
+
+
 ## What [method _ask_to_save] was answered with: "save", "discard" or "cancel".
 func _answer(dialog: ConfirmationDialog, answer: String, then: Callable, stay: Callable) -> void:
 	if _question != dialog:
@@ -568,8 +606,14 @@ func _answer(dialog: ConfirmationDialog, answer: String, then: Callable, stay: C
 	dialog.queue_free()
 	match answer:
 		"save":
+			var leaving := _dir
 			if _save():
 				then.call()
+				if _dir != leaving:
+					# What saving said (a problem above all) still matters once another buddy is
+					# open. (Buddy Studio may already have opened it while it looked at the files
+					# again after the save.)
+					_say(_saved_message)
 			elif stay.is_valid():
 				stay.call()
 		"discard":
@@ -585,6 +629,8 @@ func _answer(dialog: ConfirmationDialog, answer: String, then: Callable, stay: C
 func _open_character(index: int, select: String = "idle") -> void:
 	if index < 0 or index >= _folders.size():
 		return
+	if _folders[index] != _dir:
+		_contents.clear()  # (what is known about the last character's pictures)
 	_dir = _folders[index]
 	_read_from_disk()
 	_undo.clear()
@@ -602,6 +648,7 @@ func _read_from_disk() -> void:
 	var described: Variant = SpritePackLoader.describe_pack(_dir)
 	_unreadable = described is String
 	_problem = str(described) if _unreadable else ""
+	_disk_problem = ""
 	if _unreadable:
 		_options = SpritePackLoader.PackOptions.new()
 		_sources = {}
@@ -629,6 +676,15 @@ func _unreadable_message() -> String:
 			if embedded else "open the editor again"
 	return "%s. Fix it in a text editor first, then %s: saving it here would lose what is in it." % [
 		_problem.trim_suffix("."), again]
+
+
+## What to say when character.json was changed on disk and has a mistake in it now, while there
+## are changes here that are not saved (see [method _merge_from_disk]).
+func _disk_problem_message() -> String:
+	var again := "press \"%s\" in the %s tab" % [Labels.text("studio.reload"), Labels.text("studio.tab_buddies")] \
+			if embedded else "open the editor again"
+	return "character.json was changed and has a mistake in it now (%s). Your changes are kept here, but cannot be saved until it is fixed: fix it in a text editor, then %s." % [
+		_disk_problem.trim_suffix("."), again]
 
 
 ## What the "Picture" list offers: every picture in the folder, and every folder of frames.
@@ -663,6 +719,7 @@ func _show_nothing() -> void:
 	_options = null
 	_sources = {}
 	_unreadable = false
+	_disk_problem = ""
 	_undo.clear()
 	_fill_choices()
 	_loading = true
@@ -757,8 +814,21 @@ func _select_clip(key: String) -> void:
 		_on_clip_selected(index)
 
 
-## Adds an animation called what was typed in the name box (Add, or Enter), using the first
-## picture in the folder until another is chosen, and picks it.
+## Reads the "Picture" list and the frames of the animation picked again, as the files are now:
+## a picture can be replaced by another of the same name, which character.json does not show.
+## Everything else stays as it is.
+func _reload_picked() -> void:
+	_fill_choices()
+	var src := _src()
+	_loading = true
+	_picture.select(_choices.find(_choice_of(src)) if src != null else -1)
+	_loading = false
+	_reload_frames()
+
+
+## Adds an animation called what was typed in the name box (Add, or Enter), and picks it. It
+## starts with a picture from the character's folder (see [method _picture_for]) until another is
+## chosen.
 func _add_clip() -> void:
 	if _dir == "" or _unreadable:
 		return
@@ -778,13 +848,30 @@ func _add_clip() -> void:
 	_remember("")
 	var src := SpritePackLoader.ClipSource.new()
 	src.key = key
-	_set_picture(src, _choices[0])
+	var picture := _picture_for(key)
+	_set_picture(src, picture)
 	_sources[key] = src
 	_new_name.text = ""
 	_fill_clip_list(key)
 	_mark_dirty()
-	_say("Added %s. Now choose its picture and how the frames are laid out, or use \"%s\"." % [
-		key, Labels.text("studio.anim_replace")])
+	_say("Added %s, showing %s for now. Choose its picture and how the frames are laid out, or use \"%s\"." % [
+		key, picture, Labels.text("studio.anim_replace")])
+
+
+## The picture a new animation called [param key] starts with: one named after it (sleep.png
+## for "sleep", a dance_wave folder for "dance_wave"), else the first that no animation uses,
+## else the first in the folder.
+func _picture_for(key: String) -> String:
+	var used := {}
+	for src: SpritePackLoader.ClipSource in _sources.values():
+		used[_choice_of(src)] = true
+	var unused := ""
+	for choice in _choices:
+		if SpritePackLoader.normalise_key(choice.trim_suffix("/").get_basename())[0] == key:
+			return choice
+		if unused == "" and not used.has(choice):
+			unused = choice
+	return unused if unused != "" else _choices[0]
 
 
 ## Takes the animation picked out of the character (it is gone from the files once saved).
@@ -849,9 +936,12 @@ func _set_picture(src: SpritePackLoader.ClipSource, choice: String) -> void:
 	src.rects.clear()
 
 
-## The "Picture" list's entry for [param src]: its file, or its folder followed by "/".
+## The "Picture" list's entry for [param src]: its file, or its folder followed by "/" (written
+## the plain way, as character.json may say "./walk.png" or "frames/").
 func _choice_of(src: SpritePackLoader.ClipSource) -> String:
-	return src.folder + "/" if src.folder != "" else src.file
+	if src.folder != "":
+		return src.folder.replace("\\", "/").simplify_path() + "/"
+	return src.file.replace("\\", "/").simplify_path()
 
 
 # ---- Editing --------------------------------------------------------------------------------
@@ -916,11 +1006,13 @@ func _layout_of(src: SpritePackLoader.ClipSource) -> String:
 	return "%s|%s|%d|%d|%d|%d" % [src.file, src.folder, src.columns, src.rows, src.start, src.count]
 
 
-## Reads the frames of the animation being edited, for the preview.
+## Reads the frames of the animation being edited, for the preview. If they cannot be read,
+## says why (and keeps it in [member _frames_problem]).
 func _reload_frames() -> void:
 	_frames.clear()
 	_sheet = null
 	_frame_size = Vector2.ONE
+	_frames_problem = ""
 	var src := _src()
 	if src == null:
 		_update_controls()
@@ -928,11 +1020,13 @@ func _reload_frames() -> void:
 		return
 	var counted: Variant = SpritePackLoader.count_frames(_dir, src, _options)
 	if counted is String:
-		_say("%s: %s" % [_key, counted])
+		_frames_problem = "%s: %s" % [_key, counted]
+		_say(_frames_problem)
 	else:
 		var read: Variant = SpritePackLoader.read_frames(_dir, src, _options, counted)
 		if read is String:
-			_say("%s: %s" % [_key, read])
+			_frames_problem = "%s: %s" % [_key, read]
+			_say(_frames_problem)
 		else:
 			var images: Array[Image] = read
 			# The app guesses the feet are at the bottom middle of everything drawn in any frame.
@@ -946,7 +1040,8 @@ func _reload_frames() -> void:
 			if used.size.x == 0:
 				used = Rect2i(0, 0, int(_frame_size.x), int(_frame_size.y))
 			_auto_feet = Vector2(used.position.x + used.size.x / 2.0, used.end.y)
-			_say("%s: %d frames of %d x %d pixels" % [_key, _frames.size(), int(_frame_size.x), int(_frame_size.y)])
+			_say("%s: %d %s of %d x %d pixels" % [_key, _frames.size(), "frame" if _frames.size() == 1 else "frames",
+				int(_frame_size.x), int(_frame_size.y)])
 			# Any animation made from one file can show the whole of it (a 1 x 1 "sheet" too), so
 			# "Show the whole picture" always shows the picture and its grid.
 			if src.file != "":
@@ -981,18 +1076,27 @@ func _seconds_of(index: int) -> float:
 	return 1.0 / clampf(fps, 0.5, 120.0)
 
 
-## Updates the parts of the window that describe the current frame.
-func _show_frame_details() -> void:
+## Updates the parts of the window that describe the current frame. With [param leave_typing]
+## (while it plays), a box being typed in is left as it is.
+func _show_frame_details(leave_typing: bool = false) -> void:
 	var src := _src()
 	_loading = true
 	_frame_label.text = Labels.text("editor.frame_of", {"frame": mini(_frame + 1, _frames.size()), "count": _frames.size()})
 	_frame_slider.value = _frame
-	_frame_ms.value = roundf(_seconds_of(_frame) * 1000.0)
+	var boxes: Array[SpinBox] = [_frame_ms, _feet_x, _feet_y]
+	var feet := Vector2.ZERO
 	if src != null:
-		var feet := src.anchor if src.has_anchor else _auto_feet
-		_feet_x.value = feet.x
-		_feet_y.value = feet.y
+		feet = src.anchor if src.has_anchor else _auto_feet
+	var values := [roundf(_seconds_of(_frame) * 1000.0), feet.x, feet.y]
+	for i in range(boxes.size()):
+		if (i == 0 or src != null) and not (leave_typing and _typing_in(boxes[i])):
+			boxes[i].value = values[i]
 	_loading = false
+
+
+## True while [param box] is being typed in.
+static func _typing_in(box: SpinBox) -> bool:
+	return box.get_line_edit().has_focus()
 
 
 func _on_frame_slider(value: float) -> void:
@@ -1035,6 +1139,13 @@ func _toggle_play() -> void:
 	_clock = 0.0
 
 
+## Clicking into "This frame lasts" stops the animation on the frame shown, so the time typed is
+## that frame's, and the box is not changed under the typing.
+func _on_frame_ms_focused() -> void:
+	if _playing:
+		_toggle_play()
+
+
 func _redraw(_value: Variant = null) -> void:
 	_canvas.queue_redraw()
 
@@ -1048,7 +1159,7 @@ func _process(delta: float) -> void:
 	while _clock >= _seconds_of(_frame):
 		_clock -= _seconds_of(_frame)
 		_frame = (_frame + 1) % _frames.size()
-	_show_frame_details()
+	_show_frame_details(true)
 	_canvas.queue_redraw()
 
 
@@ -1134,17 +1245,55 @@ func _apply_options(entry: Dictionary, options: SpritePackLoader.PackOptions) ->
 # ---- Files that changed while editing ---------------------------------------------------------
 
 ## The character as the editor has it, the way character.json would say it: its settings and
-## each animation's entry. Two of these can be compared.
+## each animation's entry, and the pictures each one uses as they are on disk now (see
+## [method _pictures_of]). Two of these can be compared.
 func _snapshot() -> Dictionary:
 	return _snapshot_of(_options, _sources)
 
 
 ## Like [method _snapshot], for [param options] and [param sources] (clip key -> ClipSource).
-func _snapshot_of(options: SpritePackLoader.PackOptions, sources: Dictionary) -> Dictionary:
+## Without [param with_pictures], the pictures are left out (they are not read then).
+func _snapshot_of(options: SpritePackLoader.PackOptions, sources: Dictionary, with_pictures: bool = true) -> Dictionary:
 	var clips := {}
+	var pictures := {}
 	for key: String in sources.keys():
-		clips[key] = (sources[key] as SpritePackLoader.ClipSource).to_manifest()
-	return {"options": _options_entry(options), "clips": clips}
+		var src: SpritePackLoader.ClipSource = sources[key]
+		clips[key] = src.to_manifest()
+		if with_pictures:
+			pictures[key] = _pictures_of(src)
+	return {"options": _options_entry(options), "clips": clips, "pictures": pictures}
+
+
+## What is in the pictures [param src] uses, as one piece of text: a picture replaced by another
+## of the same name (which character.json does not show) changes it.
+func _pictures_of(src: SpritePackLoader.ClipSource) -> String:
+	var sums := PackedStringArray()
+	if src.folder != "":
+		var folder := _dir.path_join(src.folder)
+		for file in SpritePackLoader.list_files(folder):
+			if SpritePackLoader.is_image(file):
+				sums.append("%s:%s" % [file, _content_of(folder.path_join(file))])
+	else:
+		sums.append(_content_of(_dir.path_join(src.file)))
+	return " ".join(sums)
+
+
+## What is in the file at [param path], as a short text that changes whenever what is in it does
+## ("-" if there is no such file). It is not enough to go by when the file was last changed:
+## adding pictures copies every file of the character, changing none of them. So the file is
+## read, but only again when it was changed since, or very recently (the time is only kept to
+## the second).
+func _content_of(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return "-"
+	var changed := FileAccess.get_modified_time(path)
+	var stamp := "%d %d" % [changed, FileAccess.get_size(path)]
+	var known: Array = _contents.get(path, [])
+	if known.size() == 2 and known[0] == stamp and changed < int(Time.get_unix_time_from_system()) - 2:
+		return known[1]
+	var sum := FileAccess.get_md5(path)
+	_contents[path] = [stamp, sum]
+	return sum
 
 
 ## Like [method _snapshot], for the open character's files as they are on disk now; or a
@@ -1161,24 +1310,41 @@ static func _same(a: Variant, b: Variant) -> bool:
 	return typeof(a) == typeof(b) and a == b
 
 
+## True if what can be edited here (the character's settings and its animations' entries)
+## differs from the files as they were last read or saved.
+func _differs_from_base() -> bool:
+	var now := _snapshot_of(_options, _sources, false)
+	return not _same(now["options"], _base.get("options")) or not _same(now["clips"], _base.get("clips"))
+
+
 ## Reads the open character's files again after something else changed them (pictures were
 ## added, it was renamed in the Buddies tab...) without losing the changes made here that are
-## not saved yet. Each setting and each animation is taken from the files if they changed it,
-## and kept as it was edited here otherwise. Where both changed one animation, its new
-## pictures come from the files, and what was set here about the animation itself (its name in
-## the menu, looping, size and speed) is kept. Returns false (and says so) if the files could
-## not be read; the changes here are kept then too.
-func _merge_from_disk() -> bool:
+## not saved yet. Each setting and each animation is taken from the files if they changed it
+## (its entry in character.json, or its pictures), and kept as it was edited here otherwise. An
+## animation removed here comes back if it was given pictures again. Where both changed one
+## animation, its new pictures come from the files, and what was changed here about the
+## animation itself (its name in the menu, looping, size and speed) is kept. [param touched]
+## (clip key -> true) are animations that are to count as changed on disk whatever their files
+## look like: the ones just given pictures here. Returns false (and says so) if character.json
+## cannot be read now; the changes here are kept then too, but cannot be saved until it is fixed.
+func _merge_from_disk(touched: Dictionary = {}) -> bool:
 	var described: Variant = SpritePackLoader.describe_pack(_dir)
 	if described is String:
-		_say("character.json was changed and has a mistake in it now (%s). Your changes are kept here." % described)
+		_disk_problem = described
+		_say(_disk_problem_message())
+		_update_controls()
 		return false
+	var was_broken := _disk_problem != ""
+	_disk_problem = ""
 	var disk_options: SpritePackLoader.PackOptions = described["options"]
 	var disk: Dictionary = described["sources"]
 	var before: Dictionary = _base
 	var now := _snapshot_of(disk_options, disk)
-	if _same(now, before):
-		return true  # nothing changed on disk: everything stays as it is, Undo included
+	if _same(now, before) and touched.is_empty():
+		# Nothing changed on disk: everything stays as it is, Undo included.
+		_reload_picked()
+		_say_fixed(was_broken)
+		return true
 	var mine := _options_entry(_options)
 	var merged_options: Dictionary = (now["options"] as Dictionary).duplicate()
 	for field: String in mine.keys():
@@ -1189,7 +1355,9 @@ func _merge_from_disk() -> bool:
 	for key: String in (before["clips"] as Dictionary).keys() + _sources.keys() + disk.keys():
 		keys[key] = true
 	for key: String in keys.keys():
-		var pick := _merge_clip(before["clips"].get(key), _sources.get(key), disk.get(key))
+		var changed_on_disk: bool = touched.has(key) or not _same(now["clips"].get(key), before["clips"].get(key)) \
+				or not _same(now["pictures"].get(key), before["pictures"].get(key))
+		var pick := _merge_clip(before["clips"].get(key), _sources.get(key), disk.get(key), changed_on_disk)
 		if pick != null:
 			merged[key] = pick
 	_manifest = _read_manifest_file()
@@ -1200,29 +1368,45 @@ func _merge_from_disk() -> bool:
 	_unreadable = false
 	_undo.clear()  # (what changed on disk cannot be taken back here)
 	_last_change = ""
-	_dirty = not _same(_snapshot(), _base)
+	_dirty = _differs_from_base()
 	_fill_choices()
 	_fill_character_form()
 	_fill_clip_list(_key)
+	_say_fixed(was_broken)
 	return true
 
 
+## After character.json was fixed (see [method _merge_from_disk]), says so, unless there is a
+## problem with the frames to show instead.
+func _say_fixed(was_broken: bool) -> void:
+	if was_broken and _frames_problem == "":
+		_say("character.json can be read again. Your changes are still here, with what was changed in the file.")
+
+
 ## One animation, from how it was ([param was], a character.json entry, or null if it was not
-## there), how it was edited here ([param mine]) and how it is on disk now ([param disk]).
+## there), how it was edited here ([param mine]) and how it is on disk now ([param disk]);
+## [param changed_on_disk] says whether the files changed it (its entry, or its pictures).
 ## Returns the one to keep, or null if it is gone.
-func _merge_clip(was: Variant, mine: SpritePackLoader.ClipSource, disk: SpritePackLoader.ClipSource) -> SpritePackLoader.ClipSource:
+func _merge_clip(was: Variant, mine: SpritePackLoader.ClipSource, disk: SpritePackLoader.ClipSource,
+		changed_on_disk: bool) -> SpritePackLoader.ClipSource:
+	if not changed_on_disk:
+		return mine  # as it was edited here (null if removed here)
 	var mine_entry: Variant = mine.to_manifest() if mine != null else null
-	var disk_entry: Variant = disk.to_manifest() if disk != null else null
-	if _same(disk_entry, was):
-		return mine  # the files did not change it: as it was edited here (null if removed here)
 	if mine == null or _same(mine_entry, was):
 		return disk  # only the files changed it (or gave it pictures again after it was removed here)
 	if disk == null:
 		return mine  # edited here, and gone from the files: the edits are kept
-	disk.display_name = mine.display_name
-	disk.loop = mine.loop
-	disk.scale = mine.scale
-	if disk.fps == 0.0 and disk.durations.is_empty():
+	# Both changed it: the pictures, and what only fits them, come from the files; what was
+	# changed here about the animation itself stays.
+	var old: Dictionary = was if was is Dictionary else {}
+	var edited: Dictionary = mine_entry
+	if not _same(edited.get("name"), old.get("name")):
+		disk.display_name = mine.display_name
+	if not _same(edited.get("loop"), old.get("loop")):
+		disk.loop = mine.loop
+	if not _same(edited.get("scale"), old.get("scale")):
+		disk.scale = mine.scale
+	if disk.durations.is_empty() and (disk.fps == 0.0 or not _same(edited.get("fps"), old.get("fps"))):
 		disk.fps = mine.fps
 	return disk
 
@@ -1233,6 +1417,8 @@ func _draw_canvas() -> void:
 	var area := _canvas.size
 	_canvas.draw_rect(Rect2(Vector2.ZERO, area), BACKGROUND.darkened(0.25))
 	var src := _src()
+	if src == null and _keys.is_empty() and _options != null and not _unreadable:
+		_draw_hint(Labels.text("editor.no_animations"), area)
 	if src == null or _frames.is_empty():
 		return
 	if _show_sheet.button_pressed and _sheet != null:
@@ -1250,6 +1436,18 @@ func _draw_canvas() -> void:
 	_canvas.draw_line(Vector2(0.0, at.y), Vector2(area.x, at.y), GRID_COLOR, 1.0)
 	_canvas.draw_line(at + Vector2(-12, 0), at + Vector2(12, 0), FEET_COLOR, 2.0)
 	_canvas.draw_line(at + Vector2(0, -12), at + Vector2(0, 12), FEET_COLOR, 2.0)
+
+
+## Writes [param text] across the middle of the picture's empty space (in an [param area] of
+## that size).
+func _draw_hint(text: String, area: Vector2) -> void:
+	var font := _canvas.get_theme_default_font()
+	var font_size := _canvas.get_theme_default_font_size()
+	var width := area.x * 0.8
+	var height := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size).y
+	var top := (area.y - height) / 2.0 + font.get_ascent(font_size)
+	_canvas.draw_multiline_string(font, Vector2(area.x * 0.1, top), text, HORIZONTAL_ALIGNMENT_CENTER, width,
+		font_size, -1, Color(1.0, 1.0, 1.0, 0.7))
 
 
 ## The whole sheet with its grid, and the cells this animation uses picked out.
@@ -1307,6 +1505,9 @@ func _save() -> bool:
 	if _unreadable:
 		_say(_unreadable_message())
 		return false
+	if _disk_problem != "":
+		_say(_disk_problem_message())
+		return false
 	if _sources.is_empty():
 		_say("A character needs at least one animation. Add one before saving.")
 		return false
@@ -1344,7 +1545,7 @@ func _save() -> bool:
 	var message := ""
 	var check: Variant = SpritePackLoader.load_pack("check", _dir)
 	if check is String:
-		message = "Saved, but the app cannot load it yet: %s" % check
+		message = "Saved %s, but the app cannot load it yet: %s" % [_name_edit.text, check]
 	else:
 		(check as SpriteCharacter).close()
 		message = "Saved %s. In the app: right-click a mate, Character > Reload characters." % path
@@ -1352,6 +1553,7 @@ func _save() -> bool:
 		message += " Moved %s into %s, so the animations removed do not come back by their file names." % [
 			", ".join(put_aside), SET_ASIDE]
 	_say(message)
+	_saved_message = message
 	saved.emit(_dir)
 	return true
 
@@ -1362,29 +1564,41 @@ func _save() -> bool:
 ## would come back, and a picture an animation stopped using would become a new one. They are
 ## put aside when the character is saved. [param clips] are the animations being saved; a
 ## picture one of them uses is never put aside, and nor is one that has nothing to do with
-## what was changed here (a picture added from outside since, say).
+## what was changed here (a picture added from outside since, say). Places are compared the way
+## the system finds files: "frames/" is the folder "frames" (see
+## [method SpritePackLoader.place_key]).
 func _left_behind(clips: Dictionary) -> PackedStringArray:
-	var used := {}
-	for entry: Dictionary in clips.values():
-		used[_place_of(entry)] = true
+	var used := _places_used(clips.values())
 	var before: Dictionary = _base["clips"]
-	var was_used := {}  # what the animations used before
-	for entry: Dictionary in before.values():
-		was_used[_place_of(entry)] = true
-	var candidates := PackedStringArray(was_used.keys())
-	candidates.append_array(SpritePackLoader.list_files(_dir))
-	candidates.append_array(SpritePackLoader.list_dirs(_dir))
+	var was_used := _places_used(before.values())  # what the animations used before
 	var out := PackedStringArray()
-	for place in candidates:
-		if used.has(place) or out.has(place):
+	var seen := {}
+	# (Only what is really in the folder, by its own name: entries in character.json can be
+	# written in other ways.)
+	for place in SpritePackLoader.list_files(_dir) + SpritePackLoader.list_dirs(_dir):
+		var same := SpritePackLoader.place_key(place)
+		if used.has(same) or seen.has(same):
 			continue
+		seen[same] = true
 		var key := _found_as(place)
 		if key == "" or clips.has(key):
 			continue
 		# One an animation used before, or named after an animation that was removed.
-		if was_used.has(place) or before.has(key):
+		if was_used.has(same) or before.has(key):
 			out.append(place)
 	return out
+
+
+## The files and folders the character.json clip [param entries] use, as Dictionary keys in the
+## form [method SpritePackLoader.place_key] gives. A file inside a folder ("sheets/walk.png")
+## counts that folder as used too.
+static func _places_used(entries: Array) -> Dictionary:
+	var used := {}
+	for entry: Dictionary in entries:
+		var place := SpritePackLoader.place_key(_place_of(entry))
+		used[place] = true
+		used[place.get_slice("/", 0)] = true
+	return used
 
 
 ## The animation the app would make of [param place] (a file or folder at the top of the
@@ -1445,7 +1659,7 @@ func _request_export() -> void:
 ## Asks for pictures or GIFs to add to the character. With [param replace_selected], they become
 ## the pictures of the animation picked: one picture or GIF, or several pictures as its frames.
 func _choose_pictures(replace_selected: bool) -> void:
-	if _dir == "" or _unreadable:
+	if _dir == "" or _unreadable or _disk_problem != "":
 		return
 	if replace_selected and _key == "":
 		_say("Pick the animation to replace first.")
@@ -1457,9 +1671,10 @@ func _choose_pictures(replace_selected: bool) -> void:
 
 ## Copies [param paths] into the character's folder (GIFs become sprite sheets; with
 ## [param clip_key], they become that animation's pictures) and reads it again, keeping the
-## changes not saved yet. Then picks what was added.
+## changes not saved yet. Then picks what was added, and shows its new frames (even when the
+## new picture has the name of the one it replaced).
 func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
-	if _dir == "" or _unreadable or paths.is_empty():
+	if _dir == "" or _unreadable or _disk_problem != "" or paths.is_empty():
 		return
 	var before := _sources.keys()
 	var result := BuddyImporter.add_files(_dir, paths, clip_key)
@@ -1467,7 +1682,14 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 		_say(result.error)
 		return
 	if _dirty:
-		_merge_from_disk()
+		# The animations given pictures count as changed on disk, whatever their files' names.
+		var touched := {}
+		if clip_key != "":
+			touched[clip_key] = true
+		else:
+			for path in paths:
+				touched[SpritePackLoader.normalise_key(path.get_file().get_basename())[0]] = true
+		_merge_from_disk(touched)
 	else:
 		_open_character(_folders.find(_dir), _key)
 	# Show the animation that was given new pictures, or the first one that is new.

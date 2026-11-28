@@ -420,9 +420,20 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 		for place: String in [src.file, src.folder]:
 			if _leaves_folder(place):
 				return "Clip '%s': \"%s\" is not inside the buddy's own folder." % [clip_name, place]
-		claimed[(src.file if src.file != "" else src.folder).replace("\\", "/")] = true
+		claimed[place_key(src.file if src.file != "" else src.folder)] = true
 		sources[src.key] = src
 	return ""
+
+
+## [param place] (a file or folder named in character.json, or found in a buddy's folder) in the
+## form used to tell whether two of them are the same: "frames/", "./frames" and "frames" are one
+## folder, and so, where the system does not tell capital letters from small ones in file names
+## (Windows, macOS), are "Frames" and "frames".
+static func place_key(place: String) -> String:
+	var path := place.replace("\\", "/").simplify_path()
+	if OS.has_feature("windows") or OS.has_feature("macos") or OS.has_feature("ios"):
+		path = path.to_lower()
+	return path
 
 
 ## True if [param place], a file or folder named in character.json, points anywhere but
@@ -474,7 +485,7 @@ static func normalise_key(raw: String) -> Array:
 ## Adds every image file and frame folder not already listed in character.json.
 static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> void:
 	for file in list_files(dir):
-		if not is_image(file) or claimed.has(file):
+		if not is_image(file) or claimed.has(place_key(file)):
 			continue
 		var parsed := normalise_key(file.get_basename())
 		var key: String = parsed[0]
@@ -489,7 +500,7 @@ static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> 
 	for sub in list_dirs(dir):
 		# A folder of frames is a clip, unless its name starts with "." or "_": those are the
 		# pack author's own working files (a "_source" folder, say) and stay out of it.
-		if claimed.has(sub):
+		if claimed.has(place_key(sub)):
 			continue
 		var has_images := false
 		for file in list_files(dir.path_join(sub)):

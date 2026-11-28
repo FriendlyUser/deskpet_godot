@@ -345,12 +345,15 @@ func select_folder(folder: String) -> void:
 			return
 
 
-## Calls [param close] once nothing would be lost by closing the Studio: the Animations tab
-## asks first if it has changes that are not saved yet (and nothing happens if the user goes
-## back to them).
+## Calls [param close] once nothing would be lost by closing the Studio (or quitting the app):
+## the Animations tab asks first if it has changes that are not saved yet, and is brought to the
+## front to do so, as the app may be quitting from a mate's menu with the Studio behind other
+## windows. Nothing happens if the user goes back to the changes.
 func close_when_done(close: Callable) -> void:
 	var editor: Node = _built.get("animations")
-	if editor != null:
+	if editor != null and editor.call("has_unsaved_changes"):
+		show_tab("animations")
+		StudioUI.bring_to_front(get_window())
 		editor.call("finish_editing", close)
 	else:
 		close.call()
