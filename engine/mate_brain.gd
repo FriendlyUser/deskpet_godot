@@ -28,6 +28,9 @@ const THROW_SPEED := 8.0
 
 const WALK_SPEED := 0.55     ## Walking speed in character heights per second.
 const GRAVITY_ACCEL := 15.0  ## Falling acceleration in character heights per second squared.
+## How quickly a mate in the air slows down sideways: each second, its sideways speed falls to
+## e^-AIR_DRAG of what it was.
+const AIR_DRAG := 0.4
 const EDGE_MARGIN := 0.42    ## How close the feet may get to a screen edge, in character heights.
 ## The fastest a mate knocked by another slides along the floor, in character heights per second
 ## (see [method slide]).
@@ -118,6 +121,11 @@ var _swing := 0.0
 var _swing_v := 0.0
 var _vx := 0.0
 var _vy := 0.0
+# In this flight (since drop()): how much of the sideways speed is its own, from the throw or a
+# knock, rather than lent it by a mate's head it slides over (see own_speed()), in pixels per
+# second; and how long it has ridden along over heads so far, thrown along, in seconds (see skim()).
+var _own_vx := 0.0
+var _skim_t := 0.0
 # Recent drag positions (time, x, y), used to work out the throwing speed. Kept in
 # 64-bit float arrays so they stay precise even after the app has run for days.
 var _sample_t := PackedFloat64Array()
@@ -209,6 +217,8 @@ func place(x: float, y: float) -> void:
 func drop(vx: float = 0.0, vy: float = 0.0) -> void:
 	_vx = vx if is_finite(vx) else 0.0
 	_vy = vy if is_finite(vy) else 0.0
+	_own_vx = _vx
+	_skim_t = 0.0
 	# A new mate drops in before its first frame is drawn, so this is early notice.
 	_character.prepare("fall")
 	_set_state(State.FALL, 0.0, 0.1)
@@ -532,17 +542,44 @@ func walk_blocked(side: int) -> void:
 
 ## While falling or thrown: puts the feet at [param at] and sets the speed to [param speed]
 ## (screen pixels, and pixels per second), as when it bounces off another mate. The feet stay
-## inside the screen edges and never go below the floor. Does nothing unless falling.
-func fly(at: Vector2, speed: Vector2) -> void:
+## inside the screen edges and never go below the floor. [param own_vx] is how much of the
+## sideways speed is its own ([method own_speed]); left out, all of it is. (A mate's head it slides
+## over lends it more, or turns it round.) Does nothing unless falling.
+func fly(at: Vector2, speed: Vector2, own_vx: float = NAN) -> void:
 	if state != State.FALL or not at.is_finite() or not speed.is_finite():
 		return
 	var limit := 26.0 * height
 	_vx = clampf(speed.x, -limit, limit)
 	_vy = clampf(speed.y, -limit, limit)
+	_own_vx = _vx if not is_finite(own_vx) else clampf(own_vx, -limit, limit)
 	_base_x = _clamp_x(at.x)
 	_base_y = minf(at.y, floor_y)
 	foot_x = _base_x
 	foot_y = _base_y
+
+
+## While falling or thrown: how much of its sideways speed (pixels per second) is its own, from
+## the throw or from a knock, rather than lent it for sliding off another mate's head (see
+## [method fly]). 0 unless falling.
+func own_speed() -> float:
+	return _own_vx if state == State.FALL else 0.0
+
+
+## Thrown along over another mate's head: puts the feet at [param at], on top of it, going
+## sideways at [param vx] pixels a second and no longer falling (its own speed stays as it was:
+## the head may lend it more, see [method fly]), and counts these [param dt] seconds towards
+## [method skim_time]. Does nothing unless falling.
+func skim(at: Vector2, vx: float, dt: float) -> void:
+	if state != State.FALL or not is_finite(dt):
+		return
+	fly(at, Vector2(vx, 0.0), _own_vx)
+	_skim_t += maxf(dt, 0.0)
+
+
+## How long, in this flight, it has ridden along over other mates' heads, thrown along (seconds;
+## see [method skim]). 0 unless falling.
+func skim_time() -> float:
+	return _skim_t if state == State.FALL else 0.0
 
 
 # ---- Simulation -------------------------------------------------------------------
@@ -1043,20 +1080,24 @@ func _drag_frame(dt: float) -> MoveFrame:
 
 func _fall_frame(dt: float) -> MoveFrame:
 	_vy += GRAVITY_ACCEL * height * dt
-	_vx *= exp(-0.4 * dt)
+	var slowing := exp(-AIR_DRAG * dt)
+	_vx *= slowing
+	_own_vx *= slowing
 	_base_x += _vx * dt
 	_base_y += _vy * dt
 
-	# Bounce off the sides and the top of the screen.
+	# Bounce off the sides and the top of the screen. (What it bounces off with is all its own.)
 	var lo := left_x + EDGE_MARGIN * height
 	var hi := right_x - EDGE_MARGIN * height
 	if hi > lo:
 		if _base_x < lo:
 			_base_x = lo
 			_vx = absf(_vx) * 0.55
+			_own_vx = _vx
 		elif _base_x > hi:
 			_base_x = hi
 			_vx = -absf(_vx) * 0.55
+			_own_vx = _vx
 	if _base_y < top_y + height and _vy < 0.0:
 		_base_y = top_y + height
 		_vy = absf(_vy) * 0.3
@@ -1080,6 +1121,7 @@ func _fall_frame(dt: float) -> MoveFrame:
 			# A hard landing gets one bounce.
 			_vy = -_vy * 0.36
 			_vx *= 0.7
+			_own_vx *= 0.7
 			_emit(DanceMove.Fx.STOMP)
 		else:
 			_impact = clampf(_vy / (6.0 * height), 0.3, 1.0)
