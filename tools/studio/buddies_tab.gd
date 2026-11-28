@@ -210,11 +210,7 @@ func _on_button(key: String) -> void:
 				return
 			var folder := info.folder
 			StudioUI.pick(self, Labels.text(key), FileDialog.FILE_MODE_OPEN_FILES, StudioUI.buddy_file_filters(),
-				func(paths: PackedStringArray) -> void:
-					# (Pictures that changes not saved yet in the Animations tab use are not moved aside.)
-					var in_use: PackedStringArray = _studio.call("pictures_in_use", folder, paths)
-					_studio.run_job(func() -> Array: return [BuddyImporter.add_files(folder, paths, "", in_use)],
-						func(results: Variant) -> void: _studio.report_import(results)))
+				func(paths: PackedStringArray) -> void: _add_sprites(folder, paths))
 		"studio.duplicate":
 			if info == null:
 				return
@@ -263,6 +259,16 @@ func _on_button(key: String) -> void:
 				_check(info)
 		"studio.reload":
 			_studio.refresh()
+
+
+## Adds [param paths] (pictures and GIFs) to the buddy in [param folder] in the background ("Add
+## sprites"). Pictures that changes not saved yet in the Animations tab still use are not moved
+## aside, and that tab then takes the new ones in as its own Add pictures does (see
+## [method BuddyStudio.report_added]).
+func _add_sprites(folder: String, paths: PackedStringArray) -> void:
+	var in_use: PackedStringArray = _studio.call("pictures_in_use", folder, paths)
+	_studio.run_job(func() -> Array: return [BuddyImporter.add_files(folder, paths, "", in_use)],
+		func(results: Variant) -> void: _studio.call("report_added", folder, paths, results))
 
 
 # ---- The Steam Workshop ---------------------------------------------------------------------------

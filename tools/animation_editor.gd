@@ -28,15 +28,19 @@ extends Control
 ## character's other settings, and the changes here that are not saved yet. The old picture of an
 ## animation found by its file name (sleep.png, once sleep_4x1.png is added for sleep) is moved
 ## into the character's "_removed" folder, unless an animation here still uses it (sleep renamed
-## doze here, say): then it stays. Undo can take adding back, unless it wrote over a picture of the
-## same name or moved aside a picture an earlier step uses: then Undo starts again from there.
+## doze here, say): then it stays. A picture that a new one of the same name and other pixels
+## takes the place of (walk_8x1.png, once Replace gives walk run_8x1.png) is always moved into
+## "_removed", and the new one takes its name. Undo can take adding back, unless a new picture
+## took the place of one an earlier step uses: then Undo starts again from there. Pictures added
+## in Buddy Studio's other tabs (Add sprites, the AI tab) are taken in the same way (see
+## [method refresh]).
 ##
 ## Nothing is deleted: the pictures of an animation that was removed are moved into the
 ## character's "_removed" folder when it is saved (the app does not look in folders starting
 ## with "_"), as otherwise the app would find them by their names and bring it back.
 ##
-## Changes made on disk while the editor is open (character.json written by hand, pictures added
-## in the Buddies tab) are taken in part by part, keeping the changes here: by Save and Add
+## Changes made on disk while the editor is open (character.json written by hand, a picture put
+## into the folder) are taken in part by part, keeping the changes here: by Save and Add
 ## pictures only when none of them clash with the changes here, and by Reload list always,
 ## settling clashes (see [method _merge_from_disk] and [method _take_in_first]).
 ##
@@ -204,7 +208,17 @@ func _ready() -> void:
 ## they are (the frames say it again if they were read again), nor when the frames can no longer
 ## be read. If an animation here has lost its picture meanwhile (see [method _lost_pictures]),
 ## that is said instead.
-func refresh() -> void:
+## [param added] says that pictures were just added to a buddy in another of Buddy Studio's tabs
+## (Add sprites in the Buddies tab, or the AI tab): {"folder": its folder, "paths": the files
+## added, "moved": what was moved into [constant SET_ASIDE] doing so (see
+## [member BuddyImporter.Result.set_aside])}. If that is the buddy open here, they are taken in
+## the way Add pictures here takes them (see [method _add_pictures]): the animations they were
+## given to count as changed on disk whatever their files look like, so an animation renamed
+## here whose old name the new pictures have is no clash, and Undo is kept, so it can take back
+## adding them and what was done before. Undo starts again from there only if the files changed
+## in other ways as well, or adding them moved aside a picture an earlier step uses (see
+## [method _undo_survives]); that is said then.
+func refresh(added: Dictionary = {}) -> void:
 	var keep := _dir
 	var message := _status.text
 	var was := _base
@@ -212,6 +226,12 @@ func refresh() -> void:
 	# what was said about pictures that went, see _lost_pictures.)
 	var still_holds := keep != "" and not _unreadable and _disk_problem == "" and message != _frames_said \
 			and message != _lost_said
+	var given := {}  # the animations given pictures in another tab, if they were given to this buddy
+	var history: Array[Dictionary] = []  # Undo, and the state before they were added
+	if keep != "" and not _unreadable and added.get("folder", "") == keep:
+		given = _given_pictures(added.get("paths", PackedStringArray()), "")
+		history.assign(_undo)
+		history.append(_state())
 	_fill_characters()
 	var index := _folders.find(keep)
 	if index < 0:
@@ -231,8 +251,11 @@ func refresh() -> void:
 	_character_list.select(index)
 	var read := true
 	var settled: Array[String] = []
+	var undo_note := ""  # why Undo starts again from here, after pictures were added in another tab
 	if _dirty and not _unreadable:
-		read = _merge_from_disk({}, settled)
+		read = _merge_from_disk(given, settled)
+		if read and not given.is_empty():
+			undo_note = _keep_history_if_safe(history, given, was, added.get("moved", PackedStringArray()))
 	else:
 		var now: Variant = _disk_snapshot() if not _unreadable else null
 		if now is Dictionary and _only_pictures_changed(now):
@@ -241,8 +264,12 @@ func refresh() -> void:
 			_say_fixed(was_broken)
 		else:
 			_open_character(index, _key)
+			if not given.is_empty() and not _unreadable:
+				undo_note = _keep_history_if_safe(history, given, was, added.get("moved", PackedStringArray()))
 	var took_in := "" if settled.is_empty() else \
 			"Took in what was changed on disk. Some of it clashed with your changes here, and was settled as the help page says: %s." % "; ".join(settled)
+	if undo_note != "":
+		took_in = (took_in + " " + undo_note).strip_edges()
 	var lost := _lost_pictures(was) if read and not _unreadable else PackedStringArray()
 	if not lost.is_empty():
 		# (Saved like this, the buddy would not load: that comes first, then the rest.)
@@ -1695,8 +1722,9 @@ func _merge_clip(key: String, was: Variant, mine: SpritePackLoader.ClipSource, d
 ## changed it. Its pictures, and what only fits them (how the frames are laid out, their times
 ## and where the feet are, [constant FRAME_PARTS]), go together: given a new picture on one side
 ## only, it takes all of those from that side. How the frames are laid out is one part, not five
-## (see [method _take_layout]). Where both changed the same part in different
-## ways, or one side gave it a new picture while the other changed what only fits the old one,
+## (see [method _take_layout]). Where both changed the same part in different ways, or one side
+## gave it a new picture while the other changed what only fits the old one, or one side laid its
+## frames out anew while the other changed their times or feet (see [method _laid_out_anew]),
 ## that is added to [param clashes]; the pictures and what fits them then come from disk, and the
 ## rest ([constant OWN_PARTS]) stays as it is here, unless [param file_wins]. While its frames
 ## have times of their own here, its speed counts as not changed here: the times are used (and
@@ -1710,6 +1738,7 @@ func _merge_parts(key: String, was: Dictionary, mine: SpritePackLoader.ClipSourc
 	var new_there := _differ(was, there, PICTURE_PARTS)
 	var new_here := _differ(was, here, PICTURE_PARTS)
 	var pictures_from_disk := false
+	var anew := _laid_out_anew(key, was, here, there)
 	if new_there and new_here and _differ(here, there, PICTURE_PARTS):
 		parts.append(PART_WORDS["file"])
 		pictures_from_disk = true
@@ -1721,6 +1750,9 @@ func _merge_parts(key: String, was: Dictionary, mine: SpritePackLoader.ClipSourc
 		if _differ(was, there, FRAME_PARTS):
 			clashes.append("%s: given another picture here, while its frames, frame times or feet changed on disk" % key)
 			pictures_from_disk = true
+	elif anew != "":
+		clashes.append(anew)
+		pictures_from_disk = true
 	else:  # the same picture on both sides (the one it had, or the same new one)
 		_take_layout(was, here, there, merged, disk, parts)
 		for part: String in FRAME_PARTS:
@@ -1770,6 +1802,23 @@ func _take_layout(was: Dictionary, here: Dictionary, there: Dictionary, merged: 
 		parts.append(PART_WORDS["frames"])
 	for part: String in LAYOUT_PARTS:
 		_copy_part(part, disk, merged)
+
+
+## The clash, in words, if the frames of the animation [param key] (which keeps its picture; its
+## character.json entry was [param was]) were laid out anew ([constant LAYOUT_PARTS]: columns,
+## rows, first frame, frames used) on one side only ([param here] or [param there]) while their
+## times or feet changed on the other; else "". Those times and feet were set for the frames as
+## they were laid out before (a pause for the third cell, which may not be used now, or be another
+## frame), so they cannot be put with the other side's layout (see [method _merge_parts]).
+static func _laid_out_anew(key: String, was: Dictionary, here: Dictionary, there: Dictionary) -> String:
+	var fitted := ["durations", "anchor"]
+	var layout_here := _differ(was, here, LAYOUT_PARTS)
+	var layout_there := _differ(was, there, LAYOUT_PARTS)
+	if layout_there and not layout_here and _differ(was, here, fitted):
+		return "%s: its frames were laid out anew on disk, while their times or feet changed here" % key
+	if layout_here and not layout_there and _differ(was, there, fitted):
+		return "%s: its frames were laid out anew here, while their times or feet changed on disk" % key
+	return ""
 
 
 ## True if [param a] and [param b] (character.json entries) say something different about any of
@@ -2178,10 +2227,11 @@ func _choose_pictures(replace_selected: bool) -> void:
 ## here, nothing is added, and it says to press Reload list first. Undo can take back adding
 ## them, and what was done before, unless that cannot be done safely (see
 ## [method _pictures_replaced]); then Undo starts again from here, and it says why. An old
-## picture that a new one takes the place of is moved into [constant SET_ASIDE], unless an
-## animation here still uses it (renamed here, say, or borrowing it): it then stays (see
-## [method _places_still_used]). If an animation here has no picture all the same, that is said
-## (see [method _lost_pictures]).
+## picture that a new one of another name takes the place of is moved into [constant SET_ASIDE],
+## unless an animation here still uses it (renamed here, say, or borrowing it): it then stays (see
+## [method _places_still_used]). One of the same name is moved there whatever uses it, and the new
+## one takes its name. If an animation here has no picture all the same, that is said (see
+## [method _lost_pictures]).
 func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	if _dir == "" or _unreadable or _disk_problem != "" or paths.is_empty():
 		return
@@ -2336,13 +2386,14 @@ func _pictures_used_by(states: Array[Dictionary]) -> Dictionary:
 
 ## The pictures and folders of frames that [param states] (see [method _state]) use, of
 ## [param used] (what was in them, see [method _pictures_used_by]), that have lost a picture or
-## had one written over since. Adding pictures does that: a picture of the same name is written
-## over, and the old picture of an animation found by its file name, which character.json does
-## not list, is moved aside ([method BuddyImporter.add_files] moves sleep.png into
-## [constant SET_ASIDE] once sleep_4x1.png is added for sleep, as the app would otherwise go on
-## finding the old one; unless the state being edited uses it, see [method _places_still_used]).
-## Going back to one of those states would then show other pixels than it had, or name a picture
-## that is not there, and saving it would make a buddy the app cannot load.
+## had another put in its place since. Adding pictures does that ([method BuddyImporter.add_files]
+## moves the old ones into [constant SET_ASIDE]): a new picture of the same name takes the old
+## one's place, and the old picture of an animation found by its file name, which character.json
+## does not list, is moved aside (sleep.png, once sleep_4x1.png is added for sleep, as the app
+## would otherwise go on finding the old one; unless the state being edited uses it, see
+## [method _places_still_used]). Going back to one of those states would then show other pixels
+## than it had, or name a picture that is not there, and saving it would make a buddy the app
+## cannot load.
 func _pictures_replaced(used: Dictionary, states: Array[Dictionary]) -> PackedStringArray:
 	var now := _pictures_used_by(states)
 	var out := PackedStringArray()
@@ -2352,6 +2403,65 @@ func _pictures_replaced(used: Dictionary, states: Array[Dictionary]) -> PackedSt
 			if picture != "-" and not still.has(picture):  # ("-": it was not there before either)
 				out.append(place)
 				break
+	return out
+
+
+## Once pictures added in another of Buddy Studio's tabs were taken in (see [method refresh]),
+## gives Undo [param history] back (its earlier steps, and the state before the pictures were
+## added) as [method _add_pictures] does, so it can take back adding them and what was done
+## before; but only if [method _undo_survives] says that is safe. Otherwise Undo starts again
+## from here. Returns what to say about that ("" if nothing).
+func _keep_history_if_safe(history: Array[Dictionary], given: Dictionary, was: Dictionary,
+		moved: PackedStringArray) -> String:
+	var gone := _moved_from(history, moved)
+	if _undo_survives(given, was, gone):
+		_keep_history(history)
+		return ""
+	_keep_history([])
+	if not gone.is_empty():
+		return "Undo cannot go back before this, as adding pictures replaced %s (the old ones are in %s)." % [
+			", ".join(gone), SET_ASIDE]
+	if history.size() > 1 or (history.back() as Dictionary).get("dirty", false):
+		return "Undo starts again from here, as the buddy's files were changed in other ways too."
+	return ""
+
+
+## True if Undo can be kept once pictures added in another tab were taken in (see
+## [method _keep_history_if_safe]): the files, which were [param was] before (see
+## [method _snapshot]) and are [member _base] now, changed only in the animations [param given]
+## pictures (clip key -> true), so going back to an earlier step takes back only changes made
+## here and adding them; and none of the pictures the earlier steps use is [param gone] (see
+## [method _moved_from]).
+func _undo_survives(given: Dictionary, was: Dictionary, gone: PackedStringArray) -> bool:
+	if not gone.is_empty() or was.is_empty():
+		return false
+	for part: String in ["options", "rest"]:
+		if not _same(_base.get(part), was.get(part)):
+			return false
+	var before: Dictionary = was.get("clips", {})
+	var now: Dictionary = _base.get("clips", {})
+	for key: String in before.keys() + now.keys():
+		if not given.has(key) and not _same(now.get(key), before.get(key)):
+			return false
+	return true
+
+
+## The pictures and folders of frames that [param states] (see [method _state]) use, by their
+## place in the "Picture" list (see [method _choice_of]), that are among [param moved] (places
+## in the character's folder that adding pictures moved into [constant SET_ASIDE], see
+## [member BuddyImporter.Result.set_aside]), are inside a folder among them, or are a folder
+## that one of them was in: going back to such a state would show other pixels than it had, or
+## name a picture that is not there.
+func _moved_from(states: Array[Dictionary], moved: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	for state in states:
+		for src: SpritePackLoader.ClipSource in (state["sources"] as Dictionary).values():
+			var place := _choice_of(src)
+			var it := SpritePackLoader.place_key(place.trim_suffix("/"))
+			for gone in moved:
+				var key := SpritePackLoader.place_key(gone)
+				if (key == it or it.begins_with(key + "/") or key.begins_with(it + "/")) and not out.has(place):
+					out.append(place)
 	return out
 
 

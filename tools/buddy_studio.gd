@@ -370,13 +370,15 @@ func pictures_in_use(folder: String, paths: PackedStringArray) -> PackedStringAr
 
 ## Looks for buddies again (after something was added or changed) and picks [param select_after]
 ## (an id), or the buddy that was picked before. If that one has gone, the one the Animations tab
-## moved on to is picked (see [method _instead_of_gone]).
-func refresh(select_after: String = "") -> void:
+## moved on to is picked (see [method _instead_of_gone]). [param added] says pictures were just
+## added to a buddy from another tab (see [method report_added]); the Animations tab is told.
+func refresh(select_after: String = "", added: Dictionary = {}) -> void:
 	var keep := select_after if select_after != "" else (_selected.id if _selected != null else "")
 	library.scan()
-	for key: String in ["animations", "preview"]:
-		if _built.has(key):
-			_built[key].call("refresh")
+	if _built.has("animations"):
+		_built["animations"].call("refresh", added)
+	if _built.has("preview"):
+		_built["preview"].call("refresh")
 	characters_changed.emit()
 	var info := library.find(keep)
 	if info == null:
@@ -438,12 +440,31 @@ func add_paths(paths: PackedStringArray, adopt: bool = false) -> void:
 		func(results: Variant) -> void: report_import(results, adopt))
 
 
+## Shows what adding [param paths] (pictures and GIFs) to the buddy in [param folder] from one of
+## the tabs other than Animations did ([param results]: what [method BuddyImporter.add_files]
+## gave), as [method report_import] does. If they were added, the Animations tab takes the new
+## pictures in the way its own Add pictures does (see its [code]refresh[/code]): an animation
+## renamed there whose old name they have is no clash, and Undo is kept.
+func report_added(folder: String, paths: PackedStringArray, results: Array) -> void:
+	var moved := PackedStringArray()
+	var added := false
+	for result: BuddyImporter.Result in results:
+		moved.append_array(result.set_aside)
+		added = added or result.ok
+	report_import(results, false, {"folder": folder, "paths": paths, "moved": moved} if added else {})
+
+
 ## Shows what an import did, and picks the first buddy it added or changed. With [param adopt],
-## the mate that opened the Studio becomes that buddy.
-func report_import(results: Array, adopt: bool = false) -> void:
+## the mate that opened the Studio becomes that buddy. [param added] is passed on to
+## [method refresh] (see [method report_added]). The whole report is shown in a message box when
+## something could not be added, when there was more than one buddy, or when a file was moved
+## into a buddy's _removed folder (see [member BuddyImporter.Result.set_aside]), so it is known
+## where it went; otherwise the first line is said.
+func report_import(results: Array, adopt: bool = false, added: Dictionary = {}) -> void:
 	var lines := PackedStringArray()
 	var first := ""
 	var problems := false
+	var moved_aside := false
 	for result: BuddyImporter.Result in results:
 		lines.append(result.summary())
 		Log.info(result.summary())
@@ -452,12 +473,13 @@ func report_import(results: Array, adopt: bool = false) -> void:
 		if result.ok and first == "":
 			first = result.id
 		problems = problems or not result.ok
-	refresh(first)
+		moved_aside = moved_aside or (result.ok and not result.set_aside.is_empty())
+	refresh(first, added)
 	if adopt and first != "" and stage != null and is_instance_valid(stage) and stage.brain != null:
 		stage.set_character(first)
 		characters_changed.emit()  # (so the Settings tab shows the mate's new character)
 	say(lines[0].get_slice("\n", 0) if not lines.is_empty() else "", problems)
-	if problems or lines.size() > 1:
+	if problems or lines.size() > 1 or moved_aside:
 		StudioUI.tell(self, Labels.text("app.import_title"), "\n\n".join(lines))
 
 
