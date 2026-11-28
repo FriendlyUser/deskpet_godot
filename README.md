@@ -168,16 +168,17 @@ script in `characters/jester/_source`. Pick him under **Character**, or start wi
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** plays a honey-gold lute with a carved rosette and a long dark neck. Lark has
-deep brown skin, big amber eyes and a wide grin, a mass of thick black locs (a few with gold
-cuffs) under an engraved silver headband, gold earrings, a teal cloak trimmed and embroidered
-with gold, with tassels along its hem, a black sleeveless top, silver bracers and fingerless
-gloves, a sash hung with a blue gem and little bells, and loose dark trousers patterned in gold.
-Lark shifts from foot to foot and plays a riff now and then, sits cross-legged with the lute
-across the lap, and naps hugging it with the headband slipping. The locs, the cloak, the
-tassels, the earrings and the charms swing and settle with every move. Four dances: **Strum
-Along**, **Ballad** (slow, eyes closed, singing), **Jig** (a hop and a kick on every beat) and
-**Grand Finale** (quick strums, a leap with the lute swung high in a burst of notes and sparks,
-and a bow).
+deep brown skin, sharp amber eyes under bold brows and a wide grin, a mass of thick black locs
+(a few with gold cuffs) under an engraved silver headband, gold earrings, a teal scarf and cape
+trimmed with gold, with tassels along the hem, a black sleeveless top, silver bracers and
+fingerless gloves, a sash hung with a blue gem and little bells, and loose dark patterned
+trousers. Lark shifts from foot to foot and now and then plays a riff with eyes shut, nodding
+along; sits on the floor to play slowly and sing a line; and naps there with the lute in both
+arms and the head sunk to one side. The locs, the ends of the cape, the tassels, the earrings
+and the charms swing and settle with every move. Four dances: **Strum Along**, **Ballad**
+(slow, eyes closed, singing), **Jig** (a hop and a kick on every beat) and **Grand Finale**
+(quick strums sinking lower, a leap with one great strum in a burst of notes and sparks, and a
+bow).
 
 ![Rowan in six poses](docs/rowan.png)
 
@@ -185,13 +186,14 @@ and a bow).
 has very large amber eyes and a wide grin. He has a wine-red tunic under a dark jerkin, small
 steel shoulder plates, leather straps crossed on his chest, a belt with a pouch, grey trousers,
 cuffed boots and a long black cape, and he holds up a broad straight sword with a black-and-gold
-cross-guard, his other fist on his hip. Now and then he levels the sword ahead with a glint
-along the blade, and brings it back up with a wink. He polishes the blade when he sits, and
-dozes with his head sunk in his hood and a bubble at his nose. The cape, the hood's point, his
-hair and the pouch swing as he moves. His dances: **Sword Swing** (a thrust up, a cut down with a
-trail of light, and back), **Whirlwind** (a crouch while the wind gathers, two turns with the
-cape thrown wide in a ring of wind, and the sword held high in a burst of sparks) and
-**Knight's Salute** (the sword upright before his face, then a bow with his hand on his heart).
+cross-guard, his other fist on his hip. Now and then he cuts the sword down to level ahead with
+a glint along the blade, and brings it back up with a wink. He sits with the sword across his
+lap and polishes the blade, and dozes there with his head sunk in his hood and a bubble at his
+nose. The cape, the hood's point and a lock of his hair swing as he moves. His dances: **Sword
+Swing** (a thrust up with a hop, a cut down with a crescent of light and sparks, and back),
+**Whirlwind** (a crouch while the wind gathers, two turns with the cape thrown wide in rings of
+wind, and the sword held high in a burst of sparks) and **Knight's Salute** (the sword upright
+before his face, then a bow with his hand on his heart, and a wink).
 
 Pebble, Lark and Rowan are **picture puppets**. Each is made from one picture of the character
 (`reference.*` in its `_source` folder): the script beside it cuts the picture into parts (a
