@@ -25,7 +25,8 @@ extends Control
 ## turned into a sprite sheet); a file named after an animation replaces that animation's
 ## pictures. "Replace this animation's pictures..." points the animation picked at a new
 ## picture or GIF, whatever it is called, or makes several pictures its frames. Both keep the
-## character's other settings, and the changes here that are not saved yet.
+## character's other settings, and the changes here that are not saved yet, and Undo can take
+## them back (the pictures copied in stay on disk: nothing is deleted).
 ##
 ## Nothing is ever deleted: the pictures of an animation that was removed are moved into the
 ## character's "_removed" folder when it is saved (the app does not look in folders starting
@@ -56,6 +57,8 @@ const UNSAVED_COLOR := Color("#ffcf5c")
 const SET_ASIDE := "_removed"
 ## How many changes Undo can take back.
 const UNDO_LIMIT := 100
+## Said when an animation is one frame of a long picture (see [method _one_frame_of_a_sheet]).
+const SHEET_HINT := "If it is a sheet of frames, set its columns and rows."
 ## Changes to the same box this close together (in milliseconds) are taken back together, so
 ## typing a name is one change rather than one per letter.
 const UNDO_MERGE_MS := 1500
@@ -198,7 +201,9 @@ func refresh() -> void:
 	else:
 		var now: Variant = _disk_snapshot() if not _unreadable else null
 		if now is Dictionary and _only_pictures_changed(now):
+			var was_broken := _disk_problem != ""
 			_take_new_pictures(now)
+			_say_fixed(was_broken)
 		else:
 			_open_character(index, _key)
 	if read and still_holds and not _unreadable and _frames_problem == "":
@@ -698,7 +703,9 @@ func _disk_problem_message() -> String:
 		_disk_problem.trim_suffix("."), again]
 
 
-## What the "Picture" list offers: every picture in the folder, and every folder of frames.
+## What the "Picture" list offers: every picture in the folder, every folder of frames, and the
+## picture or folder each animation uses wherever it is ("idle/f2.png", written into
+## character.json by hand), so that the list always shows the animation's own.
 func _fill_choices() -> void:
 	_choices.clear()
 	_picture.clear()
@@ -706,11 +713,21 @@ func _fill_choices() -> void:
 		return
 	for file in SpritePackLoader.list_files(_dir):
 		if SpritePackLoader.is_image(file):
-			_choices.append(file)
-			_picture.add_item(file)
+			_add_choice(file)
 	for sub in SpritePackLoader.list_dirs(_dir):
-		_choices.append(sub + "/")
-		_picture.add_item(Labels.text("editor.folder_of_frames", {"name": sub + "/"}))
+		_add_choice(sub + "/")
+	for src: SpritePackLoader.ClipSource in _sources.values():
+		if not _choices.has(_choice_of(src)):
+			_add_choice(_choice_of(src))
+
+
+## Adds [param choice] (a picture, or a folder ending in "/") to the "Picture" list.
+func _add_choice(choice: String) -> void:
+	_choices.append(choice)
+	if choice.ends_with("/"):
+		_picture.add_item(Labels.text("editor.folder_of_frames", {"name": choice}))
+	else:
+		_picture.add_item(choice)
 
 
 ## Shows the character's own settings in the top half of the form.
@@ -862,7 +879,7 @@ func _add_clip() -> void:
 	if _sources.has(key):
 		# Show the one there is, and leave the name in the box to be changed.
 		_select_clip(key)
-		_say("There is already an animation called %s. Type another name, or change this one." % key)
+		_say("There is already an animation called %s%s. Type another name, or change this one." % [key, _read_as(typed, key)])
 		return
 	_remember("")
 	var src := SpritePackLoader.ClipSource.new()
@@ -873,8 +890,18 @@ func _add_clip() -> void:
 	_new_name.text = ""
 	_fill_clip_list(key)
 	_mark_dirty()
-	_say("Added %s, showing %s for now. Choose its picture and how the frames are laid out, or use \"%s\"." % [
-		key, picture, Labels.text("studio.anim_replace")])
+	_say("Added %s%s, showing %s for now. Choose its picture and how the frames are laid out, or use \"%s\"." % [
+		key, _read_as(typed, key), picture, Labels.text("studio.anim_replace")])
+
+
+## What to add to a message about the animation [param key] when the name typed for it,
+## [param typed], is one the app reads as another (" (the app reads "rest" as idle)"), or "".
+## A plain name only gains "dance_" in front ("spin" is dance_spin), which needs no saying.
+static func _read_as(typed: String, key: String) -> String:
+	var plain := typed.strip_edges().to_lower().replace(" ", "_").replace("-", "_")
+	if key == plain or key == "dance_" + plain:
+		return ""
+	return " (the app reads \"%s\" as %s)" % [typed.strip_edges(), key]
 
 
 ## The picture a new animation called [param key] starts with: one named after it (sleep.png
@@ -923,9 +950,11 @@ func _rename_clip(new_name: String) -> void:
 		return
 	var key: String = SpritePackLoader.normalise_key(new_name)[0]
 	if key == _key:
+		if _read_as(new_name, key) != "":
+			_say("It is called %s already%s." % [key, _read_as(new_name, key)])
 		return
 	if _sources.has(key):
-		_say("There is already an animation called %s." % key)
+		_say("There is already an animation called %s%s." % [key, _read_as(new_name, key)])
 		return
 	_remember("")
 	var old := _key
@@ -1061,8 +1090,9 @@ func _reload_frames() -> void:
 			if used.size.x == 0:
 				used = Rect2i(0, 0, int(_frame_size.x), int(_frame_size.y))
 			_auto_feet = Vector2(used.position.x + used.size.x / 2.0, used.end.y)
-			_say_about_frames("%s: %d %s of %d x %d pixels" % [_key, _frames.size(), "frame" if _frames.size() == 1 else "frames",
-				int(_frame_size.x), int(_frame_size.y)])
+			var said := "%s: %d %s of %d x %d pixels" % [_key, _frames.size(), "frame" if _frames.size() == 1 else "frames",
+				int(_frame_size.x), int(_frame_size.y)]
+			_say_about_frames(said + (". " + SHEET_HINT if _one_frame_of_a_sheet() else ""))
 			# Any animation made from one file can show the whole of it (a 1 x 1 "sheet" too), so
 			# "Show the whole picture" always shows the picture and its grid.
 			if src.file != "":
@@ -1084,6 +1114,16 @@ func _reload_frames() -> void:
 	_show_frame_details()
 	_update_controls()
 	_canvas.queue_redraw()
+
+
+## True if the animation picked is one frame of a picture at least twice as wide as it is tall
+## (or the other way round): most likely a sheet of frames whose columns and rows are not set yet,
+## as its name (sheet.png, say) does not give them the way walk_8x1.png does.
+func _one_frame_of_a_sheet() -> bool:
+	var src := _src()
+	if src == null or src.file == "" or src.columns * src.rows > 1 or not src.rects.is_empty() or _frames.size() != 1:
+		return false
+	return maxf(_frame_size.x, _frame_size.y) >= 2.0 * minf(_frame_size.x, _frame_size.y)
 
 
 ## Says [param message] about the frames just read, and keeps it in [member _frames_said]: once
@@ -1363,31 +1403,57 @@ func _differs_from_base() -> bool:
 
 
 ## True if the files as they are on disk now ([param now], see [method _snapshot]) differ from
-## how they were last read or saved only in what is in some pictures, or not at all, and every
-## animation whose pictures changed is still here. Then the changes here all stay as they are,
-## and only frames need reading again. (One removed here whose pictures changed comes back
-## instead: see [method _merge_from_disk].)
+## how they were last read or saved only in what is in some pictures, or not at all, and none of
+## those pictures gives an animation removed here its pictures again (see
+## [method _given_pictures_again]). Then the changes here all stay as they are, and only frames
+## need reading again. (One that was given its pictures again comes back instead: see
+## [method _merge_from_disk].)
 func _only_pictures_changed(now: Dictionary) -> bool:
 	for part: String in ["options", "clips", "rest"]:
 		if not _same(now[part], _base.get(part)):
 			return false
-	var before: Dictionary = _base.get("pictures", {})
-	var pictures: Dictionary = now["pictures"]
-	for key: String in pictures.keys():
-		if not _same(pictures[key], before.get(key)) and not _sources.has(key):
+	for key: String in (now["pictures"] as Dictionary).keys():
+		if _given_pictures_again(key, now):
 			return false
 	return true
+
+
+## True if the animation [param key], which is not here (it was removed or renamed here), was
+## given pictures again on disk ([param now], see [method _snapshot]): what is in its pictures
+## changed since they were last read, and no animation here uses them (see
+## [method _used_here]). It comes back then: Add sprites in the Buddies tab gave it a picture of
+## its name, say. A picture an animation here still uses was only touched up for that one (walk
+## was renamed to stroll here, or its picture was given to another animation), so the one
+## removed stays removed.
+func _given_pictures_again(key: String, now: Dictionary) -> bool:
+	if _sources.has(key) or _same(now["pictures"].get(key), _base.get("pictures", {}).get(key)):
+		return false
+	var entry: Variant = now["clips"].get(key)
+	return not (entry is Dictionary and _used_here(_place_of(entry)))
+
+
+## True if an animation here uses the picture or folder [param place] (as character.json names
+## it), a picture inside that folder, or the folder that picture is in.
+func _used_here(place: String) -> bool:
+	var it := SpritePackLoader.place_key(place)
+	for src: SpritePackLoader.ClipSource in _sources.values():
+		var mine := SpritePackLoader.place_key(src.folder if src.folder != "" else src.file)
+		if mine == it or mine.begins_with(it + "/") or it.begins_with(mine + "/"):
+			return true
+	return false
 
 
 ## Takes [param now] (see [method _only_pictures_changed]) as how the files are: the "Picture"
 ## list is filled in again, and the frames of the animation picked are read again if what is in
 ## its pictures changed. Everything else stays as it is: the changes not saved yet, "Not saved
-## yet" and Undo.
+## yet" and Undo. As character.json could be read to make [param now], a mistake it had is gone,
+## and Save and Add pictures can be used again.
 func _take_new_pictures(now: Dictionary) -> void:
 	_base = now
+	_disk_problem = ""
 	_refill_choices()
 	_reload_if_pictures_changed()
-	_update_controls()  # (Save can be used again if character.json was fixed)
+	_update_controls()
 
 
 ## Reads the open character's files again after something else changed them (pictures were
@@ -1396,12 +1462,13 @@ func _take_new_pictures(now: Dictionary) -> void:
 ## (its entry in character.json), and kept as it was edited here otherwise. What is in a
 ## picture changing (one touched up in a paint program, say) is not a change to its animation:
 ## the changes made here stay, and its frames are read again; but an animation removed here
-## comes back if it was given pictures again. Where both changed one animation, its new
-## pictures come from the files, and what was changed here about the animation itself (its name
-## in the menu, looping, size and speed) is kept. [param touched] (clip key -> true) are
-## animations that are to count as changed on disk whatever their files look like: the ones
-## just given pictures here. Returns false (and says so) if character.json cannot be read now;
-## the changes here are kept then too, but cannot be saved until it is fixed.
+## comes back if it was given pictures again (see [method _given_pictures_again]). Where both
+## changed one animation, its new pictures come from the files, and what was changed here about
+## the animation itself (its name in the menu, looping, size and speed) is kept.
+## [param touched] (clip key -> true) are animations that are to count as changed on disk
+## whatever their files look like: the ones just given pictures here. Returns false (and says
+## so) if character.json cannot be read now; the changes here are kept then too, but cannot be
+## saved until it is fixed.
 func _merge_from_disk(touched: Dictionary = {}) -> bool:
 	var described: Variant = SpritePackLoader.describe_pack(_dir)
 	if described is String:
@@ -1433,7 +1500,7 @@ func _merge_from_disk(touched: Dictionary = {}) -> bool:
 	for key: String in keys.keys():
 		var kept: SpritePackLoader.ClipSource = _sources.get(key)
 		var changed_on_disk: bool = touched.has(key) or not _same(now["clips"].get(key), before["clips"].get(key)) \
-				or (kept == null and not _same(now["pictures"].get(key), before["pictures"].get(key)))
+				or _given_pictures_again(key, now)
 		var pick := _merge_clip(before["clips"].get(key), kept, disk.get(key), changed_on_disk)
 		if pick != null:
 			merged[key] = pick
@@ -1456,8 +1523,12 @@ func _merge_from_disk(touched: Dictionary = {}) -> bool:
 ## After character.json was fixed (see [method _merge_from_disk]), says so, unless there is a
 ## problem with the frames to show instead.
 func _say_fixed(was_broken: bool) -> void:
-	if was_broken and _frames_problem == "":
+	if not was_broken or _frames_problem != "":
+		return
+	if _dirty:
 		_say("character.json can be read again. Your changes are still here, with what was changed in the file.")
+	else:
+		_say("character.json can be read again, and nothing here is waiting to be saved.")
 
 
 ## One animation, from how it was ([param was], a character.json entry, or null if it was not
@@ -1575,7 +1646,9 @@ func _on_canvas_input(event: InputEvent) -> void:
 # ---- Saving -------------------------------------------------------------------------------------
 
 ## Writes character.json, and puts aside the pictures of animations that were removed (see
-## [method _left_behind]). Returns false, and says why, if it was not saved.
+## [method _left_behind]). What was changed in character.json since it was last read (written
+## into it by hand, say) is taken in first, as Reload does (see [method _merge_from_disk]), so
+## it is not written over. Returns false, and says why, if it was not saved.
 func _save() -> bool:
 	if _dir == "" or _options == null:
 		return false
@@ -1585,6 +1658,9 @@ func _save() -> bool:
 	if _disk_problem != "":
 		_say(_disk_problem_message())
 		return false
+	var taken_in := _manifest_changed_on_disk()
+	if taken_in and not _merge_from_disk():
+		return false  # (it has a mistake in it now, and says so)
 	if _sources.is_empty():
 		_say("A character needs at least one animation. Add one before saving.")
 		return false
@@ -1629,10 +1705,26 @@ func _save() -> bool:
 	if not put_aside.is_empty():
 		message += " Moved %s into %s, so the animations removed do not come back by their file names." % [
 			", ".join(put_aside), SET_ASIDE]
+	if taken_in:
+		message += " What was changed in character.json meanwhile is kept."
 	_say(message)
 	_saved_message = message
 	saved.emit(_dir)
 	return true
+
+
+## True if what character.json says now (the settings, the animations, and everything else in
+## it) differs from what it said when it was last read or saved, or it cannot be read now.
+## What is in the pictures is not looked at: it changes nothing that is saved.
+func _manifest_changed_on_disk() -> bool:
+	var described: Variant = SpritePackLoader.describe_pack(_dir)
+	if described is String:
+		return true
+	var now := _snapshot_of(described["options"], described["sources"], false, _read_manifest_file())
+	for part: String in ["options", "clips", "rest"]:
+		if not _same(now[part], _base.get(part)):
+			return true
+	return false
 
 
 ## The pictures and folders of frames in the character's folder that the app would turn back
@@ -1641,9 +1733,10 @@ func _save() -> bool:
 ## would come back, and a picture an animation stopped using would become a new one. They are
 ## put aside when the character is saved. [param clips] are the animations being saved; a
 ## picture one of them uses is never put aside, and nor is one that has nothing to do with
-## what was changed here (a picture added from outside since, say). Places are compared the way
-## the system finds files: "frames/" is the folder "frames" (see
-## [method SpritePackLoader.place_key]).
+## what was changed here (a picture added from outside since, say). Of a folder that also holds
+## a picture one of them uses, only its other pictures are put aside (see
+## [method _unused_part]). Places are compared the way the system finds files: "frames/" is the
+## folder "frames" (see [method SpritePackLoader.place_key]).
 func _left_behind(clips: Dictionary) -> PackedStringArray:
 	var used := _places_used(clips.values())
 	var before: Dictionary = _base["clips"]
@@ -1662,20 +1755,41 @@ func _left_behind(clips: Dictionary) -> PackedStringArray:
 			continue
 		# One an animation used before, or named after an animation that was removed.
 		if was_used.has(same) or before.has(key):
-			out.append(place)
+			out.append_array(_unused_part(place, used))
 	return out
 
 
 ## The files and folders the character.json clip [param entries] use, as Dictionary keys in the
-## form [method SpritePackLoader.place_key] gives. A file inside a folder ("sheets/walk.png")
-## counts that folder as used too.
-static func _places_used(entries: Array) -> Dictionary:
+## form [method SpritePackLoader.place_key] gives. A folder whose every picture they use
+## ("sheets/" holding only "sheets/walk.png") counts as used too, as the app does not find it as
+## an animation of its own then; one with a picture more ("idle/" with f1, f2 and f3, when only
+## "idle/f2.png" is used) does not (see [method SpritePackLoader.has_unclaimed_pictures]).
+func _places_used(entries: Array) -> Dictionary:
 	var used := {}
 	for entry: Dictionary in entries:
-		var place := SpritePackLoader.place_key(_place_of(entry))
-		used[place] = true
-		used[place.get_slice("/", 0)] = true
+		used[SpritePackLoader.place_key(_place_of(entry))] = true
+	for place: String in used.keys():
+		var folder := place.get_slice("/", 0)
+		if place.contains("/") and not SpritePackLoader.has_unclaimed_pictures(_dir, folder, used):
+			used[folder] = true
 	return used
+
+
+## What to put aside of [param place], a file or folder at the top of the character's folder:
+## all of it, unless it is a folder that also holds a picture an animation being saved uses
+## ([param used], see [method _places_used]). Then only the other pictures directly in it are
+## put aside: the one used stays where its animation finds it, and the app no longer finds the
+## folder as an animation of its own.
+func _unused_part(place: String, used: Dictionary) -> PackedStringArray:
+	var inside := SpritePackLoader.place_key(place) + "/"
+	if not DirAccess.dir_exists_absolute(_dir.path_join(place)) \
+			or not used.keys().any(func(other: String) -> bool: return other.begins_with(inside)):
+		return PackedStringArray([place])
+	var out := PackedStringArray()
+	for file in SpritePackLoader.list_files(_dir.path_join(place)):
+		if SpritePackLoader.is_image(file) and not used.has(SpritePackLoader.place_key(place.path_join(file))):
+			out.append(place.path_join(file))
+	return out
 
 
 ## The animation the app would make of [param place] (a file or folder at the top of the
@@ -1709,8 +1823,9 @@ func _put_aside(places: PackedStringArray) -> PackedStringArray:
 	if places.is_empty():
 		return moved
 	var aside := _dir.path_join(SET_ASIDE)
-	DirAccess.make_dir_recursive_absolute(aside)
 	for place in places:
+		# (A picture from a folder, "idle/f1.png", goes into a folder of that name in there.)
+		DirAccess.make_dir_recursive_absolute(aside.path_join(place).get_base_dir())
 		var target := BuddyImporter._free_name(aside, place)
 		if DirAccess.rename_absolute(_dir.path_join(place), target) != OK:
 			continue
@@ -1754,6 +1869,12 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	if _dir == "" or _unreadable or _disk_problem != "" or paths.is_empty():
 		return
 	var before := _sources.keys()
+	# Undo can take back adding them, and what was done before, unless character.json was changed
+	# from outside meanwhile: that cannot be taken back here.
+	var history: Array[Dictionary] = []
+	if not _manifest_changed_on_disk():
+		history.assign(_undo)
+		history.append(_state())
 	var result := BuddyImporter.add_files(_dir, paths, clip_key)
 	if not result.ok:
 		_say(result.error)
@@ -1769,6 +1890,7 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 		_merge_from_disk(touched)
 	else:
 		_open_character(_folders.find(_dir), _key)
+	_keep_history(history)
 	# Show the animation that was given new pictures, or the first one that is new.
 	var added := clip_key
 	if added == "":
@@ -1784,5 +1906,20 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	var message := "Added %s%s." % [", ".join(names), " to " + clip_key if clip_key != "" else ""]
 	if not result.notes.is_empty():
 		message += " " + " ".join(result.notes)
+	if _one_frame_of_a_sheet():
+		message += " It is shown as one frame. " + SHEET_HINT
 	_say(message)
 	saved.emit(_dir)
+
+
+## Gives Undo [param history] back (earlier states, see [method _state]) once pictures were added
+## here, so it can take back adding them, and what was done before. The files have the new
+## pictures now, so going back to any of those states is a change not saved yet.
+func _keep_history(history: Array[Dictionary]) -> void:
+	for state in history:
+		state["dirty"] = true
+	_undo = history
+	while _undo.size() > UNDO_LIMIT:
+		_undo.pop_front()
+	_last_change = ""
+	_update_controls()

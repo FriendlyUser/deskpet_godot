@@ -421,11 +421,9 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 		for place: String in [src.file, src.folder]:
 			if _leaves_folder(place):
 				return "Clip '%s': \"%s\" is not inside the buddy's own folder." % [clip_name, place]
-		var place := place_key(src.file if src.file != "" else src.folder)
-		claimed[place] = true
-		# A picture in a folder ("sheets/walk_4x1.png") takes that folder too: it is not a folder
-		# of frames of its own.
-		claimed[place.get_slice("/", 0)] = true
+		# (A folder whose every picture is named here, such as "sheets/" for "sheets/walk_4x1.png",
+		# is not a folder of frames of its own either: see has_unclaimed_pictures.)
+		claimed[place_key(src.file if src.file != "" else src.folder)] = true
 		sources[src.key] = src
 	return ""
 
@@ -487,8 +485,9 @@ static func normalise_key(raw: String) -> Array:
 	return [key, columns, rows]
 
 
-## Adds every image file and frame folder not already listed in character.json (a folder holding
-## a picture it lists counts as listed).
+## Adds every image file and frame folder not already listed in character.json. A folder counts
+## as listed when character.json names it, or names every picture in it (see
+## [method has_unclaimed_pictures]).
 static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> void:
 	for file in list_files(dir):
 		if not is_image(file) or claimed.has(place_key(file)):
@@ -506,14 +505,7 @@ static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> 
 	for sub in list_dirs(dir):
 		# A folder of frames is a clip, unless its name starts with "." or "_": those are the
 		# pack author's own working files (a "_source" folder, say) and stay out of it.
-		if claimed.has(place_key(sub)):
-			continue
-		var has_images := false
-		for file in list_files(dir.path_join(sub)):
-			if is_image(file):
-				has_images = true
-				break
-		if not has_images:
+		if claimed.has(place_key(sub)) or not has_unclaimed_pictures(dir, sub, claimed):
 			continue
 		var key: String = normalise_key(sub)[0]
 		if sources.has(key):
@@ -522,6 +514,18 @@ static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> 
 		src.key = key
 		src.folder = sub
 		sources[key] = src
+
+
+## True if the folder [param sub] of [param dir] holds a picture that character.json does not
+## name ([param claimed], in the form [method place_key] gives). A folder whose every picture is
+## named there ("sheets/" holding only "sheets/walk_4x1.png") is only where those pictures are
+## kept. One with a picture more is still a folder of frames: "idle/" with f1, f2 and f3 is the
+## idle animation even when another animation borrows "idle/f2.png" as a still pose.
+static func has_unclaimed_pictures(dir: String, sub: String, claimed: Dictionary) -> bool:
+	for file in list_files(dir.path_join(sub)):
+		if is_image(file) and not claimed.has(place_key(sub.path_join(file))):
+			return true
+	return false
 
 
 ## "dance_ice_skate" becomes "Ice Skate".

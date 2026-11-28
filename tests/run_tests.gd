@@ -3424,6 +3424,10 @@ func _edit_throwaway_buddies(dest: String) -> void:
 		_check_odd_places(studio, editor, dest)
 		_check_editing_edge_cases(studio, editor, dest)
 		_check_touched_up_pictures(studio, editor, dest)
+		_check_renamed_then_touched_up(studio, editor, dest)
+		_check_changes_on_disk(studio, editor, dest)
+		_check_borrowed_frames(studio, editor, dest)
+		_check_adding_then_undo(studio, editor, dest)
 	studio.free()
 
 
@@ -3708,6 +3712,23 @@ func _check_odd_places(studio: Node, editor: Node, dest: String) -> void:
 		and (nested_found["sources"] as Dictionary).has("walk") and (nested_found["sources"] as Dictionary).has("idle"),
 		"a folder holding a picture an animation uses (\"sheets/walk_4x1.png\") is not found again as an animation of its own")
 	BuddyImporter._remove_tree(nested)
+	var borrowed := SCRATCH.path_join("borrowed-frame")
+	DirAccess.make_dir_recursive_absolute(borrowed.path_join("idle"))
+	DirAccess.make_dir_recursive_absolute(borrowed.path_join("sheets"))
+	for i in range(3):
+		_gradient(40, 50, i * 30).save_png(borrowed.path_join("idle/f%d.png" % (i + 1)))
+	_gradient(4 * 40, 50, 3).save_png(borrowed.path_join("sheets/walk_4x1.png"))
+	_gradient(40, 50, 5).save_png(borrowed.path_join("sheets/fall.png"))
+	BuddyImporter.write_manifest(borrowed, {"clips": {"sit": {"file": "idle/f2.png"},
+		"walk": {"file": "./sheets/walk_4x1.png"}, "fall": {"file": "sheets/fall.png"}}})
+	var with_borrowed: Variant = SpritePackLoader.describe_pack(borrowed)
+	var found: Dictionary = with_borrowed["sources"] if with_borrowed is Dictionary else {}
+	_check(found.has("sit") and found.has("idle") and (found["idle"] as SpritePackLoader.ClipSource).folder == "idle"
+		and SpritePackLoader.count_frames(borrowed, found["idle"], with_borrowed["options"]) == 3,
+		"a folder of frames the app finds by itself (idle/) is still found when another animation uses one picture in it (\"idle/f2.png\")")
+	_check(found.size() == 4 and not found.has("dance_sheets"),
+		"and a folder whose every picture an animation uses (\"./sheets/walk_4x1.png\", \"sheets/fall.png\") is not found a second time")
+	BuddyImporter._remove_tree(borrowed)
 
 	studio.call("refresh")
 	studio.call("select_id", "odd-places")
@@ -3983,6 +4004,234 @@ func _check_touched_up_pictures(studio: Node, editor: Node, dest: String) -> voi
 	OS.delay_msec(maxi(0, int((at + 3.2 - Time.get_unix_time_from_system()) * 1000.0)))
 	_check(FileAccess.get_modified_time(same_size) == at and editor.call("_content_of", same_size) != first,
 		"a picture changed again within the second it was last looked at, keeping its size, is still seen to have changed")
+
+
+## An animation renamed here (or removed, its picture given to another one), then its picture
+## touched up outside the app and Reload: the old name does not come back, and the changes not
+## saved, "Not saved yet" and Undo stay. One removed here whose picture no animation here uses
+## still comes back when that picture changes.
+func _check_renamed_then_touched_up(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Rename Me", dest)
+	var folder := dest.path_join("rename-me")
+	studio.call("refresh")
+	studio.call("select_id", "rename-me")
+	if not made.ok or editor.get("_dir") != folder:
+		_check(false, "the Animations tab opens the throwaway buddy to rename in (it is on '%s')" % editor.get("_dir"))
+		return
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	editor.call("_rename_clip", "stroll")
+	(editor.get("_fps") as SpinBox).value = 10
+	var steps := (editor.get("_undo") as Array).size()
+	_touch_up(folder.path_join("walk_8x1.png"), Color.RED)
+	studio.call("refresh")
+	var keys: Array = editor.get("_keys")
+	_check(keys.has("dance_stroll") and not keys.has("walk") and editor.call("has_unsaved_changes")
+		and (editor.get("_undo") as Array).size() == steps and steps >= 2 and _clip_entry(editor, "dance_stroll").get("fps") == 10.0,
+		"an animation renamed here, then its picture touched up outside the app: Reload does not bring back the old name, and keeps the changes and Undo")
+	_check(_picked_clip(editor) == "dance_stroll" and _first_frame_pixel(editor).is_equal_approx(Color.RED),
+		"and the renamed animation shows the touched-up pixels")
+	_press_save(editor)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	var described: Variant = SpritePackLoader.describe_pack(folder)
+	_check(clips.has("dance_stroll") and not clips.has("walk") and FileAccess.file_exists(folder.path_join("walk_8x1.png"))
+		and described is Dictionary and not (described["sources"] as Dictionary).has("walk"),
+		"and Save writes only the new name, keeping the picture where the renamed animation finds it")
+
+	if not _pick_animation(editor, "sit"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_type_animation_name(editor, "perch")
+	_choose_picture(editor, "sit.png")
+	steps = (editor.get("_undo") as Array).size()
+	_touch_up(folder.path_join("sit.png"), Color.GREEN)
+	studio.call("refresh")
+	keys = editor.get("_keys")
+	_check(keys.has("dance_perch") and not keys.has("sit") and _clip_entry(editor, "dance_perch").get("file") == "sit.png"
+		and editor.call("has_unsaved_changes") and (editor.get("_undo") as Array).size() == steps,
+		"an animation removed here whose picture another one now uses does not come back when that picture is touched up")
+	_touch_up(folder.path_join("sit.png"), Color.YELLOW)
+	var meanwhile := BuddyImporter.read_manifest(folder)
+	meanwhile["author"] = "Someone"
+	BuddyImporter.write_manifest(folder, meanwhile)
+	studio.call("refresh")
+	keys = editor.get("_keys")
+	_check(keys.has("dance_perch") and not keys.has("sit") and editor.call("has_unsaved_changes"),
+		"nor when character.json was changed on disk at the same time (the changes here are merged with it then)")
+
+	if not _pick_animation(editor, "sleep"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_touch_up(folder.path_join("sleep.png"), Color.BLUE)
+	studio.call("refresh")
+	keys = editor.get("_keys")
+	_check(keys.has("sleep") and not keys.has("sit") and keys.has("dance_perch"),
+		"but one removed here whose picture no animation here uses comes back when that picture changes (it was given it again)")
+	_press_save(editor)
+	clips = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(clips.get("dance_perch", {}).get("file") == "sit.png" and not clips.has("sit") and clips.has("sleep")
+		and FileAccess.file_exists(folder.path_join("sit.png")) and not FileAccess.file_exists(folder.path_join("_removed/sit.png")),
+		"and Save writes it so, never putting aside the picture the new animation uses")
+
+
+## character.json changed on disk while the Studio is open, and saved without pressing Reload
+## first: what was written into it by hand is kept, and a mistake made in it is never saved over.
+## Also: once it is fixed, Reload lets Save be used again even when Undo went back to nothing
+## unsaved meanwhile.
+func _check_changes_on_disk(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("rename-me")
+	if editor.get("_dir") != folder or not _pick_animation(editor, "dance_perch") or not _in_scratch(editor):
+		_check(false, "the editor is on rename-me with its animation dance_perch (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_height") as SpinBox).value = 211
+	(editor.get("_fps") as SpinBox).value = 9
+	var by_hand := BuddyImporter.read_manifest(folder)
+	by_hand["author"] = "Hand"
+	by_hand["removeBackground"] = false
+	(by_hand["clips"]["dance_stroll"] as Dictionary)["fps"] = 5
+	BuddyImporter.write_manifest(folder, by_hand)
+	_press_save(editor)
+	var saved := BuddyImporter.read_manifest(folder)
+	_check(saved.get("author") == "Hand" and saved.get("removeBackground") == false and saved.get("height") == 211
+		and saved["clips"]["dance_stroll"].get("fps") == 5 and saved["clips"]["dance_perch"].get("fps") == 9
+		and (editor.get("_status") as Label).text.begins_with("Saved"),
+		"what was written into character.json by hand is kept when it is saved without pressing Reload first, and so are the changes here")
+
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var good := FileAccess.get_file_as_string(manifest)
+	var typo := good.replace("\"clips\"", "\"clips\" oops")
+	(editor.get("_height") as SpinBox).value = 212
+	UserFiles.write_text(manifest, typo)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == typo and editor.call("has_unsaved_changes")
+		and (editor.get("_height") as SpinBox).value == 212 and (editor.get("_save_button") as Button).disabled
+		and (editor.get("_status") as Label).text.contains("mistake"),
+		"a mistake made in character.json by hand is never saved over, even without pressing Reload first: the changes here are kept")
+
+	UserFiles.write_text(manifest, good)
+	studio.call("refresh")
+	(editor.get("_undo_button") as Button).pressed.emit()  # (nothing unsaved now)
+
+	var save: Button = editor.get("_save_button")
+	(editor.get("_height") as SpinBox).value = 213
+	UserFiles.write_text(manifest, typo)
+	studio.call("refresh")
+	var was_off: bool = save.disabled and editor.call("has_unsaved_changes")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	UserFiles.write_text(manifest, good)
+	studio.call("refresh")
+	_check(was_off and not editor.call("has_unsaved_changes") and not save.disabled and save.tooltip_text == ""
+		and not (editor.get("_add_pictures_button") as Button).disabled and (editor.get("_status") as Label).text.contains("read again"),
+		"after Undo went back to nothing unsaved, Reload once character.json is fixed lets Save and Add pictures be used again, and says so")
+
+
+## A folder of frames the app finds by itself, one of whose pictures another animation uses as a
+## still pose: the editor finds it as the app does, keeps it when that picture is touched up after
+## it was removed here, and saving with it removed puts aside only its other pictures, so it does
+## not come back and the pose still loads. A folder whose only picture an animation used goes
+## aside whole once that animation is removed.
+func _check_borrowed_frames(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("borrowed-frame")
+	DirAccess.make_dir_recursive_absolute(folder.path_join("idle"))
+	DirAccess.make_dir_recursive_absolute(folder.path_join("sheets"))
+	for i in range(3):
+		_gradient(40, 50, i * 30).save_png(folder.path_join("idle/f%d.png" % (i + 1)))
+	_gradient(4 * 40, 50, 3).save_png(folder.path_join("sheets/walk_4x1.png"))
+	BuddyImporter.write_manifest(folder, {"name": "Borrowed Frame", "clips": {"sit": {"file": "idle/f2.png"},
+		"walk": {"file": "sheets/walk_4x1.png"}}})
+	studio.call("refresh")
+	studio.call("select_id", "borrowed-frame")
+	if editor.get("_dir") != folder or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the buddy with a borrowed frame (it is on '%s')" % editor.get("_dir"))
+		return
+	var used_pose: Dictionary = editor.call("_places_used", [{"file": "idle/f2.png"}])
+	var used_sheet: Dictionary = editor.call("_places_used", [{"file": "sheets/walk_4x1.png"}])
+	_check(editor.get("_keys") == ["idle", "sit", "walk"] and not used_pose.has("idle") and used_sheet.has("sheets"),
+		"the editor finds a folder of frames as the app does: still there when one of its pictures is used elsewhere, not when all are")
+	if _pick_animation(editor, "sit"):
+		var picture: OptionButton = editor.get("_picture")
+		_check(picture.selected >= 0 and picture.get_item_text(picture.selected) == "idle/f2.png",
+			"the Picture list shows the picture an animation uses inside a folder (\"idle/f2.png\"), rather than nothing")
+	if not _pick_animation(editor, "idle"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_touch_up(folder.path_join("idle/f2.png"), Color.RED)
+	studio.call("refresh")
+	_check(not (editor.get("_keys") as Array).has("idle") and editor.call("has_unsaved_changes"),
+		"a folder of frames removed here stays removed when a picture in it another animation uses is touched up")
+	_press_save(editor)
+	studio.call("refresh")
+	var loaded: Variant = SpritePackLoader.load_pack("borrowed", folder)
+	_check(FileAccess.file_exists(folder.path_join("idle/f2.png")) and FileAccess.file_exists(folder.path_join("_removed/idle/f1.png"))
+		and FileAccess.file_exists(folder.path_join("_removed/idle/f3.png")) and not FileAccess.file_exists(folder.path_join("idle/f1.png"))
+		and not (editor.get("_keys") as Array).has("idle") and loaded is SpriteCharacter,
+		"saving puts aside only its other pictures, so it does not come back, and the picture still used stays where its animation finds it")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_press_save(editor)
+	studio.call("refresh")
+	_check(DirAccess.dir_exists_absolute(folder.path_join("_removed/sheets")) and not DirAccess.dir_exists_absolute(folder.path_join("sheets"))
+		and not (editor.get("_keys") as Array).has("dance_sheets"),
+		"and a folder whose only picture an animation used is put aside whole once it is removed, so it does not come back as another")
+
+
+## Adding a new animation and giving it pictures here: Undo can still take that back (and what
+## came before), unless character.json was changed from outside meanwhile; a sheet whose name
+## gives no grid gets a hint to set its columns and rows; a name the app reads as another one
+## ("rest" is idle) says so.
+func _check_adding_then_undo(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Undo Me", dest)
+	var folder := dest.path_join("undo-me")
+	studio.call("refresh")
+	studio.call("select_id", "undo-me")
+	if not made.ok or editor.get("_dir") != folder or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to (it is on '%s')" % editor.get("_dir"))
+		return
+	var template := "res://characters/_templates/image_pack"
+	_type_animation_name(editor, "hop")
+	var first_picture: String = _clip_entry(editor, "dance_hop").get("file", "")
+	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_hop")
+	var undo: Button = editor.get("_undo_button")
+	_check(_clip_entry(editor, "dance_hop").get("file") == "dance_hop_4x1.png" and not undo.disabled and (editor.get("_undo") as Array).size() == 2,
+		"giving a new animation its pictures here keeps Undo: it can take that back, and adding the animation too")
+	undo.pressed.emit()
+	_check(_picked_clip(editor) == "dance_hop" and _clip_entry(editor, "dance_hop").get("file") == first_picture
+		and editor.call("has_unsaved_changes") and (editor.get("_unsaved") as Label).visible,
+		"Undo goes back to the picture it started with, as a change not saved yet (the files have the new picture)")
+	undo.pressed.emit()
+	_press_save(editor)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	var described: Variant = SpritePackLoader.describe_pack(folder)
+	_check(not (editor.get("_keys") as Array).has("dance_hop") and not clips.has("dance_hop")
+		and FileAccess.file_exists(folder.path_join("_removed/dance_hop_4x1.png")) and described is Dictionary
+		and not (described["sources"] as Dictionary).has("dance_hop"),
+		"and once adding the animation is taken back too and saved, it is gone, its new picture put aside")
+
+	var by_hand := BuddyImporter.read_manifest(folder)
+	by_hand["author"] = "Hand"
+	BuddyImporter.write_manifest(folder, by_hand)
+	_type_animation_name(editor, "skip")
+	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_skip")
+	_check((editor.get("_undo") as Array).is_empty() and BuddyImporter.read_manifest(folder).get("author") == "Hand",
+		"but not when character.json was changed from outside meanwhile: that cannot be taken back here")
+
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(8 * 40, 50, 9).save_png(pictures.path_join("strip.png"))
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("strip.png")]), "dance_skip")
+	var status: Label = editor.get("_status")
+	var said_on_adding := status.text
+	_pick_animation(editor, "idle")
+	_pick_animation(editor, "dance_skip")
+	_check((editor.get("_frames") as Array).size() == 1 and said_on_adding.contains("columns and rows") and status.text.contains("columns and rows"),
+		"a sheet whose name gives no grid (strip.png) is shown as one frame, with a hint to set its columns and rows (on adding it, and when it is picked)")
+	_type_animation_name(editor, "rest")
+	_check(_picked_clip(editor) == "idle" and status.text.contains("\"rest\"") and status.text.contains("idle"),
+		"a name the app reads as another (\"rest\" is idle) says so, rather than only that idle is taken")
+	_press_save(editor)
 
 
 ## Paints a corner of the picture at [param path] [param colour] and saves it again under the
