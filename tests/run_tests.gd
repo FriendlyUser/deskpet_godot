@@ -6,16 +6,40 @@ extends SceneTree
 ## godot --headless -s tests/run_tests.gd
 ## [/codeblock]
 ## Every check prints "ok" or "FAIL"; the run ends with a summary, and the exit code is 0
-## only if everything passed (handy for automatic builds).
+## only if everything passed (handy for automatic builds). A script error while the checks run
+## (a "SCRIPT ERROR" line) fails the run too.
 
 var _passed := 0
 var _failed := 0
+## Counts the script errors while the checks run (see the last check, in _process).
+var _script_errors := ScriptErrorCounter.new()
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
 
 
+## Counts script errors: the "SCRIPT ERROR" lines, such as an index past the end of an array in a
+## check or in the code it checks. Such an error stops only the function it happens in, and the
+## run goes on, so without this a check cut short there could pass unnoticed. Other errors
+## ("ERROR" lines, which some checks cause on purpose with bad input) and warnings are not counted.
+class ScriptErrorCounter extends Logger:
+	## How many script errors there have been since it was added (see [method OS.add_logger]).
+	var count := 0
+	## Godot may report errors from any thread.
+	var _lock := Mutex.new()
+
+	## Counts the error if [param error_type] says it is a script error (Godot calls this for every
+	## error and warning).
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			_lock.lock()
+			count += 1
+			_lock.unlock()
+
+
 func _initialize() -> void:
+	OS.add_logger(_script_errors)
 	print("Buddy Studio Desktop tests")
 	# Known settings, so nothing in this computer's user folder (its own buddies, renamed
 	# labels, settings) can change what the tests see.
@@ -82,6 +106,8 @@ func _process(_delta: float) -> bool:
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
+	OS.remove_logger(_script_errors)
+	_check(_script_errors.count == 0, "no script error happened while the checks ran (%d)" % _script_errors.count)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -2362,32 +2388,43 @@ class CountingBatch extends ShapeBatch:
 	## How many shapes there would be if each line along a path were a line for each of its
 	## straight pieces, as solid arcs were drawn before they were drawn in one piece.
 	var pieces := 0
+	## How many of the shapes it was asked to add are in each colour (a [Color] to a number), to
+	## tell a drawing's parts apart by the colours they are painted in.
+	var by_colour := {}
+	## Of those shapes, each worked out on its own: how many corners of their triangles are not
+	## among that shape's own corners, and how many of its corners are short of a colour or have
+	## one too many. 0 when every shape is whole (a real batch made of them can be drawn).
+	var strays := 0
 
 	## Counts a filled shape and adds it.
 	func add_fill(points: PackedVector2Array, color: Color, xform: Transform2D = Transform2D.IDENTITY) -> void:
 		var one := ShapeBatch.new()
 		one.add_fill(points, color, xform)
-		_count(one, 1)
+		_count(one, 1, color)
 
 	## Counts an outline and adds it.
 	func add_outline(points: PackedVector2Array, color: Color, width: float,
 			xform: Transform2D = Transform2D.IDENTITY) -> void:
 		var one := ShapeBatch.new()
 		one.add_outline(points, color, width, xform)
-		_count(one, 1)
+		_count(one, 1, color)
 
 	## Counts a line along a path, as one piece for each straight part of it, and adds it.
 	func add_stroke(points: PackedVector2Array, color: Color, width: float,
 			xform: Transform2D = Transform2D.IDENTITY) -> void:
 		var one := ShapeBatch.new()
 		one.add_stroke(points, color, width, xform)
-		_count(one, points.size() - 1)
+		_count(one, points.size() - 1, color)
 
-	## Counts one shape, as [param as_pieces] pieces, and adds [param one], the batch it was worked
-	## out in, after the shapes so far.
-	func _count(one: ShapeBatch, as_pieces: int) -> void:
+	## Counts one shape in [param color], as [param as_pieces] pieces, and adds [param one], the
+	## batch it was worked out in, after the shapes so far.
+	func _count(one: ShapeBatch, as_pieces: int, color: Color) -> void:
 		asked += 1
 		pieces += as_pieces
+		by_colour[color] = by_colour.get(color, 0) + 1
+		strays += absi(one.colors.size() - one.vertices.size())
+		for i in one.indices:
+			strays += 1 if i < 0 or i >= one.vertices.size() else 0
 		corners += one.vertices.size()
 		var base := vertices.size()
 		vertices.append_array(one.vertices)
@@ -2470,13 +2507,20 @@ func _test_drawing_in_one_go() -> void:
 			and ShapeBatch.sent == before,
 		"Remix is %d shapes, collected as he is painted rather than drawn one by one: every one he paints (%d), with as many corners (%d of %d)"
 			% [painted.shapes, counted.asked, painted.vertices.size(), counted.corners])
+	# (A shape that leaves a corner without a colour, or puts a triangle on a corner not its own,
+	# does the same in the worked-out batch, so the two still agree. So the colours are counted
+	# against the corners too, and each shape's triangles against its own corners: Godot draws
+	# nothing of a batch with a corner short of a colour.)
 	_check(painted.vertices == counted.vertices and painted.colors == counted.colors and painted.indices == counted.indices
-			and not counted.is_empty(),
-		"each of them is the shape worked out on its own, corner for corner and colour for colour, after the shapes before it, with its triangles on its own corners (%d of %d triangles)"
-			% [painted.indices.size() / 3, counted.indices.size() / 3])
+			and not counted.is_empty() and painted.colors.size() == painted.vertices.size() and _loose_corners(painted) == 0
+			and counted.strays == 0,
+		"each of them is the shape worked out on its own, corner for corner and colour for colour, after the shapes before it, with its triangles on its own corners (%d of %d triangles; %d colours for %d corners, %d triangle corners not on one, %d not on their own shape's or short of a colour)"
+			% [painted.indices.size() / 3, counted.indices.size() / 3, painted.colors.size(), painted.vertices.size(),
+				_loose_corners(painted), counted.strays])
 	_check(counted.pieces > 100,
 		"and he is as much as he was before solid arcs were drawn in one piece: more than 100 shapes, a line along a path counted as a line for each of its pieces (%d)"
 			% counted.pieces)
+	_check_remix_parts(remix, counted, frame)
 	view._draw()
 	_check(ShapeBatch.sent - before == 1 and not brain.particles.items.is_empty() and view._shapes.is_empty(),
 		"his window draws him, his shadow and the hearts in one piece (%d)" % (ShapeBatch.sent - before))
@@ -2544,6 +2588,38 @@ func _test_drawing_in_one_go() -> void:
 	for window in windows:
 		window.free()
 	app.free()
+
+
+## Checks that every part of Remix is among [param counted], the shapes he asked to be painted in
+## the pose of [param frame] (just poked, with hearts for eyes), by how many shapes are in each of
+## his colours (see _test_drawing_in_one_go). His legs, torso, either arm, his face, his
+## headphones' band or an ear cup left out each leaves at least one colour short.
+func _check_remix_parts(remix: CharacterBase, counted: CountingBatch, frame: CharacterFrame) -> void:
+	var palette: Dictionary = (remix.get_script() as Script).get_script_constant_map()
+	# The shapes in each colour, and what paints them.
+	var expected := {
+		"LIMB": 2, # both legs, a tube each
+		"GREY": 4, # the two stripes on each sneaker
+		"HOODIE": 5, # the hoodie, and each sleeve in two lines
+		"HOODIE_DARK": 5, # the hem, the pocket, the hood and both cuffs
+		"VISOR": 2, # the equaliser's panel on his chest, and his visor
+		"SHELL": 1, # his head
+		"SHELL_LIGHT": 1, # the shine along its top
+		"GLOSS": 2, # the two streaks of shine on the visor
+		"LED": 7, # the LED face: two hearts of three shapes each, and a smile
+		"LED_GLOW": 20, # its glow (the smile's in 12 pieces), and a ring of it in each ear cup
+		"PINK": 7, # the rings in the ear cups, the sneakers' stripes, the drawstrings' ends, a bar of the equaliser
+		"WHITE": 9, # the headphone band, both ear cups, both gloves, both sneakers and both drawstrings
+		"OUTLINE": 16, # round the band, the head, the ear cups, the hoodie, the hood, the sleeves, the gloves, the legs and the sneakers
+	}
+	var wrong: Array[String] = []
+	for name: String in expected:
+		var shapes: int = counted.by_colour.get(palette.get(name, Color.TRANSPARENT), 0)
+		if shapes != expected[name]:
+			wrong.append("%s %d of %d" % [name, shapes, expected[name]])
+	_check(wrong.is_empty() and frame.limbs.face == LimbPose.Face.LOVE,
+		"every part of him is painted: legs, torso, both arms, head, face (%s) and headphones, as many shapes in each of his colours as they paint (wrong: %s)"
+			% [LimbPose.Face.keys()[frame.limbs.face], ", ".join(wrong) if not wrong.is_empty() else "none"])
 
 
 ## A drawn character such as people made before the painter collected its shapes to draw them
@@ -2854,12 +2930,20 @@ func _test_solid_arc_coverage() -> void:
 	var stray := 0
 	var areas: Array[String] = []
 	var sizes_ok := true
+	var uncoloured := 0
+	var loose := 0
 	for one in found:
 		missed += one.solid
 		bare += one.rim
 		stray += one.clear
 		areas.append("%.3f" % one.area)
 		sizes_ok = sizes_ok and absf(one.area - 1.0) < 0.03
+		uncoloured += absi(one.corners - one.colours)
+		loose += one.loose
+	# (Godot draws nothing of a batch with a corner short of a colour, or a colour too many.)
+	_check(uncoloured == 0 and loose == 0,
+		"every corner of a solid arc has a colour, and every corner of its triangles is one of its own (%d colours short or too many, %d triangle corners not on one)"
+			% [uncoloured, loose])
 	_check(missed == 0, "a solid arc is solid in its own colour all along its path, nearly out to its sides, and round both ends, painted after another shape (headphone band, both lines, and a short arc flipped: %d of %d points missed)"
 		% [missed, found[0].points + found[1].points + found[2].points])
 	_check(bare == 0 and stray == 0, "with a soft rim of its colour along both sides and round both ends, and nothing drawn further off (%d rim points bare, %d points further off covered)"
@@ -2874,7 +2958,10 @@ func _test_solid_arc_coverage() -> void:
 ## that must be solid in [param ink] are not ("solid"), how many on the soft rim are not covered
 ## by its colour at all ("rim"), how many further off are covered by anything ("clear"), how many
 ## points must be solid ("points"), and its solid area over that of a line of its solid width
-## (its width less the soft rim) and length with half a circle at each end ("area").
+## (its width less the soft rim) and length with half a circle at each end ("area"). Also how
+## many corners and colours the batch has ("corners", "colours"), and how many corners of its
+## triangles are not one of its corners ("loose"; see _loose_corners). A triangle on a corner that
+## is missing or has no colour covers nothing in the other counts; these count it instead.
 func _arc_coverage(ink: Color, width: float, middle: Vector2, radii: Vector2, from: float, to: float,
 		place: Transform2D) -> Dictionary:
 	var canvas := Node2D.new()
@@ -2916,7 +3003,8 @@ func _arc_coverage(ink: Color, width: float, middle: Vector2, radii: Vector2, fr
 			solid.append(tip + out.rotated(turn) * core * 0.5)
 			rim.append(tip + out.rotated(turn) * rim_at)
 		clear.append(tip + out * (edge + 1.0))
-	var found := {"solid": 0, "rim": 0, "clear": 0, "points": solid.size()}
+	var found := {"solid": 0, "rim": 0, "clear": 0, "points": solid.size(), "corners": batch.vertices.size(),
+		"colours": batch.colors.size(), "loose": _loose_corners(batch)}
 	for pt in solid:
 		found.solid += 0 if _covered(batch, pt, ink, true) else 1
 	for pt in rim:
@@ -2956,19 +3044,48 @@ func _solid_area(batch: ShapeBatch, ink: Color) -> float:
 
 
 ## True when the three corners of [param batch]'s triangle starting at index [param t] are all
-## of [param ink]'s colour: at any alpha, or, with [param solid_only], [param ink] itself.
+## of [param ink]'s colour: at any alpha, or, with [param solid_only], [param ink] itself. False,
+## with no script error, when one of them is missing or has no colour: _arc_coverage counts every
+## such corner as a fault of its own (see _loose_corners).
 func _inked(batch: ShapeBatch, t: int, ink: Color, solid_only: bool) -> bool:
 	for k in range(3):
+		if not _has_corner(batch, t + k, true):
+			return false
 		var corner := batch.colors[batch.indices[t + k]]
 		if Color(corner, 1.0) != Color(ink, 1.0) or (solid_only and corner.a != ink.a):
 			return false
 	return true
 
 
-## True when [param point] is inside [param batch]'s triangle starting at index [param t].
+## True when [param point] is inside [param batch]'s triangle starting at index [param t]. False,
+## with no script error, when one of its corners is missing: _arc_coverage counts every such
+## corner as a fault of its own (see _loose_corners).
 func _inside(batch: ShapeBatch, t: int, point: Vector2) -> bool:
+	for k in range(3):
+		if not _has_corner(batch, t + k, false):
+			return false
 	return Geometry2D.point_is_inside_triangle(point, batch.vertices[batch.indices[t]],
 		batch.vertices[batch.indices[t + 1]], batch.vertices[batch.indices[t + 2]])
+
+
+## True when index [param at] of [param batch]'s triangles is there and points at one of its
+## corners, and, with [param coloured], at one with a colour.
+func _has_corner(batch: ShapeBatch, at: int, coloured: bool) -> bool:
+	if at < 0 or at >= batch.indices.size():
+		return false
+	var corner := batch.indices[at]
+	return corner >= 0 and corner < batch.vertices.size() and (not coloured or corner < batch.colors.size())
+
+
+## How many corners of [param batch]'s triangles are not one of its corners: an index before the
+## first corner or past the last, or one of a triangle left with fewer than three. (Such a batch
+## cannot be drawn as it was meant to be; looked up here, such a corner would only stop the check
+## with a script error.)
+func _loose_corners(batch: ShapeBatch) -> int:
+	var loose := batch.indices.size() % 3
+	for corner in batch.indices:
+		loose += 1 if corner < 0 or corner >= batch.vertices.size() else 0
+	return loose
 
 
 ## True when [param a] and [param b] are the same corners, give or take rounding.
