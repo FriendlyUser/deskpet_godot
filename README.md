@@ -467,9 +467,11 @@ command line, GIF writing and reading (against a GIF made by another program too
 AI prompts, the user's own AI keys (the requests are built and the replies read, but nothing is
 ever sent), saving settings (automatically and by hand), choosing where characters are saved,
 Buddy Studio and its Settings page (built without a screen), and adding, updating, replacing
-and unzipping buddies, the files a phone's file picker hands over, the inbox, and that damaged
-downloads leave nothing behind. The exit code is 0 when everything passes. (While they run,
-Godot prints a few errors about a damaged `idle.png`: that picture is broken on purpose.)
+and unzipping buddies, the files a phone's file picker hands over, the inbox, that damaged
+downloads leave nothing behind, and that the audio driver is "Dummy" exactly while nothing plays
+sound (so a sound added later is not silenced by it). The exit code is 0 when everything passes.
+(While they run, Godot prints a few errors about a damaged `idle.png`: that picture is broken on
+purpose.)
 
 Three more check the app from the outside, on Linux (all three run in the automatic build too):
 

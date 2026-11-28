@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_test_user_files()
 	_test_hardening()
 	_test_frame_rate()
+	_test_sound()
 	_test_godot_48()
 	_test_achievements()
 	_test_steam()
@@ -1838,6 +1839,43 @@ func _test_frame_rate() -> void:
 	s.reset_to_defaults()
 	_check(s.fps == 60, "Reset to defaults puts it back")
 	AppSettings.file_path = "user://settings.json"
+
+
+## The app plays no sound, so its audio driver is Godot's "Dummy": no sound output is kept open,
+## and no mixing thread wakes up every millisecond all day. The driver has to follow the sounds:
+## under "Dummy" nothing is heard (in the editor either), and the real driver costs CPU all day
+## when nothing plays. So the day something plays sound, this fails until audio/driver/driver is
+## set back to its default (Project Settings > Audio > Driver, with Advanced Settings on).
+## Android keeps its own driver either way (audio/driver/driver.android): with "Dummy", the app on
+## the automatic build's emulated phone stopped answering touches.
+func _test_sound() -> void:
+	print("Sound")
+	var driver := str(ProjectSettings.get_setting("audio/driver/driver"))
+	var sounds := _sound_users("res://")
+	if sounds.is_empty():
+		_check(driver == "Dummy", "nothing plays sound, so the audio driver is \"Dummy\" (it is \"%s\")" % driver)
+	else:
+		var named := ", ".join(sounds.slice(0, 3)) + ("" if sounds.size() <= 3 else " and %d more" % (sounds.size() - 3))
+		_check(driver != "Dummy", "something plays sound (%s), so the audio driver is a real one, not \"Dummy\" (it is \"%s\")" % [named, driver])
+
+
+## The sound files under [param dir], and the scripts and scenes that use Godot's audio classes
+## outside comments. Hidden folders and the tests are skipped.
+func _sound_users(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var access := DirAccess.open(dir)
+	if access == null:
+		return out
+	var audio := RegEx.create_from_string("(?m)^[^#\\n]*\\bAudio(?:Stream|Server)")
+	for file in access.get_files():
+		var path := dir.path_join(file)
+		var ext := file.get_extension().to_lower()
+		if ext in ["ogg", "wav", "mp3"] or (ext in ["gd", "tscn", "tres"] and audio.search(FileAccess.get_file_as_string(path)) != null):
+			out.append(path)
+	for sub in access.get_directories():
+		if not sub.begins_with(".") and dir.path_join(sub) != "res://tests":
+			out.append_array(_sound_users(dir.path_join(sub)))
+	return out
 
 
 ## Stands in for the GodotSteam singleton: the same method and signal names, and it remembers

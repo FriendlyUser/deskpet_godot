@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased: no sound output while there is no sound
+
+### Faster
+- **No sound output any more.** The app has no sounds, but Godot still kept the computer's sound
+  output open for it, mixing silence all day (on Linux it woke about 900 times a second to do so,
+  and Godot's Windows driver works the same way). The project's audio driver is now Godot's
+  "Dummy" (`audio/driver/driver`), which opens nothing. Measured with `tools/benchmark.gd` on
+  Godot 4.8 RC 1 (`BENCH_STILL=1`, 150 seconds, two runs of each driver in turn, Linux with
+  PulseAudio, drawing in software): one mate standing still took 16 to 18% of a core before and
+  14% now, and the sound server another 1.4% before and none now; four mates took 68 to 69%
+  before and 67% now. The sound thread alone took 2.7 to 3.1% of a core before and next to
+  nothing now. (On 4.7.2, three runs each: one mate 17% before and 14 to 15% now.) The app no
+  longer shows up among the programs playing sound, and starting it on Linux without a sound card
+  no longer prints ALSA errors. On a Mac, Godot 4.8 already lets the sound system sleep while
+  nothing plays (see below); now it is not opened at all. To add sounds, set the driver back to
+  its default first (Project Settings > Audio > Driver, with Advanced Settings on); the tests
+  fail until you do.
+- **Phones keep their own sound driver** (`audio/driver/driver.android`). With "Dummy", the
+  automatic build's try-out on an emulated phone failed in both runs: the app drew its room and
+  then answered no touch, while Android kept saying its own system was not responding. Without
+  it, the same try-out passes. Why is not known yet. Android's driver is only woken when the phone
+  wants more sound (about 45 times a second), not every millisecond, so there was little to save.
+
+### Checked
+- One more automatic check (496 in all): the audio driver is "Dummy" exactly while nothing in
+  the project plays sound (no sound files, and no script or scene using Godot's audio classes).
+  A sound added later fails it until the driver is set back, so it cannot ship unheard; and while
+  nothing plays, the driver cannot quietly go back to costing CPU.
+- On 4.8 RC 1 with this change: the 496 headless checks, the desktop tour (53), the quit check
+  (3 rounds) and the command-line check (43), and the try-out on an emulated phone in the
+  automatic build.
+
 ## Unreleased: Achievements
 
 ### New
