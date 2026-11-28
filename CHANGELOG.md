@@ -17,6 +17,11 @@
   nothing plays (see below); now it is not opened at all. To add sounds, set the driver back to
   its default first (Project Settings > Audio > Driver, with Advanced Settings on); the tests
   fail until you do.
+- **Phones keep their own sound driver** (`audio/driver/driver.android`). With "Dummy", the
+  automatic build's try-out on an emulated phone failed in both runs: the app drew its room and
+  then answered no touch, while Android kept saying its own system was not responding. Without
+  it, the same try-out passes. Why is not known yet. Android's driver is only woken when the phone
+  wants more sound (about 45 times a second), not every millisecond, so there was little to save.
 
 ### Checked
 - One more automatic check (493 in all): the audio driver is "Dummy" exactly while nothing in

@@ -1846,6 +1846,8 @@ func _test_frame_rate() -> void:
 ## under "Dummy" nothing is heard (in the editor either), and the real driver costs CPU all day
 ## when nothing plays. So the day something plays sound, this fails until audio/driver/driver is
 ## set back to its default (Project Settings > Audio > Driver, with Advanced Settings on).
+## Android keeps its own driver either way (audio/driver/driver.android): with "Dummy", the app on
+## the automatic build's emulated phone stopped answering touches.
 func _test_sound() -> void:
 	print("Sound")
 	var driver := str(ProjectSettings.get_setting("audio/driver/driver"))
