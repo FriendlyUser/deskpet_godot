@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased: no sound output while there is no sound
+
+### Faster
+- **No sound output any more.** The app has no sounds, but Godot still kept the computer's sound
+  output open for it, mixing silence all day (on Linux it woke about 900 times a second to do so,
+  and Godot's Windows driver works the same way). The project's audio driver is now Godot's
+  "Dummy" (`audio/driver/driver`), which opens nothing. Measured with `tools/benchmark.gd` on
+  Godot 4.7.2 (`BENCH_STILL=1`, 150 seconds, three runs of each driver in turn, Linux with
+  PulseAudio, drawing in software): one mate standing still took 17% of a core before and 14 to
+  15% now, and the sound server another 1.3% before and none now. Four mates took 74% on average
+  before and 72% now (single runs ranged from 68% to 78% as their frame rate varied), and the
+  sound thread alone took 2.5% of a core before and next to nothing now. The app no longer shows
+  up among the programs playing sound, and starting it on Linux without a sound card no longer
+  prints ALSA errors. On a Mac, Godot 4.8 already lets the sound system sleep while nothing plays
+  (see below); now it is not opened at all. To add sounds, set the driver back to its default
+  first (Project Settings > Audio > Driver, with Advanced Settings on); the tests fail until you
+  do.
+
+### Checked
+- One more automatic check (493 in all): the audio driver is "Dummy" exactly while nothing in
+  the project plays sound (no sound files, and no script or scene using Godot's audio classes).
+  A sound added later fails it until the driver is set back, so it cannot ship unheard; and while
+  nothing plays, the driver cannot quietly go back to costing CPU.
+- On 4.8 RC 1 with this change: the 493 headless checks, the desktop tour (53), the quit check
+  (3 rounds) and the command-line check (43).
+
 ## Unreleased: Godot 4.8 (release candidate 1)
 
 ### Changed
@@ -110,26 +136,11 @@
 - The video tour (`docs/tutorial.mp4`, now 81 s) and the dancing picture at the top of the
   README (`docs/buddies.gif`) show all ten buddies: the first five dancing in step, then the
   other five, each in a dance of its own. `tools/tutorial/render_video.sh` now makes both.
-- **No sound output any more.** The app has no sounds, but Godot still kept the computer's sound
-  output open for it, mixing silence all day (on Linux it woke about 900 times a second to do so).
-  The project's audio driver is now Godot's "Dummy" (`audio/driver/driver`), which opens nothing.
-  Measured with `tools/benchmark.gd` (`BENCH_STILL=1`, 150 seconds, three runs of each driver in
-  turn, Linux with PulseAudio, drawing in software): one mate standing still took 17% of a core
-  before and 14 to 15% now, and the sound server another 1.3% before and none now. Four mates
-  took 74% on average before and 72% now (single runs ranged from 68% to 78% as their frame rate
-  varied), and the sound thread alone took 2.5% of a core before and next to nothing now. The app
-  no longer shows up among the programs playing sound, and starting it on Linux without a sound
-  card no longer prints ALSA errors. To add sounds, set the driver back to its default first
-  (Project Settings > Audio > Driver, with Advanced Settings on); the tests fail until you do.
 
 ### Checked
 - 26 more automatic checks (472 before the fix above): both load with every animation, with their names,
   heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
   loading; and each lives a simulated minute and a half like the others.
-- One more (473 in all): the audio driver is "Dummy" exactly while nothing in the project plays
-  sound (no sound files, and no script or scene using Godot's audio classes). A sound added later
-  fails it until the driver is set back, so it cannot ship unheard; and while nothing plays, the
-  driver cannot quietly go back to costing CPU.
 - The command-line check runs `--check-character` on both (43 checks), and the desktop tour
   turns a mate into each (53 checks).
 - A **quit check** (`tests/desktop/quit_check.sh`, also in the automatic build): five mates
