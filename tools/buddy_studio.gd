@@ -359,6 +359,15 @@ func close_when_done(close: Callable) -> void:
 		close.call()
 
 
+## The pictures and folders of frames in [param folder] that changes not saved yet in the
+## Animations tab still use, for adding [param paths] to that buddy from another tab: adding
+## leaves them where they are (see [method BuddyImporter.add_files]). Empty when that tab was
+## not opened, or has nothing waiting to be saved for that buddy.
+func pictures_in_use(folder: String, paths: PackedStringArray) -> PackedStringArray:
+	var editor: Node = _built.get("animations")
+	return editor.call("pictures_in_use", folder, paths) if editor != null else PackedStringArray()
+
+
 ## Looks for buddies again (after something was added or changed) and picks [param select_after]
 ## (an id), or the buddy that was picked before. If that one has gone, the one the Animations tab
 ## moved on to is picked (see [method _instead_of_gone]).

@@ -211,7 +211,9 @@ func _on_button(key: String) -> void:
 			var folder := info.folder
 			StudioUI.pick(self, Labels.text(key), FileDialog.FILE_MODE_OPEN_FILES, StudioUI.buddy_file_filters(),
 				func(paths: PackedStringArray) -> void:
-					_studio.run_job(func() -> Array: return [BuddyImporter.add_files(folder, paths)],
+					# (Pictures that changes not saved yet in the Animations tab use are not moved aside.)
+					var in_use: PackedStringArray = _studio.call("pictures_in_use", folder, paths)
+					_studio.run_job(func() -> Array: return [BuddyImporter.add_files(folder, paths, "", in_use)],
 						func(results: Variant) -> void: _studio.report_import(results)))
 		"studio.duplicate":
 			if info == null:
