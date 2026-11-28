@@ -144,6 +144,120 @@ func add_outline(points: PackedVector2Array, color: Color, width: float,
 	shapes += 1
 
 
+## Adds a line [param width] pixels thick along [param points] (pixel space: a path that does
+## not close up), with round ends and smoothed sides, as one shape. Its sides are those of an
+## outline ([method add_outline]) and its ends those of a line drawn with a filled capsule. Made
+## in one piece instead of one capsule per straight part, it has far fewer triangles (an arc of
+## Remix's: about 100 instead of 360), and nothing of it is drawn twice where the path bends, so a
+## see-through colour is just as see-through all along it. [param xform] is applied to the
+## finished line (see the class description).
+func add_stroke(points: PackedVector2Array, color: Color, width: float,
+		xform: Transform2D = Transform2D.IDENTITY) -> void:
+	var path := _without_repeats(points)
+	var radius := width * 0.5
+	if path.size() < 2:
+		if path.size() == 1 and width > 0.0:
+			add_fill(Painter.capsule_pixels(path[0], path[0], radius), color, xform)
+		return
+	if width <= 0.0:
+		return
+	var n := path.size()
+	var core := maxf(width - FEATHER, 0.0) * 0.5
+	var edge := core + FEATHER
+	var solid := color
+	if width < FEATHER:
+		solid = Color(color.r, color.g, color.b, color.a * width / FEATHER)
+	var clear_colour := Color(color.r, color.g, color.b, 0.0)
+	var sides := _path_sides(path)
+
+	# The sides: four rails along the path, from one side to the other: faded, solid, solid, faded.
+	var rails := PackedVector2Array()
+	rails.resize(4 * n)
+	var reach: Array[float] = [-edge, -core, core, edge]
+	for k in range(4):
+		for i in range(n):
+			rails[k * n + i] = path[i] + sides[i] * reach[k]
+	var base := vertices.size()
+	vertices.append_array(rails if xform == Transform2D.IDENTITY else xform * rails)
+	colors.append_array(_colour_run(clear_colour, n))
+	colors.append_array(_colour_run(solid, 2 * n))
+	colors.append_array(_colour_run(clear_colour, n))
+	for k in range(3):
+		for i in range(n - 1):
+			var a := base + k * n + i
+			var c := a + n
+			indices.append_array([a, c, c + 1, a, c + 1, a + 1])
+
+	# The two round ends, each half a circle out past its end of the path.
+	var steps := clampi(int(radius * 0.8), 4, 16)
+	_add_cap(path[n - 1], sides[n - 1], (path[n - 1] - path[n - 2]).normalized(), core, edge, steps, solid, clear_colour, xform)
+	_add_cap(path[0], -sides[0], (path[0] - path[1]).normalized(), core, edge, steps, solid, clear_colour, xform)
+	shapes += 1
+
+
+## For each point of the path [param path], the direction straight out to one side of it (the
+## same side all along): at a bend, between the two pieces' directions and a little longer, so
+## the line keeps its thickness there (up to double, like [method Painter.outward_normals]).
+static func _path_sides(path: PackedVector2Array) -> PackedVector2Array:
+	var n := path.size()
+	var across := PackedVector2Array()
+	across.resize(n - 1)
+	for i in range(n - 1):
+		var along := (path[i + 1] - path[i]).normalized()
+		across[i] = Vector2(-along.y, along.x)
+	var sides := PackedVector2Array()
+	sides.resize(n)
+	sides[0] = across[0]
+	sides[n - 1] = across[n - 2]
+	for i in range(1, n - 1):
+		var before := across[i - 1]
+		var side := (before + across[i]).normalized()
+		if side == Vector2.ZERO:
+			side = before
+		sides[i] = side / maxf(side.dot(before), 0.5)
+	return sides
+
+
+## Adds a round end of a line at [param end]: half a circle from [param side] round
+## through [param out] (the way the path leaves, both length 1) to the other side, solid out to
+## [param core] and fading out to [param edge], as the line's sides are.
+func _add_cap(end: Vector2, side: Vector2, out: Vector2, core: float, edge: float, steps: int,
+		solid: Color, clear_colour: Color, xform: Transform2D) -> void:
+	var corners := PackedVector2Array()
+	corners.resize(2 * steps + 3)
+	corners[0] = end
+	for s in range(steps + 1):
+		var a := PI * s / float(steps)
+		var way := side * cos(a) + out * sin(a)
+		corners[1 + s] = end + way * core
+		corners[2 + steps + s] = end + way * edge
+	var base := vertices.size()
+	vertices.append_array(corners if xform == Transform2D.IDENTITY else xform * corners)
+	colors.append_array(_colour_run(solid, steps + 2))
+	colors.append_array(_colour_run(clear_colour, steps + 1))
+	for s in range(steps):
+		var a := base + 1 + s
+		var c := a + steps + 1
+		indices.append_array([base, a, a + 1, a, c, c + 1, a, c + 1, a + 1])
+
+
+## [param count] copies of [param color], for the corners of a line (see [method add_stroke]).
+static func _colour_run(color: Color, count: int) -> PackedColorArray:
+	var run := PackedColorArray()
+	run.resize(count)
+	run.fill(color)
+	return run
+
+
+## [param points] without any point that sits on top of the one before it.
+static func _without_repeats(points: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for pt in points:
+		if out.is_empty() or out[out.size() - 1].distance_squared_to(pt) > 0.0001:
+			out.append(pt)
+	return out
+
+
 ## Draws everything in the batch onto [param canvas] as one piece, in the order it was added,
 ## and empties the batch. Its corners are in the canvas's own pixels, so the canvas's drawing
 ## transform is set back to none first, and left like that. Call it from the canvas's

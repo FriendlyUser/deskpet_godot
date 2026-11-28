@@ -62,6 +62,8 @@ func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame
 
 ## Like [method draw_character], but leaves the character's shapes in [param shapes], after
 ## whatever is in it already, to be drawn later together with whatever comes after them (the
-## shadow below and the sparkles above, in one draw call: see [MateView]).
+## shadow below and the sparkles above, in one draw call: see [MateView]). Should [method paint]
+## draw on the painter's canvas itself, what is in [param shapes] so far is drawn there first
+## (see [member Painter.canvas]).
 func add_shapes(shapes: ShapeBatch, canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	paint(Painter.new(canvas, xform, height, shapes), frame)

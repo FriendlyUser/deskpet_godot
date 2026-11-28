@@ -20,12 +20,26 @@ class_name Painter
 ## The shapes are not drawn one by one: they are collected in a [ShapeBatch] ([member shapes]),
 ## already turned and placed, and drawn together, in the order they were drawn, when the
 ## character is finished (see [method flush]). That is one draw call for the whole character
-## instead of one per shape. Should you draw on [member canvas] yourself in between (with
-## [code]canvas.draw_texture[/code], say), call [method flush] first: what you draw then lands on
-## top of the shapes before it, placed and turned like them.
+## instead of one per shape.
+##
+## You may still draw on [member canvas] yourself (with [code]p.canvas.draw_texture[/code], say),
+## as characters made before the shapes were collected do: asking for [member canvas] draws the
+## shapes so far first, so what you draw lands on top of them, placed and turned like them. Ask
+## for it each time ([code]p.canvas.draw_...[/code]) rather than keeping it in a variable of your
+## own, so that it is ready for the shapes drawn and the turns made since.
 
-## The canvas being drawn on.
-var canvas: CanvasItem
+## The canvas being drawn on. Asking for it gets it ready to be drawn on directly, like the
+## painter's shapes: every shape so far is drawn on it first, and it is set to draw with the
+## painter's transform as it is now (see [method flush]). It is left as it is when nothing has
+## changed since it was last asked for, so a transform of your own set on it holds until then.
+var canvas: CanvasItem:
+	get:
+		if not shapes.is_empty() or not _canvas_ready or _canvas_xform != _xform:
+			flush()
+		return _canvas
+	set(value):
+		_canvas = value
+		_canvas_ready = false
 ## Pixels per character unit (the body height in pixels).
 var unit := 150.0
 ## The shapes drawn so far that are not on the canvas yet (see [method flush]).
@@ -36,6 +50,10 @@ const FEATHER := ShapeBatch.FEATHER
 
 var _xform := Transform2D.IDENTITY
 var _stack: Array[Transform2D] = []
+# The canvas itself (see canvas), and whether it was last set to draw with _canvas_xform by flush().
+var _canvas: CanvasItem
+var _canvas_ready := false
+var _canvas_xform := Transform2D.IDENTITY
 
 
 ## [param target] is the node being drawn on, [param xform] the transform that puts the
@@ -43,7 +61,7 @@ var _stack: Array[Transform2D] = []
 ## [param batch] if one is given (to be drawn with whatever else is in it), else into a batch
 ## of the painter's own.
 func _init(target: CanvasItem, xform: Transform2D, pixels_per_unit: float, batch: ShapeBatch = null) -> void:
-	canvas = target
+	_canvas = target
 	unit = pixels_per_unit
 	shapes = batch if batch != null else ShapeBatch.new()
 	_xform = xform
@@ -51,11 +69,15 @@ func _init(target: CanvasItem, xform: Transform2D, pixels_per_unit: float, batch
 
 ## Draws every shape so far onto the canvas, in one go, and sets the canvas to draw with the
 ## painter's transform as it is now (the feet in place, and any [method push_rotation] still
-## in force). Done for you when the character is finished; call it yourself before drawing on
-## [member canvas] directly.
+## in force). Done for you when the character is finished, and whenever [member canvas] is
+## asked for.
 func flush() -> void:
-	shapes.draw_on(canvas)
-	canvas.draw_set_transform_matrix(_xform)
+	shapes.draw_on(_canvas)
+	# (The same as canvas.draw_set_transform_matrix, without its check that this is inside
+	# _draw(), so a test can draw a character without a screen.)
+	RenderingServer.canvas_item_add_set_transform(_canvas.get_canvas_item(), _xform)
+	_canvas_ready = true
+	_canvas_xform = _xform
 
 
 ## Converts a point in character units to the painter's pixel space.
@@ -125,17 +147,35 @@ func oval(fill: Color, cx: float, cy: float, rx: float, ry: float,
 		outline_pixels(points, stroke, stroke_width * unit)
 
 
-## Part of an ellipse drawn as a thick line. Angles are in degrees: 0 points right and
-## 90 points up. [param segments] is how many straight pieces it is made of.
+## Part of an ellipse drawn as a thick line with rounded ends (a whole turn or more is a ring).
+## Angles are in degrees: 0 points right and 90 points up. [param segments] is how many straight
+## pieces it is made of.
+##
+## A solid colour is drawn as one shape (see [method ShapeBatch.add_stroke]): the same line, with
+## far fewer triangles than a line for each piece. A see-through colour is still drawn as a line
+## for each piece, overlapping where they meet, which makes it denser there: that is how glows
+## drawn like this were made to look (Remix's face, say), so they keep that look.
 func arc(color: Color, width: float, cx: float, cy: float, rx: float, ry: float,
 		from_degrees: float, to_degrees: float, segments: int = 12) -> void:
-	var prev := Vector2.ZERO
+	if segments < 1:
+		return
+	var points := PackedVector2Array()
 	for i in range(segments + 1):
 		var a := (from_degrees + (to_degrees - from_degrees) * i / float(segments)) * Ease.DEG
-		var pt := Vector2(cx + cos(a) * rx, cy + sin(a) * ry)
-		if i > 0:
-			line(color, width, prev.x, prev.y, pt.x, pt.y)
-		prev = pt
+		points.append(Vector2(cx + cos(a) * rx, cy + sin(a) * ry))
+	if color.a < 1.0:
+		for i in range(segments):
+			line(color, width, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y)
+		return
+	var pixels := PackedVector2Array()
+	for pt in points:
+		pixels.append(p(pt.x, pt.y))
+	if absf(to_degrees - from_degrees) >= 360.0 and segments >= 3 and rx != 0.0 and ry != 0.0:
+		# Round and back to the start: a ring, with no ends to round off.
+		pixels.remove_at(segments)
+		outline_pixels(pixels, color, width * unit)
+	else:
+		shapes.add_stroke(pixels, color, width * unit, _xform)
 
 
 ## A filled shape through the given points (in character units).
