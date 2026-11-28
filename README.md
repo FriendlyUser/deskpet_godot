@@ -113,17 +113,19 @@ traced or taken from a picture.
 
 ![Pebble in seven poses](docs/pebble.png)
 
-**Pebble** is a round little penguin with big glossy eyes, a tuft of feathers on top and a
-knitted coral scarf, and it treasures a smooth stone (penguins give each other pebbles as
-presents). It waddles from foot to foot, bounces for joy, tilts its head when something is
-curious, sits admiring and polishing its pebble, and naps hugging it, a sleepy bubble swelling
-at its beak. It flaps its flippers on every beat of the built-in dance moves (**Flipper Flap**)
-and has three dances of its own: **Belly Slide**, a flop and a long slide across the snow, a
-spin, and back; **Fish Snack**, catching a fish thrown to it and gulping it down, hearts and
-all; and **Snow Day**, ten seconds of falling snow in which it catches flakes, sneezes one off
-its beak, pats together a little snow penguin like itself, gives it a cuddle and waves it
-goodbye. It is an original character, drawn by the script in `characters/pebble/_source`. Pick
-it under **Character**, or start with `-- --character pebble`.
+**Pebble** is a plump little penguin in slate blue-grey, with a tuft of three feathers on top,
+very large glossy eyes with lashes in a white heart-shaped face, pink cheeks, a small orange
+beak and clawed orange feet. Round its neck is a chunky brick-red knitted scarf, fastened at the
+front with a big button and ending in tassels, and it treasures a smooth stone (penguins give
+each other pebbles as presents). It waddles from foot to foot, bounces for joy, tilts its head
+when something is curious, sits admiring and polishing its pebble, and naps hugging it, a
+sleepy bubble swelling at its beak. It flaps its flippers on every beat of the built-in dance
+moves (**Flipper Flap**) and has three dances of its own: **Belly Slide**, a flop and a long
+slide across the snow, a spin, and back; **Fish Snack**, catching a fish thrown to it and
+gulping it down, hearts and all; and **Snow Day**, ten seconds of falling snow in which it
+catches flakes, sneezes one off its beak, pats together a little snow penguin with a scarf of
+its own, gives it a cuddle and waves it goodbye. It is drawn by the script in
+`characters/pebble/_source`. Pick it under **Character**, or start with `-- --character pebble`.
 
 ![Scarecrow in seven poses](docs/scarecrow.png)
 
@@ -144,49 +146,61 @@ is an original character, drawn by the script in `characters/scarecrow/_source`.
 
 ![Jester in eight poses](docs/jester.png)
 
-**Jester** is a court jester in red and sunflower yellow, worn the old way, one colour on each
-side and swapped over from top to bottom: a hood with three floppy points, each with a golden
-bell, a cream ruff with a bell on every point, a tunic of red and yellow diamonds, and violet
-shoes whose toes curl up into a bell. He skips about with his knees up high, shakes his head to
-ring his bells, tosses a ball and catches it, winks, bows, puts on a puppet show with his
-marotte (a tiny jester's head on a stick, who talks back), and naps with a point of his hood
-flopped over his eyes. He jigs with his arms flung up on every beat of the built-in dance moves
-(**Jingle Jig**) and has three dances of his own: **Juggling Act**, three balls in a cascade
-until one comes down and sits on top of his head; **Cartwheels** through the air, one way and
-back; and **Banana Slip**, ten seconds in which he struts off with his nose in the air, steps on
-a banana peel, sees stars, is laughed at by his marotte, laughs too and dances a jig with it. He
-is an original character, drawn by the script in `characters/jester/_source`. Pick him under
-**Character**, or start with `-- --character jester`.
+**Jester** is a cheeky court jester with a big head on a short body. His snug hood is red on
+one side and sunflower yellow on the other, with three floppy points (a tall purple one curling
+over on top), each ending in a golden bell, and a purple band with gold studs round his face:
+brown hair, big green eyes, a smirk, and a purple diamond painted under one eye. He wears a
+white petal ruff with a gold bead on every tip, a tunic of red and yellow diamonds with a purple
+belt, purple gloves, one purple leg and one yellow, and purple shoes whose toes curl up into a
+bell. He skips about with his knees up high, shakes his head to ring his bells, tosses his
+marotte (a stick topped with a striped ball) spinning from hand to hand, winks, bows, puts on a
+puppet show with it when he sits, and naps with a point of his hood flopped over his brow. He
+jigs with his arms flung up on every beat of the built-in dance moves (**Jingle Jig**) and has
+three dances of his own: **Juggling Act**, three balls in a cascade until one comes down and
+sits on top of his hood; **Cartwheels** through the air, one way and back; and **Banana Slip**,
+ten seconds in which he struts off with his nose in the air, steps on a banana peel, sees stars,
+is bonked and jingled at by his own marotte, laughs and dances a jig with it. He is drawn by the
+script in `characters/jester/_source`. Pick him under **Character**, or start with
+`-- --character jester`.
 
 ![Lark in six poses](docs/lark.png)
 
-**Lark the bard** carries a honey-coloured lute with a carved rosette and a red ribbon on its
-neck, and plays it. She has a copper bob with one braid, freckles, a teal cap with a gold band
-and two feathers (a long cream plume tipped in scarlet and a small barred one), lace at her
-throat and puffed sleeves slashed to show teal, a laced teal bodice trimmed with gold, a plum
-skirt over a lace petticoat, striped stockings and laced boots. She strums and sings along now
-and then as she stands about, plays on her lap when she sits, and naps hugging the lute with her
-cap slipped over her eyes. Her braid, the feather and the ribbon swing as she moves. Her four
-dances: **Strum Along**, **Ballad** (slow, eyes closed, singing), **Jig** (hopping from foot to
-foot) and **Grand Finale** (quick strums, a leap with the lute held high in a burst of notes and
-sparks, and a bow).
+**Lark the bard** plays a honey-gold lute with a carved rosette and a long dark neck. Lark has
+deep brown skin, big amber eyes and a wide grin, a mass of thick black locs (a few with gold
+cuffs) under an engraved silver headband, gold earrings, a teal cloak trimmed and embroidered
+with gold, with tassels along its hem, a black sleeveless top, silver bracers and fingerless
+gloves, a sash hung with a blue gem and little bells, and loose dark trousers patterned in gold.
+Lark shifts from foot to foot and plays a riff now and then, sits cross-legged with the lute
+across the lap, and naps hugging it with the headband slipping. The locs, the cloak, the
+tassels, the earrings and the charms swing and settle with every move. Four dances: **Strum
+Along**, **Ballad** (slow, eyes closed, singing), **Jig** (a hop and a kick on every beat) and
+**Grand Finale** (quick strums, a leap with the lute swung high in a burst of notes and sparks,
+and a bow).
 
 ![Rowan in six poses](docs/rowan.png)
 
-**Rowan the swordsman** has spiky chestnut hair with a cowlick that will not lie down, a plaster
-on his cheek, a long crimson scarf, a steel breastplate with a rowan leaf on it over a navy
-tunic, a steel guard on his sword arm's shoulder, leather bracers, and a steel sword with a
-sapphire in its gold cross-guard that he carries on his shoulder (and twirls, now and then,
-finishing with a wink). He polishes the blade when he sits and dozes with a bubble at his nose. His dances: **Sword
-Swing**, **Whirlwind** (a crouch while the wind gathers, two turns with the blade held out in a
-ring of wind, and the sword held high in a burst of sparks) and **Knight's Salute**.
+**Rowan the swordsman** wears a wine-red hood with a point at the back over dark navy hair, and
+has very large amber eyes and a wide grin. He has a wine-red tunic under a dark jerkin, small
+steel shoulder plates, leather straps crossed on his chest, a belt with a pouch, grey trousers,
+cuffed boots and a long black cape, and he holds up a broad straight sword with a black-and-gold
+cross-guard, his other fist on his hip. Now and then he levels the sword ahead with a glint
+along the blade, and brings it back up with a wink. He polishes the blade when he sits, and
+dozes with his head sunk in his hood and a bubble at his nose. The cape, the hood's point, his
+hair and the pouch swing as he moves. His dances: **Sword Swing** (a thrust up, a cut down with a
+trail of light, and back), **Whirlwind** (a crouch while the wind gathers, two turns with the
+cape thrown wide in a ring of wind, and the sword held high in a burst of sparks) and
+**Knight's Salute** (the sword upright before his face, then a bow with his hand on his heart).
 
 Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
 with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
-part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part): no
-picture went into them. They are original characters made for this app, in the roles DeskDancer's
-Lyra and Sprig have there (neither can come over: Lyra is an artist's drawing, and Sprig is fan
-art).
+part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part).
+They fill the roles DeskDancer's Lyra and Sprig have there (neither can come over: Lyra is an
+artist's drawing, and Sprig is fan art), and share nothing with them but being a bard and a
+swordsman.
+
+**Where the looks come from.** Pebble, Scarecrow, Jester, Lark and Rowan each follow a reference
+picture supplied by the app's author. No pixel of those pictures is in the app or in this
+repository: every frame is drawn from shapes by the buddy's own script, as for the others.
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -422,7 +436,7 @@ tools/                 for people making characters
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
   chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester)
   choose_characters.py which buddies a build ships with
-  showcase.gd          draws a buddy in a row of poses, as in docs/lark.png (under xvfb-run on a server)
+  showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tests/desktop/         the app in a real window, driven with a real mouse; every command-line option
 tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
@@ -604,7 +618,8 @@ help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecro
 and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
 directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those nine
 buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
-sound generator made any of the bundled art.
+sound generator made any of the bundled art. Five of them (Pebble, Scarecrow, Jester, Lark and
+Rowan) follow reference pictures supplied by the author, which are not in the app.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 

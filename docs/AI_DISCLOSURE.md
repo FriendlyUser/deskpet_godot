@@ -29,8 +29,17 @@ commits keep marking Claude's part the same way, with `git log` showing it.
 **What no AI made.** No AI image, video, music or voice generator made anything that comes with
 the app. Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark and Rowan's pictures are
 drawn by the Python scripts above (shapes, gradients and colours worked out in code; run them
-again and the same pictures come out), and Remix is drawn by the app's own code as it runs. No outside picture
-was traced, copied or used as a starting point for any of them. The app has no sound.
+again and the same pictures come out), and Remix is drawn by the app's own code as it runs. No
+outside picture was traced or copied into any of them, and no pixel of one is in the app. The
+app has no sound.
+
+**Reference pictures.** The looks of Pebble, Scarecrow, Jester, Lark and Rowan each follow a
+reference picture supplied by David Li: Claude looked at the picture and wrote a script that
+draws a character of that design from shapes. The reference pictures are not in the app or in
+this repository. *Where those five pictures came from is David Li's to state here before
+release (drawn by him, commissioned, or made with an AI image generator); if an AI image
+generator made them, say so here and in the store survey answer below.* Kori, Ember, Sherlock,
+Dracula and Remix were designed in code, with no picture as a starting point.
 
 **Who is responsible.** David Li decides what goes in, and is responsible for the app and for
 answering for it (see Help > About). Report problems to the address there.
@@ -57,7 +66,10 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > **Pre-generated content.** Yes. The app's code, its in-app text (menus, help pages, achievement
 > names and descriptions) and the scripts that draw the bundled characters were written with the
 > help of Anthropic's Claude, directed by the developer. No AI image, audio or video generator
-> was used: the bundled characters' pictures are drawn by those scripts, or by the app's code.
+> made anything in the app: the bundled characters' pictures are drawn by those scripts, or by
+> the app's code. Five characters' designs follow reference pictures supplied by the developer
+> (see "Reference pictures" above; if those were AI-generated, add: "The designs of five
+> characters were based on AI-generated reference pictures.").
 >
 > **Live-generated content.** Optional, and off unless the player sets it up: a player can add
 > their own Google Gemini or Anthropic Claude API key to have descriptions written and (Gemini)
