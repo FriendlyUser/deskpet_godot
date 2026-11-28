@@ -69,6 +69,9 @@ func _initialize() -> void:
 	_test_resting_stage()
 	_test_desktop_stage()
 	_test_drawing_in_one_go()
+	_test_drawing_on_the_canvas()
+	_test_drawn_in_place()
+	_test_drawing_arcs_in_one_piece()
 	_test_settings_fixes()
 	_test_mate_collisions()
 	_test_bumped_windows()
@@ -3010,7 +3013,9 @@ func _test_drawing_in_one_go() -> void:
 	var painted := ShapeBatch.new()
 	var before := ShapeBatch.sent
 	(remix as DrawnCharacter).add_shapes(painted, view, Transform2D(0.0, Vector2(128.0, 285.0)), 150.0, view.current_frame())
-	_check(painted.shapes > 100 and ShapeBatch.sent == before,
+	# (Over a hundred shapes until each solid arc became one shape instead of twelve: see
+	# _test_drawing_arcs_in_one_piece.)
+	_check(painted.shapes > 60 and ShapeBatch.sent == before,
 		"Remix is %d shapes, collected as he is painted rather than drawn one by one" % painted.shapes)
 	view._draw()
 	_check(ShapeBatch.sent - before == 1 and not brain.particles.items.is_empty() and view._shapes.is_empty(),
@@ -3079,6 +3084,286 @@ func _test_drawing_in_one_go() -> void:
 	for window in windows:
 		window.free()
 	app.free()
+
+
+## A drawn character such as people made before the painter collected its shapes to draw them
+## in one go: between two of the painter's shapes it draws a box on the painter's canvas itself,
+## and it may set a transform of its own there for a second box (see
+## _test_drawing_on_the_canvas). (It draws through RenderingServer, which is what
+## canvas.draw_rect and canvas.draw_set_transform_matrix do, without their check that this is
+## inside _draw(), so the test needs no screen.)
+class CanvasDrawer extends DrawnCharacter:
+	## The box drawn on the canvas, in the painter's pixels.
+	const BOX := Rect2(60.0, -160.0, 12.0, 8.0)
+	## The second box, drawn with the character's own transform.
+	const OWN_BOX := Rect2(5.0, 5.0, 10.0, 10.0)
+	## The character's own transform for the second box, in the canvas's pixels.
+	const OWN := Transform2D(0.0, Vector2(900.0, 700.0))
+	## Whether to draw the second box.
+	var own_transform := false
+	## How many batches had been drawn, in the whole app, just before and just after the
+	## canvas was asked for.
+	var sent_before := 0
+	var sent_after := 0
+	## Whether every shape so far was on the canvas when it was handed over.
+	var emptied := false
+	## The corners of the shapes collected before the canvas was asked for.
+	var before := PackedVector2Array()
+
+	## A white body turned by 30 degrees about its middle, the box on the canvas while it is
+	## turned, then a red ball, not turned.
+	func paint(p: Painter, _frame: CharacterFrame) -> void:
+		p.push_rotation(0.0, 0.5, 30.0)
+		p.oval(Color.WHITE, 0.0, 0.5, 0.2, 0.3)
+		before = p.shapes.vertices.duplicate()
+		sent_before = ShapeBatch.sent
+		var canvas := p.canvas
+		emptied = p.shapes.is_empty()
+		sent_after = ShapeBatch.sent
+		RenderingServer.canvas_item_add_rect(canvas.get_canvas_item(), BOX, Color.BLUE)
+		if own_transform:
+			RenderingServer.canvas_item_add_set_transform(p.canvas.get_canvas_item(), OWN)
+			RenderingServer.canvas_item_add_rect(p.canvas.get_canvas_item(), OWN_BOX, Color.GREEN)
+		p.pop()
+		p.oval(Color.RED, 0.0, 0.2, 0.1, 0.1)
+
+
+## A drawn character that draws on the painter's canvas itself still has that drawing shown, on
+## top of the shapes drawn before it and placed and turned like them, while the rest of its
+## shapes are still drawn in one go. (Godot works out how far a canvas's drawing reaches from
+## what was drawn on it, with each part's transform: that is how the checks see where it went.)
+func _test_drawing_on_the_canvas() -> void:
+	print("Performance: a drawn character may still draw on the painter's canvas itself")
+	var feet := Vector2(500.0, 400.0)
+	var place := Transform2D(0.0, feet) * Transform2D.FLIP_X
+	var pivot := Vector2(0.0, -50.0)
+	var turned := place * Transform2D(0.0, pivot) * Transform2D(30.0 * Ease.DEG, Vector2.ZERO) * Transform2D(0.0, -pivot)
+	var drawer := CanvasDrawer.new()
+	for own in [false, true]:
+		drawer.own_transform = own
+		var canvas := Node2D.new()
+		# As a mate's window draws it: its shadow first, in the same batch.
+		var batch := ShapeBatch.new()
+		batch.add_fill(Painter.ellipse_pixels(feet, 40.0, 8.0), Color(0.0, 0.0, 0.0, 0.24))
+		drawer.add_shapes(batch, canvas, place, 100.0, CharacterFrame.new())
+		var after := batch.vertices.duplicate()
+		var remaining := batch.shapes
+		batch.draw_on(canvas)
+		var expected := _bounds(drawer.before + after + turned * _corners(CanvasDrawer.BOX))
+		if own:
+			expected = expected.merge(_bounds(CanvasDrawer.OWN * _corners(CanvasDrawer.OWN_BOX)))
+		var reach := RenderingServer.debug_canvas_item_get_rect(canvas.get_canvas_item())
+		if not own:
+			_check(drawer.emptied and drawer.sent_after - drawer.sent_before == 1 and remaining == 1,
+				"asking for the canvas draws the shadow and the shapes so far first, in one piece (%d), and the rest are still collected (%d)"
+					% [drawer.sent_after - drawer.sent_before, remaining])
+			_check(reach.is_equal_approx(expected),
+				"what it draws there is placed, flipped and turned like its shapes (%s, expected %s)" % [reach, expected])
+		else:
+			_check(reach.is_equal_approx(expected),
+				"and a transform of its own set on the canvas holds while it keeps drawing there (%s, expected %s)" % [reach, expected])
+		canvas.free()
+
+
+## The four corners of [param rect].
+func _corners(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+		Vector2(rect.position.x, rect.end.y)])
+
+
+## The smallest box round all of [param points].
+func _bounds(points: PackedVector2Array) -> Rect2:
+	var box := Rect2(points[0], Vector2.ZERO)
+	for pt in points:
+		box = box.expand(pt)
+	return box
+
+
+## Collected shapes are still placed where they belong: the painter places, flips and turns a
+## buddy drawn in code (and its head) itself, and each particle is drawn where it is, turned.
+## (Godot used to do this, from the transform the canvas was drawing with.)
+func _test_drawn_in_place() -> void:
+	print("Performance: shapes collected to be drawn in one go are still put in their place")
+	var library := CharacterLibrary.new()
+	library.scan()
+	var remix := library.load_character("remix") as DrawnCharacter
+	var canvas := Node2D.new()
+	var feet := Vector2(128.0, 285.0)
+	var frame := CharacterFrame.new()
+	var at_origin := ShapeBatch.new()
+	remix.add_shapes(at_origin, canvas, Transform2D.IDENTITY, 150.0, frame)
+	var placed := ShapeBatch.new()
+	remix.add_shapes(placed, canvas, Transform2D(0.0, feet), 150.0, frame)
+	var flipped := ShapeBatch.new()
+	remix.add_shapes(flipped, canvas, Transform2D(0.0, feet) * Transform2D.FLIP_X, 150.0, frame)
+	var moved_right := placed.vertices.size() == at_origin.vertices.size() and not at_origin.is_empty()
+	var mirrored := flipped.vertices.size() == at_origin.vertices.size()
+	for i in range(mini(at_origin.vertices.size(), mini(placed.vertices.size(), flipped.vertices.size()))):
+		var v := at_origin.vertices[i]
+		moved_right = moved_right and placed.vertices[i].is_equal_approx(v + feet)
+		mirrored = mirrored and flipped.vertices[i].is_equal_approx(Vector2(feet.x - v.x, feet.y + v.y))
+	_check(moved_right and mirrored,
+		"Remix painted with his feet at %s is Remix painted at the corner moved there, corner for corner; flipped, his mirror image" % feet)
+
+	# The painter's own turns: a shape drawn between push_rotation and pop is turned about the
+	# pivot, then placed; the shapes before and after are only placed.
+	var painted := ShapeBatch.new()
+	var painter := Painter.new(canvas, Transform2D(0.0, feet), 100.0, painted)
+	for k in range(3):
+		if k == 1:
+			painter.push_rotation(0.0, 0.5, 90.0)
+		painter.oval(Color.WHITE, 0.3, 0.6, 0.1, 0.05)
+		if k == 1:
+			painter.pop()
+	var oval := Painter.ellipse_pixels(Vector2(30.0, -60.0), 10.0, 5.0)
+	var straight := ShapeBatch.new()
+	straight.add_fill(oval, Color.WHITE, Transform2D(0.0, feet))
+	var pivot := Vector2(0.0, -50.0)
+	var quarter := ShapeBatch.new()
+	quarter.add_fill(oval, Color.WHITE, Transform2D(0.0, feet + pivot) * Transform2D(PI / 2.0, Vector2.ZERO) * Transform2D(0.0, -pivot))
+	var one := straight.vertices.size()
+	_check(painted.vertices.size() == 3 * one and _same_corners(painted.vertices.slice(0, one), straight.vertices)
+			and _same_corners(painted.vertices.slice(one, 2 * one), quarter.vertices)
+			and _same_corners(painted.vertices.slice(2 * one), straight.vertices),
+		"a shape the painter draws while turned (push_rotation) is turned about the pivot and placed; before and after (pop), only placed")
+
+	# Remix's head tilts on his neck: his head's corners turn about one point, the rest stay put.
+	var tilted_frame := CharacterFrame.new()
+	tilted_frame.limbs = frame.limbs.copy()
+	tilted_frame.limbs.head_tilt = 25.0
+	var tilted := ShapeBatch.new()
+	remix.add_shapes(tilted, canvas, Transform2D(0.0, feet), 150.0, tilted_frame)
+	var first_moved := 0
+	while first_moved < mini(tilted.vertices.size(), placed.vertices.size()) \
+			and tilted.vertices[first_moved].is_equal_approx(placed.vertices[first_moved]):
+		first_moved += 1
+	var turn := 25.0 * Ease.DEG
+	var head_turned := tilted.vertices.size() == placed.vertices.size() and first_moved > 0 \
+			and first_moved < placed.vertices.size()
+	if head_turned:
+		# (Turning about a point o is v -> o + (v - o) turned, so v turned is off by the same
+		# o - o turned for every corner.)
+		var offset := tilted.vertices[first_moved] - placed.vertices[first_moved].rotated(turn)
+		for i in range(first_moved, placed.vertices.size()):
+			head_turned = head_turned and (tilted.vertices[i] - placed.vertices[i].rotated(turn)).is_equal_approx(offset)
+	_check(head_turned,
+		"tilting Remix's head turns the corners from his head on (%d of %d) about one point, and leaves the rest where they were" % [placed.vertices.size() - first_moved, placed.vertices.size()])
+
+	# Particles: each kind drawn somewhere else is drawn there, every corner moved by as much;
+	# a note or a sparkle turned is turned about its middle.
+	var shift := Vector2(37.0, -21.0)
+	var all_moved := true
+	var all_turned := true
+	for kind in Particle.Kind.values():
+		var p := Particle.new()
+		p.kind = kind
+		p.size = 0.1
+		p.life = 0.6
+		p.max_life = 1.0
+		p.rot = 0.4
+		p.wobble = 0.3
+		var here := ShapeBatch.new()
+		MateRenderer.draw_particle(canvas, p, Vector2(300.0, 200.0), 150.0, here)
+		var there := ShapeBatch.new()
+		MateRenderer.draw_particle(canvas, p, Vector2(300.0, 200.0) + shift, 150.0, there)
+		var moved := not here.is_empty() and there.vertices.size() == here.vertices.size()
+		for i in range(mini(here.vertices.size(), there.vertices.size())):
+			moved = moved and there.vertices[i].is_equal_approx(here.vertices[i] + shift)
+		all_moved = all_moved and moved
+		if kind == Particle.Kind.NOTE or kind == Particle.Kind.STAR:
+			p.rot += 0.9
+			var spun := ShapeBatch.new()
+			MateRenderer.draw_particle(canvas, p, Vector2(300.0, 200.0), 150.0, spun)
+			# (Each shape's first corner is its middle: a note's head, a sparkle's centre.)
+			var middle := here.vertices[0]
+			var turned := spun.vertices.size() == here.vertices.size()
+			for i in range(mini(here.vertices.size(), spun.vertices.size())):
+				turned = turned and spun.vertices[i].is_equal_approx(middle + (here.vertices[i] - middle).rotated(0.9))
+			all_turned = all_turned and turned and not spun.vertices[1].is_equal_approx(here.vertices[1])
+	_check(all_moved, "every kind of particle drawn %s further on has every corner moved by as much" % shift)
+	_check(all_turned, "a note or a sparkle turned further is turned about its middle")
+	canvas.free()
+
+
+## A solid arc (Remix's headphone band, his face's lines) is one shape of far fewer triangles
+## than a line for each of its pieces, over the same ground; a see-through one (a glow) is drawn
+## as before, a line for each piece, so it keeps its look.
+func _test_drawing_arcs_in_one_piece() -> void:
+	print("Performance: a solid arc is drawn as one line, not a line for each piece")
+	var canvas := Node2D.new()
+	var place := Transform2D(0.0, Vector2(200.0, 300.0))
+	var pieces := ShapeBatch.new()
+	var by_piece := Painter.new(canvas, place, 150.0, pieces)
+	var arc := ShapeBatch.new()
+	var at_once := Painter.new(canvas, place, 150.0, arc)
+	var white := Color("#f4f5fb")
+	# Remix's headphone band, as twelve lines (how it was drawn) and as an arc.
+	var path := PackedVector2Array()
+	for i in range(13):
+		var a := (12.0 + 156.0 * i / 12.0) * Ease.DEG
+		path.append(Vector2(0.275 * cos(a), 0.7 + 0.215 * sin(a)))
+	for i in range(12):
+		by_piece.line(white, 0.068, path[i].x, path[i].y, path[i + 1].x, path[i + 1].y)
+	at_once.arc(white, 0.068, 0.0, 0.7, 0.275, 0.215, 12.0, 168.0)
+	var tris_by_piece := pieces.indices.size() / 3
+	var tris_at_once := arc.indices.size() / 3
+	var a_box := _bounds(pieces.vertices)
+	var b_box := _bounds(arc.vertices)
+	# Every corner of the arc is within half its width and half the soft rim of the path (and a
+	# hair more at the outside of a bend, where its side reaches out to the corner).
+	var reach := (0.068 * 150.0 * 0.5 + ShapeBatch.FEATHER * 0.5) * 1.01
+	var within := not arc.is_empty()
+	for v in arc.vertices:
+		var near := INF
+		for i in range(12):
+			var from := place * by_piece.p(path[i].x, path[i].y)
+			var to := place * by_piece.p(path[i + 1].x, path[i + 1].y)
+			near = minf(near, v.distance_to(Geometry2D.get_closest_point_to_segment(v, from, to)))
+		within = within and near <= reach
+	_check(arc.shapes == 1 and tris_at_once * 3 < tris_by_piece and within
+			and a_box.position.distance_to(b_box.position) < 0.5 and a_box.end.distance_to(b_box.end) < 0.5,
+		"a solid arc is one shape of %d triangles instead of %d, within its width of its path and reaching as far (%s, before %s)"
+			% [tris_at_once, tris_by_piece, b_box, a_box])
+
+	# A see-through arc: the very lines it was drawn with before.
+	var glow := Color("#ff5fd24c")
+	var glow_pieces := ShapeBatch.new()
+	var glow_by_piece := Painter.new(canvas, place, 150.0, glow_pieces)
+	var glow_arc := ShapeBatch.new()
+	Painter.new(canvas, place, 150.0, glow_arc).arc(glow, 0.052, 0.1, 0.6, 0.036, 0.04, 20.0, 160.0)
+	var prev := Vector2.ZERO
+	for i in range(13):
+		var a := (20.0 + 140.0 * i / 12.0) * Ease.DEG
+		var pt := Vector2(0.1 + cos(a) * 0.036, 0.6 + sin(a) * 0.04)
+		if i > 0:
+			glow_by_piece.line(glow, 0.052, prev.x, prev.y, pt.x, pt.y)
+		prev = pt
+	_check(glow_arc.shapes == 12 and glow_arc.vertices == glow_pieces.vertices and glow_arc.indices == glow_pieces.indices
+			and glow_arc.colors == glow_pieces.colors,
+		"a see-through arc is still a line for each piece, overlapping where they meet as before (%d shapes)" % glow_arc.shapes)
+
+	# A whole turn is a ring: the outline of the ellipse, with no ends.
+	var ring := ShapeBatch.new()
+	Painter.new(canvas, place, 150.0, ring).arc(white, 0.02, 0.0, 0.5, 0.036, 0.042, 0.0, 360.0)
+	var outline := ShapeBatch.new()
+	var points := PackedVector2Array()
+	for i in range(12):
+		var a := (360.0 * i / 12.0) * Ease.DEG
+		points.append(Vector2(cos(a) * 0.036, 0.5 + sin(a) * 0.042) * Vector2(150.0, -150.0))
+	outline.add_outline(points, white, 0.02 * 150.0, place)
+	_check(ring.shapes == 1 and _same_corners(ring.vertices, outline.vertices) and ring.indices == outline.indices,
+		"a solid arc all the way round is a ring of %d triangles: the ellipse's outline" % (ring.indices.size() / 3))
+	canvas.free()
+
+
+## True when [param a] and [param b] are the same corners, give or take rounding.
+func _same_corners(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in range(a.size()):
+		if not a[i].is_equal_approx(b[i]):
+			return false
+	return true
 
 
 # ---- Editing characters (Buddy Studio's Animations tab) ------------------------------------------
