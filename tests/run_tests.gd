@@ -248,49 +248,171 @@ func _test_kori() -> void:
 
 
 func _test_sherlock() -> void:
-	print("Sherlock (picture character drawn with tools/chibi_art.py)")
+	print("Sherlock (picture character made from one picture with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("sherlock", "res://characters/sherlock")
 	_check(result is SpriteCharacter, "Sherlock loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
 		return
 	var sherlock: SpriteCharacter = result
 	_check(sherlock.load_now(true) and sherlock.problem() == "", "every clip of Sherlock decodes")
-	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 173.0) and sherlock.clip_names().size() == 10,
+	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 172.0) and sherlock.clip_names().size() == 10,
 		"name, height and ten clips")
 	var dance_names := _dance_names(sherlock)
 	_check(dance_names == ["Glass Wave", "Elementary!", "On the Case", "Violin Solo"], "dances in order: %s" % [dance_names])
-	# Frames that are the same as the one before are saved once, with a longer time.
+	# Between the things he does he stands still, and a frame that stays is saved once.
 	var idle := sherlock.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 53 and is_equal_approx(idle.duration(), 8.0), "idle has 53 frames over 8 s")
+	_check(idle.frame_count() == 166 and is_equal_approx(idle.duration(), 8.0), "idle has 166 frames over 8 s")
 	_check(is_equal_approx(sherlock.get_clip("dance_violin_solo").seconds, 4.0), "Violin Solo lasts four seconds")
-	# The long dance is saved at 70% size, to keep its memory down, and drawn back up to full size.
+	# His own dances are saved at fewer pixels, to keep their memory down, and drawn back up to full size.
 	var case := sherlock.get_clip("dance_on_the_case")
-	_check(is_equal_approx(case.seconds, 9.6) and absf(case.frames(true).scale - 1.0 / 0.7) < 0.001,
-		"On the Case lasts 9.6 s and is drawn at 1/0.7 of its saved size")
+	_check(is_equal_approx(case.seconds, 9.6) and absf(case.frames(true).scale - 1.0 / 0.6) < 0.001,
+		"On the Case lasts 9.6 s and is drawn at 1/0.6 of its saved size")
 	_check(_unshrunk(sherlock), "no clip of Sherlock is shrunk on loading")
+	_check(_thirty_a_second(sherlock), "every clip of Sherlock is drawn at 30 frames a second")
+	_check(_plays_unevenly(sherlock, 30) == [] and _plays_unevenly(sherlock, 60) == [],
+		"at 30 and at 60 frames a second the app shows every picture of every clip, each for its own time: %s %s"
+		% [_plays_unevenly(sherlock, 30), _plays_unevenly(sherlock, 60)])
+	_check(_no_stray_pictures("res://characters/sherlock") == [], "no picture is left in Sherlock's folder that his character.json does not use: %s"
+		% [_no_stray_pictures("res://characters/sherlock")])
 	sherlock.close()
 
 
 func _test_dracula() -> void:
-	print("Dracula (picture character drawn with tools/chibi_art.py)")
+	print("Dracula (picture character made from one picture with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("dracula", "res://characters/dracula")
 	_check(result is SpriteCharacter, "Dracula loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
 		return
 	var dracula: SpriteCharacter = result
 	_check(dracula.load_now(true) and dracula.problem() == "", "every clip of Dracula decodes")
-	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 162.0) and dracula.clip_names().size() == 9,
+	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 159.0) and dracula.clip_names().size() == 9,
 		"name, height and nine clips")
 	var dance_names := _dance_names(dracula)
 	_check(dance_names == ["Cape Swish", "Bat Swarm", "Night Flight"], "dances in order: %s" % [dance_names])
+	# Between the things he does he stands still, and a frame that stays is saved once.
 	var idle := dracula.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 120 and is_equal_approx(idle.duration(), 8.0), "idle has 120 frames over 8 s")
+	_check(idle.frame_count() == 161 and is_equal_approx(idle.duration(), 8.0), "idle has 161 frames over 8 s")
+	# The long dances are saved at fewer pixels, to keep their memory down, and drawn back up to full size.
 	var flight := dracula.get_clip("dance_night_flight")
 	_check(is_equal_approx(flight.seconds, 10.0) and absf(flight.frames(true).scale - 1.0 / 0.6) < 0.001,
 		"Night Flight lasts 10 s and is drawn at 1/0.6 of its saved size")
+	var swarm := dracula.get_clip("dance_bat_swarm")
+	_check(is_equal_approx(swarm.seconds, 4.0) and absf(swarm.frames(true).scale - 1.0 / 0.7) < 0.001,
+		"Bat Swarm lasts 4 s and is drawn at 1/0.7 of its saved size")
 	_check(not dracula.has_clip("action_bat_swarm") and dracula.has_clip("dance_bat_swarm"), "Bat Swarm is a dance")
 	_check(_unshrunk(dracula), "no clip of Dracula is shrunk on loading")
+	_check(_thirty_a_second(dracula), "every clip of Dracula is drawn at 30 frames a second")
+	_check(_plays_unevenly(dracula, 30) == [] and _plays_unevenly(dracula, 60) == [],
+		"at 30 and at 60 frames a second the app shows every picture of every clip, each for its own time: %s %s"
+		% [_plays_unevenly(dracula, 30), _plays_unevenly(dracula, 60)])
+	_check(_no_stray_pictures("res://characters/dracula") == [], "no picture is left in Dracula's folder that his character.json does not use: %s"
+		% [_no_stray_pictures("res://characters/dracula")])
+	# His walk ends with its first frame once more, for the app's sake; an export leaves that out.
+	var walk := dracula.get_clip("walk").frames(true)
+	var exported: Variant = FrameExporter.clip_frames("res://characters/dracula", "walk")
+	var seconds := 0.0
+	if exported is FrameExporter.Clip:
+		for d in (exported as FrameExporter.Clip).durations:
+			seconds += d
+	_check(walk.frame_count() == 19 and exported is FrameExporter.Clip and (exported as FrameExporter.Clip).frames.size() == 18
+			and absf(seconds - 0.6) < 0.0005 and absf((exported as FrameExporter.Clip).durations[0] - 1.0 / 30.0) < 0.001,
+		"his walk is 18 pictures and the first once more; exported, it is the 18, a thirtieth of a second each")
 	dracula.close()
+
+
+## True if every clip of [param character] changes frame thirty times a second: every change
+## comes half a screen refresh (1/120 s) before a whole number of thirtieths of a second, which
+## is how tools/puppet_art.py times them (see timings() there), no frame is shown for less
+## than about a thirtieth, and a frame shown for longer holds still for a whole number of
+## them. A looping clip may end with its first frame once more, for the last 1/120 s.
+func _thirty_a_second(character: SpriteCharacter) -> bool:
+	for key: String in character.clip_names():
+		var clip := character.get_clip(key).frames(true)
+		if clip == null:
+			return false
+		var count := clip.ends.size()
+		var before := 0.0
+		for i in range(count):
+			var end := clip.ends[i]
+			var ends_the_clip := i == count - 1
+			var ticks := (end + (0.0 if ends_the_clip else 1.0 / 120.0)) * 30.0
+			if absf(ticks - roundf(ticks)) > 0.05:
+				return false
+			if end - before < (0.004 if ends_the_clip else 0.024):
+				return false
+			before = end
+	return true
+
+
+## Plays every clip of [param character] the way the app does when it draws [param fps] times a
+## second, for four runs of the clip: the clip's time is the sum of the times between the app's
+## frames (which are never exactly 1/fps), and the frame shown is the first that ends after
+## it, as [method SpriteClip.frame_at] picks it. Returns the names of the clips in which a
+## picture was skipped, or was shown for more or fewer of the app's frames than its time in
+## the clip asks for. Smooth playing means an empty list.
+## [br]A clip's last frame is the same picture as its first (see timings() in
+## tools/puppet_art.py), so the two count as one picture, held across the moment the clip
+## starts again.
+func _plays_unevenly(character: SpriteCharacter, fps: int) -> Array:
+	var uneven := []
+	for key: String in character.clip_names():
+		var clip := character.get_clip(key).frames(true)
+		if clip == null:
+			uneven.append(key)
+			continue
+		var count := clip.frame_count()
+		if count < 3:
+			continue
+		var images: Array = clip.get("_images")
+		if not FrameExporter.same_picture(images[0], images[count - 1]):
+			uneven.append(key + " (does not end on its first picture)")
+			continue
+		var length := clip.duration()
+		var pictures := count - 1
+		# How many thirtieths of a second each picture is shown for.
+		var wanted := PackedInt32Array()
+		wanted.append(roundi((clip.ends[0] + length - clip.ends[count - 2]) * 30.0))
+		for i in range(1, pictures):
+			wanted.append(roundi((clip.ends[i] - clip.ends[i - 1]) * 30.0))
+		var time := 0.0
+		var showing := 0
+		var shown := 1
+		var changes := 0
+		var ok := true
+		for step in range(1, int(4.0 * length * fps) + 1):
+			time += 1.0 / fps + 0.0004 * sin(step * 12.9898)
+			var frame := mini(clip.ends.bsearch(fmod(time, length), false), count - 1)
+			var picture := frame % pictures
+			if picture == showing:
+				shown += 1
+				continue
+			# (The first showing began part of the way through its picture's time.)
+			if (picture - showing + pictures) % pictures != 1 or (changes > 0 and shown * 30 != wanted[showing] * fps):
+				ok = false
+				break
+			changes += 1
+			showing = picture
+			shown = 1
+		if not ok:
+			uneven.append(key)
+	return uneven
+
+
+## The picture files in the pack folder [param dir] that its character.json does not name:
+## leftovers of an older look, which must not ship. (A pack's working files are in folders
+## whose names start with "_", which are not looked into.)
+func _no_stray_pictures(dir: String) -> Array:
+	var manifest: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(dir.path_join("character.json")))
+	var named := {}
+	if manifest is Dictionary and (manifest as Dictionary).get("clips") is Dictionary:
+		for clip: Variant in ((manifest as Dictionary)["clips"] as Dictionary).values():
+			if clip is Dictionary:
+				named[str((clip as Dictionary).get("file", ""))] = true
+	var stray := []
+	for file in SpritePackLoader.list_files(dir):
+		if SpritePackLoader.is_image(file) and not named.has(file):
+			stray.append(file)
+	return stray
 
 
 func _test_pebble() -> void:
@@ -1054,6 +1176,21 @@ func _test_exporter() -> void:
 	var gif_path: Variant = FrameExporter.save_frames(walk.frames, walk.durations, out.path_join("walk"), request)
 	var again: Variant = GifDecoder.decode_file((gif_path as PackedStringArray)[0]) if gif_path is PackedStringArray else gif_path
 	_check(again is GifDecoder.Decoded and (again as GifDecoder.Decoded).frames.size() == 8, "an animated GIF")
+
+	# Two frames are the same picture if they look the same: what colour is kept under a wholly
+	# see-through pixel does not count.
+	var one := Image.create_empty(4, 2, false, Image.FORMAT_RGBA8)
+	one.set_pixel(1, 0, Color8(200, 40, 40, 255))
+	one.set_pixel(2, 1, Color8(10, 20, 30, 128))
+	var other := one.duplicate() as Image
+	other.set_pixel(0, 0, Color8(90, 90, 90, 0))
+	var changed := one.duplicate() as Image
+	changed.set_pixel(1, 0, Color8(200, 40, 41, 255))
+	var fainter := one.duplicate() as Image
+	fainter.set_pixel(2, 1, Color8(10, 20, 30, 127))
+	_check(FrameExporter.same_picture(one, other) and not FrameExporter.same_picture(one, changed)
+			and not FrameExporter.same_picture(one, fainter) and not FrameExporter.same_picture(one, Image.create_empty(4, 3, false, Image.FORMAT_RGBA8)),
+		"frames are compared by what they show, whatever colour hides under their see-through pixels")
 
 
 func _test_ai_prompt() -> void:

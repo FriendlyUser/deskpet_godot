@@ -48,9 +48,19 @@ class Clip:
 	var durations := PackedFloat64Array()
 
 
+## A frame shown for less than this, at the very end of an animation, that is the first frame
+## once more, is not exported (see [method clip_frames]).
+const AGAIN_UNDER := 1.0 / 60.0
+
+
 ## Reads the frames of the animation [param key] of the picture character in [param dir],
 ## exactly as the app plays them (background removed, the same frame times), but uncropped.
 ## Returns a [FrameExporter.Clip], or a [String] saying what went wrong.
+## [br][br]One thing is left out. Some packs end a looping animation with its first frame once
+## more, shown for a moment (see timings() in tools/puppet_art.py): that keeps the app, which
+## draws at fixed instants, from stumbling as the animation starts again. A GIF or a sheet has
+## no use for it, and a GIF cannot even time so short a frame, so the first frame gets that
+## moment back instead and the copy is dropped.
 static func clip_frames(dir: String, key: String) -> Variant:
 	var described: Variant = SpritePackLoader.describe_pack(dir)
 	if described is String:
@@ -70,8 +80,33 @@ static func clip_frames(dir: String, key: String) -> Variant:
 	var clip := Clip.new()
 	clip.frames = read
 	durations.resize(clip.frames.size())
+	var last := clip.frames.size() - 1
+	if last >= 2 and durations[last] < AGAIN_UNDER and same_picture(clip.frames[last], clip.frames[0]):
+		durations[0] += durations[last]
+		durations.resize(last)
+		clip.frames.resize(last)
 	clip.durations = durations
 	return clip
+
+
+## True if two frames show the same picture: the same size, as see-through in the same places,
+## and the same colour wherever anything shows. (What colour a wholly see-through pixel has
+## does not count: a picture file need not keep that.)
+static func same_picture(a: Image, b: Image) -> bool:
+	if a.get_size() != b.get_size() or a.get_format() != Image.FORMAT_RGBA8 or b.get_format() != Image.FORMAT_RGBA8:
+		return false
+	var x := a.get_data()
+	var y := b.get_data()
+	if x == y:
+		return true
+	# Four bytes a pixel: red, green, blue, and how solid it is. (Only the picture itself is
+	# compared, not the smaller copies of it an image may carry after it.)
+	for i in range(0, a.get_width() * a.get_height() * 4, 4):
+		if x[i + 3] != y[i + 3]:
+			return false
+		if x[i + 3] != 0 and (x[i] != y[i] or x[i + 1] != y[i + 1] or x[i + 2] != y[i + 2]):
+			return false
+	return true
 
 
 ## The names of every animation of the picture character in [param dir], sorted, or a
