@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_test_redraws()
 	_test_resting_stage()
 	_test_desktop_stage()
+	_test_drawing_in_one_go()
 	_test_settings_fixes()
 	_test_mate_collisions()
 	_test_bumped_windows()
@@ -2340,6 +2341,141 @@ func _test_desktop_stage() -> void:
 					carried.brain.foot_x, carried.brain.foot_y, MateBrain.State.keys()[carried.brain.state]])
 			carried.window.free()
 	_check(landed == tries, "carried onto the next screen and let go, it lands there, on its floor (%d of %d)" % [landed, tries])
+	app.free()
+
+
+## Drawing in one go: the shapes of a mate's drawing (its shadow, a character drawn in code, the
+## sparkles) are collected in one [ShapeBatch] and handed to Godot as one piece, which is one draw
+## call, instead of a draw call and two new buffers for every shape. Without a screen nothing is
+## drawn, so what is checked is what is handed over ([member ShapeBatch.sent] counts the pieces).
+## Also: with several mates, one that moves all the time has only its own window drawn again.
+func _test_drawing_in_one_go() -> void:
+	print("Performance: a mate's shapes are drawn in one go")
+	# The triangles of a batch are each shape's own, one shape after the other.
+	var oval := Painter.ellipse_pixels(Vector2(40.0, 30.0), 20.0, 12.0)
+	var box := Painter.round_rect_pixels(Vector2(10.0, 50.0), 30.0, 20.0, 6.0)
+	var one := ShapeBatch.new()
+	one.add_fill(oval, Color.RED)
+	var two := ShapeBatch.new()
+	two.add_outline(box, Color(0.0, 0.0, 1.0, 0.5), 2.0)
+	var all := ShapeBatch.new()
+	all.add_fill(oval, Color.RED)
+	all.add_outline(box, Color(0.0, 0.0, 1.0, 0.5), 2.0)
+	all.add_fill(oval, Color.RED)
+	var n := oval.size()
+	var m := box.size()
+	_check(one.vertices.size() == 2 * n + 1 and one.indices.size() == 9 * n and one.colors.size() == one.vertices.size()
+			and two.vertices.size() == 4 * m and two.indices.size() == 18 * m and two.colors.size() == two.vertices.size(),
+		"a filled shape is a fan with a soft rim (3 triangles a point), an outline four rings (6 triangles a point)")
+	# (Each shape's triangles point at its own corners, which come after the shapes before it.)
+	var expected := one.indices.duplicate()
+	for i in two.indices:
+		expected.append(i + one.vertices.size())
+	for i in one.indices:
+		expected.append(i + one.vertices.size() + two.vertices.size())
+	_check(all.vertices == one.vertices + two.vertices + one.vertices and all.colors == one.colors + two.colors + one.colors
+			and all.indices == expected and all.shapes == 3,
+		"three shapes in one batch are the very triangles of each on its own, in the order they were added")
+	var stretched := Transform2D(0.7, Vector2(1.5, 0.8), 0.3, Vector2(3.0, -2.0))
+	var placed := ShapeBatch.new()
+	placed.add_fill(oval, Color.RED, stretched)
+	var same_corners := placed.vertices.size() == one.vertices.size()
+	for i in range(mini(placed.vertices.size(), one.vertices.size())):
+		same_corners = same_corners and placed.vertices[i].is_equal_approx(stretched * one.vertices[i])
+	_check(same_corners and placed.indices == one.indices and placed.colors == one.colors,
+		"a shape added turned and stretched is the shape worked out first and then moved, as Godot draws it with that transform")
+
+	# Remix in a mate's window, drawn as the window draws him, with a poke's hearts floating up.
+	var library := CharacterLibrary.new()
+	library.scan()
+	var clock := BeatClock.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	var remix := library.load_character("remix")
+	var brain := MateBrain.new(clock, Conductor.new(clock), settings, remix, RandomNumberGenerator.new())
+	brain.height = 150.0
+	brain.left_x = 0.0
+	brain.right_x = 1600.0
+	brain.floor_y = 900.0
+	brain.place(800.0, 900.0)
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(remix)
+	view.character_height = 150.0
+	view.origin = Vector2(672.0, 615.0)
+	brain.poke()
+	brain.update(1.0 / 30.0)
+	var painted := ShapeBatch.new()
+	var before := ShapeBatch.sent
+	(remix as DrawnCharacter).add_shapes(painted, view, Transform2D(0.0, Vector2(128.0, 285.0)), 150.0, view.current_frame())
+	_check(painted.shapes > 100 and ShapeBatch.sent == before,
+		"Remix is %d shapes, collected as he is painted rather than drawn one by one" % painted.shapes)
+	view._draw()
+	_check(ShapeBatch.sent - before == 1 and not brain.particles.items.is_empty() and view._shapes.is_empty(),
+		"his window draws him, his shadow and the hearts in one piece (%d)" % (ShapeBatch.sent - before))
+	# The same shared drawing, used on its own (as Buddy Studio's preview does): one piece a call.
+	before = ShapeBatch.sent
+	MateRenderer.draw_floor(view, Vector2(128.0, 285.0), 150.0, 0.66, 0.0, 1.0, 2.3)
+	var note := Particle.new()
+	note.kind = Particle.Kind.NOTE
+	note.size = 0.1
+	note.life = 0.5
+	MateRenderer.draw_particle(view, note, Vector2(100.0, 100.0), 150.0)
+	_check(ShapeBatch.sent - before == 2, "the shadow under the dance-floor lights, and a note, are one piece each (%d in all)" % (ShapeBatch.sent - before))
+	view.free()
+
+	# Several mates in windows of their own, one dancing between two standing about: the dancer's
+	# window is drawn and shown again on every frame, the others' only for their own new pictures,
+	# and bumping into nobody never moves them or draws them again.
+	var app := _quiet_app()
+	var windows: Array[Window] = []
+	var ids := ["kori", "remix", "lark"]
+	for k in range(ids.size()):
+		var window := Window.new()
+		windows.append(window)
+		var stage := TwoScreenStage.new()
+		window.add_child(stage)
+		stage.setup(app, window, MateSettings.new(ids[k]))
+		stage.place_on_screen(0.5)
+		stage.brain.place(400.0 + 600.0 * k, stage.brain.floor_y)
+		stage.brain.wake()
+		app.stages.append(stage)
+	for i in range(10):
+		for stage in app.stages:
+			stage._process(1.0 / 30.0)
+	app.stages[1].brain.start_random_dance(2, false)
+	var dancer_missed := 0
+	var others_touched := 0
+	var bumped := 0
+	for i in range(60):
+		var drawn: Array[bool] = []
+		for stage in app.stages:
+			RenderingServer.viewport_set_update_mode(stage.window.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_DISABLED)
+			var count := stage.redraw_count
+			stage._process(1.0 / 30.0)
+			drawn.append(stage.redraw_count > count)
+		var counts: Array[int] = []
+		var places: Array[Vector2i] = []
+		for stage in app.stages:
+			counts.append(stage.redraw_count)
+			places.append(stage.window.position)
+		app._bumped_frame = -1
+		app.bump_mates(1.0 / 30.0)
+		for k in range(app.stages.size()):
+			var stage := app.stages[k]
+			var once := RenderingServer.viewport_get_update_mode(stage.window.get_viewport_rid()) == RenderingServer.VIEWPORT_UPDATE_ONCE
+			if k == 1:
+				dancer_missed += 0 if once and drawn[k] else 1
+			else:
+				others_touched += 0 if once == drawn[k] else 1
+				bumped += 0 if stage.redraw_count == counts[k] and stage.window.position == places[k] else 1
+	_check(app.stages[1].brain.is_dancing() and dancer_missed == 0 and others_touched == 0,
+		"a dancing mate's window is drawn again on every frame, and the others' only when they change (missed %d, others %d)" % [dancer_missed, others_touched])
+	_check(bumped == 0, "and the bump moves or redraws none of the mates standing apart (%d times)" % bumped)
+	for stage in app.stages:
+		stage.free()
+	for window in windows:
+		window.free()
 	app.free()
 
 

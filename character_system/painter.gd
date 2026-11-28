@@ -14,27 +14,47 @@ class_name Painter
 ##
 ## Colours with transparency are drawn exactly once per shape, so they do not get darker
 ## where parts of a shape overlap. Edges are smoothed by the painter itself (see
-## [method fill_on]), not by Godot's line anti-aliasing, so characters look the same in
+## [ShapeBatch]), not by Godot's line anti-aliasing, so characters look the same in
 ## every Godot 4 version.
+##
+## The shapes are not drawn one by one: they are collected in a [ShapeBatch] ([member shapes]),
+## already turned and placed, and drawn together, in the order they were drawn, when the
+## character is finished (see [method flush]). That is one draw call for the whole character
+## instead of one per shape. Should you draw on [member canvas] yourself in between (with
+## [code]canvas.draw_texture[/code], say), call [method flush] first: what you draw then lands on
+## top of the shapes before it, placed and turned like them.
 
 ## The canvas being drawn on.
 var canvas: CanvasItem
 ## Pixels per character unit (the body height in pixels).
 var unit := 150.0
+## The shapes drawn so far that are not on the canvas yet (see [method flush]).
+var shapes: ShapeBatch
 
 ## Width, in pixels, of the soft rim that smooths the edge of every shape.
-const FEATHER := 1.0
+const FEATHER := ShapeBatch.FEATHER
 
 var _xform := Transform2D.IDENTITY
 var _stack: Array[Transform2D] = []
 
 
 ## [param target] is the node being drawn on, [param xform] the transform that puts the
-## feet in place, and [param pixels_per_unit] the body height in pixels.
-func _init(target: CanvasItem, xform: Transform2D, pixels_per_unit: float) -> void:
+## feet in place, and [param pixels_per_unit] the body height in pixels. The shapes go into
+## [param batch] if one is given (to be drawn with whatever else is in it), else into a batch
+## of the painter's own.
+func _init(target: CanvasItem, xform: Transform2D, pixels_per_unit: float, batch: ShapeBatch = null) -> void:
 	canvas = target
 	unit = pixels_per_unit
+	shapes = batch if batch != null else ShapeBatch.new()
 	_xform = xform
+
+
+## Draws every shape so far onto the canvas, in one go, and sets the canvas to draw with the
+## painter's transform as it is now (the feet in place, and any [method push_rotation] still
+## in force). Done for you when the character is finished; call it yourself before drawing on
+## [member canvas] directly.
+func flush() -> void:
+	shapes.draw_on(canvas)
 	canvas.draw_set_transform_matrix(_xform)
 
 
@@ -49,7 +69,6 @@ func p(x: float, y: float) -> Vector2:
 func push_transform(local: Transform2D) -> void:
 	_stack.append(_xform)
 	_xform = _xform * local
-	canvas.draw_set_transform_matrix(_xform)
 
 
 ## Rotates everything drawn until [method pop] by [param degrees] (positive turns
@@ -68,7 +87,6 @@ func pop() -> void:
 		push_error("Painter.pop() called more times than push_transform()")
 		return
 	_xform = _stack.pop_back()
-	canvas.draw_set_transform_matrix(_xform)
 
 
 # ---- Shapes (all sizes in character units) ------------------------------------------
@@ -93,7 +111,7 @@ func box(fill: Color, cx: float, cy: float, w: float, h: float, r: float,
 	if fill.a > 0.0:
 		fill_pixels(points, fill)
 	if stroke_width > 0.0 and stroke.a > 0.0:
-		outline_on(canvas, points, stroke, stroke_width * unit)
+		outline_pixels(points, stroke, stroke_width * unit)
 
 
 ## An ellipse centred on ([param cx], [param cy]) with radii [param rx] and [param ry].
@@ -104,7 +122,7 @@ func oval(fill: Color, cx: float, cy: float, rx: float, ry: float,
 	if fill.a > 0.0:
 		fill_pixels(points, fill)
 	if stroke_width > 0.0 and stroke.a > 0.0:
-		outline_on(canvas, points, stroke, stroke_width * unit)
+		outline_pixels(points, stroke, stroke_width * unit)
 
 
 ## Part of an ellipse drawn as a thick line. Angles are in degrees: 0 points right and
@@ -130,59 +148,24 @@ func polygon(color: Color, points: PackedVector2Array) -> void:
 
 # ---- Lower level: shapes in pixel space ---------------------------------------------
 
-## Fills a shape given in pixel space (see [method fill_on]).
+## Fills a shape given in pixel space (see [method ShapeBatch.add_fill]).
 func fill_pixels(points: PackedVector2Array, color: Color) -> void:
-	fill_on(canvas, points, color)
+	shapes.add_fill(points, color, _xform)
 
 
-## Fills a shape given in pixel space on any canvas. The shape must be convex or
-## star-shaped around its middle (true for circles, boxes, hearts and stars), which lets it
-## be drawn as a fan of triangles that cannot fail.
-##
-## The edge is smoothed by a thin rim that fades from the colour to nothing (a "feather"),
-## built into the shape itself. That looks the same in every Godot version, and it works
-## for see-through colours too.
+## Outlines a shape given in pixel space, [param width] pixels thick (see
+## [method ShapeBatch.add_outline]).
+func outline_pixels(points: PackedVector2Array, color: Color, width: float) -> void:
+	shapes.add_outline(points, color, width, _xform)
+
+
+## Fills a shape given in pixel space on any canvas, straight away and on its own, with the
+## transform the canvas is drawing with (see [method ShapeBatch.add_fill]). To draw many
+## shapes, put them in a [ShapeBatch] instead: that is one draw call for them all.
 static func fill_on(canvas: CanvasItem, points: PackedVector2Array, color: Color) -> void:
-	var n := points.size()
-	if n < 3:
-		return
-	var centre := Vector2.ZERO
-	for pt in points:
-		centre += pt
-	centre /= n
-	var normals := outward_normals(points)
-	# The rim straddles the true edge: half inside, half outside. Tiny shapes get a thinner
-	# one so their inside does not turn inside out.
-	var reach := 0.0
-	for pt in points:
-		reach = maxf(reach, centre.distance_to(pt))
-	var half := minf(FEATHER * 0.5, reach * 0.25)
-
-	# Vertex 0 is the middle; 1..n are the solid edge; n+1..2n are the faded-out rim.
-	var vertices := PackedVector2Array([centre])
-	var colors := PackedColorArray([color])
-	var clear := Color(color.r, color.g, color.b, 0.0)
-	for i in range(n):
-		vertices.append(points[i] - normals[i] * half)
-		colors.append(color)
-	for i in range(n):
-		vertices.append(points[i] + normals[i] * half)
-		colors.append(clear)
-	var indices := PackedInt32Array()
-	for i in range(n):
-		var j := (i + 1) % n
-		# A slice of the solid middle...
-		indices.append(0)
-		indices.append(1 + i)
-		indices.append(1 + j)
-		# ...and the piece of rim outside it (two triangles).
-		indices.append(1 + i)
-		indices.append(1 + n + i)
-		indices.append(1 + n + j)
-		indices.append(1 + i)
-		indices.append(1 + n + j)
-		indices.append(1 + j)
-	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors)
+	var one := ShapeBatch.new()
+	one.add_fill(points, color)
+	one.draw_here(canvas)
 
 
 ## The points of an ellipse in pixel space, enough of them for a smooth outline.
@@ -196,47 +179,13 @@ static func ellipse_pixels(centre: Vector2, rx: float, ry: float) -> PackedVecto
 
 
 ## Draws a closed outline through the points (pixel space), [param width] pixels thick,
-## centred on the shape's edge and with smoothed sides. It is built from triangles rather
-## than Godot's line drawing, so it is the same thickness in every Godot version.
+## straight away and on its own, with the transform the canvas is drawing with (see
+## [method ShapeBatch.add_outline]). It is built from triangles rather than Godot's line
+## drawing, so it is the same thickness in every Godot version.
 static func outline_on(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float) -> void:
-	var n := points.size()
-	if n < 3 or width <= 0.0:
-		return
-	var normals := outward_normals(points)
-	# Four rings of points, from inside to outside: faded, solid, solid, faded.
-	var core := maxf(width - FEATHER, 0.0) * 0.5
-	var edge := core + FEATHER
-	var solid := color
-	if width < FEATHER:
-		# Thinner than the rim itself: draw it fainter instead.
-		solid = Color(color.r, color.g, color.b, color.a * width / FEATHER)
-	var clear := Color(color.r, color.g, color.b, 0.0)
-	var offsets := [-edge, -core, core, edge]
-	var ring_colors := [clear, solid, solid, clear]
-
-	var vertices := PackedVector2Array()
-	var colors := PackedColorArray()
-	for r in range(4):
-		var offset: float = offsets[r]
-		var ring_color: Color = ring_colors[r]
-		for i in range(n):
-			vertices.append(points[i] + normals[i] * offset)
-			colors.append(ring_color)
-	var indices := PackedInt32Array()
-	for r in range(3):
-		for i in range(n):
-			var j := (i + 1) % n
-			var a := r * n + i
-			var b := r * n + j
-			var c := (r + 1) * n + i
-			var d := (r + 1) * n + j
-			indices.append(a)
-			indices.append(c)
-			indices.append(d)
-			indices.append(a)
-			indices.append(d)
-			indices.append(b)
-	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors)
+	var one := ShapeBatch.new()
+	one.add_outline(points, color, width)
+	one.draw_here(canvas)
 
 
 ## For each point of a closed shape, the direction pointing straight out of the shape
@@ -248,17 +197,24 @@ static func outward_normals(points: PackedVector2Array) -> PackedVector2Array:
 	for i in range(n):
 		area += points[i].cross(points[(i + 1) % n])
 	var side := 1.0 if area > 0.0 else -1.0
-	var normals := PackedVector2Array()
+	# The direction straight out of each edge (edge i runs from point i to the next one), worked
+	# out once: each point needs the edges on both sides of it.
+	var edges := PackedVector2Array()
+	edges.resize(n)
 	for i in range(n):
-		var before := (points[i] - points[(i - 1 + n) % n]).normalized()
-		var after := (points[(i + 1) % n] - points[i]).normalized()
-		var n1 := Vector2(before.y, -before.x) * side
-		var n2 := Vector2(after.y, -after.x) * side
+		var along := (points[(i + 1) % n] - points[i]).normalized()
+		edges[i] = Vector2(along.y, -along.x) * side
+	var normals := PackedVector2Array()
+	normals.resize(n)
+	var n1 := edges[n - 1]
+	for i in range(n):
+		var n2 := edges[i]
 		var normal := (n1 + n2).normalized()
 		if normal == Vector2.ZERO:
 			normal = n1 if n1 != Vector2.ZERO else Vector2.UP
 		# At a corner the average direction is shorter than it should be; stretch it (up to double).
-		normals.append(normal / maxf(normal.dot(n1), 0.5))
+		normals[i] = normal / maxf(normal.dot(n1), 0.5)
+		n1 = n2
 	return normals
 
 

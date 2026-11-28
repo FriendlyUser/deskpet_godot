@@ -3,6 +3,11 @@ class_name MateRenderer
 ## lights on the floor, and the particles. Used by [MateView] and the preview tool.
 ##
 ## All positions here are in pixels of the canvas being drawn on.
+##
+## Each function can be given a [ShapeBatch] ([param shapes]): the shapes then go into it, to be
+## drawn later together with everything else in it, in one draw call ([MateView] draws the
+## shadow, a character drawn in code and the sparkles like that). Without one, they are drawn
+## straight away.
 
 ## The 4-pointed star used for sparkles, as points around (0, 0) with a radius of 1.
 const STAR_K := 0.26
@@ -28,36 +33,59 @@ static func body_transform(b: BodyPose, h: float, flip: float) -> Transform2D:
 	return m
 
 
-## Draws [param character] [param h] pixels tall with its feet at [param feet].
+## Draws [param character] [param h] pixels tall with its feet at [param feet]. A character
+## drawn in code adds its shapes to [param shapes], when given; anything else is drawn straight
+## away, on top of what is in [param shapes] (which is drawn first).
 static func draw_character(canvas: CanvasItem, character: CharacterBase, h: float, feet: Vector2,
-		body: BodyPose, facing: int, frame: CharacterFrame) -> void:
+		body: BodyPose, facing: int, frame: CharacterFrame, shapes: ShapeBatch = null) -> void:
 	var flip := -1.0 if facing * character.natural_facing < 0 else 1.0
 	var place := Transform2D(0.0, Vector2(feet.x, feet.y - body.y * h))
-	character.draw_character(canvas, place * body_transform(body, h, flip), h, frame)
-	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	var xform := place * body_transform(body, h, flip)
+	if shapes != null and character is DrawnCharacter:
+		(character as DrawnCharacter).add_shapes(shapes, canvas, xform, h, frame)
+	else:
+		if shapes != null:
+			shapes.draw_on(canvas)
+		character.draw_character(canvas, xform, h, frame)
+	# (No transform from here on. The same as canvas.draw_set_transform_matrix, without its check
+	# that this is inside _draw(), so a test can draw a character without a screen.)
+	RenderingServer.canvas_item_add_set_transform(canvas.get_canvas_item(), Transform2D.IDENTITY)
 
 
 ## A soft contact shadow, plus a pulsing pool of coloured light while dancing.
 ## [param lift] is how far above the floor the feet are, in character heights.
 static func draw_floor(canvas: CanvasItem, floor_point: Vector2, h: float, aspect: float, lift: float,
-		energy: float, beat: float) -> void:
+		energy: float, beat: float, shapes: ShapeBatch = null) -> void:
 	var near := 1.0 - Ease.clamp01(lift / 1.6)
 	if near <= 0.01:
 		return
 	var rx := (0.2 + 0.2 * aspect) * h * (0.6 + 0.4 * near)
 	var ry := rx * 0.2
+	var batch := shapes if shapes != null else ShapeBatch.new()
 
 	if energy > 0.02:
 		var colour := ParticleSystem.neon(int(absf(floorf(beat))))
 		var hit := exp(-Ease.frac(beat) * 3.5)
-		_ellipse(canvas, floor_point, rx * (1.5 + 0.25 * hit), ry * (1.5 + 0.25 * hit),
+		_ellipse(batch, floor_point, rx * (1.5 + 0.25 * hit), ry * (1.5 + 0.25 * hit),
 			_faded(colour, energy * (0.10 + 0.14 * hit)))
-		_ellipse(canvas, floor_point, rx * 1.1, ry * 1.1, _faded(colour, energy * (0.16 + 0.22 * hit)))
-	_ellipse(canvas, floor_point, rx, ry, _faded(Color.BLACK, 0.24 * near))
+		_ellipse(batch, floor_point, rx * 1.1, ry * 1.1, _faded(colour, energy * (0.16 + 0.22 * hit)))
+	_ellipse(batch, floor_point, rx, ry, _faded(Color.BLACK, 0.24 * near))
+	if shapes == null:
+		batch.draw_on(canvas)
 
 
 ## Draws one particle at [param at] (canvas pixels). [param h] is the character height.
-static func draw_particle(canvas: CanvasItem, p: Particle, at: Vector2, h: float) -> void:
+static func draw_particle(canvas: CanvasItem, p: Particle, at: Vector2, h: float, shapes: ShapeBatch = null) -> void:
+	var batch := shapes if shapes != null else ShapeBatch.new()
+	_add_particle(batch, p, at, h)
+	if shapes == null:
+		batch.draw_on(canvas)
+		# (No transform from here on, even when nothing was drawn.)
+		RenderingServer.canvas_item_add_set_transform(canvas.get_canvas_item(), Transform2D.IDENTITY)
+
+
+## Adds the shapes of one particle at [param at] (canvas pixels) to [param batch].
+static func _add_particle(batch: ShapeBatch, p: Particle, at: Vector2, h: float) -> void:
 	var age := p.age()
 	var size := p.size * h
 	var fade := Ease.clamp01(minf(age * 8.0, (1.0 - age) * 2.5))
@@ -65,23 +93,20 @@ static func draw_particle(canvas: CanvasItem, p: Particle, at: Vector2, h: float
 		Particle.Kind.NOTE:
 			# A quaver: a round head and a stem with a flag, bobbing as it floats up.
 			var drift := sin(age * 7.0 + p.wobble) * size * 0.5
-			canvas.draw_set_transform_matrix(
-				Transform2D(p.rot + sin(age * 5.0 + p.wobble) * 0.25, Vector2(at.x + drift, at.y)))
+			var place := Transform2D(p.rot + sin(age * 5.0 + p.wobble) * 0.25, Vector2(at.x + drift, at.y))
 			var colour := _faded(p.color, fade)
-			Painter.fill_on(canvas, Painter.ellipse_pixels(Vector2.ZERO, size * 0.5, size * 0.38), colour)
-			Painter.fill_on(canvas, Painter.capsule_pixels(Vector2(size * 0.42, 0.0), Vector2(size * 0.42, -size * 1.5), size * 0.1), colour)
-			Painter.fill_on(canvas, Painter.capsule_pixels(Vector2(size * 0.42, -size * 1.5), Vector2(size * 0.98, -size * 1.1), size * 0.1), colour)
+			batch.add_fill(Painter.ellipse_pixels(Vector2.ZERO, size * 0.5, size * 0.38), colour, place)
+			batch.add_fill(Painter.capsule_pixels(Vector2(size * 0.42, 0.0), Vector2(size * 0.42, -size * 1.5), size * 0.1), colour, place)
+			batch.add_fill(Painter.capsule_pixels(Vector2(size * 0.42, -size * 1.5), Vector2(size * 0.98, -size * 1.1), size * 0.1), colour, place)
 
 		Particle.Kind.STAR:
 			var s := size * (0.4 + 0.6 * sin(Ease.clamp01(age) * PI))
-			canvas.draw_set_transform_matrix(Transform2D(p.rot, at))
-			Painter.fill_on(canvas, _star_points(s), _faded(p.color, fade))
+			batch.add_fill(_star_points(s), _faded(p.color, fade), Transform2D(p.rot, at))
 
 		Particle.Kind.HEART:
 			var drift := sin(age * 6.0 + p.wobble) * size * 0.4
 			var s := size * (0.5 + 0.5 * Ease.out_back(age * 4.0))
-			canvas.draw_set_transform_matrix(Transform2D(0.0, Vector2(at.x + drift, at.y)))
-			Painter.fill_on(canvas, _heart_points(s), _faded(p.color, fade))
+			batch.add_fill(_heart_points(s), _faded(p.color, fade), Transform2D(0.0, Vector2(at.x + drift, at.y)))
 
 		Particle.Kind.ZZZ:
 			var s := size * (0.6 + 0.9 * age)
@@ -89,10 +114,9 @@ static func draw_particle(canvas: CanvasItem, p: Particle, at: Vector2, h: float
 			var y := at.y
 			var radius := maxf(1.0, s * 0.22) / 2.0
 			var colour := _faded(p.color, fade * 0.9)
-			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
-			Painter.fill_on(canvas, Painter.capsule_pixels(Vector2(x - s / 2.0, y - s / 2.0), Vector2(x + s / 2.0, y - s / 2.0), radius), colour)
-			Painter.fill_on(canvas, Painter.capsule_pixels(Vector2(x + s / 2.0, y - s / 2.0), Vector2(x - s / 2.0, y + s / 2.0), radius), colour)
-			Painter.fill_on(canvas, Painter.capsule_pixels(Vector2(x - s / 2.0, y + s / 2.0), Vector2(x + s / 2.0, y + s / 2.0), radius), colour)
+			batch.add_fill(Painter.capsule_pixels(Vector2(x - s / 2.0, y - s / 2.0), Vector2(x + s / 2.0, y - s / 2.0), radius), colour)
+			batch.add_fill(Painter.capsule_pixels(Vector2(x + s / 2.0, y - s / 2.0), Vector2(x - s / 2.0, y + s / 2.0), radius), colour)
+			batch.add_fill(Painter.capsule_pixels(Vector2(x - s / 2.0, y + s / 2.0), Vector2(x + s / 2.0, y + s / 2.0), radius), colour)
 
 		Particle.Kind.CONFETTI:
 			# Squeezing one side by a sine makes the flat paper look as if it is tumbling.
@@ -102,18 +126,15 @@ static func draw_particle(canvas: CanvasItem, p: Particle, at: Vector2, h: float
 				Vector2(size / 2.0, size * 0.32 * tumble), Vector2(-size / 2.0, size * 0.32 * tumble),
 			])
 			if absf(tumble) > 0.02:
-				canvas.draw_set_transform_matrix(Transform2D(p.rot, at))
-				Painter.fill_on(canvas, points, _faded(p.color, Ease.clamp01((1.0 - age) * 3.0)))
+				batch.add_fill(points, _faded(p.color, Ease.clamp01((1.0 - age) * 3.0)), Transform2D(p.rot, at))
 
 		Particle.Kind.RING:
 			# A ring on the floor that spreads out and fades, for landings and stomps.
 			var grow := Ease.out_cubic(age)
 			var rx := size * (1.0 + 2.2 * grow)
 			var ry := rx * 0.22
-			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
-			Painter.outline_on(canvas, Painter.ellipse_pixels(at, rx, ry), _faded(p.color, 0.55 * (1.0 - age)),
+			batch.add_outline(Painter.ellipse_pixels(at, rx, ry), _faded(p.color, 0.55 * (1.0 - age)),
 				maxf(1.0, h * 0.022 * (1.0 - age)))
-	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## [param colour] with its transparency multiplied by [param alpha].
@@ -121,9 +142,9 @@ static func _faded(colour: Color, alpha: float) -> Color:
 	return Color(colour.r, colour.g, colour.b, colour.a * Ease.clamp01(alpha))
 
 
-static func _ellipse(canvas: CanvasItem, centre: Vector2, rx: float, ry: float, colour: Color) -> void:
-	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
-	Painter.fill_on(canvas, Painter.ellipse_pixels(centre, rx, ry), colour)
+## Adds a filled ellipse centred on [param centre] (canvas pixels) to [param batch].
+static func _ellipse(batch: ShapeBatch, centre: Vector2, rx: float, ry: float, colour: Color) -> void:
+	batch.add_fill(Painter.ellipse_pixels(centre, rx, ry), colour)
 
 
 ## A 4-pointed sparkle [param s] pixels from the middle to each point.
