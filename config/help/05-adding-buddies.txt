@@ -11,7 +11,7 @@ Right-click > **Character > Add a buddy from a file...** (or **Settings > Add a 
 ## 3. The inbox folder
 Anything put in the inbox folder is added by itself after a few seconds, then moved to the inbox's `_done` folder. Anything that could not be added goes to `_failed`, with a `.txt` note saying why. The inbox is:
 `{inbox}`
-Something with the same name as a buddy you already have updates that buddy: drop in a folder called `kori` holding just a new `walk.gif`, and Kori gets a new walk. A file the buddy has already is never written over: when a new file of the same name takes its place, the old one is moved into the buddy's `_removed` folder.
+Something with the same name as a buddy you already have updates that buddy: drop in a folder called `kori` holding just a new `walk.gif`, and Kori gets a new walk. A file the buddy has already is never written over: when a new file of the same name takes its place, the old one is moved into the buddy's `_removed` folder. A buddy whose folder is a link to a folder kept elsewhere is updated there, and the link stays as it is.
 
 ## 4. Buddy Studio
 The **Buddies** tab has **New buddy...**, **Import folder...**, **Import files...** and **Add sprites to this buddy...**. You can also drag files onto the Studio's window.
