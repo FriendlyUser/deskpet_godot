@@ -430,7 +430,6 @@ characters/            the characters that come with the app
   pebble/, lark/, rowan/
                        Pebble the penguin, Lark the bard and Rowan the swordsman: picture puppets,
                        each made from the picture in its _source folder by the script beside it
-  _chibi/chibi.py      a drawing kit for chibi people drawn from shapes (no bundled buddy uses it now)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
