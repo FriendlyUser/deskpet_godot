@@ -22,8 +22,8 @@ extends Control
 ## The script: [function to call, seconds, caption]. Captions may use {app}, {author}, {email}.
 const STEPS := [
 	["_title", 5.0, ""],
-	["_show_dancers", 6.0, "Eleven buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective and Dracula the vampire..."],
-	["_show_more_dancers", 6.0, "...Pebble the penguin, Scarecrow and his crow, Jester the court jester, the Lightbulb, Lark the bard and Rowan the swordsman."],
+	["_show_dancers", 6.0, "Thirteen buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective, Dracula the vampire and Pebble the penguin..."],
+	["_show_more_dancers", 6.0, "...Scarecrow and his crow, Jester the court jester, the Lightbulb, Scissors, the Gorilla, Lark the bard and Rowan the swordsman."],
 	["_more_dancing", 6.0, "On your desktop: click a buddy to say hello, double-click to dance, drag to carry it, right-click for the menu."],
 	["_studio_settings", 5.0, "Buddy Studio: right-click a buddy > Character > Buddy Studio... Settings is its first tab."],
 	["_studio_buddies", 5.0, "Buddies: every buddy, with its files checked. Make, import, copy, rename and delete them."],
@@ -56,9 +56,9 @@ var _characters: Array[CharacterBase] = []
 var _library: CharacterLibrary   # where the dancers come from (every animation loaded up front)
 var _conductor: Conductor
 
-## The buddies on the stage: the first five, then the other six.
-const FIRST_DANCERS := ["remix", "kori", "ember", "sherlock", "dracula"]
-const MORE_DANCERS := ["pebble", "scarecrow", "jester", "lightbulb", "lark", "rowan"]
+## The buddies on the stage: the first six, then the other seven.
+const FIRST_DANCERS := ["remix", "kori", "ember", "sherlock", "dracula", "pebble"]
+const MORE_DANCERS := ["scarecrow", "jester", "lightbulb", "scissors", "gorilla", "lark", "rowan"]
 var _frame := CharacterFrame.new()
 
 
@@ -165,17 +165,17 @@ func _show_dancers() -> void:
 	_library.scan()
 	_conductor = Conductor.new(_clock)
 	_place_dancers(FIRST_DANCERS)
-	_dance(["twirl", "", "", "", ""])  # Remix twirls; the others dance their own way, in step
+	_dance(["twirl", "", "", "", "", ""])  # Remix twirls; the others dance their own way, in step
 
 
 func _show_more_dancers() -> void:
 	_place_dancers(MORE_DANCERS)
-	_dance(["", "", "", "", "", ""])
+	_dance(["", "", "", "", "", "", ""])
 
 
 func _more_dancing() -> void:
 	# Each one's own dance.
-	_dance(["dance_fish_snack", "dance_hoedown", "dance_juggling_act", "dance_disco_glow", "dance_jig", "dance_whirlwind"])
+	_dance(["dance_hoedown", "dance_juggling_act", "dance_disco_glow", "dance_scissor_kick", "dance_chest_drum", "dance_jig", "dance_whirlwind"])
 
 
 ## Puts the buddies [param ids] on the stage, side by side, in place of the ones there.
@@ -194,13 +194,12 @@ func _place_dancers(ids: Array) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11 + i
 		var brain := MateBrain.new(_clock, _conductor, settings, character, rng)
-		brain.height = 190.0
+		brain.height = 176.0  # seven side by side still leave room between them
 		brain.left_x = 0.0
 		brain.right_x = 1280.0
 		brain.top_y = 0.0
 		brain.floor_y = 600.0
-		# Spread across the stage with the same margins however many there are (five stand
-		# where they always did, a sixth closes the gaps up).
+		# Spread across the stage with the same margins however many there are.
 		brain.place(1280.0 * (0.12 + 0.76 * i / maxf(1.0, ids.size() - 1)), 600.0)
 		brain.wake()
 		_dancers.append(brain)

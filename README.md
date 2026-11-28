@@ -615,8 +615,8 @@ older one by hand until then.
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
 help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester,
-Lightbulb, Lark and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
-directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those ten
+Lightbulb, Scissors, Gorilla, Lark and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
+directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those twelve
 buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
 sound generator made any of the bundled art.
 The details, and how the app's own optional AI features work, are in
@@ -635,7 +635,7 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lightbulb, Lark and Rowan are original characters made for
+Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lightbulb, Scissors, Gorilla, Lark and Rowan are original characters made for
 Buddy Studio Desktop, which is built with the Godot engine. Sherlock and Dracula are original
 designs of two public-domain characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
 
