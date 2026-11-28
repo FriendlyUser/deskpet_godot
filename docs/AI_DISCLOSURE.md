@@ -15,9 +15,9 @@ and steered, and merged into the project by David Li:
 - the automatic tests (`tests/run_tests.gd`) and the automatic builds (`.github/`);
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
-- the Python scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
-  and Rowan (`characters/*/_source/make_frames.py`), the drawing tools they use
-  (`tools/chibi_art.py` for Sherlock, Dracula, Pebble, Scarecrow and Jester,
+- the Python scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester,
+  Frankie, Lark and Rowan (`characters/*/_source/make_frames.py`), the drawing tools they use
+  (`tools/chibi_art.py` for Sherlock, Dracula, Pebble, Scarecrow, Jester and Frankie,
   `characters/_chibi/chibi.py` for Lark and Rowan), and the code that draws Remix.
 
 The project's history shows it: of the 20 commits up to this disclosure, 13 are authored by
@@ -34,8 +34,8 @@ The reference pictures themselves are not in the app or in this repository, and 
 them is in any frame.
 
 **What no AI image generator made.** Any picture, frame or animation that comes with the app:
-Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark and Rowan's pictures are drawn
-by the Python scripts above (shapes, gradients and colours worked out in code; run them again
+Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Frankie, Lark and Rowan's pictures
+are drawn by the Python scripts above (shapes, gradients and colours worked out in code; run them again
 and the same pictures come out), and Remix is drawn by the app's own code as it runs. Kori,
 Ember, Sherlock, Dracula and Remix were also designed in code, with no picture as a starting
 point. No AI video, music or voice generator was used at all. The app has no sound.

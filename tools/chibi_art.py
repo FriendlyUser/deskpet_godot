@@ -1,7 +1,7 @@
 """Draws chibi characters for Buddy Studio Desktop, and turns their animations into the sprite
 sheets and character.json the app reads.
 
-Used by the scripts that make Sherlock, Dracula, Pebble, Scarecrow and Jester
+Used by the scripts that make Sherlock, Dracula, Pebble, Scarecrow, Jester and Frankie
 (characters/<id>/_source/make_frames.py).
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 

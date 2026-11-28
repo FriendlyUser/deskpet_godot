@@ -55,7 +55,7 @@ everything needed to make, change, brand and ship buddies of your own:
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with ten buddies:
+It comes with eleven buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -165,6 +165,26 @@ is bonked and jingled at by his own marotte, laughs and dances a jig with it. He
 script in `characters/jester/_source`. Pick him under **Character**, or start with
 `-- --character jester`.
 
+![Frankie in eight poses](docs/frankie.png)
+
+**Frankie** is a little monster made of spare parts, and very pleased about it: a big square
+head with a flat top, pale green skin, a mop of black hair cut in a jagged fringe, a scar
+stapled right across his forehead and another sewn up one cheek, thick eyebrows, big green eyes,
+a pink button nose and rosy cheeks, and four steel bolts, one at each temple and one each side
+of his neck. He wears a ragged olive-green coat with patches and a torn hem over a brown
+waistcoat and a striped shirt, baggy charcoal trousers that end in rags, and big scuffed boots,
+and his hands are sewn on at the wrists. He stands with one hand up and waves, with a laugh;
+a spark goes off at one of his bolts now and then and gives him a start. He lumbers about
+rocking from boot to boot, sits on the floor with the soles of his boots towards you and
+wiggles them, and naps sitting up with his chin on his chest. He bops through every built-in
+dance move (**Monster Bop**) and has three dances of his own: **Monster Mash**, four great
+stomps with his arms held out stiff and four hops with them thrown up; **It's Alive!**, when
+lightning comes down into his bolts, stands his hair on end, lights him up and leaves him
+smoking and delighted; and **Lose His Head**, when it pops clean off, turns right over in the
+air, and he catches it on his neck and waves to show that all is well. He is drawn by the script
+in `characters/frankie/_source`. Pick him under **Character**, or start with
+`-- --character frankie`.
+
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** plays a honey-gold lute with a carved rosette and a long dark neck. Lark has
@@ -203,7 +223,8 @@ swordsman.
 **Where the looks come from.** Pebble, Scarecrow, Jester, Lark and Rowan each follow a reference
 picture that the app's author made with an AI image generator. No pixel of those pictures is in
 the app or in this repository: every frame is drawn from shapes by the buddy's own script, as
-for the others. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+for the others. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md). Frankie follows a reference
+picture supplied by the author in the same way: it is not in the app or the repository either.
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -424,6 +445,7 @@ characters/            the characters that come with the app
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
   pebble/              Pebble the penguin (the same)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
+  frankie/             Frankie the little monster (the same)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)
@@ -437,7 +459,7 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester, Frankie)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
@@ -617,9 +639,9 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
-and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
-directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those nine
+help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester,
+Frankie, Lark and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
+directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those ten
 buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
 sound generator made any of the bundled pictures or animations. The designs of five of them
 (Pebble, Scarecrow, Jester, Lark and Rowan) follow AI-generated reference pictures made by the
@@ -641,8 +663,9 @@ Buddy Studio Desktop is made by **David Li**. For more information, questions, i
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
 Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are original characters made for
-Buddy Studio Desktop, which is built with the Godot engine. Sherlock and Dracula are original
-designs of two public-domain characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
+Buddy Studio Desktop, which is built with the Godot engine. Sherlock, Dracula and Frankie are
+original designs of three public-domain characters: Arthur Conan Doyle's detective, Bram Stoker's
+vampire and the creature of Mary Shelley's *Frankenstein*.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
