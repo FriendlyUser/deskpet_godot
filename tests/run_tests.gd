@@ -1951,13 +1951,27 @@ func _test_achievements() -> void:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 19 and ids.size() == 19, "19 achievements, each with an id of its own")
+	_check(a.definitions.size() == 23 and ids.size() == 23, "23 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
 		if d.id == "FULL_REPERTOIRE":
 			full = d.goal
 	_check(full == Moves.all().size(), "Full Repertoire asks for every built-in move")
+	# The long goals ask for no more than the buddies that ship can give.
+	var bundled := CharacterLibrary.new()
+	bundled.workshop = []
+	bundled.scan()
+	var own_dances := 0
+	for info in bundled.available():
+		own_dances += bundled.load_character(info.id).dance_clips.size()
+	bundled.close_all()
+	var goals := {}
+	for d in a.definitions:
+		goals[d.id] = d.goal
+	_check(goals.get("THE_WHOLE_GANG", 0) <= bundled.available().size() and goals.get("SHOWSTOPPER", 0) <= own_dances,
+		"The Whole Gang and Showstopper can be had with the buddies that ship (%d characters, %d dances of their own)" % [
+			bundled.available().size(), own_dances])
 	for stat in a.steam_stats:
 		if not counters.has(stat):
 			_check(false, "Steam stat %s is a counter" % stat)
@@ -1977,7 +1991,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 17,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 21,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -1986,6 +2000,12 @@ func _test_achievements() -> void:
 		"and read back")
 	again.saw("moves_seen", "bounce")
 	_check(again.value("moves_seen") == 1, "moves seen before are remembered")
+	# A higher count from Steam (moves seen on another computer) is not lowered by a new one here.
+	var synced := Achievements.load_all()
+	synced.persist = false
+	synced.at_least("moves_seen", 7)
+	synced.saw("moves_seen", "sway")
+	_check(synced.value("moves_seen") == 7, "a count from Steam is never lowered by one seen here: %d" % synced.value("moves_seen"))
 	var off := Achievements.load_all()
 	off.enabled = false
 	off.add("dances")
@@ -2144,7 +2164,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 19 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(a.shown().size() == 23 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.

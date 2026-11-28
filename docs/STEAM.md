@@ -11,7 +11,7 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 19, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Achievements** | 23, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
 | **Rich presence** | Friends see "Dancing the Moonwalk with Kori". | `steam/rich_presence/english.vdf` |
@@ -141,16 +141,27 @@ in drawn ones whenever you like). Steamworks can make the grey "unachieved" icon
 | `FULL_HOUSE` | Full House | Have 3 mates on the desktop at once. | 3 mates | |
 | `MEET_THE_GANG` | Meet the Gang | Meet 3 different characters. | 3 characters | |
 | `GOOD_COMPANY` | Good Company | Spend an hour together. | 60 minutes running | |
-| `OLD_FRIENDS` | Old Friends | Spend 24 hours together. | 1,440 minutes running | yes |
+| `OLD_FRIENDS` | Old Friends | Spend 24 hours together. | 1,440 minutes running | |
 | `BUDDY_MAKER` | Buddy Maker | Make or add a buddy of your own. | 1 buddy made or added | |
 | `SAY_CHEESE` | Say Cheese | Export an animation as a GIF or PNG. | 1 export | |
 | `SHARING_IS_CARING` | Sharing Is Caring | Share a buddy on the Steam Workshop. | 1 Workshop share | |
 | `ADOPTED` | Adopted | Bring a buddy home from the Steam Workshop. | 1 Workshop buddy shown | |
+| `THE_WHOLE_GANG` | The Whole Gang | Meet 10 different characters. | 10 characters | |
+| `SHOWSTOPPER` | Showstopper | See 15 dances that belong to a character. | 15 characters' own dances | |
+| `PARTY_ANIMAL` | Party Animal | Start 25 dance parties. | 25 parties | |
+| `A_WEEK_TOGETHER` | A Week Together | Spend 168 hours together, a week's worth. | 10,080 minutes running | |
 
-Then make four **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
-`pokes`, `dances`, `throws`, `minutes`. To show a progress bar on an achievement, choose its
-stat under the achievement's "Progress Stat" (for example `BEST_FRIENDS` with `pokes`, min 0,
-max 500).
+Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
+`pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,
+`parties`. Then give each achievement that counts one of them a progress bar: choose the stat
+under the achievement's "Progress Stat", min 0, max its goal (for example `BEST_FRIENDS` with
+`pokes`, max 500; `FULL_REPERTOIRE` with `moves_seen`, max 15; `THE_WHOLE_GANG` with
+`characters_seen`, max 10). Steam then shows "7 / 15" under it. The rest count something that
+is not a Steam stat and need no bar.
+
+**Seed the Workshop on launch day:** share two or three buddies there yourself (Buddy Studio >
+Buddies > Share on the Steam Workshop...). Until the Workshop has something to subscribe to,
+nobody can earn `ADOPTED`.
 
 ### Rich presence (Community > Rich Presence)
 
