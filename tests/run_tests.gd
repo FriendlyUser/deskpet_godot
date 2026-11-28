@@ -2349,39 +2349,52 @@ func _test_desktop_stage() -> void:
 	app.free()
 
 
-## A batch that keeps nothing itself: it counts the shapes it is asked to add, and works out how
-## many corners each would have in a batch of its own, to check a real batch against (see
-## _test_drawing_in_one_go).
+## A batch that works out each shape it is asked to add in a batch of its own, and puts together
+## from those what a real batch should hold: each shape's corners and colours after those of the
+## shapes before it, and its triangles pointing at its own corners there. It also counts the
+## shapes, and the pieces they were drawn in before solid arcs were drawn in one piece, to check
+## a real batch against (see _test_drawing_in_one_go).
 class CountingBatch extends ShapeBatch:
 	## How many shapes it was asked to add (each call of add_fill, add_outline and add_stroke).
 	var asked := 0
 	## How many corners those shapes have, each worked out on its own.
 	var corners := 0
+	## How many shapes there would be if each line along a path were a line for each of its
+	## straight pieces, as solid arcs were drawn before they were drawn in one piece.
+	var pieces := 0
 
-	## Counts a filled shape.
+	## Counts a filled shape and adds it.
 	func add_fill(points: PackedVector2Array, color: Color, xform: Transform2D = Transform2D.IDENTITY) -> void:
 		var one := ShapeBatch.new()
 		one.add_fill(points, color, xform)
-		_count(one)
+		_count(one, 1)
 
-	## Counts an outline.
+	## Counts an outline and adds it.
 	func add_outline(points: PackedVector2Array, color: Color, width: float,
 			xform: Transform2D = Transform2D.IDENTITY) -> void:
 		var one := ShapeBatch.new()
 		one.add_outline(points, color, width, xform)
-		_count(one)
+		_count(one, 1)
 
-	## Counts a line along a path.
+	## Counts a line along a path, as one piece for each straight part of it, and adds it.
 	func add_stroke(points: PackedVector2Array, color: Color, width: float,
 			xform: Transform2D = Transform2D.IDENTITY) -> void:
 		var one := ShapeBatch.new()
 		one.add_stroke(points, color, width, xform)
-		_count(one)
+		_count(one, points.size() - 1)
 
-	## Counts one shape, with the corners of [param one], the batch it was worked out in.
-	func _count(one: ShapeBatch) -> void:
+	## Counts one shape, as [param as_pieces] pieces, and adds [param one], the batch it was worked
+	## out in, after the shapes so far.
+	func _count(one: ShapeBatch, as_pieces: int) -> void:
 		asked += 1
+		pieces += as_pieces
 		corners += one.vertices.size()
+		var base := vertices.size()
+		vertices.append_array(one.vertices)
+		colors.append_array(one.colors)
+		for i in one.indices:
+			indices.append(base + i)
+		shapes += one.shapes
 
 
 ## Drawing in one go: the shapes of a mate's drawing (its shadow, a character drawn in code, the
@@ -2455,8 +2468,15 @@ func _test_drawing_in_one_go() -> void:
 	(remix as DrawnCharacter).add_shapes(painted, view, feet, 150.0, frame)
 	_check(painted.shapes == counted.asked and painted.vertices.size() == counted.corners and counted.asked > 1
 			and ShapeBatch.sent == before,
-		"Remix is %d shapes, collected as he is painted rather than drawn one by one: every one he paints (%d), corner for corner (%d of %d)"
+		"Remix is %d shapes, collected as he is painted rather than drawn one by one: every one he paints (%d), with as many corners (%d of %d)"
 			% [painted.shapes, counted.asked, painted.vertices.size(), counted.corners])
+	_check(painted.vertices == counted.vertices and painted.colors == counted.colors and painted.indices == counted.indices
+			and not counted.is_empty(),
+		"each of them is the shape worked out on its own, corner for corner and colour for colour, after the shapes before it, with its triangles on its own corners (%d of %d triangles)"
+			% [painted.indices.size() / 3, counted.indices.size() / 3])
+	_check(counted.pieces > 100,
+		"and he is as much as he was before solid arcs were drawn in one piece: more than 100 shapes, a line along a path counted as a line for each of its pieces (%d)"
+			% counted.pieces)
 	view._draw()
 	_check(ShapeBatch.sent - before == 1 and not brain.particles.items.is_empty() and view._shapes.is_empty(),
 		"his window draws him, his shadow and the hearts in one piece (%d)" % (ShapeBatch.sent - before))
@@ -2814,19 +2834,20 @@ func _test_drawing_arcs_in_one_piece() -> void:
 
 
 ## What a solid arc drawn in one piece covers (see _test_drawing_arcs_in_one_piece), worked out
-## from its triangles and their colours: solid all along its path, nearly out to its sides, and
-## round both ends; a soft rim along both sides and round both ends; nothing further off; and a
-## solid part as big as a line of that width and length with half a circle at each end. Checked
-## on both lines of Remix's headphone band and on a short arc that is not the same at both ends,
-## drawn flipped.
+## from its triangles and their colours: solid in its own colour all along its path, nearly out
+## to its sides, and round both ends; a soft rim of its colour along both sides and round both
+## ends; nothing further off; and a solid part as big as a line of that width and length with
+## half a circle at each end. Checked on both lines of Remix's headphone band, in their colours,
+## and on a short arc that is not the same at both ends, drawn flipped; each painted after
+## another shape, as it always is in a mate's drawing.
 func _test_solid_arc_coverage() -> void:
 	print("Performance: a solid arc drawn in one piece covers all of its line, and nothing more")
 	var band := Transform2D(0.0, Vector2(200.0, 300.0))
 	var flipped := Transform2D(0.0, Vector2(150.0, 250.0)) * Transform2D.FLIP_X
 	var found: Array[Dictionary] = [
-		_arc_coverage(0.042 + 0.013 * 2.0, Vector2(0.0, 0.7), Vector2(0.275, 0.215), 12.0, 168.0, band),
-		_arc_coverage(0.042, Vector2(0.0, 0.7), Vector2(0.275, 0.215), 12.0, 168.0, band),
-		_arc_coverage(0.03, Vector2(0.1, 0.4), Vector2(0.12, 0.07), 200.0, 260.0, flipped),
+		_arc_coverage(Color("#15162e"), 0.042 + 0.013 * 2.0, Vector2(0.0, 0.7), Vector2(0.275, 0.215), 12.0, 168.0, band),
+		_arc_coverage(Color("#f4f5fb"), 0.042, Vector2(0.0, 0.7), Vector2(0.275, 0.215), 12.0, 168.0, band),
+		_arc_coverage(Color("#ff7adb"), 0.03, Vector2(0.1, 0.4), Vector2(0.12, 0.07), 200.0, 260.0, flipped),
 	]
 	var missed := 0
 	var bare := 0
@@ -2839,25 +2860,30 @@ func _test_solid_arc_coverage() -> void:
 		stray += one.clear
 		areas.append("%.3f" % one.area)
 		sizes_ok = sizes_ok and absf(one.area - 1.0) < 0.03
-	_check(missed == 0, "a solid arc is solid all along its path, nearly out to its sides, and round both ends (headphone band, both lines, and a short arc flipped: %d of %d points missed)"
+	_check(missed == 0, "a solid arc is solid in its own colour all along its path, nearly out to its sides, and round both ends, painted after another shape (headphone band, both lines, and a short arc flipped: %d of %d points missed)"
 		% [missed, found[0].points + found[1].points + found[2].points])
-	_check(bare == 0 and stray == 0, "with a soft rim along both sides and round both ends, and nothing drawn further off (%d rim points bare, %d points further off covered)"
+	_check(bare == 0 and stray == 0, "with a soft rim of its colour along both sides and round both ends, and nothing drawn further off (%d rim points bare, %d points further off covered)"
 		% [bare, stray])
 	_check(sizes_ok, "and its solid part is as big as a line of its solid width and length with half a circle at each end (%s of that)" % ", ".join(areas))
 
 
-## Paints a solid arc ([method Painter.arc], [param width] wide, round [param middle] with radii
-## [param radii] from [param from] to [param to] degrees, at 150 pixels a unit, placed with
-## [param place]) and looks at what its triangles cover (see _test_solid_arc_coverage). Returns
-## how many points that must be solid are not ("solid"), how many on the soft rim are not covered
-## at all ("rim"), how many further off are covered ("clear"), how many points must be solid
-## ("points"), and its solid area over that of a line of its solid width (its width less the soft
-## rim) and length with half a circle at each end ("area").
-func _arc_coverage(width: float, middle: Vector2, radii: Vector2, from: float, to: float, place: Transform2D) -> Dictionary:
+## Paints a solid arc ([method Painter.arc] in [param ink], [param width] wide, round
+## [param middle] with radii [param radii] from [param from] to [param to] degrees, at 150 pixels
+## a unit, placed with [param place]) after an oval well away from it, in the same batch, and
+## looks at what the arc's triangles cover (see _test_solid_arc_coverage). Returns how many points
+## that must be solid in [param ink] are not ("solid"), how many on the soft rim are not covered
+## by its colour at all ("rim"), how many further off are covered by anything ("clear"), how many
+## points must be solid ("points"), and its solid area over that of a line of its solid width
+## (its width less the soft rim) and length with half a circle at each end ("area").
+func _arc_coverage(ink: Color, width: float, middle: Vector2, radii: Vector2, from: float, to: float,
+		place: Transform2D) -> Dictionary:
 	var canvas := Node2D.new()
 	var batch := ShapeBatch.new()
 	var painter := Painter.new(canvas, place, 150.0, batch)
-	painter.arc(Color("#15162e"), width, middle.x, middle.y, radii.x, radii.y, from, to)
+	# (Something painted first, as there always is: the arc's triangles must point at its own
+	# corners, which come after the oval's.)
+	painter.oval(Color("#5a5fcf"), middle.x + 1.0, middle.y + 1.0, 0.1, 0.08)
+	painter.arc(ink, width, middle.x, middle.y, radii.x, radii.y, from, to)
 	canvas.free()
 	# The path it follows, in the canvas's pixels: the arc's twelve straight pieces.
 	var path := PackedVector2Array()
@@ -2892,40 +2918,57 @@ func _arc_coverage(width: float, middle: Vector2, radii: Vector2, from: float, t
 		clear.append(tip + out * (edge + 1.0))
 	var found := {"solid": 0, "rim": 0, "clear": 0, "points": solid.size()}
 	for pt in solid:
-		found.solid += 0 if _covered(batch, pt, true) else 1
+		found.solid += 0 if _covered(batch, pt, ink, true) else 1
 	for pt in rim:
-		found.rim += 0 if _covered(batch, pt, false) else 1
+		found.rim += 0 if _covered(batch, pt, ink, false) else 1
 	for pt in clear:
-		found.clear += 1 if _covered(batch, pt, false) else 0
-	found.area = _solid_area(batch) / (2.0 * core * length + PI * core * core)
+		found.clear += 1 if _covered_at_all(batch, pt) else 0
+	found.area = _solid_area(batch, ink) / (2.0 * core * length + PI * core * core)
 	return found
 
 
-## True when [param point] is inside one of [param batch]'s triangles; with [param solid_only],
-## only triangles whose three corners are all fully solid count.
-func _covered(batch: ShapeBatch, point: Vector2, solid_only: bool) -> bool:
+## True when [param point] is inside one of [param batch]'s triangles whose three corners are all
+## of [param ink]'s colour: at any alpha, or, with [param solid_only], [param ink] itself.
+func _covered(batch: ShapeBatch, point: Vector2, ink: Color, solid_only: bool) -> bool:
 	for t in range(0, batch.indices.size(), 3):
-		var i := batch.indices[t]
-		var j := batch.indices[t + 1]
-		var k := batch.indices[t + 2]
-		if solid_only and (batch.colors[i].a < 1.0 or batch.colors[j].a < 1.0 or batch.colors[k].a < 1.0):
-			continue
-		if Geometry2D.point_is_inside_triangle(point, batch.vertices[i], batch.vertices[j], batch.vertices[k]):
+		if _inked(batch, t, ink, solid_only) and _inside(batch, t, point):
 			return true
 	return false
 
 
-## The area, in square pixels, of [param batch]'s triangles whose corners are all fully solid.
-func _solid_area(batch: ShapeBatch) -> float:
+## True when [param point] is inside any of [param batch]'s triangles, whatever its colour.
+func _covered_at_all(batch: ShapeBatch, point: Vector2) -> bool:
+	for t in range(0, batch.indices.size(), 3):
+		if _inside(batch, t, point):
+			return true
+	return false
+
+
+## The area, in square pixels, of [param batch]'s triangles whose corners are all [param ink].
+func _solid_area(batch: ShapeBatch, ink: Color) -> float:
 	var area := 0.0
 	for t in range(0, batch.indices.size(), 3):
-		var i := batch.indices[t]
-		var j := batch.indices[t + 1]
-		var k := batch.indices[t + 2]
-		if batch.colors[i].a < 1.0 or batch.colors[j].a < 1.0 or batch.colors[k].a < 1.0:
+		if not _inked(batch, t, ink, true):
 			continue
-		area += absf((batch.vertices[j] - batch.vertices[i]).cross(batch.vertices[k] - batch.vertices[i])) * 0.5
+		var a := batch.vertices[batch.indices[t]]
+		area += absf((batch.vertices[batch.indices[t + 1]] - a).cross(batch.vertices[batch.indices[t + 2]] - a)) * 0.5
 	return area
+
+
+## True when the three corners of [param batch]'s triangle starting at index [param t] are all
+## of [param ink]'s colour: at any alpha, or, with [param solid_only], [param ink] itself.
+func _inked(batch: ShapeBatch, t: int, ink: Color, solid_only: bool) -> bool:
+	for k in range(3):
+		var corner := batch.colors[batch.indices[t + k]]
+		if Color(corner, 1.0) != Color(ink, 1.0) or (solid_only and corner.a != ink.a):
+			return false
+	return true
+
+
+## True when [param point] is inside [param batch]'s triangle starting at index [param t].
+func _inside(batch: ShapeBatch, t: int, point: Vector2) -> bool:
+	return Geometry2D.point_is_inside_triangle(point, batch.vertices[batch.indices[t]],
+		batch.vertices[batch.indices[t + 1]], batch.vertices[batch.indices[t + 2]])
 
 
 ## True when [param a] and [param b] are the same corners, give or take rounding.
