@@ -3718,6 +3718,7 @@ func _test_mate_collisions() -> void:
 	_check_throws_along_heads(make)
 	_check_slow_throws_on_heads(make)
 	_check_bounces_into_slots(make)
+	_check_throws_onto_walkers(make)
 
 	# Dropped onto two mates with no room between them (a phone-sized room): it must not keep
 	# bouncing from head to head, but come down and have them make room.
@@ -4229,7 +4230,8 @@ func _check_throws_over_heads(make: Callable) -> void:
 ## the third, instead of being turned round and put down behind the first. In a room packed full,
 ## with no gap for it anywhere, it comes down at once instead of skimming along the heads. And over
 ## a long row with the only gap too far along, it rides over heads for no more than a second in
-## all ([constant MateCrowd.SKIM_TIME]). [param make] makes a mate as in _test_mate_collisions.
+## all ([constant MateCrowd.SKIM_TIME]) and then comes down among them, further along than the
+## first (never sent back behind it). [param make] makes a mate as in _test_mate_collisions.
 func _check_throws_along_heads(make: Callable) -> void:
 	for fps: float in [60.0, 30.0]:
 		var landed := []
@@ -4278,8 +4280,11 @@ func _check_throws_along_heads(make: Callable) -> void:
 
 		# A long row of mates the usual gap apart, with open floor only beyond the far end: let go of
 		# just above the first one's head, thrown along at 3 and 6 heights a second, too slowly to get
-		# there in time.
+		# there in time. It comes down among them, further along than the first (never sent back
+		# behind it), and they make room for it.
 		var riding := 0.0
+		var landed_at := []
+		var astray := 0
 		for vxh: float in [3.0, 6.0]:
 			var row: Array[MateBrain] = [make.call("kori", 600.0, 150.0, 20)]
 			for k in range(1, 8):
@@ -4301,8 +4306,19 @@ func _check_throws_along_heads(make: Callable) -> void:
 							on_heads["frames"] += 1
 							break, fps)
 			riding = maxf(riding, on_heads["frames"] / fps)
+			# (Among them: on the floor between the first and the last, clear of every one of them once
+			# the whole row has had four seconds more to make room.)
+			_crowd_run(mates, 4.0, Callable(), fps)
+			landed_at.append("%d (the row %d to %d)" % [roundi(flier.foot_x), roundi(row[0].foot_x), roundi(row[-1].foot_x)])
+			var apart := flier.on_floor()
+			for mate in row:
+				apart = apart and MateCrowd.overlap(flier, mate) <= 0.0
+			if not apart or flier.foot_x <= row[0].foot_x or flier.foot_x >= row[-1].foot_x:
+				astray += 1
 		_check(riding <= 1.05, "thrown along low over a long row of mates standing close together, with the only gap too far along to reach in time, it rides over their heads for no more than a second in all (%.2f s at worst, at %d frames a second)"
 			% [riding, fps])
+		_check(astray == 0, "and then comes down among them, further along than the first (never sent back behind it), and they make room for it (landed at %s; at %d frames a second)"
+			% [", ".join(landed_at), fps])
 
 
 ## Throws [param flier] along at [param vxh] of its heights a second so that the top of the throw
@@ -4453,11 +4469,56 @@ func _check_bounces_into_slots(make: Callable) -> void:
 			% [worst, landed, roundi(slot_at.x), roundi(slot_at.y), rate])
 
 
+## A mate thrown gently along onto the head of one walking the same way more quickly (Ember, at
+## 0.55 of its heights a second), or let go of there with the hand drifting 10 or 20 px as Ember
+## sets off, at 60 and at 30 frames a second. It goes across the head and off its front edge,
+## falling on from there, so the walker, catching it up, meets its side and turns round or stops:
+## it is down ahead of the walker within 1.5 s, and the walker is no longer walking into it when it
+## lands (walking its way while touching it). (It is not kept at head height beside the walker,
+## carried along by it, until its own speed has gone.) [param make] makes a mate as in
+## _test_mate_collisions.
+func _check_throws_onto_walkers(make: Callable) -> void:
+	for fps: float in [60.0, 30.0]:
+		var worst := 0.0
+		var bad := 0
+		var runs := 0
+		# (Who rides, how tall, thrown at how many of its heights a second (below 0: let go of with the
+		# hand drifting that many px), and where, in the two mates' reach from Ember's middle.)
+		for ride: Array in [["lark", 167.0, 0.8, 0.3], ["pebble", 90.0, 1.2, 0.3], ["pebble", 90.0, -10.0, 0.3],
+				["pebble", 90.0, -20.0, 0.3], ["kori", 150.0, -10.0, 0.0]]:
+			var walker: MateBrain = make.call("ember", 600.0, 260.0, 1)
+			var rider: MateBrain = make.call(ride[0], 0.0, ride[1], 2)
+			var reach := MateCrowd.half_width(walker) + MateCrowd.half_width(rider)
+			var at := Vector2(600.0 + ride[3] * reach, walker.floor_y - MateCrowd.BODY_HEIGHT * walker.height - 0.05 * walker.height)
+			var mates: Array[MateBrain] = [walker, rider]
+			var seen := {"air": 0, "walking_into": false}
+			var watch := func() -> void:
+				if rider.state == MateBrain.State.FALL:
+					seen["air"] += 1
+					seen["walking_into"] = walker.walking_direction() == 1 and MateCrowd.overlap(walker, rider) > -1.0
+			if ride[2] < 0.0:
+				_let_go_drifting(rider, mates, at, -ride[2], fps, func() -> void: walker.walk_to(1500.0), watch)
+			else:
+				walker.walk_to(1500.0)
+				rider.place(at.x, at.y)
+				rider.drop(ride[2] * rider.height, 0.0)
+				_crowd_run(mates, 3.0, watch, fps)
+			runs += 1
+			worst = maxf(worst, seen["air"] / fps)
+			if not rider.on_floor() or seen["air"] > 1.5 * fps or seen["walking_into"] or rider.foot_x <= walker.foot_x \
+					or MateCrowd.overlap(walker, rider) > 0.0:
+				bad += 1
+		_check(bad == 0, "a mate thrown gently along onto the head of one walking the same way more quickly (or let go of there with the hand drifting 10 or 20 px) is down ahead of it within 1.5 s, and the walker is no longer walking into it (%.2f s at worst; %d of %d runs not; at %d frames a second)"
+			% [worst, bad, runs, fps])
+
+
 ## Carries [param flier] down to [param at] from 300 px above it over a second, as the mouse
 ## would, holds it there, and lets go of it with the hand drifting [param drift] px to the right
-## over the last 0.12 s; then runs [param mates] (the flier among them) on for three seconds, at
-## [param fps] frames a second, bumping them into each other as the app does.
-func _let_go_drifting(flier: MateBrain, mates: Array[MateBrain], at: Vector2, drift: float, fps: float) -> void:
+## over the last 0.12 s; then calls [param on_release] (if given) and runs [param mates] (the flier
+## among them) on for three seconds, at [param fps] frames a second, bumping them into each other
+## as the app does and calling [param watch] (if given) after each frame.
+func _let_go_drifting(flier: MateBrain, mates: Array[MateBrain], at: Vector2, drift: float, fps: float,
+		on_release: Callable = Callable(), watch: Callable = Callable()) -> void:
 	var step := 1.0 / fps
 	var held := 1.5
 	flier.place(at.x - drift, at.y - 300.0)
@@ -4470,7 +4531,9 @@ func _let_go_drifting(flier: MateBrain, mates: Array[MateBrain], at: Vector2, dr
 			mate.update(step)
 		MateCrowd.step(mates, step)
 	flier.end_drag()
-	_crowd_run(mates, 3.0, Callable(), fps)
+	if on_release.is_valid():
+		on_release.call()
+	_crowd_run(mates, 3.0, watch, fps)
 
 
 ## Carries the first of [param mates] along the floor to [param to_x] at [param pace] of its

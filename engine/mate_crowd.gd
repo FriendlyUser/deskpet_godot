@@ -15,10 +15,13 @@ class_name MateCrowd
 ##   that has room for it (room just wide enough for its body will do); one that comes down
 ##   gently sits on the head and slides off that way. Thrown along, it goes on the way it is going
 ##   and flies on at its own speed where it can: thrown fast, it skims over the head, and over any
-##   mates standing close beyond it, to a gap it fits into somewhere that way (one it can reach
-##   soon: see [constant SKIM_TIME]); slower, it slides across and flies on from the edge.
-##   Otherwise it slides off as one let go of there does. Only where neither side has room does it
-##   come down where it is, and the others make room for it once it has landed.
+##   mates standing close beyond it, to a gap it fits into somewhere that way; slower, it slides
+##   across and flies on from the edge, falling on from there. It rides over heads for no more than
+##   [constant SKIM_TIME] in one flight: with the gap further along than it gets in that time, it
+##   then comes down where it is, among the mates it is over (never sent back the way it came), and
+##   they make room for it. With no gap that way at all, it slides off as one let go of there does,
+##   to whichever side has room. Only where neither side has room does it come down where it is at
+##   once, and the others make room for it once it has landed.
 ## [br]- A mate carried by the mouse pushes the others aside but is not moved itself, and the mates
 ##   it pushes push those behind them just as quickly. One carried right across another sweeps it
 ##   along the way it is going.
@@ -99,8 +102,10 @@ const SLIDE_OFF := 1.6
 ## a little as it lets go does not throw it.
 const THROWN_ALONG := 0.5
 ## The longest (seconds, all told in one flight) a mate thrown along rides over the others' heads:
-## skimming over them to reach a gap it fits into further along, or sliding across one. With
-## further to go, it comes down as one let go of there does, so it never hovers over a crowd for long.
+## skimming over them to reach a gap it fits into further along, or sliding across one. Once it
+## has ridden that long, it comes down where it is, among them, and they make room for it: so it
+## never hovers over a crowd for long, nor is sent back the way it came. (A slower one that could
+## not get across a head in the time it has left slides off as one let go of there does.)
 const SKIM_TIME := 1.0
 ## How far below the top of another's head (in that mate's heights) the feet of a flier coming in
 ## from the side may have been a frame before, for it to count as coming down on top rather than
@@ -346,19 +351,29 @@ static func _over_corner(below: float, fall: float, dt: float, other: MateBrain)
 ##   (within this frame, [param dt] seconds, of sliding off it), it is put down in the room beside
 ##   the other ([method _room_beside]) and falls straight on from there: so it never slides on
 ##   past a gap only just wide enough for it, onto the next head and back again. One thrown along
-##   flies on from the edge at its own sideways speed instead, where that brings it down in the
-##   room beside, clear of where it would be put down ([method _lands_clear]).
+##   flies on from the edge at its own sideways speed instead, falling on from where it is, where
+##   that brings it down in the room beside, clear of where it would be put down
+##   ([method _lands_clear]). (So a mate walking the same way more quickly soon meets its side and
+##   turns round, rather than carrying it along at head height beside it.)
 ## [br]- Coming down gently while thrown along faster than it would slide off ([constant SLIDE_OFF]),
 ##   it skims over the head at its own speed instead, the way it was thrown, and flies on past it:
 ##   as long as there is a gap it fits into somewhere that way, beside this mate or beyond the
-##   mates next to it, that it can reach in time ([method _gap_ahead]). With none, it slides off as
-##   one let go of there does.
+##   mates next to it ([method _gap_ahead]). With none, it slides off as one let go of there does.
+## [br]- Coming down gently once it has ridden over heads, thrown along, for [constant SKIM_TIME] in
+##   this flight, it comes down where it is (not sliding on, nor back the way it came), and the
+##   others make room for it on the floor.
 ## [br]Where neither side has room (mates packed tight, or a very narrow screen), one coming down
 ## hard bounces straight up, lower each time, and then, like a gentle one, it comes down where it
 ## is, and the others make room for it on the floor.
 static func _land_on_head(flier: MateBrain, other: MateBrain, speed: Vector2, top: float, dt: float,
 		crowd: Array[MateBrain]) -> void:
 	var hard := speed.y >= HEAD_BOUNCE_SPEED * flier.height
+	if not hard and flier.skim_time() + 0.5 * dt >= SKIM_TIME:
+		# It has ridden over heads, thrown along, for as long as it may in one flight: it comes down
+		# where it is, among them (rather than being sent back the way it came, or sliding on over the
+		# next head), and they make room for it on the floor.
+		flier.fly(Vector2(flier.foot_x, flier.foot_y), Vector2(0.0, speed.y))
+		return
 	# How fast it slides off a head (in the bigger one's heights, so a small mate is soon off a big one).
 	var slide := SLIDE_OFF * maxf(flier.height, other.height)
 	var own := flier.own_speed()
@@ -406,8 +421,10 @@ static func _land_on_head(flier: MateBrain, other: MateBrain, speed: Vector2, to
 		else:
 			flier.fly(Vector2(flier.foot_x, top), Vector2(side * going, 0.0), 0.0)
 	elif thrown and _lands_clear(flier, other, side, crowd):
-		# Off the edge, flying on at its own speed.
-		flier.fly(Vector2(other.foot_x + side * reach, top), Vector2(own, 0.0))
+		# Off the edge, flying on at its own speed and falling on from where it is (not put back on
+		# top with no fall: so if the other walks after it more quickly, it soon meets its side and
+		# turns round, instead of carrying it along beside its head).
+		flier.fly(Vector2(other.foot_x + side * reach, flier.foot_y), Vector2(own, speed.y))
 	else:
 		# Put down beside it, falling straight on as it was (so that if the other walks into it, it is
 		# only put back beside it, not lifted up onto the head again, and the other turns round or stops).
@@ -438,17 +455,11 @@ static func _thrown_along(flier: MateBrain, other: MateBrain, slide: float) -> i
 ## True if [param flier], thrown along fast over [param other]'s head towards [param side] (+1: the
 ## right), has somewhere to skim on to: a gap it fits into before the screen edge, beside the other
 ## or beside one of the mates on the floor beyond it, taken in turn (it skims over those standing
-## closer together than that). It rides over heads for no more than [constant SKIM_TIME] in all in
-## one flight ([method MateBrain.skim_time]), so the gap must be near enough to reach in the time
-## it has left, at the speed it is going.
+## closer together than that). However far along the gap is: if it does not get there within
+## [constant SKIM_TIME], it comes down among them on the way (see [method _land_on_head]).
 static func _gap_ahead(flier: MateBrain, other: MateBrain, side: int, crowd: Array[MateBrain]) -> bool:
-	var time_left := SKIM_TIME - flier.skim_time()
 	var under := other
 	for k in range(crowd.size()):
-		# (How far it has to go to get past this one, to where it would stand touching it.)
-		var to_go := (under.foot_x - flier.foot_x) * side + half_width(flier) + half_width(under)
-		if _time_to_go(flier, to_go) > time_left:
-			return false
 		var next := _first_in_way(flier, under, side, crowd)
 		if not is_nan(_room_up_to(flier, under, side, next)):
 			return true
@@ -458,27 +469,20 @@ static func _gap_ahead(flier: MateBrain, other: MateBrain, side: int, crowd: Arr
 	return false
 
 
-## How long (seconds) [param flier] takes to go [param distance] pixels sideways at the speed it is
-## going, slowing down as it does in the air ([constant MateBrain.AIR_DRAG]); INF if it never gets
-## that far.
-static func _time_to_go(flier: MateBrain, distance: float) -> float:
-	if distance <= 0.0:
-		return 0.0
-	var left := 1.0 - MateBrain.AIR_DRAG * distance / maxf(absf(flier.velocity().x), 0.001)
-	return -log(left) / MateBrain.AIR_DRAG if left > 0.0 else INF
-
-
 ## True if [param flier], going off the edge of [param other]'s head on [param side] (+1: the right)
-## at its own sideways speed ([method MateBrain.own_speed]), comes down in the room beside the
-## other: further out than it would be put down there ([method _room_beside]), and no further than
-## the end of the room (the next mate that way, or the screen edge).
+## at its own sideways speed ([method MateBrain.own_speed]), and falling on from where it is as fast
+## as it is falling now, comes down in the room beside the other: further out than it would be put
+## down there ([method _room_beside]), and no further than the end of the room (the next mate that
+## way, or the screen edge).
 static func _lands_clear(flier: MateBrain, other: MateBrain, side: int, crowd: Array[MateBrain]) -> bool:
 	var next := _first_in_way(flier, other, side, crowd)
 	var put := _room_up_to(flier, other, side, next)
 	if is_nan(put):
 		return false
 	var fall := maxf(flier.floor_y - flier.foot_y, 0.0)
-	var time := sqrt(2.0 * fall / (MateBrain.GRAVITY_ACCEL * maxf(flier.height, 1.0)))
+	var falling := maxf(flier.velocity().y, 0.0)
+	var gravity := MateBrain.GRAVITY_ACCEL * maxf(flier.height, 1.0)
+	var time := (sqrt(falling * falling + 2.0 * gravity * fall) - falling) / gravity
 	var carried := absf(flier.own_speed()) * (1.0 - exp(-MateBrain.AIR_DRAG * time)) / MateBrain.AIR_DRAG
 	# (Distances out from the other's middle.)
 	var lands := half_width(flier) + half_width(other) + carried
