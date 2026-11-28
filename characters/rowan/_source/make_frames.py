@@ -7,7 +7,7 @@
     python3 make_frames.py --preview   # only draws preview.png: a few poses side by side
     python3 make_frames.py --showcase  # draws docs/rowan.png from the sheets in the pack
 
-Rowan's look follows a reference picture supplied by the project's author. No pixel of that
+Rowan's look follows an AI-generated reference picture supplied by the project's author. No pixel of that
 picture is used and it is not in the repository: every frame is drawn here from shapes, with
 the drawing kit in characters/_chibi. He is a chibi swordsman with a large head: a wine-red
 hood worn up, with a small point at the back, over dark navy hair in layered bangs with pale

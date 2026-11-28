@@ -1,6 +1,6 @@
 # How Jester was made
 
-Jester is a cheeky chibi court jester. His look follows a reference picture supplied by the
+Jester is a cheeky chibi court jester. His look follows an AI-generated reference picture supplied by the
 project's author; the frames themselves are drawn from shapes by `make_frames.py`, with the
 drawing tools in `tools/chibi_art.py`. No pixels of the reference picture are used, and the
 picture is not in the repository. The app never reads this folder (its name starts with `_`),

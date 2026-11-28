@@ -14,7 +14,7 @@ Quick looks while changing things (each takes the picture to write as its next w
     python3 make_frames.py --small out.png           # a few moments at the size the app shows
                                                      # them, on a light, a dark and a blue desktop
 
-Lark's look follows a reference picture supplied by the project's author. The picture itself
+Lark's look follows an AI-generated reference picture supplied by the project's author. The picture itself
 is not used: every frame is drawn here from shapes (curves through points, ovals, ribbons),
 with the drawing kit in characters/_chibi, and the picture is not in the repository.
 

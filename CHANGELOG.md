@@ -3,8 +3,8 @@
 ## Unreleased: five buddies redrawn
 
 ### Changed
-- **Pebble, Scarecrow, Jester, Lark and Rowan have new looks**, each following a reference
-  picture supplied by the author, and **every one of their animations is redrawn** (49 clips).
+- **Pebble, Scarecrow, Jester, Lark and Rowan have new looks**, each following an AI-generated
+  reference picture supplied by the author, and **every one of their animations is redrawn** (49 clips).
   Names, sizes, clips, dance names and timings are as before, so settings, saved moves and
   shared setups carry over.
   - **Pebble**: slate blue-grey with feather strokes, a tuft of three feathers, very large glossy
@@ -39,9 +39,10 @@
 
 ### Said plainly
 - The AI disclosure (`docs/AI_DISCLOSURE.md`), the README and the guides no longer say that no
-  outside picture was a starting point: these five follow reference pictures (which are not in
-  the app or the repository; every frame is still drawn from shapes by each buddy's script).
-  Where those pictures came from is for the author to state there before release.
+  outside picture was a starting point: these five follow reference pictures that the author
+  made with an AI image generator (they are not in the app or the repository; every frame is
+  still drawn from shapes by each buddy's script). The disclosure and the suggested answer for
+  Steam's content survey say so.
 
 ### Checked
 - The 496 headless checks pass with the five new packs (names, heights, clip counts, dance

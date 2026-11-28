@@ -1,6 +1,6 @@
 # How Scarecrow was made
 
-Scarecrow is a friendly chibi scarecrow. His look follows a reference picture supplied by the
+Scarecrow is a friendly chibi scarecrow. His look follows an AI-generated reference picture supplied by the
 project's author: a big round burlap sack for a head, with seams sewn down its sides, two brown
 buttons for eyes with crossed thread, an orange patch of a nose and a long stitched smile; a
 huge battered straw hat with a frayed brim, a blue patch, a green band and a sunflower, and a

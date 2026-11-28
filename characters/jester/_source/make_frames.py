@@ -7,7 +7,7 @@
     python3 make_frames.py --showcase      # draws docs/jester.png, the picture in the README
     python3 make_frames.py --still out.png idle:0 walk:0.1    # moments of clips, side by side
 
-Jester is a cheeky chibi court jester. His look follows a reference picture supplied by the
+Jester is a cheeky chibi court jester. His look follows an AI-generated reference picture supplied by the
 project's author: a large head in a snug hood, red on his right and sunflower yellow on his
 left, with three fat floppy points (a tall purple one curling over on top, a red one and a
 yellow one out to the sides), each ending in a golden bell; a purple band with gold studs round

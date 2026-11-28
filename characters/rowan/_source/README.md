@@ -1,7 +1,7 @@
 # How Rowan was made
 
 Rowan is drawn by `make_frames.py`, out of shapes, with the drawing kit in `characters/_chibi`.
-His look follows a reference picture supplied by the project's author: the design (his shapes,
+His look follows an AI-generated reference picture supplied by the project's author: the design (his shapes,
 colours, clothes, sword, face and proportions) is taken from it by eye and rebuilt as code. No
 pixel of that picture is used, nothing is traced, and the picture is not in the repository.
 The app never reads this folder (its name starts with `_`); it is here so the animations can be

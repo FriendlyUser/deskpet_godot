@@ -12,7 +12,7 @@ large glossy eyes in a white heart-shaped face, and a chunky brick-red knitted s
 at the front with a big button. It treasures a smooth stone (penguins give each other pebbles
 as presents, hence the name).
 
-Its look follows a reference picture supplied by the project's author. That picture is not in
+Its look follows an AI-generated reference picture supplied by the project's author. That picture is not in
 the repository and no pixel of it is used: every frame is drawn from shapes by this script,
 with the drawing tools in tools/chibi_art.py (and a few helpers of its own, below, for the
 feathers and the knitting).

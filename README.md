@@ -201,8 +201,9 @@ artist's drawing, and Sprig is fan art), and share nothing with them but being a
 swordsman.
 
 **Where the looks come from.** Pebble, Scarecrow, Jester, Lark and Rowan each follow a reference
-picture supplied by the app's author. No pixel of those pictures is in the app or in this
-repository: every frame is drawn from shapes by the buddy's own script, as for the others.
+picture that the app's author made with an AI image generator. No pixel of those pictures is in
+the app or in this repository: every frame is drawn from shapes by the buddy's own script, as
+for the others. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -620,8 +621,9 @@ help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecro
 and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
 directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those nine
 buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
-sound generator made any of the bundled art. Five of them (Pebble, Scarecrow, Jester, Lark and
-Rowan) follow reference pictures supplied by the author, which are not in the app.
+sound generator made any of the bundled pictures or animations. The designs of five of them
+(Pebble, Scarecrow, Jester, Lark and Rowan) follow AI-generated reference pictures made by the
+author, which are not in the app.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 

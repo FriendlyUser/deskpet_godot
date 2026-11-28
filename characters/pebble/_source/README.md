@@ -5,7 +5,7 @@ on top, very large glossy eyes in a white heart-shaped face, a small orange beak
 brick-red knitted scarf fastened at the front with a big round button. It carries a smooth
 stone about (penguins give each other pebbles as presents, hence the name).
 
-Its look follows a reference picture supplied by the project's author. The picture is not in
+Its look follows an AI-generated reference picture supplied by the project's author. The picture is not in
 the repository and no pixel of it is used: every frame of every clip is drawn from shapes by
 `make_frames.py`, with the drawing tools in `tools/chibi_art.py` and a few helpers of the
 script's own for the feathers and the knitting. The app never reads this folder (its name

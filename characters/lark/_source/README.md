@@ -1,7 +1,7 @@
 # How Lark was made
 
 Lark is drawn by `make_frames.py`, out of shapes, with the drawing kit in `characters/_chibi`.
-The look follows a reference picture supplied by the project's author. The picture itself is
+The look follows an AI-generated reference picture supplied by the project's author. The picture itself is
 not used: no pixels of it are in any frame (every frame is drawn from curves, ovals and ribbons
 by the script), and the picture is not in the repository. The app never reads this folder (its
 name starts with `_`); it is here so the animations can be changed and rebuilt.
