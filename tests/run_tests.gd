@@ -10,6 +10,8 @@ extends SceneTree
 
 var _passed := 0
 var _failed := 0
+var _frames_run := 0
+var _fit_form: Control  # see _start_text_fit()
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
@@ -39,6 +41,7 @@ func _initialize() -> void:
 	_test_image_template()
 	_test_sprite_maps()
 	_test_clip_check()
+	_test_background_work()
 	_test_painter()
 	_test_remix()
 	_test_brain()
@@ -57,6 +60,7 @@ func _initialize() -> void:
 	_test_hardening()
 	_test_frame_rate()
 	_test_sound()
+	_test_godot_48()
 	_test_achievements()
 	_test_steam()
 	_test_autostart()
@@ -64,16 +68,24 @@ func _initialize() -> void:
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
-## is not yet in _initialize, so they run in the first frame instead.
+## is not yet in _initialize, so they run in the first frame instead. (One looks at text Godot
+## lays out as it draws, so the run ends a few frames later.)
 func _process(_delta: float) -> bool:
-	_test_studio()
-	_test_screen_scale()
-	_test_importer()
+	_frames_run += 1
+	if _frames_run == 1:
+		_test_studio()
+		_test_screen_scale()
+		_test_importer()
+		_start_text_fit()
+	if _frames_run < 4:
+		return false
+	_finish_text_fit()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
+	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	quit(0 if _failed == 0 else 1)
 	return true
 
@@ -502,6 +514,85 @@ func _test_clip_check() -> void:
 			"the damaged clip is reported, and only that one: %s" % pack.problem())
 		pack.close()
 	for file in ["idle.png", "walk.png", "dance_wiggle.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+func _test_background_work() -> void:
+	print("Background work stops as the app quits, so Godot can always shut down")
+	# Godot runs one low-priority task at a time here and queues the rest: the case that
+	# once kept the app from ever exiting (see BackgroundWork).
+	var done: Array[int] = []
+	var lock := Mutex.new()
+	var work := func(i: int) -> void:
+		OS.delay_msec(60)
+		lock.lock()
+		done.append(i)
+		lock.unlock()
+	var started := Time.get_ticks_msec()
+	var ids: Array[int] = []
+	for i in range(3):
+		ids.append(BackgroundWork.post(work.bind(i), "test %d" % i))
+	_check(BackgroundWork.running() == 3, "three pieces of work are under way: %d" % BackgroundWork.running())
+	_check(BackgroundWork.stop(), "stopping waits until they have all finished")
+	_check(done.size() == 3 and BackgroundWork.running() == 0, "all three ran to the end: %s" % [done])
+	_check(Time.get_ticks_msec() - started >= 60, "(and it did wait for them)")
+	for id in ids:
+		WorkerThreadPool.wait_for_task_completion(id)  # (Godot needs every task waited for once)
+	var refused := BackgroundWork.post(func() -> void: done.append(99), "too late")
+	OS.delay_msec(50)
+	_check(refused == -1 and not done.has(99) and BackgroundWork.running() == 0,
+		"once stopped, nothing new starts")
+
+	# A buddy whose animations are wanted after that: nothing is decoded, nothing goes wrong.
+	var dir := "user://_test_background_work"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var picture := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(10, 10, 20, 40), Color.BLUE)
+	for file in ["idle.png", "walk.png", "sit.png"]:
+		picture.save_png(dir.path_join(file))
+	var result: Variant = SpritePackLoader.load_pack("work", dir)
+	_check(result is SpriteCharacter, "a buddy still opens while background work is stopped")
+	if result is SpriteCharacter:
+		var pack: SpriteCharacter = result
+		pack.check_clips()
+		pack.prepare("walk")
+		_check(pack.get_clip("walk").frames() == null and pack.get_clip("walk").failure() == ""
+				and BackgroundWork.running() == 0,
+			"its other animations are not decoded, and are not marked as broken either")
+		var jobs := BackgroundJobs.new()
+		var job_ran := [false]
+		jobs.run(func() -> bool: return true, func(_r: Variant) -> void: job_ran[0] = true)
+		_check(not jobs.busy() and not job_ran[0], "and no job starts")
+		jobs.free()
+
+		BackgroundWork.restart()
+		pack.prepare("walk")
+		var waited := 0
+		while pack.get_clip("walk").frames() == null and waited < 5000:
+			OS.delay_msec(10)
+			waited += 10
+		_check(pack.get_clip("walk").in_memory(), "once work may start again, the animation is decoded")
+
+		# A closed buddy decodes nothing more, even if something still asks it to.
+		pack.close()
+		pack.prepare("sit")
+		var sit := pack.get_clip("sit").frames()
+		var idle := pack.get_clip("idle").frames(true)
+		_check(sit == null and idle == null and pack.bytes_in_memory() == 0 and BackgroundWork.running() == 0,
+			"once closed, a buddy decodes nothing more, even when its animations are asked for")
+	BackgroundWork.restart()
+
+	# The library lets go of the buddies it closes, so one asked for again is read afresh.
+	var library := CharacterLibrary.new()
+	library.scan()
+	var before := library.load_character("pebble")
+	library.close_all()
+	var again := library.load_character("pebble") as SpriteCharacter
+	_check(again != before and again != null and again.bytes_in_memory() > 0,
+		"a buddy asked for after the library closed them all is read afresh, not handed back closed")
+	library.close_all()
+	for file in ["idle.png", "walk.png", "sit.png"]:
 		DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
 
@@ -1665,6 +1756,74 @@ func _test_importer() -> void:
 
 
 # ---- Steam, achievements, and the rest of what a store release needs ------------------------
+
+## What the app takes from Godot 4.8: a controller does nothing while another program has the
+## focus, and a mistyped search in Buddy Studio still finds what was meant (FuzzySearch).
+## Godot 4.8 fits a label's text to its place (see StudioUI.fit_text): a caption in a form that
+## is too long gets smaller text rather than being cut off, and a short one keeps its size.
+## Godot does that as it draws, so this is looked at a few frames later (_finish_text_fit).
+func _start_text_fit() -> void:
+	_fit_form = VBoxContainer.new()
+	_fit_form.theme = StudioUI.make_theme()
+	root.add_child(_fit_form)
+	StudioUI.field(_fit_form, "Wander", SpinBox.new())
+	StudioUI.field(_fit_form, "Size of every window and menu", LineEdit.new())
+	StudioUI.field(_fit_form, "A caption much, much too long for the room a form gives it", LineEdit.new())
+
+
+func _finish_text_fit() -> void:
+	print("Godot 4.8: text too long for its place gets smaller")
+	var sizes: Array[int] = []
+	var normal := 0
+	for row in _fit_form.get_children():
+		var caption := row.get_child(0) as Label
+		sizes.append(caption.get_rendered_font_size())
+		normal = caption.maximum_font_size
+	_check(sizes[0] == normal, "a short caption keeps the normal size, even beside a taller field: %d (normal %d)" % [sizes[0], normal])
+	_check(sizes[1] < normal and sizes[1] > StudioUI.SMALLEST_TEXT_SIZE,
+		"a longer one is made smaller to fit, rather than cut off: %d" % sizes[1])
+	_check(sizes[2] == StudioUI.SMALLEST_TEXT_SIZE, "one far too long goes no smaller than %d (and is cut off): %d" % [
+		StudioUI.SMALLEST_TEXT_SIZE, sizes[2]])
+	_fit_form.free()
+
+
+func _test_godot_48() -> void:
+	print("Godot 4.8")
+	_check(ProjectSettings.get_setting("input_devices/joypads/ignore_joypad_on_unfocused_application") == true,
+		"a controller does nothing to the app while another program has the focus (a game played with a gamepad)")
+	var words := PackedStringArray(["dance", "dances", "shortcut", "export", "inbox", "wander"])
+	_check(StudioUI.closest("dnace", words)[0] == "dance" and StudioUI.closest("zzzz", words).is_empty(),
+		"the closest word to a typo is found, and nothing for gibberish")
+	_check(StudioUI.corrected("exprot the inbx", words) == "export the inbox" and StudioUI.corrected("dance", words) == "",
+		"each mistyped word is corrected, short ones are left, and a search with no typo is left alone")
+	# A stand-in for Buddy Studio, with the one property the tabs read from it.
+	var studio_script := GDScript.new()
+	studio_script.source_code = "extends Node\nvar compact := false\n"
+	studio_script.reload()
+	var studio := Node.new()
+	studio.set_script(studio_script)
+	var help: Node = load("res://tools/studio/help_tab.gd").new()
+	help.call("setup", studio)
+	help.call("_filter", "dnace")
+	var found: Array = help.get("_visible_pages")
+	var note: Label = help.get("_empty")
+	_check(not found.is_empty() and note.visible and note.text.contains("dance"),
+		"the help, searched for \"dnace\", shows the pages about dancing and says so: %s" % note.text)
+	help.call("_filter", "zzzz")
+	_check((help.get("_visible_pages") as Array).is_empty() and note.text == Labels.text("studio.help_none"),
+		"and for gibberish says no page mentions it")
+	var labels: Node = load("res://tools/studio/labels_tab.gd").new()
+	labels.call("setup", studio)
+	(labels.get("_filter") as LineEdit).text = "menu." + "qiut"  # (two parts, so it is not taken for a label)
+	labels.call("_fill")
+	var tree: Tree = labels.get("_tree")
+	var first := tree.get_root().get_first_child()
+	_check(first != null and first.get_text(0) == "menu.quit" and (labels.get("_guessed") as Label).visible,
+		"the Labels tab, filtered by \"menu.qiut\", lists menu.quit and says why")
+	help.free()
+	labels.free()
+	studio.free()
+
 
 func _test_frame_rate() -> void:
 	print("Frame rate")

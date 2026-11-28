@@ -16,12 +16,19 @@ var _list: ItemList        # wide windows
 var _picker: OptionButton  # narrow windows
 var _text: RichTextLabel
 var _empty: Label
+var _words := PackedStringArray()  # every word the pages use, for fixing typos in a search
 
 
 ## Called by Buddy Studio before the tab is first shown, with the Studio itself.
 func setup(studio: Node) -> void:
 	_studio = studio
 	_pages = HelpPages.pages()
+	var seen := {}
+	var word := RegEx.create_from_string("[a-z][a-z'-]{3,}")
+	for page in _pages:
+		for found in word.search_all(_plain(page["text"]) + " " + str(page["title"]).to_lower()):
+			seen[found.get_string()] = true
+	_words = PackedStringArray(seen.keys())
 	_build(bool(studio.get("compact")) or Platform.inside_window())
 	_filter("")
 
@@ -85,13 +92,19 @@ func show_topic(id: String) -> void:
 			return
 
 
-## Lists the pages whose title or text contains [param query] (all of them for "").
+## Lists the pages whose title or text contains [param query] (all of them for ""). If none
+## does, the query may be mistyped: each word the pages do not use is swapped for the closest
+## one they do ([method StudioUI.corrected]), and the pages with that are shown instead.
 func _filter(query: String) -> void:
 	var wanted := query.strip_edges().to_lower()
-	_visible_pages.clear()
-	for page in _pages:
-		if wanted == "" or str(page["title"]).to_lower().contains(wanted) or _plain(page["text"]).contains(wanted):
-			_visible_pages.append(page)
+	_visible_pages = _pages_with(wanted)
+	_empty.text = Labels.text("studio.help_none")
+	if _visible_pages.is_empty() and wanted.length() >= 3:
+		var guess := StudioUI.corrected(wanted, _words)
+		if guess != "":
+			_visible_pages = _pages_with(guess)
+			if not _visible_pages.is_empty():
+				_empty.text = Labels.text("studio.search_guessed", {"typed": query.strip_edges(), "found": guess})
 	if _list != null:
 		_list.clear()
 		for page in _visible_pages:
@@ -100,7 +113,7 @@ func _filter(query: String) -> void:
 		_picker.clear()
 		for page in _visible_pages:
 			_picker.add_item(page["title"])
-	_empty.visible = _visible_pages.is_empty()
+	_empty.visible = _visible_pages.is_empty() or _empty.text != Labels.text("studio.help_none")
 	if _visible_pages.is_empty():
 		_text.text = ""
 	else:
@@ -121,6 +134,15 @@ func _show(index: int) -> void:
 		return
 	_text.text = _visible_pages[index]["text"]
 	_text.scroll_to_line(0)
+
+
+## The pages whose title or text contains [param wanted] (lower case); every page for "".
+func _pages_with(wanted: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for page in _pages:
+		if wanted == "" or str(page["title"]).to_lower().contains(wanted) or _plain(page["text"]).contains(wanted):
+			out.append(page)
+	return out
 
 
 ## A page's text without its rich-text tags, in lower case, for searching.

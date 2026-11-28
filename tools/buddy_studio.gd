@@ -167,6 +167,7 @@ func _build() -> void:
 	if compact:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title.clip_text = true
+		StudioUI.fit_text(title)
 		bar.add_child(StudioUI.button(Labels.text("studio.close"), func() -> void: close_requested.emit()))
 		_status.visible = false  # (shown when there is something to say)
 		column.add_child(_status)
@@ -174,6 +175,7 @@ func _build() -> void:
 		_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_status.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_status.clip_text = true
+		StudioUI.fit_text(_status)
 		bar.add_child(_status)
 
 	if compact:

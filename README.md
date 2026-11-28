@@ -7,7 +7,7 @@
 
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
 about, sits, naps, can be picked up and thrown, and breaks into dance moves on its own or
-whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.7, plus
+whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.8, plus
 everything needed to make, change, brand and ship buddies of your own:
 
 - **A clean Settings page**: the switches, where your characters are saved (with a button that
@@ -210,8 +210,9 @@ made without it. See "Which buddies a build ships with" in
 
 ## Running it
 
-1. Install [Godot 4.7](https://godotengine.org/download) (the standard version; the .NET
-   version is not needed). The project is written for Godot 4.7.
+1. Install [Godot 4.8](https://godotengine.org/download) (the standard version; the .NET
+   version is not needed). The project is written for Godot 4.8, for now its release candidate
+   (4.8 RC 1, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc1)).
 2. In Godot's Project Manager choose **Import**, pick the `project.godot` file in this folder,
    and open the project. The first time, Godot spends a few seconds importing it.
 3. **Let the game out of the editor (once).** Godot normally shows a running game inside the
@@ -471,11 +472,12 @@ sound (so a sound added later is not silenced by it). The exit code is 0 when ev
 (While they run, Godot prints a few errors about a damaged `idle.png`: that picture is broken on
 purpose.)
 
-Two more check the app from the outside, on Linux (both run in the automatic build too):
+Three more check the app from the outside, on Linux (all three run in the automatic build too):
 
 ```
 xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_tour.gd -- --fresh
 tests/desktop/command_line_check.sh
+tests/desktop/quit_check.sh
 ```
 
 The **desktop tour** starts the real app in a window and uses it with a real mouse (through
@@ -483,7 +485,10 @@ The **desktop tour** starts the real app in a window and uses it with a real mou
 sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
 left in the inbox, and every tab of Buddy Studio. It fails if anything is left behind when the app
 quits, and it removes the buddies and files it added. The **command-line check** runs every
-option and checks its exit code, what it prints and the files it makes.
+option and checks its exit code, what it prints and the files it makes. The **quit check** has
+five mates switch buddy again and again, then quits while their new animations are still being
+decoded, five times over (`ROUNDS=10 LOAD=1` for ten, with every core kept busy): the app must
+close by itself each time, with none of its background work left as Godot shuts down.
 
 **How fast it is.** `tools/benchmark.gd` measures how long each buddy takes to load, the brain and
 the drawing per frame, GIF writing and reading, and the whole app with several mates (frame time,
@@ -585,8 +590,8 @@ older one by hand until then.
 - The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
   X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
   the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.
-- Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7
-  itself asks for "system" awareness). Godot does not resize its own windows when they cross to a
+- Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7 and
+  4.8 themselves ask for "system" awareness). Godot does not resize its own windows when they cross to a
   screen with another scale; the app does that for the mates and Buddy Studio itself.
 - Characters drawn in code (like Remix) can only live inside the project. Loading code from a
   user's folder would let any download run programs on their computer.

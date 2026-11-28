@@ -97,6 +97,7 @@ const DEFAULTS := {
 	"studio.tab_help": "Help",
 	"studio.help_search": "Search the help",
 	"studio.help_none": "No page mentions that.",
+	"studio.search_guessed": "Nothing has \"{typed}\". Showing \"{found}\".",
 	"studio.help_button": "Help",
 	"studio.help_back": "Settings",
 

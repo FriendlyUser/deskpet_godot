@@ -291,6 +291,7 @@
   "studio.rename": "Rename...",
   "studio.rename_title": "Rename buddy",
   "studio.save": "Save",
+  "studio.search_guessed": "Nothing has \"{typed}\". Showing \"{found}\".",
   "studio.tab_ai": "AI prompts",
   "studio.tab_animations": "Animations",
   "studio.tab_buddies": "Buddies",
