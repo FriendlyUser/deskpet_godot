@@ -17,8 +17,8 @@
   air, and he catches it on his neck). Pick him under **Character**, or start with
   `-- --character frankie`.
 - He is drawn entirely by `characters/frankie/_source/make_frames.py` with `tools/chibi_art.py`,
-  following a reference picture supplied by the author: no pixel of the picture is in the app or
-  in the repository. He takes about 120 MB with every animation loaded and 4.3 MB on disk, and
+  following an AI-generated reference picture supplied by the author: no pixel of the picture is
+  in the app or in the repository. He takes about 120 MB with every animation loaded and 4.3 MB on disk, and
   rebuilds to the same files. The README, the About page, the help, the guides and the AI
   disclosure name him; he is a new design of a public-domain character, the creature of Mary
   Shelley's *Frankenstein*.

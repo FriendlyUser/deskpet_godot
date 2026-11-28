@@ -223,7 +223,7 @@ durations and anchors.
 ### Drawing one with a script
 
 Kori, Ember, Sherlock, Dracula, Pebble, Scarecrow, Jester, Frankie, Lark and Rowan are not made
-from picture files: a Python script in each one's `_source` folder draws every frame. (Five of them
+from picture files: a Python script in each one's `_source` folder draws every frame. (Six of them
 follow an AI-generated reference picture for their look; the script still draws everything from shapes.) Sherlock's,
 Dracula's, Pebble's, Scarecrow's, Jester's and Frankie's use `tools/chibi_art.py`, drawing
 tools for this kind of 2D chibi buddy (numpy and Pillow only): smooth shapes, cel shading and

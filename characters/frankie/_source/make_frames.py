@@ -11,8 +11,8 @@
         (add --big for twice the size, --small for the size he is on a desktop, on a light
         and a dark background)
 
-Frankie's look follows a reference picture supplied by the project's author. The picture
-itself is not used: no pixel of it is in these frames and it is not in the repository. Every
+Frankie's look follows an AI-generated reference picture supplied by the project's author. The
+picture itself is not used: no pixel of it is in these frames and it is not in the repository. Every
 frame is drawn from shapes by this script, with the drawing tools in tools/chibi_art.py.
 
 He is a chibi monster made of spare parts, and very pleased about it: a big square head with

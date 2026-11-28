@@ -26,8 +26,8 @@ twelve of them, Claude Opus 5.5 for one) and a link to the Claude Code session. 
 are David Li's: four changes of his own and three merges of Claude's pull requests. Later
 commits keep marking Claude's part the same way, with `git log` showing it.
 
-**What an AI image generator had a part in.** The *designs* of five buddies. The looks of
-Pebble, Scarecrow, Jester, Lark and Rowan each follow a reference picture that David Li made
+**What an AI image generator had a part in.** The *designs* of six buddies. The looks of
+Pebble, Scarecrow, Jester, Frankie, Lark and Rowan each follow a reference picture that David Li made
 with an AI image generator. Claude looked at each picture and wrote a script that draws a
 character of that design from shapes; every frame of every animation comes from those scripts.
 The reference pictures themselves are not in the app or in this repository, and no pixel of
@@ -66,8 +66,8 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > names and descriptions) and the scripts that draw the bundled characters were written with the
 > help of Anthropic's Claude, directed by the developer. No AI image, audio or video generator
 > made any picture in the app: the bundled characters' pictures and animations are drawn by
-> those scripts, or by the app's code. The designs of five characters (Pebble, Scarecrow,
-> Jester, Lark and Rowan) are based on AI-generated reference pictures, which the scripts were
+> those scripts, or by the app's code. The designs of six characters (Pebble, Scarecrow,
+> Jester, Frankie, Lark and Rowan) are based on AI-generated reference pictures, which the scripts were
 > written to follow; the reference pictures are not in the app.
 >
 > **Live-generated content.** Optional, and off unless the player sets it up: a player can add
