@@ -301,7 +301,7 @@ func _test_pebble() -> void:
 		return
 	var pebble: SpriteCharacter = result
 	_check(pebble.load_now(true) and pebble.problem() == "", "every clip of Pebble decodes")
-	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 157.0) and pebble.clip_names().size() == 10,
+	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 158.0) and pebble.clip_names().size() == 10,
 		"name, height and ten clips")
 	var dance_names := _dance_names(pebble)
 	_check(dance_names == ["Flipper Flap", "Belly Slide", "Fish Snack", "Snow Day"], "dances in order: %s" % [dance_names])

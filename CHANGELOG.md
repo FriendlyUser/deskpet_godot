@@ -25,7 +25,7 @@
   - **Rowan**: cuts his sword down to level ahead and back up with a wink; sits with it
     across his lap; in Whirlwind he really turns, with a painted back view of his hood and
     cape; in Knight's Salute the sword stands upright before his face.
-- Their sizes on screen: Pebble's `height` is 157 (was 156), Lark's 162 (was 167) and Rowan's
+- Their sizes on screen: Pebble's `height` is 158 (was 156), Lark's 162 (was 167) and Rowan's
   168 (was 162), set so that each body stands as tall as before with the picture's own
   proportions. Pebble's idle has 80 frames (74 before) and its sitting clip 72 (48 before, and
   the sheet is now `sit_10x8.webp`); every other clip has the frame count it had.

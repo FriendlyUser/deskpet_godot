@@ -1180,9 +1180,9 @@ def idle(t):
 
 
 # The app moves a walking buddy 0.55 of its height every second, and its height is that of the
-# idle clip's frames: 1163 units with the hops in it, so 640 units a second. A foot on the floor
+# idle clip's frames: 1171 units with the hops in it, so 644 units a second. A foot on the floor
 # has to go back under the body exactly that fast, or it would seem to slip.
-WALK_SPEED = 640.0                        # units a second
+WALK_SPEED = 644.0                        # units a second
 WALK_PERIOD = 0.5                         # seconds for a step with each foot
 STRIDE = WALK_SPEED * WALK_PERIOD / 4     # how far each foot goes forward and back (units)
 

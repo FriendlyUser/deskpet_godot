@@ -1,6 +1,6 @@
 {
   "name": "Pebble",
-  "height": 157,
+  "height": 158,
   "facing": "right",
   "removeBackground": false,
   "clips": {
@@ -92,8 +92,8 @@
         100
       ],
       "anchor": [
-        144.0,
-        284.0
+        143.0,
+        286.0
       ]
     },
     "walk": {
