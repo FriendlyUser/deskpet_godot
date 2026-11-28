@@ -25,12 +25,19 @@ extends Control
 ## turned into a sprite sheet); a file named after an animation replaces that animation's
 ## pictures. "Replace this animation's pictures..." points the animation picked at a new
 ## picture or GIF, whatever it is called, or makes several pictures its frames. Both keep the
-## character's other settings, and the changes here that are not saved yet, and Undo can take
-## them back (the pictures copied in stay on disk: nothing is deleted).
+## character's other settings, and the changes here that are not saved yet. Undo can take them
+## back, unless they wrote over a picture of the same name or took away the old picture of an
+## animation found by its file name (adding sleep_4x1.png for sleep takes the place of sleep.png),
+## and an earlier step uses that picture: then Undo starts again from there.
 ##
-## Nothing is ever deleted: the pictures of an animation that was removed are moved into the
-## character's "_removed" folder when it is saved (the app does not look in folders starting
+## Saving never deletes anything: the pictures of an animation that was removed are moved into
+## the character's "_removed" folder when it is saved (the app does not look in folders starting
 ## with "_"), as otherwise the app would find them by their names and bring it back.
+##
+## Changes made on disk while the editor is open (character.json written by hand, pictures added
+## in the Buddies tab) are taken in part by part, keeping the changes here: by Save only when none
+## of them clash with the changes here, and by Reload list always, settling clashes (see
+## [method _merge_from_disk] and [method _take_in_before_saving]).
 ##
 ## This editor is also the Animations tab of Buddy Studio (tools/buddy_studio.gd), which sets
 ## [member embedded] and listens to the signals below.
@@ -62,6 +69,21 @@ const SHEET_HINT := "If it is a sheet of frames, set its columns and rows."
 ## Changes to the same box this close together (in milliseconds) are taken back together, so
 ## typing a name is one change rather than one per letter.
 const UNDO_MERGE_MS := 1500
+## The parts of an animation's character.json entry (see
+## [method SpritePackLoader.ClipSource.to_manifest]) that say which pictures it uses...
+const PICTURE_PARTS := ["file", "folder"]
+## ...the parts that only fit those pictures: how the frames are laid out, their times and where
+## the feet are...
+const FRAME_PARTS := ["frames", "columns", "rows", "start", "count", "durations", "anchor"]
+## ...and the parts about the animation itself: its speed, looping, name in the menu and size.
+const OWN_PARTS := ["fps", "loop", "name", "scale"]
+## What each part of an animation's entry is called in a message.
+const PART_WORDS := {"file": "picture", "folder": "picture", "frames": "frames", "columns": "frames",
+	"rows": "frames", "start": "frames", "count": "frames", "durations": "frame times", "anchor": "feet",
+	"fps": "speed", "loop": "looping", "name": "name in the menu", "scale": "size"}
+## What each of the character's own settings (see [method _options_entry]) is called in a message.
+const OPTION_WORDS := {"name": "name", "height": "height", "facing": "facing", "pixelArt": "pixel art setting",
+	"fps": "frames per second"}
 
 ## True when this editor is a tab inside Buddy Studio rather than a window of its own. Set it
 ## before the editor is added to the scene.
@@ -165,7 +187,8 @@ func _ready() -> void:
 
 ## Lists the picture characters again (after one was added or renamed), and reads the one that
 ## is open again if its files changed. Changes not saved yet are kept (see
-## [method _merge_from_disk]), and so are the animation picked and the message shown. If its
+## [method _merge_from_disk]; where they clash with what changed on disk, it says how that was
+## settled), and so are the animation picked and the message shown. If its
 ## files did not change (as after Save), or only what is in some pictures did (one was touched
 ## up in a paint program, or replaced by another of the same name), nothing else about it
 ## changes, Undo included: the frames of the animation picked are read again only if what is in
@@ -196,8 +219,9 @@ func refresh() -> void:
 		return
 	_character_list.select(index)
 	var read := true
+	var settled: Array[String] = []
 	if _dirty and not _unreadable:
-		read = _merge_from_disk()
+		read = _merge_from_disk({}, settled)
 	else:
 		var now: Variant = _disk_snapshot() if not _unreadable else null
 		if now is Dictionary and _only_pictures_changed(now):
@@ -206,7 +230,11 @@ func refresh() -> void:
 			_say_fixed(was_broken)
 		else:
 			_open_character(index, _key)
-	if read and still_holds and not _unreadable and _frames_problem == "":
+	if _frames_problem != "":
+		return  # (the problem with the frames is what matters now)
+	if not settled.is_empty():
+		_say("Took in what was changed on disk. Some of it clashed with your changes here, and was settled as the help page says: %s." % "; ".join(settled))
+	elif read and still_holds and not _unreadable:
 		_say(message)  # (what was said before, such as "Saved...", still holds)
 
 
@@ -1413,30 +1441,31 @@ func _only_pictures_changed(now: Dictionary) -> bool:
 		if not _same(now[part], _base.get(part)):
 			return false
 	for key: String in (now["pictures"] as Dictionary).keys():
-		if _given_pictures_again(key, now):
+		if _given_pictures_again(key, now, _sources):
 			return false
 	return true
 
 
-## True if the animation [param key], which is not here (it was removed or renamed here), was
-## given pictures again on disk ([param now], see [method _snapshot]): what is in its pictures
-## changed since they were last read, and no animation here uses them (see
-## [method _used_here]). It comes back then: Add sprites in the Buddies tab gave it a picture of
-## its name, say. A picture an animation here still uses was only touched up for that one (walk
-## was renamed to stroll here, or its picture was given to another animation), so the one
-## removed stays removed.
-func _given_pictures_again(key: String, now: Dictionary) -> bool:
-	if _sources.has(key) or _same(now["pictures"].get(key), _base.get("pictures", {}).get(key)):
+## True if the animation [param key], which is not in [param sources] (clip key -> ClipSource:
+## the animations here; it was removed or renamed here), was given pictures again on disk
+## ([param now], see [method _snapshot]): what is in its pictures changed since they were last
+## read, and no animation in [param sources] uses them (see [method _used_here]). It comes back
+## then: Add sprites in the Buddies tab gave it a picture of its name, say. A picture an animation
+## here still uses was only touched up for that one (walk was renamed to stroll here, or its
+## picture was given to another animation), so the one removed stays removed.
+func _given_pictures_again(key: String, now: Dictionary, sources: Dictionary) -> bool:
+	if sources.has(key) or _same(now["pictures"].get(key), _base.get("pictures", {}).get(key)):
 		return false
 	var entry: Variant = now["clips"].get(key)
-	return not (entry is Dictionary and _used_here(_place_of(entry)))
+	return not (entry is Dictionary and _used_here(_place_of(entry), sources))
 
 
-## True if an animation here uses the picture or folder [param place] (as character.json names
-## it), a picture inside that folder, or the folder that picture is in.
-func _used_here(place: String) -> bool:
+## True if an animation in [param sources] (clip key -> ClipSource) uses the picture or folder
+## [param place] (as character.json names it), a picture inside that folder, or the folder that
+## picture is in.
+func _used_here(place: String, sources: Dictionary) -> bool:
 	var it := SpritePackLoader.place_key(place)
-	for src: SpritePackLoader.ClipSource in _sources.values():
+	for src: SpritePackLoader.ClipSource in sources.values():
 		var mine := SpritePackLoader.place_key(src.folder if src.folder != "" else src.file)
 		if mine == it or mine.begins_with(it + "/") or it.begins_with(mine + "/"):
 			return true
@@ -1457,19 +1486,21 @@ func _take_new_pictures(now: Dictionary) -> void:
 
 
 ## Reads the open character's files again after something else changed them (pictures were
-## added, it was renamed in the Buddies tab...) without losing the changes made here that are
-## not saved yet. Each setting and each animation is taken from the files if they changed it
-## (its entry in character.json), and kept as it was edited here otherwise. What is in a
-## picture changing (one touched up in a paint program, say) is not a change to its animation:
-## the changes made here stay, and its frames are read again; but an animation removed here
-## comes back if it was given pictures again (see [method _given_pictures_again]). Where both
-## changed one animation, its new pictures come from the files, and what was changed here about
-## the animation itself (its name in the menu, looping, size and speed) is kept.
+## added, it was renamed in the Buddies tab, character.json was changed by hand...) without
+## losing the changes made here that are not saved yet: they are put together as
+## [method _merged_state] says. Where both changed the same thing, Reload cannot ask, so it
+## settles it: an animation's pictures, frames, frame times and feet come from the files; its
+## speed, looping, name in the menu and size, and the character's own settings, stay as they
+## were changed here; an animation removed here that changed on disk comes back; one changed here
+## that is gone from the files stays. What it settled so is added to [param settled] (in words).
+## What is in a picture changing (one touched up in a paint program, say) is not a change to its
+## animation: the changes made here stay, and its frames are read again; but an animation
+## removed here comes back if it was given pictures again (see [method _given_pictures_again]).
 ## [param touched] (clip key -> true) are animations that are to count as changed on disk
-## whatever their files look like: the ones just given pictures here. Returns false (and says
-## so) if character.json cannot be read now; the changes here are kept then too, but cannot be
-## saved until it is fixed.
-func _merge_from_disk(touched: Dictionary = {}) -> bool:
+## whatever their files look like: the ones just given pictures here. Undo is cleared (unless
+## only pictures changed). Returns false (and says so) if character.json cannot be read now; the
+## changes here are kept then too, but cannot be saved until it is fixed.
+func _merge_from_disk(touched: Dictionary = {}, settled: Array[String] = []) -> bool:
 	var described: Variant = SpritePackLoader.describe_pack(_dir)
 	if described is String:
 		_disk_problem = described
@@ -1478,38 +1509,15 @@ func _merge_from_disk(touched: Dictionary = {}) -> bool:
 		return false
 	var was_broken := _disk_problem != ""
 	_disk_problem = ""
-	var disk_options: SpritePackLoader.PackOptions = described["options"]
 	var disk: Dictionary = described["sources"]
-	var before: Dictionary = _base
-	var now := _snapshot_of(disk_options, disk, true, _read_manifest_file())
+	var now := _snapshot_of(described["options"], disk, true, _read_manifest_file())
 	if touched.is_empty() and _only_pictures_changed(now):
 		# Nothing changed on disk but what is in some pictures (if that): everything stays as it
 		# is, Undo included.
 		_take_new_pictures(now)
 		_say_fixed(was_broken)
 		return true
-	var mine := _options_entry(_options)
-	var merged_options: Dictionary = (now["options"] as Dictionary).duplicate()
-	for field: String in mine.keys():
-		if not _same(mine[field], before["options"][field]):
-			merged_options[field] = mine[field]
-	var merged := {}
-	var keys := {}
-	for key: String in (before["clips"] as Dictionary).keys() + _sources.keys() + disk.keys():
-		keys[key] = true
-	for key: String in keys.keys():
-		var kept: SpritePackLoader.ClipSource = _sources.get(key)
-		var changed_on_disk: bool = touched.has(key) or not _same(now["clips"].get(key), before["clips"].get(key)) \
-				or _given_pictures_again(key, now)
-		var pick := _merge_clip(before["clips"].get(key), kept, disk.get(key), changed_on_disk)
-		if pick != null:
-			merged[key] = pick
-	_manifest = _read_manifest_file()
-	_base = now  # (worked out before the merge, which changes some of the disk's animations)
-	_options = disk_options
-	_apply_options(merged_options, _options)
-	_sources = merged
-	_unreadable = false
+	_take_in(_merged_state(_state(), _base, now, disk, touched, settled, false), described["options"], now)
 	_undo.clear()  # (what changed on disk cannot be taken back here)
 	_last_change = ""
 	_dirty = _differs_from_base()
@@ -1518,6 +1526,18 @@ func _merge_from_disk(touched: Dictionary = {}) -> bool:
 	_fill_clip_list(_key)
 	_say_fixed(was_broken)
 	return true
+
+
+## Makes [param state] (see [method _state], put together by [method _merged_state]) the one
+## being edited, with [param options] (the character's settings as read from disk, for those not
+## edited here) and [param now] (see [method _snapshot]) as how the files are.
+func _take_in(state: Dictionary, options: SpritePackLoader.PackOptions, now: Dictionary) -> void:
+	_manifest = _read_manifest_file()
+	_base = now  # (worked out before the merge, which changes some of the disk's animations)
+	_options = options
+	_apply_options(state["options"], _options)
+	_sources = state["sources"]
+	_unreadable = false
 
 
 ## After character.json was fixed (see [method _merge_from_disk]), says so, unless there is a
@@ -1531,32 +1551,186 @@ func _say_fixed(was_broken: bool) -> void:
 		_say("character.json can be read again, and nothing here is waiting to be saved.")
 
 
-## One animation, from how it was ([param was], a character.json entry, or null if it was not
-## there), how it was edited here ([param mine]) and how it is on disk now ([param disk]);
-## [param changed_on_disk] says whether the files changed it (its entry, or for one removed
-## here, its pictures). Returns the one to keep, or null if it is gone.
-func _merge_clip(was: Variant, mine: SpritePackLoader.ClipSource, disk: SpritePackLoader.ClipSource,
-		changed_on_disk: bool) -> SpritePackLoader.ClipSource:
-	if not changed_on_disk:
-		return mine  # as it was edited here (null if removed here)
-	var mine_entry: Variant = mine.to_manifest() if mine != null else null
-	if mine == null or _same(mine_entry, was):
+## [param state] (see [method _state]: the character as edited here, now or at an earlier step)
+## with what changed on disk taken in. [param before] is the character as it was last read or
+## saved and [param now] as it is on disk now (both see [method _snapshot]); [param disk] holds
+## the animations on disk now (clip key -> ClipSource). Each of the character's settings, each
+## animation and each part of an animation's entry comes from the side that changed it: a part
+## changed on disk only comes from disk, one changed here only stays as it is here (see
+## [method _merge_clip]). Where both changed the same thing in different ways, it is added to
+## [param clashes] (in words), and settled: with [param file_wins] the files win; otherwise as
+## Reload list settles it (see [method _merge_from_disk]). [param touched] (clip key -> true) are
+## animations that count as changed on disk whatever their files say (they were just given
+## pictures here, so what they clash with is not noted). Returns a new state;
+## [param state] is not changed, but the new one may share its animations.
+func _merged_state(state: Dictionary, before: Dictionary, now: Dictionary, disk: Dictionary, touched: Dictionary,
+		clashes: Array[String], file_wins: bool) -> Dictionary:
+	var options := _merged_options(state["options"], before["options"], now["options"], clashes, file_wins)
+	var sources: Dictionary = state["sources"]
+	var merged := {}
+	var keys := {}
+	for key: String in (before["clips"] as Dictionary).keys() + sources.keys() + disk.keys():
+		keys[key] = true
+	for key: String in keys.keys():
+		var changed_on_disk: bool = touched.has(key) or not _same(now["clips"].get(key), before["clips"].get(key)) \
+				or _given_pictures_again(key, now, sources)
+		var pick: SpritePackLoader.ClipSource = sources.get(key)
+		if changed_on_disk:
+			var theirs: SpritePackLoader.ClipSource = _copy_source(disk[key]) if disk.has(key) else null
+			# (One just given pictures here takes them, whatever else was changed: that is no clash.)
+			var noted: Array[String] = clashes
+			if touched.has(key):
+				noted = []
+			pick = _merge_clip(key, before["clips"].get(key), pick, theirs, noted, file_wins)
+		if pick != null:
+			merged[key] = pick
+	return {"options": options, "sources": merged, "key": state["key"], "dirty": state["dirty"]}
+
+
+## The character's own settings (see [method _options_entry]) from how they are edited here
+## ([param mine]), how they were last read or saved ([param was]) and how they are on disk now
+## ([param disk]): each from the side that changed it. One changed in both, in different ways,
+## is added to [param clashes]; it is kept as changed here, unless [param file_wins].
+func _merged_options(mine: Dictionary, was: Dictionary, disk: Dictionary, clashes: Array[String],
+		file_wins: bool) -> Dictionary:
+	var out := disk.duplicate()
+	for field: String in mine.keys():
+		if _same(mine[field], was[field]):
+			continue  # (not changed here: as it is on disk)
+		if not _same(disk[field], was[field]) and not _same(disk[field], mine[field]):
+			clashes.append("the buddy's %s changed both here and on disk" % OPTION_WORDS[field])
+			if file_wins:
+				continue
+		out[field] = mine[field]
+	return out
+
+
+## One animation that changed on disk (its entry, or for one removed here, its pictures): from
+## how it was ([param was], a character.json entry, or null if it was not there), how it is here
+## ([param mine], null if it is not) and how it is on disk now ([param disk], null if it is gone).
+## Returns the one to keep, or null if it is gone. One changed here and on disk is put together
+## part by part (see [method _merge_parts]); [param clashes] and [param file_wins] are as in
+## [method _merged_state].
+func _merge_clip(key: String, was: Variant, mine: SpritePackLoader.ClipSource, disk: SpritePackLoader.ClipSource,
+		clashes: Array[String], file_wins: bool) -> SpritePackLoader.ClipSource:
+	var here: Variant = mine.to_manifest() if mine != null else null
+	if _same(here, was):
 		return disk  # only the files changed it (or gave it pictures again after it was removed here)
+	if _same(here, disk.to_manifest() if disk != null else null):
+		return mine  # (both changed it the same way)
+	if mine == null:
+		clashes.append("%s: removed here, but changed on disk" % key)
+		return disk  # (it comes back)
 	if disk == null:
-		return mine  # edited here, and gone from the files: the edits are kept
-	# Both changed it: the pictures, and what only fits them, come from the files; what was
-	# changed here about the animation itself stays.
-	var old: Dictionary = was if was is Dictionary else {}
-	var edited: Dictionary = mine_entry
-	if not _same(edited.get("name"), old.get("name")):
-		disk.display_name = mine.display_name
-	if not _same(edited.get("loop"), old.get("loop")):
-		disk.loop = mine.loop
-	if not _same(edited.get("scale"), old.get("scale")):
-		disk.scale = mine.scale
-	if disk.durations.is_empty() and (disk.fps == 0.0 or not _same(edited.get("fps"), old.get("fps"))):
-		disk.fps = mine.fps
-	return disk
+		clashes.append("%s: changed here, but gone from the files" % key)
+		return null if file_wins else mine
+	return _merge_parts(key, was if was is Dictionary else {}, mine, disk, clashes, file_wins)
+
+
+## One animation changed both here ([param mine]) and on disk ([param disk]) since it was
+## [param was] (its character.json entry then): each part of its entry comes from the side that
+## changed it. Its pictures, and what only fits them (how the frames are laid out, their times
+## and where the feet are, [constant FRAME_PARTS]), go together: given a new picture on one side
+## only, it takes all of those from that side. Where both changed the same part in different
+## ways, or one side gave it a new picture while the other changed what only fits the old one,
+## that is added to [param clashes]; the pictures and what fits them then come from disk, and the
+## rest ([constant OWN_PARTS]) stays as it is here, unless [param file_wins]. While its frames
+## have times of their own here, its speed counts as not changed here: the times are used (and
+## saved) instead of it.
+func _merge_parts(key: String, was: Dictionary, mine: SpritePackLoader.ClipSource, disk: SpritePackLoader.ClipSource,
+		clashes: Array[String], file_wins: bool) -> SpritePackLoader.ClipSource:
+	var here := mine.to_manifest()
+	var there := disk.to_manifest()
+	var merged := _copy_source(mine)
+	var parts: Array[String] = []  # the parts changed both here and on disk, in words
+	var new_there := _differ(was, there, PICTURE_PARTS)
+	var new_here := _differ(was, here, PICTURE_PARTS)
+	var pictures_from_disk := false
+	if new_there and new_here and _differ(here, there, PICTURE_PARTS):
+		parts.append(PART_WORDS["file"])
+		pictures_from_disk = true
+	elif new_there and not new_here:
+		pictures_from_disk = true
+		if _differ(was, here, FRAME_PARTS):
+			clashes.append("%s: given another picture on disk, while its frames, frame times or feet changed here" % key)
+	elif new_here and not new_there:
+		if _differ(was, there, FRAME_PARTS):
+			clashes.append("%s: given another picture here, while its frames, frame times or feet changed on disk" % key)
+			pictures_from_disk = true
+	else:  # the same picture on both sides (the one it had, or the same new one)
+		for part: String in FRAME_PARTS:
+			_take_part(part, was, here, there, false, merged, disk, parts)
+	if pictures_from_disk:
+		for part: String in PICTURE_PARTS + FRAME_PARTS:
+			_copy_part(part, disk, merged)
+	if not mine.durations.is_empty():
+		here["fps"] = was.get("fps")  # (not used, nor saved, while its frames have times of their own here)
+	for part: String in OWN_PARTS:
+		_take_part(part, was, here, there, not file_wins, merged, disk, parts)
+	if not parts.is_empty():
+		var words := PackedStringArray()
+		for part in parts:
+			if not words.has(part):
+				words.append(part)
+		clashes.append("%s: %s changed both here and on disk" % [key, " and ".join(words)])
+	return merged
+
+
+## Takes [param part] of an animation's entry from disk into [param merged] if it was changed on
+## disk ([param there]) since it was [param was] and either not changed here ([param here]), or
+## changed here in another way without [param mine_wins]. When it was changed in both, in
+## different ways, says so in [param parts].
+func _take_part(part: String, was: Dictionary, here: Dictionary, there: Dictionary, mine_wins: bool,
+		merged: SpritePackLoader.ClipSource, disk: SpritePackLoader.ClipSource, parts: Array[String]) -> void:
+	if _same(there.get(part), was.get(part)):
+		return  # (not changed on disk: as it is here)
+	if not _same(here.get(part), was.get(part)) and not _same(here.get(part), there.get(part)):
+		parts.append(PART_WORDS[part])
+		if mine_wins:
+			return
+	_copy_part(part, disk, merged)
+
+
+## True if [param a] and [param b] (character.json entries) say something different about any of
+## [param parts].
+static func _differ(a: Dictionary, b: Dictionary, parts: Array) -> bool:
+	for part: String in parts:
+		if not _same(a.get(part), b.get(part)):
+			return true
+	return false
+
+
+## Copies what [param part] of an animation's character.json entry (see
+## [method SpritePackLoader.ClipSource.to_manifest]) says from [param from] to [param to].
+func _copy_part(part: String, from: SpritePackLoader.ClipSource, to: SpritePackLoader.ClipSource) -> void:
+	match part:
+		"file":
+			to.file = from.file
+		"folder":
+			to.folder = from.folder
+		"frames":
+			to.rects = from.rects.duplicate()
+		"columns":
+			to.columns = from.columns
+		"rows":
+			to.rows = from.rows
+		"start":
+			to.start = from.start
+		"count":
+			to.count = from.count
+		"durations":
+			to.durations = from.durations.duplicate()
+		"anchor":
+			to.has_anchor = from.has_anchor
+			to.anchor = from.anchor
+		"fps":
+			to.fps = from.fps
+		"loop":
+			to.loop = from.loop
+		"name":
+			to.display_name = from.display_name
+		"scale":
+			to.scale = from.scale
 
 
 # ---- The picture ------------------------------------------------------------------------------
@@ -1647,8 +1821,9 @@ func _on_canvas_input(event: InputEvent) -> void:
 
 ## Writes character.json, and puts aside the pictures of animations that were removed (see
 ## [method _left_behind]). What was changed in character.json since it was last read (written
-## into it by hand, say) is taken in first, as Reload does (see [method _merge_from_disk]), so
-## it is not written over. Returns false, and says why, if it was not saved.
+## into it by hand, say) is taken in first, so it is not written over: see
+## [method _take_in_before_saving]. If some of it clashes with the changes here, nothing is
+## saved. Returns false, and says why, if it was not saved.
 func _save() -> bool:
 	if _dir == "" or _options == null:
 		return false
@@ -1659,8 +1834,8 @@ func _save() -> bool:
 		_say(_disk_problem_message())
 		return false
 	var taken_in := _manifest_changed_on_disk()
-	if taken_in and not _merge_from_disk():
-		return false  # (it has a mistake in it now, and says so)
+	if taken_in and not _take_in_before_saving():
+		return false  # (it has a mistake in it now, or clashes with the changes here, and says so)
 	if _sources.is_empty():
 		_say("A character needs at least one animation. Add one before saving.")
 		return false
@@ -1706,7 +1881,7 @@ func _save() -> bool:
 		message += " Moved %s into %s, so the animations removed do not come back by their file names." % [
 			", ".join(put_aside), SET_ASIDE]
 	if taken_in:
-		message += " What was changed in character.json meanwhile is kept."
+		message += " What was changed on disk meanwhile is kept too."
 	_say(message)
 	_saved_message = message
 	saved.emit(_dir)
@@ -1725,6 +1900,52 @@ func _manifest_changed_on_disk() -> bool:
 		if not _same(now[part], _base.get(part)):
 			return true
 	return false
+
+
+## Before saving, takes in what was changed on disk since the files were last read or saved
+## (character.json changed by hand, a picture dropped into the folder...), so it is not written
+## over: each setting, each animation and each part of one comes from the side that changed it
+## (see [method _merged_state]). That only goes ahead when nothing clashes: when both changed the
+## same thing in different ways (or an animation removed here was changed on disk, one changed
+## here is gone from the files, or one side gave an animation a new picture while the other
+## changed what only fits its old one), nothing is taken in, and it says what clashes. Undo is
+## kept: each earlier step takes in what changed on disk too, so going back takes back only
+## changes made here. Returns false, and says why, if it does not go ahead (character.json has a
+## mistake in it now, or something clashes).
+func _take_in_before_saving() -> bool:
+	var described: Variant = SpritePackLoader.describe_pack(_dir)
+	if described is String:
+		_disk_problem = described
+		_say(_disk_problem_message())
+		_update_controls()
+		return false
+	var disk: Dictionary = described["sources"]
+	var now := _snapshot_of(described["options"], disk, true, _read_manifest_file())
+	var clashes: Array[String] = []
+	var merged := _merged_state(_state(), _base, now, disk, {}, clashes, false)
+	if not clashes.is_empty():
+		_say(_clash_message(clashes))
+		return false
+	var history: Array[Dictionary] = []
+	for state in _undo:
+		var ignored: Array[String] = []  # (an earlier step may clash: the files win then)
+		history.append(_merged_state(state, _base, now, disk, {}, ignored, true))
+	_take_in(merged, described["options"], now)
+	_undo = history
+	_fill_choices()
+	_fill_character_form()
+	_fill_clip_list(_key)
+	return true
+
+
+## What to say when Save does not go ahead because what changed on disk [param clashes] (in
+## words) with the changes here (see [method _take_in_before_saving]), and what to do about it.
+func _clash_message(clashes: Array[String]) -> String:
+	var again := "press \"%s\" in the %s tab to take the files in first (it settles clashes as the help page says), then save" % [
+		Labels.text("studio.reload"), Labels.text("studio.tab_buddies")] if embedded \
+		else "open the editor again to take the files in (that lets your changes go)"
+	return "Not saved, as changes on disk clash with yours (%s). Take yours back (Undo) and save, or %s. Your changes and the files are as they were." % [
+		"; ".join(clashes), again]
 
 
 ## The pictures and folders of frames in the character's folder that the app would turn back
@@ -1864,7 +2085,11 @@ func _choose_pictures(replace_selected: bool) -> void:
 ## Copies [param paths] into the character's folder (GIFs become sprite sheets; with
 ## [param clip_key], they become that animation's pictures) and reads it again, keeping the
 ## changes not saved yet. Then picks what was added, and shows its new frames (even when the
-## new picture has the name of the one it replaced).
+## new picture has the name of the one it replaced). Undo can take back adding them, and what
+## was done before, unless that cannot be done safely (see [method _pictures_replaced]) or
+## character.json was changed from outside meanwhile; then Undo starts again from here, and it
+## says why. What was changed on disk meanwhile is taken in as Reload list does (see
+## [method _merge_from_disk]), and what that settled is said too.
 func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	if _dir == "" or _unreadable or _disk_problem != "" or paths.is_empty():
 		return
@@ -1872,13 +2097,20 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	# Undo can take back adding them, and what was done before, unless character.json was changed
 	# from outside meanwhile: that cannot be taken back here.
 	var history: Array[Dictionary] = []
-	if not _manifest_changed_on_disk():
+	var used := {}
+	var outside := _manifest_changed_on_disk()
+	if not outside:
 		history.assign(_undo)
 		history.append(_state())
+		used = _pictures_used_by(history)
 	var result := BuddyImporter.add_files(_dir, paths, clip_key)
 	if not result.ok:
 		_say(result.error)
 		return
+	var replaced := _pictures_replaced(used, history)
+	if not replaced.is_empty():
+		history.clear()
+	var settled: Array[String] = []
 	if _dirty:
 		# The animations given pictures count as changed on disk, whatever their files' names.
 		var touched := {}
@@ -1887,7 +2119,7 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 		else:
 			for path in paths:
 				touched[SpritePackLoader.normalise_key(path.get_file().get_basename())[0]] = true
-		_merge_from_disk(touched)
+		_merge_from_disk(touched, settled)
 	else:
 		_open_character(_folders.find(_dir), _key)
 	_keep_history(history)
@@ -1908,13 +2140,54 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 		message += " " + " ".join(result.notes)
 	if _one_frame_of_a_sheet():
 		message += " It is shown as one frame. " + SHEET_HINT
+	if not settled.is_empty():
+		message += " What was changed on disk meanwhile is taken in too. Some of it clashed with your changes here, and was settled as the help page says: %s." % "; ".join(settled)
+	if not replaced.is_empty():
+		message += " Undo cannot go back before this, as adding %s replaced %s." % [
+			"it" if paths.size() == 1 else "them", ", ".join(replaced)]
+	elif outside:
+		message += " Undo cannot go back before this, as character.json was changed outside Buddy Studio meanwhile."
 	_say(message)
 	saved.emit(_dir)
 
 
+## What is in each picture and folder of frames that the states [param states] (see
+## [method _state]) use, by its place in the "Picture" list (see [method _choice_of]), as the
+## files are now (see [method _pictures_of]).
+func _pictures_used_by(states: Array[Dictionary]) -> Dictionary:
+	var out := {}
+	for state in states:
+		for src: SpritePackLoader.ClipSource in (state["sources"] as Dictionary).values():
+			var place := _choice_of(src)
+			if not out.has(place):
+				out[place] = _pictures_of(src)
+	return out
+
+
+## The pictures and folders of frames that [param states] (see [method _state]) use, of
+## [param used] (what was in them, see [method _pictures_used_by]), that have lost a picture or
+## had one written over since. Adding pictures does that: a picture of the same name is written
+## over, and the old picture of an animation found by its file name, which character.json does
+## not list, is taken away ([method BuddyImporter.add_files] deletes sleep.png once sleep_4x1.png
+## is added for sleep, as the app would otherwise go on finding the old one). Going back to one
+## of those states would then show other pixels than it had, or name a picture that is gone, and
+## saving it would make a buddy the app cannot load.
+func _pictures_replaced(used: Dictionary, states: Array[Dictionary]) -> PackedStringArray:
+	var now := _pictures_used_by(states)
+	var out := PackedStringArray()
+	for place: String in used.keys():
+		var still := (now.get(place, "") as String).split(" ")
+		for picture in (used[place] as String).split(" ", false):
+			if picture != "-" and not still.has(picture):  # ("-": it was not there before either)
+				out.append(place)
+				break
+	return out
+
+
 ## Gives Undo [param history] back (earlier states, see [method _state]) once pictures were added
-## here, so it can take back adding them, and what was done before. The files have the new
-## pictures now, so going back to any of those states is a change not saved yet.
+## here without replacing any those states use (see [method _pictures_replaced]), so it can take
+## back adding them, and what was done before. The files have the new pictures now, so going
+## back to any of those states is a change not saved yet. An empty [param history] clears Undo.
 func _keep_history(history: Array[Dictionary]) -> void:
 	for state in history:
 		state["dirty"] = true
