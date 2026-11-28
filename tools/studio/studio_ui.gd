@@ -441,6 +441,10 @@ class ScaleFollower:
 	var base_min := Vector2i.ZERO
 	var _screen := -2
 	var _wait := 0.0
+	# The room the contents were given, in points, the last time the window was grown or shrunk
+	# here, and the size in pixels that came to (see resized).
+	var _room := Vector2.ZERO
+	var _given := Vector2i.ZERO
 
 	## Puts a follower on [param window] (or updates the one it has) for [param screen], and
 	## returns the scale it set.
@@ -498,12 +502,22 @@ class ScaleFollower:
 		_screen = screen
 		var scale := Platform.ui_scale_on(screen)
 		var old := maxf(window.content_scale_factor, 0.01)
-		var room := window.size
+		var size_now := window.size
 		_apply(window, scale, screen)
 		if not is_equal_approx(old, scale) and window.mode == Window.MODE_WINDOWED:
-			var area := DisplayServer.screen_get_usable_rect(screen)
-			var grown := Vector2i(Vector2(room) * scale / old)
-			window.size = grown.min(area.size - Vector2i(20, 20)).max(window.min_size)
+			window.size = resized(size_now, old, scale, DisplayServer.screen_get_usable_rect(screen).size, window.min_size)
+
+	## The size for a window that is [param size_now] at [param old_scale], once it is drawn at
+	## [param scale]: the same room for its contents, as far as it fits in [param area] (the
+	## screen's usable part), and no smaller than [param smallest]. While the window keeps the size
+	## given here last, the room it had then is kept: at 150% a 1280 x 820 window is cut down to
+	## fit a 1080p screen, and back at 100% it is 1280 x 820 again, not a little smaller each time.
+	## A window the user has resized since is taken as it is.
+	func resized(size_now: Vector2i, old_scale: float, scale: float, area: Vector2i, smallest: Vector2i) -> Vector2i:
+		if size_now != _given or _room == Vector2.ZERO:
+			_room = Vector2(size_now) / old_scale
+		_given = Vector2i(_room * scale).min(area - Vector2i(20, 20)).max(smallest)
+		return _given
 
 	# Sets the window's scale, and its smallest size to match (see smallest_size).
 	func _apply(window: Window, scale: float, screen: int) -> void:

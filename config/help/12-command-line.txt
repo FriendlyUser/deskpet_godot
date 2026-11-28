@@ -9,6 +9,8 @@
 | `--character kori` | starts as this character, this time only |
 | `--fresh` | ignores your saved settings this time, and saves none |
 | `--inside` | keeps the buddies inside the app's window, as on a phone |
+| `--dance` | starts with the dance party on |
+| `--nap` | starts with every buddy asleep, until it is clicked |
 | `--characters <folder>` | also looks for characters in this folder |
 | `--config <file>` | also reads settings from this file |
 | `--verbose` | prints details while running |
