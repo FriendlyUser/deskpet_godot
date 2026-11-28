@@ -64,7 +64,7 @@
   (369 MB against 374 MB, one mate).
 
 ### Checked
-- On 4.8 RC 1: the 491 headless checks (9 of them for what is new with 4.8: the typo-forgiving
+- On 4.8 RC 1: the 492 headless checks (9 of them for what is new with 4.8: the typo-forgiving
   searches, the controller setting and captions that shrink), the desktop tour (53), the
   command-line check (43), the quit check, and Windows, Linux, macOS (still universal: arm64
   and x86_64) and Web exports. The exported Linux build runs and quits cleanly.
