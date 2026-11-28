@@ -1,8 +1,8 @@
 # Buddy Studio Desktop for Godot
 
-![Remix, Kori and Ember dancing](docs/buddies.gif)
+![All ten buddies dancing](docs/buddies.gif)
 
-**New here?** Watch [the 75-second tour](docs/tutorial.mp4), then follow
+**New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
 
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
@@ -49,11 +49,12 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 436 automatic checks cover the engine and the toolkit.
+  setting is commented. 472 automatic checks cover the engine and the toolkit, and a tour of
+  the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with eight buddies:
+It comes with ten buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -123,6 +124,39 @@ its beak, pats together a little snow penguin like itself, gives it a cuddle and
 goodbye. It is an original character, drawn by the script in `characters/pebble/_source`. Pick
 it under **Character**, or start with `-- --character pebble`.
 
+![Scarecrow in seven poses](docs/scarecrow.png)
+
+**Scarecrow** is a friendly scarecrow with a burlap sack for a head, two odd button eyes, rose
+patches for cheeks and a stitched smile, in a floppy straw hat with a sunflower in its band, a
+patched flannel shirt and jeans held up with a rope, straw poking out at every cuff. His best
+friend is a little crow who rides about on his hat. He sways in the breeze while the crow hops
+down to the brim to caw at him, catches a straw that slips out of his sleeve and tucks it back
+in, sits on a hay bale while the crow comes down to his hand, and naps with his hat over his
+eyes and the crow asleep on top. He does a floppy hop on every beat of the built-in dance moves
+(**Hay Shake**) and has three dances of his own: **Hoedown**, heel kicks, knee slaps and a heel
+click, and a "yee-haw!" that pops his hat off his head; **Straw Storm**, windmill arms until his
+stuffing bursts out and leaves him dizzy, and he stuffs it all back in; and **Harvest Moon**,
+ten seconds under a big orange moon in which a pumpkin pops into his hands, lights up with a
+friendly face, and waltzes with him while leaves swirl and his crow flies loops round them. He
+is an original character, drawn by the script in `characters/scarecrow/_source`. Pick him under
+**Character**, or start with `-- --character scarecrow`.
+
+![Jester in eight poses](docs/jester.png)
+
+**Jester** is a court jester in red and sunflower yellow, worn the old way, one colour on each
+side and swapped over from top to bottom: a hood with three floppy points, each with a golden
+bell, a cream ruff with a bell on every point, a tunic of red and yellow diamonds, and violet
+shoes whose toes curl up into a bell. He skips about with his knees up high, shakes his head to
+ring his bells, tosses a ball and catches it, winks, bows, puts on a puppet show with his
+marotte (a tiny jester's head on a stick, who talks back), and naps with a point of his hood
+flopped over his eyes. He jigs with his arms flung up on every beat of the built-in dance moves
+(**Jingle Jig**) and has three dances of his own: **Juggling Act**, three balls in a cascade
+until one comes down and sits on top of his head; **Cartwheels** through the air, one way and
+back; and **Banana Slip**, ten seconds in which he struts off with his nose in the air, steps on
+a banana peel, sees stars, is laughed at by his marotte, laughs too and dances a jig with it. He
+is an original character, drawn by the script in `characters/jester/_source`. Pick him under
+**Character**, or start with `-- --character jester`.
+
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** carries a honey-coloured lute with a carved rosette and a red ribbon on its
@@ -162,7 +196,7 @@ made without it. See "Which buddies a build ships with" in
 
 | Guide | For |
 | --- | --- |
-| [docs/tutorial.mp4](docs/tutorial.mp4) | A 75-second video tour of the buddies and every tab of Buddy Studio |
+| [docs/tutorial.mp4](docs/tutorial.mp4) | An 81-second video tour of the buddies and every tab of Buddy Studio |
 | [docs/TUTORIALS.md](docs/TUTORIALS.md) | Step-by-step: your first buddy, real animations, changing a bundled buddy, AI pictures, sharing, your own branded app |
 | [docs/EXTENDING.md](docs/EXTENDING.md) | For programmers: how the code fits together, the house rules, and tutorials for adding a dance move, a setting, a menu item, a Studio tab, a command-line job and a help page |
 | [docs/MAKING_CHARACTERS.md](docs/MAKING_CHARACTERS.md) | Making buddies from pictures or code; every file name and setting |
@@ -370,6 +404,7 @@ characters/            the characters that come with the app
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
   pebble/              Pebble the penguin (the same)
+  scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
   lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
   _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
   _templates/          starting points for your own characters (not shown in the menu)
@@ -383,10 +418,12 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble)
+  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws a buddy in a row of poses, as in docs/lark.png (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
+tests/desktop/         the app in a real window, driven with a real mouse; every command-line option
+tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
                        android/smoke.sh, which tries the Android build on an emulated phone
@@ -431,6 +468,38 @@ Buddy Studio and its Settings page (built without a screen), and adding, updatin
 and unzipping buddies, the files a phone's file picker hands over, the inbox, and that damaged
 downloads leave nothing behind. The exit code is 0 when everything passes. (While they run,
 Godot prints a few errors about a damaged `idle.png`: that picture is broken on purpose.)
+
+Three more check the app from the outside, on Linux (all three run in the automatic build too):
+
+```
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_tour.gd -- --fresh
+tests/desktop/command_line_check.sh
+tests/desktop/quit_check.sh
+```
+
+The **desktop tour** starts the real app in a window and uses it with a real mouse (through
+`tests/desktop/x11_input.py`): a click, a double-click, a drag and a throw, the right-click menu,
+sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
+left in the inbox, and every tab of Buddy Studio. It fails if anything is left behind when the app
+quits, and it removes the buddies and files it added. The **command-line check** runs every
+option and checks its exit code, what it prints and the files it makes. The **quit check** has
+five mates switch buddy again and again, then quits while their new animations are still being
+decoded, five times over (`ROUNDS=10 LOAD=1` for ten, with every core kept busy): the app must
+close by itself each time, with none of its background work left as Godot shuts down.
+
+**How fast it is.** `tools/benchmark.gd` measures how long each buddy takes to load, the brain and
+the drawing per frame, GIF writing and reading, and the whole app with several mates (frame time,
+CPU and memory, and with `BENCH_SOAK=1` that memory settles rather than grows):
+
+```
+godot --headless --path . -s tools/benchmark.gd
+BENCH=app BENCH_MATES=4 xvfb-run -a godot --path . -s tools/benchmark.gd -- --fresh
+```
+
+Drawing the windows is most of what the app costs while it sits on the desktop all day, so it
+draws only as often as what is on screen needs: the Smoothness cap (60 out of the box) while a
+mate moves, 30 while they rest, 15 while they sleep, 5 while they are out of the way of a
+full-screen game, and at most 30 on battery (`BuddyDesktopApp.choose_frame_rate`).
 
 ## Exporting (making a program to hand out)
 
@@ -527,11 +596,11 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Lark and Rowan) was
-written by **Claude**, Anthropic's AI model, in Claude Code, with David Li directing the work.
-Every such commit says so in a `Co-Authored-By: Claude ...` line. Those seven buddies are drawn
-by the scripts, out of shapes, and Remix by the app's own code: no AI image or sound generator
-made any of the bundled art.
+help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
+and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
+directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those nine
+buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
+sound generator made any of the bundled art.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -548,9 +617,9 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Pebble, Lark and Rowan are original characters made for Buddy Studio Desktop,
-which is built with the Godot engine. Sherlock and Dracula are original designs of two public-domain
-characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
+Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are original characters made for
+Buddy Studio Desktop, which is built with the Godot engine. Sherlock and Dracula are original
+designs of two public-domain characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

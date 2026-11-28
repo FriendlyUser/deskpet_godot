@@ -3,9 +3,9 @@ class_name LazyClip
 ##
 ## What the clip is called and how long it runs are known as soon as the pack is opened.
 ## Its frames are decoded the first time something asks for them, on a background thread
-## (Godot's [WorkerThreadPool]) so the mate does not stutter, and can be let go of again
-## when the clip has not been shown for a while. Apart from the decoding itself, everything
-## here happens on the main thread.
+## (through [BackgroundWork]) so the mate does not stutter, and can be let go of again when
+## the clip has not been shown for a while. Apart from the decoding itself, everything here
+## happens on the main thread.
 
 ## The clip's key, e.g. [code]"walk"[/code] or [code]"dance_ice_skate"[/code].
 var key := ""
@@ -18,6 +18,9 @@ var last_wanted := 0
 
 # A Callable that decodes the clip and returns a SpriteClip, or a String saying what went wrong.
 var _decode: Callable
+# A Callable that only finds out whether the clip can be decoded: "" if it can, otherwise why
+# not. (Optional: without one, checking decodes the clip in full.)
+var _verify: Callable
 var _where := ""
 var _frames: SpriteClip = null
 var _failure := ""
@@ -26,14 +29,17 @@ var _task_result: Variant = null
 var _mutex := Mutex.new()
 var _unreadable := ""
 var _background := true
+var _closed := false  # see close()
 
 
 ## [param decode] must return a [SpriteClip], or a [String] with the reason it could not.
 ## [param ready] is the decoded clip, if it has been decoded already. With [param background]
-## false the clip is always decoded on the main thread, when it is first drawn.
+## false the clip is always decoded on the main thread, when it is first drawn. [param verify],
+## if given, says whether the clip can be decoded ("" if it can) more cheaply than decoding it.
 func _init(clip_key: String, menu_name: String, length_seconds: float, folder: String,
-		decode: Callable, ready: SpriteClip = null, background: bool = true) -> void:
+		decode: Callable, ready: SpriteClip = null, background: bool = true, verify: Callable = Callable()) -> void:
 	_background = background
+	_verify = verify
 	key = clip_key
 	display_name = menu_name
 	seconds = length_seconds
@@ -65,7 +71,7 @@ func bytes() -> int:
 ## Starts decoding in the background, unless that is done, under way or failed before.
 func fetch() -> void:
 	last_wanted = Time.get_ticks_msec()
-	if _background and _frames == null and _task_id < 0 and failure() == "":
+	if _background and _frames == null and _task_id < 0 and failure() == "" and not _closed:
 		_start_task()
 
 
@@ -73,10 +79,12 @@ func fetch() -> void:
 ## now is [code]null[/code]. With [param wait] true the call only returns once it is done.
 func frames(wait: bool = false) -> SpriteClip:
 	last_wanted = Time.get_ticks_msec()
-	if _frames != null or failure() != "":
+	if _frames != null or failure() != "" or _closed:
 		return _frames
 	if _background and _task_id < 0 and not wait:
 		_start_task()
+		if _task_id < 0:
+			return null  # the app is quitting, and no new work starts (see BackgroundWork)
 	if _task_id >= 0 and not wait and not WorkerThreadPool.is_task_completed(_task_id):
 		return null
 
@@ -99,13 +107,18 @@ func frames(wait: bool = false) -> SpriteClip:
 	return _frames
 
 
-## Decodes the clip once and throws the frames away, just to find out whether it can be
-## decoded at all. Meant to be run on a background thread; it only leaves its verdict in
+## Finds out whether the clip can be decoded at all (reading its pictures, and throwing them
+## away again). Meant to be run on a background thread; it only leaves its verdict in
 ## [method failure].
 func check() -> void:
-	var result: Variant = _decode.call()
-	if not result is SpriteClip:
-		var reason := str(result) if result is String else "Unknown error"
+	var reason := ""
+	if _verify.is_valid():
+		reason = str(_verify.call())
+	else:
+		var result: Variant = _decode.call()
+		if not result is SpriteClip:
+			reason = str(result) if result is String else "Unknown error"
+	if reason != "":
 		_mutex.lock()
 		_unreadable = reason
 		_mutex.unlock()
@@ -128,9 +141,17 @@ func release() -> int:
 	return freed
 
 
+## Lets go of the frames for good: after this the clip is never decoded again, and
+## [method frames] answers [code]null[/code]. For a character that is being thrown away (see
+## [method SpriteCharacter.close]).
+func close() -> void:
+	release()
+	_closed = true
+
+
 func _start_task() -> void:
 	_task_result = null
-	_task_id = WorkerThreadPool.add_task(_run_decode, false, "Decode %s" % _where)
+	_task_id = BackgroundWork.post(_run_decode, "Decode %s" % _where)
 
 
 # Runs on a background thread.

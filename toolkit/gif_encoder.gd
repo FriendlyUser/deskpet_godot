@@ -115,6 +115,16 @@ static func encode(frames: Array[Image], durations: PackedFloat64Array, options:
 		out.append(0)
 
 	var min_code_size := maxi(2, bits)
+	# Every frame's pixels, as palette indices packed with LZW: most of the work, and each frame
+	# is done by itself, so several are done at a time. Each thread keeps its own copy of the
+	# colour lookup, which it fills in as it meets colours the palette sampling did not see.
+	var packed := Parallel.map_parts(canvases, func(part: Array) -> Array:
+		var own_lookup := lookup.duplicate()
+		var done := []
+		for canvas: PackedByteArray in part:
+			done.append(_lzw(_indices_of(canvas, palette, own_lookup, threshold, transparent_index), min_code_size))
+		return done)
+
 	var elapsed := 0.0  # seconds, so rounding to hundredths never drifts over a long clip
 	var written_cs := 0
 	for i in range(canvases.size()):
@@ -135,9 +145,8 @@ static func encode(frames: Array[Image], durations: PackedFloat64Array, options:
 		_u16(out, width)
 		_u16(out, height)
 		out.append(0)
-		var indices := _indices_of(canvases[i], palette, lookup, threshold, transparent_index)
 		out.append(min_code_size)
-		_sub_blocks(out, _lzw(indices, min_code_size))
+		_sub_blocks(out, packed[i])
 	out.append(0x3B)  # the end
 	return out
 
@@ -333,8 +342,10 @@ static func _indices_of(data: PackedByteArray, palette: PackedByteArray, lookup:
 			var key := ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
 			var index := lookup[key]
 			if index < 0:
-				# A colour the palette sampling did not see: find the nearest one, once.
-				index = _nearest(palette, r, g, b)
+				# A colour the palette sampling did not see: find the nearest one, once for each
+				# 15-bit colour. (For the middle of that colour's cell rather than for whichever
+				# pixel came first, so the answer is the same whatever order the frames go in.)
+				index = _nearest(palette, ((r >> 3) << 3) | 4, ((g >> 3) << 3) | 4, ((b >> 3) << 3) | 4)
 				lookup[key] = index
 			out[i] = index
 		o += 4

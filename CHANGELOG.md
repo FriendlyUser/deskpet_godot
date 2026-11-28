@@ -1,5 +1,102 @@
 # Changelog
 
+## Unreleased: Scarecrow and Jester
+
+### New
+- **Scarecrow**, a friendly scarecrow with a burlap sack for a head, odd button eyes, rose
+  patches for cheeks and a stitched smile, in a floppy straw hat with a sunflower, a patched
+  flannel shirt and roped jeans, straw poking out at every cuff, and a little crow on his hat
+  for company. He sways in the breeze, catches a straw that slips out of his sleeve, sits on a
+  hay bale with the crow on his hand, and naps with his hat over his eyes. He hops on every beat
+  of the built-in moves (**Hay Shake**) and has three dances of his own: **Hoedown**,
+  **Straw Storm** (windmill arms until his stuffing bursts out, and he stuffs it back in) and
+  **Harvest Moon**, ten seconds of waltzing with a glowing pumpkin under a big orange moon. Pick
+  him under **Character**, or start with `-- --character scarecrow`.
+- **Jester**, a court jester in red and sunflower yellow, one colour on each side: a hood with
+  three floppy points and golden bells, a cream ruff, a tunic of diamonds and violet shoes that
+  curl up into a bell. He skips, rings his bells, tosses a ball and catches it, winks, bows, puts
+  on a puppet show with his marotte (a tiny jester's head on a stick, who talks back) and naps
+  with a point of his hood over his eyes. He jigs on every beat of the built-in moves
+  (**Jingle Jig**) and has three dances of his own: **Juggling Act** (three balls, and one comes
+  down on top of his head), **Cartwheels**, and **Banana Slip**, ten seconds of a banana peel, a
+  fall, stars, a marotte that laughs at him and a jig to make up. Pick him under **Character**,
+  or start with `-- --character jester`.
+- Both are original characters, drawn entirely by `characters/<id>/_source/make_frames.py` with
+  `tools/chibi_art.py`: Scarecrow takes about 138 MB with every animation loaded and 6 MB on
+  disk, Jester about 141 MB and 4.4 MB. The README, the About page, the help, the guides and the
+  AI disclosure name them.
+
+### Fixed
+- **The app could fail to close.** Now and then, quitting right after mates had switched buddy
+  (seen in long runs with four mates, two at once on a busy computer) left the process running
+  for good, with nothing on screen. As the app quit it let go of every animation, and the mates'
+  last frame asked for them all again; if two of those were being decoded at once, one was still
+  waiting for a thread when Godot shut its thread pool down, and Godot then waits forever. That
+  last part is a bug in Godot itself (4.7.2, 4.8 RC 1 and its master branch: two low-priority
+  tasks still running at quit are enough). Now all the app's background work goes through one
+  place (`app/background_work.gd`): once quitting begins nothing new starts, what had started is
+  waited for, and a closed buddy draws and decodes nothing more. Every way out of the app (and of
+  the tests, the benchmark and the video tour) goes through it.
+
+### Changed
+- The video tour (`docs/tutorial.mp4`, now 81 s) and the dancing picture at the top of the
+  README (`docs/buddies.gif`) show all ten buddies: the first five dancing in step, then the
+  other five, each in a dance of its own. `tools/tutorial/render_video.sh` now makes both.
+
+### Checked
+- 26 more automatic checks (472 before the fix above): both load with every animation, with their names,
+  heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
+  loading; and each lives a simulated minute and a half like the others.
+- The command-line check runs `--check-character` on both (43 checks), and the desktop tour
+  turns a mate into each (53 checks).
+- A **quit check** (`tests/desktop/quit_check.sh`, also in the automatic build): five mates
+  switch buddy again and again, then the app quits while their new animations are being decoded,
+  and it must close by itself within 20 seconds, with no background work left. Before the fix it
+  never closed (5 rounds of 5); now it closes within a second, also with every core busy (10 of
+  10). Eleven more automatic checks (483 in all) cover the background work stopping, a closed
+  buddy staying closed, and the library reading a buddy afresh after closing them all.
+
+## Unreleased: lighter on the computer, and checked from end to end before launch
+
+### Faster
+- **Measured with everything below in** (the frame-rate governor of "out of the way, sharp
+  everywhere" included; `tools/benchmark.gd`, 15 seconds each, Linux drawing in software): one
+  mate took 19% of a core before, and now 11% standing still and 15% going about; four mates
+  going about 111% before and 83% now; four dancing 133% before and 105% now.
+- Each mate asked the window system for the screen's size and usable area every frame, a round
+  trip that took over a quarter of a millisecond on Linux. The mates now share one reading,
+  renewed every second.
+- Characters drawn in code (Remix) take 40% less time to draw, and the shadow and effects under
+  every buddy 35% less: the shapes are built from cached pieces and native operations, giving
+  exactly the same triangles as before (a test checks 1200 shapes against the old code).
+- Loading a buddy's animations is about twice as fast: the frames are prepared on several
+  threads at once. Opening Dracula went from 0.46 s to 0.19 s, and his slowest dance, Night
+  Flight, from 0.81 s to 0.32 s. Opening a buddy also checks each animation by reading its
+  picture instead of preparing it in full.
+- Writing GIFs is about 2.5 times as fast and reading them about 1.5 times, on several threads.
+
+### Fixed
+- A mate whose menu had been opened was never freed when it was taken off the desktop: the menu
+  kept itself, the mate's brain and its character alive. The app now quits with nothing left
+  behind.
+- `--import-inbox` said "Nothing waiting" about something put in the inbox a moment before it
+  ran, and left it there. It now waits a few seconds for it and adds it.
+- Double-clicking a dancing mate to stop it failed about one time in four. Its window slides
+  along as it dances, and the window system only counts two presses as a double-click when they
+  land in the same place in the window. Double-clicks are now told by where the presses land on
+  the screen, and a click still counts where a moving mate was a moment ago (0.6 s) instead of
+  going to whatever is behind it. 80 double-clicks in a row on dancing mates all stopped them
+  (9 of 12 before).
+
+### Checked
+- A **desktop tour** (`tests/desktop/desktop_tour.gd`) starts the real app in a window and uses it
+  with a real mouse: clicks, a double-click, a drag and a throw, the menu, sizes and characters,
+  several mates and the party, a dropped GIF and the inbox, every Buddy Studio tab, and the frame
+  rate following what is on screen (51 checks). It removes the buddies and files it added.
+- A **command-line check** (`tests/desktop/command_line_check.sh`) runs every option (41 checks).
+- Both run in the automatic build, after the 446 checks of `tests/run_tests.gd` (10 more).
+- `tools/benchmark.gd` measures loading, drawing, GIFs and the whole app, and memory over time.
+
 ## Unreleased: Lark the bard and Rowan the swordsman
 
 ### New

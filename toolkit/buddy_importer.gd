@@ -365,6 +365,33 @@ static func delete_character(dir: String) -> String:
 static var _stuck := {}
 
 
+## How many things in [param inbox] are still being written (changed in the last
+## [constant SETTLE_SECONDS] seconds), which [method process_inbox] leaves for later.
+static func settling_in_inbox(inbox: String) -> int:
+	var access := DirAccess.open(inbox) if inbox != "" else null
+	if access == null:
+		return 0
+	var now := int(Time.get_unix_time_from_system())
+	var count := 0
+	for path in _inbox_items(access, inbox):
+		if _newest_change(path) > now - SETTLE_SECONDS:
+			count += 1
+	return count
+
+
+## The folders, ZIP files and pictures waiting in the inbox (not its _done and _failed folders).
+static func _inbox_items(access: DirAccess, inbox: String) -> PackedStringArray:
+	var items := PackedStringArray()
+	for sub in access.get_directories():
+		if not sub.begins_with(".") and not sub.begins_with("_"):
+			items.append(inbox.path_join(sub))
+	for file in access.get_files():
+		var ext := file.get_extension().to_lower()
+		if not file.begins_with(".") and (ext == "zip" or SpritePackLoader.is_image(file)):
+			items.append(inbox.path_join(file))
+	return items
+
+
 ## Adds everything waiting in the [param inbox] folder to [param dest_root], then moves each
 ## original into the inbox's _done folder (or _failed, with a .txt note saying why). Things
 ## changed in the last couple of seconds are left for next time, as they may still be arriving.
@@ -377,15 +404,7 @@ static func process_inbox(inbox: String, dest_root: String, mode: Mode = Mode.UP
 	if access == null:
 		return results
 	var now := int(Time.get_unix_time_from_system())
-	var waiting := PackedStringArray()
-	for sub in access.get_directories():
-		if not sub.begins_with(".") and not sub.begins_with("_"):
-			waiting.append(inbox.path_join(sub))
-	for file in access.get_files():
-		var ext := file.get_extension().to_lower()
-		if not file.begins_with(".") and (ext == "zip" or SpritePackLoader.is_image(file)):
-			waiting.append(inbox.path_join(file))
-	for path in waiting:
+	for path in _inbox_items(access, inbox):
 		var changed := _newest_change(path)
 		if changed > now - SETTLE_SECONDS:
 			continue

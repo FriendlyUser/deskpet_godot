@@ -4,7 +4,7 @@ Step-by-step walkthroughs, from your first buddy to your own branded app. Each o
 minutes. For the full reference, see the help inside the app (right-click a buddy > **Help...**)
 and the other guides in this folder.
 
-**Watch first:** [the tutorial video](tutorial.mp4) (75 seconds, no sound) tours the buddies and
+**Watch first:** [the tutorial video](tutorial.mp4) (81 seconds, no sound) tours the buddies and
 every tab of Buddy Studio. It is recorded from the app itself, so it shows exactly what you will
 see; `sh tools/tutorial/render_video.sh` records it again after you change anything.
 

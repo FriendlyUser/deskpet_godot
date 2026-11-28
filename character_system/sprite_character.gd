@@ -19,7 +19,7 @@ const FALLBACKS := {
 var _clips: Dictionary = {}  # clip key (String) -> LazyClip
 var _idle: LazyClip
 var _idle_height := 1.0
-var _check_task := -1
+var _check_task := -1  # -1: not checked yet, -2: closed (see close())
 var _background := true
 
 
@@ -137,8 +137,8 @@ func load_now(every_clip: bool = false) -> bool:
 func check_clips() -> void:
 	if not _background:
 		return  # its pictures can only be read on the main thread, so they are not checked ahead
-	if _check_task < 0:
-		_check_task = WorkerThreadPool.add_task(_check_all, false, "Check %s" % id)
+	if _check_task == -1:
+		_check_task = BackgroundWork.post(_check_all, "Check %s" % id)
 
 
 ## True once [method check_clips] has been through every clip.
@@ -165,14 +165,15 @@ func release_unused(unused_for: float) -> int:
 	return freed
 
 
-## Finishes any background work and lets go of every frame. Call before throwing the
-## character away.
+## Finishes any background work and lets go of every frame, for good: after this the
+## character draws nothing and decodes nothing, even if something still asks it to. Call
+## before throwing the character away.
 func close() -> void:
 	if _check_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_check_task)
-		_check_task = -2  # finished; never started again
+	_check_task = -2  # never started again
 	for clip: LazyClip in _clips.values():
-		clip.release()
+		clip.close()
 
 
 ## Which picture [param frame] shows: the clip drawn (or the idle clip standing in for it) and

@@ -91,9 +91,8 @@ static func decode(bytes: PackedByteArray) -> Variant:
 		global_palette = bytes.slice(pos, pos + size * 3)
 		pos += size * 3
 
-	# The picture as it stands, built up frame by frame: RGBA bytes.
-	var canvas := PackedByteArray()
-	canvas.resize(gif.width * gif.height * 4)
+	# 1. Every frame's place, colours and packed pixels, read without unpacking them yet.
+	var parts: Array[Dictionary] = []
 	# What the next frame's Graphic Control Extension said (it applies to one frame only).
 	var transparent := -1
 	var delay_cs := 0
@@ -126,7 +125,7 @@ static func decode(bytes: PackedByteArray) -> Variant:
 		elif block == 0x2C:
 			if pos + 9 > n:
 				break
-			if gif.frames.size() >= MAX_FRAMES:
+			if parts.size() >= MAX_FRAMES:
 				gif.truncated = true
 				break
 			var left := _u16(bytes, pos)
@@ -150,34 +149,54 @@ static func decode(bytes: PackedByteArray) -> Variant:
 			pos = _read_sub_blocks(bytes, pos, data)
 			if fw * fh > MAX_PIXELS:
 				return "A frame of the GIF is too large."
-			var indices := _lzw_decode(data, min_code_size, fw * fh)
-			if image_flags & 0x40:
-				indices = _deinterlace(indices, fw, fh)
-
-			if (gif.frames.size() + 1) * gif.width * gif.height > MAX_TOTAL_PIXELS:
+			if (parts.size() + 1) * gif.width * gif.height > MAX_TOTAL_PIXELS:
 				@warning_ignore("integer_division")
 				return "The GIF is too big to turn into a buddy: its frames are %d x %d pixels, which leaves room for %d of them. Make it smaller or shorter." % [
 					gif.width, gif.height, MAX_TOTAL_PIXELS / (gif.width * gif.height)]
-			var before := canvas.duplicate() if disposal == 3 else PackedByteArray()
-			_paint(canvas, gif.width, gif.height, indices, left, top, fw, fh, palette, transparent)
-			# A copy, so painting the next frame cannot change this one.
-			gif.frames.append(Image.create_from_data(gif.width, gif.height, false, Image.FORMAT_RGBA8, canvas.duplicate()))
-			# Browsers show a frame time of 0 or 1 hundredth of a second as a tenth of a second.
-			gif.durations.append(0.1 if delay_cs <= 1 else delay_cs / 100.0)
-
-			# Clear up after the frame, as it asked.
-			if disposal == 2:
-				_clear(canvas, gif.width, gif.height, left, top, fw, fh)
-			elif disposal == 3:
-				canvas = before
+			parts.append({"left": left, "top": top, "width": fw, "height": fh, "palette": palette,
+				"data": data, "min_code_size": min_code_size, "interlaced": (image_flags & 0x40) != 0,
+				"transparent": transparent, "delay_cs": delay_cs, "disposal": disposal})
 			transparent = -1
 			delay_cs = 0
 			disposal = 0
 		else:
 			break  # not a block a GIF may contain: stop at what was read so far
 
-	if gif.frames.is_empty():
+	if parts.is_empty():
 		return "No pictures were found in the GIF."
+
+	# 2. The pixels of every frame, unpacked several frames at a time: that is most of the work,
+	# and each frame's are unpacked by themselves.
+	var unpacked := Parallel.map(parts, func(part: Dictionary) -> PackedByteArray:
+		var fw: int = part["width"]
+		var fh: int = part["height"]
+		var indices := _lzw_decode(part["data"], part["min_code_size"], fw * fh)
+		return _deinterlace(indices, fw, fh) if part["interlaced"] else indices)
+
+	# 3. The picture as it stands, built up frame by frame (RGBA bytes): each frame is painted
+	# over what the ones before it left, so this goes in order.
+	var canvas := PackedByteArray()
+	canvas.resize(gif.width * gif.height * 4)
+	for i in range(parts.size()):
+		var part := parts[i]
+		var left: int = part["left"]
+		var top: int = part["top"]
+		var fw: int = part["width"]
+		var fh: int = part["height"]
+		var after: int = part["disposal"]  # what to do once the frame has been shown
+		var shown_cs: int = part["delay_cs"]
+		var before := canvas.duplicate() if after == 3 else PackedByteArray()
+		_paint(canvas, gif.width, gif.height, unpacked[i], left, top, fw, fh, part["palette"], part["transparent"])
+		unpacked[i] = PackedByteArray()  # done with
+		# A copy, so painting the next frame cannot change this one.
+		gif.frames.append(Image.create_from_data(gif.width, gif.height, false, Image.FORMAT_RGBA8, canvas.duplicate()))
+		# Browsers show a frame time of 0 or 1 hundredth of a second as a tenth of a second.
+		gif.durations.append(0.1 if shown_cs <= 1 else shown_cs / 100.0)
+		# Clear up after the frame, as it asked.
+		if after == 2:
+			_clear(canvas, gif.width, gif.height, left, top, fw, fh)
+		elif after == 3:
+			canvas = before
 	return gif
 
 

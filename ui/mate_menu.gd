@@ -40,6 +40,8 @@ func open(from_tray: bool = false) -> void:
 		_add_item(_popup, Labels.text("menu.call_back"), _stage.app.call_mates_back)
 		_popup.add_separator()
 	_build()
+	# Once the menu has closed, what its items would do is let go of (see forget).
+	_popup.popup_hide.connect(forget, CONNECT_DEFERRED)
 	_stage.add_child(_popup)
 	_popup.reset_size()
 	# Inside a room the menu is drawn in the app's own window, so it goes by the window's
@@ -47,6 +49,21 @@ func open(from_tray: bool = false) -> void:
 	_popup.position = Vector2i(_stage.window.get_mouse_position()) if _stage.window.gui_embed_subwindows \
 			else DisplayServer.mouse_get_position()
 	_popup.popup()
+
+
+## Lets go of what the menu's items would do. Many of them are small functions that use this
+## menu, which keeps it (and the mate's brain and character with it) alive for as long as they
+## are held, so they are only held while the menu is open. Called when it closes, and by the
+## mate's stage when the mate goes.
+func forget() -> void:
+	_actions.clear()
+	_checklist_keys.clear()
+	_checklist_built_in.clear()
+
+
+## True while the menu (or one of its submenus) is showing.
+func is_open() -> bool:
+	return _popup != null and is_instance_valid(_popup) and _popup.visible
 
 
 # ---- Building blocks ------------------------------------------------------------------
