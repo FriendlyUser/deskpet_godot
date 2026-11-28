@@ -411,13 +411,14 @@ func _test_ember() -> void:
 	ember.close()
 
 
-## Lark the bard and Rowan the swordsman: drawn by characters/<id>/_source/make_frames.py with the
-## kit in characters/_chibi, saved as WebP sprite sheets.
+## Lark the bard and Rowan the swordsman: each made from one picture, cut into parts and
+## animated by characters/<id>/_source/make_frames.py with tools/puppet_art.py, and saved as WebP
+## sprite sheets.
 func _test_bard_and_swordsman() -> void:
-	print("Lark and Rowan (picture characters drawn by the chibi kit)")
+	print("Lark and Rowan (picture puppets made with tools/puppet_art.py)")
 	var expected := {
 		"lark": ["Lark", 162.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
-		"rowan": ["Rowan", 162.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
+		"rowan": ["Rowan", 168.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
 	}
 	for id: String in expected:
 		var want: Array = expected[id]
