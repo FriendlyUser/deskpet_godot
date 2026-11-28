@@ -1,6 +1,63 @@
 # Changelog
 
+## Unreleased: Pebble, Lark and Rowan made from the author's pictures
+
+### Changed
+- **Pebble, Lark and Rowan are now picture puppets.** Earlier in this release they were drawn
+  from shapes to follow the author's pictures, and still did not look like them. Now each is
+  made from the picture itself (`reference.*` in the buddy's `_source` folder): its script cuts
+  the picture into parts (a head, flippers or arms, legs, a cape, a scarf's ends, a sword, a
+  lute), paints in what each part covered, and moves, turns and bends the parts frame by frame
+  with the new `tools/puppet_art.py`. Standing still, each buddy is its picture, line for line
+  (`python3 make_frames.py --check` compares the two). Eyelids, other mouths, what the picture
+  never showed, props and effects are painted by the scripts in the pictures' own colours.
+  Names, clips, dance names and timings are as before, so settings, saved moves and shared
+  setups carry over.
+  - **Pebble**: breathes and blinks, hops for joy with its flippers out and tilts its head;
+    waddles from foot to foot; polishes its stone and holds it up to admire; naps hugging it
+    with a bubble at its beak. In Belly Slide the whole penguin tips onto its belly and slides
+    there and back; in Snow Day it pats together a little snow penguin with a scarf of its own.
+  - **Lark**: breathes with the weight going from foot to foot and plays a riff with eyes shut;
+    walks with each foot staying where it lands; sits on the floor to play and sing a line.
+    Every hanging thing (locs, the cape's two ends, tassels, earrings, bells, the sash) swings
+    on a spring of its own. The lute's face under the strumming hand is painted so the hand
+    can travel.
+  - **Rowan**: cuts his sword down to level ahead and back up with a wink; sits with it
+    across his lap; in Whirlwind he really turns, with a painted back view of his hood and
+    cape; in Knight's Salute the sword stands upright before his face.
+- Their sizes on screen: Pebble's `height` is 157 (was 156), Lark's 162 (was 167) and Rowan's
+  168 (was 162), set so that each body stands as tall as before with the picture's own
+  proportions. Pebble's idle has 80 frames (74 before) and its sitting clip 72 (48 before, and
+  the sheet is now `sit_10x8.webp`); every other clip has the frame count it had.
+- The three packs' sheets are saved with a little loss in their colours (WebP quality 92 to
+  95; how see-through each pixel is stays exact), because a painted picture packs far less
+  tightly than flat shapes. Together they take 26 MB on disk (20 MB before) and 410 MB with
+  every animation loaded (395 MB before).
+- `tools/chibi_art.py`: `build_pack` and `save_sheet` take a `quality` for that.
+- **Removed `characters/_chibi/`**, the drawing kit the first Lark and Rowan were drawn with:
+  nothing uses it now (it is in the project's history).
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again.
+
+### Said plainly
+- **AI-generated art is now in the app.** The pictures Pebble, Lark and Rowan are made from
+  were made by the author with an AI image generator, and their pixels are in every frame of
+  those three buddies. The AI disclosure (`docs/AI_DISCLOSURE.md`), Help > About, the README,
+  the Steam guide and the suggested answer for Steam's content survey say so. Scarecrow and
+  Jester still only follow reference pictures that are not in the app.
+- `docs/MAKING_CHARACTERS.md` describes both ways of making a buddy with a script: drawn from
+  shapes, or from one picture as a puppet.
+
+### Checked
+- The 495 headless checks pass with the three new packs (every clip decodes, nothing is
+  shrunk on loading, names, clip counts, dance names and timings unchanged).
+
 ## Unreleased: five buddies redrawn
+
+(Pebble, Lark and Rowan were rebuilt again afterwards, from the pictures themselves: see the
+section above. What this section says about how those three are drawn, and that no pixel of a
+reference picture is in the app, was true of this step only. For Scarecrow and Jester it still
+holds.)
 
 ### Changed
 - **Pebble, Scarecrow, Jester, Lark and Rowan have new looks**, each following an AI-generated
