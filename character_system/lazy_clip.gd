@@ -3,9 +3,9 @@ class_name LazyClip
 ##
 ## What the clip is called and how long it runs are known as soon as the pack is opened.
 ## Its frames are decoded the first time something asks for them, on a background thread
-## (Godot's [WorkerThreadPool]) so the mate does not stutter, and can be let go of again
-## when the clip has not been shown for a while. Apart from the decoding itself, everything
-## here happens on the main thread.
+## (through [BackgroundWork]) so the mate does not stutter, and can be let go of again when
+## the clip has not been shown for a while. Apart from the decoding itself, everything here
+## happens on the main thread.
 
 ## The clip's key, e.g. [code]"walk"[/code] or [code]"dance_ice_skate"[/code].
 var key := ""
@@ -29,6 +29,7 @@ var _task_result: Variant = null
 var _mutex := Mutex.new()
 var _unreadable := ""
 var _background := true
+var _closed := false  # see close()
 
 
 ## [param decode] must return a [SpriteClip], or a [String] with the reason it could not.
@@ -70,7 +71,7 @@ func bytes() -> int:
 ## Starts decoding in the background, unless that is done, under way or failed before.
 func fetch() -> void:
 	last_wanted = Time.get_ticks_msec()
-	if _background and _frames == null and _task_id < 0 and failure() == "":
+	if _background and _frames == null and _task_id < 0 and failure() == "" and not _closed:
 		_start_task()
 
 
@@ -78,10 +79,12 @@ func fetch() -> void:
 ## now is [code]null[/code]. With [param wait] true the call only returns once it is done.
 func frames(wait: bool = false) -> SpriteClip:
 	last_wanted = Time.get_ticks_msec()
-	if _frames != null or failure() != "":
+	if _frames != null or failure() != "" or _closed:
 		return _frames
 	if _background and _task_id < 0 and not wait:
 		_start_task()
+		if _task_id < 0:
+			return null  # the app is quitting, and no new work starts (see BackgroundWork)
 	if _task_id >= 0 and not wait and not WorkerThreadPool.is_task_completed(_task_id):
 		return null
 
@@ -138,9 +141,17 @@ func release() -> int:
 	return freed
 
 
+## Lets go of the frames for good: after this the clip is never decoded again, and
+## [method frames] answers [code]null[/code]. For a character that is being thrown away (see
+## [method SpriteCharacter.close]).
+func close() -> void:
+	release()
+	_closed = true
+
+
 func _start_task() -> void:
 	_task_result = null
-	_task_id = WorkerThreadPool.add_task(_run_decode, false, "Decode %s" % _where)
+	_task_id = BackgroundWork.post(_run_decode, "Decode %s" % _where)
 
 
 # Runs on a background thread.
