@@ -5,7 +5,7 @@ move, a setting, a menu item, a Buddy Studio tab, a command-line job or a help p
 whole project into a desktop-buddy app of their own. Every tutorial below was followed exactly as
 written, in a copy of this project, and the automatic tests passed afterwards.
 
-You need [Godot 4.7](https://godotengine.org/download) (the standard version) and a little
+You need [Godot 4.8](https://godotengine.org/download) (the standard version) and a little
 GDScript. For making characters out of pictures, no programming is needed: see
 [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md) instead.
 

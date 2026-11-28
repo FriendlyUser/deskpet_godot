@@ -140,6 +140,7 @@ func _finish() -> void:
 	if _studio != null:
 		_studio.queue_free()
 	_remove_tree(SCRATCH)
+	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	get_tree().quit()
 
 

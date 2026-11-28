@@ -7,7 +7,7 @@ A small C++ library that tells Buddy Studio Desktop what the rest of the desktop
 - **Is the computer on battery?** The app then draws at most 30 frames a second (Windows; Linux
   and macOS are asked from GDScript, in `app/desktop_info.gd`).
 - **The desktop's interface scale** on X11 (`Xft.dpi`), where Godot only knows the screens' DPI.
-- **Per-monitor DPI awareness on Windows.** Godot 4.7 asks Windows for "system" DPI awareness,
+- **Per-monitor DPI awareness on Windows.** Godot (4.7 and 4.8) asks Windows for "system" DPI awareness,
   so on a second screen with another scale Windows stretches (blurs) the app's windows and
   reports the main screen's DPI for every screen. The library asks for per-monitor (v2)
   awareness first, while Godot is starting and before it opens a window. Switch it off with the

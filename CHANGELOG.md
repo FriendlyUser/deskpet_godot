@@ -1,5 +1,73 @@
 # Changelog
 
+## Unreleased: Godot 4.8 (release candidate 1)
+
+### Changed
+- **Made with Godot 4.8 RC 1** instead of 4.7.2. 4.8 is not final yet; this is the work done
+  ahead of it. `project.godot` says 4.8, and the automatic build gets Godot from
+  `godotengine/godot-builds`, which has every release candidate as well as every stable release
+  (`GODOT_VERSION` and `GODOT_STATUS` in `.github/workflows/build.yml` choose one).
+- Nothing in the app had to change: every script parses, every check passes, and the
+  DesktopWatch library built for 4.7 loads in 4.8 as it is (`compatibility_minimum = "4.7"`).
+  The only file 4.8 rewrote is `icon.svg.import` (two new import options).
+- The automatic build's Android step named Godot's settings file after the version with its
+  last part cut off, which worked for 4.7.2 (4.7) but would have given "4" for 4.8. It now
+  takes the first two parts.
+
+### New, with what 4.8 adds
+- **Searches forgive typos.** When a search on Buddy Studio's Help or Labels tab finds nothing,
+  it shows what is closest instead (words the help pages use, or label names) and says so:
+  "Nothing has "dnace". Showing "dance"." (Godot 4.8's `FuzzySearch`.)
+- **A game played with a gamepad leaves the mates alone.** While another window has the focus,
+  controller buttons no longer reach the app (`input_devices/joypads/ignore_joypad_on_unfocused_application`,
+  GH-120399; Godot turns it on by itself only in new projects). In the Steam Deck's gaming mode
+  the app has the focus, so its controls work as before.
+- **Long captions shrink instead of being cut off.** A caption in Buddy Studio's forms that is
+  too long for its place (renamed or translated on the Labels tab, say) now gets smaller text,
+  down to 11 px, before any of it is cut off; so do the narrow (phone) Studio's title and the
+  status line. Text that fits keeps its size. (`Label.resize_font_to_fit`.)
+
+### Free with 4.8 (nothing to change)
+- The brain and drawing speed-ups below.
+- Windows: very fast mice (1000 Hz and more) no longer cause stutter or CPU spikes while the
+  mouse moves over the mates (GH-109639; on unless
+  `input_devices/compatibility/windows/disable_raw_event_bulk_processing` is set).
+- macOS: the sound system sleeps when nothing plays (GH-117162). The app plays no sound at all,
+  so on a Mac that is a saving all the time it runs. (Not measured here: no Mac to measure on.)
+
+### Looked at, and not used
+- **Mipmaps that keep alpha coverage** (`Image.generate_mipmaps(…, preserve_alpha_test_coverage)`).
+  Tried on every buddy and drawn at mate sizes, they came out faded (Kori's ice turns ghostly,
+  most of all on a dark desktop): they are meant for cut-out textures, not see-through drawings
+  like these. They also take 60 to 150 times as long to make (12 to 25 ms a frame instead of 0.1
+  to 0.4), which would slow down every animation's loading. The usual mipmaps stay.
+- **Desktop notifications** (Windows only, GH-121711): the mates already announce things
+  themselves, on every system.
+- **Taskbar progress** (GH-121505): it shows the Godot editor's own progress, not a project's.
+- Raycasts that do not allocate, Trail3D, decals, contact shadows and ambient occlusion,
+  texture streaming, bone and compositor changes: physics and 3D, which the app does not use.
+- AnimationNodeObservers and Makima interpolation: they are for AnimationTree and animation
+  tracks; the mates are moved by their own brain, from picture sheets.
+- Pseudolocalization: it works on Godot's translations, and the app's words come from its own
+  labels (`config/labels.json`, renamed or translated on the Labels tab).
+- Theme sounds: the app has no sounds, and a desktop buddy should not click at you.
+- .NET 10: the app is all GDScript. Per-architecture macOS exports: the Mac build stays
+  universal (Apple silicon and Intel in one download).
+
+### Faster (measured with `tools/benchmark.gd`, same project and machine, 4.7.2 then 4.8 RC 1)
+- What each mate thinks every frame (its brain, all GDScript) takes 45% less time: 15 µs a
+  frame instead of 27, for every buddy. This is 4.8's faster property access (GH-122596).
+- The drawing scripts take about 8% less time. Loading buddies and writing and reading GIFs
+  take the same time (within 2%).
+- The whole app uses the same CPU and draws at the same frame rate (most of its time is the
+  graphics driver drawing the windows), and an exported Linux build uses the same memory
+  (369 MB against 374 MB, one mate).
+
+### Checked
+- On 4.8 RC 1: the 492 headless checks (9 of them for what is new with 4.8: the typo-forgiving
+  searches, the controller setting and captions that shrink), the desktop tour (53), the
+  command-line check (43), the quit check, and Windows, Linux, macOS (still universal: arm64
+  and x86_64) and Web exports. The exported Linux build runs and quits cleanly.
 ## Unreleased: Scarecrow and Jester
 
 ### New
@@ -26,17 +94,35 @@
   disk, Jester about 141 MB and 4.4 MB. The README, the About page, the help, the guides and the
   AI disclosure name them.
 
+### Fixed
+- **The app could fail to close.** Now and then, quitting right after mates had switched buddy
+  (seen in long runs with four mates, two at once on a busy computer) left the process running
+  for good, with nothing on screen. As the app quit it let go of every animation, and the mates'
+  last frame asked for them all again; if two of those were being decoded at once, one was still
+  waiting for a thread when Godot shut its thread pool down, and Godot then waits forever. That
+  last part is a bug in Godot itself (4.7.2, 4.8 RC 1 and its master branch: two low-priority
+  tasks still running at quit are enough). Now all the app's background work goes through one
+  place (`app/background_work.gd`): once quitting begins nothing new starts, what had started is
+  waited for, and a closed buddy draws and decodes nothing more. Every way out of the app (and of
+  the tests, the benchmark and the video tour) goes through it.
+
 ### Changed
 - The video tour (`docs/tutorial.mp4`, now 81 s) and the dancing picture at the top of the
   README (`docs/buddies.gif`) show all ten buddies: the first five dancing in step, then the
   other five, each in a dance of its own. `tools/tutorial/render_video.sh` now makes both.
 
 ### Checked
-- 26 more automatic checks (472 in all): both load with every animation, with their names,
+- 26 more automatic checks (472 before the fix above): both load with every animation, with their names,
   heights, dances and timings; their own dances are drawn at full size and nothing is shrunk on
   loading; and each lives a simulated minute and a half like the others.
 - The command-line check runs `--check-character` on both (43 checks), and the desktop tour
   turns a mate into each (53 checks).
+- A **quit check** (`tests/desktop/quit_check.sh`, also in the automatic build): five mates
+  switch buddy again and again, then the app quits while their new animations are being decoded,
+  and it must close by itself within 20 seconds, with no background work left. Before the fix it
+  never closed (5 rounds of 5); now it closes within a second, also with every core busy (10 of
+  10). Eleven more automatic checks (483 in all) cover the background work stopping, a closed
+  buddy staying closed, and the library reading a buddy afresh after closing them all.
 
 ## Unreleased: lighter on the computer, and checked from end to end before launch
 
