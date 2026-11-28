@@ -21,6 +21,7 @@ Buddy Studio is where buddies are made and changed. Open it from a buddy (right-
 - Set the frames per second, press **Play** to watch it, and click the picture to set where the feet are. Clicking into **This frame lasts** stops it on the frame shown, so you can give that frame its own time.
 - Press **Save** (Ctrl+S). Your buddy on the desktop changes straight away. Until then, **Not saved yet** shows next to it, **Undo** (Ctrl+Z) takes back the last change, and picking another buddy, closing Buddy Studio or quitting {app} asks whether to save first.
 - **Add pictures...** copies new pictures or GIFs into the buddy; **Replace this animation's pictures...** gives the animation picked a new picture or GIF, or makes several pictures its frames. Changes not saved yet are kept, and the new frames show straight away.
+- Touched up a picture in a paint program while Buddy Studio is open? Press **Reload list** in the Buddies tab: the new pixels show, and your changes not saved yet (frame times, feet, frames used) and **Undo** stay. A setting you wrote into `character.json` by hand meanwhile is kept when you save.
 - Nothing is deleted: when you save, the pictures of an animation you removed are moved into the buddy's `_removed` folder, so it does not come back by its file name.
 
 ## Good to know

@@ -360,7 +360,8 @@ func close_when_done(close: Callable) -> void:
 
 
 ## Looks for buddies again (after something was added or changed) and picks [param select_after]
-## (an id), or the buddy that was picked before.
+## (an id), or the buddy that was picked before. If that one has gone, the one the Animations tab
+## moved on to is picked (see [method _instead_of_gone]).
 func refresh(select_after: String = "") -> void:
 	var keep := select_after if select_after != "" else (_selected.id if _selected != null else "")
 	library.scan()
@@ -369,9 +370,23 @@ func refresh(select_after: String = "") -> void:
 			_built[key].call("refresh")
 	characters_changed.emit()
 	var info := library.find(keep)
-	if info == null and not library.available().is_empty():
-		info = library.available()[0]
+	if info == null:
+		info = _instead_of_gone()
 	select(info)
+
+
+## The buddy to pick when the one picked is not there any more (it was deleted, say): the one the
+## Animations tab moved on to, if it has been opened, so every tab shows the same buddy (that tab
+## only shows buddies made of pictures, and the first buddy is the drawn one built into the app);
+## else the first buddy. Null when there are none.
+func _instead_of_gone() -> CharacterLibrary.CharacterInfo:
+	var editor: Node = _built.get("animations")
+	if editor != null:
+		var folder: String = editor.call("edited_folder")
+		for info in library.available():
+			if info.folder == folder:
+				return info
+	return library.available()[0] if not library.available().is_empty() else null
 
 
 ## Shows a message in the title bar.

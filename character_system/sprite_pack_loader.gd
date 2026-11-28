@@ -420,7 +420,11 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 		for place: String in [src.file, src.folder]:
 			if _leaves_folder(place):
 				return "Clip '%s': \"%s\" is not inside the buddy's own folder." % [clip_name, place]
-		claimed[place_key(src.file if src.file != "" else src.folder)] = true
+		var place := place_key(src.file if src.file != "" else src.folder)
+		claimed[place] = true
+		# A picture in a folder ("sheets/walk_4x1.png") takes that folder too: it is not a folder
+		# of frames of its own.
+		claimed[place.get_slice("/", 0)] = true
 		sources[src.key] = src
 	return ""
 
@@ -482,7 +486,8 @@ static func normalise_key(raw: String) -> Array:
 	return [key, columns, rows]
 
 
-## Adds every image file and frame folder not already listed in character.json.
+## Adds every image file and frame folder not already listed in character.json (a folder holding
+## a picture it lists counts as listed).
 static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> void:
 	for file in list_files(dir):
 		if not is_image(file) or claimed.has(place_key(file)):
