@@ -42,6 +42,10 @@ const BUMP_REST := 0.6
 const FREE_SPAN_LIFE := 0.25
 ## The shortest walk a mate sets off on by itself, in character heights.
 const SHORTEST_WALK := 0.8
+## How much room (in character heights) a mate needs along its free stretch of floor, on one
+## side, to pick dance moves that travel across the floor by itself (the longest built-in one
+## goes about 1.5): hemmed in by the others, it picks moves that stay on the spot.
+const TRAVEL_ROOM := 1.6
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -755,7 +759,7 @@ func _choose_next() -> void:
 	if _settings.wander and r < 0.45 and _try_start_walk():
 		return
 	if _settings.auto_dance and r < 0.63:
-		start_random_dance(1 + _rng.randi_range(0, 1))
+		start_random_dance(1 + _rng.randi_range(0, 1), _room_to_travel())
 		return
 	if r < 0.78:
 		sit()
@@ -797,6 +801,17 @@ func _try_start_walk() -> bool:
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
 	return true
+
+
+## True if a mate choosing a dance by itself may pick moves that travel across the floor: always
+## when it has the screen to itself (or the mates do not bump into each other), otherwise only
+## with room for them ([constant TRAVEL_ROOM]) on one side of its free stretch of floor
+## ([method free_span]), so that it does not dance into the others and shove them along.
+func _room_to_travel() -> bool:
+	var free := free_span()
+	if free == Vector2(min_x(), max_x()):
+		return true
+	return maxf(free.y - foot_x, foot_x - free.x) >= TRAVEL_ROOM * height
 
 
 ## Hemmed in by the other mates (or by them and a screen edge), with nowhere to wander to: the
@@ -922,18 +937,21 @@ func _sleep_frame(dt: float) -> MoveFrame:
 	return f
 
 
-## Returns [pose, clip name] for the move being danced right now.
+## Returns [pose, clip name] for the move being danced right now. Once the dance is over, the
+## pose is the idle one (as [method _walk_frame] gives on arriving): going back to idling has
+## already made where the last pose left the feet the new spot to stand on, so the last pose
+## itself would move them on by its sway for one frame and then straight back.
 func _dance_frame() -> Array:
 	var s := _session
 	if s == null:
 		_set_state(State.IDLE, _random_idle(), 0.3)
-		return [_last, "idle"]
+		return [_idle_frame(), "idle"]
 
 	s.update(beat)
 	if s.finished:
 		_session = null
 		_set_state(State.IDLE, _random_idle(), 0.3)
-		return [_last, "idle"]
+		return [_idle_frame(), "idle"]
 
 	var t := beat - s.start_beat
 	if s.serial != _seen_serial:
@@ -955,11 +973,15 @@ func _dance_frame() -> Array:
 	return [f, move_clip]
 
 
-## Travelling moves head towards whichever side has room for them.
+## Travelling moves head towards whichever side has room for them: up to the screen edge, and, for
+## a mate dancing on its own, up to the other mates as well ([method free_span]), so that it does
+## not dance straight into one and shove it along the floor. (In the dance party every dancer goes
+## the shared way, unless a screen edge is in the way.)
 func _pick_direction(s: DanceSession) -> int:
-	var room_right := right_x - EDGE_MARGIN * height - foot_x
-	var room_left := foot_x - left_x - EDGE_MARGIN * height
 	var shared := s == _conductor.session
+	var free := Vector2(min_x(), max_x()) if shared else free_span()
+	var room_right := free.y - foot_x
+	var room_left := foot_x - free.x
 	var preferred: int
 	if shared:
 		preferred = s.dir
