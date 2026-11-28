@@ -1,7 +1,8 @@
 """The drawing kit for Buddy Studio Desktop's chibi buddies (Lark the bard, Rowan the swordsman).
 
-Nothing here starts from a picture: every buddy made with this kit is drawn by its own
-make_frames.py out of shapes, the way Kori and Ember are. This file holds what they share:
+No picture file goes into a buddy made with this kit: each is drawn by its own make_frames.py
+out of shapes, the way Kori and Ember are (Lark and Rowan's looks follow AI-generated reference pictures,
+which the scripts never read). This file holds what they share:
 
 - shapes (smooth curves through points, ovals, ribbons that swell and thin) and moving them
   about (3x3 matrices);
