@@ -10,6 +10,8 @@ extends SceneTree
 
 var _passed := 0
 var _failed := 0
+var _frames_run := 0
+var _fit_form: Control  # see _start_text_fit()
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
@@ -65,11 +67,18 @@ func _initialize() -> void:
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
-## is not yet in _initialize, so they run in the first frame instead.
+## is not yet in _initialize, so they run in the first frame instead. (One looks at text Godot
+## lays out as it draws, so the run ends a few frames later.)
 func _process(_delta: float) -> bool:
-	_test_studio()
-	_test_screen_scale()
-	_test_importer()
+	_frames_run += 1
+	if _frames_run == 1:
+		_test_studio()
+		_test_screen_scale()
+		_test_importer()
+		_start_text_fit()
+	if _frames_run < 4:
+		return false
+	_finish_text_fit()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
@@ -1739,6 +1748,34 @@ func _test_importer() -> void:
 
 ## What the app takes from Godot 4.8: a controller does nothing while another program has the
 ## focus, and a mistyped search in Buddy Studio still finds what was meant (FuzzySearch).
+## Godot 4.8 fits a label's text to its place (see StudioUI.fit_text): a caption in a form that
+## is too long gets smaller text rather than being cut off, and a short one keeps its size.
+## Godot does that as it draws, so this is looked at a few frames later (_finish_text_fit).
+func _start_text_fit() -> void:
+	_fit_form = VBoxContainer.new()
+	_fit_form.theme = StudioUI.make_theme()
+	root.add_child(_fit_form)
+	StudioUI.field(_fit_form, "Wander", SpinBox.new())
+	StudioUI.field(_fit_form, "Size of every window and menu", LineEdit.new())
+	StudioUI.field(_fit_form, "A caption much, much too long for the room a form gives it", LineEdit.new())
+
+
+func _finish_text_fit() -> void:
+	print("Godot 4.8: text too long for its place gets smaller")
+	var sizes: Array[int] = []
+	var normal := 0
+	for row in _fit_form.get_children():
+		var caption := row.get_child(0) as Label
+		sizes.append(caption.get_rendered_font_size())
+		normal = caption.maximum_font_size
+	_check(sizes[0] == normal, "a short caption keeps the normal size, even beside a taller field: %d (normal %d)" % [sizes[0], normal])
+	_check(sizes[1] < normal and sizes[1] > StudioUI.SMALLEST_TEXT_SIZE,
+		"a longer one is made smaller to fit, rather than cut off: %d" % sizes[1])
+	_check(sizes[2] == StudioUI.SMALLEST_TEXT_SIZE, "one far too long goes no smaller than %d (and is cut off): %d" % [
+		StudioUI.SMALLEST_TEXT_SIZE, sizes[2]])
+	_fit_form.free()
+
+
 func _test_godot_48() -> void:
 	print("Godot 4.8")
 	_check(ProjectSettings.get_setting("input_devices/joypads/ignore_joypad_on_unfocused_application") == true,

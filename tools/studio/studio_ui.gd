@@ -16,6 +16,12 @@ const TEXT := Color("#e8ebff")
 const MUTED := Color("#9aa0c3")
 const WARNING := Color("#ffb85c")
 
+## The size of ordinary text in the Studio, and with touch (see [method make_theme]).
+const TEXT_SIZE := 15
+const TOUCH_TEXT_SIZE := 16
+## The smallest text shrinks to when it is too long for its place (see [method fit_text]).
+const SMALLEST_TEXT_SIZE := 11
+
 
 ## The Studio's look: dark panels, rounded buttons, a bright accent. Applied to the Studio's
 ## root, so it never changes the look of anything else. With [param touch], everything is a
@@ -23,7 +29,7 @@ const WARNING := Color("#ffb85c")
 static func make_theme(touch: bool = false) -> Theme:
 	var theme := Theme.new()
 	var pad := 10 if touch else 5
-	theme.default_font_size = 16 if touch else 15
+	theme.default_font_size = TOUCH_TEXT_SIZE if touch else TEXT_SIZE
 	for kind in ["Label", "Button", "CheckBox", "CheckButton", "LineEdit", "TextEdit", "ItemList"]:
 		theme.set_color("font_color", kind, TEXT)
 	theme.set_color("font_selected_color", "ItemList", Color.BLACK)
@@ -115,6 +121,24 @@ static func heading(text: String) -> Label:
 	return l
 
 
+## Lets [param l]'s text shrink, down to [constant SMALLEST_TEXT_SIZE], when it is too long for
+## the room the label has, rather than being cut off: a caption renamed or translated on the
+## Labels tab, say, or a title on a narrow window. Text that fits keeps its normal size, and only
+## text too long even at the smallest size is still cut off. ([member Label.resize_font_to_fit],
+## new in Godot 4.8.) Returns [param l].
+static func fit_text(l: Label) -> Label:
+	var normal := l.get_theme_font_size("font_size") if l.has_theme_font_size_override("font_size") \
+			else (TOUCH_TEXT_SIZE if Platform.inside_window() else TEXT_SIZE)
+	l.resize_font_to_fit = true
+	l.minimum_font_size = mini(SMALLEST_TEXT_SIZE, normal)
+	l.maximum_font_size = normal
+	# The text is fitted to the label's height as well as its width, so the label is given one
+	# line of the normal size: left to itself, it would be as tall as the smallest size, and
+	# that is all the text would ever get.
+	l.custom_minimum_size.y = maxf(l.custom_minimum_size.y, ceilf(l.get_theme_font("font").get_height(normal)))
+	return l
+
+
 ## A quieter label for explanations.
 static func note(text: String) -> Label:
 	var l := label(text, true)
@@ -135,9 +159,11 @@ static func field(form: Container, caption: String, control: Control, control_wi
 		caption_width: float = 210.0) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	var l := label(caption)
-	# A fixed caption width keeps every row's control lined up under the one above.
+	# A fixed caption width keeps every row's control lined up under the one above. A caption
+	# too long for it is made smaller, and only cut off if it is far too long.
 	l.custom_minimum_size = Vector2(caption_width, 0)
 	l.clip_text = true
+	fit_text(l)
 	row.add_child(l)
 	control.custom_minimum_size = Vector2(control_width, 0)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL

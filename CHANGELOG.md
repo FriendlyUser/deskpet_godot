@@ -14,6 +14,46 @@
   last part cut off, which worked for 4.7.2 (4.7) but would have given "4" for 4.8. It now
   takes the first two parts.
 
+### New, with what 4.8 adds
+- **Searches forgive typos.** When a search on Buddy Studio's Help or Labels tab finds nothing,
+  it shows what is closest instead (words the help pages use, or label names) and says so:
+  "Nothing has "dnace". Showing "dance"." (Godot 4.8's `FuzzySearch`.)
+- **A game played with a gamepad leaves the mates alone.** While another window has the focus,
+  controller buttons no longer reach the app (`input_devices/joypads/ignore_joypad_on_unfocused_application`,
+  GH-120399; Godot turns it on by itself only in new projects). In the Steam Deck's gaming mode
+  the app has the focus, so its controls work as before.
+- **Long captions shrink instead of being cut off.** A caption in Buddy Studio's forms that is
+  too long for its place (renamed or translated on the Labels tab, say) now gets smaller text,
+  down to 11 px, before any of it is cut off; so do the narrow (phone) Studio's title and the
+  status line. Text that fits keeps its size. (`Label.resize_font_to_fit`.)
+
+### Free with 4.8 (nothing to change)
+- The brain and drawing speed-ups below.
+- Windows: very fast mice (1000 Hz and more) no longer cause stutter or CPU spikes while the
+  mouse moves over the mates (GH-109639; on unless
+  `input_devices/compatibility/windows/disable_raw_event_bulk_processing` is set).
+- macOS: the sound system sleeps when nothing plays (GH-117162). The app plays no sound at all,
+  so on a Mac that is a saving all the time it runs. (Not measured here: no Mac to measure on.)
+
+### Looked at, and not used
+- **Mipmaps that keep alpha coverage** (`Image.generate_mipmaps(…, preserve_alpha_test_coverage)`).
+  Tried on every buddy and drawn at mate sizes, they came out faded (Kori's ice turns ghostly,
+  most of all on a dark desktop): they are meant for cut-out textures, not see-through drawings
+  like these. They also take 60 to 150 times as long to make (12 to 25 ms a frame instead of 0.1
+  to 0.4), which would slow down every animation's loading. The usual mipmaps stay.
+- **Desktop notifications** (Windows only, GH-121711): the mates already announce things
+  themselves, on every system.
+- **Taskbar progress** (GH-121505): it shows the Godot editor's own progress, not a project's.
+- Raycasts that do not allocate, Trail3D, decals, contact shadows and ambient occlusion,
+  texture streaming, bone and compositor changes: physics and 3D, which the app does not use.
+- AnimationNodeObservers and Makima interpolation: they are for AnimationTree and animation
+  tracks; the mates are moved by their own brain, from picture sheets.
+- Pseudolocalization: it works on Godot's translations, and the app's words come from its own
+  labels (`config/labels.json`, renamed or translated on the Labels tab).
+- Theme sounds: the app has no sounds, and a desktop buddy should not click at you.
+- .NET 10: the app is all GDScript. Per-architecture macOS exports: the Mac build stays
+  universal (Apple silicon and Intel in one download).
+
 ### Faster (measured with `tools/benchmark.gd`, same project and machine, 4.7.2 then 4.8 RC 1)
 - What each mate thinks every frame (its brain, all GDScript) takes 45% less time: 15 µs a
   frame instead of 27, for every buddy. This is 4.8's faster property access (GH-122596).
@@ -24,9 +64,10 @@
   (369 MB against 374 MB, one mate).
 
 ### Checked
-- On 4.8 RC 1: the 472 headless checks, the desktop tour (53), the command-line check (43),
-  and Windows, Linux, macOS (still universal: arm64 and x86_64) and Web exports. The exported
-  Linux build runs and quits cleanly.
+- On 4.8 RC 1: the 491 headless checks (9 of them for what is new with 4.8: the typo-forgiving
+  searches, the controller setting and captions that shrink), the desktop tour (53), the
+  command-line check (43), the quit check, and Windows, Linux, macOS (still universal: arm64
+  and x86_64) and Web exports. The exported Linux build runs and quits cleanly.
 ## Unreleased: Scarecrow and Jester
 
 ### New
