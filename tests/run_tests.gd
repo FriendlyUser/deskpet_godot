@@ -3189,6 +3189,9 @@ func _test_settings_options() -> void:
 	_check(stopped and app.achievements.value("dances") >= 1 and app.achievements.value("moves_seen") >= 1,
 		"in a party started afterwards the dances and moves count (dances %d, moves seen %d)"
 			% [app.achievements.value("dances"), app.achievements.value("moves_seen")])
+	# (Dancing asked for the dance clips, decoded in the background: wait for that to finish, or
+	# the test run can hang when it quits, on work still queued in Godot's thread pool.)
+	stage.character.close()
 	stage.free()
 	window.free()
 	app.room.free()
