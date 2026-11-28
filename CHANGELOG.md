@@ -1,5 +1,84 @@
 # Changelog
 
+## Unreleased: Sherlock and Dracula, each made from one picture
+
+### Changed
+- **Sherlock and Dracula are new, and the old ones are gone.** Each is now made from one
+  picture supplied by the author, and looks exactly like that picture in every frame. Before
+  anything new went in, everything that showed the old looks was removed in a commit of its
+  own: all 19 sprite sheets of the two packs, the scripts that drew them from shapes, their two
+  README pictures, and the video tour and dancing GIF that showed them. The names, the clip
+  names, the dance names and the lengths of the dances are as before, so settings, saved moves
+  and shared setups carry over.
+  - **Dracula**: slicked-back hair with a widow's peak, pointed ears, big ruby eyes and one
+    small fang; a tall collar, a black cape lined with crimson and pinned with a ruby brooch, a
+    lace jabot, an embroidered waistcoat and white gloves. He stands with his cape held out on
+    one arm, and now and then waves, or sweeps the cape out with a glint on his fang. Sitting,
+    his little bat flutters down onto his glove. In Bat Swarm and Night Flight he fades out
+    under a swelling burst of smoke and back in again, and the bats bank into their turns.
+  - **Sherlock**: a checked deerstalker, tousled brown hair, big blue eyes, a tan trench coat
+    and a red tie. He raises his magnifying glass to his eye, which swims up large behind the
+    lens, and looks about through it; sitting, he turns it on his own boots; in On the Case the
+    kitten jumps up onto his hat, rides home, hops down and scampers off.
+- **Every clip of the two is drawn at 30 frames a second** (the old ones were drawn at 10 to
+  25). Parts move by fractions of a pixel and ease in and out, cloth follows on springs, and
+  every loop closes. For each clip the script measures the change from each frame to the next
+  and reports any that stands out from its neighbours; none does.
+- **Timed to how the app draws.** The app draws 30 or 60 times a second and counts a clip's
+  time from the moment it starts, so a frame that changes at exactly 1/30 s, 2/30 s... changes
+  on the very instants the app draws at, and whether the app then catches the old frame or the
+  new one is chance: some frames are shown twice and others skipped. (In a simulation of the
+  app drawing exactly 30 times a second, with half a millisecond of unevenness, a quarter of
+  the changes skipped a frame.) In these two packs every change comes half a screen refresh
+  early, between two of those instants; and a clip that is still moving when it starts again
+  ends with its first frame once more for the last 1/120 s, so that starting again cannot
+  stumble either. A new check plays every clip the way the app does, at 30 and at 60 frames a
+  second: every picture is shown, each for its own time.
+- **A new way to make a buddy**: `tools/puppet_art.py` makes one out of a single finished
+  picture, for when the picture itself is what should walk about. It lifts the figure off its
+  paper, cuts it into parts along the drawn lines (a few points are given along a line and the
+  script follows the line between them), paints in what each part hid, poses the parts like a
+  paper puppet, bends them softly where they join, and paints props in the picture's style.
+  `docs/MAKING_CHARACTERS.md` has a section on it, and each of the two buddies'
+  `_source/README.md` tells its own story.
+- Exporting an animation (Buddy Studio's Export tab, `--export`) leaves out a last frame that
+  is the first frame once more, shown for under 1/60 s: a GIF or a sheet has no use for it.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again with the new two.
+- **They are bigger.** The two packs take 22 MB on disk together (6 MB before): they hold
+  twice the frames or more, and a drawing with grain packs less tightly than flat colour.
+  (Saved colours are rounded to the nearest 4 of 255, which cannot be seen and halves the
+  files; without it they would be about 43 MB.) With every clip loaded at once Dracula takes about
+  206 MB and Sherlock about 200 MB (140 MB each before); standing about, with only the idle
+  clip, 40 MB and 41 MB (37 and 15 before). Clips other than the idle one are still let go a
+  minute after they were last shown.
+
+### Said plainly
+- **Two bundled buddies are now AI-generated artwork.** The two pictures were made with an AI
+  image generator, and what players see of Sherlock and Dracula is those pictures, cut up and
+  moved by scripts. Until now no picture in the app came from an image generator, and the
+  disclosure said so; it no longer does. `docs/AI_DISCLOSURE.md`, the README, the About page
+  (`help.about_ai`), `docs/STEAM.md` and the suggested answer for Steam's content survey are
+  changed to match. The two pictures are in the repository
+  (`characters/*/_source/picture.jpg`), because the scripts make everything from them; the
+  builds leave them out.
+- Their `height` in `character.json` is 172 for Sherlock (173 before) and 159 for Dracula (162
+  before, which counted the bat that hung from his collar): on screen they are as tall as they
+  were. The walk, drag and fall clips are a little longer than the old ones (0.6, 0.8 and
+  0.4 s); the dances keep their lengths.
+
+### Checked
+- 505 headless checks (496 before). New ones for the two packs: every clip changes frame
+  thirty times a second; played as the app plays them, at 30 and at 60 frames a second, no
+  picture is skipped and each is shown for its own time; no picture file is left in either
+  folder that its `character.json` does not use; and an exported walk leaves out the repeated
+  first frame.
+- For each of the 19 clips the script measured the change from every frame to the next, the
+  step from the last frame back to the first included: none stands out from its neighbours.
+- Rebuilding a clip from the script in the repository gives the same file, byte for byte.
+- On Godot 4.8 RC 1: the 505 headless checks, the desktop tour (53), the quit check (3 rounds)
+  and the command-line check (43).
+
 ## Unreleased: five buddies redrawn
 
 ### Changed
