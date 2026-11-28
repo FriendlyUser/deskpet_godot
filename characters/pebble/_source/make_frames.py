@@ -145,10 +145,10 @@ SOLID = ALPHA >= 0.999
 
 
 def carried_on(image, mask, reach=(1, 2, 4, 8)):
-    """An RGB array with the colours under `mask` carried on past its edge, so that making a
-    part smaller or turning it never mixes in what lay beside it in the picture. (Worked out at
-    half the size, which is quicker: these colours are never seen as they are, only mixed in a
-    little along an edge.)"""
+    """An RGB array with the colours under `mask` carried on past its edge: for giving the
+    figure's soft edge the figure's own colours in place of the background's that are mixed
+    into it there. (Worked out at half the size, which is quicker: these colours are never
+    seen as they are, only through a soft edge.)"""
     h, w = mask.shape
     keep = np.asarray(mask) > 0.5
     k = np.pad(keep, ((0, h % 2), (0, w % 2))).astype(np.float32)
@@ -352,7 +352,7 @@ def lay(image, paint, clip=None, alpha=1.0):
     """Lays what was drawn on a pa.Paint over the RGB array `image`, in place (only inside
     `clip`, a mask, if one is given)."""
     k = paint.k
-    layer = np.asarray(paint.image.convert("RGBa").reduce(k).convert("RGBA"), dtype=np.float32)
+    layer = np.asarray(paint.image.reduce(k), dtype=np.float32)
     x0, y0 = int(round(paint.box[0])), int(round(paint.box[1]))
     h, w = layer.shape[:2]
     a = layer[..., 3:4] / 255.0 * alpha
@@ -372,31 +372,16 @@ def brush(paint, points, colour, width, width_end=None, taper=0.0, taper_end=Non
 
 
 def cut(image, mask, pivot=None, name=""):
-    """A part: the pixels of the RGB array `image` under `mask` (0 to 1), with the part's own
-    colours carried on past its edge, so that drawing it smaller or turned never mixes in what
-    lay beside it."""
+    """A part: the pixels of the RGB array `image` under `mask` (0 to 1), cropped to what is
+    there. (Like pa.Part.cut, for a picture that is an array of numbers.)"""
     ys, xs = np.nonzero(mask > 0.004)
     if len(xs) == 0:
         raise ValueError(f"the mask for '{name}' covers nothing")
     room = 12
     x0, y0 = max(int(xs.min()) - room, 0), max(int(ys.min()) - room, 0)
     x1, y1 = min(int(xs.max()) + room + 1, mask.shape[1]), min(int(ys.max()) + room + 1, mask.shape[0])
-    m = np.asarray(mask[y0:y1, x0:x1], dtype=np.float32)
-    rgb = image[y0:y1, x0:x1]
-    rgb = np.where(m[..., None] > 0.02, rgb, carried_on(rgb, m))
-    data = np.dstack([rgb, m * 255.0])
+    data = np.dstack([image[y0:y1, x0:x1], np.asarray(mask[y0:y1, x0:x1], dtype=np.float32) * 255.0])
     return pa.Part(Image.fromarray(np.clip(np.rint(data), 0, 255).astype(np.uint8), "RGBA"), (x0, y0), pivot, name)
-
-
-def painted(paint, pivot=None, name=""):
-    """What was drawn on a pa.Paint, as a part: averaged down by how solid it is, and with its
-    colours carried on past its edge as cut() does (so that soft edges keep their own colour)."""
-    layer = np.asarray(paint.image.convert("RGBa").reduce(paint.k).convert("RGBA"), dtype=np.float32)
-    a = layer[..., 3] / 255.0
-    solid = a >= 0.5 * max(float(a.max()), 1e-3)
-    rgb = np.where(a[..., None] > 0.02, layer[..., :3], carried_on(layer[..., :3], solid))
-    data = np.clip(np.rint(np.dstack([rgb, a * 255.0])), 0, 255).astype(np.uint8)
-    return pa.Part(Image.fromarray(data, "RGBA"), (paint.box[0], paint.box[1]), pivot, name)
 
 
 def edge(mask):
@@ -568,8 +553,8 @@ flipper_l = cut(_flippers, _flip_l_mask, FLIPPER_L_PIVOT, "flipper_l")
 flipper_r = cut(_flippers, edge(FLIP_R_ALL), FLIPPER_R_PIVOT, "flipper_r")
 # The line of the left flipper's inner edge near the shoulder, which the picture does not have
 # (there the flipper runs into the body): laid over the flipper once it has lifted away.
-flipper_l_line = painted(brush(pa.Paint((170, 600, 215, 775)), [(196, 612), (196, 690), (195, 730), (191, 758)], LINE, 6.5, 6.0,
-                               taper=0.0, taper_end=0.12), FLIPPER_L_PIVOT, "flipper_l_line")
+flipper_l_line = brush(pa.Paint((170, 600, 215, 775)), [(196, 612), (196, 690), (195, 730), (191, 758)], LINE, 6.5, 6.0,
+                       taper=0.0, taper_end=0.12).part(FLIPPER_L_PIVOT, "flipper_l_line")
 end_l = cut(_ends, edge(END_L_ALL), BUTTON, "end_l")
 end_r = cut(_end_r, edge(END_R_ALL), BUTTON, "end_r")
 foot_l = cut(_feet, edge(tucked(FOOT_L, BODY) | _legs["l"]), FOOT_L_PIVOT, "foot_l")
@@ -682,7 +667,7 @@ def open_mouth(gape):
         inside_.ellipse(507, 521 + gape, 25, 2 + 0.3 * gape, TONGUE)
         hole = pa.Paint(box).polygon(shape, (255, 255, 255))
         inside_.image.putalpha(ImageChops.multiply(inside_.image.getchannel("A"), hole.image.getchannel("A")))
-    return painted(inside_, NECK, "mouth")
+    return inside_.part(NECK, "mouth")
 
 # ---------------------------------------------------------------- soft parts: the tuft and the scarf's ends
 
@@ -737,17 +722,6 @@ def flexed(part, pivot, bend):
 
 
 # ---------------------------------------------------------------- one frame
-class Stage(pa.Scene):
-    """A pa.Scene, but its picture() averages the colours down by how solid they are, so that
-    soft edges (of the snow, the hearts, the sleepy bubble) do not come out darker than they
-    were drawn."""
-
-    def picture(self):
-        out = np.array(self.canvas.convert("RGBa").reduce(self.k).convert("RGBA"))
-        out[out[..., 3] == 0] = 0
-        return out
-
-
 VIEW = (-1000.0, -1400.0, 2300.0, 1500.0)   # left, top, width, height of the scene, in units from the feet
 DENSITY = 0.245                           # saved pixels per unit: the picture is about four times the size of a frame
 
@@ -814,7 +788,7 @@ def render(pose, density=DENSITY):
     """One frame: Pebble in `pose`, as an RGBA array of the whole scene."""
     p = {**BASE, **pose}
     m = rig(p)
-    scene = Stage(VIEW, density, FEET, smooth=1 if density >= 1 else 2)
+    scene = pa.Scene(VIEW, density, FEET, smooth=1 if density >= 1 else 2)
     for part, matrix, alpha in things(p["behind"], m):
         scene.draw(part, matrix, alpha)
 
@@ -904,12 +878,7 @@ def prop(half_width, half_height, draw, name):
     from its middle, as a part."""
     cv = art.Canvas(-half_width, -half_height, 2 * half_width, 2 * half_height, 1.0)
     draw(cv)
-    data = cv.picture().astype(np.float32)
-    a = data[..., 3] / 255.0
-    solid = a >= 0.5 * max(float(a.max()), 1e-3)
-    rgb = np.where(a[..., None] > 0.02, data[..., :3], carried_on(data[..., :3], solid))
-    image = Image.fromarray(np.clip(np.rint(np.dstack([rgb, a * 255.0])), 0, 255).astype(np.uint8), "RGBA")
-    return pa.Part(image, (-half_width, -half_height), (0.0, 0.0), name)
+    return pa.Part(Image.fromarray(cv.picture(), "RGBA"), (-half_width, -half_height), (0.0, 0.0), name)
 
 
 def _stone(cv):
