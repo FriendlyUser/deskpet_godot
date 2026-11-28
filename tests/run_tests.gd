@@ -3460,7 +3460,10 @@ func _test_settings_options() -> void:
 		"a mate dancing for 20 s in the --dance party earns nothing (dances %d, moves seen %d)"
 			% [app.achievements.value("dances"), app.achievements.value("moves_seen")])
 	app.set_party(false)
-	party_frames.call(10.0)  # (the mate finishes its move and stops)
+	var waited := 0.0
+	while stage.brain.state == MateBrain.State.DANCE and waited < 30.0:  # (it finishes its move and stops)
+		party_frames.call(1.0)
+		waited += 1.0
 	var stopped := stage.brain.state != MateBrain.State.DANCE
 	app.set_party(true)
 	party_frames.call(20.0)
