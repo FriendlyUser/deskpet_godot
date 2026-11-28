@@ -20,6 +20,8 @@ var origin := Vector2.ZERO
 var whole_pixels := false
 
 var _frame := CharacterFrame.new()
+# The shapes of one drawing, collected so they are drawn together (see _draw).
+var _shapes := ShapeBatch.new()
 
 # A note shown above the mate for a few seconds (see announce()).
 var _note_title := ""
@@ -60,22 +62,29 @@ func use_character(new_character: CharacterBase) -> void:
 	queue_redraw()
 
 
+## Draws the shadow, the character and the particles, back to front. Everything made of shapes
+## is collected in one [ShapeBatch] and drawn in one go: the shadow, a character drawn in code
+## and the particles are then one draw call, however many shapes they have. (A picture
+## character's picture goes between the shadow and the particles, so for it they are two.)
+## Fewer draw calls matter most where pictures are drawn in software, without a graphics card.
 func _draw() -> void:
 	if brain == null or character == null:
 		return
 	var h := character_height
 	var feet := feet_in_window()
+	_shapes.clear()
 
 	# In the air the shadow stays on the floor and shrinks the higher the mate is.
 	var airborne := brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL
 	var floor_y := brain.floor_y - origin.y if airborne else feet.y
 	var lift := maxf(0.0, (brain.floor_y - brain.foot_y) / brain.height) if airborne else brain.body.y
-	MateRenderer.draw_floor(self, Vector2(feet.x, floor_y), h, character.aspect_ratio, lift, brain.energy, brain.beat)
+	MateRenderer.draw_floor(self, Vector2(feet.x, floor_y), h, character.aspect_ratio, lift, brain.energy, brain.beat, _shapes)
 
-	MateRenderer.draw_character(self, character, h, feet, brain.body, brain.facing, current_frame())
+	MateRenderer.draw_character(self, character, h, feet, brain.body, brain.facing, current_frame(), _shapes)
 
 	for p in brain.particles.items:
-		MateRenderer.draw_particle(self, p, Vector2(p.x, p.y) - origin, h)
+		MateRenderer.draw_particle(self, p, Vector2(p.x, p.y) - origin, h, _shapes)
+	_shapes.draw_on(self)
 
 	if _note_left > 0.0:
 		_draw_note(feet, h)

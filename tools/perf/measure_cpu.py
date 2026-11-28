@@ -75,6 +75,7 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
     "three-still": ("Kori, Lark and Rowan standing about",
                     {**STILL, "mates": [{"character": "kori"}, {"character": "lark"}, {"character": "rowan"}]}, []),
     "kori-dance": ("Kori dancing (the dance party)", {**STILL, "mates": [{"character": "kori"}]}, ["--dance"]),
+    "remix-dance": ("Remix (drawn in code) dancing", {**STILL, "mates": [{"character": "remix"}]}, ["--dance"]),
     "kori-nap": ("Kori asleep", {**STILL, "mates": [{"character": "kori"}]}, ["--nap"]),
     "kori-lively": ("Kori as installed (walks and dances on its own)", {"mates": [{"character": "kori"}]}, []),
 }

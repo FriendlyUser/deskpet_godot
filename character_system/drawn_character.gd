@@ -52,7 +52,16 @@ func paint(_p: Painter, _frame: CharacterFrame) -> void:
 	pass
 
 
-## Draws the character for one frame (see [method CharacterBase.draw_character]).
+## Draws the character for one frame (see [method CharacterBase.draw_character]): all its
+## shapes in one go, once [method paint] is done.
 func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	var painter := Painter.new(canvas, xform, height)
 	paint(painter, frame)
+	painter.flush()
+
+
+## Like [method draw_character], but leaves the character's shapes in [param shapes], after
+## whatever is in it already, to be drawn later together with whatever comes after them (the
+## shadow below and the sparkles above, in one draw call: see [MateView]).
+func add_shapes(shapes: ShapeBatch, canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
+	paint(Painter.new(canvas, xform, height, shapes), frame)
