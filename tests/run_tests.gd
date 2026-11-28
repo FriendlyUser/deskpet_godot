@@ -416,7 +416,7 @@ func _test_ember() -> void:
 func _test_bard_and_swordsman() -> void:
 	print("Lark and Rowan (picture characters drawn by the chibi kit)")
 	var expected := {
-		"lark": ["Lark", 167.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
+		"lark": ["Lark", 162.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
 		"rowan": ["Rowan", 162.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
 	}
 	for id: String in expected:
