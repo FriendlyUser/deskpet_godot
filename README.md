@@ -193,17 +193,19 @@ trail of light, and back), **Whirlwind** (a crouch while the wind gathers, two t
 cape thrown wide in a ring of wind, and the sword held high in a burst of sparks) and
 **Knight's Salute** (the sword upright before his face, then a bow with his hand on his heart).
 
-Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
-with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
-part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part).
-They fill the roles DeskDancer's Lyra and Sprig have there (neither can come over: Lyra is an
-artist's drawing, and Sprig is fan art), and share nothing with them but being a bard and a
-swordsman.
+Pebble, Lark and Rowan are **picture puppets**. Each is made from one picture of the character
+(`reference.*` in its `_source` folder): the script beside it cuts the picture into parts (a
+head, arms, a cape, a sword, a lute...), paints in what each part covered, and moves, turns and
+bends the parts frame by frame, with `tools/puppet_art.py`. Standing still, each of them is its
+picture. Lark and Rowan fill the roles DeskDancer's Lyra and Sprig have there (neither can come
+over: Lyra is an artist's drawing, and Sprig is fan art), and share nothing with them but being
+a bard and a swordsman.
 
-**Where the looks come from.** Pebble, Scarecrow, Jester, Lark and Rowan each follow a reference
-picture that the app's author made with an AI image generator. No pixel of those pictures is in
-the app or in this repository: every frame is drawn from shapes by the buddy's own script, as
-for the others. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+**Where the looks come from.** The pictures Pebble, Lark and Rowan are made from were made by
+the app's author with an AI image generator, so AI-generated art is in the app as those three
+buddies. Scarecrow and Jester each follow a reference picture made the same way, but are drawn
+from shapes by their scripts: no pixel of those two pictures is in the app or in this
+repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -422,10 +424,11 @@ characters/            the characters that come with the app
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
-  pebble/              Pebble the penguin (the same)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
-  lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
-  _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
+  pebble/, lark/, rowan/
+                       Pebble the penguin, Lark the bard and Rowan the swordsman: picture puppets,
+                       each made from the picture in its _source folder by the script beside it
+  _chibi/chibi.py      a drawing kit for chibi people drawn from shapes (no bundled buddy uses it now)
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -437,7 +440,9 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester)
+  chibi_art.py         drawing tools for buddies drawn by a script (Sherlock, Dracula, Scarecrow, Jester),
+                       and the builder of every script-made pack's sheets and character.json
+  puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
@@ -617,13 +622,14 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
-and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
-directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those nine
-buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
-sound generator made any of the bundled pictures or animations. The designs of five of them
-(Pebble, Scarecrow, Jester, Lark and Rowan) follow AI-generated reference pictures made by the
-author, which are not in the app.
+help, and the scripts that make the pictures of Kori, Ember, Pebble, Sherlock, Dracula,
+Scarecrow, Jester, Lark and Rowan) was written by **Claude**, Anthropic's AI model, in Claude
+Code, with David Li directing the work. Every such commit says so in a
+`Co-Authored-By: Claude ...` line. **Pebble, Lark and Rowan are made from pictures the author
+made with an AI image generator**: a script cuts each picture into parts and animates them.
+Scarecrow and Jester follow AI-generated reference pictures that are not in the app; they, Kori,
+Ember, Sherlock and Dracula are drawn by scripts, out of shapes, and Remix by the app's own
+code. No AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 

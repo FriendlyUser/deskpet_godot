@@ -220,21 +220,21 @@ file names above):
 Kori's own `character.json` (in `res://characters/kori`) is a real example with sheets,
 durations and anchors.
 
-### Drawing one with a script
+### Making one with a script
 
-Kori, Ember, Sherlock, Dracula, Pebble, Scarecrow, Jester, Lark and Rowan are not made from
-picture files: a Python script in each one's `_source` folder draws every frame. (Five of them
-follow an AI-generated reference picture for their look; the script still draws everything from shapes.) Sherlock's,
-Dracula's, Pebble's, Scarecrow's and Jester's use `tools/chibi_art.py`, drawing
-tools for this kind of 2D chibi buddy (numpy and Pillow only): smooth shapes, cel shading and
-rim light, eyes, brows and mouths, arms that bend at the elbow, cloth that swings on springs,
-and `build_pack`, which draws each clip, saves frames that do not change only once, and writes
-the sheets, their `.import` files and `character.json`. Each clip is a short function from time
-to a pose and one `render` function draws any pose, so a new dance is a new function and a
-line in `CLIPS`. Lark's and Rowan's use `characters/_chibi/chibi.py`, a kit of the same kind with
-its own way of lighting every part (soft cel shadows in two depths, a rim of light, coloured
-outlines, shadows cast from one part onto another, shine on hair; its README explains it). To
-start your own, copy one of those `_source` folders into a new buddy's folder.
+The buddies that come with the app (all but Remix) are not made from picture files by hand: a
+Python script in each one's `_source` folder makes every frame, and writes the sheets, their
+`.import` files and `character.json`. There are two ways, and you can copy either.
+
+**Drawn from shapes.** Kori, Ember, Sherlock, Dracula, Scarecrow and Jester are drawn from
+nothing but shapes. (Scarecrow and Jester follow an AI-generated reference picture for their
+look; the script still draws everything.) Sherlock's, Dracula's, Scarecrow's and Jester's use
+`tools/chibi_art.py`, drawing tools for this kind of 2D chibi buddy (numpy and Pillow only):
+smooth shapes, cel shading and rim light, eyes, brows and mouths, arms that bend at the elbow,
+cloth that swings on springs, and `build_pack`, which draws each clip, saves frames that do not
+change only once, and writes the pack. Each clip is a short function from time to a pose and
+one `render` function draws any pose, so a new dance is a new function and a line in `CLIPS`.
+To start your own, copy one of those `_source` folders into a new buddy's folder.
 
 ```bash
 cd characters/sherlock/_source
@@ -247,6 +247,37 @@ python3 make_frames.py --showcase      # the picture in the README (docs/sherloc
 A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the size, and gets
 a `scale` in `character.json` so the app draws it back up to size: that is how the two
 ten-second dances keep their memory down.
+
+**From one picture, as a puppet.** Pebble, Lark and Rowan each start from a single finished
+picture of the character (`reference.*` in the `_source` folder; theirs were made by the app's
+author with an AI image generator). The script cuts the picture into parts (a head, arms, legs,
+a cape, whatever is held), paints in what each part covered, and moves, turns and bends the
+parts frame by frame like a cut-out puppet, with `tools/puppet_art.py`; `build_pack` then
+writes the pack as above. Standing still, the buddy is the picture, line for line. Use this
+when you have one picture you love and want it to move without it being redrawn:
+
+1. Put the picture in `characters/<name>/_source/`, with an empty file called `.gdignore`
+   beside it so that Godot does not import it. A plain background of one colour is easiest to
+   cut away.
+2. Copy the script of the buddy most like yours (Pebble: a round animal; Lark: a person holding
+   something across the body; Rowan: a person with a cape and something held up). Every number
+   in it that is a place in the picture has to be read off your picture again: the parts'
+   shapes, the joints they turn about, and where the feet stand.
+3. Look at the parts by themselves and at the buddy on white, on green and on black before
+   building everything; the top of each script lists its quick looks.
+
+```bash
+cd characters/lark/_source
+python3 make_frames.py --parts parts.png   # every part by itself
+python3 make_frames.py --check             # is the first idle frame still the picture?
+python3 make_frames.py --still still.png   # at rest, large, on white, green and near-black
+python3 make_frames.py                     # every animation (about three and a half minutes)
+```
+
+What a puppet cannot do is show a side the picture does not have: it cannot turn round, and a
+pose far from the picture's own needs the hidden bits painted by the script (each buddy's
+`_source/README.md` lists what its script paints). Faces change by painting over the picture's
+own: lids for a blink, a small new mouth.
 
 ### Checking your character
 
