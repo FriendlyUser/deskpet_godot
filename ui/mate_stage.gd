@@ -106,6 +106,8 @@ var _area := Rect2i()
 var _last_pos := Vector2i(-1000000, -1000000)
 # What the window shows: the picture last drawn (null = draw it again on the next frame).
 var _shown: MatePicture = null
+# The frame the mate was last asked to be drawn on (see _redraw_if_changed and follow_brain).
+var _queued_frame := -1
 
 var _pressed := false
 var _dragging := false
@@ -291,6 +293,26 @@ func _process(delta: float) -> void:
 	frame_count += 1
 
 
+## Moves the window to where the brain says the mate is now, in the same frame, after something
+## other than this stage moved it: the mates bumping into each other ([method
+## BuddyDesktopApp.bump_mates]), which comes after every stage's own frame. Otherwise the window
+## would follow a frame late, and for that frame a mate knocked hard could be drawn partly outside
+## its window, with clicks landing where it was. The window only moves when the mate moved by a
+## whole pixel, and the part that takes clicks is brought up to date too. Does nothing inside a
+## room (the mate is simply drawn where it is) or while paused.
+func follow_brain() -> void:
+	if brain == null or paused or inside:
+		return
+	_apply_position()
+	_update_click_through(false)
+	if _queued_frame == Engine.get_process_frames():
+		# Already to be drawn this frame, from the brain as it is by then: the picture kept to
+		# compare the next frame with is that one.
+		_shown = view.picture()
+	else:
+		_redraw_if_changed()
+
+
 ## Looks up which screen the mate is on, that screen's scale and its usable area (the part
 ## the taskbar or the dock leaves free), and sets the next look for later.
 func _check_screen() -> void:
@@ -317,6 +339,7 @@ func _redraw_if_changed() -> void:
 	if _shown == null or _shown.looks_different(next):
 		view.queue_redraw()
 		_shown = next
+		_queued_frame = Engine.get_process_frames()
 		redraw_count += 1
 		if not inside:
 			# Only this window is drawn and shown again; the other mates' windows keep what they
@@ -362,8 +385,9 @@ static func pointer_on_screen(max_age: float = 0.0) -> Vector2i:
 
 
 ## Keeps clicks on the empty part of the stage (or, in ghost mode, every click) from being
-## swallowed: see "Letting clicks through" at the top. Called every frame.
-func _update_click_through() -> void:
+## swallowed: see "Letting clicks through" at the top. Called every frame, with [param fade] true:
+## that also fades a mate in ghost mode a step further (so false when called again in the frame).
+func _update_click_through(fade: bool = true) -> void:
 	var ghost: bool = app.ghost_mode()
 	var points := maxf(_scaling, 1.0)
 	# On Windows the hole around the pointer must follow it closely (and asking is cheap there).
@@ -375,7 +399,7 @@ func _update_click_through() -> void:
 	_pointer_near = Rect2(Vector2.ZERO, Vector2(window.size)).grow(NEAR_POINTS * points).has_point(pointer)
 	# In ghost mode the mate fades while the pointer is near, so it is plain the clicks go past it.
 	var alpha := GHOST_ALPHA if ghost and _pointer_near else 1.0
-	if not is_equal_approx(view.modulate.a, alpha):
+	if fade and not is_equal_approx(view.modulate.a, alpha):
 		view.modulate.a = move_toward(view.modulate.a, alpha, 0.08)
 		redraw()
 

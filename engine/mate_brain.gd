@@ -36,6 +36,12 @@ const MAX_SLIDE := 4.0
 const SLIDE_FRICTION := 7.0
 ## Bumps from other mates closer together than this (seconds) count as one (see [method bump]).
 const BUMP_REST := 0.6
+## How long (seconds) what [MateCrowd] last said about the floor free for this mate is believed
+## (see [method set_free_span]). The crowd says it on every frame; once it stops (the switch
+## turned off, or the other mates gone), the mate soon has the whole screen to itself again.
+const FREE_SPAN_LIFE := 0.25
+## The shortest walk a mate sets off on by itself, in character heights.
+const SHORTEST_WALK := 0.8
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -123,6 +129,14 @@ var _bump_side := 0
 var _bump_strength := 0.0
 # Sliding along the floor after being knocked by a thrown mate, in pixels per second.
 var _slide_v := 0.0
+# The stretch of floor this mate can walk along without bumping into another (see
+# set_free_span), and how long ago the crowd said so.
+var _free_from := -INF
+var _free_to := INF
+var _free_age := INF
+# True while the walk is one the mate chose itself (wandering), which is ended early when another
+# mate is in the way; false for a walk it was sent on (walk_to).
+var _wandering := false
 var _blink_in := 2.0
 var _blink_t := 0.0
 var _zzz_in := 0.0
@@ -286,6 +300,7 @@ func sleep(seconds: float = 0.0) -> void:
 func walk_to(x: float) -> void:
 	_stop_own_session()
 	_walk_target = _clamp_x(x)
+	_wandering = false
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
 
@@ -404,6 +419,43 @@ func walking_direction() -> int:
 	return 1 if _walk_target - _base_x >= 0.0 else -1
 
 
+## Where the feet are heading, in screen pixels: the end of the walk while walking, otherwise
+## where they are. (The other mates leave room for a walk that has begun: see [method set_free_span].)
+func heading_for() -> float:
+	return _walk_target if state == State.WALK else foot_x
+
+
+## [MateCrowd] tells the mate, on every frame, the stretch of floor it can walk along without
+## bumping into another mate: from [param from_x] to [param to_x] (screen pixels, for its feet;
+## -INF and INF where nobody is in the way). Wandering then only picks somewhere in that stretch,
+## so a walk is not begun only to be cut short (see [method free_span]), and a walk the mate
+## chose itself that now heads past it, because another mate came into the way, ends at its edge
+## instead of bumping into the other. (A walk it was sent on with [method walk_to] is left as it is.)
+func set_free_span(from_x: float, to_x: float) -> void:
+	if is_nan(from_x) or is_nan(to_x):
+		return
+	_free_from = from_x
+	_free_to = to_x
+	_free_age = 0.0
+	if state == State.WALK and _wandering:
+		if _walk_target >= _base_x:
+			_walk_target = maxf(_base_x, minf(_walk_target, to_x))
+		else:
+			_walk_target = minf(_base_x, maxf(_walk_target, from_x))
+
+
+## The stretch of floor this mate can walk along without bumping into another, as x (from) and
+## y (to), in screen pixels for its feet, inside the screen edges: what [MateCrowd] last said (see
+## [method set_free_span]), or the whole screen when the mate is on its own or the mates do not
+## bump into each other. With mates on both sides close by, x can be more than y.
+func free_span() -> Vector2:
+	var lo := min_x()
+	var hi := max_x()
+	if _free_age < FREE_SPAN_LIFE and _settings.collide:
+		return Vector2(maxf(lo, _free_from), minf(hi, _free_to))
+	return Vector2(lo, hi)
+
+
 ## How fast the mate is moving, in screen pixels per second: thrown or falling, carried by the
 ## mouse, walking, or sliding along the floor after a knock. Zero when it stays where it is.
 func velocity() -> Vector2:
@@ -498,6 +550,7 @@ func update(dt: float) -> void:
 	_state_time += dt
 	clip_time += dt
 	_awake += dt
+	_free_age += dt
 	beat = _clock.beat()
 
 	if on_floor():
@@ -712,18 +765,45 @@ func _choose_next() -> void:
 		_set_state(State.IDLE, _random_idle(), 0.0)
 
 
+## Picks somewhere to wander to and sets off, returning true; or returns false to do something
+## else. On its own a mate may pick anywhere on the screen (and does something else when that is
+## too close by). Next to other mates it only picks a spot along its free stretch of floor
+## ([method free_span]) at least [constant SHORTEST_WALK] of its height away, so the others never
+## cut its walk short; and when the others leave it no such spot (see [method _look_round]), it
+## turns round instead, which counts as its move (true).
 func _try_start_walk() -> bool:
-	var lo := left_x + EDGE_MARGIN * height
-	var hi := right_x - EDGE_MARGIN * height
+	var lo := min_x()
+	var hi := max_x()
 	if hi - lo < height:
 		return false
-	var target := lo + _rng.randf() * (hi - lo)
-	if absf(target - _base_x) < 0.8 * height:
-		return false
+	var free := free_span()
+	var shortest := SHORTEST_WALK * height
+	var target: float
+	if free == Vector2(lo, hi):
+		target = lo + _rng.randf() * (hi - lo)
+		if absf(target - _base_x) < shortest:
+			return false
+	else:
+		# The parts of the free stretch far enough away, to the left and to the right.
+		var left := maxf(0.0, _base_x - shortest - free.x)
+		var right := maxf(0.0, free.y - _base_x - shortest)
+		if left + right < 1.0:
+			_look_round()
+			return true
+		var pick := _rng.randf() * (left + right)
+		target = free.x + pick if pick < left else _base_x + shortest + (pick - left)
 	_walk_target = target
+	_wandering = true
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
 	return true
+
+
+## Hemmed in by the other mates (or by them and a screen edge), with nowhere to wander to: the
+## mate turns round to look the other way, and stands a little while before choosing again.
+func _look_round() -> void:
+	facing = -facing
+	_set_state(State.IDLE, 1.5 + _rng.randf() * 2.5, 0.0)
 
 
 ## While the mouse is over the mate, it smiles and looks at the pointer.

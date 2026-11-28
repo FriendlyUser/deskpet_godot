@@ -11,10 +11,17 @@ class_name MateCrowd
 ## [br]- A mate that walks into another turns round (or stops), and the other one wobbles.
 ## [br]- A thrown or falling mate that hits another from the side bounces off it: the two share
 ##   out their sideways speed (the one that was hit slides back a little and wobbles) and the
-##   flier hops up a little. One that comes down hard on another's head bounces off to the side;
-##   one that comes down gently slips down beside it, and where there is no room for it on the
-##   floor, the others make room once it has landed.
-## [br]- A mate carried by the mouse pushes the others aside but is not moved itself.
+##   flier hops up a little. One that comes down hard on another's head bounces off to the side
+##   that has room for it; one that comes down gently sits on the head and slides off that way.
+##   Only where neither side has room does it come down where it is, and the others make room
+##   for it once it has landed.
+## [br]- A mate carried by the mouse pushes the others aside but is not moved itself, and the mates
+##   it pushes push those behind them just as quickly. One carried right across another sweeps it
+##   along the way it is going.
+## [br]- Mates never walk through each other, so each wanders along its own stretch of floor, up
+##   to its neighbours: every mate on the floor is told where that stretch ends
+##   ([method MateBrain.set_free_span]), so that it does not set off for a spot behind another.
+##   Throwing a mate, or carrying it, over the others changes their order.
 ## [br]Only mates in the same place meet: on the desktop each screen is a place of its own (the
 ## brains of mates on different monitors have different edges), and in a [MateRoom] the room is one.
 ##
@@ -39,8 +46,12 @@ const EASE_RATE := 6.0
 const EASE_SPEED := 2.0
 ## [constant EASE_RATE] while a mate carried by the mouse does the pushing (it has to keep up).
 const CARRIED_EASE_RATE := 25.0
-## [constant EASE_SPEED] while a mate carried by the mouse does the pushing.
+## [constant EASE_SPEED] while a mate carried by the mouse does the pushing. Mates it pushes into
+## others push them just as quickly (see [method _pushed_by_hand]).
 const CARRIED_EASE_SPEED := 8.0
+## How far back (seconds) to look at where a mate carried by the mouse was, to tell whether it has
+## been swept right across another's middle (see [method _carried_side]).
+const SWEEP_LOOK_BACK := 0.12
 ## How readily a dancer in the dance party gives way, against 1 for any other mate on the floor.
 const PARTY_GIVE := 0.2
 ## How bouncy a hit between two mates is: 0 stops dead, 1 bounces back as fast as it came.
@@ -60,14 +71,20 @@ const HOP_SPEED := 4.0
 const HEAD_BOUNCE_SPEED := 3.0
 ## The least sideways speed a mate that lands on another's head slides off with (heights per second).
 const SLIDE_OFF := 1.6
-## How far above another's head (in that mate's heights) a flier's feet may have been a frame
-## before for it to count as coming down on top rather than hitting it from the side.
+## How far below the top of another's head (in that mate's heights) the feet of a flier coming in
+## from the side may have been a frame before, for it to count as coming down on top rather than
+## hitting it from the side.
 const HEAD_ROOM := 0.12
+## How far into another's head (in that mate's heights) the feet of a flier that was right over
+## it may have been a frame before, for it still to be coming down on the head rather than in the
+## other's body already (where it came down because there was no room beside it).
+const HEAD_SINK := 0.02
 
 
 ## Sorts out every pair of [param brains] that bump into each other this frame, [param dt]
-## seconds long. Call it once a frame, after every brain has moved. Brains that are null, or whose
-## "Mates bump into each other" switch is off, are left alone.
+## seconds long, then tells each mate on the floor how far it can walk ([method _share_out_floor]).
+## Call it once a frame, after every brain has moved. Brains that are null, or whose "Mates bump
+## into each other" switch is off, are left alone.
 static func step(brains: Array[MateBrain], dt: float) -> void:
 	if is_nan(dt):
 		return
@@ -80,6 +97,7 @@ static func step(brains: Array[MateBrain], dt: float) -> void:
 	for i in range(brains.size()):
 		var brain := brains[i]
 		widths[i] = half_width(brain) if brain != null and brain.bumps_into_others() else 0.0
+	var by_hand := _pushed_by_hand(brains, widths)
 	for i in range(brains.size()):
 		if widths[i] <= 0.0:
 			continue
@@ -94,7 +112,8 @@ static func step(brains: Array[MateBrain], dt: float) -> void:
 					and b.state != MateBrain.State.FALL:
 				continue
 			if same_place(a, b):
-				_meet(a, b, dt)
+				_meet(a, b, dt, brains, not by_hand.is_empty() and (by_hand[i] != 0 or by_hand[j] != 0))
+	_share_out_floor(brains, widths)
 
 
 ## True when two mates are in the same place (the same screen, or the same room), going by the
@@ -121,29 +140,34 @@ static func overlap(a: MateBrain, b: MateBrain) -> float:
 
 # ---- The kinds of meeting ------------------------------------------------------------------
 
-## Two mates in the same place: sorts out whatever kind of bump it is.
-static func _meet(a: MateBrain, b: MateBrain, dt: float) -> void:
+## Two mates in the same place: sorts out whatever kind of bump it is. [param crowd] is every
+## mate, for a flier to find room beside the one it lands on. [param by_hand] is true when either
+## is being pushed by a mate carried by the mouse ([method _pushed_by_hand]).
+static func _meet(a: MateBrain, b: MateBrain, dt: float, crowd: Array[MateBrain], by_hand: bool) -> void:
 	var a_flies := a.state == MateBrain.State.FALL
 	var b_flies := b.state == MateBrain.State.FALL
 	if a_flies and b_flies:
 		_fliers_meet(a, b, dt)
 	elif a_flies:
-		_flier_hits(a, b, dt)
+		_flier_hits(a, b, dt, crowd)
 	elif b_flies:
-		_flier_hits(b, a, dt)
+		_flier_hits(b, a, dt, crowd)
 	elif a.state != MateBrain.State.DRAG or b.state != MateBrain.State.DRAG:
-		_ease_apart(a, b, dt)
+		_ease_apart(a, b, dt, by_hand)
 
 
 ## Two mates that are not in the air (one of them may be carried by the mouse): if they overlap,
-## eases them apart, and a mate that walked into the other turns round.
-static func _ease_apart(a: MateBrain, b: MateBrain, dt: float) -> void:
+## eases them apart, and a mate that walked into the other turns round. With [param by_hand] true
+## (either is being pushed by a carried mate) they part as quickly as a carried mate pushes.
+static func _ease_apart(a: MateBrain, b: MateBrain, dt: float, by_hand: bool) -> void:
 	var depth := overlap(a, b)
 	if depth <= 0.0 or _overlap_y(a, b) <= 0.0:
 		return
 	# Which way b is from a. Mates exactly on top of each other part with the first on the left.
 	var side := 1 if b.foot_x >= a.foot_x else -1
 	var carried := a.state == MateBrain.State.DRAG or b.state == MateBrain.State.DRAG
+	if carried:
+		side = _carried_side(a, b, side)
 	_walked_into(a, b, side)
 	_walked_into(b, a, -side)
 	if carried:
@@ -159,8 +183,8 @@ static func _ease_apart(a: MateBrain, b: MateBrain, dt: float) -> void:
 	var gentle := maxf(give_a, give_b)
 	if gentle <= 0.0:
 		return
-	var rate := CARRIED_EASE_RATE if carried else EASE_RATE
-	var speed := CARRIED_EASE_SPEED if carried else EASE_SPEED
+	var rate := CARRIED_EASE_RATE if carried or by_hand else EASE_RATE
+	var speed := CARRIED_EASE_SPEED if carried or by_hand else EASE_SPEED
 	# How far apart they move this frame, between them.
 	var want := minf((depth + GAP * minf(a.height, b.height)) * (1.0 - exp(-rate * dt)),
 			speed * maxf(a.height, b.height) * dt) * gentle
@@ -184,6 +208,52 @@ static func _ease_apart(a: MateBrain, b: MateBrain, dt: float) -> void:
 		a.shove(-side * minf(short, limit_a - moved_a))
 
 
+## Which way [param b] is pushed from [param a] (+1: to the right) when one of the two is carried by
+## the mouse: [param side], the way it is from it, unless the carried one has just been swept right
+## across the other's middle (it was on the far side of it [constant SWEEP_LOOK_BACK] seconds ago).
+## Then the other is pushed on the way the carried one is going, instead of being shoved one way
+## while it is met and straight back the other way once its middle is passed.
+static func _carried_side(a: MateBrain, b: MateBrain, side: int) -> int:
+	var held := a if a.state == MateBrain.State.DRAG else b
+	var other := b if held == a else a
+	var was := held.foot_x - held.velocity().x * SWEEP_LOOK_BACK
+	var then := signf(other.foot_x - was)  # which side of the carried one the other was on
+	if then == 0.0 or then == signf(other.foot_x - held.foot_x):
+		return side
+	return int(then) if other == b else -int(then)
+
+
+## Which of [param brains] are being pushed by a mate carried by the mouse, directly or through
+## the mates in between (1, or 0; [param widths] as in [method step]). Those push the mates they
+## are pushed into as quickly as the carried one pushes them ([constant CARRIED_EASE_SPEED]), so a
+## carried mate never shoves one mate right through another. Empty when nobody is carried, which
+## is nearly always.
+static func _pushed_by_hand(brains: Array[MateBrain], widths: PackedFloat64Array) -> PackedByteArray:
+	var marks := PackedByteArray()
+	for i in range(brains.size()):
+		if widths[i] > 0.0 and brains[i].state == MateBrain.State.DRAG:
+			marks.resize(brains.size())
+			marks[i] = 1
+	if marks.is_empty():
+		return marks
+	# Spread from mate to mate on the floor, through every overlap, until nobody new is reached.
+	var spreading := true
+	while spreading:
+		spreading = false
+		for i in range(brains.size()):
+			for j in range(i + 1, brains.size()):
+				if marks[i] == marks[j] or widths[i] <= 0.0 or widths[j] <= 0.0:
+					continue
+				var a := brains[i]
+				var b := brains[j]
+				var pushed := b if marks[i] != 0 else a
+				if pushed.on_floor() and overlap(a, b) > 0.0 and _overlap_y(a, b) > 0.0 and same_place(a, b):
+					marks[i] = 1
+					marks[j] = 1
+					spreading = true
+	return marks
+
+
 ## [param walker] has run into [param other], which is on [param side] of it (+1: to the right).
 ## If it was walking that way, it turns round (or stops), and the other one wobbles.
 static func _walked_into(walker: MateBrain, other: MateBrain, side: int) -> void:
@@ -193,47 +263,90 @@ static func _walked_into(walker: MateBrain, other: MateBrain, side: int) -> void
 
 
 ## A thrown or falling mate [param flier] meets [param other], which is on the floor or carried by
-## the mouse: it comes down on other's head and bounces off to the side, or hits it from the side
-## and bounces back.
-static func _flier_hits(flier: MateBrain, other: MateBrain, dt: float) -> void:
+## the mouse: it comes down on other's head and goes off to the side, or hits it from the side
+## and bounces back. [param crowd] is every mate (see [method _land_on_head]).
+static func _flier_hits(flier: MateBrain, other: MateBrain, dt: float, crowd: Array[MateBrain]) -> void:
 	var speed := flier.velocity()
 	# Where the flier was a frame ago (near enough).
 	var before := Vector2(flier.foot_x, flier.foot_y) - speed * dt
 	var dx := flier.foot_x - other.foot_x
 	var dx_before := before.x - other.foot_x
-	# So fast that it went right through the other between two frames?
-	var through := dx * dx_before < 0.0
-	if absf(dx) >= half_width(flier) + half_width(other) and not through:
+	var reach := half_width(flier) + half_width(other)
+	# So fast that it went right through the other between two frames: clear of it on one side a
+	# frame ago, and now level with it or past it? (One that was over the other already and moves
+	# across its middle, such as a mate sliding off a head, has not gone through it.)
+	var through := dx * dx_before < 0.0 and absf(dx_before) >= reach
+	if absf(dx) >= reach and not through:
 		return
 	var top := _top(other)
 	if flier.foot_y <= top or flier.foot_y - BODY_HEIGHT * flier.height >= _bottom(other):
 		return  # above it or below it
-	if before.y <= top + HEAD_ROOM * other.height and speed.y > 0.0 and not through:
-		_land_on_head(flier, other, speed, top)
+	# Coming down on its head: from above it a frame ago, or, coming in from the side, from no
+	# lower than HEAD_ROOM into it. (One that was in the other's body already, having come down
+	# where there was no room beside it, is not landing on it again, however fast it now falls.)
+	var from_above := before.y <= top + HEAD_SINK * other.height \
+			or (absf(dx_before) >= reach and before.y <= top + HEAD_ROOM * other.height)
+	if from_above and speed.y > 0.0 and not through:
+		_land_on_head(flier, other, speed, top, crowd)
 	else:
 		_hit_side(flier, other, speed, dt, dx_before if dx_before != 0.0 else dx)
 
 
-## [param flier] came down on top of [param other]: if it came down hard enough, it bounces up and
-## slides off to whichever side has room for it, and the other is squashed a little.
-static func _land_on_head(flier: MateBrain, other: MateBrain, speed: Vector2, top: float) -> void:
-	if speed.y < HEAD_BOUNCE_SPEED * flier.height:
-		return  # it slips down beside the other instead (see _hit_side)
+## [param flier] came down on top of [param other], and goes off to whichever side has room for it
+## (see [method _side_with_room], which looks at every mate in [param crowd]):
+## [br]- Coming down hard ([constant HEAD_BOUNCE_SPEED] or faster), it bounces up and off that way,
+##   and the other is squashed a little.
+## [br]- Coming down gently, it sits on the head and slides off it that way (the other is squashed
+##   a very little), so it never sinks into the other's body.
+## [br]Where neither side has room (mates packed tight, or a very narrow screen), one coming down
+## hard bounces straight up, lower each time, and then, like a gentle one, it comes down where it
+## is, and the others make room for it on the floor.
+static func _land_on_head(flier: MateBrain, other: MateBrain, speed: Vector2, top: float,
+		crowd: Array[MateBrain]) -> void:
+	var hard := speed.y >= HEAD_BOUNCE_SPEED * flier.height
+	var side := _side_with_room(flier, other, crowd)
+	var up := -maxf(speed.y * BOUNCE, HOP * flier.height)
+	if hard:
+		other.bump(0, clampf(speed.y / (8.0 * other.height), 0.3, 1.0))
+	if side == 0:
+		if hard:
+			# Nowhere to go: it bounces straight up, lower each time, and then comes down where it is
+			# (rather than onto the next mate's head, and from there onto the next).
+			flier.fly(Vector2(flier.foot_x, top), Vector2(0.0, up))
+		return  # (it comes down where it is: see _hit_side)
+	if hard:
+		flier.fly(Vector2(flier.foot_x, top), Vector2(side * maxf(absf(speed.x) * 0.6, SLIDE_OFF * flier.height), up))
+	else:
+		var along := maxf(speed.x * side, SLIDE_OFF * flier.height)
+		flier.fly(Vector2(flier.foot_x, top), Vector2(side * along, 0.0))
+		other.bump(0, 0.3)
+
+
+## Which side of [param other] (+1: the right) a flier that comes down on its head goes off to: the
+## side it is nearer if it fits there ([method _fits_beside]), otherwise the other side if it fits
+## there; 0 if it fits on neither.
+static func _side_with_room(flier: MateBrain, other: MateBrain, crowd: Array[MateBrain]) -> int:
 	var side := 1 if flier.foot_x >= other.foot_x else -1
-	if not _fits_beside(flier, other, side):
-		side = -side
-		if not _fits_beside(flier, other, side):
-			return  # no room either side (a very narrow screen): it simply lands
-	var away := Vector2(side * maxf(absf(speed.x) * 0.6, SLIDE_OFF * flier.height),
-			-maxf(speed.y * BOUNCE, HOP * flier.height))
-	flier.fly(Vector2(flier.foot_x, top), away)
-	other.bump(0, clampf(speed.y / (8.0 * other.height), 0.3, 1.0))
+	if _fits_beside(flier, other, side, crowd):
+		return side
+	if _fits_beside(flier, other, -side, crowd):
+		return -side
+	return 0
 
 
-## True if [param flier] fits beside [param other] on [param side] without going past a screen edge.
-static func _fits_beside(flier: MateBrain, other: MateBrain, side: int) -> bool:
-	var x := other.foot_x + side * (half_width(flier) + half_width(other))
-	return x >= flier.min_x() and x <= flier.max_x()
+## True if [param flier] fits beside [param other] on [param side]: without going past a screen
+## edge, and clear of every other mate in [param crowd] that stands on the floor there.
+static func _fits_beside(flier: MateBrain, other: MateBrain, side: int, crowd: Array[MateBrain]) -> bool:
+	var reach := half_width(flier)
+	var x := other.foot_x + side * (reach + half_width(other))
+	if x < flier.min_x() or x > flier.max_x():
+		return false
+	for mate in crowd:
+		if mate == null or mate == flier or mate == other or not mate.on_floor() or not mate.bumps_into_others():
+			continue
+		if absf(mate.foot_x - x) < reach + half_width(mate) and same_place(mate, flier):
+			return false
+	return true
 
 
 ## [param flier] hit [param other] from the side ([param from] below 0: from the left).
@@ -295,6 +408,57 @@ static func _fliers_meet(a: MateBrain, b: MateBrain, dt: float) -> void:
 	var share_a := give_a / (give_a + give_b)
 	a.fly(Vector2(a.foot_x - side * need * share_a, a.foot_y), speed_a)
 	b.fly(Vector2(b.foot_x + side * need * (1.0 - share_a), b.foot_y), speed_b)
+
+
+# ---- Room to walk ----------------------------------------------------------------------------
+
+## Tells every mate on the floor in [param brains] the stretch of floor it can walk along without
+## bumping into another ([method MateBrain.set_free_span]): up to the nearest mate on either side
+## in the same place, less the room the two bodies need (and [constant GAP]). A walking mate counts
+## as being where it is heading already, so two never set off for the same spot; mates carried or
+## in the air take no room. [param widths] are the half widths from [method step] (0: left alone).
+static func _share_out_floor(brains: Array[MateBrain], widths: PackedFloat64Array) -> void:
+	var count := brains.size()
+	# Where each mate on the floor is and is heading (its leftmost and rightmost), and how far it
+	# can go each way so far. (A mate that is not on the floor, or is left alone, has no width here.)
+	var width := widths.duplicate()
+	var left := PackedFloat64Array()
+	var right := PackedFloat64Array()
+	var from_x := PackedFloat64Array()
+	var to_x := PackedFloat64Array()
+	left.resize(count)
+	right.resize(count)
+	from_x.resize(count)
+	to_x.resize(count)
+	for i in range(count):
+		if width[i] <= 0.0 or not brains[i].on_floor():
+			width[i] = 0.0
+			continue
+		var heading := brains[i].heading_for()
+		left[i] = minf(brains[i].foot_x, heading)
+		right[i] = maxf(brains[i].foot_x, heading)
+		from_x[i] = -INF
+		to_x[i] = INF
+	for i in range(count):
+		if width[i] <= 0.0:
+			continue
+		var a := brains[i]
+		for j in range(i + 1, count):
+			if width[j] <= 0.0 or not same_place(a, brains[j]):
+				continue
+			var b := brains[j]
+			var room := width[i] + width[j] + GAP * minf(a.height, b.height)
+			# (Of two mates in exactly the same spot the first counts as the one on the left, as in
+			# _ease_apart.)
+			if b.foot_x >= a.foot_x:
+				to_x[i] = minf(to_x[i], left[j] - room)
+				from_x[j] = maxf(from_x[j], right[i] + room)
+			else:
+				from_x[i] = maxf(from_x[i], right[j] + room)
+				to_x[j] = minf(to_x[j], left[i] - room)
+	for i in range(count):
+		if width[i] > 0.0:
+			brains[i].set_free_span(from_x[i], to_x[i])
 
 
 # ---- Bodies ----------------------------------------------------------------------------------
