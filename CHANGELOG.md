@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased: Steamworks
+
+### New
+- **GodotSteam is in the project** (`addons/godotsteam/`): version 4.24, the add-on that
+  connects Godot to Steam (MIT-licensed), built on Steamworks SDK 1.65, with Valve's Steam API
+  libraries for Windows x86_64, Linux x86_64 and macOS. The achievements, stats, rich presence
+  and Workshop code that was already in the app now has Steam to talk to. Until a Steam App ID is
+  set (`steam_app_id`, or the `STEAM_APP_ID` variable of the automatic build), Steam stays off,
+  as before.
+- `tools/steam/get_godotsteam.sh` fetches it from GodotSteam's releases on Codeberg (they are
+  no longer on GitHub), checks its SHA-256, and keeps only the platforms the app ships, without
+  the editor's "updater" plug-in. 31 MB instead of 97.
+
+### Fixed
+- Starting Steam no longer asks GodotSteam anything before Steam has started (GodotSteam
+  reports an error for each such call): the start-up call's own answer says whether it worked.
+- GodotSteam's "embed callbacks" setting moved (`steam/initialization/processes/`); the app reads
+  the new place as well as the old one, and runs Steam's callbacks itself whenever it started
+  Steam itself.
+
+### Checked
+- The real GodotSteam is checked to have all 22 calls and 4 signals the app uses, each taking the
+  number of arguments the app gives it (`tests/run_tests.gd`, 493 checks), and to load on Windows
+  (`tests/check_native.gd`, in the automatic build) and Linux.
+- Windows, Linux and macOS exports carry it (next to the program; in `Contents/Frameworks` on
+  macOS). The exported Linux build runs; given an App ID with Steam not running, it says so and
+  carries on.
+
 ## Unreleased: Godot 4.8 (release candidate 1)
 
 ### Changed

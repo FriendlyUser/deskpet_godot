@@ -2014,11 +2014,96 @@ func _test_achievements() -> void:
 	library.close_all()
 
 
+## The GodotSteam in addons/godotsteam (the real one) has every method app/steam.gd calls, each
+## taking the number of arguments it is given there, and every signal it listens to. The app calls
+## GodotSteam by name and quietly does without what is missing, so a method a new GodotSteam
+## renamed would otherwise only show as a Steam feature that does nothing. Steam is not started.
+func _check_godotsteam_api() -> void:
+	var steam := Engine.get_singleton("Steam")
+	var methods := {}
+	for entry: Dictionary in steam.get_method_list():
+		methods[entry["name"]] = entry
+	var source := FileAccess.get_file_as_string("res://app/steam.gd")
+	# Asked for only when an older GodotSteam has it (Steam has sent the player's stats by
+	# itself since Steamworks SDK 1.61).
+	var only_older := ["requestCurrentStats"]
+	var problems := PackedStringArray()
+	var calls := 0
+	for found in RegEx.create_from_string("_(call|has)\\(\"([A-Za-z_]+)\"").search_all(source):
+		var name := found.get_string(2)
+		if not methods.has(name):
+			if not name in only_older:
+				problems.append("no %s()" % name)
+			continue
+		if found.get_string(1) != "call":
+			continue
+		calls += 1
+		var given := 0
+		var rest := source.substr(found.get_end(), 3)
+		if rest.begins_with(", ["):
+			given = _items_in(source, found.get_end() + 2)
+		var takes: int = (methods[name]["args"] as Array).size()
+		var optional: int = (methods[name]["default_args"] as Array).size()
+		if given < takes - optional or given > takes:
+			problems.append("%s() is given %d arguments but takes %d to %d" % [name, given, takes - optional, takes])
+	for found in RegEx.create_from_string("_connect\\(\"([a-z_]+)\"").search_all(source):
+		if not steam.has_signal(found.get_string(1)):
+			problems.append("no signal " + found.get_string(1))
+	_check(problems.is_empty() and calls >= 20,
+		"the GodotSteam in addons/godotsteam has all %d calls and the signals the app uses, with their arguments%s" % [
+			calls, (": " + ", ".join(problems)) if not problems.is_empty() else ""])
+	var missing := PackedStringArray()
+	for file in ["win64/libgodotsteam.windows.template_release.x86_64.dll", "win64/steam_api64.dll",
+			"linux64/libgodotsteam.linux.template_release.x86_64.so", "linux64/libsteam_api.so",
+			"osx/libgodotsteam.macos.template_release.universal.dylib", "osx/libsteam_api.dylib", "license.md"]:
+		if not FileAccess.file_exists("res://addons/godotsteam/" + file):
+			missing.append(file)
+	_check(missing.is_empty(), "and it has the libraries for Windows, Linux and macOS, with Valve's Steam API for each%s" % (
+		(": missing " + ", ".join(missing)) if not missing.is_empty() else ""))
+
+
+## How many items the array literal at [param from] (its "[") in [param source] holds.
+static func _items_in(source: String, from: int) -> int:
+	var depth := 0
+	var commas := 0
+	var empty := true
+	var quote := ""
+	for i in range(from, source.length()):
+		var c := source[i]
+		if quote != "":
+			if c == quote and source[i - 1] != "\\":
+				quote = ""
+			continue
+		match c:
+			"\"", "'":
+				quote = c
+				empty = false
+			"[", "(", "{":
+				depth += 1
+				if depth > 1:
+					empty = false
+			"]", ")", "}":
+				depth -= 1
+				if depth == 0:
+					return 0 if empty else commas + 1
+			",":
+				if depth == 1:
+					commas += 1
+			" ", "\t", "\n":
+				pass
+			_:
+				empty = false
+	return -1
+
+
 func _test_steam() -> void:
 	print("Steam (with a stand-in for GodotSteam)")
 	var off := SteamService.new()
 	_check(not off.start(0) and not off.running and off.status.contains("App ID"), "no App ID, no Steam")
-	_check(not off.start(480) and off.status.contains("GodotSteam"), "no GodotSteam add-on, no Steam, and it says why")
+	if SteamService.plugin_present():
+		_check_godotsteam_api()
+	else:
+		_check(not off.start(480) and off.status.contains("GodotSteam"), "no GodotSteam add-on, no Steam, and it says why")
 	off.unlock("X")
 	off.set_presence("Status_Idle")
 	_check(off.workshop_buddies().is_empty(), "everything is safe to call without Steam")

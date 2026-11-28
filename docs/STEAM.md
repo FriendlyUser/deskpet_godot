@@ -69,15 +69,26 @@ Things a desktop pet needs that are not Steam features, also in the app:
    waiting period between paying the fee and releasing; see
    [Onboarding](https://partner.steamgames.com/doc/gettingstarted/onboarding) for its length.
    You get an **App ID**.
-2. **Add GodotSteam**, the add-on that connects Godot to Steam. In the Godot editor: AssetLib >
-   search "GodotSteam GDExtension 4.4+" > Download > Install. It goes in `addons/godotsteam/`
-   with Valve's Steam libraries for Windows, Linux and macOS. Commit it. Use version 4.14 or
-   newer (the project's code also copes with the older start-up call). GodotSteam's own
-   documentation is at [godotsteam.com](https://godotsteam.com/).
-   - The Web and Android export presets leave `addons/godotsteam/` out, as Steam is not on
-     those platforms.
-   - The app looks GodotSteam up by name while it runs, so the project still opens, runs and
-     passes its tests without it. Without it, Steam is simply off.
+2. **GodotSteam is already in the project.** It is the add-on that connects Godot to Steam
+   (MIT-licensed; [godotsteam.com](https://godotsteam.com/)), in `addons/godotsteam/`: version
+   4.24 (Steamworks SDK 1.65, for Godot 4.4 and newer), with Valve's Steam API libraries for
+   Windows x86_64, Linux x86_64 and macOS. Nothing to install, and no key or account is needed
+   for it: until the App ID is set (next step), Steam is simply off.
+   - `tools/steam/get_godotsteam.sh` put it there: it downloads the version it names from
+     GodotSteam's releases on [Codeberg](https://codeberg.org/godotsteam/godotsteam/releases),
+     checks the file's SHA-256, and keeps only what the app ships (no Android, 32-bit or ARM
+     builds, and not the editor's "updater" plug-in, which looks online for new versions). To
+     move to a newer GodotSteam, change `VERSION` and `SHA256` at its top and run it again.
+     (GodotSteam's releases are no longer on GitHub.)
+   - `tests/run_tests.gd` checks that this GodotSteam has every method and signal
+     `app/steam.gd` uses, each taking the arguments the app gives it, and
+     `tests/check_native.gd` (run by the automatic build on Windows) that it loads there.
+   - Exports put the libraries where each system looks for them: next to the program on Windows
+     (`libgodotsteam…dll`, `steam_api64.dll`) and Linux (`libgodotsteam…so`, `libsteam_api.so`),
+     and in `Contents/Frameworks` in the macOS app. The Web and Android export presets leave
+     `addons/godotsteam/` out, as Steam is not on those platforms.
+   - Valve's libraries are covered by the Steamworks SDK Access Agreement, which lets games ship
+     them; Help > Open-source licenses and `THIRD_PARTY_NOTICES.txt` say so.
 3. **Set the App ID.** Do not commit it to `config/buddy_config.json` if you also sell the app
    elsewhere (itch.io, your own site): a build with an App ID asks Steam to start it. Instead:
    - **Automatic builds**: add the repository *variable* `STEAM_APP_ID`. The Steam job (Step 4)
@@ -281,9 +292,9 @@ steamcmd; the top of the file explains it.
 
 ## Things to test on Steam before release
 
-The Steam code is written against GodotSteam's documented calls and tested here with a
-stand-in that has the same names (`tests/run_tests.gd`, "Steam"). Try it once with the real
-add-on and your App ID:
+The Steam code is tested here with a stand-in that has GodotSteam's names (`tests/run_tests.gd`,
+"Steam"), and the real GodotSteam is checked to have them all, but nothing here can stand in for
+Steam itself. Try it once with your App ID:
 
 1. Start from Steam. The log (`buddy-studio-desktop.log`) says `Steam: started for app ...`.
 2. Click a buddy: **Hello There** appears above it and on Steam (it can take a few seconds).

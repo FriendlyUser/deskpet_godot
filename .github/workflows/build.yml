@@ -206,7 +206,7 @@ jobs:
           unzip -q godot.zip -d godot
           ls godot
 
-      - name: Import, then load DesktopWatch
+      - name: Import, then load DesktopWatch and GodotSteam
         shell: bash
         run: |
           set -euo pipefail

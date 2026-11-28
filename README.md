@@ -35,8 +35,9 @@ everything needed to make, change, brand and ship buddies of your own:
   commented JSON files, without touching code.
 - **Ready for Steam**: achievements (which work without Steam too), Steam stats, rich presence,
   the **Steam Workshop** for sharing buddies, Steam Cloud, SteamPipe upload scripts and a Steam
-  Deck mode, all optional: without the GodotSteam add-on and an App ID, Steam is simply off. See
-  [docs/STEAM.md](docs/STEAM.md) for the whole road to a Steam release.
+  Deck mode, through GodotSteam (in `addons/godotsteam`). All optional: until a Steam App ID is
+  set, Steam is simply off. See [docs/STEAM.md](docs/STEAM.md) for the whole road to a Steam
+  release.
 - **A good desktop citizen**: a tray icon, "Start when I log in" (off until switched on), a
   frame-rate limit so a pet that is on screen all day stays light, and the open-source licenses
   in the help.
