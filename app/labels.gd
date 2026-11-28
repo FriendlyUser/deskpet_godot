@@ -289,6 +289,7 @@ const DEFAULTS := {
 	"editor.unsaved_question": "{name} has changes that are not saved yet. Save them first?",
 	"editor.discard": "Don't save",
 	"editor.fps_per_frame": "Every frame has a time of its own. Press \"Give every frame the same time again\" to use frames per second.",
+	"editor.no_animations": "No animations yet. Type a name under the list (idle, walk, dance_spin...) and press \"Add animation\", then choose its picture.",
 
 	# ---- The character preview (tools/character_preview.gd) -------------------------------------
 	"preview.title": "{app} - character preview",

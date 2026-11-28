@@ -1998,16 +1998,35 @@ func _test_resting_stage() -> void:
 ## throwaway buddies: adding animations (from a picture, a sprite sheet, a GIF, frames), switching
 ## between them, renaming, removing, Undo and saving, and what becomes of changes that are not
 ## saved when another buddy is picked, the files change underneath, or the Studio is closed.
+## Only the scratch folder is searched for buddies, and nothing is saved or added unless the
+## editor is on a throwaway buddy there, so these checks can never change the buddies that ship
+## with the app (a last check makes sure of it).
 func _test_character_editing() -> void:
 	print("Editing characters")
-	var dest := SCRATCH.path_join("editing")
+	var dest := _editing_scratch()
 	BuddyImporter._remove_tree(dest)
+	var shipped := _files_with_times(CharacterLibrary.APP_FOLDER)
 	var config := BuddyConfig.new()
-	config.characters_search = PackedStringArray([dest, "res://characters"])
+	config.characters_search = PackedStringArray([dest])
 	config.characters_save_to = dest
 	BuddyConfig.use(config)
-	BuddyImporter.create("Edit Me", dest)
-	BuddyImporter.create("Other One", dest)
+	var made := BuddyImporter.create("Edit Me", dest)
+	var made_other := BuddyImporter.create("Other One", dest)
+	_check(made.ok and made_other.ok and made.folder == dest.path_join("edit-me") and made_other.folder == dest.path_join("other-one"),
+		"the throwaway buddies to edit are made in the scratch folder")
+	if made.ok and made_other.ok:
+		_edit_throwaway_buddies(dest)
+
+	var restore := BuddyConfig.new()
+	restore.characters_search = PackedStringArray(["res://characters"])
+	BuddyConfig.use(restore)
+	BuddyImporter._remove_tree(SCRATCH)
+	_check(_files_with_times(CharacterLibrary.APP_FOLDER) == shipped, "editing changed no file of the buddies that ship with the app")
+
+
+## The editing checks proper, in a Buddy Studio that only knows the throwaway buddies in
+## [param dest].
+func _edit_throwaway_buddies(dest: String) -> void:
 	var settings := AppSettings.new()
 	settings.persist = false
 	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
@@ -2018,18 +2037,19 @@ func _test_character_editing() -> void:
 	studio.call("show_tab", "animations")
 	var editor: Node = studio.call("tab", "animations")
 	var folder := dest.path_join("edit-me")
+	var listed: Array = editor.get("_folders")
+	_check(editor.get("_dir") == folder and not listed.is_empty() and listed.all(func(f: String) -> bool: return f.begins_with(dest + "/")),
+		"the Animations tab lists only the throwaway buddies, and opens the one picked")
 
-	_check_adding_animations(editor)
-	_check_saving_animations(editor, folder)
-	_check_unsaved_changes(studio, editor, dest)
-	_check_adding_pictures(editor, folder)
-	_check_editing_edge_cases(studio, editor, dest)
+	if editor.get("_dir") == folder:
+		_check_adding_animations(editor)
+		_check_saving_animations(editor, folder)
+		_check_unsaved_changes(studio, editor, dest)
+		_check_adding_pictures(editor, folder)
+		_check_same_names(studio, editor, folder)
+		_check_odd_places(studio, editor, dest)
+		_check_editing_edge_cases(studio, editor, dest)
 	studio.free()
-
-	var restore := BuddyConfig.new()
-	restore.characters_search = PackedStringArray(["res://characters"])
-	BuddyConfig.use(restore)
-	BuddyImporter._remove_tree(SCRATCH)
 
 
 ## Adding animations, switching between them, changing them, renaming, removing and Undo.
@@ -2071,7 +2091,8 @@ func _check_adding_animations(editor: Node) -> void:
 	_check(not (editor.get("_keys") as Array).has("dance_hop") and (editor.get("_keys") as Array).has("dance_wave"),
 		"Undo takes back the last change, and only that")
 
-	_pick_animation(editor, "walk")
+	if not _pick_animation(editor, "walk"):
+		return
 	(editor.get("_frame_ms") as SpinBox).value = 250
 	_check(not (editor.get("_fps") as SpinBox).editable and not (editor.get("_same_time") as Button).disabled,
 		"once frames have times of their own, frames per second (which they no longer use) cannot be changed")
@@ -2079,7 +2100,8 @@ func _check_adding_animations(editor: Node) -> void:
 	_check((editor.get("_fps") as SpinBox).editable and not _clip_entry(editor, "walk").has("durations"),
 		"until every frame is given the same time again")
 
-	_pick_animation(editor, "dance_wave")
+	if not _pick_animation(editor, "dance_wave"):
+		return
 	editor.call("_rename_clip", "Hello")
 	_check(_picked_clip(editor) == "dance_hello" and not (editor.get("_keys") as Array).has("dance_wave"),
 		"an animation can be renamed, and stays picked")
@@ -2094,7 +2116,7 @@ func _check_adding_animations(editor: Node) -> void:
 ## Saving: the new animation is written, the editor stays where it was, and an animation that
 ## was removed stays removed (its pictures are put aside, never deleted).
 func _check_saving_animations(editor: Node, folder: String) -> void:
-	(editor.get("_save_button") as Button).pressed.emit()
+	_press_save(editor)
 	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
 	_check(clips.get("dance_spin", {}).get("file") == "walk_8x1.png" and clips.get("dance_spin", {}).get("name") == "Spinny",
 		"Save writes the new animation into character.json")
@@ -2103,11 +2125,13 @@ func _check_saving_animations(editor: Node, folder: String) -> void:
 		"after saving, the same animation is still picked, and the message says it was saved")
 	_check(not (editor.get("_undo_button") as Button).disabled, "Undo still works after saving")
 
-	_pick_animation(editor, "sleep")
+	if not _pick_animation(editor, "sleep"):
+		return
 	(editor.get("_remove_button") as Button).pressed.emit()
-	_pick_animation(editor, "dance_groove")
+	if not _pick_animation(editor, "dance_groove"):
+		return
 	(editor.get("_remove_button") as Button).pressed.emit()
-	(editor.get("_save_button") as Button).pressed.emit()
+	_press_save(editor)
 	_check(not (editor.get("_keys") as Array).has("sleep") and not FileAccess.file_exists(folder.path_join("sleep.png"))
 		and FileAccess.file_exists(folder.path_join("_removed/sleep.png")),
 		"a removed animation stays removed after saving: its picture is moved into _removed, not deleted")
@@ -2126,7 +2150,8 @@ func _check_saving_animations(editor: Node, folder: String) -> void:
 func _check_unsaved_changes(studio: Node, editor: Node, dest: String) -> void:
 	var folder := dest.path_join("edit-me")
 	var other := dest.path_join("other-one")
-	_pick_animation(editor, "walk")
+	if not _pick_animation(editor, "walk"):
+		return
 	(editor.get("_fps") as SpinBox).value = 30
 	studio.call("select_id", "other-one")
 	var question: ConfirmationDialog = editor.get("_question")
@@ -2145,9 +2170,24 @@ func _check_unsaved_changes(studio: Node, editor: Node, dest: String) -> void:
 	_pick_animation(editor, "walk")
 	(editor.get("_fps") as SpinBox).value = 24
 	studio.call("select_id", "other-one")
-	(editor.get("_question") as ConfirmationDialog).get_ok_button().pressed.emit()
+	_answer_save(editor)
 	_check(editor.get("_dir") == other and BuddyImporter.read_manifest(folder)["clips"]["walk"]["fps"] == 24,
 		"Save saves them, then opens the other buddy")
+	var status: Label = editor.get("_status")
+	_check(status.text.begins_with("Saved " + folder) and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "other-one",
+		"and what saving said is still shown once the other buddy is open")
+	studio.call("select_id", "edit-me")
+	if _pick_animation(editor, "walk"):
+		(editor.get("_start") as SpinBox).value = 40  # (walk_8x1.png has 8 cells: the app cannot load this)
+		studio.call("select_id", "other-one")
+		_answer_save(editor)
+		_check(editor.get("_dir") == other and status.text.contains("Edit Me") and status.text.contains("cannot load it yet"),
+			"so a buddy saved on the way to another that the app cannot load does not go unnoticed")
+		studio.call("select_id", "edit-me")
+		_pick_animation(editor, "walk")
+		(editor.get("_start") as SpinBox).value = 0
+		_press_save(editor)
+		studio.call("select_id", "other-one")
 
 	var list: OptionButton = editor.get("_character_list")
 	var index := (editor.get("_folders") as Array).find(folder)
@@ -2156,7 +2196,7 @@ func _check_unsaved_changes(studio: Node, editor: Node, dest: String) -> void:
 	_check((studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
 		"a buddy picked in the editor's own list is picked in the Studio's other tabs too")
 	(editor.get("_height") as SpinBox).value = 222
-	(editor.get("_save_button") as Button).pressed.emit()
+	_press_save(editor)
 	_check(editor.get("_dir") == folder and BuddyImporter.read_manifest(folder)["height"] == 222,
 		"so saving it does not jump back to the buddy picked before")
 
@@ -2165,7 +2205,8 @@ func _check_unsaved_changes(studio: Node, editor: Node, dest: String) -> void:
 ## pictures as its frames, and a GIF. The changes are kept, and what was added is picked.
 func _check_adding_pictures(editor: Node, folder: String) -> void:
 	var template := "res://characters/_templates/image_pack"
-	_pick_animation(editor, "walk")
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
 	(editor.get("_fps") as SpinBox).value = 7
 	_type_animation_name(editor, "hop")
 	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_hop")
@@ -2187,28 +2228,132 @@ func _check_adding_pictures(editor: Node, folder: String) -> void:
 	editor.call("_add_pictures", PackedStringArray(["res://tests/fixtures/external_encoder.gif"]), "")
 	_check(_picked_clip(editor) == "dance_external_encoder" and (editor.get("_frames") as Array).size() == 6,
 		"a GIF becomes a new animation, and is picked")
-	(editor.get("_save_button") as Button).pressed.emit()
+	_press_save(editor)
 	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
 	_check(clips.has("dance_hop") and clips.has("dance_wave") and clips.has("dance_external_encoder")
 		and clips.get("walk", {}).get("fps") == 7.0, "and all of it is saved together")
 
-	_pick_animation(editor, "dance_wave")
+	if not _pick_animation(editor, "dance_wave"):
+		return
 	editor.call("_add_pictures", frames, "dance_wave")
 	_check(_clip_entry(editor, "dance_wave") == {"folder": "dance_wave_2"} and SpritePackLoader.list_files(folder.path_join("dance_wave")).size() == 3,
 		"new frames for an animation go in a folder of their own: the old ones are never mixed in or deleted")
 	(editor.get("_remove_button") as Button).pressed.emit()
-	(editor.get("_save_button") as Button).pressed.emit()
+	_press_save(editor)
 	_check(not DirAccess.dir_exists_absolute(folder.path_join("dance_wave")) and not DirAccess.dir_exists_absolute(folder.path_join("dance_wave_2"))
 		and DirAccess.dir_exists_absolute(folder.path_join("_removed/dance_wave")) and DirAccess.dir_exists_absolute(folder.path_join("_removed/dance_wave_2"))
 		and not (editor.get("_keys") as Array).has("dance_wave") and not (editor.get("_keys") as Array).has("dance_wave_2"),
 		"removing it puts both folders aside, so neither comes back as an animation")
 
 
+## Pictures replaced by others that end up with the same name ("Replace this animation's
+## pictures..." names the new one after the animation): the preview shows the new frames, with
+## or without changes not saved, and an animation removed here comes back when a picture of its
+## name is added again. Also: a new animation starts with the picture named after it, and Reload
+## shows a problem it finds with the frames rather than the message from before.
+func _check_same_names(studio: Node, editor: Node, folder: String) -> void:
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var blue := pictures.path_join("blue_8x1.png")
+	_gradient(8 * 70, 90, 3).save_png(blue)
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	(editor.get("_height") as SpinBox).value = 170
+	editor.call("_add_pictures", PackedStringArray([blue]), "walk")
+	_check(_clip_entry(editor, "walk").get("file") == "walk_8x1.png" and editor.get("_frame_size") == Vector2(70, 90)
+		and (editor.get("_frames") as Array).size() == 8 and (editor.get("_height") as SpinBox).value == 170
+		and editor.call("has_unsaved_changes"),
+		"a picture replaced by one given the same name shows its new frames at once, and the changes not saved are kept")
+	_press_save(editor)
+	var renamed := pictures.path_join("walk_8x1.png")
+	_gradient(8 * 50, 60, 5).save_png(renamed)
+	var added := BuddyImporter.add_files(folder, PackedStringArray([renamed]))
+	studio.call("refresh")
+	_check(added.ok and editor.get("_frame_size") == Vector2(50, 60) and _picked_clip(editor) == "walk" and not editor.call("has_unsaved_changes"),
+		"so does one replaced in the Buddies tab with nothing unsaved, once the Studio looks at the files again")
+
+	if not _pick_animation(editor, "sit"):
+		return
+	_check((editor.get("_status") as Label).text.begins_with("sit: 1 frame of "), "a picture of one frame is said to be 1 frame")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_type_animation_name(editor, "Sit")
+	_check(_picked_clip(editor) == "sit" and _clip_entry(editor, "sit").get("file") == "sit.png",
+		"a new animation starts with the picture named after it, when there is one")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	editor.call("_add_pictures", PackedStringArray(["res://characters/_templates/image_pack/sit.png"]), "")
+	_check((editor.get("_keys") as Array).has("sit") and _picked_clip(editor) == "sit",
+		"an animation removed here comes back when a picture of its name is added for it, even the very same picture")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("again", folder)
+	_check(FileAccess.file_exists(folder.path_join("sit.png")) and not FileAccess.file_exists(folder.path_join("_removed/sit.png"))
+		and loaded is SpriteCharacter and (loaded as SpriteCharacter).clip_names().has("sit"),
+		"and saving keeps that picture where the app finds it, rather than putting it aside")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	if not _pick_animation(editor, "walk"):
+		return
+	var walk := folder.path_join("walk_8x1.png")
+	DirAccess.rename_absolute(walk, walk + ".away")
+	studio.call("refresh")
+	var status: Label = editor.get("_status")
+	_check(status.text.contains("walk") and status.text.contains("not found"),
+		"Reload shows a problem it finds with the frames, rather than the message from before")
+	DirAccess.rename_absolute(walk + ".away", walk)
+	studio.call("refresh")
+	_check(not status.text.contains("not found") and (editor.get("_frames") as Array).size() == 8,
+		"and stops showing it once the picture is back")
+
+
+## A character.json written by hand that names its pictures in other ways ("frames/",
+## "./dot.png"): the app does not find them a second time as animations of their own, and
+## saving never puts aside a picture or folder an animation being saved uses.
+func _check_odd_places(studio: Node, editor: Node, dest: String) -> void:
+	_check(SpritePackLoader.place_key("./frames/") == "frames" and SpritePackLoader.place_key("sheets\\walk.png") == "sheets/walk.png",
+		"places in character.json are compared as the system finds them (\"./frames/\" is the folder frames)")
+	var odd := dest.path_join("odd-places")
+	DirAccess.make_dir_recursive_absolute(odd.path_join("frames"))
+	for i in range(3):
+		_gradient(40, 50, i * 20).save_png(odd.path_join("frames/%03d.png" % (i + 1)))
+	_gradient(40, 50, 7).save_png(odd.path_join("dot.png"))
+	_gradient(40, 50, 9).save_png(odd.path_join("stand.png"))
+	BuddyImporter.write_manifest(odd, {"name": "Odd Places", "clips": {
+		"dance_stroll": {"folder": "frames/"}, "dance_dot": {"file": "./dot.png"}, "idle": {"file": "stand.png"}}})
+	var described: Variant = SpritePackLoader.describe_pack(odd)
+	_check(described is Dictionary and (described["sources"] as Dictionary).size() == 3
+		and not (described["sources"] as Dictionary).has("dance_frames") and not (described["sources"] as Dictionary).has("dance_dot_2"),
+		"a folder or picture named \"frames/\" or \"./dot.png\" in character.json is not found again as another animation")
+
+	studio.call("refresh")
+	studio.call("select_id", "odd-places")
+	if editor.get("_dir") != odd or not _pick_animation(editor, "dance_dot"):
+		_check(false, "the Animations tab opens the buddy written by hand")
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(DirAccess.dir_exists_absolute(odd.path_join("frames")) and FileAccess.file_exists(odd.path_join("_removed/dot.png"))
+		and not FileAccess.file_exists(odd.path_join("dot.png")) and status.text.begins_with("Saved") and not status.text.contains("cannot load"),
+		"saving puts aside the picture of the animation removed, and never the folder another one uses")
+
+	# The case the app once made itself, when it found "frames/" a second time as "dance_frames":
+	# with that one removed, the folder still belongs to the animation that names it.
+	var base: Dictionary = editor.get("_base")
+	var kept := base.duplicate(true)
+	(base["clips"] as Dictionary)["dance_frames"] = {"folder": "frames"}
+	var aside: PackedStringArray = editor.call("_left_behind", {"dance_stroll": {"folder": "./frames/"}, "idle": {"file": "stand.png"}})
+	editor.set("_base", kept)
+	_check(not aside.has("frames"), "a folder an animation being saved uses is never put aside, however its name is written")
+	studio.call("select_id", "edit-me")
+
+
 ## No animations left, playing in a hidden tab, exporting before saving, a character.json with
-## a mistake in it, the buddy being deleted, and closing the Studio.
+## a mistake in it, the buddy being deleted, and closing the Studio or quitting the app.
 func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void:
 	var folder := dest.path_join("edit-me")
 	var other := dest.path_join("other-one")
+	if editor.get("_dir") != folder or not _in_scratch(editor):
+		return
 	for i in range(50):
 		if (editor.get("_keys") as Array).is_empty():
 			break
@@ -2217,7 +2362,7 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 		and not (editor.get("_fps") as SpinBox).editable and (editor.get("_remove_button") as Button).disabled
 		and (editor.get("_frame_label") as Label).text == Labels.text("editor.frame_of", {"frame": 0, "count": 0}),
 		"with no animations left, nothing of the last one is shown or can be changed")
-	(editor.get("_save_button") as Button).pressed.emit()
+	_press_save(editor)
 	_check(BuddyImporter.read_manifest(folder).get("clips", {}).has("walk") and (editor.get("_status") as Label).text.contains("at least one"),
 		"and a buddy with no animations is not saved")
 	_type_animation_name(editor, "first")
@@ -2227,7 +2372,8 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
 	studio.call("select_id", "edit-me")
 
-	_pick_animation(editor, "walk")
+	if not _pick_animation(editor, "walk"):
+		return
 	editor.call("_toggle_play")
 	studio.call("show_tab", "buddies")
 	editor.call("_process", 1.0)
@@ -2236,6 +2382,23 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 	editor.call("_process", 0.2)
 	_check(hidden_frame == 0 and editor.get("_frame") > 0, "an animation plays while the tab is shown, not while it is hidden")
 	editor.call("_toggle_play")
+
+	var frame_ms: SpinBox = editor.get("_frame_ms")
+	var typing := frame_ms.get_line_edit()
+	editor.call("_toggle_play")
+	editor.call("_process", 0.3)
+	var shown: int = editor.get("_frame")
+	typing.grab_focus()
+	editor.call("_process", 0.5)
+	_check(typing.has_focus() and not editor.get("_playing") and shown > 0 and editor.get("_frame") == shown,
+		"clicking into a frame's time stops the animation on the frame shown, so the time typed is that frame's")
+	typing.text = "250"
+	editor.call("_toggle_play")  # (played again while the box is still being typed in)
+	editor.call("_process", 0.5)
+	_check(typing.text == "250" and editor.get("_playing"), "and if it is played again, what is being typed in that box is not written over")
+	editor.call("_toggle_play")
+	typing.text = "%d" % frame_ms.value  # (so letting go of the box changes nothing)
+	typing.release_focus()
 
 	var asked := []
 	editor.connect("export_requested", func(_f: String, clip: String) -> void: asked.append(clip))
@@ -2252,11 +2415,17 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 	UserFiles.write_text(broken, text)
 	studio.call("select_id", "other-one")
 	_check(editor.get("_unreadable") and (editor.get("_save_button") as Button).disabled and (editor.get("_add_button") as Button).disabled
-		and not editor.call("_save") and FileAccess.get_file_as_string(broken) == text,
+		and _in_scratch(editor) and not editor.call("_save") and FileAccess.get_file_as_string(broken) == text,
 		"a character.json with a mistake in it is never saved over, and nothing can be changed until it is fixed")
 	var added := BuddyImporter.add_files(other, PackedStringArray(["res://characters/_templates/image_pack/sit.png"]))
 	_check(added.ok and FileAccess.get_file_as_string(broken + ".unreadable") == text,
 		"adding pictures to such a buddy keeps the old file, as character.json.unreadable")
+	var said_before := (editor.get("_status") as Label).text
+	studio.call("refresh")
+	var said_after := (editor.get("_status") as Label).text
+	_check(editor.get("_dir") == other and not editor.get("_unreadable") and not (editor.get("_save_button") as Button).disabled
+		and said_before.contains("not valid JSON") and said_after != said_before and not said_after.contains("not valid JSON"),
+		"once character.json can be read again, Reload says nothing more about the mistake it had")
 
 	studio.call("select_id", "edit-me")
 	(editor.get("_height") as SpinBox).value = 333
@@ -2264,6 +2433,48 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 	studio.call("refresh")
 	_check(editor.get("_dir") == folder and editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333,
 		"deleting another buddy keeps the changes not saved in this one")
+
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var good := FileAccess.get_file_as_string(manifest)
+	var typo := good.replace("\"clips\"", "\"clips\" oops")
+	UserFiles.write_text(manifest, typo)
+	studio.call("refresh")
+	_check(editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333 and (editor.get("_save_button") as Button).disabled
+		and _in_scratch(editor) and not editor.call("_save") and FileAccess.get_file_as_string(manifest) == typo
+		and (editor.get("_status") as Label).text.contains("mistake"),
+		"when character.json gets a mistake in it on disk while there are changes here, they are kept, but it is not saved over")
+	UserFiles.write_text(manifest, good)
+	studio.call("refresh")
+	_check(not (editor.get("_save_button") as Button).disabled and editor.call("has_unsaved_changes")
+		and (editor.get("_height") as SpinBox).value == 333 and (editor.get("_status") as Label).text.contains("read again"),
+		"and once it is fixed, they can be saved again")
+
+	studio.call("select_id", "odd-places")
+	var first: ConfirmationDialog = editor.get("_question")
+	var shut := []
+	studio.call("close_when_done", func() -> void: shut.append(true))
+	var second: ConfirmationDialog = editor.get("_question")
+	_check(first != null and second != null and second != first and not first.visible
+		and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
+		"a second question (closing the Studio while asked about another buddy) takes the place of the first, as if it was cancelled")
+	if second != null:
+		second.get_cancel_button().pressed.emit()
+	_check(shut.is_empty() and editor.get("_dir") == folder and editor.call("has_unsaved_changes")
+		and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
+		"and after Cancel, the Studio and the editor are both still on the buddy being edited, changes and all")
+
+	var app := BuddyDesktopApp.new()
+	app.set("_studio", studio)
+	app.quit()
+	var quitting: ConfirmationDialog = editor.get("_question")
+	_check(quitting != null, "quitting the app (from a mate's menu or the tray) asks first while Buddy Studio has changes not saved")
+	if quitting != null:
+		quitting.get_cancel_button().pressed.emit()
+	_check(editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333,
+		"and Cancel keeps the app running, changes and all")
+	app.set("_studio", null)
+	app.free()
+
 	var closed := []
 	studio.call("close_when_done", func() -> void: closed.append(true))
 	_check(closed.is_empty() and editor.get("_question") != null, "closing Buddy Studio with changes not saved asks first")
@@ -2274,18 +2485,71 @@ func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void
 	_check(editor.get("_dir") != folder, "when the buddy being edited is deleted, the editor moves on")
 
 
+## The scratch folder the editing checks make their throwaway buddies in.
+func _editing_scratch() -> String:
+	return SCRATCH.path_join("editing")
+
+
+## True if the animation editor is on one of the throwaway buddies. Otherwise a check fails, and
+## the caller writes nothing: no buddy that ships with the app is ever saved by these checks.
+func _in_scratch(editor: Node) -> bool:
+	var dir := str(editor.get("_dir"))
+	if dir.begins_with(_editing_scratch() + "/"):
+		return true
+	_check(false, "the editor is on a throwaway buddy before anything is written (it is on '%s')" % dir)
+	return false
+
+
+## Presses Save in the animation editor, if it is on a throwaway buddy.
+func _press_save(editor: Node) -> void:
+	if _in_scratch(editor):
+		(editor.get("_save_button") as Button).pressed.emit()
+
+
+## Answers Save to the editor's "save first?" question, if it is on a throwaway buddy.
+func _answer_save(editor: Node) -> void:
+	var question: ConfirmationDialog = editor.get("_question")
+	if question == null:
+		_check(false, "the editor asks whether to save first")
+	elif _in_scratch(editor):
+		question.get_ok_button().pressed.emit()
+
+
+## Every file and folder under [param dir], with when each file last changed and its size, to
+## tell whether anything there was changed.
+func _files_with_times(dir: String) -> Dictionary:
+	var out := {}
+	var access := DirAccess.open(dir)
+	if access == null:
+		return out
+	access.include_hidden = true
+	for file in access.get_files():
+		var path := dir.path_join(file)
+		out[path] = "%d %d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+	for sub in access.get_directories():
+		out[dir.path_join(sub) + "/"] = ""
+		out.merge(_files_with_times(dir.path_join(sub)))
+	return out
+
+
 ## Types [param text] into the animation editor's name box and presses Add.
 func _type_animation_name(editor: Node, text: String) -> void:
 	(editor.get("_new_name") as LineEdit).text = text
 	(editor.get("_add_button") as Button).pressed.emit()
 
 
-## Clicks the animation [param key] in the editor's list.
-func _pick_animation(editor: Node, key: String) -> void:
+## Clicks the animation [param key] in the editor's list. If it is not there, a check fails
+## and nothing is clicked (so what comes next, a Remove say, does not act on another one);
+## returns false then.
+func _pick_animation(editor: Node, key: String) -> bool:
 	var index := (editor.get("_keys") as Array).find(key)
+	if index < 0:
+		_check(false, "the animation %s is in the editor's list, to be picked (the list: %s)" % [key, editor.get("_keys")])
+		return false
 	var list: ItemList = editor.get("_clip_list")
 	list.select(index)
 	list.item_selected.emit(index)
+	return true
 
 
 ## Chooses [param choice] in the editor's "Picture" list.
