@@ -392,6 +392,8 @@ static func show_on_current_screen(window: Window, wanted: Vector2i, follow: boo
 	if window.mode == Window.MODE_MINIMIZED or window.mode == Window.MODE_MAXIMIZED:
 		window.mode = Window.MODE_WINDOWED
 	window.size = fitted
+	if follow and not Engine.is_embedded_in_editor():
+		ScaleFollower.remember(window, Vector2(wanted), fitted)
 	@warning_ignore("integer_division")
 	window.position = area.position + (area.size - fitted) / 2
 	bring_to_front(window)
@@ -463,6 +465,17 @@ class ScaleFollower:
 		follower._apply(window, scale, screen)
 		return scale
 
+	## Tells the follower of [param window] (if it has one) that the window was just given
+	## [param given] pixels for [param room] points of contents, as Buddy Studio's window is when
+	## it opens. Going to another interface size, or onto a screen with another scale, then
+	## starts from that room, not from a size that had to be cut down to fit the screen: opened
+	## at 150% on a 1080p screen and switched to 100%, the window is 1280 x 820 again.
+	static func remember(window: Window, room: Vector2, given: Vector2i) -> void:
+		var follower: ScaleFollower = window.get_meta("scale_follower") if window.has_meta("scale_follower") else null
+		if follower != null and is_instance_valid(follower):
+			follower._room = room
+			follower._given = given
+
 	## Looks again straight away (after the interface size was changed).
 	func refresh() -> void:
 		_screen = -2
@@ -516,7 +529,7 @@ class ScaleFollower:
 	func resized(size_now: Vector2i, old_scale: float, scale: float, area: Vector2i, smallest: Vector2i) -> Vector2i:
 		if size_now != _given or _room == Vector2.ZERO:
 			_room = Vector2(size_now) / old_scale
-		_given = Vector2i(_room * scale).min(area - Vector2i(20, 20)).max(smallest)
+		_given = Vector2i(_room * scale).min(area - Vector2i(40, 40)).max(smallest)
 		return _given
 
 	# Sets the window's scale, and its smallest size to match (see smallest_size).

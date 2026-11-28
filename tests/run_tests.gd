@@ -1971,6 +1971,19 @@ func _test_redraws() -> void:
 		distinct[serial] = true
 	_check(serials.size() == 1600 and distinct.size() == 1600,
 		"clips made on 8 threads at once all get serials of their own (%d of %d)" % [distinct.size(), serials.size()])
+	# That race hardly ever shows, so check the lock itself: while it is held, a clip being made on
+	# another thread waits for it, and then gets a serial no clip had before.
+	var last_serial := SpriteClip.create([] as Array[Image], Vector2i.ONE).serial
+	var made := [0]
+	SpriteClip._count_lock.lock()
+	var task := WorkerThreadPool.add_task(func() -> void:
+		made[0] = SpriteClip.create([] as Array[Image], Vector2i.ONE).serial)
+	OS.delay_msec(100)
+	var waited := not WorkerThreadPool.is_task_completed(task)
+	SpriteClip._count_lock.unlock()
+	WorkerThreadPool.wait_for_task_completion(task)
+	_check(waited and made[0] > last_serial,
+		"a clip made on another thread waits while the serial count is in use, then gets a new serial")
 
 	# Sleeping: the slow Zs alone do not wake the frame-rate governor; anything else does.
 	var particles := ParticleSystem.new()
@@ -3097,11 +3110,20 @@ func _test_settings_page_fixes() -> void:
 	var screen := Vector2i(1920, 1040)
 	var at_150 := follower.resized(Vector2i(1280, 820), 1.0, 1.5, screen, Vector2i(1200, 840))
 	var back_at_100 := follower.resized(at_150, 1.5, 1.0, screen, Vector2i(800, 560))
-	_check(at_150 == Vector2i(1900, 1020) and back_at_100 == Vector2i(1280, 820),
+	_check(at_150 == Vector2i(1880, 1000) and back_at_100 == Vector2i(1280, 820),
 		"150%% and back gives the Studio its own size again, though 150%% had to be cut down to fit: %s, %s" % [at_150, back_at_100])
 	_check(follower.resized(Vector2i(1000, 700), 1.0, 1.25, screen, Vector2i(1000, 700)) == Vector2i(1250, 875),
 		"a window the user resized in between grows from the size they gave it")
 	follower.free()
+	# Opened at 150% (cut down to fit the screen by show_on_current_screen), then 100%.
+	var opened := Window.new()
+	follower = StudioUI.ScaleFollower.new()
+	opened.set_meta("scale_follower", follower)
+	StudioUI.ScaleFollower.remember(opened, Vector2(1280, 820), Vector2i(1880, 1000))
+	_check(follower.resized(Vector2i(1880, 1000), 1.5, 1.0, screen, Vector2i(800, 560)) == Vector2i(1280, 820),
+		"a Studio opened at 150% and cut down to fit is 1280 x 820 again at 100%, not smaller")
+	follower.free()
+	opened.free()
 
 
 ## Starting options and Smoothness against the rest of the app: --dance and --nap, and how often
@@ -3128,6 +3150,45 @@ func _test_settings_options() -> void:
 	app.set_party(true)
 	stage.brain.sleep()
 	_check(app.achievements.value("parties") == 1 and app.achievements.value("naps") == 1, "a party or a nap started afterwards counts")
+	stage.free()
+	window.free()
+	app.room.free()
+	app.free()
+
+	# The dances and moves of the party --dance starts are not counted either, however long it
+	# goes on; those of a party started afterwards are.
+	app = BuddyDesktopApp.new()
+	app.options = CommandLine.parse(PackedStringArray(["--dance"]))
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	window = Window.new()
+	stage = MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	var now := [0.0]
+	app.clock.time_source = func() -> float: return now[0]
+	app.start_as_asked()
+	var party_frames := func(seconds: float) -> void:
+		for i in range(int(seconds * 30.0)):
+			now[0] += 1.0 / 30.0
+			stage.brain.update(1.0 / 30.0)
+	party_frames.call(20.0)
+	var danced := stage.brain.state == MateBrain.State.DANCE
+	_check(danced and app.achievements.value("dances") == 0 and app.achievements.value("moves_seen") == 0,
+		"a mate dancing for 20 s in the --dance party earns nothing (dances %d, moves seen %d)"
+			% [app.achievements.value("dances"), app.achievements.value("moves_seen")])
+	app.set_party(false)
+	party_frames.call(10.0)  # (the mate finishes its move and stops)
+	var stopped := stage.brain.state != MateBrain.State.DANCE
+	app.set_party(true)
+	party_frames.call(20.0)
+	_check(stopped and app.achievements.value("dances") >= 1 and app.achievements.value("moves_seen") >= 1,
+		"in a party started afterwards the dances and moves count (dances %d, moves seen %d)"
+			% [app.achievements.value("dances"), app.achievements.value("moves_seen")])
 	stage.free()
 	window.free()
 	app.room.free()

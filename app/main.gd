@@ -71,6 +71,9 @@ var _studio_holder: Node
 var _studio_only: Node
 # The frame the mates last bumped into each other in (see bump_mates).
 var _bumped_frame := -1
+# True while the dance party asked for on the command line (--dance) is on: nobody started it,
+# so what the mates dance in it is not counted towards the achievements.
+var _party_from_options := false
 # The fastest screen's refresh rate, once looked up (see _fastest_refresh); -1 until then.
 var _refresh := -1.0
 
@@ -256,6 +259,10 @@ func _start_achievements() -> void:
 ## Counts what a mate did towards the achievements (see [signal MateBrain.happened]).
 func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
 	_last_active = brain
+	if _party_from_options and (what == "dance" or what == "move"):
+		if conductor.party_on:
+			return
+		_party_from_options = false
 	match what:
 		"poke":
 			achievements.add("pokes")
@@ -522,6 +529,7 @@ func start_as_asked() -> void:
 	achievements.enabled = false
 	if options.dance:
 		set_party(true)
+		_party_from_options = true
 	if options.nap:
 		for stage in stages:
 			stage.start_nap()
@@ -643,6 +651,7 @@ func remove_mate(stage: MateStage) -> void:
 
 ## Starts or stops the dance party.
 func set_party(on: bool) -> void:
+	_party_from_options = false
 	if on and not conductor.party_on:
 		achievements.add("parties")
 	conductor.set_party(on)

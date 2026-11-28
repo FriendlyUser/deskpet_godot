@@ -326,6 +326,12 @@ def run_one(args: argparse.Namespace, name: str, settings: dict | None, app_args
         finally:
             if proc.poll() is None:
                 stop(proc)
+    if before is not None and after is not None and before.size != after.size:
+        # (A monitor plugged in or out, or the resolution changed, during the run: the two
+        # screenshots cannot be compared, which says nothing about the mates.)
+        result["screenshot"] = (f"the screen changed size between the screenshots "
+                                f"({before.size[0]}x{before.size[1]}, then {after.size[0]}x{after.size[1]}), so they were not compared")
+        after = None
     if before is not None and after is not None:
         result["seen"], result["changed_pixels"] = pictures_between(before, after)
         if args.logs:
