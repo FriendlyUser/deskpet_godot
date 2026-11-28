@@ -1,11 +1,13 @@
 extends SceneTree
-## Checks that the DesktopWatch GDExtension (addons/desktop_watch) loads on this system and
-## answers. The automatic build runs it on a Windows machine, with Godot's Windows build:
+## Checks that the app's two native libraries load on this system: DesktopWatch
+## (addons/desktop_watch), which must also answer, and GodotSteam (addons/godotsteam), with
+## Valve's Steam API beside it. The automatic build runs it on a Windows machine, with Godot's
+## Windows build:
 ## [codeblock]
 ## godot --headless -s tests/check_native.gd
 ## [/codeblock]
-## Exits with 1 if the library did not load, or on Windows did not make the program per-monitor
-## DPI aware.
+## Exits with 1 if either did not load, or on Windows DesktopWatch did not make the program
+## per-monitor DPI aware. Steam itself is not started.
 
 
 func _initialize() -> void:
@@ -21,5 +23,13 @@ func _initialize() -> void:
 			ok = watch.call("backend") == "win32" and bool(watch.call("per_monitor_dpi")) \
 					and bool((watch.call("foreground_window") as Dictionary).get("ok", false))
 			print("Windows: per-monitor DPI %s, screen %d DPI %d" % [watch.call("per_monitor_dpi"), 0, DisplayServer.screen_get_dpi(0)])
+
+	# GodotSteam registers the "Steam" singleton only if its library, and Valve's steam_api it
+	# needs, both loaded. Asking whether Steam is running needs no Steam and starts nothing.
+	var steam := SteamService.plugin_present()
+	print("GodotSteam loaded: %s" % steam)
+	if steam:
+		print("Steam running on this machine: %s" % Engine.get_singleton("Steam").call("isSteamRunning"))
+	ok = ok and steam
 	print("OK" if ok else "FAILED")
 	quit(0 if ok else 1)

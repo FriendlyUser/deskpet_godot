@@ -11,7 +11,7 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 19, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Achievements** | 23, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
 | **Rich presence** | Friends see "Dancing the Moonwalk with Kori". | `steam/rich_presence/english.vdf` |
@@ -69,15 +69,26 @@ Things a desktop pet needs that are not Steam features, also in the app:
    waiting period between paying the fee and releasing; see
    [Onboarding](https://partner.steamgames.com/doc/gettingstarted/onboarding) for its length.
    You get an **App ID**.
-2. **Add GodotSteam**, the add-on that connects Godot to Steam. In the Godot editor: AssetLib >
-   search "GodotSteam GDExtension 4.4+" > Download > Install. It goes in `addons/godotsteam/`
-   with Valve's Steam libraries for Windows, Linux and macOS. Commit it. Use version 4.14 or
-   newer (the project's code also copes with the older start-up call). GodotSteam's own
-   documentation is at [godotsteam.com](https://godotsteam.com/).
-   - The Web and Android export presets leave `addons/godotsteam/` out, as Steam is not on
-     those platforms.
-   - The app looks GodotSteam up by name while it runs, so the project still opens, runs and
-     passes its tests without it. Without it, Steam is simply off.
+2. **GodotSteam is already in the project.** It is the add-on that connects Godot to Steam
+   (MIT-licensed; [godotsteam.com](https://godotsteam.com/)), in `addons/godotsteam/`: version
+   4.24 (Steamworks SDK 1.65, for Godot 4.4 and newer), with Valve's Steam API libraries for
+   Windows x86_64, Linux x86_64 and macOS. Nothing to install, and no key or account is needed
+   for it: until the App ID is set (next step), Steam is simply off.
+   - `tools/steam/get_godotsteam.sh` put it there: it downloads the version it names from
+     GodotSteam's releases on [Codeberg](https://codeberg.org/godotsteam/godotsteam/releases),
+     checks the file's SHA-256, and keeps only what the app ships (no Android, 32-bit or ARM
+     builds, and not the editor's "updater" plug-in, which looks online for new versions). To
+     move to a newer GodotSteam, change `VERSION` and `SHA256` at its top and run it again.
+     (GodotSteam's releases are no longer on GitHub.)
+   - `tests/run_tests.gd` checks that this GodotSteam has every method and signal
+     `app/steam.gd` uses, each taking the arguments the app gives it, and
+     `tests/check_native.gd` (run by the automatic build on Windows) that it loads there.
+   - Exports put the libraries where each system looks for them: next to the program on Windows
+     (`libgodotsteam…dll`, `steam_api64.dll`) and Linux (`libgodotsteam…so`, `libsteam_api.so`),
+     and in `Contents/Frameworks` in the macOS app. The Web and Android export presets leave
+     `addons/godotsteam/` out, as Steam is not on those platforms.
+   - Valve's libraries are covered by the Steamworks SDK Access Agreement, which lets games ship
+     them; Help > Open-source licenses and `THIRD_PARTY_NOTICES.txt` say so.
 3. **Set the App ID.** Do not commit it to `config/buddy_config.json` if you also sell the app
    elsewhere (itch.io, your own site): a build with an App ID asks Steam to start it. Instead:
    - **Automatic builds**: add the repository *variable* `STEAM_APP_ID`. The Steam job (Step 4)
@@ -130,16 +141,27 @@ in drawn ones whenever you like). Steamworks can make the grey "unachieved" icon
 | `FULL_HOUSE` | Full House | Have 3 mates on the desktop at once. | 3 mates | |
 | `MEET_THE_GANG` | Meet the Gang | Meet 3 different characters. | 3 characters | |
 | `GOOD_COMPANY` | Good Company | Spend an hour together. | 60 minutes running | |
-| `OLD_FRIENDS` | Old Friends | Spend 24 hours together. | 1,440 minutes running | yes |
+| `OLD_FRIENDS` | Old Friends | Spend 24 hours together. | 1,440 minutes running | |
 | `BUDDY_MAKER` | Buddy Maker | Make or add a buddy of your own. | 1 buddy made or added | |
 | `SAY_CHEESE` | Say Cheese | Export an animation as a GIF or PNG. | 1 export | |
 | `SHARING_IS_CARING` | Sharing Is Caring | Share a buddy on the Steam Workshop. | 1 Workshop share | |
 | `ADOPTED` | Adopted | Bring a buddy home from the Steam Workshop. | 1 Workshop buddy shown | |
+| `THE_WHOLE_GANG` | The Whole Gang | Meet 10 different characters. | 10 characters | |
+| `SHOWSTOPPER` | Showstopper | See 15 dances that belong to a character. | 15 characters' own dances | |
+| `PARTY_ANIMAL` | Party Animal | Start 25 dance parties. | 25 parties | |
+| `A_WEEK_TOGETHER` | A Week Together | Spend 168 hours together, a week's worth. | 10,080 minutes running | |
 
-Then make four **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
-`pokes`, `dances`, `throws`, `minutes`. To show a progress bar on an achievement, choose its
-stat under the achievement's "Progress Stat" (for example `BEST_FRIENDS` with `pokes`, min 0,
-max 500).
+Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
+`pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,
+`parties`. Then give each achievement that counts one of them a progress bar: choose the stat
+under the achievement's "Progress Stat", min 0, max its goal (for example `BEST_FRIENDS` with
+`pokes`, max 500; `FULL_REPERTOIRE` with `moves_seen`, max 15; `THE_WHOLE_GANG` with
+`characters_seen`, max 10). Steam then shows "7 / 15" under it. The rest count something that
+is not a Steam stat and need no bar.
+
+**Seed the Workshop on launch day:** share two or three buddies there yourself (Buddy Studio >
+Buddies > Share on the Steam Workshop...). Until the Workshop has something to subscribe to,
+nobody can earn `ADOPTED`.
 
 ### Rich presence (Community > Rich Presence)
 
@@ -259,31 +281,76 @@ Cards** (offered by Valve once a game sells enough; needs card art), and **Steam
 
 ## Step 4: uploading builds
 
-**Automatically.** Pushing a tag such as `v1.6.0` runs the "Build" workflow. With these set in
-the repository (Settings > Secrets and variables > Actions), it also exports Windows, Linux and
-macOS builds with the App ID in them and uploads them with SteamPipe, to the branch `beta` (or
-the variable `STEAM_BRANCH`):
+**No API key is needed to release.** Builds go up with SteamPipe (Valve's `steamcmd`), which
+logs in as a Steam account: the *build account*. What it takes
+([Uploading to Steam](https://partner.steamgames.com/doc/sdk/uploading)):
+
+- **A build account**: a Steam account (best made just for this, at
+  [store.steampowered.com/join](https://store.steampowered.com/join)) that an administrator of
+  your Steamworks account adds and gives only the permissions **Edit App Metadata** and
+  **Publish App Changes To Steam**. Steam Guard asks for a code the first time it logs in on a
+  computer; after that the login is kept in steamcmd's `config/config.vdf`.
+- **The App ID and the depot IDs** (App Admin > SteamPipe > Depots): normally App ID + 1
+  (Windows), + 2 (Linux) and + 3 (macOS).
+- **Putting a build live on the default branch is always done by hand**, in Steamworks >
+  SteamPipe > Builds: Steam does not let a script do it. Scripts may put a build live on another
+  branch (`beta`). Valve also says a build account that sets builds live for a released game
+  needs a phone number or the Steam Mobile app on it, to confirm.
+- **A Steamworks Web API key is not involved.** Publisher Web API keys are for a game's own
+  servers calling Valve's Web API; this app has none. Valve's rule for them: never ship one in a
+  game, and never commit one.
+
+**What to get from [Steamworks downloads](https://partner.steamgames.com/downloads/list)** (it
+asks you to sign in to Steamworks): the **Steamworks SDK**. Of it, this project uses only
+`tools/ContentBuilder`, the uploader: unzip the SDK into `steam/` (making `steam/sdk/`, which git
+ignores) and `steam/upload.sh` uses its steamcmd. Everything else in it is already covered:
+Valve's runtime libraries come with GodotSteam (Step 1), and the automatic build downloads
+steamcmd by itself. Do not commit the SDK: only those runtime libraries may be shipped.
+
+**By hand** (a release whenever you choose; nothing stored on GitHub):
+
+1. Get the builds: download the Windows, Linux and macOS packages from the "Build" workflow (or
+   export them in Godot with the App ID set), then lay them out for the depots:
+   `sh steam/upload.sh --unpack DIR` (DIR holds the downloaded packages).
+2. Once per computer, log in so Steam Guard knows it (it asks for the password and a code):
+   `STEAM_USERNAME=YOUR_BUILD_ACCOUNT sh steam/upload.sh --login`
+3. Upload: `STEAM_APP_ID=... STEAM_DEPOT_WINDOWS=... STEAM_DEPOT_LINUX=... STEAM_DEPOT_MACOS=...
+   STEAM_USERNAME=YOUR_BUILD_ACCOUNT sh steam/upload.sh beta` (`PREVIEW=1` checks everything
+   without uploading; without `beta` the build is only uploaded).
+4. Try it on the beta branch, then put it live in Steamworks > SteamPipe > Builds.
+
+steamcmd comes from the SDK (above) or [on its own](https://developer.valvesoftware.com/wiki/SteamCMD)
+(on the PATH, or named by `STEAMCMD`).
+
+**Automatically.** Pushing a tag such as `v1.6.0` runs the "Build" workflow. With these set
+(Settings > Secrets and variables > Actions), it also exports Windows, Linux and macOS builds
+with the App ID in them and uploads them with SteamPipe to the branch `beta` (or
+`STEAM_BRANCH`), never to the default one:
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Variable | `STEAM_APP_ID` | the App ID |
+| Variable | `STEAM_APP_ID` | the App ID. A *repository* variable (the job checks it before it enters its environment). |
 | Variable | `STEAM_BRANCH` | optional; a branch made in Steamworks (SteamPipe > Builds). Never `default`. |
+| Variable | `STEAM_DEPOT_WINDOWS`, `STEAM_DEPOT_LINUX`, `STEAM_DEPOT_MACOS` | optional; the depot IDs, if they are not App ID + 1, + 2, + 3 |
 | Variable | `STEAM_ALLOW_API_KEYS` | optional; `false` takes the AI keys tab out of the Steam builds |
 | Variable | `STEAM_CHARACTERS` | optional; the buddies the Steam builds ship (folder names). Unset: all of them |
-| Secret | `STEAM_USERNAME` | a Steam account made only for uploading builds |
-| Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64, after logging in once with steamcmd so Steam Guard knows it (see [steam-deploy](https://github.com/game-ci/steam-deploy)) |
+| Secret | `STEAM_USERNAME` | the build account's name |
+| Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64: `sh steam/upload.sh --login` says where it is and prints the commands that store both secrets |
+
+The upload job runs in a GitHub **environment** named `steam` (GitHub makes it the first time).
+The two secrets can be repository secrets, or kept in that environment (Settings > Environments
+> steam > Environment secrets) so that only this job can read them. Add yourself under
+**Required reviewers** there and every upload waits for your approval. If steamcmd ever asks for
+a new Steam Guard code, run `--login` again and replace `STEAM_CONFIG_VDF`.
 
 Try the build on the beta branch (Steam > the game > Properties > Betas), then put it live on
 the default branch in Steamworks > SteamPipe > Builds.
 
-**By hand.** `steam/upload.sh` lays the downloaded packages out for the depots and runs
-steamcmd; the top of the file explains it.
-
 ## Things to test on Steam before release
 
-The Steam code is written against GodotSteam's documented calls and tested here with a
-stand-in that has the same names (`tests/run_tests.gd`, "Steam"). Try it once with the real
-add-on and your App ID:
+The Steam code is tested here with a stand-in that has GodotSteam's names (`tests/run_tests.gd`,
+"Steam"), and the real GodotSteam is checked to have them all, but nothing here can stand in for
+Steam itself. Try it once with your App ID:
 
 1. Start from Steam. The log (`buddy-studio-desktop.log`) says `Steam: started for app ...`.
 2. Click a buddy: **Hello There** appears above it and on Steam (it can take a few seconds).

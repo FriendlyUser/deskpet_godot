@@ -24,12 +24,77 @@
   wants more sound (about 45 times a second), not every millisecond, so there was little to save.
 
 ### Checked
-- One more automatic check (493 in all): the audio driver is "Dummy" exactly while nothing in
+- One more automatic check (496 in all): the audio driver is "Dummy" exactly while nothing in
   the project plays sound (no sound files, and no script or scene using Godot's audio classes).
   A sound added later fails it until the driver is set back, so it cannot ship unheard; and while
   nothing plays, the driver cannot quietly go back to costing CPU.
-- On 4.8 RC 1 with this change: the 493 headless checks, the desktop tour (53), the quit check
-  (3 rounds) and the command-line check (43).
+- On 4.8 RC 1 with this change: the 496 headless checks, the desktop tour (53), the quit check
+  (3 rounds) and the command-line check (43), and the try-out on an emulated phone in the
+  automatic build.
+
+## Unreleased: Achievements
+
+### New
+- Four long-term achievements, for a buddy that stays on the desktop for weeks (23 in all):
+  **The Whole Gang** (meet 10 different characters), **Showstopper** (see 15 dances that belong
+  to a character; the bundled buddies have 34), **Party Animal** (start 25 dance parties) and
+  **A Week Together** (168 hours together). They use counters the app already kept; icons made
+  by `tools/steam/make_achievement_icons.gd`.
+- Steam shows a progress bar under more achievements ("7 / 15"): the moves seen, the
+  characters' own dances seen, the characters met and the parties are now Steam stats too
+  (`stats` in `config/achievements.json`; docs/STEAM.md says how to link each one in Steamworks).
+
+### Changed
+- **Old Friends** (24 hours together) is no longer hidden: a long goal is better seen.
+
+### Fixed
+- A count that counts different things (moves seen, characters met...) taken from Steam, from
+  another computer, is no longer lowered by the next new one seen on this computer.
+
+### Steam
+- docs/STEAM.md: seed the Workshop with a few buddies of your own on launch day, or nobody can
+  earn **Adopted**.
+
+## Unreleased: Steamworks
+
+### New
+- **GodotSteam is in the project** (`addons/godotsteam/`): version 4.24, the add-on that
+  connects Godot to Steam (MIT-licensed), built on Steamworks SDK 1.65, with Valve's Steam API
+  libraries for Windows x86_64, Linux x86_64 and macOS. The achievements, stats, rich presence
+  and Workshop code that was already in the app now has Steam to talk to. Until a Steam App ID is
+  set (`steam_app_id`, or the `STEAM_APP_ID` variable of the automatic build), Steam stays off,
+  as before.
+- `tools/steam/get_godotsteam.sh` fetches it from GodotSteam's releases on Codeberg (they are
+  no longer on GitHub), checks its SHA-256, and keeps only the platforms the app ships, without
+  the editor's "updater" plug-in. 31 MB instead of 97.
+
+### Releasing on Steam
+- **No API key is needed to release**, and docs/STEAM.md (Step 4) now says what is: a build
+  account (a Steam login with two Steamworks permissions), Steam Guard once per computer, and
+  the depot IDs. The default branch is always put live by hand in Steamworks.
+- `steam/upload.sh` uses the steamcmd of the Steamworks SDK (from
+  partner.steamgames.com/downloads/list) when it is unzipped into `steam/sdk/` (git-ignored), or
+  any steamcmd on the PATH or in `STEAMCMD`. `--login` logs the build account in once and prints
+  the `gh secret set` commands for the automatic build.
+- The automatic build's Steam job runs in a GitHub environment, `steam`: its secrets can be kept
+  there, and it can ask for approval before each upload. Depot IDs can be given
+  (`STEAM_DEPOT_WINDOWS`, `STEAM_DEPOT_LINUX`, `STEAM_DEPOT_MACOS`) when they are not App ID +
+  1, 2, 3.
+
+### Fixed
+- Starting Steam no longer asks GodotSteam anything before Steam has started (GodotSteam
+  reports an error for each such call): the start-up call's own answer says whether it worked.
+- GodotSteam's "embed callbacks" setting moved (`steam/initialization/processes/`); the app reads
+  the new place as well as the old one, and runs Steam's callbacks itself whenever it started
+  Steam itself.
+
+### Checked
+- The real GodotSteam is checked to have all 22 calls and 4 signals the app uses, each taking the
+  number of arguments the app gives it (`tests/run_tests.gd`, 493 checks), and to load on Windows
+  (`tests/check_native.gd`, in the automatic build) and Linux.
+- Windows, Linux and macOS exports carry it (next to the program; in `Contents/Frameworks` on
+  macOS). The exported Linux build runs; given an App ID with Steam not running, it says so and
+  carries on.
 
 ## Unreleased: Godot 4.8 (release candidate 1)
 
