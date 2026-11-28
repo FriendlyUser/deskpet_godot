@@ -66,6 +66,8 @@ var _inbox_busy := false
 # over the mates on a phone.
 var _studio: Node
 var _studio_holder: Node
+# Buddy Studio when it is the whole app (--studio): closing the window asks it first.
+var _studio_only: Node
 
 
 func _ready() -> void:
@@ -357,7 +359,10 @@ func _run_studio_only() -> void:
 	window.min_size = Vector2i(800, 560)  # (in points: scaled for the screen by make_window_ordinary)
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))
 	# (Buddy Studio is only drawn when something in it changes: see low_processor_usage_mode.)
-	add_child(_new_studio("settings", null, false))
+	_studio_only = _new_studio("settings", null, false)
+	add_child(_studio_only)
+	# Closing the window quits only once unsaved animation changes are saved or let go.
+	get_tree().auto_accept_quit = false
 
 
 ## Explains, inside the editor's game view, how to let the mates out onto the desktop.
@@ -380,7 +385,12 @@ func _show_embedding_help() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_CLOSE_REQUEST:
-			quit()
+			if _studio_only != null:
+				# (Asked once this notification has been passed on, so the question it may
+				# put up is not handed the same close request.)
+				_studio_only.call_deferred("close_when_done", quit)
+			else:
+				quit()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# A phone's Back button closes whatever is on top: a menu or a message box, then
 			# the Settings page, then the app.
@@ -713,7 +723,7 @@ func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
 		window.always_on_top = false
 		window.unfocusable = false
 		window.add_child(_studio)
-		window.close_requested.connect(close_studio)
+		window.close_requested.connect(_close_studio_when_done)
 		_studio_holder = window
 		add_child(window)
 		StudioUI.show_on_current_screen(window, Vector2i(560, 760) if compact else Vector2i(1280, 820))
@@ -730,6 +740,13 @@ func open_help(page_id: String = "", stage: MateStage = null) -> void:
 	open_studio("help", stage)
 	if _studio != null:
 		_studio.call("show_help", page_id)
+
+
+## Closes Buddy Studio's window once nothing would be lost: the Studio asks first if it has
+## animation changes that are not saved yet.
+func _close_studio_when_done() -> void:
+	if _studio != null:
+		_studio.call("close_when_done", close_studio)
 
 
 ## Closes Buddy Studio (or the Settings page), if it is open.

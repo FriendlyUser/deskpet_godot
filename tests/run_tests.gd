@@ -66,6 +66,7 @@ func _process(_delta: float) -> bool:
 	_test_studio()
 	_test_screen_scale()
 	_test_importer()
+	_test_character_editing()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
@@ -1986,3 +1987,320 @@ func _test_resting_stage() -> void:
 	window.free()
 	app.room.free()
 	app.free()
+
+
+# ---- Editing characters (Buddy Studio's Animations tab) ------------------------------------------
+
+## The Animations tab, driven through its own buttons and boxes the way a person would, on
+## throwaway buddies: adding animations (from a picture, a sprite sheet, a GIF, frames), switching
+## between them, renaming, removing, Undo and saving, and what becomes of changes that are not
+## saved when another buddy is picked, the files change underneath, or the Studio is closed.
+func _test_character_editing() -> void:
+	print("Editing characters")
+	var dest := SCRATCH.path_join("editing")
+	BuddyImporter._remove_tree(dest)
+	var config := BuddyConfig.new()
+	config.characters_search = PackedStringArray([dest, "res://characters"])
+	config.characters_save_to = dest
+	BuddyConfig.use(config)
+	BuddyImporter.create("Edit Me", dest)
+	BuddyImporter.create("Other One", dest)
+	var settings := AppSettings.new()
+	settings.persist = false
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", settings)
+	root.add_child(studio)
+	studio.call("select_id", "edit-me")
+	studio.call("show_tab", "animations")
+	var editor: Node = studio.call("tab", "animations")
+	var folder := dest.path_join("edit-me")
+
+	_check_adding_animations(editor)
+	_check_saving_animations(editor, folder)
+	_check_unsaved_changes(studio, editor, dest)
+	_check_adding_pictures(editor, folder)
+	_check_editing_edge_cases(studio, editor, dest)
+	studio.free()
+
+	var restore := BuddyConfig.new()
+	restore.characters_search = PackedStringArray(["res://characters"])
+	BuddyConfig.use(restore)
+	BuddyImporter._remove_tree(SCRATCH)
+
+
+## Adding animations, switching between them, changing them, renaming, removing and Undo.
+func _check_adding_animations(editor: Node) -> void:
+	_type_animation_name(editor, "spin")
+	_check(editor.get("_key") == "dance_spin" and _picked_clip(editor) == "dance_spin"
+		and (editor.get("_columns") as SpinBox).value == 8 and (editor.get("_rows") as SpinBox).value == 2
+		and (editor.get("_frames") as Array).size() == 16, "a new animation is picked at once, showing its picture and grid")
+	_check(editor.call("has_unsaved_changes") and (editor.get("_unsaved") as Label).visible
+		and (editor.get("_status") as Label).text.begins_with("Added dance_spin"),
+		"it shows as not saved yet, and the message says what to do next")
+	_choose_picture(editor, "walk_8x1.png")
+	(editor.get("_count") as SpinBox).value = 4
+	(editor.get("_fps") as SpinBox).value = 15
+	var menu: LineEdit = editor.get("_menu_name")
+	menu.text = "Spinny"
+	menu.text_changed.emit("Spinny")
+	_check((editor.get("_frames") as Array).size() == 4 and _clip_entry(editor, "dance_spin") == {"file": "walk_8x1.png",
+		"columns": 8, "rows": 1, "count": 4, "fps": 15.0, "name": "Spinny"}, "its picture, frames, speed and menu name can be set")
+
+	_type_animation_name(editor, "wave")
+	_pick_animation(editor, "dance_spin")
+	var picture: OptionButton = editor.get("_picture")
+	_check(picture.get_item_text(picture.selected) == "walk_8x1.png" and (editor.get("_count") as SpinBox).value == 4
+		and (editor.get("_fps") as SpinBox).value == 15 and menu.text == "Spinny" and (editor.get("_frames") as Array).size() == 4,
+		"switching back to an animation shows its own settings and frames")
+	_pick_animation(editor, "dance_wave")
+	_check(menu.text == "" and (editor.get("_count") as SpinBox).value == 0 and (editor.get("_frames") as Array).size() == 16,
+		"and switching away shows the other's, with nothing left over")
+
+	var new_name: LineEdit = editor.get("_new_name")
+	_type_animation_name(editor, "Spin")
+	_check(_picked_clip(editor) == "dance_spin" and (editor.get("_keys") as Array).count("dance_spin") == 1 and new_name.text == "Spin",
+		"a name that is taken picks that animation, and leaves the name in the box to be changed")
+	new_name.text = "hop"
+	new_name.text_submitted.emit("hop")
+	_check(_picked_clip(editor) == "dance_hop", "Enter in the name box adds the animation")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_check(not (editor.get("_keys") as Array).has("dance_hop") and (editor.get("_keys") as Array).has("dance_wave"),
+		"Undo takes back the last change, and only that")
+
+	_pick_animation(editor, "walk")
+	(editor.get("_frame_ms") as SpinBox).value = 250
+	_check(not (editor.get("_fps") as SpinBox).editable and not (editor.get("_same_time") as Button).disabled,
+		"once frames have times of their own, frames per second (which they no longer use) cannot be changed")
+	(editor.get("_same_time") as Button).pressed.emit()
+	_check((editor.get("_fps") as SpinBox).editable and not _clip_entry(editor, "walk").has("durations"),
+		"until every frame is given the same time again")
+
+	_pick_animation(editor, "dance_wave")
+	editor.call("_rename_clip", "Hello")
+	_check(_picked_clip(editor) == "dance_hello" and not (editor.get("_keys") as Array).has("dance_wave"),
+		"an animation can be renamed, and stays picked")
+	editor.call("_rename_clip", "spin")
+	_check((editor.get("_keys") as Array).has("dance_hello") and (editor.get("_status") as Label).text.contains("already"),
+		"but not to a name another one has")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_check(not (editor.get("_keys") as Array).has("dance_hello") and _picked_clip(editor) == "dance_spin",
+		"removing an animation picks the one after it in the list")
+
+
+## Saving: the new animation is written, the editor stays where it was, and an animation that
+## was removed stays removed (its pictures are put aside, never deleted).
+func _check_saving_animations(editor: Node, folder: String) -> void:
+	(editor.get("_save_button") as Button).pressed.emit()
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(clips.get("dance_spin", {}).get("file") == "walk_8x1.png" and clips.get("dance_spin", {}).get("name") == "Spinny",
+		"Save writes the new animation into character.json")
+	_check(_picked_clip(editor) == "dance_spin" and not editor.call("has_unsaved_changes")
+		and not (editor.get("_unsaved") as Label).visible and (editor.get("_status") as Label).text.begins_with("Saved"),
+		"after saving, the same animation is still picked, and the message says it was saved")
+	_check(not (editor.get("_undo_button") as Button).disabled, "Undo still works after saving")
+
+	_pick_animation(editor, "sleep")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_pick_animation(editor, "dance_groove")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	(editor.get("_save_button") as Button).pressed.emit()
+	_check(not (editor.get("_keys") as Array).has("sleep") and not FileAccess.file_exists(folder.path_join("sleep.png"))
+		and FileAccess.file_exists(folder.path_join("_removed/sleep.png")),
+		"a removed animation stays removed after saving: its picture is moved into _removed, not deleted")
+	_check(FileAccess.file_exists(folder.path_join("dance_groove_8x2.png")) and (editor.get("_keys") as Array).has("dance_half_groove"),
+		"a picture another animation still uses is never moved")
+	var loaded: Variant = SpritePackLoader.load_pack("edited", folder)
+	_check(loaded is SpriteCharacter and not (loaded as SpriteCharacter).clip_names().has("sleep")
+		and not (loaded as SpriteCharacter).clip_names().has("dance_groove") and (loaded as SpriteCharacter).clip_names().has("dance_spin"),
+		"and the app loads the buddy just as it was saved")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+
+## Changes not saved yet: picking another buddy asks first (Cancel, Don't save, Save), the
+## editor's own list is followed by the other tabs, and saving there does not jump back.
+func _check_unsaved_changes(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("edit-me")
+	var other := dest.path_join("other-one")
+	_pick_animation(editor, "walk")
+	(editor.get("_fps") as SpinBox).value = 30
+	studio.call("select_id", "other-one")
+	var question: ConfirmationDialog = editor.get("_question")
+	_check(question != null and editor.get("_dir") == folder and (editor.get("_fps") as SpinBox).value == 30,
+		"picking another buddy with changes not saved asks first, and changes nothing until it is answered")
+	if question == null:
+		return
+	question.get_cancel_button().pressed.emit()
+	_check((studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me" and editor.call("has_unsaved_changes")
+		and (editor.get("_fps") as SpinBox).value == 30, "Cancel goes back to the buddy being edited, changes and all")
+	studio.call("select_id", "other-one")
+	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
+	_check(editor.get("_dir") == other and BuddyImporter.read_manifest(folder)["clips"]["walk"]["fps"] == 12,
+		"\"Don't save\" lets them go and opens the other buddy")
+	studio.call("select_id", "edit-me")
+	_pick_animation(editor, "walk")
+	(editor.get("_fps") as SpinBox).value = 24
+	studio.call("select_id", "other-one")
+	(editor.get("_question") as ConfirmationDialog).get_ok_button().pressed.emit()
+	_check(editor.get("_dir") == other and BuddyImporter.read_manifest(folder)["clips"]["walk"]["fps"] == 24,
+		"Save saves them, then opens the other buddy")
+
+	var list: OptionButton = editor.get("_character_list")
+	var index := (editor.get("_folders") as Array).find(folder)
+	list.select(index)
+	list.item_selected.emit(index)
+	_check((studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
+		"a buddy picked in the editor's own list is picked in the Studio's other tabs too")
+	(editor.get("_height") as SpinBox).value = 222
+	(editor.get("_save_button") as Button).pressed.emit()
+	_check(editor.get("_dir") == folder and BuddyImporter.read_manifest(folder)["height"] == 222,
+		"so saving it does not jump back to the buddy picked before")
+
+
+## Pictures added while there are changes not saved: a sheet for a new animation, several
+## pictures as its frames, and a GIF. The changes are kept, and what was added is picked.
+func _check_adding_pictures(editor: Node, folder: String) -> void:
+	var template := "res://characters/_templates/image_pack"
+	_pick_animation(editor, "walk")
+	(editor.get("_fps") as SpinBox).value = 7
+	_type_animation_name(editor, "hop")
+	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_hop")
+	_check(_picked_clip(editor) == "dance_hop" and _clip_entry(editor, "dance_hop").get("file") == "dance_hop_4x1.png"
+		and (editor.get("_frames") as Array).size() == 4, "a new animation gets its picture from outside, with the grid in the picture's name")
+	_check(_clip_entry(editor, "walk").get("fps") == 7.0 and editor.call("has_unsaved_changes"),
+		"changes not saved yet are kept when pictures are added")
+
+	_type_animation_name(editor, "wave")
+	var frames := PackedStringArray()
+	for i in range(3):
+		frames.append(template.path_join("idle/%03d.png" % (3 - i)))
+	editor.call("_add_pictures", frames, "dance_wave")
+	_check(_picked_clip(editor) == "dance_wave" and _clip_entry(editor, "dance_wave") == {"folder": "dance_wave"}
+		and (editor.get("_frames") as Array).size() == 3
+		and SpritePackLoader.list_files(folder.path_join("dance_wave")) == PackedStringArray(["001.png", "002.png", "003.png"]),
+		"several pictures become the frames of one animation, in the order of their names")
+
+	editor.call("_add_pictures", PackedStringArray(["res://tests/fixtures/external_encoder.gif"]), "")
+	_check(_picked_clip(editor) == "dance_external_encoder" and (editor.get("_frames") as Array).size() == 6,
+		"a GIF becomes a new animation, and is picked")
+	(editor.get("_save_button") as Button).pressed.emit()
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(clips.has("dance_hop") and clips.has("dance_wave") and clips.has("dance_external_encoder")
+		and clips.get("walk", {}).get("fps") == 7.0, "and all of it is saved together")
+
+	_pick_animation(editor, "dance_wave")
+	editor.call("_add_pictures", frames, "dance_wave")
+	_check(_clip_entry(editor, "dance_wave") == {"folder": "dance_wave_2"} and SpritePackLoader.list_files(folder.path_join("dance_wave")).size() == 3,
+		"new frames for an animation go in a folder of their own: the old ones are never mixed in or deleted")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	(editor.get("_save_button") as Button).pressed.emit()
+	_check(not DirAccess.dir_exists_absolute(folder.path_join("dance_wave")) and not DirAccess.dir_exists_absolute(folder.path_join("dance_wave_2"))
+		and DirAccess.dir_exists_absolute(folder.path_join("_removed/dance_wave")) and DirAccess.dir_exists_absolute(folder.path_join("_removed/dance_wave_2"))
+		and not (editor.get("_keys") as Array).has("dance_wave") and not (editor.get("_keys") as Array).has("dance_wave_2"),
+		"removing it puts both folders aside, so neither comes back as an animation")
+
+
+## No animations left, playing in a hidden tab, exporting before saving, a character.json with
+## a mistake in it, the buddy being deleted, and closing the Studio.
+func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("edit-me")
+	var other := dest.path_join("other-one")
+	for i in range(50):
+		if (editor.get("_keys") as Array).is_empty():
+			break
+		(editor.get("_remove_button") as Button).pressed.emit()
+	_check((editor.get("_picture") as OptionButton).disabled and not (editor.get("_columns") as SpinBox).editable
+		and not (editor.get("_fps") as SpinBox).editable and (editor.get("_remove_button") as Button).disabled
+		and (editor.get("_frame_label") as Label).text == Labels.text("editor.frame_of", {"frame": 0, "count": 0}),
+		"with no animations left, nothing of the last one is shown or can be changed")
+	(editor.get("_save_button") as Button).pressed.emit()
+	_check(BuddyImporter.read_manifest(folder).get("clips", {}).has("walk") and (editor.get("_status") as Label).text.contains("at least one"),
+		"and a buddy with no animations is not saved")
+	_type_animation_name(editor, "first")
+	_check(editor.get("_keys") == ["dance_first"] and not (editor.get("_picture") as OptionButton).disabled,
+		"an animation can be added to a buddy that has none")
+	studio.call("select_id", "other-one")
+	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
+	studio.call("select_id", "edit-me")
+
+	_pick_animation(editor, "walk")
+	editor.call("_toggle_play")
+	studio.call("show_tab", "buddies")
+	editor.call("_process", 1.0)
+	var hidden_frame: int = editor.get("_frame")
+	studio.call("show_tab", "animations")
+	editor.call("_process", 0.2)
+	_check(hidden_frame == 0 and editor.get("_frame") > 0, "an animation plays while the tab is shown, not while it is hidden")
+	editor.call("_toggle_play")
+
+	var asked := []
+	editor.connect("export_requested", func(_f: String, clip: String) -> void: asked.append(clip))
+	(editor.get("_fps") as SpinBox).value = 3
+	(editor.get("_export_button") as Button).pressed.emit()
+	_check(asked.is_empty() and (editor.get("_status") as Label).text.begins_with("Save first"),
+		"exporting asks for the changes to be saved first, as the Export tab works from the saved files")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	(editor.get("_export_button") as Button).pressed.emit()
+	_check(asked == ["walk"] and not editor.call("has_unsaved_changes"), "and once nothing is left unsaved, it goes ahead")
+
+	var broken := other.path_join(SpritePackLoader.MANIFEST_NAME)
+	var text := FileAccess.get_file_as_string(broken).replace("\"clips\"", "\"clips\" oops")
+	UserFiles.write_text(broken, text)
+	studio.call("select_id", "other-one")
+	_check(editor.get("_unreadable") and (editor.get("_save_button") as Button).disabled and (editor.get("_add_button") as Button).disabled
+		and not editor.call("_save") and FileAccess.get_file_as_string(broken) == text,
+		"a character.json with a mistake in it is never saved over, and nothing can be changed until it is fixed")
+	var added := BuddyImporter.add_files(other, PackedStringArray(["res://characters/_templates/image_pack/sit.png"]))
+	_check(added.ok and FileAccess.get_file_as_string(broken + ".unreadable") == text,
+		"adding pictures to such a buddy keeps the old file, as character.json.unreadable")
+
+	studio.call("select_id", "edit-me")
+	(editor.get("_height") as SpinBox).value = 333
+	BuddyImporter._remove_tree(other)
+	studio.call("refresh")
+	_check(editor.get("_dir") == folder and editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333,
+		"deleting another buddy keeps the changes not saved in this one")
+	var closed := []
+	studio.call("close_when_done", func() -> void: closed.append(true))
+	_check(closed.is_empty() and editor.get("_question") != null, "closing Buddy Studio with changes not saved asks first")
+	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
+	_check(closed == [true], "and closes once they are let go")
+	BuddyImporter._remove_tree(folder)
+	studio.call("refresh")
+	_check(editor.get("_dir") != folder, "when the buddy being edited is deleted, the editor moves on")
+
+
+## Types [param text] into the animation editor's name box and presses Add.
+func _type_animation_name(editor: Node, text: String) -> void:
+	(editor.get("_new_name") as LineEdit).text = text
+	(editor.get("_add_button") as Button).pressed.emit()
+
+
+## Clicks the animation [param key] in the editor's list.
+func _pick_animation(editor: Node, key: String) -> void:
+	var index := (editor.get("_keys") as Array).find(key)
+	var list: ItemList = editor.get("_clip_list")
+	list.select(index)
+	list.item_selected.emit(index)
+
+
+## Chooses [param choice] in the editor's "Picture" list.
+func _choose_picture(editor: Node, choice: String) -> void:
+	var index := (editor.get("_choices") as Array).find(choice)
+	var picture: OptionButton = editor.get("_picture")
+	picture.select(index)
+	picture.item_selected.emit(index)
+
+
+## The animation picked in the editor's list ("" if none).
+func _picked_clip(editor: Node) -> String:
+	var list: ItemList = editor.get("_clip_list")
+	var picked := list.get_selected_items()
+	return list.get_item_text(picked[0]) if not picked.is_empty() else ""
+
+
+## What character.json would say about the animation [param key] as it is in the editor.
+func _clip_entry(editor: Node, key: String) -> Dictionary:
+	var src: SpritePackLoader.ClipSource = (editor.get("_sources") as Dictionary).get(key)
+	return src.to_manifest() if src != null else {}

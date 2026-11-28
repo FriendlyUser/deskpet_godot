@@ -252,6 +252,8 @@ func _make_tab(key: String) -> Control:
 				tab("ai").call("show_clip", folder, clip)
 				show_tab("ai"))
 			made.connect("saved", func(_folder: String) -> void: refresh())
+			# A buddy picked in the editor's own list is picked in the other tabs too.
+			made.connect("character_picked", select_folder)
 		"preview":
 			made = preload("res://tools/character_preview.tscn").instantiate()
 	if made.has_method("setup"):
@@ -333,6 +335,25 @@ func select_id(id: String) -> void:
 	var info := library.find(id)
 	if info != null:
 		select(info)
+
+
+## Picks the buddy in [param folder] (if there is one).
+func select_folder(folder: String) -> void:
+	for info in library.available():
+		if info.folder == folder:
+			select(info)
+			return
+
+
+## Calls [param close] once nothing would be lost by closing the Studio: the Animations tab
+## asks first if it has changes that are not saved yet (and nothing happens if the user goes
+## back to them).
+func close_when_done(close: Callable) -> void:
+	var editor: Node = _built.get("animations")
+	if editor != null:
+		editor.call("finish_editing", close)
+	else:
+		close.call()
 
 
 ## Looks for buddies again (after something was added or changed) and picks [param select_after]
