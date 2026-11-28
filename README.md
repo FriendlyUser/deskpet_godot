@@ -124,7 +124,7 @@ moves (**Flipper Flap**) and has three dances of its own: **Belly Slide**, a flo
 slide across the snow, a spin, and back; **Fish Snack**, catching a fish thrown to it and
 gulping it down, hearts and all; and **Snow Day**, ten seconds of falling snow in which it
 catches flakes, sneezes one off its beak, pats together a little snow penguin with a scarf of
-its own, gives it a cuddle and waves it goodbye. It is drawn by the script in
+its own, gives it a cuddle and waves it goodbye. It is made from its picture by the script in
 `characters/pebble/_source`. Pick it under **Character**, or start with `-- --character pebble`.
 
 ![Scarecrow in seven poses](docs/scarecrow.png)
