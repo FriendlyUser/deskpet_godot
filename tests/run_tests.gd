@@ -2542,6 +2542,8 @@ func _edit_throwaway_buddies(dest: String) -> void:
 		_check_changes_on_disk(studio, editor, dest)
 		_check_borrowed_frames(studio, editor, dest)
 		_check_adding_then_undo(studio, editor, dest)
+		_check_undo_after_replacing(studio, editor, dest)
+		_check_saving_over_hand_edits(studio, editor, dest)
 	studio.free()
 
 
@@ -3345,6 +3347,215 @@ func _check_adding_then_undo(studio: Node, editor: Node, dest: String) -> void:
 	_type_animation_name(editor, "rest")
 	_check(_picked_clip(editor) == "idle" and status.text.contains("\"rest\"") and status.text.contains("idle"),
 		"a name the app reads as another (\"rest\" is idle) says so, rather than only that idle is taken")
+	_press_save(editor)
+
+
+## Adding pictures that take the place of a picture an earlier step uses: the old picture of an
+## animation found by its file name (sleep.png, once sleep_4x1.png is added for sleep; walk_8x1.png,
+## once Replace gives walk run_4x1.png), or one of the same name written over. Undo cannot go back
+## to those steps then (going back would name a picture that is gone, and saving that would make a
+## buddy the app cannot load), so it starts again from there, and says so.
+func _check_undo_after_replacing(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Replace Me", dest)
+	var folder := dest.path_join("replace-me")
+	studio.call("refresh")
+	studio.call("select_id", "replace-me")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to replace pictures in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 21).save_png(pictures.path_join("sleep_4x1.png"))
+	_gradient(4 * 40, 50, 33).save_png(pictures.path_join("run_4x1.png"))
+	(editor.get("_fps") as SpinBox).value = 9  # (so there is something for Undo to go back to)
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("sleep_4x1.png")]), "")
+	var undo: Button = editor.get("_undo_button")
+	var status: Label = editor.get("_status")
+	_check(not FileAccess.file_exists(folder.path_join("sleep.png")) and undo.disabled
+		and status.text.contains("Undo cannot go back") and status.text.contains("sleep.png"),
+		"adding sleep_4x1.png for sleep, found by its file name, takes the place of sleep.png, so Undo cannot go back to the steps that use it, and says so")
+	if not undo.disabled:
+		undo.pressed.emit()
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("replaced", folder)
+	_check(loaded is SpriteCharacter and _clip_entry(editor, "walk").get("fps") == 9.0,
+		"so the buddy saved after that loads, with the changes made before adding kept")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var plain := dest.path_join("plain-walk")
+	DirAccess.make_dir_recursive_absolute(plain)
+	_gradient(40, 50, 5).save_png(plain.path_join("idle.png"))
+	_gradient(8 * 40, 50, 7).save_png(plain.path_join("walk_8x1.png"))
+	BuddyImporter.write_manifest(plain, {"name": "Plain Walk"})
+	studio.call("refresh")
+	studio.call("select_id", "plain-walk")
+	if editor.get("_dir") != plain or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the buddy whose walk is found by its file name (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("run_4x1.png")]), "walk")
+	_check(not FileAccess.file_exists(plain.path_join("walk_8x1.png")) and undo.disabled and status.text.contains("walk_8x1.png"),
+		"so does Replace on an animation found by its file name (walk_8x1.png gives way to walk_4x1.png)")
+	if not undo.disabled:
+		undo.pressed.emit()
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("replaced", plain)
+	var walk: Dictionary = BuddyImporter.read_manifest(plain).get("clips", {}).get("walk", {})
+	_check(loaded is SpriteCharacter and walk.get("file") == "walk_4x1.png" and walk.get("fps") == 9.0,
+		"and saving then gives a buddy the app loads, its walk on the new picture with the speed set before")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	_type_animation_name(editor, "hop")
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("run_4x1.png")]), "dance_hop")
+	_check(_clip_entry(editor, "dance_hop").get("file") == "dance_hop_4x1.png" and not undo.disabled
+		and status.text.begins_with("Added") and not status.text.contains("Undo cannot") and not status.text.contains("clash"),
+		"but giving pictures to an animation just added here replaces nothing an earlier step uses: Undo stays, and that is no clash")
+	var same_name := pictures.path_join("idle.png")
+	_gradient(40, 50, 99).save_png(same_name)
+	editor.call("_add_pictures", PackedStringArray([same_name]), "")
+	_check(undo.disabled and status.text.contains("Undo cannot go back") and status.text.contains("idle.png"),
+		"and adding a picture of the same name with other pixels (idle.png) clears Undo too: the old pixels cannot come back")
+	_press_save(editor)
+	var by_hand := BuddyImporter.read_manifest(plain)
+	by_hand["author"] = "Hand"
+	BuddyImporter.write_manifest(plain, by_hand)
+	(editor.get("_height") as SpinBox).value = 160
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("sleep_4x1.png")]), "")
+	_check(undo.disabled and status.text.contains("changed outside"),
+		"as does adding pictures after character.json was changed outside Buddy Studio, and it says why")
+	_press_save(editor)
+	DirAccess.remove_absolute(plain.path_join("idle.png"))  # (taken away outside the app)
+	studio.call("refresh")
+	(editor.get("_height") as SpinBox).value = 170
+	editor.call("_add_pictures", PackedStringArray([same_name]), "")
+	_check(FileAccess.file_exists(plain.path_join("idle.png")) and not undo.disabled and not status.text.contains("Undo cannot"),
+		"but putting back a picture that was missing replaces nothing: Undo stays")
+	_press_save(editor)
+
+
+## character.json changed by hand while there are changes here, then Save without Reload: what
+## each side changed is put together, part by part, Undo is kept and takes back only the changes
+## made here; and where they clash (a removed animation whose entry was changed on disk, the same
+## part changed on both sides), nothing is saved and it says what clashes. Reload list then takes
+## the file in and says what it settled.
+func _check_saving_over_hand_edits(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Hand Merge", dest)
+	var folder := dest.path_join("hand-merge")
+	studio.call("refresh")
+	studio.call("select_id", "hand-merge")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to edit by hand (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_count") as SpinBox).value = 6
+	(editor.get("_own_feet") as CheckBox).button_pressed = true
+	(editor.get("_feet_x") as SpinBox).value = 42
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["name"] = "Walking"
+	(by_hand["clips"]["walk"] as Dictionary)["fps"] = 10  # (no clash: the frames have times of their own here)
+	BuddyImporter.write_manifest(folder, by_hand)
+	_press_save(editor)
+	var walk: Dictionary = BuddyImporter.read_manifest(folder)["clips"]["walk"]
+	var times: Array = walk.get("durations", [])
+	_check(walk.get("name") == "Walking" and walk.get("count") == 6 and times.size() == 6 and times[2] == 400
+		and (walk.get("anchor", [0]) as Array)[0] == 42 and (editor.get("_status") as Label).text.begins_with("Saved"),
+		"unsaved frame times, frames used and feet on walk, and walk's name and speed changed in character.json by hand: Save without Reload keeps both")
+	var undo: Button = editor.get("_undo_button")
+	var steps := (editor.get("_undo") as Array).size()
+	undo.pressed.emit()
+	var undone := _clip_entry(editor, "walk")
+	_check(steps >= 4 and undone.get("name") == "Walking" and undone.get("fps") == 10.0 and not undone.has("durations")
+		and undone.get("count") == 6 and editor.call("has_unsaved_changes"),
+		"and Undo is kept: it takes back the last change made here (the frame's time), not what was changed by hand")
+	undo.pressed.emit()  # (the feet, still not saved)
+
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	if not _pick_animation(editor, "fall"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["fall"] as Dictionary)["fps"] = 5
+	BuddyImporter.write_manifest(folder, by_hand)
+	var written := FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_file_as_string(manifest) == written and not (editor.get("_keys") as Array).has("fall")
+		and editor.call("has_unsaved_changes") and status.text.begins_with("Not saved") and status.text.contains("fall: removed here"),
+		"an animation removed here whose entry was changed on disk does not come back silently: Save saves nothing, and says it clashes")
+	studio.call("refresh")
+	_check((editor.get("_keys") as Array).has("fall") and _clip_entry(editor, "fall").get("fps") == 5.0
+		and status.text.contains("settled") and status.text.contains("fall"),
+		"Reload list then brings it back as the file has it, and says so")
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_menu_name") as LineEdit).text = "Amble"
+	(editor.get("_menu_name") as LineEdit).text_changed.emit("Amble")
+	(editor.get("_height") as SpinBox).value = 190
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["name"] = "Saunter"
+	by_hand["height"] = 180
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "walk").get("name") == "Amble"
+		and (editor.get("_height") as SpinBox).value == 190 and status.text.contains("walk: name in the menu")
+		and status.text.contains("height"),
+		"nor is anything saved when the same thing was changed on both sides (an animation's name, the buddy's height): it says which")
+	undo.pressed.emit()
+	undo.pressed.emit()
+	_press_save(editor)
+	var saved := BuddyImporter.read_manifest(folder)
+	_check(saved.get("height") == 180 and saved["clips"]["walk"].get("name") == "Saunter" and status.text.begins_with("Saved"),
+		"and once those changes are taken back here, Save goes ahead with the file's")
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_scale") as SpinBox).value = 2  # (a step that changes walk's size...)
+	(editor.get("_height") as SpinBox).value = 175
+	(editor.get("_scale") as SpinBox).value = 1  # (...and one that sets it back, so walk's size is unchanged here)
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["scale"] = 1.5
+	BuddyImporter.write_manifest(folder, by_hand)
+	_press_save(editor)
+	var kept := (editor.get("_undo") as Array).size()
+	undo.pressed.emit()
+	_check(kept >= 3 and BuddyImporter.read_manifest(folder)["clips"]["walk"].get("scale") == 1.5 and _clip_entry(editor, "walk").get("scale") == 1.5
+		and (editor.get("_height") as SpinBox).value == 175,
+		"going back to an earlier step that changed what the file changed since (walk's size) keeps the file's: Undo takes back only changes made here")
+	undo.pressed.emit()
+	undo.pressed.emit()
+	_press_save(editor)
+
+	if not _pick_animation(editor, "dance_groove"):
+		return
+	(editor.get("_frame_ms") as SpinBox).value = 300
+	by_hand = BuddyImporter.read_manifest(folder)
+	by_hand["clips"]["dance_groove"] = {"file": "dance_star_jump_6x1.png", "name": "Groove"}
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "dance_groove").has("durations")
+		and status.text.contains("dance_groove: given another picture on disk"),
+		"nor when an animation was given another picture by hand while its frame times were changed here (they were for the old one)")
+	undo.pressed.emit()
+	_press_save(editor)
+	if not _pick_animation(editor, "drag"):
+		return
+	(editor.get("_scale") as SpinBox).value = 1.3
+	DirAccess.remove_absolute(folder.path_join("drag.png"))
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"] as Dictionary).erase("drag")
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "drag").get("scale") == 1.3
+		and status.text.contains("drag: changed here, but gone from the files"),
+		"nor when an animation changed here was taken out of the files meanwhile (saving it would name a picture that is gone)")
+	undo.pressed.emit()
 	_press_save(editor)
 
 
