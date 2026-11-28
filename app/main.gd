@@ -123,7 +123,9 @@ func _ready() -> void:
 	# drawn again (see MateStage and MatePicture), Buddy Studio only when something in it
 	# changes, and the system is not asked to put an unchanged window on the screen again (on
 	# Windows each new frame of a see-through window makes the desktop compositor redo it).
-	OS.low_processor_usage_mode = true
+	# Not on phones and tablets: there the app stopped answering touches with it on (the
+	# Android try-out in CI, Godot 4.8), and the frame-rate cap already keeps the room calm.
+	OS.low_processor_usage_mode = not Platform.is_mobile()
 	Platform.interface_scale = settings.ui_scale
 	_watch_settings()
 	if _start_steam():
