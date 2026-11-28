@@ -15,13 +15,28 @@ shows the first.
     python3 tools/perf/measure_cpu.py kori-still kori-dance --seconds 30 --repeat 3
     python3 tools/perf/measure_cpu.py --godot "C:/Godot/Godot_v4.7.2-stable_win64.exe"
     python3 tools/perf/measure_cpu.py --custom -- --character remix --inside
+    python3 tools/perf/measure_cpu.py --game build/linux/BuddyStudioDesktop.x86_64 --screenshots --logs logs
+    python3 tools/perf/measure_cpu.py --headless             # the app's own work alone, nothing drawn
 
 Needs Python 3.8 or newer and psutil (python3 -m pip install psutil). Godot comes from
 --godot, else the GODOT environment variable, else "godot" on the PATH. On Linux without a
 screen (a CI runner, a container) it starts its own virtual screen with Xvfb.
 
-Exit code: 0 when every scenario ran; 1 when the app crashed (stopped by itself) in one, or one
-used more than --max-percent of one core (when that is given); 2 for a mistake in the options.
+What is measured:
+- Normally the project, run by the Godot editor program. --game measures an exported build
+  instead (BuddyStudioDesktop.exe, BuddyStudioDesktop.x86_64...): that is what users run, and
+  its scripts run faster than in the editor program, which also checks them as they go.
+- --headless runs without a screen (Godot's --headless): nothing is drawn, so what is left is
+  the app's own work (its scripts and Godot's main loop), whatever graphics the computer has.
+- --screenshots takes a screenshot of the desktop before each run starts and another at its
+  end (both kept in --logs), and looks for the mates in what changed between the two: a
+  picture with many colours in it, not an empty or black window. A run whose mates cannot be
+  seen fails, but only when the screenshots themselves worked. Needs Pillow
+  (python3 -m pip install pillow); on Linux it reads the X screen.
+
+Exit code: 0 when every scenario ran; 1 when the app crashed (stopped by itself) in one, one
+used more than --max-percent of one core (when that is given), or its mates could not be seen
+(with --screenshots); 2 for a mistake in the options.
 A computer with no graphics card (most CI runners) draws in software, which costs far more CPU
 than a real graphics card does, so treat CI numbers as an upper bound, not as what users see.
 """
@@ -30,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import re
@@ -164,6 +180,80 @@ def stop(proc: subprocess.Popen) -> None:
             pass
 
 
+def grab_screen(display: str):
+    """A screenshot of the whole desktop (an RGB Pillow image) and "", or None and why one could
+    not be taken. [display] is the X screen on Linux ("" for the one in DISPLAY)."""
+    try:
+        from PIL import ImageGrab
+    except ImportError:
+        return None, "Pillow is not installed (python3 -m pip install pillow)"
+    try:
+        system = platform.system()
+        if system == "Windows":
+            image = ImageGrab.grab(all_screens=True)
+        elif system == "Darwin":
+            image = ImageGrab.grab()
+        else:
+            image = ImageGrab.grab(xdisplay=display or os.environ.get("DISPLAY", ""))
+    except Exception as problem:  # (Pillow raises OSError, ValueError... depending on the system)
+        return None, f"no screenshot: {problem}"
+    return image.convert("RGB"), ""
+
+
+# How the screenshots are compared: the screen is looked at in squares of CELL pixels; a square
+# changed where at least CELL_SHARE of its pixels did; a group of changed squares is a mate when
+# it is at least MATE_CELLS squares and its changed pixels have at least MATE_COLOURS colours
+# (a picture is shaded and has soft edges; a window that shows nothing is one flat colour).
+CELL = 16
+CELL_SHARE = 0.03
+MATE_CELLS = 4
+MATE_COLOURS = 24
+
+
+def pictures_between(before, after) -> tuple[int, int]:
+    """How many separate pictures appeared on the screen between the screenshots [before] and
+    [after], and how many pixels changed in all."""
+    from PIL import Image, ImageChops
+    if before.size != after.size:
+        return 0, 0
+    changed = ImageChops.difference(before, after).convert("L").point(lambda v: 255 if v > 12 else 0)
+    total = changed.histogram()[255]
+    if total == 0:
+        return 0, 0
+    width, height = after.size
+    cols, rows = math.ceil(width / CELL), math.ceil(height / CELL)
+    # Each square's share of changed pixels (a box filter averages the 0/255 mask).
+    shares = changed.resize((cols, rows), Image.BOX)
+    hot = {(x, y) for y in range(rows) for x in range(cols) if shares.getpixel((x, y)) >= 255 * CELL_SHARE}
+    seen = 0
+    while hot:
+        # One group of touching squares (diagonals count).
+        group, todo = set(), [hot.pop()]
+        while todo:
+            x, y = todo.pop()
+            group.add((x, y))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    other = (x + dx, y + dy)
+                    if other in hot:
+                        hot.remove(other)
+                        todo.append(other)
+        if len(group) < MATE_CELLS:
+            continue
+        x0 = min(x for x, _ in group) * CELL
+        y0 = min(y for _, y in group) * CELL
+        x1 = min(width, (max(x for x, _ in group) + 1) * CELL)
+        y1 = min(height, (max(y for _, y in group) + 1) * CELL)
+        # The colours of the changed pixels only (the rest painted one colour, left out).
+        filler = (255, 0, 255)
+        shown = Image.composite(after.crop((x0, y0, x1, y1)), Image.new("RGB", (x1 - x0, y1 - y0), filler),
+                                changed.crop((x0, y0, x1, y1)))
+        colours = shown.getcolors((x1 - x0) * (y1 - y0)) or []
+        if len([c for _count, c in colours if c != filler]) >= MATE_COLOURS:
+            seen += 1
+    return seen, total
+
+
 def run_one(args: argparse.Namespace, name: str, settings: dict | None, app_args: list[str],
             display: str, run: int) -> dict:
     """Runs one scenario once and returns what was measured."""
@@ -175,16 +265,34 @@ def run_one(args: argparse.Namespace, name: str, settings: dict | None, app_args
         (user / "settings.json").write_text(json.dumps(settings, indent="\t"), encoding="utf-8")
     if display:
         env["DISPLAY"] = display
-    command = [args.godot, "--path", str(args.project)]
-    if args.driver:
+    file_log = data / "godot-file.log"
+    if args.game:
+        # An exported build carries the project inside it. (Its own log file as well: a Windows
+        # build that is not a console program may not write to the output it was given.)
+        command = [str(args.game), "--log-file", str(file_log)]
+    else:
+        command = [args.godot, "--path", str(args.project)]
+    if args.headless:
+        command += ["--headless"]
+    elif args.driver:
         command += ["--rendering-driver", args.driver]
     command += args.godot_arg + ["--"] + app_args
     log_path = (args.logs / f"{name}-{run}.log") if args.logs else data / "godot.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     result = {"scenario": name, "run": run, "crashed": False, "exit_code": None, "one_core": None,
-              "machine": None, "peak_one_core": None, "script_errors": 0, "log": str(log_path)}
+              "machine": None, "peak_one_core": None, "script_errors": 0, "log": str(log_path),
+              "mates": len(settings["mates"]) if settings and "mates" in settings else None,
+              "seen": None, "screenshot": ""}
+    before = after = None
+    if args.screenshots:
+        before, result["screenshot"] = grab_screen(display)
+        if before is not None and not args.own_screen and all(low == high for low, high in before.getextrema()):
+            # A desktop is never one flat colour (a taskbar, a wallpaper...): the system did not
+            # let the screenshot see it. (The virtual screen this script starts is blank, though.)
+            before, result["screenshot"] = None, "the screenshot came out blank (one colour), so it shows nothing"
     with open(log_path, "w", encoding="utf-8", errors="replace") as log:
-        proc = subprocess.Popen(command, cwd=args.project, env=env, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(command, cwd=args.game.parent if args.game else args.project, env=env,
+                                stdout=log, stderr=subprocess.STDOUT)
         try:
             root_proc = psutil.Process(proc.pid)
             deadline = time.monotonic() + args.warmup
@@ -209,19 +317,75 @@ def run_one(args: argparse.Namespace, name: str, settings: dict | None, app_args
                     result["one_core"] = one_core
                     result["machine"] = one_core / (psutil.cpu_count(logical=True) or 1)
                     result["peak_one_core"] = peak
+                if before is not None and proc.poll() is None:
+                    # (Taken once the measuring is over, so the screenshot costs the app nothing.)
+                    after, result["screenshot"] = grab_screen(display)
             if proc.poll() is not None:
                 result["crashed"] = True
                 result["exit_code"] = proc.returncode
         finally:
             if proc.poll() is None:
                 stop(proc)
+    if before is not None and after is not None:
+        result["seen"], result["changed_pixels"] = pictures_between(before, after)
+        if args.logs:
+            for shot, when in ((before, "before"), (after, "after")):
+                path = args.logs / f"{name}-{run}-{when}.png"
+                shot.save(path)
+                result[f"screenshot_{when}"] = str(path)
+    errors = r"^(SCRIPT ERROR|ERROR: .*(Parse Error|Invalid))"
     text = log_path.read_text(encoding="utf-8", errors="replace")
-    result["script_errors"] = len(re.findall(r"^(SCRIPT ERROR|ERROR: .*(Parse Error|Invalid))", text, re.M))
+    result["script_errors"] = len(re.findall(errors, text, re.M))
+    if file_log.is_file():
+        # (The same lines can be in both: the larger count is the right one.)
+        file_text = file_log.read_text(encoding="utf-8", errors="replace")
+        result["script_errors"] = max(result["script_errors"], len(re.findall(errors, file_text, re.M)))
+        text += "\n" + file_text
     # What drew the pictures: Godot says so as it starts ("... Using Device: Mesa - llvmpipe ...").
     device = re.search(r"^(OpenGL API|Vulkan|Direct3D|Metal).*$", text, re.M)
     result["renderer"] = device.group(0).strip() if device else ""
     shutil.rmtree(data, ignore_errors=True)  # (with --logs, the log is kept elsewhere)
     return result
+
+
+def problems(args: argparse.Namespace, result: dict) -> tuple[list[str], bool]:
+    """What went wrong in [result], as notes for the tables, and whether that fails the run."""
+    notes, fails = [], False
+    if result["crashed"]:
+        notes.append(f"CRASHED: it stopped by itself, exit code {result['exit_code']}")
+        fails = True
+    if args.max_percent > 0 and result["one_core"] is not None and result["one_core"] > args.max_percent:
+        notes.append(f"OVER {args.max_percent:g}%")
+        fails = True
+    if invisible(result):
+        notes.append("NOT SEEN: no mate on the screenshot" + (f" ({result['screenshot_after']})" if result.get("screenshot_after") else ""))
+        fails = True
+    elif result.get("seen") is not None and result.get("mates") and result["seen"] < result["mates"]:
+        # (Only a note: mates standing close together look like one.)
+        notes.append(f"only {result['seen']} of {result['mates']} mates told apart on the screenshot")
+    if result["script_errors"]:
+        notes.append(f"{result['script_errors']} script errors in the log")
+    return notes, fails
+
+
+def describe(args: argparse.Namespace) -> str:
+    """What is being measured, in a few words."""
+    what = f"the exported build {args.game}" if args.game else f"{args.project} in {args.godot}"
+    if args.headless:
+        what += ", without a screen (nothing drawn)"
+    return (args.label + ": " if args.label else "") + what
+
+
+def invisible(result: dict) -> bool:
+    """True when the screenshots worked and showed none of the mates."""
+    return result.get("seen") == 0
+
+
+def seen_text(result: dict) -> str:
+    """What the screenshots showed, for the tables: "2/3" (mates seen, of the mates there are)."""
+    if result.get("seen") is None:
+        return "-"
+    return f"{result['seen']}/{result['mates']}" if result.get("mates") else str(result["seen"])
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -236,6 +400,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--list", action="store_true", help="list the scenarios and stop")
     parser.add_argument("--godot", default=os.environ.get("GODOT", "godot"), help="the Godot program (default: $GODOT or godot)")
     parser.add_argument("--project", type=Path, default=PROJECT, help="the project folder (default: this one)")
+    parser.add_argument("--game", type=Path, default=None,
+                        help="an exported build of the app to measure (BuddyStudioDesktop.exe, BuddyStudioDesktop.x86_64...) "
+                             "instead of the project run by the Godot editor")
+    parser.add_argument("--headless", action="store_true",
+                        help="run without a screen (Godot's --headless): the app's own work alone, nothing drawn")
+    parser.add_argument("--screenshots", action="store_true",
+                        help="take a screenshot before and at the end of each run (kept in --logs) and fail a run "
+                             "whose mates cannot be seen on it (needs Pillow)")
+    parser.add_argument("--label", default="", help="what this set of runs is, for the table's heading (such as: release build)")
     parser.add_argument("--seconds", type=float, default=20.0, help="how long to measure each run (default 20)")
     parser.add_argument("--warmup", type=float, default=8.0, help="how long to let the app settle first (default 8)")
     parser.add_argument("--repeat", type=int, default=1, help="runs of each scenario; the lowest is reported (default 1)")
@@ -268,11 +441,19 @@ def main(argv: list[str]) -> int:
     if unknown:
         print("No such scenario: %s (see --list)" % ", ".join(unknown), file=sys.stderr)
         return 2
-    if shutil.which(args.godot) is None and not Path(args.godot).is_file():
-        print(f"Cannot find Godot at '{args.godot}': give --godot or set GODOT", file=sys.stderr)
+    if args.headless and args.screenshots:
+        print("--screenshots needs a screen: it cannot go with --headless", file=sys.stderr)
         return 2
     args.project = args.project.resolve()
-    if not (args.project / ".godot").is_dir():
+    if args.game:
+        args.game = args.game.resolve()
+        if not args.game.is_file():
+            print(f"There is no exported build at '{args.game}'", file=sys.stderr)
+            return 2
+    elif shutil.which(args.godot) is None and not Path(args.godot).is_file():
+        print(f"Cannot find Godot at '{args.godot}': give --godot or set GODOT", file=sys.stderr)
+        return 2
+    elif not (args.project / ".godot").is_dir():
         print("Importing the project first (once)...")
         subprocess.run([args.godot, "--headless", "--path", str(args.project), "--import"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
@@ -280,16 +461,18 @@ def main(argv: list[str]) -> int:
     if args.custom:
         plan.append(("custom", None, args.custom_args, "the app with: " + " ".join(args.custom_args)))
 
-    want_xvfb = platform.system() == "Linux" and (args.xvfb == "yes" or (args.xvfb == "auto" and not os.environ.get("DISPLAY")))
+    want_xvfb = platform.system() == "Linux" and not args.headless and (
+        args.xvfb == "yes" or (args.xvfb == "auto" and not os.environ.get("DISPLAY")))
     if want_xvfb and shutil.which("Xvfb") is None:
         print("There is no screen and no Xvfb to make one: install Xvfb (apt install xvfb)", file=sys.stderr)
         return 2
     cores = psutil.cpu_count(logical=True) or 1
-    print(f"Godot: {args.godot}   project: {args.project}")
+    print(f"Measuring: {describe(args)}")
     print(f"Machine: {platform.system()} {platform.release()}, {cores} logical cores; "
           f"{args.warmup:g} s to settle, then {args.seconds:g} s measured, best of {max(1, args.repeat)}")
     results = []
     screen = VirtualScreen(args.screen) if want_xvfb else None
+    args.own_screen = screen is not None
     if screen is not None:
         screen.__enter__()
     try:
@@ -305,37 +488,40 @@ def main(argv: list[str]) -> int:
                 best = dict(best, crashed=True, exit_code=crashed[0]["exit_code"], log=crashed[0]["log"])
             best["script_errors"] = max(r["script_errors"] for r in runs)
             best["all_runs"] = [r["one_core"] for r in runs]
+            # Any run whose mates could not be seen counts (it is reported with that run's pictures).
+            hidden = [r for r in runs if invisible(r)]
+            if hidden:
+                best = dict(best, seen=0, screenshot_after=hidden[0].get("screenshot_after"))
+            shots = [r["screenshot"] for r in runs if r.get("screenshot")]
+            if shots and best.get("seen") is None:
+                best["screenshot"] = shots[0]
             results.append(best)
             print(f"  {name}: " + (f"{best['one_core']:.1f}% of one core" if best["one_core"] is not None else "no measurement")
-                  + (" - CRASHED (exit code %s, see %s)" % (best["exit_code"], best["log"]) if best["crashed"] else ""),
+                  + (" - CRASHED (exit code %s, see %s)" % (best["exit_code"], best["log"]) if best["crashed"] else "")
+                  + (f", mates seen: {seen_text(best)}" if args.screenshots else ""),
                   flush=True)
     finally:
         if screen is not None:
             screen.__exit__(None, None, None)
 
     print()
-    print(f"{'Scenario':14} {'% of one core':>14} {'% of machine':>13} {'peak 1 s':>9}  What")
+    print(f"{'Scenario':14} {'% of one core':>14} {'% of machine':>13} {'peak 1 s':>9} {'seen':>5}  What")
     failed = False
     for r in results:
         if r["one_core"] is None:
             cells = f"{'-':>14} {'-':>13} {'-':>9}"
         else:
             cells = f"{r['one_core']:>13.1f}% {r['machine']:>12.2f}% {r['peak_one_core']:>8.0f}%"
-        notes = []
-        if r["crashed"]:
-            notes.append(f"CRASHED: it stopped by itself, exit code {r['exit_code']}")
-            failed = True
-        if args.max_percent > 0 and r["one_core"] is not None and r["one_core"] > args.max_percent:
-            notes.append(f"OVER {args.max_percent:g}%")
-            failed = True
-        if r["script_errors"]:
-            notes.append(f"{r['script_errors']} script errors in the log")
-        print(f"{r['scenario']:14} {cells}  {r['what']}{'  [' + ', '.join(notes) + ']' if notes else ''}")
+        notes, fails = problems(args, r)
+        failed = failed or fails
+        print(f"{r['scenario']:14} {cells} {seen_text(r):>5}  {r['what']}{'  [' + ', '.join(notes) + ']' if notes else ''}")
     for renderer in sorted({r.get("renderer", "") for r in results} - {""}):
         print("Drawn with: " + renderer)
+    for reason in sorted({r.get("screenshot", "") for r in results} - {""}):
+        print("Screenshots: " + reason + " (so the mates were not looked for)")
     if args.json:
         args.json.write_text(json.dumps({"machine": {"system": platform.system(), "cores": cores},
-                                         "results": results}, indent=2), encoding="utf-8")
+                                         "measured": describe(args), "results": results}, indent=2), encoding="utf-8")
     if args.summary:
         write_summary(args, results, cores)
     return 1 if failed else 0
@@ -343,19 +529,25 @@ def main(argv: list[str]) -> int:
 
 def write_summary(args: argparse.Namespace, results: list[dict], cores: int) -> None:
     """Adds the results to the end of args.summary as a Markdown table."""
-    lines = [f"### CPU use on {platform.system()} ({cores} logical cores)", "",
+    program = "the exported release build" if args.game else "the project in the Godot editor program"
+    lines = [f"### CPU use on {platform.system()} ({cores} logical cores){': ' + args.label if args.label else ''}", "",
+             f"Measured: {program}{', without a screen (nothing drawn)' if args.headless else ''}. "
              f"{args.warmup:g} s to settle, then {args.seconds:g} s measured, best of {max(1, args.repeat)}. "
              "A machine without a graphics card draws in software, which costs far more than a real one.", "",
-             "| Scenario | % of one core | % of the machine | Peak (1 s) | What |", "|---|---:|---:|---:|---|"]
+             "| Scenario | % of one core | % of the machine | Peak (1 s) | Mates seen | What |",
+             "|---|---:|---:|---:|---:|---|"]
     for r in results:
         if r["one_core"] is None:
             cells = "- | - | -"
         else:
             cells = f"{r['one_core']:.1f}% | {r['machine']:.2f}% | {r['peak_one_core']:.0f}%"
-        note = f" **(crashed: exit code {r['exit_code']})**" if r["crashed"] else ""
-        lines.append(f"| {r['scenario']} | {cells} | {r['what']}{note} |")
+        notes, _fails = problems(args, r)
+        note = f" **({'; '.join(notes)})**" if notes else ""
+        lines.append(f"| {r['scenario']} | {cells} | {seen_text(r)} | {r['what']}{note} |")
     for renderer in sorted({r.get("renderer", "") for r in results} - {""}):
         lines += ["", "Drawn with: " + renderer]
+    for reason in sorted({r.get("screenshot", "") for r in results} - {""}):
+        lines += ["", f"Screenshots: {reason} (so the mates were not looked for)"]
     with open(args.summary, "a", encoding="utf-8") as out:
         out.write("\n".join(lines) + "\n\n")
 

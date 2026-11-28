@@ -514,7 +514,7 @@ func update(dt: float) -> void:
 	if _slide_v != 0.0:
 		_slide_along(dt)
 
-	var target := MoveFrame.neutral()
+	var target: MoveFrame = null  # (every state makes its own)
 	var next_clip := "idle"
 	match state:
 		State.IDLE:
@@ -545,6 +545,8 @@ func update(dt: float) -> void:
 		State.FALL:
 			target = _fall_frame(dt)
 			next_clip = "fall"
+	if target == null:
+		target = MoveFrame.neutral()
 
 	if next_clip != _clip:
 		_clip = next_clip
