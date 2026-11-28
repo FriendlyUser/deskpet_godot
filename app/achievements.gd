@@ -136,7 +136,9 @@ func saw(stat: String, key: String) -> void:
 		return
 	keys[key] = true
 	_seen[stat] = keys
-	_record(stat, keys.size())
+	# Never below a count taken from Steam (things seen on another computer, which this one has
+	# no list of; see sync_with_steam), so a new one here never lowers the count there.
+	_record(stat, maxi(value(stat), keys.size()))
 
 
 ## The counter [param stat] (0 if it has never counted anything).

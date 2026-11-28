@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased: Achievements
+
+### New
+- Four long-term achievements, for a buddy that stays on the desktop for weeks (23 in all):
+  **The Whole Gang** (meet 10 different characters), **Showstopper** (see 15 dances that belong
+  to a character; the bundled buddies have 34), **Party Animal** (start 25 dance parties) and
+  **A Week Together** (168 hours together). They use counters the app already kept; icons made
+  by `tools/steam/make_achievement_icons.gd`.
+- Steam shows a progress bar under more achievements ("7 / 15"): the moves seen, the
+  characters' own dances seen, the characters met and the parties are now Steam stats too
+  (`stats` in `config/achievements.json`; docs/STEAM.md says how to link each one in Steamworks).
+
+### Changed
+- **Old Friends** (24 hours together) is no longer hidden: a long goal is better seen.
+
+### Fixed
+- A count that counts different things (moves seen, characters met...) taken from Steam, from
+  another computer, is no longer lowered by the next new one seen on this computer.
+
+### Steam
+- docs/STEAM.md: seed the Workshop with a few buddies of your own on launch day, or nobody can
+  earn **Adopted**.
+
 ## Unreleased: Steamworks
 
 ### New
