@@ -155,27 +155,47 @@ func oval(fill: Color, cx: float, cy: float, rx: float, ry: float,
 ## far fewer triangles than a line for each piece. A see-through colour is still drawn as a line
 ## for each piece, overlapping where they meet, which makes it denser there: that is how glows
 ## drawn like this were made to look (Remix's face, say), so they keep that look.
+##
+## A solid ring is one turn round, in [param segments] pieces, however far round it was asked to
+## go: going on past the start only covers the same ground again, and a ring that stopped part
+## of the way round a second time would have to cut across the ellipse to close up.
 func arc(color: Color, width: float, cx: float, cy: float, rx: float, ry: float,
 		from_degrees: float, to_degrees: float, segments: int = 12) -> void:
 	if segments < 1:
 		return
-	var points := PackedVector2Array()
-	for i in range(segments + 1):
-		var a := (from_degrees + (to_degrees - from_degrees) * i / float(segments)) * Ease.DEG
-		points.append(Vector2(cx + cos(a) * rx, cy + sin(a) * ry))
+	var span := to_degrees - from_degrees
 	if color.a < 1.0:
+		var points := _arc_points(cx, cy, rx, ry, from_degrees, span, segments)
 		for i in range(segments):
 			line(color, width, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y)
 		return
-	var pixels := PackedVector2Array()
-	for pt in points:
-		pixels.append(p(pt.x, pt.y))
-	if absf(to_degrees - from_degrees) >= 360.0 and segments >= 3 and rx != 0.0 and ry != 0.0:
+	if absf(span) >= 360.0 and segments >= 3 and rx != 0.0 and ry != 0.0:
 		# Round and back to the start: a ring, with no ends to round off.
-		pixels.remove_at(segments)
-		outline_pixels(pixels, color, width * unit)
+		var ring := _arc_pixels(cx, cy, rx, ry, from_degrees, signf(span) * 360.0, segments)
+		ring.remove_at(segments)
+		outline_pixels(ring, color, width * unit)
 	else:
-		shapes.add_stroke(pixels, color, width * unit, _xform)
+		shapes.add_stroke(_arc_pixels(cx, cy, rx, ry, from_degrees, span, segments), color, width * unit, _xform)
+
+
+## The [param segments] + 1 points of an arc (see [method arc]) from [param from_degrees] round
+## by [param span] degrees, in character units.
+static func _arc_points(cx: float, cy: float, rx: float, ry: float, from_degrees: float, span: float,
+		segments: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(segments + 1):
+		var a := (from_degrees + span * i / float(segments)) * Ease.DEG
+		points.append(Vector2(cx + cos(a) * rx, cy + sin(a) * ry))
+	return points
+
+
+## Like [method _arc_points], but in the painter's pixel space.
+func _arc_pixels(cx: float, cy: float, rx: float, ry: float, from_degrees: float, span: float,
+		segments: int) -> PackedVector2Array:
+	var pixels := PackedVector2Array()
+	for pt in _arc_points(cx, cy, rx, ry, from_degrees, span, segments):
+		pixels.append(p(pt.x, pt.y))
+	return pixels
 
 
 ## A filled shape through the given points (in character units).
