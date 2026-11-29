@@ -7,7 +7,8 @@ extends SceneTree
 ## godot --headless -s tests/check_native.gd
 ## [/codeblock]
 ## Exits with 1 if either did not load, or on Windows DesktopWatch did not make the program
-## per-monitor DPI aware. Steam itself is not started.
+## per-monitor DPI aware, or does not have its taskbar and idle-time calls (which refuse a window
+## that is not there). Steam itself is not started.
 
 
 func _initialize() -> void:
@@ -19,6 +20,11 @@ func _initialize() -> void:
 		print("window in front: %s" % [watch.call("foreground_window")])
 		print("power source %d, notification state %d, desktop scale %s" % [watch.call("power_source"),
 			watch.call("notification_state"), watch.call("desktop_scale")])
+		var calls := watch.has_method("set_in_taskbar") and watch.has_method("in_taskbar") and watch.has_method("seconds_since_input")
+		print("taskbar and idle-time calls: %s; no window: in taskbar %s, keep out %s; seconds since input %s" % [calls,
+			watch.call("in_taskbar", 0) if calls else "-", watch.call("set_in_taskbar", 0, false) if calls else "-",
+			watch.call("seconds_since_input") if calls else "-"])
+		ok = ok and calls and int(watch.call("in_taskbar", 0)) == -1 and not bool(watch.call("set_in_taskbar", 0, false))
 		if OS.get_name() == "Windows":
 			ok = watch.call("backend") == "win32" and bool(watch.call("per_monitor_dpi")) \
 					and bool((watch.call("foreground_window") as Dictionary).get("ok", false))

@@ -28,7 +28,8 @@ static var file_path := "user://settings.json"
 
 ## The on/off settings, by name. They are saved under the same names.
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
-	"ghost", "pause_for_fullscreen", "battery_saver", "collide"]
+	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
+	"hide_from_taskbar"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -37,6 +38,8 @@ const TEMPOS := [80, 100, 120, 140, 160]
 const FRAME_RATES := [30, 60, 0]
 ## The interface sizes offered on the Settings page (1 = 100%). 0 follows each screen's own scale.
 const UI_SCALES := [0.0, 1.0, 1.25, 1.5, 1.75, 2.0]
+## The highest the floor can be set, in points above the bottom of the screen's usable area.
+const MOST_FLOOR_HEIGHT := 4000.0
 
 ## Every mate on the desktop. There is always at least one.
 var mates: Array[MateSettings] = [MateSettings.new()]
@@ -48,8 +51,23 @@ var fps := 60
 var wander := true
 ## Break into a dance on its own now and then.
 var auto_dance := true
+## Now and then do one of the character's own actions, such as taking a bow, unasked.
+var auto_actions := true
+## With more than one mate: they seek each other out, and when two meet they say hello and dance
+## together for a while.
+var mingle := true
 ## Fall to the floor when dropped in mid-air.
 var gravity := true
+## The floor: nothing takes a mate below it. A mate carried down past the floor stays on it and is
+## slid along it, and one that is thrown, dropped, knocked about, dancing or in the middle of an
+## action never has its feet under it. Switched off, a mate can be carried below where it stands,
+## and comes back up when it is let go (and [member floor_height] is not used).
+var keep_on_floor := true
+## How far above the bottom of the screen's usable area (the top of the taskbar or the Dock) the
+## floor is, in points (pixels before the screen's scaling). At 0, the usual, the mates stand on
+## the taskbar; anything more and they stand that far up the screen, on nothing that can be seen.
+## It is never so high that a mate standing on it would not fit on the screen (see [method floor_rise]).
+var floor_height := 0.0
 ## Music notes, sparkles, confetti and the like.
 var effects := true
 ## Mates on the same screen bump into each other, instead of walking through one another (see
@@ -66,6 +84,15 @@ var ghost := false
 var pause_for_fullscreen := true
 ## Draw at most 30 frames a second while the computer runs on battery.
 var battery_saver := true
+## Keep the mates' windows out of the taskbar (and the Alt+Tab list), where the system lets the
+## app say so (Windows, and Linux under X11; see [method DesktopInfo.can_hide_from_taskbar]).
+var hide_from_taskbar := true
+## The language the app is shown in: a code such as "en", "zh_CN" or "ja" (see
+## [method Labels.languages]), or "" to follow the computer's (or Steam's) language.
+var language := ""
+## Break reminders, each buddy its own: character id -> {"on", "minutes", "message", "act"}
+## (see [BreakReminders]). A buddy that is not listed reminds no one.
+var break_reminders := {}
 ## How big Buddy Studio, menus and message boxes are (one of [constant UI_SCALES]; 0 = each
 ## screen's own scale).
 var ui_scale := 0.0
@@ -132,6 +159,17 @@ func apply(d: Dictionary) -> void:
 	var saved_fps: Variant = d.get("fps")
 	if (saved_fps is float or saved_fps is int) and FRAME_RATES.has(int(saved_fps)):
 		fps = int(saved_fps)
+	var saved_floor: Variant = d.get("floor_height")
+	if (saved_floor is float or saved_floor is int) and is_finite(float(saved_floor)):
+		floor_height = clampf(float(saved_floor), 0.0, MOST_FLOOR_HEIGHT)
+	if d.get("language") is String and (d["language"] as String).length() <= 16:
+		language = d["language"]
+	if d.get("break_reminders") is Dictionary:
+		break_reminders = {}
+		for id: Variant in (d["break_reminders"] as Dictionary).keys():
+			var entry: Variant = BreakReminders.checked(d["break_reminders"][id])
+			if id is String and entry != null:
+				break_reminders[(id as String).to_lower()] = entry
 	for switch: String in SWITCHES:
 		if d.get(switch) is bool:
 			set(switch, d[switch])
@@ -186,16 +224,30 @@ func fps_limit() -> int:
 	return fps if FRAME_RATES.has(fps) else 60
 
 
-## Puts the tempo, every switch and the moves back to how a new copy of the app has them.
-## The mates themselves (which characters, how big) are kept. Call [method save] afterwards.
+## How far the floor is raised on one screen, in that screen's own pixels: [member floor_height]
+## at the screen's [param scaling], kept between nothing and what leaves a mate
+## [param mate_height] pixels tall (and a little more) below the top of a usable area [param room]
+## pixels high. 0 when [member keep_on_floor] is off.
+func floor_rise(scaling: float, room: float, mate_height: float) -> float:
+	if not keep_on_floor or not is_finite(floor_height) or floor_height <= 0.0:
+		return 0.0
+	return roundf(clampf(floor_height * scaling, 0.0, maxf(0.0, room - 1.1 * mate_height)))
+
+
+## Puts the tempo, every switch, the floor, the language, the moves and the break reminders back
+## to how a new copy of the app has them. The mates themselves (which characters, how big) are
+## kept. Call [method save] afterwards.
 func reset_to_defaults() -> void:
 	var fresh := AppSettings.new()
 	bpm = fresh.bpm
 	fps = fresh.fps
 	ui_scale = fresh.ui_scale
+	floor_height = fresh.floor_height
+	language = fresh.language
 	for switch: String in SWITCHES:
 		set(switch, fresh.get(switch))
 	disabled_moves = PackedStringArray()
+	break_reminders = {}
 
 
 ## These settings as a Dictionary, in the form they are saved in.
@@ -203,10 +255,12 @@ func to_dict() -> Dictionary:
 	var mate_list: Array = []
 	for m in mates:
 		mate_list.append(m.to_dict())
-	var data := {"mates": mate_list, "bpm": bpm, "fps": fps, "ui_scale": ui_scale}
+	var data := {"mates": mate_list, "bpm": bpm, "fps": fps, "ui_scale": ui_scale, "floor_height": floor_height,
+		"language": language}
 	for switch: String in SWITCHES:
 		data[switch] = get(switch)
 	data["disabled_moves"] = Array(disabled_moves)
+	data["break_reminders"] = break_reminders.duplicate(true)
 	return data
 
 

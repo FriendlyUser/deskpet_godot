@@ -14,8 +14,10 @@ extends Node
 ## [br]- Buddy Studio ([code]tools/buddy_studio.tscn[/code]): the Settings page and the tools for
 ##   making buddies, in a window of its own.
 ## [br]- [BeatClock] and [Conductor]: the music's beat and the dance party.
+## [br]- [MeetUps]: the mates on the desktop, which meet up now and then to dance together.
 ## [br]- [MateStage]: one per mate; a window with a [MateBrain] (what it does) and a
 ##   [MateView] (how it is drawn). [MateCrowd] lets mates on the same screen bump into each other.
+## [br]- [BreakReminders]: each buddy, now and then, reminds the user to take a break.
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -23,7 +25,9 @@ extends Node
 ##   GodotSteam add-on or an App ID, it is simply off.
 ## [br]- [TrayIcon] and [Autostart]: the icon by the clock, and starting when the user logs in.
 ## [br]- [FullscreenWatch] and [DesktopInfo]: getting out of the way of a full-screen game or
-##   video, and what the rest of the desktop is doing (from the DesktopWatch extension).
+##   video, what the rest of the desktop is doing, and keeping the mates out of the taskbar (from
+##   the DesktopWatch extension).
+## [br]- [Labels]: every text, in the language the user picked (or the computer's).
 ## [br]- The frame-rate governor ([method choose_frame_rate]): a buddy is on screen all day, so
 ##   the app draws only as often as what is on screen needs.
 
@@ -35,6 +39,10 @@ var library := CharacterLibrary.new()
 var clock := BeatClock.new()
 ## The dance party.
 var conductor: Conductor
+## The mates on the desktop, for meeting up and dancing together.
+var meet_ups: MeetUps
+## The break reminders (null until the mates are on the desktop).
+var breaks: BreakReminders
 ## One stage per mate. The first one lives in the app's main window.
 var stages: Array[MateStage] = []
 ## The options the app was started with.
@@ -57,6 +65,7 @@ var _release_timer: Timer
 var _minute_timer: Timer
 var _presence_timer: Timer
 var _frame_rate_timer: Timer
+var _taskbar_timer: Timer
 var _settings_timer: Timer
 # The brain that last did something, so an achievement is shown by the mate that earned it.
 var _last_active: MateBrain
@@ -130,6 +139,8 @@ func _ready() -> void:
 	_watch_settings()
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
+	# The language comes after Steam, whose language it follows unless the user chose one.
+	Labels.use_language(Labels.resolve(settings.language))
 	_start_achievements()
 	if DesktopInfo.watch() != null:
 		Log.info("DesktopWatch %s: asks %s; per-monitor DPI %s" % [DesktopInfo.watch().call("version"),
@@ -160,6 +171,11 @@ func _ready() -> void:
 	conductor = Conductor.new(clock)
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
+	meet_ups = MeetUps.new(clock, conductor)
+	breaks = BreakReminders.new()
+	breaks.name = "BreakReminders"
+	breaks.app = self
+	add_child(breaks)
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -202,6 +218,15 @@ func _ready() -> void:
 	_frame_rate_timer.timeout.connect(_update_frame_rate)
 	add_child(_frame_rate_timer)
 	_frame_rate_timer.start()
+	# Godot sets a window's styles again now and then (Windows), and a window manager forgets a
+	# window's state when it is hidden (X11): every two seconds, the mates are kept out of the
+	# taskbar again where needed (which costs nothing when they are out of it already).
+	if not inside and DesktopInfo.can_hide_from_taskbar() and DesktopInfo.mates_in_taskbar():
+		_taskbar_timer = Timer.new()
+		_taskbar_timer.wait_time = 2.0
+		_taskbar_timer.timeout.connect(apply_taskbar)
+		add_child(_taskbar_timer)
+		_taskbar_timer.start()
 	# Steam's "what are you doing", for the player's friends.
 	_presence_timer = Timer.new()
 	_presence_timer.wait_time = 10.0
@@ -302,9 +327,9 @@ func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
 	if stage == null and not stages.is_empty():
 		stage = stages[0]
 	if stage != null:
-		stage.announce(title, definition.name)
+		stage.announce(title, definition.shown_name())
 	elif _studio != null:
-		_studio.call("say", "%s: %s" % [title, definition.name])
+		_studio.call("say", "%s: %s" % [title, definition.shown_name()])
 
 
 # ---- Ghost mode, full-screen games, and the frame rate ---------------------------------------
@@ -327,6 +352,19 @@ func _apply_fullscreen() -> void:
 	var covered: Array[Rect2i] = fullscreen.covered if fullscreen != null else []
 	for stage in stages:
 		stage.set_paused(settings.pause_for_fullscreen and FullscreenWatch.in_the_way(stage.screen_rect(), covered))
+	apply_taskbar()
+
+
+## Keeps every mate's window out of the taskbar, or puts them back in, as
+## [member AppSettings.hide_from_taskbar] says (where the system allows it: see
+## [method DesktopInfo.can_hide_from_taskbar]). Only windows that are not that way already are
+## changed. Buddy Studio's window always stays in the taskbar.
+func apply_taskbar() -> void:
+	if room != null or not DesktopInfo.can_hide_from_taskbar():
+		return
+	for stage in stages:
+		if stage.window != null and stage.window.visible:
+			DesktopInfo.set_in_taskbar(stage.window, not settings.hide_from_taskbar)
 
 
 func _all_paused() -> bool:
@@ -405,6 +443,8 @@ func _update_presence() -> void:
 	var buddy := stages[0].character.display_name
 	if _studio != null:
 		steam.set_presence("Status_Studio", {"buddy": buddy})
+	elif brain.is_acting():
+		steam.set_presence("Status_Acting", {"buddy": buddy, "action": brain.current_action_name()})
 	elif conductor.party_on:
 		steam.set_presence("Status_Party", {"buddy": buddy, "mates": str(stages.size())})
 	elif brain.is_dancing():
@@ -563,9 +603,12 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	stage.setup(self, host, mate)
 	stage.place_on_screen(fraction)
 	stages.append(stage)
+	meet_ups.add(stage.brain)
 	achievements.at_least("most_mates", stages.size())
 	if fullscreen != null:
 		_apply_fullscreen.call_deferred()
+	# (Once the window is on the screen: a window manager only takes its state from a window it shows.)
+	apply_taskbar.call_deferred()
 	# Files dropped on the mate become a new buddy, which this mate then shows. (The window
 	# can outlive the mate, when another mate takes it over or the mates share a room; then
 	# the buddy goes to whichever mate comes first.)
@@ -633,6 +676,7 @@ func remove_mate(stage: MateStage) -> void:
 	if stages.size() <= 1:
 		return
 	settings.mates.erase(stage.settings)
+	meet_ups.remove(stage.brain)
 	if room != null:
 		# In a room the mates share one window, so only the mate goes.
 		stages.erase(stage)
@@ -676,10 +720,18 @@ func set_always_on_top(on: bool) -> void:
 	apply_settings()
 
 
+## Switches the break reminder of the buddy [param id] on or off, and starts it counting from now.
+func set_break_reminder(id: String, on: bool) -> void:
+	BreakReminders.change(settings, id, {"on": on})
+	settings.save()
+	if breaks != null:
+		breaks.restart(id)
+
+
 ## Passes on the settings that something other than [AppSettings] has to know about: the
-## tempo to the clock, the frame rate and the interface size, and "always on top" to the
-## windows. (The rest are read from [member settings] as they are needed.) Called after any
-## setting changed ([signal AppSettings.changed]).
+## tempo to the clock, the frame rate and the interface size, "always on top" and the taskbar to
+## the windows, and the language to [Labels]. (The rest are read from [member settings] as they
+## are needed.) Called after any setting changed ([signal AppSettings.changed]).
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
@@ -697,6 +749,20 @@ func apply_settings() -> void:
 				stage.window.always_on_top = on_top
 		if fullscreen != null:
 			_apply_fullscreen()
+		apply_taskbar()
+	var language := Labels.resolve(settings.language)
+	if language != Labels.language():
+		_change_language(language)
+
+
+## Shows everything in the language [param code] from now on. The menus are made afresh each time
+## they open. (Buddy Studio is made again by its Settings page, which asks first if another tab may
+## hold work that is not saved yet: see [method BuddyStudio.relabel].)
+func _change_language(code: String) -> void:
+	Labels.use_language(code)
+	Log.info("Language: %s" % code)
+	if room != null:
+		room.update_labels()
 
 
 ## The window Buddy Studio is in while it is open in one: a window of its own, or with
@@ -911,6 +977,8 @@ func quit() -> void:
 
 ## Saves the settings and closes the app straight away.
 func quit_now() -> void:
+	if meet_ups != null:
+		meet_ups.clear()
 	if conductor != null:
 		settings.save()
 	if achievements != null:

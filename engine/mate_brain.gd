@@ -12,14 +12,25 @@ class_name MateBrain
 ##
 ## Each brain moves as if it were alone; bumping into the other mates is worked out by
 ## [MateCrowd] once every brain has moved, through the methods under "Other mates" below.
+##
+## [b]Meeting up.[/b] A brain in a [MeetUps] (every mate on the desktop is in the app's) also takes
+## notice of the others itself: a mate that sees another a little way off walks over to it, says
+## hello, and dances with it ([method _mingle], [Gathering]). [member AppSettings.mingle] switches
+## that off.
+##
+## [b]The floor.[/b] [member floor_y] is the level the mate stands on. With
+## [member AppSettings.keep_on_floor] on, nothing takes it below: carried down past the floor it
+## slides along it, and no dance or action puts its feet under it.
 
-## What the mate is doing.
-enum State { IDLE, WALK, SIT, SLEEP, DANCE, DRAG, FALL }
+## What the mate is doing. [constant ACT] is one of the character's own actions (see
+## [ActionClip]): played once through, off the beat, with no notes and no dance floor.
+enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL }
 
 ## Something worth knowing about happened, for achievements and the like ([Achievements]):
 ## "poke" (a click), "wake_up" (a click woke it), "dance" (a dance began), "move" (a move began;
-## [param detail] is its settings key, see [method key_of]), "throw" (let go while moving fast)
-## and "nap".
+## [param detail] is its settings key, see [method key_of]), "action" (an action began;
+## [param detail] is its settings key, see [method action_key]), "throw" (let go while moving
+## fast) and "nap".
 signal happened(what: String, detail: String)
 
 ## How fast the mouse must be moving when it lets go for that to count as a throw, in character
@@ -49,6 +60,15 @@ const SHORTEST_WALK := 0.8
 ## side, to pick dance moves that travel across the floor by itself (the longest built-in one
 ## goes about 1.5): hemmed in by the others, it picks moves that stay on the spot.
 const TRAVEL_ROOM := 1.6
+## How far off (in heights) a mate sees another and goes over to it, to meet up.
+const NOTICE_FROM := 4.5
+## How long an action waits for its pictures before it is given up on, in seconds.
+const LONGEST_ACTION_WAIT := 10.0
+## What [method remind] does to catch the eye: a happy hop and hearts...
+const ACT_HOP := "*hop"
+## ...or a short dance of the built-in moves that stay on the spot. (Neither can be the key of a
+## clip, which never has a "*" in it, so a buddy's own "dance" can be picked too.)
+const ACT_DANCE := "*dance"
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -60,7 +80,8 @@ var left_x := 0.0
 var right_x := 1920.0
 ## Top edge of the usable screen area.
 var top_y := 0.0
-## The floor the mate stands on (usually just above the taskbar).
+## The floor the mate stands on (usually just above the taskbar). With
+## [member AppSettings.keep_on_floor] on, nothing takes the mate below it.
 var floor_y := 1080.0
 
 # ---- Output, read by the stage and the renderer. ----
@@ -158,6 +179,23 @@ var _look_y := 0.0
 var _prev_foot_x := 0.0
 var _trail_v := 0.0
 
+# The character's action being done (State.ACT). It waits for its pictures before it starts,
+# and is played as drawn (side 1) or the other way round (-1), whichever leaves it room to go
+# where it goes.
+var _action: ActionClip = null
+var _action_waiting := false
+var _action_wait := 0.0
+var _action_side := 1
+
+# Meeting the other mates (see MeetUps): who they are, the get-together this mate is at, and the
+# mate it is walking over to.
+var _meet_ups: WeakRef = null
+var _mingle_rest := 0.0  # seconds before it wants company again
+var _greet_in := -1.0    # seconds until it says hello at a get-together
+var _gathering: Gathering = null
+var _visiting: WeakRef = null
+var _visit_side := 1
+
 
 func _init(clock: BeatClock, conductor: Conductor, settings: AppSettings, character: CharacterBase,
 		rng: RandomNumberGenerator = null) -> void:
@@ -178,12 +216,15 @@ func get_character() -> CharacterBase:
 	return _character
 
 
-## Swaps the character. A dance made of the old character's own clips is stopped,
-## because those clips mean nothing to the new one.
+## Swaps the character. A dance made of the old character's own clips is stopped, because
+## those clips mean nothing to the new one, and so is an action, unless the new character has
+## an action by that name too.
 func set_character(value: CharacterBase) -> void:
 	_character = value
-	if _session != null and _session != _conductor.session:
+	if _session != null and _session != _conductor.session and (_gathering == null or _session != _gathering.session):
 		_stop_own_session()
+	if state == State.ACT and (_action == null or _find_action(_action.id) == null):
+		_set_state(State.IDLE, _random_idle(), 0.3)
 
 
 ## The animation clip to show this frame ("idle", "walk", "dance_ice_skate"...).
@@ -201,6 +242,31 @@ func current_move_name() -> String:
 	if state == State.DANCE and _session != null:
 		return _session.current.display_name
 	return ""
+
+
+## True while the mate is doing one of its character's actions.
+func is_acting() -> bool:
+	return state == State.ACT
+
+
+## The menu name of the action being done, or an empty string.
+func current_action_name() -> String:
+	return _action.display_name if state == State.ACT and _action != null else ""
+
+
+## The other mates on the desktop, for meeting up, if this one is among them (see [MeetUps]).
+func meet_ups() -> MeetUps:
+	return _meet_ups.get_ref() if _meet_ups != null else null
+
+
+## Called by [MeetUps] as this mate joins it ([param joined] null as it leaves).
+func join_meet_ups(joined: MeetUps) -> void:
+	_meet_ups = weakref(joined) if joined != null else null
+
+
+## The get-together this mate is at (saying hello, or dancing), or null.
+func gathering() -> Gathering:
+	return _gathering
 
 
 ## Puts the feet at this screen position, without any animation.
@@ -262,6 +328,88 @@ func key_of(move: DanceMove) -> String:
 	return "%s/%s" % [_character.id, move.id]
 
 
+## Every action this mate's character has, switched on or not.
+func all_actions() -> Array[ActionClip]:
+	return _character.action_clips
+
+
+## The character's actions, less any the user switched off (in "Moves to use"). Often empty.
+func available_actions() -> Array[ActionClip]:
+	var list: Array[ActionClip] = []
+	for action in all_actions():
+		if _settings.move_enabled(action_key(action)):
+			list.append(action)
+	return list
+
+
+## How an action is named in the settings: by the character and its clip
+## ("kori/action_skate_off"), as its clips are no one else's.
+func action_key(action: ActionClip) -> String:
+	return "%s/%s" % [_character.id, action.id]
+
+
+func _find_action(id: String) -> ActionClip:
+	for action in all_actions():
+		if action.id == id:
+			return action
+	return null
+
+
+## Does one of the character's actions: plays its clip once from the start, at its own speed,
+## and then goes back to standing about. It keeps no beat, so there are no notes and no dance
+## floor, and a dance party leaves the mate be until it is done. Being picked up, or told to sit,
+## nap or dance, cuts it short. An action that goes somewhere takes the mate there, and is played
+## the other way round if that is the way with room for it. It starts once its pictures have been
+## read, so that none of it is missed; until then the mate stands as it was. Returns false if the
+## character has no action [param id].
+func do_action(id: String) -> bool:
+	var action := _find_action(id)
+	if action == null:
+		return false
+	_stop_own_session()
+	_character.prepare(action.id)
+	_action = action
+	_awake = 0.0
+	_action_waiting = true
+	_action_wait = 0.0
+	_action_side = _side_with_room(action.travel) if action.travel != null else 1
+	_set_state(State.ACT, action.seconds, 0.25)
+	return true
+
+
+## Does one of the actions that are switched on, picked at random, as a mate does now and then by
+## itself. An action that goes somewhere is only picked when its journey fits the mate's free
+## stretch of floor one way or the other ([method free_span]), so that it does not run into the
+## other mates. False if there is none to do.
+func start_random_action() -> bool:
+	var pool: Array[ActionClip] = []
+	for action in available_actions():
+		if action.travel == null or minf(_travel_overflow(action.travel, 1), _travel_overflow(action.travel, -1)) <= 0.0:
+			pool.append(action)
+	if pool.is_empty():
+		return false
+	return do_action(pool[_rng.randi_range(0, pool.size() - 1)].id)
+
+
+## Which way round to play an action that travels: as it is showing now (1 as drawn, -1
+## mirrored) if that keeps it on its free stretch of floor ([method free_span]: up to the screen
+## edges, and up to the other mates when they bump into each other), and if not, whichever way
+## goes less far past it.
+func _side_with_room(travel: ClipTravel) -> int:
+	var now := -1 if facing * _character.natural_facing < 0 else 1
+	return -now if _travel_overflow(travel, -now) < _travel_overflow(travel, now) - 1.0 else now
+
+
+## How far (pixels) an action's journey played on [param side] (1 as drawn, -1 mirrored) would go
+## past the mate's free stretch of floor, from where it stands now: 0 when it fits. (Where it
+## stands counts as free, as it may stand a hair inside the gap kept to a neighbour.)
+func _travel_overflow(travel: ClipTravel, side: int) -> float:
+	var free := free_span()
+	var a := foot_x + side * travel.min_heights * height
+	var b := foot_x + side * travel.max_heights * height
+	return maxf(0.0, minf(free.x, foot_x) - minf(a, b)) + maxf(0.0, maxf(a, b) - maxf(free.y, foot_x))
+
+
 ## Dances these moves in order, then goes back to idling.
 func start_dance(moves: Array[DanceMove]) -> void:
 	# The later moves are still beats away: time for their pictures to be loaded.
@@ -291,6 +439,7 @@ func start_random_dance(count: int = 4, allow_travel: bool = true) -> void:
 func stop_dance() -> void:
 	if state != State.DANCE:
 		return
+	leave_gathering(true)
 	_stop_own_session()
 	_set_state(State.IDLE, _random_idle(), 0.3)
 
@@ -389,6 +538,29 @@ func poke() -> void:
 		_set_state(State.IDLE, _random_idle(), 0.3)
 
 
+## Catches the user's eye for a break reminder ([BreakReminders]): [param act] is [constant ACT_HOP]
+## (a happy hop and hearts), [constant ACT_DANCE] (a short dance on the spot), or the id of one of
+## the character's own dances or actions. A mate that is sitting or napping gets up first; one that
+## is carried, falling or at a dance party only throws out hearts.
+func remind(act: String) -> void:
+	_emit(DanceMove.Fx.HEARTS)
+	if state == State.DRAG or state == State.FALL or _conductor.party_on:
+		return
+	if state == State.SLEEP or state == State.SIT:
+		wake()
+	if act == ACT_DANCE:
+		start_random_dance(1, false)
+		return
+	if do_action(act):
+		return
+	for move in all_moves():
+		if move.clip != "" and move.clip == act:
+			var twice: Array[DanceMove] = [move, move]
+			start_dance(twice)
+			return
+	_poke_t = 0.0  # the hop it does when it is clicked
+
+
 ## The mouse is over the mate ([param hover] true) and where it is, from -1 to 1 each
 ## way, so the eyes can follow it.
 func set_hover(hover: bool, look_x: float = 0.0, look_y: float = 0.0) -> void:
@@ -405,10 +577,10 @@ func bumps_into_others() -> bool:
 
 
 ## True while the mate is on the floor (or, with gravity off, standing in mid-air): standing,
-## walking, sitting, asleep or dancing. False while it is carried or falling.
+## walking, sitting, asleep, dancing or doing an action. False while it is carried or falling.
 func on_floor() -> bool:
 	return state == State.IDLE or state == State.WALK or state == State.SIT \
-			or state == State.SLEEP or state == State.DANCE
+			or state == State.SLEEP or state == State.DANCE or state == State.ACT
 
 
 ## True while dancing in the dance party, in step with every other mate.
@@ -437,6 +609,21 @@ func walking_direction() -> int:
 ## where they are. (The other mates leave room for a walk that has begun: see [method set_free_span].)
 func heading_for() -> float:
 	return _walk_target if state == State.WALK else foot_x
+
+
+## The stretch of floor the feet are about to cover, as x (leftmost) and y (rightmost), in screen
+## pixels: from where they are to the end of a walk, or the whole of the journey an action is
+## taking the mate on (see [ActionClip]), or just where they are. [MateCrowd] keeps the others out
+## of it, as it does for a walk that has begun.
+func reach() -> Vector2:
+	var from := minf(foot_x, heading_for())
+	var to := maxf(foot_x, heading_for())
+	if state == State.ACT and _action != null and _action.travel != null:
+		var a := _base_x + _action_side * _action.travel.min_heights * height
+		var b := _base_x + _action_side * _action.travel.max_heights * height
+		from = minf(from, minf(a, b))
+		to = maxf(to, maxf(a, b))
+	return Vector2(from, to)
 
 
 ## [MateCrowd] tells the mate, on every frame, the stretch of floor it can walk along without
@@ -603,6 +790,14 @@ func update(dt: float) -> void:
 	_free_age += dt
 	beat = _clock.beat()
 
+	if _mingle_rest > 0.0:
+		_mingle_rest -= dt
+	var others := meet_ups()
+	if others != null and others.mates.size() > 1:
+		_mingle(others)
+	elif _gathering != null:
+		leave_gathering(false)
+
 	if on_floor():
 		# The floor can move: gravity toggled, taskbar resized, or dropped on another monitor.
 		if _base_y > floor_y:
@@ -610,8 +805,9 @@ func update(dt: float) -> void:
 		elif _settings.gravity and _base_y < floor_y - 1.0:
 			drop()
 
+		# A mate in the middle of an action finishes it before it joins in.
 		var party := _conductor.session
-		if _conductor.party_on and party != null and _session != party and state != State.FALL:
+		if _conductor.party_on and party != null and _session != party and state != State.FALL and state != State.ACT:
 			_begin_session(party)
 	# Knocked by a thrown mate: sliding along the floor for a moment.
 	if _slide_v != 0.0:
@@ -622,7 +818,9 @@ func update(dt: float) -> void:
 	match state:
 		State.IDLE:
 			target = _idle_frame()
-			if _state_time >= _state_duration:
+			if _gathering != null:
+				_greet(_gathering, target, dt)
+			elif _state_time >= _state_duration:
 				_choose_next()
 		State.WALK:
 			target = _walk_frame(dt)
@@ -642,6 +840,10 @@ func update(dt: float) -> void:
 			var result := _dance_frame()
 			target = result[0]
 			next_clip = result[1]
+		State.ACT:
+			var acted := _act_frame(dt)
+			target = acted[0]
+			next_clip = acted[1]
 		State.DRAG:
 			target = _drag_frame(dt)
 			next_clip = "drag"
@@ -691,6 +893,13 @@ func update(dt: float) -> void:
 	if _blink_t > 0.0:
 		_blink_t -= dt
 		frame.limbs.eye_open = minf(frame.limbs.eye_open, 0.08)
+
+	# Nothing takes a mate below the floor: not where it is, and not what it is doing there.
+	if _settings.keep_on_floor:
+		if _base_y > floor_y:
+			_base_y = floor_y
+		if frame.body.y < 0.0:
+			frame.body.y = 0.0
 
 	if frame.body.facing != 0:
 		facing = frame.body.facing
@@ -769,6 +978,11 @@ func _set_state(new_state: State, duration: float, blend: float) -> void:
 	# Leaving the dance floor always drops the session, so a party can pull the mate back in later.
 	if new_state != State.DANCE:
 		_session = null
+	# Standing and dancing are what is done at a get-together; anything else is leaving it.
+	if new_state != State.IDLE and new_state != State.DANCE:
+		leave_gathering(true)
+	if new_state != State.WALK:
+		_visiting = null
 	state = new_state
 	_state_time = 0.0
 	_state_duration = duration
@@ -784,13 +998,17 @@ func _start_blend(seconds: float) -> void:
 
 
 func _stop_own_session() -> void:
-	# The shared party session is not ours to stop; leaving it is enough.
-	if _session != null and _session != _conductor.session:
+	# A routine it shares with others, the party's or a get-together's, goes on without it;
+	# leaving it is enough.
+	if _session != null and _session != _conductor.session and (_gathering == null or _session != _gathering.session):
 		_session.stop()
 	_session = null
 
 
 func _begin_session(session: DanceSession) -> void:
+	# Any dance but the get-together's own is a reason to leave it.
+	if _gathering != null and session != _gathering.session:
+		leave_gathering(true)
 	_session = session
 	_seen_serial = -1
 	_awake = 0.0
@@ -802,10 +1020,16 @@ func _begin_session(session: DanceSession) -> void:
 ## Picks what to do next once idling has gone on long enough.
 func _choose_next() -> void:
 	var r := _rng.randf()
+	# Sometimes the walk it would have gone on is over to another mate.
+	if _settings.wander and r < 0.16 and _try_visit():
+		return
 	if _settings.wander and r < 0.45 and _try_start_walk():
 		return
 	if _settings.auto_dance and r < 0.63:
 		start_random_dance(1 + _rng.randi_range(0, 1), _room_to_travel())
+		return
+	# A character with no actions sits down instead, as it always has.
+	if _settings.auto_actions and r >= 0.63 and r < 0.68 and start_random_action():
 		return
 	if r < 0.78:
 		sit()
@@ -890,6 +1114,12 @@ func _idle_frame() -> MoveFrame:
 
 
 func _walk_frame(dt: float) -> MoveFrame:
+	# Walking over to another mate, it heads for wherever that one is now.
+	var friend: MateBrain = _visiting.get_ref() if _visiting != null else null
+	if friend != null and friend.open_to(self):
+		_walk_target = _clamp_x(friend.foot_x + _visit_side * _meeting_gap(friend))
+	else:
+		_visiting = null
 	var dx := _walk_target - _base_x
 	var d := 1 if dx >= 0.0 else -1
 	var step := WALK_SPEED * height * dt
@@ -995,6 +1225,8 @@ func _dance_frame() -> Array:
 
 	s.update(beat)
 	if s.finished:
+		if _gathering != null and s == _gathering.session:
+			leave_gathering(true)
 		_session = null
 		_set_state(State.IDLE, _random_idle(), 0.3)
 		return [_idle_frame(), "idle"]
@@ -1024,7 +1256,7 @@ func _dance_frame() -> Array:
 ## not dance straight into one and shove it along the floor. (In the dance party every dancer goes
 ## the shared way, unless a screen edge is in the way.)
 func _pick_direction(s: DanceSession) -> int:
-	var shared := s == _conductor.session
+	var shared := s == _conductor.session or (_gathering != null and s == _gathering.session)
 	var free := Vector2(min_x(), max_x()) if shared else free_span()
 	var room_right := free.y - foot_x
 	var room_left := foot_x - free.x
@@ -1056,13 +1288,52 @@ func _drag_velocity() -> Vector2:
 	return Vector2.ZERO
 
 
+## Returns [pose, clip name] for the action being done right now.
+func _act_frame(dt: float) -> Array:
+	if _action == null:
+		_set_state(State.IDLE, _random_idle(), 0.3)
+		return [_idle_frame(), "idle"]
+	if _action_waiting:
+		# Its pictures are still being read: stand as before until they are there. If they cannot
+		# be read, or are taking for ever, there is nothing to act out.
+		_action_wait += dt
+		var pictures := _character.readiness(_action.id)
+		if pictures != CharacterBase.Readiness.READY:
+			if pictures == CharacterBase.Readiness.COMING and _action_wait < LONGEST_ACTION_WAIT:
+				_state_time = 0.0
+			else:
+				_set_state(State.IDLE, _random_idle(), 0.0)
+			return [_idle_frame(), "idle"]
+		_action_waiting = false
+		_start_blend(0.2)
+		# Straight from the first frame, even when it is the same action again.
+		_state_time = 0.0
+		_clip = _action.id
+		clip_time = 0.0
+		happened.emit("action", action_key(_action))
+
+	if _state_time >= _state_duration:
+		# Where it has got to is where it now stands.
+		_set_state(State.IDLE, _random_idle(), 0.3)
+		return [_idle_frame(), "idle"]
+
+	# The clip has all the motion in it, so the brain adds none of its own, bar taking the mate
+	# where the action goes.
+	var f := MoveFrame.neutral()
+	if _action.travel != null:
+		f.body.x = _action_side * _action.travel.at(_state_time)
+		f.body.facing = _action_side * _character.natural_facing
+	return [f, _action.id]
+
+
 func _drag_frame(dt: float) -> MoveFrame:
 	var vx := (_drag_x - _base_x) / dt if dt > 0.0 else 0.0
 	_base_x = _drag_x
-	_base_y = _drag_y
+	# Carried down past the floor, it stays on the floor and is slid along it.
+	_base_y = minf(_drag_y, floor_y) if _settings.keep_on_floor else _drag_y
 	_sample_t.append(time)
-	_sample_x.append(_drag_x)
-	_sample_y.append(_drag_y)
+	_sample_x.append(_base_x)
+	_sample_y.append(_base_y)
 	while _sample_t.size() > 2 and time - _sample_t[0] > 0.12:
 		_sample_t.remove_at(0)
 		_sample_x.remove_at(0)
@@ -1142,6 +1413,136 @@ func _fall_frame(dt: float) -> MoveFrame:
 			_emit(DanceMove.Fx.STOMP)
 			_set_state(State.IDLE, 1.2 + _rng.randf() * 2.0, 0.18)
 	return f
+
+
+# ---- Meeting up (see MeetUps and Gathering) -----------------------------------------
+
+## How far apart two mates stand when they get together, feet to feet, in pixels.
+func _meeting_gap(other: MateBrain) -> float:
+	return MateCrowd.half_width(self) + MateCrowd.half_width(other) + 0.2 * maxf(height, other.height)
+
+
+## Whether [param asker] could get together with this mate now: in the same place (the same
+## screen, or the room) and on the same floor, and not busy.
+func open_to(asker: MateBrain) -> bool:
+	if not MateCrowd.same_place(self, asker) or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height):
+		return false
+	if _gathering != null:
+		return not _gathering.over(beat) and (state == State.IDLE or state == State.DANCE)
+	return _mingle_rest <= 0.0 and (state == State.IDLE or state == State.WALK or state == State.SIT)
+
+
+## Has this mate take notice of the others. One that is right beside it, it gets together with:
+## they say hello and dance (see [Gathering]). One that is a little way off, it walks over to.
+## After a get-together it has had enough company for a while.
+func _mingle(others: MeetUps) -> void:
+	if not _settings.mingle or _conductor.party_on:
+		# Not wanted; or the party is on, and everyone is dancing already.
+		leave_gathering(false)
+		return
+	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK):
+		return
+
+	var nearest: MateBrain = null
+	var best := INF
+	for other in others.mates:
+		if other == self or not other.open_to(self):
+			continue
+		var far := absf(other.foot_x - foot_x) - _meeting_gap(other)  # further apart than they would stand, by this much
+		if far < best:
+			best = far
+			nearest = other
+	if nearest == null:
+		return
+
+	if best <= 0.25 * height:
+		if state == State.WALK:
+			_set_state(State.IDLE, _random_idle(), 0.25)
+		others.gather(self, nearest)
+	elif state == State.IDLE and _settings.wander and _state_time > 0.8 and best <= NOTICE_FROM * height:
+		_visit(nearest)
+
+
+## Sets off to see one of the other mates, wherever on the floor it is. False if there is none to see.
+func _try_visit() -> bool:
+	var others := meet_ups()
+	if not _settings.mingle or _mingle_rest > 0.0 or _conductor.party_on or others == null or others.mates.size() < 2:
+		return false
+	var open: Array[MateBrain] = []
+	for other in others.mates:
+		if other != self and other.open_to(self):
+			open.append(other)
+	if open.is_empty():
+		return false
+	_visit(open[_rng.randi_range(0, open.size() - 1)])
+	return state == State.WALK
+
+
+## Walks over to stand beside [param other], on the side of it this one is on already. (A walk it
+## was sent on, not one it chose: the other mates do not cut it short, see [method set_free_span].)
+func _visit(other: MateBrain) -> void:
+	var side := 1 if foot_x >= other.foot_x else -1
+	var target := _clamp_x(other.foot_x + side * _meeting_gap(other))
+	if absf(target - _base_x) < 0.1 * height:
+		return  # as near as it can get
+	_walk_target = target
+	_wandering = false
+	_walk_phase = 0.0
+	_set_state(State.WALK, 0.0, 0.2)
+	_visiting = weakref(other)
+	_visit_side = side
+
+
+## Called by a [Gathering] as this mate joins it; [param place] is how many were there first.
+func join_gathering(joined: Gathering, place: int) -> void:
+	if _gathering != joined:
+		leave_gathering(false)
+	if state == State.WALK or state == State.SIT:
+		_set_state(State.IDLE, _random_idle(), 0.3)
+	_gathering = joined
+	_visiting = null
+	_awake = 0.0
+	# They say hello one after another, not all at once.
+	_greet_in = 0.1 + 0.3 * mini(place, 3)
+
+
+## Leaves the get-together, if it is at one. With [param rest], it wants no more company for a while.
+func leave_gathering(rest: bool) -> void:
+	if _gathering == null:
+		return
+	var leaving := _gathering
+	_gathering = null
+	leaving.remove(self)
+	if rest:
+		_mingle_rest = 35.0 + _rng.randf() * 25.0
+
+
+## At a get-together, before the dancing: turns to the others, says hello with a happy hop, and
+## starts dancing on the beat the get-together starts on.
+func _greet(at: Gathering, f: MoveFrame, dt: float) -> void:
+	var friend: MateBrain = null
+	var members := at.members()
+	for member in members:
+		if member != self:
+			friend = member
+			break
+	if friend == null or at.over(beat):
+		# Left on its own there, or it is all over.
+		leave_gathering(friend != null)
+		return
+
+	f.body.facing = 1 if friend.foot_x >= foot_x else -1
+	f.limbs.look_x = 0.8 * f.body.facing
+	f.limbs.face = LimbPose.Face.HAPPY
+	if _greet_in >= 0.0:
+		_greet_in -= dt
+		if _greet_in < 0.0:
+			_poke_t = 0.0  # the hop it does when it is clicked
+			_emit(DanceMove.Fx.HEARTS)
+	if beat >= at.start_beat:
+		if not members.is_empty() and members[0] == self:
+			_emit(DanceMove.Fx.CONFETTI)
+		_begin_session(at.session)
 
 
 # ---- Effects --------------------------------------------------------------------

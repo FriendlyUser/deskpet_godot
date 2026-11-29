@@ -1,0 +1,16 @@
+// What a player's friends see in Steam while the game runs ("rich presence"), in Japanese.
+// Upload it in Steamworks with english.vdf: App Admin > Community > Rich Presence.
+// Translated with an AI model and not yet checked by a native speaker.
+"lang"
+{
+	"Language"	"japanese"
+	"Tokens"
+	{
+		"#Status_Idle"	"%buddy% とのんびり中"
+		"#Status_Dancing"	"%buddy% と「%move%」を踊り中"
+		"#Status_Acting"	"%buddy% を見ています：%action%"
+		"#Status_Napping"	"%buddy% のお昼寝を見守り中"
+		"#Status_Party"	"ダンスパーティー開催中（バディ%mates%体）"
+		"#Status_Studio"	"Buddy Studio でバディを制作中"
+	}
+}

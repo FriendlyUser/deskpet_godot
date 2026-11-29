@@ -47,7 +47,7 @@ if platform in ("linux", "freebsd"):
                           "-Wl,-z,nodelete"])
 
 if platform == "windows":
-    env.Append(LIBS=["user32", "shell32"])
+    env.Append(LIBS=["user32", "shell32", "ole32"])
     name = "desktop_watch.windows.{}.dll".format(env["arch"])
 elif platform in ("linux", "freebsd"):
     env.Append(LIBS=["dl"])

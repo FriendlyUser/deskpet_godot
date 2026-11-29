@@ -29,6 +29,19 @@ var pixel_art := false
 var natural_facing := 1
 ## The character's own dances, listed first in the "Dance move" menu.
 var dance_clips: Array[DanceClip] = []
+## The character's own actions (clips whose names start with "action"), listed in the
+## "Actions" menu: things it does, played once through at their own speed (see [ActionClip]).
+var action_clips: Array[ActionClip] = []
+
+## Whether a clip's pictures can be shown this instant (see [method readiness]).
+enum Readiness {
+	## They are being read, and something else stands in for them meanwhile.
+	COMING,
+	## They are in memory (or the character draws itself and has nothing to read).
+	READY,
+	## They could not be read, and never will be.
+	LOST,
+}
 
 
 ## True if the character has its own animation for [param clip] ("walk", "sit"...).
@@ -50,6 +63,13 @@ func picture_key(_frame: CharacterFrame) -> int:
 ## lazily can start on them now. Drawn characters have nothing to load.
 func prepare(_clip: String) -> void:
 	pass
+
+
+## Whether [param clip]'s pictures can be shown now (a [enum Readiness]). Asking starts them
+## loading, as [method prepare] does. An action waits for this before it starts, so that none of
+## it is missed. Drawn characters are always ready.
+func readiness(_clip: String) -> Readiness:
+	return Readiness.READY
 
 
 ## Draws the character onto [param canvas] (call only from a [code]_draw()[/code]).

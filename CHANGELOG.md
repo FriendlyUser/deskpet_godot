@@ -1,5 +1,64 @@
 # Changelog
 
+## Unreleased: mates that notice each other, actions, the floor, break reminders, Chinese and Japanese
+
+### Added
+- **Mates meet up and dance together** (from DeskDancer). A mate that sees another a little way
+  off walks over, they turn to each other, say hello with a hop and a heart, and dance the same
+  five moves in step, with confetti to start; any other mate that comes by joins in. Afterwards
+  they want no more company for the best part of a minute. **Meet up and dance together** switches
+  it off (the menu, with more than one mate, and the Settings page); the menu has **Bump into each
+  other** too, for the bumping below. New: `engine/meet_ups.gd`, `engine/gathering.gd`. (DeskDancer's
+  bumping came over as well at first; once main had its own, `MateCrowd`'s, that is the one kept.)
+- **Actions** (from DeskDancer): a character's clips named `action_...` are things it does rather
+  than dances, played once through at their own speed with no notes and no dance floor, from a new
+  **Actions** menu, or now and then on their own (**Do actions on its own**). An action can take the
+  mate across the screen: `"travel"` in `character.json` says how far it has got at each moment, and
+  it is played the other way round where there is no room. An action waits for its pictures before
+  it starts; a dance party waits for it to finish; being picked up cuts it short. They are in **Moves
+  to use** too. New: `character_system/action_clip.gd`, `character_system/clip_travel.gd`.
+- **Kori skates off**: Kori's first action, **Skate Off** (six seconds: a push-off, a glide away on
+  one foot at a time with a trail of frost, a spin at the far end, the glide back, arms up), drawn
+  by its script like the rest (`python3 make_frames.py action_skate_off`).
+- **A floor you can set** (from DeskDancer): nothing takes a mate below the floor (carried down past
+  it, a mate slides along it), and **Floor height** on the Settings page raises it above the
+  taskbar, never so high that a mate would not fit on the screen. (`keep_on_floor` in settings.json
+  switches the floor off, as before there was one.)
+- **Out of the taskbar** (from DeskDancer): on Windows the mates' windows have no taskbar buttons (and
+  are out of Alt+Tab), with a switch on the Settings page. On Linux they never had any.
+- **Break reminders**, each buddy its own: whether it reminds you, every 15 to 120 minutes, its
+  message (the buddies that come with the app each have one of their own), and what it does to catch
+  your eye: a hop, a little dance, or one of its own dances or actions. The note above its head stays
+  for 20 seconds or until the buddy is clicked; **Remind me again in 5 minutes** is at the top of its
+  menu meanwhile. The time counts while the buddy is on the desktop, waits while it is out of the way
+  of a full-screen game, and starts again after the computer has slept or nobody has touched the
+  keyboard or mouse for five minutes. **Remind me to take breaks** in the menu; the rest on the
+  Settings page, with **Try it now**. New: `app/break_reminders.gd`.
+- **Simplified Chinese and Japanese**: every label of the app (menus, Buddy Studio, the Settings
+  page, the animation editor, the dance moves and routines, the achievements, the break reminders) in
+  `config/translations/zh_CN.json` and `config/translations/ja.json`, and Steam's rich presence in
+  `steam/rich_presence/schinese.vdf` and `japanese.vdf`. **Language** on the Settings page picks one,
+  or follows the computer's language (or Steam's, on Steam); Buddy Studio is made again in it at once
+  (it asks first if another tab may hold unsaved work). A language is a file: one more JSON file in
+  `config/translations` adds another. The translations were made with an AI model and still need a
+  native speaker's eye; the help pages, the buddies' names and their own dances' names stay English.
+  A label renamed in `labels.json` still wins over a translation, unless it is only the English text.
+- **DesktopWatch 1.1**: `set_in_taskbar` and `in_taskbar` (only this program's own windows) and
+  `seconds_since_input` (`GetLastInputInfo` on Windows; the X11 screen saver extension, opened with
+  `dlopen`, on Linux). Rebuilt for Windows (MinGW) and Linux (Zig, glibc 2.28); the Windows library
+  now also needs `ole32.dll`, which every Windows has.
+
+### Changed
+- A note above a mate breaks a long text onto up to three lines instead of shrinking it past
+  reading.
+- **Reset to defaults** also puts the floor, the language and the break reminders back.
+
+### Checked
+- The headless checks (with new ones for actions and travel, meeting up, the floor, break
+  reminders, the languages and both translation files, and the taskbar), the desktop tour (with
+  Skate Off, the floor, the mates meeting up, the taskbar, a break reminder and a change of
+  language in the real app), the quit check and the command-line check pass.
+
 ## Unreleased: Biscuit
 
 ### New

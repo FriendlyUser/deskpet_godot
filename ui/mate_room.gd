@@ -34,6 +34,12 @@ func _ready() -> void:
 	_lay_out()
 
 
+## Writes the Settings button's label again (after the language changed).
+func update_labels() -> void:
+	_settings.text = Labels.text("studio.tab_settings")
+	_lay_out()
+
+
 ## Works out [member world] and puts the button in the top right corner. Called whenever the
 ## window changes size, which is also what turning a phone round does.
 func _lay_out() -> void:
