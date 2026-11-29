@@ -3,6 +3,7 @@
 
     python3 make_frames.py                 # writes the sheets and character.json into the pack
     python3 make_frames.py idle walk       # only rebuilds the clips named
+    python3 make_frames.py --showcase      # draws docs/twiga.png, her picture in the README (or --showcase FILE)
     python3 make_frames.py --check         # is Twiga sitting still the picture? (numbers)
     python3 make_frames.py --parts DIR     # saves every cut-out part and a few stills into DIR, to look at
 
@@ -1698,6 +1699,19 @@ TARGET_HEIGHT = 148                       # how tall Twiga sitting still is on s
 # a difference that cannot be seen at the size it is shown.
 QUALITY = 95
 
+SHOWCASE = [
+    # Her picture in the README (docs/twiga.png): name, clip, the moment shown (s), and the
+    # colour of the ring under a dance.
+    ("Idle", "idle", 0.0, None),
+    ("Walking", "walk", 0.12, None),
+    ("Happy Hooves (every dance move)", "dance", 0.3, (240, 170, 90)),
+    ("Leaf Twirl", "dance_leaf_twirl", 2.4, (150, 200, 100)),
+    ("Neck Sway", "dance_neck_sway", 1.6, (230, 190, 100)),
+    ("Treetop Snack", "dance_treetop_snack", 1.5, (240, 150, 120)),
+    ("Resting", "sit", 2.0, None),
+    ("Napping", "sleep", 2.0, None),
+]
+
 
 PARTS = dict(head=head, tuft=tuft, ear_l=ear_l, ear_r=ear_r, tail=tail, torso=torso, torso_up=torso_up, arm_l=arm_l, arm_r=arm_r,
              hoof_l=hoof_l, hoof_r=hoof_r, twig=twig, leg_near=leg_near, leg_near_loose=leg_near_loose, leg_far=leg_far,
@@ -1755,6 +1769,11 @@ def check():
 
 def main():
     args = sys.argv[1:]
+    if "--showcase" in args:
+        at = args.index("--showcase") + 1
+        path = Path(args[at]) if at < len(args) and not args[at].startswith("--") else PACK.parent.parent / "docs" / "twiga.png"
+        art.showcase(path, SHOWCASE, CLIPS, render, VIEW, {}, prepare=prepare)
+        return
     if "--check" in args:
         check()
         return

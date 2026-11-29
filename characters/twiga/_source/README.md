@@ -49,6 +49,8 @@ the same files.
 
 ```bash
 python3 make_frames.py dance_leaf_twirl walk   # rebuilds only the clips named
+python3 make_frames.py --showcase              # draws docs/twiga.png, her picture in the README
+python3 make_frames.py --showcase FILE         # ... or into FILE
 python3 make_frames.py --check                 # is Twiga sitting still the picture? (numbers)
 python3 make_frames.py --parts /tmp/twiga      # saves every cut-out part there, to look at
 ```

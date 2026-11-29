@@ -1,5 +1,72 @@
 # Changelog
 
+## Unreleased: Twiga and Kibo
+
+### New
+- **Twiga**, a baby giraffe ("twiga" is Swahili for giraffe): yellow with brown patches, two
+  little ossicones with brown knobs, a fluffy orange-brown mane and forelock, pink-lined ears
+  and a small pink flower by her right ossicone, big glossy dark eyes, rosy cheeks, a cream
+  muzzle with a small smile, a cream belly and a thin tail with a brown tuft. She sits upright
+  like a toddler with her hind legs out in front, holding a leafy twig in both front hooves.
+  She breathes, blinks, swishes her tail, flicks an ear, sniffs a leaf of her twig and wriggles
+  her hooves; gets up on her hind legs to toddle about, her twig held to her chest; rests with
+  her legs folded under her and nibbles the top leaf of her twig, munching happily, then yawns
+  and looks about; and sleeps there with her long neck curled down. She dangles her legs and
+  hangs on to her twig when carried, and flings everything up when dropped. She waves her twig
+  and kicks her hooves on every beat of the built-in moves (**Happy Hooves**) and has three
+  dances of her own, four seconds each: **Leaf Twirl** (up on her hind legs, two twirls with her
+  twig held high while leaves fly off it, a little bow, and down she plops in a puff of dust),
+  **Neck Sway** (her long neck sways from side to side like a reed, her eyes shut happily, music
+  notes floating up) and **Treetop Snack** (a leaf drifts down past her face; she stretches her
+  neck up, snaps it out of the air, munches it, gulps and is delighted). Pick her under
+  **Character**, or start with `-- --character twiga`.
+- **Kibo**, a baby gorilla: soft charcoal fur, a lighter grey face, chest, hands and feet, big
+  round ears, big glossy brown eyes, a wide smile, and a green vine bracelet with little leaves
+  round his left wrist. He sits facing you with his hands in his lap. He breathes, blinks,
+  twitches an ear, looks to one side, pats his tummy and wriggles his toes; gets up on his feet
+  to toddle sideways with his arms out for balance; lies on his tummy with his chin on his hands
+  to look about, yawn and rest his cheek; and naps curled up on his side with a little smile. He
+  is picked up under his arms like a toddler, legs dangling and kicking, and flings his arms up
+  when dropped. He claps twice a beat through the built-in moves (**Happy Claps**) and has three
+  dances of his own: **Chest Drum** (up on his feet, he drums on his chest with his fists,
+  hooting, then flings his arms up high with a hop, stars about him, and sits back down, proud)
+  and **Jungle Shuffle** (two shuffling steps left and two back, a bounce at the knees, a spin
+  and a "ta-da!"), four seconds each, and **Vine Swing** (eight seconds: a vine comes down, he
+  takes hold with the hand that has the bracelet, swings out and back with leaves flying, drops
+  to sit in a puff of dust and claps). Pick him under **Character**, or start with
+  `-- --character kibo`.
+- Both are **picture puppets**, like Pebble, Lark, Rowan and Biscuit. They come from one picture
+  of the two side by side, supplied by the author, who told us it is AI-generated: Twiga is its
+  left half (`characters/twiga/_source/reference.webp`) and Kibo its right
+  (`characters/kibo/_source/reference.webp`). Each is made from its half by the
+  `make_frames.py` beside it, with `tools/puppet_art.py`: the script takes the picture off its
+  paper, cuts it into parts, paints in what each part covered, and moves, turns and bends the
+  parts. Sitting still, each is the picture: inside the figure no pixel of the first idle frame
+  differs from it by more than 3 of 255 for Twiga and 4 for Kibo (`make_frames.py --check`).
+  What the picture does not have is painted by the script: eyelids, an open mouth, Twiga's legs
+  to stand on and the fur where her legs were, the sides of Kibo's body behind his arms, and
+  their props (leaves, hearts, notes, stars, a vine, dust). With every animation loaded Twiga
+  takes about 103 MB (15 MB sitting about) and Kibo about 140 MB (16 MB); on disk they take
+  6.5 MB and 7.4 MB. Both rebuild to the same files.
+
+### Changed
+- The README, the About page, the help, the guides and the AI disclosure name Twiga and Kibo:
+  with Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula, eight buddies are now made from
+  AI-generated pictures (the disclosure's note for Steam's survey still said five; it says
+  eight now), and their picture is in the repository. The README has a picture of each in
+  eight poses (`docs/twiga.png`, `docs/kibo.png`), drawn by `make_frames.py --showcase`; Twiga's
+  script has that option now, and makes the same sheets as before. `docs/MAKING_CHARACTERS.md`
+  points to Twiga's script for an animal that sits up holding something and has a long neck,
+  and to Kibo's for one that faces you.
+
+### Checked
+- On Godot 4.8 RC 1: the 1005 headless checks (20 of them Twiga's and Kibo's own, and their
+  turns in the library, the simulated-life and the every-buddy collision checks), the
+  command-line check, where `--check-character` says "Everything looks good" for both (47), the
+  desktop tour (53), the quit check (3 of 3 rounds, with fourteen buddies), and the app for 40
+  seconds with Twiga, Kibo, Biscuit and Pebble as mates, on the desktop and in one window, with
+  no script error.
+
 ## Unreleased: Biscuit
 
 ### New

@@ -1,9 +1,10 @@
 """Tools for picture-puppet buddies: a finished picture of a character, cut into parts, and the
 parts moved, turned, bent and painted over, frame by frame.
 
-Used by the scripts that make Pebble, Lark, Rowan and Biscuit (characters/<name>/_source/make_frames.py),
-whose looks are pictures supplied by the app's author. Where the other picture buddies are drawn
-from shapes (see chibi_art.py), a puppet starts from its picture:
+Used by the scripts that make Pebble, Lark, Rowan, Biscuit, Twiga and Kibo
+(characters/<name>/_source/make_frames.py), whose looks are pictures supplied by the app's
+author. Where the other picture buddies are drawn from shapes (see chibi_art.py), a puppet starts
+from its picture:
 
 1. *Cut.* Masks say which pixels of the picture belong to which part (the head, an arm, a cape):
    from polygons, from flooding a patch of flat colour, from a colour, and combined

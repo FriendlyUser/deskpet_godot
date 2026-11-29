@@ -16,10 +16,11 @@ and steered, and merged into the project by David Li:
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
 - the Python scripts that make the pictures of Kori, Ember, Pebble, Sherlock, Dracula,
-  Scarecrow, Jester, Frankie, Lark, Rowan and Biscuit (`characters/*/_source/make_frames.py`), the tools
-  they use (`tools/chibi_art.py`, which draws from shapes and builds the sprite sheets, and
-  `tools/puppet_art.py` and `tools/paper_puppet.py`, which cut a picture into parts and animate
-  them), and the code that draws Remix.
+  Scarecrow, Jester, Frankie, Lark, Rowan, Biscuit, Twiga and Kibo
+  (`characters/*/_source/make_frames.py`), the tools they use (`tools/chibi_art.py`, which
+  draws from shapes and builds the sprite sheets, and `tools/puppet_art.py` and
+  `tools/paper_puppet.py`, which cut a picture into parts and animate them), and the code that
+  draws Remix.
 
 The project's history shows it: of the 20 commits up to this disclosure, 13 are authored by
 Claude and carry a `Co-Authored-By: Claude ...` line naming the model (Claude Fable 5.2 for
@@ -27,19 +28,24 @@ twelve of them, Claude Opus 5.5 for one) and a link to the Claude Code session. 
 are David Li's: four changes of his own and three merges of Claude's pull requests. Later
 commits keep marking Claude's part the same way, with `git log` showing it.
 
-**What an AI image generator made.** The pictures that Pebble, Lark, Rowan, Biscuit, Sherlock
-and Dracula are made from. David Li made one picture of each with an AI image generator.
-Pebble's, Lark's, Rowan's and Biscuit's are in this repository, beside each buddy's script
-(`characters/<name>/_source/reference.jpg`, and `reference.webp` for Lark and Biscuit);
-Sherlock's and Dracula's are not kept in it any more (they were for a while, so its history has
-them). For each, Claude wrote a script that cuts the picture into parts (a head, arms, a cape,
-a sword, a lute, a magnifying glass, ears, a tail...), paints in what each part covered, and
-moves, turns and bends the parts like a cut-out puppet to make every frame of the buddy's
-animations. So AI-generated art is in the app: the pixels of those six pictures are in every
-frame of those six buddies. What the scripts add on top is painted by code: other mouths,
-eyelids, what a part hid, and props and effects such as snow, music notes, sparks, the trail of
-a sword, Dracula's bats, Sherlock's violin and kitten, and Biscuit's biscuit. The builds leave the pictures themselves out and carry only the frames made
-from them.
+**What an AI image generator made.** The pictures that Pebble, Lark, Rowan, Biscuit, Twiga,
+Kibo, Sherlock and Dracula are made from. David Li made one picture each of Pebble, Lark,
+Rowan, Biscuit, Sherlock and Dracula with an AI image generator. Twiga and Kibo come from one
+picture of the two of them side by side, which David Li supplied and said is AI-generated:
+Twiga is its left half and Kibo its right. Pebble's, Lark's, Rowan's, Biscuit's, Twiga's and Kibo's pictures
+are in this repository, beside each buddy's script (`characters/<name>/_source/reference.jpg`,
+and `reference.webp` for Lark, Biscuit, Twiga and Kibo); Sherlock's and Dracula's are not kept
+in it any more (they were for a while, so its history has them). For each, Claude wrote a
+script that cuts the picture into parts (a head, arms, a cape, a sword, a lute, a magnifying
+glass, ears, a tail, a twig...), paints in what each part covered, and moves, turns and bends
+the parts like a cut-out puppet to make every frame of the buddy's animations, with
+`tools/puppet_art.py` (Pebble, Lark, Rowan, Biscuit, Twiga and Kibo) or `tools/paper_puppet.py`
+(Sherlock and Dracula). So AI-generated art is in the app: the pixels of those pictures are in
+every frame of those eight buddies. What the scripts add on top is painted by code: other
+mouths, eyelids, what a part hid, and props and effects such as snow, music notes, sparks, the
+trail of a sword, Dracula's bats, Sherlock's violin and kitten, Biscuit's biscuit, the leaves
+that fly off Twiga's twig and the vine Kibo swings on. The builds leave the pictures themselves
+out and carry only the frames made from them.
 
 **What an AI image generator had a part in.** The *designs* of Scarecrow, Jester and Frankie.
 The look of each follows a reference picture that David Li made with an AI image generator.
@@ -75,14 +81,15 @@ Steam asks whether a game uses generative AI for content players see, made befor
 ("pre-generated") or while the game runs ("live-generated"), and, for live-generated content, what
 guardrails are in place. Suggested answers, to adjust if anything above changes:
 
-> **Pre-generated content.** Yes. Six of the bundled characters (Pebble, Lark, Rowan, Biscuit,
-> Sherlock and Dracula) are made from pictures the developer generated with an AI image generator: a
-> script cuts each picture into parts and animates them, so AI-generated art is shown in the
-> app. The designs of three more (Scarecrow, Jester and Frankie) are based on AI-generated
-> reference pictures, which are not in the app; their pictures, like those of the other bundled
-> characters, are drawn by scripts or by the app's code. The app's code, its in-app text (menus,
-> help pages, achievement names and descriptions) and those scripts were written with the help
-> of Anthropic's Claude, directed by the developer. No AI audio or video generator was used.
+> **Pre-generated content.** Yes. Eight of the bundled characters (Pebble, Lark, Rowan, Biscuit,
+> Twiga, Kibo, Sherlock and Dracula) are made from AI-generated pictures the developer supplied
+> (made with an AI image generator): a script cuts each picture into parts and animates them, so
+> AI-generated art is shown in the app. The designs of three more (Scarecrow, Jester and
+> Frankie) are based on AI-generated reference pictures, which are not in the app; their
+> pictures, like those of the other bundled characters, are drawn by scripts or by the app's
+> code. The app's code, its in-app text (menus, help pages, achievement names and descriptions)
+> and those scripts were written with the help of Anthropic's Claude, directed by the developer.
+> No AI audio or video generator was used.
 >
 > **Live-generated content.** Optional, and off unless the player sets it up: a player can add
 > their own Google Gemini or Anthropic Claude API key to have descriptions written and (Gemini)
@@ -98,5 +105,5 @@ pre-generated answer.
 Reports of Valve's January 2026 update to the survey say that AI tools used only behind the
 scenes in development need not be declared, while content players see must be; check the survey's
 own wording when filling it in. By that reading the code alone would not need declaring, but the
-five characters made from generated pictures and the in-app text would, and saying all of it
+eight characters made from generated pictures and the in-app text would, and saying all of it
 plainly costs nothing.

@@ -115,6 +115,8 @@ func _initialize() -> void:
 	_test_jester()
 	_test_frankie()
 	_test_biscuit()
+	_test_twiga()
+	_test_kibo()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -669,6 +671,75 @@ func _test_biscuit() -> void:
 			_check(false, "Biscuit has a %s clip" % key)
 	_check(_unshrunk(biscuit), "no clip of Biscuit is shrunk on loading")
 	biscuit.close()
+
+
+func _test_twiga() -> void:
+	print("Twiga (a picture puppet made with tools/puppet_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("twiga", "res://characters/twiga")
+	_check(result is SpriteCharacter, "Twiga loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var twiga: SpriteCharacter = result
+	_check(twiga.load_now(true) and twiga.problem() == "", "every clip of Twiga decodes")
+	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Her picture looks to the right, so the app mirrors her when she walks to the left.
+	_check(twiga.natural_facing == 1, "her artwork faces right")
+	var dance_names := _dance_names(twiga)
+	_check(dance_names == ["Happy Hooves", "Leaf Twirl", "Neck Sway", "Treetop Snack"], "dances in order: %s" % [dance_names])
+	var idle := twiga.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	var sit := twiga.get_clip("sit").frames(true)
+	_check(sit.frame_count() == 72 and is_equal_approx(sit.duration(), 6.0), "resting (the sit clip) has 72 frames over 6 s")
+	# Her three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_leaf_twirl": 0.75, "dance_neck_sway": 0.75, "dance_treetop_snack": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(twiga.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "her own dances are drawn at full size")
+	var four_seconds := true
+	for key: String in scales:
+		four_seconds = four_seconds and is_equal_approx(twiga.get_clip(key).seconds, 4.0)
+	_check(four_seconds and is_equal_approx(twiga.get_clip("dance").seconds, 1.0), "her own dances last 4 s each, and Happy Hooves 1 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not twiga.has_clip(key):
+			_check(false, "Twiga has a %s clip" % key)
+	_check(_unshrunk(twiga), "no clip of Twiga is shrunk on loading")
+	twiga.close()
+
+
+func _test_kibo() -> void:
+	print("Kibo (a picture puppet made with tools/puppet_art.py, who faces us)")
+	var result: Variant = SpritePackLoader.load_pack("kibo", "res://characters/kibo")
+	_check(result is SpriteCharacter, "Kibo loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var kibo: SpriteCharacter = result
+	_check(kibo.load_now(true) and kibo.problem() == "", "every clip of Kibo decodes")
+	_check(kibo.display_name == "Kibo" and is_equal_approx(kibo.preferred_height, 146.0) and kibo.clip_names().size() == 10,
+		"name, height and ten clips")
+	# He faces us and walks sideways to the right, so the app mirrors him when he walks to the left.
+	_check(kibo.natural_facing == 1, "his artwork faces right")
+	var dance_names := _dance_names(kibo)
+	_check(dance_names == ["Happy Claps", "Chest Drum", "Jungle Shuffle", "Vine Swing"], "dances in order: %s" % [dance_names])
+	var idle := kibo.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_chest_drum": 0.75, "dance_jungle_shuffle": 0.75, "dance_vine_swing": 0.7}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(kibo.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	var vine := kibo.get_clip("dance_vine_swing").frames(true)
+	_check(vine.frame_count() == 120 and is_equal_approx(vine.duration(), 8.0), "Vine Swing has 120 frames over 8 s")
+	_check(is_equal_approx(kibo.get_clip("dance_vine_swing").seconds, 8.0) and is_equal_approx(kibo.get_clip("dance_chest_drum").seconds, 4.0)
+			and is_equal_approx(kibo.get_clip("dance_jungle_shuffle").seconds, 4.0),
+		"Vine Swing lasts 8 s, and Chest Drum and Jungle Shuffle 4 s each")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not kibo.has_clip(key):
+			_check(false, "Kibo has a %s clip" % key)
+	_check(_unshrunk(kibo), "no clip of Kibo is shrunk on loading")
+	kibo.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1389,7 +1460,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1406,7 +1477,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42

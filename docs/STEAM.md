@@ -59,11 +59,11 @@ Things a desktop pet needs that are not Steam features, also in the app:
   its own). Exports include `addons/*/license*`. To write the file by hand:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app
-  was written with Claude, Anthropic's AI model; six buddies (Pebble, Lark, Rowan, Biscuit,
-  Sherlock and Dracula) are made from AI-generated pictures, cut into parts and animated by scripts, and three
-  more (Scarecrow, Jester and Frankie) follow AI-generated reference pictures that are not in the
-  app. No AI sound or video generator was used. That page also has the answers for Steam's
-  content survey.
+  was written with Claude, Anthropic's AI model; eight buddies (Pebble, Lark, Rowan, Biscuit,
+  Twiga, Kibo, Sherlock and Dracula) are made from AI-generated pictures, cut into parts and
+  animated by scripts, and three more (Scarecrow, Jester and Frankie) follow AI-generated
+  reference pictures that are not in the app. No AI sound or video generator was used. That
+  page also has the answers for Steam's content survey.
 
 ## Step 1: Steamworks and GodotSteam
 
@@ -254,9 +254,10 @@ days for each.
     scripts that make the bundled characters' pictures were written with Claude (Anthropic),
     directed by the developer; the commit history marks every such change. Say so in the survey
     and, if you like, in the store description.
-  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula are made from
-    pictures the developer generated with an AI image tool: a script cuts each picture into
-    parts and animates them (`characters/*/_source/make_frames.py`, which reads the picture
+  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula are
+    made from pictures the developer generated with an AI image tool, and Twiga and Kibo from an
+    AI-generated picture the developer supplied: a script cuts each picture into parts and
+    animates them (`characters/*/_source/make_frames.py`, which reads the picture
     beside it as `reference.*`). Say that in the survey; it is the part players see. The designs
     of Scarecrow, Jester and Frankie follow AI-generated reference pictures that are not in the
     app, and the other buddies are drawn by scripts with no picture involved.
