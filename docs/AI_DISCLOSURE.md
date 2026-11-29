@@ -16,8 +16,8 @@ and steered, and merged into the project by David Li:
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
 - the Python scripts that make the pictures of Kori, Ember, Pebble, Sherlock, Dracula,
-  Scarecrow, Jester, Lark and Rowan (`characters/*/_source/make_frames.py`), the tools they use
-  (`tools/chibi_art.py`, which draws from shapes and builds the sprite sheets, and
+  Scarecrow, Jester, Frankie, Lark and Rowan (`characters/*/_source/make_frames.py`), the tools
+  they use (`tools/chibi_art.py`, which draws from shapes and builds the sprite sheets, and
   `tools/puppet_art.py` and `tools/paper_puppet.py`, which cut a picture into parts and animate
   them), and the code that draws Remix.
 
@@ -41,16 +41,16 @@ effects such as snow, music notes, sparks, the trail of a sword, Dracula's bats 
 violin and kitten. The builds leave the pictures themselves out and carry only the frames made
 from them.
 
-**What an AI image generator had a part in.** The *designs* of Scarecrow and Jester. The look
-of each follows a reference picture that David Li made with an AI image generator. Claude
-looked at each picture and wrote a script that draws a character of that design from shapes.
-Those two reference pictures are not in the app or in this repository, and no pixel of them is
-in any frame.
+**What an AI image generator had a part in.** The *designs* of Scarecrow, Jester and Frankie.
+The look of each follows a reference picture that David Li made with an AI image generator.
+Claude looked at each picture and wrote a script that draws a character of that design from
+shapes. Those three reference pictures are not in the app or in this repository, and no pixel of
+them is in any frame.
 
-**What no AI image generator made.** The pictures of the other buddies. Kori, Ember, Scarecrow
-and Jester are drawn by the Python scripts above (shapes, gradients and colours worked out in
-code; run them again and the same pictures come out), and Remix is drawn by the app's own code
-as it runs. Kori, Ember and Remix were also designed in code, with no picture as a starting
+**What no AI image generator made.** The pictures of the other buddies. Kori, Ember, Scarecrow,
+Jester and Frankie are drawn by the Python scripts above (shapes, gradients and colours worked
+out in code; run them again and the same pictures come out), and Remix is drawn by the app's own
+code as it runs. Kori, Ember and Remix were also designed in code, with no picture as a starting
 point. No AI video, music or voice generator was used at all. The app has no sound.
 
 **Who is responsible.** David Li decides what goes in, and is responsible for the app and for
@@ -78,8 +78,8 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > **Pre-generated content.** Yes. Five of the bundled characters (Pebble, Lark, Rowan, Sherlock
 > and Dracula) are made from pictures the developer generated with an AI image generator: a
 > script cuts each picture into parts and animates them, so AI-generated art is shown in the
-> app. The designs of two more (Scarecrow and Jester) are based on AI-generated reference
-> pictures, which are not in the app; their pictures, like those of the other bundled
+> app. The designs of three more (Scarecrow, Jester and Frankie) are based on AI-generated
+> reference pictures, which are not in the app; their pictures, like those of the other bundled
 > characters, are drawn by scripts or by the app's code. The app's code, its in-app text (menus,
 > help pages, achievement names and descriptions) and those scripts were written with the help
 > of Anthropic's Claude, directed by the developer. No AI audio or video generator was used.

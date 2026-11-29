@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased: Frankie
+
+### New
+- **Frankie**, a little monster made of spare parts: a big square head with a flat top, pale
+  green skin, a mop of black hair in a jagged fringe, a scar stapled across his forehead and
+  another sewn up his cheek, big green eyes, a pink button nose, four steel bolts, a ragged
+  olive-green coat with patches over a brown waistcoat and a striped shirt, baggy charcoal
+  trousers and big scuffed boots. He stands with one hand up and waves, with a laugh; a spark
+  goes off at one of his bolts and gives him a start; he lumbers about rocking from boot to
+  boot, sits on the floor with the soles of his boots towards you, and naps sitting up. He bops
+  on every beat of the built-in moves (**Monster Bop**) and has three dances of his own, four
+  seconds each: **Monster Mash** (four stomps with his arms out stiff, four hops with them
+  thrown up), **It's Alive!** (lightning comes down into his bolts, stands his hair on end and
+  leaves him smoking and delighted) and **Lose His Head** (it pops clean off, turns over in the
+  air, and he catches it on his neck). Pick him under **Character**, or start with
+  `-- --character frankie`.
+- He is drawn entirely by `characters/frankie/_source/make_frames.py` with `tools/chibi_art.py`,
+  following an AI-generated reference picture supplied by the author: no pixel of the picture is
+  in the app or in the repository. He takes about 120 MB with every animation loaded and 4.3 MB
+  on disk, and rebuilds to the same files. The README, the About page, the help, the guides and
+  the AI disclosure name him, beside Scarecrow and Jester: the buddies whose looks follow an
+  AI-generated reference picture but are drawn from shapes (the five made from AI-generated
+  pictures are unchanged). He is a chibi version of a public-domain character, the creature of
+  Mary Shelley's *Frankenstein*.
+
+### Checked
+- On Godot 4.8 RC 1, together with Pebble, Lark, Rowan, Sherlock and Dracula as they now are:
+  the 517 headless checks (13 of them Frankie's own, and his turns in the library and
+  simulated-life checks), the command-line check, where `--check-character` says "Everything
+  looks good" for him (44), the desktop tour (53) and the quit check (3 of 3 rounds).
+
 ## Unreleased: Sherlock and Dracula, each made from one picture
 
 ### Changed
