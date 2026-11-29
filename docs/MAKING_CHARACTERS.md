@@ -265,8 +265,8 @@ A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the 
 a `scale` in `character.json` so the app draws it back up to size: that is how the
 ten-second dances keep their memory down.
 
-**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Twiga, Kibo, Sherlock and
-Dracula each start from a single finished picture of the character (`reference.*` in the
+**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Twiga, Kibo, Hana, Sherlock
+and Dracula each start from a single finished picture of the character (`reference.*` in the
 `_source` folder, though Sherlock's and Dracula's are not kept in the repository; theirs were
 made by the app's author with an AI image generator). Twiga's and Kibo's are the two halves of
 one picture of the pair. The script cuts the picture into parts (a head, arms, legs, a cape,
@@ -275,7 +275,7 @@ by frame like a cut-out puppet. Standing still, the buddy is the picture, line f
 this when you have one picture you love and want it to move without it being redrawn.
 
 There are two kits for it, written at the same time for different buddies; either can be
-copied. Pebble, Lark, Rowan, Biscuit, Twiga and Kibo use `tools/puppet_art.py`, and
+copied. Pebble, Lark, Rowan, Biscuit, Twiga, Kibo and Hana use `tools/puppet_art.py`, and
 `build_pack` from `tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
 `tools/paper_puppet.py`, which also builds the pack itself, at 30 frames a second.
 
@@ -290,7 +290,8 @@ With `tools/puppet_art.py`:
    animal sitting up like a toddler with something held in its front hooves, that gets up on
    its hind legs to walk, folds its legs under it to rest and has a long neck that bends; Kibo:
    an animal that faces you, whose arms are its outline at the sides, with no line where they
-   join the body). Every number in it that is a place in the picture has to be read off your
+   join the body; Hana: a person in a flared skirt on a dark background, standing on one foot,
+   with a raised hand bent at the elbow and the legs to walk on made from the leg she stands on). Every number in it that is a place in the picture has to be read off your
    picture again: the parts' shapes, the joints they turn about, and where the feet stand.
    Biscuit's script also shows two harder cases: a picture on white paper of an animal with
    white fur, where the places the two meet are marked by hand; and a picture that looks to the

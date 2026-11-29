@@ -32,7 +32,7 @@ and Buddy Studio's **Labels** tab writes `user://labels.json`.
 | --- | --- | --- |
 | `characters_search` | `{user}/characters`, `{exe}/characters`, `res://characters` | Folders searched for buddies, in order. When two hold a buddy with the same folder name, the first wins: that is how a player's copy of a buddy replaces the bundled one. |
 | `characters_save_to` | `{user}/characters` | Where new, copied and imported buddies go. Must be writable. |
-| `default_character` | `kori` | The buddy a new mate starts as (a folder name). |
+| `default_character` | `hana` | The buddy a new mate starts as (a folder name). |
 | `inbox_enabled`, `inbox_folder`, `inbox_watch_seconds`, `inbox_mode` | on, `{user}/inbox`, 5, `update` | The inbox ([AUTOMATION.md](AUTOMATION.md)). |
 | `accept_dropped_files` | `true` | Files dropped on a mate become a buddy; also shows "Add a buddy from a file...". |
 | `exports_folder` | `{user}/exports` | Where GIF and PNG exports go. |
