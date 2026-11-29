@@ -876,7 +876,9 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
-    manifest = {"name": name, "height": old.get("height", target_height), "facing": facing,
+    # (Where the mouth is, for treats, is set by hand in character.json and kept from it.)
+    kept = {"mouth": old["mouth"]} if "mouth" in old else {}
+    manifest = {"name": name, "height": old.get("height", target_height), "facing": facing, **kept,
                 "removeBackground": False, "clips": {}}
     left, top = view[0], view[1]
     rows_for_sheet = []

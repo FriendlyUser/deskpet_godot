@@ -7,6 +7,7 @@ toolkit.
 | What | Where |
 | --- | --- |
 | Where buddies live, the inbox, exports, menu items | `config/buddy_config.json` |
+| Which features a build has (petting, treats, break reminders...) | `config/buddy_config.json` (`"features"`), listed in `app/features.gd` |
 | Every text the app shows (menu, dances, messages, Buddy Studio) | `config/labels.json` |
 | How AI prompts are worded | `config/ai_prompts.json` |
 | The app's name in the user folder, its icon, its window | Project Settings |
@@ -20,7 +21,7 @@ toolkit.
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
 Each `config/` file ships inside every build. Players can lay their own over them, on their
-computer only: the **Settings** page's "Your characters" card writes the folder they choose to
+computer only (but not to switch on a feature the build leaves out: see [Features](#features)): the **Settings** page's "Your characters" card writes the folder they choose to
 `user://buddy_config.json` (a file that may hold any of the settings below, written by hand),
 and Buddy Studio's **Labels** tab writes `user://labels.json`.
 
@@ -89,6 +90,82 @@ Folders can be written as:
 **One build, several setups**: start it with `--config path/to/settings.json`. That file is laid
 over everything else, so a shortcut or installer can pick a setup without a rebuild.
 
+## Features
+
+Some parts of the app can be left out of a build, and some of those can also be switched off by
+the player. Every one of them is listed in `app/features.gd` (`Features.LIST`), and the menus,
+the mouse, the Settings page, the help and the achievements all ask that one list. There are two
+layers:
+
+1. **The build** (you): can the feature be in this build at all? Set it in
+   `config/buddy_config.json`, in the `"features"` object.
+2. **The player**: petting, treats and moods each have a switch on the Settings page (the
+   **Petting and treats** card), and so do the two games of hide and seek (the **Games** card).
+   A switch is only shown when the build has that feature.
+
+A feature the build leaves out leaves no trace: no menu item, no gesture, no Settings row, no
+help text and no achievement.
+
+Only the build's own `config/buddy_config.json` says which features it has. A player's
+`user://buddy_config.json`, and a file given with `--config`, can leave a feature out too, but
+never put back one the build leaves out, nor one that waits for an unlock (below). That goes for
+the older switches as well: a Steam build without AI keys stays without them whatever a player
+writes in their own file.
+
+| Feature | Default | What it is | Player's switch |
+| --- | --- | --- | --- |
+| `petting` | `true` | Stroke a mate to and fro with the pointer (no button held), or roll the mouse wheel over it, or choose **Pet** in its menu. | Petting |
+| `feeding` | `true` | **Give a treat** in a mate's menu (a biscuit, an apple or a cupcake), or a middle-click. | Treats |
+| `moods` | `true` | A mate is full up for a few minutes after three treats, and gets dizzy when poked again and again. A pat puts it right. | Moods |
+| `break_reminders` | `true` | Each buddy can remind the player to take a break: the menu item, the Settings card and the reminders. | (each buddy's own) |
+| `hide_and_seek` | `true` | **Play hide and seek** in a mate's menu: 3 to 6 bushes spring up and the mate hides behind one; the player clicks the bush it is behind. Also its help, the achievements `PEEKABOO` and `EAGLE_EYED`, and `--hide-and-seek` for one mate. | Hide and seek |
+| `hide_and_seek_mates` | `true` | **Play hide and seek with...** in a mate's menu, with two mates on one screen: one counts while the other hides. Also its help, the achievement `PLAYMATES`, and `--hide-and-seek` for two mates. | Hide and seek for two mates |
+
+The older switches in the file are features too, and stay where they were: `achievements`,
+`steam_workshop`, `inbox_enabled` (the feature `inbox`), `accept_dropped_files` (`dropped_files`)
+and `allow_api_keys` (`api_keys`). Inside `"features"` they can also be written by feature name,
+such as `"achievements": false`.
+
+```json
+{
+  "features": {
+    "petting": true,
+    "feeding": false,
+    "moods": false,
+    "break_reminders": true
+  }
+}
+```
+
+**For a store build from CI.** The Steam job in `.github/workflows/build.yml` reads the repository
+variable `STEAM_FEATURES_OFF`: a list of features to leave out of the Steam builds, separated by
+commas (`feeding,moods`), each named as it is in `config/buddy_config.json` (so an older switch
+by its own name: `achievements`, `inbox_enabled`). It works like `STEAM_ALLOW_API_KEYS`. A name it does not know stops the
+build, so a typing slip never ships a feature by mistake.
+
+**Waiting for an unlock.** Instead of `true` or `false`, a feature can be given a rule
+`"<unlocker>:<value>"`. It is then in the build only while that unlocker says yes. One comes with
+the app:
+
+```json
+{ "features": { "feeding": "steam_dlc:1234560" } }
+```
+
+Treats are then only there for players who own the Steam DLC with that App ID (and never without
+Steam). The app sells nothing itself: it only asks Steam. Your own code can add other unlockers
+with `Features.add_unlocker("name", func(value: String) -> bool: ...)`, early, before the first
+menu is built. An unlocker that is not known says no, so nothing is given away by mistake.
+
+**Help text** for a feature goes between `@if <feature>` and `@end` lines in the help pages (see
+below). **An achievement** about a feature says so with `"feature"` in `config/achievements.json`.
+Steam still lists an achievement that you put in Steamworks; the app just never gives one whose
+feature the build leaves out, so leave those out of Steamworks for such a build.
+
+**Adding a feature of your own**: add a line to `Features.LIST` (with a player's switch in
+`AppSettings.SWITCHES` if players may switch it off), give it a default in the `"features"`
+object of `config/buddy_config.json` (the tests check the file lists them all), ask
+`Features.on("your_feature", settings)` wherever it shows, and wrap its help in `@if` lines.
+
 ## Renaming anything
 
 Every text the app shows has a key, listed with its default text in `app/labels.gd` (`DEFAULTS`)
@@ -134,6 +211,10 @@ Plain text, **bold**, *italic*, `a file name`, and [a link](https://example.com)
 | --- | --- |
 | and | rows |
 ```
+
+Lines between `@if feeding` and `@end` are only shown when the build has that feature (see
+[Features](#features)); `@if petting feeding` shows them when it has either, and `@if not feeding`
+only when it has not. A page that is all inside one is left out altogether.
 
 Words in braces are filled in with the player's real values, so a page can say exactly where
 things are: `{app}`, `{version}`, `{characters_folder}`, `{user_folder}`, `{inbox}`, `{exports}`,

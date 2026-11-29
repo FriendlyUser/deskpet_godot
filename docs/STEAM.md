@@ -11,7 +11,7 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 23, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Achievements** | 32, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
 | **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified Chinese or Japanese. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `japanese.vdf`) |
@@ -112,6 +112,7 @@ The settings for Steam in `config/buddy_config.json`:
 | `steam_restart_through_steam` | `true` | Started some other way (a double-click, "Start when I log in")? Steam starts it again, so achievements work and the playtime counts. Never from the editor or with a `steam_appid.txt`. |
 | `steam_workshop` | `true` | Show subscribed Workshop buddies, and the Share button in Buddy Studio. |
 | `achievements` | `true` | Keep achievements at all (with or without Steam). |
+| `features` | all `true` | Which features the build has. A feature can be set to `"steam_dlc:<DLC App ID>"` to be there only for players who own that DLC. See [CUSTOMIZING.md](CUSTOMIZING.md), "Features". |
 
 Settings > Your characters shows **Find more on the Steam Workshop** while Steam is on, and the
 log says why Steam is off when it is (`Steam: ...`).
@@ -158,6 +159,23 @@ library: the Simplified Chinese and Japanese ones the app shows are in
 | `SHOWSTOPPER` | Showstopper | See 15 dances that belong to a character. | 15 characters' own dances | |
 | `PARTY_ANIMAL` | Party Animal | Start 25 dance parties. | 25 parties | |
 | `A_WEEK_TOGETHER` | A Week Together | Spend 168 hours together, a week's worth. | 10,080 minutes running | |
+| `GENTLE_TOUCH` | Gentle Touch | Pet your buddy. | 1 petting | |
+| `WELL_LOVED` | Well Loved | Pet your buddies 100 times. | 100 pettings | |
+| `SNACK_TIME` | Snack Time | Give your buddy a treat. | 1 treat | |
+| `A_BIT_OF_EVERYTHING` | A Bit of Everything | Give your buddies every kind of treat. | 3 different treats | |
+| `NOT_ANOTHER_BITE` | Not Another Bite | Offer a treat to a buddy that is full up. | 1 treat turned down | yes |
+| `SEEING_STARS` | Seeing Stars | Poke your buddy until it is dizzy. | 1 dizzy buddy | yes |
+| `PEEKABOO` | Peekaboo | Find your buddy in hide and seek. | 1 buddy found | |
+| `EAGLE_EYED` | Eagle-Eyed | Find your buddy at the first bush 5 times. | 5 buddies found at the first bush | |
+| `PLAYMATES` | Playmates | Watch one mate find another in hide and seek. | 1 mate found by another | |
+
+The last six are about petting, treats and moods (see [CUSTOMIZING.md](CUSTOMIZING.md),
+"Features"). If your Steam build leaves one of those out (`STEAM_FEATURES_OFF`), leave its
+achievements out of Steamworks too: `GENTLE_TOUCH` and `WELL_LOVED` go with `petting`,
+`SNACK_TIME`, `A_BIT_OF_EVERYTHING` and `NOT_ANOTHER_BITE` with `feeding`, and `NOT_ANOTHER_BITE`
+and `SEEING_STARS` with `moods`. The app never gives them in such a build, but Steam would still
+list them. The same goes for the three after them, about hide and seek: `PEEKABOO` and
+`EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` with `hide_and_seek_mates`.
 
 Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
 `pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,

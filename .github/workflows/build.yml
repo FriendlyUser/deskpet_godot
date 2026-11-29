@@ -698,17 +698,28 @@ jobs:
       # own site...) never touch Steam.
       # (With the variable STEAM_ALLOW_API_KEYS = false, the AI keys tab is taken out of the
       # Steam builds too, so they never generate anything with AI: see docs/STEAM.md, "AI".)
+      # (The variable STEAM_FEATURES_OFF leaves features out of the Steam builds: names from
+      # config/buddy_config.json's "features", or older switches such as "achievements",
+      # separated by commas, such as "feeding,moods". See docs/CUSTOMIZING.md, "Features".)
       - name: Put the App ID in the settings
         env:
           APP_ID: ${{ vars.STEAM_APP_ID }}
           ALLOW_API_KEYS: ${{ vars.STEAM_ALLOW_API_KEYS }}
+          FEATURES_OFF: ${{ vars.STEAM_FEATURES_OFF }}
         run: |
           set -euo pipefail
           sed -i "s/\"steam_app_id\": 0,/\"steam_app_id\": $APP_ID,/" config/buddy_config.json
           if [ "$ALLOW_API_KEYS" = "false" ]; then
             sed -i 's/"allow_api_keys": true,/"allow_api_keys": false,/' config/buddy_config.json
           fi
-          grep -n '"steam_app_id"\|"allow_api_keys"' config/buddy_config.json
+          for feature in $(echo "${FEATURES_OFF:-}" | tr ',' ' '); do
+            if ! printf '%s' "$feature" | grep -Eq '^[a-z_]+$' || ! grep -q "\"$feature\": true," config/buddy_config.json; then
+              echo "::error::STEAM_FEATURES_OFF names \"$feature\", which is not a feature in config/buddy_config.json"
+              exit 1
+            fi
+            sed -i "s/\"$feature\": true,/\"$feature\": false,/" config/buddy_config.json
+          done
+          grep -n '"steam_app_id"\|"allow_api_keys"\|": false,' config/buddy_config.json
           if [ ! -d addons/godotsteam ]; then
             echo "::warning::addons/godotsteam is not in the repository, so these builds have no achievements, Workshop or rich presence. See docs/STEAM.md."
           fi

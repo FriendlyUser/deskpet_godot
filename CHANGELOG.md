@@ -1,5 +1,163 @@
 # Changelog
 
+## Unreleased: hide and seek
+
+### New
+- **Hide and seek.** Right-click a buddy > **Play hide and seek**. Between 3 and 6 bushes spring
+  up along the floor, and the buddy runs off and hides behind one of them in plain view. Then,
+  a few times, every bush rustles at once, and each time the buddy may sneak along to the next
+  bush. A prompt above the bushes says what is going on ("Where is Kori? Click a bush."). Click
+  the bush it is behind: a wrong one just rustles, and after three wrong ones the right one gives
+  a little rustle now and then, as a hint. The right one, and out it pops with leaves and
+  confetti. A moment later it hides again. **Stop hide and seek** in the menu ends the game, and
+  so does a minute and a half with no click on a bush.
+- **Hide and seek for two mates.** With two buddies on one screen, **Play hide and seek with...**
+  in a buddy's menu: it sits and counts with its eyes shut while the other hides, then walks
+  from bush to bush, rustling each one, until it finds it. Both celebrate, and they swap.
+- **Every buddy can play**, all 14 that ship, picture packs and Remix, with no new character art:
+  the hiding is done with the clips each buddy has, and the leaves that fly up are drawn in code.
+- **Bushes always in front.** On the desktop each bush has a small see-through window of its
+  own, and a buddy walking behind a bush has that part of the bush drawn over it in its own
+  window as well, at exactly the same place. So it looks right whichever window the system puts
+  on top. On a phone, on the web and with `--inside`, the bushes are drawn in the room, under the
+  buddies, in the same way.
+- **The bushes** are cut out of a picture of a grass bush the owner supplied (an AI-generated
+  picture: see `docs/AI_DISCLOSURE.md`), by `art/bushes/_source/make_bushes.py`: the whole bush
+  and two smaller ones cropped from it and tinted a little. The game mirrors and sizes them, so
+  no two bushes side by side look the same.
+- **Two features** (`app/features.gd`), `hide_and_seek` and `hide_and_seek_mates`, each with a
+  switch on the Settings page's new **Games** card. A build that leaves one out has no trace of
+  it: no menu item, no Settings row, no help text and no achievement.
+- **Three achievements**: Peekaboo (find your buddy), Eagle-Eyed (find it at the first bush 5
+  times) and Playmates (watch one mate find another), in English, Simplified Chinese and
+  Japanese, with Steam icons.
+- **`--hide-and-seek`** on the command line starts a game: the first two mates play together,
+  or a mate on its own hides from you. `tools/perf/measure_cpu.py` has two new scenarios with it,
+  `kori-seek` and `two-seek`.
+
+### Changed
+- Two mates playing hide and seek pass each other rather than bumping; mates not in the game
+  still bump into them. A buddy behind a bush cannot be petted or fed (the hearts would give its
+  hiding place away), and its menu, opened from a bush, offers only Stop hide and seek, Settings,
+  Help, About and Quit.
+- The help (*Using your buddy*, *The right-click menu*, *The command line*), the README,
+  `docs/CUSTOMIZING.md`, `docs/STEAM.md` and `docs/AI_DISCLOSURE.md` tell of hide and seek. The
+  new labels are in Simplified Chinese and Japanese too, written with an AI model like the rest
+  of those translations.
+
+### Checked
+- On Godot 4.8 RC 1: the 1221 headless checks (60 new: all 14 buddies hide, sneak and are
+  found; the bushes, their places and their pictures; the prompts; sneaking only to the next
+  bush; the hint; the two-mates game counting to the end, searching and swapping; gestures,
+  the dance party and moving to another screen during a game; a phone-sized room; the bushes
+  drawn over a mate behind them, and a click where a hidden mate is going to its bush; and a
+  build without either game, or a player who switched one off, with no trace of it), the desktop
+  tour (89: 13 new, which play a game with real mouse clicks on the bushes, a wrong one and the
+  right one, and a right-click on a bush), the command-line check (49: the app started with
+  `--hide-and-seek` on the desktop and inside a room, starting and quitting cleanly) and the
+  quit check (5 of 5 rounds).
+- The app, with a look at screenshots of whole games under a compositor: Kori alone (with real
+  clicks), Kori and Remix the DJ together on the desktop, and both inside a phone-sized room.
+- How much CPU the app uses (`tools/perf/measure_cpu.py`, the best of three runs of 20 seconds,
+  on a 4-core machine drawing in software), before and after, with no game on: Kori standing
+  about 7.8% and 7.7% of one core, Remix 11.5% and 11.7%, three buddies 20.3% and 19.8%. That is
+  the same within the spread from run to run: a game that is not on costs nothing a frame.
+  Without drawing (`--headless`), Kori 1.8% and 1.7%, three buddies 2.6% and 2.7% (twice, in runs
+  taken turn about; one earlier run after gave 3.6%, with a peak of 16% for a second). During a
+  game: Kori hiding and waiting to be found 7.5% (1.7% without drawing), and Kori and Remix
+  playing together, always walking about, 31.1%.
+
+## Unreleased: petting, treats and feature switches
+
+### New
+- **Petting.** Stroke a buddy to and fro with the pointer, with no button held, and it stops
+  what it is doing, leans into your hand with its eyes half shut and throws out hearts, for a
+  moment after the last stroke. Rolling the mouse wheel over it does the same, and so does
+  **Pet** in its menu (the way on a phone). A buddy that is asleep sleeps on, a little longer and
+  very content. Petting needs no button and turns back and forth at least three times, which a
+  click, a double-click, a drag or the pointer passing by never does, so no gesture can be taken
+  for another (`engine/stroke_detector.gd`).
+- **Treats.** Right-click a buddy > **Give a treat** and pick a **Biscuit**, an **Apple** or a
+  **Cupcake**, or middle-click it for one of them. It looks up as the treat drops in, eats it in
+  three bites with crumbs flying, and hops for joy. The treats and crumbs are drawn in code, so
+  every buddy, picture or drawn, can eat them with no new art.
+- **A richer poke.** A clicked buddy leans away from where the click landed as it hops.
+- **Moods**, kept light: after three treats close together a buddy is full up and shakes its head
+  at another for a few minutes, and one poked five times in a few seconds gets dizzy, swaying with
+  stars going round its head. A pat puts that right. Nothing is saved, and nothing is worked out
+  from frame to frame: how full a buddy is comes from the time of its last treat.
+- **A buddy's own clips** for these, if its artist wants them: `react_pet` and `react_eat`
+  (`docs/MAKING_CHARACTERS.md`). None of the bundled buddies needs one.
+- **Where a buddy's mouth is**: `"mouth": [forward, up]` in `character.json`, in character
+  heights, is where a treat is held while it is eaten (`[0, 0.5]` when a buddy does not say).
+  Each bundled buddy has its own, read off its idle picture: from Ember's, low on its round body
+  (0.28 of its height), to Remix's, under its visor (0.64). The scripts that draw the bundled
+  buddies keep it when they rebuild a pack.
+- **Feature switches** (`app/features.gd`): one list of the features a build can leave out, and
+  the one place the menus, the mouse, the Settings page, the help and the achievements ask. Two
+  layers: the build's, in the new `"features"` object of `config/buddy_config.json` (`petting`,
+  `feeding`, `moods`, `break_reminders`; the older switches such as `achievements` and
+  `allow_api_keys` are features too), and the player's, on the Settings page. A feature the
+  build leaves out leaves no trace: no menu item, no gesture, no Settings row, no help text and
+  no achievement. For a store build, the Steam job in CI leaves out the features named in the
+  repository variable `STEAM_FEATURES_OFF` (`feeding,moods`, say), as it does the AI keys with
+  `STEAM_ALLOW_API_KEYS`; a name it does not know stops the build. A feature can also wait for an
+  unlock, `"steam_dlc:<DLC App ID>"` (only for players who own that DLC; the app only asks Steam
+  and sells nothing), or one added from code with `Features.add_unlocker`. Only the build's own
+  settings can say a feature is there: a player's `user://buddy_config.json` or a `--config` file
+  can switch one off, but never on.
+- **Break reminders can be left out of a build** (`"break_reminders": false`), as an example of
+  an older feature behind the same switches: the menu item, the Settings card, the reminders and
+  their help all go.
+- **A Petting and treats card** on the Settings page: **Petting**, **Treats** and **Moods**, each
+  with a line on how it is used, shown only for the ones the build has.
+- **Six achievements**: Gentle Touch, Well Loved, Snack Time, A Bit of Everything and, kept
+  secret until found, Not Another Bite and Seeing Stars, in English, Simplified Chinese and
+  Japanese, with Steam icons. An achievement can now name the features it is about
+  (`"feature"` in `config/achievements.json`): a build without them neither shows nor gives it.
+
+### Changed
+- **A player's own settings file can no longer switch on what the build switched off**: the
+  older switches `allow_api_keys`, `achievements`, `steam_workshop`, `inbox_enabled` and
+  `accept_dropped_files` in `user://buddy_config.json` or a `--config` file can now only switch
+  those off. Before, a player could write `"allow_api_keys": true` in their own file and get the
+  AI keys back in a Steam build made without them.
+- The help pages can hold text for one feature only, between `@if <feature>` and `@end` lines.
+  *Using your buddy*, *The right-click menu* and *Settings* tell of petting, treats, moods and
+  break reminders that way, so a build that leaves them out says nothing of them.
+- The README, `docs/CUSTOMIZING.md` (a new "Features" section), `docs/STEAM.md` (the new
+  achievements, and which to leave out of Steamworks with which feature) and
+  `docs/MAKING_CHARACTERS.md` say all of the above. The new labels are in Simplified Chinese and
+  Japanese too, written with an AI model like the rest of those translations.
+- The desktop tour pets a mate with real mouse strokes and the wheel, and gives it a treat with a
+  middle-click (`x11_input.py` has `stroke` and `wheel` for it).
+
+### Checked
+- On Godot 4.8 RC 1: the 1161 headless checks (80 new: the list of features and both of its
+  layers, the shipped file, hand-written values, a player's own file and `--config` taking
+  features away but never giving them, the unlocks with a stand-in for Steam and its
+  DLC, a build without petting, treats, moods and break reminders leaving no trace in the menu,
+  the gestures, the Settings page, the help and the achievements; petting, treats, pokes and
+  moods, each buddy's mouth, all 14 buddies petted and fed with no pictures of their own, and
+  the new gestures side by side with the old ones, which work as before), the desktop tour (76:
+  5 new, which pet a mate with real mouse strokes and the wheel, and give it a treat with a
+  middle-click), the command-line check (47), the quit check (3 of 3 rounds) and the
+  `STEAM_FEATURES_OFF` step of the Steam job, run on a copy of the settings.
+- The app, with real mouse input and a look at a screenshot of each moment: Kori, Remix, Ember,
+  Sherlock, Biscuit and Twiga poked on one side, petted, fed until full up and poked until dizzy,
+  with no script error; the menu with **Pet** and **Give a treat**, and the Settings page's new
+  card in English and Japanese.
+- How much CPU a buddy standing about uses (`tools/perf/measure_cpu.py`, the best of three runs
+  of 20 seconds each, on a 4-core machine drawing in software), before and after: Kori 7.4% and
+  7.7% of one core, Remix 11.6% and 11.6%, three buddies 18.0% and 19.0%, Kori asleep 8.2% and
+  8.3%. That is the same within the spread from one run to the next (two runs before the change
+  gave Kori 7.9% and 7.4%): nothing new is done from frame to frame while nothing happens.
+  Without drawing (`--headless`, the app's own work alone), in runs taken turn about: Kori
+  1.5% to 1.6% of one core before and 1.5% to 1.6% after, three buddies 2.7% and 2.7%, Remix
+  3.7% and 3.8%. (One run after the change gave Kori 2.5%, with a peak of 19% for a second: in
+  that scenario Kori may still sit down or skate off, which reads pictures; the runs either side
+  of it gave 1.6%.)
+
 ## Unreleased: Hana
 
 ### New

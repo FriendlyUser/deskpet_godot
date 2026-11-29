@@ -52,7 +52,7 @@ const ALIASES := {
 
 ## The clips the app uses for particular things. A name starting with "action" is one of the
 ## character's actions (see [ActionClip]); any other name becomes a dance.
-const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall"]
+const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat"]
 ## Clip keys that start with this are actions: played once through at their own speed.
 const ACTION_PREFIX := "action"
 
@@ -164,6 +164,8 @@ class PackOptions:
 	var key_color := Color.WHITE
 	var tolerance := 28
 	var normalize := false
+	## Where the mouth is ("mouth" in character.json; see [member CharacterBase.mouth]).
+	var mouth := CharacterBase.DEFAULT_MOUTH
 	## False when some of the pack's pictures can only be read through Godot's importer
 	## (see [method read_image]); those are then decoded on the main thread.
 	var background_decoding := true
@@ -316,8 +318,11 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	var name := options.display_name if options.display_name != "" else dir.trim_suffix("/").get_file()
 	Log.info("Opened %s: %d clips; the idle one has %d frames, %.1f MB, decoded in %d ms" % [
 		dir, clips.size(), idle.frame_count(), idle.bytes() / 1e6, int(idle.decode_ms)])
-	return SpriteCharacter.create(character_id, name, clips, options.height, options.facing, options.pixel_art,
+	var made: Variant = SpriteCharacter.create(character_id, name, clips, options.height, options.facing, options.pixel_art,
 		options.background_decoding, travels)
+	if made is SpriteCharacter:
+		(made as SpriteCharacter).mouth = options.mouth
+	return made
 
 
 ## True if every picture of the pack can be read as a plain file. Pictures inside the
@@ -358,6 +363,9 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 		options.facing = -1 if (root["facing"] as String).to_lower() == "left" else 1
 	if root.get("pixelArt") is bool:
 		options.pixel_art = root["pixelArt"]
+	var mouth: Variant = root.get("mouth")
+	if mouth is Array and (mouth as Array).size() == 2 and _is_number(mouth[0]) and _is_number(mouth[1]):
+		options.mouth = Vector2(clampf(float(mouth[0]), -1.0, 1.0), clampf(float(mouth[1]), 0.0, 1.5))
 	if _is_number(root.get("fps")):
 		options.fps = float(root["fps"])
 	if _is_number(root.get("tolerance")):

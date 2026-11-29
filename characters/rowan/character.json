@@ -2,6 +2,10 @@
   "name": "Rowan",
   "height": 168,
   "facing": "right",
+  "mouth": [
+    0.0,
+    0.48
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

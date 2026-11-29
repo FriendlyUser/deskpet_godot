@@ -94,6 +94,8 @@ Name each file after what it is for. Everything is optional except some kind of 
 | `fall` | dropping through the air (if there is none, `drag` is used) |
 | `dance`, `dance_anything` | each one becomes its own entry under **Dance move** |
 | `action_anything` | each one becomes its own entry under **Actions** (see below) |
+| `react_pet` | being petted (if there is none, `idle` is used, rocking gently) |
+| `react_eat` | eating a treat (if there is none, `idle` is used, taking bites) |
 | any other name | also becomes a dance, so no animation goes to waste |
 
 Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
@@ -116,6 +118,14 @@ running (or skating, or flying) on the spot, in the middle of the picture, and s
 mate by that much while it plays, and plays it the other way round where the screen has no room
 for the journey. Kori's **Skate Off** is one (`action_skate_off`, drawn by
 `characters/kori/_source/make_frames.py`).
+
+**Petting and treats.** Every buddy can be petted and given treats with no extra pictures: it
+stands as in its idle picture, and the app adds the motion, the hearts, the treat and the crumbs.
+To draw your own, add `react_pet` (looped while it is petted, for a second or two after each
+stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The treat itself is
+always drawn by the app, held at the buddy's mouth (`mouth` in `character.json`, below), so
+leave room for it there rather than drawing one. Both are optional, and a build without
+petting or treats never shows them.
 
 An animation can be supplied in two ways:
 
@@ -188,6 +198,7 @@ and you may write `// comments` in it.
   "name": "My Character",
   "height": 150,
   "facing": "right",
+  "mouth": [0, 0.5],
   "pixelArt": false,
   "fps": 10,
   "removeBackground": "auto",
@@ -209,6 +220,7 @@ For the whole character:
 | `name` | Name shown in the menu. Defaults to the folder name. |
 | `height` | Height on screen in pixels at 100% size. Default 150. |
 | `facing` | Which way the artwork faces, `"right"` or `"left"`. It is mirrored when the mate walks the other way. |
+| `mouth` | Where the mouth is, as `[forward, up]` in character heights: forward of the middle, the way the artwork faces (a negative number is behind the middle), and up from the feet. A treat is held there while it is eaten. Default `[0, 0.5]`, about right for a chibi; Kori's is `[-0.08, 0.35]`, Ember's `[0, 0.28]`. The scripts that draw the bundled buddies keep it when they rebuild a pack. |
 | `pixelArt` | `true` keeps hard pixel edges when scaled up. |
 | `fps` | Frames per second for sheets and frame folders. Default 10. |
 | `removeBackground` | `"auto"` (default), `false` to never touch the pictures, or a colour such as `"#00ff00"` to remove that colour even from pictures that already have transparency. |

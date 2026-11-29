@@ -20,6 +20,11 @@ class_name HelpPages
 ## Words in braces are filled in with this computer's real values, so the help can say exactly
 ## where things are: {app} {version} {characters_folder} {user_folder} {inbox} {exports}
 ## {settings_file} {author} {email}.
+##
+## [b]Features.[/b] Lines between [code]@if feeding[/code] and [code]@end[/code] are only shown when
+## the build has that feature, and lines between [code]@if not feeding[/code] and [code]@end[/code]
+## only when it has not (see [method Features.filter_help]), so the help never tells of something
+## a build leaves out. A page that is all inside one is left out altogether.
 
 ## The folder the pages are read from.
 const FOLDER := "res://config/help"
@@ -43,7 +48,7 @@ static func pages() -> Array[Dictionary]:
 	for file in SpritePackLoader.list_files(FOLDER):
 		if file.get_extension().to_lower() != "txt":
 			continue
-		var page := parse(FileAccess.get_file_as_string(FOLDER.path_join(file)), values)
+		var page := parse(Features.filter_help(FileAccess.get_file_as_string(FOLDER.path_join(file))), values)
 		if page.is_empty():
 			continue
 		page["id"] = file.get_basename()

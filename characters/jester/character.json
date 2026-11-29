@@ -2,6 +2,10 @@
   "name": "Jester",
   "height": 208,
   "facing": "right",
+  "mouth": [
+    0.0,
+    0.46
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

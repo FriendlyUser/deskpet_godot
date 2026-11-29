@@ -1,8 +1,8 @@
 extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
-## right-click menu, several mates, the dance party, sizes, characters, Buddy Studio and every
-## one of its tabs, and the frame rate dropping while the mates are quiet.
+## right-click menu, a game of hide and seek, several mates, the dance party, sizes, characters,
+## Buddy Studio and every one of its tabs, and the frame rate dropping while the mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -167,6 +167,26 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return stage.brain.state != MateBrain.State.FALL, 4.0) and stage.brain.foot_x > start_x + 100,
 		"and lands where it was carried (moved %d pixels)" % (stage.brain.foot_x - start_x))
 
+	# ---- Petting: stroking it to and fro with the pointer, no button held, and the wheel ----
+	await _wait(0.5)
+	at = _body_centre(stage)
+	_input(["stroke", at.x, at.y, roundi(stage.brain.height * 0.5), 8, 1.4])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.PET, 3.0),
+		"stroking it to and fro with the pointer pets it")
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 6.0),
+		"and a moment after the last stroke, it stands about again")
+	at = _body_centre(stage)
+	_input(["wheel", at.x, at.y, 5])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.PET, 3.0), "rolling the wheel over it pets it too")
+	await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 6.0)
+
+	# ---- A middle-click: a treat ----
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 2])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.EAT, 2.0), "a middle-click gives it a treat")
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 5.0) and stage.brain.particles.items.all(
+		func(p: Particle) -> bool: return p.kind != Particle.Kind.TREAT), "which it eats up")
+
 	# ---- The right-click menu (Kori's: Hana has no actions, so her menu has no Actions) ----
 	await _wait(0.5)
 	stage.set_character("kori")
@@ -195,6 +215,59 @@ func _run() -> void:
 		and stage.window.position.x != window_from, "and its window goes with it across the screen (%.1f s, from %d to %d)" % [
 			(Time.get_ticks_msec() - skating_since) / 1000.0, skate_from, stage.brain.foot_x])
 	_check(await _until(func() -> bool: return not stage.brain.is_acting(), 8.0), "then it is done")
+
+	# ---- Hide and seek, clicked with the real mouse ----
+	await _wait(0.5)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens again")
+	popup = menu.get("_popup")  # (made afresh each time it opens)
+	items.clear()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	_check(Labels.text("menu.seek_play") in items, "and offers Play hide and seek")
+	_input(["key", "Escape"])
+	await _until(func() -> bool: return not menu.is_open(), 2.0)
+	_check(_app.start_hide_and_seek(stage), "a game of hide and seek starts")
+	var game := _app.hide_and_seek
+	var bush_windows: Array[Window] = []
+	for child in _app.get_node("HideAndSeek").get_children():
+		if child is Window:
+			bush_windows.append(child)
+	_check(bush_windows.size() == game.bushes.size() + 1 and game.bushes.size() >= HideAndSeek.FEWEST,
+		"%d bushes spring up, each in a window of its own, and the prompt in one more" % game.bushes.size())
+	_check(not bush_windows[0].mouse_passthrough_polygon.is_empty(), "a click beside a bush goes through its window")
+	_check(await _until(func() -> bool: return game.phase == HideAndSeek.Phase.SEEKING, 40.0) and stage.brain.hidden,
+		"it hides behind a bush, sneaks about, and the player is asked to find it")
+	var wrong := (game.hidden_in + 1) % game.bushes.size()
+	var spot := game.bushes[wrong].rect(game.floor_y)
+	_input(["click", spot.get_center().x, spot.end.y - spot.size.y * 0.35])
+	_check(await _until(func() -> bool: return game.tries == 1, 2.0) and stage.brain.hidden and game.prompt_key == "seek.not_here",
+		"a click on the wrong bush rustles it, and it is not there")
+	spot = game.bushes[game.hidden_in].rect(game.floor_y)
+	await _wait(0.5)
+	_input(["click", spot.get_center().x, spot.end.y - spot.size.y * 0.35])
+	_check(await _until(func() -> bool: return game.phase == HideAndSeek.Phase.FOUND, 2.0) and not stage.brain.hidden,
+		"a click on the right bush finds it, and it pops out")
+	_check(await _until(func() -> bool: return stage.brain.hidden, 30.0), "a moment later it hides again")
+	spot = game.bushes[0].rect(game.floor_y)
+	_input(["click", spot.get_center().x, spot.end.y - spot.size.y * 0.35, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "a right-click on a bush opens the hiding mate's menu")
+	popup = menu.get("_popup")
+	items.clear()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	_check(Labels.text("menu.seek_stop") in items and not Labels.text("menu.dance") in items,
+		"with Stop hide and seek in it, and nothing that would give it away")
+	_input(["key", "Escape"])
+	await _until(func() -> bool: return not menu.is_open(), 2.0)
+	_app.stop_hide_and_seek()
+	await process_frame
+	await process_frame
+	_check(not _app.has_node("HideAndSeek") and not stage.brain.hidden and not stage.brain.playing,
+		"stopped, the bushes go and the mate comes out")
+	_check(await _until(func() -> bool: return stage.activity() <= 1 and Engine.max_fps == resting, 10.0),
+		"and the app draws %d frames a second again (now %d)" % [resting, Engine.max_fps])
 
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y

@@ -2,6 +2,10 @@
   "name": "Twiga",
   "height": 152,
   "facing": "right",
+  "mouth": [
+    0.02,
+    0.59
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

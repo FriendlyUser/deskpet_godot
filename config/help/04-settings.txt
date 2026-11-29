@@ -6,7 +6,12 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | --- | --- |
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo, and **Smoothness**. |
+@if petting feeding moods
+| **Petting and treats** | A switch for each way of looking after your buddy, and how to use it. |
+@end
+@if break_reminders
 | **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
+@end
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
 | **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -21,8 +26,18 @@ On this computer that is:
 ## Mates bump into each other
 With it on (the usual), buddies on the same screen do not walk through one another: one that walks into another turns round, a thrown one bounces off, and one dropped on another's head bounces or slips off beside it. Switch it off to let them pass through each other.
 
+@if petting feeding moods
+## Petting and treats
+Each switch on this card leaves its part out while it is off: its menu items and its gestures go too.
+@if moods
+With **Moods** off, a buddy never turns a treat down and never gets dizzy.
+@end
+
+@end
+@if break_reminders
 ## Break reminders
 Pick a buddy at the top of the card, switch on **Remind me to take breaks**, and choose how often. Every so often that buddy catches your eye (a hop, a little dance, or one of its own dances or actions: **What it does**) and shows its message above its head; leave **Message** empty for its usual one. Click the buddy to put the note away. Each buddy keeps its own reminder, counted while it is on the desktop, and time away from the computer (five minutes or more without the keyboard or mouse, where {app} can tell) counts as a break. **Try it now** shows it straight away.
+@end
 
 ## Floor height
 How far above the taskbar the buddies stand: at 0 (the usual) they stand on it; at 200 they stand 200 pixels up the screen, on nothing you can see, and land there when dropped. It is never so high that a buddy would not fit on the screen.
