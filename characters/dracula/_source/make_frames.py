@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Draws Dracula, the vampire count, and builds every animation in his pack.
+"""Makes Dracula, the vampire count, out of his picture, and builds every animation in his pack.
 
     python3 make_frames.py                 # writes the sheets and character.json into the pack
     python3 make_frames.py --sheet         # also saves sheet.png, a few frames of every clip
     python3 make_frames.py idle walk       # only rebuilds the clips named
     python3 make_frames.py --showcase      # draws docs/dracula.png, the picture in the README
+    python3 make_frames.py --preview out.png idle 1.5 2.0 2.5     # moments of a clip, side by side
+    python3 make_frames.py --parts parts.png                      # the picture cut into its parts
+    python3 make_frames.py --outlines cut.png                     # the picture with every part's outline on it
 
 Count Dracula is the character of Bram Stoker's novel, which is in the public domain. This
-Dracula is an original chibi design made for Buddy Studio Desktop, not any film's: nothing
-here starts from a picture; every frame is drawn by this script, with the drawing tools in
-tools/chibi_art.py. He has slicked-back hair with a widow's peak, pointed ears, ruby eyes and
-two small fangs; a tailcoat over a red waistcoat, a white jabot with a ruby brooch, and a cape
-with a tall collar, black outside and crimson inside, that opens like wings when he spreads
-his arms. A small bat keeps him company.
+Dracula is reference.jpg, in this folder: one drawing of him standing and waving, made with an
+AI image generator and supplied by the project's author. Every frame of every clip is that
+drawing, moved: this script lifts him off the paper, cuts him into parts along the drawn
+lines (head, eyes, brows, mouth, collar, coat, arms, legs, cape), paints in what each part
+hid, and poses the parts like a paper puppet, bending them softly so nothing shows a seam.
+The tools for all of that are in tools/paper_puppet.py. His bats, the smoke and the moon are
+not in the picture; they are painted here in its style.
 
-Each clip is a function of time that returns a pose; render() draws a pose. The cape and the
-bat's wings follow his movements on springs.
+Each clip is a function of time that returns a pose; layers() turns a pose into the things
+to draw. The cape follows his movements on a spring.
 
 Needs numpy and pillow. This folder starts with "_", so the app does not load anything
 from it, and it is not part of the builds.
@@ -27,693 +31,674 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PACK = HERE.parent
 sys.path.insert(0, str(PACK.parent.parent / "tools"))
-import chibi_art as art                                         # noqa: E402
-from chibi_art import bend, bump, lerp, mix, oval, ramp, rnd, smooth, spline, wave  # noqa: E402
+import paper_puppet as art                                        # noqa: E402
+from paper_puppet import (Chain, Group, Layer, Lid, Painter, Warp, beyond, both, bump, capsule, disc, free, lerp, matrix,  # noqa: E402
+                        oval, ramp, rnd, smooth, smoother, spline, under_curve)
 
-# ---------------------------------------------------------------- colours
-LINE = (42, 26, 48)                       # the outline: a deep violet
-SKIN, SKIN_SHADE, SKIN_LINE = (250, 240, 240), (222, 204, 224), (128, 88, 116)
-HAIR, HAIR_SHADE, HAIR_SHEEN = (38, 32, 52), (22, 18, 32), (104, 108, 168)
-CAPE, CAPE_SHADE, CAPE_LIGHT = (34, 28, 44), (20, 16, 28), (84, 76, 110)
-SLEEVE, SLEEVE_SHADE, SLEEVE_LIGHT = (66, 58, 86), (42, 36, 58), (120, 110, 150)
-LINING, LINING_SHADE, LINING_LIGHT = (190, 30, 58), (130, 14, 40), (236, 84, 108)
-COAT, COAT_SHADE, COAT_LIGHT = (48, 42, 62), (30, 26, 40), (96, 88, 124)
-VEST, VEST_SHADE = (150, 24, 50), (104, 12, 36)
-SHIRT, SHIRT_SHADE = (252, 250, 255), (214, 210, 232)
-GOLD, GOLD_SHADE, GOLD_LIGHT = (240, 194, 90), (178, 128, 52), (255, 236, 168)
-GEM, GEM_SHADE, GEM_LIGHT = (222, 30, 62), (150, 10, 40), (255, 150, 170)
-TROUSERS, TROUSERS_SHADE = (50, 44, 62), (32, 28, 42)
-SHOE, SHOE_SHADE, SHOE_LIGHT = (30, 26, 36), (16, 14, 20), (140, 134, 170)
-IRIS, IRIS_DARK = (232, 44, 76), (112, 8, 36)
-BAT, BAT_WING, BAT_INNER = (62, 50, 82), (78, 64, 104), (168, 100, 150)
-SMOKE, SMOKE_LINE, SMOKE_SHADE = (232, 226, 242), (112, 100, 136), (198, 188, 218)
-MOON, MOON_SHADE = (255, 244, 196), (236, 214, 150)
-DRINK = (176, 20, 44)
+PICTURE = HERE / "reference.jpg"
 
-# ---------------------------------------------------------------- the figure (units)
-HIP_Y = -44.0
-THIGH, SHIN = 21.0, 19.0
-SHOULDER_Y = -104.0
-UPPER, FORE = 23.0, 21.0
-NECK = (4.0, -120.0)
-HEAD = (8.0, -180.0)
+# ---------------------------------------------------------------- the picture, cut into parts
+# Points are in the picture's own pixels. Between two plain points an outline follows the
+# drawn line; a free() point is reached by a straight cut. A part's outline goes round the
+# WHOLE part, the bits hidden behind the parts in front of it included.
+FLOOR = 941.0                             # where his soles are
+CENTRE = 518.0                            # the point between his feet
+NECK = (500.0, 532.0)
+SHOULDER_L, SHOULDER_R = (400.0, 592.0), (625.0, 605.0)
+WRIST_R = (735.0, 572.0)
+WRIST_L = (338.0, 688.0)
+HIP_L, HIP_R = (455.0, 770.0), (585.0, 770.0)
+TALL = FLOOR - 73.0                       # how tall he stands, in picture units
 
+EYES = {
+    # For each eye: the middle of the iris and its size, the top of the opening (the lower
+    # edge of the upper lash line) and the lower lid, corner to corner.
+    "eye_l": dict(iris=(400.0, 388.0), r=32.0,
+                  lid=[(356, 398), (360, 384), (366, 373), (376, 364), (388, 359), (400, 357), (412, 358), (422, 363), (430, 372),
+                       (435, 384), (437, 396)],
+                  low=[(356, 398), (364, 409), (376, 418), (390, 423), (402, 424), (416, 423), (428, 417), (435, 408), (437, 396)]),
+    "eye_r": dict(iris=(570.0, 388.0), r=32.0,
+                  lid=[(528, 398), (530, 384), (535, 373), (543, 364), (555, 359), (570, 356), (585, 357), (598, 361), (610, 369),
+                       (619, 380), (624, 392), (625, 399)],
+                  low=[(528, 398), (536, 410), (548, 419), (562, 424), (574, 426), (590, 424), (604, 419), (616, 410), (625, 399)]),
+}
+BROW_L, BROW_R = (394.0, 312.0), (570.0, 311.0)          # the middle of each brow
+MOUTH = (490.0, 458.0)
+
+INK = {
+    # Outlines the parts would have had where they were hidden: drawn on the painted-in bits.
+    "head": [[(540, 538), (577, 535), (602, 528), (624, 517), (644, 500), (655, 482), (661, 462), (666, 447), (690, 452)]],
+    "mantle": [[(301, 408), (345, 388), (420, 372), (500, 366)]],
+    "collar_r": [[(600, 372), (690, 392), (746, 414)]],
+    "arm_l": [[(410, 700), (420, 640), (432, 600), (420, 575), (395, 565), (370, 578), (350, 610), (326, 652)]],
+    "arm_r": [[(722, 546), (690, 543), (660, 548), (640, 552), (615, 562), (598, 580), (590, 605), (596, 632), (615, 652), (640, 648)]],
+    "leg_l": [[(413, 800), (404, 770), (410, 738), (470, 728), (513, 735)]],
+    "leg_r": [[(513, 735), (580, 728), (640, 738), (646, 770), (624, 800)]],
+    "cape": [[(415, 862), (460, 864), (505, 864)], [(545, 863), (590, 865), (628, 866)]],
+}
+
+
+def cut_picture():
+    """The figure of the picture, and the Cut that splits it into parts (the one in front first)."""
+    fig = art.lift(PICTURE, inside=(500, 700), shadow_top=868, holes=[(695, 533)])
+    cut = art.Cut(fig)
+    red = fig.redder()
+    # -- the face: each feature with a soft edge in the skin round it
+    cut.part("brow_l", [free(342, 328), free(348, 306), free(368, 291), free(400, 284), free(428, 290), free(445, 310), free(445, 336),
+                        free(424, 337), free(408, 327), free(386, 325), free(362, 335)], soft=1.6)
+    cut.part("brow_r", [free(512, 336), free(514, 308), free(536, 291), free(570, 284), free(602, 291), free(624, 310), free(628, 333),
+                        free(606, 334), free(590, 330), free(560, 325), free(536, 335)], soft=1.6)
+    cut.part("eye_l", [free(352, 368), free(362, 353), free(378, 344), free(396, 339), free(412, 340), free(428, 348), free(438, 360),
+                       free(441, 380), free(440, 400), free(435, 418), free(418, 428), free(400, 430), free(380, 427), free(364, 420),
+                       free(354, 402)], soft=1.6)
+    cut.part("eye_r", [free(526, 380), free(530, 362), free(542, 350), free(556, 342), free(574, 338), free(592, 338), free(608, 343),
+                       free(620, 354), free(629, 370), free(630, 392), free(626, 408), free(612, 422), free(592, 430), free(570, 432),
+                       free(550, 428), free(536, 418), free(528, 400)], soft=1.6)
+    cut.part("mouth", [free(434, 448), free(446, 443), free(470, 456), free(500, 458), free(522, 446), free(530, 434), free(541, 436),
+                       free(540, 452), free(530, 470), free(522, 486), free(508, 484), free(490, 476), free(466, 472), free(444, 462)],
+             soft=1.6)
+    cut.part("nose", [free(452, 404), free(466, 396), free(482, 400), free(486, 416), free(478, 430), free(462, 432), free(452, 420)],
+             soft=2.0)
+    # -- the right wing of the collar, folded forward over his jaw
+    cut.part("flap", [(634, 437), (621, 462), (607, 485), (590, 505), (570, 522), (551, 535), (536, 547), (524, 559),
+                      (560, 553), (600, 547), (640, 541), (655, 540), (700, 522), (730, 507), (777, 465),
+                      (767, 462), (730, 462), (700, 455), (690, 452), (660, 448)])
+    cut.part("head", [(301, 407), (311, 420), (320, 429), (331, 439), (337, 443), (341, 462), (347, 482), (358, 500), (378, 517),
+                      (400, 528), (425, 535), (455, 540), (485, 542), (515, 541), (540, 538),
+                      free(577, 535), free(602, 528), free(624, 517), free(644, 500), free(655, 482), free(661, 462),
+                      free(666, 447), free(690, 452), (711, 448), (726, 441), (737, 429), (746, 414),
+                      free(850, 380), free(900, 20), free(120, 20), free(120, 400), free(200, 300), free(286, 392)])
+    # -- the inside of the collar's right wing, behind his ear
+    cut.part("collar_r", [free(690, 400), free(800, 400), free(800, 470), free(700, 470)],
+             whole=[free(600, 372), free(690, 388), free(750, 408), free(795, 440), free(800, 470), free(640, 470), free(600, 440)])
+    # -- the rest of the collar and the cape over his shoulders, pinned by the brooch
+    cut.part("mantle", [free(200, 430), free(285, 395), free(296, 402), free(345, 384), free(420, 368), free(500, 362), free(545, 400),
+                        free(540, 530), free(531, 553), (536, 556), (560, 553), (600, 547), (640, 541), (655, 540), free(692, 539),
+                        (705, 545), (700, 548), (680, 558), (660, 574), (640, 588), (620, 597), (600, 601),
+                        (580, 601), (560, 597), (545, 590), (521, 577), (516, 590), (500, 597), (484, 590), (479, 577),
+                        (460, 583), (440, 590), (420, 600), (400, 611), (380, 617), (360, 626), (340, 640), (322, 655),
+                        free(285, 632), free(240, 610)])
+    # -- the tailcoat, waistcoat and jabot
+    cut.part("torso", [free(420, 560), free(600, 560), free(632, 596), free(640, 648), (641, 700), (645, 745), (655, 790), (662, 822),
+                       (640, 808), (610, 780), (585, 745), (568, 735), (545, 757), (500, 736), (462, 752), (438, 735),
+                       (430, 752), (418, 777), (402, 800), (386, 817), (390, 790), (397, 745), (397, 700), (398, 660), (400, 612),
+                       free(400, 590)], soft_at=[((632, 596), (640, 648), 4.0)])
+    # -- the arms: a sleeve each, and the white cuff and glove found by their brightness
+    cut.part("arm_l", [free(395, 565), free(420, 575), free(432, 600), free(420, 640), free(410, 700), free(397, 702),
+                       (385, 706), (360, 708), free(340, 700), free(322, 668), (326, 652), free(350, 610), free(370, 578)],
+             also=cut.blob([(330, 690), (300, 715)], avoid=red), avoid=red)
+    cut.part("arm_r", [free(598, 580), free(615, 562), free(640, 552), free(660, 548), free(690, 540), free(726, 538), free(748, 607),
+                       (740, 620), (720, 632), (700, 640), (680, 645), (660, 648), (640, 648), free(615, 652), free(596, 632),
+                       free(590, 605)],
+             also=cut.blob([(745, 560), (760, 540), (725, 535), (757, 592)],
+                           avoid=red | cut.area([(736, 607), (776, 598), (800, 650), (742, 650)])))
+    # -- the legs
+    cut.part("leg_l", [free(470, 728), free(513, 735), free(513, 786), (505, 790), (502, 812), (500, 850), (500, 893),
+                       free(505, 950), free(380, 950), free(385, 890), free(419, 866), (417, 840), (413, 800),
+                       free(404, 770), free(410, 738)], soft_at=[((513, 742), (513, 772), 2.5)])
+    cut.part("leg_r", [free(513, 735), free(580, 728), free(640, 738), free(646, 770), (624, 800), (622, 840), free(623, 866),
+                       free(665, 890), free(665, 950), free(540, 950), free(551, 893), (546, 860), (538, 838), (530, 812),
+                       (523, 793), free(513, 786)], soft_at=[((513, 742), (513, 772), 2.5)],
+             whole=[free(462, 728), free(580, 728), free(580, 782), free(462, 782)])     # it carries on under the other leg's hip
+    # -- the cape is everything else; behind the others it carries on as one sheet of lining
+    cut.rest("cape", whole=[[free(296, 628), free(400, 585), free(640, 585), free(748, 607), free(790, 700), free(700, 866),
+                             free(628, 866), free(545, 863), free(505, 864), free(415, 862), free(330, 850), free(250, 700)]])
+    cut.settle()
+    cut.tidy()
+    return fig, cut
+
+
+FIG, CUT = cut_picture()
+S = {name: CUT.sprite(name, ink=[spline(line, n=8) for line in INK.get(name, [])]) for name in CUT.names}
+GRAIN = art.grain_tile(FIG, (660, 700, 724, 764))          # a plain patch of the cape's lining
+LINE = tuple(float(v) for v in CUT.ink_colour)
+
+
+# ---------------------------------------------------------------- things painted in the picture's style
+def paint(box):
+    return Painter(box, ink=LINE, grain=GRAIN)
+
+
+def paint_mouths():
+    """Mouths the picture does not have: wide open, a small "o", and a frown. All keep a fang."""
+    out = {}
+    inside, tongue, tooth = (126, 28, 46), (236, 122, 132), (255, 252, 250)
+    p = paint((425, 425, 555, 505))
+    pts = spline([(452, 447), (470, 452), (500, 452), (527, 443), (523, 468), (500, 485), (474, 479), (456, 464)], closed=True, n=6)
+    m = p.shape(pts, inside, line=5.0, shade=0.25, glow=0)
+    p.shape(oval(492, 481, 20, 11), tongue, line=0, shade=0.1, glow=0.1, within=m)
+    for fx in (468, 513):
+        p.shape([(fx - 6, 449), (fx + 6, 449), (fx, 466)], tooth, line=3.0, shade=0.1, glow=0)
+    out["open"] = p.sprite()
+    p = paint((455, 435, 530, 500))
+    m = p.shape(oval(491, 464, 12, 14), inside, line=4.6, shade=0.2, glow=0)
+    p.shape(oval(491, 473, 8, 5), tongue, line=0, shade=0, glow=0.1, within=m)
+    out["o"] = p.sprite()
+    p = paint((430, 430, 550, 500))
+    p.stroke(spline([(448, 470), (468, 460), (492, 457), (516, 461), (532, 471)], n=8), 5.2)
+    p.shape([(512, 462), (523, 465), (516, 479)], tooth, line=3.0, shade=0.1, glow=0)
+    out["frown"] = p.sprite()
+    return out
+
+
+def paint_bat(body, wing, inner, eyes):
+    """A small round bat in three pieces (its body and a wing each side), so the wings can
+    flap. It is painted about (0, 0), 48 units across its body."""
+    b = paint((-40, -52, 40, 40))
+    for side in (-1, 1):
+        b.shape([(side * 8, -18), (side * 20, -46), (side * 30, -12)], body, line=5.0)
+        b.shape([(side * 13, -20), (side * 20, -36), (side * 25, -16)], inner, line=0, shade=0.1, glow=0, alpha=0.8)
+    b.shape(oval(0, 0, 25, 23), body, line=5.5)
+    for side in (-1, 1):
+        b.shape(oval(side * 9.5, -4, 4.6, 5.4), eyes, line=0, shade=0, glow=0)
+        b.shape(oval(side * 9.5 + 1.2, -5.6, 1.6, 1.6), (255, 255, 255), line=0, shade=0, glow=0)
+    b.stroke(spline([(-7, 8), (0, 12), (7, 8)], n=5), 2.8)
+    b.shape([(2, 10), (8, 9), (5, 17)], (255, 252, 250), line=1.6, shade=0, glow=0)
+    wings = {}
+    for side in (-1, 1):
+        w = paint((-100, -60, 100, 50))
+        pts = [(side * 14, -10), (side * 44, -30), (side * 90, -20), (side * 74, 0), (side * 62, -8), (side * 52, 16),
+               (side * 38, 4), (side * 18, 16)]
+        m = w.shape(pts, wing, line=5.5, shade=0.3)
+        w.shape([(side * 16, -8), (side * 44, -24), (side * 54, 0), (side * 20, 12)], inner, line=0, shade=0.2, glow=0, alpha=0.7, within=m)
+        w.stroke([(side * 16, -8), (side * 44, -26), (side * 62, -8)], 3.0, alpha=0.8, within=m)
+        wings[side] = w.sprite()
+    return dict(body=b.sprite(), left=wings[-1], right=wings[1])
+
+
+def paint_puff(seed):
+    """A cartoon cloud of smoke: overlapping round puffs with one outline round them all."""
+    p = paint((-130, -110, 130, 110))
+    blobs = []
+    for i in range(7):
+        a = 2 * math.pi * (i / 7 + rnd(seed, i) * 0.1)
+        d = 52 + 18 * rnd(seed, i + 9)
+        blobs.append(oval(d * math.cos(a), d * math.sin(a) * 0.8, 40 + 16 * rnd(seed, i + 3), 36 + 14 * rnd(seed, i + 5)))
+    blobs.append(oval(0, 0, 62, 56))
+    cloud = None
+    for b in blobs:
+        m = p.mask(b)
+        cloud = m if cloud is None else art.np.maximum(cloud, m)
+    solid = cloud > 0.5
+    p.lay(art.gauss(solid.astype("float32"), 1.2), LINE)
+    inner = art.gauss(art.grow(solid, -int(3.0 * p.ss)).astype("float32"), 1.2)
+    p.lay(inner, (238, 232, 246))
+    for b in blobs[:-1]:
+        p.soft([(x + 9, y + 11) for x, y in b], (196, 186, 218), blur=5, alpha=0.32, within=inner)
+    return p.sprite()
+
+
+def paint_moon():
+    """A crescent moon; its glow is a separate sprite, so that it can be drawn softer."""
+    g = paint((-150, -150, 150, 150))
+    g.soft(oval(0, 0, 76, 76), (255, 244, 196), blur=20, alpha=0.5)
+    p = paint((-90, -90, 90, 90))
+    disc_ = p.mask(oval(0, 0, 70, 70))
+    bite = p.mask(oval(32, -14, 63, 63))
+    crescent = art.np.clip(disc_ - bite, 0, 1)
+    solid = crescent > 0.5
+    p.lay(art.gauss(art.grow(solid, int(3.0 * p.ss)).astype("float32"), 1.2), (150, 124, 78))
+    p.lay(art.gauss(solid.astype("float32"), 1.0), (255, 242, 190))
+    p.lay(art.gauss(solid.astype("float32"), 1.0) * art.gauss(art.np.roll(solid, (int(6 * p.ss), int(8 * p.ss)), (0, 1)).astype("float32"), 6.0) * 0.5,
+          (236, 208, 140))
+    return dict(glow=g.sprite(grain=0), moon=p.sprite())
+
+
+def paint_sparkle(colour=(255, 255, 255), line=3.0):
+    """A four-pointed star."""
+    p = paint((-34, -34, 34, 34))
+    pts = []
+    for i in range(8):
+        r = 28 if i % 2 == 0 else 7.5
+        a = math.radians(i * 45 - 90)
+        pts.append((r * math.cos(a), r * math.sin(a)))
+    p.shape(pts, colour, line=line, shade=0, glow=0)
+    return p.sprite(grain=0.4)
+
+
+MOUTHS = paint_mouths()
+PET = paint_bat((66, 52, 84), (88, 68, 108), (156, 66, 92), (255, 214, 90))             # his little bat
+COUNT = paint_bat((48, 36, 60), (62, 46, 78), (170, 34, 60), (255, 70, 96))            # Dracula himself, as a bat
+PUFFS = [paint_puff(k) for k in (3, 8)]
+MOON = paint_moon()
+STAR = paint_sparkle()
+TWINKLE = paint_sparkle((240, 220, 255), line=0)
+
+# ---------------------------------------------------------------- from a pose to a frame
 BASE = dict(
-    x=0.0, y=0.0, lean=0.0, squash=0.0, crouch=0.0, flip=False,
-    tilt=0.0, nod=0.0,
-    eyes="open", look=(0.0, 0.0), lid=0.12, brows=(0.0, 0.0), frown=0.0, mouth="smirk", fangs=True,
-    front_hand=None, back_hand=None, front_grip="round", back_grip="round",
-    front_elbow=1, back_elbow=1, back_front=False,
-    hold=(0.0, 0.0),                       # how far each hand holds the cape out (front, back), 0 to 1
-    feet=((-14.0, 0.0), (14.0, 0.0)),
-    seated=False, wrapped=0.0,             # the cape wrapped round him (sleeping), 0 to 1
-    cape=0.0, flutter=0.0,                 # the cape's swing (set by the springs) and its ripple
-    gone=0.0,                              # 1: he is not there (turned into bats or a bat)
-    goblet=False, sip=0.0,                 # a goblet in his far hand, and how far it is raised
-    bat_hangs="asleep",                    # his bat hanging from his collar: asleep, awake, or None (flying)
-    front=(), back=(),
+    x=0.0, y=0.0, lean=0.0, squash=0.0,   # the whole of him: moved, leaned about his feet, squashed
+    gone=0.0,                             # 1: he is not there (he has turned into bats, or a bat); between, he fades
+    sit=0.0,                              # 1: sat on the floor, his short legs out in front
+    tilt=0.0, nod=0.0, head_x=0.0,        # his head: turned about the neck, moved down, moved sideways
+    face=(0.0, 0.0),                      # his features moved on his face: a little of a turn of the head
+    shut=0.0, eyes="blink",               # how far his eyes are closed, and how: "blink" or "smile" (^ ^)
+    look=(0.0, 0.0),                      # where his eyes look, in picture units
+    wide=0.0,                             # 1: eyes wide
+    brows=(0.0, 0.0),                     # the brows: raised (units), and knit (degrees)
+    mouth="smile", open=1.0,              # "smile" (as drawn), "open", "o", "frown"; how far a painted mouth is open
+    arm_r=0.0, hand_r=0.0,                # his right arm about the shoulder (degrees, down is positive); its hand about the wrist
+    arm_l=0.0, hand_l=0.0,                # his left arm (out and up is positive); its hand about the wrist
+    arm_l_front=False,                    # his left arm in front of his coat instead of behind it
+    leg_l=(0.0, 0.0, 0.0), leg_r=(0.0, 0.0, 0.0),   # each leg: moved (x, y) and turned (degrees)
+    sway=0.0, flare=0.0, lift=0.0,        # the cape: its hem swung sideways, spread, and lifted
+    ripple=0.0, ripple_at=0.0,            # a ripple running down the cape: how big, and where in its cycle (0..1)
+    bats=(),                              # (x, y, size, flap -1..1, banked (degrees), kind "pet"/"count", how solid, in front?)
+    puffs=(),                             # smoke: (x, y, size, how solid, which)
+    stars=(),                             # sparkles: (x, y, size, how solid, turned, kind "star"/"twinkle", in front?)
+    moon=None,                            # (x, y, how solid)
 )
 
-VIEW = (-260.0, -470.0, 520.0, 490.0)
-DENSITY = 1.0
+VIEW = (-210.0, -520.0, 1456.0, 1500.0)   # the part of the picture's space a frame can show
+DENSITY = 280.0 / TALL                    # saved pixels to a picture unit: he stands 280 pixels tall
+SIT_DROP = 74.0                           # how far he comes down to sit
+SIT_LEGS = 38.0                           # sitting, how far each leg turns out,
+SIT_SHORT = 0.58                          # and how short it is drawn: it points towards us
 
 
-def drop(p):
-    return p["crouch"] * 0.85
+def body_matrix(p):
+    q = p["squash"]
+    return matrix(move=(p["x"], p["y"]), rotate=p["lean"], about=(CENTRE, FLOOR), scale=(1 + q * 0.6, 1 - q))
 
 
-def hang_point(p):
-    """Where his bat hangs from: the outer point of his collar, clear of his face."""
-    return (86.0, SHOULDER_Y + drop(p) - 70.0)
+def bat_layers(x, y, size, flap, banked, kind, alpha):
+    """A bat at (x, y): `size` is how large (1: 48 units across the body), `flap` from -1
+    (wings down) to 1 (wings up), `banked` how far it leans into its turn, in degrees."""
+    b = COUNT if kind == "count" else PET
+    place = matrix(move=(x, y), rotate=banked, scale=size)
+    out = []
+    for side, name in ((-1, "left"), (1, "right")):
+        turn = matrix(rotate=-side * 34 * flap, about=(side * 14, -4), scale=(1.0, 1.0 - 0.12 * abs(flap)))
+        out.append(Layer(b[name], place @ turn, alpha=alpha))
+    out.append(Layer(b["body"], place, alpha=alpha))
+    return out
 
 
-def front_shoulder(p):
-    return (-30.0, SHOULDER_Y + drop(p))
+def layers(pose):
+    """Everything to draw for a pose, back to front."""
+    p = {**BASE, **pose}
+    back, front = [], []
+    if p["moon"]:
+        mx, my, ma = p["moon"]
+        back += [Layer(MOON["glow"], matrix(move=(mx, my)), alpha=ma), Layer(MOON["moon"], matrix(move=(mx, my)), alpha=ma)]
+    for sx, sy, size, alpha, turn, kind, in_front in p["stars"]:
+        star = Layer(TWINKLE if kind == "twinkle" else STAR, matrix(move=(sx, sy), rotate=turn, scale=size), alpha=alpha)
+        (front if in_front else back).append(star)
+    for bx, by, size, flap, banked, kind, alpha, in_front in p["bats"]:
+        (front if in_front else back).extend(bat_layers(bx, by, size, flap, banked, kind, alpha))
+    for px, py, size, alpha, which in p["puffs"]:
+        front.append(Layer(PUFFS[which % len(PUFFS)], matrix(move=(px, py), scale=size), alpha=alpha))
+    if p["gone"] >= 1.0:
+        return back + front
 
+    sit = p["sit"]
+    B = body_matrix(p) @ matrix(move=(0.0, sit * SIT_DROP))
+    arm_r = matrix(rotate=p["arm_r"], about=SHOULDER_R)
+    arm_l = matrix(rotate=p["arm_l"], about=SHOULDER_L)
+    head = B @ matrix(move=(p["head_x"], p["nod"]), rotate=p["tilt"], about=NECK)
+    feat = head @ matrix(move=p["face"])
 
-def back_shoulder(p):
-    return (28.0, SHOULDER_Y - 2 + drop(p))
+    # The cape hangs from his right arm, so its top follows that arm. Its hem sways, spreads
+    # and lifts; sitting, the hem stays on the floor while the rest of him comes down.
+    cape = Warp()
+    if p["arm_r"]:
+        cape.follow(capsule((640, 640), (760, 610), 30, 190), arm_r)
+    down = beyond((0, 630), (0, 872))
+    sw, fl, up = p["sway"], p["flare"] + 46 * sit, p["lift"] + sit * SIT_DROP * 0.93
+    if sw or fl or up:
+        cape.follow(both(down, beyond((540, 0), (330, 0))), matrix(move=(sw - fl, -up)))
+        cape.follow(both(down, beyond((500, 0), (700, 0))), matrix(move=(sw + fl, -up)))
+    if p["ripple"]:
+        size, at = p["ripple"], p["ripple_at"]
 
+        def ripple(P, size=size, at=at):
+            depth = art.np.clip((P[:, 1] - 640) / 230.0, 0, 1)
+            dx = size * depth * art.np.sin(2 * math.pi * (at - P[:, 1] / 210.0))
+            return art.np.stack([dx, art.np.zeros_like(dx)], 1).astype("float32")
+        cape.flow(ripple)
+    # The cloth over his right shoulder lies on the arm.
+    mantle = Warp()
+    if p["arm_r"]:
+        mantle.follow(disc((690, 562), 14, 80), arm_r)
+    hand_r = Warp()
+    if p["hand_r"]:
+        hand_r.follow(beyond((712, 579), (738, 571)), matrix(rotate=p["hand_r"], about=WRIST_R))
+    hand_l = Warp()
+    if p["hand_l"]:
+        hand_l.follow(beyond((352, 672), (332, 696)), matrix(rotate=p["hand_l"], about=WRIST_L))
 
-def hand_rest(side, p):
-    sx, sy = front_shoulder(p) if side == "front" else back_shoulder(p)
-    return (sx - 4, sy + 41) if side == "front" else (sx + 6, sy + 40)
+    def leg(name, hip, how, out):
+        dx, dy, turn = how
+        return Layer(S[name], B @ matrix(move=(dx, dy), rotate=turn + out * SIT_LEGS * sit, about=hip,
+                                         scale=(1 + 0.03 * sit, 1 - (1 - SIT_SHORT) * sit)))
 
+    def eye(name):
+        e = EYES[name]
+        gaze = Warp()
+        if p["look"] != (0.0, 0.0):
+            gaze.follow(both(disc(e["iris"], e["r"] * 0.55, e["r"] * 1.3), under_curve(e["lid"], 5.0)), matrix(move=p["look"]))
+        grown = matrix(scale=1 + 0.09 * p["wide"], about=e["iris"])
+        return Layer(S[name], feat @ grown, Chain(gaze, Lid(e["lid"], e["low"], p["shut"], p["eyes"])))
 
-# ---------------------------------------------------------------- drawing the parts
-def draw_leg(cv, hip, foot, near):
-    knee, ankle = bend(hip, THIGH, SHIN, (foot[0], foot[1] - 9), outward=-1)
-    foot = (ankle[0], ankle[1] + 9)
-    art.limb(cv, [hip, knee, ankle], 17 if near else 16, TROUSERS, LINE, 3.0, 14,
-             shade=TROUSERS_SHADE, light=mix(TROUSERS, (255, 255, 255), 0.16))
-    fx, fy = foot
-    shoe = spline([(fx - 12, fy - 2), (fx - 10, fy - 12), (fx + 4, fy - 13), (fx + 16, fy - 8), (fx + 24, fy - 2),
-                   (fx + 16, fy + 1), (fx - 6, fy + 1)], n=6)
-    m = cv.fill(shoe, SHOE, line=LINE, width=3.0)
-    cv.shade(m, SHOE_SHADE, depth=4)
-    cv.within(m, oval(fx + 9, fy - 8, 7, 2.2, -10), SHOE_LIGHT, alpha=0.9)          # a polished shine
+    def brow(name, middle, side):
+        up, knit = p["brows"]
+        return Layer(S[name], feat @ matrix(move=(0, -up), rotate=side * knit, about=middle))
 
-
-def draw_arm(cv, shoulder, target, near, grip="round", outward=1):
-    """A black sleeve with a white ruffled cuff, and a pale hand."""
-    elbow, wrist = bend(shoulder, UPPER, FORE, target, outward=outward)
-    sleeve = SLEEVE if near else mix(SLEEVE, SLEEVE_SHADE, 0.4)
-    art.limb(cv, [shoulder, elbow, wrist], 16.5, sleeve, LINE, 3.0, 13, shade=SLEEVE_SHADE,
-             light=SLEEVE_LIGHT if near else None, caps=(False, True))
-    ux, uy = wrist[0] - elbow[0], wrist[1] - elbow[1]
-    d = math.hypot(ux, uy) or 1
-    ux, uy = ux / d, uy / d
-    # The ruffle: three soft scallops round the wrist.
-    for k in (-1, 0, 1):
-        cx, cy = wrist[0] + ux * 3 - uy * k * 5, wrist[1] + uy * 3 + ux * k * 5
-        cv.fill(oval(cx, cy, 4.6, 4.2, n=16), SHIRT, line=LINE, width=1.8)
-    hx, hy = wrist[0] + ux * 9, wrist[1] + uy * 9
-    angle = math.degrees(math.atan2(uy, ux))
-    art.hand(cv, hx, hy, 8.0, SKIN, SKIN_LINE, SKIN_SHADE, kind=grip, angle=angle, line_width=2.4)
-    return (hx, hy), angle
-
-
-def cape_flap(p, side, hand):
-    """One half of the cape as (front edge, outer edge), top to bottom: hanging at his side,
-    or, `hold` of the way, held out in his hand like a wing."""
-    top = SHOULDER_Y + drop(p)
-    sw = p["cape"] * (1 if side < 0 else 0.6)
-    fl = p["flutter"]
-    s = side
-    hem = -4.0 if not p["seated"] else -2.0
-    hang_front = [(s * 14, top - 12), (s * 20, top + 34), (s * 24, top + 70), (s * 26, hem)]
-    hang_outer = [(s * 34, top - 14), (s * 52 + (sw if s < 0 else 0), top + 30), (s * 60 + sw * 1.4, top + 70),
-                  (s * 64 + sw * 1.8 + fl, hem - 2)]
-    hold = p["hold"][0] if side < 0 else p["hold"][1]
-    if hold <= 0.001 or hand is None:
-        return hang_front, hang_outer, 0.0
-    hx, hy = hand
-    out_front = [(s * 12, top - 12), (s * 10, top + 40), (s * 8, top + 80), (s * 8, hem)]
-    out_outer = [(s * 30, top - 14), (hx + s * 2, hy - 2), (hx + s * 12 + fl, lerp(hy, hem, 0.55)), (hx * 0.92 + s * 6 + fl * 1.5, hem - 10)]
-    front = [(lerp(a[0], b[0], hold), lerp(a[1], b[1], hold)) for a, b in zip(hang_front, out_front)]
-    outer = [(lerp(a[0], b[0], hold), lerp(a[1], b[1], hold)) for a, b in zip(hang_outer, out_outer)]
-    return front, outer, hold
-
-
-def flap_shape(front, outer, scallops=3):
-    """The flap's outline: down the front edge, along a scalloped hem like a bat's wing, up the
-    outer edge."""
-    f = spline(front, closed=False, n=8)
-    o = spline(outer, closed=False, n=8)
-    a, b = outer[-1], front[-1]
-    hem = []
-    for k in range(1, 2 * scallops):
-        u = k / (2 * scallops)
-        x, y = lerp(a[0], b[0], u), lerp(a[1], b[1], u)
-        hem.append((x, y + (5.0 if k % 2 == 0 else -6.0)))
-    return f + list(reversed(hem)) + list(reversed(o)), f, o
-
-
-def draw_cape_back(cv, p):
-    """The inside of the cape's back, crimson, seen between his legs and the two flaps."""
-    top = SHOULDER_Y + drop(p)
-    hem = -4.0 if not p["seated"] else -2.0
-    back = spline([(-30, top + 20), (30, top + 20), (40, hem - 6), (20, hem), (0, hem - 6), (-20, hem), (-40, hem - 6)], n=6)
-    m = cv.fill(back, LINING_SHADE, line=LINE, width=3.0)
-    cv.soft(m, oval(0, top + 40, 40, 40), mix(LINING_SHADE, LINE, 0.4), blur=10, alpha=0.8)
-
-
-def draw_flap(cv, p, side, hand):
-    """A half of the cape: black outside; the crimson lining shows along the front edge, and
-    all over it once it is held out."""
-    front, outer, hold = cape_flap(p, side, hand)
-    shape, f, o = flap_shape(front, outer)
-    m = cv.fill(shape, CAPE, line=LINE, width=3.2)
-    cv.shade(m, CAPE_SHADE, depth=10, soft=2)
-    cv.rim(m, CAPE_LIGHT, depth=2.2, alpha=0.8)
-    # The lining: from the front edge, `share` of the way across to the outer edge.
-    share = lerp(0.22, 0.9, hold)
-    inner = [(lerp(a[0], b[0], share), lerp(a[1], b[1], share)) for a, b in zip(front, outer)]
-    lining = spline(front, closed=False, n=8) + list(reversed(spline(inner, closed=False, n=8)))
-    lm = cv.mask(lining) & m
-    cv.paint(lm, LINING)
-    cv.shade(lm, LINING_SHADE, depth=8, soft=2)
-    cv.rim(lm, LINING_LIGHT, depth=1.6, alpha=0.6)
-    cv.stroke(spline(inner, closed=False, n=8), LINE, 1.6, alpha=0.65)
-    # A fold or two.
-    for u in (0.45, 0.72):
-        fold = [(lerp(a[0], b[0], u), lerp(a[1], b[1], u)) for a, b in zip(front[1:], outer[1:])]
-        cv.brush(spline(fold, closed=False, n=5), CAPE_SHADE if u > share else LINING_SHADE, 2.4, 0.5, taper=0.3, alpha=0.8)
-    return m
-
-
-def draw_collar(cv, p):
-    """The tall collar, standing up behind his head: crimson inside, black at the edge."""
-    top = SHOULDER_Y + drop(p)
-    pts = [(-22, top - 6), (-54, top - 20), (-80, top - 74), (-70, top - 72), (-74, top - 104), (-56, top - 84),
-           (-40, top - 92), (0, top - 70), (42, top - 90), (58, top - 82), (78, top - 102), (76, top - 70), (86, top - 70),
-           (58, top - 18), (24, top - 6)]
-    outline = []
-    for i in range(len(pts)):                # straight edges between the points of the collar, soft at the base
-        outline.append(pts[i])
-    m = cv.fill(outline, CAPE, line=LINE, width=3.0)
-    inner = [(-18, top - 8), (-48, top - 22), (-70, top - 70), (-62, top - 70), (-64, top - 92), (-52, top - 78),
-             (-38, top - 84), (0, top - 62), (38, top - 82), (54, top - 74), (68, top - 92), (68, top - 66), (76, top - 66),
-             (52, top - 20), (20, top - 8)]
-    im = cv.mask(inner) & m
-    cv.paint(im, LINING)
-    cv.shade(im, LINING_SHADE, depth=9, soft=2)
-    cv.soft(im, oval(4, top - 40, 56, 34), LINING_SHADE, blur=10, alpha=0.85)
-    cv.rim(im, LINING_LIGHT, depth=1.6, alpha=0.5)
-
-
-def draw_body(cv, p):
-    """The tailcoat, open over a red waistcoat, a white jabot and a ruby brooch."""
-    top = SHOULDER_Y + drop(p)
-    hem = top + 66
-    coat = spline([(-30, top - 6), (-40, top + 20), (-42, hem - 10), (-30, hem + 2), (-8, hem + 4), (20, hem + 6),
-                   (40, hem), (42, hem - 16), (38, top + 20), (30, top - 6), (0, top - 10)], n=8)
-    m = cv.fill(coat, COAT, line=LINE, width=3.2)
-    cv.shade(m, COAT_SHADE, depth=11, soft=2)
-    cv.rim(m, COAT_LIGHT, depth=2.0, alpha=0.7)
-    # The waistcoat, in the opening, with gold buttons.
-    vest = spline([(2, top - 4), (22, top - 4), (26, top + 30), (22, hem - 2), (12, hem + 6), (4, hem - 2), (0, top + 30)], n=6)
-    vm = cv.fill(vest, VEST, line=LINE, width=2.4)
-    cv.shade(vm, VEST_SHADE, depth=5)
-    for by in (top + 32, top + 46):
-        b = cv.fill(oval(14, by, 2.8, 2.8, n=14), GOLD, line=LINE, width=1.4)
-        cv.within(b, oval(13.4, by - 0.8, 1.0, 0.9, n=10), GOLD_LIGHT)
-    # Satin lapels.
-    for side, pts in ((-1, [(2, top - 6), (-12, top - 4), (-6, top + 24), (2, top + 34)]),
-                      (1, [(22, top - 6), (34, top - 2), (28, top + 22), (24, top + 34)])):
-        lm = cv.fill(spline(pts, n=4), mix(COAT, COAT_LIGHT, 0.35), line=LINE, width=2.2)
-        cv.shade(lm, COAT_SHADE, depth=3)
-    # The jabot: white ruffles down from the throat, and the brooch on top.
-    for k, (jy, w) in enumerate(((top + 24, 9.0), (top + 14, 11.0), (top + 4, 12.5))):
-        # A ruffle: a fan of lace, wider at its scalloped lower edge.
-        edge = [(12 - w + 2 * w * i / 6, jy + 6 + (2.6 if i % 2 else 0.0)) for i in range(7)]
-        ruffle = spline([(12 - w * 0.45, jy - 7)] + edge + [(12 + w * 0.45, jy - 7)], n=4)
-        rm = cv.fill(ruffle, SHIRT, line=LINE, width=1.8)
-        cv.shade(rm, SHIRT_SHADE, depth=3)
-        for i in (2, 4):
-            cv.stroke([(12 - w * 0.2 + w * 0.1 * i - w * 0.3, jy - 4), (12 - w + 2 * w * i / 6, jy + 5)], SHIRT_SHADE, 1.2, alpha=0.9)
-    g = cv.fill(oval(12, top - 4, 7.0, 6.2, n=24), GOLD, line=LINE, width=2.0)
-    cv.shade(g, GOLD_SHADE, depth=2)
-    gm = cv.fill(oval(12, top - 4, 4.4, 3.9, n=20), GEM, line=LINE, width=1.2)
-    cv.shade(gm, GEM_SHADE, depth=2)
-    cv.within(gm, oval(10.8, top - 5.4, 1.6, 1.2, n=10), GEM_LIGHT)
-    cv.soft(m, oval(10, top - 14, 44, 12), COAT_SHADE, blur=6, alpha=0.8)
-
-
-def draw_head(cv, p):
-    hx, hy = HEAD
-    hy += drop(p)
-    cv.push(rotate=p["tilt"], about=(NECK[0], NECK[1] + drop(p)), move=(0, p["nod"]))
-    # The hair at the back, swept back into a point at the nape.
-    back = spline([(hx - 50, hy - 54), (hx - 74, hy - 24), (hx - 76, hy + 8), (hx - 62, hy + 30), (hx - 48, hy + 22),
-                   (hx - 40, hy - 30)], n=6)
-    bm = cv.fill(back, HAIR, line=LINE, width=3.0)
-    cv.shade(bm, HAIR_SHADE, depth=6)
-    # The face.
-    face = spline([(hx - 6, hy - 64), (hx + 42, hy - 54), (hx + 66, hy - 22), (hx + 66, hy + 10),
-                   (hx + 54, hy + 34), (hx + 34, hy + 52), (hx + 14, hy + 58), (hx - 10, hy + 54),
-                   (hx - 38, hy + 40), (hx - 58, hy + 16), (hx - 66, hy - 16), (hx - 52, hy - 50)], n=8)
-    fm = cv.fill(face, SKIN, line=SKIN_LINE, width=3.0)
-    cv.shade(fm, SKIN_SHADE, depth=8, soft=3)
-    # The pointed ear (his right, on our left).
-    ex, ey = hx - 58, hy + 4
-    ear = spline([(ex + 8, ey - 10), (ex - 6, ey - 12), (ex - 24, ey - 30), (ex - 12, ey + 2), (ex - 4, ey + 14), (ex + 8, ey + 10)], n=5)
-    em = cv.fill(ear, SKIN, line=SKIN_LINE, width=2.6)
-    cv.shade(em, SKIN_SHADE, depth=4)
-    cv.stroke(spline([(ex + 2, ey - 6), (ex - 10, ey - 14), (ex - 6, ey + 2), (ex, ey + 8)], closed=False, n=4), SKIN_LINE, 1.5, alpha=0.8)
-    draw_face(cv, p, hx, hy)
-    # The hair on top: slicked back, a widow's peak, a blue sheen, and one loose lock.
-    top = spline([(hx - 66, hy - 8), (hx - 74, hy - 44), (hx - 52, hy - 80), (hx - 4, hy - 94), (hx + 42, hy - 84),
-                  (hx + 66, hy - 56), (hx + 70, hy - 22), (hx + 62, hy - 30), (hx + 48, hy - 44), (hx + 30, hy - 44),
-                  (hx + 18, hy - 22), (hx + 6, hy - 42), (hx - 16, hy - 50), (hx - 40, hy - 40), (hx - 54, hy - 18)], n=7)
-    tm = cv.fill(top, HAIR, line=LINE, width=3.0)
-    cv.shade(tm, HAIR_SHADE, depth=8, soft=2)
-    # Combed-back shine: long arcs running back from the hairline.
-    for a, b, c in (((hx - 4, hy - 46), (hx - 30, hy - 66), (hx - 58, hy - 58)), ((hx + 10, hy - 56), (hx - 10, hy - 80), (hx - 44, hy - 80)),
-                    ((hx + 36, hy - 56), (hx + 30, hy - 78), (hx + 4, hy - 88))):
-        cv.brush(spline([a, b, c], closed=False, n=6), HAIR_SHEEN, 3.6, 0.8, taper=0.25, alpha=0.85)
-    # One curl falling free beside the peak.
-    curl = spline([(hx + 32, hy - 44), (hx + 41, hy - 32), (hx + 38, hy - 21), (hx + 30, hy - 19)], closed=False, n=6)
-    shape = art.ribbon(curl, 6.0, 1.0, 0.05, 0.6)
-    cm = cv.mask(shape)
-    cv.paint(cm.grown(cv.units(1.3)), LINE)
-    cv.paint(cm, HAIR)
-    draw_brows(cv, p, hx, hy)
-    cv.pop()
-
-
-def draw_face(cv, p, hx, hy):
-    cv.skin = SKIN
-    eye_y = hy + 8
-    kinds = p["eyes"] if isinstance(p["eyes"], tuple) else (p["eyes"], p["eyes"])
-    art.eye(cv, hx - 10, eye_y, 13.5, 17, kinds[0], p["look"], IRIS, IRIS_DARK, LINE, p["lid"], far=False, slant=-4)
-    art.eye(cv, hx + 40, eye_y - 1, 10.5, 16, kinds[1], p["look"], IRIS, IRIS_DARK, LINE, p["lid"], far=True, slant=4)
-    nx, ny = hx + 22, eye_y + 17
-    cv.brush(spline([(nx - 1, ny - 6), (nx + 4, ny + 1), (nx - 1, ny + 3)], closed=False, n=4), SKIN_LINE, 2.0, 1.2, taper=0.3, alpha=0.9)
-    art.mouth(cv, hx + 20, eye_y + 32, p["mouth"], 16, SKIN_LINE, fangs=p["fangs"])
-
-
-def draw_brows(cv, p, hx, hy):
-    by = hy + 8 - 24 + 3 * p["frown"]
-    tilt = 16 * p["frown"]
-    art.brow(cv, hx - 11, by - p["brows"][0] * 6, 22, 10 + p["brows"][0] * 10 + tilt, HAIR, 4.6, far=False, arch=0.16)
-    art.brow(cv, hx + 42, by - 2 - p["brows"][1] * 6, 16, 12 + p["brows"][1] * 10 + tilt, HAIR, 4.0, far=True, arch=0.16)
-
-
-def draw_goblet(cv, x, y, tilt=0.0, full=1.0):
-    """A golden goblet of something red, held at its stem."""
-    cv.push(rotate=tilt, about=(x, y))
-    cv.fill([(x - 7, y + 16), (x + 7, y + 16), (x + 2, y + 12), (x - 2, y + 12)], GOLD, line=LINE, width=1.8)
-    cv.stroke([(x, y + 12), (x, y + 2)], LINE, 4.4)
-    cv.stroke([(x, y + 12), (x, y + 2)], GOLD, 2.2)
-    bowl = spline([(x - 10, y - 16), (x + 10, y - 16), (x + 8, y - 4), (x, y + 2), (x - 8, y - 4)], n=5)
-    m = cv.fill(bowl, GOLD, line=LINE, width=2.0)
-    cv.shade(m, GOLD_SHADE, depth=3)
-    cv.within(m, oval(x - 4, y - 9, 2, 4), GOLD_LIGHT, alpha=0.9)
-    cv.fill(oval(x, y - 16, 10, 3, n=24), DRINK if full > 0.1 else GOLD_SHADE, line=LINE, width=1.6)
-    cv.pop()
-
-
-def draw_wrapped(cv, p):
-    """The cape wrapped all round him, up to his chin, as he sleeps."""
-    top = SHOULDER_Y + drop(p)
-    shape = spline([(-34, top - 12), (-56, top + 20), (-66, -6), (-30, 0), (10, 2), (50, -2), (60, -12), (52, top + 20),
-                    (36, top - 12), (10, top - 18)], n=8)
-    m = cv.fill(shape, CAPE, line=LINE, width=3.2)
-    cv.shade(m, CAPE_SHADE, depth=12, soft=2)
-    cv.rim(m, CAPE_LIGHT, depth=2.4, alpha=0.8)
-    cv.brush(spline([(8, top - 8), (6, top + 30), (10, -6)], closed=False, n=6), LINE, 2.4, 1.2, taper=0.2)
-    cv.within(m, [(10, top - 10), (18, top - 10), (16, -4), (12, -4)], LINING, alpha=0.95)
-    for fx in (-30, -12, 30):
-        cv.brush(spline([(fx, top + 24), (fx - 2, top + 50), (fx + 2, -10)], closed=False, n=5), CAPE_SHADE, 2.6, 0.6, taper=0.3)
+    arm_left = Layer(S["arm_l"], B @ arm_l, hand_l)
+    out = list(back) + [Layer(S["cape"], B, cape, reach=60), leg("leg_l", HIP_L, p["leg_l"], 1), leg("leg_r", HIP_R, p["leg_r"], -1)]
+    if not p["arm_l_front"]:
+        out.append(arm_left)
+    out += [Layer(S["arm_r"], B @ arm_r, hand_r), Layer(S["torso"], B)]
+    if p["arm_l_front"]:
+        out.append(arm_left)
+    out += [Layer(S["collar_r"], B), Layer(S["mantle"], B, mantle), Layer(S["head"], head), brow("brow_l", BROW_L, 1), brow("brow_r", BROW_R, -1),
+            eye("eye_l"), eye("eye_r"), Layer(S["nose"], feat)]
+    if p["mouth"] == "smile" or p["open"] < 0.12:
+        out.append(Layer(S["mouth"], feat))
+    else:
+        grow_ = max(0.25, min(1.0, p["open"]))
+        out.append(Layer(MOUTHS[p["mouth"]], feat @ matrix(scale=(0.86 + 0.14 * grow_, grow_), about=(MOUTH[0], MOUTH[1] - 10))))
+    out.append(Layer(S["flap"], B))
+    him = out[len(back):]
+    return back + [Group(him, 1.0 - p["gone"])] + front
 
 
 def render(pose, density=DENSITY):
-    """One frame: Dracula in `pose`, as an RGBA array of the whole scene."""
-    p = {**BASE, **pose}
-    cv = art.Canvas(*VIEW, density)
-    for item in p["back"]:
-        item(cv)
-    if p["gone"] < 1:
-        q = p["squash"]
-        flip = -1.0 if p["flip"] else 1.0
-        cv.push(move=(p["x"], p["y"]), rotate=p["lean"], scale=(flip * (1 + q * 0.6), 1 - q))
-        fs, bs = front_shoulder(p), back_shoulder(p)
-        front_t = p["front_hand"] or hand_rest("front", p)
-        back_t = p["back_hand"] or hand_rest("back", p)
-        if p["wrapped"] < 0.5:
-            draw_cape_back(cv, p)
-            draw_flap(cv, p, 1, back_t)               # the far half of the cape
-            if not p["back_front"]:
-                hand_at, _ = draw_arm(cv, bs, back_t, False, p["back_grip"], p["back_elbow"])
-                if p["goblet"]:
-                    draw_goblet(cv, hand_at[0], hand_at[1] - 4)
-            hip_y = HIP_Y + p["crouch"]
-            forward = 12.0 if p["seated"] else 0.0
-            (fx, fy), (bx, by) = p["feet"]
-            if p["seated"]:
-                # Sitting, the cape lies behind him and his legs stretch out in front of it.
-                draw_flap(cv, p, -1, front_t)
-            draw_leg(cv, (10 + forward, hip_y), (bx, by), near=False)
-            draw_leg(cv, (-12 + forward, hip_y), (fx, fy), near=True)
-            draw_body(cv, p)
-            if not p["seated"]:
-                draw_flap(cv, p, -1, front_t)         # the near half, over his side
-        else:
-            hip_y = HIP_Y + p["crouch"]
-            (fx, fy), (bx, by) = p["feet"]
-            draw_leg(cv, (22, hip_y), (bx, by), near=False)
-            draw_leg(cv, (0, hip_y), (fx, fy), near=True)
-            draw_wrapped(cv, p)
-        draw_collar(cv, p)
-        if p["bat_hangs"]:
-            hx_, hy_ = hang_point(p)
-            pet_bat(cv, hx_, hy_, 0.0, asleep=p["bat_hangs"] == "asleep", upside_down=True)
-        draw_head(cv, p)
-        if p["wrapped"] < 0.5:
-            if p["back_front"]:
-                hand_at, _ = draw_arm(cv, bs, back_t, True, p["back_grip"], p["back_elbow"])
-                if p["goblet"]:
-                    draw_goblet(cv, hand_at[0], hand_at[1] - 4, tilt=-40 * p["sip"])
-            draw_arm(cv, fs, front_t, True, p["front_grip"], p["front_elbow"])
-        cv.pop()
-    for item in p["front"]:
-        item(cv)
-    return cv.picture()
-
-
-# ---------------------------------------------------------------- things in the scene
-def pet_bat(cv, x, y, flap, asleep=False, upside_down=False, facing=1, size=15.0):
-    art.bat(cv, x, y, size, flap, BAT, BAT_WING, BAT_INNER, LINE, eyes=(255, 214, 90), facing=facing,
-            asleep=asleep, upside_down=upside_down)
-
-
-def big_bat(cv, x, y, flap, facing=1):
-    """Dracula as a bat: larger, with a tiny tall collar and his red eyes."""
-    art.bat(cv, x, y, 40.0, flap, (44, 36, 58), (52, 44, 70), (190, 40, 70), LINE, eyes=(255, 60, 90), facing=facing)
-
-
-def smoke(cv, x, y, r, alpha, seed=0):
-    art.puff(cv, x, y, r, SMOKE, SMOKE_LINE, alpha, seed=seed, shade=SMOKE_SHADE)
-
-
-def moon(cv, x, y, r, alpha):
-    """A crescent moon, with a soft glow."""
-    disc = cv.mask(oval(x, y, r, r, n=48))
-    cv.paint(cv.mask(oval(x, y, r * 1.4, r * 1.4, n=48)).blurred(cv.units(r * 0.3)), MOON, 0.35 * alpha)
-    crescent = disc - cv.mask(oval(x + r * 0.45, y - r * 0.2, r * 0.9, r * 0.9, n=48))
-    cv.paint(crescent.grown(cv.units(1.6)), (150, 128, 80), alpha)
-    cv.paint(crescent, MOON, alpha)
-    cv.shade(crescent, MOON_SHADE, depth=r * 0.25, alpha=alpha)
+    """One frame: Dracula in `pose`, as an RGBA array of the whole view."""
+    return art.Stage(VIEW, density).render(layers(pose))
 
 
 # ---------------------------------------------------------------- what Dracula does
-REST_F = (-34.0, -63.0)
-REST_B = (34.0, -66.0)
-SEAT = dict(seated=True, crouch=30.0, feet=((36.0, 0.0), (50.0, -2.0)))
-COLLAR_TIP = (86.0, -174.0)               # where the bat hangs from, standing
+REST = 24.0                               # his right arm at rest: held out below the wave of the picture
 
 
-def blink(t, times, length=0.14):
-    return "closed" if any(b <= t < b + length for b in times) else None
+def blink(t, times, length=0.2):
+    """How far the eyes are shut at time t, blinking at each of `times`: shut fast, open slower."""
+    for b in times:
+        u = (t - b) / length
+        if 0.0 <= u < 1.0:
+            return smooth(u, 0.0, 0.25) if u < 0.25 else (1.0 if u < 0.5 else 1.0 - smooth(u, 0.5, 1.0))
+    return 0.0
 
 
 def flapping(t, period=0.22):
     return math.sin(2 * math.pi * t / period)
 
 
-def walk_feet(t, period=0.5, stride=34.0, lift=8.0):
-    feet = []
-    for base, off in ((-14.0, 0.0), (14.0, 0.5)):
-        f = (t / period + off) % 1.0
-        if f < 0.5:
-            x, y = stride / 2 - stride * (f / 0.5), 0.0
-        else:
-            u = (f - 0.5) / 0.5
-            x, y = -stride / 2 + stride * (u * u * (3 - 2 * u)), -lift * math.sin(math.pi * u)
-        feet.append((base + x, y))
-    return tuple(feet)
-
-
-def bat_lap(t, start, length):
-    """The bat dropping off his collar, flying once round his head, and hanging up again:
-    (x, y, behind him?, facing) at time t, or None while it hangs."""
-    u = (t - start) / length
-    if u <= 0 or u >= 1:
-        return None
-    phi = 2 * math.pi * smooth(u, 0.0, 1.0)
-    cx, cy = 0.0, -214.0
-    x = cx + 104 * math.cos(phi)
-    y = cy - 46 * math.sin(phi) + 12 * math.sin(3 * phi)
-    # Out from the collar point and back to it.
-    leave, back = smooth(u, 0.0, 0.12), smooth(u, 0.88, 1.0)
-    w = min(leave, 1 - back)
-    x = lerp(COLLAR_TIP[0], x, w)
-    y = lerp(COLLAR_TIP[1] + 14, y, w)
-    behind = math.sin(phi) > 0.15
-    facing = -1 if math.sin(phi) > 0 else 1
-    return x, y, behind, facing
-
-
 def idle(t):
-    """Standing about, his cape stirring. Blinks; his bat wakes, flies once round his head and
-    hangs up again, and he watches it; a smile that shows his fangs, with a glint; a sweep of
-    the cape."""
-    p = dict(eyes=blink(t, (1.2, 7.0)) or "open", mouth="smirk", flutter=2.0 * wave(t, 2.0), cape=1.5 * wave(t, 4.0))
-    lap = bat_lap(t, 2.4, 4.0)
-    if lap is not None:
-        x, y, behind, facing = lap
-        item = (lambda cv, x=x, y=y, f=facing: pet_bat(cv, x, y, flapping(t), facing=f))
-        (p.setdefault("_back", []) if behind else p.setdefault("_front", [])).append(item)
-        p["bat_hangs"] = None
-        p["look"] = (max(-1.0, min(1.0, x / 90)), -0.6)
-        p["tilt"] = 4 * max(-1.0, min(1.0, x / 100))
-    else:
-        p["bat_hangs"] = "asleep" if t < 2.0 else "awake"
-    grin = bump(t, 4.6, 0.2, 0.9, 0.2)
-    if grin > 0.5:
-        p["mouth"] = "smile"
-        p["eyes"] = "half"
-        p.setdefault("_front", []).append(lambda cv, g=grin: art.sparkle(cv, 34, -138, 7 * g + 1, (255, 255, 255), LINE, g,
-                                                                          rot=30 * t))
-    sweep = bump(t, 6.1, 0.35, 0.3, 0.45)
+    """Standing with his cape held out on one arm. He blinks; raises his hand and waves, with a
+    smile; and later sweeps his cape out with the other arm, a glint on his fang."""
+    p = dict(arm_r=REST, shut=blink(t, (0.8, 4.3, 7.4)))
+    hello = bump(t, 1.4, 0.45, 1.25, 0.5)                     # the wave of the picture
+    if hello > 0:
+        wag = math.sin(2 * math.pi * (t - 1.85) / 0.42) * smooth(t, 1.8, 2.0) * (1 - smooth(t, 2.95, 3.15))
+        happy = smooth(t, 1.75, 1.95) * (1 - smooth(t, 3.0, 3.2))
+        p.update(arm_r=lerp(REST, -4.0, hello), hand_r=-15 * wag, tilt=4.5 * hello, flare=6 * hello)
+        if happy > 0:
+            p.update(shut=happy, eyes="smile")
+    sweep = bump(t, 5.0, 0.5, 0.7, 0.6)                       # a sweep of the cape
     if sweep > 0:
-        p.update(hold=(sweep, 0.0), front_hand=(lerp(REST_F[0], -66, sweep), lerp(REST_F[1], -96, sweep)), front_elbow=-1)
-    p["front"] = tuple(p.pop("_front", []))
-    p["back"] = tuple(p.pop("_back", []))
+        p.update(arm_l=46 * sweep, hand_l=-10 * sweep, flare=20 * sweep, tilt=-4 * sweep, look=(-6 * sweep, 0.0),
+                 brows=(3 * sweep, 0.0))
+        glint = bump(t, 5.55, 0.12, 0.25, 0.2)
+        if glint > 0:
+            p["stars"] = ((514.0, 470.0, 0.25 + 0.75 * glint, glint, 40 * (t - 5.5), "star", True),)
     return p
 
 
-def walk(t, period=0.5):
-    """A gliding walk, holding his cape out a little, the cape sweeping behind him."""
+def walk(t, period=0.6):
+    """A toddling walk: rocking from foot to foot, the cape swinging behind him."""
     w = 2 * math.pi * t / period
-    return dict(feet=walk_feet(t, period), crouch=2.0, y=-2.5 * math.sin(w) ** 2, lean=4.0,
-                hold=(0.35, 0.0), front_hand=(-52.0, -84.0 + 3 * math.sin(w)), front_elbow=-1,
-                back_hand=(REST_B[0] + 7 * math.cos(w), REST_B[1]), cape=-9 + 2 * math.sin(2 * w),
-                flutter=4 * math.sin(2 * w), bat_hangs="asleep")
+    s = math.sin(w)
+    up_l, up_r = max(0.0, s) ** 2, max(0.0, -s) ** 2
+    return dict(arm_r=REST + 6 + 4 * s, arm_l=10 - 6 * s, lean=2.0 + 2.6 * s, y=-8 * math.sin(w) ** 2,
+                leg_l=(-4 * up_l, -24 * up_l, 7 * up_l), leg_r=(4 * up_r, -24 * up_r, -7 * up_r),
+                tilt=-2.2 * s, look=(5.0, 0.0), face=(3.0, 0.0), sway=-10 + 9 * math.cos(w), ripple=5.0, ripple_at=t / period)
+
+
+def pet(x, y, t, banked=0.0, size=0.72, alpha=1.0, front=True, period=0.2):
+    """His little bat, flapping, as an entry for a pose's "bats"."""
+    return (x, y, size, flapping(t, period), banked, "pet", alpha, front)
 
 
 def sitting(t):
-    """Sat down, legs out, sipping from a goblet; a contented sigh."""
-    sip = bump(t, 2.0, 0.5, 0.9, 0.5)
-    p = dict(SEAT, goblet=True, back_front=True, sip=sip, back_grip="hold",
-             back_hand=(lerp(30.0, 20.0, sip), lerp(-60.0, -92.0, sip)),
-             eyes=("closed" if sip > 0.6 else blink(t, (0.8, 5.2)) or "open"), mouth="o" if sip > 0.6 else "smile",
-             front_hand=(-30.0, -38.0), tilt=-6 * sip, bat_hangs="asleep", flutter=1.5 * wave(t, 3.0))
-    if 3.4 < t < 4.4:
-        p.update(eyes="happy", mouth="smile")
+    """Sat on the floor with his legs out. A little bat flutters down to his hand, they look
+    at each other, and it flies off again."""
+    p = dict(sit=1.0, arm_r=REST + 6, shut=blink(t, (0.6, 5.3)), arm_l=6.0)
+    # The bat comes in from the upper right, lands on his glove at 2.0 s and leaves at 4.0 s.
+    hand = (785.0, 633.0)                                     # where it perches: on his glove, when his arm is held up for it
+    come, go = smoother(t, 0.9, 2.0), smoother(t, 4.0, 5.0)
+    if 0.9 <= t < 5.0:
+        if t < 2.0:
+            x, y = lerp(980, hand[0], come), lerp(300, hand[1] - 30, come) - 70 * math.sin(math.pi * come)
+            p["bats"] = (pet(x, y, t, banked=-12 * (1 - come)),)
+        elif t < 4.0:
+            p["bats"] = ((hand[0], hand[1] - 30 - 3 * math.sin(2 * math.pi * (t - 2.0) / 1.0), 0.72,
+                          0.25 + 0.2 * math.sin(2 * math.pi * (t - 2.0) / 0.5), 0.0, "pet", 1.0, True),)
+        else:
+            x, y = lerp(hand[0], 1000, go), lerp(hand[1] - 30, 280, go) - 60 * math.sin(math.pi * go)
+            p["bats"] = (pet(x, y, t, banked=12 * go),)
+        watch = smooth(t, 1.0, 1.6) * (1 - smooth(t, 4.5, 5.0))
+        p.update(look=(7 * watch, lerp(-5, 3, smooth(t, 1.2, 2.0)) * watch), tilt=5 * watch, arm_r=REST + 6 - 16 * smooth(t, 1.2, 2.0) * (1 - go))
+        joy = smooth(t, 2.4, 2.6) * (1 - smooth(t, 3.6, 3.8))
+        if joy > 0:
+            p.update(shut=joy, eyes="smile", mouth="open", open=joy)
     return p
 
 
 def asleep(t):
-    """Asleep where he sits, wrapped in his cape; his bat asleep upside down from his collar."""
-    breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)
-    return dict(SEAT, wrapped=1.0, eyes="closed", mouth="smile", nod=2 + 3 * breath, tilt=6.0, bat_hangs="asleep")
+    """Asleep where he sits, his head on one side. Now and then it sinks and he rights it."""
+    sink = smoother(t, 0.6, 2.2) * (1 - smoother(t, 2.3, 2.9))
+    return dict(sit=1.0, arm_r=REST + 52, arm_l=-4.0, shut=1.0, tilt=-6 - 4 * sink, nod=8 + 10 * sink, flare=-10)
 
 
 def dance(t):
     """The clip shown during every built-in dance move: the cape flung wide on the beat and
-    drawn in again, a hop between the beats."""
+    drawn in again, with a laugh."""
     w = 2 * math.pi * t
-    hop = math.sin(w) ** 2
-    open_ = 0.5 + 0.5 * math.cos(2 * w)
-    return dict(y=-11 * hop, squash=0.05 * (1 - hop) ** 6 - 0.03 * hop, lean=4 * math.sin(w), tilt=-4 * math.sin(w),
-                eyes="happy", mouth="open", hold=(open_, open_),
-                front_hand=(lerp(-40, -74, open_), lerp(-80, -126, open_)), back_hand=(lerp(40, 76, open_), lerp(-84, -124, open_)),
-                front_elbow=-1, back_elbow=-1, back_front=True, flutter=3 * math.sin(2 * w),
-                feet=((-14, -5 * max(0.0, math.sin(w))), (14, -5 * max(0.0, -math.sin(w)))), bat_hangs="awake")
+    out = 0.5 + 0.5 * math.cos(2 * w)
+    s = math.sin(w)
+    up_l, up_r = max(0.0, s) ** 2, max(0.0, -s) ** 2
+    return dict(arm_r=lerp(REST + 12, -14, out), arm_l=lerp(8, 78, out), hand_l=-12 * out, flare=30 * out, lift=10 * out,
+                tilt=5 * s, shut=1.0, eyes="smile", mouth="open", open=0.75 + 0.25 * out, brows=(3.0, 0.0),
+                leg_l=(0, -10 * up_l, 3 * up_l), leg_r=(0, -10 * up_r, -3 * up_r))
+
+
+POOF = ((0.0, -640.0, 2.5, 0), (-80.0, -320.0, 2.6, 1), (90.0, -250.0, 2.3, 0))     # where the smoke bursts: x, y from his feet, size, which
+
+
+def smoke(at, t):
+    """A burst of smoke at time `at`, big enough to hide him: three puffs that swell fast, hang,
+    and thin away. They swell from small rather than appear, so the burst is quick but not a jump."""
+    out = []
+    for k, (dx, dy, size, which) in enumerate(POOF):
+        age = t - at - 0.03 * k
+        if 0.0 <= age < 0.7:
+            out.append((CENTRE + dx, FLOOR + dy - 30 * age, size * (0.3 + 0.7 * smooth(age, 0.0, 0.13) + 0.25 * age),
+                        smooth(age, 0.0, 0.07) * (1.0 - smooth(age, 0.36, 0.7)), which))
+    return tuple(out)
 
 
 def bat_swarm(t):
     """Bat Swarm, eight beats: he lifts his cape, vanishes in a puff of smoke, and a swarm of
     bats circles where he stood; they gather, another puff, and he is back, cape wide."""
-    p = dict(mouth="smile", bat_hangs="awake")
-    front, back = [], []
-    if t < 0.6:
-        u = smooth(t, 0.0, 0.5)
-        p.update(hold=(u, u), front_hand=(lerp(REST_F[0], -66, u), lerp(REST_F[1], -128, u)),
-                 back_hand=(lerp(REST_B[0], 70, u), lerp(REST_B[1], -126, u)), front_elbow=-1, back_elbow=-1, back_front=u > 0.5,
-                 eyes="half", brows=(0.6, 0.6), crouch=6 * u)
-    elif t < 3.3:
-        p.update(gone=1.0, bat_hangs=None)
+    p = dict(arm_r=REST)
+    bats = []
+    if t < 0.75:
+        u = smoother(t, 0.0, 0.5)
+        p.update(arm_r=lerp(REST, -18, u), arm_l=80 * u, hand_l=-12 * u, flare=30 * u, lift=14 * u, shut=0.35 * u, brows=(0, 6 * u),
+                 gone=smooth(t, 0.56, 0.68))
+    elif t < 3.28:
+        p["gone"] = 1.0
     else:
-        u = smooth(t, 3.3, 3.6)
-        settle = smooth(t, 3.6, 4.0)
-        p.update(hold=(1 - settle, 1 - settle), front_hand=(lerp(-70, REST_F[0], settle), lerp(-124, REST_F[1], settle)),
-                 back_hand=(lerp(72, REST_B[0], settle), lerp(-122, REST_B[1], settle)), front_elbow=-1, back_elbow=-1,
-                 back_front=settle < 0.5, eyes="happy" if t < 3.8 else "open", mouth="open" if t < 3.8 else "smirk",
-                 squash=0.08 * bump(t, 3.3, 0.04, 0.0, 0.16), bat_hangs=None if t < 3.7 else "awake")
-    # The puffs.
-    for at in (0.48, 3.15):
-        age = t - at
-        if 0 <= age < 0.5:
-            r = 50 + 46 * smooth(age, 0.0, 0.15)
-            front.append(lambda cv, r=r, a=1 - smooth(age, 0.3, 0.5), at=at: smoke(cv, 0, -128, r, a, seed=int(at * 10)))
-    # The swarm.
-    if 0.6 <= t < 3.45:
+        back = 1 - smoother(t, 3.5, 4.0)
+        happy = 1 - smooth(t, 3.7, 3.85)
+        p.update(arm_r=lerp(REST, -18, back), arm_l=80 * back, hand_l=-12 * back, flare=30 * back, lift=14 * back,
+                 gone=1.0 - smooth(t, 3.28, 3.4))
+        if happy > 0:
+            p.update(shut=happy, eyes="smile", mouth="open", open=happy)
+    if 0.58 <= t < 3.42:
         u = (t - 0.6) / 2.85
-        gather = smooth(t, 2.9, 3.3)
-        spread = smooth(t, 0.6, 0.95)
+        gather = smoother(t, 2.8, 3.3)
+        spread = smoother(t, 0.6, 1.05)
+        seen = smooth(t, 0.58, 0.72) * (1.0 - smooth(t, 3.28, 3.42))
         for i in range(8):
-            phi = 2 * math.pi * (i / 8 + 0.55 * u * (1 if i % 2 else -1) * 2)
-            rx, ry = (70 + 40 * rnd(i)) * spread * (1 - gather), (40 + 20 * rnd(i, 1)) * spread * (1 - gather)
-            x, y = rx * math.cos(phi), -150 + ry * math.sin(phi) - 30 * rnd(i, 2)
-            behind = math.sin(phi) < -0.2
-            item = (lambda cv, x=x, y=y, i=i, f=(1 if math.cos(phi + 1.57) > 0 else -1):
-                    pet_bat(cv, x, y, flapping(t + i * 0.05, 0.18), facing=f, size=12 + 4 * rnd(i, 3)))
-            (back if behind else front).append(item)
-    p["front"] = tuple(front)
-    p["back"] = tuple(back)
+            turn = 1 if i % 2 else -1
+            phi = 2 * math.pi * (i / 8 + 1.1 * u * turn)
+            rx = (230 + 130 * rnd(i)) * spread * (1 - gather)
+            ry = (130 + 60 * rnd(i, 1)) * spread * (1 - gather)
+            x = CENTRE + rx * math.cos(phi)
+            y = FLOOR - 470 + ry * math.sin(phi) - 100 * rnd(i, 2) * spread * (1 - gather)
+            bats.append((x, y, 0.8 + 0.3 * rnd(i, 3), flapping(t + i * 0.05, 0.18), -15 * math.sin(phi) * turn, "pet", seen,
+                         math.sin(phi) >= -0.2))
+    p["bats"] = tuple(bats)
+    p["puffs"] = smoke(0.5, t) + smoke(3.2, t)
     return p
 
 
 # ---- Night Flight: off into the night as a bat, under the moon
-FLIGHT = [(0, -150), (-120, -250), (-70, -380), (90, -400), (170, -280), (60, -210), (-130, -300), (-40, -420),
-          (110, -340), (40, -230), (0, -150)]
+FLIGHT = [(CENTRE, FLOOR - 470), (CENTRE - 300, FLOOR - 720), (CENTRE - 180, FLOOR - 1040), (CENTRE + 230, FLOOR - 1090),
+          (CENTRE + 420, FLOOR - 800), (CENTRE + 150, FLOOR - 620), (CENTRE - 330, FLOOR - 850), (CENTRE - 100, FLOOR - 1130),
+          (CENTRE + 270, FLOOR - 940), (CENTRE + 100, FLOOR - 680), (CENTRE, FLOOR - 470)]
+FLIGHT_PATH = spline(FLIGHT, closed=False, n=24)
 
 
-def flight_path(u):
-    """Where the bat is along the flight, u from 0 to 1."""
-    pts = spline(FLIGHT, closed=False, n=16)
-    i = min(len(pts) - 2, max(0, u * (len(pts) - 1)))
+def flight(u):
+    """Where the bat is along its flight (u from 0 to 1), and how far it leans into its turn."""
+    i = min(len(FLIGHT_PATH) - 1.001, max(0.0, u * (len(FLIGHT_PATH) - 1)))
     k = int(i)
     f = i - k
-    (x0, y0), (x1, y1) = pts[k], pts[k + 1]
-    return lerp(x0, x1, f), lerp(y0, y1, f), (1 if x1 >= x0 else -1)
+    (x0, y0), (x1, y1) = FLIGHT_PATH[k], FLIGHT_PATH[k + 1]
+    a, b = FLIGHT_PATH[max(0, k - 3)], FLIGHT_PATH[min(len(FLIGHT_PATH) - 1, k + 4)]
+    lean = 22.0 * (b[0] - a[0]) / max(math.hypot(b[0] - a[0], b[1] - a[1]), 1e-6)
+    return lerp(x0, x1, f), lerp(y0, y1, f), lean
 
 
 def night_flight(t):
-    """Night Flight, about ten seconds: he spreads his cape and turns into a bat in a puff of
-    smoke, flies loops under a crescent moon with his little bat close behind, swoops back
-    down, and lands as himself with a bow."""
-    p = dict(mouth="smirk", bat_hangs="awake")
-    front, back = [], []
-    sky = smooth(t, 1.0, 1.6) * (1 - smooth(t, 7.6, 8.2))
+    """Night Flight, ten seconds: he spreads his cape and turns into a bat in a puff of smoke,
+    flies loops under a crescent moon with his little bat close behind, swoops back down, and
+    lands as himself with a bow."""
+    p = dict(arm_r=REST)
+    bats, stars = [], []
+    sky = smoother(t, 0.9, 1.6) * (1 - smoother(t, 7.5, 8.2))
     if sky > 0:
-        back.append(lambda cv, a=sky: moon(cv, -150, -380, 34, a))
-    if t < 0.75:
-        u = smooth(t, 0.0, 0.6)
-        p.update(hold=(u, u), front_hand=(lerp(REST_F[0], -70, u), lerp(REST_F[1], -124, u)), back_hand=(lerp(REST_B[0], 74, u), lerp(REST_B[1], -122, u)),
-                 front_elbow=-1, back_elbow=-1, back_front=u > 0.5, eyes="closed" if u > 0.6 else "half", crouch=8 * u)
-    elif t < 8.15:
-        p.update(gone=1.0, bat_hangs=None)
-        u = ramp(t, 0.85, 8.0)
-        x, y, facing = flight_path(smooth(u, 0.0, 1.0))
-        flap = flapping(t, 0.3)
-        front.append(lambda cv, x=x, y=y, f=facing, fl=flap: big_bat(cv, x, y, fl, f))
-        # A trail of little stars.
-        for k in range(1, 6):
-            uu = max(0.0, u - k * 0.012)
-            sx, sy, _ = flight_path(smooth(uu, 0.0, 1.0))
-            back.append(lambda cv, sx=sx, sy=sy, k=k: art.sparkle(cv, sx, sy + 4, 6 - k * 0.8, (236, 214, 255), None, 0.8 - 0.14 * k))
-        # His little bat, a moment behind.
-        lx, ly, lf = flight_path(smooth(max(0.0, u - 0.05), 0.0, 1.0))
-        front.append(lambda cv, lx=lx, ly=ly, lf=lf: pet_bat(cv, lx - 20 * lf, ly + 16, flapping(t, 0.18), facing=lf, size=12))
+        p["moon"] = (CENTRE - 350, FLOOR - 1060, sky)
+    if t < 0.9:
+        u = smoother(t, 0.0, 0.6)
+        p.update(arm_r=lerp(REST, -18, u), arm_l=80 * u, hand_l=-12 * u, flare=30 * u, lift=14 * u, shut=u, brows=(0, 4 * u),
+                 gone=smooth(t, 0.68, 0.8))
+    elif t < 8.04:
+        p["gone"] = 1.0
     else:
-        land = bump(t, 8.15, 0.04, 0.0, 0.2)
-        bow = bump(t, 8.45, 0.35, 0.55, 0.45)
-        settle = smooth(t, 9.3, 9.9)
-        p.update(hold=(0.0, lerp(1.0, 0.0, settle)), squash=0.1 * land, lean=12 * bow, nod=4 * bow,
-                 front_hand=(lerp(REST_F[0], 6, bow), lerp(REST_F[1], -100, bow)), front_elbow=1,
-                 back_hand=(lerp(74, REST_B[0], settle), lerp(-110, REST_B[1], settle)), back_elbow=-1, back_front=settle < 0.5,
-                 eyes="closed" if bow > 0.4 else "half", mouth="smirk", bat_hangs="awake" if t > 9.5 else None)
-        if t < 9.5:
-            u = smooth(t, 8.2, 9.5)
-            bx, by = lerp(-60, COLLAR_TIP[0], u), lerp(-260, COLLAR_TIP[1] + 14, u) - 40 * math.sin(math.pi * u)
-            front.append(lambda cv, bx=bx, by=by: pet_bat(cv, bx, by, flapping(t, 0.18), facing=1))
-    for at in (0.6, 7.98):
-        age = t - at
-        if 0 <= age < 0.5:
-            r = 50 + 46 * smooth(age, 0.0, 0.15)
-            front.append(lambda cv, r=r, a=1 - smooth(age, 0.3, 0.5), at=at: smoke(cv, 0, -128, r, a, seed=int(at * 10)))
-    p["front"] = tuple(front)
-    p["back"] = tuple(back)
+        bow = bump(t, 8.5, 0.4, 0.5, 0.5)
+        settle_ = smoother(t, 8.2, 8.75)
+        p.update(arm_r=lerp(-18, REST, settle_), arm_l=lerp(80, 0, settle_) + 22 * bow, hand_l=-12 * (1 - settle_),
+                 flare=30 * (1 - settle_), lean=11 * bow, nod=14 * bow, tilt=-3 * bow, shut=smooth(bow, 0.3, 0.8),
+                 gone=1.0 - smooth(t, 8.04, 8.16))
+        if t < 9.6:
+            u = smoother(t, 8.2, 9.6)
+            bats.append(pet(lerp(CENTRE - 200, CENTRE + 380, u), lerp(FLOOR - 820, FLOOR - 980, u) - 100 * math.sin(math.pi * u), t,
+                            banked=10.0, alpha=smooth(t, 8.2, 8.35) * (1 - smooth(t, 9.3, 9.6))))
+    if 0.7 <= t < 8.14:
+        seen = smooth(t, 0.7, 0.84) * (1.0 - smooth(t, 8.02, 8.14))
+        u = smoother(ramp(t, 0.8, 8.05), 0.0, 1.0)
+        x, y, lean = flight(u)
+        bats.append((x, y, 2.0, flapping(t, 0.3), lean, "count", seen, True))
+        for k in range(1, 6):                                   # a trail of little stars
+            sx, sy, _ = flight(max(0.0, u - k * 0.011))
+            stars.append((sx, sy + 12, 0.55 - 0.08 * k, (0.8 - 0.14 * k) * seen, 20 * k, "twinkle", False))
+        lx, ly, ll = flight(max(0.0, u - 0.045))               # his little bat, a moment behind
+        bats.append((lx - 2.2 * ll, ly + 52, 0.72, flapping(t, 0.18), ll, "pet", seen, True))
+    p["bats"], p["stars"] = tuple(bats), tuple(stars)
+    p["puffs"] = smoke(0.62, t) + smoke(7.96, t)
     return p
 
 
-def carried(t):
-    """Picked up: arms folded, not amused, legs swinging, cape hanging."""
-    w = 2 * math.pi * t / 0.4
-    return dict(eyes="half", mouth="frown", frown=1.0, front_hand=(14.0, -94.0), back_hand=(-6.0, -96.0), back_front=True,
-                front_elbow=1, back_elbow=1, lean=3 * math.sin(w),
-                feet=((-10 + 5 * math.sin(w), -10 - 5 * max(0, math.sin(w))), (14 - 5 * math.sin(w), -10 - 5 * max(0, -math.sin(w)))),
-                flutter=4 * math.sin(2 * w), cape=3 * math.sin(w), bat_hangs="awake")
+def carried(t, period=0.8):
+    """Picked up: dangling, legs swinging, cape swaying, and not amused."""
+    w = 2 * math.pi * t / period
+    s, c = math.sin(w), math.cos(w)
+    return dict(arm_r=REST - 6 + 3 * c, arm_l=30 + 5 * s, lean=2.6 * s, tilt=-2 * s, shut=0.42, brows=(-3.0, 9.0), mouth="frown",
+                leg_l=(0, 0, 9 * s + 3), leg_r=(0, 0, 9 * c - 3), sway=12 * s, ripple=4.0, ripple_at=t / period)
 
 
-def falling(t):
-    """Dropping through the air, his cape spread wide like wings."""
-    w = 2 * math.pi * t / 0.24
-    return dict(eyes="wide", mouth="o", hold=(1.0, 1.0), front_hand=(-72, -124 + 3 * math.sin(w)), back_hand=(76, -122 - 3 * math.sin(w)),
-                front_elbow=-1, back_elbow=-1, back_front=True, feet=((-14, -8), (16, -4)), flutter=5 * math.sin(w), bat_hangs="awake")
+def falling(t, period=0.4):
+    """Dropping through the air: arms up, eyes wide, the cape blown up round him."""
+    w = 2 * math.pi * t / period
+    s, c = math.sin(w), math.cos(w)
+    return dict(arm_r=-26 + 4 * s, hand_r=8 * c, arm_l=104 + 5 * c, hand_l=8 * s, lift=64 + 8 * s, flare=34 + 5 * c, wide=1.0,
+                brows=(7.0, -4.0), mouth="o", leg_l=(0, 0, 13 + 4 * s), leg_r=(0, 0, -13 - 4 * c), tilt=2 * s,
+                ripple=9.0, ripple_at=t / period)
 
 
 def prepare(poses, fps, loops):
     """Follow-through: the cape trails behind his movements and settles after them."""
-    vx = art.motion(poses, "x", fps, loops)
-    vy = art.motion(poses, "y", fps, loops)
-    for p, a, b in zip(poses, vx, vy):
-        p["_vx"], p["_vy"] = a, b
+    lean = art.motion(poses, "lean", fps, loops)
+    for p, v in zip(poses, lean):
+        p["_lean"] = v
     springs = {
-        "cape": (lambda p, i: p.get("cape", 0.0) - 0.05 * p["_vx"] + 0.03 * p["_vy"], 2.2, 0.35),
-        "flutter": (lambda p, i: p.get("flutter", 0.0), 3.0, 0.4),
+        "sway": (lambda p, i: p.get("sway", 0.0) - 0.45 * p["_lean"], 1.9, 0.42),
+        "flare": (lambda p, i: p.get("flare", 0.0), 2.4, 0.5),
     }
-    return art.follow(poses, fps, loops, springs)
+    out = art.follow(poses, fps, loops, springs)
+    for p in out:
+        p.pop("_lean", None)
+    return out
 
 
 CLIPS = {
-    # key: name in the Dance move menu, the clip, its length, frames a second, pixels (1: full)
-    "idle": (None, idle, 8.0, 15, 1.0),
-    "walk": (None, walk, 0.5, 20, 1.0),
-    "sit": (None, sitting, 6.0, 15, 1.0),
-    "sleep": (None, asleep, 4.0, 10, 1.0),
-    "dance": ("Cape Swish", dance, 1.0, 20, 1.0),
-    "dance_bat_swarm": ("Bat Swarm", bat_swarm, 4.0, 20, 1.0),
-    "dance_night_flight": ("Night Flight", night_flight, 10.0, 15, 0.6),
-    "drag": (None, carried, 0.4, 20, 1.0),
-    "fall": (None, falling, 0.24, 25, 1.0),
+    # key: name in the Dance move menu, the clip, its length in seconds, pixels (1: full)
+    "idle": (None, idle, 8.0, 1.0),
+    "walk": (None, walk, 0.6, 1.0),
+    "sit": (None, sitting, 6.0, 1.0),
+    "sleep": (None, asleep, 4.0, 1.0),
+    "dance": ("Cape Swish", dance, 1.0, 1.0),
+    "dance_bat_swarm": ("Bat Swarm", bat_swarm, 4.0, 0.7),
+    "dance_night_flight": ("Night Flight", night_flight, 10.0, 0.6),
+    "drag": (None, carried, 0.8, 1.0),
+    "fall": (None, falling, 0.4, 1.0),
 }
 
+STANDING = dict(arm_r=REST)
+TARGET_HEIGHT = 158                       # how tall he stands on screen, in pixels at 100%
 
 SHOWCASE = [
     # The picture in the README (docs/dracula.png): name, clip, the moment shown (s), and the
     # colour of the ring under a dance.
     ("Idle", "idle", 0.0, None),
-    ("Walking", "walk", 0.12, None),
-    ("Cape Swish (every dance move)", "dance", 0.5, (200, 50, 70)),
-    ("Bat Swarm", "dance_bat_swarm", 0.45, (130, 80, 200)),
-    ("Night Flight", "dance_night_flight", 2.76, False),          # he is a bat, up by the moon
-    ("Napping", "sleep", 2.0, None),
+    ("Waving", "idle", 2.3, None),
+    ("Walking", "walk", 0.15, None),
+    ("Cape Swish (every dance move)", "dance", 0.0, (200, 50, 70)),
+    ("Bat Swarm", "dance_bat_swarm", 1.7, (130, 80, 200)),
+    ("Night Flight", "dance_night_flight", 3.0, False),        # he is a bat, up by the moon
+    ("Sitting with his bat", "sit", 3.0, None),
+    ("Napping", "sleep", 0.0, None),
 ]
 
 
 def main():
-    if "--showcase" in sys.argv:
-        art.showcase(PACK.parent.parent / "docs" / "dracula.png", SHOWCASE, CLIPS, render, VIEW, {"bat_hangs": None},
+    args = sys.argv[1:]
+    if "--parts" in args:
+        CUT.sheet(scale=0.5).save(args[args.index("--parts") + 1])
+        return
+    if "--outlines" in args:
+        CUT.overlay().save(args[args.index("--outlines") + 1])
+        return
+    if "--showcase" in args:
+        art.showcase(PACK.parent.parent / "docs" / "dracula.png", SHOWCASE, CLIPS, render, VIEW, (CENTRE, FLOOR), STANDING,
                      prepare=prepare)
         return
-    only = [a for a in sys.argv[1:] if not a.startswith("--")]
-    art.build_pack(PACK, "Dracula", CLIPS, render, VIEW, DENSITY, {"bat_hangs": None}, 158, prepare=prepare, only=only,
-                   sheet=HERE / "sheet.png" if "--sheet" in sys.argv else None)
+    if "--preview" in args:
+        i = args.index("--preview")
+        out, key = args[i + 1], args[i + 2]
+        moments = [float(a) for a in args[i + 3:] if not a.startswith("--")]
+        _, clip, seconds, _ = CLIPS[key]
+        moments = moments or [seconds * k / 8 for k in range(8)]
+        big = 2.0 if "--big" in args else 1.0
+        art.strip(render, clip, seconds, moments, DENSITY * big, prepare=prepare).save(out)
+        return
+    only = [a for a in args if not a.startswith("--")]
+    art.build_pack(PACK, "Dracula", CLIPS, render, VIEW, (CENTRE, FLOOR), DENSITY, STANDING, TARGET_HEIGHT, prepare=prepare,
+                   only=only, sheet=HERE / "sheet.png" if "--sheet" in args else None)
 
 
 if __name__ == "__main__":

@@ -81,35 +81,41 @@ roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot t
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
 
-![Sherlock in seven poses](docs/sherlock.png)
+![Sherlock in eight poses](docs/sherlock.png)
 
-**Sherlock** is a pocket-sized detective in a deerstalker and a tweed Inverness coat, never
-without his magnifying glass. He raises it to look about (his eye swims up huge behind the
-lens), strokes his chin in thought, examines his shoes when he sits down, and dozes with his hat
-tipped over his eyes; his cape and coat tails swing after him when he moves. He waves his glass
-on every beat of the built-in dance moves, and has three dances of his own: **Violin Solo**,
-playing with his eyes closed as the notes float up; **Elementary!**, puzzling under a "?" until
-it comes to him in a burst of sparkles; and **On the Case**, a ten-second mystery in which he
-spots paw prints, sneaks after them through his glass and finds the kitten that made them,
-which rides home on his hat. Pick him under **Character**, or start with
-`-- --character sherlock`.
+**Sherlock** is a pocket-sized detective in a checked deerstalker and a tan trench coat, with
+tousled brown hair, big blue eyes and a red tie, never without his magnifying glass. He stands
+with it at his chest, and every so often raises it to his eye (which swims up large behind the
+lens) and looks about through it, or gives a wave. When he sits he turns the glass on his own
+boots and taps his toes; he dozes with his hat slipped down over his brow. He waves his glass
+beside his head on every beat of the built-in dance moves, and has three dances of his own:
+**Violin Solo**, playing with his eyes closed as the notes float up; **Elementary!**, puzzling
+with a hand at his hat under a "?" until it comes to him in a burst of sparkles and a hop; and
+**On the Case**, a ten-second mystery in which paw prints appear, he follows them through his
+glass and finds the kitten that made them, which rides home on his hat. Pick him under
+**Character**, or start with `-- --character sherlock`.
 
-![Dracula in six poses](docs/dracula.png)
+![Dracula in eight poses](docs/dracula.png)
 
-**Dracula** is a little vampire count with a widow's peak, red eyes and two small fangs, in a
-tall-collared cape that is black outside and crimson inside, with a pet bat that hangs from his
-collar. His cape stirs as he stands, his bat wakes now and then to fly once round his head, he
-sips from a goblet when he sits, and he naps wrapped in his cape with the bat asleep upside
-down beside him. He flings his cape wide on every beat of the built-in dance moves, and has two
-dances of his own: **Bat Swarm**, vanishing in a puff of smoke while a swarm of bats circles
+**Dracula** is a little vampire count with slicked-back hair and a widow's peak, pointed ears,
+big ruby eyes and one small fang, in a tall collar and a black cape lined with crimson, with a
+lace jabot, an embroidered waistcoat and white gloves. He stands with his cape held out on one
+arm, and every so often raises his hand and waves, or sweeps the cape out with a glint on his
+fang. When he sits, his little bat flutters down onto his glove and he laughs; he naps with his
+head on one side. He flings his cape wide on every beat of the built-in dance moves, and has two
+dances of his own: **Bat Swarm**, vanishing in a burst of smoke while a swarm of bats circles
 where he stood; and **Night Flight**, ten seconds as a bat looping under a crescent moon with
 his little bat close behind, before he lands as himself with a bow. Pick him under
 **Character**, or start with `-- --character dracula`.
 
 Sherlock Holmes (from Arthur Conan Doyle's stories) and Count Dracula (from Bram Stoker's novel)
-are public-domain characters. These two are original designs, drawn entirely by the scripts in
-their `_source` folders with the drawing tools in `tools/chibi_art.py`; nothing in them is
-traced or taken from a picture.
+are public-domain characters. **Each of these two buddies is made from one picture**, which the
+app's author made with an AI image generator (`reference.jpg` in the buddy's `_source` folder). A
+script lifts the figure off the paper, cuts it into parts along the drawn lines, paints in what
+the parts hid, and moves the parts like a paper puppet, with the tools in
+`tools/paper_puppet.py`: every frame is that picture, moved, at 30 frames a second, so the buddy
+looks exactly like its picture whatever it is doing. Each buddy's `_source/README.md` tells how,
+and [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md) says what that means for the app.
 
 ![Pebble in seven poses](docs/pebble.png)
 
@@ -124,7 +130,7 @@ moves (**Flipper Flap**) and has three dances of its own: **Belly Slide**, a flo
 slide across the snow, a spin, and back; **Fish Snack**, catching a fish thrown to it and
 gulping it down, hearts and all; and **Snow Day**, ten seconds of falling snow in which it
 catches flakes, sneezes one off its beak, pats together a little snow penguin with a scarf of
-its own, gives it a cuddle and waves it goodbye. It is drawn by the script in
+its own, gives it a cuddle and waves it goodbye. It is made from its picture by the script in
 `characters/pebble/_source`. Pick it under **Character**, or start with `-- --character pebble`.
 
 ![Scarecrow in seven poses](docs/scarecrow.png)
@@ -188,16 +194,17 @@ in `characters/frankie/_source`. Pick him under **Character**, or start with
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** plays a honey-gold lute with a carved rosette and a long dark neck. Lark has
-deep brown skin, big amber eyes and a wide grin, a mass of thick black locs (a few with gold
-cuffs) under an engraved silver headband, gold earrings, a teal cloak trimmed and embroidered
-with gold, with tassels along its hem, a black sleeveless top, silver bracers and fingerless
-gloves, a sash hung with a blue gem and little bells, and loose dark trousers patterned in gold.
-Lark shifts from foot to foot and plays a riff now and then, sits cross-legged with the lute
-across the lap, and naps hugging it with the headband slipping. The locs, the cloak, the
-tassels, the earrings and the charms swing and settle with every move. Four dances: **Strum
-Along**, **Ballad** (slow, eyes closed, singing), **Jig** (a hop and a kick on every beat) and
-**Grand Finale** (quick strums, a leap with the lute swung high in a burst of notes and sparks,
-and a bow).
+deep brown skin, sharp amber eyes under bold brows and a wide grin, a mass of thick black locs
+(a few with gold cuffs) under an engraved silver headband, gold earrings, a teal scarf and cape
+trimmed with gold, with tassels along the hem, a black sleeveless top, silver bracers and
+fingerless gloves, a sash hung with a blue gem and little bells, and loose dark patterned
+trousers. Lark shifts from foot to foot and now and then plays a riff with eyes shut, nodding
+along; sits on the floor to play slowly and sing a line; and naps there with the lute in both
+arms and the head sunk to one side. The locs, the ends of the cape, the tassels, the earrings
+and the charms swing and settle with every move. Four dances: **Strum Along**, **Ballad**
+(slow, eyes closed, singing), **Jig** (a hop and a kick on every beat) and **Grand Finale**
+(quick strums sinking lower, a leap with one great strum in a burst of notes and sparks, and a
+bow).
 
 ![Rowan in six poses](docs/rowan.png)
 
@@ -205,25 +212,29 @@ and a bow).
 has very large amber eyes and a wide grin. He has a wine-red tunic under a dark jerkin, small
 steel shoulder plates, leather straps crossed on his chest, a belt with a pouch, grey trousers,
 cuffed boots and a long black cape, and he holds up a broad straight sword with a black-and-gold
-cross-guard, his other fist on his hip. Now and then he levels the sword ahead with a glint
-along the blade, and brings it back up with a wink. He polishes the blade when he sits, and
-dozes with his head sunk in his hood and a bubble at his nose. The cape, the hood's point, his
-hair and the pouch swing as he moves. His dances: **Sword Swing** (a thrust up, a cut down with a
-trail of light, and back), **Whirlwind** (a crouch while the wind gathers, two turns with the
-cape thrown wide in a ring of wind, and the sword held high in a burst of sparks) and
-**Knight's Salute** (the sword upright before his face, then a bow with his hand on his heart).
+cross-guard, his other fist on his hip. Now and then he cuts the sword down to level ahead with
+a glint along the blade, and brings it back up with a wink. He sits with the sword across his
+lap and polishes the blade, and dozes there with his head sunk in his hood and a bubble at his
+nose. The cape, the hood's point and a lock of his hair swing as he moves. His dances: **Sword
+Swing** (a thrust up with a hop, a cut down with a crescent of light and sparks, and back),
+**Whirlwind** (a crouch while the wind gathers, two turns with the cape thrown wide in rings of
+wind, and the sword held high in a burst of sparks) and **Knight's Salute** (the sword upright
+before his face, then a bow with his hand on his heart, and a wink).
 
-Lark and Rowan are drawn by scripts too (`characters/lark/_source`, `characters/rowan/_source`),
-with a drawing kit for chibi people that they share (`characters/_chibi`), which lights every
-part (soft cel shadows, a rim of light, coloured outlines, shadows cast from part to part).
-They fill the roles DeskDancer's Lyra and Sprig have there (neither can come over: Lyra is an
-artist's drawing, and Sprig is fan art), and share nothing with them but being a bard and a
-swordsman.
+Pebble, Lark and Rowan are **picture puppets** too. Each is made from one picture of the
+character (`reference.*` in its `_source` folder): the script beside it cuts the picture into
+parts (a head, arms, a cape, a sword, a lute...), paints in what each part covered, and moves,
+turns and bends the parts frame by frame, with `tools/puppet_art.py` (a kit written at the same
+time as Sherlock and Dracula's, for the same job). Standing still, each of them is its
+picture. Lark and Rowan fill the roles DeskDancer's Lyra and Sprig have there (neither can come
+over: Lyra is an artist's drawing, and Sprig is fan art), and share nothing with them but being
+a bard and a swordsman.
 
-**Where the looks come from.** Pebble, Scarecrow, Jester, Frankie, Lark and Rowan each follow a
-reference picture that the app's author made with an AI image generator. No pixel of those
-pictures is in the app or in this repository: every frame is drawn from shapes by the buddy's
-own script, as for the others. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+**Where the looks come from.** The pictures Pebble, Lark, Rowan, Sherlock and Dracula are made
+from were made by the app's author with an AI image generator, so AI-generated art is in the
+app as those five buddies. Scarecrow, Jester and Frankie each follow a reference picture made
+the same way, but are drawn from shapes by their scripts: no pixel of those three pictures is in
+the app or in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -441,12 +452,12 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
-  sherlock/, dracula/  Sherlock the detective and Dracula the vampire (drawn by _source scripts)
-  pebble/              Pebble the penguin (the same)
-  scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (the same)
+  scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (drawn by _source scripts)
   frankie/             Frankie the little monster (the same)
-  lark/, rowan/        Lark the bard and Rowan the swordsman (the same, drawn with the kit below)
-  _chibi/chibi.py      the drawing kit for chibi people that Lark and Rowan's scripts share
+  pebble/, lark/, rowan/, sherlock/, dracula/
+                       Pebble the penguin, Lark the bard, Rowan the swordsman, Sherlock the detective
+                       and Dracula the vampire: picture puppets, each made from the picture in its
+                       _source folder by the script beside it
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -458,7 +469,10 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for picture buddies drawn by a script (Sherlock, Dracula, Pebble, Scarecrow, Jester, Frankie)
+  chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester, Frankie),
+                       and the builder of their packs and of Pebble's, Lark's and Rowan's
+  puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan)
+  paper_puppet.py      the same, with a pack builder of its own, at 30 frames a second (Sherlock, Dracula)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
@@ -638,13 +652,14 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester,
-Frankie, Lark and Rowan) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
-directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. Those ten
-buddies are drawn by the scripts, out of shapes, and Remix by the app's own code: no AI image or
-sound generator made any of the bundled pictures or animations. The designs of six of them
-(Pebble, Scarecrow, Jester, Frankie, Lark and Rowan) follow AI-generated reference pictures made by the
-author, which are not in the app.
+help, and the scripts that make the pictures of its buddies) was written by **Claude**,
+Anthropic's AI model, in Claude Code, with David Li directing the work. Every such commit says
+so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Sherlock and Dracula are made
+from pictures the author made with an AI image generator**: a script cuts each picture into
+parts and animates them, so what you see of those five is AI-generated artwork, animated by
+code. Scarecrow, Jester and Frankie follow AI-generated reference pictures that are not in the
+app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No
+AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -663,7 +678,7 @@ custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com)
 
 Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are original characters made for
 Buddy Studio Desktop, which is built with the Godot engine. Sherlock, Dracula and Frankie are
-original designs of three public-domain characters: Arthur Conan Doyle's detective, Bram Stoker's
+chibi versions of three public-domain characters: Arthur Conan Doyle's detective, Bram Stoker's
 vampire and the creature of Mary Shelley's *Frankenstein*.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
