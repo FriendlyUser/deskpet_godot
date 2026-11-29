@@ -124,8 +124,11 @@ stands as in its idle picture, and the app adds the motion, the hearts, the trea
 To draw your own, add `react_pet` (looped while it is petted, for a second or two after each
 stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The treat itself is
 always drawn by the app, held at the buddy's mouth (`mouth` in `character.json`, below), so
-leave room for it there rather than drawing one. Both are optional, and a build without
-petting or treats never shows them.
+leave room for it there rather than drawing one. A clip of your own is shown as drawn: the app
+adds no rocking, squashing or hopping to it, only the hearts and, while eating, the treat and its
+crumbs. So that your bites match the treat: it drops in over the first 0.45 seconds, is bitten
+at 0.8, 1.2 and 1.6 seconds (getting smaller each time, with crumbs), and hearts come out at
+1.8 seconds. Both are optional, and a build without petting or treats never shows them.
 
 An animation can be supplied in two ways:
 
@@ -427,11 +430,16 @@ func _init() -> void:
 	preferred_height = 140.0  # pixels tall at 100% size
 	aspect_ratio = 0.8        # width divided by height
 	is_rigged = true          # the brain sends arm and leg angles
+	mouth = Vector2(0.0, 0.38)  # where a treat is held (forward, up from the feet)
 
 func paint(p: Painter, frame: CharacterFrame) -> void:
 	p.oval(Color.ORANGE, 0.0, 0.42, 0.34, 0.33)  # the body
 	# ... more shapes, using frame.limbs for the pose
 ```
+
+`mouth` is where a treat is held while the buddy eats it, in character heights: forward of the
+middle and up from the feet, like `mouth` in `character.json`. Without it a treat is held at
+`(0, 0.5)`, the middle of a chibi's face, which may be over your buddy's eyes.
 
 `paint` is called each time the mate is drawn. While it stands still that is only when its pose
 has changed, or, for animations of its own that the pose does not show (lights that blink, say),

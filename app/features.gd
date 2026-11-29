@@ -14,7 +14,8 @@ class_name Features
 ## row, no help text (see [method filter_help]) and no achievement (see [Achievements]).
 ##
 ## [b]Unlocks.[/b] Instead of true or false, a feature in the [code]"features"[/code] object can
-## be given a string [code]"<unlocker>:<value>"[/code]. The feature is then in the build only while
+## be given a string [code]"<unlocker>:<value>"[/code] (the older switches, with a
+## [member Feature.config_key], take only true or false: a rule there leaves them out). The feature is then in the build only while
 ## the unlocker named says yes for that value. One unlocker comes with the app:
 ## [code]"steam_dlc:<DLC App ID>"[/code], true while the player owns and has installed that DLC on
 ## Steam (always false without Steam). Others can be added from code with [method add_unlocker],

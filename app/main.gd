@@ -41,7 +41,8 @@ var clock := BeatClock.new()
 var conductor: Conductor
 ## The mates on the desktop, for meeting up and dancing together.
 var meet_ups: MeetUps
-## The break reminders (null until the mates are on the desktop).
+## The break reminders (null until the mates are on the desktop, and while the build has none:
+## see [method break_reminders]).
 var breaks: BreakReminders
 ## One stage per mate. The first one lives in the app's main window.
 var stages: Array[MateStage] = []
@@ -177,11 +178,7 @@ func _ready() -> void:
 	meet_ups = MeetUps.new(clock, conductor)
 	# Break reminders, unless the build leaves them out (see Features): then there is no menu item,
 	# Settings card or reminder, as everything else asks for them through this.
-	if Features.in_build("break_reminders"):
-		breaks = BreakReminders.new()
-		breaks.name = "BreakReminders"
-		breaks.app = self
-		add_child(breaks)
+	break_reminders()
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -853,6 +850,22 @@ func set_always_on_top(on: bool) -> void:
 	settings.always_on_top = on
 	settings.save()
 	apply_settings()
+
+
+## The break reminders, made or taken away to follow the build (see [Features]), or null while
+## the build has none. Asked each time a mate's menu or the Settings page is built, so a feature
+## that waits for an unlock (a DLC bought while the app runs) comes and goes with it.
+func break_reminders() -> BreakReminders:
+	var wanted := Features.in_build("break_reminders")
+	if wanted and breaks == null:
+		breaks = BreakReminders.new()
+		breaks.name = "BreakReminders"
+		breaks.app = self
+		add_child(breaks)
+	elif not wanted and breaks != null:
+		breaks.queue_free()
+		breaks = null
+	return breaks
 
 
 ## Switches the break reminder of the buddy [param id] on or off, and starts it counting from now.

@@ -11,7 +11,12 @@
 - **Change who it is.** Right-click > **Character**, and pick another buddy. Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective, Dracula the vampire, Pebble the penguin, Scarecrow and his crow, Jester the court jester, Frankie the little monster, Lark the bard, Rowan the swordsman, Biscuit the corgi puppy, Twiga the baby giraffe, Kibo the baby gorilla and Hana, the anime girl a new mate starts as, come with the app (unless this build chose otherwise).
 
 ## Make one of your own
+@if dropped_files
 The quickest way: drag a picture or an animated GIF of your character onto your buddy. It becomes a new buddy straight away. To do more, right-click > **Character > Buddy Studio...**: see *Buddy Studio* and *Making your own buddy* in this help.
+@end
+@if not dropped_files
+Right-click > **Character > Buddy Studio...**: see *Buddy Studio* and *Making your own buddy* in this help.
+@end
 
 ## Finding your way round this help
 Pick a page on the left, or type in the search box to find every page that mentions a word. Links open in your web browser. The last page, *About and credits*, says who made {app} and how to get in touch.

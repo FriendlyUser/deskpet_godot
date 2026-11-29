@@ -140,8 +140,10 @@ var _last_press_at := Vector2(-1000000.0, -1000000.0)
 var _body_trail: Array = []
 var _held := 0.0
 var _grab := Vector2.ZERO
-# Tells petting from the pointer passing over the mate.
+# Tells petting from the pointer passing over the mate, and whether it has been told anything since
+# it last started again.
 var _stroke := StrokeDetector.new()
+var _stroking := false
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
 # Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
@@ -464,6 +466,11 @@ func _pointer() -> Vector2:
 	return Vector2(pointer_on_screen())
 
 
+## Where the pointer is on the screen ([method pointer_on_screen]; tests put it where they want).
+func _screen_pointer(max_age: float) -> Vector2i:
+	return pointer_on_screen(max_age)
+
+
 ## Where the pointer is on the screen, in screen pixels. The system is asked at most once a
 ## frame, for every mate together, and with [param max_age] above 0 not again until that many
 ## seconds have gone by (on X11 each question is a round trip to the X server).
@@ -487,7 +494,7 @@ func _update_click_through(fade: bool = true) -> void:
 	# Elsewhere the clickable part does not depend on the pointer, which is only wanted to see
 	# whether it is near: while it is not, a look every so often is enough.
 	var fresh := _pressed or _pointer_near or Platform.click_through_clips_drawing()
-	var pointer := Vector2(pointer_on_screen(0.0 if fresh else POINTER_FAR_SECONDS) - window.position)
+	var pointer := Vector2(_screen_pointer(0.0 if fresh else POINTER_FAR_SECONDS) - window.position)
 	var inside_window := Rect2(Vector2.ZERO, Vector2(window.size)).has_point(pointer)
 	_pointer_near = Rect2(Vector2.ZERO, Vector2(window.size)).grow(NEAR_POINTS * points).has_point(pointer)
 	# In ghost mode the mate fades while the pointer is near, so it is plain the clicks go past it.
@@ -518,6 +525,31 @@ func _update_click_through(fade: bool = true) -> void:
 	if polygon != _applied_polygon:
 		window.mouse_passthrough_polygon = polygon
 		_applied_polygon = polygon
+	# Petting on the desktop: the pointer stroking the mate to and fro. Where the pointer is, is
+	# asked of the system every frame while it is near (above), so this works however the system
+	# tells windows that the pointer moved: some never tell a window that cannot take the focus.
+	if fade:
+		if _pointer_near and not ghost and _body_rect().has_point(pointer):
+			_feel_strokes(pointer, _buttons_held() == 0)
+		elif _stroking:
+			_stroke.reset()
+			_stroking = false
+
+
+## Petting by stroking: hands where the pointer is ([param local], in this window's own pixels;
+## [param no_buttons] true while no mouse button is held) to the stroke detector in screen pixels,
+## so that the mate moving under a still pointer is no movement at all. Anything else (the pointer
+## off the mate, a button held, the mate hidden in a game, petting switched off) starts the
+## counting again.
+func _feel_strokes(local: Vector2, no_buttons: bool) -> void:
+	if no_buttons and not _pressed and not brain.hidden and _body_rect().has_point(local) \
+			and Features.on("petting", app.settings):
+		_stroking = true
+		if _stroke.motion(local + view.origin, brain.height, Time.get_ticks_msec()):
+			brain.pet()
+	elif _stroking:
+		_stroke.reset()
+		_stroking = false
 
 
 ## The part of the window that takes clicks ([method _hit_rect]), snapped to a coarse grid so
@@ -656,30 +688,39 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
 			_menu.open()
 			window.set_input_as_handled()
-		elif button.button_index == MOUSE_BUTTON_MIDDLE and button.pressed and not _pressed:
+		elif button.button_index == MOUSE_BUTTON_MIDDLE and button.pressed and not _pressed and not brain.hidden \
+				and _hit_rect().has_point(button.position):
 			# A treat, where the build and the player have them.
 			if Features.on("feeding", app.settings):
 				brain.feed()
 				window.set_input_as_handled()
 		elif (button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN) \
-				and button.pressed and not _pressed and _body_rect().has_point(button.position):
+				and button.pressed and not _pressed and not brain.hidden and _body_rect().has_point(button.position):
 			# Rolling the wheel over the mate pets it, like stroking it.
 			if Features.on("petting", app.settings):
 				if _stroke.wheel(Time.get_ticks_msec()):
 					brain.pet()
 				window.set_input_as_handled()
+	elif event is InputEventPanGesture and not _pressed and not brain.hidden \
+			and _body_rect().has_point((event as InputEventPanGesture).position):
+		# A Mac's touchpad or Magic Mouse scrolls by pan gestures, not turns of a wheel.
+		if Features.on("petting", app.settings):
+			if _stroke.pan(Time.get_ticks_msec()):
+				brain.pet()
+			window.set_input_as_handled()
 	elif event is InputEventMouseMotion and not _pressed:
 		# The eyes follow the pointer while it is over the stage.
-		var local := (event as InputEventMouseMotion).position
+		var motion := event as InputEventMouseMotion
+		var local := motion.position
 		var h := brain.height
 		var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
 		brain.set_hover(true, (local.x - feet.x) / (0.5 * h), (feet.y - 0.72 * h - local.y) / (0.5 * h))
-		# Stroking it to and fro, with no button held, pets it.
-		if _body_rect().has_point(local) and Features.on("petting", app.settings):
-			if _stroke.motion(local, h, Time.get_ticks_msec()):
-				brain.pet()
-		else:
-			_stroke.reset()
+		# Inside a room, stroking the mate to and fro pets it. The window is the room, which stays
+		# put, so where the pointer is in it is where it is on the screen. Only with no button held:
+		# a finger or a held button dragging something over the mate is not stroking it. (On the
+		# desktop the pointer is watched instead: see _feel_strokes.)
+		if inside:
+			_feel_strokes(local, motion.button_mask == 0)
 
 
 ## True if a left press at [param at] (in [method _pointer]'s units) at [param now_ms]

@@ -12,7 +12,9 @@
 @if feeding
 | Middle-click it | gets a treat, and eats it up |
 @end
+@if dropped_files
 | Drop pictures, GIFs, a folder or a .zip on it | turns into a new buddy made from them |
+@end
 | Right-click it | opens the menu |
 | Move the mouse over it | its eyes follow the pointer (for buddies drawn with eyes) |
 
@@ -41,7 +43,22 @@ To stop, right-click a buddy (or a bush) > **Stop hide and seek**. A game also e
 @end
 @if moods
 ## Moods
-Buddies have simple moods. After three treats close together a buddy is full up, and shakes its head at another one for a few minutes. Poke it again and again and it gets dizzy, with stars going round its head; a pat puts it right. Switch **Moods** off in *Settings* if you would rather it never says no.
+@if feeding
+@if petting
+Buddies have simple moods. After three treats close together a buddy is full up, and shakes its head at another one for a minute or so. Poke it again and again and it gets dizzy, with stars going round its head; a pat puts it right. Switch **Moods** off in *Settings* if you would rather it never says no.
+@end
+@if not petting
+Buddies have simple moods. After three treats close together a buddy is full up, and shakes its head at another one for a minute or so. Poke it again and again and it gets dizzy, with stars going round its head for a few seconds. Switch **Moods** off in *Settings* if you would rather it never says no.
+@end
+@end
+@if not feeding
+@if petting
+Buddies have simple moods. Poke one again and again and it gets dizzy, with stars going round its head; a pat puts it right. Switch **Moods** off in *Settings* if you would rather it never gets dizzy.
+@end
+@if not petting
+Buddies have simple moods. Poke one again and again and it gets dizzy, with stars going round its head for a few seconds. Switch **Moods** off in *Settings* if you would rather it never gets dizzy.
+@end
+@end
 
 @end
 ## On its own

@@ -23,7 +23,9 @@
 | --- | --- |
 | `--add-character <path>` | adds a buddy from a folder, .zip, picture or GIF; add `--name`, `--update`, `--replace` or `--to <folder>` |
 | `--new-character <name>` | makes a new buddy from the example pictures |
+@if inbox
 | `--import-inbox` | adds everything waiting in the inbox |
+@end
 | `--check-character <id or folder>` | prints a report on a buddy's files |
 | `--list-characters` | lists every buddy and where it lives |
 | `--export <id or folder>` | saves animations; add `--clip`, `--format gif`, `sheet` or `frames`, `--out`, `--scale`, `--background` |

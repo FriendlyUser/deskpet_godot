@@ -27,6 +27,10 @@ var embedded := false
 ## The characters to show. Buddy Studio passes its own (and looks for characters itself); on
 ## its own the preview makes one.
 var library: CharacterLibrary = null
+## The player's own settings, when Buddy Studio passes them: the mate here then follows the
+## player's feature switches (a mate never gets dizzy while Moods is off, say). Set it before the
+## preview is added to the scene.
+var player: AppSettings = null
 var clock := BeatClock.new()
 var settings := AppSettings.new()
 var conductor: Conductor
@@ -59,6 +63,7 @@ func _ready() -> void:
 	settings.persist = false
 	settings.wander = false
 	settings.auto_dance = false
+	_follow_player()
 	conductor = Conductor.new(clock)
 	if library == null:
 		library = CharacterLibrary.new()
@@ -83,6 +88,17 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and _own_library and library != null:
 		library.close_all()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+		_follow_player()  # the player may have changed a switch on the Settings tab meanwhile
+
+
+# Gives the mate here the player's feature switches (see [member player]).
+func _follow_player() -> void:
+	if player == null:
+		return
+	for feature in Features.all():
+		if feature.player_switch != "":
+			settings.set(feature.player_switch, player.get(feature.player_switch))
 
 
 ## Looks for characters again (after one was added or changed), keeping the one shown.

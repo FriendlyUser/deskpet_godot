@@ -369,6 +369,7 @@ with the App ID in them and uploads them with SteamPipe to the branch `beta` (or
 | Variable | `STEAM_DEPOT_WINDOWS`, `STEAM_DEPOT_LINUX`, `STEAM_DEPOT_MACOS` | optional; the depot IDs, if they are not App ID + 1, + 2, + 3 |
 | Variable | `STEAM_ALLOW_API_KEYS` | optional; `false` takes the AI keys tab out of the Steam builds |
 | Variable | `STEAM_CHARACTERS` | optional; the buddies the Steam builds ship (folder names). Unset: all of them |
+| Variable | `STEAM_FEATURES_OFF` | optional; the features to leave out of the Steam builds, separated by commas, each named as in `config/buddy_config.json` (`feeding,moods`; an older switch by its own name, such as `inbox_enabled`). A name that is not a feature stops the build. See [CUSTOMIZING.md](CUSTOMIZING.md), "Features" |
 | Secret | `STEAM_USERNAME` | the build account's name |
 | Secret | `STEAM_CONFIG_VDF` | that account's `config/config.vdf`, base64: `sh steam/upload.sh --login` says where it is and prints the commands that store both secrets |
 

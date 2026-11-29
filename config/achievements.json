@@ -19,7 +19,7 @@
 //    exports         GIFs and PNGs exported from Buddy Studio
 //    workshop_shares buddies shared on the Steam Workshop
 //    workshop_buddies buddies from the Steam Workshop shown on the desktop
-//    pets            times a mate was petted (each time it is stroked, or Pet in its menu)
+//    pets            pettings begun (a run of strokes, or Pet in its menu, counts once)
 //    treats          treats eaten
 //    treats_seen     different kinds of treat eaten (there are 3)
 //    full_ups        treats a full-up mate turned down
@@ -58,8 +58,8 @@
     {"id": "OLD_FRIENDS", "name": "Old Friends", "description": "Spend 24 hours together.", "stat": "minutes", "goal": 1440},
     {"id": "BUDDY_MAKER", "name": "Buddy Maker", "description": "Make or add a buddy of your own.", "stat": "buddies_made", "goal": 1},
     {"id": "SAY_CHEESE", "name": "Say Cheese", "description": "Export an animation as a GIF or PNG.", "stat": "exports", "goal": 1},
-    {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true},
-    {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true},
+    {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true, "feature": "steam_workshop"},
+    {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true, "feature": "steam_workshop"},
     // The long goals, for a buddy that stays on the desktop for weeks. (New achievements go at the
     // end: tools/steam/make_achievement_icons.gd picks each icon's look by its place in this list.)
     {"id": "THE_WHOLE_GANG", "name": "The Whole Gang", "description": "Meet 10 different characters.", "stat": "characters_seen", "goal": 10},

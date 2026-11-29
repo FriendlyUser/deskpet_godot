@@ -3420,6 +3420,29 @@ func _menu_texts(stage: MateStage) -> PackedStringArray:
 	return texts
 
 
+## The text of the items in the submenu of [param stage]'s right-click menu called [param name].
+func _submenu_texts(stage: MateStage, name: String) -> PackedStringArray:
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var texts := PackedStringArray()
+	var todo: Array[PopupMenu] = [popup]
+	while not todo.is_empty():
+		var each: PopupMenu = todo.pop_back()
+		for i in range(each.item_count):
+			var sub := each.get_item_submenu_node(i)
+			if sub == null:
+				continue
+			if each.get_item_text(i) == name:
+				for k in range(sub.item_count):
+					texts.append(sub.get_item_text(k))
+			todo.append(sub)
+	menu.forget()
+	popup.free()
+	return texts
+
+
 ## A build with [param off] left out (feature ids).
 func _build_without(off: Array) -> BuddyConfig:
 	var config := BuddyConfig.new()
@@ -3541,6 +3564,13 @@ func _test_features() -> void:
 	Features.remove_unlocker("test_unlock")
 	_check(not Features.in_build("feeding", locked), "and once it is gone, they are left out again")
 	_check(not Features.in_build("feeding", _locked_by_dlc()), "\"steam_dlc:...\" without Steam leaves the feature out")
+	var older_rules := BuddyConfig.new()
+	older_rules.apply({"allow_api_keys": "steam_dlc:5", "features": {"achievements": "steam_dlc:5", "inbox": "test_unlock:gold"}})
+	Features.add_unlocker("test_unlock", func(_value: String) -> bool: return true)
+	_check(not Features.in_build("api_keys", older_rules) and not Features.in_build("achievements", older_rules)
+		and not Features.in_build("inbox", older_rules) and Features.in_build("dropped_files", older_rules),
+		"an older switch cannot wait for an unlock: given a rule, it is left out rather than given away")
+	Features.remove_unlocker("test_unlock")
 
 	# The help: parts for features the build leaves out are taken away.
 	var text := "a\n@if feeding\nb\n@if moods\nc\n@end\n@end\n@if not feeding\nd\n@end\n@if feeding petting\ne\n@end\n@if flying\nf\n@end\ng"
@@ -3548,25 +3578,46 @@ func _test_features() -> void:
 	_check(Features.filter_help(text, no_treats) == "a\nd\ne\ng", "and leaves out the rest: %s" % [Features.filter_help(text, no_treats).split("\n")])
 	_check(Features.filter_help(text, _build_without(["feeding", "petting"])) == "a\nd\ng", "\"@if a b\" is shown when the build has either")
 
-	var everything := ""
-	for page in HelpPages.pages():
-		everything += str(page["text"]) + "\n"
+	# Each feature's own words: the help has them all, and a build that leaves out one feature (or
+	# every one) has none of that one's. A new feature needs its words here too.
+	var words_of := {
+		"petting": ["Stroke it", "[b]Pet[/b]", "Petting", "petted", "a pat puts"],
+		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up"],
+		"moods": ["Moods", "dizzy", "full up"],
+		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
+		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
+		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
+		"achievements": ["chievement"],
+		"steam_workshop": ["Workshop"],
+		"inbox": ["inbox folder", "import-inbox", "The inbox", "_failed"],
+		"dropped_files": ["Drop pictures", "from a file", "drag a picture", "drag the .zip", "Drag it onto your buddy"],
+		"api_keys": ["AI key"],
+	}
+	var everything := _help_text()
 	var original := BuddyConfig.current()
-	BuddyConfig.use(_build_without(["petting", "feeding", "moods", "break_reminders"]))
-	var bare := ""
-	for page in HelpPages.pages():
-		bare += str(page["text"]) + "\n"
-	BuddyConfig.use(original)
 	var traces := PackedStringArray()
-	for words: String in ["Give a treat", "[b]Pet[/b]", "Petting", "Moods", "Remind me to take breaks", "Break reminders", "biscuit", "dizzy"]:
-		if not everything.contains(words):
-			traces.append("missing " + words)
-		if bare.contains(words):
-			traces.append("left over " + words)
+	for f in Features.all():
+		if not words_of.has(f.id):
+			traces.append("no words listed for " + f.id)
+	for id: String in words_of.keys():
+		BuddyConfig.use(_build_without([id]))
+		var without := _help_text()
+		for words: String in words_of[id]:
+			if not everything.contains(words):
+				traces.append("missing " + words)
+			if without.contains(words):
+				traces.append("without %s, left over: ...%s..." % [id, without.substr(maxi(0, without.find(words) - 50), 100)])
+	BuddyConfig.use(_build_without(words_of.keys()))
+	var bare := _help_text()
+	BuddyConfig.use(original)
+	for id: String in words_of.keys():
+		for words: String in words_of[id]:
+			if bare.contains(words):
+				traces.append("left over with every feature out: " + words)
 	for marker: String in ["@if", "@end"]:
-		if everything.contains(marker):
+		if everything.contains(marker) or bare.contains(marker):
 			traces.append("%s left in: ...%s..." % [marker, everything.substr(maxi(0, everything.find(marker) - 40), 80)])
-	_check(traces.is_empty(), "the help tells of petting, treats, moods and break reminders, and a build without them has no word of them: %s" % [traces])
+	_check(traces.is_empty(), "the help tells of every feature, and a build that leaves one out has no word of it: %s" % [traces])
 
 	# Achievements about a feature the build leaves out are neither shown nor given.
 	var a := Achievements.load_all()
@@ -3589,9 +3640,30 @@ func _test_features() -> void:
 	var goals := {}
 	for d in a.definitions:
 		goals[d.id] = d
-	_check(goals["A_BIT_OF_EVERYTHING"].goal == MateBrain.TREATS.size() and goals["GENTLE_TOUCH"].features == PackedStringArray(["petting"])
-		and goals["NOT_ANOTHER_BITE"].features == PackedStringArray(["feeding", "moods"]),
-		"A Bit of Everything asks for every treat, and each new achievement names its features")
+	var features_of := {"GENTLE_TOUCH": ["petting"], "WELL_LOVED": ["petting"], "SNACK_TIME": ["feeding"],
+		"A_BIT_OF_EVERYTHING": ["feeding"], "NOT_ANOTHER_BITE": ["feeding", "moods"], "SEEING_STARS": ["moods"],
+		"PEEKABOO": ["hide_and_seek"], "EAGLE_EYED": ["hide_and_seek"], "PLAYMATES": ["hide_and_seek_mates"],
+		"SHARING_IS_CARING": ["steam_workshop"], "ADOPTED": ["steam_workshop"]}
+	var wrong := PackedStringArray()
+	for d in a.definitions:
+		if d.features != PackedStringArray(features_of.get(d.id, [])):
+			wrong.append("%s %s" % [d.id, d.features])
+	_check(goals["A_BIT_OF_EVERYTHING"].goal == MateBrain.TREATS.size() and wrong.is_empty(),
+		"A Bit of Everything asks for every treat, and each achievement about a feature names it: %s" % [wrong])
+	var counts := []
+	for off: String in ["petting", "moods"]:
+		BuddyConfig.use(_build_without([off]))
+		counts.append(a.shown().size())
+	BuddyConfig.use(original)
+	_check(counts == [28, 28], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+
+
+## Every help page, titles too, as the build in use has it.
+func _help_text() -> String:
+	var text := ""
+	for page in HelpPages.pages():
+		text += str(page["title"]) + "\n" + str(page["text"]) + "\n"
+	return text
 
 
 ## A build whose treats wait for a Steam DLC.
@@ -3692,9 +3764,12 @@ func _test_petting_and_treats() -> void:
 	brain.pet()
 	_check(not brain.is_dizzy(), "a pat puts that right")
 	_run([brain], 3.0, now)
-	brain.poke()
-	_run([brain], MateBrain.DIZZY_WINDOW + 1.0, now)
-	_check(not brain.is_dizzy(), "a poke now and then never makes it dizzy")
+	events.clear()
+	for i in range(MateBrain.DIZZY_POKES):
+		brain.poke()
+		_run([brain], MateBrain.DIZZY_WINDOW / (MateBrain.DIZZY_POKES - 1) + 0.05, now)
+	_check(not brain.is_dizzy() and not events.has(["dizzy", ""]),
+		"as many pokes, spread out so the first is old by the last, never make it dizzy: %s" % [events])
 
 	# Moods switched off by the player, or left out of the build.
 	settings.moods = false
@@ -3792,15 +3867,21 @@ func _test_petting_and_treats() -> void:
 		"dizzy, three stars go round its head (%d), and they go when it gets over it" % while_dizzy)
 
 	# Interrupted: picked up while eating, the treat goes.
-	brain.feed("apple")
-	_run([brain], 0.5, now)
-	brain.begin_drag()
-	_run([brain], 0.1, now)
+	var carried := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([carried], 0.3, now)
+	var given := carried.feed("apple")
+	_run([carried], 0.5, now)
+	var treat_before := false
+	for p in carried.particles.items:
+		treat_before = treat_before or p.kind == Particle.Kind.TREAT
+	carried.begin_drag()
+	_run([carried], 0.1, now)
 	treat_left = false
-	for p in brain.particles.items:
+	for p in carried.particles.items:
 		treat_left = treat_left or p.kind == Particle.Kind.TREAT
-	_check(not treat_left and brain.eating() == "", "picked up in the middle of a treat, the treat goes")
-	brain.end_drag()
+	_check(given and treat_before and not treat_left and carried.eating() == "",
+		"picked up in the middle of a treat, the treat goes (given %s, there before %s)" % [given, treat_before])
+	carried.end_drag()
 
 	# Every buddy, drawn in code or made of pictures, can be petted and fed with no pictures of its own.
 	var broken := PackedStringArray()
@@ -3834,6 +3915,71 @@ func _test_petting_and_treats() -> void:
 	reacting.update(1.0 / 60.0)
 	_check(pet_clip == "react_pet" and reacting.clip() == "react_eat" and own.prepared.has("react_pet") and own.prepared.has("react_eat"),
 		"a buddy with its own react_pet and react_eat clips shows those (%s, %s)" % [pet_clip, reacting.clip()])
+	# Its own clip moves as drawn: no rocking, squashing or hopping on top, though the treat is
+	# still bitten and the hearts still come.
+	var most_lean := 0.0
+	var most_squash := 0.0
+	var highest := 0.0
+	var bitten := 0
+	var hearted := false
+	var own_treat: Particle = null
+	# (Measured once the pose has settled from standing, which breathes, until the treat is eaten.)
+	for i in range(roundi((MateBrain.EAT_SECONDS + 0.3) * 60.0)):
+		now[0] += 1.0 / 60.0
+		reacting.update(1.0 / 60.0)
+		var into := (i + 2) / 60.0
+		if into > 0.35 and into < MateBrain.EAT_SECONDS - 0.05:
+			most_lean = maxf(most_lean, absf(reacting.body.lean))
+			most_squash = maxf(most_squash, absf(reacting.body.scale_y - 1.0))
+			highest = maxf(highest, absf(reacting.body.y))
+		for p in reacting.particles.items:
+			own_treat = p if p.kind == Particle.Kind.TREAT else own_treat
+			hearted = hearted or p.kind == Particle.Kind.HEART
+		if own_treat != null:
+			bitten = maxi(bitten, own_treat.bites)
+	reacting.pet(true)
+	for i in range(90):
+		now[0] += 1.0 / 60.0
+		reacting.update(1.0 / 60.0)
+		if i > 20:
+			most_lean = maxf(most_lean, absf(reacting.body.lean))
+			most_squash = maxf(most_squash, absf(reacting.body.scale_y - 1.0))
+	_check(most_lean < 0.01 and most_squash < 0.001 and highest < 0.001 and bitten == 3 and hearted,
+		"and they play as drawn: nothing rocks, squashes or hops them (lean %.2f, squash %.3f, hop %.3f), while the treat is bitten (%d) and hearts come"
+		% [most_lean, most_squash, highest, bitten])
+
+	# A treat wakes a napping mate, which then stays up a while, as after a click.
+	var napper := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([napper], 0.3, now)
+	napper.set("_awake", 1000.0)
+	napper.sleep()
+	var woke := napper.feed()
+	_check(woke and napper.state == MateBrain.State.EAT and float(napper.get("_awake")) < 1.0,
+		"a treat wakes a napping mate, and it stays up a while before it naps again")
+
+	# The hop of a cheer is straight up, however the last poke leaned.
+	var hopper := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([hopper], 0.5, now)
+	hopper.poke(1.0)
+	_run([hopper], 1.5, now)
+	hopper.cheer()
+	_run([hopper], 0.1, now)
+	_check(absf(hopper.body.lean) < 1.0, "a cheer hops straight up, not leaning the way an old poke did (%.1f)" % hopper.body.lean)
+
+	# Getting over being dizzy, the sway eases off rather than stopping with a jump.
+	var swaying := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([swaying], 0.3, now)
+	for i in range(MateBrain.DIZZY_POKES):
+		swaying.poke()
+		_run([swaying], 0.3, now)
+	var was := swaying.body.lean
+	var biggest_step := 0.0
+	for i in range(roundi((MateBrain.DIZZY_SECONDS + 1.0) * 60.0)):
+		now[0] += 1.0 / 60.0
+		swaying.update(1.0 / 60.0)
+		biggest_step = maxf(biggest_step, absf(swaying.body.lean - was))
+		was = swaying.body.lean
+	_check(not swaying.is_dizzy() and biggest_step < 2.0, "the dizzy sway eases off (%.2f degrees in a frame at most)" % biggest_step)
 
 	# The stroke of a hand, told from the pointer passing by.
 	var strokes := StrokeDetector.new()
@@ -3859,10 +4005,43 @@ func _test_petting_and_treats() -> void:
 		slow += 1 if strokes.motion(Vector2(400.0 + (i % 2) * 60.0, 300.0), 150.0, 9000 + i * 900) else 0
 	_check(passing == 0 and trembling == 0 and slow == 0, "passing over the mate, a trembling hand or very slow moves are not petting (%d, %d, %d)" % [passing, trembling, slow])
 	_check(to_and_fro == [3, 4], "stroking to and fro is: from the third turn on, every turn is a stroke (%s)" % [to_and_fro])
+	# A pass with hitches: the hand stops, goes back a pixel, and goes on.
+	var hitched := 0
+	strokes.reset()
+	var hx := 300.0
+	for i in range(60):
+		hx += -1.0 if i % 6 == 5 else 8.0
+		hitched += 1 if strokes.motion(Vector2(hx, 300.0), 150.0, 12000 + i * 16) else 0
+	# A pass that waves up and down on its way across.
+	var waving := 0
+	strokes.reset()
+	for i in range(64):
+		var leg := i % 16
+		var wy := (leg * 3.0) if leg < 8 else (48.0 - leg * 3.0)
+		waving += 1 if strokes.motion(Vector2(200.0 + i * 8.0, 300.0 + wy), 150.0, 14000 + i * 16) else 0
+	_check(hitched == 0 and waving == 0, "nor is a pass that hitches back a pixel now and then, or waves up and down on its way across (%d, %d)" % [hitched, waving])
+	# Stroking on a slant, corner to corner, counts.
+	var slanted := []
+	strokes.reset()
+	t = 16000
+	for turn in range(5):
+		for step in range(6):
+			var d := step * 8.0 if turn % 2 == 0 else 40.0 - step * 8.0
+			t += 16
+			if strokes.motion(Vector2(400.0 + d, 300.0 + d), 150.0, t):
+				slanted.append(turn)
+	_check(slanted == [3, 4], "stroking on a slant is stroking too (%s)" % [slanted])
 	var notches := []
 	for i in range(5):
 		notches.append(strokes.wheel(20000 + i * 100))
 	_check(notches == [false, false, true, true, true] and not strokes.wheel(30000), "three turns of the wheel in a row pet it too; one alone does not")
+	# A touchpad sends a stream of little scrolls: those close together are one turn of the wheel.
+	var pans := []
+	strokes.reset()
+	for i in range(12):
+		pans.append(strokes.pan(40000 + i * 40))
+	_check(pans == [false, false, false, false, false, false, true, false, false, true, false, false],
+		"a touchpad's little scrolls, 40 ms apart, are a turn of the wheel every 120 ms: the third and fourth pet it (%s)" % [pans])
 	library.close_all()
 
 
@@ -3893,16 +4072,16 @@ func _test_gestures() -> void:
 	var body := stage._body_rect()
 	var middle := body.get_center()
 
-	# Stroking it to and fro with no button held pets it.
-	var motion := func(at: Vector2) -> void:
-		var e := InputEventMouseMotion.new()
-		e.position = at
-		stage._unhandled_input(e)
+	# Stroking it to and fro with no button held pets it. On the desktop the stage watches where the
+	# pointer is on the screen, each frame it is near (a mate's window may never be told it moved).
+	var hover := func(local: Vector2) -> void:
+		stage.pointer_at = local + stage.view.origin
+		stage._process(1.0 / 60.0)
 	var stroke := func() -> void:
 		for turn in range(5):
 			for step in range(6):
 				var dx := (step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)
-				motion.call(middle + Vector2(dx - 25.0, 0.0))
+				hover.call(middle + Vector2(dx - 25.0, 0.0))
 				OS.delay_msec(2)
 	stroke.call()
 	_check(brain.state == MateBrain.State.PET and events.has("pet"), "stroking the mate to and fro with the pointer pets it")
@@ -3910,10 +4089,39 @@ func _test_gestures() -> void:
 		stage._process(1.0 / 60.0)
 	# The pointer coming from outside and passing over it once does not.
 	events.clear()
-	motion.call(body.position - Vector2(10.0, 10.0))
+	hover.call(body.position - Vector2(10.0, 10.0))
 	for i in range(30):
-		motion.call(Vector2(body.position.x + i * body.size.x / 30.0, middle.y))
+		hover.call(Vector2(body.position.x + i * body.size.x / 30.0, middle.y))
 	_check(not events.has("pet") and brain.state != MateBrain.State.PET, "the pointer passing over it does not")
+	# Nor does the mate moving to and fro under a pointer that stays still (its window moves, so the
+	# pointer moves across the window, but not across the screen).
+	var still := middle + stage.view.origin
+	var start_x := brain.foot_x
+	for turn in range(5):
+		for step in range(6):
+			var dx := (step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)
+			brain.place(start_x + dx - 25.0, brain.floor_y)
+			stage.pointer_at = still
+			stage._process(1.0 / 60.0)
+			OS.delay_msec(2)
+	brain.place(start_x, brain.floor_y)
+	for i in range(5):
+		stage._process(1.0 / 60.0)
+	_check(not events.has("pet"), "nor the mate swaying to and fro under a still pointer")
+	# Nor moving over it with a button held (carrying something else across it).
+	stage.buttons = MOUSE_BUTTON_MASK_LEFT
+	stroke.call()
+	stage.buttons = 0
+	_check(not events.has("pet"), "nor stroking it with a button held")
+	# On the desktop the window's own reports of the pointer moving are left out of it: the
+	# pointer is watched instead, and counting both would count strokes twice.
+	for turn in range(5):
+		for step in range(6):
+			var e := InputEventMouseMotion.new()
+			e.position = middle + Vector2(((step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)) - 25.0, 0.0)
+			stage._unhandled_input(e)
+			OS.delay_msec(2)
+	_check(not events.has("pet"), "and on the desktop the window's own reports of the pointer moving do not count")
 	# Nor with petting switched off.
 	app.settings.petting = false
 	stroke.call()
@@ -3929,6 +4137,17 @@ func _test_gestures() -> void:
 			stage._unhandled_input(e)
 	wheel.call()
 	_check(events.has("pet"), "rolling the wheel over it pets it")
+	for i in range(200):
+		stage._process(1.0 / 60.0)
+	# A Mac's touchpad or Magic Mouse sends pan gestures instead.
+	events.clear()
+	for i in range(4):
+		var e := InputEventPanGesture.new()
+		e.position = middle
+		e.delta = Vector2(0.0, 1.5)
+		stage._unhandled_input(e)
+		OS.delay_msec(int(StrokeDetector.PAN_STEP * 1000.0) + 15)
+	_check(events.has("pet"), "scrolling over it on a touchpad pets it too")
 	for i in range(200):
 		stage._process(1.0 / 60.0)
 
@@ -3952,6 +4171,40 @@ func _test_gestures() -> void:
 	wheel.call()
 	_check(events.is_empty() and brain.state == MateBrain.State.IDLE, "in a build without petting and treats, neither gesture does anything: %s" % [events])
 	BuddyConfig.use(original)
+
+	# Inside a room (a phone, the web, --inside), the window is the room and stays put: its own
+	# reports of the pointer moving are watched, and only while no button is held.
+	var room_app := _quiet_app()
+	room_app.room = MateRoom.new()
+	var room_window := Window.new()
+	var room := MateStage.new()
+	room.setup(room_app, room_window, MateSettings.new("kori"))
+	room._update_world()
+	room.brain.place(300.0, room.brain.floor_y)
+	room.brain.wake()
+	for i in range(10):
+		room._process(1.0 / 60.0)
+	var room_events: Array = []
+	room.brain.happened.connect(func(what: String, _detail: String) -> void: room_events.append(what))
+	var room_middle := room._body_rect().get_center()
+	var room_stroke := func(mask: int) -> void:
+		for turn in range(5):
+			for step in range(6):
+				var e := InputEventMouseMotion.new()
+				e.position = room_middle + Vector2(((step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)) - 25.0, 0.0)
+				e.button_mask = mask
+				room._unhandled_input(e)
+				OS.delay_msec(2)
+	room_stroke.call(MOUSE_BUTTON_MASK_LEFT)
+	var carried_over := room_events.has("pet")
+	room_stroke.call(0)
+	_check(not carried_over and room_events.has("pet"),
+		"in a room, stroking a mate pets it, but a finger or a held button moving over it (carrying another) does not")
+	room.free()
+	room_window.free()
+	room_app.room.free()
+	room_app.library.close_all()
+	room_app.free()
 
 	# The old gestures are as they were: a click pokes, a double-click dances, a drag carries.
 	var press := func(down: bool) -> void:
@@ -3987,8 +4240,8 @@ func _test_gestures() -> void:
 
 	# The menu: Pet and Give a treat where the build and the player have them, and nothing otherwise.
 	var texts := _menu_texts(stage)
-	_check(texts.has("Pet") and texts.has("Give a treat") and texts.has("Biscuit") and texts.has("Apple") and texts.has("Cupcake")
-		and texts.has("Remind me to take breaks") == (app.breaks != null), "the menu has Pet, and Give a treat with three treats")
+	_check(texts.has("Pet") and _submenu_texts(stage, "Give a treat") == PackedStringArray(["Biscuit", "Apple", "Cupcake"])
+		and texts.has("Remind me to take breaks"), "the menu has Pet, and Give a treat with three treats: %s" % [_submenu_texts(stage, "Give a treat")])
 	app.settings.petting = false
 	texts = _menu_texts(stage)
 	_check(not texts.has("Pet") and texts.has("Give a treat"), "the player can switch Pet out of the menu")
@@ -3998,14 +4251,14 @@ func _test_gestures() -> void:
 	BuddyConfig.use(original)
 	_check(not texts.has("Pet") and not texts.has("Give a treat") and not texts.has("Cupcake") and not texts.has("Apple") and texts.has("Sit down"),
 		"a build without them has no trace of them in the menu: %s" % [texts])
-	var fake_breaks := BreakReminders.new()
-	fake_breaks.app = app
-	app.breaks = fake_breaks
-	texts = _menu_texts(stage)
-	app.breaks = null
-	fake_breaks.free()
-	_check(texts.has("Remind me to take breaks") and not _menu_texts(stage).has("Remind me to take breaks"),
-		"Remind me to take breaks is there only while the app has break reminders, which a build can leave out")
+	# Break reminders follow the build, even while the app runs (a DLC bought or given back).
+	var had := app.break_reminders() != null
+	BuddyConfig.use(_build_without(["break_reminders"]))
+	var without_breaks := _menu_texts(stage)
+	var gone := app.break_reminders() == null and app.breaks == null
+	BuddyConfig.use(original)
+	_check(had and gone and not without_breaks.has("Remind me to take breaks") and _menu_texts(stage).has("Remind me to take breaks")
+		and app.breaks != null, "the app has break reminders, and their menu item, only while the build has them")
 
 	# What they do counts towards the achievements (on top of what the gestures above earned).
 	var before := {}
@@ -4727,6 +4980,9 @@ class TwoScreenStage extends MateStage:
 
 	func _pointer() -> Vector2:
 		return pointer_at
+
+	func _screen_pointer(_max_age: float) -> Vector2i:
+		return Vector2i(pointer_at.round())
 
 	func _buttons_held() -> int:
 		return buttons

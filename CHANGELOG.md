@@ -83,7 +83,7 @@
   every buddy, picture or drawn, can eat them with no new art.
 - **A richer poke.** A clicked buddy leans away from where the click landed as it hops.
 - **Moods**, kept light: after three treats close together a buddy is full up and shakes its head
-  at another for a few minutes, and one poked five times in a few seconds gets dizzy, swaying with
+  at another for a minute or so, and one poked five times in a few seconds gets dizzy, swaying with
   stars going round its head. A pat puts that right. Nothing is saved, and nothing is worked out
   from frame to frame: how full a buddy is comes from the time of its last treat.
 - **A buddy's own clips** for these, if its artist wants them: `react_pet` and `react_eat`
@@ -157,6 +157,38 @@
   3.7% and 3.8%. (One run after the change gave Kori 2.5%, with a peak of 19% for a second: in
   that scenario Kori may still sit down or skate off, which reads pictures; the runs either side
   of it gave 1.6%.)
+
+### Put right after an independent review
+- **Petting on the desktop watches where the pointer is**, each frame it is near a mate, in screen
+  pixels. Before, it waited for the mate's window to be told the pointer moved, which some
+  systems never tell a window that cannot take the focus (macOS; X11 while a Godot window has
+  it), and it counted in the window's own pixels, so a mate swaying under a still pointer could
+  be "petted". In a room, a finger or a held button moving over a mate (carrying another one
+  across it) no longer pets it. A Mac's touchpad and Magic Mouse pet by scrolling too.
+- **A stroke must come back over the same ground**: one way, back at least as far, along one
+  axis, without sweeping much further across meanwhile. A pass that hitches back a pixel, or
+  waves up and down on its way across, is no longer taken for petting; a stroke on a slant
+  still is.
+- **A buddy's own `react_pet` and `react_eat` clips play as drawn**, with no rocking, squashing or
+  hopping added; `docs/MAKING_CHARACTERS.md` gives the times of the treat and its bites.
+- A treat wakes a napping buddy for a while, as a click does. A cheer's hop no longer leans the
+  way an old poke did. Dizzy stars keep up with a thrown buddy, and the dizzy sway eases off
+  instead of stopping with a jump.
+- **No trace means no trace**: the help, the Settings card's title and its Moods note, and the
+  Reset to defaults question now say only what the build has (a build without treats has no
+  crumbs, no "Petting and treats" and no "full up"). The older switches (`achievements`,
+  `steam_workshop`, `inbox_enabled`, `accept_dropped_files`, `allow_api_keys`) take their help
+  with them too, and the Workshop achievements go with the Workshop.
+- An older switch given an unlock rule is left out rather than given away (only the features in
+  `"features"` can wait for an unlock), and the log says so. Break reminders now come and go
+  while the app runs, as an unlock says. `STEAM_FEATURES_OFF` knows the real feature names, takes
+  a feature already left out as done, and is in `docs/STEAM.md`'s table of CI variables.
+- Buddy Studio's Preview follows the player's switches. The drawn-character template says where
+  its mouth is, and Twiga's, Dracula's and Frankie's mouths are where their mouths are. Full up
+  lasts a minute or so, and the help says so (it said a few minutes).
+- The checks that could not fail now can: the interrupted treat, pokes spread out, the treats in
+  the menu, the help for every feature left out on its own, every achievement's features, and
+  break reminders left out of the app. Each was tried against the bug put back.
 
 ## Unreleased: Hana
 

@@ -116,7 +116,7 @@ writes in their own file.
 | --- | --- | --- | --- |
 | `petting` | `true` | Stroke a mate to and fro with the pointer (no button held), or roll the mouse wheel over it, or choose **Pet** in its menu. | Petting |
 | `feeding` | `true` | **Give a treat** in a mate's menu (a biscuit, an apple or a cupcake), or a middle-click. | Treats |
-| `moods` | `true` | A mate is full up for a few minutes after three treats, and gets dizzy when poked again and again. A pat puts it right. | Moods |
+| `moods` | `true` | A mate is full up for a minute or so after three treats close together, and gets dizzy when poked again and again. A pat puts it right. | Moods |
 | `break_reminders` | `true` | Each buddy can remind the player to take a break: the menu item, the Settings card and the reminders. | (each buddy's own) |
 | `hide_and_seek` | `true` | **Play hide and seek** in a mate's menu: 3 to 6 bushes spring up and the mate hides behind one; the player clicks the bush it is behind. Also its help, the achievements `PEEKABOO` and `EAGLE_EYED`, and `--hide-and-seek` for one mate. | Hide and seek |
 | `hide_and_seek_mates` | `true` | **Play hide and seek with...** in a mate's menu, with two mates on one screen: one counts while the other hides. Also its help, the achievement `PLAYMATES`, and `--hide-and-seek` for two mates. | Hide and seek for two mates |
@@ -143,9 +143,11 @@ commas (`feeding,moods`), each named as it is in `config/buddy_config.json` (so 
 by its own name: `achievements`, `inbox_enabled`). It works like `STEAM_ALLOW_API_KEYS`. A name it does not know stops the
 build, so a typing slip never ships a feature by mistake.
 
-**Waiting for an unlock.** Instead of `true` or `false`, a feature can be given a rule
-`"<unlocker>:<value>"`. It is then in the build only while that unlocker says yes. One comes with
-the app:
+**Waiting for an unlock.** Instead of `true` or `false`, a feature kept in the `"features"`
+object can be given a rule `"<unlocker>:<value>"`. It is then in the build only while that
+unlocker says yes. (The older switches, such as `achievements` and `allow_api_keys`, take only
+`true` or `false`: a rule there leaves the feature out, and the log says so.) One unlocker comes
+with the app:
 
 ```json
 { "features": { "feeding": "steam_dlc:1234560" } }

@@ -266,6 +266,8 @@ func _make_tab(key: String) -> Control:
 		# The editor and the preview also run on their own; here they share the Studio's buddies.
 		made.set("embedded", true)
 		made.set("library", library)
+		if key == "preview":
+			made.set("player", settings)
 	return made
 
 

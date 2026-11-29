@@ -10,8 +10,13 @@ Buddy Studio is where buddies are made and changed. Open it from a buddy (right-
 | **Animations** | Point each animation at its pictures, set the grid, the speed and where the feet are, watch it play, and save. |
 | **Preview** | Watch a buddy do anything it can do, at any size and tempo. **Show feet** marks where {app} thinks its feet are. |
 | **Export GIF / PNG** | Save animations as GIFs or PNGs (see *Exporting GIFs and PNGs*). |
+@if api_keys
 | **AI prompts** | Prompts to paste into an AI image tool (see *AI prompts and keys*). |
 | **AI keys** | Where you can add your own AI key, if you want to. |
+@end
+@if not api_keys
+| **AI prompts** | Prompts to paste into an AI image tool (see *AI prompts*). |
+@end
 | **Labels** | Rename anything {app} shows (see *Renaming and customising*). |
 | **Help** | This guide. |
 

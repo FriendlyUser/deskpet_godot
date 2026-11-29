@@ -139,12 +139,13 @@ func _build() -> void:
 	var menu := _popup
 
 	var config := BuddyConfig.current()
+	var breaks := app.break_reminders()  # (null while the build has none)
 
-	if _stage.reminding() and app.breaks != null:
+	if _stage.reminding() and breaks != null:
 		# A break reminder is showing: "not now" comes first.
 		var id := _stage.character.id
 		_add_item(menu, Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}), func() -> void:
-			app.breaks.snooze(id)
+			breaks.snooze(id)
 			_stage.view.dismiss_note())
 		menu.add_separator()
 	if brain.hidden:
@@ -195,7 +196,7 @@ func _build() -> void:
 		_add_check(menu, Labels.text("menu.mingle"), settings.mingle, func() -> void: _toggle_setting("mingle"))
 	_add_check(menu, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
 	_add_check(menu, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
-	if app.breaks != null:
+	if breaks != null:
 		var id := _stage.character.id
 		var on: bool = BreakReminders.settings_for(settings, id)["on"]
 		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))

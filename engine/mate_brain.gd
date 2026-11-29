@@ -111,6 +111,8 @@ const DIGEST_SECONDS := 180.0
 const DIZZY_POKES := 5
 const DIZZY_WINDOW := 5.0
 const DIZZY_SECONDS := 3.5
+## How long (seconds) the dizzy sway takes to come and to go.
+const DIZZY_EASE := 0.3
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -225,6 +227,8 @@ var _fed_at := 0.0
 var _poke_times := PackedFloat64Array()
 var _dizzy_until := -INF
 var _dizzy_stars: Array[Particle] = []
+# How much of the dizzy sway shows, from 0 to 1: it eases in and out over DIZZY_EASE seconds.
+var _sway := 0.0
 var _refuse_t := 10.0
 # A bump from another mate (see bump()): how long ago, which way it was pushed, and how hard.
 var _bump_t := 10.0
@@ -601,8 +605,7 @@ func celebrate() -> void:
 ## [constant DIZZY_POKES] times in a few seconds gets dizzy, and further pokes only make it
 ## dizzier until it gets over it (or is petted).
 func poke(side: float = 0.0) -> void:
-	_poke_t = 0.0
-	_poke_side = clampf(side, -1.0, 1.0) if is_finite(side) else 0.0
+	_hop(side)
 	happened.emit("poke", "")
 	if Features.on("moods", _settings):
 		while not _poke_times.is_empty() and time - _poke_times[0] > DIZZY_WINDOW:
@@ -678,6 +681,8 @@ func feed(treat: String = "") -> bool:
 	if moods:
 		_fullness = fullness() + 1.0
 		_fed_at = time
+	if state == State.SLEEP:
+		_awake = 0.0  # (woken up by it, as by a click: it stays up a while before it naps again)
 	_stop_own_session()
 	_character.prepare(EAT_CLIP)
 	_set_state(State.EAT, EAT_SECONDS, 0.25)
@@ -740,7 +745,7 @@ func remind(act: String) -> void:
 			var twice: Array[DanceMove] = [move, move]
 			start_dance(twice)
 			return
-	_poke_t = 0.0  # the hop it does when it is clicked
+	_hop()  # the hop it does when it is clicked
 
 
 # ---- Games (called by [HideAndSeek]) ------------------------------------------------------
@@ -786,9 +791,17 @@ func come_out(x: float) -> void:
 
 ## Good news in a game: a happy hop with hearts, and confetti.
 func cheer() -> void:
-	_poke_t = 0.0
+	_hop()
 	_emit(DanceMove.Fx.HEARTS)
 	celebrate()
+
+
+## Starts the happy little hop a click gives, leaning away from [param side] (where it was poked:
+## -1 its left edge, 1 its right, 0 straight up). Every hop goes through here, so that one never
+## takes over the lean of an earlier poke.
+func _hop(side: float = 0.0) -> void:
+	_poke_t = 0.0
+	_poke_side = clampf(side, -1.0, 1.0) if is_finite(side) else 0.0
 
 
 ## The mouse is over the mate ([param hover] true) and where it is, from -1 to 1 each
@@ -1137,15 +1150,14 @@ func update(dt: float) -> void:
 		frame.limbs.head_tilt += 16.0 * shake
 		if state != State.SLEEP:
 			frame.limbs.face = LimbPose.Face.NORMAL
-	# Dizzy from too many pokes: it sways, and stars go round its head.
-	if time < _dizzy_until and state != State.SLEEP and state != State.DRAG:
-		frame.body.lean += 8.0 * sin(time * 5.5)
+	# Dizzy from too many pokes: it sways (easing in and out), and stars go round its head (placed
+	# below, once the feet are where they are this frame).
+	var dizzy := is_dizzy() and state != State.SLEEP and state != State.DRAG
+	if dizzy or _sway > 0.0:
+		_sway = move_toward(_sway, 1.0 if dizzy else 0.0, dt / DIZZY_EASE)
+		frame.body.lean += 8.0 * _sway * sin(time * 5.5)
+	if dizzy:
 		frame.limbs.face = LimbPose.Face.DIZZY
-		_circle_stars(frame.body.y)
-	elif not _dizzy_stars.is_empty():
-		for star in _dizzy_stars:
-			star.life = 0.0
-		_dizzy_stars.clear()
 
 	# Blink every few seconds.
 	_blink_in -= dt
@@ -1175,6 +1187,12 @@ func update(dt: float) -> void:
 		x = _clamp_x(x)
 	foot_x = x
 	foot_y = _base_y
+	if dizzy:
+		_circle_stars(frame.body.y)
+	elif not _dizzy_stars.is_empty():
+		for star in _dizzy_stars:
+			star.life = 0.0
+		_dizzy_stars.clear()
 
 	# Loose parts lag behind sideways movement, on a soft spring.
 	var speed := (foot_x - _prev_foot_x) / dt / height if dt > 0.0 else 0.0
@@ -1596,15 +1614,17 @@ func _act_frame(dt: float) -> Array:
 ## The pose while being petted: it rocks gently into the hand with its eyes half shut, and hearts
 ## come out every so often.
 func _pet_frame() -> MoveFrame:
-	var f := _idle_frame()
-	var rock := sin(_state_time * 6.5)
-	f.body.lean += 4.5 * rock
-	f.body.squash(0.03 + 0.02 * absf(rock))
-	f.limbs.head_tilt = 12.0 * rock
-	f.limbs.face = LimbPose.Face.HAPPY
-	f.limbs.eye_open = minf(f.limbs.eye_open, 0.35)
-	f.limbs.arm_l = 22.0 + 6.0 * absf(rock)
-	f.limbs.arm_r = f.limbs.arm_l
+	# A buddy with its own react_pet clip moves as drawn: the brain adds only the hearts.
+	var f := MoveFrame.neutral() if _character.has_clip(PET_CLIP) else _idle_frame()
+	if not _character.has_clip(PET_CLIP):
+		var rock := sin(_state_time * 6.5)
+		f.body.lean += 4.5 * rock
+		f.body.squash(0.03 + 0.02 * absf(rock))
+		f.limbs.head_tilt = 12.0 * rock
+		f.limbs.face = LimbPose.Face.HAPPY
+		f.limbs.eye_open = minf(f.limbs.eye_open, 0.35)
+		f.limbs.arm_l = 22.0 + 6.0 * absf(rock)
+		f.limbs.arm_r = f.limbs.arm_l
 	if time - _pet_hearts_at >= PET_HEARTS_EVERY:
 		_pet_hearts_at = time
 		_emit(DanceMove.Fx.HEARTS)
@@ -1614,10 +1634,15 @@ func _pet_frame() -> MoveFrame:
 ## The pose while eating a treat: it looks up as the treat drops in, takes three bites (each a
 ## squash, with crumbs), and hops for joy once it is gone.
 func _eat_frame(dt: float) -> MoveFrame:
-	var f := _idle_frame()
+	# A buddy with its own react_eat clip moves as drawn: the brain adds only the treat, its
+	# bites (at EAT_BITES), the crumbs and the hearts.
+	var own_clip := _character.has_clip(EAT_CLIP)
+	var f := MoveFrame.neutral() if own_clip else _idle_frame()
 	var t := _state_time
 	var before := t - dt
-	if t < EAT_DROP:
+	if own_clip:
+		pass
+	elif t < EAT_DROP:
 		# Looking up at the treat as it comes.
 		var up := Ease.clamp01(t / EAT_DROP)
 		f.limbs.look_y = 0.8 * up
@@ -1628,15 +1653,15 @@ func _eat_frame(dt: float) -> MoveFrame:
 		f.limbs.face = LimbPose.Face.HAPPY
 	for bite: float in EAT_BITES:
 		var since := t - bite
-		if since >= 0.0 and since < 0.25:
+		if since >= 0.0 and since < 0.25 and not own_clip:
 			f.body.squash(0.07 * sin(since / 0.25 * PI))
 			f.limbs.eye_open = minf(f.limbs.eye_open, 0.3)
 		if before < bite and t >= bite:
 			_take_bite()
 	var last: float = EAT_BITES[EAT_BITES.size() - 1]
 	if before < last + 0.2 and t >= last + 0.2:
-		_poke_t = 0.0  # the hop it does when it is clicked, for joy
-		_poke_side = 0.0
+		if not own_clip:
+			_hop()  # the hop it does when it is clicked, for joy
 		_emit(DanceMove.Fx.HEARTS)
 	if _treat_p != null:
 		_place_treat(t)
@@ -1890,7 +1915,7 @@ func _greet(at: Gathering, f: MoveFrame, dt: float) -> void:
 	if _greet_in >= 0.0:
 		_greet_in -= dt
 		if _greet_in < 0.0:
-			_poke_t = 0.0  # the hop it does when it is clicked
+			_hop()  # the hop it does when it is clicked
 			_emit(DanceMove.Fx.HEARTS)
 	if beat >= at.start_beat:
 		if not members.is_empty() and members[0] == self:
