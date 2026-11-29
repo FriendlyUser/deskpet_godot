@@ -57,7 +57,7 @@ const AGAIN_UNDER := 1.0 / 60.0
 ## exactly as the app plays them (background removed, the same frame times), but uncropped.
 ## Returns a [FrameExporter.Clip], or a [String] saying what went wrong.
 ## [br][br]One thing is left out. Some packs end a looping animation with its first frame once
-## more, shown for a moment (see timings() in tools/puppet_art.py): that keeps the app, which
+## more, shown for a moment (see timings() in tools/paper_puppet.py): that keeps the app, which
 ## draws at fixed instants, from stumbling as the animation starts again. A GIF or a sheet has
 ## no use for it, and a GIF cannot even time so short a frame, so the first frame gets that
 ## moment back instead and the copy is dropped.

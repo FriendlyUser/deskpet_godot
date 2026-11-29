@@ -11,13 +11,13 @@ in his pack.
     python3 make_frames.py --outlines cut.png                     # the picture with every part's outline on it
 
 Sherlock Holmes is the character of Arthur Conan Doyle's stories, who is in the public domain.
-This Sherlock is picture.jpg, in this folder: one drawing of him standing with his magnifying
+This Sherlock is reference.jpg, in this folder: one drawing of him standing with his magnifying
 glass and waving, made with an AI image generator and supplied by the project's author. Every
 frame of every clip is that drawing, moved: this script lifts him off the paper, cuts him into
 parts along the drawn lines (hat, head, eyes, brows, mouth, the glass and the hand that holds
 it, sleeves, coat, legs), paints in what each part hid, and poses the parts like a paper
 puppet, bending them softly so nothing shows a seam. The tools for all of that are in
-tools/puppet_art.py. His violin, the kitten, the paw prints and the like are not in the
+tools/paper_puppet.py. His violin, the kitten, the paw prints and the like are not in the
 picture; they are painted here in its style.
 
 Each clip is a function of time that returns a pose; layers() turns a pose into the things
@@ -33,12 +33,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PACK = HERE.parent
 sys.path.insert(0, str(PACK.parent.parent / "tools"))
-import puppet_art as art                                        # noqa: E402
-from puppet_art import (Chain, Fade, Layer, Lid, Painter, Warp, beyond, both, bump, disc, free, lerp, matrix,  # noqa: E402
+import paper_puppet as art                                        # noqa: E402
+from paper_puppet import (Chain, Fade, Layer, Lid, Painter, Warp, beyond, both, bump, disc, free, lerp, matrix,  # noqa: E402
                         oval, ramp, smooth, smoother, spline, under_curve)
 
 np = art.np
-PICTURE = HERE / "picture.jpg"
+PICTURE = HERE / "reference.jpg"
 
 # ---------------------------------------------------------------- the picture, cut into parts
 # Points are in the picture's own pixels; "l" and "r" are our left and right, as in the

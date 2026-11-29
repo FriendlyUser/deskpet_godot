@@ -248,7 +248,7 @@ func _test_kori() -> void:
 
 
 func _test_sherlock() -> void:
-	print("Sherlock (picture character made from one picture with tools/puppet_art.py)")
+	print("Sherlock (picture character made from one picture with tools/paper_puppet.py)")
 	var result: Variant = SpritePackLoader.load_pack("sherlock", "res://characters/sherlock")
 	_check(result is SpriteCharacter, "Sherlock loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
@@ -278,7 +278,7 @@ func _test_sherlock() -> void:
 
 
 func _test_dracula() -> void:
-	print("Dracula (picture character made from one picture with tools/puppet_art.py)")
+	print("Dracula (picture character made from one picture with tools/paper_puppet.py)")
 	var result: Variant = SpritePackLoader.load_pack("dracula", "res://characters/dracula")
 	_check(result is SpriteCharacter, "Dracula loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
@@ -322,7 +322,7 @@ func _test_dracula() -> void:
 
 ## True if every clip of [param character] changes frame thirty times a second: every change
 ## comes half a screen refresh (1/120 s) before a whole number of thirtieths of a second, which
-## is how tools/puppet_art.py times them (see timings() there), no frame is shown for less
+## is how tools/paper_puppet.py times them (see timings() there), no frame is shown for less
 ## than about a thirtieth, and a frame shown for longer holds still for a whole number of
 ## them. A looping clip may end with its first frame once more, for the last 1/120 s.
 func _thirty_a_second(character: SpriteCharacter) -> bool:
@@ -351,7 +351,7 @@ func _thirty_a_second(character: SpriteCharacter) -> bool:
 ## picture was skipped, or was shown for more or fewer of the app's frames than its time in
 ## the clip asks for. Smooth playing means an empty list.
 ## [br]A clip's last frame is the same picture as its first (see timings() in
-## tools/puppet_art.py), so the two count as one picture, held across the moment the clip
+## tools/paper_puppet.py), so the two count as one picture, held across the moment the clip
 ## starts again.
 func _plays_unevenly(character: SpriteCharacter, fps: int) -> Array:
 	var uneven := []
@@ -416,19 +416,19 @@ func _no_stray_pictures(dir: String) -> Array:
 
 
 func _test_pebble() -> void:
-	print("Pebble (picture character drawn with tools/chibi_art.py)")
+	print("Pebble (a picture puppet made with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("pebble", "res://characters/pebble")
 	_check(result is SpriteCharacter, "Pebble loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
 		return
 	var pebble: SpriteCharacter = result
 	_check(pebble.load_now(true) and pebble.problem() == "", "every clip of Pebble decodes")
-	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 156.0) and pebble.clip_names().size() == 10,
+	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 158.0) and pebble.clip_names().size() == 10,
 		"name, height and ten clips")
 	var dance_names := _dance_names(pebble)
 	_check(dance_names == ["Flipper Flap", "Belly Slide", "Fish Snack", "Snow Day"], "dances in order: %s" % [dance_names])
 	var idle := pebble.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 74 and is_equal_approx(idle.duration(), 8.0), "idle has 74 frames over 8 s")
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
 	# Its three dances are saved at fewer pixels and drawn back up to full size.
 	var scales := {"dance_belly_slide": 0.75, "dance_fish_snack": 0.7, "dance_snow_day": 0.65}
 	var full_size := true
@@ -533,13 +533,14 @@ func _test_ember() -> void:
 	ember.close()
 
 
-## Lark the bard and Rowan the swordsman: drawn by characters/<id>/_source/make_frames.py with the
-## kit in characters/_chibi, saved as WebP sprite sheets.
+## Lark the bard and Rowan the swordsman: each made from one picture, cut into parts and
+## animated by characters/<id>/_source/make_frames.py with tools/puppet_art.py, and saved as WebP
+## sprite sheets.
 func _test_bard_and_swordsman() -> void:
-	print("Lark and Rowan (picture characters drawn by the chibi kit)")
+	print("Lark and Rowan (picture puppets made with tools/puppet_art.py)")
 	var expected := {
-		"lark": ["Lark", 167.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
-		"rowan": ["Rowan", 162.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
+		"lark": ["Lark", 162.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
+		"rowan": ["Rowan", 168.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
 	}
 	for id: String in expected:
 		var want: Array = expected[id]
@@ -909,7 +910,6 @@ func _test_remix() -> void:
 		ids.append(info.id)
 	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
-	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")

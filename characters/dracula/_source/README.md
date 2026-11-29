@@ -5,13 +5,13 @@ which is in the public domain) with slicked-back black hair and a widow's peak, 
 big ruby eyes and one small fang; a tall collar, red inside; a black cape lined with crimson,
 pinned with a ruby brooch; a lace jabot, an embroidered waistcoat, a tailcoat and white gloves.
 
-**He is made from one picture.** `picture.jpg`, in this folder, is a drawing of him standing
+**He is made from one picture.** `reference.jpg`, in this folder, is a drawing of him standing
 and waving, made with an AI image generator and supplied by the project's author. Every frame
 of every clip is that drawing, moved: `make_frames.py` lifts him off the paper, cuts him into
 parts along the drawn lines, paints in what each part hid, and poses the parts like a paper
 puppet. Nothing of him is redrawn, so he looks exactly like the picture in every frame. His
 bats, the smoke and the moon are not in the picture: the script paints those, in the picture's
-style. The tools it uses are in `tools/puppet_art.py`.
+style. The tools it uses are in `tools/paper_puppet.py`.
 
 The app never reads this folder (its name starts with `_`), and it is not part of the builds:
 the picture itself does not ship, only the frames made from it.
@@ -24,7 +24,7 @@ reads the pictures itself, and a kept file is still there to read in an exported
 
 | File | What it is |
 | --- | --- |
-| `picture.jpg` | The picture he is made from, as supplied (1024 x 1024). |
+| `reference.jpg` | The picture he is made from, as supplied (1024 x 1024). |
 | `make_frames.py` | Cuts the picture up, poses it, and builds every sprite sheet, its `.import` file, and `character.json`. |
 | `.gdignore` | An empty file that tells Godot to leave this folder alone, so the editor does not import the picture as a texture. |
 
@@ -171,7 +171,7 @@ it loops. To add a dance, write another function and add a line to `CLIPS` whose
 with `dance_`.
 
 To change the cut, move the points in `cut_picture()` and look at `--parts` and `--outlines`
-(to read points off the picture: `python3 tools/puppet_art.py grid picture.jpg piece.png 300,400,660,600`). To start another
+(to read points off the picture: `python3 tools/paper_puppet.py grid reference.jpg piece.png 300,400,660,600`). To start another
 buddy from a picture of its own, copy this folder, put the picture in it, and work through
 `cut_picture()`, the joints at the top and `layers()`; `docs/MAKING_CHARACTERS.md` has the
 steps.

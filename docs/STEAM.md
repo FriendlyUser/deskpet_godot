@@ -58,9 +58,10 @@ Things a desktop pet needs that are not Steam features, also in the app:
   its own). Exports include `addons/*/license*`. To write the file by hand:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app
-  was written with Claude, Anthropic's AI model; two of its buddies (Sherlock and Dracula) are
-  made from pictures made with an AI image generator, and five more buddies' designs follow
-  AI-generated reference pictures. No AI sound or video generator was used. That page also has
+  was written with Claude, Anthropic's AI model; five buddies (Pebble, Lark, Rowan, Sherlock and
+  Dracula) are made from AI-generated pictures, cut into parts and animated by scripts, and two
+  more (Scarecrow and Jester) follow AI-generated reference pictures that are not in the app. No
+  AI sound or video generator was used. That page also has
   the answers for Steam's content survey.
 
 ## Step 1: Steamworks and GodotSteam
@@ -249,16 +250,15 @@ days for each.
   overlay. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) has the full story and suggested answers. In
   short:
   - **Pre-generated: yes.** Most of the code, the in-app text (help, menus, achievements) and the
-    scripts that draw or move the bundled characters were written with Claude (Anthropic),
+    scripts that make the bundled characters' pictures were written with Claude (Anthropic),
     directed by the developer; the commit history marks every such change. Say so in the survey
     and, if you like, in the store description.
-  - **Two bundled buddies, Sherlock and Dracula, are AI-generated artwork**: each is one picture
-    made with an AI image generator, which a script cuts into parts and moves
-    (`characters/*/_source/`). This is content players see: say so in the survey.
-  - The other bundled buddies are drawn by scripts (`characters/*/_source/make_frames.py`) or by
-    the app's code, not by an AI image tool. The designs of five of them (Pebble, Scarecrow,
-    Jester, Lark, Rowan) follow AI-generated reference pictures, which are not in the app: say
-    that in the survey too.
+  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Sherlock and Dracula are made from
+    pictures the developer generated with an AI image tool: a script cuts each picture into
+    parts and animates them (`characters/*/_source/make_frames.py`, with the picture beside it
+    as `reference.*`). Say that in the survey; it is the part players see. The designs of
+    Scarecrow and Jester follow AI-generated reference pictures that are not in the app, and
+    the other buddies are drawn by scripts with no picture involved.
   - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
     while the app runs. That is live-generated content. Either disclose it (guardrails: the
     player's own key and account, Google's own safety filters, the app asks before every

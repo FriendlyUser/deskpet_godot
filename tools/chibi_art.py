@@ -1,9 +1,10 @@
 """Draws chibi characters for Buddy Studio Desktop, and turns their animations into the sprite
 sheets and character.json the app reads.
 
-Used by the scripts that make Pebble, Scarecrow and Jester
-(characters/<id>/_source/make_frames.py). (Sherlock and Dracula are made another way, each
-from one picture: see tools/puppet_art.py.)
+Used by the scripts that draw Scarecrow and Jester (characters/<id>/_source/make_frames.py);
+its build_pack also writes the packs of Pebble, Lark and Rowan, which are made from pictures
+with tools/puppet_art.py. (Sherlock and Dracula are made from pictures with
+tools/paper_puppet.py, which builds their packs itself.)
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 
     pip install numpy pillow
@@ -836,8 +837,10 @@ def crop(frames, anchor):
     return [f[y0:y1, x0:x1] for f in frames], [round(anchor[0] - x0, 1), round(anchor[1] - y0, 1)], edge
 
 
-def save_sheet(path, frames):
-    """Saves the frames as one picture, a grid SHEET_COLUMNS wide, as lossless WebP."""
+def save_sheet(path, frames, quality=None):
+    """Saves the frames as one picture, a grid SHEET_COLUMNS wide, as lossless WebP. With a
+    `quality` (1 to 100) the colours are saved a little lossily instead, which makes a painted
+    picture several times smaller; how see-through each pixel is stays exact either way."""
     columns = min(len(frames), SHEET_COLUMNS)
     rows = -(-len(frames) // columns)
     h, w = frames[0].shape[:2]
@@ -847,12 +850,15 @@ def save_sheet(path, frames):
     for i, f in enumerate(frames):
         sheet.paste(Image.fromarray(f, "RGBA"), ((i % columns) * w, (i // columns) * h))
     file = path.parent / f"{path.name}_{columns}x{rows}.webp"
-    sheet.save(file, lossless=True, quality=100, method=6, exact=False)
+    if quality is None:
+        sheet.save(file, lossless=True, quality=100, method=6, exact=False)
+    else:
+        sheet.save(file, lossless=False, quality=quality, alpha_quality=100, method=6, exact=False)
     return file, columns, rows
 
 
 def build_pack(pack, name, clips, render, view, base_density, standing_pose, target_height,
-               prepare=None, only=(), sheet=None):
+               prepare=None, only=(), sheet=None, quality=None):
     """Draws every clip of a character and writes its sheets, their .import files and
     character.json into the folder `pack`.
 
@@ -862,6 +868,8 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
     render(pose, density) -> RGBA array of the whole view
     view: (left, top, width, height) of the scene in units (the feet are at 0, 0)
     target_height: how tall the character standing still is on screen, in pixels at 100%
+    quality: None saves the sheets losslessly; 1 to 100 saves their colours lossily (see
+             save_sheet), for painted pictures
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
@@ -885,7 +893,7 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
             if re.fullmatch(re.escape(key) + r"_\d+x\d+\.webp", old_file.name):
                 old_file.unlink()
                 (old_file.parent / (old_file.name + ".import")).unlink(missing_ok=True)
-        file, columns, rows = save_sheet(pack / key, frames)
+        file, columns, rows = save_sheet(pack / key, frames, quality)
         (pack / (file.name + ".import")).write_text('[remap]\n\nimporter="keep"\n')
         entry = {"file": file.name, "columns": columns, "rows": rows, "count": len(frames),
                  "durations": durations, "anchor": anchor}

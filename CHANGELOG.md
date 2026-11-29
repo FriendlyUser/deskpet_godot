@@ -34,17 +34,18 @@
   ends with its first frame once more for the last 1/120 s, so that starting again cannot
   stumble either. A new check plays every clip the way the app does, at 30 and at 60 frames a
   second: every picture is shown, each for its own time.
-- **A new way to make a buddy**: `tools/puppet_art.py` makes one out of a single finished
-  picture, for when the picture itself is what should walk about. It lifts the figure off its
-  paper, cuts it into parts along the drawn lines (a few points are given along a line and the
-  script follows the line between them), paints in what each part hid, poses the parts like a
-  paper puppet, bends them softly where they join, and paints props in the picture's style.
-  `docs/MAKING_CHARACTERS.md` has a section on it, and each of the two buddies'
-  `_source/README.md` tells its own story.
+- **A second kit for picture puppets**, `tools/paper_puppet.py`, written at the same time as
+  `tools/puppet_art.py` (Pebble, Lark and Rowan, below) and for the same job: making a buddy
+  out of a single finished picture, for when the picture itself is what should walk about. It
+  lifts the figure off its paper, cuts it into parts along the drawn lines (a few points are
+  given along a line and the script follows the line between them), paints in what each part
+  hid, poses the parts like a paper puppet, bends them softly where they join, paints props in
+  the picture's style, and builds the pack itself. `docs/MAKING_CHARACTERS.md` describes both
+  kits, and each of the two buddies' `_source/README.md` tells its own story.
 - Exporting an animation (Buddy Studio's Export tab, `--export`) leaves out a last frame that
   is the first frame once more, shown for under 1/60 s: a GIF or a sheet has no use for it.
 - The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
-  (`docs/buddies.gif`) are recorded again with the new two.
+  (`docs/buddies.gif`) are recorded again, with the new two and the new Pebble, Lark and Rowan.
 - **They are bigger.** The two packs take 22 MB on disk together (6 MB before): they hold
   twice the frames or more, and a drawing with grain packs less tightly than flat colour.
   (Saved colours are rounded to the nearest 4 of 255, which cannot be seen and halves the
@@ -54,21 +55,20 @@
   minute after they were last shown.
 
 ### Said plainly
-- **Two bundled buddies are now AI-generated artwork.** The two pictures were made with an AI
+- **Two more bundled buddies are AI-generated artwork.** The two pictures were made with an AI
   image generator, and what players see of Sherlock and Dracula is those pictures, cut up and
-  moved by scripts. Until now no picture in the app came from an image generator, and the
-  disclosure said so; it no longer does. `docs/AI_DISCLOSURE.md`, the README, the About page
-  (`help.about_ai`), `docs/STEAM.md` and the suggested answer for Steam's content survey are
-  changed to match. The two pictures are in the repository
-  (`characters/*/_source/picture.jpg`), because the scripts make everything from them; the
-  builds leave them out.
+  moved by scripts; with Pebble, Lark and Rowan (below) that makes five. `docs/AI_DISCLOSURE.md`,
+  the README, the About page (`help.about_ai`), `docs/STEAM.md` and the suggested answer for
+  Steam's content survey name all five. The two pictures are in the repository, like the other
+  three (`characters/*/_source/reference.jpg`), because the scripts make everything from them;
+  the builds leave them out.
 - Their `height` in `character.json` is 172 for Sherlock (173 before) and 159 for Dracula (162
   before, which counted the bat that hung from his collar): on screen they are as tall as they
   were. The walk, drag and fall clips are a little longer than the old ones (0.6, 0.8 and
   0.4 s); the dances keep their lengths.
 
 ### Checked
-- 505 headless checks (496 before). New ones for the two packs: every clip changes frame
+- 504 headless checks (495 before). New ones for the two packs: every clip changes frame
   thirty times a second; played as the app plays them, at 30 and at 60 frames a second, no
   picture is skipped and each is shown for its own time; no picture file is left in either
   folder that its `character.json` does not use; and an exported walk leaves out the repeated
@@ -76,10 +76,67 @@
 - For each of the 19 clips the script measured the change from every frame to the next, the
   step from the last frame back to the first included: none stands out from its neighbours.
 - Rebuilding a clip from the script in the repository gives the same file, byte for byte.
-- On Godot 4.8 RC 1: the 505 headless checks, the desktop tour (53), the quit check (3 rounds)
-  and the command-line check (43).
+- On Godot 4.8 RC 1, with Pebble, Lark and Rowan's changes merged in: the 504 headless checks,
+  the desktop tour (53), the quit check (3 rounds) and the command-line check (43).
+
+## Unreleased: Pebble, Lark and Rowan made from the author's pictures
+
+### Changed
+- **Pebble, Lark and Rowan are now picture puppets.** Earlier in this release they were drawn
+  from shapes to follow the author's pictures, and still did not look like them. Now each is
+  made from the picture itself (`reference.*` in the buddy's `_source` folder): its script cuts
+  the picture into parts (a head, flippers or arms, legs, a cape, a scarf's ends, a sword, a
+  lute), paints in what each part covered, and moves, turns and bends the parts frame by frame
+  with the new `tools/puppet_art.py`. Standing still, each buddy is its picture, line for line
+  (`python3 make_frames.py --check` compares the two). Eyelids, other mouths, what the picture
+  never showed, props and effects are painted by the scripts in the pictures' own colours.
+  Names, clips, dance names and timings are as before, so settings, saved moves and shared
+  setups carry over.
+  - **Pebble**: breathes and blinks, hops for joy with its flippers out and tilts its head;
+    waddles from foot to foot; polishes its stone and holds it up to admire; naps hugging it
+    with a bubble at its beak. In Belly Slide the whole penguin tips onto its belly and slides
+    there and back; in Snow Day it pats together a little snow penguin with a scarf of its own.
+  - **Lark**: breathes with the weight going from foot to foot and plays a riff with eyes shut;
+    walks with each foot staying where it lands; sits on the floor to play and sing a line.
+    Every hanging thing (locs, the cape's two ends, tassels, earrings, bells, the sash) swings
+    on a spring of its own. The lute's face under the strumming hand is painted so the hand
+    can travel.
+  - **Rowan**: cuts his sword down to level ahead and back up with a wink; sits with it
+    across his lap; in Whirlwind he really turns, with a painted back view of his hood and
+    cape; in Knight's Salute the sword stands upright before his face.
+- Their sizes on screen: Pebble's `height` is 158 (was 156), Lark's 162 (was 167) and Rowan's
+  168 (was 162), set so that each body stands as tall as before with the picture's own
+  proportions. Pebble's idle has 80 frames (74 before) and its sitting clip 72 (48 before, and
+  the sheet is now `sit_10x8.webp`); every other clip has the frame count it had.
+- The three packs' sheets are saved with a little loss in their colours (WebP quality 92 to
+  95; how see-through each pixel is stays exact), because a painted picture packs far less
+  tightly than flat shapes. Together they take 26 MB on disk (20 MB before) and 410 MB with
+  every animation loaded (395 MB before).
+- `tools/chibi_art.py`: `build_pack` and `save_sheet` take a `quality` for that.
+- **Removed `characters/_chibi/`**, the drawing kit the first Lark and Rowan were drawn with:
+  nothing uses it now (it is in the project's history).
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again.
+
+### Said plainly
+- **AI-generated art is now in the app.** The pictures Pebble, Lark and Rowan are made from
+  were made by the author with an AI image generator, and their pixels are in every frame of
+  those three buddies. The AI disclosure (`docs/AI_DISCLOSURE.md`), Help > About, the README,
+  the Steam guide and the suggested answer for Steam's content survey say so. Scarecrow and
+  Jester still only follow reference pictures that are not in the app.
+- `docs/MAKING_CHARACTERS.md` describes both ways of making a buddy with a script: drawn from
+  shapes, or from one picture as a puppet.
+
+### Checked
+- The 495 headless checks pass with the three new packs (every clip decodes, nothing is
+  shrunk on loading, names, clip counts, dance names and timings unchanged).
 
 ## Unreleased: five buddies redrawn
+
+(Pebble, Lark and Rowan were rebuilt again afterwards, from the pictures themselves: see the
+section above. What this section says about how those three are drawn, and that no pixel of a
+reference picture is in the app, was true of this step only. For Scarecrow and Jester it still
+holds.)
 
 ### Changed
 - **Pebble, Scarecrow, Jester, Lark and Rowan have new looks**, each following an AI-generated

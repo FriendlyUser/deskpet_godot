@@ -10,12 +10,12 @@
     python3 make_frames.py --outlines cut.png                     # the picture with every part's outline on it
 
 Count Dracula is the character of Bram Stoker's novel, which is in the public domain. This
-Dracula is picture.jpg, in this folder: one drawing of him standing and waving, made with an
+Dracula is reference.jpg, in this folder: one drawing of him standing and waving, made with an
 AI image generator and supplied by the project's author. Every frame of every clip is that
 drawing, moved: this script lifts him off the paper, cuts him into parts along the drawn
 lines (head, eyes, brows, mouth, collar, coat, arms, legs, cape), paints in what each part
 hid, and poses the parts like a paper puppet, bending them softly so nothing shows a seam.
-The tools for all of that are in tools/puppet_art.py. His bats, the smoke and the moon are
+The tools for all of that are in tools/paper_puppet.py. His bats, the smoke and the moon are
 not in the picture; they are painted here in its style.
 
 Each clip is a function of time that returns a pose; layers() turns a pose into the things
@@ -31,11 +31,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PACK = HERE.parent
 sys.path.insert(0, str(PACK.parent.parent / "tools"))
-import puppet_art as art                                        # noqa: E402
-from puppet_art import (Chain, Group, Layer, Lid, Painter, Warp, beyond, both, bump, capsule, disc, free, lerp, matrix,  # noqa: E402
+import paper_puppet as art                                        # noqa: E402
+from paper_puppet import (Chain, Group, Layer, Lid, Painter, Warp, beyond, both, bump, capsule, disc, free, lerp, matrix,  # noqa: E402
                         oval, ramp, rnd, smooth, smoother, spline, under_curve)
 
-PICTURE = HERE / "picture.jpg"
+PICTURE = HERE / "reference.jpg"
 
 # ---------------------------------------------------------------- the picture, cut into parts
 # Points are in the picture's own pixels. Between two plain points an outline follows the
