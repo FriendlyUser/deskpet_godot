@@ -50,12 +50,12 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 472 automatic checks cover the engine and the toolkit, and a tour of
-  the real app and a run of every command-line option check it from the outside.
+  setting is commented. More than 500 automatic checks cover the engine and the toolkit, and a
+  tour of the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with eleven buddies:
+It comes with twelve buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -222,20 +222,40 @@ Swing** (a thrust up with a hop, a cut down with a crescent of light and sparks,
 wind, and the sword held high in a burst of sparks) and **Knight's Salute** (the sword upright
 before his face, then a bow with his hand on his heart, and a wink).
 
-Pebble, Lark and Rowan are **picture puppets** too. Each is made from one picture of the
-character (`reference.*` in its `_source` folder): the script beside it cuts the picture into
-parts (a head, arms, a cape, a sword, a lute...), paints in what each part covered, and moves,
-turns and bends the parts frame by frame, with `tools/puppet_art.py` (a kit written at the same
-time as Sherlock and Dracula's, for the same job). Standing still, each of them is its
-picture. Lark and Rowan fill the roles DeskDancer's Lyra and Sprig have there (neither can come
-over: Lyra is an artist's drawing, and Sprig is fan art), and share nothing with them but being
-a bard and a swordsman.
+![Biscuit in eight poses](docs/biscuit.png)
 
-**Where the looks come from.** The pictures Pebble, Lark, Rowan, Sherlock and Dracula are made
-from were made by the app's author with an AI image generator, so AI-generated art is in the
-app as those five buddies. Scarecrow, Jester and Frankie each follow a reference picture made
-the same way, but are drawn from shapes by their scripts: no pixel of those three pictures is in
-the app or in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+**Biscuit** is a corgi puppy: a round ginger head with a white blaze down the middle, huge
+glossy brown eyes, a black button nose and its tongue hanging out, two enormous ears with pink
+insides, a lick of hair on top, a white ruff of fur on its chest, white socks with pink pads,
+and a bushy tail with a white tip. It sits and pants with its tail wagging, cocks an ear, tips
+its head to one side and then the other, and drums its front paws on the floor when it is
+pleased. It gets up on all four legs to trot about with its tail up; lies down to look about,
+yawn hugely and rest its chin on its paws; and sleeps there with its ears gone soft, a paw
+twitching as it dreams. Its ears, the lick of hair and its tail flop and swing with every move.
+It drums its paws through every built-in dance move (**Tippy Taps**) and has three dances of
+its own: **Zoomies**, a play bow and off it tears to one side, right across to the other and
+back, to skid to a stop in a puff of dust; **Biscuit Time**, when a biscuit is thrown to it and
+it jumps to snap it out of the air, munches it up with crumbs flying and is delighted; and
+**Good Dog!**, eight seconds of its tricks: paw, spin, down, speak, and a jump as high as it
+can go. Its picture looks to the left, so it is the first buddy whose `character.json` says
+`"facing": "left"`: the app turns it round when it walks to the right. It is made from its
+picture by the script in `characters/biscuit/_source`. Pick it under **Character**, or start
+with `-- --character biscuit`.
+
+Pebble, Lark, Rowan and Biscuit are **picture puppets** too. Each is made from one picture of
+the character (`reference.*` in its `_source` folder): the script beside it cuts the picture
+into parts (a head, arms, a cape, a sword, a lute, ears, a tail...), paints in what each part
+covered, and moves, turns and bends the parts frame by frame, with `tools/puppet_art.py` (a kit
+written at the same time as Sherlock and Dracula's, for the same job). At rest, each of them is
+its picture. Lark and Rowan fill the roles DeskDancer's Lyra and Sprig have there (neither can
+come over: Lyra is an artist's drawing, and Sprig is fan art), and share nothing with them but
+being a bard and a swordsman.
+
+**Where the looks come from.** The pictures Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula
+are made from were made by the app's author with an AI image generator, so AI-generated art is
+in the app as those six buddies. Scarecrow, Jester and Frankie each follow a reference picture
+made the same way, but are drawn from shapes by their scripts: no pixel of those three pictures
+is in the app or in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -455,10 +475,10 @@ characters/            the characters that come with the app
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (drawn by _source scripts)
   frankie/             Frankie the little monster (the same)
-  pebble/, lark/, rowan/, sherlock/, dracula/
-                       Pebble the penguin, Lark the bard, Rowan the swordsman, Sherlock the detective
-                       and Dracula the vampire: picture puppets, each made from the picture in its
-                       _source folder by the script beside it
+  pebble/, lark/, rowan/, biscuit/, sherlock/, dracula/
+                       Pebble the penguin, Lark the bard, Rowan the swordsman, Biscuit the corgi
+                       puppy, Sherlock the detective and Dracula the vampire: picture puppets, each
+                       made from the picture in its _source folder by the script beside it
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -471,8 +491,8 @@ tools/                 for people making characters
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
   chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester, Frankie),
-                       and the builder of their packs and of Pebble's, Lark's and Rowan's
-  puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan)
+                       and the builder of their packs and of Pebble's, Lark's, Rowan's and Biscuit's
+  puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan, Biscuit)
   paper_puppet.py      the same, with a pack builder of its own, at 30 frames a second (Sherlock, Dracula)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
@@ -655,9 +675,9 @@ older one by hand until then.
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
 help, and the scripts that make the pictures of its buddies) was written by **Claude**,
 Anthropic's AI model, in Claude Code, with David Li directing the work. Every such commit says
-so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Sherlock and Dracula are made
-from pictures the author made with an AI image generator**: a script cuts each picture into
-parts and animates them, so what you see of those five is AI-generated artwork, animated by
+so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula
+are made from pictures the author made with an AI image generator**: a script cuts each picture
+into parts and animates them, so what you see of those six is AI-generated artwork, animated by
 code. Scarecrow, Jester and Frankie follow AI-generated reference pictures that are not in the
 app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No
 AI sound or video generator was used.
@@ -677,10 +697,10 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are original characters made for
-Buddy Studio Desktop, which is built with the Godot engine. Sherlock, Dracula and Frankie are
-chibi versions of three public-domain characters: Arthur Conan Doyle's detective, Bram Stoker's
-vampire and the creature of Mary Shelley's *Frankenstein*.
+Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan and Biscuit are original characters
+made for Buddy Studio Desktop, which is built with the Godot engine. Sherlock, Dracula and
+Frankie are chibi versions of three public-domain characters: Arthur Conan Doyle's detective,
+Bram Stoker's vampire and the creature of Mary Shelley's *Frankenstein*.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

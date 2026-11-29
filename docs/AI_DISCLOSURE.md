@@ -16,7 +16,7 @@ and steered, and merged into the project by David Li:
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
 - the Python scripts that make the pictures of Kori, Ember, Pebble, Sherlock, Dracula,
-  Scarecrow, Jester, Frankie, Lark and Rowan (`characters/*/_source/make_frames.py`), the tools
+  Scarecrow, Jester, Frankie, Lark, Rowan and Biscuit (`characters/*/_source/make_frames.py`), the tools
   they use (`tools/chibi_art.py`, which draws from shapes and builds the sprite sheets, and
   `tools/puppet_art.py` and `tools/paper_puppet.py`, which cut a picture into parts and animate
   them), and the code that draws Remix.
@@ -27,18 +27,18 @@ twelve of them, Claude Opus 5.5 for one) and a link to the Claude Code session. 
 are David Li's: four changes of his own and three merges of Claude's pull requests. Later
 commits keep marking Claude's part the same way, with `git log` showing it.
 
-**What an AI image generator made.** The pictures that Pebble, Lark, Rowan, Sherlock and Dracula
-are made from. David Li made one picture of each with an AI image generator. Pebble's, Lark's
-and Rowan's are in this repository, beside each buddy's script
-(`characters/<name>/_source/reference.jpg`, and `reference.webp` for Lark); Sherlock's and
-Dracula's are not kept in it any more (they were for a while, so its history has them). For
-each, Claude wrote a script that cuts the picture into parts (a head, arms, a cape, a sword, a
-lute, a magnifying glass...), paints in what each part covered, and moves, turns and bends the
-parts like a cut-out puppet to make every frame of the buddy's animations. So AI-generated art
-is in the app: the pixels of those five pictures are in every frame of those five buddies. What
-the scripts add on top is painted by code: other mouths, eyelids, what a part hid, and props and
-effects such as snow, music notes, sparks, the trail of a sword, Dracula's bats and Sherlock's
-violin and kitten. The builds leave the pictures themselves out and carry only the frames made
+**What an AI image generator made.** The pictures that Pebble, Lark, Rowan, Biscuit, Sherlock
+and Dracula are made from. David Li made one picture of each with an AI image generator.
+Pebble's, Lark's, Rowan's and Biscuit's are in this repository, beside each buddy's script
+(`characters/<name>/_source/reference.jpg`, and `reference.webp` for Lark and Biscuit);
+Sherlock's and Dracula's are not kept in it any more (they were for a while, so its history has
+them). For each, Claude wrote a script that cuts the picture into parts (a head, arms, a cape,
+a sword, a lute, a magnifying glass, ears, a tail...), paints in what each part covered, and
+moves, turns and bends the parts like a cut-out puppet to make every frame of the buddy's
+animations. So AI-generated art is in the app: the pixels of those six pictures are in every
+frame of those six buddies. What the scripts add on top is painted by code: other mouths,
+eyelids, what a part hid, and props and effects such as snow, music notes, sparks, the trail of
+a sword, Dracula's bats, Sherlock's violin and kitten, and Biscuit's biscuit. The builds leave the pictures themselves out and carry only the frames made
 from them.
 
 **What an AI image generator had a part in.** The *designs* of Scarecrow, Jester and Frankie.
@@ -75,8 +75,8 @@ Steam asks whether a game uses generative AI for content players see, made befor
 ("pre-generated") or while the game runs ("live-generated"), and, for live-generated content, what
 guardrails are in place. Suggested answers, to adjust if anything above changes:
 
-> **Pre-generated content.** Yes. Five of the bundled characters (Pebble, Lark, Rowan, Sherlock
-> and Dracula) are made from pictures the developer generated with an AI image generator: a
+> **Pre-generated content.** Yes. Six of the bundled characters (Pebble, Lark, Rowan, Biscuit,
+> Sherlock and Dracula) are made from pictures the developer generated with an AI image generator: a
 > script cuts each picture into parts and animates them, so AI-generated art is shown in the
 > app. The designs of three more (Scarecrow, Jester and Frankie) are based on AI-generated
 > reference pictures, which are not in the app; their pictures, like those of the other bundled

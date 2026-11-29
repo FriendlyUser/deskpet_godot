@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased: Biscuit
+
+### New
+- **Biscuit**, a corgi puppy: a round ginger head with a white blaze, huge glossy brown eyes, a
+  black button nose and its tongue hanging out, two enormous ears with pink insides, a lick of
+  hair on top, a white ruff of fur on its chest, white socks with pink pads and a bushy tail
+  with a white tip. It sits and pants with its tail wagging, cocks an ear, tips its head to one
+  side and the other, and drums its front paws on the floor when it is pleased; gets up on all
+  four legs to trot about; lies down to look about, yawn and rest its chin on its paws; and
+  sleeps there with its ears gone soft and a paw twitching. It drums its paws on every beat of
+  the built-in moves (**Tippy Taps**) and has three dances of its own: **Zoomies** (a play bow,
+  and it tears off to one side, right across to the other and back, to skid to a stop in a
+  puff of dust), **Biscuit Time** (it jumps to snap a thrown biscuit out of the air, munches it
+  up with crumbs flying and is delighted), four seconds each, and **Good Dog!** (eight seconds
+  of its tricks: paw, spin, down, speak, and a jump as high as it can go). Pick it under
+  **Character**, or start with `-- --character biscuit`.
+- It is a **picture puppet**, like Pebble, Lark and Rowan: made from one picture supplied by
+  the author (`characters/biscuit/_source/reference.webp`, made with an AI image generator) by
+  `characters/biscuit/_source/make_frames.py` with `tools/puppet_art.py`. The script takes the
+  picture off its white paper (white fur on white paper: the places the two meet are marked by
+  hand), cuts it into parts (head, mouth, brows, ears, the lick of hair, body, tail, front legs,
+  hind paws), paints in what each part covered, and moves, turns and bends the parts. Sitting
+  still, Biscuit is the picture: inside the figure no pixel of the first idle frame differs
+  from it by more than 7 of 255, and its edge is the same to 0.002 (`make_frames.py --check`).
+  What the picture does not have is painted by the script: eyelids, a shut mouth, the hind legs
+  it stands on, and its props. It takes about 127 MB with every animation loaded (20 MB sitting
+  about) and 8.6 MB on disk, and rebuilds to the same files.
+- **A buddy's artwork may face left.** Biscuit's picture looks to the left, and its pack is the
+  first to say `"facing": "left"`: the app has always mirrored such a pack to walk to the right,
+  and now a buddy that comes with it does so. `tools/chibi_art.py`'s `build_pack` takes
+  `facing="left"` to write that.
+
+### Changed
+- The README, the About page, the help, the guides and the AI disclosure name Biscuit: it is
+  the sixth buddy made from an AI-generated picture (with Pebble, Lark, Rowan, Sherlock and
+  Dracula), and its picture is in the repository, like Pebble's, Lark's and Rowan's.
+  `docs/MAKING_CHARACTERS.md` points to its script for a four-legged animal, for white fur on
+  white paper, and for artwork that faces left.
+
+### Checked
+- On Godot 4.8 RC 1: the 531 headless checks (9 of them Biscuit's own, and its turns in the
+  library and simulated-life checks), the command-line check, where `--check-character` says
+  "Everything looks good" for it (45), the desktop tour (53) and the quit check (3 of 3 rounds,
+  with twelve buddies).
+
 ## Unreleased: Frankie
 
 ### New

@@ -248,7 +248,7 @@ A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the 
 a `scale` in `character.json` so the app draws it back up to size: that is how the
 ten-second dances keep their memory down.
 
-**From one picture, as a puppet.** Pebble, Lark, Rowan, Sherlock and Dracula each start from a
+**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula each start from a
 single finished picture of the character (`reference.*` in the `_source` folder, though
 Sherlock's and Dracula's are not kept in the repository; theirs were made by the app's author
 with an AI image generator). The script cuts the picture into parts (a head, arms, legs, a cape,
@@ -257,7 +257,7 @@ by frame like a cut-out puppet. Standing still, the buddy is the picture, line f
 this when you have one picture you love and want it to move without it being redrawn.
 
 There are two kits for it, written at the same time for different buddies; either can be
-copied. Pebble, Lark and Rowan use `tools/puppet_art.py`, and `build_pack` from
+copied. Pebble, Lark, Rowan and Biscuit use `tools/puppet_art.py`, and `build_pack` from
 `tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
 `tools/paper_puppet.py`, which also builds the pack itself, at 30 frames a second.
 
@@ -267,9 +267,13 @@ With `tools/puppet_art.py`:
    beside it so that Godot does not import it. A plain background of one colour is easiest to
    cut away.
 2. Copy the script of the buddy most like yours (Pebble: a round animal; Lark: a person holding
-   something across the body; Rowan: a person with a cape and something held up). Every number
-   in it that is a place in the picture has to be read off your picture again: the parts'
-   shapes, the joints they turn about, and where the feet stand.
+   something across the body; Rowan: a person with a cape and something held up; Biscuit: a
+   four-legged animal, sitting, that also gets up on its legs to walk and lies down). Every
+   number in it that is a place in the picture has to be read off your picture again: the
+   parts' shapes, the joints they turn about, and where the feet stand. Biscuit's script also
+   shows two harder cases: a picture on white paper of an animal with white fur, where the
+   places the two meet are marked by hand; and a picture that looks to the left (its pack says
+   `"facing": "left"`, and the app mirrors it to walk to the right).
 3. Look at the parts by themselves and at the buddy on white, on green and on black before
    building everything; the top of each script lists its quick looks.
 
