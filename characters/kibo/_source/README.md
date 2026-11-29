@@ -70,20 +70,23 @@ his too. Along the edge each pixel is then made as see-through as it is close to
 measured against the colour it runs up to, and the white is taken out of those pixels, so no
 pale rim is left on a dark desktop.
 
-**Into parts.** The hands and the feet, which are pale grey against dark fur, are told from what
-is round them by colour (and so is the pale belly that shows between and below the hands). The
-other cuts are polygons along the picture's dark lines, read off the picture and listed in the
-script. Each part that lies on top of another takes the whole of its own outline with it, and
-the part beneath is carried on under it, so that nothing shows through when it moves.
+**Into parts.** The feet, which are pale grey against dark fur, are told from what is round them
+by colour, and so are the hands from the pale chest and belly round them (above them, between
+them and below them), up to the hands' own dark outlines: none of the chest goes with a hand.
+The other cuts are polygons along the picture's dark lines, read off the picture and listed in
+the script. Each part that lies on top of another takes the whole of its own outline with it,
+and the part beneath is carried on under it, so that nothing shows through when it moves.
 
 | Part | Turns about (units) | Painted in, where the picture hid it |
 | --- | --- | --- |
 | `head`: the head, with the face and the fur under the chin | the neck, (370, 405) | |
-| `ear_l`, `ear_r` | where they join the head, (236, 250) and (496, 285) | each carried on behind the head |
+| `ear_l`, `ear_r` | where they join the head, (236, 250) and (496, 285); an ear bends out from the head, and stays where it meets it | each carried on behind the head |
 | `torso`: the body, its chest and belly and the fur round them | swells about its base, (366, 674) | the fur of the chest up under the chin; its sides and its pale front behind the arms and hands, with its outline down its sides; its belly and the fur between its legs behind the legs and the feet. The patches of fur painted in are given the grain of the picture's own fur |
+| `chest_clean`: a thin ring of chest round the hands | with the body | (painted: see **Arms**) |
 | `arm_l`, `arm_r`: each arm with its hand (the right one with the vine) | the shoulders, (186, 428) and (546, 424) | |
 | `cap_l`, `cap_r`: the fur of each shoulder | with the body | (the picture's own, laid over the top of the arm: see below) |
-| `thigh_l`, `thigh_r`: the two great tufts of fur he sits on, which are his legs | lean from under the arms | each carried on up under its arm, with the line of its top, and in behind its foot |
+| `thigh_l`, `thigh_r`: the two great tufts of fur he sits on, which are his legs | lean from their tops, under the body; turn about where they meet the floor | each carried on up under its arm and in behind its foot, with its outline drawn all round what was hidden: from where the picture's outline goes under the arm, over its top and down its inner side to the floor |
+| `leg_line_l`, `leg_line_r` | with the legs | (the line down the inner side of each leg where the picture shows a little of the leg there, between the hand and the foot: drawn only once the leg has moved) |
 | `foot_l`, `foot_r` | the heels, (300, 664) and (392, 668) | |
 
 The floor is at y = 674 (`FEET`); that point of every frame is the anchor in `character.json`.
@@ -92,10 +95,13 @@ The floor is at y = 674 (`FEET`); that point of every frame is the anchor in `ch
 line in the picture to cut along: each arm is cut through the fur of its shoulder, softly, and
 a cap of that fur, the picture's own, lies over the top of the arm. The arm turns about its
 shoulder under the cap, and no edge shows. Behind each arm the body has its own side, with its
-outline, and its pale front behind the hands. An arm can also reach: its hand is carried out or
-in, and the arm drawn out or gathered in between (`reached`). Raised high, an arm comes up from
-behind the shoulder: it is drawn behind the body then, cut off cleanly at the shoulder
-(`arm_l_up`, `arm_r_up`, past `RAISED` degrees).
+outline, and its pale front behind the hands. Right beside the hands the chest is the
+picture's own, with a trace of the hands' outlines in it, so that sitting still he is the
+picture; once a hand moves, a clean ring of chest painted round the hands is laid over it
+(`chest_clean`). An arm can also reach: its hand is carried out or in, and the arm drawn out or
+gathered in between (`reached`). Raised high, an arm comes up from behind the shoulder: it is
+drawn behind the body then, cut off cleanly at the shoulder (`arm_l_up`, `arm_r_up`, past
+`RAISED` degrees).
 
 **The face.** At rest the picture's face is not touched. For each eye there are four other
 states: half shut, shut (a curve that hangs down), smiling (a curve that arches up) and screwed
@@ -108,11 +114,14 @@ dark inside with a pink tongue (`mouth`, from a grin to a yawn); or a small roun
 
 **Up on his feet, and lying down.** The picture shows Kibo sitting. To stand (`stand`), his body,
 arms and head come up, and each leg is drawn out from the floor up to the body, a little
-narrower, with its foot out under it. A leg steps by leaning from its top, which stays under the
-body, so its foot can be carried across while the leg stays joined to him. To lie on his tummy
-(`down`), his body is pressed flat to the floor and spreads a little, and his head comes down
-on his hands. Asleep he is curled up on his side: the whole of him turned onto his left and
-set down on the floor (`SLEEPING`).
+narrower, with its foot out under it. In the picture his left leg and foot are a little above
+the floor (`LEG_L_LOW`, `FOOT_L_LOW`): standing, every leg and foot comes down onto it, so the
+foot that carries him in a step is on the floor. A leg steps by leaning from its top, which
+stays under the body, so its foot can be carried across while the leg stays joined to him. To
+lie on his tummy (`down`), his body is pressed flat to the floor and spreads a little, and his
+head comes down on his hands. Asleep he is curled up on his side: the whole of him turned onto
+his left, set down on the floor and moved across so that he lies as far each side of the point
+he stands on as he sits (`SLEEPING`), so that he does not jump sideways when he falls asleep.
 
 **Things.** The vine, the leaves, the thumps on his chest, the stars, the notes, the hearts and
 the dust are painted from shapes with the drawing tools in `tools/chibi_art.py`, once each, in
@@ -123,7 +132,11 @@ and put into frames as parts.
 drawn at the picture's full size, should be the picture: inside the figure no pixel differs by
 more than a few levels of 255, and its edge is as see-through as the figure's own (`--check`
 prints the numbers). And frames should look clean on a white, a bright green and a nearly
-black ground (`--parts` saves Kibo sitting, standing and lying down on all three).
+black ground (`--parts` saves Kibo sitting, standing and lying down on all three). After a
+change to a clip, look at its frames: in the walk the foot that carries him should be on the
+floor in every frame, nothing should go below the floor (but for a squash as he lands), and a
+clip should end as it began, because it loops and because the app goes from it to the idle
+clip.
 
 ## The clips
 
@@ -146,7 +159,7 @@ usual 120 BPM the eight-beat dances last four seconds.
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
-at once Kibo takes about 143 MB (the Vine Swing alone, tall enough for the vine, about 50 MB);
+at once Kibo takes about 140 MB (the Vine Swing alone, tall enough for the vine, about 47 MB);
 sitting about, with only his idle clip, about 16 MB. His three own dances are saved at 70% to
 75% of the size (the last number of each line in `CLIPS`), and `character.json` gives each a
 `scale` that draws it back up to full size.
@@ -191,7 +204,7 @@ with a comment. The ones used most:
   solid)`, or a function that is given where Kibo's parts are.
 
 "Left" and "right" are as we look at the picture. Distances are in the picture's units: Kibo
-is 600 tall and 434 wide, and the floor is at y = 674. The clip must end as it began, because
+is about 600 tall and 433 wide, and the floor is at y = 674. The clip must end as it began, because
 it loops. `CLIPS` gives each clip its menu name, length, frames a second and pixel factor; to
 add a dance, write another function and add a line whose key starts with `dance_`.
 

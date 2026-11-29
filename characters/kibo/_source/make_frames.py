@@ -242,8 +242,9 @@ def carried_on(image, mask, reach=(1, 2, 4, 8, 16)):
 CLEAN = carried_on(RGB, SOLID)
 
 # ---------------------------------------------------------------- where the parts are
-# Read off the picture. Polygons run along the picture's dark lines; the hands and the feet,
-# which are pale grey against dark fur, are told from what is round them by colour.
+# Read off the picture. Polygons run along the picture's dark lines; the feet, which are pale
+# grey against dark fur, are told from what is round them by colour, and so are the hands from
+# the pale chest round them.
 # The head's own outline where it lies over each ear (the middle of the line), from the top.
 EAR_L_EDGE = [(252, 186), (243, 198), (239, 212), (237, 228), (236, 244), (234, 257), (231, 267), (226, 276), (219, 284),
               (213, 291), (208, 297)]
@@ -264,19 +265,30 @@ ARM_L_POLY = [(100, 380), (165, 392), (182, 420), (195, 446), (207, 436), (222, 
               (225, 550), (210, 545), (190, 538), (172, 531), (160, 526), (100, 526)]
 ARM_R_POLY = [(336, 472), (350, 468), (375, 468), (400, 462), (418, 455), (430, 452), (440, 447), (450, 446), (460, 447),
               (467, 444), (477, 442), (482, 444), (520, 420), (548, 400), (570, 385), (640, 385), (640, 522), (562, 522),
-              (543, 533), (523, 543), (497, 550), (470, 555), (446, 562), (432, 570), (420, 576), (408, 577), (398, 577),
-              (385, 575), (370, 571), (358, 566), (348, 558), (341, 550), (336, 541), (334, 530), (335, 500)]
-# Between the hands, where their fingers meet, a little of the belly shows: it stays with the body.
-HANDS_GAP = [(326, 462), (324, 482), (324, 490), (326, 498), (326, 506), (327, 510), (330, 514), (333, 519), (335, 518),
-             (338, 514), (341, 510), (344, 506), (343, 502), (347, 498), (350, 494), (354, 488), (359, 484), (362, 462)]
-# The legs: the two great tufts of fur it sits on, below the arms; and the feet in front.
-THIGH_L_POLY = [(100, 520), (160, 524), (172, 531), (190, 538), (210, 545), (225, 550), (240, 553), (250, 552), (267, 561),
-                (276, 565), (282, 568), (286, 576), (288, 584), (292, 600), (300, 640), (300, 700), (100, 700)]
-THIGH_R_POLY = [(640, 515), (562, 522), (543, 533), (523, 543), (497, 550), (470, 555), (446, 562), (432, 570), (420, 577),
-                (405, 579), (402, 590), (405, 600), (400, 640), (395, 700), (640, 700)]
-FOOT_L_ZONE = [(256, 600), (275, 590), (290, 587), (305, 589), (320, 596), (329, 605), (331, 630), (328, 650), (320, 662),
-               (290, 666), (262, 662), (254, 630)]
-FOOT_R_ZONE = [(347, 600), (360, 592), (380, 589), (398, 592), (408, 600), (413, 630), (407, 660), (396, 670), (365, 670),
+              (543, 533), (523, 543), (497, 550), (470, 555), (453, 559),
+              (451, 568), (447, 576), (441, 580), (434, 579), (430, 574),   # (round the bracelet's lowest leaf, which hangs over the leg)
+              (420, 576), (408, 577), (398, 577), (385, 575), (370, 571), (358, 566), (348, 558), (341, 550), (336, 541),
+              (334, 530), (335, 500)]
+# The pale chest and belly round the hands (above them, between them and below them) are not
+# the arms': they are told from the hands by colour, up to the hands' dark outlines. (The soft
+# pixels along those outlines go with the hands, so that no trace of the line stays on the chest.)
+CHEST_BOX = [(250, 400), (460, 400), (460, 600), (250, 600)]
+CHEST_SEEDS = [(345, 440), (366, 430), (330, 575)]
+HANDS_MEET = [(318, 495), (350, 495), (350, 560), (318, 560)]   # where the fingers of the two hands meet
+# The legs: the two great tufts of fur it sits on, below the arms; and the feet in front. Each
+# leg's inner side runs down from under its hand to the floor, behind its foot: on the left
+# along the picture's line between the leg and the belly, and on to the floor; on the right
+# (where the picture has no line there) from under the hand, past the corner of the foot. These
+# are the middles of the line drawn along that side of each leg; the leg ends just beyond it.
+LEG_L_INNER = [(279, 566), (285, 576), (290, 586), (294, 602), (297, 622), (299, 642), (300, 660), (301, 678)]
+LEG_R_INNER = [(424, 565), (416, 577), (410, 590), (408, 606), (407, 626), (406, 646), (405, 662), (404, 678)]
+THIGH_L_POLY = ([(100, 520), (160, 524), (172, 531), (190, 538), (210, 545), (225, 550), (240, 553), (250, 552), (267, 561), (276, 564)]
+                + shifted(LEG_L_INNER, 3, 0) + [(304, 700), (100, 700)])
+THIGH_R_POLY = ([(640, 515), (562, 522), (543, 533), (523, 543), (497, 550), (470, 555), (446, 562), (432, 568)]
+                + shifted(LEG_R_INNER, -3, 0) + [(401, 700), (640, 700)])
+FOOT_L_ZONE = [(256, 600), (275, 588), (290, 583), (305, 584), (322, 590), (334, 600), (336, 630), (330, 652), (320, 664),
+               (290, 668), (262, 664), (252, 630)]
+FOOT_R_ZONE = [(344, 600), (358, 589), (380, 585), (398, 588), (408, 597), (413, 630), (407, 660), (396, 670), (365, 670),
                (352, 657), (346, 630)]
 
 # What each part turns about.
@@ -285,7 +297,7 @@ EAR_L_ROOT = (236.0, 250.0)               # where each ear joins the head (behin
 EAR_R_ROOT = (496.0, 285.0)
 SHOULDER_L = (186.0, 428.0)               # the arms swing about these, under the fur of the shoulders
 SHOULDER_R = (546.0, 424.0)
-HIP_L = (228.0, 590.0)                    # the legs, about these
+HIP_L = (228.0, 590.0)                    # the legs are narrowed towards these, and turn about where they meet the floor below them
 HIP_R = (504.0, 590.0)
 HEEL_L = (300.0, 664.0)                   # the feet rock on their heels
 HEEL_R = (392.0, 668.0)
@@ -317,23 +329,6 @@ def by_colour(zone, seed, reach=7):
     return part | (grown(part, reach) & DARK & z)
 
 
-FOOT_L = more(by_colour(FOOT_L_ZONE, (290, 615)))
-FOOT_R = more(by_colour(FOOT_R_ZONE, (375, 615)))
-# (And below the hands the pale belly is told from them by colour, up to their dark outlines.)
-_gap = (poly(HANDS_GAP) > 0.5) | flood(PALE & (poly([(262, 545), (440, 545), (440, 600), (262, 600)]) > 0.5), [(330, 575)])
-ARM_L = more(_fig & (poly(ARM_L_POLY) > 0.5) & ~_gap, 1)
-ARM_R = more(_fig & (poly(ARM_R_POLY) > 0.5) & ~_gap, 1) & ~ARM_L
-EAR_L = _fig & (poly(EAR_L_POLY) > 0.5)
-EAR_R = _fig & (poly(EAR_R_POLY) > 0.5)
-_above = poly(HEAD_BOTTOM + [(640, 357), (640, 0), (100, 0), (100, 349)]) > 0.5
-HEAD = more(_fig & _above & ~EAR_L & ~EAR_R) & ~ARM_L & ~ARM_R
-EAR_L &= ~HEAD
-EAR_R &= ~HEAD
-THIGH_L = _fig & (poly(THIGH_L_POLY) > 0.5) & ~ARM_L & ~FOOT_L & ~FOOT_R
-THIGH_R = _fig & (poly(THIGH_R_POLY) > 0.5) & ~ARM_R & ~FOOT_L & ~FOOT_R
-TORSO = _fig & ~(HEAD | EAR_L | EAR_R | ARM_L | ARM_R | THIGH_L | THIGH_R | FOOT_L | FOOT_R)
-
-
 def share_out(parts, among=None, steps=24):
     """`parts` are yes/no masks. Every pixel of the yes/no mask `among` that none of them has
     goes to the part nearest it. Returns the new masks."""
@@ -350,6 +345,25 @@ def share_out(parts, among=None, steps=24):
             best = np.maximum(best, np.roll(label, (dy, dx), axis=(0, 1)))
         label[todo] = best[todo]
     return [label == i for i in range(1, len(parts) + 1)]
+
+
+FOOT_L = more(by_colour(FOOT_L_ZONE, (290, 615)))
+FOOT_R = more(by_colour(FOOT_R_ZONE, (375, 615)))
+_gap = whole(flood(PALE & (poly(CHEST_BOX) > 0.5), CHEST_SEEDS))     # (with the strokes of fur on it)
+ARM_L = more(_fig & (poly(ARM_L_POLY) > 0.5) & ~_gap, 1)
+ARM_R = more(_fig & (poly(ARM_R_POLY) > 0.5) & ~_gap, 1) & ~ARM_L
+# (The lines where the fingers meet, between the two polygons, go to the hand nearest them.)
+_meet = _fig & ~_gap & ~ARM_L & ~ARM_R & (poly(HANDS_MEET) > 0.5)
+ARM_L, ARM_R = share_out([ARM_L, ARM_R], among=ARM_L | ARM_R | _meet)
+EAR_L = _fig & (poly(EAR_L_POLY) > 0.5)
+EAR_R = _fig & (poly(EAR_R_POLY) > 0.5)
+_above = poly(HEAD_BOTTOM + [(640, 357), (640, 0), (100, 0), (100, 349)]) > 0.5
+HEAD = more(_fig & _above & ~EAR_L & ~EAR_R) & ~ARM_L & ~ARM_R
+EAR_L &= ~HEAD
+EAR_R &= ~HEAD
+THIGH_L = _fig & (poly(THIGH_L_POLY) > 0.5) & ~ARM_L & ~FOOT_L & ~FOOT_R
+THIGH_R = _fig & (poly(THIGH_R_POLY) > 0.5) & ~ARM_R & ~FOOT_L & ~FOOT_R
+TORSO = _fig & ~(HEAD | EAR_L | EAR_R | ARM_L | ARM_R | THIGH_L | THIGH_R | FOOT_L | FOOT_R)
 
 
 # What is left of the body after the cuts may have a few slivers of the other parts' outlines
@@ -406,13 +420,24 @@ _g = RGB[_grain_box[1]:_grain_box[3], _grain_box[0]:_grain_box[2]]
 GRAIN = np.clip((_g - pa.blur(_g, 4)).mean(axis=2), -12.0, 12.0)
 
 
+def seamless(tile):
+    """A tile of grain that joins itself without a seam: down each way it is crossed over to
+    itself moved half a tile, so that its edges meet as the middle of the patch does. (Not
+    mirrored: four mirrored copies make diamonds where they meet.)"""
+    out = tile
+    for axis in (0, 1):
+        n = out.shape[axis]
+        w = np.sin(np.pi * (np.arange(n) + 0.5) / n) ** 2
+        w = w[:, None] if axis == 0 else w[None, :]
+        out = (out * w + np.roll(out, n // 2, axis=axis) * (1 - w)) / np.sqrt(w ** 2 + (1 - w) ** 2)
+    return out
+
+
 def grained(image, region, strength=0.8):
-    """The RGB array `image` with the fur's grain laid over the pixels of `region` (tiled, and
-    mirrored at the joins so that no seam shows)."""
-    gh, gw = GRAIN.shape
-    tile = np.block([[GRAIN, GRAIN[:, ::-1]], [GRAIN[::-1], GRAIN[::-1, ::-1]]])
-    reps = (H // (2 * gh) + 1, W // (2 * gw) + 1)
-    grain = np.tile(tile, reps)[:H, :W]
+    """The RGB array `image` with the fur's grain laid over the pixels of `region` (tiled)."""
+    tile = seamless(GRAIN)
+    gh, gw = tile.shape
+    grain = np.tile(tile, (H // gh + 1, W // gw + 1))[:H, :W]
     out = image.copy()
     out[region] = np.clip(out[region] + strength * grain[region][:, None], 0, 255)
     return out
@@ -429,6 +454,16 @@ def lay(image, paint, clip=None, alpha=1.0):
     if clip is not None:
         a = a * np.asarray(clip, dtype=np.float32)[y0:y0 + h, x0:x0 + w, None]
     image[y0:y0 + h, x0:x0 + w] = image[y0:y0 + h, x0:x0 + w] * (1 - a) + layer[..., :3] * a
+
+
+def painted(paint):
+    """What was drawn on a pa.Paint, as an RGBA array the size of the picture."""
+    out = np.zeros((H, W, 4), np.float32)
+    layer = np.asarray(paint.image.reduce(paint.k), dtype=np.float32)
+    x0, y0 = int(round(paint.box[0])), int(round(paint.box[1]))
+    h, w = layer.shape[:2]
+    out[y0:y0 + h, x0:x0 + w] = layer[:H - y0, :W - x0]
+    return out
 
 
 def brush(paint, points, colour, width, width_end=None, taper=0.0, taper_end=None, alpha=1.0, curved=True):
@@ -518,7 +553,8 @@ _hidden = _shape & SOLID & ~TORSO
 _new = _hidden & np.logical_or.reduce([inside(m) for m in _over])
 _pale_side = poly(BELLY_PATCH, soft=5)[..., None]
 FAR = (2, 4, 8, 16, 32, 64, 128)          # (how far a fill reaches: some of what is hidden is a long way from anything like it)
-_light = fill_from(CLEAN, TORSO & SOLID & PALE & (YS > 405), _new & (_pale_side[..., 0] > 0.01), reach=FAR, even=6)
+# (From the chest a little way off the hands: right beside them it has a trace of their outlines.)
+_light = fill_from(CLEAN, TORSO & SOLID & PALE & (YS > 405) & ~grown(ARM_L | ARM_R, 4), _new & (_pale_side[..., 0] > 0.01), reach=FAR, even=6)
 _dark = fill_from(CLEAN, TORSO & _fur, _new, reach=FAR, even=6)
 _torso = CLEAN.copy()
 _torso[_new] = (_light * _pale_side + _dark * (1 - _pale_side))[_new]
@@ -528,22 +564,27 @@ brush(_p, OUTLINE_HIDDEN, LINE, 6.0)
 lay(_torso, _p, clip=_new)
 TORSO_ALL = tucked(TORSO, *_over) | (_shape & SOLID)
 
-# -- the legs: each carried on up under its arm, and in behind its foot
-THIGH_L_TOP = [(160, 522), (180, 506), (205, 498), (232, 498), (258, 506), (280, 522), (292, 545)]
-THIGH_R_TOP = [(568, 520), (550, 505), (522, 496), (492, 496), (462, 504), (440, 520), (425, 545)]
+# -- the legs: each carried on up under its arm, and in behind its foot. Each has its outline
+# drawn all round what was hidden: from where its outline comes out from under the arm on the
+# outside, over its top and down its inner side to the floor, joining the picture's own lines.
+THIGH_L_TOP = [(162, 526), (180, 506), (205, 498), (232, 498), (258, 506), (276, 520), (284, 538), (283, 554)]
+THIGH_R_TOP = [(561, 524), (550, 505), (522, 496), (492, 496), (462, 504), (442, 518), (431, 536), (426, 552)]
+LEG_L_LINE, LEG_R_LINE = THIGH_L_TOP + LEG_L_INNER, THIGH_R_TOP + LEG_R_INNER
 _legs = CLEAN.copy()
 _leg_all = {}
-for _key, _thigh, _top, _arm, _foot in (("l", THIGH_L, THIGH_L_TOP, ARM_L, FOOT_L), ("r", THIGH_R, THIGH_R_TOP, ARM_R, FOOT_R)):
+for _key, _thigh, _line, _inner, _arm, _foot in (("l", THIGH_L, LEG_L_LINE, LEG_L_INNER, ARM_L, FOOT_L),
+                                                  ("r", THIGH_R, LEG_R_LINE, LEG_R_INNER, ARM_R, FOOT_R)):
+    _in = 3 if _key == "l" else -3                     # (towards the middle)
     _far = (100, 700) if _key == "l" else (640, 700)
-    _near = (330, 700) if _key == "l" else (380, 700)
-    _shape_leg = poly(_top + [_near, _far]) > 0.5
+    _shape_leg = poly(_line[:-len(_inner)] + shifted(_inner, _in, 0) + [(_inner[-1][0] + _in, 700), _far, (_far[0], _line[0][1])]) > 0.5
     _u = _shape_leg & SOLID & ~_thigh & (_arm | _foot)
-    _legs = fill_from(_legs, _thigh & _fur, _u & (inside(_arm) | inside(_foot)), reach=FAR, even=5)
-    _legs = grained(_legs, _u & (inside(_arm) | inside(_foot)), 0.9)
-    _p = pa.Paint((140, 480, 600, 600))
-    brush(_p, _top, LINE, 6.0)
-    lay(_legs, _p, clip=_u & inside(_arm))
-    _leg_all[_key] = tucked(_thigh, _arm, _foot) | _u
+    _hid = _u & (inside(_arm) | inside(_foot))
+    _legs = fill_from(_legs, _thigh & _fur, _hid, reach=FAR, even=5)
+    _legs = grained(_legs, _hid, 0.9)
+    _p = pa.Paint((140, 480, 600, 690))
+    brush(_p, _line, LINE, 6.0)
+    lay(_legs, _p, clip=_hid)
+    _leg_all[_key] = _thigh | (tucked(_thigh, _arm, _foot) & _shape_leg) | _u
 THIGH_L_ALL, THIGH_R_ALL = _leg_all["l"], _leg_all["r"]
 
 # -- the arms: each is cut from the body through the fur of its shoulder, softly, and a cap of
@@ -563,6 +604,12 @@ CAP_R = [(600, 372), (556, 372), (528, 394), (516, 424), (522, 452), (540, 464),
 # (Under the soft cut the body keeps the picture's own pixels, so that it is the picture there
 # with the arm in its place; the cap hides them when the arm moves.)
 _torso = np.where(grown(_soft_cut, 2)[..., None], CLEAN, _torso)
+# Right beside the hands the chest keeps the picture's pixels, which have a trace of the hands'
+# outlines in them. A clean ring of chest is painted there, and laid over the body only once the
+# hands have moved away (see render()).
+_hands = ARM_L | ARM_R
+_ring = grown(_hands, 4) & ~inside(ARM_L) & ~inside(ARM_R) & (poly(CHEST_BOX) > 0.5) & SOLID   # (and the outermost pixels under each hand)
+_clean = fill_from(_torso, (_gap & SOLID & ~grown(_hands, 4)) | (_new & _hands), _ring, reach=(2, 4, 8, 16), even=2)
 
 # ---------------------------------------------------------------- the face
 # At rest the picture's face is untouched. What it can do besides is painted here, once: each
@@ -678,6 +725,7 @@ head = cut(_head, edge(HEAD), NECK, "head")
 ear_l = cut(_ears, edge(EAR_L_ALL), EAR_L_ROOT, "ear_l")
 ear_r = cut(_ears, edge(EAR_R_ALL), EAR_R_ROOT, "ear_r")
 torso = cut(_torso, edge(TORSO_ALL), BODY_BASE, "torso")
+chest_clean = cut(_clean, soften(_ring), BODY_BASE, "chest_clean")
 # (A cap keeps a little inside the body's outline, and is soft all round, so that it never
 # makes an edge of its own.)
 _in_body = shrunk(_shape, 5)
@@ -692,8 +740,29 @@ arm_r_up = cut(CLEAN, edge(ARM_R & (_body_side_r < 0.5)), SHOULDER_R, "arm_r_up"
 RAISED = 95.0                             # an arm turned out further than this (degrees) is drawn behind the body
 thigh_l = cut(_legs, edge(THIGH_L_ALL), HIP_L, "thigh_l")
 thigh_r = cut(_legs, edge(THIGH_R_ALL), HIP_R, "thigh_r")
+# The line down the inner side of each leg where the picture shows the leg's fur there (a little
+# of it, between the hand and the foot): drawn over the leg only when the leg has moved, so that
+# sitting still he is the picture.
+LEG_LINES = {}
+for _key, _inner, _thigh in (("l", LEG_L_INNER, THIGH_L), ("r", LEG_R_INNER, THIGH_R)):
+    _p = pa.Paint((240, 540, 460, 690))
+    brush(_p, _inner, LINE, 6.0)
+    _drawn = painted(_p)
+    LEG_LINES[_key] = cut(_drawn[..., :3], _drawn[..., 3] / 255.0 * (_thigh & SOLID & (LUM > 65)), HIP_L if _key == "l" else HIP_R,
+                          f"leg_line_{_key}")
 foot_l = cut(CLEAN, edge(FOOT_L), HEEL_L, "foot_l")
 foot_r = cut(CLEAN, edge(FOOT_R), HEEL_R, "foot_r")
+
+
+def lowest(mask):
+    """The lowest row of the picture where a part is more solid than not."""
+    return float(np.nonzero((mask & (ALPHA > 0.5)).any(axis=1))[0].max())
+
+
+# How low each leg and each foot reaches in the picture: when he stands, each comes down onto the
+# floor. (The left foot and leg are a little above it, as he sits.)
+LEG_L_LOW, LEG_R_LOW = lowest(THIGH_L_ALL), lowest(THIGH_R_ALL)
+FOOT_L_LOW, FOOT_R_LOW = lowest(FOOT_L), lowest(FOOT_R)
 
 # ---------------------------------------------------------------- bending
 _warped = {}
@@ -724,9 +793,16 @@ def reached(part, shoulder, side, dx, dy):
     return _remember(key, lambda: part.warped(source, pad=max(abs(key[1]), abs(key[2])) + 4, cells=12))
 
 
+# How far each pixel is outside the head (0 inside it): an ear bends out there, and not where it
+# meets the head, nor behind it.
+OUT_OF_HEAD = depth_of(~HEAD, 64)
+
+
 def flicked(part, root, angle, near, far):
-    """An ear bent about where it joins the head: turned `angle` degrees (clockwise) at `far`
-    units from its root and beyond, not at all within `near`."""
+    """An ear bent about where it joins the head: turned `angle` degrees (clockwise) about its
+    root `far` units out from the head and beyond, and not at all nearer the head than `near`
+    (so that where it meets the head it stays there, and what is painted in behind the head
+    never swings out)."""
     key = (part.name, round(angle * 4))
     if key[1] == 0:
         return part
@@ -734,15 +810,17 @@ def flicked(part, root, angle, near, far):
 
     def source(x, y):
         dx, dy = x - rx, y - ry
-        a = -math.radians(key[1] / 4) * smooth(math.hypot(dx, dy), near, far)
+        out = OUT_OF_HEAD[min(max(int(round(y)), 0), H - 1), min(max(int(round(x)), 0), W - 1)]
+        a = -math.radians(key[1] / 4) * smooth(out, near, far)
         c, s = math.cos(a), math.sin(a)
         return (rx + dx * c - dy * s, ry + dx * s + dy * c)
 
-    return _remember(key, lambda: part.warped(source, pad=int(far * abs(math.radians(key[1] / 4))) + 4, cells=10))
+    return _remember(key, lambda: part.warped(source, pad=int(90 * abs(math.radians(key[1] / 4))) + 4, cells=10))
 
 
 # ---------------------------------------------------------------- one frame
 VIEW = (-760.0, -1120.0, 1520.0, 1180.0)  # left, top, width, height of the scene, in units from the feet
+FLOOR = float(FEET[1])
 DENSITY = 0.43                            # saved pixels per unit: the picture is a little over twice the size of a frame
 RISE = 56.0                               # how far his body comes up when he stands
 LEG_TALL = 150.0                          # from the top of a leg (under the arm) to the floor
@@ -795,27 +873,31 @@ def rig(pose):
         a = p[key][0]
         return chest @ pa.turn(-side * a, shoulder)
 
-    def leg(key, hip, side):
+    def leg(key, hip, low):
         dx, lift, a = p[key]
         # Standing, a leg is drawn out from the floor up to the body, which has come up, and a
-        # little narrower. Its foot is carried across by leaning the leg from its top, which
-        # stays under the body.
-        tall = (LEG_TALL + rise) / LEG_TALL
-        top = FEET[1] - LEG_TALL * tall
-        return (root @ pa.move(0.0, -lift) @ pa.shear(dx / (FEET[1] - top), about=(hip[0], top)) @ pa.turn(a, (hip[0], FEET[1]))
-                @ pa.scale(1.0 - 0.10 * p["stand"], tall, about=(hip[0], FEET[1])) @ pa.scale(1 + 0.10 * d, 1 - 0.52 * d, about=BODY_BASE))
+        # little narrower; and its bottom comes down onto the floor (in the picture the left one
+        # sits a little higher than the floor, as he is sitting). Its foot is carried across by
+        # leaning the leg from its top, which stays under the body.
+        top = FLOOR - LEG_TALL                   # the top of the leg, sitting
+        up = top - rise                          # ... and now
+        sole = low + p["stand"] * (FLOOR - low)  # the bottom of the leg
+        return (root @ pa.move(0.0, -lift) @ pa.shear(dx / (sole - up), about=(hip[0], up)) @ pa.turn(a, (hip[0], sole))
+                @ pa.move(0.0, up - top) @ pa.scale(1.0 - 0.10 * p["stand"], (sole - up) / (low - top), about=(hip[0], top))
+                @ pa.scale(1 + 0.10 * d, 1 - 0.52 * d, about=BODY_BASE))
 
-    def foot(key, leg_key, heel, side):
+    def foot(key, leg_key, heel, side, low):
         ldx, lift, la = p[leg_key]
         dx, dy, a = p[key]
         out = side * FOOT_OUT * p["stand"]
-        return root @ pa.move(ldx + dx + out, dy - lift) @ pa.turn(la, (heel[0], FEET[1])) @ pa.turn(a, heel)
+        down = p["stand"] * (FLOOR - low)        # standing, the foot is flat on the floor
+        return root @ pa.move(ldx + dx + out, dy - lift + down) @ pa.turn(la, (heel[0], FEET[1])) @ pa.turn(a, heel)
 
     return dict(
         stand=stand, root=root, body=body, chest=chest, neck=neck, rise=rise,
         arm_l=arm("arm_l", SHOULDER_L, -1), arm_r=arm("arm_r", SHOULDER_R, 1),
-        leg_l=leg("leg_l", HIP_L, -1), leg_r=leg("leg_r", HIP_R, 1),
-        foot_l=foot("foot_l", "leg_l", HEEL_L, -1), foot_r=foot("foot_r", "leg_r", HEEL_R, 1),
+        leg_l=leg("leg_l", HIP_L, LEG_L_LOW), leg_r=leg("leg_r", HIP_R, LEG_R_LOW),
+        foot_l=foot("foot_l", "leg_l", HEEL_L, -1, FOOT_L_LOW), foot_r=foot("foot_r", "leg_r", HEEL_R, 1, FOOT_R_LOW),
     )
 
 
@@ -837,16 +919,24 @@ def render(pose, density=DENSITY):
     scene = pa.Scene(VIEW, density, FEET, smooth=1 if density >= 1 else 2)
     for part, matrix, alpha in things(p["behind"], m):
         scene.draw(part, matrix, alpha)
-    scene.draw(flicked(ear_l, EAR_L_ROOT, -p["ear_l"], 8.0, 50.0), m["neck"])
-    scene.draw(flicked(ear_r, EAR_R_ROOT, p["ear_r"], 8.0, 50.0), m["neck"])
+    scene.draw(flicked(ear_l, EAR_L_ROOT, -p["ear_l"], 2.0, 40.0), m["neck"])
+    scene.draw(flicked(ear_r, EAR_R_ROOT, p["ear_r"], 2.0, 40.0), m["neck"])
     arms = [(key, part_up if p[key][0] > RAISED else part, shoulder, side) for key, part, part_up, shoulder, side in
             (("arm_l", arm_l, arm_l_up, SHOULDER_L, -1), ("arm_r", arm_r, arm_r_up, SHOULDER_R, 1))]
     for key, part, shoulder, side in arms:
         if p[key][0] > RAISED:
             scene.draw(reached(part, shoulder, side, p[key][1], p[key][2]), m[key])
     scene.draw(torso, m["chest"])
+    moved = max(abs(a) / 5.0 + (abs(dx) + abs(dy)) / 8.0 for a, dx, dy in (p["arm_l"], p["arm_r"]))
+    if moved > 0.004:
+        scene.draw(chest_clean, m["chest"], min(moved, 1.0))
     scene.draw(thigh_l, m["leg_l"])
     scene.draw(thigh_r, m["leg_r"])
+    for key in ("l", "r"):
+        dx, lift, a = p["leg_" + key]
+        shown = clamp(p["stand"] + abs(dx) / 15.0 + abs(lift) / 10.0 + abs(a) / 8.0)
+        if shown > 0.004:
+            scene.draw(LEG_LINES[key], m["leg_" + key], shown)
     scene.draw(foot_l, m["foot_l"])
     scene.draw(foot_r, m["foot_r"])
     for key, part, shoulder, side in arms:
@@ -965,7 +1055,6 @@ def cloud(part, x, y, size, life, strength=1.0):
 
 
 # ---------------------------------------------------------------- moving him about
-FLOOR = float(FEET[1])
 
 
 def hop(t, start, air, height, crouch=0.06, wind=0.16, land=0.2):
@@ -1123,18 +1212,32 @@ def lying(t):
     return p
 
 
+def _turned(lean, pivot):
+    """Where every solid pixel of him goes, turned `lean` degrees about `pivot`: (xs, ys)."""
+    ys, xs = np.nonzero(ALPHA > 0.5)
+    a = math.radians(lean)
+    dx, dy = xs - pivot[0], ys - pivot[1]
+    return pivot[0] + dx * math.cos(a) - dy * math.sin(a), pivot[1] + dx * math.sin(a) + dy * math.cos(a)
+
+
 def _on_the_floor(lean, pivot):
     """How far to move him down so that, turned `lean` degrees about `pivot`, the lowest point
     of him is on the floor."""
-    ys, xs = np.nonzero(ALPHA > 0.5)
-    a = math.radians(lean)
-    low = (pivot[1] + (xs - pivot[0]) * math.sin(a) + (ys - pivot[1]) * math.cos(a)).max()
-    return FLOOR - float(low)
+    return FLOOR - float(_turned(lean, pivot)[1].max())
+
+
+def _over_the_feet(lean, pivot):
+    """How far to move him across so that, turned `lean` degrees about `pivot`, he is as far
+    each side of the point that stands on the floor as sitting up (so that he does not jump
+    sideways when he lies down)."""
+    xs = _turned(lean, pivot)[0]
+    return FEET[0] - float(xs.min() + xs.max()) / 2
 
 
 # Asleep, curled up on his side: the whole of him turned onto his left (as we look at him).
 SLEEP_LEAN, SLEEP_PIVOT = -84.0, (366.0, 560.0)
-SLEEPING = dict(lean=SLEEP_LEAN, pivot=SLEEP_PIVOT, y=_on_the_floor(SLEEP_LEAN, SLEEP_PIVOT) + 4.0, x=40.0, eyes="closed", still=1.0)
+SLEEPING = dict(lean=SLEEP_LEAN, pivot=SLEEP_PIVOT, y=_on_the_floor(SLEEP_LEAN, SLEEP_PIVOT) + 4.0,
+                x=_over_the_feet(SLEEP_LEAN, SLEEP_PIVOT), eyes="closed", still=1.0)
 
 
 def asleep(t):
@@ -1185,7 +1288,7 @@ def chest_drum(t):
     """Chest Drum, eight beats: up on his feet, chest out, he drums on it with his fists, left
     and right, hooting; flings his arms up with a grin and a hop; and sits back down, proud."""
     up = smooth(t, 0.12, 0.45) * (1 - smooth(t, 3.15, 3.5))
-    p = dict(stand=up, breath=0.4 + 0.6 * smooth(t, 0.2, 0.5) * (1 - smooth(t, 2.4, 2.7)))
+    p = dict(stand=up, breath=0.4 * smooth(t, 0.0, 0.3) * (1 - smooth(t, 3.4, 3.8)) + 0.6 * smooth(t, 0.2, 0.5) * (1 - smooth(t, 2.4, 2.7)))
     drum = smooth(t, 0.45, 0.6) * (1 - smooth(t, 2.4, 2.55))
     behind, before = [], []
     if drum > 0:
@@ -1214,7 +1317,7 @@ def chest_drum(t):
         p["eyes"] = "happy"
     y, squash = hop(t, 2.62, 0.3, 46.0, crouch=0.05, wind=0.12)
     p["y"], p["squash"] = y, squash + 0.05 * bump(t, 3.38, 0.05, 0.03, 0.2)
-    proud = bump(t, 3.4, 0.12, 0.3, 0.25)
+    proud = bump(t, 3.35, 0.12, 0.25, 0.15)                       # (over by 3.87 s: the clip ends as it began)
     if proud > 0:
         p["mouth"] = max(p.get("mouth", 0.0), 0.7 * proud)
         p["eyes"] = "happy" if proud > 0.5 else "open"
@@ -1257,7 +1360,8 @@ def jungle_shuffle(t):
     lx, ll, rx, rl = _shuffle_feet(t)
     x = (lx + rx) / 2
     beat = 2 * math.pi * 2.0 * t                                  # two beats a second
-    p = dict(stand=up, x=x, leg_l=(lx - x, ll, -4.0 * ll / 30.0), leg_r=(rx - x, rl, 4.0 * rl / 30.0), mouth=0.7, eyes="happy")
+    p = dict(stand=up, x=x, leg_l=(lx - x, ll, -4.0 * ll / 30.0), leg_r=(rx - x, rl, 4.0 * rl / 30.0), mouth=0.7 * smooth(t, 0.0, 0.3),
+             eyes="happy" if 0.15 <= t < 3.85 else "open")
     shuffling = smooth(t, 0.4, 0.55) * (1 - smooth(t, 2.45, 2.6))
     p["bob"] = -8.0 * shuffling * abs(math.sin(beat))
     p["sway"] = 4.0 * shuffling * math.sin(beat / 2)
@@ -1270,17 +1374,17 @@ def jungle_shuffle(t):
         p["bob"] += -14.0 * pump * abs(k)
         p["arm_l"] = (lerp(p["arm_l"][0], 128.0 + 40.0 * k, pump), 0.0, 0.0)
         p["arm_r"] = (lerp(p["arm_r"][0], 128.0 - 40.0 * k, pump), 0.0, 0.0)
-    if 3.0 <= t < 3.4:                                            # round he goes
+    spin = 3.0 <= t < 3.4                                         # round he goes
+    if spin:
         p["width"] = math.cos(2 * math.pi * smooth(t, 3.0, 3.4))
         p["arm_l"] = p["arm_r"] = (20.0, 10.0, 0.0)
-    tada = bump(t, 3.5, 0.12, 0.25, 0.2)                          # sat down: ta-da!
+    tada = bump(t, 3.35, 0.15, 0.25, 0.15)                        # sitting down: ta-da! (over by 3.9 s, as the clip ends as it began)
     if tada > 0:
-        p["arm_l"] = p["arm_r"] = (60.0 * tada, 30.0 * tada, -20.0 * tada)
+        arm = (20.0, 10.0, 0.0) if spin else (0.0, 0.0, 0.0)
+        p["arm_l"] = p["arm_r"] = tuple(lerp(a, b, tada) for a, b in zip(arm, (60.0, 30.0, -20.0)))
         p["mouth"] = 1.1 * tada + 0.6 * (1 - tada)
     p["squash"] = 0.05 * bump(t, 3.62, 0.04, 0.02, 0.18)
-    p["mouth"] *= 1 - smooth(t, 3.85, 4.0)
-    if t >= 3.88:
-        p["eyes"] = "open"
+    p["mouth"] *= 1 - smooth(t, 3.75, 3.95)
     behind, before = [], []
     for k, start in enumerate((0.6, 1.1, 1.6, 2.1, 2.6)):         # notes floating up
         life = ramp(t, start, start + 0.9)
@@ -1297,7 +1401,7 @@ def jungle_shuffle(t):
 GRIP_ARM = (212.0, 0.0, 40.0)             # his right arm up, its hand over his shoulder, holding the vine
 _hand = pa.apply(rig(dict(stand=1.0, arm_r=GRIP_ARM))["arm_r"], (375.0, 520.0 + GRIP_ARM[2]))
 VINE_AT = (round(_hand[0]), round(_hand[1]) - VINE_LENGTH + 70.0)   # where the vine hangs from (his hand is near its end)
-HANG = 40.0                               # how far he lifts off the floor, hanging from it
+HANG = 70.0                               # how far he lifts off the floor, hanging from it (his feet clear the floor all the swing)
 SWING_START, SWING_END = 1.95, 6.15
 
 
@@ -1336,8 +1440,8 @@ def vine_swing(t):
         swinging = smooth(t, SWING_START, SWING_START + 0.3) * (1 - smooth(t, 6.0, 6.3))
         speed = (swing_angle(t + 0.02) - swing_angle(t - 0.02)) / 0.04
         p["arm_l"] = (lerp(0.0, 150.0 + 25.0 * math.sin(2 * math.pi * 2.0 * t), swinging), -10.0 * swinging, 0.0)
-        p["leg_l"] = (-0.12 * speed * swinging, 10.0 * swinging, -0.25 * speed * swinging)
-        p["leg_r"] = (-0.12 * speed * swinging, 10.0 * swinging, -0.25 * speed * swinging)
+        p["leg_l"] = (-0.12 * speed * swinging, 30.0 * swinging, -0.25 * speed * swinging)    # (his legs drawn up a little)
+        p["leg_r"] = (-0.12 * speed * swinging, 30.0 * swinging, -0.25 * speed * swinging)
         p["mouth"] = 1.1 * swinging
         if SWING_START + 0.15 <= t < 6.05:
             p["eyes"] = "happy"
@@ -1415,8 +1519,9 @@ SHOWCASE = [
     ("Napping", "sleep", 2.0, None),
 ]
 
-PARTS = dict(head=head, ear_l=ear_l, ear_r=ear_r, torso=torso, cap_l=cap_l, cap_r=cap_r, arm_l=arm_l, arm_r=arm_r, arm_l_up=arm_l_up,
-             arm_r_up=arm_r_up, thigh_l=thigh_l, thigh_r=thigh_r, foot_l=foot_l, foot_r=foot_r, mouth_open=mouth_part("open", 1.0),
+PARTS = dict(head=head, ear_l=ear_l, ear_r=ear_r, torso=torso, chest_clean=chest_clean, cap_l=cap_l, cap_r=cap_r, arm_l=arm_l, arm_r=arm_r,
+             arm_l_up=arm_l_up, arm_r_up=arm_r_up, thigh_l=thigh_l, thigh_r=thigh_r, leg_line_l=LEG_LINES["l"], leg_line_r=LEG_LINES["r"],
+             foot_l=foot_l, foot_r=foot_r, mouth_open=mouth_part("open", 1.0),
              mouth_oh=mouth_part("oh", 1.0), vine=vine, leaf=leaf, boom=boom,
              **{f"eyes_{kind}_{key}": part for (kind, key), part in LIDS.items()})
 OUTLINED = dict(head=(HEAD, (255, 60, 60)), ear_l=(EAR_L, (255, 200, 0)), ear_r=(EAR_R, (255, 200, 0)), torso=(TORSO, (60, 160, 255)),
