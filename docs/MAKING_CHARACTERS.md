@@ -53,7 +53,10 @@ also works. A photo with a busy background will not.
   that folder or change it. Which folders are searched can be set for a whole build in
   `config/buddy_config.json` (see [CUSTOMIZING.md](CUSTOMIZING.md)).
 - **In the Godot project:** put the folder in `res://characters` to ship it with the app (see
-  "Exporting" in the [README](../README.md) for one setting to change on its pictures).
+  "Exporting" in the [README](../README.md) for one setting to change on its pictures). A buddy
+  that comes with the app also has its own break reminder: add a `break.message_<folder name>`
+  label to `app/labels.gd` and to each file in `config/translations/` (the tests check that
+  every buddy in `res://characters` has one, in every language).
 - **Anywhere else**, while testing: start the app with `-- --characters <the folder holding it>`.
 
 A folder in the user's characters folder wins over one of the same name in the project, so

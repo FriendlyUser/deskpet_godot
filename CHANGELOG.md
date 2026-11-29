@@ -88,12 +88,18 @@
   was in English and to upload only `english.vdf`: it now says to tick English, Simplified
   Chinese and Japanese for the interface, to upload all three rich presence files, and where
   the translated achievement names are for Steamworks.
+- **Reset to defaults asks the right question in every language.** The project's
+  `config/labels.json` still had the question's old English wording (before the floor, the
+  language and the break reminders), and a label there that differs from its default wins over
+  the translation, so Chinese and Japanese users saw the old English question. It now matches
+  the default, and a new check makes sure every label in that file does. The guide to making
+  characters says that a buddy shipped with the app needs a break reminder message of its own.
 
 ### Checked
 - On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
-  reminders and the languages (below): the 1080 headless checks (22 of them Twiga's and Kibo's
+  reminders and the languages (below): the 1081 headless checks (22 of them Twiga's and Kibo's
   own, and their turns in the library, the simulated-life and the every-buddy collision
-  checks; 4 for the fixes above), the command-line check, where `--check-character` says
+  checks; 5 for the fixes above), the command-line check, where `--check-character` says
   "Everything looks good" for both (47), the desktop tour (71), the quit check (3 of 3 rounds,
   with fourteen buddies), and the app with Twiga, Kibo, Biscuit and Kori as mates meeting up
   and dancing together, for a minute on the desktop and half a minute in one window, and with

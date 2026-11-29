@@ -139,7 +139,7 @@
   "settings.open_folder": "Open folder",
   "settings.reloaded": "Found {count} characters.",
   "settings.reset": "Reset to defaults",
-  "settings.reset_confirm": "Put the tempo, every switch and the moves back to how they started?\n\nYour characters and mates are kept.",
+  "settings.reset_confirm": "Put the tempo, every switch, the moves, the floor, the language and the break reminders back to how they started?\n\nYour characters and mates are kept.",
   "settings.save_now": "Save now",
   "settings.saved_in": "Settings are saved in:",
   "settings.saving": "Saving",

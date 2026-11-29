@@ -2017,6 +2017,13 @@ func _test_labels() -> void:
 		if not known.has(key):
 			unknown.append(key)
 	_check(not shipped.is_empty() and unknown.is_empty(), "config/labels.json only has known keys: %s" % [unknown])
+	# A label in the shipped file that differs from its English default wins over every
+	# translation, so an old wording left there shows in English in every language.
+	var stale := PackedStringArray()
+	for key: String in shipped.keys():
+		if Labels.DEFAULTS.has(key) and str(shipped[key]) != Labels.DEFAULTS[key]:
+			stale.append(key)
+	_check(stale.is_empty(), "config/labels.json says what the English defaults say: %s" % [stale])
 
 
 ## Every .gd file under [param dir], skipping hidden folders.
