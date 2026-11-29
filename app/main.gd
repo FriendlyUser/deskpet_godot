@@ -172,10 +172,13 @@ func _ready() -> void:
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 	meet_ups = MeetUps.new(clock, conductor)
-	breaks = BreakReminders.new()
-	breaks.name = "BreakReminders"
-	breaks.app = self
-	add_child(breaks)
+	# Break reminders, unless the build leaves them out (see Features): then there is no menu item,
+	# Settings card or reminder, as everything else asks for them through this.
+	if Features.in_build("break_reminders"):
+		breaks = BreakReminders.new()
+		breaks.name = "BreakReminders"
+		breaks.app = self
+		add_child(breaks)
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -307,6 +310,15 @@ func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
 			achievements.add("throws")
 		"nap":
 			achievements.add("naps")
+		"pet":
+			achievements.add("pets")
+		"treat":
+			achievements.add("treats")
+			achievements.saw("treats_seen", detail)
+		"full":
+			achievements.add("full_ups")
+		"dizzy":
+			achievements.add("dizzies")
 
 
 ## A mate is showing the character [param id].

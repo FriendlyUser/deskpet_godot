@@ -3,9 +3,11 @@
 X Test extension, so the app gets them exactly as if a person had used the mouse.
 
     python3 x11_input.py move X Y
-    python3 x11_input.py click X Y [BUTTON]       # BUTTON 1 left (default), 3 right
+    python3 x11_input.py click X Y [BUTTON]       # BUTTON 1 left (default), 2 middle, 3 right
     python3 x11_input.py double X Y
     python3 x11_input.py drag X0 Y0 X1 Y1 [SECONDS]
+    python3 x11_input.py stroke X Y WIDTH [TIMES] [SECONDS]   # to and fro, no button held
+    python3 x11_input.py wheel X Y [NOTCHES]
     python3 x11_input.py key NAME                 # an X key name, such as Escape
     python3 x11_input.py serve                    # the commands above, one a line, from stdin
 
@@ -78,6 +80,25 @@ def main(args):
             time.sleep(seconds / steps)
         time.sleep(0.05)
         button(1, False)
+    elif action == "stroke":
+        # Petting: the pointer to and fro across x, y (width wide, so many times), no button held.
+        x, y, width = (float(a) for a in args[1:4])
+        times = int(args[4]) if len(args) > 4 else 6
+        seconds = float(args[5]) if len(args) > 5 else 1.2
+        steps = 8
+        for i in range(times):
+            for j in range(steps + 1):
+                part = j / steps if i % 2 == 0 else 1 - j / steps
+                move(x - width / 2 + width * part, y)
+                time.sleep(seconds / times / steps)
+    elif action == "wheel":
+        # The mouse wheel turned at x, y, n notches (button 5 is down, 4 up).
+        move(float(args[1]), float(args[2]))
+        time.sleep(0.05)
+        for _ in range(int(args[3]) if len(args) > 3 else 4):
+            button(5, True)
+            button(5, False)
+            time.sleep(0.08)
     elif action == "key":
         code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(args[1].encode()))
         xtst.XTestFakeKeyEvent(display, code, 1, 0)

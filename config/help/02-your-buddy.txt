@@ -3,18 +3,45 @@
 ## With the mouse
 | Do this | And your buddy |
 | --- | --- |
-| Click it | hops and throws out hearts |
+| Click it | hops and throws out hearts, leaning away from where you clicked |
 | Double-click it | dances; double-click again to stop |
 | Drag it | is carried along; let go in mid-air and it falls, or throw it |
+@if petting
+| Stroke it to and fro with the pointer, without pressing a button, or roll the mouse wheel over it | is petted: it stops, leans into your hand and throws out hearts |
+@end
+@if feeding
+| Middle-click it | gets a treat, and eats it up |
+@end
 | Drop pictures, GIFs, a folder or a .zip on it | turns into a new buddy made from them |
 | Right-click it | opens the menu |
 | Move the mouse over it | its eyes follow the pointer (for buddies drawn with eyes) |
 
+@if petting
+## Petting
+Petting needs no button: move the pointer back and forth across your buddy a few times, as if you were stroking it. A pointer that just passes over it never counts, and neither does a click or a drag. Rolling the mouse wheel over it works too, and so does **Pet** in its menu. A buddy that is asleep sleeps on, a little longer and very content.
+
+@end
+@if feeding
+## Treats
+Right-click your buddy > **Give a treat** and pick a biscuit, an apple or a cupcake (or middle-click it for one of them). It looks up as the treat drops in, eats it in three bites and hops for joy.
+
+@end
+@if moods
+## Moods
+Buddies have simple moods. After three treats close together a buddy is full up, and shakes its head at another one for a few minutes. Poke it again and again and it gets dizzy, with stars going round its head; a pat puts it right. Switch **Moods** off in *Settings* if you would rather it never says no.
+
+@end
 ## On its own
 When you leave it be, your buddy wanders along the bottom of the screen, stops for a while, sits down, takes naps, and now and then breaks into a dance. Each of those can be switched off: see *The right-click menu* and *Settings*.
 
 ## On a phone or tablet
 The buddies live inside the app's window, standing on a floor. Tap, double-tap and drag work like clicking, double-clicking and dragging. **Hold a finger on a buddy** to open its menu. The **Settings** button in the corner opens the settings; the Back button closes them.
+@if petting
+To pet a buddy, choose **Pet** in its menu.
+@end
+@if feeding
+To give it a treat, choose **Give a treat** in its menu.
+@end
 
 ## More than one buddy
 Right-click > **Add another mate** and pick a character. Every buddy has its own window, its own character and its own size, and they all dance to the same beat. **Remove this mate** takes one away (there is always at least one). A **Dance party** gets every buddy dancing together, non-stop.

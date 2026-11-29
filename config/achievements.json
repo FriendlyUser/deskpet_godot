@@ -19,11 +19,18 @@
 //    exports         GIFs and PNGs exported from Buddy Studio
 //    workshop_shares buddies shared on the Steam Workshop
 //    workshop_buddies buddies from the Steam Workshop shown on the desktop
+//    pets            times a mate was petted (each time it is stroked, or Pet in its menu)
+//    treats          treats eaten
+//    treats_seen     different kinds of treat eaten (there are 3)
+//    full_ups        treats a full-up mate turned down
+//    dizzies         times a mate was poked until it was dizzy
 //
 //  "id" is also the achievement's API name in Steamworks: on Steam, enter every one there with
 //  the same id, name and description (docs/STEAM.md shows how). Its icons are made there too.
 //  "hidden": true keeps the description secret until it is unlocked. "steam_only": true is
-//  for one that can only be had on Steam: builds without Steam leave it out.
+//  for one that can only be had on Steam: builds without Steam leave it out. "feature" names the
+//  feature it is about ("feeding"), or a list of them: a build that leaves one of them out (see
+//  "features" in config/buddy_config.json) neither gives nor shows it.
 //  The names and descriptions here are the ones the app shows (translate them here too).
 //
 //  "stats" lists the counters that are also Steam stats (an INT stat with that API name must
@@ -56,6 +63,13 @@
     {"id": "SHOWSTOPPER", "name": "Showstopper", "description": "See 15 dances that belong to a character.", "stat": "own_dances", "goal": 15},
     {"id": "PARTY_ANIMAL", "name": "Party Animal", "description": "Start 25 dance parties.", "stat": "parties", "goal": 25},
     {"id": "A_WEEK_TOGETHER", "name": "A Week Together", "description": "Spend 168 hours together, a week's worth.", "stat": "minutes", "goal": 10080},
+    // Petting, treats and moods: only in builds that have them.
+    {"id": "GENTLE_TOUCH", "name": "Gentle Touch", "description": "Pet your buddy.", "stat": "pets", "goal": 1, "feature": "petting"},
+    {"id": "WELL_LOVED", "name": "Well Loved", "description": "Pet your buddies 100 times.", "stat": "pets", "goal": 100, "feature": "petting"},
+    {"id": "SNACK_TIME", "name": "Snack Time", "description": "Give your buddy a treat.", "stat": "treats", "goal": 1, "feature": "feeding"},
+    {"id": "A_BIT_OF_EVERYTHING", "name": "A Bit of Everything", "description": "Give your buddies every kind of treat.", "stat": "treats_seen", "goal": 3, "feature": "feeding"},
+    {"id": "NOT_ANOTHER_BITE", "name": "Not Another Bite", "description": "Offer a treat to a buddy that is full up.", "stat": "full_ups", "goal": 1, "feature": ["feeding", "moods"], "hidden": true},
+    {"id": "SEEING_STARS", "name": "Seeing Stars", "description": "Poke your buddy until it is dizzy.", "stat": "dizzies", "goal": 1, "feature": "moods", "hidden": true},
   ],
 
   "stats": ["pokes", "dances", "throws", "minutes", "moves_seen", "own_dances", "characters_seen", "parties"],

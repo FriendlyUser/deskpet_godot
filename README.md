@@ -17,6 +17,10 @@ everything needed to make, change, brand and ship buddies of your own:
   another, and one that sees another a little way off walks over, says hello and dances in step
   with it. A buddy can have **actions** of its own besides dances (Kori skates off across the screen
   and back), and the floor they stand on can be raised above the taskbar.
+- **Petting, treats and pokes**: stroke a buddy to and fro with the pointer to pet it, give it a
+  biscuit, an apple or a cupcake to eat, or poke it and watch it lean away. Light moods (full up
+  after three treats, dizzy after too many pokes) can be switched off. It all works for every
+  buddy with no extra art: the treats, crumbs and hearts are drawn in code.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
@@ -43,6 +47,10 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Customise every build**: every text is renamable (or translatable), and each build decides
   where its buddies live (user folder, next to the program, Documents, anywhere), all in
   commented JSON files, without touching code.
+- **Feature switches**: one list of features (`app/features.gd`) that a build can leave out
+  completely (no menu item, gesture, setting, help text or achievement left behind), from
+  `config/buddy_config.json` or from CI for a store build, and that players can switch off on the
+  Settings page. A feature can also wait for a Steam DLC.
 - **Ready for Steam**: achievements (which work without Steam too), Steam stats, rich presence,
   the **Steam Workshop** for sharing buddies, Steam Cloud, SteamPipe upload scripts and a Steam
   Deck mode, through GodotSteam (in `addons/godotsteam`). All optional: until a Steam App ID is
@@ -358,15 +366,21 @@ editor's game view.)
 
 | Do this | And the mate |
 | --- | --- |
-| Click it | hops and throws out hearts |
+| Click it | hops and throws out hearts, leaning away from where you clicked |
 | Double-click it | dances (double-click again to stop) |
 | Drag it | is carried; let go in mid-air and it falls, or throw it |
+| Stroke it to and fro with the pointer, no button held (or roll the wheel over it) | is petted: it leans into your hand, with hearts |
+| Middle-click it | gets a treat, and eats it |
 | Drop pictures, GIFs, a folder or a .zip on it | turns into a new buddy made from them |
 | Right-click it | opens the menu |
 
+Petting needs no button, and turns back and forth: a click, a drag or the pointer passing by
+never does that, so none of the gestures can be taken for another. On a phone, **Pet** and
+**Give a treat** are in the menu (hold a finger on the buddy).
+
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, sit or nap, choose the character and size, add more mates, open
+do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, choose the character and size, add more mates, open
 **Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
 bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
 and click-through on and off.
@@ -391,6 +405,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | --- | --- |
 | **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo. |
+| **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
 | **Language** | English, 简体中文, 日本語, or like the computer. |

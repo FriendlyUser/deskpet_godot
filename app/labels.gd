@@ -94,6 +94,11 @@ const DEFAULTS := {
 	"menu.mingle": "Meet up and dance together",
 	"menu.break_reminder": "Remind me to take breaks",
 	"menu.break_snooze": "Remind me again in {minutes} minutes",
+	"menu.pet": "Pet",
+	"menu.treat": "Give a treat",
+	"menu.treat_biscuit": "Biscuit",
+	"menu.treat_apple": "Apple",
+	"menu.treat_cupcake": "Cupcake",
 
 	# ---- Break reminders (see app/break_reminders.gd). "break.message_<id>" is what the buddy -------
 	# ---- with that id says; any other buddy says "break.message". ---------------------------------
@@ -195,6 +200,15 @@ const DEFAULTS := {
 	"settings.break_waiting": "{name} is not on the desktop: its reminder waits until it is.",
 	"settings.break_not_here": "Put {name} on the desktop to see its reminder.",
 	"settings.break_note": "Each buddy has its own reminder, counted while it is on the desktop. A click on the buddy puts its note away.",
+	"settings.interact": "Petting and treats",
+	"settings.petting": "Petting",
+	"settings.petting_note": "Stroke a mate to and fro with the pointer, without pressing a button, or roll the mouse wheel over it. Pet in its menu works too.",
+	"settings.petting_note_touch": "Hold a finger on a mate and choose Pet.",
+	"settings.feeding": "Treats",
+	"settings.feeding_note": "Right-click a mate and choose Give a treat, or click it with the middle mouse button.",
+	"settings.feeding_note_touch": "Hold a finger on a mate and choose Give a treat.",
+	"settings.moods": "Moods",
+	"settings.moods_note": "After three treats a mate is full up for a few minutes, and one poked again and again gets dizzy. A pat puts it right.",
 	"settings.break_away_note": "Time away from the computer ({minutes} minutes or more without the keyboard or mouse) counts as a break.",
 	"settings.tempo": "Tempo",
 	"settings.collide": "Mates bump into each other",

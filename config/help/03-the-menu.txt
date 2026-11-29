@@ -10,6 +10,15 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Dance party (everyone, non-stop)**: every buddy dances together until you switch it off.
 - **Tempo**: how fast the music's beat is, from 80 to 160 beats per minute. Every buddy dances on the beat.
 
+@if petting
+## Petting
+- **Pet**: your buddy stops, leans into your hand and throws out hearts. With a mouse you can also stroke it to and fro with the pointer, or roll the wheel over it (see *Using your buddy*).
+@end
+@if feeding
+## Treats
+- **Give a treat**: pick a **Biscuit**, an **Apple** or a **Cupcake**. A middle-click gives one too.
+@end
+
 ## What it does on its own
 - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.
 - **Sit down** and **Take a nap**: right now.
@@ -17,9 +26,11 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Dance on its own**: breaks into a dance now and then.
 - **Do actions on its own**: does one of its actions now and then (for a buddy that has some).
 - **Bump into each other** and **Meet up and dance together** (with more than one buddy on the desktop): whether buddies bump into each other instead of passing through (see *Settings*), and whether a buddy that sees another walks over to it, says hello and dances in step with it.
+@if break_reminders
 - **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*). While a reminder is showing, the menu starts with **Remind me again in 5 minutes**.
+@end
 - **Fall to the floor when dropped**: without it, a buddy stays where you let go.
-- **Notes and sparkles**: the music notes, sparkles, hearts and confetti.
+- **Notes and sparkles**: the music notes, sparkles, hearts, crumbs and confetti.
 
 ## Character
 - The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.

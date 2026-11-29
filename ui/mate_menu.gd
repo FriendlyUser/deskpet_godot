@@ -161,6 +161,15 @@ func _build() -> void:
 			func() -> void: app.set_tempo(bpm))
 	menu.add_separator()
 
+	# Petting and treats, where the build and the player have them (see Features). On a touch
+	# screen these are the only way to them; with a mouse they are here to be found.
+	if Features.on("petting", settings):
+		_add_item(menu, Labels.text("menu.pet"), func() -> void: brain.pet(true))
+	if Features.on("feeding", settings):
+		var treats := _add_submenu(menu, Labels.text("menu.treat"))
+		for treat: String in MateBrain.TREATS:
+			_add_item(treats, Labels.text("menu.treat_%s" % treat), func() -> void: brain.feed(treat))
+
 	# The character's own actions, such as taking a bow: not dances, so no beat and no notes.
 	_actions_menu = null
 	if not brain.all_actions().is_empty():

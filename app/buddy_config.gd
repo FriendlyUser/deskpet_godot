@@ -79,6 +79,9 @@ var steam_restart_through_steam := true
 var steam_workshop := true
 ## Keep achievements (always on this computer; on Steam too, when there is Steam).
 var achievements := true
+## The features this build has, from the "features" object: feature id -> true, false or an
+## unlock rule such as "steam_dlc:123456". Ask [method Features.in_build] rather than reading this.
+var features := Features.defaults()
 
 # The settings in use, the extra file they were read with, and the files they came from.
 static var _current: BuddyConfig = null
@@ -158,6 +161,18 @@ func apply(data: Dictionary) -> void:
 	steam_restart_through_steam = _bool(data, "steam_restart_through_steam", steam_restart_through_steam)
 	steam_workshop = _bool(data, "steam_workshop", steam_workshop)
 	achievements = _bool(data, "achievements", achievements)
+	var wanted: Variant = data.get("features")
+	if wanted is Dictionary:
+		for id: Variant in (wanted as Dictionary).keys():
+			var known := Features.find(str(id))
+			var value: Variant = wanted[id]
+			if known != null and known.config_key == "" and Features.is_valid_value(value):
+				features[known.id] = (value as String).strip_edges() if value is String else value
+			elif known != null and value is bool:
+				# One of the older switches ("achievements"...), named by its feature id instead.
+				set(known.config_key, value)
+			else:
+				Log.error("\"features\": \"%s\" is not a feature, or %s is not true, false or \"unlocker:value\", so it was ignored" % [id, value])
 
 
 ## These settings as a Dictionary, in the same form as the JSON files.
@@ -180,6 +195,7 @@ func to_dict() -> Dictionary:
 		"steam_restart_through_steam": steam_restart_through_steam,
 		"steam_workshop": steam_workshop,
 		"achievements": achievements,
+		"features": features.duplicate(),
 	}
 
 

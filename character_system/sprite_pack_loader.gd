@@ -52,7 +52,7 @@ const ALIASES := {
 
 ## The clips the app uses for particular things. A name starting with "action" is one of the
 ## character's actions (see [ActionClip]); any other name becomes a dance.
-const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall"]
+const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat"]
 ## Clip keys that start with this are actions: played once through at their own speed.
 const ACTION_PREFIX := "action"
 

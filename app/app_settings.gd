@@ -29,7 +29,7 @@ static var file_path := "user://settings.json"
 ## The on/off settings, by name. They are saved under the same names.
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
-	"hide_from_taskbar"]
+	"hide_from_taskbar", "petting", "feeding", "moods"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -70,6 +70,13 @@ var keep_on_floor := true
 var floor_height := 0.0
 ## Music notes, sparkles, confetti and the like.
 var effects := true
+## Pet a mate by stroking it with the pointer, or with Pet in its menu. Only while the build has
+## petting too: ask [method Features.on], not this (the same for the next two).
+var petting := true
+## Give a mate treats, from its menu or with a middle-click.
+var feeding := true
+## A mate is full up for a while after a few treats, and dizzy after too many pokes in a row.
+var moods := true
 ## Mates on the same screen bump into each other, instead of walking through one another (see
 ## [MateCrowd]).
 var collide := true

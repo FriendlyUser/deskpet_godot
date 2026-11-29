@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased: petting, treats and feature switches
+
+### New
+- **Petting.** Stroke a buddy to and fro with the pointer, with no button held, and it stops
+  what it is doing, leans into your hand with its eyes half shut and throws out hearts, for a
+  moment after the last stroke. Rolling the mouse wheel over it does the same, and so does
+  **Pet** in its menu (the way on a phone). A buddy that is asleep sleeps on, a little longer and
+  very content. Petting needs no button and turns back and forth at least three times, which a
+  click, a double-click, a drag or the pointer passing by never does, so no gesture can be taken
+  for another (`engine/stroke_detector.gd`).
+- **Treats.** Right-click a buddy > **Give a treat** and pick a **Biscuit**, an **Apple** or a
+  **Cupcake**, or middle-click it for one of them. It looks up as the treat drops in, eats it in
+  three bites with crumbs flying, and hops for joy. The treats and crumbs are drawn in code, so
+  every buddy, picture or drawn, can eat them with no new art.
+- **A richer poke.** A clicked buddy leans away from where the click landed as it hops.
+- **Moods**, kept light: after three treats close together a buddy is full up and shakes its head
+  at another for a few minutes, and one poked six times in a few seconds gets dizzy, swaying with
+  stars going round its head. A pat puts that right. Nothing is saved, and nothing is worked out
+  from frame to frame: how full a buddy is comes from the time of its last treat.
+- **A buddy's own clips** for these, if its artist wants them: `react_pet` and `react_eat`
+  (`docs/MAKING_CHARACTERS.md`). None of the bundled buddies needs one.
+- **Feature switches** (`app/features.gd`): one list of the features a build can leave out, and
+  the one place the menus, the mouse, the Settings page, the help and the achievements ask. Two
+  layers: the build's, in the new `"features"` object of `config/buddy_config.json` (`petting`,
+  `feeding`, `moods`, `break_reminders`; the older switches such as `achievements` and
+  `allow_api_keys` are features too), and the player's, on the Settings page. A feature the
+  build leaves out leaves no trace: no menu item, no gesture, no Settings row, no help text and
+  no achievement. For a store build, the Steam job in CI leaves out the features named in the
+  repository variable `STEAM_FEATURES_OFF` (`feeding,moods`, say), as it does the AI keys with
+  `STEAM_ALLOW_API_KEYS`; a name it does not know stops the build. A feature can also wait for an
+  unlock, `"steam_dlc:<DLC App ID>"` (only for players who own that DLC; the app only asks Steam
+  and sells nothing), or one added from code with `Features.add_unlocker`.
+- **Break reminders can be left out of a build** (`"break_reminders": false`), as an example of
+  an older feature behind the same switches: the menu item, the Settings card, the reminders and
+  their help all go.
+- **A Petting and treats card** on the Settings page: **Petting**, **Treats** and **Moods**, each
+  with a line on how it is used, shown only for the ones the build has.
+- **Six achievements**: Gentle Touch, Well Loved, Snack Time, A Bit of Everything and, kept
+  secret until found, Not Another Bite and Seeing Stars, in English, Simplified Chinese and
+  Japanese, with Steam icons. An achievement can now name the features it is about
+  (`"feature"` in `config/achievements.json`): a build without them neither shows nor gives it.
+
+### Changed
+- The help pages can hold text for one feature only, between `@if <feature>` and `@end` lines.
+  *Using your buddy*, *The right-click menu* and *Settings* tell of petting, treats, moods and
+  break reminders that way, so a build that leaves them out says nothing of them.
+- The README, `docs/CUSTOMIZING.md` (a new "Features" section), `docs/STEAM.md` (the new
+  achievements, and which to leave out of Steamworks with which feature) and
+  `docs/MAKING_CHARACTERS.md` say all of the above. The new labels are in Simplified Chinese and
+  Japanese too, written with an AI model like the rest of those translations.
+- The desktop tour pets a mate with real mouse strokes and the wheel, and gives it a treat with a
+  middle-click (`x11_input.py` has `stroke` and `wheel` for it).
+
+### Checked
+- CHECKED_PLACEHOLDER
+
 ## Unreleased: Twiga and Kibo
 
 ### New

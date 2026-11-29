@@ -94,6 +94,8 @@ Name each file after what it is for. Everything is optional except some kind of 
 | `fall` | dropping through the air (if there is none, `drag` is used) |
 | `dance`, `dance_anything` | each one becomes its own entry under **Dance move** |
 | `action_anything` | each one becomes its own entry under **Actions** (see below) |
+| `react_pet` | being petted (if there is none, `idle` is used, rocking gently) |
+| `react_eat` | eating a treat (if there is none, `idle` is used, taking bites) |
 | any other name | also becomes a dance, so no animation goes to waste |
 
 Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
@@ -116,6 +118,14 @@ running (or skating, or flying) on the spot, in the middle of the picture, and s
 mate by that much while it plays, and plays it the other way round where the screen has no room
 for the journey. Kori's **Skate Off** is one (`action_skate_off`, drawn by
 `characters/kori/_source/make_frames.py`).
+
+**Petting and treats.** Every buddy can be petted and given treats with no extra pictures: it
+stands as in its idle picture, and the app adds the motion, the hearts, the treat and the crumbs.
+To draw your own, add `react_pet` (looped while it is petted, for a second or two after each
+stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The treat itself is
+always drawn by the app, at about the middle of the face, a little to the side the buddy faces,
+so leave room for it there rather than drawing one. Both are optional, and a build without
+petting or treats never shows them.
 
 An animation can be supplied in two ways:
 

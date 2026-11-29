@@ -5,7 +5,12 @@ extends Node
 ##
 ## The window is a small "stage" around the character. Walking moves the whole window,
 ## while jumps and spins are drawn inside it. The stage also handles the mouse: click to
-## poke, double-click to dance, drag to carry and throw, right-click for the menu.
+## poke, double-click to dance, drag to carry and throw, right-click for the menu. Where the build
+## and the player have them ([Features]): stroke the mate to and fro with the pointer, no button
+## held, or roll the wheel over it, to pet it ([StrokeDetector]); middle-click it for a treat.
+## None of those can be mistaken for the others: petting needs no button and turns back and
+## forth, which a click, a drag or a pointer passing by never does, and no other gesture uses the
+## wheel or the middle button.
 ##
 ## The first mate uses the app's main window; every other mate gets a window of its own.
 ##
@@ -135,6 +140,8 @@ var _last_press_at := Vector2(-1000000.0, -1000000.0)
 var _body_trail: Array = []
 var _held := 0.0
 var _grab := Vector2.ZERO
+# Tells petting from the pointer passing over the mate.
+var _stroke := StrokeDetector.new()
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
 # Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
@@ -622,6 +629,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if inside and not button.pressed and not _pressed:
 			return
 		if button.button_index == MOUSE_BUTTON_LEFT:
+			_stroke.reset()
 			if button.pressed:
 				if button.double_click or _second_press(_pointer(), Time.get_ticks_msec()):
 					_last_press_ms = -1000000  # (a third press starts a new double-click)
@@ -641,12 +649,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
 			_menu.open()
 			window.set_input_as_handled()
+		elif button.button_index == MOUSE_BUTTON_MIDDLE and button.pressed and not _pressed:
+			# A treat, where the build and the player have them.
+			if Features.on("feeding", app.settings):
+				brain.feed()
+				window.set_input_as_handled()
+		elif (button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN) \
+				and button.pressed and not _pressed and _body_rect().has_point(button.position):
+			# Rolling the wheel over the mate pets it, like stroking it.
+			if Features.on("petting", app.settings):
+				if _stroke.wheel(Time.get_ticks_msec()):
+					brain.pet()
+				window.set_input_as_handled()
 	elif event is InputEventMouseMotion and not _pressed:
 		# The eyes follow the pointer while it is over the stage.
 		var local := (event as InputEventMouseMotion).position
 		var h := brain.height
 		var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
 		brain.set_hover(true, (local.x - feet.x) / (0.5 * h), (feet.y - 0.72 * h - local.y) / (0.5 * h))
+		# Stroking it to and fro, with no button held, pets it.
+		if _body_rect().has_point(local) and Features.on("petting", app.settings):
+			if _stroke.motion(local, h, Time.get_ticks_msec()):
+				brain.pet()
+		else:
+			_stroke.reset()
 
 
 ## True if a left press at [param at] (in [method _pointer]'s units) at [param now_ms]
@@ -700,7 +726,8 @@ func _finish_press(clicked: bool) -> void:
 			_update_world()
 		brain.end_drag()
 	elif clicked:
-		brain.poke()
+		# (Where it was poked, from its left edge to its right, -1 to 1: it leans away from that.)
+		brain.poke((_press_at.x - brain.foot_x) / maxf(1.0, 0.5 * brain.height))
 		if reminding():
 			# A click says "seen it": the reminder note goes.
 			view.dismiss_note()
@@ -708,6 +735,7 @@ func _finish_press(clicked: bool) -> void:
 
 
 func _on_mouse_exited() -> void:
+	_stroke.reset()
 	if brain != null:
 		brain.set_hover(false)
 

@@ -166,6 +166,26 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return stage.brain.state != MateBrain.State.FALL, 4.0) and stage.brain.foot_x > start_x + 100,
 		"and lands where it was carried (moved %d pixels)" % (stage.brain.foot_x - start_x))
 
+	# ---- Petting: stroking it to and fro with the pointer, no button held, and the wheel ----
+	await _wait(0.5)
+	at = _body_centre(stage)
+	_input(["stroke", at.x, at.y, roundi(stage.brain.height * 0.5), 8, 1.4])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.PET, 3.0),
+		"stroking it to and fro with the pointer pets it")
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 6.0),
+		"and a moment after the last stroke, it stands about again")
+	at = _body_centre(stage)
+	_input(["wheel", at.x, at.y, 5])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.PET, 3.0), "rolling the wheel over it pets it too")
+	await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 6.0)
+
+	# ---- A middle-click: a treat ----
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 2])
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.EAT, 2.0), "a middle-click gives it a treat")
+	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 5.0) and stage.brain.particles.items.all(
+		func(p: Particle) -> bool: return p.kind != Particle.Kind.TREAT), "which it eats up")
+
 	# ---- The right-click menu ----
 	await _wait(0.5)
 	at = _body_centre(stage)
