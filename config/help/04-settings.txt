@@ -5,8 +5,10 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | Card | What is on it |
 | --- | --- |
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
-| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo, and **Smoothness**. |
-| **On the desktop** | Always on top, click through empty space, **Let every click through**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
+| **What the mates do** | Wander around, dance and do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, the tempo, and **Smoothness**. |
+| **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
+| **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
+| **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Achievements** | How many you have unlocked, and how close you are to each of the others. |
 | **Saving** | **Save changes as I make them**, **Save now**, **Reset to defaults**, and where the settings file is. |
@@ -15,6 +17,15 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 On this computer that is:
 `{characters_folder}`
 **Change...** picks another folder (the characters that come with the app stay available). **Use the usual folder** goes back.
+
+## Break reminders
+Pick a buddy at the top of the card, switch on **Remind me to take breaks**, and choose how often. Every so often that buddy catches your eye (a hop, a little dance, or one of its own dances or actions: **What it does**) and shows its message above its head; leave **Message** empty for its usual one. Click the buddy to put the note away. Each buddy keeps its own reminder, counted while it is on the desktop, and time away from the computer (five minutes or more without the keyboard or mouse, where {app} can tell) counts as a break. **Try it now** shows it straight away.
+
+## Floor height
+How far above the taskbar the buddies stand: at 0 (the usual) they stand on it; at 200 they stand 200 pixels up the screen, on nothing you can see, and land there when dropped. It is never so high that a buddy would not fit on the screen.
+
+## Language
+The help pages, and the names of the buddies and of their own dances, stay in English. The translations were made with the help of an AI model.
 
 ## Smoothness
 How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120 or 144 Hz screen.

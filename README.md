@@ -7,11 +7,21 @@
 
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
 about, sits, naps, can be picked up and thrown, and breaks into dance moves on its own or
-whenever it is asked. This toolkit is the whole thing, in plain GDScript for Godot 4.8, plus
+whenever it is asked. With more than one on the desktop they bump into each other and meet up
+to dance together, and each can remind you, now and then, to take a break. This toolkit is the whole thing, in plain GDScript for Godot 4.8, plus
 everything needed to make, change, brand and ship buddies of your own:
 
 - **A clean Settings page**: the switches, where your characters are saved (with a button that
   opens the folder), and how settings are saved, on one page.
+- **Buddies that notice each other**: a thrown buddy knocks another flying, a carried one pushes
+  the others along, and two that meet say hello and dance in step. A buddy can have **actions** of
+  its own besides dances (Kori skates off across the screen and back), and the floor they stand on
+  can be raised above the taskbar.
+- **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
+  words and with its own dance or action; time away from the computer counts as a break.
+- **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
+  computer's (or Steam's) language or the one chosen on the Settings page. The help pages stay in
+  English.
 - **Buddy Studio**: one window to make buddies, import art, set up every animation by pointing
   and clicking, preview them, export GIFs and PNGs, write AI prompts, and rename every label.
 - **Drop-in art**: drag pictures, **animated GIFs**, folders or .zip files onto a mate and it
@@ -38,9 +48,9 @@ everything needed to make, change, brand and ship buddies of your own:
   Deck mode, through GodotSteam (in `addons/godotsteam`). All optional: until a Steam App ID is
   set, Steam is simply off. See [docs/STEAM.md](docs/STEAM.md) for the whole road to a Steam
   release.
-- **A good desktop citizen**: a tray icon, "Start when I log in" (off until switched on), a
-  frame-rate limit so a pet that is on screen all day stays light, and the open-source licenses
-  in the help.
+- **A good desktop citizen**: a tray icon, no buttons in the taskbar, "Start when I log in" (off
+  until switched on), a frame-rate limit so a pet that is on screen all day stays light, and the
+  open-source licenses in the help.
 - **Out of the way when it should be**: buddies step aside while a full-screen game or video is
   in front, let clicks through their empty space (or every click, in ghost mode), stay sharp on
   every screen of a mixed-DPI desktop, and draw only as often as they need to (less when
@@ -50,7 +60,7 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
   anything, and downloads (Workshop buddies included) are never run as code.
 - **A template to learn from**: every script starts with what it is for, and every function and
-  setting is commented. 472 automatic checks cover the engine and the toolkit, and a tour of
+  setting is commented. 561 automatic checks cover the engine and the toolkit, and a tour of
   the real app and a run of every command-line option check it from the outside.
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
@@ -67,8 +77,9 @@ whole body. It is also the buddy every other one falls back to if it cannot be l
 
 **Kori the ice cube** is a picture buddy: its animations are sprite sheets drawn by a script (in
 `characters/kori/_source`). It blinks, shivers, drips, waddles and sits on a little puddle, and
-has three dances of its own: **Ice Skate**, **Meltdown** and **Brr!**. Kori is the buddy a new
-mate starts as.
+has three dances of its own: **Ice Skate**, **Meltdown** and **Brr!**, and an action, **Skate
+Off**, in which it skates away across the screen on one foot at a time, spins round at the far
+end and skates back. Kori is the buddy a new mate starts as.
 
 ![Ember in six poses](docs/ember.png)
 
@@ -256,9 +267,11 @@ editor's game view.)
 | Right-click it | opens the menu |
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
-(**Moves to use**), start a **Dance party** that every mate joins, change the tempo, sit or nap,
-choose the character and size, add more mates, open **Settings** or **Buddy Studio**, and switch
-wandering, dancing on its own, gravity, effects, always-on-top and click-through on and off.
+(**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
+do one of its **Actions**, sit or nap, choose the character and size, add more mates, open
+**Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
+bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
+and click-through on and off.
 Everything is remembered between runs.
 
 ### Help inside the app
@@ -279,8 +292,10 @@ Right-click a mate and choose **Settings...** It is one page:
 | Card | What is on it |
 | --- | --- |
 | **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
-| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo. |
-| **On the desktop** | Always on top, click through empty space. |
+| **What the mates do** | Wander around, dance and do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, the tempo. |
+| **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
+| **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
+| **Language** | English, 简体中文, 日本語, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; off, changes last until you quit unless you press **Save now**), **Reset to defaults**, and where the settings file is, with **Open folder**. |
 
@@ -373,6 +388,7 @@ main.tscn              the scene Godot starts with; its script is app/main.gd
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
+  translations/        every text in Simplified Chinese (zh_CN.json) and Japanese (ja.json)
   help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
   achievements.json    the achievements, and what unlocks each
@@ -383,6 +399,7 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
   batch_commands.gd    the command line's automation jobs
   platform.gd          what this device can do (a computer, or a phone with fewer features)
   achievements.gd      the achievements: counts what happens, unlocks, saves
+  break_reminders.gd   each buddy's break reminder: the timing, and having its mate remind
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
   tray_icon.gd, autostart.gd
                        the icon by the clock, and "Start when I log in"
@@ -396,6 +413,8 @@ engine/                what the mates do, with no drawing in it
   moves.gd, routine.gd the list of moves, and named sequences of them
   beat_clock.gd, dance_session.gd, conductor.gd
                        the beat, a queue of moves, and the dance party
+  crowd.gd, gathering.gd
+                       the mates on the desktop, and two or more of them meeting up to dance
   particle.gd, particle_system.gd
                        notes, sparkles, hearts, confetti
   mate_brain.gd        the brain: walking, sitting, dancing, being carried, falling
@@ -405,6 +424,8 @@ character_system/      how characters are found, loaded and drawn
                        characters drawn in code, and the shapes they draw with
   sprite_pack_loader.gd, sprite_character.gd, lazy_clip.gd, sprite_clip.gd
                        characters made of pictures
+  action_clip.gd, clip_travel.gd
+                       a character's own actions, and where one takes the mate
   character_library.gd finds every character; falls back to Remix if one is broken
   pack_checker.gd      writes a plain-language report on a character folder
 toolkit/               making and changing buddies, with no windows in it
@@ -478,8 +499,10 @@ godot --headless -s tests/run_tests.gd
 ```
 
 The tests check the maths, every dance move, dance sessions, the settings, the picture loader,
-sprite maps, all three characters, a simulated minute and a half of each mate's life, and the whole
-toolkit: labels (including that every label used in a script exists), folder settings, the
+sprite maps, all three characters, a simulated minute and a half of each mate's life, mates
+bumping into each other and meeting up to dance, actions and where they take a mate, the floor,
+break reminders, and the whole toolkit: labels (including that every label used in a script
+exists, and that each translation has every label, with the same placeholders), folder settings, the
 command line, GIF writing and reading (against a GIF made by another program too), exports,
 AI prompts, the user's own AI keys (the requests are built and the replies read, but nothing is
 ever sent), saving settings (automatically and by hand), choosing where characters are saved,
@@ -596,8 +619,16 @@ older one by hand until then.
 
 ## Known limitations
 
-- The window still shows in the taskbar or dock, because Godot has no way to hide it. (The tray
-  icon is there too, on systems that have a tray.)
+- Godot has no way to keep a window out of the taskbar, so on Windows the DesktopWatch library
+  does it (**Keep the mates out of the taskbar** on the Settings page). On Linux the mates never had
+  buttons there (Godot makes them windows the window manager does not look after), and on a Mac
+  the app has its one icon in the Dock.
+- The translations (`config/translations`) were made with an AI model and have not yet been
+  checked by native speakers. The help pages, the buddies' names and their own dances' names are
+  in English. Chinese and Japanese text is drawn with the system's own fonts, which Godot falls
+  back to: a system with no Chinese or Japanese font (or the web build) shows boxes instead.
+- Time away from the computer counts as a break where the system says how long since the keyboard
+  or mouse was used: Windows, and Linux under X11. On a Mac and under Wayland it cannot tell.
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
   using Godot's line anti-aliasing, which changed in Godot 4.7. They look the same either way.
 - Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by
