@@ -3503,8 +3503,17 @@ func _test_mate_collisions() -> void:
 	settings.wander = false
 	settings.auto_dance = false
 	_check(settings.collide and AppSettings.SWITCHES.has("collide"), "mates bump into each other unless that is switched off, and the switch is saved")
+	# Each mate's shape (its width over its height) is fixed here, as its pictures were when these
+	# checks were written, so that a buddy drawn afresh (wider or narrower) does not change what they
+	# see; heights are always given. (The library is this test's own, so nothing else sees the shapes
+	# it is given.) _check_every_buddy_bumps tries every buddy as it is drawn now.
+	var shapes := {"kori": 275.0 / 287.0, "ember": 19.0 / 32.0, "pebble": 283.0 / 274.0, "lark": 333.0 / 400.0,
+			"rowan": 297.0 / 358.0, "sherlock": 225.0 / 296.0}
 	var make := func(id: String, x: float, h: float = 150.0, seed_value: int = 11) -> MateBrain:
-		return _crowd_brain(library.load_character(id), clock, conductor, settings, x, h, seed_value)
+		var character := library.load_character(id)
+		if shapes.has(id):
+			character.aspect_ratio = shapes[id]
+		return _crowd_brain(character, clock, conductor, settings, x, h, seed_value)
 	var h := 150.0
 	var frame := h / 60.0  # one character height a second, in pixels a frame
 
@@ -3715,10 +3724,12 @@ func _test_mate_collisions() -> void:
 	_check_gentle_drops(make)
 	_check_tight_slots(make)
 	_check_throws_over_heads(make)
+	_check_throws_past_corners(make)
 	_check_throws_along_heads(make)
 	_check_slow_throws_on_heads(make)
 	_check_bounces_into_slots(make)
 	_check_throws_onto_walkers(make)
+	_check_every_buddy_bumps(clock, conductor, settings)
 
 	# Dropped onto two mates with no room between them (a phone-sized room): it must not keep
 	# bouncing from head to head, but come down and have them make room.
@@ -4125,6 +4136,55 @@ func _check_gentle_drops(make: Callable) -> void:
 		_check(faller.on_floor() and seen["air"] < 0.5 * fps and not seen["rose"] and not seen["walking"],
 			"one coming down beside a mate walking into it is down in %.2f s, never hopping, and the walker stops (at %d frames a second)" % [seen["air"] / fps, fps])
 
+	# Let go of a quarter of its height above another's head, it comes down on the head at 2.7 of its
+	# heights a second, a little more gently than it would bounce off (MateCrowd.HEAD_BOUNCE_SPEED):
+	# it slides off without bouncing, at any frame rate (at a low one it has fallen on past the top
+	# by the end of the frame it reached the head in, and is falling faster by then).
+	var bounced := []
+	for fps: float in [60.0, 30.0, 20.0]:
+		var under: MateBrain = make.call("ember", 1000.0, 260.0)
+		var dropped: MateBrain = make.call("kori", 0.0)
+		dropped.place(1000.0 + 0.3 * (MateCrowd.half_width(under) + MateCrowd.half_width(dropped)),
+				under.floor_y - MateCrowd.BODY_HEIGHT * under.height - 0.25 * dropped.height)
+		dropped.drop()
+		seen = {"rose": false}
+		_crowd_run([under, dropped] as Array[MateBrain], 2.0, func() -> void:
+			# (Going up while over the head: bounced off it. Once off it, it may bounce on the floor.)
+			seen["rose"] = seen["rose"] or (dropped.state == MateBrain.State.FALL and dropped.velocity().y < 0.0
+					and MateCrowd.overlap(under, dropped) > 0.0), fps)
+		if seen["rose"] or not dropped.on_floor() or MateCrowd.overlap(under, dropped) > 0.0:
+			bounced.append("%d" % fps)
+	_check(bounced.is_empty(), "a mate let go of a little above another's head comes down on it gently and slides off, never bouncing up, whatever the frame rate (at 60, 30 and 20 frames a second; bounced at %s)"
+		% ("none" if bounced.is_empty() else ", ".join(bounced)))
+
+	# Let go of one and two of its heights above the head, it comes down hard and bounces off: as
+	# high (within 3 px) at 60, 30, 25 and 20 frames a second, going by how fast it came down on the
+	# head rather than how fast it was falling by the end of that frame.
+	var peaks := []
+	var same := true
+	for above: float in [1.0, 2.0]:
+		var heights := []
+		for fps: float in [60.0, 30.0, 25.0, 20.0]:
+			var under: MateBrain = make.call("ember", 1000.0, 260.0)
+			var dropped: MateBrain = make.call("kori", 0.0)
+			var top := under.floor_y - MateCrowd.BODY_HEIGHT * under.height
+			dropped.place(1000.0 + 0.1 * (MateCrowd.half_width(under) + MateCrowd.half_width(dropped)), top - above * dropped.height)
+			dropped.drop()
+			seen = {"peak": INF, "done": false}
+			_crowd_run([under, dropped] as Array[MateBrain], 2.0, func() -> void:
+				# (The top of its first bounce: the highest it gets going up, before it comes down again.)
+				if seen["done"] or dropped.state != MateBrain.State.FALL:
+					return
+				if dropped.velocity().y < 0.0:
+					seen["peak"] = minf(seen["peak"], dropped.foot_y)
+				elif seen["peak"] < INF:
+					seen["done"] = true, fps)
+			heights.append(top - seen["peak"])
+		same = same and heights.max() - heights.min() <= 3.0 and heights.min() > 0.0
+		peaks.append("%s px from %d of its heights" % [heights.map(func(px: float) -> int: return roundi(px)), above])
+	_check(same, "a mate dropped from higher onto another's head bounces off it as high at any frame rate (%s, at 60, 30, 25 and 20 frames a second)"
+		% "; ".join(peaks))
+
 
 ## Lets go of the second of [param mates] just above the first one's head (a twentieth of its
 ## height), at [param x], and runs them at [param fps] frames a second for two seconds. Counts in
@@ -4196,24 +4256,25 @@ func _check_tight_slots(make: Callable) -> void:
 
 ## A mate thrown at 10 heights a second, just above another's head (the top of the throw 12 or 20 px
 ## above it, over its middle or a little before it): coming down gently on the head, it skims over
-## it and flies on, landing at least a height past the spot beside it, at 60 and at 30 frames a
-## second, instead of stopping dead in mid-air beside it (or being turned round) and dropping
-## straight down. Over Rowan as he is drawn and over a wider mate (one with a cape and a raised
-## sword, say), where at 30 frames a second the flier's feet are a pixel or two under the top of
-## the head as it comes to it, still going up: it goes over the corner, not back off the side.
+## it and flies on, landing at least a height past the spot beside it, instead of stopping dead in
+## mid-air beside it (or being turned round) and dropping straight down, or bouncing back off the
+## corner of the head. At 60, 30, 25 and 20 frames a second, and at 30 with every frame up to 20 %
+## longer or shorter, at random: a throw follows the same arc whatever the frame rate, so one that
+## clears a head at one rate clears it at another. Over a mate 0.83 times as wide as tall (Rowan's
+## shape, as fixed here) and over one 1.11 times (one with a cape and a raised sword, say).
 ## [param make] makes a mate as in _test_mate_collisions.
 func _check_throws_over_heads(make: Callable) -> void:
 	var rowan: CharacterBase = (make.call("rowan", 1000.0) as MateBrain).get_character()
-	var drawn := rowan.aspect_ratio
-	for aspect: float in [drawn, 1.11]:
-		rowan.aspect_ratio = aspect  # (the same character as every Rowan made below)
-		for fps: float in [60.0, 30.0]:
+	var pinned := rowan.aspect_ratio  # (0.83, as fixed in _test_mate_collisions)
+	for aspect: float in [pinned, 1.11]:
+		for fps: float in [60.0, 30.0, 25.0, 20.0, -30.0]:  # (below 0: varied, as above)
 			var landed := []
 			var short := 0
 			var spot := 0.0
 			for d: float in [12.0, 20.0]:
 				for before_middle: float in [0.4, 0.0]:
 					var other: MateBrain = make.call("rowan", 1000.0)
+					rowan.aspect_ratio = aspect  # (the same character as every Rowan made here)
 					var flier: MateBrain = make.call("kori", 0.0)
 					var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
 					var apex := Vector2(1000.0 - before_middle * (MateCrowd.half_width(other) + MateCrowd.half_width(flier)), top - d)
@@ -4222,14 +4283,100 @@ func _check_throws_over_heads(make: Callable) -> void:
 					var speed := 10.0 * flier.height
 					flier.place(apex.x - 0.3 * speed, apex.y + 0.5 * fall * 0.3 * 0.3)
 					flier.drop(speed, -0.3 * fall)
-					_crowd_run([other, flier] as Array[MateBrain], 3.0, Callable(), fps)
+					var mates: Array[MateBrain] = [other, flier]
+					if fps > 0.0:
+						_crowd_run(mates, 3.0, Callable(), fps)
+					else:
+						_crowd_run_varied(mates, 3.0, -fps, 0.2, roundi(d) + roundi(10.0 * before_middle))
 					spot = MateCrowd._spot_beside(flier, other, 1)
 					landed.append(roundi(flier.foot_x))
 					if not flier.on_floor() or flier.foot_x < spot + flier.height:
 						short += 1
-			_check(short == 0, "a mate thrown at 10 heights a second just above another's head (%s) flies on, landing at least a height past the spot beside it, at %d frames a second (landed at %s; the spot is at %d)"
-				% ["Rowan as drawn" if aspect == drawn else "a mate %.2f times as wide as tall" % aspect, fps, landed, roundi(spot)])
-	rowan.aspect_ratio = drawn
+			_check(short == 0, "a mate thrown at 10 heights a second just above another's head (one %.2f times as wide as tall) flies on, landing at least a height past the spot beside it, at %s frames a second (landed at %s; the spot is at %d)"
+				% [aspect, "%d" % fps if fps > 0.0 else "%d, varied by 20 %%," % -fps, landed, roundi(spot)])
+	rowan.aspect_ratio = pinned
+
+
+## How far a mate still going up may come in under the corner of another's head and go on over it
+## (MateCrowd._rises_over_corner), each aimed to come in from the side on a frame of its own:
+## [br]- Kori going along at 8 heights a second and up at 3, its feet 8 px under the top of Rowan's
+##   head on a frame of 1/30 s (it would rise 14 px in another): it goes over and lands beyond him,
+##   even when the next frame is much shorter (1/60, 1/90 or 1/120 s, as when a frame comes early
+##   after a slow one), rather than being stopped or sent back against his side.
+## [br]- Kori thrown steeply up (16 heights a second, 4 along) past Ember (260 px), its feet a fifth
+##   of her height under the top: too far under it (more than [constant MateCrowd.HEAD_ROOM]), it
+##   bounces off her side, though it would rise past the top in another frame.
+## [br]- Kori near the top of its throw (going up at 0.3 heights a second, 4 along), its feet 10 px
+##   under the top of Ember's head: it would not rise past the top in another frame, so it bounces
+##   off her side too, rather than being lifted up onto the head.
+## [br][param make] makes a mate as in _test_mate_collisions.
+func _check_throws_past_corners(make: Callable) -> void:
+	var grazes := []
+	var over := true
+	var spot := 0.0
+	for next_fps: float in [30.0, 60.0, 90.0, 120.0]:
+		var other: MateBrain = make.call("rowan", 1000.0)
+		var flier: MateBrain = make.call("kori", 0.0)
+		var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+		var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+		var seen := _throw_at_corner([other, flier] as Array[MateBrain], Vector2(1000.0 - reach + 2.0, top + 8.0),
+				Vector2(8.0, -3.0) * flier.height, 30.0, next_fps)
+		spot = MateCrowd._spot_beside(flier, other, 1)
+		grazes.append("1/%d s: landed at %d, %s" % [next_fps, roundi(flier.foot_x),
+				"turned round" if seen["turned"] else "going along at %.1f heights a second at the least" % (seen["slowest"] / flier.height)])
+		# (Never slowed to less than half its speed on the way: the air alone takes it down to 7.5.)
+		over = over and flier.on_floor() and flier.foot_x > spot and not seen["turned"] and seen["slowest"] > 4.0 * flier.height
+	_check(over, "a mate going up that comes in from the side just under the top of a head, and would rise past it in another frame, goes over it and lands beyond, however short the next frame (after a frame of 1/30 s, the next %s; the spot beyond is at %d)"
+		% ["; ".join(grazes), roundi(spot)])
+
+	# Too far under the top, or near the top of its throw: it bounces off the side.
+	for throw: Array in [[0.2, Vector2(4.0, -16.0), 30.0, "thrown steeply up, its feet a fifth of the other's height under the top"],
+			[10.0 / 260.0, Vector2(4.0, -0.3), 60.0, "near the top of its throw, its feet 10 px under the top"]]:
+		var other: MateBrain = make.call("ember", 1000.0, 260.0)
+		var flier: MateBrain = make.call("kori", 0.0)
+		var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+		var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+		var seen := _throw_at_corner([other, flier] as Array[MateBrain], Vector2(1000.0 - reach + 2.0, top + throw[0] * other.height),
+				throw[1] * flier.height, throw[2], throw[2])
+		_check(seen["turned"] and not seen["on_top"] and flier.on_floor() and flier.foot_x < 1000.0 and MateCrowd.overlap(flier, other) <= 0.0,
+			"a mate %s, coming in from the side, bounces off it instead of going over the corner (at %d frames a second; %s, landed at %d)"
+			% [throw[3], throw[2], "on top of the head at times" if seen["on_top"] else "never on top of the head", roundi(flier.foot_x)])
+
+
+## Throws the second of [param mates] so that, after one frame of 1/[param fps] s, its feet are at
+## [param at], moving at [param speed] (pixels a second), not yet having met the first; then runs
+## the two on, bumping them into each other: that frame, one of 1/[param next_fps] s, and then three
+## seconds at [param fps]. Returns whether its sideways speed ever turned round while it was in the
+## air ("turned"), the slowest it went sideways in the air before that and before it was past the
+## first one ("slowest", pixels a second), and whether its feet were ever on or above the top of
+## the first one's head while it was over that head ("on_top").
+func _throw_at_corner(mates: Array[MateBrain], at: Vector2, speed: Vector2, fps: float, next_fps: float) -> Dictionary:
+	var other := mates[0]
+	var flier := mates[1]
+	var dt := 1.0 / fps
+	# (Back one frame: moving at its average speed through the frame, gravity speeding it up and
+	# the air slowing it sideways, as in MateBrain._fall_frame.)
+	var gravity := MateBrain.GRAVITY_ACCEL * flier.height
+	flier.place(at.x - speed.x * dt, at.y - (speed.y - 0.5 * gravity * dt) * dt)
+	flier.drop(speed.x / exp(-MateBrain.AIR_DRAG * dt), speed.y - gravity * dt)
+	var seen := {"turned": false, "slowest": INF, "on_top": false}
+	var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+	var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+	var frames := [dt, 1.0 / next_fps]
+	for i in range(roundi(3.0 * fps)):
+		frames.append(dt)
+	for step: float in frames:
+		for mate in mates:
+			mate.update(step)
+		MateCrowd.step(mates, step)
+		if flier.state == MateBrain.State.FALL:
+			if flier.velocity().x < 0.0:
+				seen["turned"] = true
+			if not seen["turned"] and flier.foot_x - other.foot_x < reach:
+				seen["slowest"] = minf(seen["slowest"], flier.velocity().x)
+			if absf(flier.foot_x - other.foot_x) < reach - MateCrowd.TOUCH_SLACK and flier.foot_y <= top + 0.01:
+				seen["on_top"] = true
+	return seen
 
 
 ## A mate thrown along fast, low over the heads of mates standing close together, at 60 and at 30
@@ -4239,7 +4386,9 @@ func _check_throws_over_heads(make: Callable) -> void:
 ## with no gap for it anywhere, it comes down at once instead of skimming along the heads. And over
 ## a long row with the only gap too far along, it rides over heads for no more than a second in
 ## all ([constant MateCrowd.SKIM_TIME]) and then comes down among them, further along than the
-## first (never sent back behind it). [param make] makes a mate as in _test_mate_collisions.
+## first (never sent back behind it). Over a short row, where that second runs out while it is over
+## the last head with room right beside, it goes on off that head into the room instead of dropping
+## through it. [param make] makes a mate as in _test_mate_collisions.
 func _check_throws_along_heads(make: Callable) -> void:
 	for fps: float in [60.0, 30.0]:
 		var landed := []
@@ -4286,16 +4435,16 @@ func _check_throws_along_heads(make: Callable) -> void:
 		_check(worst <= 0.7, "a mate thrown along at 5 heights a second low over the heads in a room packed full comes down where it is within 0.7 s, rather than skimming along the heads (%.2f s at worst, at %d frames a second)"
 			% [worst, fps])
 
-		# A long row of mates the usual gap apart, with open floor only beyond the far end: let go of
-		# just above the first one's head, thrown along at 3 and 6 heights a second, too slowly to get
-		# there in time. It comes down among them, further along than the first (never sent back
-		# behind it), and they make room for it.
+		# A long row of ten mates the usual gap apart, with open floor only beyond the far end: let go
+		# of just above the first one's head, thrown along at 3 and 6 heights a second, too slowly to
+		# get there in time (even to the last head). It comes down among them, further along than the
+		# first (never sent back behind it), and they make room for it.
 		var riding := 0.0
 		var landed_at := []
 		var astray := 0
 		for vxh: float in [3.0, 6.0]:
-			var row: Array[MateBrain] = [make.call("kori", 600.0, 150.0, 20)]
-			for k in range(1, 8):
+			var row: Array[MateBrain] = [make.call("kori", 400.0, 150.0, 20)]
+			for k in range(1, 10):
 				var mate: MateBrain = make.call("kori", 0.0, 150.0, 20 + k)
 				mate.place(MateCrowd._spot_beside(mate, row[k - 1], 1), mate.floor_y)
 				row.append(mate)
@@ -4327,6 +4476,46 @@ func _check_throws_along_heads(make: Callable) -> void:
 			% [riding, fps])
 		_check(astray == 0, "and then comes down among them, further along than the first (never sent back behind it), and they make room for it (landed at %s; at %d frames a second)"
 			% [", ".join(landed_at), fps])
+
+		# A short row: four mates the usual gap apart with open floor beyond the last, thrown along at 3
+		# heights a second, and at 2.5 (when it is over the last two heads at once); and five, then a
+		# slot a little wider than it, then one more standing on its own with open floor beyond, thrown
+		# along at 5. Its second over their heads runs out while it is over the last head of the row
+		# (or the one on its own), with room right beside: it goes on off that head into the room,
+		# rather than stopping dead on it and dropping through its body.
+		var sank := {"px": 0.0}
+		var landings := []
+		var inside := 0
+		for short_row: Array in [[4, 0.0, 3.0], [4, 0.0, 2.5], [5, 1.05, 5.0]]:  # (how many, the slot after them in bodies (0: no one beyond), the throw)
+			var row: Array[MateBrain] = [make.call("kori", 300.0, 150.0, 20)]
+			for k in range(1, short_row[0]):
+				var mate: MateBrain = make.call("kori", 0.0, 150.0, 20 + k)
+				mate.place(MateCrowd._spot_beside(mate, row[k - 1], 1), mate.floor_y)
+				row.append(mate)
+			if short_row[1] > 0.0:
+				var lone: MateBrain = make.call("kori", 0.0, 150.0, 40)
+				lone.place(MateCrowd._spot_beside(lone, row[-1], 1) + short_row[1] * 2.0 * MateCrowd.half_width(lone), lone.floor_y)
+				row.append(lone)
+			var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+			flier.place(row[0].foot_x, row[0].floor_y - MateCrowd.BODY_HEIGHT * row[0].height - 0.05 * row[0].height)
+			flier.drop(short_row[2] * flier.height, 0.0)
+			var mates: Array[MateBrain] = row.duplicate()
+			mates.append(flier)
+			var landing := {"overlap": -INF, "landed": false}
+			_crowd_run(mates, 4.0, func() -> void:
+				if flier.state == MateBrain.State.FALL:
+					for mate in row:
+						if absf(flier.foot_x - mate.foot_x) < MateCrowd.half_width(flier) + MateCrowd.half_width(mate) - MateCrowd.TOUCH_SLACK:
+							sank["px"] = maxf(sank["px"], flier.foot_y - (mate.floor_y - MateCrowd.BODY_HEIGHT * mate.height))
+				elif not landing["landed"]:
+					landing["landed"] = true
+					for mate in row:
+						landing["overlap"] = maxf(landing["overlap"], MateCrowd.overlap(flier, mate)), fps)
+			landings.append("%d (the last at %d)" % [roundi(flier.foot_x), roundi(row[-1].foot_x)])
+			if not landing["landed"] or landing["overlap"] > 0.0:
+				inside += 1
+		_check(sank["px"] <= MateCrowd.HEAD_SINK * 150.0 and inside == 0, "thrown along over a short row with room right beside the last head it is over when its second runs out, it goes on off that head into the room: its feet never sink into a head (%.1f px at most) and it lands clear of every mate (landed at %s; at %d frames a second)"
+			% [sank["px"], ", ".join(landings), fps])
 
 
 ## Throws [param flier] along at [param vxh] of its heights a second so that the top of the throw
@@ -4520,6 +4709,89 @@ func _check_throws_onto_walkers(make: Callable) -> void:
 			% [worst, bad, runs, fps])
 
 
+## Every buddy that ships, as it is drawn now (its own shape and height, unlike the checks above,
+## which fix them): each thrown over Kori (the top of the throw a height of its own above Kori's
+## head) and Kori over it in the same way, each let go of just above Kori's head and Kori just
+## above its head, and each walking into Kori and Kori into it. Whatever shape and size a buddy is
+## drawn with: the one thrown lands on the far side, the one let go of comes down beside without
+## sinking into the head, and the walker never walks through; each is on the floor within three
+## seconds, never held level in mid-air for more than 1.5 s at a time, and the two are apart once
+## they have come to rest.
+## [param clock], [param conductor] and [param settings] as in _test_mate_collisions.
+func _check_every_buddy_bumps(clock: BeatClock, conductor: Conductor, settings: AppSettings) -> void:
+	var library := CharacterLibrary.new()  # (its own, so every buddy keeps the shape it is drawn with)
+	library.scan()
+	var make := func(id: String, seed_value: int) -> MateBrain:
+		var character := library.load_character(id)
+		return _crowd_brain(character, clock, conductor, settings, 900.0, clampf(character.preferred_height, 60.0, 400.0), seed_value)
+	var ids := []
+	var bad := []
+	for info: CharacterLibrary.CharacterInfo in library.available():
+		if not info.is_bundled():
+			continue
+		ids.append(info.id)
+		for kind: String in ["thrown over", "let go of over", "walking into"]:
+			for kori_moves: bool in [false, true]:
+				var moving_id := "kori" if kori_moves else info.id
+				var still_id := info.id if kori_moves else "kori"
+				var problem := _bump_into(make.call(moving_id, 1), make.call(still_id, 2), kind)
+				if problem != "":
+					bad.append("%s %s %s: %s" % [moving_id, kind, still_id, problem])
+	_check(ids.size() >= 8 and bad.is_empty(), "every buddy as it is drawn now (%s), thrown over Kori, let go of over its head or walking into it, and Kori into each of them: lands beyond, comes down beside without sinking in, or stops, is on the floor within 3 s, never held in mid-air, and the two end up apart%s"
+		% [", ".join(ids), "" if bad.is_empty() else " (not: %s)" % "; ".join(bad)])
+	library.close_all()
+
+
+## [param moving] is thrown over [param still] (standing at x = 900), let go of just above
+## its head, or walks into it, as [param kind] says ("thrown over", "let go of over" or "walking
+## into"), from where it is put here, and the two are run on for seven seconds. Returns what went
+## wrong ("" if nothing; see _check_every_buddy_bumps).
+func _bump_into(moving: MateBrain, still: MateBrain, kind: String) -> String:
+	var reach := MateCrowd.half_width(moving) + MateCrowd.half_width(still)
+	var top := still.floor_y - MateCrowd.BODY_HEIGHT * still.height
+	match kind:
+		"thrown over":
+			# (Aimed so that the top of the throw, 0.3 s after it, is a height of its own above the
+			# other's head, over its middle: as high a throw over it whatever the two look like.)
+			var gravity := MateBrain.GRAVITY_ACCEL * moving.height
+			var from_x := 900.0 - reach - 0.5 * moving.height
+			moving.place(from_x, top - moving.height + 0.5 * gravity * 0.3 * 0.3)
+			moving.drop((900.0 - from_x) / 0.3, -0.3 * gravity)
+		"let go of over":
+			moving.place(900.0 + 0.3 * reach, top - 0.05 * still.height)
+			moving.drop()
+		_:
+			moving.place(900.0 - reach - 2.0 * moving.height, moving.floor_y)
+			moving.walk_to(1500.0)
+	var seen := {"air": 0.0, "level": 0.0, "longest": 0.0, "was_y": moving.foot_y, "passed": false, "worst": -INF, "deep": 0.0}
+	var mates: Array[MateBrain] = [still, moving]
+	_crowd_run(mates, 7.0, func() -> void:
+		if moving.state == MateBrain.State.FALL:
+			seen["air"] += 1.0 / 60.0
+			seen["level"] = seen["level"] + 1.0 / 60.0 if absf(moving.foot_y - seen["was_y"]) < 0.01 else 0.0
+			seen["longest"] = maxf(seen["longest"], seen["level"])
+			if absf(moving.foot_x - still.foot_x) < reach - MateCrowd.TOUCH_SLACK:
+				seen["deep"] = maxf(seen["deep"], moving.foot_y - top)
+		seen["was_y"] = moving.foot_y
+		seen["passed"] = seen["passed"] or moving.foot_x > still.foot_x
+		if moving.on_floor():
+			seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(moving, still)))
+	var problems := []
+	if not (moving.on_floor() and still.on_floor()) or seen["air"] > 3.0:
+		problems.append("in the air %.2f s" % seen["air"])
+	if seen["longest"] > 1.5:
+		problems.append("held level in mid-air %.2f s" % seen["longest"])
+	if seen["deep"] > 0.15 * still.height:
+		problems.append("sank %.0f px into its head" % seen["deep"])
+	if MateCrowd.overlap(moving, still) > 0.0:
+		problems.append("overlapping %.0f px at rest" % MateCrowd.overlap(moving, still))
+	if kind == "thrown over" and moving.foot_x <= still.foot_x:
+		problems.append("landed short, at %d (the other at %d)" % [roundi(moving.foot_x), roundi(still.foot_x)])
+	if kind == "walking into" and (seen["passed"] or seen["worst"] > 0.05 * minf(moving.height, still.height)):
+		problems.append("walked %s (overlapping %.0f px)" % ["through" if seen["passed"] else "into it", seen["worst"]])
+	return ", ".join(problems)
+
+
 ## Carries [param flier] down to [param at] from 300 px above it over a second, as the mouse
 ## would, holds it there, and lets go of it with the hand drifting [param drift] px to the right
 ## over the last 0.12 s; then calls [param on_release] (if given) and runs [param mates] (the flier
@@ -4617,6 +4889,22 @@ func _crowd_run(brains: Array[MateBrain], seconds: float, watch: Callable = Call
 		if watch.is_valid():
 			watch.call()
 	return furthest
+
+
+## As [method _crowd_run], for [param seconds], at about [param fps] frames a second, but with each
+## frame up to [param spread] (0.2: 20 %) longer or shorter at random, as when the computer is
+## busy: the same frames every time for the same [param seed_value].
+func _crowd_run_varied(brains: Array[MateBrain], seconds: float, fps: float, spread: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var gone := 0.0
+	while gone < seconds:
+		var dt := (1.0 + rng.randf_range(-spread, spread)) / fps
+		for brain in brains:
+			if brain != null:
+				brain.update(dt)
+		MateCrowd.step(brains, dt)
+		gone += dt
 
 
 ## The mates' own windows on the desktop while the app bumps them into each other
