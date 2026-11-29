@@ -15,10 +15,11 @@ and steered, and merged into the project by David Li:
 - the automatic tests (`tests/run_tests.gd`) and the automatic builds (`.github/`);
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
-- the Python scripts that draw Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark
-  and Rowan (`characters/*/_source/make_frames.py`), the drawing tools they use
-  (`tools/chibi_art.py` for Sherlock, Dracula, Pebble, Scarecrow and Jester,
-  `characters/_chibi/chibi.py` for Lark and Rowan), and the code that draws Remix.
+- the Python scripts that make the pictures of Kori, Ember, Pebble, Sherlock, Dracula,
+  Scarecrow, Jester, Lark and Rowan (`characters/*/_source/make_frames.py`), the tools they use
+  (`tools/chibi_art.py`, which draws from shapes and builds the sprite sheets, and
+  `tools/puppet_art.py`, which cuts a picture into parts and animates them), and the code that
+  draws Remix.
 
 The project's history shows it: of the 20 commits up to this disclosure, 13 are authored by
 Claude and carry a `Co-Authored-By: Claude ...` line naming the model (Claude Fable 5.2 for
@@ -26,19 +27,29 @@ twelve of them, Claude Opus 5.5 for one) and a link to the Claude Code session. 
 are David Li's: four changes of his own and three merges of Claude's pull requests. Later
 commits keep marking Claude's part the same way, with `git log` showing it.
 
-**What an AI image generator had a part in.** The *designs* of five buddies. The looks of
-Pebble, Scarecrow, Jester, Lark and Rowan each follow a reference picture that David Li made
-with an AI image generator. Claude looked at each picture and wrote a script that draws a
-character of that design from shapes; every frame of every animation comes from those scripts.
-The reference pictures themselves are not in the app or in this repository, and no pixel of
-them is in any frame.
+**What an AI image generator made.** The pictures that Pebble, Lark and Rowan are made from.
+David Li made one picture of each with an AI image generator; they are in this repository
+(`characters/pebble/_source/reference.jpg`, `characters/lark/_source/reference.webp`,
+`characters/rowan/_source/reference.jpg`). For each, Claude wrote a script that cuts the picture
+into parts (a head, arms, a cape, a sword, a lute...), paints in what each part covered, and
+moves, turns and bends the parts like a cut-out puppet to make every frame of the buddy's
+animations. So AI-generated art is in the app: the pixels of those three pictures are in every
+frame of those three buddies. What the scripts add on top is painted by code: eyelids, other
+mouths, what a part hid, and props and effects such as snow, music notes, sparks and the trail
+of a sword.
 
-**What no AI image generator made.** Any picture, frame or animation that comes with the app:
-Kori, Ember, Pebble, Sherlock, Dracula, Scarecrow, Jester, Lark and Rowan's pictures are drawn
-by the Python scripts above (shapes, gradients and colours worked out in code; run them again
-and the same pictures come out), and Remix is drawn by the app's own code as it runs. Kori,
-Ember, Sherlock, Dracula and Remix were also designed in code, with no picture as a starting
-point. No AI video, music or voice generator was used at all. The app has no sound.
+**What an AI image generator had a part in.** The *designs* of Scarecrow and Jester. The look
+of each follows a reference picture that David Li made with an AI image generator. Claude
+looked at each picture and wrote a script that draws a character of that design from shapes.
+Those two reference pictures are not in the app or in this repository, and no pixel of them is
+in any frame.
+
+**What no AI image generator made.** The pictures of the other buddies. Kori, Ember, Sherlock,
+Dracula, Scarecrow and Jester are drawn by the Python scripts above (shapes, gradients and
+colours worked out in code; run them again and the same pictures come out), and Remix is drawn
+by the app's own code as it runs. Kori, Ember, Sherlock, Dracula and Remix were also designed
+in code, with no picture as a starting point. No AI video, music or voice generator was used at
+all. The app has no sound.
 
 **Who is responsible.** David Li decides what goes in, and is responsible for the app and for
 answering for it (see Help > About). Report problems to the address there.
@@ -62,13 +73,14 @@ Steam asks whether a game uses generative AI for content players see, made befor
 ("pre-generated") or while the game runs ("live-generated"), and, for live-generated content, what
 guardrails are in place. Suggested answers, to adjust if anything above changes:
 
-> **Pre-generated content.** Yes. The app's code, its in-app text (menus, help pages, achievement
-> names and descriptions) and the scripts that draw the bundled characters were written with the
-> help of Anthropic's Claude, directed by the developer. No AI image, audio or video generator
-> made any picture in the app: the bundled characters' pictures and animations are drawn by
-> those scripts, or by the app's code. The designs of five characters (Pebble, Scarecrow,
-> Jester, Lark and Rowan) are based on AI-generated reference pictures, which the scripts were
-> written to follow; the reference pictures are not in the app.
+> **Pre-generated content.** Yes. Three of the bundled characters (Pebble, Lark and Rowan) are
+> made from pictures the developer generated with an AI image generator: a script cuts each
+> picture into parts and animates them, so AI-generated art is shown in the app. The designs of
+> two more (Scarecrow and Jester) are based on AI-generated reference pictures, which are not in
+> the app; their pictures, like those of the other bundled characters, are drawn by scripts or
+> by the app's code. The app's code, its in-app text (menus, help pages, achievement names and
+> descriptions) and those scripts were written with the help of Anthropic's Claude, directed by
+> the developer. No AI audio or video generator was used.
 >
 > **Live-generated content.** Optional, and off unless the player sets it up: a player can add
 > their own Google Gemini or Anthropic Claude API key to have descriptions written and (Gemini)

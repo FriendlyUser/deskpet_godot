@@ -1,130 +1,148 @@
 # How Lark was made
 
-Lark is drawn by `make_frames.py`, out of shapes, with the drawing kit in `characters/_chibi`.
-The look follows an AI-generated reference picture supplied by the project's author. The picture itself is
-not used: no pixels of it are in any frame (every frame is drawn from curves, ovals and ribbons
-by the script), and the picture is not in the repository. The app never reads this folder (its
-name starts with `_`); it is here so the animations can be changed and rebuilt.
+Lark's look is a picture the project's author made with an AI image generator:
+`reference.webp`, in this folder. `make_frames.py` makes every frame of the pack from that
+picture: it cuts the picture into parts, paints in what each part covered, and moves, turns and
+bends the parts frame by frame like a cut-out puppet, with `tools/puppet_art.py`. Nothing of
+Lark is redrawn. Only what the picture cannot give is painted by the script, in colours taken
+from the picture: eyelids and lashes, other mouths, the face of the lute under the strumming
+hand, the seat of the trousers, and the music notes and sparks.
+
+At rest Lark is the picture: the first frame of `idle` has every part where the picture has it.
+
+The app never reads this folder (its name starts with `_`, and `.gdignore` keeps Godot from
+importing the picture); it is here so the animations can be changed and rebuilt.
 
 ## Rebuilding
 
 ```bash
 pip install numpy pillow
-python3 make_frames.py               # every clip and character.json, about four minutes
+python3 make_frames.py               # every clip and character.json, about three and a half minutes
 python3 make_frames.py idle dance    # only the clips named
-python3 make_frames.py --sheet       # also sheet.png, every frame on one page
-python3 make_frames.py --preview     # only preview.png: a few poses, for trying changes quickly
 python3 make_frames.py --showcase    # draws docs/lark.png, Lark's picture in the README
-```
-
-Three more quick looks, each writing the picture named after it:
-
-```bash
-python3 make_frames.py --still out.png          # the standing pose, large
-python3 make_frames.py --frames walk out.png    # ten frames of one clip (--all: every frame)
-python3 make_frames.py --small out.png          # a few moments at the size the app shows them,
-                                                # on a light, a dark and a blue desktop
 ```
 
 Then right-click a mate and choose **Character > Reload characters**.
 
-`--showcase` uses `showcase()` in `tools/chibi_art.py`, the same function that draws the other
-buddies' pictures, so it needs no Godot.
+Quick looks while changing things. Each writes the picture named last (or `lark.png` in the
+system's temporary folder), never anything in the project:
+
+```bash
+python3 make_frames.py --check                  # is the first idle frame still the picture? (numbers)
+python3 make_frames.py --still out.png          # Lark at rest, large, on white, green and near-black
+python3 make_frames.py --frames walk out.png    # every frame of one clip, on a light and a dark ground
+python3 make_frames.py --parts out.png          # every part by itself
+```
+
+`--check` draws that first frame at the picture's own size and compares the two. It should say
+that the colours inside the figure differ by 0 and that nothing is drawn outside the picture.
+
+The sheets are saved with `QUALITY = 92` (their colours a little lossily; how see-through each
+pixel is stays exact), which makes the pack about 12 MB instead of 34. `None` saves them
+losslessly.
 
 ## Who Lark is
 
-A chibi bard with deep brown skin, large amber-gold eyes under bold brows, two beauty spots
-under each eye and a wide grin that shows the teeth, one corner higher than the other. Lark's
-hair is a mass of black locs, thick as rope: a pile across the top of the head, more flowing
-out over it to each side, long ones hanging to the jaw, three short ones over the brow and one
-long one down beside the face. Three of them wear gold cuffs. An engraved silver headband (a
-running scroll and a diamond) crosses the forehead, and a gold drop hangs from each ear.
-
-Lark wears a teal cloak trimmed with gold: a deep cowl round the shoulders with a row of gold
-diamonds along its edge, and a short cape behind with a gold border, a curl embroidered in
-each corner and nine gold tassels along its hem. Under it are a black sleeveless top with a
-strip of teal between two gold lines down its front and a standing collar; a band of engraved
-silver on the strumming arm, a silver bracer on each forearm, and black fingerless gloves; a
-rust-red sash knotted on one hip, with the teal tail of the tunic hanging below it; a pale
-cord with green beads, hung with a blue gem, two gold bells and a silver bell on a longer
-thread; loose dark trousers embroidered with gold curls, gathered into gold-edged cuffs at the
-calf; and sandals.
-
-The lute has a pear-shaped body of honey-gold wood with a grain, a dark binding round its
-edge, scrolls let into its face and a carved gold rosette; a ribbed bowl; a long dark neck with
-frets, position dots and four strings; and a pegbox that ends in a scroll, with six pale pegs.
-
-Lark is not Lyra, the bard of DeskDancer (who is an artist's drawing and cannot go into a build
-that is sold): Lark has the same role, a chibi bard who plays as they dance, and a look of
-their own, which follows the reference picture described above.
+A chibi bard with deep brown skin, sharp amber eyes under bold brows and a wide grin; chunky
+black locs standing out all round the head, a few with gold cuffs; an engraved silver headband
+and gold earrings; a teal scarf and cape trimmed in gold, with tassels along the cape's hem; a
+black sleeveless top, silver bracers and black fingerless gloves; a sash and a cord hung with a
+blue gem and bells; loose dark patterned trousers and sandals. They hold a big lute across the
+body, one hand strumming over the sound hole and the other on the neck.
 
 ## How it works
 
-**Shapes and light.** Everything is a shape: a run of points along a smooth curve. Each part
-is lit by the kit (see `characters/_chibi/README.md`), from up and to the left: a nearly black
-edge, a gradient, bands of shadow on the side away from the light (kept crisp here, and warm:
-every tone's shadow is given) and a rim of light, drawn four times larger than it is saved and
-averaged down, for smooth edges. The headband and the locs in front cast their shadow on the
-face, the head on the cowl, the lute on the body. Patterned parts (the cloak's border, the
-trousers' curls, the lute's face) are drawn flat and then shaded, so the pattern goes into
-shadow with what it is on.
+**Finding the figure.** The picture's background is a neutral near-black, and so nearly are the
+hair, the outlines and the trousers. What tells them apart is green: the outline is a dark
+red-brown with almost no green in it. `find_figure` floods the background in from the corners
+through neutral dark pixels only, drops the specks left round the figure and the patch of
+background shut in between the cape and the sash, and gives the figure a soft edge one pixel
+wide from how much green each edge pixel has. The floor shadow is the background's colour, only
+darker, and goes with it.
 
-**The locs.** Each loc is a line from its root to its free end (the table `LOCS`), drawn as a
-rope: its edge swells and thins like a twist, both ends are rounded, and each turn of the twist
-has a patch of light on the side that faces the light. They are laid like the slates of a roof,
-each row over the roots of the row below: the long ones behind the face, then those beside it,
-those that flow out over the top, those that fall over the headband, and last the pile across
-the top.
+**Cutting.** The picture's own dark lines divide the figure into patches. `ROUGH` gives each
+part a rough shape; a patch goes to the part whose shape holds most of it, so the shapes need
+not follow the lines. Each line goes to the top-most part it runs along, so a part keeps its
+outline when it moves. `CUTS` and `EXACT` handle the few places where no line parts two parts.
 
-**Playing, and standing.** The hands are placed on the lute (one on the strings, one on the
-neck) and the arms reach for them, bending at the elbow; so whatever the lute does (lowered
-onto the lap, swung up beside the head in the finale), Lark keeps hold of it. A strum moves the
-hand across the strings from above them to below, and the fingers flick. The feet are placed
-too, on the floor, and the knees bend to reach them: when the hips drop, sway or shift from
-foot to foot, the feet stay where they are.
+**Painting in.** Each part carries on under the parts on top of it: four pixels everywhere, so
+no chink opens at a joint, and further where a clip can bring it into view. `carried_on` gives
+those pixels the part's own nearest colours, and these are painted on top:
 
-**Follow-through.** Everything that hangs moves a little after what it hangs from, in three
-ways:
-
-- The kit's springs (`SPRINGS`): two for the locs (so that they do not all swing as one), and
-  one each for the top of the hair, the cape, its tassels, the earrings, the charms and the
-  sash. A hop, a stride or a quick lean leaves them behind; they swing back and settle.
-- Hanging straight (`settled` and `HANGING`): when the head or the body tips, the locs, the
-  earrings, the cape and the charms are carried along at first, then swing round to hang
-  straight down again, a little past, and settle. The tassels, the earrings and the charms are
-  small pendulums on threads.
-- A breath of air (`BREEZE`) through the cloak, the tassels and the ends of the locs, in the
-  clips slow enough to show it.
-
-Every clip is run round a few times before it is recorded, so the loops are seamless.
-
-| Clip | When the app shows it |
+| Where | What is painted |
 | --- | --- |
-| `idle` | Standing with the lute: the weight shifting from foot to foot, blinks, a glance aside, and a little riff sung along to with a tapping foot and notes. |
-| `walk` | One stride, looking where they are going and plucking at the strings; the knees give at each footfall and the cape trails. |
-| `sit` | Cross-legged with the lute across the lap, strumming slowly, then a verse sung with the eyes closed. |
-| `sleep` | Dozing cross-legged, hugging the lute, the head sunk on one side and the headband slipping. |
-| `dance` | **Strum Along**: a strum and a bounce on every beat, a sway every two, a tapping foot, singing on one beat and grinning on the next. Also shown during the 15 built-in moves. |
-| `dance_ballad` | **Ballad**: one slow strum a beat, eyes closed, swaying from foot to foot and singing softly. |
-| `dance_jig` | **Jig**: a hop on every beat, kicking out one foot and then the other, strumming twice a beat; the knees give on each landing. |
-| `dance_grand_finale` | **Grand Finale**: quick strums building up in a crouch, a leap with the lute swung up beside the head and the other arm flung out, in a burst of notes and sparks, a landing that gives at the knees, and a bow. |
-| `drag`, `fall` | Being carried (legs dangling and kicking, the lute clutched close, the locs swinging) and falling (the locs, the cape and the tassels streaming up). |
+| The lute under the strumming arm | Its face, its edge with the binding and the wavy inlay, the sound hole and rosette, and the five strings |
+| The neck under the chin | Skin in the chin's shadow, with the dark of the hair behind it and its line |
+| The jaw behind the collar | Skin, and the line of the jaw carried through |
+| The hair behind the jaw and shoulders | Hair |
+| The cape behind the body, the panel behind the legs | Cloth, and the gold hem with its lines |
+| The strumming arm inside its bracer | Skin |
+| The top of each leg, under the lute | Trouser, with an outline round the top |
+| The seat of the trousers (only when sitting) | A shape in the trousers' colours, outlined |
+
+**The parts, back to front, and where they turn.**
+
+| Part | Moves with | Pivot (in the picture's pixels) |
+| --- | --- | --- |
+| `cape_r`, `cape_l`: the two ends of the cape, with their tassels | the chest; bend on springs | fixed at the shoulder (y 640) and at the left corner (y 845) |
+| `head_back`: the hair that hangs behind the jaw and the shoulders | the head | the neck (455, 566) |
+| `skirt`: the panel behind the legs; `seat` when sitting | the chest | |
+| `leg_l`, `leg_r` | from the hip to wherever the foot is put | hips (418, 885) and (556, 885) |
+| `trunk`: the body with the scarf, the far arm's shoulder and the sash's knot | the chest | sways about the pelvis (488, 880) |
+| `sash_end`, `silver_bell`, `gem`, `bell` | the chest; swing on springs | where each hangs from |
+| `fret_fore`: the hand on the lute's neck, with its bracer | the chest, as the lute does | |
+| `lute` | the chest | |
+| `strum_upper`, `strum_fore`: the strumming arm, and its forearm and hand | the hand is put on the strings and the arm follows | shoulder (338, 612), elbow (268, 705) |
+| `earring_l`, `earring_r` | the head; swing on springs | where each hangs from |
+| `head_front`: the face, the hair and the headband | the chest; tips and nods on its own | the neck (455, 566) |
+| `collar`: the tip of the collar in front of the jaw | the chest | |
+
+The hanging locs are not separate parts: `swinging_hair` bends the head's picture, more the
+lower a loc hangs and the further it is from the face, which does not move.
+
+**Faces.** At rest the face is the picture's. For a blink, closed or happy eyes, the eyes are
+covered with the skin beside them and a lash line is painted in the picture's line colour; for
+another mouth (`smile`, `o`, `sing`, `shout`) the grin is covered the same way and the new
+mouth painted small and simple (`eyes_paint`, `mouth_paint`).
+
+**Follow-through.** Everything that hangs has a weight on a spring that chases the point it
+hangs from (`HANGING`, `prepare`): the locs, the two ends of the cape, the tassels, the
+earrings, the bells and the sash are bent or swung by how far the weight has been left behind,
+and swing round to hang straight when Lark tips over. The clips are run round three times
+before they are recorded, so the loops close.
+
+**Effects.** The music notes and the sparks are drawn from shapes with `tools/chibi_art.py`
+(`effects`), in the picture's gold, teal and a warm red, and laid over the frame.
+
+| Clip | What it does |
+| --- | --- |
+| `idle` | Starts as the picture. Breathes, the weight going from foot to foot; blinks twice; once in the six seconds plays a four-strum riff, eyes shut, nodding, with notes. |
+| `walk` | Steps to the right, playing. Each foot stays where it lands while the body travels over it (the app moves Lark at 0.55 heights a second; `WALK_SPEED` matches it), and the body rises between footfalls. |
+| `sit` | Lowered onto the floor, legs out to the sides, the cape's ends lying beside them; plays slowly, rocks, and sings a line with the eyes shut. |
+| `sleep` | The same seat, arms round the lute, the head sunk to one side, eyes closed, slow breaths. |
+| `dance` | **Strum Along**: a strum and a bounce on every beat, swaying, a foot tapping, singing every other beat. Also shown during the built-in moves. |
+| `dance_ballad` | **Ballad**: slow sway, eyes closed, singing, one soft strum a beat. |
+| `dance_jig` | **Jig**: a hop and a kick on every beat, one foot and then the other, two strums a beat, a squash on landing. |
+| `dance_grand_finale` | **Grand Finale**: six quick strums sinking lower, a leap with one great strum in a burst of notes and sparks, a landing that squashes, a bow. |
+| `drag`, `fall` | Carried (legs dangling and kicking, a round mouth, everything swinging) and falling (legs flailing, mouth wide, the locs and the cape streaming up). |
 
 ## Changing things
 
 Each clip is a short function near the end of `make_frames.py` that returns a pose for any
-moment. A pose can set (see `DEFAULT`): `eyes` (a pair: `"open"`, `"happy"`, `"closed"`,
-`"wide"`, `"narrow"`, `"wink"`, or 0 to 1 for how far the lids are lowered), `mouth` (`"grin"`,
-`"smile"`, `"smirk"`, `"firm"`, `"sing"`, `"open"`, `"shout"`, `"o"`), `brows` (`"bold"`,
-`"up"`, `"frown"`, `"soft"`), `look`, `face` (how far the face is turned), `tilt` and `nod`
-(the head), `sway` and `hip` (bending at the waist, the hips moved sideways), `strum`, `flick`
-and `fret` (the hands on the lute), `fling` (the strumming hand thrown out instead), `lute`
-(the lute moved and turned), `legs` (each foot moved and lifted), `knees`, `toes` and `droop`,
-`crouch`, `seated`, `flare` (the cape lifting), `band` (the headband slipping), `splay` (the
-locs thrown outwards), the spring offsets `locs`, `locs2`, `top`, `cloak`, `tassel`, `ear`,
-`charm` and `sash`, `fx` (music notes and sparks), and `squash`, `lean`, `dx`, `dy` for the
-whole of Lark. Add a clip to `CLIPS`; a key starting with `dance_` appears under **Dance
-move**.
+moment: only what differs from `DEFAULT`, which lists everything a pose can set (the whole
+figure's `x`, `y`, `lean` and `squash`; `hips`, `sway`, `breath`; `head` and `nod`; `eyes` and
+`mouth`; `strum` and `slide` for the strumming hand; `foot_l` and `foot_r`; `sit`; what the
+hanging things add to their springs; and `fx`). Distances are in the picture's pixels: Lark is
+1,065 of them tall.
 
-The pack's `height` in `character.json` is how tall the app shows the idle clip's tallest
-frame. It is kept at 167 (`HEIGHT`), which shows Lark about 160 pixels tall standing.
+- A clip's length, its frames a second and its name in the **Dance move** menu are in `CLIPS`.
+  A key starting with `dance_` appears in that menu; the menu's order comes from the keys.
+- `STRUM` is how far the hand travels in a strum; `HANGING` how loosely each thing swings.
+- To change how a part is cut, change its shape in `ROUGH` and look at `--parts`. A new part
+  needs a place in `ORDER` (top-most first), a line in `cut_parts`, and a line in `render`.
+- `DENSITY` is the size of the saved frames (pixels per pixel of the picture) and
+  `TARGET_HEIGHT` how tall Lark standing still is on screen at 100%; `build_pack` works the
+  pack's `height` out from it.
+
+The picture is 960 x 1110. If it is ever replaced, every number in the script that is a place
+in the picture has to be read off the new one again.
