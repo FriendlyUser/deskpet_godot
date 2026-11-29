@@ -508,7 +508,9 @@ static func _out_of_time(flier: MateBrain, other: MateBrain, speed: Vector2, top
 	var ahead := _room_just_ahead(flier, other, along, crowd)
 	var side := signi(ahead)
 	if ahead == 0:
-		flier.fly(Vector2(flier.foot_x, flier.foot_y), Vector2(0.0, speed.y))
+		# (Keeping its own speed, so that it is still thrown along next frame and comes down here too,
+		# rather than being taken for one let go of over this head and sent back across it.)
+		flier.fly(Vector2(flier.foot_x, flier.foot_y), Vector2(0.0, speed.y), flier.own_speed())
 	elif absi(ahead) == 1:  # (the room is beside this head)
 		_slide_off(flier, other, speed, top, dt, crowd, side, true, slide)
 	else:

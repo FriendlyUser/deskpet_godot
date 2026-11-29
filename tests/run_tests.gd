@@ -4447,14 +4447,16 @@ func _check_throws_along_heads(make: Callable) -> void:
 		_check(worst <= 0.7, "a mate thrown along at 5 heights a second low over the heads in a room packed full comes down where it is within 0.7 s, rather than skimming along the heads (%.2f s at worst, at %d frames a second)"
 			% [worst, fps])
 
-		# A long row of ten mates the usual gap apart, with open floor only beyond the far end: let go
-		# of just above the first one's head, thrown along at 3 and 6 heights a second, too slowly to
-		# get there in time (even to the last head). It comes down among them, further along than the
-		# first (never sent back behind it), and they make room for it.
+		# A long row of ten mates the usual gap apart, with open floor beyond the far end and behind
+		# the first: let go of just above the first one's head, thrown along at 3 and 6 heights
+		# a second, too slowly to get there in time (even to the last head); and the same with its
+		# second over heads already used up. It comes down among them, further along than the first
+		# (never sent back behind it, even with the floor there free), and they make room for it.
 		var riding := 0.0
 		var landed_at := []
 		var astray := 0
-		for vxh: float in [3.0, 6.0]:
+		for throw: Array in [[3.0, false], [6.0, false], [3.0, true], [6.0, true]]:
+			var vxh: float = throw[0]
 			var row: Array[MateBrain] = [make.call("kori", 400.0, 150.0, 20)]
 			for k in range(1, 10):
 				var mate: MateBrain = make.call("kori", 0.0, 150.0, 20 + k)
@@ -4463,6 +4465,8 @@ func _check_throws_along_heads(make: Callable) -> void:
 			var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
 			flier.place(row[0].foot_x, row[0].floor_y - MateCrowd.BODY_HEIGHT * row[0].height - 0.05 * row[0].height)
 			flier.drop(vxh * flier.height, 0.0)
+			if throw[1]:  # (its second over heads used up already)
+				flier.skim(Vector2(flier.foot_x, flier.foot_y), vxh * flier.height, MateCrowd.SKIM_TIME)
 			var mates: Array[MateBrain] = row.duplicate()
 			mates.append(flier)
 			var on_heads := {"frames": 0}
@@ -4486,7 +4490,7 @@ func _check_throws_along_heads(make: Callable) -> void:
 				astray += 1
 		_check(riding <= 1.05, "thrown along low over a long row of mates standing close together, with the only gap too far along to reach in time, it rides over their heads for no more than a second in all (%.2f s at worst, at %d frames a second)"
 			% [riding, fps])
-		_check(astray == 0, "and then comes down among them, further along than the first (never sent back behind it), and they make room for it (landed at %s; at %d frames a second)"
+		_check(astray == 0, "and then comes down among them, further along than the first (never sent back behind it, also when its second over heads was used up already), and they make room for it (landed at %s; at %d frames a second)"
 			% [", ".join(landed_at), fps])
 
 		# A short row: four mates the usual gap apart with open floor beyond the last, thrown along at 3
