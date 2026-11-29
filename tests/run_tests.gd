@@ -168,6 +168,10 @@ func _initialize() -> void:
 	_test_mate_collisions()
 	_test_bumped_windows()
 	_test_dancing_mates()
+	_test_hide_and_seek()
+	_test_hide_and_seek_mates()
+	_test_hide_and_seek_app()
+	_test_hide_and_seek_switched_off()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -2008,7 +2012,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -3178,14 +3182,14 @@ func _test_achievements() -> void:
 	var a := Achievements.load_all()
 	var counters := ["pokes", "wake_ups", "dances", "moves_seen", "own_dances", "throws", "naps", "parties",
 		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies",
-		"pets", "treats", "treats_seen", "full_ups", "dizzies"]
+		"pets", "treats", "treats_seen", "full_ups", "dizzies", "seek_finds", "seek_first_tries", "mate_seeks"]
 	var ids := {}
 	var unknown := PackedStringArray()
 	for d in a.definitions:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 29 and ids.size() == 29, "29 achievements, each with an id of its own")
+	_check(a.definitions.size() == 32 and ids.size() == 32, "32 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
@@ -3225,7 +3229,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 27,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 30,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -3428,14 +3432,15 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods"]), "and offers the player no switch for them: %s" % [shown])
+	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates"]),
+		"and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
 	shown.clear()
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods"]),
+		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
 	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
@@ -3530,7 +3535,7 @@ func _test_features() -> void:
 		left_out = left_out and not treat_ids.has(d.id)
 	a.add("treats")
 	a.add("full_ups")
-	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 24,
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 27,
 		"a build without treats shows no achievement for them, and gives none (%d shown)" % a.shown().size())
 	BuddyConfig.use(_build_without(["moods"]))
 	a.add("full_ups")
@@ -4072,7 +4077,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 29 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(a.shown().size() == 32 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.
@@ -4308,6 +4313,8 @@ func _test_redraws() -> void:
 	print("Performance: a mate is only drawn when it would look different")
 	var o := CommandLine.parse(PackedStringArray(["--dance", "--nap", "--character", "kori"]))
 	_check(o.dance and o.nap and o.character == "kori" and not o.is_batch(), "--dance and --nap start the mates dancing or asleep")
+	_check(CommandLine.parse(PackedStringArray(["--hide-and-seek"])).hide_and_seek and not o.hide_and_seek,
+		"--hide-and-seek starts a game of hide and seek")
 	var library := CharacterLibrary.new()
 	library.scan()
 
@@ -9764,3 +9771,443 @@ func _test_dancing_mates() -> void:
 		"hemmed in by others, a mate dancing by itself picks only moves that stay on the spot (%d moves, %d travelling), so it only nudges them as it sways (%.0f px at most)" % [danced["moves"], danced["travelling"], danced["pushed"]])
 	settings.auto_dance = false
 	library.close_all()
+
+
+# ---- Hide and seek -----------------------------------------------------------------------------
+
+## Runs [param game] and its brains for at most [param seconds] at 60 frames a second, until
+## [param until] (given the game) is true. Returns true if it came true.
+func _play(game: HideAndSeek, brains: Array, seconds: float, now: Array, until: Callable) -> bool:
+	for _i in range(roundi(seconds * 60.0)):
+		now[0] += 1.0 / 60.0
+		for brain: MateBrain in brains:
+			brain.update(1.0 / 60.0)
+		game.update(1.0 / 60.0)
+		if until.call(game):
+			return true
+	return false
+
+
+func _test_hide_and_seek() -> void:
+	print("Hide and seek: against the player")
+	var clock := BeatClock.new()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	_check(HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER) and HideAndSeek.switched_on(HideAndSeek.Mode.MATES),
+		"both games are switched on")
+
+	# The bush pictures: there, see-through round the bush, and as wide as the game thinks.
+	var art_problems := PackedStringArray()
+	for look in range(HideAndSeek.LOOKS):
+		var texture := BushArt.texture(look)
+		if texture == null:
+			art_problems.append("bush_%d.webp cannot be read" % (look + 1))
+			continue
+		var image := texture.get_image()
+		var aspect := float(image.get_width()) / image.get_height()
+		if absf(aspect - HideAndSeek.LOOK_ASPECT[look]) > 0.02:
+			art_problems.append("bush_%d is %.3f wide for its height, not %.3f" % [look + 1, aspect, HideAndSeek.LOOK_ASPECT[look]])
+		if image.get_pixel(0, 0).a > 0.05 or image.get_pixel(image.get_width() - 1, 0).a > 0.05 \
+				or image.get_pixel(int(image.get_width() * 0.5), int(image.get_height() * 0.7)).a < 0.95:
+			art_problems.append("bush_%d is not cut out" % (look + 1))
+	_check(art_problems.is_empty(), "the %d bush pictures are cut out, and as wide as the game draws them: %s" % [HideAndSeek.LOOKS, art_problems])
+
+	# Every buddy that ships can play: its bushes are wide enough to hide it, stand on the floor
+	# within its reach, and it hides behind one, sneaks about, and is found.
+	var ids := PackedStringArray()
+	var problems := PackedStringArray()
+	for info in library.available():
+		ids.append(info.id)
+		var character := library.load_character(info.id)
+		var brain := _standing_brain(character, settings, clock, conductor, 300.0, 11)
+		brain.right_x = 1920.0
+		var game := HideAndSeek.new(HideAndSeek.Mode.PLAYER, brain)
+		var count := game.bushes.size()
+		if count < HideAndSeek.FEWEST or count > HideAndSeek.MOST:
+			problems.append("%s: %d bushes" % [info.id, count])
+			continue
+		for bush in game.bushes:
+			if bush.width < MateCrowd.half_width(brain) * 2.0 or bush.x < brain.min_x() - 0.5 or bush.x > brain.max_x() + 0.5:
+				problems.append("%s: a bush %.0f wide at %.0f" % [info.id, bush.width, bush.x])
+		if not brain.playing:
+			problems.append("%s: not playing" % info.id)
+		var hid := _play(game, [brain], 30.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SEEKING)
+		if not hid or not brain.hidden or game.hidden_in < 0 or absf(brain.foot_x - game.bushes[game.hidden_in].x) > 1.0:
+			problems.append("%s: did not hide (phase %d)" % [info.id, game.phase])
+			continue
+		var wrong := (game.hidden_in + 1) % count
+		if game.click_bush(wrong) or not brain.hidden or game.tries != 1 or game.prompt_key != "seek.not_here":
+			problems.append("%s: a wrong bush found it" % info.id)
+		var bush := game.bushes[game.hidden_in]
+		if not game.click_bush(game.hidden_in) or brain.hidden or game.phase != HideAndSeek.Phase.FOUND:
+			problems.append("%s: the right bush did not find it" % info.id)
+		elif absf(brain.foot_x - bush.x) < HideAndSeek.clear_of(brain, bush) - 1.0 \
+				and brain.foot_x > brain.min_x() + 1.0 and brain.foot_x < brain.max_x() - 1.0:
+			problems.append("%s: came out still behind its bush" % info.id)
+		game.stop()
+		if brain.playing or brain.hidden or game.running():
+			problems.append("%s: still playing after stop()" % info.id)
+	_check(ids.size() >= 14 and problems.is_empty(),
+		"every buddy that ships (%d) hides behind a bush, sneaks, and is found: %s" % [ids.size(), problems])
+
+	# One game, step by step.
+	var kori := library.load_character("kori")
+	var hider := _standing_brain(kori, settings, clock, conductor, 800.0, 5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var game := HideAndSeek.new(HideAndSeek.Mode.PLAYER, hider, null, rng)
+	var happened: Array = []
+	game.happened.connect(func(what: String, tries: int) -> void: happened.append([what, tries]))
+	_check(game.phase == HideAndSeek.Phase.HIDING and hider.state == MateBrain.State.WALK and hider.walk_speed > 1.0
+		and game.prompt_key == "seek.hiding", "it runs off to a bush, in a hurry, and the prompt says so")
+	var lefts: Array[float] = []
+	for bush in game.bushes:
+		lefts.append(bush.x)
+	var in_order := true
+	for i in range(1, lefts.size()):
+		in_order = in_order and lefts[i] - lefts[i - 1] >= (game.bushes[i].width + game.bushes[i - 1].width) / 2.0
+	_check(in_order, "the bushes stand left to right without overlapping")
+	var looks := {}
+	var neighbours_differ := true
+	for i in range(game.bushes.size()):
+		looks[game.bushes[i].look] = true
+		if i > 0 and game.bushes[i].look == game.bushes[i - 1].look:
+			neighbours_differ = false
+	_check(neighbours_differ, "no two bushes side by side look the same")
+
+	# Behind the bush: hidden, not bumped into, and nobody comes over to it.
+	var other := _standing_brain(kori, settings, clock, conductor, 200.0, 6)
+	_check(not hider.open_to(other), "a mate in a game is not open to a visit")
+	_play(game, [hider], 20.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SNEAKING)
+	_check(hider.hidden and not hider.bumps_into_others() and game.prompt_key == "seek.watch",
+		"once behind a bush it is hidden, and nothing bumps into it")
+	_check(not hider.pet() and not hider.feed() and hider.hidden and hider.particles.items.filter(
+		func(p: Particle) -> bool: return p.kind == Particle.Kind.HEART).is_empty(),
+		"behind its bush it cannot be petted or fed: no hearts give it away")
+	# Sneaking: every bush rustles at once, and it may change bush, but only to the next one.
+	var spots := {}
+	var all_rustled := false
+	var jumps_ok := true
+	var last := game.hidden_in
+	while game.phase == HideAndSeek.Phase.SNEAKING:
+		now[0] += 1.0 / 60.0
+		hider.update(1.0 / 60.0)
+		game.update(1.0 / 60.0)
+		var rustling := 0
+		for bush in game.bushes:
+			if bush.rustle > 0.0:
+				rustling += 1
+		all_rustled = all_rustled or rustling == game.bushes.size()
+		if game.hidden_in != last:
+			jumps_ok = jumps_ok and absi(game.hidden_in - last) == 1
+			last = game.hidden_in
+		spots[game.hidden_in] = true
+	_check(all_rustled and jumps_ok and hider.hidden and absf(hider.foot_x - game.bushes[game.hidden_in].x) < 1.0,
+		"sneaking, every bush rustles at once, and it slips along only to the next bush")
+	_check(game.phase == HideAndSeek.Phase.SEEKING and game.prompt_key == "seek.find", "then the player is asked to find it")
+
+	# Clicks: on a bush (its dome), not on its empty corners.
+	var b := game.bushes[0]
+	var r := b.rect(game.floor_y)
+	_check(game.bush_at(Vector2(b.x, r.end.y - 2.0)) == 0 and game.bush_at(Vector2(r.position.x + 1.0, r.position.y + 1.0)) != 0
+		and game.bush_at(Vector2(-50.0, -50.0)) == -1, "a click is on a bush inside its dome of blades, not on its corners")
+
+	# A few wrong bushes, then a hint: the right bush rustles now and then by itself.
+	for i in range(game.bushes.size()):
+		if i != game.hidden_in and game.tries < HideAndSeek.HINT_AFTER:
+			game.click_bush(i)
+	var hinted := game.tries < HideAndSeek.HINT_AFTER  # (too few bushes to get there)
+	for _i in range(roundi((HideAndSeek.HINT_EVERY + 0.5) * 60.0)):
+		game.update(1.0 / 60.0)
+		hinted = hinted or game.bushes[game.hidden_in].rustle > 0.0
+	_check(hinted and game.phase == HideAndSeek.Phase.SEEKING, "after %d wrong bushes the right one gives a little rustle" % HideAndSeek.HINT_AFTER)
+	var tries_before := game.tries
+	_check(game.click_bush(game.hidden_in) and happened.size() == 1 and happened[0][0] == "found"
+		and happened[0][1] == tries_before + 1 and game.prompt_key == "seek.found" and game.rounds == 1,
+		"the right bush: found, in so many tries, and the prompt says so")
+	_check(not hider.hidden and hider.particles.items.size() > 10, "it pops out and celebrates")
+	_play(game, [hider], HideAndSeek.FOUND_SECONDS + 0.2, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.HIDING)
+	_check(game.phase == HideAndSeek.Phase.HIDING and game.tries == 0 and game.prompt_key == "seek.hiding",
+		"a moment later a new round starts")
+
+	# Gestures still work in a game: carried off on the way, it lands and sets off again.
+	hider.begin_drag()
+	hider.drag_to(hider.foot_x + 200.0, hider.foot_y - 300.0)
+	_run([hider], 0.3, now)
+	hider.end_drag()
+	_check(_play(game, [hider], 30.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SNEAKING),
+		"carried off on its way to a bush, it lands and hides all the same")
+	_check(game.click_bush(game.hidden_in) == false and game.phase == HideAndSeek.Phase.SNEAKING,
+		"clicks while it sneaks about only rustle")
+
+	# The dance party does not pull it out of a game, nor make it wander off.
+	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
+	conductor.set_party(true)
+	_run([hider], 1.0, now)
+	_check(not hider.is_dancing() and hider.hidden, "the dance party leaves a mate in a game alone")
+	conductor.set_party(false)
+
+	# Nobody playing: after a while it comes out by itself and the game ends.
+	_play(game, [hider], 30.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SEEKING)
+	var finished := [false]
+	game.finished.connect(func() -> void: finished[0] = true)
+	_play(game, [hider], HideAndSeek.GIVE_UP_SECONDS + 1.0, now, func(g: HideAndSeek) -> bool: return not g.running())
+	_check(finished[0] and not game.running() and not hider.playing and not hider.hidden and game.prompt_key == "",
+		"left alone for %d s, it comes out and the game ends" % HideAndSeek.GIVE_UP_SECONDS)
+
+	# Moved to another screen mid-game: the game ends.
+	var moved := HideAndSeek.new(HideAndSeek.Mode.PLAYER, hider)
+	hider.left_x = 1920.0
+	hider.right_x = 3840.0
+	moved.update(1.0 / 60.0)
+	_check(not moved.running() and not hider.playing, "a mate moved to another screen ends the game")
+	hider.left_x = 0.0
+	hider.right_x = 1600.0
+
+	# Too little floor (a narrow room) for three bushes: no game, nothing changed.
+	var cramped := _standing_brain(kori, settings, clock, conductor, 100.0, 9)
+	cramped.right_x = 2.0 * MateBrain.EDGE_MARGIN * cramped.height + MateCrowd.half_width(cramped) * 2.0
+	var none := HideAndSeek.new(HideAndSeek.Mode.PLAYER, cramped)
+	_check(not HideAndSeek.fits(cramped) and not none.running() and none.bushes.is_empty() and not cramped.playing,
+		"with no room for three bushes there is no game")
+	# A phone-sized room has room for three, smaller.
+	var phone := _standing_brain(kori, settings, clock, conductor, 100.0, 9)
+	phone.height = 110.0
+	phone.right_x = 412.0
+	var small := HideAndSeek.new(HideAndSeek.Mode.PLAYER, phone)
+	_check(small.running() and small.bushes.size() == 3, "a phone-sized room has three bushes (%d)" % small.bushes.size())
+	small.stop()
+	# Two mates in a phone-sized room: the bushes may be narrower than they are, but there are three.
+	var mate := _standing_brain(library.load_character("remix"), settings, clock, conductor, 300.0, 10)
+	mate.right_x = 412.0
+	phone.height = 150.0
+	mate.height = 150.0
+	var pair := HideAndSeek.new(HideAndSeek.Mode.MATES, phone, mate)
+	_check(pair.running() and pair.bushes.size() >= 3, "two mates in a phone-sized room have bushes too (%d)" % pair.bushes.size())
+	pair.stop()
+	library.close_all()
+
+
+func _test_hide_and_seek_mates() -> void:
+	print("Hide and seek: two mates")
+	var clock := BeatClock.new()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	var hider := _standing_brain(library.load_character("ember"), settings, clock, conductor, 500.0, 21)
+	var seeker := _standing_brain(library.load_character("remix"), settings, clock, conductor, 800.0, 22)
+	var meet_ups := MeetUps.new(clock, conductor)
+	meet_ups.add(hider)
+	meet_ups.add(seeker)
+	var game := HideAndSeek.new(HideAndSeek.Mode.MATES, hider, seeker)
+	var found := []
+	game.happened.connect(func(what: String, tries: int) -> void: found.append([what, tries]))
+	_check(game.running() and seeker.state == MateBrain.State.SIT and seeker.eyes_shut and game.prompt_key == "seek.counting",
+		"the seeker sits down to count, eyes shut, while the other runs off")
+	_play(game, [hider, seeker], 1.0, now, func(_g: HideAndSeek) -> bool: return false)
+	var shut := seeker.limbs.eye_open
+	_check(shut == 0.0 and seeker.state == MateBrain.State.SIT, "counting, its eyes stay shut")
+	var hidden := _play(game, [hider, seeker], 20.0, now, func(_g: HideAndSeek) -> bool: return hider.hidden)
+	_check(hidden and game.phase == HideAndSeek.Phase.SEEKING, "the hider hides behind a bush")
+	_check(seeker.eyes_shut or game._round_time >= HideAndSeek.COUNT_SECONDS, "and the seeker counts to the end, however soon it hid")
+	var looked := {}
+	var searched := _play(game, [hider, seeker], 60.0, now, func(g: HideAndSeek) -> bool:
+		for i in range(g.bushes.size()):
+			if g.bushes[i].rustle > 0.0:
+				looked[i] = true
+		return g.phase == HideAndSeek.Phase.FOUND)
+	_check(searched and found.size() == 1 and found[0][0] == "mates_found" and not hider.hidden and not looked.is_empty(),
+		"the seeker walks round the bushes, rustling each, until it finds the hider (%d looked at)" % looked.size())
+	_check(game.prompt_key == "seek.mate_found" and seeker.particles.items.size() > 5 and hider.particles.items.size() > 5,
+		"both celebrate")
+	_check(absf(seeker.foot_x - hider.foot_x) > MateCrowd.half_width(seeker) * 0.5,
+		"the hider pops out on the far side from the seeker")
+	_play(game, [hider, seeker], HideAndSeek.FOUND_SECONDS + 0.2, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.HIDING)
+	_check(game.hider == seeker and game.seeker == hider and seeker.state == MateBrain.State.WALK and hider.eyes_shut,
+		"then they swap: the one who found hides, and the other counts")
+	_check(not game.click_bush(0) and game.tries == 0, "a player's click on a bush only rustles it")
+	game.stop()
+	_check(not hider.playing and not seeker.playing and not hider.eyes_shut and not seeker.eyes_shut and not seeker.hidden,
+		"stopped, they both go back to their own lives")
+	meet_ups.clear()
+	library.close_all()
+
+
+func _test_hide_and_seek_app() -> void:
+	print("Hide and seek: in the app")
+	var app := _quiet_app()
+	_check(app.hide_and_seek == null, "no game until one is asked for")
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	_check(app.hide_and_seek_partner(stage) == null, "on its own a mate has nobody to play with")
+	# A game that is not on costs nothing a frame: the app's frame has nothing more to do.
+	var before := stage.redraw_count
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(app.hide_and_seek == null and stage.view.game == null and stage.view.covering_bushes().is_empty(),
+		"while no game is on, the mates know nothing of one")
+
+	_check(app.start_hide_and_seek(stage), "the menu's option starts a game")
+	var game := app.hide_and_seek
+	var view: HideAndSeekView = app.get_node("HideAndSeek")
+	_check(game != null and game.running() and stage.view.game == game and view != null,
+		"the game, its view, and the mates know of it")
+	var windows := 0
+	for child in view.get_children():
+		if child is Window:
+			windows += 1
+	_check(windows == game.bushes.size() + 1, "a window for each bush, and one for the prompt (%d)" % windows)
+	var first := view.get_child(0) as Window
+	var rect := game.bushes[0].rect(game.floor_y)
+	_check(Rect2(first.position, first.size).encloses(Rect2(rect.position.floor(), rect.size)),
+		"a bush's window holds the whole bush")
+
+	# The mate walking behind a bush has that bush drawn over it in its own window.
+	var covered := false
+	var drawn_again := false
+	for i in range(60 * 20):
+		var shown := stage.redraw_count
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if not stage.view.covering_bushes().is_empty():
+			covered = true
+			drawn_again = drawn_again or stage.redraw_count > shown
+		if stage.brain.hidden:
+			break
+	_check(covered and drawn_again and stage.brain.hidden, "walking behind bushes it is drawn with them in front, then hides")
+	var hidden_picture := stage.view.picture()
+	_check(hidden_picture.key[hidden_picture.key.size() - 1] == 1, "hidden, it draws nothing but its leaves")
+
+	# A click on the hidden mate's own window is a click on the bush there.
+	while game.phase != HideAndSeek.Phase.SEEKING:
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 20.0)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	var pokes := app.achievements.value("pokes")
+	stage._unhandled_input(press)
+	_check(game.phase == HideAndSeek.Phase.FOUND and not stage.brain.hidden and app.achievements.value("pokes") == pokes
+		and app.achievements.value("seek_finds") == 1 and app.achievements.value("seek_first_tries") == 1,
+		"a click where it hides finds it (not a poke), and counts for the achievements")
+	# Gestures on the found mate are the usual ones.
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 40.0)
+	stage._unhandled_input(press)
+	stage._unhandled_input(release)
+	_check(app.achievements.value("pokes") == pokes + 1, "once found, a click is a poke again")
+	# Hidden again, its menu (opened from a bush) has only what suits a mate nobody can see.
+	while not stage.brain.hidden:
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var hidden_menu := _menu_texts(stage)
+	_check(hidden_menu.has(Labels.text("menu.seek_stop")) and not hidden_menu.has(Labels.text("menu.dance"))
+		and not hidden_menu.has(Labels.text("menu.sit")) and hidden_menu.has(Labels.text("menu.quit")),
+		"the hidden mate's menu offers Stop hide and seek, not dancing or sitting")
+
+	app.stop_hide_and_seek()
+	_check(app.hide_and_seek == null and view.is_queued_for_deletion(), "stopped, the bushes and the prompt go")
+	_check(stage.view.game == null and not stage.brain.playing, "and the mate is its own again")
+
+	# Two mates on the same screen can play together; the menu offers it by name.
+	var two := _stage_on_two_screens(app, 1200.0)
+	app.stages.append(two)
+	_check(app.hide_and_seek_partner(stage) == two, "a mate on the same screen is a partner")
+	_check(app.start_hide_and_seek(two, stage) and app.hide_and_seek.mode == HideAndSeek.Mode.MATES
+		and app.hide_and_seek.seeker == stage.brain, "the menu's other option starts a game for the two")
+	app.remove_mate(two)
+	_check(app.hide_and_seek == null and not stage.brain.playing, "taking a mate away ends its game")
+	stage.window.free()
+	app.free()
+
+
+
+## Hide and seek left out of the build, or switched off by the player: no trace of it.
+func _test_hide_and_seek_switched_off() -> void:
+	print("Hide and seek: switched off")
+	var original := BuddyConfig.current()
+	var app := _quiet_app()
+	var one := _stage_on_two_screens(app, 500.0)
+	var two := _stage_on_two_screens(app, 1100.0)
+	app.stages.append(one)
+	app.stages.append(two)
+	var play := Labels.text("menu.seek_play")
+	var with := Labels.text("menu.seek_mates", {"name": two.character.display_name})
+	var texts := _menu_texts(one)
+	_check(texts.has(play) and texts.has(with), "out of the box the menu offers both games")
+	_check(Features.in_build("hide_and_seek") and Features.in_build("hide_and_seek_mates")
+		and HideAndSeek.feature(HideAndSeek.Mode.MATES) == "hide_and_seek_mates", "both are features of their own")
+
+	# The player switches one off on the Settings page: it goes from the menu and cannot start.
+	app.settings.hide_and_seek = false
+	texts = _menu_texts(one)
+	_check(not texts.has(play) and texts.has(with) and not app.start_hide_and_seek(one) and app.hide_and_seek == null,
+		"switched off by the player, the game against the player is not offered and does not start")
+	app.settings.hide_and_seek = true
+	_check(app.start_hide_and_seek(one), "switched back on, it starts")
+	app.settings.hide_and_seek = false
+	app.apply_settings()
+	_check(app.hide_and_seek == null and not one.brain.playing, "switched off in the middle of a game, the game ends")
+	app.settings.hide_and_seek = true
+
+	# A build without either: no menu item, no help, no achievement, no Settings row, no game.
+	var bare := _build_without(["hide_and_seek", "hide_and_seek_mates"])
+	BuddyConfig.use(bare)
+	texts = _menu_texts(one)
+	var traces := PackedStringArray()
+	for text in texts:
+		if text == play or text == with or text == Labels.text("menu.seek_stop"):
+			traces.append("menu: " + text)
+	if app.start_hide_and_seek(one) or app.start_hide_and_seek(two, one) or app.hide_and_seek != null:
+		traces.append("a game started")
+	var help := ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	if help.to_lower().contains("hide and seek") or help.contains("bush"):
+		traces.append("help")
+	var saved_at := Achievements.save_path
+	Achievements.save_path = SCRATCH.path_join("seek_achievements.json")  # (nothing saved there)
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(Achievements.save_path)
+	var a := Achievements.load_all()
+	Achievements.save_path = saved_at
+	a.persist = false
+	for d in a.shown():
+		if ["PEEKABOO", "EAGLE_EYED", "PLAYMATES"].has(d.id):
+			traces.append("achievement " + d.id)
+	a.add("seek_finds")
+	a.add("mate_seeks")
+	if a.is_unlocked("PEEKABOO") or a.is_unlocked("PLAYMATES"):
+		traces.append("an achievement given")
+	if not Features.player_switches().filter(func(f: Features.Feature) -> bool: return f.id.begins_with("hide_and_seek")).is_empty():
+		traces.append("a Settings switch")
+	_check(traces.is_empty(), "a build without hide and seek has no trace of it: %s" % [traces])
+	BuddyConfig.use(original)
+
+	# With it, the help tells of it and the achievements name their features.
+	var told := ""
+	for page in HelpPages.pages():
+		told += str(page["text"]) + "\n"
+	var goals := {}
+	for d in Achievements.load_all().definitions:
+		goals[d.id] = d
+	_check(told.contains("Play hide and seek") and told.contains("Play hide and seek with...") and not told.contains("@if"),
+		"with it, the help tells how to play")
+	_check(goals["PEEKABOO"].features == PackedStringArray(["hide_and_seek"]) and goals["EAGLE_EYED"].features == PackedStringArray(["hide_and_seek"])
+		and goals["PLAYMATES"].features == PackedStringArray(["hide_and_seek_mates"]), "each achievement names its game")
+	one.window.free()
+	two.window.free()
+	app.free()

@@ -18,6 +18,16 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 ## Treats
 - **Give a treat**: pick a **Biscuit**, an **Apple** or a **Cupcake**. A middle-click gives one too.
 @end
+@if hide_and_seek hide_and_seek_mates
+## Hide and seek
+@if hide_and_seek
+- **Play hide and seek**: bushes spring up along the floor and your buddy hides behind one (see *Using your buddy*).
+@end
+@if hide_and_seek_mates
+- **Play hide and seek with...**: with another buddy on the same screen, the two play together.
+@end
+- **Stop hide and seek**: while a game is on, the bushes go and your buddy comes out.
+@end
 
 ## What it does on its own
 - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.

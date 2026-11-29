@@ -26,6 +26,19 @@ Petting needs no button: move the pointer back and forth across your buddy a few
 Right-click your buddy > **Give a treat** and pick a biscuit, an apple or a cupcake (or middle-click it for one of them). It looks up as the treat drops in, eats it in three bites and hops for joy.
 
 @end
+@if hide_and_seek hide_and_seek_mates
+## Hide and seek
+@if hide_and_seek
+Right-click your buddy > **Play hide and seek**. Between 3 and 6 bushes spring up along the floor, and your buddy runs off and hides behind one of them. Then every bush rustles at once, a few times, and each time your buddy may sneak along to the next bush. Keep your eyes on it! When the bushes are still, click the bush you think it is behind. A wrong bush just rustles; the right one and out it pops, with confetti. After a moment it hides again for another round. After a few wrong bushes, the right one gives a little rustle now and then, as a hint.
+
+@end
+@if hide_and_seek_mates
+With two buddies on the same screen, right-click one > **Play hide and seek with...** and watch. One sits and counts with its eyes shut while the other hides. Then it looks behind the bushes one by one until it finds the other, and they swap.
+
+@end
+To stop, right-click a buddy (or a bush) > **Stop hide and seek**. A game also ends by itself when nobody has clicked a bush for a minute and a half. On a phone, tap the bushes.
+
+@end
 @if moods
 ## Moods
 Buddies have simple moods. After three treats close together a buddy is full up, and shakes its head at another one for a few minutes. Poke it again and again and it gets dizzy, with stars going round its head; a pat puts it right. Switch **Moods** off in *Settings* if you would rather it never says no.

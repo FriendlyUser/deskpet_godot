@@ -27,6 +27,9 @@ class_name MateBrain
 ## anything from frame to frame while nothing is happening: moods are worked out from the time
 ## when they are asked about.
 ##
+## [b]Games.[/b] In a game of [HideAndSeek] the game sets [member playing]: the mate then makes no
+## plans of its own, and the game walks it about. Behind a bush it is [member hidden].
+##
 ## [b]The floor.[/b] [member floor_y] is the level the mate stands on. With
 ## [member AppSettings.keep_on_floor] on, nothing takes it below: carried down past the floor it
 ## slides along it, and no dance or action puts its feet under it.
@@ -148,6 +151,17 @@ var energy := 0.0
 var trail := 0.0
 ## This mate's particles.
 var particles := ParticleSystem.new()
+
+## True while a game ([HideAndSeek]) has the mate: it does not wander, meet up, join a party or
+## choose anything else to do by itself, and the others do not come over to it.
+var playing := false
+## True while the mate is behind a bush in a game: it is not drawn, and the others do not bump
+## into it.
+var hidden := false
+## True while it counts in a game, eyes shut (a drawn character shuts them; a picture sits).
+var eyes_shut := false
+## How fast it walks, in its usual walking speeds (a game has it hurry).
+var walk_speed := 1.0
 
 var _clock: BeatClock
 var _conductor: Conductor
@@ -613,10 +627,10 @@ func poke(side: float = 0.0) -> void:
 ## with [param from_menu] true, Pet in its menu. The mate stops what it is doing, leans into it
 ## and throws out hearts, for a little while after the last stroke. A sleeping mate sleeps on,
 ## contented, a little longer; one eating a treat finishes it; a dizzy one gets over it. Nothing
-## happens while it is carried or in the air (false). Emits "pet" when a petting begins, not at
-## every stroke.
+## happens while it is carried, in the air or behind a bush in hide and seek (false). Emits "pet"
+## when a petting begins, not at every stroke.
 func pet(from_menu: bool = false) -> bool:
-	if state == State.DRAG or state == State.FALL:
+	if state == State.DRAG or state == State.FALL or hidden:
 		return false
 	_dizzy_until = -INF
 	_poke_times.clear()
@@ -648,11 +662,11 @@ func is_petted() -> bool:
 
 ## Gives the mate a treat, one of [constant TREATS] ("" picks one at random). It stops what it is
 ## doing (waking up if asleep), watches the treat drop in, eats it in three bites with crumbs
-## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air or
-## eating already; and, with moods on, when it is full up ([method is_full]): then it shakes its
-## head instead, and emits "full".
+## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air, behind
+## a bush in hide and seek or eating already; and, with moods on, when it is full up ([method
+## is_full]): then it shakes its head instead, and emits "full".
 func feed(treat: String = "") -> bool:
-	if state == State.DRAG or state == State.FALL or state == State.EAT:
+	if state == State.DRAG or state == State.FALL or state == State.EAT or hidden:
 		return false
 	if not TREATS.has(treat):
 		treat = TREATS[_rng.randi_range(0, TREATS.size() - 1)]
@@ -729,6 +743,54 @@ func remind(act: String) -> void:
 	_poke_t = 0.0  # the hop it does when it is clicked
 
 
+# ---- Games (called by [HideAndSeek]) ------------------------------------------------------
+
+## Sits down to count, eyes shut, for [param seconds] at most (the game stands it up when it is
+## done: see [method stand_up]).
+func count(seconds: float) -> void:
+	_stop_own_session()
+	eyes_shut = true
+	_set_state(State.SIT, seconds, 0.35)
+
+
+## Gets up, if it is sitting, and opens its eyes.
+func stand_up() -> void:
+	eyes_shut = false
+	if state == State.SIT:
+		_set_state(State.IDLE, _random_idle(), 0.3)
+
+
+## Turns to look left (-1) or right (1).
+func face(side: int) -> void:
+	if side != 0:
+		facing = side
+
+
+## Ducks down behind a bush: no longer drawn, with a few leaves flying up. It stands still there.
+func hide_away() -> void:
+	_stop_own_session()
+	hidden = true
+	_set_state(State.IDLE, INF, 0.0)
+	_emit_leaves()
+
+
+## Pops out from behind its bush, to [param x] beside it, with a few leaves flying up.
+func come_out(x: float) -> void:
+	if not hidden:
+		return
+	_emit_leaves()
+	hidden = false
+	place(_clamp_x(x), foot_y)
+	_set_state(State.IDLE, _random_idle(), 0.0)
+
+
+## Good news in a game: a happy hop with hearts, and confetti.
+func cheer() -> void:
+	_poke_t = 0.0
+	_emit(DanceMove.Fx.HEARTS)
+	celebrate()
+
+
 ## The mouse is over the mate ([param hover] true) and where it is, from -1 to 1 each
 ## way, so the eyes can follow it.
 func set_hover(hover: bool, look_x: float = 0.0, look_y: float = 0.0) -> void:
@@ -741,7 +803,7 @@ func set_hover(hover: bool, look_x: float = 0.0, look_y: float = 0.0) -> void:
 
 ## True when this mate bumps into the others (the "Mates bump into each other" switch).
 func bumps_into_others() -> bool:
-	return _settings.collide
+	return _settings.collide and not hidden
 
 
 ## True while the mate is on the floor (or, with gravity off, standing in mid-air): standing,
@@ -962,7 +1024,7 @@ func update(dt: float) -> void:
 	if _mingle_rest > 0.0:
 		_mingle_rest -= dt
 	var others := meet_ups()
-	if others != null and others.mates.size() > 1:
+	if others != null and others.mates.size() > 1 and not playing:
 		_mingle(others)
 	elif _gathering != null:
 		leave_gathering(false)
@@ -977,7 +1039,7 @@ func update(dt: float) -> void:
 		# A mate in the middle of an action, a pat or a treat finishes it before it joins in.
 		var party := _conductor.session
 		if _conductor.party_on and party != null and _session != party and state != State.FALL and state != State.ACT \
-				and state != State.PET and state != State.EAT:
+				and state != State.PET and state != State.EAT and not playing:
 			_begin_session(party)
 	# Knocked by a thrown mate: sliding along the floor for a moment.
 	if _slide_v != 0.0:
@@ -990,7 +1052,7 @@ func update(dt: float) -> void:
 			target = _idle_frame()
 			if _gathering != null:
 				_greet(_gathering, target, dt)
-			elif _state_time >= _state_duration:
+			elif _state_time >= _state_duration and not playing:
 				_choose_next()
 		State.WALK:
 			target = _walk_frame(dt)
@@ -999,6 +1061,7 @@ func update(dt: float) -> void:
 			target = _sit_frame()
 			next_clip = "sit"
 			if _state_time >= _state_duration:
+				eyes_shut = false
 				_set_state(State.IDLE, _random_idle(), 0.35)
 		State.SLEEP:
 			target = _sleep_frame(dt)
@@ -1092,6 +1155,8 @@ func update(dt: float) -> void:
 	if _blink_t > 0.0:
 		_blink_t -= dt
 		frame.limbs.eye_open = minf(frame.limbs.eye_open, 0.08)
+	if eyes_shut:
+		frame.limbs.eye_open = 0.0
 
 	# Nothing takes a mate below the floor: not where it is, and not what it is doing there.
 	if _settings.keep_on_floor:
@@ -1324,7 +1389,7 @@ func _walk_frame(dt: float) -> MoveFrame:
 		_visiting = null
 	var dx := _walk_target - _base_x
 	var d := 1 if dx >= 0.0 else -1
-	var step := WALK_SPEED * height * dt
+	var step := WALK_SPEED * walk_speed * height * dt
 	if absf(dx) <= step:
 		# Arrived.
 		_base_x = _walk_target
@@ -1713,7 +1778,7 @@ func _meeting_gap(other: MateBrain) -> float:
 ## Whether [param asker] could get together with this mate now: in the same place (the same
 ## screen, or the room) and on the same floor, and not busy.
 func open_to(asker: MateBrain) -> bool:
-	if not MateCrowd.same_place(self, asker) or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height):
+	if playing or not MateCrowd.same_place(self, asker) or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height):
 		return false
 	if _gathering != null:
 		return not _gathering.over(beat) and (state == State.IDLE or state == State.DANCE)
@@ -1878,6 +1943,29 @@ func _circle_stars(lift: float) -> void:
 		star.life = star.max_life * 0.5
 		star.x = foot_x + cos(a) * 0.32 * height
 		star.y = foot_y - (lift + 1.0) * height + sin(a) * 0.07 * height
+
+
+## A few leaves flying up from where the mate stands, as it ducks behind a bush or comes out.
+## Nothing when effects are switched off.
+func _emit_leaves() -> void:
+	if not _settings.effects:
+		return
+	for _i in range(7):
+		var life := 0.7 + _rng.randf() * 0.5
+		var p := Particle.new()
+		p.kind = Particle.Kind.LEAF
+		p.x = foot_x + (_rng.randf() - 0.5) * 0.6 * height
+		p.y = foot_y - (0.45 + _rng.randf() * 0.35) * height
+		p.vx = (_rng.randf() - 0.5) * 1.4 * height
+		p.vy = -(0.9 + _rng.randf() * 0.9) * height
+		p.gravity = 3.0 * height
+		p.life = life
+		p.max_life = life
+		p.size = 0.06 + _rng.randf() * 0.035
+		p.rot = _rng.randf() * TAU
+		p.vrot = (_rng.randf() - 0.5) * 9.0
+		p.color = Color.from_hsv(0.24 + _rng.randf() * 0.1, 0.75, 0.55 + _rng.randf() * 0.3)
+		particles.add(p)
 
 
 func _emit(kind: DanceMove.Fx) -> void:

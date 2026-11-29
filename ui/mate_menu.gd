@@ -147,6 +147,12 @@ func _build() -> void:
 			app.breaks.snooze(id)
 			_stage.view.dismiss_note())
 		menu.add_separator()
+	if brain.hidden:
+		# Behind a bush in hide and seek (the menu was opened from a bush): only what suits a mate
+		# nobody can see. Dancing or a treat would give its hiding place away.
+		_add_games(menu)
+		_add_last(menu)
+		return
 	_add_item(menu, Labels.text("menu.stop_dancing") if brain.is_dancing() else Labels.text("menu.dance"), _stage.toggle_dance)
 	_moves_menu = _add_submenu(menu, Labels.text("menu.dance_move"))
 	_routines_menu = _add_submenu(menu, Labels.text("menu.routine"))
@@ -178,6 +184,7 @@ func _build() -> void:
 	_fill_dances()
 	_add_item(menu, Labels.text("menu.sit"), brain.sit)
 	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
+	_add_games(menu)
 	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
 	_add_check(menu, Labels.text("menu.auto_dance"), settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
 	if not brain.all_actions().is_empty():
@@ -233,13 +240,37 @@ func _build() -> void:
 		if app.tray != null:
 			# Every click goes past the mates; the tray icon's menu is the way back.
 			_add_check(menu, Labels.text("menu.ghost"), settings.ghost, func() -> void: app.set_ghost(not settings.ghost))
+	_add_last(menu)
+
+
+## The end of the menu: Settings, Help, About and Quit.
+func _add_last(menu: PopupMenu) -> void:
+	var app := _stage.app
 	menu.add_separator()
-	if config.settings_in_menu:
+	if BuddyConfig.current().settings_in_menu:
 		_add_item(menu, Labels.text("menu.settings"), func() -> void: app.open_studio("settings", _stage))
 	# The in-app guide, and who made the app (always there).
 	_add_item(menu, Labels.text("menu.help"), func() -> void: app.open_help("", _stage))
 	_add_item(menu, Labels.text("menu.about"), func() -> void: app.open_help(HelpPages.ABOUT_ID, _stage))
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
+
+
+## Hide and seek ([HideAndSeek]): "Stop hide and seek" while a game is on; otherwise a game
+## against the player, and one with another mate on the same screen (each only when switched on).
+func _add_games(menu: PopupMenu) -> void:
+	var app := _stage.app
+	if app.hide_and_seek != null:
+		_add_item(menu, Labels.text("menu.seek_stop"), app.stop_hide_and_seek)
+		return
+	if HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER, app.settings):
+		_add_item(menu, Labels.text("menu.seek_play"), func() -> void: app.start_hide_and_seek(_stage))
+	if HideAndSeek.switched_on(HideAndSeek.Mode.MATES, app.settings):
+		var partner := app.hide_and_seek_partner(_stage)
+		if partner != null:
+			var name := partner.character.display_name
+			_add_item(menu, Labels.text("menu.seek_mates", {"name": name}), func() -> void:
+				if is_instance_valid(partner) and partner.brain != null:
+					app.start_hide_and_seek(partner, _stage))
 
 
 ## Flips one of the on/off settings (by its name in [AppSettings]) and saves.

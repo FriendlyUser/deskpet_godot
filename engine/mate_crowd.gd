@@ -154,9 +154,15 @@ static func step(brains: Array[MateBrain], dt: float) -> void:
 			if absf(a.foot_x - b.foot_x) >= widths[i] + widths[j] + GAP * minf(a.height, b.height) \
 					and a.state != MateBrain.State.FALL and b.state != MateBrain.State.FALL:
 				continue
-			if same_place(a, b):
+			if same_place(a, b) and not playing_together(a, b):
 				_meet(a, b, dt, brains, not by_hand.is_empty() and (by_hand[i] != 0 or by_hand[j] != 0))
 	_share_out_floor(brains, widths)
+
+
+## True when two mates are in a game together ([HideAndSeek]): they pass each other on their way
+## round the bushes, rather than bumping. (Mates not in the game still bump into them.)
+static func playing_together(a: MateBrain, b: MateBrain) -> bool:
+	return a.playing and b.playing
 
 
 ## True when two mates are in the same place (the same screen, or the same room), going by the
@@ -802,7 +808,7 @@ static func _share_out_floor(brains: Array[MateBrain], widths: PackedFloat64Arra
 			continue
 		var a := brains[i]
 		for j in range(i + 1, count):
-			if width[j] <= 0.0 or not same_place(a, brains[j]) or not _level(a, brains[j]):
+			if width[j] <= 0.0 or not same_place(a, brains[j]) or not _level(a, brains[j]) or playing_together(a, brains[j]):
 				continue
 			var b := brains[j]
 			var room := width[i] + width[j] + GAP * minf(a.height, b.height)

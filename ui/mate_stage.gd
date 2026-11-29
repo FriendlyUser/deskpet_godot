@@ -628,6 +628,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if inside and not button.pressed and not _pressed:
 			return
+		if brain.hidden and button.button_index == MOUSE_BUTTON_LEFT:
+			# Behind a bush in hide and seek: a click here is on the bush. (Inside a room the
+			# bushes take their own clicks.)
+			if not inside and button.pressed:
+				app.click_game_at(_pointer())
+				window.set_input_as_handled()
+			return
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			_stroke.reset()
 			if button.pressed:

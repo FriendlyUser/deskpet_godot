@@ -96,7 +96,7 @@
 
   // FEATURES this build has (docs/CUSTOMIZING.md, "Features"). false = left out: no menu item,
   // no gesture, no Settings row, no help text and no achievement. Players can switch petting,
-  // treats and moods off themselves on the Settings page, but only the ones the build has.
+  // treats, moods and the games off themselves on the Settings page, but only the ones the build has.
   // Instead of true, a feature can wait for an unlock: "steam_dlc:<DLC App ID>" is on only for
   // players who own that DLC on Steam. (The older switches above, such as "achievements" and
   // "allow_api_keys", are features too, and stay where they are.)
@@ -109,5 +109,10 @@
     "moods": true,
     // Each buddy can remind the player to take a break.
     "break_reminders": true,
+    // "Play hide and seek" in a mate's menu: it hides behind one of 3 to 6 bushes, and the player
+    // finds it.
+    "hide_and_seek": true,
+    // "Play hide and seek with ..." in a mate's menu: two mates on one screen play together.
+    "hide_and_seek_mates": true,
   },
 }

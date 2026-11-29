@@ -143,6 +143,15 @@ static func _add_particle(batch: ShapeBatch, p: Particle, at: Vector2, h: float)
 			var r := maxf(1.0, size * 0.5)
 			batch.add_fill(Painter.ellipse_pixels(at, r, r * 0.8), _faded(p.color, Ease.clamp01((1.0 - age) * 3.0)))
 
+		Particle.Kind.LEAF:
+			# A leaf: pointed at both ends, with a paler vein, tumbling as it falls.
+			var tumble := 0.35 + 0.65 * absf(sin(p.rot * 1.3 + p.wobble))
+			var place := Transform2D(p.rot, at)
+			var colour := _faded(p.color, Ease.clamp01((1.0 - age) * 3.0))
+			batch.add_fill(_leaf_points(size, tumble), colour, place)
+			batch.add_fill(Painter.capsule_pixels(Vector2(-size * 0.42, 0.0), Vector2(size * 0.42, 0.0), maxf(0.5, size * 0.04)),
+				_faded(p.color.lightened(0.45), Ease.clamp01((1.0 - age) * 3.0)), place)
+
 
 ## The treat colours: a biscuit, an apple and a cupcake, all drawn from simple shapes.
 const BISCUIT := Color("#d9a35b")
@@ -178,6 +187,7 @@ static func _add_treat(batch: ShapeBatch, p: Particle, at: Vector2, s: float, al
 				batch.add_fill(Painter.ellipse_pixels(spot * s, s * 0.06, s * 0.05), _faded(BISCUIT_DARK, alpha), place)
 
 
+
 ## [param colour] with its transparency multiplied by [param alpha].
 static func _faded(colour: Color, alpha: float) -> Color:
 	return Color(colour.r, colour.g, colour.b, colour.a * Ease.clamp01(alpha))
@@ -195,6 +205,19 @@ static func _star_points(s: float) -> PackedVector2Array:
 		Vector2(0.0, -s), Vector2(k, -k), Vector2(s, 0.0), Vector2(k, k),
 		Vector2(0.0, s), Vector2(-k, k), Vector2(-s, 0.0), Vector2(-k, -k),
 	])
+
+
+## A leaf [param s] pixels long, [param thin] (0 to 1) as wide as it can be: two arcs meeting
+## at a point at each end.
+static func _leaf_points(s: float, thin: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(9):
+		var t := i / 8.0
+		points.append(Vector2((t - 0.5) * s, -sin(t * PI) * 0.24 * s * thin))
+	for i in range(1, 8):
+		var t := 1.0 - i / 8.0
+		points.append(Vector2((t - 0.5) * s, sin(t * PI) * 0.24 * s * thin))
+	return points
 
 
 ## A heart about [param s] pixels across, made of two curves.
