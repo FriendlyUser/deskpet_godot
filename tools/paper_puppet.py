@@ -2,8 +2,8 @@
 sprite sheets and character.json the app reads.
 
 Used by the scripts that make Sherlock and Dracula (characters/<id>/_source/make_frames.py).
-Pebble, Lark, Rowan and Biscuit are made the same way with another kit, tools/puppet_art.py, written at
-the same time; the two do the same job in different ways.
+Pebble, Lark, Rowan, Biscuit, Twiga and Kibo are made the same way with another kit,
+tools/puppet_art.py, written at the same time; the two do the same job in different ways.
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 
     pip install numpy pillow

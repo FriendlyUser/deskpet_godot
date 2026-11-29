@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All twelve buddies dancing](docs/buddies.gif)
+![All fourteen buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
@@ -65,7 +65,7 @@ everything needed to make, change, brand and ship buddies of your own:
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with twelve buddies:
+It comes with fourteen buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -253,20 +253,66 @@ can go. Its picture looks to the left, so it is the first buddy whose `character
 picture by the script in `characters/biscuit/_source`. Pick it under **Character**, or start
 with `-- --character biscuit`.
 
-Pebble, Lark, Rowan and Biscuit are **picture puppets** too. Each is made from one picture of
-the character (`reference.*` in its `_source` folder): the script beside it cuts the picture
-into parts (a head, arms, a cape, a sword, a lute, ears, a tail...), paints in what each part
-covered, and moves, turns and bends the parts frame by frame, with `tools/puppet_art.py` (a kit
-written at the same time as Sherlock and Dracula's, for the same job). At rest, each of them is
-its picture. Lark and Rowan fill the roles DeskDancer's Lyra and Sprig have there (neither can
-come over: Lyra is an artist's drawing, and Sprig is fan art), and share nothing with them but
-being a bard and a swordsman.
+![Twiga in eight poses](docs/twiga.png)
+
+**Twiga** is a baby giraffe ("twiga" is the Swahili word for giraffe): yellow with brown
+patches, two little ossicones topped with brown knobs, a fluffy orange-brown mane and forelock,
+pink-lined ears and a small pink flower by her left ossicone, big glossy dark eyes, rosy
+cheeks, a cream muzzle with a small smile, a cream belly, and a thin tail with a brown tuft. She
+sits upright like a toddler, her hind legs stretched out in front of her, holding a leafy green
+twig in both front hooves. She breathes, blinks and swishes her tail, flicks an ear, tips her
+head to sniff a leaf of her twig, wriggles her hind hooves and looks about with an ear cocked.
+She gets up on her hind legs to toddle about with her twig held to her chest; rests with her
+legs folded under her, holds the twig up to her mouth and nibbles its top leaf, munching
+happily, then yawns hugely; and sleeps there sitting up, her head bowed low, an ear twitching
+as she dreams. She waves her twig and kicks her hooves through every built-in dance move
+(**Happy Hooves**) and has three dances of her own, four seconds each: **Leaf Twirl**, up on her
+hind legs, she twirls round twice with her twig held high while leaves fly off it, and plops
+down again in a puff of dust; **Neck Sway**, her long neck swaying from side to side like a
+reed, her eyes shut happily and music notes floating up; and **Treetop Snack**, when a leaf
+drifts down past her face and she stretches her neck up to snap it out of the air, munches it
+and is delighted. She is made from her picture by the script in `characters/twiga/_source`.
+Pick her under **Character**, or start with `-- --character twiga`.
+
+![Kibo in eight poses](docs/kibo.png)
+
+**Kibo** is a baby gorilla: soft charcoal fur, a lighter grey face, chest, hands and feet, big
+round ears, big glossy brown eyes and a wide smile, and a green vine with little leaves tied
+round his left wrist like a bracelet. He sits facing you, his hands together in his lap and his
+feet together in front of him. He breathes, blinks and twitches an ear, looks to one side, pats
+his tummy, pleased, and tips his head the other way, curious, wriggling his toes. He gets up on
+his feet to toddle about sideways (he faces you, as Pebble does), his arms out for balance;
+lies on his tummy with his chin on his hands to look about, yawn hugely and rest his cheek; and
+naps curled up on his side with a little smile, an ear and a foot twitching as he dreams. He is
+picked up under his arms like a toddler, his legs dangling and kicking. He claps twice a beat
+through every built-in dance move (**Happy Claps**) and has three dances of his own: **Chest
+Drum** and **Jungle Shuffle**, four seconds each, and the eight-second **Vine Swing**. In Chest
+Drum he gets up to drum on his chest with his fists, hooting, then flings his arms up high with
+a hop, stars about him; in Jungle Shuffle he shuffles two steps to the left and two back,
+bounces at the knees, spins round and goes "ta-da!"; and in Vine Swing a vine comes down beside
+him, he takes hold with the hand that has the bracelet and swings out and back on it with
+leaves flying, then drops to sit in a puff of dust and claps. He is made from his picture by
+the script in `characters/kibo/_source`. Pick him under **Character**, or start with
+`-- --character kibo`.
+
+Twiga and Kibo come from one picture of the two of them side by side, which the app's author
+supplied: Twiga is its left half and Kibo its right.
+
+Pebble, Lark, Rowan, Biscuit, Twiga and Kibo are **picture puppets** too. Each is made from one
+picture of the character (`reference.*` in its `_source` folder): the script beside it cuts the
+picture into parts (a head, arms, a cape, a sword, a lute, ears, a tail, a twig...), paints in
+what each part covered, and moves, turns and bends the parts frame by frame, with
+`tools/puppet_art.py` (a kit written at the same time as Sherlock and Dracula's, for the same
+job). At rest, each of them is its picture. Lark and Rowan fill the roles DeskDancer's Lyra and
+Sprig have there (neither can come over: Lyra is an artist's drawing, and Sprig is fan art), and
+share nothing with them but being a bard and a swordsman.
 
 **Where the looks come from.** The pictures Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula
-are made from were made by the app's author with an AI image generator, so AI-generated art is
-in the app as those six buddies. Scarecrow, Jester and Frankie each follow a reference picture
-made the same way, but are drawn from shapes by their scripts: no pixel of those three pictures
-is in the app or in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+are made from were made by the app's author with an AI image generator, and the picture of
+Twiga and Kibo that the author supplied is AI-generated too, so AI-generated art is in the app
+as those eight buddies. Scarecrow, Jester and Frankie each follow a reference picture made with
+an AI image generator, but are drawn from shapes by their scripts: no pixel of those three
+pictures is in the app or in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -496,10 +542,11 @@ characters/            the characters that come with the app
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (drawn by _source scripts)
   frankie/             Frankie the little monster (the same)
-  pebble/, lark/, rowan/, biscuit/, sherlock/, dracula/
+  pebble/, lark/, rowan/, biscuit/, twiga/, kibo/, sherlock/, dracula/
                        Pebble the penguin, Lark the bard, Rowan the swordsman, Biscuit the corgi
-                       puppy, Sherlock the detective and Dracula the vampire: picture puppets, each
-                       made from the picture in its _source folder by the script beside it
+                       puppy, Twiga the baby giraffe, Kibo the baby gorilla, Sherlock the
+                       detective and Dracula the vampire: picture puppets, each made from the
+                       picture in its _source folder by the script beside it
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -512,8 +559,9 @@ tools/                 for people making characters
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
   chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester, Frankie),
-                       and the builder of their packs and of Pebble's, Lark's, Rowan's and Biscuit's
-  puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan, Biscuit)
+                       and the builder of their packs and of the packs of puppet_art.py's buddies
+  puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan, Biscuit,
+                       Twiga, Kibo)
   paper_puppet.py      the same, with a pack builder of its own, at 30 frames a second (Sherlock, Dracula)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
@@ -706,14 +754,15 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that make the pictures of its buddies) was written by **Claude**,
-Anthropic's AI model, in Claude Code, with David Li directing the work. Every such commit says
-so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula
-are made from pictures the author made with an AI image generator**: a script cuts each picture
-into parts and animates them, so what you see of those six is AI-generated artwork, animated by
-code. Scarecrow, Jester and Frankie follow AI-generated reference pictures that are not in the
-app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No
-AI sound or video generator was used.
+help, the Simplified Chinese and Japanese translations, and the scripts that make the pictures
+of its buddies) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
+directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. **Pebble,
+Lark, Rowan, Biscuit, Sherlock and Dracula are made from pictures the author made with an AI
+image generator, and Twiga and Kibo from an AI-generated picture the author supplied**: a script
+cuts each picture into parts and animates them, so what you see of those eight is AI-generated
+artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated reference pictures
+that are not in the app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by
+the app's own code. No AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -730,10 +779,10 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan and Biscuit are original characters
-made for Buddy Studio Desktop, which is built with the Godot engine. Sherlock, Dracula and
-Frankie are chibi versions of three public-domain characters: Arthur Conan Doyle's detective,
-Bram Stoker's vampire and the creature of Mary Shelley's *Frankenstein*.
+Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga and Kibo are original
+characters made for Buddy Studio Desktop, which is built with the Godot engine. Sherlock,
+Dracula and Frankie are chibi versions of three public-domain characters: Arthur Conan Doyle's
+detective, Bram Stoker's vampire and the creature of Mary Shelley's *Frankenstein*.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
