@@ -91,12 +91,13 @@
 
 ### Checked
 - On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
-  reminders and the languages (below): the 1076 headless checks (22 of them Twiga's and Kibo's
+  reminders and the languages (below): the 1080 headless checks (22 of them Twiga's and Kibo's
   own, and their turns in the library, the simulated-life and the every-buddy collision
-  checks), the command-line check, where `--check-character` says "Everything looks good" for
-  both (47), the desktop tour (71), the quit check (3 of 3 rounds, with fourteen buddies), and
-  the app with Twiga, Kibo, Biscuit and Kori as mates meeting up and dancing together, for a
-  minute on the desktop and half a minute in one window, with no script error.
+  checks; 4 for the fixes above), the command-line check, where `--check-character` says
+  "Everything looks good" for both (47), the desktop tour (71), the quit check (3 of 3 rounds,
+  with fourteen buddies), and the app with Twiga, Kibo, Biscuit and Kori as mates meeting up
+  and dancing together, for a minute on the desktop and half a minute in one window, and with
+  Frankie in Kori's place for 40 seconds more, with no script error.
 
 ## Unreleased: mates that notice each other, actions, the floor, break reminders, Chinese and Japanese
 
