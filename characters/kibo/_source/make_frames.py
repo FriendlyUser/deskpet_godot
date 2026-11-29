@@ -270,8 +270,10 @@ ARM_R_POLY = [(336, 472), (350, 468), (375, 468), (400, 462), (418, 455), (430, 
               (420, 576), (408, 577), (398, 577), (385, 575), (370, 571), (358, 566), (348, 558), (341, 550), (336, 541),
               (334, 530), (335, 500)]
 # The pale chest and belly round the hands (above them, between them and below them) are not
-# the arms': they are told from the hands by colour, up to the hands' dark outlines. (The soft
-# pixels along those outlines go with the hands, so that no trace of the line stays on the chest.)
+# the arms': they are told from the hands by colour, up to the hands' dark outlines. (Each hand
+# takes a ring of the chest a pixel wide with it too, so that it takes the whole of its outline,
+# soft edge and all. The faint trace of the line that is left on the chest is painted out once
+# the hands move: see chest_clean.)
 CHEST_BOX = [(250, 400), (460, 400), (460, 600), (250, 600)]
 CHEST_SEEDS = [(345, 440), (366, 430), (330, 575)]
 HANDS_MEET = [(318, 495), (350, 495), (350, 560), (318, 560)]   # where the fingers of the two hands meet
@@ -420,26 +422,33 @@ _g = RGB[_grain_box[1]:_grain_box[3], _grain_box[0]:_grain_box[2]]
 GRAIN = np.clip((_g - pa.blur(_g, 4)).mean(axis=2), -12.0, 12.0)
 
 
-def seamless(tile):
-    """A tile of grain that joins itself without a seam: down each way it is crossed over to
-    itself moved half a tile, so that its edges meet as the middle of the patch does. (Not
-    mirrored: four mirrored copies make diamonds where they meet.)"""
-    out = tile
-    for axis in (0, 1):
-        n = out.shape[axis]
-        w = np.sin(np.pi * (np.arange(n) + 0.5) / n) ** 2
-        w = w[:, None] if axis == 0 else w[None, :]
-        out = (out * w + np.roll(out, n // 2, axis=axis) * (1 - w)) / np.sqrt(w ** 2 + (1 - w) ** 2)
-    return out
+def grain_field(seed=3):
+    """The fur's grain over the whole picture, with no pattern in it: copies of the patch of
+    grain, each faded out softly towards its edges, are laid down overlapping, every one a
+    little off a regular grid and some of them turned half round (which keeps the slant of the
+    strokes), and added up. (Tiled, the same few bright dashes came round in rows.) The copies
+    are placed from a fixed seed, so every build is the same."""
+    rng = np.random.default_rng(seed)
+    gh, gw = GRAIN.shape
+    window = (np.sin(np.pi * (np.arange(gh) + 0.5) / gh)[:, None] * np.sin(np.pi * (np.arange(gw) + 0.5) / gw)[None, :]) ** 2
+    total = np.zeros((H + 3 * gh, W + 3 * gw), np.float32)
+    weight = np.zeros_like(total)
+    for y in range(0, H + gh, gh // 2):
+        for x in range(0, W + gw, gw // 2):
+            oy, ox = y + int(rng.integers(0, gh // 2)), x + int(rng.integers(0, gw // 2))
+            tile = GRAIN if rng.random() < 0.5 else GRAIN[::-1, ::-1]
+            total[oy:oy + gh, ox:ox + gw] += tile * window
+            weight[oy:oy + gh, ox:ox + gw] += window ** 2
+    return (total / np.sqrt(np.maximum(weight, 1e-3)))[gh:gh + H, gw:gw + W]
+
+
+GRAIN_FIELD = grain_field()
 
 
 def grained(image, region, strength=0.8):
-    """The RGB array `image` with the fur's grain laid over the pixels of `region` (tiled)."""
-    tile = seamless(GRAIN)
-    gh, gw = tile.shape
-    grain = np.tile(tile, (H // gh + 1, W // gw + 1))[:H, :W]
+    """The RGB array `image` with the fur's grain laid over the pixels of `region`."""
     out = image.copy()
-    out[region] = np.clip(out[region] + strength * grain[region][:, None], 0, 255)
+    out[region] = np.clip(out[region] + strength * GRAIN_FIELD[region][:, None], 0, 255)
     return out
 
 
@@ -572,6 +581,7 @@ THIGH_R_TOP = [(561, 524), (550, 505), (522, 496), (492, 496), (462, 504), (442,
 LEG_L_LINE, LEG_R_LINE = THIGH_L_TOP + LEG_L_INNER, THIGH_R_TOP + LEG_R_INNER
 _legs = CLEAN.copy()
 _leg_all = {}
+LEG_TOP_MASKS = {}
 for _key, _thigh, _line, _inner, _arm, _foot in (("l", THIGH_L, LEG_L_LINE, LEG_L_INNER, ARM_L, FOOT_L),
                                                   ("r", THIGH_R, LEG_R_LINE, LEG_R_INNER, ARM_R, FOOT_R)):
     _in = 3 if _key == "l" else -3                     # (towards the middle)
@@ -579,13 +589,36 @@ for _key, _thigh, _line, _inner, _arm, _foot in (("l", THIGH_L, LEG_L_LINE, LEG_
     _shape_leg = poly(_line[:-len(_inner)] + shifted(_inner, _in, 0) + [(_inner[-1][0] + _in, 700), _far, (_far[0], _line[0][1])]) > 0.5
     _u = _shape_leg & SOLID & ~_thigh & (_arm | _foot)
     _hid = _u & (inside(_arm) | inside(_foot))
-    _legs = fill_from(_legs, _thigh & _fur, _hid, reach=FAR, even=5)
+    # (Painted from the leg's fur away from the arm: right under the arm it is purple with the
+    # soft edge of the arm's dark line.)
+    _legs = fill_from(_legs, _thigh & _fur & ~grown(_arm, 10), _hid, reach=FAR, even=5)
     _legs = grained(_legs, _hid, 0.9)
     _p = pa.Paint((140, 480, 600, 690))
     brush(_p, _line, LINE, 6.0)
     lay(_legs, _p, clip=_hid)
     _leg_all[_key] = _thigh | (tucked(_thigh, _arm, _foot) & _shape_leg) | _u
+    # The dark line along the underside of the arm, in the picture, is shared by the arm and the
+    # leg it lies on, and the leg keeps the lower half of it, and the arm's outermost pixels over
+    # it (see inside()): once the arm or the leg moves, that would be a dark crease across the top
+    # of the leg. Where it is, but for along the outside of the figure, where it runs into the
+    # leg's outline:
+    _crease = ((grown(_arm, 6) & _thigh) | (_u & _arm & ~inside(_arm))) & (LUM < 75) & ~grown(~SOLID, 6)
+    LEG_TOP_MASKS[_key] = grown(_crease, 2) & _leg_all[_key] & SOLID
 THIGH_L_ALL, THIGH_R_ALL = _leg_all["l"], _leg_all["r"]
+
+# -- the top of each leg, clean: the crease painted out, once, as fur (with the leg's own
+# outline drawn on where that runs through it), and laid over the leg whenever the leg or the
+# arm has moved (see render()). (On the left the picture has a line down the inner side of the
+# leg, from under the hand, and the outline drawn on goes on into it; on the right it has none.)
+_tops = _legs.copy()
+for _key, _thigh, _arm, _top_line in (("l", THIGH_L, ARM_L, LEG_L_LINE), ("r", THIGH_R, ARM_R, THIGH_R_TOP)):
+    _crease = LEG_TOP_MASKS[_key]
+    _known = ((_thigh & _fur & ~grown(_arm, 10)) | (_leg_all[_key] & inside(_arm))) & ~grown(_crease, 2)
+    _tops = fill_from(_tops, _known, _crease, reach=(2, 4, 8, 16, 32), even=3)
+    _tops = grained(_tops, _crease, 0.9)
+    _p = pa.Paint((140, 480, 600, 690))
+    brush(_p, _top_line, LINE, 6.0)
+    lay(_tops, _p, clip=_crease)
 
 # -- the arms: each is cut from the body through the fur of its shoulder, softly, and a cap of
 # that fur (the body's, as the picture has it) lies over the top of the arm, so that the arm
@@ -605,11 +638,16 @@ CAP_R = [(600, 372), (556, 372), (528, 394), (516, 424), (522, 452), (540, 464),
 # with the arm in its place; the cap hides them when the arm moves.)
 _torso = np.where(grown(_soft_cut, 2)[..., None], CLEAN, _torso)
 # Right beside the hands the chest keeps the picture's pixels, which have a trace of the hands'
-# outlines in them. A clean ring of chest is painted there, and laid over the body only once the
-# hands have moved away (see render()).
+# outlines in them, and so do the outermost pixels under each hand (and the line where the two
+# hands meet). A clean ring of chest is painted there, from the chest away from the outlines and
+# from what is painted in under the hands, and laid over the body only once the hands have moved
+# away (see render()). It is laid with what is painted under the hands, so that its soft edge
+# falls only on clean chest, away from the outlines, and on what it is the same as.
 _hands = ARM_L | ARM_R
-_ring = grown(_hands, 4) & ~inside(ARM_L) & ~inside(ARM_R) & (poly(CHEST_BOX) > 0.5) & SOLID   # (and the outermost pixels under each hand)
-_clean = fill_from(_torso, (_gap & SOLID & ~grown(_hands, 4)) | (_new & _hands), _ring, reach=(2, 4, 8, 16), even=2)
+_in_chest = (poly(CHEST_BOX) > 0.5) & SOLID & ~(HEAD | THIGH_L | THIGH_R | FOOT_L | FOOT_R)
+_ring = grown(_hands, 6) & ~inside(ARM_L) & ~inside(ARM_R) & _in_chest
+_clean = fill_from(_torso, (_gap & SOLID & ~grown(_hands, 6)) | (_new & _hands), _ring, reach=(2, 4, 8, 16), even=2)
+CHEST_CLEAN = (_ring | (_new & _hands)) & _in_chest
 
 # ---------------------------------------------------------------- the face
 # At rest the picture's face is untouched. What it can do besides is painted here, once: each
@@ -725,7 +763,7 @@ head = cut(_head, edge(HEAD), NECK, "head")
 ear_l = cut(_ears, edge(EAR_L_ALL), EAR_L_ROOT, "ear_l")
 ear_r = cut(_ears, edge(EAR_R_ALL), EAR_R_ROOT, "ear_r")
 torso = cut(_torso, edge(TORSO_ALL), BODY_BASE, "torso")
-chest_clean = cut(_clean, soften(_ring), BODY_BASE, "chest_clean")
+chest_clean = cut(_clean, soften(CHEST_CLEAN), BODY_BASE, "chest_clean")
 # (A cap keeps a little inside the body's outline, and is soft all round, so that it never
 # makes an edge of its own.)
 _in_body = shrunk(_shape, 5)
@@ -740,6 +778,9 @@ arm_r_up = cut(CLEAN, edge(ARM_R & (_body_side_r < 0.5)), SHOULDER_R, "arm_r_up"
 RAISED = 95.0                             # an arm turned out further than this (degrees) is drawn behind the body
 thigh_l = cut(_legs, edge(THIGH_L_ALL), HIP_L, "thigh_l")
 thigh_r = cut(_legs, edge(THIGH_R_ALL), HIP_R, "thigh_r")
+# The top of each leg without the crease the arm leaves on it, laid over the leg only when the
+# leg or the arm has moved (sitting still he is the picture).
+LEG_TOPS = {key: cut(_tops, soften(LEG_TOP_MASKS[key]), hip, f"leg_top_{key}") for key, hip in (("l", HIP_L), ("r", HIP_R))}
 # The line down the inner side of each leg where the picture shows the leg's fur there (a little
 # of it, between the hand and the foot): drawn over the leg only when the leg has moved, so that
 # sitting still he is the picture.
@@ -935,6 +976,12 @@ def render(pose, density=DENSITY):
     for key in ("l", "r"):
         dx, lift, a = p["leg_" + key]
         shown = clamp(p["stand"] + abs(dx) / 15.0 + abs(lift) / 10.0 + abs(a) / 8.0)
+        # (The crease along the top of the leg goes as soon as the leg, or the arm over it, moves:
+        # the body raised or leant over moves the arm off the leg too.)
+        turn, out, down = p["arm_" + key]
+        clean_top = clamp(max(shown, abs(turn) / 5.0 + (abs(out) + abs(down)) / 8.0, abs(p["bob"]) / 6.0, abs(p["sway"]) / 3.0))
+        if clean_top > 0.004:
+            scene.draw(LEG_TOPS[key], m["leg_" + key], clean_top)
         if shown > 0.004:
             scene.draw(LEG_LINES[key], m["leg_" + key], shown)
     scene.draw(foot_l, m["foot_l"])
@@ -966,7 +1013,8 @@ LEAF, LEAF_SHADE, LEAF_LIGHT = (172, 176, 98), (112, 118, 52), (214, 212, 150)
 VINE_GREEN, VINE_DARK = (150, 150, 86), (96, 92, 44)
 CREAM = (240, 224, 212)                   # the light on the tips of his fur
 DUST, DUST_SHADE, DUST_LINE = (236, 232, 228), (204, 196, 196), (134, 118, 122)
-HEART, HEART_SHADE = (236, 110, 128), (186, 66, 92)
+HEART = (214, 150, 150)                   # a soft, dusty rose, in the warm tones of his picture
+HEART_SHADE, HEART_SHINE = LINE, CREAM    # shaded with the plum of his line, lit with the cream on his fur
 
 
 def prop(half_width, half_height, draw, name):
@@ -1023,8 +1071,8 @@ def _heart(cv):
     m = cv.mask(spline(pts, n=6))
     cv.paint(m.grown(cv.units(5.0)), LINE)
     cv.paint(m, HEART)
-    cv.shade(m, HEART_SHADE, depth=10, soft=3)
-    cv.soft(m, art.oval(-22, -16, 13, 7, -30), (255, 228, 232), blur=1.5, alpha=0.95)
+    cv.shade(m, HEART_SHADE, depth=10, soft=3, alpha=0.4)
+    cv.soft(m, art.oval(-22, -16, 13, 7, -30), HEART_SHINE, blur=1.5, alpha=0.95)
 
 
 leaf = prop(40, 22, _leaf, "leaf")
@@ -1282,11 +1330,12 @@ def falling(t):
 
 # -- Chest Drum
 CHEST = (338.0, 424.0)                    # where his fists land on his chest (before he stands)
+FLING = 210.0                             # how far his arms turn out when he flings them up (degrees): up high, beside his head
 
 
 def chest_drum(t):
     """Chest Drum, eight beats: up on his feet, chest out, he drums on it with his fists, left
-    and right, hooting; flings his arms up with a grin and a hop; and sits back down, proud."""
+    and right, hooting; flings his arms up high with a grin and a hop; and sits back down, proud."""
     up = smooth(t, 0.12, 0.45) * (1 - smooth(t, 3.15, 3.5))
     p = dict(stand=up, breath=0.4 * smooth(t, 0.0, 0.3) * (1 - smooth(t, 3.4, 3.8)) + 0.6 * smooth(t, 0.2, 0.5) * (1 - smooth(t, 2.4, 2.7)))
     drum = smooth(t, 0.45, 0.6) * (1 - smooth(t, 2.4, 2.55))
@@ -1308,10 +1357,10 @@ def chest_drum(t):
             if a > 0 and hit < 2.45:
                 side = -1 if k % 2 == 0 else 1
                 before.append(put(boom, CHEST[0] + side * 78, CHEST[1] - RISE * up - 10 * a, 15.0 * k, 0.6 + 0.5 * a, a))
-    fling = bump(t, 2.5, 0.12, 0.38, 0.2)                         # arms up, a grin and a hop
+    fling = bump(t, 2.5, 0.12, 0.38, 0.2)                         # arms up high, a grin and a hop
     if fling > 0:
-        p["arm_l"] = (lerp(p.get("arm_l", (0.0,))[0], 172.0, fling), -20.0 * fling, 0.0)
-        p["arm_r"] = (lerp(p.get("arm_r", (0.0,))[0], 172.0, fling), -20.0 * fling, 0.0)
+        p["arm_l"] = (lerp(p.get("arm_l", (0.0,))[0], FLING, fling), -15.0 * fling, 0.0)
+        p["arm_r"] = (lerp(p.get("arm_r", (0.0,))[0], FLING, fling), -15.0 * fling, 0.0)
         p["mouth"] = 1.2 * fling
         p["oh"] = 0.0
         p["eyes"] = "happy"
@@ -1520,7 +1569,8 @@ SHOWCASE = [
 ]
 
 PARTS = dict(head=head, ear_l=ear_l, ear_r=ear_r, torso=torso, chest_clean=chest_clean, cap_l=cap_l, cap_r=cap_r, arm_l=arm_l, arm_r=arm_r,
-             arm_l_up=arm_l_up, arm_r_up=arm_r_up, thigh_l=thigh_l, thigh_r=thigh_r, leg_line_l=LEG_LINES["l"], leg_line_r=LEG_LINES["r"],
+             arm_l_up=arm_l_up, arm_r_up=arm_r_up, thigh_l=thigh_l, thigh_r=thigh_r, leg_top_l=LEG_TOPS["l"], leg_top_r=LEG_TOPS["r"],
+             leg_line_l=LEG_LINES["l"], leg_line_r=LEG_LINES["r"],
              foot_l=foot_l, foot_r=foot_r, mouth_open=mouth_part("open", 1.0),
              mouth_oh=mouth_part("oh", 1.0), vine=vine, leaf=leaf, boom=boom,
              **{f"eyes_{kind}_{key}": part for (kind, key), part in LIDS.items()})

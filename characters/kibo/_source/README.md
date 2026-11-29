@@ -72,7 +72,8 @@ pale rim is left on a dark desktop.
 
 **Into parts.** The feet, which are pale grey against dark fur, are told from what is round them
 by colour, and so are the hands from the pale chest and belly round them (above them, between
-them and below them), up to the hands' own dark outlines: none of the chest goes with a hand.
+them and below them), up to the hands' own dark outlines; each hand also takes a ring of the
+chest a pixel wide, so that it takes the whole of its outline with it, soft edge and all.
 The other cuts are polygons along the picture's dark lines, read off the picture and listed in
 the script. Each part that lies on top of another takes the whole of its own outline with it,
 and the part beneath is carried on under it, so that nothing shows through when it moves.
@@ -81,11 +82,12 @@ and the part beneath is carried on under it, so that nothing shows through when 
 | --- | --- | --- |
 | `head`: the head, with the face and the fur under the chin | the neck, (370, 405) | |
 | `ear_l`, `ear_r` | where they join the head, (236, 250) and (496, 285); an ear bends out from the head, and stays where it meets it | each carried on behind the head |
-| `torso`: the body, its chest and belly and the fur round them | swells about its base, (366, 674) | the fur of the chest up under the chin; its sides and its pale front behind the arms and hands, with its outline down its sides; its belly and the fur between its legs behind the legs and the feet. The patches of fur painted in are given the grain of the picture's own fur |
-| `chest_clean`: a thin ring of chest round the hands | with the body | (painted: see **Arms**) |
+| `torso`: the body, its chest and belly and the fur round them | swells about its base, (366, 674) | the fur of the chest up under the chin; its sides and its pale front behind the arms and hands, with its outline down its sides; its belly and the fur between its legs behind the legs and the feet. The patches of fur painted in are given the grain of the picture's own fur, laid down unevenly so that it makes no pattern |
+| `chest_clean`: the chest round the hands and behind them | with the body | (painted: see **Arms**) |
 | `arm_l`, `arm_r`: each arm with its hand (the right one with the vine) | the shoulders, (186, 428) and (546, 424) | |
 | `cap_l`, `cap_r`: the fur of each shoulder | with the body | (the picture's own, laid over the top of the arm: see below) |
 | `thigh_l`, `thigh_r`: the two great tufts of fur he sits on, which are his legs | lean from their tops, under the body; turn about where they meet the floor | each carried on up under its arm and in behind its foot, with its outline drawn all round what was hidden: from where the picture's outline goes under the arm, over its top and down its inner side to the floor |
+| `leg_top_l`, `leg_top_r` | with the legs | (the top of each leg without the crease that the arm's line leaves on it: see **Arms**) |
 | `leg_line_l`, `leg_line_r` | with the legs | (the line down the inner side of each leg where the picture shows a little of the leg there, between the hand and the foot: drawn only once the leg has moved) |
 | `foot_l`, `foot_r` | the heels, (300, 664) and (392, 668) | |
 
@@ -96,9 +98,14 @@ line in the picture to cut along: each arm is cut through the fur of its shoulde
 a cap of that fur, the picture's own, lies over the top of the arm. The arm turns about its
 shoulder under the cap, and no edge shows. Behind each arm the body has its own side, with its
 outline, and its pale front behind the hands. Right beside the hands the chest is the
-picture's own, with a trace of the hands' outlines in it, so that sitting still he is the
-picture; once a hand moves, a clean ring of chest painted round the hands is laid over it
-(`chest_clean`). An arm can also reach: its hand is carried out or in, and the arm drawn out or
+picture's own, with a trace of the hands' outlines in it (and of the line where the two hands
+meet), so that sitting still he is the picture; once a hand moves, a clean ring of chest
+painted round the hands is laid over it, together with what is painted behind the hands, so
+that its soft edge falls only on clean chest (`chest_clean`). In the same way the line along
+the underside of each arm is shared with the leg it lies on, and the leg keeps the lower half
+of it: once the arm or the leg moves, the top of the leg is laid over again without that
+crease, as fur, with the leg's outline drawn on where it runs through (`leg_top_l`,
+`leg_top_r`). An arm can also reach: its hand is carried out or in, and the arm drawn out or
 gathered in between (`reached`). Raised high, an arm comes up from behind the shoulder: it is
 drawn behind the body then, cut off cleanly at the shoulder (`arm_l_up`, `arm_r_up`, past
 `RAISED` degrees).
@@ -125,8 +132,9 @@ he stands on as he sits (`SLEEPING`), so that he does not jump sideways when he 
 
 **Things.** The vine, the leaves, the thumps on his chest, the stars, the notes, the hearts and
 the dust are painted from shapes with the drawing tools in `tools/chibi_art.py`, once each, in
-the picture's colours (the greens are those of the vine round his wrist) and with its dark line,
-and put into frames as parts.
+the picture's colours and with its dark line, and put into frames as parts. The greens are
+those of the vine round his wrist; the hearts are a soft, dusty rose, shaded with the plum of
+his outline and lit with the cream on his fur.
 
 **Checks worth repeating after a change to the cutting.** The first frame of the idle clip,
 drawn at the picture's full size, should be the picture: inside the figure no pixel differs by
@@ -147,7 +155,7 @@ clip.
 | `sit_10x8.webp` | Resting: lying on his tummy, his chin on his hands. He looks about, yawns hugely, rests his cheek on his hands a while with his eyes half shut, and looks up again. |
 | `sleep_10x4.webp` | Asleep, curled up on his side with a little smile, breathing slowly; an ear twitches, and a foot, as he dreams. The app adds the Zs. |
 | `dance_10x2.webp` | During all the built-in dance moves, which add their own body motion: sat up, clapping twice a beat and bouncing, with a big grin. Listed as **Happy Claps**. |
-| `dance_chest_drum_10x8.webp` | **Chest Drum**, eight beats: up on his feet, chest out, he drums on it with his fists, left and right, hooting (a thump at each blow); flings his arms up with a grin and a hop, stars about him; and sits back down, proud. |
+| `dance_chest_drum_10x8.webp` | **Chest Drum**, eight beats: up on his feet, chest out, he drums on it with his fists, left and right, hooting (a thump at each blow); flings his arms up high with a grin and a hop, stars about him; and sits back down, proud. |
 | `dance_jungle_shuffle_10x8.webp` | **Jungle Shuffle**, eight beats: up on his feet, he shuffles two steps to the left and two back to the right, notes floating up, bounces at the knees pumping his arms, spins round (like a card), and sits back down with his arms out: ta-da! |
 | `dance_vine_swing_10x12.webp` | **Vine Swing**, sixteen beats: a vine comes down beside him; he looks up, gets up, reaches and takes hold with the hand that has the bracelet; and off he swings on it, out and back, his other arm waving and his legs swinging, leaves flying; he lets go, drops to sit in a puff of dust, claps, and the vine goes back up. |
 | `drag_8x1.webp` | Being carried: picked up under his arms like a toddler, arms up, legs dangling and kicking, an "oh!" on his face. |
