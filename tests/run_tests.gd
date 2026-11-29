@@ -115,6 +115,7 @@ func _initialize() -> void:
 	_test_jester()
 	_test_frankie()
 	_test_biscuit()
+	_test_mochi()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -678,6 +679,39 @@ func _test_biscuit() -> void:
 			_check(false, "Biscuit has a %s clip" % key)
 	_check(_unshrunk(biscuit), "no clip of Biscuit is shrunk on loading")
 	biscuit.close()
+
+
+func _test_mochi() -> void:
+	print("Mochi (a picture puppet made with tools/puppet_art.py, with a tail and paws held up that its picture does not have)")
+	var result: Variant = SpritePackLoader.load_pack("mochi", "res://characters/mochi")
+	_check(result is SpriteCharacter, "Mochi loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var mochi: SpriteCharacter = result
+	_check(mochi.load_now(true) and mochi.problem() == "", "every clip of Mochi decodes")
+	_check(mochi.display_name == "Mochi" and is_equal_approx(mochi.preferred_height, 143.0) and mochi.clip_names().size() == 10,
+		"name, height and ten clips")
+	# It faces us in its picture; its pack says right, as the other buddies' do.
+	_check(mochi.natural_facing == 1, "its artwork counts as facing right")
+	var dance_names := _dance_names(mochi)
+	_check(dance_names == ["Paws Up", "Lucky Cat", "Meow Song", "Yarn Ball"], "dances in order: %s" % [dance_names])
+	var idle := mochi.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_lucky_cat": 0.75, "dance_yarn_ball": 0.7, "dance_meow_song": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(mochi.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(mochi.get_clip("dance_yarn_ball").seconds, 6.0) and is_equal_approx(mochi.get_clip("dance_lucky_cat").seconds, 4.0)
+		and is_equal_approx(mochi.get_clip("dance_meow_song").seconds, 4.0), "Yarn Ball lasts 6 s, Lucky Cat and Meow Song 4 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not mochi.has_clip(key):
+			_check(false, "Mochi has a %s clip" % key)
+	_check(_unshrunk(mochi), "no clip of Mochi is shrunk on loading")
+	_check(BreakReminders.message_for("mochi") == Labels.text("break.message_mochi")
+		and BreakReminders.message_for("mochi") != Labels.text("break.message"), "Mochi has a break reminder of its own")
+	mochi.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1398,7 +1432,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1415,7 +1449,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42

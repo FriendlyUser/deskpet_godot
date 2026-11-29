@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased: Mochi
+
+### New
+- **Mochi**, a calico cat: a big round cream head with a brown patch over one ear and a tan
+  patch over the other, pointed ears with pink insides, huge glossy brown eyes, a little pink
+  nose and a "w" of a mouth, pink blushes, a lavender knitted scarf with its end hanging from a
+  knot, front paws on a round tummy, and hind paws held out in front of it with pink toe beans.
+  It sits and breathes, flicks an ear, kneads with its front paws, tips its head with an ear
+  cocked and gives a slow blink; now and then its tail swings out from behind it and swishes. It
+  waddles about with its tail up; washes when it rests (it licks a paw and wipes its face with
+  it); and naps sunk into its scarf. It holds both paws up through every built-in move (**Paws
+  Up**) and has three dances of its own: **Lucky Cat** (it beckons on every beat like the lucky
+  cats in shop windows, a gold coin in its other paw and more tumbling round it, winks, and holds
+  both paws up at the end) and **Meow Song** (it sways and sings "me-ow!", notes floating up, with
+  a big finish), four seconds each, and **Yarn Ball** (six seconds: a ball of the yarn its scarf
+  was knitted from rolls in, and it wiggles its bottom, pounces, bats the ball up, swats it away
+  and hops back, pleased). Its break reminder is its own: "Paws for a moment!". Pick it under
+  **Character**, or start with `-- --character mochi`.
+- It is a **picture puppet**, like Pebble, Lark, Rowan and Biscuit: made from one picture
+  supplied by the author (`characters/mochi/_source/reference.webp`, made with an AI image
+  generator) by `characters/mochi/_source/make_frames.py` with `tools/puppet_art.py`. The script
+  takes the picture off its white paper (the unbroken dark line round Mochi stops the flood; the
+  pockets of paper between the strands of the scarf's fringe go too), cuts it into parts (head,
+  ears, the scarf's band and its hanging end, body, front paws, hind paws), paints in what each
+  part covered, and moves, turns and bends the parts. Sitting still, Mochi is the picture:
+  inside the figure no pixel of the first idle frame differs from it by more than 1 of 255, and
+  its edge is the same to 0.002 (`make_frames.py --check`). What the picture does not have is
+  painted by the script: eyelids, an open mouth, a tail (behind Mochi in its picture, so it
+  swings out from behind the body and back), front paws held up high (a painted forearm, with the
+  sole of a hind paw, made smaller, for its palm), and its props. It takes about 124 MB with every
+  animation loaded (21 MB sitting about) and 7.4 MB on disk, and rebuilds to the same files.
+
+### Changed
+- The README, the About page (in all three languages), the help, the guides and the AI
+  disclosure name Mochi: it is the seventh buddy made from an AI-generated picture, and its
+  picture is in the repository. `docs/MAKING_CHARACTERS.md` points to its script for a round
+  animal facing us, and for giving a puppet what its picture does not have.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all thirteen buddies: the first six, then the
+  other seven, Mochi among them (still 81 s).
+
+### Checked
+- On Godot 4.8 RC 1: the 1059 headless checks (10 of them Mochi's own, and its turns in the
+  library and the simulated-life checks), the command-line check, where `--check-character` says
+  "Everything looks good" for it (46), the desktop tour (71) and the quit check (3 of 3 rounds,
+  with thirteen buddies).
+
 ## Unreleased: mates that notice each other, actions, the floor, break reminders, Chinese and Japanese
 
 ### Added
