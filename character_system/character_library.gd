@@ -120,9 +120,7 @@ func error_for(id: String) -> String:
 ## Looks through the character folders again. Characters loaded before are let go of and
 ## read afresh the next time they are asked for.
 func scan() -> void:
-	for character: CharacterBase in _loaded.values():
-		character.close()
-	_loaded.clear()
+	_close_loaded()
 	_errors.clear()
 
 	var list: Array[CharacterInfo] = []
@@ -269,6 +267,23 @@ func release_unused_clips(unused_for: float = CLIP_LIFETIME) -> int:
 ## [method CharacterBase.close]). Call before the app quits. A character asked for after this
 ## is read afresh.
 func close_all() -> void:
+	_close_loaded()
+
+
+## Calls off the background work of every character loaded so far, without waiting for it (see
+## [method CharacterBase.call_off]): what they had queued does nothing when a thread gets to it,
+## and they start nothing more. [method close_all] then waits for what is still running. Called
+## as the app quits, before [method BackgroundWork.stop] waits for all background work.
+func call_off_all() -> void:
+	for character: CharacterBase in _loaded.values():
+		character.call_off()
+
+
+## Closes every character loaded so far and forgets them. Their background work is all called off
+## first ([method call_off_all]), and only then is each one closed, which waits: that way none of
+## the work they had queued runs while the first is waited for.
+func _close_loaded() -> void:
+	call_off_all()
 	for character: CharacterBase in _loaded.values():
 		character.close()
 	_loaded.clear()

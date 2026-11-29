@@ -927,7 +927,9 @@ func quit_now() -> void:
 ## Lets no new background work start, waits for what is under way (see [BackgroundWork]), and
 ## closes every character, so the mates draw nothing and decode nothing more in the frames
 ## drawn before the app is gone. Godot cannot shut down while background work is still waiting
-## for a thread, so every way out of the app comes through here.
+## for a thread, so every way out of the app comes through here. The buddies' own work is called
+## off first, so what they had queued does not hold the app up.
 func _finish_background_work() -> void:
+	library.call_off_all()
 	BackgroundWork.stop()
 	library.close_all()
