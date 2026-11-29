@@ -582,6 +582,15 @@ func skim_time() -> float:
 	return _skim_t if state == State.FALL else 0.0
 
 
+## How far a mate in the air, [param h] pixels tall, goes down in a frame [param dt] seconds long
+## at the end of which it is falling at [param vy] pixels a second (both below 0: going up).
+## Gravity speeds it up evenly through the frame, so it moves at its average speed in that time:
+## a throw follows the same arc whatever the frame rate, rather than one a little lower the
+## longer the frames are.
+static func fall_in_frame(vy: float, h: float, dt: float) -> float:
+	return (vy - 0.5 * GRAVITY_ACCEL * h * dt) * dt
+
+
 # ---- Simulation -------------------------------------------------------------------
 
 ## Moves the simulation on by [param dt] seconds. Call once per frame.
@@ -1078,13 +1087,15 @@ func _drag_frame(dt: float) -> MoveFrame:
 	return f
 
 
+## Moves a falling or thrown mate on by [param dt] seconds: gravity, the air slowing it sideways,
+## bouncing off the screen edges and landing on the floor. Returns its pose.
 func _fall_frame(dt: float) -> MoveFrame:
 	_vy += GRAVITY_ACCEL * height * dt
 	var slowing := exp(-AIR_DRAG * dt)
 	_vx *= slowing
 	_own_vx *= slowing
 	_base_x += _vx * dt
-	_base_y += _vy * dt
+	_base_y += fall_in_frame(_vy, height, dt)
 
 	# Bounce off the sides and the top of the screen. (What it bounces off with is all its own.)
 	var lo := left_x + EDGE_MARGIN * height
