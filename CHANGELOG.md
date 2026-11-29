@@ -66,7 +66,8 @@
 - The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
   (`docs/buddies.gif`) are recorded again and show all fourteen buddies, seven at a time:
   Twiga and Kibo are new in them, and Kibo drums on his chest in the round of the buddies' own
-  dances.
+  dances. The tour is recorded on the app with the changes below, so its Settings page has the
+  new switches, the break reminders and the language.
 
 ### Checked
 - On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
