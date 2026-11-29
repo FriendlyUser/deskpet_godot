@@ -1143,12 +1143,12 @@ def step(phase, reach, lift):
     return reach * (1 - 2 * smooth(v, 0, 1)), lift * math.sin(math.pi * v)
 
 
-def trot(u, reach, lift=30.0, hind=0.8):
+def trot(u, reach, lift=30.0):
     """The four legs at the moment `u` (0 to 1) of a trot: the pose's legs. Each front paw goes
-    with the hind paw across from it."""
+    with the hind paw across from it, as far and as fast, so that none of the four slips."""
     (ax, al), (bx, bl) = step(u, reach, lift), step(u + 0.5, reach, lift)
     return dict(leg_l=(ax, al, 0.0), leg_r=(bx, bl, 0.0),
-                hind_r=(hind * ax, -hind * al, 8.0 * al / lift), hind_l=(hind * bx, -hind * bl, 8.0 * bl / lift))
+                hind_r=(ax, -al, 8.0 * al / lift), hind_l=(bx, -bl, 8.0 * bl / lift))
 
 
 def walk(t):
