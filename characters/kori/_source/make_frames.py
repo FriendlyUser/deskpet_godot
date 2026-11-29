@@ -924,6 +924,57 @@ def ice_skate(t):
                 fx=sparkles(t, 1.6, 0.4, (0, -140), 190, count=8, size=12, seed=0.9))
 
 
+def skate_off(t):
+    """An action, six seconds long: it crouches, pushes off and skates away on one foot at a
+    time, arms out like wings and a trail of frost behind it; spins round at the far end in a
+    flurry of sparkles, skates back, and stops facing us with its arms up. It is drawn skating
+    on the spot: the app moves the mate across the screen as TRAVEL says."""
+    if t < 0.4:                                           # crouch, ready to push off
+        u = t / 0.4
+        return dict(eyes=OPEN, mouth="o", squash=q(0.07 * math.sin(math.pi * u), 0.005),
+                    arms=(28 + 50 * u, 28 + 50 * u), look=(q(6 * u, 0.5), 0.0))
+    if t < 2.4 or 3.0 <= t < 5.0:                         # gliding away, and back
+        away = t < 2.4
+        u = (t - 0.4) / 2.0 if away else (t - 3.0) / 2.0
+        way = 1 if away else -1
+        fade = min(1.0, u * 6, (1 - u) * 6)               # into the glide and out of it, without a jolt
+        stroke = (u * 4) % 1                              # four pushes each way, one foot then the other
+        push = math.sin(math.pi * stroke) * fade
+        lift = (6, q(20 * push, 0.5))
+        legs = (lift, (0, 0)) if int(u * 4) % 2 == 0 else ((0, 0), lift)
+        flakes = tuple(("flake", q(-way * (34 + 54 * f), 1), q(-6 - 12 * f, 0.5), q(8 * (1 - f) * fade, 0.5), q(90 * f + 40 * i, 1))
+                       for i, f in enumerate([(stroke + k / 3) % 1 for k in range(3)]))
+        return dict(eyes=HAPPY, mouth="open", lean=q(-8 * way * fade * (0.6 + 0.4 * push), 0.2), arms=(96, 96),
+                    look=(q(8 * way * fade, 0.5), 0.0), legs=legs, squash=q(-0.02 * push, 0.005),
+                    fx=flakes if fade > 0.3 else ())
+    if t < 3.0:                                           # the spin at the far end
+        u = (t - 2.4) / 0.6
+        spin = 360 * (1 - (1 - u) ** 1.7)
+        hop = math.sin(math.pi * u)
+        return dict(eyes=HAPPY, mouth="open", yaw=q(spin, 1), dy=q(-18 * hop, 0.5), squash=q(-0.05 * hop, 0.005),
+                    arms=(150, 150), legs=((4 * hop, 10 * hop), (4 * hop, 10 * hop)),
+                    fx=sparkles(t, 2.45, 0.55, (0, -140), 175, count=8, size=15, seed=0.5))
+    u = (t - 5.0) / 1.0                                   # stop facing us, arms up, and down again
+    land = math.sin(math.pi * min(u / 0.3, 1))
+    arms = 150 - 122 * ease(u, 0.45, 1)
+    return dict(eyes=HAPPY, mouth="grin", squash=q(0.08 * land, 0.005), arms=(arms, arms),
+                fx=sparkles(t, 5.0, 0.45, (0, -140), 190, count=8, size=12, seed=0.9))
+
+
+def skate_off_travel():
+    """Where Skate Off takes the mate: [seconds, how far], in Kori's heights, positive to the
+    right of the picture, eased in and out of each glide (the app goes in straight lines
+    between the pairs, so there is one every tenth of a second)."""
+    keys = [[0.0, 0.0], [0.4, 0.0]]
+    far = 2.6
+    for i in range(1, 21):
+        keys.append([round(0.4 + i * 0.1, 2), round(far * ease(i / 20, 0, 1), 4)])
+    keys.append([3.0, far])
+    for i in range(1, 21):
+        keys.append([round(3.0 + i * 0.1, 2), round(far * (1 - ease(i / 20, 0, 1)), 4)])
+    return keys
+
+
 def meltdown(t):
     """Four beats. It starts to sweat, drips, and sinks down into a puddle, spreading out
     and grinning dizzily, then all at once freezes back up into a cube with a sparkle and
@@ -1010,8 +1061,8 @@ def asleep(t):
 
 
 CLIPS = {
-    # key: file name (without the grid size and .png), name in the Dance move menu, the clip,
-    # its length, frames a second, calm
+    # key: file name (without the grid size and .png), name in the Dance move (or Actions) menu,
+    # the clip, its length, frames a second, calm
     "idle": ("idle", None, idle, 10.0, 20, True),
     "walk": ("walk", None, walk, 0.5, 25, False),
     "sit": ("sit", None, sitting, 7.0, 20, True),
@@ -1020,9 +1071,13 @@ CLIPS = {
     "dance_ice_skate": ("dance_ice_skate", "Ice Skate", ice_skate, 2.0, 25, False),
     "dance_meltdown": ("dance_meltdown", "Meltdown", meltdown, 2.0, 25, False),
     "dance_brr": ("dance_brr", "Brr!", brr, 1.0, 25, False),
+    "action_skate_off": ("action_skate_off", "Skate Off", skate_off, 6.0, 15, False),
     "drag": ("drag", None, carried, 0.40, 25, False),
     "fall": ("fall", None, falling, 0.24, 25, False),
 }
+
+# The actions that take the mate somewhere, and where (see skate_off_travel).
+TRAVEL = {"action_skate_off": skate_off_travel}
 
 SHEET_COLUMNS = 10                      # frames across a sprite sheet; more frames start a new row
 
@@ -1086,6 +1141,8 @@ def main():
         entry["anchor"] = anchor
         if name:
             entry["name"] = name
+        if key in TRAVEL:
+            entry["travel"] = TRAVEL[key]()
         manifest["clips"][key] = entry
         if key == "idle":
             # The app makes the idle clip, at its tallest, `height` pixels high. Should idle

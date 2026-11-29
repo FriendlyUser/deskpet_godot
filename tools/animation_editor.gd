@@ -103,7 +103,7 @@ func _ready() -> void:
 	_build_ui()
 	_fill_characters()
 	if _folders.is_empty():
-		_say("No picture characters found. Make one in Buddy Studio, or with tools/new_character.gd.")
+		_say(Labels.text("editor.say_no_characters"))
 		return
 	# Wait one frame so the window has its size before anything is drawn.
 	await get_tree().process_frame
@@ -377,11 +377,11 @@ func _open_character(index: int) -> void:
 	if described is String:
 		_options = SpritePackLoader.PackOptions.new()
 		_sources = {}
-		_say("character.json has a mistake in it: %s" % described)
+		_say(Labels.text("editor.say_mistake", {"problem": described}))
 	else:
 		_options = described["options"]
 		_sources = described["sources"]
-		_say("Opened %s" % _dir)
+		_say(Labels.text("editor.say_opened", {"folder": _dir}))
 
 	# What the "Picture" list offers: every picture in the folder, and every folder of frames.
 	_choices.clear()
@@ -456,20 +456,20 @@ func _add_clip() -> void:
 	if _dir == "":
 		return
 	if _new_name.text.strip_edges() == "":
-		_say("Type a name for the animation first, such as walk or dance_spin.")
+		_say(Labels.text("editor.say_type_name"))
 		return
 	if _choices.is_empty():
-		_say("Put a picture in the character's folder first.")
+		_say(Labels.text("editor.say_need_picture"))
 		return
 	var key: String = SpritePackLoader.normalise_key(_new_name.text)[0]
 	if _sources.has(key):
-		_say("There is already an animation called %s." % key)
+		_say(Labels.text("editor.say_exists", {"name": key}))
 	else:
 		var src := SpritePackLoader.ClipSource.new()
 		src.key = key
 		_set_picture(src, _choices[0])
 		_sources[key] = src
-		_say("Added %s. Now choose its picture and how the frames are laid out." % key)
+		_say(Labels.text("editor.say_added", {"name": key}))
 	_new_name.text = ""
 	_fill_clip_list(key)
 
@@ -478,7 +478,7 @@ func _remove_clip() -> void:
 	if _key == "":
 		return
 	_sources.erase(_key)
-	_say("Removed %s from character.json. (A picture named after an animation is still found by its name.)" % _key)
+	_say(Labels.text("editor.say_removed", {"name": _key}))
 	_fill_clip_list("idle")
 
 
@@ -586,7 +586,8 @@ func _reload_frames() -> void:
 			if used.size.x == 0:
 				used = Rect2i(0, 0, int(_frame_size.x), int(_frame_size.y))
 			_auto_feet = Vector2(used.position.x + used.size.x / 2.0, used.end.y)
-			_say("%s: %d frames of %d x %d pixels" % [_key, _frames.size(), int(_frame_size.x), int(_frame_size.y)])
+			_say(Labels.text("editor.say_frames", {"name": _key, "count": _frames.size(), "width": int(_frame_size.x),
+				"height": int(_frame_size.y)}))
 			# Any animation made from one file can show the whole of it (a 1 x 1 "sheet" too), so
 			# "Show the whole picture" always shows the picture and its grid.
 			if src.file != "":
@@ -674,7 +675,7 @@ func _clear_durations() -> void:
 		return
 	src.durations = PackedFloat64Array()
 	_show_frame_details()
-	_say("Every frame of %s now lasts the same time, set by its frames per second." % _key)
+	_say(Labels.text("editor.say_even_timing", {"name": _key}))
 
 
 func _toggle_play() -> void:
@@ -758,11 +759,11 @@ func _on_canvas_input(event: InputEvent) -> void:
 	if src == null or _frames.is_empty() or _show_sheet.button_pressed:
 		return
 	if not src.has_anchor:
-		_say("Tick \"Set the feet myself\" first, then click where the point between the feet is.")
+		_say(Labels.text("editor.say_feet_first", {"switch": Labels.text("editor.own_feet")}))
 		return
 	var pixel := (button.position - _view_offset) / _view_scale
 	src.anchor = Vector2(roundf(pixel.x), roundf(pixel.y))
-	_say("Feet of %s set to (%d, %d)." % [_key, int(src.anchor.x), int(src.anchor.y)])
+	_say(Labels.text("editor.say_feet_set", {"name": _key, "x": int(src.anchor.x), "y": int(src.anchor.y)}))
 	_show_frame_details()
 	_canvas.queue_redraw()
 
@@ -795,10 +796,11 @@ func _save() -> void:
 	# Load the character the way the app will, to catch any mistake straight away.
 	var check: Variant = SpritePackLoader.load_pack("check", _dir)
 	if check is String:
-		_say("Saved, but the app cannot load it yet: %s" % check)
+		_say(Labels.text("editor.say_saved_broken", {"problem": check}))
 	else:
 		(check as SpriteCharacter).close()
-		_say("Saved %s. In the app: right-click a mate, Character > Reload characters." % path)
+		_say(Labels.text("editor.say_saved", {"path": path, "menu": Labels.text("menu.character"),
+			"reload": Labels.text("menu.reload_characters")}))
 	saved.emit(_dir)
 
 
@@ -810,7 +812,7 @@ func _choose_pictures(replace_selected: bool) -> void:
 	if _dir == "":
 		return
 	if replace_selected and _key == "":
-		_say("Pick the animation to replace first.")
+		_say(Labels.text("editor.say_pick_first"))
 		return
 	var mode := FileDialog.FILE_MODE_OPEN_FILE if replace_selected else FileDialog.FILE_MODE_OPEN_FILES
 	var title := Labels.text("studio.anim_replace") if replace_selected else Labels.text("studio.anim_add_pictures")
@@ -831,5 +833,5 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	if _keys.has(keep):
 		_clip_list.select(_keys.find(keep))
 		_on_clip_selected(_keys.find(keep))
-	_say("Added. " + " ".join(result.notes))
+	_say(Labels.text("editor.say_added_notes", {"notes": " ".join(result.notes)}))
 	saved.emit(_dir)

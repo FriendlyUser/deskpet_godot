@@ -5,9 +5,13 @@ extends ScrollContainer
 ## phone (see [Platform]). The cards:
 ## [br]- [b]This mate[/b]: which character it is and how big, and a button that opens that
 ##   character in the Studio's editor (only when a mate opened the page).
-## [br]- [b]What the mates do[/b]: wandering, dancing on their own, gravity, sparkles, the tempo.
-## [br]- [b]On the desktop[/b]: always on top, click-through, starting when the user logs in
-##   (computers only).
+## [br]- [b]What the mates do[/b]: wandering, dancing and doing actions on their own, bumping into
+##   each other and meeting up, gravity, sparkles, the tempo.
+## [br]- [b]Break reminders[/b]: each buddy's own ([BreakReminders]): whether it reminds, how often,
+##   what it says and what it does.
+## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
+##   starting when the user logs in (computers only).
+## [br]- [b]Language[/b]: the language the app is shown in ([Labels]).
 ## [br]- [b]Your characters[/b]: [i]where they are saved[/i], with buttons to open that folder,
 ##   choose another one, and add a character from a file.
 ## [br]- [b]Achievements[/b]: how many are unlocked, and each one's progress ([Achievements]).
@@ -30,6 +34,19 @@ var _tempo: OptionButton
 var _fps: OptionButton
 var _ui_scale: OptionButton
 var _autostart: CheckButton
+var _floor: SpinBox
+var _language: OptionButton
+var _language_codes := PackedStringArray()  # the code of each of _language's items ("" = automatic)
+# The Break reminders card: which buddy's reminder is shown, and its controls.
+var _break_id := ""
+var _break_ids := PackedStringArray()
+var _break_acts := PackedStringArray()  # what each of _break_act's items stands for
+var _break_buddy: OptionButton
+var _break_on: CheckButton
+var _break_every: OptionButton
+var _break_message: LineEdit
+var _break_act: OptionButton
+var _break_status: Label
 var _achievement_count: Label
 var _achievement_list: VBoxContainer
 var _folder: Label
@@ -87,7 +104,7 @@ func _build() -> void:
 			StudioUI.button_row(mate).add_child(StudioUI.button(Labels.text("settings.edit_character"), _edit_character))
 
 	var behaviour := StudioUI.card(left, Labels.text("settings.behaviour"))
-	for switch: String in ["wander", "auto_dance", "gravity", "effects"]:
+	for switch: String in ["wander", "auto_dance", "auto_actions", "collide", "mingle", "gravity", "effects"]:
 		_add_switch(behaviour, switch, "menu." + switch)
 	_tempo = OptionButton.new()
 	for bpm: int in AppSettings.TEMPOS:
@@ -100,10 +117,19 @@ func _build() -> void:
 	_fps.item_selected.connect(_on_fps_selected)
 	StudioUI.field(behaviour, Labels.text("settings.frame_rate"), _fps, 150, 110)
 
+	_build_breaks(left)
+
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
 		_add_switch(window, "always_on_top", "menu.always_on_top")
 		_add_switch(window, "click_through", "menu.click_through")
+		if DesktopInfo.can_hide_from_taskbar() and DesktopInfo.mates_in_taskbar():
+			_add_switch(window, "hide_from_taskbar", "settings.hide_from_taskbar")
+		_floor = StudioUI.spin(0.0, AppSettings.MOST_FLOOR_HEIGHT, 10.0, _settings.floor_height)
+		_floor.suffix = Labels.text("settings.floor_pixels")
+		_floor.value_changed.connect(_on_floor_changed)
+		StudioUI.field(window, Labels.text("settings.floor_height"), _floor, 150, 110)
+		window.add_child(StudioUI.note(Labels.text("settings.floor_note")))
 		if TrayIcon.shown:
 			_add_switch(window, "ghost", "menu.ghost")
 			window.add_child(StudioUI.note(Labels.text("settings.ghost_note")))
@@ -121,6 +147,22 @@ func _build() -> void:
 			_autostart = StudioUI.switch(Labels.text("settings.autostart"), _on_autostart)
 			window.add_child(_autostart)
 			window.add_child(StudioUI.note(Labels.text("settings.autostart_note")))
+
+	var language := StudioUI.card(right, Labels.text("settings.language"))
+	_language = OptionButton.new()
+	_language_codes = PackedStringArray([""])
+	var automatic := ""
+	for entry: Array in Labels.languages():
+		if entry[0] == Labels.resolve(""):
+			automatic = entry[1]
+	_language.add_item(Labels.text("settings.language_auto", {"language": automatic}))
+	for entry: Array in Labels.languages():
+		_language_codes.append(entry[0])
+		_language.add_item(entry[1])
+	_language.item_selected.connect(_on_language_selected)
+	language.add_child(_language)
+	if Labels.language() != Labels.ENGLISH:
+		language.add_child(StudioUI.note(Labels.text("settings.language_note")))
 
 	var characters := StudioUI.card(right, Labels.text("settings.characters"))
 	characters.add_child(StudioUI.label(Labels.text("settings.characters_saved_in"), true))
@@ -172,6 +214,44 @@ func _build() -> void:
 	saving.add_child(_status)
 
 
+## The Break reminders card: one buddy's reminder at a time, picked at the top.
+func _build_breaks(column: Container) -> void:
+	var breaks := StudioUI.card(column, Labels.text("settings.breaks"))
+	var mate := _mate()
+	_break_id = mate.settings.character.to_lower() if mate != null else CharacterLibrary.default_id()
+	_break_buddy = OptionButton.new()
+	_break_buddy.item_selected.connect(func(index: int) -> void:
+		if not _loading and index >= 0 and index < _break_ids.size():
+			_break_id = _break_ids[index]
+			_refresh_breaks())
+	StudioUI.field(breaks, Labels.text("settings.break_buddy"), _break_buddy, 150, 110)
+	_break_on = StudioUI.switch(Labels.text("menu.break_reminder"), func(on: bool) -> void: _change_break({"on": on}, true))
+	breaks.add_child(_break_on)
+	_break_every = OptionButton.new()
+	for minutes: int in BreakReminders.MINUTES:
+		_break_every.add_item(Labels.text("settings.break_minutes", {"minutes": minutes}))
+	_break_every.item_selected.connect(func(index: int) -> void:
+		_change_break({"minutes": BreakReminders.MINUTES[index]}, true))
+	StudioUI.field(breaks, Labels.text("settings.break_every"), _break_every, 150, 110)
+	_break_message = StudioUI.line_edit()
+	_break_message.max_length = BreakReminders.MOST_MESSAGE
+	# Saved when the typing is done, not at every key.
+	_break_message.text_submitted.connect(func(_text: String) -> void: _save_break_message())
+	_break_message.focus_exited.connect(_save_break_message)
+	StudioUI.field(breaks, Labels.text("settings.break_message"), _break_message, 150, 110)
+	_break_act = OptionButton.new()
+	_break_act.item_selected.connect(func(index: int) -> void:
+		if index >= 0 and index < _break_acts.size():
+			_change_break({"act": _break_acts[index]}, false))
+	StudioUI.field(breaks, Labels.text("settings.break_act"), _break_act, 150, 110)
+	StudioUI.button_row(breaks).add_child(StudioUI.button(Labels.text("settings.break_try"), _try_break))
+	_break_status = StudioUI.note("")
+	breaks.add_child(_break_status)
+	breaks.add_child(StudioUI.note(Labels.text("settings.break_note")))
+	if DesktopInfo.seconds_since_input() >= 0.0:
+		breaks.add_child(StudioUI.note(Labels.text("settings.break_away_note", {"minutes": roundi(BreakReminders.AWAY_SECONDS / 60.0)})))
+
+
 func _column(parent: Container) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -199,6 +279,10 @@ func refresh() -> void:
 		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
 	if _autostart != null:
 		_autostart.button_pressed = Autostart.is_on()
+	if _floor != null:
+		_floor.value = _settings.floor_height
+	_language.select(maxi(0, _language_codes.find(_settings.language)))
+	_refresh_breaks()
 	_show_achievements()
 	StudioUI.show_path(_folder, ProjectSettings.globalize_path(BuddyConfig.current().save_folder()))
 	if _usual_folder != null:
@@ -216,6 +300,100 @@ func refresh() -> void:
 	_show_saving()
 
 
+## Fills in the Break reminders card for the buddy [member _break_id].
+func _refresh_breaks() -> void:
+	var was_loading := _loading
+	_loading = true
+	_break_ids.clear()
+	_break_buddy.clear()
+	var name := _break_id
+	for info in _studio.library.available():
+		_break_ids.append(info.id.to_lower())
+		_break_buddy.add_item(info.display_name)
+		if info.id.to_lower() == _break_id:
+			_break_buddy.select(_break_buddy.item_count - 1)
+			name = info.display_name
+	if not _break_ids.has(_break_id) and not _break_ids.is_empty():
+		_break_id = _break_ids[0]
+		_break_buddy.select(0)
+	var entry := BreakReminders.settings_for(_settings, _break_id)
+	_break_on.button_pressed = entry["on"]
+	_break_every.select(maxi(0, BreakReminders.MINUTES.find(int(entry["minutes"]))))
+	_break_message.text = entry["message"]
+	_break_message.placeholder_text = BreakReminders.message_for(_break_id)
+
+	# What it does: a hop, a dance, or one of this buddy's own dances and actions.
+	_break_act.clear()
+	_break_acts = PackedStringArray([BreakReminders.ACT_HOP, BreakReminders.ACT_DANCE])
+	_break_act.add_item(Labels.text("settings.break_act_hop"))
+	_break_act.add_item(Labels.text("settings.break_act_dance"))
+	var character: CharacterBase = null
+	if _break_ids.has(_break_id):
+		character = _studio.library.load_character(_break_id)
+	if character != null:
+		for clip in character.dance_clips:
+			_break_acts.append(clip.id)
+			_break_act.add_item(clip.display_name)
+		for action in character.action_clips:
+			_break_acts.append(action.id)
+			_break_act.add_item(action.display_name)
+	_break_act.select(maxi(0, _break_acts.find(entry["act"])))
+	for control: Control in [_break_every, _break_message, _break_act]:
+		control.modulate.a = 1.0 if entry["on"] else 0.6
+
+	var app := _app()
+	_break_status.visible = app != null and app.breaks != null and entry["on"]
+	if _break_status.visible:
+		if app.breaks.on_desktop(_break_id):
+			_break_status.text = Labels.text("settings.break_next", {"minutes": maxi(1, ceili(app.breaks.seconds_left(_break_id) / 60.0))})
+		else:
+			_break_status.text = Labels.text("settings.break_waiting", {"name": name})
+	_loading = was_loading
+
+
+## Changes the reminder of the buddy shown on the Break reminders card. With [param restart] its
+## time starts counting again from now (for "on" and "every").
+func _change_break(changes: Dictionary, restart: bool) -> void:
+	if _loading:
+		return
+	BreakReminders.change(_settings, _break_id, changes)
+	var app := _app()
+	if restart and app != null and app.breaks != null:
+		app.breaks.restart(_break_id)
+	_changed("break_reminders")
+	_refresh_breaks()
+
+
+func _save_break_message() -> void:
+	var typed := _break_message.text.strip_edges()
+	if typed != str(BreakReminders.settings_for(_settings, _break_id)["message"]):
+		_change_break({"message": typed}, false)
+
+
+## "Try it now": the buddy reminds straight away, if it is on the desktop.
+func _try_break() -> void:
+	_save_break_message()
+	var app := _app()
+	if app == null or app.breaks == null or not app.breaks.remind(_break_id):
+		var shown := _break_buddy.get_item_text(_break_buddy.selected) if _break_buddy.selected >= 0 else _break_id
+		_studio.say(Labels.text("settings.break_not_here", {"name": shown}))
+
+
+## The app whose mates are on the desktop, or null when Buddy Studio runs without them. (Asked
+## while the page is being built too, before it is in the scene tree.)
+func _app() -> BuddyDesktopApp:
+	var mate := _mate()
+	if mate != null:
+		return mate.app
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	for child in tree.root.get_children():
+		if child is BuddyDesktopApp:
+			return child
+	return null
+
+
 ## Fills in the Achievements card: how many, then each one with its progress. A hidden one
 ## keeps its description to itself until it is unlocked.
 func _show_achievements() -> void:
@@ -231,7 +409,8 @@ func _show_achievements() -> void:
 	for d in shown:
 		var done := all.is_unlocked(d.id)
 		var row := HBoxContainer.new()
-		var what := StudioUI.label("%s - %s" % [d.name, d.description if done or not d.hidden else Labels.text("settings.achievement_hidden")], true)
+		var what := StudioUI.label("%s - %s" % [d.shown_name(), d.shown_description() if done or not d.hidden
+				else Labels.text("settings.achievement_hidden")], true)
 		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(what)
 		var progress := Labels.text("settings.achievement_done") if done \
@@ -310,6 +489,38 @@ func _on_ui_scale_selected(index: int) -> void:
 		_changed("ui_scale")
 
 
+func _on_floor_changed(value: float) -> void:
+	if not _loading:
+		_settings.floor_height = value
+		_changed("floor_height")
+
+
+func _on_language_selected(index: int) -> void:
+	if _loading or index < 0 or index >= _language_codes.size() or _language_codes[index] == _settings.language:
+		return
+	var before := Labels.language()
+	_settings.language = _language_codes[index]
+	_changed("language")
+	_show_language_from(before)
+
+
+## After the language setting changed: if the language to show is not [param before] any more,
+## shows Buddy Studio again in the new one. (It asks first when another tab may hold work that is
+## not saved, which building the Studio again would lose; without a yes, the Studio changes the
+## next time it opens.)
+func _show_language_from(before: String) -> void:
+	var wanted := Labels.resolve(_settings.language)
+	if wanted == before:
+		return
+	if Labels.language() != wanted:
+		Labels.use_language(wanted)  # (the app does this itself when it is there to hear the change)
+	if _studio.may_hold_unsaved_work():
+		StudioUI.confirm(self, Labels.text("settings.language"), Labels.text("settings.language_reopen"),
+			func() -> void: _studio.relabel.call_deferred())
+	else:
+		_studio.relabel.call_deferred()
+
+
 func _on_autostart(on: bool) -> void:
 	if _loading:
 		return
@@ -355,11 +566,13 @@ func _save_now() -> void:
 
 
 func _reset() -> void:
+	var before := Labels.language()
 	_settings.reset_to_defaults()
 	_say_problem(_settings.save(true))
 	_studio.settings_changed.emit("reset")
 	refresh()
 	_show_saving(Labels.text("settings.status_reset"))
+	_show_language_from(before)
 
 
 # ---- Where the characters are saved -------------------------------------------------------------

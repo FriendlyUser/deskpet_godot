@@ -10,10 +10,16 @@ class_name DesktopInfo
 ## software has nothing to object to. Where the extension is not built (macOS) or cannot ask
 ## (Wayland), the answers say "do not know" and the features that need them stay out of sight.
 ##
+## The extension also keeps the mates' own windows out of the taskbar ([method set_in_taskbar]),
+## and says how long since the keyboard or mouse was last used ([method seconds_since_input]), for
+## the break reminders.
+##
 ## Tests replace the answers with [member fake].
 
 ## Answers used instead of asking the system, for tests: keys "foreground" (Dictionary),
-## "power" (int) and "scale" (float). Empty = ask the system.
+## "power" (int), "scale" (float), "input" (float, seconds since the last key or mouse) and
+## "taskbar" (a Dictionary that [method set_in_taskbar] fills in: the window's instance id ->
+## shown). Empty = ask the system.
 static var fake: Dictionary = {}
 
 static var _watch: RefCounted = null
@@ -135,3 +141,61 @@ static func desktop_scale() -> float:
 ## each screen's own scale, and nothing is stretched by Windows.
 static func per_monitor_dpi() -> bool:
 	return watch() != null and bool(watch().call("per_monitor_dpi"))
+
+
+## True where a mate's window would have a button of its own in the taskbar unless it is kept out:
+## Windows. (On Linux, Godot makes a window that takes no focus one the window manager does not
+## look after, which never has a button; on a Mac the whole app has one icon in the Dock.)
+static func mates_in_taskbar() -> bool:
+	return fake.has("taskbar") or OS.get_name() == "Windows"
+
+
+## True where the mates' windows can be kept out of the taskbar: Windows, and Linux under X11
+## (not native Wayland). On a Mac the whole app has one icon in the Dock either way.
+static func can_hide_from_taskbar() -> bool:
+	if fake.has("taskbar"):
+		return true
+	if watch() == null or not watch().has_method("set_in_taskbar") or DisplayServer.get_name() == "Wayland":
+		return false
+	return str(watch().call("backend")) in ["win32", "x11"]
+
+
+## Puts [param window] in the taskbar ([param shown] true) or keeps it out of it. Does nothing
+## when it is that way already, so it can be asked again whenever the window may have changed (Godot
+## sets a window's styles again when, say, "always on top" changes). False where it cannot be done.
+static func set_in_taskbar(window: Window, shown: bool) -> bool:
+	if window == null:
+		return false
+	if fake.has("taskbar"):
+		(fake["taskbar"] as Dictionary)[window.get_instance_id()] = shown
+		return true
+	if window.get_window_id() == DisplayServer.INVALID_WINDOW_ID or not can_hide_from_taskbar():
+		return false
+	var handle := DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE, window.get_window_id())
+	return handle != 0 and bool(watch().call("set_in_taskbar", handle, shown))
+
+
+## Whether [param window] has a button in the taskbar: 1 yes, 0 no, -1 cannot be told.
+static func in_taskbar(window: Window) -> int:
+	if window == null:
+		return -1
+	if fake.has("taskbar"):
+		var seen: Variant = (fake["taskbar"] as Dictionary).get(window.get_instance_id())
+		return -1 if seen == null else (1 if seen else 0)
+	if window.get_window_id() == DisplayServer.INVALID_WINDOW_ID or not can_hide_from_taskbar():
+		return -1
+	var handle := DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE, window.get_window_id())
+	return int(watch().call("in_taskbar", handle)) if handle != 0 else -1
+
+
+## Seconds since the keyboard or mouse was last used, anywhere on the desktop, or -1 where that
+## cannot be told: on a Mac, under Wayland (an X11 program there only hears about its own input, so
+## it would think the user was away while they typed into other programs), or without the extension.
+static func seconds_since_input() -> float:
+	if fake.has("input"):
+		return float(fake["input"])
+	if watch() == null or not watch().has_method("seconds_since_input") or DisplayServer.get_name() == "Wayland":
+		return -1.0
+	if OS.get_environment("WAYLAND_DISPLAY") != "" or OS.get_environment("XDG_SESSION_TYPE").to_lower() == "wayland":
+		return -1.0
+	return float(watch().call("seconds_since_input"))

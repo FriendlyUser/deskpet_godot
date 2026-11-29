@@ -292,6 +292,15 @@ func set_presence(token: String, values: Dictionary = {}) -> void:
 			_call("setRichPresence", [key, value])
 
 
+## The language the player has Steam show games in ("english", "schinese", "japanese"...), or
+## "" when the app is not running on Steam. [method Labels.resolve] follows it when the user has
+## not chosen a language.
+func game_language() -> String:
+	if not running:
+		return ""
+	return str(_call("getCurrentGameLanguage", [], ""))
+
+
 # ---- The Workshop ----------------------------------------------------------------------
 
 ## The Workshop buddies this player subscribed to that Steam has downloaded: an Array of

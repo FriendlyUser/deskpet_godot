@@ -317,7 +317,7 @@ func _draw_picture() -> void:
 		DirAccess.make_dir_recursive_absolute(place.get_base_dir())
 		var error := image.save_png(place)
 		if error != OK:
-			_studio.say("Could not write %s (%s)" % [place, error_string(error)], true)
+			_studio.say(Labels.text("studio.write_failed", {"path": place}) + " (%s)" % error_string(error), true)
 		else:
 			_studio.say(Labels.text("studio.ai_saved", {"path": ProjectSettings.globalize_path(place)}))
 		return
@@ -325,7 +325,7 @@ func _draw_picture() -> void:
 	var temp := "user://.ai_tmp".path_join(file)
 	DirAccess.make_dir_recursive_absolute(temp.get_base_dir())
 	if image.save_png(temp) != OK:
-		_studio.say("Could not write %s" % temp, true)
+		_studio.say(Labels.text("studio.write_failed", {"path": temp}), true)
 		return
 	var result := BuddyImporter.add_files(_folder, PackedStringArray([temp]))
 	DirAccess.remove_absolute(temp)
@@ -347,7 +347,7 @@ func _save_prompt() -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var out := FileAccess.open(path, FileAccess.WRITE)
 	if out == null:
-		_studio.say("Could not write %s" % path, true)
+		_studio.say(Labels.text("studio.write_failed", {"path": path}), true)
 		return
 	out.store_string(_output.text + "\n")
 	out.close()

@@ -89,6 +89,8 @@ func _ready() -> void:
 		StudioUI.make_window_ordinary(get_window(), Labels.text("app.studio_title"), Vector2i(1280, 820))
 	if settings == null:
 		settings = AppSettings.load_from_disk()
+	if not hosted:
+		Labels.use_language(Labels.resolve(settings.language))
 	theme = StudioUI.make_theme(Platform.inside_window())
 	jobs = BackgroundJobs.new()
 	add_child(jobs)
@@ -263,6 +265,45 @@ func _make_tab(key: String) -> Control:
 		made.set("embedded", true)
 		made.set("library", library)
 	return made
+
+
+## The tab that is showing (one of [constant TABS]).
+func current_tab() -> String:
+	if compact:
+		return "help" if _compact_help_showing() else "settings"
+	if _tabs != null and _tabs.current_tab >= 0 and _tabs.current_tab < _shown.size():
+		return _shown[_tabs.current_tab]
+	return start_tab
+
+
+## True if a tab where work can be left unsaved (the animation editor, the AI prompts, the AI key,
+## the labels, the export) has been opened, so building the Studio again could lose some.
+func may_hold_unsaved_work() -> bool:
+	for key in ["animations", "ai", "keys", "labels", "export"]:
+		if _built.has(key):
+			return true
+	return false
+
+
+## Builds every page again, in the language that is now in use, and goes back to the tab that was
+## showing. Anything typed in and not saved is lost (see [method may_hold_unsaved_work]). Call it
+## deferred from a page of the Studio: that page is thrown away.
+func relabel() -> void:
+	var showing := current_tab()
+	for child in get_children():
+		if child != jobs:
+			remove_child(child)
+			child.queue_free()
+	_built.clear()
+	_shown.clear()
+	_tabs = null
+	_compact_column = null
+	_help_button = null
+	start_tab = showing
+	_build()
+	if not Platform.inside_window():
+		get_window().title = Labels.text("app.studio_title" if not compact else "app.help_title" if help_only
+				else "app.settings_title")
 
 
 ## Switches to the tab called [param key] (one of [constant TABS]). Compact, only "settings"

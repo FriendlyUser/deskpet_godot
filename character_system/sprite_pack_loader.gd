@@ -50,8 +50,16 @@ const ALIASES := {
 	"dancing": "dance",
 }
 
-## The clips the app uses for particular things. Any other name becomes a dance.
+## The clips the app uses for particular things. A name starting with "action" is one of the
+## character's actions (see [ActionClip]); any other name becomes a dance.
 const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall"]
+## Clip keys that start with this are actions: played once through at their own speed.
+const ACTION_PREFIX := "action"
+
+
+## True if the clip key [param key] is one of the character's actions ("action_take_a_bow").
+static func is_action(key: String) -> bool:
+	return key.begins_with(ACTION_PREFIX)
 
 
 ## Where one clip's frames come from, as read from the file names and character.json.
@@ -76,12 +84,17 @@ class ClipSource:
 	## Seconds each frame is shown, if character.json lists them (overrides fps).
 	var durations := PackedFloat64Array()
 	var loop := true
+	## True when character.json says whether the clip loops. (An action that does not say plays
+	## once; every other clip repeats.)
+	var loop_given := false
 	var display_name := ""
 	var scale := 1.0
 	var has_anchor := false
 	var anchor := Vector2.ZERO
 	## Only the first frame is used, and held: an idle clip borrowed from another clip.
 	var still := false
+	## For an action that goes somewhere: where it takes the mate ("travel" in character.json).
+	var travel: ClipTravel = null
 
 	## A copy of this source that shows only its first frame, held, under [param new_key]: an idle borrowed from another clip.
 	func copy_as_still(new_key: String) -> ClipSource:
@@ -133,6 +146,8 @@ class ClipSource:
 			d["scale"] = scale
 		if has_anchor:
 			d["anchor"] = [anchor.x, anchor.y]
+		if travel != null:
+			d["travel"] = travel.to_pairs()
 		return d
 
 
@@ -244,6 +259,10 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	_discover(dir, sources, claimed)
 	if sources.is_empty():
 		return "No image files found in this folder."
+	# An action is played once through, unless character.json says it loops.
+	for src: ClipSource in sources.values():
+		if is_action(src.key) and not src.loop_given:
+			src.loop = false
 	options.background_decoding = _readable_directly(dir, sources)
 
 	# Every clip's files are checked now, which finds a missing one while the pack is being
@@ -281,8 +300,11 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	keys.erase("idle")
 	keys.push_front("idle")
 	var clips: Dictionary = {}
+	var travels: Dictionary = {}
 	for key: String in keys:
 		var src: ClipSource = sources[key]
+		if src.travel != null:
+			travels[key] = src.travel
 		var menu_name := src.display_name if src.display_name != "" else pretty_name(key)
 		# Decoding is done later, maybe more than once, so it is packed into a Callable that
 		# remembers everything it needs (".bind" fills in the arguments ahead of time).
@@ -295,7 +317,7 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	Log.info("Opened %s: %d clips; the idle one has %d frames, %.1f MB, decoded in %d ms" % [
 		dir, clips.size(), idle.frame_count(), idle.bytes() / 1e6, int(idle.decode_ms)])
 	return SpriteCharacter.create(character_id, name, clips, options.height, options.facing, options.pixel_art,
-		options.background_decoding)
+		options.background_decoding, travels)
 
 
 ## True if every picture of the pack can be read as a plain file. Pictures inside the
@@ -391,6 +413,10 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 			src.fps = _number(c, "fps", 0.0)
 			if c.get("loop") is bool:
 				src.loop = c["loop"]
+				src.loop_given = true
+			if is_action(src.key):
+				# (Pairs that are not two numbers are left out; with none left, it goes nowhere.)
+				src.travel = ClipTravel.from_pairs(c.get("travel"))
 			if c.get("name") is String:
 				src.display_name = c["name"]
 			src.scale = clampf(_number(c, "scale", 1.0), 0.05, 20.0)
@@ -467,7 +493,7 @@ static func normalise_key(raw: String) -> Array:
 		key = "idle"
 	if ALIASES.has(key):
 		key = ALIASES[key]
-	if not KNOWN_CLIPS.has(key) and not key.begins_with("dance"):
+	if not KNOWN_CLIPS.has(key) and not key.begins_with("dance") and not is_action(key):
 		key = "dance_" + key
 	return [key, columns, rows]
 
@@ -508,14 +534,15 @@ static func _discover(dir: String, sources: Dictionary, claimed: Dictionary) -> 
 		sources[key] = src
 
 
-## "dance_ice_skate" becomes "Ice Skate".
+## "dance_ice_skate" becomes "Ice Skate", and "action_take_a_bow" "Take A Bow".
 static func pretty_name(key: String) -> String:
-	var rest := key.trim_prefix("dance_") if key.begins_with("dance_") else key
+	var kind := ACTION_PREFIX if is_action(key) else "dance"
+	var rest := key.trim_prefix(kind + "_") if key.begins_with(kind + "_") else key
 	var words := PackedStringArray()
 	for word in rest.split("_", false):
 		words.append(word.substr(0, 1).to_upper() + word.substr(1))
 	var name := " ".join(words)
-	return name if name != "" else "Dance"
+	return name if name != "" else ("Action" if is_action(key) else "Dance")
 
 
 # ---- Reading the frames ---------------------------------------------------------------

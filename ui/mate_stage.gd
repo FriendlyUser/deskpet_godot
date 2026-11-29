@@ -25,6 +25,9 @@ extends Node
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
 ##
+## [b]The floor.[/b] The mate stands on the top of the taskbar, or as far above it as
+## [member AppSettings.floor_height] says (see [method _update_world]).
+##
 ## [b]Inside a room.[/b] On a phone (see [Platform]) the mates cannot have windows of their own,
 ## so they all live in the app's one window, in a [MateRoom]: [member inside] is true, nothing
 ## about the window is moved or resized, and the mate is simply drawn where it is. A finger
@@ -97,6 +100,8 @@ var _last_press_at := Vector2(-1000000.0, -1000000.0)
 var _body_trail: Array = []
 var _held := 0.0
 var _grab := Vector2.ZERO
+# Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
+var _reminder_until := 0
 
 # What was last given to the window for letting clicks through, so it is only changed when needed.
 var _applied_polygon := PackedVector2Array()
@@ -221,8 +226,12 @@ func _update_world() -> void:
 	brain.right_x = area.end.x
 	brain.top_y = area.position.y
 	# On the desktop, stand a few pixels above the edge of the usable area so the whole
-	# shadow is visible.
-	brain.floor_y = area.end.y if inside else area.end.y - roundf(0.04 * brain.height)
+	# shadow is visible, and as far above that as the Settings page raises the floor.
+	if inside:
+		brain.floor_y = area.end.y
+	else:
+		brain.floor_y = area.end.y - roundf(0.04 * brain.height) \
+				- app.settings.floor_rise(_scaling, area.size.y, brain.height)
 
 
 ## Moves the window so the feet are where the brain says they are.
@@ -543,6 +552,10 @@ func _finish_press(clicked: bool) -> void:
 		brain.end_drag()
 	elif clicked:
 		brain.poke()
+		if reminding():
+			# A click says "seen it": the reminder note goes.
+			view.dismiss_note()
+			_reminder_until = 0
 
 
 func _on_mouse_exited() -> void:
@@ -562,6 +575,21 @@ func open_menu(from_tray: bool = false) -> void:
 func announce(title: String, text: String) -> void:
 	view.announce(title, text)
 	brain.celebrate()
+
+
+## A break reminder ([BreakReminders]): the mate does [param act] to catch the eye (see
+## [method MateBrain.remind]) and shows [param title] and [param text] above its head for
+## [param seconds], or until it is clicked.
+func remind_break(title: String, text: String, act: String, seconds: float) -> void:
+	view.announce(title, text, seconds)
+	brain.remind(act)
+	_reminder_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+
+
+## True while a break reminder is showing above the mate (its menu then offers to remind again
+## in a few minutes).
+func reminding() -> bool:
+	return _reminder_until > Time.get_ticks_msec() and view.announcing()
 
 
 ## Starts a random dance, or stops dancing (and the party) if already dancing.

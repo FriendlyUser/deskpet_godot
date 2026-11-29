@@ -45,7 +45,12 @@ func _initialize() -> void:
 	_test_painter()
 	_test_remix()
 	_test_brain()
+	_test_actions()
+	_test_crowd()
+	_test_floor()
+	_test_break_reminders()
 	_test_labels()
+	_test_languages()
 	_test_help()
 	_test_config()
 	_test_command_line()
@@ -65,6 +70,7 @@ func _initialize() -> void:
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
+	_test_taskbar()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -238,9 +244,12 @@ func _test_kori() -> void:
 	var kori: SpriteCharacter = result
 	_check(kori.load_now(true) and kori.problem() == "", "every clip of Kori decodes")
 	_check(kori.display_name == "Kori" and is_equal_approx(kori.preferred_height, 150.0), "name and height")
-	_check(kori.clip_names().size() == 10, "ten clips")
+	_check(kori.clip_names().size() == 11, "eleven clips")
 	var dance_names := _dance_names(kori)
 	_check(dance_names == ["Cool Moves", "Brr!", "Ice Skate", "Meltdown"], "dances in order: %s" % [dance_names])
+	_check(kori.action_clips.size() == 1 and kori.action_clips[0].id == "action_skate_off"
+		and kori.action_clips[0].display_name == "Skate Off" and kori.action_clips[0].travel != null,
+		"and one action, Skate Off, that goes somewhere")
 	var idle := kori.get_clip("idle").frames(true)
 	_check(idle.frame_count() == 83 and is_equal_approx(idle.duration(), 10.0), "idle has 83 frames over 10 s")
 	_check(is_equal_approx(kori.get_clip("dance_brr").seconds, 1.0), "Brr! lasts a second")
@@ -835,6 +844,409 @@ func _test_brain() -> void:
 	library.close_all()
 
 
+# ---- Actions, the other mates, the floor, break reminders ----------------------------------------
+
+## A brain for [param character] standing on a floor at y = 900 on a 1600-wide screen, at [param x].
+func _standing_brain(character: CharacterBase, settings: AppSettings, clock: BeatClock, conductor: Conductor,
+		x: float, seed: int = 7) -> MateBrain:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var brain := MateBrain.new(clock, conductor, settings, character, rng)
+	brain.height = 150.0
+	brain.left_x = 0.0
+	brain.right_x = 1600.0
+	brain.top_y = 0.0
+	brain.floor_y = 900.0
+	brain.place(x, 900.0)
+	return brain
+
+
+## Runs [param brains] for [param seconds] at 60 frames a second, with the clock that [param now]
+## (a one-element Array) drives moving on in step.
+func _run(brains: Array, seconds: float, now: Array) -> void:
+	for _i in range(roundi(seconds * 60.0)):
+		now[0] += 1.0 / 60.0
+		for brain: MateBrain in brains:
+			brain.update(1.0 / 60.0)
+
+
+## Settings for a brain that does nothing on its own, so a test sees only what it asked for.
+func _quiet_settings() -> AppSettings:
+	var settings := AppSettings.new()
+	settings.persist = false
+	settings.wander = false
+	settings.auto_dance = false
+	settings.auto_actions = false
+	return settings
+
+
+func _test_actions() -> void:
+	print("Actions")
+	# Where an action goes: straight lines between the pairs, from 0 at the start.
+	var travel := ClipTravel.from_pairs([[2.0, 4.0], [1.0, 2.0], ["x", 1], [3.0, -50.0]])
+	_check(travel != null and is_equal_approx(travel.at(0.0), 0.0) and is_equal_approx(travel.at(0.5), 1.0)
+		and is_equal_approx(travel.at(1.5), 3.0) and is_equal_approx(travel.at(10.0), -ClipTravel.MAX_HEIGHTS),
+		"travel: in order, straight lines, starting at 0, never further than %d heights" % ClipTravel.MAX_HEIGHTS)
+	_check(is_equal_approx(travel.max_heights, 4.0) and is_equal_approx(travel.min_heights, -ClipTravel.MAX_HEIGHTS)
+		and ClipTravel.from_pairs([["a", "b"]]) == null and ClipTravel.from_pairs("no") == null,
+		"how far each way it goes, and nothing usable gives none")
+	_check(SpritePackLoader.normalise_key("action_take_a_bow")[0] == "action_take_a_bow"
+		and SpritePackLoader.normalise_key("wave")[0] == "dance_wave"
+		and SpritePackLoader.pretty_name("action_take_a_bow") == "Take A Bow",
+		"a clip named action_... is an action (any other new name is still a dance)")
+
+	# A pack with actions of its own, made in the scratch folder: a picture per clip.
+	var dir := SCRATCH.path_join("actor")
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name in ["idle", "action_wave_4x1", "action_dash"]:
+		var picture := Image.create(128 if name.contains("4x1") else 32, 48, false, Image.FORMAT_RGBA8)
+		picture.fill_rect(Rect2i(4, 4, 20, 40), Color.CORNFLOWER_BLUE)
+		picture.save_png(dir.path_join(name + ".png"))
+	var manifest := FileAccess.open(dir.path_join("character.json"), FileAccess.WRITE)
+	manifest.store_string('{"clips": {"action_dash": {"file": "action_dash.png", "name": "Dash", "travel": [[1, 2], [2, 0]]}}}')
+	manifest.close()
+	var loaded: Variant = SpritePackLoader.load_pack("actor", dir)
+	_check(loaded is SpriteCharacter, "a pack with actions loads: %s" % (loaded if loaded is String else "yes"))
+	if loaded is SpriteCharacter:
+		var actor: SpriteCharacter = loaded
+		var ids := []
+		for action in actor.action_clips:
+			ids.append([action.id, action.display_name, action.travel != null])
+		_check(ids == [["action_dash", "Dash", true], ["action_wave", "Wave", false]] and actor.dance_clips.is_empty(),
+			"its actions are listed, with their names and travel, and are not dances: %s" % [ids])
+		var wave := actor.get_clip("action_wave").frames(true)
+		_check(wave != null and not wave.loop and wave.frame_count() == 4, "an action plays once through unless it says it loops")
+		actor.close()
+
+	var clock := BeatClock.new()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.scan()
+	var kori := library.load_character("kori")
+
+	# An action waits for its pictures, which are read in the background, and then plays them all.
+	var waiting := _standing_brain(kori, settings, clock, conductor, 400.0)
+	waiting.do_action("action_skate_off")
+	var waited := 0
+	while waiting.clip() != "action_skate_off" and waited < 1000:
+		OS.delay_msec(10)
+		waiting.update(0.01)
+		waited += 1
+	_check(waiting.clip() == "action_skate_off" and waiting.is_acting() and waiting.clip_time < 0.05,
+		"an action waits for its pictures to be read, then starts from its first frame (%.2f s)" % (waited / 100.0))
+	(kori as SpriteCharacter).load_now(true)
+	var brain := _standing_brain(kori, settings, clock, conductor, 400.0)
+	var heard := []
+	brain.happened.connect(func(what: String, detail: String) -> void: heard.append([what, detail]))
+	_check(brain.do_action("action_skate_off") and brain.is_acting() and brain.current_action_name() == "Skate Off",
+		"Kori does Skate Off when asked")
+	_run([brain], 2.4, now)
+	_check(brain.clip() == "action_skate_off" and brain.foot_x > 400.0 + 2.2 * 150.0,
+		"it plays its own clip, and goes where the clip says: %d" % brain.foot_x)
+	_check(heard.has(["action", "kori/action_skate_off"]), "and says so (for achievements and the like)")
+	_run([brain], 4.0, now)
+	_check(brain.state == MateBrain.State.IDLE and absf(brain.foot_x - 400.0) < 10.0, "then it stands about where it ends up")
+
+	# Near the right-hand edge there is no room to skate off that way, so it goes the other way.
+	brain.place(1500.0, 900.0)
+	brain.do_action("action_skate_off")
+	_run([brain], 2.4, now)
+	_check(brain.foot_x < 1500.0 - 2.2 * 150.0, "with no room on one side, it goes the other way: %d" % brain.foot_x)
+	_run([brain], 4.0, now)
+
+	# A dance party waits for an action to finish; being picked up cuts it short.
+	brain.place(800.0, 900.0)
+	brain.do_action("action_skate_off")
+	_run([brain], 0.5, now)
+	conductor.set_party(true)
+	_run([brain], 1.0, now)
+	_check(brain.is_acting(), "a dance party waits for the action to finish")
+	_run([brain], 6.0, now)
+	_check(brain.is_dancing(), "and then the mate joins in")
+	conductor.set_party(false)
+	brain.do_action("action_skate_off")
+	brain.begin_drag()
+	_check(brain.state == MateBrain.State.DRAG and not brain.is_acting(), "picking it up cuts the action short")
+	brain.end_drag()
+
+	# Switched off, an action is left out; a character without actions does none.
+	_check(brain.start_random_action(), "an action on its own, picked at random")
+	settings.set_move_enabled(brain.action_key(kori.action_clips[0]), false)
+	_check(brain.available_actions().is_empty() and not brain.start_random_action() and brain.all_actions().size() == 1,
+		"an action that is switched off is never done unasked")
+	var remix := library.load_character("remix")
+	brain.do_action("action_skate_off")
+	brain.set_character(remix)
+	_check(not brain.is_acting() and not brain.do_action("action_skate_off") and remix.action_clips.is_empty(),
+		"a character without the action stops it, and has none to do")
+	library.close_all()
+
+
+func _test_crowd() -> void:
+	print("The other mates")
+	var clock := BeatClock.new()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	settings.mingle = false
+	var library := CharacterLibrary.new()
+	library.scan()
+	var remix := library.load_character("remix")
+	var crowd := Crowd.new(clock, conductor)
+	var one := _standing_brain(remix, settings, clock, conductor, 800.0, 1)
+	var two := _standing_brain(remix, settings, clock, conductor, 800.0, 2)
+	crowd.add(one)
+	crowd.add(two)
+	_check(one.crowd() == crowd and crowd.mates.size() == 2, "mates join the crowd")
+
+	# Two on the very same spot step apart.
+	_run([one, two], 1.0, now)
+	_check(absf(one.foot_x - two.foot_x) >= one.half_width() + two.half_width() - 2.0,
+		"two mates on the same spot step apart: %d apart" % absf(one.foot_x - two.foot_x))
+
+	# Carried into another, it pushes it along the floor.
+	one.place(600.0, 900.0)
+	two.place(800.0, 900.0)
+	_run([one, two], 0.2, now)
+	one.begin_drag()
+	for i in range(30):
+		one.drag_to(600.0 + i * 5.0, 900.0)
+		_run([one, two], 1.0 / 60.0, now)
+	_check(two.foot_x > 800.0 and two.state != MateBrain.State.FALL and is_equal_approx(two.foot_y, 900.0),
+		"a carried mate pushes another along the floor: %d" % two.foot_x)
+	one.end_drag()
+
+	# Thrown hard at another, it bounces off, and the other is knocked flying.
+	one.place(500.0, 880.0)
+	two.place(800.0, 900.0)
+	one.drop(26.0 * 150.0, 0.0)
+	var knocked := false
+	for _i in range(120):
+		now[0] += 1.0 / 60.0
+		one.update(1.0 / 60.0)
+		two.update(1.0 / 60.0)
+		knocked = knocked or two.state == MateBrain.State.FALL
+	_check(knocked, "thrown hard at another, it knocks it flying")
+	_run([one, two], 3.0, now)
+	_check(is_equal_approx(one.foot_y, 900.0) and is_equal_approx(two.foot_y, 900.0), "and both land on the floor again")
+
+	settings.collide = false
+	one.place(800.0, 900.0)
+	two.place(800.0, 900.0)
+	_run([one, two], 1.0, now)
+	_check(is_equal_approx(one.foot_x, two.foot_x), "with \"Bump into each other\" off, they pass through each other")
+	settings.collide = true
+
+	# Meeting up: two mates a little way apart get together, say hello and dance in step.
+	settings.mingle = true
+	settings.wander = true
+	one.place(500.0, 900.0)
+	two.place(900.0, 900.0)
+	one.wake()
+	two.wake()
+	var met := false
+	var together := false
+	for _i in range(60 * 12):
+		now[0] += 1.0 / 60.0
+		one.update(1.0 / 60.0)
+		two.update(1.0 / 60.0)
+		met = met or (one.gathering() != null and one.gathering() == two.gathering())
+		together = together or (one.is_dancing() and two.is_dancing() and one.current_move_name() == two.current_move_name()
+			and one.gathering() != null)
+	_check(met and together, "two mates a little way apart meet up and dance the same moves together")
+	_run([one, two], 30.0, now)
+	_check(one.gathering() == null and two.gathering() == null, "afterwards they go back to what they were doing")
+
+	crowd.remove(two)
+	_check(two.crowd() == null and crowd.mates == [one], "a mate that goes leaves the crowd")
+	crowd.clear()
+	library.close_all()
+
+
+func _test_floor() -> void:
+	print("The floor")
+	var settings := _quiet_settings()
+	_check(settings.floor_rise(2.0, 1000.0, 150.0) == 0.0, "the floor is the taskbar to begin with")
+	settings.floor_height = 200.0
+	_check(is_equal_approx(settings.floor_rise(1.5, 1000.0, 150.0), 300.0), "raised in points, at the screen's scale")
+	settings.floor_height = 5000.0
+	_check(is_equal_approx(settings.floor_rise(1.0, 1000.0, 150.0), 1000.0 - 165.0), "never so high a mate would not fit")
+	settings.keep_on_floor = false
+	_check(settings.floor_rise(1.0, 1000.0, 150.0) == 0.0, "and not raised at all without a floor")
+	settings.keep_on_floor = true
+
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var brain := _standing_brain(library.load_character("remix"), settings, clock, conductor, 800.0)
+	brain.begin_drag()
+	brain.drag_to(900.0, 1100.0)
+	brain.update(1.0 / 60.0)
+	_check(is_equal_approx(brain.foot_y, 900.0) and is_equal_approx(brain.foot_x, 900.0),
+		"carried down past the floor, a mate slides along it")
+	brain.end_drag()
+	settings.keep_on_floor = false
+	brain.begin_drag()
+	brain.drag_to(900.0, 1100.0)
+	brain.update(1.0 / 60.0)
+	_check(is_equal_approx(brain.foot_y, 1100.0), "without the floor it can be carried below where it stands")
+	brain.end_drag()
+	library.close_all()
+
+
+func _test_break_reminders() -> void:
+	print("Break reminders")
+	var fresh := BreakReminders.defaults()
+	_check(not fresh["on"] and fresh["minutes"] == BreakReminders.DEFAULT_MINUTES and fresh["act"] == BreakReminders.ACT_HOP,
+		"a buddy reminds no one until it is asked to")
+	var checked: Dictionary = BreakReminders.checked({"on": true, "minutes": 7, "message": "  Up!  ", "act": 5})
+	_check(checked["on"] and checked["minutes"] == BreakReminders.DEFAULT_MINUTES and checked["message"] == "Up!"
+		and checked["act"] == BreakReminders.ACT_HOP and BreakReminders.checked("no") == null,
+		"what is read back is made safe: %s" % [checked])
+	_check(str(BreakReminders.checked({"message": "x".repeat(500)})["message"]).length() == BreakReminders.MOST_MESSAGE,
+		"a message is kept short")
+	_check(BreakReminders.message_for("kori") == Labels.text("break.message_kori") and BreakReminders.message_for("someone")
+		== Labels.text("break.message") and BreakReminders.message_for("kori", "Stretch!") == "Stretch!",
+		"a buddy that comes with the app says its own thing; any other the usual; and either can be told what to say")
+
+	var settings := _quiet_settings()
+	BreakReminders.change(settings, "Kori", {"on": true, "minutes": 20})
+	_check(BreakReminders.settings_for(settings, "kori")["on"] and BreakReminders.settings_for(settings, "kori")["minutes"] == 20
+		and not BreakReminders.settings_for(settings, "ember")["on"], "each buddy keeps its own reminder")
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("break_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	settings.persist = true
+	settings.floor_height = 120.0
+	settings.language = "ja"
+	settings.save(true)
+	var back := AppSettings.load_from_disk()
+	_check(BreakReminders.settings_for(back, "kori")["minutes"] == 20 and is_equal_approx(back.floor_height, 120.0)
+		and back.language == "ja" and not back.wander and back.collide and back.mingle,
+		"the reminders, the floor, the language and the new switches are saved and read back")
+	back.reset_to_defaults()
+	_check(back.break_reminders.is_empty() and back.floor_height == 0.0 and back.language == "", "and reset")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+
+	# What the mate does to catch the eye.
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var kori := library.load_character("kori")
+	var brain := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	var heard := []
+	brain.happened.connect(func(what: String, _detail: String) -> void: heard.append(what))
+	brain.sit()
+	brain.remind(BreakReminders.ACT_HOP)
+	_check(brain.state == MateBrain.State.IDLE and not heard.has("poke"), "a hop gets it up, and is not counted as a click")
+	brain.remind(BreakReminders.ACT_DANCE)
+	_check(brain.is_dancing(), "or it dances")
+	brain.remind("action_skate_off")
+	_check(brain.is_acting(), "or does one of its actions")
+	brain.remind("dance_meltdown")
+	_check(brain.is_dancing() and brain.current_move_name() == "Meltdown", "or one of its own dances")
+	library.close_all()
+
+
+func _test_languages() -> void:
+	print("Languages")
+	var codes := []
+	for entry: Array in Labels.languages():
+		codes.append(entry[0])
+	_check(codes == ["en", "ja", "zh_CN"] and Labels.languages()[1][1] == "日本語" and Labels.languages()[2][1] == "简体中文",
+		"English, Japanese and Chinese, each named in itself: %s" % [codes])
+	_check(Labels.best_language("ja_JP") == "ja" and Labels.best_language("zh_CN") == "zh_CN"
+		and Labels.best_language("zh_Hans_SG") == "zh_CN" and Labels.best_language("zh") == "zh_CN"
+		and Labels.best_language("zh_TW") == "en" and Labels.best_language("zh_Hant") == "en"
+		and Labels.best_language("fr_FR") == "en" and Labels.best_language("") == "en",
+		"the computer's language picks the translation that fits it (none for traditional characters)")
+	_check(Labels.steam_locale("schinese") == "zh_CN" and Labels.steam_locale("japanese") == "ja"
+		and Labels.steam_locale("klingon") == "", "Steam's language names")
+	_check(Labels.resolve("ja") == "ja" and Labels.resolve("xx") == Labels.resolve(""), "a choice the app has is used as it is")
+
+	Labels.use_language("ja")
+	var ja := Labels.read_translation("ja")
+	_check(Labels.language() == "ja" and Labels.text("menu.quit") == ja["menu.quit"] and Labels.text("menu.quit") != "Quit"
+		and TranslationServer.get_locale().begins_with("ja"), "in Japanese, the labels are Japanese")
+	_check(Labels.text("menu.tempo_bpm", {"bpm": 100}).contains("100") and Labels.move_name(Moves.find("moonwalk")) == ja["move.moonwalk"]
+		and Routine.all()[0].display_name == ja["routine.disco_fever"], "with the values filled in, and the moves and routines too")
+	var first: Achievements.Definition = Achievements.load_all().definitions[0]
+	_check(first.shown_name() == ja["achievement.%s.name" % first.id] and first.shown_name() != first.name, "and the achievements")
+	Labels.set_overrides({"menu.quit": "Quit", "menu.sit": "Sit!"})
+	_check(Labels.text("menu.quit") == ja["menu.quit"] and Labels.text("menu.sit") == "Sit!",
+		"a shipped label that is only the English default gives way; a real rename still wins")
+	Labels.set_overrides({})
+	Labels.use_language("en")
+	_check(Labels.text("menu.quit") == "Quit" and Labels.language() == "en", "and back in English")
+
+	# Every translation: only known keys, every label, the same placeholders and lines as the English.
+	var known := {"language.name": true}
+	for entry: Array in Labels.entries():
+		known[entry[0]] = true
+	for d: Achievements.Definition in Achievements.load_all().definitions:
+		known["achievement.%s.name" % d.id] = true
+		known["achievement.%s.description" % d.id] = true
+	var braces := RegEx.create_from_string("\\{[a-z_]+\\}")
+	for entry: Array in Labels.languages():
+		if entry[0] == "en":
+			continue
+		var table := Labels.read_translation(entry[0])
+		var unknown := PackedStringArray()
+		var untranslated := PackedStringArray()
+		var mismatched := PackedStringArray()
+		for key: String in table.keys():
+			if not known.has(key):
+				unknown.append(key)
+		for key: String in known.keys():
+			if not table.has(key):
+				untranslated.append(key)
+				continue
+			var english := Labels.default_text(key) if not key.begins_with("achievement.") else ""
+			if english == "":
+				continue
+			var want := []
+			for m in braces.search_all(english):
+				if not want.has(m.get_string()):
+					want.append(m.get_string())
+			var got := []
+			for m in braces.search_all(str(table[key])):
+				if not got.has(m.get_string()):
+					got.append(m.get_string())
+			want.sort()
+			got.sort()
+			if want != got or english.count("\n") != str(table[key]).count("\n") \
+					or (english.ends_with("...") and not str(table[key]).ends_with("...")):
+				mismatched.append(key)
+		_check(unknown.is_empty(), "%s: only keys the app knows: %s" % [entry[0], unknown])
+		_check(untranslated.is_empty(), "%s: every label is translated: missing %s" % [entry[0], untranslated])
+		_check(mismatched.is_empty(), "%s: the same placeholders, lines and \"...\" as the English: %s" % [entry[0], mismatched])
+
+
+func _test_taskbar() -> void:
+	print("The taskbar")
+	var built := OS.get_name() in ["Linux", "Windows"]
+	if DesktopInfo.watch() != null:
+		_check(DesktopInfo.watch().has_method("set_in_taskbar") and DesktopInfo.watch().has_method("seconds_since_input"),
+			"the DesktopWatch extension can keep windows out of the taskbar and tell when the keyboard was last used")
+		_check(int(DesktopInfo.watch().call("in_taskbar", 0)) == -1 and not bool(DesktopInfo.watch().call("set_in_taskbar", 0, false)),
+			"and refuses a window that is not there")
+	else:
+		_check(not built, "the DesktopWatch extension is here")
+	DesktopInfo.fake = {"taskbar": {}, "input": 400.0}
+	_check(DesktopInfo.can_hide_from_taskbar() and DesktopInfo.set_in_taskbar(root, false) and DesktopInfo.in_taskbar(root) == 0,
+		"a window is kept out of the taskbar")
+	_check(DesktopInfo.set_in_taskbar(root, true) and DesktopInfo.in_taskbar(root) == 1, "and put back in")
+	_check(is_equal_approx(DesktopInfo.seconds_since_input(), 400.0), "how long since the keyboard or mouse was used")
+	DesktopInfo.fake = {}
+
+
 # ---- The buddy toolkit ------------------------------------------------------------------------
 
 func _test_labels() -> void:
@@ -858,7 +1270,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -1459,8 +1871,8 @@ func _test_studio() -> void:
 	(editor.get("_new_name") as LineEdit).text = "dance_check"
 	editor.call("_add_clip")
 	_check(editor.get("_key") == "dance_check" and (editor.get("_columns") as SpinBox).value == 10
-		and (editor.get("_rows") as SpinBox).value == 3 and (editor.get("_frames") as Array).size() == 30,
-		"a new animation uses its sheet's grid (dance_10x3.png is 10 x 3)")
+		and (editor.get("_rows") as SpinBox).value == 10 and (editor.get("_frames") as Array).size() == 100,
+		"a new animation uses its sheet's grid (action_skate_off_10x10.png, the first picture, is 10 x 10)")
 	_check(editor.get("_sheet") != null and not (editor.get("_show_sheet") as CheckBox).disabled,
 		"and \"Show the whole picture\" has the whole picture to show")
 	var picture: OptionButton = editor.get("_picture")

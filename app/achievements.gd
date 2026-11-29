@@ -34,6 +34,15 @@ class Definition:
 	## True for one only Steam can give (the Workshop ones).
 	var steam_only := false
 
+	## The name to show, in the language in use: the translation's "achievement.<id>.name" (see
+	## [Labels]), or [member name] as the list has it.
+	func shown_name() -> String:
+		return Labels.text("achievement.%s.name" % id, {}, name)
+
+	## The description to show, in the language in use (see [method shown_name]).
+	func shown_description() -> String:
+		return Labels.text("achievement.%s.description" % id, {}, description) if description != "" else ""
+
 
 ## Every achievement in the list, in order.
 var definitions: Array[Definition] = []

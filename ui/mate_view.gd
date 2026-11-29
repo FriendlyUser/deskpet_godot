@@ -14,6 +14,9 @@ var character_height := 150.0
 ## pixels, so this is subtracted to get positions inside the window.
 var origin := Vector2.ZERO
 
+## The most lines a note's text is broken into (see [method announce]).
+const NOTE_LINES := 3
+
 var _frame := CharacterFrame.new()
 
 # A note shown above the mate for a few seconds (see announce()).
@@ -37,6 +40,12 @@ func announce(title: String, text: String, seconds: float = 5.0) -> void:
 ## True while a note is showing.
 func announcing() -> bool:
 	return _note_left > 0.0
+
+
+## Fades out the note that is showing, if there is one.
+func dismiss_note() -> void:
+	if _note_left > 0.5:
+		_note_left = 0.5
 
 
 func _process(delta: float) -> void:
@@ -90,12 +99,21 @@ func _draw_note(feet: Vector2, h: float) -> void:
 	var widest := minf(room.x - 8.0, maxf(3.0 * h, 220.0))
 	var title_size := clampi(roundi(h * 0.075), 10, 16)
 	var text_size := clampi(roundi(h * 0.1), 12, 20)
-	# Shrink a long name until it fits the window.
-	while text_size > 9 and font.get_string_size(_note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x > widest - 16.0:
+	# Shrink a long name until it fits the window. A text too long for one line even then (a break
+	# reminder's message) goes onto more lines instead, at most NOTE_LINES of them.
+	while text_size > 11 and font.get_string_size(_note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x > widest - 16.0:
 		text_size -= 1
-	var title_w := font.get_string_size(_note_title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x
+	var lines := 1
 	var text_w := font.get_string_size(_note_text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
-	var size := Vector2(minf(maxf(title_w, text_w) + 18.0, widest), title_size + text_size + 16.0)
+	var text_h := float(text_size)
+	if text_w > widest - 16.0:
+		text_size = clampi(roundi(h * 0.08), 11, 16)
+		var wrapped := font.get_multiline_string_size(_note_text, HORIZONTAL_ALIGNMENT_CENTER, widest - 18.0, text_size, NOTE_LINES)
+		text_w = wrapped.x
+		text_h = wrapped.y
+		lines = NOTE_LINES
+	var title_w := font.get_string_size(_note_title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x
+	var size := Vector2(minf(maxf(title_w, text_w) + 18.0, widest), title_size + text_h + 16.0)
 	var top := feet.y - (brain.body.y + 1.3) * h - size.y
 	var box := Rect2(Vector2(clampf(feet.x - size.x / 2.0, 4.0, maxf(4.0, room.x - size.x - 4.0)), maxf(4.0, top)), size)
 	var alpha := clampf(minf(_note_age * 4.0, _note_left * 2.0), 0.0, 1.0)
@@ -110,5 +128,9 @@ func _draw_note(feet: Vector2, h: float) -> void:
 	var inner := box.size.x - 18.0
 	draw_string(font, Vector2(x, box.position.y + 6.0 + title_size), _note_title, HORIZONTAL_ALIGNMENT_CENTER,
 			inner, title_size, Color(1.0, 0.82, 0.4, alpha))
-	draw_string(font, Vector2(x, box.position.y + 8.0 + title_size + text_size), _note_text, HORIZONTAL_ALIGNMENT_CENTER,
-			inner, text_size, Color(1, 1, 1, alpha))
+	if lines == 1:
+		draw_string(font, Vector2(x, box.position.y + 8.0 + title_size + text_size), _note_text, HORIZONTAL_ALIGNMENT_CENTER,
+				inner, text_size, Color(1, 1, 1, alpha))
+	else:
+		draw_multiline_string(font, Vector2(x, box.position.y + 8.0 + title_size + font.get_ascent(text_size)), _note_text,
+				HORIZONTAL_ALIGNMENT_CENTER, inner, text_size, NOTE_LINES, Color(1, 1, 1, alpha))

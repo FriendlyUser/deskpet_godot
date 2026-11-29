@@ -176,10 +176,35 @@ func _run() -> void:
 	var items := PackedStringArray()
 	for i in range(popup.item_count):
 		items.append(popup.get_item_text(i))
-	for wanted in ["menu.dance", "menu.settings", "menu.help", "menu.quit"]:
+	for wanted in ["menu.dance", "menu.actions", "menu.break_reminder", "menu.settings", "menu.help", "menu.quit"]:
 		_check(Labels.text(wanted) in items, "the menu has %s" % Labels.text(wanted))
 	_input(["key", "Escape"])
 	_check(await _until(func() -> bool: return not menu.is_open(), 2.0), "Escape closes it")
+
+	# ---- An action that goes somewhere: Kori's Skate Off ----
+	var skate_from := stage.brain.foot_x
+	var window_from := stage.window.position.x
+	_check(stage.character.id == "kori" and stage.brain.do_action("action_skate_off"), "Kori skates off when asked")
+	# (Its pictures are read first, in the background, which can take a few seconds on a slow machine.)
+	var skating_since := Time.get_ticks_msec()
+	_check(await _until(func() -> bool: return absf(stage.brain.foot_x - skate_from) > stage.brain.height, 14.0)
+		and stage.window.position.x != window_from, "and its window goes with it across the screen (%.1f s, from %d to %d)" % [
+			(Time.get_ticks_msec() - skating_since) / 1000.0, skate_from, stage.brain.foot_x])
+	_check(await _until(func() -> bool: return not stage.brain.is_acting(), 8.0), "then it is done")
+
+	# ---- The floor, raised from the Settings page ----
+	var floor_before := stage.brain.floor_y
+	_app.settings.floor_height = 200.0
+	_app.apply_settings()
+	var raised := func() -> bool:
+		return stage.brain.floor_y < floor_before - 150.0 and absf(stage.brain.foot_y - stage.brain.floor_y) < 1.0
+	_check(await _until(raised, 2.0), "the floor can be raised, and the mate stands on it")
+	_app.settings.floor_height = 0.0
+	_app.apply_settings()
+	var lowered := func() -> bool:
+		return is_equal_approx(stage.brain.floor_y, floor_before) and stage.brain.state != MateBrain.State.FALL \
+				and absf(stage.brain.foot_y - floor_before) < 1.0
+	_check(await _until(lowered, 4.0), "and lowered again: the mate drops back onto the taskbar")
 
 	# ---- Sizes and characters ----
 	var size_before := stage.window.size
@@ -198,6 +223,12 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _app.stages.size() == 3 and _app.stages[2].brain.state != MateBrain.State.FALL, 5.0),
 		"two more mates arrive, each in a window of its own")
 	_check(_app.stages[1].window != stage.window and _app.stages[1].window.visible, "a second mate has its own window")
+	_check(_app.crowd.mates.size() == 3 and _app.stages.all(func(s: MateStage) -> bool: return _app.crowd.mates.has(s.brain)),
+		"every mate is in the crowd, where they notice each other")
+	if DesktopInfo.can_hide_from_taskbar():
+		var out_of_taskbar := func() -> bool:
+			return _app.stages.all(func(s: MateStage) -> bool: return DesktopInfo.in_taskbar(s.window) == 0)
+		_check(await _until(out_of_taskbar, 3.0), "no mate has a button in the taskbar")
 	_app.set_party(true)
 	var all_dancing := func() -> bool:
 		return _app.stages.all(func(s: MateStage) -> bool: return s.brain.is_dancing())
@@ -223,11 +254,56 @@ func _run() -> void:
 	_app.set_always_on_top(true)
 	_check(stage.window.always_on_top, "and on again")
 
+	# ---- A break reminder ----
+	var buddy := stage.character.id
+	DesktopInfo.fake = {"input": 0.0}  # (somebody is at the keyboard)
+	BreakReminders.change(_app.settings, buddy, {"on": true, "minutes": 15})
+	_app.breaks.restart(buddy)
+	for _i in range(14 * 12):
+		_app.breaks.tick(5.0)
+	_check(not stage.reminding() and absf(_app.breaks.seconds_left(buddy) - 60.0) < 1.0, "a break reminder counts down")
+	for _i in range(12):
+		_app.breaks.tick(5.0)
+	_check(stage.reminding() and stage.view.announcing(), "and after 15 minutes the mate reminds")
+	menu.open()
+	popup = menu.get("_popup")
+	_check(popup.get_item_text(0) == Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}),
+		"its menu offers to remind again in a few minutes")
+	popup.hide()
+	_app.breaks.snooze(buddy)
+	_check(absf(_app.breaks.seconds_left(buddy) - BreakReminders.SNOOZE_MINUTES * 60.0) < 1.0, "which it does")
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 1])
+	_check(await _until(func() -> bool: return not stage.reminding(), 2.0), "a click on the mate puts the note away")
+	DesktopInfo.fake = {"input": BreakReminders.AWAY_SECONDS + 1.0}
+	_app.breaks.tick(5.0)
+	_check(absf(_app.breaks.seconds_left(buddy) - 15 * 60.0) < 1.0, "time away from the computer counts as a break")
+	DesktopInfo.fake = {}
+	_app.set_break_reminder(buddy, false)
+	_check(_app.breaks.seconds_left(buddy) < 0.0, "and it can be switched off")
+
 	# ---- Buddy Studio, every tab ----
 	_app.open_studio("settings", stage)
 	var studio: Node = _app.get("_studio")
 	var holder: Window = _app.get("_studio_holder")
 	_check(studio != null and holder != null and await _until(func() -> bool: return holder.visible, 2.0), "Buddy Studio opens in a window")
+
+	# ---- Another language, from the Settings page ----
+	var page: Node = studio.call("tab", "settings")
+	var codes: PackedStringArray = page.get("_language_codes")
+	page.call("_on_language_selected", codes.find("ja"))
+	await _wait(0.5)
+	var titled: TabContainer = studio.get("_tabs")
+	_check(Labels.language() == "ja" and _app.settings.language == "ja" and titled != null
+		and titled.get_tab_title(0) == Labels.read_translation("ja")["studio.tab_settings"],
+		"Japanese can be chosen, and Buddy Studio is made again in it (%s)" % (titled.get_tab_title(0) if titled != null else "-"))
+	page = studio.call("tab", "settings")
+	page.call("_on_language_selected", 0)
+	await _wait(0.5)
+	titled = studio.get("_tabs")
+	_check(_app.settings.language == "" and titled != null and titled.get_tab_title(0) == Labels.text("studio.tab_settings")
+		and Labels.language() == Labels.resolve(""), "and back to the computer's language")
 	for tab: String in studio.get("TABS"):
 		studio.call("show_tab", tab)
 		await _wait(0.4)
