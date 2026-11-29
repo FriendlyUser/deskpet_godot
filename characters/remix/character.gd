@@ -38,6 +38,10 @@ func _init() -> void:
 	is_rigged = true
 	pixel_art = false
 	natural_facing = 1
+	# Standing still, only the chest equaliser moves by itself, and slowly: a bar's top at most
+	# 0.042 x 0.12 x 2.3 = 0.0116 heights a second (see paint). Drawing Remix anew just often
+	# enough for that (3.5 times a second at 150 pixels tall) looks the same as 10 times a second.
+	ambient_speed = 0.0116
 
 
 ## Draws Remix for one frame, standing upright and facing right (see [method DrawnCharacter.paint]).

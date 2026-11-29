@@ -311,7 +311,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | Card | What is on it |
 | --- | --- |
 | **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
-| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo. |
+| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, the tempo. |
 | **On the desktop** | Always on top, click through empty space. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; off, changes last until you quit unless you press **Save now**), **Reset to defaults**, and where the settings file is, with **Open folder**. |
@@ -498,7 +498,8 @@ for a class such as `BuddyImporter`, `Labels`, `MateBrain` or `Painter`.
    and head angles, face). A dance move is just a function from "beats since the move started"
    to a pose, so moves follow whatever tempo is set.
 3. The stage moves its window so the mate's feet are in the right place, and asks its
-   `MateView` to redraw.
+   `MateView` to redraw if the mate would look any different from what the window shows
+   (`MatePicture`).
 4. The view draws the shadow, then the character (`MateRenderer.draw_character` applies the body
    pose, and the character draws itself standing upright), then the particles.
 
@@ -554,9 +555,10 @@ BENCH=app BENCH_MATES=4 xvfb-run -a godot --path . -s tools/benchmark.gd -- --fr
 ```
 
 Drawing the windows is most of what the app costs while it sits on the desktop all day, so it
-draws only as often as what is on screen needs: the Smoothness cap (60 out of the box) while a
-mate moves, 30 while they rest, 15 while they sleep, 5 while they are out of the way of a
-full-screen game, and at most 30 on battery (`BuddyDesktopApp.choose_frame_rate`).
+looks at the mates only as often as what is on screen needs: the Smoothness cap (60 out of the
+box) while a mate moves, 30 while they rest, 15 while they sleep, 5 while they are out of the way
+of a full-screen game, and at most 30 on battery (`BuddyDesktopApp.choose_frame_rate`). A mate is
+drawn again, in its own window only, just when it would look different (`MatePicture`).
 
 ## Exporting (making a program to hand out)
 

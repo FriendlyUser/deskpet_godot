@@ -17,3 +17,5 @@ var beat := 0.0
 var energy := 0.0
 ## Degrees that loose parts (cables, drawstrings, tails) trail behind the body.
 var trail := 0.0
+## How tall the character is drawn, in pixels (the same as the height it is given to draw at).
+var height := 150.0

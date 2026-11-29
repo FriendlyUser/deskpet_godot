@@ -234,6 +234,14 @@ static func _save(config: ConfigFile) -> String:
 	if _unreadable == file_path and FileAccess.file_exists(file_path):
 		# Whatever is in the file that could not be read is kept, next to the new one.
 		DirAccess.copy_absolute(file_path, file_path + ".unreadable")
+	if config.get_sections().is_empty():
+		# Nothing left to keep (the last key was removed): no file says the same, and Godot
+		# reports an error of its own when it encrypts nothing at all.
+		var removed := DirAccess.remove_absolute(file_path) if FileAccess.file_exists(file_path) else OK
+		if removed != OK:
+			return "Could not remove %s (%s)" % [file_path, error_string(removed)]
+		_unreadable = ""
+		return ""
 	var error := config.save_encrypted_pass(file_path, _password())
 	if error != OK:
 		return "Could not save %s (%s)" % [file_path, error_string(error)]

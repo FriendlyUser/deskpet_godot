@@ -12,14 +12,23 @@ class_name AppSettings
 ## [b]Two copies of the app.[/b] Buddy Studio can be started on its own ([code]--studio[/code])
 ## while the mates are running, and both save this file. So a save first looks at what is on
 ## disk: a setting the other copy changed, and this one did not, is taken over rather than
-## written back to what it was. (See [method save].)
+## written back to what it was. (See [method save].) The app also looks every couple of seconds
+## ([method take_over_saved]), so a switch flipped in one copy reaches the other straight away.
+##
+## [b]Who is told.[/b] [signal changed] is emitted after every change (each change is followed
+## by [method save]) and when another copy's changes were taken over: the app passes them on to
+## the clock and the windows, and an open Settings page shows them.
+
+## Something in these settings changed: [method save] was called (as it is after every change),
+## or changes another copy of the app saved were taken over.
+signal changed
 
 ## Where the settings are saved. (Tests point this somewhere else.)
 static var file_path := "user://settings.json"
 
 ## The on/off settings, by name. They are saved under the same names.
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
-	"ghost", "pause_for_fullscreen", "battery_saver"]
+	"ghost", "pause_for_fullscreen", "battery_saver", "collide"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -43,6 +52,9 @@ var auto_dance := true
 var gravity := true
 ## Music notes, sparkles, confetti and the like.
 var effects := true
+## Mates on the same screen bump into each other, instead of walking through one another (see
+## [MateCrowd]).
+var collide := true
 ## Stay above other windows.
 var always_on_top := true
 ## Let clicks on the empty space around a mate reach the windows underneath.
@@ -69,24 +81,36 @@ var disabled_moves := PackedStringArray()
 var persist := true
 ## True when something changed that has not been written to disk (only with [member auto_save] off).
 var unsaved := false
+## True in the copy of the app that shows the mates. Its list of mates (which characters, how
+## big) is then its own: another copy's save never replaces it, because each mate on the
+## desktop holds on to its own entry in it. (Buddy Studio on its own shows no mates, so it
+## does take over the mates' changes, and does not write old ones back.)
+var shows_mates := false
 
-# The file as it was when it was last read or written by this copy of the app (see save).
-var _on_disk := {}
+# These settings, in their saved form, as they were when this copy last read or wrote the
+# file: a setting that still has that value has not been changed here since (see save).
+var _base := {}
+# The file's text when this copy last read or wrote it ("" when there was none).
+var _file_text := ""
 
 
 ## Reads the saved settings, or returns the defaults if there are none or they are broken.
 static func load_from_disk() -> AppSettings:
 	var s := AppSettings.new()
+	# (With no file yet, this copy starts from the defaults: a setting another copy changes
+	# before this one first saves is still taken over.)
+	s._base = s._saved_form()
 	if not FileAccess.file_exists(file_path):
 		return s
-	var data: Variant = _read_file()
+	s._file_text = _read_text()
+	var data: Variant = JSON.parse_string(s._file_text)
 	if not data is Dictionary:
 		var kept := UserFiles.keep_unreadable(file_path)
 		Log.error("Could not read %s, using the default settings%s" % [file_path,
 			" (what was in it is kept in %s)" % kept if kept != "" else ""])
 		return s
 	s.apply(data)
-	s._on_disk = data
+	s._base = s._saved_form()
 	return s
 
 
@@ -127,12 +151,9 @@ func apply(d: Dictionary) -> void:
 			set_move_enabled(move.id, true)
 
 
-# The settings file as a Dictionary, or null if it is missing or cannot be read.
-static func _read_file() -> Variant:
-	if not FileAccess.file_exists(file_path):
-		return null
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file_path))
-	return data if data is Dictionary else null
+# The settings file's text, or "" if there is none.
+static func _read_text() -> String:
+	return FileAccess.get_file_as_string(file_path) if FileAccess.file_exists(file_path) else ""
 
 
 ## True unless the move with this settings key (see [member disabled_moves]) was switched off.
@@ -189,33 +210,89 @@ func to_dict() -> Dictionary:
 	return data
 
 
-## Writes the settings to disk. Nothing is written when [member persist] is off, or when
-## [member auto_save] is off and [param now] is not true (the change is then only noted in
-## [member unsaved]). Returns "" or what went wrong.
+# These settings in the form they have once written and read back (numbers and lists as JSON
+# reads them), so they can be compared with what is in the file.
+func _saved_form() -> Dictionary:
+	return JSON.parse_string(JSON.stringify(to_dict()))
+
+
+## Writes the settings to disk, and emits [signal changed]. Nothing is written when
+## [member persist] is off, or when [member auto_save] is off and [param now] is not true (the
+## change is then only noted in [member unsaved]). Returns "" or what went wrong.
 func save(now: bool = false) -> String:
+	var problem := _write(now)
+	changed.emit()
+	return problem
+
+
+# The writing half of save(): returns "" or what went wrong.
+func _write(now: bool) -> String:
 	if not persist:
 		return ""
 	if not auto_save and not now:
 		unsaved = true
 		return ""
-	# What this copy has now, in the form it has on disk (numbers and lists as JSON reads them).
-	var mine: Dictionary = JSON.parse_string(JSON.stringify(to_dict()))
-	var theirs: Variant = _read_file()
-	if theirs is Dictionary and theirs != _on_disk:
-		# Another copy of the app saved since this one last looked. Whatever it changed that
-		# this copy did not is taken over; what this copy changed wins.
-		var changed_here := false
-		for key: String in mine.keys():
-			if theirs.has(key) and mine[key] == _on_disk.get(key) and theirs[key] != mine[key]:
-				mine[key] = theirs[key]
-				changed_here = true
-		if changed_here:
-			apply(mine)
-			mine = JSON.parse_string(JSON.stringify(to_dict()))
-	var problem := UserFiles.write_text(file_path, JSON.stringify(mine, "\t", false))
+	# Whatever another copy of the app saved since this one last looked, and this one has not
+	# changed, is taken over first; what this copy changed wins.
+	_take_over(_read_text())
+	var mine := _saved_form()
+	var text := JSON.stringify(mine, "\t", false)
+	var problem := UserFiles.write_text(file_path, text)
 	if problem != "":
 		Log.error(problem)
 		return problem
-	_on_disk = mine
+	_base = mine
+	_file_text = text
 	unsaved = false
 	return ""
+
+
+## Takes over what another copy of the app saved since this one last read or wrote the file,
+## leaving alone what this copy changed since. The app calls it every couple of seconds.
+## Emits [signal changed] if anything here changed.
+func take_over_saved() -> void:
+	if persist and _take_over(_read_text()):
+		changed.emit()
+
+
+# Takes over the settings in [param text] (the file as it is now) that differ from this copy's
+# and that this copy has not changed since it last read or wrote the file. Only those are
+# applied, so everything else (the mates' own entries above all) stays as it is. Returns true
+# if any setting here changed.
+func _take_over(text: String) -> bool:
+	if text == _file_text:
+		return false
+	_file_text = text
+	var theirs: Variant = JSON.parse_string(text) if text != "" else null
+	if not theirs is Dictionary:
+		if text != "":
+			# Broken while the app runs (edited by hand, say): the next save writes over it, so
+			# what is in it is kept first, as it is when the app starts.
+			var kept := UserFiles.keep_unreadable(file_path)
+			Log.error("Could not read %s, so nothing in it was taken over%s" % [file_path,
+				" (what was in it is kept in %s)" % kept if kept != "" else ""])
+		return false
+	var before := _saved_form()
+	var taken := {}
+	for key: String in before.keys():
+		if key == "mates" and shows_mates:
+			continue
+		# (A value of the wrong kind, such as "wander": "no" typed into the file by hand, is
+		# passed on too: apply() leaves it out, and the rest of the change is still taken over.)
+		if theirs.has(key) and same_value(before[key], _base.get(key)) and not same_value(theirs[key], before[key]):
+			taken[key] = theirs[key]
+	if taken.is_empty():
+		return false
+	apply(taken)
+	var after := _saved_form()
+	for key: String in taken.keys():
+		_base[key] = after[key]
+	return not same_value(after, before)
+
+
+## True when [param a] and [param b] are the same setting value: the same kind of value, and
+## equal (any two numbers count as one kind). Safe for values read from a file edited by hand,
+## where GDScript's own [code]==[/code] would stop with an error for, say, "no" and true.
+static func same_value(a: Variant, b: Variant) -> bool:
+	var numbers := (a is int or a is float) and (b is int or b is float)
+	return (numbers or typeof(a) == typeof(b)) and a == b

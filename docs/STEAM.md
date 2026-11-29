@@ -40,9 +40,10 @@ Things a desktop pet needs that are not Steam features, also in the app:
   per-monitor DPI aware before Godot opens a window; mates, Buddy Studio, menus and message boxes
   all follow the scale of the screen they are on (Retina Macs and Wayland too, and X11's Xft.dpi),
   with an **Interface size** setting to override it.
-- **Light on the CPU.** The app draws as often as what is on screen needs: the Smoothness cap
-  (60 out of the box) while a mate moves, 30 while they rest, 15 while they sleep, 5 while
-  they are out of the way of a full-screen game, and at most 30 on battery.
+- **Light on the CPU.** The app looks at the mates as often as what is on screen needs: the
+  Smoothness cap (60 out of the box) while a mate moves, 30 while they rest, 15 while they
+  sleep, 5 while they are out of the way of a full-screen game, and at most 30 on battery. A
+  mate is only drawn again when it would look different.
 - **A tray icon** (Windows notification area, macOS menu bar, Linux trays that support it).
   Clicking it opens the menu, with **Call the mates back** for mates lost on an unplugged screen.
 - **Start when I log in**, off until the player switches it on (Settings > On the desktop). On
