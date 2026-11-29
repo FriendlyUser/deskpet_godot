@@ -49,6 +49,7 @@ var _break_every: OptionButton
 var _break_message: LineEdit
 var _break_act: OptionButton
 var _break_status: Label
+var _own_moves := {}  # buddy id -> its own dances and actions, as [id, name] pairs (see _own_moves_of)
 var _achievement_count: Label
 var _achievement_list: VBoxContainer
 var _folder: Label
@@ -276,6 +277,7 @@ func _add_switch(card: Container, setting: String, label_key: String) -> void:
 
 ## Fills every control in from the settings as they are now.
 func refresh() -> void:
+	_own_moves.clear()  # (the characters may have changed)
 	_show_settings()
 	_loading = true
 	if _autostart != null:
@@ -351,16 +353,9 @@ func _refresh_breaks() -> void:
 	_break_acts = PackedStringArray([BreakReminders.ACT_HOP, BreakReminders.ACT_DANCE])
 	_break_act.add_item(Labels.text("settings.break_act_hop"))
 	_break_act.add_item(Labels.text("settings.break_act_dance"))
-	var character: CharacterBase = null
-	if _break_ids.has(_break_id):
-		character = _studio.library.load_character(_break_id)
-	if character != null:
-		for clip in character.dance_clips:
-			_break_acts.append(clip.id)
-			_break_act.add_item(clip.display_name)
-		for action in character.action_clips:
-			_break_acts.append(action.id)
-			_break_act.add_item(action.display_name)
+	for own: Array in _own_moves_of(_break_id):
+		_break_acts.append(own[0])
+		_break_act.add_item(own[1])
 	_break_act.select(maxi(0, _break_acts.find(entry["act"])))
 	for control: Control in [_break_every, _break_message, _break_act]:
 		control.modulate.a = 1.0 if entry["on"] else 0.6
@@ -373,6 +368,37 @@ func _refresh_breaks() -> void:
 		else:
 			_break_status.text = Labels.text("settings.break_waiting", {"name": name})
 	_loading = was_loading
+
+
+## The buddy [param id]'s own dances and then its actions, as [code][clip key, menu name][/code]
+## pairs, in the order the buddy lists them. A picture buddy's are read from its files, as the
+## animation editor reads them, without loading a single picture: loading the buddy just for its
+## list made the page slow to open on a phone. (One drawn in code has no pictures to load.)
+## Remembered until the characters change.
+func _own_moves_of(id: String) -> Array:
+	if _own_moves.has(id):
+		return _own_moves[id]
+	var list: Array = []
+	var info: CharacterLibrary.CharacterInfo = _studio.library.find(id)
+	if info != null and info.drawn:
+		var character: CharacterBase = _studio.library.load_character(id)
+		for clip in character.dance_clips:
+			list.append([clip.id, clip.display_name])
+		for action in character.action_clips:
+			list.append([action.id, action.display_name])
+	elif info != null:
+		var described: Variant = SpritePackLoader.describe_pack(info.folder)
+		if described is Dictionary:
+			var sources: Dictionary = described["sources"]
+			var keys: Array = sources.keys()
+			keys.sort()
+			for kind in ["dance", SpritePackLoader.ACTION_PREFIX]:
+				for key: String in keys:
+					if key.begins_with(kind):
+						var src: SpritePackLoader.ClipSource = sources[key]
+						list.append([key, src.display_name if src.display_name != "" else SpritePackLoader.pretty_name(key)])
+	_own_moves[id] = list
+	return list
 
 
 ## Changes the reminder of the buddy shown on the Break reminders card. With [param restart] its

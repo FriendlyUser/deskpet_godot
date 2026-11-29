@@ -65,9 +65,10 @@ const NOTICE_FROM := 4.5
 ## How long an action waits for its pictures before it is given up on, in seconds.
 const LONGEST_ACTION_WAIT := 10.0
 ## What [method remind] does to catch the eye: a happy hop and hearts...
-const ACT_HOP := "hop"
-## ...or a short dance of the built-in moves that stay on the spot.
-const ACT_DANCE := "dance"
+const ACT_HOP := "*hop"
+## ...or a short dance of the built-in moves that stay on the spot. (Neither can be the key of a
+## clip, which never has a "*" in it, so a buddy's own "dance" can be picked too.)
+const ACT_DANCE := "*dance"
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 

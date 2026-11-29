@@ -1747,6 +1747,9 @@ func _test_break_reminders() -> void:
 	_check(brain.is_acting(), "or does one of its actions")
 	brain.remind("dance_meltdown")
 	_check(brain.is_dancing() and brain.current_move_name() == "Meltdown", "or one of its own dances")
+	brain.remind("dance")
+	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
+		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
 	library.close_all()
 
 
@@ -2476,6 +2479,23 @@ func _test_studio() -> void:
 		"nine tabs, Settings first and Help last")
 	var settings_tab: Control = studio.call("tab", "settings")
 	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
+
+	# The Break reminders card lists the buddy's own dances and actions from its files: loading the
+	# buddy to list them made the page slow to open on a phone.
+	var studio_library: CharacterLibrary = studio.get("library")
+	var acts: PackedStringArray = settings_tab.get("_break_acts")
+	var act_menu: OptionButton = settings_tab.get("_break_act")
+	_check(settings_tab.get("_break_id") == "kori" and acts == PackedStringArray([BreakReminders.ACT_HOP,
+		BreakReminders.ACT_DANCE, "dance", "dance_brr", "dance_ice_skate", "dance_meltdown", "action_skate_off"])
+		and act_menu.get_item_text(2) == "Cool Moves" and act_menu.get_item_text(6) == "Skate Off",
+		"the Break reminders card offers Kori's own dances and actions: %s" % [acts])
+	_check((studio_library.get("_loaded") as Dictionary).get("kori") == null, "without loading Kori to find them")
+	act_menu.select(2)
+	act_menu.item_selected.emit(2)
+	_check(BreakReminders.settings_for(settings, "kori")["act"] == "dance" and act_menu.selected == 2,
+		"its own plain dance can be picked, and stays picked")
+	BreakReminders.change(settings, "kori", {"act": BreakReminders.ACT_HOP})
+	changes.clear()
 
 	# Animations: a new animation takes its sheet's grid from the file name, and can show it whole.
 	studio.call("select_id", "kori")
