@@ -33,21 +33,49 @@ const SCRATCH := "user://_tests"
 ## run goes on, so without this a check cut short there could pass unnoticed. Other errors
 ## ("ERROR" lines, which some checks cause on purpose with bad input) and warnings are not counted.
 class ScriptErrorCounter extends Logger:
-	## How many script errors there have been since it was added (see [method OS.add_logger]).
+	## How many script errors there have been since it was added (see [method OS.add_logger]),
+	## apart from those a check caused on purpose and said were coming (see [method expect]).
 	var count := 0
 	## Godot may report errors from any thread.
 	var _lock := Mutex.new()
 	## False once [method stop_counting] has been called.
 	var _counting := true
+	## How many more script errors are expected (see [method expect]).
+	var _expected := 0
+	## How many of the expected ones have come in so far.
+	var _expected_came := 0
 
 	## Counts the error if [param error_type] says it is a script error (Godot calls this for every
-	## error and warning).
+	## error and warning), in [member count] unless one is expected just now.
 	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
 			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
 		if error_type == ERROR_TYPE_SCRIPT:
 			_lock.lock()
-			count += 1
+			if _expected > 0:
+				_expected -= 1
+				_expected_came += 1
+			else:
+				count += 1
 			_lock.unlock()
+
+	## Says that the next [param n] script errors are caused on purpose by the check about to run,
+	## so they are not counted in [member count]. One more than that is counted there as usual.
+	## The check then calls [method stop_expecting] to see that exactly [param n] came in.
+	func expect(n: int) -> void:
+		_lock.lock()
+		_expected = n
+		_expected_came = 0
+		_lock.unlock()
+
+	## How many of the errors said to be coming by [method expect] came in. No more are expected
+	## after this: any other one is counted in [member count] again.
+	func stop_expecting() -> int:
+		_lock.lock()
+		var came := _expected_came
+		_expected = 0
+		_expected_came = 0
+		_lock.unlock()
+		return came
 
 	## Takes the counter out of Godot's loggers: nothing is counted after this.
 	func stop_counting() -> void:
@@ -92,6 +120,7 @@ func _initialize() -> void:
 	_test_clip_check()
 	_test_background_work()
 	_test_letting_go_mid_work()
+	_test_closing_mid_work()
 	_test_painter()
 	_test_remix()
 	_test_brain()
@@ -919,6 +948,23 @@ func _test_letting_go_mid_work() -> void:
 	_check(finished and BackgroundWork.abandoned() == abandoned + 1 and _script_errors.count == errors,
 		"work whose object has gone by the time a thread gets to it is not run, and is still counted as finished (%d running, %d abandoned, %d script errors)"
 			% [BackgroundWork.running(), BackgroundWork.abandoned() - abandoned, _script_errors.count - errors])
+
+	# Work whose call fails all the same, although it is valid: the script error stops only the
+	# call, and the work still counts as finished, so stop() is not left waiting for it.
+	var failing := Callable(OS, "delay_msec").bind(1, 2)  # (one argument too many)
+	print("  (A SCRIPT ERROR about 'delay_msec' follows: a call that fails, on purpose.)")
+	abandoned = BackgroundWork.abandoned()
+	_script_errors.expect(1)
+	var failed := BackgroundWork.post(failing, "a call that fails")
+	WorkerThreadPool.wait_for_task_completion(failed)
+	finished = _background_work_done([], 2000)
+	var came := _script_errors.stop_expecting()
+	var stopped := BackgroundWork.stop(2000)
+	BackgroundWork.restart()
+	_check(failing.is_valid() and finished and stopped and came == 1 and _script_errors.count == errors
+			and BackgroundWork.abandoned() == abandoned,
+		"valid work whose call fails is still counted as finished (%d running, stop() %s; %d script error from it, as expected, and %d others)"
+			% [BackgroundWork.running(), stopped, came, _script_errors.count - errors])
 	for file in ["idle.png", "walk.png", "sit.png", "dance_wiggle.png"]:
 		DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
@@ -1023,6 +1069,104 @@ class Doomed:
 ## A [Callable] for the work of an object that is already gone.
 func _work_of_something_gone() -> Callable:
 	return Callable(Doomed.new(), "work")
+
+
+## Buddies closed while their clips wait to be checked and their animations to be decoded, every
+## piece of it slow, with the pool's threads for such work kept busy so that it is all still
+## queued: all of it is called off before any of it is waited for, so none of it runs, and closing
+## is over about as soon as the work queued before it is. (Each clip's decoding used to be called
+## off only once the one before it had been waited for; by then Godot had already started it, as
+## it starts the next task in the queue as soon as one ends, so every queued decode ran in full.)
+## The same for the library closing several buddies, and for the app as it quits.
+func _test_closing_mid_work() -> void:
+	print("Closing buddies whose background work is queued")
+	const BUSY_MS := 200  # the work queued before theirs
+	const SLOW_MS := 500  # each check of a clip, and each decode
+	var ran := [0]
+	var lock := Mutex.new()
+	var slow_decode := func() -> Variant:
+		OS.delay_msec(SLOW_MS)
+		lock.lock()
+		ran[0] += 1
+		lock.unlock()
+		return "nothing decoded (on purpose)"
+	var slow_check := func() -> String:
+		OS.delay_msec(SLOW_MS)
+		lock.lock()
+		ran[0] += 1
+		lock.unlock()
+		return ""
+	var errors := _script_errors.count
+
+	var busy := _keep_background_busy(BUSY_MS)
+	var buddy := _slow_busy_buddy("slow", slow_decode, slow_check)
+	var started := Time.get_ticks_msec()
+	buddy.close()
+	var took := Time.get_ticks_msec() - started
+	var finished := _background_work_done(busy, 5000)
+	_check(took < SLOW_MS and ran[0] == 0 and finished,
+		"a buddy closed while its clips wait to be checked and 4 animations to be decoded is closed in less than one decode's time (%d ms, each %d ms, the work before it %d ms), with none of that run (%d of 8 ran)"
+			% [took, SLOW_MS, BUSY_MS, ran[0]])
+
+	# The library calls off every buddy's work before it closes any of them. (Looking through the
+	# folders takes scan() a moment of its own, which is not counted.)
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	started = Time.get_ticks_msec()
+	library.scan()
+	var looking := Time.get_ticks_msec() - started
+	library.close_all()
+	for way in ["close_all()", "scan()"]:
+		ran[0] = 0
+		busy = _keep_background_busy(BUSY_MS)
+		for id in ["slow-a", "slow-b", "slow-c"]:
+			library._loaded[id] = _slow_busy_buddy(id, slow_decode, slow_check)
+		started = Time.get_ticks_msec()
+		if way == "scan()":
+			library.scan()
+		else:
+			library.close_all()
+		took = Time.get_ticks_msec() - started - (looking if way == "scan()" else 0)
+		finished = _background_work_done(busy, 10000)
+		_check(took < SLOW_MS and ran[0] == 0 and finished and not library._loaded.has("slow-a"),
+			"the same for three such buddies closed by the library's %s (%d ms, with none of their work run: %d of 24 ran)"
+				% [way, took, ran[0]])
+	library.close_all()
+
+	# The app, as it quits, calls off its buddies' work before it waits for all background work.
+	var app := BuddyDesktopApp.new()
+	ran[0] = 0
+	busy = _keep_background_busy(BUSY_MS)
+	app.library._loaded["slow-q"] = _slow_busy_buddy("slow-q", slow_decode, slow_check)
+	started = Time.get_ticks_msec()
+	app._finish_background_work()
+	took = Time.get_ticks_msec() - started
+	BackgroundWork.restart()
+	finished = _background_work_done(busy, 10000)
+	_check(took < SLOW_MS and ran[0] == 0 and finished,
+		"and the app, as it quits, does not wait for the work its buddies had queued (%d ms, %d of 8 ran)" % [took, ran[0]])
+	app.free()
+	_check(_script_errors.count == errors and BackgroundWork.running() == 0,
+		"(and nothing went wrong: %d script errors, %d running)" % [_script_errors.count - errors, BackgroundWork.running()])
+
+
+## A made-up buddy of four clips besides its idle one, each decoded by [param decode] and checked
+## by [param check], with its check and the decoding of every clip set going.
+func _slow_busy_buddy(id: String, decode: Callable, check: Callable) -> SpriteCharacter:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var images: Array[Image] = [image]
+	var idle := SpriteClip.create(images, Vector2i(4, 4))
+	idle.ends = PackedFloat64Array([1.0])
+	var never := func() -> Variant: return "not decoded (on purpose)"
+	var clips := {"idle": LazyClip.new("idle", "", 1.0, "a test", never, idle)}
+	var keys := ["walk", "sit", "sleep", "dance_slow"]
+	for key: String in keys:
+		clips[key] = LazyClip.new(key, "", 1.0, "a test", decode, null, true, check)
+	var buddy: SpriteCharacter = SpriteCharacter.create(id, id, clips, 100.0, 1, false)
+	buddy.check_clips()
+	for key: String in keys:
+		buddy.prepare(key)
+	return buddy
 
 
 func _test_painter() -> void:
@@ -3628,14 +3772,15 @@ func _check_remix_parts(remix: CharacterBase, counted: CountingBatch, frame: Cha
 			% [LimbPose.Face.keys()[frame.limbs.face], wrong if wrong != "" else "all as expected"])
 	var fewer := _part_counts_off({"GLOSS": 2}, {"GLOSS": 1})
 	var more := _part_counts_off({"GLOSS": 2}, {"GLOSS": 3})
-	_check(fewer.begins_with("missing") and not fewer.contains("more") and more.begins_with("more") and not more.contains("missing")
-			and more.contains("_check_remix_parts"),
-		"(and a count that is off says whether shapes are missing, or there are more than the table says: \"%s\" and \"%s\")" % [fewer, more])
+	_check(fewer.begins_with("fewer than the table") and not fewer.contains("more") and fewer.contains("_check_remix_parts")
+			and more.begins_with("more than the table") and not more.contains("fewer") and more.contains("_check_remix_parts"),
+		"(and a count that is off says whether there are fewer shapes than the table says or more, and either way where the table is: \"%s\" and \"%s\")" % [fewer, more])
 
 
 ## What is off in [param counted] (colour name -> shapes) against [param expected], or "" if
-## nothing is: shapes missing (a part of him not painted) apart from more shapes than expected
-## (detail added to him, which is harmless, but the table has to be told).
+## nothing is: fewer shapes than the table (a part of him not painted, or his drawing changed on
+## purpose) apart from more (detail added to him, or a shape painted twice). Either way it says
+## where the table is, for when his look was changed on purpose.
 func _part_counts_off(expected: Dictionary, counted: Dictionary) -> String:
 	var fewer: Array[String] = []
 	var more: Array[String] = []
@@ -3647,10 +3792,11 @@ func _part_counts_off(expected: Dictionary, counted: Dictionary) -> String:
 			more.append("%s %d, %d expected" % [name, shapes, expected[name]])
 	var off: Array[String] = []
 	if not fewer.is_empty():
-		off.append("missing: " + ", ".join(fewer))
+		off.append("fewer than the table (a part not painted, or the drawing changed on purpose): " + ", ".join(fewer))
 	if not more.is_empty():
-		off.append("more than expected: %s (if Remix's look was changed on purpose, update the table in _check_remix_parts)"
-			% ", ".join(more))
+		off.append("more than the table (detail added, or a shape painted twice): " + ", ".join(more))
+	if not off.is_empty():
+		off.append("if Remix's look was changed on purpose, update the table in _check_remix_parts")
 	return "; ".join(off)
 
 

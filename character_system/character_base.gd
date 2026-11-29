@@ -75,3 +75,12 @@ func problem() -> String:
 ## characters are reloaded, or the app quits).
 func close() -> void:
 	pass
+
+
+## The first half of [method close], which does not wait: calls off any background work, queued
+## or under way, and starts no more. [method close] then waits for what is still running.
+## Closing several characters, call this on each of them before closing any, so that none of
+## their queued work runs while the first is waited for (see [method CharacterLibrary.close_all]).
+## Characters drawn in code have no background work.
+func call_off() -> void:
+	pass

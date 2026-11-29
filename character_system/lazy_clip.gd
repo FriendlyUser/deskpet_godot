@@ -13,7 +13,7 @@ class_name LazyClip
 ## that let go of it, without waiting; its decoding is called off if it has not started, what it
 ## decodes is thrown away if it has, and [BackgroundWork] waits for the task in its place.
 ## ([method close] and [method release] call it off too, and do wait: after them nothing of the
-## clip is left running.)
+## clip is left running. [method call_off] calls it off without waiting.)
 ##
 ## The work is handed what it needs in an [Array] that it empties as it starts. Godot keeps a
 ## task's [Callable], and all that is bound to it, until something waits for the task, and a
@@ -205,8 +205,19 @@ func release() -> int:
 ## [method frames] answers [code]null[/code]. For a character that is being thrown away (see
 ## [method SpriteCharacter.close]).
 func close() -> void:
+	call_off()
 	release()
+
+
+## The first half of [method close], which does not wait: calls off the decoding, if it is
+## queued or under way, and decodes nothing more after this. [method close] then waits for it
+## and lets go of the frames. Closing several clips, call this on each of them before closing
+## any: then none of their queued decoding runs while the first is waited for (Godot starts the
+## next task in the queue as soon as one ends, before the wait is over).
+func call_off() -> void:
 	_closed = true
+	if _job != null:
+		_job.call_off()
 
 
 func _start_task() -> void:

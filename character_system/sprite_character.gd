@@ -183,18 +183,32 @@ func release_unused(unused_for: float) -> int:
 
 
 ## Calls off its background work and waits for it to end (a check under way stops after the
-## clip it is on; one still waiting for a thread does nothing when it gets one), and lets go of
+## clip it is on; work still waiting for a thread does nothing when it gets one), and lets go of
 ## every frame, for good: after this the character draws nothing and decodes nothing, even if
 ## something still asks it to. Call before throwing the character away. (Throwing it away
 ## without this is safe too, and does not wait: see [method check_clips] and [LazyClip].)
+## [br]All of its work is called off before any of it is waited for, so none of what it had
+## queued runs: it waits only for what is running already (a decode or a check of one clip on each
+## of the pool's threads for such work) and for other work queued ahead of its own.
 func close() -> void:
+	call_off()
 	if _check_task >= 0:
-		_checking.call_off()
 		WorkerThreadPool.wait_for_task_completion(_check_task)
 		_checking = null
 	_check_task = -2  # never started again
 	for clip: LazyClip in _clips.values():
 		clip.close()
+
+
+## The first half of [method close], which does not wait: calls off the check and the decoding of
+## every clip, queued or under way, and starts nothing more (see [method CharacterBase.call_off]).
+func call_off() -> void:
+	if _check_task >= 0:
+		_checking.call_off()
+	elif _check_task == -1:
+		_check_task = -2  # never started
+	for clip: LazyClip in _clips.values():
+		clip.call_off()
 
 
 ## A character let go of without [method close] calls off its check all the same, and leaves its
