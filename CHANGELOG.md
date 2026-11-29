@@ -102,7 +102,6 @@
   before waiting for any**, so only what is being decoded at that moment is waited for. In a probe,
   closing a buddy with six decodes queued took 80 to 85 ms instead of 580 to 680 ms, and none of
   the six ran (five or six before).
-- (collisions, round nine: to be filled in)
 
 ### Checked
 - In the automatic build on Godot 4.8 RC 1: 925 headless checks, with no script error; the desktop
