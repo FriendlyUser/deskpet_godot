@@ -226,35 +226,42 @@ The buddies that come with the app (all but Remix) are not made from picture fil
 Python script in each one's `_source` folder makes every frame, and writes the sheets, their
 `.import` files and `character.json`. There are two ways, and you can copy either.
 
-**Drawn from shapes.** Kori, Ember, Sherlock, Dracula, Scarecrow and Jester are drawn from
-nothing but shapes. (Scarecrow and Jester follow an AI-generated reference picture for their
-look; the script still draws everything.) Sherlock's, Dracula's, Scarecrow's and Jester's use
-`tools/chibi_art.py`, drawing tools for this kind of 2D chibi buddy (numpy and Pillow only):
-smooth shapes, cel shading and rim light, eyes, brows and mouths, arms that bend at the elbow,
-cloth that swings on springs, and `build_pack`, which draws each clip, saves frames that do not
-change only once, and writes the pack. Each clip is a short function from time to a pose and
-one `render` function draws any pose, so a new dance is a new function and a line in `CLIPS`.
-To start your own, copy one of those `_source` folders into a new buddy's folder.
+**Drawn from shapes.** Kori, Ember, Scarecrow and Jester are drawn from nothing but shapes.
+(Scarecrow and Jester follow an AI-generated reference picture for their look; the script still
+draws everything.) Scarecrow's and Jester's use `tools/chibi_art.py`, drawing tools for this
+kind of 2D chibi buddy (numpy and Pillow only): smooth shapes, cel shading and rim light, eyes,
+brows and mouths, arms that bend at the elbow, cloth that swings on springs, and `build_pack`,
+which draws each clip, saves frames that do not change only once, and writes the pack. Each
+clip is a short function from time to a pose and one `render` function draws any pose, so a new
+dance is a new function and a line in `CLIPS`. To start your own, copy one of those `_source`
+folders into a new buddy's folder.
 
 ```bash
-cd characters/sherlock/_source
-python3 make_frames.py                 # every animation (about two minutes)
+cd characters/scarecrow/_source
+python3 make_frames.py                 # every animation (a few minutes)
 python3 make_frames.py idle walk       # only these
 python3 make_frames.py --sheet         # also sheet.png, a few frames of every animation
-python3 make_frames.py --showcase      # the picture in the README (docs/sherlock.png)
+python3 make_frames.py --showcase      # the picture in the README (docs/scarecrow.png)
 ```
 
 A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the size, and gets
-a `scale` in `character.json` so the app draws it back up to size: that is how the two
+a `scale` in `character.json` so the app draws it back up to size: that is how the
 ten-second dances keep their memory down.
 
-**From one picture, as a puppet.** Pebble, Lark and Rowan each start from a single finished
-picture of the character (`reference.*` in the `_source` folder; theirs were made by the app's
-author with an AI image generator). The script cuts the picture into parts (a head, arms, legs,
-a cape, whatever is held), paints in what each part covered, and moves, turns and bends the
-parts frame by frame like a cut-out puppet, with `tools/puppet_art.py`; `build_pack` then
-writes the pack as above. Standing still, the buddy is the picture, line for line. Use this
-when you have one picture you love and want it to move without it being redrawn:
+**From one picture, as a puppet.** Pebble, Lark, Rowan, Sherlock and Dracula each start from a
+single finished picture of the character (`reference.*` in the `_source` folder; theirs were
+made by the app's author with an AI image generator). The script cuts the picture into parts (a
+head, arms, legs, a cape, whatever is held), paints in what each part covered, and moves, turns
+and bends the parts frame by frame like a cut-out puppet. Standing still, the buddy is the
+picture, line for line. Use this when you have one picture you love and want it to move without
+it being redrawn.
+
+There are two kits for it, written at the same time for different buddies; either can be
+copied. Pebble, Lark and Rowan use `tools/puppet_art.py`, and `build_pack` from
+`tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
+`tools/paper_puppet.py`, which also builds the pack itself, at 30 frames a second.
+
+With `tools/puppet_art.py`:
 
 1. Put the picture in `characters/<name>/_source/`, with an empty file called `.gdignore`
    beside it so that Godot does not import it. A plain background of one colour is easiest to
@@ -274,10 +281,58 @@ python3 make_frames.py --still still.png   # at rest, large, on white, green and
 python3 make_frames.py                     # every animation (about three and a half minutes)
 ```
 
-What a puppet cannot do is show a side the picture does not have: it cannot turn round, and a
-pose far from the picture's own needs the hidden bits painted by the script (each buddy's
-`_source/README.md` lists what its script paints). Faces change by painting over the picture's
-own: lids for a blink, a small new mouth.
+With `tools/paper_puppet.py` (each buddy's `_source/README.md` tells its own story):
+
+1. **Off the paper.** `lift()` takes the figure off its background, and off the shadow drawn
+   under its feet, with a soft edge that carries none of the background's colour.
+2. **Cut along the drawn lines.** A `Cut` splits the figure into parts (head, eyes, brows,
+   mouth, arms, legs, coat...), the one in front first. A part is an outline: a list of
+   points, between which the script follows the drawn line by itself (`free()` points are
+   joined by straight cuts instead). To find the points, enlarge a piece of the picture with a
+   labelled grid and read them off:
+
+   ```bash
+   python3 tools/paper_puppet.py grid reference.jpg piece.png 300,400,660,600
+   ```
+
+3. **Paint in what was hidden.** A part's outline goes round all of it, the bits behind other
+   parts included. Those bits are painted in from the part's own colours and grain, and given
+   the outline they would have had. They only show when a part moves.
+4. **Pose it.** A pose says where each part is: moved, turned about a joint, and bent softly
+   where some of it should follow one joint and some another (a hand at the wrist, a cape
+   hanging from an arm). Eyes close by moving their own lashes. Things the picture does not
+   have (a bat, a violin, an open mouth) are painted by the script in the picture's style.
+5. **Animate it.** Each clip is a short function from time to a pose. The kit's own
+   `build_pack` draws every clip at 30 frames a second, working out each pixel from where in
+   the picture it comes from, so parts move by fractions of a pixel and nothing snaps; it
+   measures how steadily each clip moves and says so; it times each change of frame to fall
+   between the instants the app draws at, so that no frame is shown twice or skipped (which is
+   why a clip that loops while moving ends with its first frame once more, for a moment); and
+   it deletes the pack's old sheets before writing the new ones.
+
+```bash
+cd characters/dracula/_source
+python3 make_frames.py                 # every animation (about five minutes)
+python3 make_frames.py idle walk       # only these
+python3 make_frames.py --parts p.png   # the picture cut into its parts, to check the cut
+python3 make_frames.py --outlines p.png                    # the picture with every part tinted and outlined
+python3 make_frames.py --preview p.png idle 1.5 2.0 2.5    # moments of a clip, side by side
+python3 make_frames.py --showcase      # the picture in the README (docs/dracula.png)
+```
+
+To start your own from it, copy `characters/dracula/_source` into a new buddy's folder (with its
+empty `.gdignore`), put your picture in as `reference.jpg`, and work through `cut_picture()`,
+the joints at the top of the script, and `layers()`. Sherlock's script shows the harder cases:
+a hat that comes off, a thing held in a hand, an arm too short to reach where it must.
+
+Either way, expect it to take patience: reading points off the picture, checking the cut,
+trying poses. What a puppet cannot do is show a side the picture does not have: it cannot turn
+round, and a pose far from the picture's own needs the hidden bits painted by the script (each
+buddy's `_source/README.md` lists what its script paints). Faces change by painting over the
+picture's own (lids for a blink, a small new mouth) or by moving it (lashes that come down).
+The frames are made of the picture, so use one you made or may use, and say where it came from
+(see [AI_DISCLOSURE.md](AI_DISCLOSURE.md) for how this project does). Such a pack is heavier
+than a drawn one: a picture with grain in it packs less tightly than flat colour.
 
 ### Checking your character
 
