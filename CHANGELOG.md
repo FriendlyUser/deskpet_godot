@@ -38,6 +38,10 @@
   Dracula), and its picture is in the repository, like Pebble's, Lark's and Rowan's.
   `docs/MAKING_CHARACTERS.md` points to its script for a four-legged animal, for white fur on
   white paper, and for artwork that faces left.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all twelve buddies, six at a time: Frankie
+  and Biscuit are new in them. A buddy whose picture looks to the left stands on that stage as
+  its picture has it.
 
 ### Checked
 - On Godot 4.8 RC 1: the 531 headless checks (9 of them Biscuit's own, and its turns in the
