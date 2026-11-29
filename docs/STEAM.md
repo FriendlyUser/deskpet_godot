@@ -14,7 +14,7 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 | **Achievements** | 23, unlocked by using the app (clicks, throws, dances, parties, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
-| **Rich presence** | Friends see "Dancing the Moonwalk with Kori". | `steam/rich_presence/english.vdf` |
+| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified Chinese or Japanese. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `japanese.vdf`) |
 | **Steam Cloud** | Settings, buddies and achievements follow the player between computers. Needs no code: set up Auto-Cloud (below). | Steamworks only |
 | **SteamPipe** (uploading builds) | A script for uploading by hand, and an optional job in the automatic build. | `steam/upload.sh`, `.github/workflows/build.yml` |
 | **Steam Deck** | In gaming mode the mates live in the app's own window, as on a phone. In desktop mode they walk about the desktop. | `app/platform.gd` |
@@ -128,6 +128,10 @@ are the ones the app shows; change them in `config/achievements.json` and here t
 Ready-made 256 x 256 icons are in `steam/achievement_icons/` (made by
 `godot --headless -s tools/steam/make_achievement_icons.gd` from Kori and Ember's pictures; swap
 in drawn ones whenever you like). Steamworks can make the grey "unachieved" icon from each.
+Steamworks also takes each name and description in other languages, for the Steam overlay and
+library: the Simplified Chinese and Japanese ones the app shows are in
+`config/translations/zh_CN.json` and `ja.json` (`achievement.<API name>.name` and
+`.description`).
 
 | API name | Name | Description | Unlocked when | Hidden |
 | --- | --- | --- | --- | --- |
@@ -169,8 +173,9 @@ nobody can earn `ADOPTED`.
 
 ### Rich presence (Community > Rich Presence)
 
-Upload `steam/rich_presence/english.vdf`. Copy it for each language you translate the store
-page into.
+Upload `steam/rich_presence/english.vdf`, `schinese.vdf` (Simplified Chinese) and
+`japanese.vdf`, one file for each language. For another language, copy `english.vdf` and
+translate it, changing "english" in both places.
 
 ### Steam Cloud (Steam Cloud)
 
@@ -237,9 +242,12 @@ days for each.
 - **A trailer.** `tools/tutorial/` records the 81-second tour from the app itself; a shorter,
   livelier cut makes a good store trailer.
 - **Description, tags, languages.** Tags that fit: Casual, Cute, Relaxing, Simulation, Idler,
-  Level Editor (Buddy Studio). The
-  app is in English; every word in it can be translated (`config/labels.json`,
-  `config/help/`, `config/achievements.json`).
+  Level Editor (Buddy Studio). The app's interface (menus, Buddy Studio, the Settings page,
+  the achievements) is in English, Simplified Chinese and Japanese, so tick **Interface** for
+  those three in the store's language table; the help pages are in English only, and the app
+  has no sound. The Chinese and Japanese were translated with an AI model and still want a
+  native speaker's eye before launch. Another interface language needs no code, only one more
+  file in `config/translations/`.
 - **System requirements.** Windows 10 or newer (64-bit), macOS (Intel or Apple Silicon), Linux
   (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility" renderer).
   Check Godot 4.8's own minimums for macOS.

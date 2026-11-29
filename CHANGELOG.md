@@ -80,6 +80,13 @@
   the message was never seen, and five seconds later **Remind me again in 5 minutes** had gone
   from the menu as well. Now a note that comes while a reminder is showing waits until the
   reminder has gone (after 20 seconds, or when the buddy is clicked).
+- **The Chinese and Japanese translations are said to be AI-made** in the AI disclosure
+  (`docs/AI_DISCLOSURE.md`, its suggested answer for Steam's content survey too), on the About
+  page, in all three languages, and in the README's "Made with AI"; the help and the README's
+  known limitations said so already. **The Steam guide** (`docs/STEAM.md`) still said the app
+  was in English and to upload only `english.vdf`: it now says to tick English, Simplified
+  Chinese and Japanese for the interface, to upload all three rich presence files, and where
+  the translated achievement names are for Steamworks.
 
 ### Checked
 - On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break

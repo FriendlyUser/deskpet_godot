@@ -754,15 +754,15 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that make the pictures of its buddies) was written by **Claude**,
-Anthropic's AI model, in Claude Code, with David Li directing the work. Every such commit says
-so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula
-are made from pictures the author made with an AI image generator, and Twiga and Kibo from an
-AI-generated picture the author supplied**: a script cuts each picture into parts and animates
-them, so what you see of those eight is AI-generated artwork, animated by code. Scarecrow,
-Jester and Frankie follow AI-generated reference pictures that are not in the app; they, Kori
-and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound or
-video generator was used.
+help, the Simplified Chinese and Japanese translations, and the scripts that make the pictures
+of its buddies) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
+directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. **Pebble,
+Lark, Rowan, Biscuit, Sherlock and Dracula are made from pictures the author made with an AI
+image generator, and Twiga and Kibo from an AI-generated picture the author supplied**: a script
+cuts each picture into parts and animates them, so what you see of those eight is AI-generated
+artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated reference pictures
+that are not in the app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by
+the app's own code. No AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
