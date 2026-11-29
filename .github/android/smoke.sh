@@ -223,9 +223,7 @@ else
   # Android's picker is not ours to test, and it moves about between versions.
   echo "SKIP  the file was not found in the phone's file picker, so adding a character was not tried"
   # Back closes the picker. If the picker never opened, the app is still in front, and Back
-  # would close its Settings page instead (and the next Back, the app). One of Android's boxes
-  # in front would be taken for the picker and given the Back, so any is cleared away first.
-  patience picker-back
+  # would close its Settings page instead (and the next Back, the app).
   if adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | grep -q "$pkg"; then
     echo "(the picker is not open)"
   else
@@ -237,10 +235,13 @@ fi
 log "closing Settings with the Back button"
 # One of Android's boxes can take the Back key just as it takes a touch (see press_until), so
 # when the app does not say that Settings closed, whatever is in the way is dealt with and Back
-# is pressed again: three tries in all. (A Back that did arrive is logged well within the wait,
-# so Back is never pressed again after the page has closed, when it would close the app.)
+# is pressed again: three tries in all. Once the page has closed, another Back would close the
+# app. A Back that did arrive is logged well within the wait, and the log is looked at again
+# before each press: the Back for the picker above closes the page instead when one of Android's
+# boxes hid that the picker was not open.
 for try in 1 2 3; do
   patience "back-$try"
+  app_log | grep -q -F "Settings closed" && break
   adb shell input keyevent KEYCODE_BACK
   wait_for "Settings closed" 20 && break
   echo "(the app did not answer the Back button: try $try of 3)"
