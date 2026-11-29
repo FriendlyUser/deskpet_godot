@@ -1673,11 +1673,14 @@ func _say_fixed(was_broken: bool) -> void:
 ## [param clashes] (in words), and settled: with [param file_wins] the files win; otherwise as
 ## Reload list settles it (see [method _merge_from_disk]). [param touched] (clip key -> true) are
 ## animations that count as changed on disk whatever their files say (they were just given
-## pictures here, so what they clash with is not noted). Returns a new state;
+## pictures here, so what they clash with is not noted); then the name adding them gives a buddy
+## that had none (see [method _named_by_adding]) is no change on disk either, so a name typed
+## here is no clash with it. Returns a new state;
 ## [param state] is not changed, but the new one may share its animations.
 func _merged_state(state: Dictionary, before: Dictionary, now: Dictionary, disk: Dictionary, touched: Dictionary,
 		clashes: Array[String], file_wins: bool) -> Dictionary:
-	var options := _merged_options(state["options"], before["options"], now["options"], clashes, file_wins)
+	var named: Dictionary = _named_by_adding(before["options"]) if not touched.is_empty() else before["options"]
+	var options := _merged_options(state["options"], before["options"], now["options"], clashes, file_wins, named)
 	var sources: Dictionary = state["sources"]
 	var merged := {}
 	var keys := {}
@@ -1702,14 +1705,17 @@ func _merged_state(state: Dictionary, before: Dictionary, now: Dictionary, disk:
 ## The character's own settings (see [method _options_entry]) from how they are edited here
 ## ([param mine]), how they were last read or saved ([param was]) and how they are on disk now
 ## ([param disk]): each from the side that changed it. One changed in both, in different ways,
-## is added to [param clashes]; it is kept as changed here, unless [param file_wins].
+## is added to [param clashes]; it is kept as changed here, unless [param file_wins]. A setting
+## on disk that is as [param also_was] has it (the settings as adding pictures leaves them, see
+## [method _merged_state]) did not change there.
 func _merged_options(mine: Dictionary, was: Dictionary, disk: Dictionary, clashes: Array[String],
-		file_wins: bool) -> Dictionary:
+		file_wins: bool, also_was: Dictionary = {}) -> Dictionary:
 	var out := disk.duplicate()
 	for field: String in mine.keys():
 		if _same(mine[field], was[field]):
 			continue  # (not changed here: as it is on disk)
-		if not _same(disk[field], was[field]) and not _same(disk[field], mine[field]):
+		var changed_on_disk := not _same(disk[field], was[field]) and not (also_was.has(field) and _same(disk[field], also_was[field]))
+		if changed_on_disk and not _same(disk[field], mine[field]):
 			clashes.append("the buddy's %s changed both here and on disk" % OPTION_WORDS[field])
 			if file_wins:
 				continue

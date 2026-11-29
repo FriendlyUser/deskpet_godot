@@ -39,13 +39,24 @@ class_name BuddyImporter
 ## then it stays where it is.
 ## [br]- the old picture of an animation character.json lists, once nothing uses it and its name
 ## would make the app take it for an animation of its own (sit_2.png, once sit is given another).
-## [br]Hidden files and folders (.git, .gitignore...) stay in the buddy's folder too. A link
-## inside it to a file or folder elsewhere becomes a copy of it, and what it leads to is left as
-## it is. A buddy's folder that is itself a link to a folder elsewhere (a symbolic link, or a
-## junction on Windows) is updated where that folder is, and the link goes on leading to it.
-## Left out of the new folder are only Godot's own bookkeeping files ([constant SKIP_EXTENSIONS])
-## and the importer's own ".staging-" and ".old-" folders; and character.json is written anew,
-## with what it said and what changed, so // comments in it are not kept.
+## [br]- Godot's own file for a picture moved there (sleep.png.import) goes with it, unless a new
+## picture of that name takes its place (then it stays, for that one); and one whose file is not
+## there any more (ghost.png.import, which would stop the app loading the buddy).
+## [br]Everything else stays as it is: hidden files and folders (.git, .gitignore...), Godot's own
+## files ([constant SKIP_EXTENSIONS]: a picture's .import file keeps how Godot imports it), and
+## each file's permissions (a script stays one that can be run, where the system has them). A
+## link inside the buddy's folder to a file or folder elsewhere (a symbolic link, or a junction on
+## Windows) stays a link, and nothing is written through one: a link that a new file of its name
+## takes the place of is moved into [constant SET_ASIDE] as a link, and a linked folder that a new
+## file goes into (updating from a folder, as the inbox does) becomes a folder of the buddy's own
+## first, a copy of what it led to; what a link leads to is never changed. (Where a link cannot be
+## made again, as on Windows without Developer Mode or an administrator, it becomes a copy of what
+## it leads to, and that is noted.) A buddy's folder that is itself a link to a folder elsewhere is updated where
+## that folder is, and the link goes on leading to it; one that cannot be followed for certain
+## (it leads nowhere, or cannot be read or opened) is refused, and nothing is changed.
+## Left out of the new folder are only the importer's own ".staging-" and ".old-" folders; and
+## character.json is written anew, with what it said and what changed, so // comments in it are
+## not kept.
 ##
 ## Every function returns [BuddyImporter.Result]s (or a [String] problem), never throws, and is
 ## safe to run on a background thread.
@@ -77,8 +88,15 @@ const SHEET_COLUMNS := 8
 ## What a ".import" file must say so Godot exports a picture as it is (see the README's
 ## "Exporting"). Written next to pictures saved inside the project.
 const KEEP_IMPORT := "[remap]\n\nimporter=\"keep\"\n"
-## Files that are never copied: Godot's own bookkeeping.
+## Godot's own bookkeeping files. They are never copied from outside, nor into a new buddy; a
+## buddy being updated keeps its own (see [method _copy_own]).
 const SKIP_EXTENSIONS := ["import", "uid", "remap"]
+## The most links followed one after another to find where a buddy's folder really is (see
+## [method _resolved]); more, and they are taken to lead round in a circle.
+const MAX_LINKS := 40
+## The deepest a buddy's folder is copied (see [method _copy_own]): deeper, and a link inside it
+## is taken to lead back into it.
+const MAX_DEPTH := 32
 ## The only kinds of file taken from a folder or .zip someone hands the app: pictures, GIFs,
 ## character.json (and a buddy's other notes). Everything else is left behind, above all
 ## anything Godot could run or load: a script or a scene in a download is not a picture.
@@ -318,7 +336,7 @@ static func add_files(character_dir: String, files: PackedStringArray, clip_key:
 	var dir := character_dir.trim_suffix("/")
 	if ResourceLoader.exists(dir.path_join(CharacterLibrary.DRAWN_SCRIPT)):
 		return _failure(dir, "This buddy is drawn in code; pictures cannot be added to it.")
-	if not DirAccess.dir_exists_absolute(dir):
+	if not _folder_there(dir):  # (a link that leads nowhere is refused with a message of its own)
 		return _failure(dir, "The buddy's folder was not found.")
 	if files.is_empty():
 		return _failure(dir, "No files were given.")
@@ -643,14 +661,14 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 		id += "-2"
 		result.notes.append("'%s' is the built-in character's name, so this one is '%s'." % [CharacterLibrary.BUILT_IN_ID, id])
 	var dest := dest_root.path_join(id)
-	var exists := DirAccess.dir_exists_absolute(dest)
+	var exists := _folder_there(dest)
 	if mode == Mode.NEW and (exists or (not exact_folder and _is_taken_elsewhere(id, dest_root))):
 		# A new buddy never takes the place of one that is there: not in this folder, and not
 		# of one that comes with the app either (a picture called kori.png dropped on a mate
 		# would otherwise quietly replace Kori in the menu). It gets a name of its own.
 		var wanted := id
 		var number := 2
-		while DirAccess.dir_exists_absolute(dest_root.path_join(id)) or (not exact_folder and _is_taken_elsewhere(id, dest_root)):
+		while _folder_there(dest_root.path_join(id)) or (not exact_folder and _is_taken_elsewhere(id, dest_root)):
 			id = "%s-%d" % [wanted, number]
 			number += 1
 		dest = dest_root.path_join(id)
@@ -660,17 +678,19 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 		return result
 
 	# A buddy's folder may be a link to a folder kept elsewhere: updating it changes that folder,
-	# so the link goes on leading to the buddy (see _real_folder).
+	# so the link goes on leading to the buddy (see _real_folder). One that cannot be followed
+	# for certain is refused, and nothing is changed.
 	var real := dest
-	if exists and mode == Mode.UPDATE:
+	if exists and mode == Mode.UPDATE and _is_link(dest):
 		real = _real_folder(dest)
 		var refused := _link_refused(dest, real, dest_root)
 		if refused != "":
 			result.error = refused
 			return result
 	elif exists and mode == Mode.REPLACE and _is_link(dest):
+		var led_to := _real_folder(dest)
 		result.notes.append("%s was a link to %s: it is now a folder of its own, and the folder it led to is left as it is." % [
-			dest, _real_folder(dest)])
+			dest, led_to if led_to != "" else "a folder that could not be found"])
 	var staging := real.get_base_dir().path_join(".staging-%s-%d" % [id, Time.get_ticks_usec()])
 	if DirAccess.make_dir_recursive_absolute(staging) != OK:
 		result.error = "Could not make a folder in %s to build the new files in." % real.get_base_dir()
@@ -705,9 +725,11 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 	if mode == Mode.UPDATE:
 		var seed := dest if DirAccess.dir_exists_absolute(dest) else _find_existing(id, dest.get_base_dir())
 		if seed != "":
-			var copied := _copy_tree(seed, staging, null, result)
+			# (The buddy's own folder is copied as it is, links and Godot's files included; one
+			# from another characters folder, the app's own say, as a new buddy is.)
+			var copied := _copy_own(seed, staging, result) if seed == dest else _copy_tree(seed, staging, null, result)
 			if copied == "" and seed == dest:
-				copied = _copy_hidden(seed, staging)  # (those at the top are moved across: see _swap_in)
+				_set_aside_orphans(staging, result)
 			if copied != "":
 				return copied
 			manifest = read_manifest(seed)
@@ -814,6 +836,9 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 
 	# Write it, keeping the source's comments when nothing but its name changes.
 	var manifest_path := staging.path_join(SpritePackLoader.MANIFEST_NAME)
+	var unlinked := _no_link_at(staging, SpritePackLoader.MANIFEST_NAME, result)
+	if unlinked != "":
+		return unlinked
 	# (Without a starting point or converted GIFs, the manifest is exactly the source's.)
 	var plain_copy := src_manifest_text != "" and not seeded and converted.is_empty()
 	if plain_copy:
@@ -963,15 +988,26 @@ static func _kept_because(place: String, kept: Dictionary) -> String:
 
 ## Moves [param place], a file or folder in [param dir] ("sleep.png", or "_originals/wave.gif"
 ## deeper down), into its [constant SET_ASIDE] folder, at the same place in there, under a name
-## not taken there yet ("sleep (2).png" if an earlier sleep.png is there). What was moved is
-## listed in [param result] (see [member Result.set_aside]). Returns the name it has there, or ""
-## if it could not be moved (it then stays where it is).
-static func _set_aside(dir: String, place: String, result: Result = null) -> String:
+## not taken there yet ("sleep (2).png" if an earlier sleep.png is there). A link is moved as
+## it is, so what it leads to stays where it is. With [param bookkeeping], Godot's own files
+## for it ([constant SKIP_EXTENSIONS]: sleep.png.import...) go with it, under its new name.
+## What was moved is listed in [param result] (see [member Result.set_aside]). Returns the name
+## it has there, or "" if it could not be moved (it then stays where it is).
+static func _set_aside(dir: String, place: String, result: Result = null, bookkeeping: bool = true) -> String:
+	if _no_link_on_the_way(dir, place, result) != "" or _no_link_on_the_way(dir, SET_ASIDE.path_join(place), result) != "":
+		return ""
 	var aside := dir.path_join(SET_ASIDE)
 	DirAccess.make_dir_recursive_absolute(aside.path_join(place).get_base_dir())
-	var target := _free_name(aside, place)
+	var sidecars := PackedStringArray()
+	if bookkeeping:
+		for extension: String in SKIP_EXTENSIONS:
+			if FileAccess.file_exists(dir.path_join(place) + "." + extension):
+				sidecars.append("." + extension)
+	var target := _free_name(aside, place, sidecars)
 	if DirAccess.rename_absolute(dir.path_join(place), target) != OK:
 		return ""
+	for sidecar in sidecars:
+		DirAccess.rename_absolute(dir.path_join(place) + sidecar, target + sidecar)
 	if result != null:
 		result.set_aside.append(place)
 	return target.get_file()
@@ -979,15 +1015,21 @@ static func _set_aside(dir: String, place: String, result: Result = null) -> Str
 
 ## Writes [param bytes] as the file [param place] in [param dir] (the staging folder of a buddy).
 ## A file of that name there already with other bytes is not written over: it is moved into
-## [constant SET_ASIDE] first (see [method _set_aside]), and that is noted in [param result]. One
-## with the same bytes is left as it is. Returns "" or what went wrong; if the old file cannot
-## be moved aside, nothing is written, so the add fails rather than lose it.
+## [constant SET_ASIDE] first (see [method _set_aside]; Godot's own files for it stay, for the
+## new one), and that is noted in [param result]. One with the same bytes is left as it is.
+## Nothing is written through a link (see [method _no_link_on_the_way]): a link of that name is
+## moved aside the same way, unless what it leads to has the same bytes. Returns "" or what went
+## wrong; if the old file cannot be moved aside, nothing is written, so the add fails rather
+## than lose it.
 static func _write_into(dir: String, place: String, bytes: PackedByteArray, result: Result) -> String:
+	var unlinked := _no_link_on_the_way(dir, place, result)
+	if unlinked != "":
+		return unlinked
 	var path := dir.path_join(place)
-	if FileAccess.file_exists(path):
-		if FileAccess.get_file_as_bytes(path) == bytes:
+	if FileAccess.file_exists(path) or _marked_as_link(path):
+		if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == bytes:
 			return ""
-		var moved := _set_aside(dir, place, result)
+		var moved := _set_aside(dir, place, result, false)
 		if moved == "":
 			return "Could not move the old %s aside, so it was not written over." % place
 		if result != null:
@@ -1133,7 +1175,7 @@ static func _place_frames(files: PackedStringArray, staging: String, key: String
 	var base := _safe_base(key)
 	var folder := base
 	var number := 2
-	while DirAccess.dir_exists_absolute(staging.path_join(folder)) or FileAccess.file_exists(staging.path_join(folder)):
+	while _folder_there(staging.path_join(folder)) or FileAccess.file_exists(staging.path_join(folder)):
 		folder = "%s_%d" % [base, number]
 		number += 1
 	var ordered := Array(files)
@@ -1299,8 +1341,10 @@ static func _copy_tree(from: String, to: String, gifs: Variant, result: Result, 
 
 
 ## Copies one file. Pictures inside an exported build that Godot imported as textures are
-## saved back out as pictures. Returns "" or what went wrong.
-static func _copy_file(from: String, to: String) -> String:
+## saved back out as pictures. With [param marks], the copy also gets the file's permissions (so
+## a script stays one that can be run; where the system has them, not on Windows) and its hidden
+## mark (where the system has one, as Windows and macOS do). Returns "" or what went wrong.
+static func _copy_file(from: String, to: String, marks: bool = false) -> String:
 	var read: Variant = _bytes_of(from)
 	if read is String:
 		return read
@@ -1311,6 +1355,12 @@ static func _copy_file(from: String, to: String) -> String:
 		return "Could not write %s (%s)" % [to, error_string(FileAccess.get_open_error())]
 	file.store_buffer(bytes)
 	file.close()
+	if marks:
+		var permissions := FileAccess.get_unix_permissions(from)
+		if permissions != 0:
+			FileAccess.set_unix_permissions(to, permissions)
+		if FileAccess.get_hidden_attribute(from):
+			FileAccess.set_hidden_attribute(to, true)
 	return ""
 
 
@@ -1357,7 +1407,7 @@ static func _write_text(path: String, text: String) -> String:
 ## wrong.
 static func _swap_in(staging: String, dest: String, result: Result = null, carry: bool = false) -> String:
 	var old := ""
-	if DirAccess.dir_exists_absolute(dest):
+	if _folder_there(dest):  # (a link that leads nowhere is moved away too, see _install)
 		old = dest.get_base_dir().path_join(".old-%s-%d" % [dest.get_file(), Time.get_ticks_usec()])
 		if DirAccess.rename_absolute(dest, old) != OK:
 			return "Could not replace %s: is one of its files open in another program?" % dest
@@ -1391,34 +1441,98 @@ static func _carry_hidden(old: String, new: String) -> PackedStringArray:
 	return stuck
 
 
-## Copies the hidden files and folders inside the sub-folders of [param from] (a buddy being
-## updated; not those at its top, which [method _carry_hidden] moves) to the same places in
-## [param to], its staging copy, which [method _copy_tree] leaves them out of (see
-## [method _hidden_in]): a ".DS_Store" in idle/, say. So they stay with their folder, also when it
-## is moved aside. Returns "" or what went wrong.
-static func _copy_hidden(from: String, to: String, top: bool = true) -> String:
-	if not top:
-		var hidden := _hidden_in(from)
-		for file: String in hidden["files"]:
-			var copied := _copy_file(from.path_join(file), to.path_join(file))
-			if copied != "":
-				return copied
-		for sub: String in hidden["folders"]:
-			var all := _copy_all(from.path_join(sub), to.path_join(sub))
-			if all != "":
-				return all
-	for sub in _all_dirs(from):  # (the folders the staging copy went into)
-		var deeper := _copy_hidden(from.path_join(sub), to.path_join(sub), false)
+## Copies the buddy's own folder [param from] (one being updated) into [param to], its staging
+## copy, as it is: Godot's own files ([constant SKIP_EXTENSIONS]: a picture's .import file keeps
+## how Godot imports it) and the hidden files deeper down included, each file with its
+## permissions and hidden mark (see [method _copy_file]), and each link inside it (a symbolic
+## link, or a junction on Windows) as a link to the same place, not a copy of what it leads to
+## (see [method _copy_link]). Left out at the top ([param depth] 0) are the hidden files and
+## folders, which are moved across once the new folder is in place (see [method _carry_hidden]),
+## and the importer's own ".staging-" and ".old-" folders. Returns "" or what went wrong.
+static func _copy_own(from: String, to: String, result: Result, depth: int = 0) -> String:
+	if depth > MAX_DEPTH:
+		return "%s goes too deep (does a link inside it lead back into it?)." % from
+	DirAccess.make_dir_recursive_absolute(to)
+	var access := DirAccess.open(from)
+	if access == null:
+		return "Could not read %s." % from
+	access.include_hidden = true
+	var moved_later := _hidden_in(from) if depth == 0 else {"files": PackedStringArray(), "folders": PackedStringArray()}
+	var real := ""  # (where this folder really is, worked out once there is a link in it; see _is_link)
+	for file in access.get_files():
+		if (moved_later["files"] as PackedStringArray).has(file):
+			continue
+		if access.is_link(file) and real == "":
+			real = _resolved(from)
+		var copied := _copy_link(from.path_join(file), to.path_join(file), result, depth) \
+				if access.is_link(file) and _is_link(from.path_join(file), real) \
+				else _copy_file(from.path_join(file), to.path_join(file), true)
+		if copied != "":
+			return copied
+	for sub in access.get_directories():
+		if depth == 0 and ((moved_later["folders"] as PackedStringArray).has(sub) or sub.begins_with(".staging-") or sub.begins_with(".old-")):
+			continue
+		if access.is_link(sub) and real == "":
+			real = _resolved(from)
+		var deeper := _copy_link(from.path_join(sub), to.path_join(sub), result, depth) \
+				if access.is_link(sub) and _is_link(from.path_join(sub), real) \
+				else _copy_own(from.path_join(sub), to.path_join(sub), result, depth + 1)
 		if deeper != "":
 			return deeper
 	return ""
 
 
+## Moves into [constant SET_ASIDE] each of Godot's own files ([constant SKIP_EXTENSIONS]) under
+## [param dir] (the staging copy of a buddy, see [method _copy_own]) whose file is not there
+## (ghost.png.import, once ghost.png has gone): the app would look for that file, and not load the
+## buddy. Nothing in what a link leads to, nor in [constant SET_ASIDE] itself, is moved. What was
+## moved is noted in [param result]. [param inside] is the path so far (for the folders in it).
+static func _set_aside_orphans(dir: String, result: Result, inside: String = "") -> void:
+	var here := dir.path_join(inside) if inside != "" else dir
+	var access := DirAccess.open(here)
+	if access == null:
+		return
+	access.include_hidden = true
+	for file in access.get_files():
+		var place := inside.path_join(file) if inside != "" else file
+		if SKIP_EXTENSIONS.has(file.get_extension().to_lower()) and not _name_taken(here.path_join(file.get_basename())) \
+				and _set_aside(dir, place, result, false) != "" and result != null:
+			result.notes.append("%s was moved into %s, as %s is not there." % [place, SET_ASIDE, place.get_basename()])
+	for sub in access.get_directories():
+		if not (inside == "" and sub == SET_ASIDE) and not _is_link(here.path_join(sub)):
+			_set_aside_orphans(dir, result, inside.path_join(sub) if inside != "" else sub)
+
+
+## Makes [param to] a link to the place the link [param from] (inside a buddy being updated)
+## leads to, saying it as [param from] says it, so a folder of frames other buddies share stays
+## one they share. The new link must show what [param from] shows (the system says so; for a link
+## that leads nowhere, it must say the same). Where a link cannot be made so (on Windows, making
+## one takes Developer Mode or an administrator), [param to] is a copy of what [param from] leads to
+## instead, as every link inside a buddy used to become, and that is noted in [param result].
+## [param depth] is how deep [param from] is (see [method _copy_own]). Returns "" or what went
+## wrong.
+static func _copy_link(from: String, to: String, result: Result, depth: int) -> String:
+	var text := _link_text(from)
+	var here := DirAccess.open(to.get_base_dir())
+	if text != "" and here != null and here.create_link(text, ProjectSettings.globalize_path(to)) == OK:
+		var leads_somewhere := FileAccess.file_exists(from) or DirAccess.dir_exists_absolute(from)
+		if (leads_somewhere and here.is_equivalent(ProjectSettings.globalize_path(to), ProjectSettings.globalize_path(from))) \
+				or (not leads_somewhere and _link_text(to) == text):
+			return ""
+		DirAccess.remove_absolute(to)  # (the link made, never what it leads to)
+	if result != null:
+		result.notes.append("%s, a link to %s, could not be kept as a link, so the buddy now has a copy of what it leads to." % [
+			from.get_file(), text if text != "" else "somewhere that could not be read"])
+	if DirAccess.dir_exists_absolute(from):
+		return _copy_own(from, to, result, depth + 1)
+	return _copy_file(from, to, true)
+
+
 ## The files and folders directly in [param dir] that copying a buddy leaves out (see
-## [method _copy_tree]): the hidden ones, whose names start with "." (a .git folder, a
-## .gitignore) or that the system marks as hidden (as Windows and macOS can). Not among them are
-## the importer's own folders (".staging-...", ".old-...") and Godot's bookkeeping files
-## ([constant SKIP_EXTENSIONS]), which are never kept. Returns {"files": [...], "folders": [...]}.
+## [method _copy_tree] and [method _copy_own]): the hidden ones, whose names start with "." (a
+## .git folder, a .gitignore) or that the system marks as hidden (as Windows and macOS can).
+## Not among them are the importer's own folders (".staging-...", ".old-..."), which are never
+## kept. Returns {"files": [...], "folders": [...]}.
 static func _hidden_in(dir: String) -> Dictionary:
 	var files := PackedStringArray()
 	var folders := PackedStringArray()
@@ -1429,7 +1543,7 @@ static func _hidden_in(dir: String) -> Dictionary:
 		var shown_folders := access.get_directories()
 		access.include_hidden = true
 		for file in access.get_files():
-			if (file.begins_with(".") or not shown_files.has(file)) and not SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
+			if file.begins_with(".") or not shown_files.has(file):
 				files.append(file)
 		for sub in access.get_directories():
 			if (sub.begins_with(".") or not shown_folders.has(sub)) and not sub.begins_with(".staging-") \
@@ -1438,105 +1552,232 @@ static func _hidden_in(dir: String) -> Dictionary:
 	return {"files": files, "folders": folders}
 
 
-## Copies the folder [param from] into [param to], everything in it, hidden files and folders
-## included, but Godot's bookkeeping files ([constant SKIP_EXTENSIONS]). Returns "" or what went
-## wrong.
-static func _copy_all(from: String, to: String) -> String:
-	DirAccess.make_dir_recursive_absolute(to)
-	var access := DirAccess.open(from)
-	if access == null:
-		return "Could not read %s." % from
-	access.include_hidden = true
-	for file in access.get_files():
-		if not SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
-			var copied := _copy_file(from.path_join(file), to.path_join(file))
-			if copied != "":
-				return copied
-	for sub in access.get_directories():
-		var deeper := _copy_all(from.path_join(sub), to.path_join(sub))
-		if deeper != "":
-			return deeper
-	return ""
-
-
 ## Deletes a folder and everything in it (only ever used on staging and temporary folders, and
 ## on a buddy's old folder once its new one is in place). A link to a folder elsewhere (a
 ## symbolic link, or a junction on Windows), whether [param path] itself or one inside it, is
 ## taken away itself: what it leads to is never touched, as that may be a folder of frames other
-## buddies share, or the user's own copy of the buddy.
+## buddies share, or the user's own copy of the buddy. Whatever the system marks as a link is
+## taken away as one first: that takes away a link itself, never what it leads to, and does not
+## take away a folder with anything in it. Only if it is still there and leads nowhere else (on
+## Windows, an ordinary folder a cloud drive keeps in step is marked so: see [method _is_link])
+## is what is in it deleted; a link that could not be taken away is left as it is.
 static func _remove_tree(path: String) -> void:
 	path = path.trim_suffix("/")
-	if _is_link(path):
+	if _marked_as_link(path):
 		DirAccess.remove_absolute(path)
-		return
+		if not _folder_there(path) or _is_link(path):
+			return
 	var access := DirAccess.open(path)
 	if access == null:
 		return
 	access.include_hidden = true
 	for file in access.get_files():
-		DirAccess.remove_absolute(path.path_join(file))
+		DirAccess.remove_absolute(path.path_join(file))  # (a link to a file is taken away itself)
 	for sub in access.get_directories():
 		_remove_tree(path.path_join(sub))  # (a link among them is taken away itself, see above)
 	DirAccess.remove_absolute(path)
 
 
-## True if [param path] is itself a link to a file or folder elsewhere (a symbolic link, or a
-## junction on Windows), rather than what it leads to. (Windows marks some ordinary folders in
-## the same way, such as those a cloud drive keeps in step: they lead nowhere else, so they are
-## no links.)
-static func _is_link(path: String) -> bool:
+## True if a folder is at [param path], or something the system marks as a link (see
+## [method _marked_as_link]), even one that leads nowhere.
+static func _folder_there(path: String) -> bool:
+	return DirAccess.dir_exists_absolute(path) or _marked_as_link(path)
+
+
+## True if the system marks [param path] itself as a link: a symbolic link; or, on Windows, any
+## "reparse point", which a junction is, but so are some ordinary folders (those a cloud drive
+## keeps in step). [method _is_link] tells which of them lead elsewhere.
+static func _marked_as_link(path: String) -> bool:
 	path = path.trim_suffix("/")
 	var parent := DirAccess.open(path.get_base_dir())
-	if parent == null or not parent.is_link(path.get_file()):
-		return false
-	var target := _link_target(path)
-	var here := ProjectSettings.globalize_path(path).simplify_path().trim_suffix("/")
-	if OS.has_feature("windows"):
-		return target.to_lower() != here.to_lower()
-	return target != here
+	return parent != null and parent.is_link(path.get_file())
 
 
-## Where the link [param path] leads, as a full path ("" if that cannot be read). A link may say
-## where it leads from where it is ("../own/kori"), or in full.
-static func _link_target(path: String) -> String:
+## What the link [param path] says it leads to, as it says it: from where it is
+## ("../own/kori") or in full; or "" if that cannot be read (see [method _link_answer]).
+static func _link_text(path: String) -> String:
+	path = path.trim_suffix("/")
 	var parent := DirAccess.open(path.get_base_dir())
 	if parent == null:
 		return ""
-	var target := parent.read_link(path.get_file()).replace("\\", "/").trim_prefix("//?/")
-	if target == "":
+	return _link_answer(parent.read_link(path.get_file()), OS.has_feature("windows"))
+
+
+## What [method DirAccess.read_link]'s answer [param raw] means: where the link leads, or "" if
+## it could not be read. Elsewhere that is the answer as it is ("" when it fails). On Windows
+## ([param windows]) the system always says it in full, every link on the way followed, with "/";
+## when it cannot read the link, Godot gives back the path itself in the system's own form, with
+## "\" (\\?\C:\...), which is no answer; and a network share comes as "UNC/server/share/...".
+static func _link_answer(raw: String, windows: bool) -> String:
+	if not windows:
+		return raw
+	if raw.contains("\\"):
 		return ""
-	if target.is_relative_path():  # (a link may say where it leads from where it is)
-		target = ProjectSettings.globalize_path(path.get_base_dir()).path_join(target)
-	return target.simplify_path().trim_suffix("/")
+	if raw.begins_with("UNC/"):
+		return "/" + raw.trim_prefix("UNC")  # (//server/share/...)
+	return raw
 
 
-## Where the folder [param dir] really is: what it leads to, if it is a link to a folder
-## elsewhere (a symbolic link, or a junction on Windows), following a link to a link too; else
-## [param dir] itself. The buddy's files are changed there, and the link stays as it is. "" if
-## a link leads nowhere, or round in a circle.
-static func _real_folder(dir: String) -> String:
-	var path := dir.trim_suffix("/")
-	for step in range(32):
-		if not _is_link(path):
-			return path if DirAccess.dir_exists_absolute(path) else ""
-		path = _link_target(path)
-		if path == "":
-			return ""
+## True if [param path] is itself a link to somewhere else (a symbolic link, or a junction on
+## Windows), rather than what it leads to. Windows marks some ordinary folders in the same way,
+## such as those a cloud drive keeps in step: they lead to themselves, so they are no links.
+## One the system marks as a link but whose link cannot be read counts as one, so it is never
+## gone into or taken for a folder of the buddy's own (see [method _real_folder]).
+## [param parent], if given, is where the folder [param path] is in really is (see
+## [method _resolved]), to save working it out again for each thing in one folder.
+static func _is_link(path: String, parent: String = "") -> bool:
+	path = path.trim_suffix("/")
+	if not _marked_as_link(path):
+		return false
+	var text := _link_text(path)
+	if parent == "":
+		parent = _resolved(path.get_base_dir())
+	if text == "" or parent == "":
+		return true
+	var target := parent.path_join(text) if text.is_relative_path() else text
+	return not _same_path(target.simplify_path(), parent.path_join(path.get_file()))
+
+
+## The full path of [param path] with every link on the way followed, from the top down, as the
+## system follows them: so a link that says where it leads from where it is ("../own/kori") is
+## followed from where it really is, also when the folder it is in is reached through another
+## link (a data folder moved to another disk and linked back, say), and ".." goes up from where
+## a link led. "" if a link on the way cannot be read, or links lead round in a circle.
+static func _resolved(path: String) -> String:
+	return _follow(ProjectSettings.globalize_path(path), [MAX_LINKS])
+
+
+## [method _resolved] for the full path [param full], with [param left] (an [Array] holding one
+## [int]) the number of links that may still be followed on the way.
+static func _follow(full: String, left: Array) -> String:
+	if OS.has_feature("windows"):
+		full = full.replace("\\", "/")
+	var top := _top_of(full)
+	if top == "":
+		return ""
+	var at := top
+	for part in full.substr(top.length()).split("/", false):
+		if part == ".":
+			continue
+		if part == "..":
+			if at.length() > top.length():
+				at = at.get_base_dir()
+			continue
+		var next := at.path_join(part)
+		if _marked_as_link(next):
+			var text := _link_text(next)
+			if text == "":
+				return ""
+			var target := at.path_join(text) if text.is_relative_path() else text
+			if not _same_path(target.simplify_path(), next):  # (one that leads to itself is no link, see _is_link)
+				left[0] = int(left[0]) - 1
+				if int(left[0]) < 0:
+					return ""
+				next = _follow(target, left)
+				if next == "":
+					return ""
+		at = next
+	return at
+
+
+## Where the full path [param full] starts: "/", a drive ("C:/") or a network share
+## ("//server/share"); "" if it is not a full path.
+static func _top_of(full: String) -> String:
+	if full.begins_with("//"):
+		var parts := full.substr(2).split("/", false)
+		return "//%s/%s" % [parts[0], parts[1]] if parts.size() >= 2 else ""
+	if full.begins_with("/"):
+		return "/"
+	if full.length() >= 3 and full[1] == ":" and full[2] == "/":
+		return full.substr(0, 3)
 	return ""
 
 
-## Why the buddy in [param dest], a folder in the characters folder [param dest_root] whose files
-## really are in [param real] (see [method _real_folder]), cannot be updated, or "": a link that
-## leads nowhere, or to a folder that holds the characters folder itself (updating it would
-## build all of that anew).
+## True if the full paths [param a] and [param b] name the same place as text (ignoring case on
+## Windows, as the system does there).
+static func _same_path(a: String, b: String) -> bool:
+	a = a.trim_suffix("/")
+	b = b.trim_suffix("/")
+	return a.to_lower() == b.to_lower() if OS.has_feature("windows") else a == b
+
+
+## Where the buddy's folder [param dir], a link to a folder elsewhere (a symbolic link, or a
+## junction on Windows; a link to a link too), really is: the folder it leads to, every link on
+## the way followed as the system follows them (see [method _resolved]). The buddy's files are
+## changed there, and the link stays as it is. The system must say it is the very folder the
+## link shows. "" if the link leads nowhere, cannot be read or followed, leads round in a circle,
+## or the folder it leads to cannot be opened.
+static func _real_folder(dir: String) -> String:
+	var real := _resolved(dir)
+	if real == "" or not DirAccess.dir_exists_absolute(real) or DirAccess.open(real) == null:
+		return ""
+	var shown := ProjectSettings.globalize_path(dir.trim_suffix("/"))
+	var access := DirAccess.open(shown)
+	if access == null or not access.is_equivalent(shown, real):
+		return ""
+	return real
+
+
+## Why the buddy in [param dest], a link in the characters folder [param dest_root] to the folder
+## [param real] (see [method _real_folder]), cannot be updated, or "": a link that leads nowhere
+## or cannot be followed for certain, or one to a folder that holds the characters folder itself
+## (updating it would build all of that anew). Both are worked out with every link on the way
+## followed (see [method _resolved]), so a characters folder reached through a link is no way
+## round this.
 static func _link_refused(dest: String, real: String, dest_root: String) -> String:
 	if real == "":
-		return "%s is a link to a folder that could not be found, so nothing was changed." % dest
-	if real == dest:
-		return ""
-	var top := ProjectSettings.globalize_path(real).simplify_path().trim_suffix("/") + "/"
-	if (ProjectSettings.globalize_path(dest_root).simplify_path().trim_suffix("/") + "/").begins_with(top):
+		return "%s is a link to a folder that could not be found or opened, so nothing was changed." % dest
+	var root := _resolved(dest_root)
+	if root == "":
+		root = ProjectSettings.globalize_path(dest_root).simplify_path()
+	var inside := _same_path(root, real) or (root.to_lower() if OS.has_feature("windows") else root).begins_with(
+		(real.to_lower() if OS.has_feature("windows") else real).trim_suffix("/") + "/")
+	if inside:
 		return "%s is a link to %s, which holds the characters folder itself, so nothing was changed." % [dest, real]
+	return ""
+
+
+## Makes sure that nothing at [param place] inside [param dir] (the staging copy of a buddy, see
+## [method _copy_own]) is reached through a link: a folder on the way there that is a link to a
+## folder elsewhere is made a folder of its own first, holding a copy of what it leads to (see
+## [method _copy_own]), so writing or moving a file there never changes what the link leads to
+## (a folder of frames other buddies share, say). That is noted in [param result]. Returns "" or
+## what went wrong.
+static func _no_link_on_the_way(dir: String, place: String, result: Result) -> String:
+	var parts := place.split("/", false)
+	var at := dir
+	for i in range(parts.size() - 1):
+		at = at.path_join(parts[i])
+		if not _is_link(at):
+			continue
+		var text := _link_text(at)
+		var copy := at.get_base_dir().path_join(".unlinked-%s-%d" % [parts[i], Time.get_ticks_usec()])
+		var copied := _copy_own(at, copy, result, 1)
+		if copied != "" or DirAccess.remove_absolute(at) != OK or DirAccess.rename_absolute(copy, at) != OK:
+			_remove_tree(copy)
+			return "Could not make %s, a link to %s, a folder of its own to add to: %s" % [place.get_base_dir(), text,
+				copied if copied != "" else "it could not be moved"]
+		if result != null:
+			result.notes.append("%s was a link to %s; as a file was added in it, the buddy now has a folder of its own there, a copy of it, and what the link led to is left as it is." % [
+				at.trim_prefix(dir + "/"), text])
+	return ""
+
+
+## Moves a link at [param place] in [param dir] (the staging copy of a buddy) into
+## [constant SET_ASIDE] (see [method _set_aside]) before a file is written there, so the file is
+## not written into what the link leads to: character.json kept elsewhere and linked in, say.
+## That is noted in [param result]. Returns "" or what went wrong.
+static func _no_link_at(dir: String, place: String, result: Result) -> String:
+	if not _marked_as_link(dir.path_join(place)):
+		return ""
+	var text := _link_text(dir.path_join(place))
+	var moved := _set_aside(dir, place, result, false)
+	if moved == "":
+		return "Could not move %s, a link, aside to write a new one." % place
+	if result != null:
+		result.notes.append("%s was a link to %s: the link was moved into %s%s, and a file of the buddy's own written in its place." % [
+			place, text if text != "" else "somewhere that could not be read", SET_ASIDE,
+			(" (as %s)" % moved) if moved != place.get_file() else ""])
 	return ""
 
 
@@ -1555,12 +1796,15 @@ static func _all_dirs(dir: String) -> PackedStringArray:
 
 
 ## Writes a "keep" .import file next to every picture under [param dir] (see [constant KEEP_IMPORT]).
+## Nothing is written into what a link inside it leads to, nor next to a link.
 static func _write_keep_imports(dir: String) -> void:
 	for file in SpritePackLoader.list_files(dir):
-		if SpritePackLoader.is_image(file) and not FileAccess.file_exists(dir.path_join(file + ".import")):
+		if SpritePackLoader.is_image(file) and not FileAccess.file_exists(dir.path_join(file + ".import")) \
+				and not _is_link(dir.path_join(file)):
 			_write_text(dir.path_join(file + ".import"), KEEP_IMPORT)
 	for sub in _all_dirs(dir):
-		_write_keep_imports(dir.path_join(sub))
+		if not _is_link(dir.path_join(sub)):
+			_write_keep_imports(dir.path_join(sub))
 
 
 ## The picture character with this id in another characters folder, to start an update from
@@ -1618,16 +1862,26 @@ static func _newest_change(path: String) -> int:
 	return newest
 
 
-## A name in [param dir] like [param name] that is not taken yet ("cat.gif", "cat (2).gif"...).
-static func _free_name(dir: String, name: String) -> String:
+## A name in [param dir] like [param name] that is not taken yet ("cat.gif", "cat (2).gif"...),
+## nor with any of [param endings] after it (".import", for Godot's own file that goes with it).
+static func _free_name(dir: String, name: String, endings: PackedStringArray = PackedStringArray()) -> String:
 	var candidate := dir.path_join(name)
 	var n := 2
-	while FileAccess.file_exists(candidate) or DirAccess.dir_exists_absolute(candidate):
+	while _name_taken(candidate, endings):
 		var ext := name.get_extension()
 		var stem := name.get_basename() if ext != "" else name
 		candidate = dir.path_join("%s (%d)%s" % [stem, n, ("." + ext) if ext != "" else ""])
 		n += 1
 	return candidate
+
+
+## True if something is at [param path] (a file, a folder, or a link, even one that leads
+## nowhere), or at [param path] with any of [param endings] after it.
+static func _name_taken(path: String, endings: PackedStringArray = PackedStringArray()) -> bool:
+	for ending in PackedStringArray([""]) + endings:
+		if FileAccess.file_exists(path + ending) or DirAccess.dir_exists_absolute(path + ending) or _marked_as_link(path + ending):
+			return true
+	return false
 
 
 ## "Walk Cycle_8x1" without its grid: "Walk Cycle".
