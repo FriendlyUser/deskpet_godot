@@ -1,0 +1,219 @@
+# How Twiga was made
+
+Twiga is a baby giraffe ("twiga" is the Swahili word for giraffe). She is yellow with brown
+patches, with two little ossicones topped with brown knobs, a fluffy orange-brown mane and
+forelock, pink-lined ears and a small pink flower by her right ossicone, big glossy dark eyes,
+rosy cheeks, a cream muzzle with a small smile, a cream belly, and a thin tail with a brown tuft.
+In her picture she sits upright like a toddler, turned to the right, her hind legs stretched out
+in front of her, holding a leafy green twig in both front hooves.
+
+Twiga's look is a picture supplied by the project's owner: `reference.webp` in this folder (the
+left half of one picture of two new buddies side by side; Kibo, the baby gorilla, is the other
+half). Twiga is a cut-out puppet of that picture, made the same way as Biscuit. `make_frames.py`
+takes the picture off its paper, cuts it into parts, paints in what each part covered, and then
+builds every frame of every clip by moving, turning and bending those parts, with the tools in
+`tools/puppet_art.py`. Sitting still (the first frame of the idle clip) Twiga is the picture
+itself. What the picture does not have is painted by the script, in colours taken from the
+picture: eyelids, an open mouth in a few shapes, the legs she stands on to walk, the fur where
+her legs were when she stands or folds them under her, and the things in her clips (leaves,
+hearts, music notes, a twinkle, puffs of dust).
+
+The app never reads this folder (its name starts with `_`, and `.gdignore` keeps Godot out of
+it), and it is not part of the builds; it is here so the animations can be changed and rebuilt.
+
+| File | What it is |
+| --- | --- |
+| `reference.webp` | The picture Twiga is made from (723 x 720, on near-white paper). |
+| `make_frames.py` | Cuts the picture up, and builds every sprite sheet, its `.import` file, and `character.json`. |
+
+As with the other picture buddies, each clip is a sprite sheet: one WebP picture holding a grid
+of frames, ten across, read left to right and top to bottom. How long each frame is shown is
+listed in `character.json` as `"durations"`, in milliseconds. Next to each sheet is a small
+`.import` file that tells Godot to keep the picture as it is ("Keep File"): the app reads the
+pictures itself, and a kept file is still there to read in an exported game.
+
+**Twiga looks to the right**, as most buddies do, so her pack says `"facing": "right"`, and the
+app mirrors her frames when she walks to the left. In this script "forward" is to the right.
+
+## Rebuilding the animations
+
+```bash
+pip install numpy pillow
+python3 make_frames.py
+```
+
+It takes about two and a half minutes and overwrites the sheets and `character.json` in the
+folder above. Then right-click the mate and choose **Character > Reload characters** (or run
+the character preview, `res://tools/character_preview.tscn`, with F6). Running it twice gives
+the same files.
+
+```bash
+python3 make_frames.py dance_leaf_twirl walk   # rebuilds only the clips named
+python3 make_frames.py --check                 # is Twiga sitting still the picture? (numbers)
+python3 make_frames.py --parts /tmp/twiga      # saves every cut-out part there, to look at
+```
+
+## From the picture to a puppet
+
+Everything in the script is measured in the picture's own pixels ("units"), from its top-left
+corner. Frames are saved at a little over a third of that size (`DENSITY`), so a frame is the
+picture made smaller, not redrawn.
+
+**Off its paper.** A strong dark line goes all the way round Twiga, so the paper is what a flood
+of "nearly white" from the border of the picture reaches (`figure_alpha`). The flood goes pixel
+by pixel, not over a blur, so that it gets into the narrow slits of paper between the leaves of
+the twig, and it is let rise a little above white (`PAPER`), so that the faint warm wash the
+paper has right beside the line goes too; one pinhole of paper between two leaves is reached
+from a seed of its own (`HOLES`). The white glints in her eyes are inside their dark rings, out
+of its reach. Along the edge each pixel is then made as see-through as it is close to white,
+measured against the colour it runs up to, and the white is taken out of those pixels, so no
+pale rim is left on a dark desktop.
+
+**Into parts.** The twig is found by its green (nothing else in her is green) and the dark line
+round its leaves; off the front of her chest, all of it is the twig. The hooves she holds it
+with are ovals round their outlines. The other cuts are polygons along the picture's dark lines,
+read off the picture and listed in the script. Each part that lies on top of another takes the
+whole of its own outline with it, and the parts beneath are carried on under it, so that
+nothing shows through when it moves.
+
+| Part | Turns about (units) | Painted in, where the picture hid it |
+| --- | --- | --- |
+| `head`: the head, with the ossicones and the flower | the top of the neck, (330, 340) | its top under the forelock, with the line of it; the fur under each eye and each brow |
+| `tuft`: the forelock | where it grows from, (345, 150) | |
+| `ear_l`, `ear_r` | where they join the head, (252, 186) and (458, 150) | each carried on behind the head |
+| `torso`: the neck, the mane and the body | swells about its base, (330, 655); the neck bends above y = 480 | the neck up under the jaw; the mane under the edge of the head and of the left ear; the chest and belly behind the front legs and the twig, out to the front edge of the neck and chest, with its line; the belly under the near hind leg, down to an outline of its own |
+| `torso_up`: the same, for when she stands or folds her legs | as `torso` | the near hind leg gone altogether: fur where it was, and where it ran into the haunch the picture's own fur (a spot and all) fading into that |
+| `tail` | where it comes out from behind the body, (190, 598) | its root, behind the body |
+| `arm_l`, `arm_r`: the front legs | the shoulders, (284, 492) and (440, 482) | the left one under its hoof; the right one under its hoof and up under the leaves, with the line of its top |
+| `hoof_l`, `hoof_r`: the front hooves | with their legs | |
+| `twig` | where the hooves grip it, (379, 512) | its stem, behind the hooves |
+| `leg_near`, `leg_far`: the hind legs she sits on | their hips, (266, 606) and (440, 590) | the far one carried on under the belly |
+| `stand_leg_near`, `stand_leg_far`: the legs she stands on | their hips | painted (see below) |
+
+The left front leg and the near hind leg run into the body with no line. Each fades in from that
+cut over a few pixels (`JOINT`), and the body keeps the picture's own pixels under the fade, so
+with everything in its place the picture is exact, and when the leg moves its joint stays put.
+
+The floor is at y = 661 (`FEET`); that point of every frame is the anchor in `character.json`.
+
+**The face.** At rest the picture's face is not touched. For each eye there are four other
+states: half shut, shut (a curve that hangs down, with a lash at the corner), smiling (a curve
+that arches up) and screwed up tight. Each is the fur of the face carried on over the eye, with
+a line drawn on it in the colour of the eye's own dark ring. A blink goes half shut, shut, half
+shut; and whenever the eyes change between open and shut, one frame with the lids half way is
+put between. The brows are parts of their own, so that they can lift and tip. The picture's
+mouth is a small closed smile; for the others (`"o"`, `"open"`, `"yawn"`, `"grin"` and a worried
+`"wobble"`) the smile is taken out of the muzzle and a new mouth painted there, with a pink
+tongue.
+
+**Soft parts.** The ears bend over in their outer part, the forelock sways, and the tail swishes
+from its root (`flopped`). Springs drive them (`prepare`): the ears fly up when Twiga drops and
+flop out when she lands, and trail when she runs or tips her head; the tail swishes after her;
+the head sinks and bobs on landing.
+
+**The long neck.** The body above y = 480 can be pulled out of shape (`necked`): the middle of
+the neck curves over by `bend` units at its top and the neck grows `stretch` units longer, and
+the head (with everything above the top of the neck) goes with that top, turned as the neck is
+there. So she can sway her neck from side to side, stretch it up for a leaf, and curl it down to
+sleep.
+
+**Up on her legs, and with them folded.** The picture shows Twiga sitting. To walk, she gets up
+on her hind legs, like a toddler (`stand`): her body rises (`RISE`), the hind legs she sat on go,
+the body without them (`torso_up`) takes the place of the one with them, and two legs she
+stands on come out from under her, painted in the picture's yellow with its line, a spot or two
+and a brown hoof, the far one smaller in shade. They change over in one frame, a third of the
+way up, with nothing see-through between. A standing leg leans from its hip so that its hoof
+goes across, and slides up into her body (where its top is hidden) to lift its hoof or when her
+body sinks, so its hoof keeps its shape and its sole stays flat. To rest (`fold`), she sits with
+her hind legs folded under her as giraffes do: the body without its near hind leg, and the far
+one tucked in so that only its hoof shows.
+
+**The twig.** Both front hooves move together (`hands`), each front leg swinging from its
+shoulder and drawn out or in along its length, and the twig goes with them and turns. The
+hooves are drawn over the twig and the twig over the legs, as in the picture.
+
+**Things.** The leaves, the hearts, the music notes, the twinkle and the puffs of dust are
+painted from shapes with the drawing tools in `tools/chibi_art.py`, once each, in the picture's
+colours (the leaves in the twig's greens, with its olive line) and with its dark line, and put
+into frames as parts.
+
+**Checks worth repeating after a change to the cutting.** The first frame of the idle clip,
+drawn at the picture's full size, should be the picture: inside the figure no pixel differs by
+more than a few levels of 255, and its edge is exactly as see-through as the figure's own
+(`--check` prints the numbers; now 3 of 255, and 0.002). And frames should look clean on a
+white, a bright green and a nearly black ground (`--parts` saves Twiga sitting, standing and
+with her legs folded on all three).
+
+## The clips
+
+| Clip | When the app shows it, and what is in it |
+| --- | --- |
+| `idle_10x8.webp` | About, at rest: sitting as in the picture. She breathes, blinks and swishes her tail; flicks an ear; tips her head to look at her twig and sniffs a leaf, pleased; wriggles her hind hooves; and looks about the other way with an ear cocked. It begins and ends as the picture itself. |
+| `walk_10x2.webp` | Wandering: up on her hind legs, a toddle to the right (the app turns her round for the other way), her twig held to her chest. Each hoof is still on the floor while it carries her over it; her body bobs and rocks a little and her tail swings. |
+| `sit_10x8.webp` | Resting, her legs folded under her. She bends her neck down to nibble a leaf of her twig and munches it happily, yawns hugely, looks to the side and flicks an ear. |
+| `sleep_10x4.webp` | Asleep, her legs folded under her and her neck curled down, her ears gone soft, breathing slowly; an ear twitches as she dreams. The app adds the Zs. |
+| `dance_10x2.webp` | During all the built-in dance moves, which add their own body motion: sat up, bobbing, waving her twig from side to side and kicking her hooves, with a happy grin. Listed as **Happy Hooves**. |
+| `dance_leaf_twirl_10x8.webp` | **Leaf Twirl**, eight beats: she gets up on her hind legs, holds her twig up and twirls round twice on the spot (turning like a card), and leaves fly off it and flutter down round her; a little bow, and she plops down to sit again in a puff of dust. |
+| `dance_neck_sway_10x8.webp` | **Neck Sway**, eight beats: her long neck sways from side to side on the beat like a reed in the wind, her twig swaying the other way, her eyes shut happily, her hooves bouncing, and music notes float up. |
+| `dance_treetop_snack_10x8.webp` | **Treetop Snack**, eight beats: a leaf comes drifting down from high above; she spots it, stretches her long neck up and catches it in her mouth, munches it up, gulps, and is delighted: hearts, a bounce and a kick. |
+| `drag_8x1.webp` | Being carried: she hangs there, her hind legs dangling and paddling, her ears and tail drooping, a worried face, holding on to her twig. |
+| `fall_6x1.webp` | Dropping through the air: ears, tail and forelock streaming up, legs out, mouth wide open. |
+
+Clip dances get no motion from the app, so the twirls and bounces are in the frames. At the
+usual 120 BPM the eight-beat dances last four seconds.
+
+## Size and memory
+
+The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
+at once Twiga takes about 103 MB; sitting about, with only her idle clip, about 15 MB. Her three
+own dances are saved at 75% of the size (the last number of each line in `CLIPS`), and
+`character.json` gives each a `scale` that draws it back up to full size.
+
+The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
+see-through each pixel is exact. A painted picture does not pack well losslessly; like this the
+pack is under 7 MB, for a difference that cannot be seen at the size it is shown.
+
+`TARGET_HEIGHT` is how tall Twiga sitting still is on screen at 100%, in pixels (155, ossicones
+and all); `character.json`'s `height` is worked out from it (159), and comes out a little larger
+because the idle clip is a little taller than the picture when she tips her head.
+
+## Changing things
+
+Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `resting`, `asleep`,
+`happy_hooves`, `leaf_twirl`, `neck_sway`, `treetop_snack`, `carried`, `falling`). It is given
+the time in seconds and returns a pose: only what differs from `BASE`, which lists every setting
+with a comment. The ones used most:
+
+- `x`, `y`, `lean`, `squash`, `width`: the whole of her, in units and degrees (`width` -1 turns
+  her round; passing through 0 is a card turn). `pivot` is what she leans about: her feet,
+  unless given.
+- `stand` (0 sitting, 1 up on her hind legs), `sink` (up on her legs, her body lowered with her
+  knees giving) and `fold` (1: her hind legs folded under her).
+- `bend`, `stretch`: the neck curved over at its top (units, to the right) and made longer.
+- `breath`, `head`, `nod`: the body swollen with a breath; the head tipped about the top of the
+  neck, and sunk.
+- `eyes` (`"open"`, `"half"`, `"closed"`, `"happy"`, `"squint"`, or a pair, left eye first),
+  `brow_l`, `brow_r` (moved across and down, and turned) and `mouth` (`"smile"` as in the picture,
+  `"o"`, `"open"`, `"yawn"`, `"grin"`, `"wobble"`).
+- `ear_l`, `ear_r`, `tuft`, `tail`, `curl`: added to what the springs give (positive ears flop
+  down). `still` 1 stops the springs altogether.
+- `hands`: both front hooves moved across and down, and the twig turned, in units and degrees;
+  `hoof_l`, `hoof_r` move one hoof on its own. `twig` 0 leaves the twig out.
+- `leg_near`, `leg_far`: the hind legs she sits on, moved and turned about their hips;
+  `step_near`, `step_far`: the legs she stands on, each hoof carried across and lifted.
+- `behind`, `before`: other things to draw, each made with `put(part, x, y, turn, size, how
+  solid)`, or a function that is given where Twiga's parts are (the leaf in her mouth uses that).
+
+"Left" and "right" are as we look at the picture. Distances are in the picture's units: sitting,
+Twiga is 632 tall and 424 wide, tail and all, and the floor is at y = 661. The clip must end as
+it began, because it loops. `CLIPS` gives each clip its menu name, length, frames a second and
+pixel factor; to add a dance, write another function and add a line whose key starts with
+`dance_`.
+
+To change the cutting, change the polygons near the top of the script, and look at the result
+with `--parts`. If the picture itself is replaced, every polygon and pivot has to be read off
+the new one again.
+
+`WALK_SPEED` has to match how fast the app moves a walking buddy (0.55 of the idle clip's
+height a second); if the idle clip is made taller, the script says so when it builds, and gives
+the number to set, or her hooves would seem to slip.
