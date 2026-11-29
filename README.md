@@ -21,6 +21,10 @@ everything needed to make, change, brand and ship buddies of your own:
   biscuit, an apple or a cupcake to eat, or poke it and watch it lean away. Light moods (full up
   after three treats, dizzy after too many pokes) can be switched off. It all works for every
   buddy with no extra art: the treats, crumbs and hearts are drawn in code.
+- **Hide and seek**: 3 to 6 bushes spring up along the floor, and your buddy hides behind one,
+  then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
+  Two buddies on one screen can play together too: one counts while the other hides. Every
+  buddy can play, and each of the two games can be left out of a build or switched off.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the

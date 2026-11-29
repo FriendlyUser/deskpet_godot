@@ -50,6 +50,15 @@ trail of a sword, Dracula's bats, Sherlock's violin and kitten, Biscuit's biscui
 that fly off Twiga's twig and the vine Kibo swings on. The builds leave the pictures themselves
 out and carry only the frames made from them.
 
+The **bushes in hide and seek** come from an AI-generated picture too: one picture of a grass
+bush on a black background, which David Li supplied and said is AI-generated
+(`art/bushes/_source/reference.webp`). Claude wrote `art/bushes/_source/make_bushes.py`, which
+cuts the bush out of its background and makes the three bushes the game draws from it (the whole
+bush, and two smaller ones cropped from it and tinted a little); the game mirrors and scales them.
+So AI-generated art is in the app here as well: the pixels of that picture are in every bush.
+The leaves that fly up as a buddy ducks behind a bush, and everything else in the game, are drawn
+in code. The builds carry the three bushes, not the picture they come from.
+
 **What an AI image generator had a part in.** The *designs* of Scarecrow, Jester and Frankie.
 The look of each follows a reference picture that David Li made with an AI image generator.
 Claude looked at each picture and wrote a script that draws a character of that design from
@@ -87,7 +96,8 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > **Pre-generated content.** Yes. Eight of the bundled characters (Pebble, Lark, Rowan, Biscuit,
 > Twiga, Kibo, Sherlock and Dracula) are made from AI-generated pictures the developer supplied
 > (made with an AI image generator): a script cuts each picture into parts and animates them, so
-> AI-generated art is shown in the app. The designs of three more (Scarecrow, Jester and
+> AI-generated art is shown in the app. The bushes of the hide-and-seek game are cut out of an
+> AI-generated picture of a bush the developer supplied, in the same way. The designs of three more (Scarecrow, Jester and
 > Frankie) are based on AI-generated reference pictures, which are not in the app; their
 > pictures, like those of the other bundled characters, are drawn by scripts or by the app's
 > code. The app's code, its in-app text (menus, help pages, achievement names and descriptions),

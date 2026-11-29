@@ -1,5 +1,72 @@
 # Changelog
 
+## Unreleased: hide and seek
+
+### New
+- **Hide and seek.** Right-click a buddy > **Play hide and seek**. Between 3 and 6 bushes spring
+  up along the floor, and the buddy runs off and hides behind one of them in plain view. Then,
+  a few times, every bush rustles at once, and each time the buddy may sneak along to the next
+  bush. A prompt above the bushes says what is going on ("Where is Kori? Click a bush."). Click
+  the bush it is behind: a wrong one just rustles, and after three wrong ones the right one gives
+  a little rustle now and then, as a hint. The right one, and out it pops with leaves and
+  confetti. A moment later it hides again. **Stop hide and seek** in the menu ends the game, and
+  so does a minute and a half with no click on a bush.
+- **Hide and seek for two mates.** With two buddies on one screen, **Play hide and seek with...**
+  in a buddy's menu: it sits and counts with its eyes shut while the other hides, then walks
+  from bush to bush, rustling each one, until it finds it. Both celebrate, and they swap.
+- **Every buddy can play**, all 14 that ship, picture packs and Remix, with no new character art:
+  the hiding is done with the clips each buddy has, and the leaves that fly up are drawn in code.
+- **Bushes always in front.** On the desktop each bush has a small see-through window of its
+  own, and a buddy walking behind a bush has that part of the bush drawn over it in its own
+  window as well, at exactly the same place. So it looks right whichever window the system puts
+  on top. On a phone, on the web and with `--inside`, the bushes are drawn in the room, under the
+  buddies, in the same way.
+- **The bushes** are cut out of a picture of a grass bush the owner supplied (an AI-generated
+  picture: see `docs/AI_DISCLOSURE.md`), by `art/bushes/_source/make_bushes.py`: the whole bush
+  and two smaller ones cropped from it and tinted a little. The game mirrors and sizes them, so
+  no two bushes side by side look the same.
+- **Two features** (`app/features.gd`), `hide_and_seek` and `hide_and_seek_mates`, each with a
+  switch on the Settings page's new **Games** card. A build that leaves one out has no trace of
+  it: no menu item, no Settings row, no help text and no achievement.
+- **Three achievements**: Peekaboo (find your buddy), Eagle-Eyed (find it at the first bush 5
+  times) and Playmates (watch one mate find another), in English, Simplified Chinese and
+  Japanese, with Steam icons.
+- **`--hide-and-seek`** on the command line starts a game: the first two mates play together,
+  or a mate on its own hides from you. `tools/perf/measure_cpu.py` has two new scenarios with it,
+  `kori-seek` and `two-seek`.
+
+### Changed
+- Two mates playing hide and seek pass each other rather than bumping; mates not in the game
+  still bump into them. A buddy behind a bush cannot be petted or fed (the hearts would give its
+  hiding place away), and its menu, opened from a bush, offers only Stop hide and seek, Settings,
+  Help, About and Quit.
+- The help (*Using your buddy*, *The right-click menu*, *The command line*), the README,
+  `docs/CUSTOMIZING.md`, `docs/STEAM.md` and `docs/AI_DISCLOSURE.md` tell of hide and seek. The
+  new labels are in Simplified Chinese and Japanese too, written with an AI model like the rest
+  of those translations.
+
+### Checked
+- On Godot 4.8 RC 1: the 1221 headless checks (60 new: all 14 buddies hide, sneak and are
+  found; the bushes, their places and their pictures; the prompts; sneaking only to the next
+  bush; the hint; the two-mates game counting to the end, searching and swapping; gestures,
+  the dance party and moving to another screen during a game; a phone-sized room; the bushes
+  drawn over a mate behind them, and a click where a hidden mate is going to its bush; and a
+  build without either game, or a player who switched one off, with no trace of it), the desktop
+  tour (89: 13 new, which play a game with real mouse clicks on the bushes, a wrong one and the
+  right one, and a right-click on a bush), the command-line check (49: the app started with
+  `--hide-and-seek` on the desktop and inside a room, starting and quitting cleanly) and the
+  quit check (5 of 5 rounds).
+- The app, with a look at screenshots of whole games under a compositor: Kori alone (with real
+  clicks), Kori and Remix the DJ together on the desktop, and both inside a phone-sized room.
+- How much CPU the app uses (`tools/perf/measure_cpu.py`, the best of three runs of 20 seconds,
+  on a 4-core machine drawing in software), before and after, with no game on: Kori standing
+  about 7.8% and 7.7% of one core, Remix 11.5% and 11.7%, three buddies 20.3% and 19.8%. That is
+  the same within the spread from run to run: a game that is not on costs nothing a frame.
+  Without drawing (`--headless`), Kori 1.8% and 1.7%, three buddies 2.6% and 2.7% (twice, in runs
+  taken turn about; one earlier run after gave 3.6%, with a peak of 16% for a second). During a
+  game: Kori hiding and waiting to be found 7.5% (1.7% without drawing), and Kori and Remix
+  playing together, always walking about, 31.1%.
+
 ## Unreleased: petting, treats and feature switches
 
 ### New
