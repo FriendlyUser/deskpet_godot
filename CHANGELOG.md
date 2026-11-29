@@ -53,6 +53,13 @@
   reading.
 - **Reset to defaults** also puts the floor, the language and the break reminders back.
 
+### Fixed
+- **Frankie and Biscuit have break messages of their own**, as the other buddies that come with the
+  app do (they said the usual one): "It's alive! Stand up and stretch some life back into your
+  legs." and "Woof! Time for walkies: stand up, stretch and take a little stroll.", in Chinese and
+  Japanese too. A new check sees that every buddy that comes with the app has one, in every
+  language.
+
 ### Checked
 - The headless checks (with new ones for actions and travel, meeting up, the floor, break
   reminders, the languages and both translation files, and the taskbar), the desktop tour (with

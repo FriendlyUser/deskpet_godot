@@ -107,6 +107,8 @@ const DEFAULTS := {
 	"break.message_pebble": "Waddle break! Stand up, stretch and have a sip of water.",
 	"break.message_scarecrow": "Don't sit as still as me! Stand up and stretch a bit.",
 	"break.message_jester": "Jest a moment! Up you get for a stretch and a laugh.",
+	"break.message_frankie": "It's alive! Stand up and stretch some life back into your legs.",
+	"break.message_biscuit": "Woof! Time for walkies: stand up, stretch and take a little stroll.",
 	"break.message_lark": "Rest a verse: stand up, stretch, and look out of the window.",
 	"break.message_rowan": "Even a swordsman lowers his blade. Take a break and stretch!",
 

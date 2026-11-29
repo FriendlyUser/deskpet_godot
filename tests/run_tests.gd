@@ -1708,6 +1708,26 @@ func _test_break_reminders() -> void:
 	_check(BreakReminders.message_for("kori") == Labels.text("break.message_kori") and BreakReminders.message_for("someone")
 		== Labels.text("break.message") and BreakReminders.message_for("kori", "Stretch!") == "Stretch!",
 		"a buddy that comes with the app says its own thing; any other the usual; and either can be told what to say")
+	# Every buddy that comes with the app has a message of its own, in every language.
+	var shipped := CharacterLibrary.new()
+	shipped.workshop = []
+	shipped.scan()
+	var ids := PackedStringArray()
+	for info in shipped.available():
+		if info.is_bundled():
+			ids.append(info.id)
+	shipped.close_all()
+	var in_use := Labels.language()
+	var usual := PackedStringArray()
+	for entry: Array in Labels.languages():
+		Labels.use_language(entry[0])
+		for id: String in ids:
+			if BreakReminders.message_for(id) == Labels.text("break.message"):
+				usual.append("%s in %s" % [id, entry[0]])
+	Labels.use_language(in_use)
+	_check(ids.has("frankie") and ids.has("biscuit") and usual.is_empty(),
+		"every buddy that comes with the app (%s) says its own thing, in every language%s"
+		% [", ".join(ids), "" if usual.is_empty() else " (not: %s)" % ", ".join(usual)])
 
 	var settings := _quiet_settings()
 	BreakReminders.change(settings, "Kori", {"on": true, "minutes": 20})
