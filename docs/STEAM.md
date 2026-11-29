@@ -255,9 +255,9 @@ days for each.
     and, if you like, in the store description.
   - **AI-generated art is in the app.** Pebble, Lark, Rowan, Sherlock and Dracula are made from
     pictures the developer generated with an AI image tool: a script cuts each picture into
-    parts and animates them (`characters/*/_source/make_frames.py`, with the picture beside it
-    as `reference.*`). Say that in the survey; it is the part players see. The designs of
-    Scarecrow and Jester follow AI-generated reference pictures that are not in the app, and
+    parts and animates them (`characters/*/_source/make_frames.py`, which reads the picture
+    beside it as `reference.*`). Say that in the survey; it is the part players see. The designs
+    of Scarecrow and Jester follow AI-generated reference pictures that are not in the app, and
     the other buddies are drawn by scripts with no picture involved.
   - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
     while the app runs. That is live-generated content. Either disclose it (guardrails: the

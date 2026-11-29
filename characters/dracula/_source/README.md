@@ -5,13 +5,13 @@ which is in the public domain) with slicked-back black hair and a widow's peak, 
 big ruby eyes and one small fang; a tall collar, red inside; a black cape lined with crimson,
 pinned with a ruby brooch; a lace jabot, an embroidered waistcoat, a tailcoat and white gloves.
 
-**He is made from one picture.** `reference.jpg`, in this folder, is a drawing of him standing
-and waving, made with an AI image generator and supplied by the project's author. Every frame
-of every clip is that drawing, moved: `make_frames.py` lifts him off the paper, cuts him into
-parts along the drawn lines, paints in what each part hid, and poses the parts like a paper
-puppet. Nothing of him is redrawn, so he looks exactly like the picture in every frame. His
-bats, the smoke and the moon are not in the picture: the script paints those, in the picture's
-style. The tools it uses are in `tools/paper_puppet.py`.
+**He is made from one picture**, `reference.jpg`: a drawing of him standing and waving, made
+with an AI image generator and supplied by the project's author. Every frame of every clip is
+that drawing, moved: `make_frames.py` lifts him off the paper, cuts him into parts along the
+drawn lines, paints in what each part hid, and poses the parts like a paper puppet. Nothing of
+him is redrawn, so he looks exactly like the picture in every frame. His bats, the smoke and
+the moon are not in the picture: the script paints those, in the picture's style. The tools it
+uses are in `tools/paper_puppet.py`.
 
 The app never reads this folder (its name starts with `_`), and it is not part of the builds:
 the picture itself does not ship, only the frames made from it.
@@ -24,11 +24,16 @@ reads the pictures itself, and a kept file is still there to read in an exported
 
 | File | What it is |
 | --- | --- |
-| `reference.jpg` | The picture he is made from, as supplied (1024 x 1024). |
+| `reference.jpg` | The picture he is made from, as supplied (1024 x 1024). **Not kept in the repository**: put it here to rebuild him (see below). |
 | `make_frames.py` | Cuts the picture up, poses it, and builds every sprite sheet, its `.import` file, and `character.json`. |
-| `.gdignore` | An empty file that tells Godot to leave this folder alone, so the editor does not import the picture as a texture. |
 
 ## Rebuilding the animations
+
+First put the picture he is made from in this folder as `reference.jpg`. It is not kept in the
+repository (`.gitignore` leaves it out, so it cannot be committed by accident); the author has
+it. Every point of the cut is measured on that one file, so the script checks it by its SHA-256
+(`5c9817726792add703c6bab5217b25078905d635c9d30f3647a0d6b8548fb982`) and stops, saying so, if
+the file is missing or is another picture, before it touches anything.
 
 ```bash
 pip install numpy pillow

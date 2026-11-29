@@ -10,8 +10,10 @@
     python3 make_frames.py --outlines cut.png                     # the picture with every part's outline on it
 
 Count Dracula is the character of Bram Stoker's novel, which is in the public domain. This
-Dracula is reference.jpg, in this folder: one drawing of him standing and waving, made with an
-AI image generator and supplied by the project's author. Every frame of every clip is that
+Dracula is one picture, reference.jpg: a drawing of him standing and waving, made with an AI
+image generator and supplied by the project's author. It is not kept in the repository: to
+rebuild him, put it in this folder (check_picture() says which file it must be). Every frame
+of every clip is that
 drawing, moved: this script lifts him off the paper, cuts him into parts along the drawn
 lines (head, eyes, brows, mouth, collar, coat, arms, legs, cape), paints in what each part
 hid, and poses the parts like a paper puppet, bending them softly so nothing shows a seam.
@@ -24,6 +26,7 @@ to draw. The cape follows his movements on a spring.
 Needs numpy and pillow. This folder starts with "_", so the app does not load anything
 from it, and it is not part of the builds.
 """
+import hashlib
 import math
 import sys
 from pathlib import Path
@@ -36,6 +39,24 @@ from paper_puppet import (Chain, Group, Layer, Lid, Painter, Warp, beyond, both,
                         oval, ramp, rnd, smooth, smoother, spline, under_curve)
 
 PICTURE = HERE / "reference.jpg"
+# The picture Dracula is made from. It is not kept in the repository: to rebuild him, put it here
+# (the author has it). Every point of the cut below is measured on that one file, so the script
+# stops if the file here is another one. (Copying this script to make a buddy of your own: set
+# this to None, or to your picture's SHA-256.)
+PICTURE_SHA256 = "5c9817726792add703c6bab5217b25078905d635c9d30f3647a0d6b8548fb982"
+
+
+def check_picture():
+    """Stops, saying why, if the picture is not here or is not the one Dracula was made from."""
+    if not PICTURE.exists():
+        sys.exit(f"{PICTURE} is missing. The picture Dracula is made from is not kept in the "
+                 f"repository: put it here as {PICTURE.name} and run this again (its SHA-256 is "
+                 f"{PICTURE_SHA256}).")
+    if PICTURE_SHA256 is not None:
+        found = hashlib.sha256(PICTURE.read_bytes()).hexdigest()
+        if found != PICTURE_SHA256:
+            sys.exit(f"{PICTURE} is not the picture Dracula was made from (its SHA-256 is {found}, "
+                     f"not {PICTURE_SHA256}): every point of the cut is measured on that one.")
 
 # ---------------------------------------------------------------- the picture, cut into parts
 # Points are in the picture's own pixels. Between two plain points an outline follows the
@@ -148,6 +169,7 @@ def cut_picture():
     return fig, cut
 
 
+check_picture()
 FIG, CUT = cut_picture()
 S = {name: CUT.sprite(name, ink=[spline(line, n=8) for line in INK.get(name, [])]) for name in CUT.names}
 GRAIN = art.grain_tile(FIG, (660, 700, 724, 764))          # a plain patch of the cape's lining

@@ -110,7 +110,8 @@ his little bat close behind, before he lands as himself with a bow. Pick him und
 
 Sherlock Holmes (from Arthur Conan Doyle's stories) and Count Dracula (from Bram Stoker's novel)
 are public-domain characters. **Each of these two buddies is made from one picture**, which the
-app's author made with an AI image generator (`reference.jpg` in the buddy's `_source` folder). A
+app's author made with an AI image generator. (The two pictures are not kept in the repository:
+to rebuild either buddy, put its picture in its `_source` folder as `reference.jpg`.) A
 script lifts the figure off the paper, cuts it into parts along the drawn lines, paints in what
 the parts hid, and moves the parts like a paper puppet, with the tools in
 `tools/paper_puppet.py`: every frame is that picture, moved, at 30 frames a second, so the buddy

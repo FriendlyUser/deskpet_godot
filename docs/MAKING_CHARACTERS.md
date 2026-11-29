@@ -249,12 +249,12 @@ a `scale` in `character.json` so the app draws it back up to size: that is how t
 ten-second dances keep their memory down.
 
 **From one picture, as a puppet.** Pebble, Lark, Rowan, Sherlock and Dracula each start from a
-single finished picture of the character (`reference.*` in the `_source` folder; theirs were
-made by the app's author with an AI image generator). The script cuts the picture into parts (a
-head, arms, legs, a cape, whatever is held), paints in what each part covered, and moves, turns
-and bends the parts frame by frame like a cut-out puppet. Standing still, the buddy is the
-picture, line for line. Use this when you have one picture you love and want it to move without
-it being redrawn.
+single finished picture of the character (`reference.*` in the `_source` folder, though
+Sherlock's and Dracula's are not kept in the repository; theirs were made by the app's author
+with an AI image generator). The script cuts the picture into parts (a head, arms, legs, a cape,
+whatever is held), paints in what each part covered, and moves, turns and bends the parts frame
+by frame like a cut-out puppet. Standing still, the buddy is the picture, line for line. Use
+this when you have one picture you love and want it to move without it being redrawn.
 
 There are two kits for it, written at the same time for different buddies; either can be
 copied. Pebble, Lark and Rowan use `tools/puppet_art.py`, and `build_pack` from
@@ -320,8 +320,9 @@ python3 make_frames.py --preview p.png idle 1.5 2.0 2.5    # moments of a clip, 
 python3 make_frames.py --showcase      # the picture in the README (docs/dracula.png)
 ```
 
-To start your own from it, copy `characters/dracula/_source` into a new buddy's folder (with its
-empty `.gdignore`), put your picture in as `reference.jpg`, and work through `cut_picture()`,
+To start your own from it, copy `characters/dracula/_source` into a new buddy's folder, put your
+picture in as `reference.jpg` (with an empty `.gdignore` beside it, as above), set
+`PICTURE_SHA256` near the top of the script to `None`, and work through `cut_picture()`,
 the joints at the top of the script, and `layers()`. Sherlock's script shows the harder cases:
 a hat that comes off, a thing held in a hand, an arm too short to reach where it must.
 

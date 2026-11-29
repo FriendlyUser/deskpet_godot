@@ -6,14 +6,14 @@ tousled brown hair, big blue eyes and rosy cheeks, a tan trench coat with a shou
 stitched seams and buttoned cuff straps, a red tie, and brown lace-up boots. He holds a
 magnifying glass that glints, and waves.
 
-**He is made from one picture.** `reference.jpg`, in this folder, is a drawing of him standing
-with his glass and waving, made with an AI image generator and supplied by the project's
-author. Every frame of every clip is that drawing, moved: `make_frames.py` lifts him off the
-paper, cuts him into parts along the drawn lines, paints in what each part hid, and poses the
-parts like a paper puppet. Nothing of him is redrawn, so he looks exactly like the picture in
-every frame. His violin and bow, the kitten, the paw prints, the notes, the "?" and "!" and
-the extra sparkles are not in the picture: the script paints those, in the picture's style.
-The tools it uses are in `tools/paper_puppet.py`.
+**He is made from one picture**, `reference.jpg`: a drawing of him standing with his glass and
+waving, made with an AI image generator and supplied by the project's author. Every frame of
+every clip is that drawing, moved: `make_frames.py` lifts him off the paper, cuts him into
+parts along the drawn lines, paints in what each part hid, and poses the parts like a paper
+puppet. Nothing of him is redrawn, so he looks exactly like the picture in every frame. His
+violin and bow, the kitten, the paw prints, the notes, the "?" and "!" and the extra sparkles
+are not in the picture: the script paints those, in the picture's style. The tools it uses are
+in `tools/paper_puppet.py`.
 
 The app never reads this folder (its name starts with `_`), and it is not part of the builds:
 the picture itself does not ship, only the frames made from it.
@@ -26,11 +26,16 @@ reads the pictures itself, and a kept file is still there to read in an exported
 
 | File | What it is |
 | --- | --- |
-| `reference.jpg` | The picture he is made from, as supplied (1024 x 1024). |
+| `reference.jpg` | The picture he is made from, as supplied (1024 x 1024). **Not kept in the repository**: put it here to rebuild him (see below). |
 | `make_frames.py` | Cuts the picture up, poses it, and builds every sprite sheet, its `.import` file, and `character.json`. |
-| `.gdignore` | An empty file that tells Godot to leave this folder alone, so the editor does not import the picture as a texture. |
 
 ## Rebuilding the animations
+
+First put the picture he is made from in this folder as `reference.jpg`. It is not kept in the
+repository (`.gitignore` leaves it out, so it cannot be committed by accident); the author has
+it. Every point of the cut is measured on that one file, so the script checks it by its SHA-256
+(`b612164fcce371b114f8728bba571ea8400db0ae7a8c8f83a3099e8b9bbb864f`) and stops, saying so, if
+the file is missing or is another picture, before it touches anything.
 
 ```bash
 pip install numpy pillow

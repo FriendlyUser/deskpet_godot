@@ -59,9 +59,11 @@
   image generator, and what players see of Sherlock and Dracula is those pictures, cut up and
   moved by scripts; with Pebble, Lark and Rowan (below) that makes five. `docs/AI_DISCLOSURE.md`,
   the README, the About page (`help.about_ai`), `docs/STEAM.md` and the suggested answer for
-  Steam's content survey name all five. The two pictures are in the repository, like the other
-  three (`characters/*/_source/reference.jpg`), because the scripts make everything from them;
-  the builds leave them out.
+  Steam's content survey name all five. Sherlock's and Dracula's pictures are not kept in the
+  repository (`.gitignore` leaves out their `_source/reference.jpg`; they were in it for a
+  while, so its history has them), and the builds never carry any of the five. To rebuild
+  either buddy, put its picture there: the script checks by its SHA-256 that it is the one the
+  buddy was cut from, and stops, saying so, if it is missing or another.
 - Their `height` in `character.json` is 172 for Sherlock (173 before) and 159 for Dracula (162
   before, which counted the bat that hung from his collar): on screen they are as tall as they
   were. The walk, drag and fall clips are a little longer than the old ones (0.6, 0.8 and
