@@ -69,6 +69,13 @@
   dances. The tour is recorded on the app with the changes below, so its Settings page has the
   new switches, the break reminders and the language.
 
+### Fixed
+- **Biscuit and Frankie have break reminder messages of their own** ("Walkies!" and "It's
+  alive!"), in English, Simplified Chinese and Japanese. They were the only buddies that come
+  with the app to say just the usual "Time for a break!", though the break reminders (below)
+  promise each its own. A check now goes through every buddy that comes with the app, so a new
+  one cannot be missed.
+
 ### Checked
 - On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
   reminders and the languages (below): the 1076 headless checks (22 of them Twiga's and Kibo's

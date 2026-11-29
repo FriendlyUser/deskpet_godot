@@ -107,6 +107,8 @@ const DEFAULTS := {
 	"break.message_pebble": "Waddle break! Stand up, stretch and have a sip of water.",
 	"break.message_scarecrow": "Don't sit as still as me! Stand up and stretch a bit.",
 	"break.message_jester": "Jest a moment! Up you get for a stretch and a laugh.",
+	"break.message_frankie": "It's alive! Stand up, stretch, and shake out your arms and legs.",
+	"break.message_biscuit": "Walkies! Stand up, stretch your legs and have a drink of water.",
 	"break.message_twiga": "Reach for the treetops! Stand up, stretch your neck and rest your eyes.",
 	"break.message_kibo": "Swing into a break! Stand up, reach your arms up high and stretch.",
 	"break.message_lark": "Rest a verse: stand up, stretch, and look out of the window.",

@@ -1832,6 +1832,17 @@ func _test_break_reminders() -> void:
 			and BreakReminders.message_for(id) != Labels.text("break.message") and reminder.is_dancing()
 			and reminder.current_move_name() == newer[2],
 			"%s says its own thing, and its plain \"dance\" (%s) can be its reminder" % [id, newer[2]])
+	# So does every other buddy that comes with the app: a new one needs a "break.message_<id>"
+	# label of its own (and the languages check then wants it in every translation).
+	var bundled := PackedStringArray()
+	var usual := PackedStringArray()
+	for info: CharacterLibrary.CharacterInfo in library.available():
+		if info.is_bundled():
+			bundled.append(info.id)
+			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
+				usual.append(info.id)
+	_check(bundled.size() >= 14 and usual.is_empty(),
+		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
 
 
