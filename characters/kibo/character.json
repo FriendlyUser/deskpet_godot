@@ -2,6 +2,10 @@
   "name": "Kibo",
   "height": 146,
   "facing": "right",
+  "mouth": [
+    0.0,
+    0.58
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

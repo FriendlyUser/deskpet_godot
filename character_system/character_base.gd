@@ -27,6 +27,12 @@ var is_rigged := false
 var pixel_art := false
 ## +1 when the art faces right, -1 when it faces left. Decides when to mirror it.
 var natural_facing := 1
+## Where its mouth is, in character heights: x forward of the middle (the way it faces), y up
+## from the feet. A treat it is given is held there while it eats ([method MateBrain.feed]).
+## "mouth" in a picture character's character.json; [constant DEFAULT_MOUTH] when it has none.
+var mouth := DEFAULT_MOUTH
+## Where most buddies' mouths are, near enough, for one that does not say.
+const DEFAULT_MOUTH := Vector2(0.0, 0.5)
 ## The character's own dances, listed first in the "Dance move" menu.
 var dance_clips: Array[DanceClip] = []
 ## The character's own actions (clips whose names start with "action"), listed in the

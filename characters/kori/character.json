@@ -2,6 +2,10 @@
   "name": "Kori",
   "height": 150,
   "facing": "right",
+  "mouth": [
+    -0.08,
+    0.35
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

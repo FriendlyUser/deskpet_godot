@@ -16,11 +16,16 @@
   every buddy, picture or drawn, can eat them with no new art.
 - **A richer poke.** A clicked buddy leans away from where the click landed as it hops.
 - **Moods**, kept light: after three treats close together a buddy is full up and shakes its head
-  at another for a few minutes, and one poked six times in a few seconds gets dizzy, swaying with
+  at another for a few minutes, and one poked five times in a few seconds gets dizzy, swaying with
   stars going round its head. A pat puts that right. Nothing is saved, and nothing is worked out
   from frame to frame: how full a buddy is comes from the time of its last treat.
 - **A buddy's own clips** for these, if its artist wants them: `react_pet` and `react_eat`
   (`docs/MAKING_CHARACTERS.md`). None of the bundled buddies needs one.
+- **Where a buddy's mouth is**: `"mouth": [forward, up]` in `character.json`, in character
+  heights, is where a treat is held while it is eaten (`[0, 0.5]` when a buddy does not say).
+  Each bundled buddy has its own, read off its idle picture: from Ember's, low on its round body
+  (0.28 of its height), to Remix's, under its visor (0.64). The scripts that draw the bundled
+  buddies keep it when they rebuild a pack.
 - **Feature switches** (`app/features.gd`): one list of the features a build can leave out, and
   the one place the menus, the mouse, the Settings page, the help and the achievements ask. Two
   layers: the build's, in the new `"features"` object of `config/buddy_config.json` (`petting`,
@@ -54,7 +59,29 @@
   middle-click (`x11_input.py` has `stroke` and `wheel` for it).
 
 ### Checked
-- CHECKED_PLACEHOLDER
+- On Godot 4.8 RC 1: the 1159 headless checks (78 new: the list of features and both of its
+  layers, the shipped file, hand-written values, the unlocks with a stand-in for Steam and its
+  DLC, a build without petting, treats, moods and break reminders leaving no trace in the menu,
+  the gestures, the Settings page, the help and the achievements; petting, treats, pokes and
+  moods, each buddy's mouth, all 14 buddies petted and fed with no pictures of their own, and
+  the new gestures side by side with the old ones, which work as before), the desktop tour (76:
+  5 new, which pet a mate with real mouse strokes and the wheel, and give it a treat with a
+  middle-click), the command-line check (47), the quit check (3 of 3 rounds) and the
+  `STEAM_FEATURES_OFF` step of the Steam job, run on a copy of the settings.
+- The app, with real mouse input and a look at a screenshot of each moment: Kori, Remix, Ember,
+  Sherlock, Biscuit and Twiga poked on one side, petted, fed until full up and poked until dizzy,
+  with no script error; the menu with **Pet** and **Give a treat**, and the Settings page's new
+  card in English and Japanese.
+- How much CPU a buddy standing about uses (`tools/perf/measure_cpu.py`, the best of three runs
+  of 20 seconds each, on a 4-core machine drawing in software), before and after: Kori 7.4% and
+  7.7% of one core, Remix 11.6% and 11.6%, three buddies 18.0% and 19.0%, Kori asleep 8.2% and
+  8.3%. That is the same within the spread from one run to the next (two runs before the change
+  gave Kori 7.9% and 7.4%): nothing new is done from frame to frame while nothing happens.
+  Without drawing (`--headless`, the app's own work alone), in runs taken turn about: Kori
+  1.5% to 1.6% of one core before and 1.5% to 1.6% after, three buddies 2.7% and 2.7%, Remix
+  3.7% and 3.8%. (One run after the change gave Kori 2.5%, with a peak of 19% for a second: in
+  that scenario Kori may still sit down or skate off, which reads pictures; the runs either side
+  of it gave 1.6%.)
 
 ## Unreleased: Twiga and Kibo
 

@@ -3580,6 +3580,7 @@ func _test_petting_and_treats() -> void:
 			treat = p
 	_check(treat != null and treat.variant == 1 and treat.y < brain.foot_y - brain.height, "the apple appears above its head")
 	_check(not brain.feed("biscuit"), "one treat at a time")
+	_check(brain.pet() and brain.state == MateBrain.State.EAT and brain.eating() == "apple", "petted while it eats, it finishes its treat")
 	var crumbs := 0
 	var most_bites := 0
 	for i in range(roundi(MateBrain.EAT_SECONDS * 60.0) + 30):
@@ -3668,6 +3669,54 @@ func _test_petting_and_treats() -> void:
 		_run([poked], 0.1, now)
 		leans.append(poked.body.lean)
 	_check(leans[0] < -1.0 and leans[1] > 1.0, "a poke on its right makes it lean left, and on its left, right: %s" % [leans])
+
+	# The treat is held at the mouth, which a buddy's character.json can say.
+	_check(kori.mouth.is_equal_approx(Vector2(-0.08, 0.35)) and library.load_character("ember").mouth.is_equal_approx(Vector2(0.0, 0.28))
+		and library.load_character("remix").mouth.is_equal_approx(Vector2(0.0, 0.64)),
+		"each buddy says where its mouth is (Kori's is low on its cube, Ember's lower still)")
+	var at_mouth := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	at_mouth.update(1.0 / 60.0)
+	at_mouth.feed("biscuit")
+	_run([at_mouth], MateBrain.EAT_DROP + 0.1, now)
+	var held: Particle = null
+	for p in at_mouth.particles.items:
+		if p.kind == Particle.Kind.TREAT:
+			held = p
+	var want := Vector2(at_mouth.foot_x + at_mouth.facing * -0.08 * 150.0, 900.0 - 0.35 * 150.0)
+	_check(held != null and Vector2(held.x, held.y).distance_to(want) < 0.05 * 150.0,
+		"and the treat is eaten there (%s, wanted %s)" % [Vector2(held.x, held.y) if held != null else Vector2.INF, want])
+	var packs := SCRATCH.path_join("mouths")
+	var problems := PackedStringArray()
+	for case: Array in [["[0.1, 0.7]", Vector2(0.1, 0.7)], ["\"nonsense\"", CharacterBase.DEFAULT_MOUTH],
+			["[0.1]", CharacterBase.DEFAULT_MOUTH], ["[-9, 9]", Vector2(-1.0, 1.5)]]:
+		DirAccess.make_dir_recursive_absolute(packs)
+		var picture := Image.create_empty(20, 40, false, Image.FORMAT_RGBA8)
+		picture.fill(Color.ORANGE)
+		picture.save_png(packs.path_join("idle.png"))
+		var file := FileAccess.open(packs.path_join("character.json"), FileAccess.WRITE)
+		file.store_string("{\"mouth\": %s}" % case[0])
+		file.close()
+		var made: Variant = SpritePackLoader.load_pack("mouths", packs)
+		if not made is SpriteCharacter or not (made as SpriteCharacter).mouth.is_equal_approx(case[1]):
+			problems.append("%s gave %s" % [case[0], (made as SpriteCharacter).mouth if made is SpriteCharacter else made])
+		if made is SpriteCharacter:
+			(made as SpriteCharacter).close()
+	_check(problems.is_empty(), "\"mouth\" in character.json is read, kept in reach, and a value that is not two numbers is ignored: %s" % [problems])
+
+	# Dizzy, three stars go round its head, and go when it gets over it.
+	var stars := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	for i in range(MateBrain.DIZZY_POKES):
+		stars.poke()
+		_run([stars], 0.3, now)
+	var count_stars := func() -> int:
+		var n := 0
+		for p in stars.particles.items:
+			n += 1 if p.kind == Particle.Kind.STAR else 0
+		return n
+	var while_dizzy: int = count_stars.call()
+	_run([stars], MateBrain.DIZZY_SECONDS + 0.5, now)
+	_check(while_dizzy == 3 and not stars.is_dizzy() and count_stars.call() == 0,
+		"dizzy, three stars go round its head (%d), and they go when it gets over it" % while_dizzy)
 
 	# Interrupted: picked up while eating, the treat goes.
 	brain.feed("apple")

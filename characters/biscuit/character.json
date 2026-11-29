@@ -2,6 +2,10 @@
   "name": "Biscuit",
   "height": 140,
   "facing": "left",
+  "mouth": [
+    0.04,
+    0.5
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

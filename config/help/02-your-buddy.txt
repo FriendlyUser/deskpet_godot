@@ -40,7 +40,7 @@ The buddies live inside the app's window, standing on a floor. Tap, double-tap a
 To pet a buddy, choose **Pet** in its menu.
 @end
 @if feeding
-To give it a treat, choose **Give a treat** in its menu.
+To give a buddy a treat, choose **Give a treat** in its menu.
 @end
 
 ## More than one buddy

@@ -2,6 +2,10 @@
   "name": "Scarecrow",
   "height": 197,
   "facing": "right",
+  "mouth": [
+    0.0,
+    0.5
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

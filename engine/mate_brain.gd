@@ -103,9 +103,10 @@ const EAT_BITES := [0.8, 1.2, 1.6]
 const FULL_AFTER := 3
 const DIGEST_SECONDS := 180.0
 ## Moods: this many pokes, each within [constant DIZZY_WINDOW] seconds of the first, make a mate
-## dizzy for [constant DIZZY_SECONDS].
-const DIZZY_POKES := 6
-const DIZZY_WINDOW := 4.0
+## dizzy for [constant DIZZY_SECONDS]. (Two clicks in quick succession are a double-click, which
+## dances instead, so pokes come a little apart: five at an easy pace fit in the window.)
+const DIZZY_POKES := 5
+const DIZZY_WINDOW := 5.0
 const DIZZY_SECONDS := 3.5
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
@@ -204,12 +205,12 @@ var _pet_hearts_at := -INF
 var _treat := ""
 var _treat_p: Particle = null
 # Moods: how full (treats, at time _fed_at), the recent pokes, until when it is dizzy, the stars
-# that circle while it is, and the head shake when a treat is turned down.
+# that go round its head while it is, and the head shake when a treat is turned down.
 var _fullness := 0.0
 var _fed_at := 0.0
 var _poke_times := PackedFloat64Array()
 var _dizzy_until := -INF
-var _dizzy_star_in := 0.0
+var _dizzy_stars: Array[Particle] = []
 var _refuse_t := 10.0
 # A bump from another mate (see bump()): how long ago, which way it was pushed, and how hard.
 var _bump_t := 10.0
@@ -596,13 +597,10 @@ func poke(side: float = 0.0) -> void:
 		if _poke_times.size() >= DIZZY_POKES and not is_dizzy():
 			_poke_times.clear()
 			_dizzy_until = time + DIZZY_SECONDS
-			_dizzy_star_in = 0.0
 			happened.emit("dizzy", "")
 		elif is_dizzy():
 			_dizzy_until = maxf(_dizzy_until, time + 1.0)
-	if is_dizzy():
-		_dizzy_star_in = 0.0
-	else:
+	if not is_dizzy():
 		_emit(DanceMove.Fx.HEARTS)
 	if state == State.SLEEP:
 		happened.emit("wake_up", "")
@@ -614,8 +612,9 @@ func poke(side: float = 0.0) -> void:
 ## A stroke of the hand: the pointer moving to and fro over the mate (see [StrokeDetector]), or,
 ## with [param from_menu] true, Pet in its menu. The mate stops what it is doing, leans into it
 ## and throws out hearts, for a little while after the last stroke. A sleeping mate sleeps on,
-## contented, a little longer; a dizzy one gets over it. Nothing happens while it is carried or in
-## the air (false). Emits "pet" when a petting begins, not at every stroke.
+## contented, a little longer; one eating a treat finishes it; a dizzy one gets over it. Nothing
+## happens while it is carried or in the air (false). Emits "pet" when a petting begins, not at
+## every stroke.
 func pet(from_menu: bool = false) -> bool:
 	if state == State.DRAG or state == State.FALL:
 		return false
@@ -625,8 +624,10 @@ func pet(from_menu: bool = false) -> bool:
 		happened.emit("pet", "")
 	var linger := PET_FROM_MENU if from_menu else PET_LINGER
 	_petted_until = time + linger
-	if state == State.SLEEP:
-		_state_duration = maxf(_state_duration, _state_time + 8.0)
+	if state == State.SLEEP or state == State.EAT:
+		# Asleep, it sleeps on a little longer; eating, it finishes its treat. Hearts either way.
+		if state == State.SLEEP:
+			_state_duration = maxf(_state_duration, _state_time + 8.0)
 		if time - _pet_hearts_at >= PET_HEARTS_EVERY:
 			_pet_hearts_at = time
 			_emit(DanceMove.Fx.HEARTS)
@@ -1075,12 +1076,13 @@ func update(dt: float) -> void:
 			frame.limbs.face = LimbPose.Face.NORMAL
 	# Dizzy from too many pokes: it sways, and stars go round its head.
 	if time < _dizzy_until and state != State.SLEEP and state != State.DRAG:
-		frame.body.lean += 6.0 * sin(time * 5.5)
+		frame.body.lean += 8.0 * sin(time * 5.5)
 		frame.limbs.face = LimbPose.Face.DIZZY
-		_dizzy_star_in -= dt
-		if _dizzy_star_in <= 0.0:
-			_dizzy_star_in = 0.3
-			_emit_dizzy_star()
+		_circle_stars(frame.body.y)
+	elif not _dizzy_stars.is_empty():
+		for star in _dizzy_stars:
+			star.life = 0.0
+		_dizzy_stars.clear()
 
 	# Blink every few seconds.
 	_blink_in -= dt
@@ -1577,9 +1579,10 @@ func _eat_frame(dt: float) -> MoveFrame:
 
 
 ## Puts the treat where it is [param t] seconds into eating: dropping in from above the head, then
-## at the mouth, going up and down with each bite.
+## at the mouth ([member CharacterBase.mouth]), going up and down with the mate as it bites.
 func _place_treat(t: float) -> void:
-	var mouth := Vector2(foot_x + facing * 0.1 * height, foot_y - (body.y + 0.55) * height)
+	var at := _character.mouth
+	var mouth := Vector2(foot_x + facing * at.x * height, foot_y - (body.y + at.y * body.scale_y) * height)
 	var drop := Ease.clamp01(t / EAT_DROP)
 	_treat_p.x = mouth.x
 	_treat_p.y = mouth.y - (1.0 - drop * drop) * 0.75 * height
@@ -1852,23 +1855,29 @@ func _emit_note(side: int) -> void:
 	particles.add(p)
 
 
-## One of the little stars that go round a dizzy mate's head (with effects on).
-func _emit_dizzy_star() -> void:
+## Moves the three stars that go round a dizzy mate's head on round it (making them first, with
+## effects on). [param lift] is how far its body is off the floor, in heights. They stay half-way
+## through their lives, so they are drawn whole, until the dizziness passes.
+func _circle_stars(lift: float) -> void:
 	if not _settings.effects:
 		return
-	var a := time * 5.0
-	var p := Particle.new()
-	p.kind = Particle.Kind.STAR
-	p.x = foot_x + cos(a) * 0.3 * height
-	p.y = foot_y - (body.y + 1.0) * height + sin(a) * 0.06 * height
-	p.vx = -sin(a) * 0.6 * height
-	p.vy = cos(a) * 0.1 * height
-	p.life = 0.5
-	p.max_life = 0.5
-	p.size = 0.05
-	p.vrot = 4.0
-	p.color = Color("#ffe45c")
-	particles.add(p)
+	if _dizzy_stars.is_empty() or not particles.items.has(_dizzy_stars[0]):
+		_dizzy_stars.clear()
+		for i in range(3):
+			var p := Particle.new()
+			p.kind = Particle.Kind.STAR
+			p.max_life = 2.0
+			p.size = 0.06
+			p.vrot = 5.0
+			p.color = Color("#ffe45c")
+			_dizzy_stars.append(p)
+			particles.add(p)
+	for i in range(_dizzy_stars.size()):
+		var star := _dizzy_stars[i]
+		var a := time * 6.0 + i * TAU / 3.0
+		star.life = star.max_life * 0.5
+		star.x = foot_x + cos(a) * 0.32 * height
+		star.y = foot_y - (lift + 1.0) * height + sin(a) * 0.07 * height
 
 
 func _emit(kind: DanceMove.Fx) -> void:

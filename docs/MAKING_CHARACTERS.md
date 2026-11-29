@@ -123,8 +123,8 @@ for the journey. Kori's **Skate Off** is one (`action_skate_off`, drawn by
 stands as in its idle picture, and the app adds the motion, the hearts, the treat and the crumbs.
 To draw your own, add `react_pet` (looped while it is petted, for a second or two after each
 stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The treat itself is
-always drawn by the app, at about the middle of the face, a little to the side the buddy faces,
-so leave room for it there rather than drawing one. Both are optional, and a build without
+always drawn by the app, held at the buddy's mouth (`mouth` in `character.json`, below), so
+leave room for it there rather than drawing one. Both are optional, and a build without
 petting or treats never shows them.
 
 An animation can be supplied in two ways:
@@ -198,6 +198,7 @@ and you may write `// comments` in it.
   "name": "My Character",
   "height": 150,
   "facing": "right",
+  "mouth": [0, 0.5],
   "pixelArt": false,
   "fps": 10,
   "removeBackground": "auto",
@@ -219,6 +220,7 @@ For the whole character:
 | `name` | Name shown in the menu. Defaults to the folder name. |
 | `height` | Height on screen in pixels at 100% size. Default 150. |
 | `facing` | Which way the artwork faces, `"right"` or `"left"`. It is mirrored when the mate walks the other way. |
+| `mouth` | Where the mouth is, as `[forward, up]` in character heights: forward of the middle, the way the artwork faces (a negative number is behind the middle), and up from the feet. A treat is held there while it is eaten. Default `[0, 0.5]`, about right for a chibi; Kori's is `[-0.08, 0.35]`, Ember's `[0, 0.28]`. The scripts that draw the bundled buddies keep it when they rebuild a pack. |
 | `pixelArt` | `true` keeps hard pixel edges when scaled up. |
 | `fps` | Frames per second for sheets and frame folders. Default 10. |
 | `removeBackground` | `"auto"` (default), `false` to never touch the pictures, or a colour such as `"#00ff00"` to remove that colour even from pictures that already have transparency. |
