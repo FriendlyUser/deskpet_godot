@@ -1,5 +1,110 @@
 # Changelog
 
+## Unreleased: Pebble, Lark and Rowan made from the author's pictures
+
+### Changed
+- **Pebble, Lark and Rowan are now picture puppets.** Earlier in this release they were drawn
+  from shapes to follow the author's pictures, and still did not look like them. Now each is
+  made from the picture itself (`reference.*` in the buddy's `_source` folder): its script cuts
+  the picture into parts (a head, flippers or arms, legs, a cape, a scarf's ends, a sword, a
+  lute), paints in what each part covered, and moves, turns and bends the parts frame by frame
+  with the new `tools/puppet_art.py`. Standing still, each buddy is its picture, line for line
+  (`python3 make_frames.py --check` compares the two). Eyelids, other mouths, what the picture
+  never showed, props and effects are painted by the scripts in the pictures' own colours.
+  Names, clips, dance names and timings are as before, so settings, saved moves and shared
+  setups carry over.
+  - **Pebble**: breathes and blinks, hops for joy with its flippers out and tilts its head;
+    waddles from foot to foot; polishes its stone and holds it up to admire; naps hugging it
+    with a bubble at its beak. In Belly Slide the whole penguin tips onto its belly and slides
+    there and back; in Snow Day it pats together a little snow penguin with a scarf of its own.
+  - **Lark**: breathes with the weight going from foot to foot and plays a riff with eyes shut;
+    walks with each foot staying where it lands; sits on the floor to play and sing a line.
+    Every hanging thing (locs, the cape's two ends, tassels, earrings, bells, the sash) swings
+    on a spring of its own. The lute's face under the strumming hand is painted so the hand
+    can travel.
+  - **Rowan**: cuts his sword down to level ahead and back up with a wink; sits with it
+    across his lap; in Whirlwind he really turns, with a painted back view of his hood and
+    cape; in Knight's Salute the sword stands upright before his face.
+- Their sizes on screen: Pebble's `height` is 158 (was 156), Lark's 162 (was 167) and Rowan's
+  168 (was 162), set so that each body stands as tall as before with the picture's own
+  proportions. Pebble's idle has 80 frames (74 before) and its sitting clip 72 (48 before, and
+  the sheet is now `sit_10x8.webp`); every other clip has the frame count it had.
+- The three packs' sheets are saved with a little loss in their colours (WebP quality 92 to
+  95; how see-through each pixel is stays exact), because a painted picture packs far less
+  tightly than flat shapes. Together they take 26 MB on disk (20 MB before) and 410 MB with
+  every animation loaded (395 MB before).
+- `tools/chibi_art.py`: `build_pack` and `save_sheet` take a `quality` for that.
+- **Removed `characters/_chibi/`**, the drawing kit the first Lark and Rowan were drawn with:
+  nothing uses it now (it is in the project's history).
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again.
+
+### Said plainly
+- **AI-generated art is now in the app.** The pictures Pebble, Lark and Rowan are made from
+  were made by the author with an AI image generator, and their pixels are in every frame of
+  those three buddies. The AI disclosure (`docs/AI_DISCLOSURE.md`), Help > About, the README,
+  the Steam guide and the suggested answer for Steam's content survey say so. Scarecrow and
+  Jester still only follow reference pictures that are not in the app.
+- `docs/MAKING_CHARACTERS.md` describes both ways of making a buddy with a script: drawn from
+  shapes, or from one picture as a puppet.
+
+### Checked
+- The 495 headless checks pass with the three new packs (every clip decodes, nothing is
+  shrunk on loading, names, clip counts, dance names and timings unchanged).
+
+## Unreleased: five buddies redrawn
+
+(Pebble, Lark and Rowan were rebuilt again afterwards, from the pictures themselves: see the
+section above. What this section says about how those three are drawn, and that no pixel of a
+reference picture is in the app, was true of this step only. For Scarecrow and Jester it still
+holds.)
+
+### Changed
+- **Pebble, Scarecrow, Jester, Lark and Rowan have new looks**, each following an AI-generated
+  reference picture supplied by the author, and **every one of their animations is redrawn** (49 clips).
+  Names, sizes, clips, dance names and timings are as before, so settings, saved moves and
+  shared setups carry over.
+  - **Pebble**: slate blue-grey with feather strokes, a tuft of three feathers, very large glossy
+    eyes with lashes, a chunky brick-red knitted scarf fastened with a big button and ending in
+    tassels, clawed orange feet. Hops crouch, stretch and squash; the waddle keeps its feet on
+    the floor; the snow penguin in Snow Day gets a scarf of its own.
+  - **Scarecrow**: more than half of him is head and hat. A big round burlap sack with sewn
+    seams, button eyes with crossed thread, an orange nose and a stitched smile; a huge battered
+    straw hat with a blue patch, a green band, a sunflower and his crow; an orange plaid shirt
+    with blue patches, short jeans and chunky boots. He sits facing front on his bale now, and
+    the crow flutters up to caw at him.
+  - **Jester**: a big head on a short body; a hood red on one side and yellow on the other with
+    three floppy points (a tall purple one on top) and golden bells, a studded purple band,
+    green eyes and a painted purple diamond, a white petal ruff, a harlequin tunic. His marotte
+    is now a stick topped with a striped ball, with no face of its own: he tosses it from hand
+    to hand, and in Banana Slip it lands on his head and jingles at him.
+  - **Lark** is a new character: deep brown skin, amber eyes and a wide grin, thick black locs
+    with gold cuffs under a silver headband, a teal cloak trimmed in gold with tassels, a sash
+    hung with charms, patterned trousers and a honey-gold lute. The locs, cloak, tassels,
+    earrings and charms swing and settle. Lark sits cross-legged to play, and leaps in Grand
+    Finale.
+  - **Rowan** is a new character: a wine-red hood over navy hair, amber eyes and a grin, a wine
+    tunic under a dark jerkin with crossed straps, a belt with a pouch, a long black cape, and a
+    broad sword held high. Sword swings have a wind-up, a trail of light and a follow-through.
+    He stands about an eighth bigger than the old Rowan (whose height counted his cowlick).
+- Lark's and Rowan's scripts draw their own README pictures now
+  (`python3 make_frames.py --showcase`), as the other picture buddies' scripts do, without Godot.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again with the new looks.
+- The five packs take 36 MB on disk together (27 MB before): knit, burlap, plaid and locs
+  compress less than flat colour. Memory in use is the same or a little lower.
+
+### Said plainly
+- The AI disclosure (`docs/AI_DISCLOSURE.md`), the README and the guides no longer say that no
+  outside picture was a starting point: these five follow reference pictures that the author
+  made with an AI image generator (they are not in the app or the repository; every frame is
+  still drawn from shapes by each buddy's script). The disclosure and the suggested answer for
+  Steam's content survey say so.
+
+### Checked
+- The 496 headless checks pass with the five new packs (names, heights, clip counts, dance
+  names and timings unchanged; every clip decodes; nothing is shrunk on loading).
+
 ## Unreleased: no sound output while there is no sound
 
 ### Faster

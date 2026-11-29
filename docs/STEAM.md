@@ -58,8 +58,10 @@ Things a desktop pet needs that are not Steam features, also in the app:
   its own). Exports include `addons/*/license*`. To write the file by hand:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app
-  was written with Claude, Anthropic's AI model; no AI image or sound generator made any of its
-  art. That page also has the answers for Steam's content survey.
+  was written with Claude, Anthropic's AI model; three buddies (Pebble, Lark and Rowan) are made
+  from AI-generated pictures, cut into parts and animated by scripts, and two more (Scarecrow
+  and Jester) follow AI-generated reference pictures that are not in the app. That page also has
+  the answers for Steam's content survey.
 
 ## Step 1: Steamworks and GodotSteam
 
@@ -247,11 +249,15 @@ days for each.
   overlay. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) has the full story and suggested answers. In
   short:
   - **Pre-generated: yes.** Most of the code, the in-app text (help, menus, achievements) and the
-    scripts that draw the bundled characters were written with Claude (Anthropic), directed by
-    the developer; the commit history marks every such change. Say so in the survey and, if you
-    like, in the store description.
-  - The bundled buddies are drawn by scripts (`characters/*/_source/make_frames.py`), not by an
-    AI image tool.
+    scripts that make the bundled characters' pictures were written with Claude (Anthropic),
+    directed by the developer; the commit history marks every such change. Say so in the survey
+    and, if you like, in the store description.
+  - **AI-generated art is in the app.** Pebble, Lark and Rowan are made from pictures the
+    developer generated with an AI image tool: a script cuts each picture into parts and
+    animates them (`characters/*/_source/make_frames.py`, with the picture beside it as
+    `reference.*`). Say that in the survey; it is the part players see. The designs of
+    Scarecrow and Jester follow AI-generated reference pictures that are not in the app, and
+    the other buddies are drawn by scripts with no picture involved.
   - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
     while the app runs. That is live-generated content. Either disclose it (guardrails: the
     player's own key and account, Google's own safety filters, the app asks before every

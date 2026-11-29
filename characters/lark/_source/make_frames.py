@@ -1,986 +1,1190 @@
 #!/usr/bin/env python3
-"""Draws Lark, the bard, and builds every animation in the pack.
+"""Makes Lark, the bard, from the picture of them, and builds every animation in the pack.
 
     python3 make_frames.py             # writes the clips and character.json into the pack
-    python3 make_frames.py --sheet     # also saves sheet.png, every frame on one page
     python3 make_frames.py idle walk   # only rebuilds the clips named
-    python3 make_frames.py --preview   # only draws preview.png: a few poses side by side
+    python3 make_frames.py --showcase  # draws docs/lark.png, the picture in the README
 
-Nothing here starts from a picture. Lark is drawn by this script, with the drawing kit in
-characters/_chibi: a girl with a copper bob and one braid, freckles and blue eyes, a teal
-bard's cap with a gold band and two feathers (a long cream plume tipped in scarlet and a small
-barred one), a cream blouse with lace at the throat and puffed sleeves slashed to show teal, a
-laced teal bodice trimmed with gold, a plum skirt over a lace petticoat, striped stockings and
-laced boots. She carries a honey-coloured lute (a carved rosette, a strap over her shoulder, a
-red ribbon on its neck), and plays it.
+Quick looks while changing things (each takes the picture to write as its last word):
 
-Each clip is a small function of time that returns a pose. Her braid, the feather and the
-ribbon hang on springs: when she hops, leans or sways they are left behind, swing back and
-settle. Her hands are placed on the lute (one on the neck, one on the strings) and her arms
-follow them, so whatever the lute does, she keeps playing it.
+    python3 make_frames.py --check                   # is the first idle frame still the picture? (numbers)
+    python3 make_frames.py --still out.png           # Lark at rest, large, on white, green and black
+    python3 make_frames.py --frames walk out.png     # every frame of one clip on one page
+    python3 make_frames.py --parts out.png           # every part by itself
 
-Needs numpy and pillow. This folder starts with "_", so the app does not load anything
-from it.
+Lark's look is a picture the project's author made with an AI image generator: reference.webp,
+beside this script. Nothing of Lark is drawn from scratch. The script cuts the picture into parts
+(the head, the two arms, the lute, the cape...), paints in what each part covered, and moves,
+turns and bends the parts frame by frame like a cut-out puppet, with tools/puppet_art.py. Only
+what the picture cannot give is painted here, in the picture's colours: eyelids and lashes, other
+mouths, the lute's face under the strumming hand, the seat of the trousers, and the music notes
+and sparks (those with tools/chibi_art.py, which also builds the sheets).
+
+At rest Lark is the picture: the first frame of the idle clip has every part where the picture
+has it (--check compares the two).
+
+Needs numpy and pillow. This folder starts with "_", so the app does not load anything from it.
 """
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
 PACK = HERE.parent
-sys.path.insert(0, str(PACK.parent / "_chibi"))
+sys.path.insert(0, str(PACK.parent.parent / "tools"))
 
-import chibi as k  # noqa: E402
-from chibi import (arc, bend, blink, bump, burst, capsule, move, notes_rising, oval, point, ribbon,  # noqa: E402
-                   shift, smooth, soften, spline, stretch, turn)
+import chibi_art as art  # noqa: E402
+import puppet_art as pa  # noqa: E402
+from chibi_art import bump, clamp, lerp, ribbon, rnd, spline, turned  # noqa: E402
 
-# ---------------------------------------------------------------- colours
-# Each colour is a Tone from the kit: the colour itself and the colours it goes in shadow,
-# in deep shadow, in the light, along the rim of light, and its edge. The kit works out any
-# not given here.
+PICTURE = pa.load(HERE / "reference.webp")
+W, H = PICTURE.size                           # 960 x 1110: everything below is measured in its pixels ("units")
+RGB = np.asarray(PICTURE.convert("RGB")).astype(np.int16)
+DATA = pa.as_array(PICTURE)                   # the picture as numbers from 0 to 1
 
-INK = (66, 34, 52)                         # a deep plum-brown rather than black
+FEET = (505.0, 1092.0)                        # the point of the picture that stands on the floor
+VIEW = (-600.0, -1408.0, 1200.0, 1456.0)      # the scene round it: left, top, width, height
+DENSITY = 0.375                               # saved pixels per unit
+TARGET_HEIGHT = 160                           # how tall Lark standing still is on screen, in pixels at 100%
+QUALITY = 92                                  # how the sheets' colours are saved (None: lossless, four times the size)
 
-k.configure(box=(-320, -600, 320, 40), ink=INK, line=3.0, out=0.8)
-
-T = k.Tone
-SKIN = T((255, 229, 212), shadow=(248, 192, 180), deep=(232, 150, 150), light=(255, 244, 234), rim=(255, 238, 230),
-         edge=(170, 90, 82))
-ON_SKIN = (240, 178, 186)                  # what a shadow cast on her skin multiplies it by
-HAIR = T((224, 112, 58), shadow=(178, 66, 52), deep=(128, 38, 46), light=(255, 180, 116), rim=(255, 212, 170),
-         edge=(104, 34, 40))
-HAT = T((38, 134, 140), light=(98, 194, 186), edge=(20, 48, 70))
-GOLD = T((246, 198, 92), shadow=(214, 140, 60), deep=(170, 96, 46), light=(255, 242, 180), rim=(255, 248, 214),
-         edge=(126, 70, 32))
-GEM = T((232, 52, 72), shadow=(170, 24, 64), deep=(118, 14, 56), light=(255, 150, 150), edge=(96, 16, 40))
-FEATHER = T((255, 250, 238), shadow=(226, 208, 222), deep=(196, 170, 200), edge=(128, 90, 108))
-SCARLET = T((230, 66, 60), shadow=(178, 36, 60), deep=(130, 22, 54), light=(255, 136, 112), edge=(104, 22, 38))
-PHEASANT = T((222, 160, 84), edge=(100, 56, 30))   # the little barred feather beside the plume
-BAR = (122, 66, 40)
-BLOUSE = T((255, 249, 238), shadow=(228, 212, 228), deep=(198, 178, 208), edge=(128, 96, 118))
-VEST = T((36, 128, 134), light=(86, 180, 172), edge=(18, 44, 64))
-LACE = (112, 58, 40)                        # the laces up the front of her bodice
-SKIRT = T((128, 60, 114), light=(186, 116, 160), edge=(60, 22, 58))
-PETTICOAT = T((255, 244, 236), shadow=(230, 206, 222), edge=(132, 92, 118))
-STOCK_A = (255, 246, 232)
-STOCK_B = (128, 60, 114)
-BOOT = T((140, 84, 52), light=(198, 142, 100), edge=(66, 34, 30))
-CUFF = T((210, 156, 104), edge=(98, 56, 36))
-LEATHER = T((134, 80, 48), light=(188, 134, 94), edge=(64, 32, 28))   # belt, strap and pouch
-STITCH = (232, 196, 150)
-WOOD = T((238, 174, 98), shadow=(210, 134, 74), deep=(172, 98, 60), light=(255, 218, 156), edge=(112, 60, 34))
-BOWL = T((180, 98, 48), edge=(84, 40, 28))
-RIB = (136, 68, 36)
-NECK = T((110, 62, 40), light=(160, 106, 74), edge=(52, 26, 22))
-FRET = (226, 202, 160)
-STRING = (255, 242, 214)
-RIBBON = T((222, 54, 60), shadow=(168, 30, 54), deep=(120, 18, 48), light=(255, 130, 120), edge=(96, 18, 36))
-FRECKLE = (218, 140, 104)
-
-FACE = k.Face(eye_x=37.0, eye_y=24.0, eye_rx=18.5, eye_ry=24.0, turned=5.0, mouth_y=60.0, brow_y=-12.0,
-              blush=(57.0, 48.0, 13.0, 7.0), skin=SKIN.base, skin_shadow=SKIN.shadow,
-              iris=((30, 70, 164), (112, 194, 250)), glint=(150, 226, 255), pupil=(22, 28, 70), lash=(72, 30, 44),
-              cheek=(255, 118, 118), brow=(156, 70, 44), mouth_in=(150, 44, 60), tongue=(244, 128, 136))
-
-# ---------------------------------------------------------------- her shape
-# Standing, in units: the floor is y = 0, and she is about 380 units tall to the top of her
-# cap (the feather reaches higher).
-
-HEAD = (0.0, -262.0)                        # the middle of her head
-NECK_Y = -168.0
-SHOULDER_Y = -152.0
-SHOULDER_X = 33.0
-WAIST_Y = -102.0
-HIP_Y = -88.0
-HIP_X = 15.0
-UPPER, FORE, HAND_R = 27.0, 24.0, 10.0
-CROUCH = 34.0                               # how far her hips drop when her knees are fully bent
-SEAT = 50.0                                 # and when she sits on her heels
-
-DEFAULT = dict(eyes=("open", "open"), look=(0.0, 0.0), mouth="smile", open=1.0, brows=None, blush=1.0,
-               tilt=0.0, nod=0.0,                     # the head: degrees tipped right, units dropped forward
-               sway=0.0,                              # degrees her shoulders tip, bending at the waist
-               strum=0.0, flick=0.0,                  # the strumming hand: -1 above the strings to 1 below
-               fret=0.0,                              # the hand on the neck, sliding along it (units)
-               lute=(0.0, 0.0, 0.0),                  # the lute moved right, down and turned (degrees)
-               legs=((0.0, 0.0), (0.0, 0.0)),         # each leg: degrees swung back, units lifted
-               crouch=0.0, seated=False, flare=0.0,   # knees bent 0..1, sitting on her heels, skirt flaring out
-               hat=(0.0, 0.0, 0.0),                   # the cap moved and tipped on her head
-               braid=(0.0, 0.0), feather=(0.0, 0.0), ribbon=(0.0, 0.0),   # spring offsets (set by `animate`)
-               fx=(),
-               squash=0.0, lean=0.0, dx=0.0, dy=0.0)  # the whole of her, about the point between her feet
+# Colours taken from the picture.
+INK = (40, 8, 6)                              # its outlines: a dark red-brown
+HAIR_DARK = (44, 34, 37)
+LASH = (36, 6, 10)
+TEETH = (251, 240, 238)
+MOUTH_DARK = (88, 26, 28)
+TONGUE = (196, 98, 92)
+NOTE_COLOURS = ((240, 196, 104), (92, 196, 184), (236, 140, 112))    # its gold, its teal, a warm red
+SPARK_COLOURS = ((255, 232, 150), (255, 255, 255), (130, 226, 208))
+NOTE_LINE = (52, 20, 22)
 
 
-# ---------------------------------------------------------------- the rig
+# ---------------------------------------------------------------- which pixel is which part
 
-def whole(pose):
-    return (shift(pose["dx"], pose["dy"]) @ turn(pose["lean"])
-            @ stretch(1 + 0.6 * pose["squash"], 1 - pose["squash"]))
-
-
-def hips_drop(pose):
-    return SEAT if pose["seated"] else CROUCH * pose["crouch"]
-
-
-def body(pose):
-    """Her body above the hips: dropped as her knees bend, and bent at the waist."""
-    return whole(pose) @ shift(0, hips_drop(pose)) @ turn(pose["sway"], about=(0, WAIST_Y))
-
-
-def head(pose):
-    """Her head, with (0, 0) at its middle."""
-    return (body(pose) @ turn(pose["tilt"], about=(0, NECK_Y)) @ shift(HEAD[0], HEAD[1] + pose["nod"])
-            @ turn(0.0))
-
-
-LUTE_AT = (-24.0, -112.0)
-LUTE_TURN = -27.0
-
-
-def lute_m(pose):
-    """The lute's place: (0, 0) is the middle of its face, +x runs up its neck."""
-    dx, dy, a = pose["lute"]
-    return body(pose) @ shift(LUTE_AT[0] + dx, LUTE_AT[1] + dy) @ turn(LUTE_TURN + a)
-
-
-def reach(shoulder, target, upper, fore, bend_side):
-    """Where the elbow goes for the hand to reach `target` (or get as near as it can)."""
-    sx, sy = shoulder
-    tx, ty = target
-    d = math.hypot(tx - sx, ty - sy)
-    d_ok = min(max(d, abs(upper - fore) + 1e-3), upper + fore - 1e-3)
-    a = math.atan2(ty - sy, tx - sx)
-    cos_s = (upper * upper + d_ok * d_ok - fore * fore) / (2 * upper * d_ok)
-    s = math.acos(max(-1.0, min(1.0, cos_s)))
-    e_a = a + bend_side * s
-    elbow = (sx + upper * math.cos(e_a), sy + upper * math.sin(e_a))
-    ex, ey = tx - elbow[0], ty - elbow[1]
-    el = max(math.hypot(ex, ey), 1e-6)
-    hand = (elbow[0] + ex / el * fore, elbow[1] + ey / el * fore)
-    return elbow, hand
+def joined(mask):
+    """The separate patches of a yes/no array: a list of (pixels, label) with the largest first,
+    and an array giving each pixel the label of its patch (0 where the array says no)."""
+    h, w = mask.shape
+    parent = [0]
+    before, rows = [], []
+    for y in range(h):
+        edges = np.flatnonzero(np.diff(np.concatenate(([False], mask[y], [False])).astype(np.int8)))
+        runs, k = [], 0
+        for a, b in zip(edges[::2].tolist(), edges[1::2].tolist()):
+            label = 0
+            while k < len(before) and before[k][1] <= a:
+                k += 1
+            j = k
+            while j < len(before) and before[j][0] < b:
+                other = before[j][2]
+                while parent[other] != other:
+                    other = parent[other]
+                if label == 0:
+                    label = other
+                elif other != label:
+                    parent[max(other, label)] = min(other, label)
+                    label = min(other, label)
+                j += 1
+            if label == 0:
+                label = len(parent)
+                parent.append(label)
+            runs.append((a, b, label))
+        rows.append(runs)
+        before = runs
+    names, counts = {}, {}
+    out = np.zeros((h, w), np.int32)
+    for y, runs in enumerate(rows):
+        for a, b, label in runs:
+            while parent[label] != label:
+                label = parent[label]
+            n = names.setdefault(label, len(names) + 1)
+            out[y, a:b] = n
+            counts[n] = counts.get(n, 0) + b - a
+    return sorted(((c, n) for n, c in counts.items()), reverse=True), out
 
 
-# ---------------------------------------------------------------- parts
-
-def mirror(shape):
-    """The shape flipped left to right about x = 0."""
-    return np.asarray(shape, float)[::-1] * (-1, 1)
+def polygon(points):
+    return pa.mask_polygon((W, H), points) > 0.5
 
 
-def unit(v):
-    v = np.asarray(v, float)
-    return v / max(float(np.hypot(*v)), 1e-9)
+def wider(mask, by=1):
+    return pa.grow(mask.astype(np.float32), by) > 0.5
 
 
-def offset_line(points, by):
-    """A line moved `by` units to one side of itself (to the left of the way it runs)."""
-    p = np.asarray(points, float)
+# The parts, the one on top first. Each is found from the picture's own lines: its dark outlines
+# (green at most LINE) divide the figure into patches, and a patch goes to the part whose rough
+# shape below holds most of it. So the shapes need not follow the outlines closely.
+ORDER = ["collar", "earring_r", "head_front", "earring_l", "strum_fore", "strum_upper", "lute", "fret_fore",
+         "bell", "gem", "silver_bell", "sash_end", "trunk", "leg_r", "leg_l", "head_back", "skirt", "cape"]
+Z = {name: i for i, name in enumerate(ORDER)}
+LINE = 24
+ROUGH = {
+    "collar": [[(468, 528), (545, 530), (545, 560), (500, 596), (462, 590)]],
+    "earring_r": [[(600, 446), (619, 446), (620, 474), (601, 474)], [(592, 506), (632, 506), (632, 546), (592, 546)]],
+    "head_front": [[(80, 15), (700, 15), (800, 230), (790, 470), (712, 478), (708, 545), (660, 545), (655, 445), (640, 440),
+                    (598, 452), (575, 498), (545, 530), (478, 553), (430, 569), (380, 569), (330, 561), (300, 550),
+                    (278, 532), (262, 492), (250, 492), (250, 600), (150, 620), (80, 480)]],
+    "earring_l": [[(262, 524), (294, 524), (294, 560), (262, 560)], [(270, 552), (296, 552), (296, 590), (270, 590)]],
+    "strum_fore": [[(258, 700), (300, 692), (345, 700), (372, 738), (395, 756), (395, 796), (380, 824), (335, 825), (290, 790),
+                    (262, 760), (250, 720)]],
+    "strum_upper": [[(315, 598), (352, 598), (352, 700), (300, 700), (262, 712), (240, 745), (235, 690), (270, 640)]],
+    "lute": [[(210, 770), (235, 705), (330, 688), (480, 686), (640, 600), (700, 568), (700, 520), (760, 498), (840, 512), (848, 590),
+              (815, 640), (750, 640), (716, 622), (690, 628), (660, 648), (560, 712), (512, 742), (498, 770), (484, 800),
+              (470, 835), (462, 870), (440, 905), (400, 930), (330, 935), (250, 900), (215, 830)]],
+    "fret_fore": [[(585, 660), (650, 645), (716, 618), (722, 690), (700, 735), (630, 742), (590, 725)]],
+    "bell": [[(545, 838), (590, 838), (592, 900), (545, 900)]],
+    "silver_bell": [[(636, 942), (676, 942), (680, 992), (636, 992)]],
+    "sash_end": [[(590, 850), (628, 852), (700, 900), (692, 945), (640, 947), (588, 872)]],
+    "trunk": [[(355, 556), (480, 528), (545, 530), (610, 560), (640, 600), (655, 690), (650, 750), (560, 760), (560, 790),
+               (610, 830), (625, 850), (630, 930), (560, 950), (500, 940), (470, 880), (455, 850), (440, 880), (330, 720),
+               (345, 640), (352, 600)]],
+    "leg_r": [[(450, 845), (500, 838), (560, 900), (640, 920), (650, 1000), (668, 1095), (580, 1098), (540, 1010), (506, 990),
+               (500, 955), (478, 890)]],
+    "leg_l": [[(285, 915), (330, 925), (440, 884), (428, 928), (432, 958), (480, 968), (482, 990), (460, 1005), (455, 1066),
+               (370, 1068), (360, 1000), (300, 990)]],
+    "head_back": [[(540, 440), (660, 440), (665, 610), (535, 610), (535, 530)], [(262, 548), (355, 560), (355, 625), (262, 625)]],
+    "skirt": [[(442, 884), (470, 880), (500, 950), (500, 964), (434, 956), (430, 928)]],
+    "cape": [[(0, 0), (W, 0), (W, H), (0, H)]],
+}
+# Where no line parts two parts, a patch is cut in two: the pixels of the second part inside the
+# shape go to the first (the hair behind the jaw, from the hair beside the face).
+CUTS = {
+    ("head_back", "head_front"): [[(250, 490), (264, 490), (280, 530), (300, 550), (330, 562), (330, 620), (250, 620)]],
+}
+# The same, lines and all: under the chin the neck's lines run on from the chin's.
+CUTS_WITH_LINES = {
+    ("trunk", "head_front"): [[(408, 572.5), (430, 570.5), (436, 569), (441, 567.5), (445, 565), (449, 562.5), (453, 560),
+                               (457, 557.5), (462, 554.5), (466, 552), (470, 550), (475, 548), (478, 548), (480, 600), (408, 600)]],
+}
+# And these shapes are taken as they are.
+EXACT = {
+    "earring_r": [[(610, 470), (629, 500), (611, 518), (594, 498)]],
+    "earring_l": [[(259, 553), (272, 552), (274, 584), (261, 586)]],
+    "gem": [[(521, 842), (532, 842), (538, 858), (538, 876), (528, 884), (516, 878), (514, 862)]],
+}
+# How far (pixels) a part reaches into the lines round it, where that is not six.
+INTO_LINES = {"strum_fore": 5, "earring_r": 4, "earring_l": 4, "bell": 4, "gem": 3, "silver_bell": 4}
+
+
+def find_figure():
+    """The figure, yes or no, and its soft edge. The picture's background is a neutral near-black
+    and its outline a dark red-brown with far less green in it, so green tells them apart. (A
+    plain tolerance round the background's colour, as in puppet_art.figure_mask, either eats the
+    outline, the hair and the trousers or keeps the floor shadow.) The floor shadow is the
+    background's colour, only darker, and goes with it."""
+    r, g = RGB[..., 0], RGB[..., 1]
+    plain = (g >= 8) & (RGB.max(axis=2) <= 28) & (r - g <= 12)
+    seeds = [(2, 2), (W - 3, 2), (2, H - 3), (W - 3, H - 3), (W // 2, 2), (2, H // 2), (W - 3, H // 2), (W // 2, H - 3),
+             (640, 850)]                             # the last: a patch of background shut in by the cape and the sash
+    inside = ~pa.flood(plain, seeds)
+    patches, which = joined(inside)
+    inside = which == patches[0][1]                  # specks round the figure go
+    edge = np.clip((10.0 - g) / 5.0, 0.0, 1.0) * wider(inside)
+    return inside, np.maximum(inside.astype(np.float32), edge)
+
+
+def find_parts():
+    """Which part each pixel of the figure belongs to (its place in ORDER; -1 outside the figure)."""
+    line = (RGB[..., 1] <= LINE) & INSIDE
+    _, patch = joined(~line & INSIDE)
+    want = np.full((H, W), len(ORDER) - 1, np.int32)
+    for name in reversed(ORDER):
+        for points in ROUGH.get(name, []):
+            want[polygon(points)] = Z[name]
+    votes = np.zeros((patch.max() + 1, len(ORDER)), np.int64)
+    np.add.at(votes, (patch.ravel(), want.ravel()), 1)
+    out = votes.argmax(axis=1)[patch]
+    out[patch == 0] = -1
+    for (to, source), shapes in CUTS.items():
+        for points in shapes:
+            out[polygon(points) & (patch > 0) & (out == Z[source])] = Z[to]
+    exact = np.zeros((H, W), bool)
+    for name in ORDER:
+        for points in EXACT.get(name, []):
+            taken = polygon(points) & INSIDE & ~exact
+            out[taken] = Z[name]
+            exact |= taken
+    # The lines: each goes to the top-most part it runs along, so that a part keeps its outline
+    # when it moves and the part underneath has none of it.
+    todo = line & ~exact
+    for name in ORDER:
+        mine = out == Z[name]
+        for _ in range(INTO_LINES.get(name, 6)):
+            ring = wider(mine) & todo
+            if not ring.any():
+                break
+            out[ring] = Z[name]
+            todo &= ~ring
+            mine |= ring
+    while todo.any():                                # the middle of the thickest lines
+        for name in ORDER:
+            ring = wider(out == Z[name]) & todo
+            out[ring] = Z[name]
+            todo &= ~ring
+    for (to, source), shapes in CUTS_WITH_LINES.items():
+        for points in shapes:
+            out[polygon(points) & (out == Z[source])] = Z[to]
+    # A part also takes the pixel next to its outline from the part underneath: there the picture
+    # blends the line into what is beside it, and left behind it would show as a faint line where
+    # the part used to be. (Not the head from the scarf, which gets a dark edge of its own.)
+    for name in ORDER:
+        ring = wider(out == Z[name]) & (out > Z[name])
+        if name == "head_front":
+            ring &= out != Z["trunk"]
+        out[ring] = Z[name]
+    # The soft edge outside the figure belongs to whichever part it is the edge of.
+    for _ in range(2):
+        for name in ORDER:
+            ring = wider(out == Z[name]) & (out < 0) & (SOFT > 0)
+            out[ring] = Z[name]
+    return out
+
+
+INSIDE, SOFT = find_figure()
+PART_OF = find_parts()
+LINES = wider((RGB[..., 1] <= LINE) & INSIDE)
+
+
+# ---------------------------------------------------------------- cutting, and painting in
+
+def own(name):
+    return PART_OF == Z[name]
+
+
+def above(name):
+    """The pixels of the parts drawn on top of this one."""
+    return INSIDE & (PART_OF >= 0) & (PART_OF < Z[name])
+
+
+def under(*names):
+    """The pixels of the named parts."""
+    return np.isin(PART_OF, [Z[n] for n in names]) & INSIDE
+
+
+def carried_on(name, where, far=(2, 4, 8, 16, 32), only=None):
+    """The picture (as numbers) with a part's own colours carried on over the mask `where`: what
+    is painted of it where another part covers it. `name` is a part, or a mask of the pixels to
+    take colours from. Only plain colours are used (not lines, nor the pixels next to another
+    part's outline; `only`, a mask, narrows them further): each pixel takes the blend of the
+    nearest of them, and whatever is too far for that their average.
+    (puppet_art.fill_in does the same, but leaves a pixel as it was in the picture when the part
+    is small and far away, which here would paint a piece of the face into the hair behind it.)"""
+    mine = own(name) if isinstance(name, str) else name
+    known = (pa.shrink(mine.astype(np.float32), 2) > 0.5) & ~LINES
+    if only is not None:
+        known &= only
+    ys, xs = np.nonzero(where)
+    pad = 3 * far[-1] + 2
+    x0, y0, x1, y1 = max(xs.min() - pad, 0), max(ys.min() - pad, 0), min(xs.max() + pad, W), min(ys.max() + pad, H)
+    have = known[y0:y1, x0:x1].astype(np.float32)
+    rgb = DATA[y0:y1, x0:x1, :3] * have[..., None]
+    out = np.empty_like(rgb)
+    out[:] = DATA[..., :3][known].mean(axis=0)
+    done = have > 0.5
+    out[done] = rgb[done]
+    for r in far:
+        weight, colour = pa.blur(have, r), pa.blur(rgb, r)
+        ok = (weight > 0.004) & ~done
+        out[ok] = colour[ok] / weight[ok, None]
+        done |= ok
+    whole = DATA.copy()
+    whole[y0:y1, x0:x1, :3] = out
+    return whole
+
+
+def flat(colour):
+    """The picture's size in one colour, as numbers."""
+    data = DATA.copy()
+    data[..., :3] = np.array(colour) / 255.0
+    return data
+
+
+def painted(data, paint):
+    """A picture (as numbers) with a Paint laid over it."""
+    layer = paint.part()
+    x0, y0 = int(layer.origin[0]), int(layer.origin[1])
+    top = pa.as_array(layer.image)
+    h, w = top.shape[:2]
+    out = data.copy()
+    out[y0:y0 + h, x0:x0 + w, :3] = top[..., :3] * top[..., 3:] + out[y0:y0 + h, x0:x0 + w, :3] * (1.0 - top[..., 3:])
+    return out
+
+
+def beside(points, offset):
+    """The line through the points moved `offset` to its right (as one goes along it)."""
+    p = np.array(points, float)
     d = np.gradient(p, axis=0)
-    n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
-    return p + n * by
+    n = np.stack([-d[:, 1], d[:, 0]], axis=1)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    return [tuple(q) for q in p + n * np.asarray(offset, float).reshape(-1, 1)]
 
 
-def forked(points, widths, depth):
-    """A ribbon (see k.ribbon) with its end cut in a V `depth` units deep."""
-    shape = ribbon(points, widths)
-    n = len(points)
-    end = np.asarray(points[-1], float)
-    back = unit(end - np.asarray(points[-2], float))
-    return np.concatenate([shape[:n], [end - back * depth], shape[n:]])
+def part(name, pivot=None, hidden=()):
+    """Cuts a part out. Where the picture shows it, its pixels are the picture's own, so at rest
+    nothing differs. Under the parts on top of it it carries on: four pixels everywhere, in its
+    own nearest colours, so that no chink opens where two parts meet; and over each mask of
+    `hidden`, a list of (mask, the picture as numbers to take those pixels from). Its edge is
+    soft only where it is the edge of the whole figure."""
+    mine, over = own(name), above(name)
+    data = DATA.copy()
+    more = wider(mine, 4) & over
+    if more.any():
+        data[more] = carried_on(name, more, far=(2, 4, 8))[more]
+    for mask, colours in hidden:
+        mask = mask & over
+        data[mask] = colours[mask]
+        more = more | mask
+    data[..., 3] = 1.0
+    return pa.Part.cut(pa.as_image(data), np.maximum(mine * SOFT, more), pivot, name=name)
 
 
-def head_shape():
-    return spline([(0, -95), (62, -76), (92, -24), (93, 22), (82, 56), (52, 82), (0, 93), (-52, 82), (-82, 56),
-                   (-93, 22), (-92, -24), (-62, -76)], n=10)
+# The joints, where the picture has them.
+NECK = (455.0, 566.0)
+SHOULDER, ELBOW, HAND = (338.0, 612.0), (268.0, 705.0), (356.0, 782.0)      # the strumming arm
+HIP_L, HIP_R = (418.0, 885.0), (556.0, 885.0)
+FOOT_L, FOOT_R = (412.0, 1058.0), (622.0, 1088.0)
+PELVIS, WAIST = (488.0, 880.0), (470.0, 800.0)
+STRINGS = (0.880, -0.475)                     # the way the lute's strings run (towards the pegs)
+ACROSS = (0.475, 0.880)                       # and across them: the way a strum goes down
 
 
-def lock(top, tip, width, lean):
-    """One lock of hair: from `top` to its point at `tip`, `width` across at the top and
-    curving `lean` units sideways on the way."""
-    (tx, ty), (px, py) = top, tip
-    mx, my = (tx + px) / 2 + lean, (ty + py) / 2
-    return spline([(tx - width / 2, ty), (mx - width * 0.42, my), (px, py), (mx + width * 0.42, my - 2),
-                   (tx + width / 2, ty)], n=6)
+def lute_under_the_arm():
+    """The lute where the strumming arm covers it: its face, its edge and binding, the sound hole
+    and its rosette, and the strings on their way from the bridge."""
+    shape = polygon([(236, 752), (241, 739), (249, 729), (262, 719), (282, 708), (304, 699), (328, 694), (352, 691),
+                     (420, 700), (430, 830), (300, 840), (240, 800)])
+    hidden = shape & under("strum_fore", "strum_upper")
+    r, g, b = RGB[..., 0], RGB[..., 1], RGB[..., 2]
+    wood = (r >= 165) & (g >= 118) & (g <= 186) & (b >= 78) & (b <= 140) & polygon(
+        [(250, 720), (430, 705), (470, 760), (430, 880), (300, 880), (240, 800)])
+    data = carried_on("lute", hidden, only=wood)
+    p = pa.Paint((215, 675, 440, 845))
+    cream, band, dark = (206, 172, 146), (100, 63, 50), (52, 14, 5)
+    # the edge of the body, from where it goes under the elbow to where it comes out by the neck
+    edge = spline([(220, 790), (224, 765), (234, 746), (246, 732), (262, 719.5), (282, 708.5), (304, 700), (328, 695), (350, 693),
+                   (380, 692)], closed=False, n=8)
+    for offset, width, colour in ((19.5, 21.0, band), (0.0, 6.0, INK), (5.5, 5.0, cream), (9.0, 2.0, dark), (30.0, 2.0, dark)):
+        p.line(beside(edge, offset), colour, width)
+    gone = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(np.array(edge), axis=0).T))])
+    p.line(beside(edge, 19.5 + 4.5 * np.sin(gone * 2 * math.pi / 34.0 + 1.0)), (214, 181, 158), 3.2)    # the wavy inlay
+    # the carved patch below the sound hole (only its top is ever seen)
+    top = spline([(322, 816), (338, 806), (356, 809), (372, 805), (392, 812), (404, 808)], closed=False, n=6)
+    p.polygon(top + [(404, 840), (322, 840)], (112, 74, 56))
+    p.line(top, dark, 2.5)
+    # the five strings, through where the picture has them either side of the hand
+    strings = []
+    for at_304, at_402 in zip((790.0, 798.0, 808.0, 817.0, 826.0), (741.0, 749.0, 758.0, 766.0, 775.0)):
+        slope = (at_402 - at_304) / 98.0
+        strings.append([(292.0, at_304 - 12.0 * slope), (424.0, at_304 + 120.0 * slope)])
+    for string in strings:                            # the dark edge each has on the wood
+        p.line(string, (150, 108, 78), 4.6)
+    # the rosette, from the outside in, and the hole
+    cx, cy = 385.0, 771.0
+    p.ellipse(cx, cy, 43.6, 43.6, (75, 40, 12))
+    p.ellipse(cx, cy, 41.4, 41.4, (213, 178, 146))
+    for k in range(16):
+        a = math.radians(k * 22.5 + 8.0)
+        p.line([(cx + 36.5 * math.cos(a), cy + 36.5 * math.sin(a)), (cx + 41.8 * math.cos(a), cy + 41.8 * math.sin(a))],
+               (84, 46, 16), 3.0)
+    p.ellipse(cx, cy, 37.0, 37.0, (70, 35, 6))
+    p.ellipse(cx, cy, 35.2, 35.2, (219, 185, 150))
+    p.ellipse(cx, cy, 31.4, 31.4, (30, 4, 2))
+    p.ellipse(cx, cy, 29.6, 29.6, (55, 36, 36))
+    for string in strings:
+        p.line(string, (226, 198, 168), 2.8)
+    return hidden, painted(data, p)
 
 
-BACK_LOCKS = [((100, 36), (140, 104), 36, 8), ((84, 58), (112, 112), 34, 4), ((60, 66), (76, 106), 30, 2),
-              ((-100, 36), (-138, 100), 36, -8), ((-84, 58), (-110, 110), 34, -4), ((-60, 66), (-74, 104), 30, -2)]
+def neck_under_the_chin():
+    """The trunk under the head: the neck goes on up under the chin, in the chin's shadow, with
+    the dark of the hair behind it to one side."""
+    hidden = polygon([(436, 500), (476, 500), (480, 566), (408, 573), (408, 566), (432, 562)]) & under("head_front")
+    data = carried_on("trunk", hidden, only=polygon([(436, 560), (480, 546), (482, 598), (434, 598)]))
+    p = pa.Paint((400, 495, 490, 580))
+    p.polygon([(400, 495), (436, 495), (434, 580), (400, 580)], HAIR_DARK)
+    p.line([(434, 572), (435, 545), (438, 498)], INK, 4.0)
+    return hidden, painted(data, p)
 
 
-def back_hair():
-    """The hair behind her face: a bob to her jaw, its ends in points that flick out."""
-    mass = spline([(0, -114), (72, -96), (110, -52), (121, 0), (118, 46), (108, 80), (60, 86), (0, 84), (-60, 86),
-                   (-108, 80), (-118, 46), (-121, 0), (-110, -52), (-72, -96)], n=8)
-    return [mass] + [lock(*b) for b in BACK_LOCKS]
+def scarf_under_the_chin():
+    """Where the chin's line and the scarf's ran together the head has the line: the scarf keeps
+    a dark edge of its own there."""
+    hidden = wider(own("trunk"), 4) & under("head_front") & ~polygon([(408, 500), (480, 500), (480, 580), (408, 580)])
+    return hidden, flat(INK)
 
 
-FRINGE = [((-86, -56), (-100, 80), 28, -8), ((-66, -60), (-78, 4), 30, -8), ((-46, -64), (-52, -8), 28, -6),
-          ((-26, -66), (-30, 14), 32, -5), ((-4, -66), (-6, -2), 28, 1), ((16, -66), (18, 10), 30, 4),
-          ((36, -66), (46, -10), 28, 6), ((58, -62), (70, 12), 32, 8), ((76, -58), (90, -12), 24, 8),
-          ((88, -54), (102, 76), 28, 8)]
+def face_behind_the_collar():
+    """The jaw where the collar stands in front of it: skin, and the line of the jaw carried through."""
+    hidden = polygon([(466, 512), (552, 512), (552, 532.5), (541, 537.5), (478, 553), (466, 556)]) & under("collar")
+    data = carried_on("head_front", hidden, only=polygon([(380, 480), (560, 440), (560, 520), (480, 556), (380, 570)]))
+    p = pa.Paint((460, 505, 560, 565))
+    p.line([(468, 555.5), (478, 551.5), (510, 544), (541, 536), (552, 527)], (38, 5, 5), 4.4)
+    return hidden, painted(data, p)
 
 
-def bangs():
-    """The hair over her forehead and down the sides of her face: a cap of hair and the locks
-    of the fringe, drawn as one."""
-    cap = spline([(-102, -6), (-96, -66), (-56, -108), (0, -118), (56, -108), (96, -66), (104, -6), (80, -40),
-                  (0, -60), (-80, -40)], n=8)
-    return [cap] + [lock(*f) for f in FRINGE]
+def hair_behind_the_jaw():
+    """The hair that hangs behind the head, carried on under the jaw and behind the shoulders."""
+    shape = polygon([(252, 462), (275, 515), (300, 538), (350, 550), (430, 554), (480, 543), (545, 512), (598, 440), (662, 440),
+                     (664, 618), (252, 628)])
+    hidden = shape & under("head_front", "earring_l", "earring_r", "trunk", "collar")
+    return hidden, carried_on("head_back", hidden, far=(2, 4, 8, 16))
 
 
-def hat_shapes(pose):
-    """The cap's move (in the head's units), and its crown and band, moved."""
-    dx, dy, a = pose["hat"]
-    m = shift(dx, dy) @ turn(8 + a, about=(10, -86))
-    crown = spline([(-98, -70), (-94, -112), (-58, -146), (2, -162), (70, -156), (122, -128), (148, -96), (144, -72),
-                    (122, -62), (40, -66), (-40, -64)], n=10)
-    band = spline([(-98, -74), (-30, -62), (40, -64), (120, -70), (124, -58), (40, -50), (-30, -48), (-100, -60)], n=6)
-    return m, move(m, crown), move(m, band)
+def cape_behind_the_body():
+    """The cape where the body hides it: cloth down to its hem, and the gold of the hem carried on."""
+    right = polygon([(540, 590), (720, 590), (720, 760), (655, 812), (606, 836), (556, 853), (540, 853)])
+    left = polygon([(224, 856), (243, 806), (290, 806), (268, 866), (258, 902), (250, 902)])
+    hidden = (right | left) & under(*[n for n in ORDER if n not in ("cape", "head_front", "earring_l", "earring_r", "collar")])
+    cloth = polygon([(560, 640), (760, 640), (760, 810), (600, 815)]) | polygon([(200, 840), (270, 840), (270, 960), (200, 960)])
+    data = carried_on("cape", hidden, only=cloth)
+    p = pa.Paint((540, 800, 640, 870))
+    hem = [(552, 849.5), (580, 839.5), (606, 830.5), (622, 823)]
+    p.line(hem, (160, 126, 94), 11.0)
+    p.line(beside(hem, -6.0), (32, 14, 8), 2.4)
+    p.line(beside(hem, 6.3), (30, 5, 2), 3.2)
+    return hidden, painted(data, p)
 
 
-FEATHER_ROOT = (-60.0, -78.0)
+def skirt_behind_the_legs():
+    """The panel that hangs behind the legs, carried on under them with its hem."""
+    shape = polygon([(392, 878), (545, 878), (545, 976), (500, 960), (432, 934), (392, 919)])
+    hidden = shape & under("leg_l", "leg_r", "trunk", "lute", "gem", "bell")
+    data = carried_on("skirt", hidden, only=polygon([(436, 890), (480, 890), (492, 936), (436, 926)]))
+    p = pa.Paint((385, 900, 550, 985))
+    hem = [(392, 922.0), (432, 937.5), (460, 944.5), (500, 957.5), (545, 973.5)]
+    p.line(hem, (123, 86, 66), 9.0)
+    p.line(beside(hem, -5.4), (36, 27, 23), 2.2)
+    p.line(beside(hem, 5.6), (28, 6, 0), 3.0)
+    return hidden, painted(data, p)
 
 
-def feather_spine(pose):
-    """The plume's quill, from the brooch on the cap's band up and back over her head."""
-    m = head(pose) @ hat_shapes(pose)[0]
-    spine = spline([FEATHER_ROOT, (-88, -116), (-122, -152), (-166, -174), (-212, -172)], closed=False, n=9)
-    return move(m, spine), point(m, FEATHER_ROOT)
+def arm_inside_the_bracer():
+    """The strumming arm where its bracer covers it: skin along the bracer's rim."""
+    hidden = polygon([(262, 708), (290, 692), (322, 686), (352, 694), (352, 718), (318, 714), (292, 720), (274, 732)]) & under("strum_fore")
+    return hidden, carried_on("strum_upper", hidden, far=(2, 4, 8, 16), only=polygon([(240, 650), (330, 640), (350, 700), (250, 740)]))
 
 
-def pheasant_spine(pose):
-    """The little barred feather's quill: shorter, and standing up more."""
-    m = head(pose) @ hat_shapes(pose)[0]
-    spine = spline([FEATHER_ROOT, (-70, -114), (-82, -150), (-102, -182)], closed=False, n=8)
-    return move(m, spine), point(m, FEATHER_ROOT)
+LEG_TOPS = {
+    "leg_l": [(292, 922), (296, 900), (310, 882), (335, 868), (370, 858), (405, 854), (435, 858), (450, 870), (452, 888)],
+    "leg_r": [(459, 856), (456, 840), (470, 826), (500, 818), (540, 815), (585, 820), (618, 835), (640, 860), (648, 895), (643, 927)],
+}
 
 
-def braid_links():
-    """The braid: links from behind her ear down over her shoulder, in the head's units."""
-    links = []
-    for i in range(6):
-        t = i / 5
-        x = -92 + 6 * t
-        y = 64 + 22 * i
-        links.append((x, y, 13 - 2.4 * t, 14 - 1.4 * t, 18 if i % 2 else -18))
-    return links
+def top_of_a_leg(name):
+    """A leg above where the picture shows it, up into the hip: the trouser carried on, with an
+    outline round the top, so that a leg swung out from under the lute still has an edge."""
+    top = LEG_TOPS[name]
+    shape = polygon(top + [(top[-1][0], top[-1][1] + 60), (top[0][0] + 30, top[0][1] + 60)])
+    data = carried_on(name, shape & above(name))
+    p = pa.Paint((min(x for x, _ in top) - 12, min(y for _, y in top) - 12, max(x for x, _ in top) + 12, max(y for _, y in top) + 70))
+    p.line(spline(top, closed=False, n=8), INK, 5.0)
+    return shape, painted(data, p)
 
 
-BRAID_ROOT = (-92.0, 60.0)
+def seat_of_the_trousers():
+    """The seat of the trousers, which the picture never shows: drawn only when Lark sits, between
+    the legs and under the lute, in the trousers' own colours and with their outline."""
+    edge = spline([(352, 900), (372, 876), (430, 862), (560, 860), (622, 874), (646, 904), (640, 944), (600, 968), (500, 974),
+                   (404, 972), (360, 946)], n=8)
+    shape = polygon(edge)
+    data = carried_on(own("leg_l") | own("leg_r"), shape, only=polygon([(290, 900), (650, 900), (650, 990), (290, 990)]))
+    p = pa.Paint((340, 850, 660, 985))
+    p.line(edge, INK, 5.0, closed=True)
+    data = painted(data, p)
+    data[..., 3] = 1.0
+    return pa.Part.cut(pa.as_image(data), wider(shape, 2).astype(np.float32), name="seat")
 
 
-def leg_ends(pose, side):
-    """Hip and ankle of one leg, in the whole body's units (side -1 is the leg on the left)."""
-    drop = hips_drop(pose)
-    swing, lift = pose["legs"][0 if side < 0 else 1]
-    hip = (side * HIP_X, HIP_Y + drop)
-    rest = (side * (HIP_X + 3), -24.0)
-    length = math.hypot(rest[0] - hip[0], rest[1] - hip[1])
-    a = math.radians(swing)
-    # a swung leg goes back (to the left of the picture, as she faces right) and up
-    ankle = (hip[0] - length * math.sin(a), hip[1] + length * math.cos(a) - lift)
-    return hip, ankle
+def cut_parts():
+    """Every part of the puppet, by name."""
+    p = {}
+    cape = part("cape", hidden=[cape_behind_the_body()])
+    middle = int(400 - cape.origin[0])                # its two ends hang apart: a part each
+    p["cape_l"] = pa.Part(cape.image.crop((0, 0, middle, cape.image.height)), cape.origin, (245.0, 850.0), "cape_l")
+    p["cape_r"] = pa.Part(cape.image.crop((middle, 0, cape.image.width, cape.image.height)), (400.0, cape.origin[1]),
+                          (640.0, 640.0), "cape_r")
+    p["head_back"] = part("head_back", NECK, [hair_behind_the_jaw()])
+    p["skirt"] = part("skirt", hidden=[skirt_behind_the_legs()])
+    p["seat"] = seat_of_the_trousers()
+    p["leg_l"] = part("leg_l", HIP_L, [top_of_a_leg("leg_l")])
+    p["leg_r"] = part("leg_r", HIP_R, [top_of_a_leg("leg_r")])
+    covered = wider(own("trunk"), 25) & under("lute", "fret_fore", "strum_upper", "strum_fore", "bell", "gem", "sash_end", "silver_bell")
+    in_shadow = wider(own("trunk"), 25) & under("strum_upper")      # under the arm the top is in the arm's shadow
+    p["trunk"] = part("trunk", hidden=[(covered, carried_on("trunk", covered, far=(2, 4, 8, 16))), (in_shadow, flat(INK)),
+                                       scarf_under_the_chin(), neck_under_the_chin()])
+    p["sash_end"] = part("sash_end", (600.0, 852.0))
+    p["silver_bell"] = part("silver_bell", (655.0, 948.0))
+    p["gem"] = part("gem", (527.0, 843.0))
+    p["bell"] = part("bell", (562.0, 843.0))
+    p["fret_fore"] = part("fret_fore", (600.0, 720.0))
+    p["lute"] = part("lute", (390.0, 790.0), [lute_under_the_arm()])
+    p["strum_upper"] = part("strum_upper", SHOULDER, [arm_inside_the_bracer()])
+    p["strum_fore"] = part("strum_fore", ELBOW)
+    p["earring_l"] = part("earring_l", (277.0, 529.0))
+    p["head_front"] = part("head_front", NECK, [face_behind_the_collar()])
+    p["earring_r"] = part("earring_r", (611.0, 453.0))
+    p["collar"] = part("collar")
+    return p
 
 
-def boot_shapes(ankle, angle):
-    """A laced boot round the ankle at `ankle` (its sole 24 units below), toe to the right:
-    its move, the boot, and its turned-down cuff."""
-    m = shift(*ankle) @ turn(angle)
-    boot = soften([(-12, -6), (11, -6), (12, 10), (26, 13), (30, 20), (26, 24), (-13, 24), (-14, 14)],
-                  [6, 4, 6, 8, 6, 4, 6, 6], n=6)
-    cuff = spline([(-15, -15), (0, -13), (15, -15), (16, -4), (9, 1), (3, -3), (-3, 1), (-9, -3), (-16, -4)], n=4)
-    return m, move(m, boot), move(m, cuff)
+P = cut_parts()
 
 
-def skirt_m(pose):
-    return body(pose) if not pose["seated"] else whole(pose) @ shift(0, hips_drop(pose))
+# ---------------------------------------------------------------- other faces
+# At rest the face is the picture's. For a blink, a song or a nap, the eyes or the mouth are
+# covered with the skin beside them and new ones painted, with lines like the picture's.
+
+EYE_R = dict(
+    cover=[(424, 416), (430, 398), (446, 382), (470, 366), (500, 358), (532, 356), (556, 362), (560, 372), (552, 392), (543, 410),
+           (532, 424), (518, 432), (480, 438), (446, 436), (432, 428)],
+    half_cover=[(424, 416), (430, 398), (446, 382), (470, 366), (500, 358), (532, 356), (556, 362), (560, 372), (558, 378),
+                (545, 386), (520, 393), (490, 401), (460, 408), (432, 413)],
+    half=[(432, 411), (460, 406), (490, 399), (520, 391), (545, 384), (556, 376)],
+    closed=[(434, 418), (455, 430), (480, 435), (505, 432), (528, 423), (545, 406), (554, 389)],
+    happy=[(434, 422), (458, 404), (488, 393), (518, 390), (543, 397), (556, 410)],
+    width=10.0)
+EYE_L = dict(
+    cover=[(251, 436), (252, 420), (262, 410), (282, 404), (305, 403), (325, 406), (342, 416), (350, 430), (350, 448), (345, 462),
+           (330, 472), (305, 476), (282, 471), (266, 458), (256, 446)],
+    half_cover=[(251, 436), (252, 420), (262, 410), (282, 404), (305, 403), (325, 406), (342, 416), (350, 430), (350, 440),
+                (325, 434), (300, 430), (275, 430), (253, 436)],
+    half=[(253, 434), (275, 429), (300, 428), (325, 432), (348, 439)],
+    closed=[(255, 440), (268, 456), (286, 467), (306, 471), (326, 467), (342, 455), (349, 441)],
+    happy=[(255, 449), (270, 433), (290, 425), (310, 425), (330, 433), (348, 447)],
+    width=8.5)
+MOUTH_COVER = [(356, 514), (372, 507), (400, 498), (440, 486), (462, 477), (480, 478), (480, 492), (470, 508), (452, 524),
+               (428, 536), (400, 538), (378, 532), (362, 524)]
+MOUTH_AT, MOUTH_TURN = (420.0, 511.0), -18.0
+
+_skin = []
+_faces = {}
 
 
-def skirt_shape(pose, longer=0.0, wider=0.0):
-    """The skirt (or, longer and wider, the petticoat under it), from her waist to its hem,
-    flaring out as it swings: the shape and the points along its hem."""
-    flare = pose["flare"] + (0.35 if pose["seated"] else 0.0)
-    hem_y = -64.0 + longer + (SEAT * 0.55 if pose["seated"] else 0.0)
-    half = 58.0 + wider + 26.0 * flare
-    top = [(-31, WAIST_Y - 4), (31, WAIST_Y - 4)]
-    hem = []
-    for i in range(11):
-        u = i / 10
-        x = half - 2 * half * u
-        hem.append((x, hem_y + 3.5 * math.sin(u * math.pi * 5) - 10 * flare * math.sin(u * math.pi)))
-    side = 46 + wider + 10 * flare
-    return spline(top + [(side, (WAIST_Y + hem_y) / 2)] + hem + [(-side, (WAIST_Y + hem_y) / 2)], n=6), hem
+def skin_over(points):
+    """The face's skin carried over a shape (an eye, the mouth), as a part to lay over the head."""
+    if not _skin:
+        r, g, b = RGB[..., 0], RGB[..., 1], RGB[..., 2]
+        plain = (r >= 115) & (r <= 175) & (g >= 70) & (g <= 125) & (b >= 55) & (b <= 105) & (r - g >= 30) & (g - b <= 30)
+        face = polygon([(250, 330), (560, 300), (600, 440), (560, 500), (430, 566), (300, 548), (262, 490), (250, 420)])
+        features = polygon(EYE_L["cover"]) | polygon(EYE_R["cover"]) | polygon(MOUTH_COVER)
+        _skin.append(plain & face & ~wider(LINES, 2) & ~wider(features, 3))
+    shape = polygon(points)
+    colours = carried_on("head_front", shape, only=_skin[0])
+    return pa.Part.cut(pa.as_image(colours), pa.feather(pa.grow(shape.astype(np.float32), 1), 2.0))
 
 
-def torso_shapes():
-    """Her blouse, the two halves of her bodice (laced together down the front) and the
-    blouse's collar, in the body's units."""
-    blouse = soften([(-35, -160), (35, -160), (31, -122), (27, -98), (-27, -98), (-31, -122)], [12, 12, 6, 4, 4, 6], n=6)
-    half = soften([(-34, -146), (-13, -151), (-6, -138), (-5, -99), (-30, -99)], [8, 3, 3, 2, 4], n=6)
-    collar = spline([(-17, -166), (-8, -160), (0, -164), (8, -160), (17, -166), (14, -156), (0, -150), (-14, -156)], n=4)
-    return blouse, half, mirror(half), collar
+def brush(paint, points, width, colour=LASH, taper=0.3):
+    """A line of the picture's kind: thick in the middle, drawn to a point at each end."""
+    paint.polygon(ribbon(spline(points, closed=False, n=8), width, width, taper=taper), colour)
 
 
-def jabot():
-    """The ruffles of lace down the front of her blouse, top tier last."""
-    tiers = []
-    for y, w, h in ((-146, 8.5, 11), (-153, 10.0, 11), (-160, 11.5, 11)):
-        tiers.append(spline([(-w * 0.45, y), (w * 0.45, y), (w, y + h), (w * 0.66, y + h - 3.2), (w * 0.33, y + h),
-                             (0, y + h - 3.2), (-w * 0.33, y + h), (-w * 0.66, y + h - 3.2), (-w, y + h)], n=4))
-    return tiers
+def eyes_paint(kind):
+    """The lids over both eyes: `half` way down, `closed`, or `happy` (closed in an arch)."""
+    layers = [skin_over(eye["half_cover" if kind == "half" else "cover"]) for eye in (EYE_L, EYE_R)]
+    p = pa.Paint((240, 345, 570, 485))
+    for eye in (EYE_L, EYE_R):
+        brush(p, eye[kind], eye["width"])
+    if kind == "closed":                              # two lashes at the outer end of the nearer eye
+        a, b = np.array(EYE_R[kind][-1], float), np.array(EYE_R[kind][-2], float)
+        way = (a - b) / np.linalg.norm(a - b)
+        for turn_by, far in ((40.0, 9.0), (75.0, 7.0)):
+            d = np.array(turned([tuple(way * far)], turn_by)[0])
+            brush(p, [tuple(a + way * 2.0 - d * 0.1), tuple(a + way * 2.0 + d * 0.5), tuple(a + way * 2.0 + d)], 3.0, taper=0.6)
+    return layers + [p]
 
 
-LUTE_BODY = [(-74, 0), (-66, -36), (-36, -50), (0, -47), (30, -31), (52, -12), (58, 0), (52, 12), (30, 31), (0, 47),
-             (-36, 50), (-66, 36)]
+def mouth_paint(kind):
+    """Another mouth, over the picture's grin: `smile` (shut), `o`, `sing` or `shout` (open)."""
+    layers = [skin_over(MOUTH_COVER)]
+    box = (350, 465, 495, 550)
+    p = pa.Paint(box)
+    cx, cy = MOUTH_AT
+    if kind == "smile":
+        brush(p, [(366, 517), (385, 523), (410, 524), (435, 516), (455, 502), (467, 487)], 5.0, INK, taper=0.25)
+        p.ellipse(468, 485, 4.2, 3.6, INK)
+        return layers + [p]
+    rx, ry = {"o": (9.5, 10.5), "sing": (19.0, 13.5), "shout": (25.0, 19.0)}[kind]
+    p.ellipse(cx, cy, rx + 2.6, ry + 2.6, INK, turn_by=MOUTH_TURN)
+    p.ellipse(cx, cy, rx, ry, MOUTH_DARK, turn_by=MOUTH_TURN)
+    layers.append(p)
+    if kind != "o":
+        # the tongue low in the mouth and the teeth along the top, both kept inside the mouth
+        inside = pa.Paint(box).ellipse(cx, cy, rx, ry, (0, 0, 0), turn_by=MOUTH_TURN)
+        q = pa.Paint(box)
+        tx, ty = turned([(cx, cy + ry * 0.62)], MOUTH_TURN, (cx, cy))[0]
+        q.ellipse(tx, ty, rx * 0.62, ry * 0.5, TONGUE, turn_by=MOUTH_TURN)
+        q.polygon(turned([(cx - rx - 2, cy - ry - 2), (cx + rx + 2, cy - ry - 2), (cx + rx + 2, cy - ry * 0.5), (cx - rx - 2, cy - ry * 0.5)],
+                         MOUTH_TURN, (cx, cy)), TEETH)
+        q.image.putalpha(ImageChops.multiply(q.image.getchannel("A"), inside.image.getchannel("A")))
+        layers.append(q)
+    return layers
 
 
-def lute_body():
-    return spline(LUTE_BODY, n=10)
+def head_with(eyes="open", mouth="grin"):
+    """The head with a face: the picture's own (open eyes, the grin) or others painted over it."""
+    key = (eyes, mouth)
+    if key not in _faces:
+        head = P["head_front"]
+        for layer in (eyes_paint(eyes) if eyes != "open" else []) + (mouth_paint(mouth) if mouth != "grin" else []):
+            head = head.over(layer)
+        _faces[key] = head
+    return _faces[key]
 
 
-# ---------------------------------------------------------------- drawing
+# ---------------------------------------------------------------- the rig, and drawing a pose
 
-def draw_lute(c, pose):
-    m = lute_m(pose)
-    body_ = lute_body()
-    # its shadow on her
-    c.darken([move(m, body_) + (8, 10)], (196, 164, 206), alpha=0.55, blur=4.0)
-    # the neck, its fingerboard, frets and the dots set in it
-    neck = move(m, soften([(46, -8.5), (150, -7.5), (150, 7.5), (46, 8.5)], 2, n=3))
-    c.paint([neck], NECK, line=2.6, cel=0.8, core=0, rim=0.6)
-    c.over([move(m, soften([(56, -6), (150, -5.5), (150, 5.5), (56, 6)], 1.5, n=3))], NECK.shadow, alpha=0.8)
-    for x in (70, 92, 112, 130):
-        c.stroke(move(m, [(x, -5.6), (x, 5.6)]), 1.4, FRET)
-    for x in (81, 121):
-        c.over([move(m, oval(x, 0, 1.7, 1.7, n=10))], FRET)
-    # the pegbox, bent back, and its pegs
-    pegbox = move(m, soften([(146, -9), (166, -11), (192, 2), (186, 13), (146, 9)], 4, n=4))
-    for i in range(3):
-        x = 158 + 10 * i
-        for y in (-12 + 4 * i, 13 - 2 * i):
-            peg = move(m, oval(x + (2 if y > 0 else 0), y, 4.6, 3.6))
-            c.paint([peg], NECK, line=1.8, form=0, cel=0.8, core=0, rim=0.5, weight=0.3)
-    c.paint([pegbox], T(NECK.shadow, edge=NECK.edge), line=2.6, cel=0.7, core=0, rim=0.5)
-    # the bowl behind, its ribs showing round the edge
-    bowl = move(m, body_ * 1.02 + (-3, 8))
-    c.paint([bowl], BOWL, line=3.0, cel=0.8, core=0.3, rim=0.6)
-    lower = body_[body_[:, 1] > 6]
-    lower = lower[np.argsort(lower[:, 0])]
-    for f in (0.4, 0.75):
-        c.taper(move(m, lower * 1.02 + (-3 * f, 8 * f)), 1.1, 1.1, RIB, mid=1.6, alpha=0.9, clip=[k.inset(bowl, 1.5)])
-    # the face: honey wood with a grain, a line of inlay round its edge
-    face = move(m, body_)
-    c.paint([face], WOOD, line=3.0, form=0.3, cel=0, core=0, rim=0.7)
-    inside = [move(m, k.inset(body_, 3.0))]
-    for i, y in enumerate(range(-40, 44, 8)):
-        grain = [(x, y + 1.6 * math.sin(x / 17 + i)) for x in range(-76, 60, 6)]
-        c.taper(move(m, grain), 0.8, 0.8, WOOD.shadow, mid=1.2, alpha=0.32, clip=inside)
-    c.stroke(move(m, k.closed(k.inset(body_, 5.5))), 1.4, NECK.base, alpha=0.85)
-    c.stroke(move(m, k.closed(k.inset(body_, 7.4))), 1.0, GOLD.light, alpha=0.8)
-    # the rosette: a carved star over a dark hole, in a ring of gold
-    c.over([move(m, oval(-2, 0, 19.5, 19.5))], WOOD.shadow, alpha=0.6)
-    c.over([move(m, oval(-2, 0, 15, 15))], (62, 32, 26))
-    c.soft([move(m, oval(-6, -5, 12, 11))], (30, 14, 12), alpha=0.6, blur=1.5, clip=[move(m, oval(-2, 0, 15, 15))])
-    for r0 in (0, 30):
-        tri = [(-2 + 13.5 * math.cos(math.radians(r0 + 120 * j)), 13.5 * math.sin(math.radians(r0 + 120 * j))) for j in range(3)]
-        c.stroke(move(m, tri + [tri[0]]), 1.5, WOOD.light)
-    c.stroke(move(m, arc(-2, 0, 5.5, 5.5, 0, 360, n=24)), 1.3, WOOD.light)
-    c.stroke(move(m, arc(-2, 0, 17.0, 17.0, 0, 360, n=48)), 2.2, GOLD.base)
-    c.stroke(move(m, arc(-2, 0, 19.4, 19.4, 0, 360, n=48)), 0.9, GOLD.deep)
-    for j in range(12):
-        a = math.radians(j * 30 + 15)
-        c.over([move(m, oval(-2 + 17 * math.cos(a), 17 * math.sin(a), 1.0, 1.0, n=8))], GOLD.deep)
-    # the bridge, and the strings running from it up the neck
-    bridge = move(m, spline([(-58, -17), (-50, -17), (-48, -10), (-49, 10), (-48, 17), (-58, 17), (-56, 0)], n=4))
-    c.paint([bridge], NECK, line=1.8, form=0, cel=0.7, core=0, rim=0.5, weight=0.3)
-    for s in (-4.5, -1.5, 1.5, 4.5):
-        c.stroke(move(m, [(-52, s), (150, s * 0.78)]), 0.9, STRING)
-        c.stroke(move(m, [(-24, s * 0.96), (30, s * 0.9)]), 1.3, (255, 255, 255), alpha=0.55)
-    # the light on its varnish, and its shading
-    c.soft([move(m, ribbon(spline([(-64, -24), (-44, -40), (-14, -43)], closed=False, n=8), [1.0, 4.5, 1.0]))],
-           (255, 248, 226), alpha=0.85, blur=0.6)
-    c.soft([move(m, oval(26, -26, 5, 2.2, tilt=-30))], (255, 248, 226), alpha=0.6, blur=0.8)
-    c.cel([face], alpha=0.8, core=0.3)
+DEFAULT = dict(
+    x=0.0, y=0.0,                      # the whole of Lark moved (units of the picture; up is less)
+    lean=0.0, squash=0.0,              # tipped (degrees, clockwise) and squashed (0.1: a tenth shorter) about the feet
+    hips=(0.0, 0.0),                   # the body moved over the feet, which stay where they are
+    sway=0.0, breath=0.0,              # the body tipped about the hips; the chest swollen (0.01: one part in a hundred)
+    head=0.0, nod=(0.0, 0.0),          # the head tipped about the neck, and moved
+    eyes="open", mouth="grin",         # open, half, closed, happy; grin, smile, o, sing, shout
+    strum=0.0, slide=0.0,              # the strumming hand: across the strings (down is more), and along them
+    foot_l=(0.0, 0.0), foot_r=(0.0, 0.0),   # each foot moved from where it stands
+    sit=0.0,                           # 0 standing, 1 sat on the floor with the legs out to the sides
+    # what hangs, bent or swung by this much: set by the springs (see prepare), and a clip can add its own
+    locs_l=(0.0, 0.0), locs_r=(0.0, 0.0), top=0.0, cape_l=(0.0, 0.0), cape_r=(0.0, 0.0), tassels=0.0,
+    ear_l=0.0, ear_r=0.0, bell=0.0, sash=(0.0, 0.0),
+    fx=())                             # notes and sparks: see effects()
+
+SEAT = 88.0                                               # how far the hips come down to sit
+SIT_L, SIT_R = (326.0, 1018.0), (704.0, 1020.0)          # and where the feet go then (the legs lie on the floor)
+SAME = np.eye(3)
 
 
-def draw_ribbon(c, pose):
-    """The red bow tied where the lute's neck meets the pegbox, its two ends trailing."""
-    m = lute_m(pose)
-    knot = point(m, (148, 0))
-    off = pose["ribbon"]
-    for side, (dx, dy) in ((-1, (-6, 36)), (1, (8, 40))):
-        tail = spline([(0, 0), (dx * 0.3, dy * 0.35), (dx * 0.7 + side * 4, dy * 0.7), (dx, dy)], closed=False, n=6)
-        tail = bend(tail, (0, 0), off, 40) + knot
-        c.paint([forked(tail, np.linspace(7, 9.5, len(tail)), 4.5)], RIBBON, line=2.0, cel=0.8, core=0, rim=0.6,
-                weight=0.3)
-    for side in (-1, 1):
-        loop = spline([(0, 0), (side * 9, -9), (side * 17, -4), (side * 14, 6), (side * 4, 3)], n=5)
-        c.paint([move(turn(-20 + 30 * side), loop) + knot], RIBBON, line=2.0, cel=0.8, core=0.3, rim=0.6, weight=0.3)
-    c.paint([oval(knot[0], knot[1], 4.8, 4.8)], RIBBON, line=2.0, form=0, cel=0.6, core=0, rim=0)
+def tidy(m):
+    """A matrix that all but leaves things where they are is made to do exactly that, so that at
+    rest the parts are put down pixel for pixel."""
+    return SAME if np.abs(m - SAME).max() < 1e-9 else m
 
 
-def draw_feathers(c, pose):
-    # the little barred feather, behind the plume
-    spine, root = pheasant_spine(pose)
-    spine = bend(spine, root, np.asarray(pose["feather"]) * 0.6, 110)
-    n = len(spine)
-    u = np.linspace(0, 1, n)
-    widths = 4 + 19 * np.sin(np.pi * np.clip(u * 1.05, 0, 1)) ** 0.6 * (1 - 0.25 * u)
-    vane = ribbon(spine, widths)
-    c.paint([vane], PHEASANT, line=2.2, form=0.3, cel=0, core=0, rim=0.6)
-    run = np.gradient(spine, axis=0)
-    run /= np.maximum(np.hypot(run[:, 0], run[:, 1]), 1e-9)[:, None]
-    across = np.stack([-run[:, 1], run[:, 0]], 1)
-    for i in range(3, n - 2, 4):
-        a = spine[i]
-        w = widths[i] * 0.55
-        chevron = [a + across[i] * w - run[i] * 5, a, a - across[i] * w - run[i] * 5]
-        c.taper(chevron, 2.4, 2.4, BAR, mid=3.0, alpha=0.9, clip=[k.inset(vane, 1.4)])
-    c.cel([vane], core=0.3)
-    c.taper(spine[: n - 2], 1.8, 0.6, PHEASANT.edge)
-    # the plume: cream, tipped in scarlet
-    spine, root = feather_spine(pose)
-    spine = bend(spine, root, pose["feather"], 150)
-    n = len(spine)
-    u = np.linspace(0, 1, n)
-    widths = 5 + 46 * np.sin(np.pi * np.clip(u * 1.04, 0, 1)) ** 0.75 * (1 - 0.3 * u)
-    plume = ribbon(spine, widths)
-    c.paint([plume], FEATHER, line=2.6, form=0.3, cel=0, core=0, rim=0.8)
-    tip_from = int(n * 0.6)
-    inner = [k.inset(plume, 2.4)]
-    c.over([ribbon(spine[tip_from - 3:], np.concatenate([widths[tip_from - 3:tip_from] * 0.6, widths[tip_from:]]) + 4)],
-           SCARLET.base, alpha=0.45, clip=inner)
-    c.over([ribbon(spine[tip_from:], widths[tip_from:] + 4)], SCARLET.base, clip=inner)
-    run = np.gradient(spine, axis=0)
-    run /= np.maximum(np.hypot(run[:, 0], run[:, 1]), 1e-9)[:, None]
-    across = np.stack([-run[:, 1], run[:, 0]], 1)
-    for i in range(2, n - 2):
-        for side in (-1, 1):
-            a = spine[i]
-            b = a + across[i] * side * widths[i] * 0.46 - run[i] * 11
-            red = i >= tip_from
-            c.stroke([a, b], 1.0, SCARLET.deep if red else FEATHER.deep, alpha=0.55)
-    c.cel([plume], core=0.35)
-    c.taper(spine[: n - 2], 2.4, 0.7, FEATHER.edge)
+def ease(u):
+    u = clamp(u)
+    return u * u * (3 - 2 * u)
 
 
-def draw_braid(c, pose):
-    m = head(pose)
-    root = BRAID_ROOT
-    off = pose["braid"]
-    for i, (x, y, rx, ry, tilt) in enumerate(braid_links()):
-        cx, cy = bend(np.array([(x, y)]), root, off, 120)[0]
-        link = move(m, oval(cx, cy, rx, ry, tilt=tilt))
-        c.paint([link], HAIR, line=2.6, form=0.35, cel=0.9, core=0.3, rim=0.9)
-        s = 1 if tilt > 0 else -1
-        c.taper(move(m, spline([(cx - rx * 0.6, cy - ry * 0.35 * s), (cx, cy + 1), (cx + rx * 0.55, cy + ry * 0.4 * s)],
-                               closed=False, n=5)), 0.6, 0.6, HAIR.deep, mid=1.8, alpha=0.8)
-        c.soft([move(m, oval(cx - rx * 0.3, cy - ry * 0.45, rx * 0.35, ry * 0.16, tilt=tilt))], HAIR.light, alpha=0.8, blur=0.6)
-    # the gold clasp round its end, the tuft below it, and a little teal bow
-    x, y = bend(np.array([(-86, 196)]), root, off, 120)[0]
-    tuft = spline([(x - 7, y - 4), (x + 7, y - 4), (x + 11, y + 12), (x + 5, y + 24), (x + 1, y + 15), (x - 5, y + 24),
-                   (x - 11, y + 10)], n=4)
-    c.paint([move(m, tuft)], HAIR, line=2.4, form=0.3, cel=0.8, core=0, rim=0.8)
-    c.taper(move(m, [(x - 2, y), (x - 3, y + 16)]), 1.4, 0.4, HAIR.deep, alpha=0.8)
-    c.taper(move(m, [(x + 3, y), (x + 4, y + 14)]), 1.4, 0.4, HAIR.deep, alpha=0.8)
-    clasp = move(m, soften([(x - 10, y - 11), (x + 10, y - 11), (x + 10, y - 1), (x - 10, y - 1)], 3, n=3))
-    c.paint([clasp], GOLD, line=2.0, form=0.3, cel=0.9, core=0, rim=0.6, weight=0.3)
-    c.stroke(move(m, [(x - 9, y - 6), (x + 9, y - 6)]), 1.0, GOLD.deep, alpha=0.8)
-    for side in (-1, 1):
-        loop = spline([(x, y - 6), (x + side * 8, y - 13), (x + side * 13, y - 8), (x + side * 9, y - 2)], n=4)
-        c.paint([move(m, loop)], HAT, line=1.8, form=0, cel=0.7, core=0, rim=0.5, weight=0.2)
+def spin(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 
-def draw_back_hair(c, pose):
-    m = head(pose)
-    shapes = [move(m, s) for s in back_hair()]
-    c.paint(shapes, HAIR, form=0.3, cel=1.0, core=0.4, rim=1.0)
-    # the hair nearest her head is in its shadow
-    c.darken([move(m, oval(0, 6, 104, 96))], (176, 132, 160), alpha=0.7, blur=7.0, clip=shapes)
-    for (top, tip, w, lean) in BACK_LOCKS:
-        tx, ty = top
-        px, py = tip
-        strand = [(tx, ty - 26), ((tx + px) / 2 + lean * 0.6, (ty + py) / 2), (px - (px - tx) * 0.12, py - 10)]
-        c.taper(move(m, spline(strand, closed=False, n=6)), 1.6, 0.5, HAIR.deep, alpha=0.85)
-    for side in (-1, 1):
-        c.taper(move(m, spline([(side * 104, -60), (side * 116, -10), (side * 114, 40)], closed=False, n=6)), 1.8, 0.5,
-                HAIR.deep, alpha=0.7)
+def limb(root, tip, root_to, tip_to):
+    """The matrix for a leg in one piece: it takes `root` to `root_to` and `tip` to `tip_to`,
+    turning the leg and making it longer or shorter along its length (and a little fatter as it
+    shortens, as baggy trousers are when a knee bends inside them)."""
+    a0 = math.atan2(tip[1] - root[1], tip[0] - root[0])
+    a1 = math.atan2(tip_to[1] - root_to[1], tip_to[0] - root_to[0])
+    longer = math.dist(root_to, tip_to) / math.dist(root, tip)
+    fatter = clamp(longer ** -0.5, 0.8, 1.25)
+    return pa.move(*root_to) @ spin(a1) @ np.diag([longer, fatter, 1.0]) @ spin(-a0) @ pa.move(-root[0], -root[1])
 
 
-def draw_face(c, pose):
-    m = head(pose)
-    face = move(m, head_shape())
-    c.paint([face], SKIN, form=0.16, cel=0.5, core=0, rim=0.8, weight=0.5)
-    # the shadow her fringe casts on her forehead and cheeks
-    c.darken([move(m, s + (4, 11)) for s in bangs()], ON_SKIN, alpha=0.85, blur=1.6, clip=[face])
-    k.draw_blush(c, m, FACE, pose["blush"])
-    for side, x in ((-1, -26), (1, 32)):
-        for fx, fy, r in ((0, 0, 1.9), (8, -3, 1.6), (5, 6, 1.7), (-6, 4, 1.4)):
-            c.over([move(m, oval(x + side * fx, 44 + fy, r, r * 0.85, n=10))], FRECKLE, alpha=0.85)
-    eyes = pose["eyes"]
-    for side, state in ((-1, eyes[0]), (1, eyes[1])):
-        k.draw_eye(c, m, FACE, side, state, pose["look"])
-    k.draw_nose(c, m, FACE)
-    k.draw_mouth(c, m, FACE, pose["mouth"], pose["open"])
+def two_bones(shoulder, elbow, hand, hand_to):
+    """An arm of two bones, shoulder to elbow to hand: the angle (degrees) the upper one turns about
+    the shoulder and the lower one turns in all for the hand to be at `hand_to`, and where the
+    elbow goes. The elbow keeps the side it bends to."""
+    a, b = math.dist(shoulder, elbow), math.dist(elbow, hand)
+    d = clamp(math.dist(shoulder, hand_to), abs(a - b) + 1.0, a + b - 1.0)
+    side = 1.0 if (elbow[0] - shoulder[0]) * (hand[1] - shoulder[1]) - (elbow[1] - shoulder[1]) * (hand[0] - shoulder[0]) > 0 else -1.0
+    inner = math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1.0, 1.0))
+    upper = math.atan2(hand_to[1] - shoulder[1], hand_to[0] - shoulder[0]) - side * inner
+    elbow_to = (shoulder[0] + a * math.cos(upper), shoulder[1] + a * math.sin(upper))
+    upper_was = math.atan2(elbow[1] - shoulder[1], elbow[0] - shoulder[0])
+    lower_was = math.atan2(hand[1] - elbow[1], hand[0] - elbow[0])
+    lower = math.atan2(hand_to[1] - elbow_to[1], hand_to[0] - elbow_to[0])
+    return math.degrees(upper - upper_was), math.degrees(lower - lower_was), elbow_to
 
 
-def draw_fringe(c, pose):
-    m = head(pose)
-    shapes = [move(m, s) for s in bangs()]
-    c.paint(shapes, HAIR, form=0.4, cel=0.8, core=0.35, rim=1.0)
-    for i, (top, tip, w, lean) in enumerate(FRINGE):
-        tx, ty = top
-        px, py = tip
-        dark = [(tx + w * 0.14, ty + 4), ((tx + px) / 2 + lean * 0.7 + w * 0.08, (ty + py) / 2),
-                (tx + (px - tx) * 0.8 + lean * 0.3, ty + (py - ty) * 0.8)]
-        c.taper(move(m, spline(dark, closed=False, n=6)), 1.7, 0.4, HAIR.deep, alpha=0.85)
-        if i % 2 == 0:
-            light = [(tx - w * 0.2, ty + 10), ((tx + px) / 2 + lean * 0.5 - w * 0.18, (ty + py) / 2 - 4)]
-            c.taper(move(m, spline(light, closed=False, n=5)), 1.4, 0.3, HAIR.light, alpha=0.7)
-    # the ring of light across her fringe
-    k.shine(c, m, shapes, (4, 46), (98, 86), 224, 316, width=7.0, teeth=8, colour=(255, 206, 156), alpha=0.6)
-    k.draw_brows(c, m, FACE, pose["brows"])
+def bodies(pose):
+    """The matrices of the rig for a pose: the floor, the chest (which carries the lute, the cape
+    and the arm on its neck), the head, each leg and the two halves of the strumming arm."""
+    m = {}
+    sq, sit = pose["squash"], pose["sit"]
+    floor = pa.move(pose["x"], pose["y"]) @ pa.scale(1.0 / math.sqrt(1.0 - sq), 1.0 - sq, FEET)
+    root = floor @ pa.turn(pose["lean"], FEET)
+    hx, hy = pose["hips"]
+    chest = root @ pa.move(hx, hy + SEAT * sit) @ pa.turn(pose["sway"], PELVIS) @ pa.scale(1.0 + pose["breath"], 1.0 + pose["breath"], WAIST)
+    m["chest"] = tidy(chest)
+    m["head"] = tidy(chest @ pa.move(*pose["nod"]) @ pa.turn(pose["head"], NECK))
+    for side, hip, foot, seat in (("l", HIP_L, FOOT_L, SIT_L), ("r", HIP_R, FOOT_R, SIT_R)):
+        fx, fy = pose["foot_" + side]
+        to = (lerp(foot[0], seat[0], sit) + fx, lerp(foot[1], seat[1], sit) + fy)
+        m["leg_" + side] = tidy(limb(hip, foot, pa.apply(chest, hip), pa.apply(floor, to)))    # (the feet do not lean)
+    # the strumming arm: the hand goes across the strings, and the arm follows it
+    s, far = pose["strum"], pose["slide"]
+    target = (HAND[0] + ACROSS[0] * s + STRINGS[0] * far, HAND[1] + ACROSS[1] * s + STRINGS[1] * far)
+    up, low, elbow_to = two_bones(SHOULDER, ELBOW, HAND, target)
+    m["strum_upper"] = tidy(chest @ pa.turn(up, SHOULDER))
+    m["strum_fore"] = tidy(chest @ pa.move(elbow_to[0] - ELBOW[0], elbow_to[1] - ELBOW[1]) @ pa.turn(low, ELBOW))
+    return m
 
 
-def draw_hat(c, pose):
-    hm = head(pose)
-    m, crown, band = hat_shapes(pose)
-    am = hm @ m
-    # its shadow on her hair and brow
-    c.darken([move(hm, band) + (3, 11)], ON_SKIN, alpha=0.8, blur=3.0)
-    cr = move(hm, crown)
-    c.paint([cr], HAT, form=0.42, cel=1.0, core=0.4)
-    for fold in ([(-28, -150), (-44, -118), (-58, -82)], [(30, -158), (26, -124), (22, -86)],
-                 [(96, -144), (108, -114), (116, -84)]):
-        c.taper(move(am, spline(fold, closed=False, n=6)), 0.5, 0.8, HAT.shadow, mid=2.8, alpha=0.85, clip=[cr])
-    c.soft([move(am, ribbon(spline([(-64, -116), (-16, -140), (44, -145)], closed=False, n=8), [2, 10, 2]))], HAT.light,
-           alpha=0.8, blur=1.2, clip=[cr])
-    # the gold band, embroidered with a row of diamonds
-    bd = move(hm, band)
-    c.paint([bd], GOLD, line=2.6, form=0.3, cel=0, core=0, rim=0.6)
-    middle = spline([(-96, -66), (-30, -55.5), (40, -57), (122, -64)], closed=False, n=8)
-    spots, angles = k.along(middle, 10.5)
-    for j, ((x, y), a) in enumerate(zip(spots, angles)):
-        if j % 2:
-            c.over([move(am, move(shift(x, y) @ turn(a), [(-3.2, 0), (0, -2.8), (3.2, 0), (0, 2.8)]))], GOLD.deep)
+JAW = ((490.0, 250.0), (532.0, 268.0), (550.0, 288.0), (561.0, 316.0), (570.0, 350.0))    # the left of the face, going down: y, x
+
+
+def swinging_hair(pose):
+    """Where the hair of the head comes from when the locs swing: for a point of the bent head,
+    the point of the head as it is in the picture. The face does not move; a loc moves more the
+    lower it hangs and the further it is from the face; `top` lifts the crown."""
+    (lx, ly), (rx, ry), top = pose["locs_l"], pose["locs_r"], pose["top"]
+    if not (lx or ly or rx or ry or top):
+        return None
+
+    def source(x, y):
+        dx = dy = 0.0
+        if x < 420 and y > 280:
+            edge = float(np.interp(y, [j[0] for j in JAW], [j[1] for j in JAW])) - 6.0
+            w = ease((edge - x) / 50.0) * clamp((y - 280.0) / 320.0) ** 1.4
+            dx += lx * w
+            dy += ly * w
+        if x > 520 and y > 240:
+            edge = 652.0 if y < 445 else max(652.0 - (y - 445.0) * 1.3, 540.0)
+            w = ease((x - edge) / 55.0) * clamp((y - 240.0) / 300.0) ** 1.4
+            dx += rx * w
+            dy += ry * w
+        if y < 300 and top:
+            dy += top * clamp((300.0 - y) / 270.0) ** 1.5
+        return (x - dx, y - dy)
+    return source
+
+
+def hung(piece, by, start, length, power, tips=0.0, tips_power=4.0):
+    """A hanging part bent by (dx, dy) at its far end, and its very end by `tips` more."""
+    dx, dy = by
+    if dx or dy:
+        piece = piece.bent(dx=dx, dy=dy, start=start, length=length, power=power)
+    if tips:
+        piece = piece.bent(dx=tips, start=start, length=length, power=tips_power)
+    return piece
+
+
+def effects(fx, density):
+    """The notes and sparks of a pose, drawn from shapes with chibi_art: a list of ("note", x, y,
+    size, colour, how solid, double or not, tilt) and ("spark", x, y, size, colour, how solid,
+    turn), placed in the picture's units. (Its canvas counts three of them as one of its own, so
+    that the outlines come out as heavy as the picture's.)"""
+    k = 3.0
+    cv = art.Canvas(VIEW[0] / k, VIEW[1] / k, VIEW[2] / k, VIEW[3] / k, density * k)
+    for item in fx:
+        x, y = (item[1] - FEET[0]) / k, (item[2] - FEET[1]) / k
+        if item[0] == "note":
+            art.note(cv, x, y, item[3] / k, item[4], NOTE_LINE, alpha=item[5], double=item[6], tilt=item[7])
         else:
-            c.over([move(am, oval(x, y, 1.3, 1.3, n=8))], GOLD.light)
-    c.cel([bd], core=0.3)
-    # the brooch the feathers are pinned with
-    bx, by = point(am, (-62, -66))
-    c.paint([oval(bx, by, 10.5, 10.5)], GOLD, line=2.4, form=0.3, cel=0.8, core=0, rim=0.6)
-    for j in range(10):
-        a = math.radians(j * 36)
-        c.over([oval(bx + 8.2 * math.cos(a), by + 8.2 * math.sin(a), 1.3, 1.3, n=8)], GOLD.light if j % 2 else GOLD.deep)
-    c.paint([oval(bx + 0.5, by, 5.6, 5.6)], GEM, line=1.6, form=0.4, cel=1.0, core=0, rim=0.8, weight=0.2)
-    c.over([k.star(bx - 1.6, by - 2.0, 3.4, 45)], (255, 255, 255), alpha=0.95)
+            art.sparkle(cv, x, y, item[3] / k, item[4], NOTE_LINE, alpha=item[5], rot=item[6])
+    return cv.picture()
 
 
-def draw_legs(c, pose):
-    m = whole(pose)
-    if pose["seated"]:
-        # sitting on her heels: just the toes of her boots peep out from under the skirt
-        for side in (-1, 1):
-            _, boot, _ = boot_shapes((side * 30 + 8, -24.0), 0.0)
-            c.paint([move(m, boot)], BOOT, cel=0.9, core=0.3)
-        return
-    sm = skirt_m(pose)
-    shape, _ = skirt_shape(pose)
-    for side in (-1, 1):
-        hip, ankle = leg_ends(pose, side)
-        leg = move(m, capsule(hip, ankle, 10.5, 9.0))
-        c.paint([leg], T(STOCK_A), form=0.3, cel=0, core=0, rim=0.8)
-        # stripes round the stocking
-        d = np.array(ankle) - np.array(hip)
-        length = math.hypot(*d)
-        ang = math.degrees(math.atan2(d[1], d[0])) - 90
-        lm = m @ shift(*hip) @ turn(ang)
-        stripes = [move(lm, soften([(-14, y), (14, y + 1.5), (14, y + 7.5), (-14, y + 6)], 1, n=2))
-                   for y in np.arange(8, length, 12.5)]
-        c.over(stripes, STOCK_B, clip=[k.inset(leg, 2.6)])
-        c.cel([leg], core=0.3)
-        # the skirt's shadow across the tops of her legs
-        c.darken([move(sm, shape) + (2, 9)], (186, 150, 196), alpha=0.9, blur=2.5, clip=[leg])
-        bm, boot, cuff = boot_shapes(ankle, -0.6 * pose["legs"][0 if side < 0 else 1][0])
-        bm = m @ bm
-        boot, cuff = move(m, boot), move(m, cuff)
-        c.paint([boot], BOOT, cel=0.9, core=0.3)
-        c.over([move(bm, soften([(-16, 18.5), (32, 18.5), (32, 27), (-16, 27)], 1, n=2))], BOOT.deep,
-               clip=[k.inset(boot, 2.4)])
-        for y in (-1, 5):
-            c.stroke(move(bm, [(-7, y), (6, y + 5)]), 1.4, LEATHER.edge, alpha=0.9)
-            c.stroke(move(bm, [(6, y), (-7, y + 5)]), 1.4, LEATHER.edge, alpha=0.9)
-        c.soft([move(bm, oval(20, 14, 4.5, 2.4, tilt=10))], BOOT.light, alpha=0.8, blur=0.8)
-        c.paint([cuff], CUFF, line=2.4, cel=0.8, core=0, rim=0.6)
-        for x in (-7, 7):
-            c.over([move(bm, oval(x, -9, 1.8, 1.8, n=10))], GOLD.base)
-
-
-def draw_skirt(c, pose):
-    m = skirt_m(pose)
-    # the petticoat, its lace edge peeping out below
-    pet, pet_hem = skirt_shape(pose, longer=8.0, wider=3.0)
-    edge_line = spline(pet_hem, closed=False, n=4)
-    spots, _ = k.along(edge_line, 7.5)
-    scallops = [oval(x, y, 4.4, 4.4, n=12) for x, y in spots]
-    c.paint([move(m, pet)] + [move(m, s) for s in scallops], PETTICOAT, line=2.4, form=0, cel=0.7, core=0, rim=0)
-    for x, y in spots:
-        c.over([move(m, oval(x, y - 2.0, 1.3, 1.3, n=8))], PETTICOAT.shadow)
-    # the skirt: plum, pleated, with an embroidered gold hem
-    shape, hem = skirt_shape(pose)
-    sk = move(m, shape)
-    c.paint([sk], SKIRT, form=0.35, cel=0, core=0, rim=1.0)
-    hem_y = hem[5][1]
-    for x in (-30, -12, 6, 24):
-        fold = spline([(x * 0.55, WAIST_Y + 2), (x * 0.95, (WAIST_Y + hem_y) / 2), (x * 1.38, hem_y - 4)], closed=False, n=6)
-        c.darken([move(m, ribbon(fold, [1.5, 4.5, 6.5]))], (186, 150, 200), alpha=0.85, blur=1.5, clip=[sk])
-        c.soft([move(m, ribbon(fold + (5.5, 0), [1, 3, 4]))], SKIRT.light, alpha=0.35, blur=1.4, clip=[sk])
-    line = spline(np.array(hem[::-1]), closed=False, n=4) + (0, -5)
-    band = move(m, ribbon(line, 9.5))
-    c.over([band], GOLD.base, clip=[k.inset(sk, 2.6)])
-    c.stroke(move(m, line + (0, -5.4)), 1.0, SKIRT.edge, alpha=0.7)
-    spots, angles = k.along(line, 9.0)
-    for j, ((x, y), a) in enumerate(zip(spots, angles)):
-        if j % 2:
-            c.over([move(m, move(shift(x, y) @ turn(a), [(-3.0, 0), (0, -2.6), (3.0, 0), (0, 2.6)]))], GOLD.deep,
-                   clip=[k.inset(sk, 2.6)])
-        else:
-            c.over([move(m, oval(x, y, 1.2, 1.2, n=8))], GOLD.light, clip=[k.inset(sk, 2.6)])
-    c.cel([sk], core=0.35)
-
-
-def draw_torso(c, pose):
-    m = body(pose)
-    hm = head(pose)
-    blouse, left, right, collar = torso_shapes()
-    neck = move(m, capsule((0, -186), (0, -154), 10.5))
-    c.paint([neck], SKIN, form=0.2, cel=0.8, core=0, rim=0.5)
-    c.darken([move(hm, oval(0, 98, 36, 13))], ON_SKIN, alpha=0.95, blur=2.0, clip=[neck])
-    bl = move(m, blouse)
-    c.paint([bl], BLOUSE)
-    # the bodice, trimmed with gold
-    halves = [move(m, left), move(m, right)]
-    c.paint(halves, VEST, form=0.35, cel=0, core=0)
-    for h in (left, right):
-        c.stroke(move(m, k.closed(k.inset(h, 3.4))), 1.6, GOLD.base, alpha=0.95)
-        for x, y in k.along(k.closed(k.inset(h, 3.4)), 6.0)[0][::2]:
-            c.over([move(m, oval(x, y, 0.9, 0.9, n=6))], GOLD.light)
-    for side in (-1, 1):
-        seam = spline([(side * 22, -146), (side * 18, -122), (side * 17, -101)], closed=False, n=5)
-        c.taper(move(m, seam), 1.2, 1.2, VEST.shadow, alpha=0.9)
-    c.cel(halves, core=0.3)
-    # laced up the front through gold eyelets, tied in a bow
-    ys = (-134, -124, -114)
-    for y0, y1 in zip(ys, ys[1:]):
-        c.stroke(move(m, [(-7, y0), (7, y1)]), 1.7, LACE)
-        c.stroke(move(m, [(7, y0), (-7, y1)]), 1.7, LACE)
-    for y in ys:
-        for x in (-7, 7):
-            c.paint([move(m, oval(x, y, 2.4, 2.4, n=12))], GOLD, line=1.2, form=0, cel=0.6, core=0, rim=0, weight=0)
-    for side in (-1, 1):
-        loop = spline([(0, -108), (side * 7, -114), (side * 11, -110), (side * 6, -105)], n=4)
-        c.paint([move(m, loop)], T(LACE), line=1.4, form=0, cel=0.5, core=0, rim=0, weight=0)
-        c.taper(move(m, [(0, -107), (side * 4, -98), (side * 3, -92)]), 1.8, 1.0, LACE)
-    # the collar, and the lace at her throat with a gold pin
-    c.paint([move(m, collar)], BLOUSE, line=2.4)
-    for tier in jabot():
-        c.paint([move(m, tier)], BLOUSE, line=2.0, form=0.2, cel=0.7, core=0, rim=0.4, weight=0.3)
-    c.paint([move(m, oval(0, -157, 3.6, 3.6, n=16))], GOLD, line=1.4, form=0, cel=0.7, core=0, rim=0, weight=0)
-    c.over([move(m, oval(-0.8, -158, 1.2, 1.2, n=8))], (255, 255, 255))
-    # the belt, its buckle, and a pouch on her hip
-    belt = move(m, soften([(-31, WAIST_Y - 6), (31, WAIST_Y - 6), (31, WAIST_Y + 3), (-31, WAIST_Y + 3)], 2, n=3))
-    c.paint([belt], LEATHER, line=2.6, cel=0.8, core=0, rim=0.6)
-    c.stroke(move(m, [(-30, WAIST_Y - 1.5), (30, WAIST_Y - 1.5)]), 0.8, STITCH, alpha=0.6)
-    buckle = move(m, soften([(-7, WAIST_Y - 9), (7, WAIST_Y - 9), (7, WAIST_Y + 6), (-7, WAIST_Y + 6)], 2.5, n=3))
-    c.paint([buckle], GOLD, line=2.0, form=0.3, cel=0.8, core=0, rim=0.6, weight=0.3)
-    c.over([move(m, soften([(-3.5, WAIST_Y - 5), (3.5, WAIST_Y - 5), (3.5, WAIST_Y + 2), (-3.5, WAIST_Y + 2)], 1, n=2))],
-           LEATHER.shadow)
-    c.stroke(move(m, [(-3.5, WAIST_Y - 1.5), (4, WAIST_Y - 1.5)]), 1.4, GOLD.light)
-    pouch = move(m, soften([(16, WAIST_Y - 2), (36, WAIST_Y - 3), (38, WAIST_Y + 22), (18, WAIST_Y + 24)], [3, 3, 7, 7], n=4))
-    c.paint([pouch], LEATHER, line=2.4, cel=0.9, core=0.3, rim=0.6)
-    flap = move(m, spline([(15, WAIST_Y - 4), (38, WAIST_Y - 5), (37, WAIST_Y + 7), (27, WAIST_Y + 12), (17, WAIST_Y + 8)], n=4))
-    c.paint([flap], LEATHER, line=2.0, cel=0.6, core=0, rim=0.6, weight=0.3)
-    for s in k.dashes(spline([(18, WAIST_Y + 5), (27, WAIST_Y + 9), (35, WAIST_Y + 4)], closed=False, n=6), 2.4, 2.0):
-        c.stroke(move(m, s), 0.8, STITCH, alpha=0.8)
-    c.paint([move(m, oval(27, WAIST_Y + 7, 2.6, 2.6, n=12))], GOLD, line=1.2, form=0, cel=0.6, core=0, rim=0, weight=0)
-    # the shadow her head casts on her shoulders and collar
-    c.darken([move(hm, oval(6, 104, 74, 20))], (200, 176, 214), alpha=0.6, blur=4.0)
-
-
-def draw_strap(c, pose):
-    """The lute's strap, over her shoulder and across her front."""
-    a = point(body(pose), (24, -160))
-    b = point(lute_m(pose), (-68, -8))
-    mid = ((a[0] + b[0]) / 2 + 3, (a[1] + b[1]) / 2 + 8)
-    path = spline([a, mid, b], closed=False, n=10)
-    c.paint([ribbon(path, 8.0)], LEATHER, line=2.2, form=0.2, cel=0.8, core=0, rim=0.5)
-    for side in (-1, 1):
-        for s in k.dashes(offset_line(path, side * 2.3), 2.6, 2.2):
-            c.stroke(s, 0.8, STITCH, alpha=0.8)
-
-
-def arm_targets(pose):
-    """Where her hands are: one on the strings, one on the neck (in the body's units)."""
-    lm_ = lute_m(pose)
-    bm = body(pose)
-    inv = np.linalg.inv(bm)
-    strum = pose["strum"]
-    on_strings = point(inv @ lm_, (-6 + 3 * strum, 10 + 15 * strum))
-    on_neck = point(inv @ lm_, (112 + pose["fret"], 1))
-    return on_strings, on_neck
-
-
-def arm_joints(pose, side):
-    """Shoulder, elbow and hand of one arm, in the body's units: the hand on the strings (side
-    -1) or on the neck (side 1)."""
-    shoulder = (side * SHOULDER_X, SHOULDER_Y)
-    strings, neck = arm_targets(pose)
-    target = strings if side < 0 else neck
-    elbow, hand = reach(shoulder, target, UPPER, FORE, -side * 0.9 if side < 0 else 1.0)
-    return shoulder, elbow, hand
-
-
-def draw_upper_arm(c, pose, side):
-    """The sleeve above the elbow and the puff at the shoulder, slashed to show teal beneath."""
-    m = body(pose)
-    shoulder, elbow, _ = arm_joints(pose, side)
-    u = unit(np.subtract(elbow, shoulder))
-    q = np.array([-u[1], u[0]])
-    sleeve = move(m, capsule(shoulder, elbow, 11.5, 10.0))
-    centre = np.array((shoulder[0] + side * 4, shoulder[1] + 4))
-    puff = move(m, oval(centre[0], centre[1], 16.5, 14.5))
-    c.paint([sleeve, puff], BLOUSE, cel=0.9, core=0.3)
-    ang = math.degrees(math.atan2(u[1], u[0]))
-    slits = [move(m, oval(*(centre + q * o + u * 1.5), 7.5, 2.1, tilt=ang, n=16)) for o in (-7.5, 0, 7.5)]
-    c.paint(slits, VEST, line=1.4, form=0, cel=0.5, core=0, rim=0, weight=0)
-    band = move(m, ribbon([np.asarray(shoulder) + u * 15 - q * 12.5, np.asarray(shoulder) + u * 15 + q * 12.5], 4.2))
-    c.paint([band], GOLD, line=1.6, form=0, cel=0.6, core=0, rim=0.4, weight=0)
-
-
-def draw_forearm(c, pose, side):
-    """The sleeve below the elbow, the lace at the wrist and the hand."""
-    m = body(pose)
-    _, elbow, hand = arm_joints(pose, side)
-    d = unit(np.subtract(hand, elbow))
-    p = np.array([-d[1], d[0]])
-    wrist = np.asarray(hand) - d * 7
-    c.paint([move(m, capsule(elbow, wrist, 9.5, 8.0))], BLOUSE, line=2.6, cel=0.9, core=0.3)
-    flick = pose["flick"] * 14 if side < 0 else 0.0
-    hand_ = [move(m, oval(hand[0], hand[1], HAND_R, HAND_R * 0.9, tilt=flick)),
-             move(m, oval(hand[0] + side * 3, hand[1] - 8, 4.5, 6, tilt=-20 * side))]
-    c.paint(hand_, SKIN, line=2.6, form=0.2, cel=0.8, core=0, rim=0.6)
-    for o in (-3.0, 2.0):
-        q = np.asarray(hand) + d * 3 + p * o
-        c.taper(move(m, [q - d * 2.5 - p * 1.0, q + d * 3.5]), 1.1, 0.4, SKIN.edge, alpha=0.75)
-    frill = [move(m, oval(*(wrist + p * o + d * 1.5), 4.2, 4.2, n=14)) for o in (-8, -4, 0, 4, 8)]
-    c.paint(frill, BLOUSE, line=2.0, form=0, cel=0.6, core=0, rim=0)
-
-
-def render(pose):
-    """The pose, drawn."""
+def render(pose, density=DENSITY, smooth=2):
+    """Draws a pose: the parts put down back to front, each by its matrix."""
     pose = {**DEFAULT, **pose}
-    c = k.Canvas()
-    draw_feathers(c, pose)
-    draw_back_hair(c, pose)
-    draw_legs(c, pose)
-    draw_skirt(c, pose)
-    draw_torso(c, pose)
-    draw_braid(c, pose)
-    draw_face(c, pose)
-    draw_fringe(c, pose)
-    draw_hat(c, pose)
-    draw_strap(c, pose)
-    draw_upper_arm(c, pose, 1)              # the arm on the neck: its shoulder behind the lute
-    draw_lute(c, pose)
-    draw_ribbon(c, pose)
-    draw_forearm(c, pose, 1)
-    draw_forearm(c, pose, -1)               # the strumming arm lies over the lute
-    draw_upper_arm(c, pose, -1)
-    k.draw_fx(c, pose["fx"])
-    return c.finish()
+    m = bodies(pose)
+    chest, head = m["chest"], m["head"]
+    sc = pa.Scene(VIEW, density, FEET, smooth=smooth)
+    sc.draw(hung(P["cape_r"], pose["cape_r"], 640.0, 320.0, 1.6, pose["tassels"]), chest)
+    sc.draw(hung(P["cape_l"], pose["cape_l"], 845.0, 140.0, 1.4, pose["tassels"], 3.0), chest)
+    back, front = P["head_back"], head_with(pose["eyes"], pose["mouth"])
+    swing = swinging_hair(pose)
+    if swing is not None:
+        back, front = back.warped(swing, pad=40), front.warped(swing, pad=40)
+    sc.draw(back, head)
+    sc.draw(P["skirt"], chest)
+    if pose["sit"] > 0.5:
+        sc.draw(P["seat"], chest)
+    sc.draw(P["leg_l"], m["leg_l"])
+    sc.draw(P["leg_r"], m["leg_r"])
+    sc.draw(P["trunk"], chest)
+    sx, sy = pose["sash"]
+    sc.draw(hung(P["sash_end"], pose["sash"], 850.0, 100.0, 1.5), chest)
+    sc.draw(P["silver_bell"], tidy(chest @ pa.move(sx * 0.92, sy * 0.92) @ pa.turn(-sx * 0.9, P["silver_bell"].pivot)))
+    sc.draw(P["gem"], tidy(chest @ pa.turn(pose["bell"] * 0.7, P["gem"].pivot)))
+    sc.draw(P["bell"], tidy(chest @ pa.turn(pose["bell"], P["bell"].pivot)))
+    sc.draw(P["fret_fore"], chest)
+    sc.draw(P["lute"], chest)
+    sc.draw(P["strum_upper"], m["strum_upper"])
+    sc.draw(P["strum_fore"], m["strum_fore"])
+    sc.draw(P["earring_l"], tidy(head @ pa.turn(pose["ear_l"], P["earring_l"].pivot)))
+    sc.draw(front, head)
+    sc.draw(P["earring_r"], tidy(head @ pa.turn(pose["ear_r"], P["earring_r"].pivot)))
+    sc.draw(P["collar"], chest)
+    if pose["fx"]:
+        sc.place(effects(pose["fx"], density))
+    return sc.picture()
 
 
-# ---------------------------------------------------------------- movement
+# ---------------------------------------------------------------- follow-through
+# What hangs is left behind when Lark moves, swings past and settles: each thing has a weight on a
+# spring that chases the point it hangs from, and is bent by how far the weight is from that point.
 
-SPRINGS = [
-    # key, what it hangs from, how fast it swings back (per second), how soon it settles,
-    # how hard her movement throws it about, and how far it may go (units)
-    ("braid", lambda p: point(head(p), (-88.0, 140.0)), 2.0, 0.30, 0.9, 64.0),
-    ("feather", lambda p: feather_spine(p)[1], 2.4, 0.26, 0.8, 70.0),
-    ("ribbon", lambda p: point(lute_m(p), (148.0, 0.0)), 3.0, 0.30, 0.6, 26.0),
-]
-
-BEAT = 0.5                                   # one beat at the app's usual 120 beats a minute
-OPEN, HAPPY, WIDE, CLOSED = ("open", "open"), ("happy", "happy"), ("wide", "wide"), ("closed", "closed")
-NOTE_COLOURS = ((255, 214, 92), (120, 200, 255), (255, 150, 196))
-STRINGS_AT = (-10.0, -150.0)                 # roughly where the notes leave the lute, standing
+HANGING = {
+    # what: the point it hangs from, whether that is on the head, how fast its spring swings
+    # (times a second), how soon it settles, how far its end may be thrown (units)
+    "locs": ((440.0, 300.0), True, 2.1, 0.32, 26.0),
+    "cape": ((580.0, 700.0), False, 1.5, 0.36, 60.0),
+    "tassels": ((640.0, 850.0), False, 2.9, 0.22, 26.0),
+    "ear": ((611.0, 453.0), True, 3.2, 0.2, 14.0),
+    "bell": ((562.0, 843.0), False, 2.6, 0.2, 16.0),
+    "sash": ((600.0, 852.0), False, 1.9, 0.3, 26.0),
+}
 
 
-def strum_at(u, sharp=0.75):
-    """The strumming hand through one strum: struck at u = 0 (from above the strings to below),
-    drawn back up for the next by u = `sharp`."""
-    return 1 - 2 * smooth(min(u / sharp, 1.0))
+def prepare(poses, fps, loops):
+    """Works out the follow-through of a clip's poses (see HANGING), and adds it to whatever the
+    clip itself asks of the locs, the cape and the rest."""
+    poses = [{**DEFAULT, **p} for p in poses]
+    for p in poses:
+        m = bodies(p)
+        for name, (point, on_head, _, _, _) in HANGING.items():
+            p["_" + name] = pa.apply(m["head" if on_head else "chest"], point)
+        p["_tip"] = p["lean"] + p["sway"]
+    springs = {}
+    for name, (_, _, hz, damping, _) in HANGING.items():
+        for axis in (0, 1):
+            springs[f"_{name}{axis}"] = (lambda p, i, key="_" + name, axis=axis: p[key][axis], hz, damping)
+    out = art.follow(poses, fps, loops, springs)
+    as_the_picture = bool(poses[0].get("rest"))       # a clip that starts as the picture: nothing is bent then
+    n = len(out)
+    for i, p in enumerate(out):
+        calm = (0.0, 0.5, 0.85, 1.0)[min(i, n - i, 3)] if as_the_picture else 1.0
+
+        def lag(name):
+            far = HANGING[name][4]
+            return (clamp(p[f"_{name}0"] - p["_" + name][0], -far, far) * calm, clamp(p[f"_{name}1"] - p["_" + name][1], -far, far) * calm)
+
+        def more(key, dx, dy):
+            p[key] = (p[key][0] + dx, p[key][1] + dy)
+
+        tip = p["_tip"] * calm                        # tipped over, what hangs swings round to hang straight down
+        hx, hy = lag("locs")
+        up = max(-hy, 0.0)                            # thrown up, the locs and the cape spread
+        more("locs_l", hx - 0.9 * (tip + p["head"] * calm) - 0.5 * up, hy * 0.6)
+        more("locs_r", hx - 0.9 * (tip + p["head"] * calm) + 0.5 * up, hy * 0.6)
+        p["top"] += clamp(hy * 0.25, -8.0, 8.0)
+        cx, cy = lag("cape")
+        up = max(-cy, 0.0)
+        more("cape_r", cx - 1.2 * tip + 0.6 * up, cy * 0.7)
+        more("cape_l", cx * 0.6 - 0.6 * tip - 0.4 * up, cy * 0.5)
+        p["tassels"] += lag("tassels")[0]
+        swing = clamp(-lag("ear")[0] * 1.6 - 0.8 * (tip + p["head"] * calm), -28.0, 28.0)
+        p["ear_r"] += swing
+        p["ear_l"] += swing
+        p["bell"] += clamp(-lag("bell")[0] * 1.5 - 0.8 * tip, -30.0, 30.0)
+        sx, sy = lag("sash")
+        more("sash", sx - 0.5 * tip, min(sy, 0.0) * 0.5)
+    return out
+
+
+# ---------------------------------------------------------------- the clips
+# Each is a function of time (seconds) that returns a pose: only what differs from DEFAULT.
+
+BEAT = 0.5                                    # one beat at the app's usual 120 beats a minute
+TAU = 2 * math.pi
+NOTES_AT = (812.0, 548.0)                     # where the notes leave the lute, by its pegs
+STRUM = 24.0                                  # how far the hand goes either side of the strings in a full strum
+
+
+def strum(u, down=0.3):
+    """The strumming hand through one strum (u from 0 to 1): quickly down across the strings
+    (-1 above them to 1 below), then back up for the next."""
+    u %= 1.0
+    return -1.0 + 2.0 * ease(u / down) if u < down else 1.0 - 2.0 * ease((u - down) / (1.0 - down))
+
+
+def blink(t, at, half=0.1, shut=0.1):
+    """The eyes through a blink that starts at `at`: nothing unless it is under way."""
+    u = t - at
+    if 0.0 <= u < half or half + shut <= u < 2 * half + shut:
+        return "half"
+    return "closed" if half <= u < half + shut else None
+
+
+def note(k, age, origin=NOTES_AT, rise=270.0, drift=44.0, size=46.0):
+    """One note on its way up from the lute: `age` from 0 (just played) to 1 (gone)."""
+    x = origin[0] + drift * (0.9 * math.sin(age * 4.0 + k * 2.1) + 0.5 * (k % 3 - 1)) + 26.0 * age
+    y = origin[1] - rise * (1.0 - (1.0 - age) ** 1.6)
+    solid = clamp(age / 0.12) * clamp((1.0 - age) / 0.35)
+    return ("note", x, y, size * (0.9 + 0.25 * rnd(k, 3)), NOTE_COLOURS[k % 3], solid, k % 2 == 1, -14.0 + 22.0 * math.sin(age * 5.0 + k))
+
+
+def notes_round(t, length, count, life, **how):
+    """Notes for a clip that goes round: `count` of them in every `length` seconds, each lasting
+    `life` seconds, so that the end of the clip meets its beginning."""
+    ages = [((t - k * length / count) % length) / life for k in range(count)]
+    return tuple(note(k, age, **how) for k, age in enumerate(ages) if age < 1.0)
+
+
+def notes_from(t, starts, life, **how):
+    """Notes played at the given moments."""
+    return tuple(note(k, (t - at) / life, **how) for k, at in enumerate(starts) if 0.0 <= t - at < life)
+
+
+def burst(t, at, life, centre, far, count=10, size=46.0):
+    """Sparks flung out from a point at the moment `at`."""
+    u = (t - at) / life
+    if not 0.0 <= u < 1.0:
+        return ()
+    out = []
+    for k in range(count):
+        a = TAU * (k + 0.5 * rnd(k, 1)) / count
+        d = far * (0.35 + 0.65 * rnd(k, 2)) * (1.0 - (1.0 - u) ** 2.2)
+        out.append(("spark", centre[0] + d * math.cos(a), centre[1] + d * math.sin(a) * 0.8 + 60.0 * u * u,
+                    size * (0.6 + 0.6 * rnd(k, 5)) * (1.0 - 0.5 * u), SPARK_COLOURS[k % 3], clamp((1.0 - u) / 0.4), 40.0 * u + 30.0 * k))
+    return tuple(out)
 
 
 def idle(t):
-    """Stands about with her lute: a gentle sway, blinks, a glance aside, and now and then a
-    little riff, sung along to."""
-    eyes = blink(t, 1.0) or blink(t, 4.7) or OPEN
-    glance = bump(t, 1.6, 0.25, 0.8, 0.3)
-    riff = bump(t, 2.9, 0.15, 1.5, 0.3)
-    u = ((t - 2.9) / 0.38) % 1.0 if 2.9 <= t < 4.5 else 1.0
-    pose = dict(eyes=eyes, look=(0.7 * glance, 0.0), tilt=4 * glance + 3 * riff * math.sin(2 * math.pi * t / 0.76),
-                sway=2.0 * math.sin(2 * math.pi * t / 3.0) + 3 * riff * math.sin(2 * math.pi * t / 0.76),
-                strum=strum_at(u) * riff - 0.6 * (1 - riff), flick=0.6 * riff * (1 - u), fret=-8 * riff * (int(t / 0.76) % 2))
-    if riff > 0.5:
-        pose.update(eyes=HAPPY if (t % 0.76) < 0.5 else eyes, mouth="sing" if (t % 0.38) < 0.25 else "open",
-                    open=0.8, fx=notes_rising(t - 2.9, 1.6, 2, STRINGS_AT[0] + 40, STRINGS_AT[1] - 30, rise=110, size=19,
-                                              colours=NOTE_COLOURS))
-    return pose
+    """Stands with the lute, breathing, the weight going from one foot to the other and back;
+    blinks; and once in the six seconds plays a little riff, eyes shut, nodding along. It starts
+    as the picture itself."""
+    w = TAU * t / 6.0
+    playing = bump(t, 2.5, 0.25, 1.45, 0.3)
+    k = (t - 2.7) / 0.4
+    strumming = 0.0 <= k < 4.0
+    hit = math.exp(-5.0 * (k % 1.0)) if strumming else 0.0
+    return dict(rest=t == 0.0, breath=0.012 * math.sin(TAU * t / 3.0),
+                hips=(7.0 * math.sin(w), 1.5 * (1.0 - math.cos(2 * w)) + 6.0 * hit), sway=-1.0 * math.sin(w),
+                head=1.5 * math.sin(w) + 1.0 * math.sin(2 * w) + 3.0 * playing * math.sin(TAU * (t - 2.7) / 0.8), nod=(0.0, 5.0 * hit),
+                strum=(0.8 * STRUM * strum(k) if strumming else -0.8 * STRUM) * playing, slide=3.0 * playing,
+                eyes=blink(t, 1.2) or blink(t, 5.1) or ("happy" if 2.9 <= t < 4.3 else "open"),
+                fx=notes_from(t, (2.7, 3.1, 3.5, 3.9), 1.3))
+
+
+WALK_SPEED = 590.0                            # how fast the app moves a walking Lark: units a second
+STRIDE, ON_FLOOR = 0.6, 0.4                   # two steps, in seconds; the share of it a foot is down
+
+
+def stepping(q, lift=34.0):
+    """One foot through a stride (q from 0 to 1): set down ahead, it stays where it is on the floor
+    while the body goes on over it (so here it moves back under Lark at walking speed), then is
+    picked up and swung forward."""
+    reach = WALK_SPEED * STRIDE * ON_FLOOR / 2.0
+    if q < ON_FLOOR:
+        return (reach - 2.0 * reach * q / ON_FLOOR, 0.0)
+    s = (q - ON_FLOOR) / (1.0 - ON_FLOOR)
+    return (-reach + 2.0 * reach * (s - math.sin(TAU * s) / TAU), -lift * math.sin(math.pi * s) ** 1.2)
 
 
 def walk(t):
-    """One stride: her legs step, she bobs, and plucks at the strings as she goes."""
-    a = 2 * math.pi * t / 0.6
-    swing = 22 * math.sin(a)
-    return dict(legs=((swing, 8 * max(0.0, -math.cos(a))), (-swing, 8 * max(0.0, math.cos(a)))),
-                dy=-5 * abs(math.sin(a)), lean=2.0, sway=1.5 * math.sin(a), tilt=1.5 * math.sin(a),
-                strum=-0.4 + 0.3 * math.sin(2 * a), mouth="smile")
+    """Steps along to the right, playing as it goes: each foot stays where it lands while the body
+    travels over it, and the body rises between footfalls and leans the way it is going."""
+    p = (t / STRIDE) % 1.0
+    a = TAU * p
+    rise = abs(math.sin(a))                           # 0 as a foot comes down, 1 in the middle of a step
+    return dict(foot_r=stepping(p), foot_l=stepping((p + 0.5) % 1.0), lean=2.5, hips=(0.0, 10.0 - 16.0 * rise),
+                sway=1.2 * math.sin(a), head=-2.0 * math.sin(a + 0.5), nod=(0.0, 3.0 * (1.0 - rise)),
+                strum=0.7 * STRUM * strum(2.0 * p + 0.1, 0.4), slide=2.0)
+
+
+# Sat on the floor, the ends of the cape and the sash lie on it, turned up and outwards.
+SAT = dict(sit=1.0, cape_l=(-26.0, -14.0), cape_r=(40.0, -14.0), sash=(26.0, -8.0))
 
 
 def sitting(t):
-    """Sat on her heels with the lute on her lap, strumming slowly, eyes half shut and content."""
-    eyes = blink(t, 0.8) or ("happy", "happy") if 2.0 < t < 3.6 else (blink(t, 0.8) or (0.35, 0.35))
-    u = (t / 1.25) % 1.0
-    return dict(seated=True, lute=(6.0, 14.0, 6.0), eyes=eyes, mouth="sing" if 2.0 < t < 3.6 else "smile", open=0.6,
-                strum=strum_at(u, 0.9) * 0.8, sway=2.5 * math.sin(2 * math.pi * t / 2.5), tilt=-4 + 3 * math.sin(2 * math.pi * t / 2.5),
-                fx=notes_rising(t, 5.0, 2, 30, -110, rise=90, size=16, colours=NOTE_COLOURS) if 2.0 < t < 4.4 else ())
+    """Sat on the floor with the legs out to the sides and the lute on the lap, playing slowly
+    and rocking a little; in the middle of it sings a line, eyes shut."""
+    w = TAU * t / 5.0
+    singing = 1.9 <= t < 3.7
+    u = t / 1.25
+    return dict(SAT, breath=0.012 * math.sin(2 * w), sway=1.6 * math.sin(w), head=3.0 * math.sin(w - 0.5) + (2.0 if singing else 0.0),
+                nod=(0.0, 3.0 * math.exp(-4.0 * (u % 1.0))), strum=0.75 * STRUM * strum(u, 0.36), slide=2.0,
+                eyes="happy" if singing else (blink(t, 0.7) or blink(t, 4.4) or "open"),
+                mouth=("sing" if (t * 2.5) % 1.0 < 0.6 else "o") if singing else "grin",
+                fx=notes_from(t, (1.9, 2.5, 3.1), 1.5, origin=(NOTES_AT[0], NOTES_AT[1] + SEAT), rise=240.0))
 
 
 def asleep(t):
-    """Dozing on her heels, hugging her lute, her cap slipped down over her eyes. The app adds
-    the breathing and the Zs."""
-    breath = math.sin(2 * math.pi * t / 4.0)
-    return dict(seated=True, lute=(10.0, 4.0, 12.0), eyes=CLOSED, mouth="o" if breath > 0.2 else "smile", open=0.7,
-                nod=8.0, tilt=-9.0 + 1.5 * breath, sway=-3.0, hat=(4.0, 18.0, -6.0), strum=0.4, blush=1.0)
+    """Dozing where it sat, arms round the lute and the head sunk to one side: slow breaths.
+    (The app adds the Zs.)"""
+    b = math.sin(TAU * t / 4.0)
+    return dict(SAT, breath=0.016 * b, sway=-2.0 - 0.4 * b, head=-7.0 - 1.0 * b, nod=(-4.0, 14.0 - 2.0 * b), eyes="closed",
+                mouth="o" if 1.2 <= t < 2.8 else "smile", strum=10.0, slide=-4.0)
 
 
-def carried(t):
-    """Picked up: eyes wide, a little "o", legs kicking, her lute clutched to her."""
-    u = 2 * math.pi * t / 0.4
-    return dict(eyes=WIDE, mouth="o", brows="up", lean=3 * math.sin(u), sway=4 * math.sin(u + 1.0),
-                legs=((24 * math.sin(u), 6 + 4 * math.sin(u)), (-24 * math.sin(u), 6 - 4 * math.sin(u))),
-                flare=0.3, strum=-0.8, lute=(4.0, -6.0, 6.0), braid=(-4.0, -14.0))
-
-
-def falling(t):
-    """Dropped: mouth open, skirt flying up, her braid and feather streaming above her."""
-    u = 2 * math.pi * t / 0.24
-    return dict(eyes=WIDE, mouth="open", brows="up", flare=0.9, legs=((16 + 6 * math.sin(u), 10), (-10 + 6 * math.sin(u + 2), 12)),
-                strum=-1.0, lute=(0.0, -10.0, 10.0), braid=(10.0, -46.0), feather=(16.0, -26.0), hat=(0.0, -10.0, 6.0))
-
-
-def merry_strum(t):
-    """Strum Along: a strum on every beat, a sway every two, singing on one beat and grinning
-    on the next."""
+def strum_along(t):
+    """Strum Along: a strum and a bounce on every beat, swaying one way on one beat and the other
+    on the next, a foot tapping, singing every other beat."""
     u = (t / BEAT) % 1.0
     first = t < BEAT
-    return dict(strum=strum_at(u), flick=1 - u, sway=5 * math.sin(2 * math.pi * t / 1.0), tilt=4 * math.sin(2 * math.pi * t / 1.0),
-                dy=-9 * k.kick(t, BEAT, 7.0), squash=0.03 * k.kick(t, BEAT, 7.0), eyes=HAPPY if first else OPEN,
-                mouth="sing" if first else "grin", open=0.9,
-                fx=notes_rising(t, 1.0, 2, STRINGS_AT[0] + 30, STRINGS_AT[1] - 20, rise=120, size=19, colours=NOTE_COLOURS))
+    swing = math.sin(TAU * t / 1.0)
+    hit = math.exp(-5.0 * u)
+    tap = (0.0, -18.0 * math.sin(math.pi * u) ** 2)
+    return dict(strum=STRUM * strum(u), slide=3.0 * math.sin(math.pi * u), hips=(-9.0 * swing, 14.0 * hit - 4.0 * math.sin(math.pi * u)),
+                sway=3.0 * swing, head=5.0 * math.sin(TAU * t - 0.7), nod=(0.0, 6.0 * hit),
+                foot_r=tap if first else (0.0, 0.0), foot_l=(0.0, 0.0) if first else tap,
+                eyes="happy" if first else "open", mouth="sing" if first and u < 0.7 else "grin", fx=notes_round(t, 1.0, 2, 0.95))
 
 
 def ballad(t):
-    """Ballad: one slow strum a beat, eyes closed, swaying to it and singing softly."""
+    """Ballad: slow and swaying, eyes closed, singing, one soft strum to a beat (down, then up)."""
+    w = TAU * t / 2.0
     u = (t / BEAT) % 1.0
-    sway = math.sin(2 * math.pi * t / 2.0)
-    return dict(strum=-math.cos(math.pi * u), sway=7 * sway, tilt=6 * sway, lean=1.5 * sway, eyes=CLOSED, mouth="sing",
-                open=0.55 + 0.3 * abs(math.sin(math.pi * t / BEAT)), blush=1.0,
-                fx=notes_rising(t, 2.0, 3, STRINGS_AT[0] + 20, STRINGS_AT[1] - 30, rise=150, drift=40, size=18,
-                                colours=((255, 170, 210), (200, 170, 255), (255, 214, 120))))
+    down = int(t / BEAT) % 2 == 0
+    return dict(strum=(-0.6 if down else 0.6) * STRUM * math.cos(math.pi * u), slide=2.0,
+                hips=(12.0 * math.sin(w), 3.0 * (1.0 - math.cos(2 * w))), sway=-3.2 * math.sin(w), lean=1.2 * math.sin(w),
+                head=6.5 * math.sin(w - 0.6), nod=(0.0, 3.0 + 2.0 * math.cos(2 * w)), breath=0.01 * math.sin(2 * w),
+                eyes="closed", mouth="sing" if (t % 1.0) < 0.62 else "o", fx=notes_round(t, 2.0, 3, 1.7, rise=300.0, drift=54.0))
 
 
 def jig(t):
-    """Jig: a hop on every beat, kicking out one foot and then the other, strumming twice a beat."""
+    """Jig: a hop on every beat, kicking one foot out and then the other, strumming twice a beat;
+    squashes as it lands."""
     u = (t / BEAT) % 1.0
-    side = 1 if t < BEAT else -1
-    hop = math.sin(math.pi * min(u / 0.7, 1.0)) if u < 0.7 else 0.0
-    kick_ = hop
-    legs = ((-34 * kick_ if side > 0 else 6 * kick_, 22 * kick_ if side > 0 else 4 * kick_),
-            (6 * kick_ if side > 0 else -34 * kick_, 4 * kick_ if side > 0 else 22 * kick_))
-    return dict(legs=legs, dy=-26 * hop, squash=-0.04 * hop + 0.05 * (1 - hop) * (u > 0.7), flare=0.5 * hop,
-                lean=4 * side * hop, sway=-4 * side * hop, strum=strum_at((t / (BEAT / 2)) % 1.0, 0.8), flick=0.6,
-                eyes=HAPPY if u < 0.5 else WIDE, mouth="grin", tilt=5 * side * hop)
+    side = 1.0 if t < BEAT else -1.0
+    air = 0.72                                        # the share of each beat spent off the floor
+    hop = math.sin(math.pi * u / air) if u < air else 0.0
+    land = math.sin(math.pi * (u - air) / (1.0 - air)) if u >= air else 0.0
+    kick, tuck = (side * 105.0 * hop, -62.0 * hop), (-side * 12.0 * hop, -26.0 * hop)
+    return dict(y=-84.0 * hop, squash=0.06 * land - 0.035 * hop, hips=(0.0, 16.0 * land),
+                foot_r=kick if side > 0 else tuck, foot_l=tuck if side > 0 else kick,
+                lean=-3.0 * side * hop, sway=3.5 * side * hop, head=6.0 * side * hop, nod=(0.0, 4.0 * land),
+                strum=0.9 * STRUM * strum((t / (BEAT / 2)) % 1.0, 0.4), slide=2.0,
+                eyes="happy" if u < air else "open", mouth="sing" if 0.1 < u < air else "grin")
 
 
 def grand_finale(t):
-    """Grand Finale: quick strums building up as she crouches, then a leap with the lute held
-    high in a burst of sparks and notes, and a little bow."""
+    """Grand Finale: quick strums, sinking lower and lower; a leap with one great strum at the top
+    of it, in a burst of notes and sparks; a landing that squashes; and a bow."""
     fx = ()
-    if t < 1.0:                                       # two beats of quick strums, winding up
-        build = t / 1.0
-        pose = dict(strum=strum_at((t / (BEAT / 4)) % 1.0, 0.8), flick=0.8, crouch=0.45 * smooth(build),
-                    eyes=("narrow", "narrow") if t > 0.4 else OPEN, mouth="firm" if t > 0.4 else "smile",
-                    sway=2 * math.sin(2 * math.pi * t / 0.25), dy=0.0)
-    elif t < 1.5:                                     # the leap
-        u = (t - 1.0) / 0.5
-        hop = math.sin(math.pi * u)
-        pose = dict(strum=1.0, crouch=0.45 * (1 - smooth(u * 3)), dy=-70 * hop, flare=0.8 * hop,
-                    legs=((14 * hop, 16 * hop), (-18 * hop, 22 * hop)),
-                    lute=(14 * hop, -46 * hop, -38 * hop), eyes=HAPPY, mouth="shout", open=1.0, tilt=-6 * hop)
-        fx = burst(t, 1.12, 0.6, (60, -330), 140, count=10, size=23, colours=((255, 230, 140), (255, 255, 255), (140, 210, 255)))
-        fx += notes_rising(t - 1.1, 0.9, 4, 40, -260, rise=140, drift=60, size=20, colours=NOTE_COLOURS)
-    else:                                             # land, and bow
-        u = (t - 1.5) / 0.5
-        bow = math.sin(math.pi * min(u * 1.2, 1.0))
-        pose = dict(strum=-0.6, nod=12 * bow, tilt=-8 * bow, lean=-3 * bow, eyes=HAPPY, mouth="smile", blush=1.0,
-                    squash=0.06 * (1 - u) * (u < 0.3))
-        fx = burst(t, 1.12, 0.6, (60, -330), 140, count=10, size=23, colours=((255, 230, 140), (255, 255, 255), (140, 210, 255)))
+    if t < 0.9:                                       # six quick strums, winding up
+        build = ease(t / 0.9)
+        pose = dict(strum=0.8 * STRUM * strum(t / 0.15, 0.4), slide=2.0, hips=(0.0, 36.0 * build),
+                    head=3.0 * build + 1.5 * math.sin(TAU * t / 0.3), nod=(0.0, 6.0 * build), sway=1.5 * math.sin(TAU * t / 0.3) * build,
+                    eyes="half" if t > 0.3 else "open")
+    else:
+        fx = burst(t, 1.15, 0.55, (640.0, 560.0), 330.0) + notes_from(t, (1.12, 1.16, 1.2, 1.24), 0.72, origin=(700.0, 420.0),
+                                                                      rise=250.0, drift=120.0, size=52.0)
+        if t < 1.5:                                   # the leap
+            u = (t - 0.9) / 0.6
+            hop = math.sin(math.pi * u) ** 0.85
+            pose = dict(y=-225.0 * hop, squash=-0.07 * math.sin(math.pi * min(u * 2.0, 1.0)), hips=(0.0, 36.0 * (1.0 - ease(u / 0.2))),
+                        foot_l=(-46.0 * hop, -40.0 * hop), foot_r=(58.0 * hop, -66.0 * hop), head=-6.0 * hop, lean=-2.0 * hop,
+                        strum=STRUM * (-1.0 + 2.0 * ease((u - 0.38) / 0.16)), slide=4.0, eyes="happy", mouth="shout")
+        else:                                         # down, and a bow
+            u = (t - 1.5) / 0.5
+            give = math.sin(math.pi * min(u * 2.6, 1.0))
+            bow = math.sin(math.pi * ease((u - 0.2) / 0.8)) if u > 0.2 else 0.0
+            pose = dict(squash=0.08 * give, hips=(0.0, 20.0 * give + 14.0 * bow), head=9.0 * bow, nod=(-4.0 * bow, 18.0 * bow),
+                        sway=3.0 * bow, strum=STRUM * (1.0 - 1.8 * ease(u / 0.7)), eyes="happy", mouth="grin" if u < 0.25 else "smile")
     pose["fx"] = fx
     return pose
 
 
+def carried(t):
+    """Picked up: hangs from the hand that holds it, legs dangling and kicking, everything that
+    hangs swinging, the mouth a round O."""
+    u = TAU * t / 0.4
+    return dict(squash=-0.03, lean=3.5 * math.sin(u), sway=3.0 * math.sin(u + 1.0), head=-4.0 * math.sin(u + 0.5),
+                foot_l=(-12.0 + 30.0 * math.sin(u), -30.0 - 10.0 * math.cos(u)),
+                foot_r=(14.0 + 30.0 * math.sin(u + 2.4), -34.0 - 10.0 * math.cos(u + 2.4)), strum=-12.0, mouth="o")
+
+
+def falling(t):
+    """Dropped: legs flailing, mouth wide, the locs, the cape and all that hangs streaming up."""
+    w, c = math.sin(TAU * t / 0.24), math.cos(TAU * t / 0.24)
+    return dict(squash=-0.05, head=3.0 * w, sway=1.5 * c,
+                foot_l=(-34.0 + 16.0 * w, -52.0 - 12.0 * c), foot_r=(40.0 - 16.0 * w, -44.0 + 12.0 * c), strum=-18.0, mouth="shout",
+                locs_l=(-12.0 + 3.0 * w, -20.0), locs_r=(12.0 - 3.0 * w, -20.0), top=-5.0,
+                cape_r=(34.0 + 6.0 * w, -78.0 - 6.0 * c), cape_l=(-22.0 - 5.0 * w, -52.0 + 5.0 * c), tassels=6.0 * c,
+                sash=(16.0 + 4.0 * w, -34.0), bell=18.0 * w, ear_l=10.0 * w, ear_r=-10.0 * w)
+
+
 CLIPS = {
-    # key: file name (without the grid size and ending), name in the Dance move menu, the clip,
-    # its length in seconds, frames a second (one that divides 500, the rate clips are sampled at)
-    "idle": ("idle", None, idle, 6.0, 10),
-    "walk": ("walk", None, walk, 0.6, 20),
-    "sit": ("sit", None, sitting, 5.0, 10),
-    "sleep": ("sleep", None, asleep, 4.0, 10),
-    "dance": ("dance", "Strum Along", merry_strum, 1.0, 20),
-    "dance_ballad": ("dance_ballad", "Ballad", ballad, 2.0, 20),
-    "dance_jig": ("dance_jig", "Jig", jig, 1.0, 20),
-    "dance_grand_finale": ("dance_grand_finale", "Grand Finale", grand_finale, 2.0, 20),
-    "drag": ("drag", None, carried, 0.4, 20),
-    "fall": ("fall", None, falling, 0.24, 25),
+    # key: name in the Dance move menu, the clip, its length in seconds, frames a second, pixels (1: full)
+    "idle": (None, idle, 6.0, 10, 1.0),
+    "walk": (None, walk, 0.6, 20, 1.0),
+    "sit": (None, sitting, 5.0, 10, 1.0),
+    "sleep": (None, asleep, 4.0, 10, 1.0),
+    "dance": ("Strum Along", strum_along, 1.0, 20, 1.0),
+    "dance_ballad": ("Ballad", ballad, 2.0, 20, 1.0),
+    "dance_jig": ("Jig", jig, 1.0, 20, 1.0),
+    "dance_grand_finale": ("Grand Finale", grand_finale, 2.0, 20, 1.0),
+    "drag": (None, carried, 0.4, 20, 1.0),
+    "fall": (None, falling, 0.24, 25, 1.0),
 }
 
+SHOWCASE = [
+    # The picture in the README (docs/lark.png): name, clip, the moment shown (s), and the colour
+    # of the ring under a dance.
+    ("Idle", "idle", 0.0, None),
+    ("Walking", "walk", 0.15, None),
+    ("Strum Along (every dance move)", "dance", 0.1, (236, 186, 84)),
+    ("Ballad", "dance_ballad", 0.5, (70, 190, 180)),
+    ("Grand Finale", "dance_grand_finale", 1.25, (230, 120, 90)),
+    ("Napping", "sleep", 1.0, None),
+]
 
-# ---------------------------------------------------------------- preview
 
-def preview(poses, name="preview.png"):
-    images = [Image.fromarray(render(p), "RGBA") for p in poses]
+# ---------------------------------------------------------------- quick looks
+
+def poses_of(key):
+    """Every pose of a clip, follow-through and all."""
+    _, clip, seconds, fps, _ = CLIPS[key]
+    return prepare([clip(i / fps) for i in range(max(1, int(round(seconds * fps))))], fps, True)
+
+
+def check():
+    """Compares the first frame of the idle clip, drawn at the picture's own size, with the picture."""
+    frame = render(poses_of("idle")[0], 1.0, smooth=1)
+    x0, y0 = int(-VIEW[0] - FEET[0]), int(-VIEW[1] - FEET[1])
+    got = frame[y0:y0 + H, x0:x0 + W].astype(np.int16)
+    outside = frame.copy()
+    outside[y0:y0 + H, x0:x0 + W] = 0
+    solid = got[..., 3] == 255
+    colour = np.abs(got[..., :3] - RGB).max(axis=2)
+    alpha = np.abs(got[..., 3] - np.rint(SOFT * 255).astype(np.int16))
+    print(f"the figure: {int(solid.sum())} pixels of the picture's {W * H}")
+    print(f"colour inside it: differs by at most {int(colour[solid].max())} of 255 ({int((colour[solid] > 1).sum())} pixels by more than 1)")
+    print(f"its edge (how see-through): differs by at most {int(alpha.max())} of 255 from the mask")
+    print(f"drawn outside the picture's frame: {int(outside[..., 3].astype(bool).sum())} pixels")
+
+
+def page(images, path, columns, grounds=((255, 255, 255),), gap=6):
+    """Pictures in rows of `columns`, all cut to the box that holds whatever any of them draws,
+    on each ground in turn, saved."""
+    boxes = [im.getbbox() for im in images]
+    box = (max(min(b[0] for b in boxes) - gap, 0), max(min(b[1] for b in boxes) - gap, 0),
+           max(b[2] for b in boxes) + gap, max(b[3] for b in boxes) + gap)
+    images = [im.crop(box) for im in images]
     w, h = images[0].size
-    board = Image.new("RGBA", (w * len(images), h), (52, 56, 84, 255))
-    for i, im in enumerate(images):
-        board.alpha_composite(im, (i * w, 0))
-    board.save(HERE / name)
+    columns = min(columns, len(images))
+    rows = -(-len(images) // columns)
+    out = Image.new("RGBA", (columns * w, rows * h * len(grounds)))
+    for g, ground in enumerate(grounds):
+        out.paste(tuple(ground) + (255,), (0, g * rows * h, out.width, (g + 1) * rows * h))
+        for i, im in enumerate(images):
+            out.alpha_composite(im, ((i % columns) * w, g * rows * h + (i // columns) * h))
+    out.convert("RGB").save(path)
+    print(f"{path}: {out.width}x{out.height}")
 
 
 def main():
-    k.make_pack(PACK, HERE, "Lark", 160, CLIPS, render, DEFAULT, SPRINGS)
+    args = sys.argv[1:]
+    last = Path(args[-1]) if args and args[-1].endswith(".png") else Path(tempfile.gettempdir()) / "lark.png"
+    if "--showcase" in args:
+        art.showcase(PACK.parent.parent / "docs" / "lark.png", SHOWCASE, CLIPS, render, VIEW, {}, prepare=prepare)
+    elif "--check" in args:
+        check()
+    elif "--still" in args:
+        page([Image.fromarray(render({}, 1.0), "RGBA")], last, 1, ((255, 255, 255), (0, 255, 0), (13, 13, 13)))
+    elif "--frames" in args:
+        key = args[args.index("--frames") + 1]
+        page([Image.fromarray(render(p), "RGBA") for p in poses_of(key)], last, 10, ((255, 255, 255), (30, 32, 52)))
+    elif "--parts" in args:
+        tiles = []
+        for piece in list(P.values()) + [head_with("closed", "sing")]:
+            tile = Image.new("RGBA", (W, H))
+            tile.alpha_composite(piece.image, (int(piece.origin[0]), int(piece.origin[1])))
+            tiles.append(tile.resize((W // 3, H // 3), Image.LANCZOS))
+        page(tiles, last, 7, ((200, 200, 200),), gap=0)
+    else:
+        only = [a for a in args if not a.startswith("--")]
+        art.build_pack(PACK, "Lark", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY)
 
 
 if __name__ == "__main__":
-    if "--preview" not in sys.argv:
-        main()
-    else:
-        preview([{}, dict(eyes=("happy", "happy"), mouth="sing", strum=0.8, sway=6, tilt=6),
-                 dict(eyes=("closed", "closed"), mouth="o", seated=True, nod=6, tilt=-8),
-                 dict(eyes=("wide", "wide"), mouth="open", brows="up", legs=((30, 10), (-20, 14)), dy=-40, flare=0.6),
-                 dict(eyes=("happy", "happy"), mouth="grin", crouch=0.7, lute=(10, -40, -40)),
-                 dict(eyes=("narrow", "narrow"), mouth="smirk", feather=(30, 20), braid=(-20, -10), ribbon=(-14, 6))])
+    main()

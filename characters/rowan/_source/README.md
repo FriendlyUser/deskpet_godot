@@ -1,92 +1,150 @@
-# How Rowan was made
+# How Rowan is made
 
-Rowan is drawn by `make_frames.py`, out of shapes, with the drawing kit in `characters/_chibi`.
-No picture went into him: nothing was traced, copied or used as a starting point. The app never
-reads this folder (its name starts with `_`); it is here so the animations can be changed and
-rebuilt.
+Rowan is a picture puppet. His look is `reference.jpg` in this folder: a picture the
+project's author made with an AI image generator. `make_frames.py` cuts that picture into
+parts, paints in what each part covered, and moves, turns and bends the parts frame by frame
+with `tools/puppet_art.py`, like a cut-out puppet. Standing still he is the picture itself.
+His eyelids, his other mouths, his back, the cloth he polishes with and every effect (light on
+the blade, wind, sparks, dust, the bubble at a sleeper's nose) are painted by the script.
+
+The app never reads this folder (its name starts with `_`, and `.gdignore` keeps Godot out of
+it); it is here so the animations can be changed and rebuilt.
 
 ## Rebuilding
 
 ```bash
 pip install numpy pillow
-python3 make_frames.py               # every clip and character.json, a few minutes
+python3 make_frames.py               # every clip and character.json, about two minutes
 python3 make_frames.py idle dance    # only the clips named
-python3 make_frames.py --sheet       # also sheet.png, every frame on one page
-python3 make_frames.py --preview     # only preview.png: a few poses, for trying changes quickly
+python3 make_frames.py --showcase    # docs/rowan.png, his picture in the README
+python3 make_frames.py --check       # compares him standing still with the picture
 ```
 
 Then right-click a mate and choose **Character > Reload characters**.
 
-## Who he is
+The script needs `tools/puppet_art.py` and `tools/chibi_art.py`, and gives the same files
+every time it is run. Everything in it is measured in the picture's own pixels, from the
+picture's top-left corner.
 
-A young swordsman: spiky chestnut hair (a darker layer of spikes behind the rest) with a
-cowlick, round ears, amber eyes and a plaster on his cheek, and a long crimson scarf with a
-fringe. He wears a navy tunic with an embroidered gold hem under a polished steel breastplate,
-riveted and trimmed with gold, with a rowan leaf and its berries raised on it (the tree he is
-named after); steel plates over his hips, a guard of three steel plates on his sword arm's
-shoulder, leather bracers strapped on with gold studs, a belt with an oval gold buckle set with
-a blue stone and a pouch, dark trousers, and brown boots with a strap and buckle. His sword is a
-steel arming sword with a fuller, the bevel facing the light bright and the other dull, a gold
-cross-guard with curled ends and a sapphire, a leather-wrapped grip and a gold pommel; its
-scabbard, dark red leather with gold fittings, rides at his belt.
+## From the picture to a puppet
 
-**Why he exists.** DeskDancer's swordsman, Sprig, is fan art of a video game character, so he
-cannot go into a build that is sold. Rowan fills the same role (a cheerful chibi swordsman with
-a spinning special move) as an original character, and was designed to share nothing with Sprig
-or the character Sprig is drawn after beyond being a boy with a sword:
+**The figure.** The picture has a near-black background, and so are his cape, his gloves, his
+boots and every outline. The background is found by flooding in from the corners through
+pixels within 9 levels of its grey (the picture is a JPEG, so its outline is followed by a
+row of pixels darker than the background: anything darker counts as background too). The
+faint shadow on the floor is a level or two darker than the background and goes with it, and
+the few stray specks the flood leaves are dropped. The figure is then cut one pixel wider all
+round, and that ring is painted in the colour of the outline beside it, so he has his dark
+line all round on a white wallpaper as well; beyond it the edge is soft over one more pixel.
 
-| | Sprig (DeskDancer) | Rowan |
+**The parts.** Each part is a polygon drawn along the picture's dark lines (the lists named
+`P_...`). Where a part ends at the edge of the figure the polygon is drawn wide and the
+figure's own edge decides; steel and leather are separated from the wine red of the hood by
+colour. They are drawn in this order, back to front:
+
+| Part | What it is | Where it turns or bends |
 | --- | --- | --- |
-| Hair, ears | blond, pointed ears | spiky chestnut with a cowlick, round ears |
-| Head | a long, floppy green cap | bare; a long crimson scarf at his neck |
-| Face | blue eyes | amber eyes, a plaster on his cheek |
-| Clothes | green tunic, brown belt and boots, a shield on his back | navy tunic, steel breastplate with a rowan leaf, steel shoulder guard, leather bracers, a scabbard at his belt |
-| Sword | (the game's) | an arming sword with a sapphire in a gold cross-guard |
-| Moves | Sword Pump, Spin Attack (charge, spin, glow) | Sword Swing, Whirlwind (wind gathers, two turns, a ring of wind), Knight's Salute |
+| `cape_mid` | the back of the cape, behind his legs | fixed to his back; drawn up when the halves fly out |
+| `cape_l`, `cape_r` | the two halves of the cape | hang from (470, 690) and (700, 730): thrown outwards about those points, and bent from 20 pixels below them |
+| `leg_l`, `leg_r` | each leg with its boot | its hip: (502, 915) and (655, 915) |
+| `torso` | tunic, jerkin, straps, belt and pouch, and the shoulder plate of his other arm | turns about his waist (585, 905), and swells with his breath |
+| `off_fore` | the other forearm, its hand on his hip | its elbow (712, 780), inside the cuff |
+| `cuff_r` | the sleeve and cuff of that arm | fixed to his body, over the forearm |
+| `head` | hood, hair, face, and the cowl round his neck | his neck (592, 652) |
+| `tip` | the point of his hood | bends up and down from where it joins the hood |
+| `strand` | the lock of hair that flicks out at the side | bends from its root |
+| `forearm` | the sword arm, from the fist to the shoulder plate | the shoulder (480, 645), under the plate |
+| `patch_l` | the shoulder plate of the sword arm, with its strap and buckle | fixed to his body, over the arm |
+| `sword` | the sword and the fist that holds it | the grip (314, 586): it stays in the hand wherever the arm takes it, and turns there |
 
-## How it works
+**What the parts covered** is painted in, so nothing is missing when they move: the edge of
+the hood behind the sword, the fist and the forearm, with its line; the wrist under the fist
+and the round end of the forearm under the shoulder plate; the end of the other forearm inside
+its cuff; his body under the cowl and under the hand on his hip (the belt and the edge of the
+tunic go on there); the tops of his legs under the tunic; and the cape behind his body, his
+arm and his legs, with its hems and edges drawn. The colours come from the pixels of the same
+part nearest by (`fill`, which uses `puppet_art.fill_in`), and the lines are drawn on top in
+the picture's own line colours.
 
-**His shape.** Everything is a shape: a run of points along a smooth curve, or (his hair) a run
-of corners, each rounded off a little, so the spikes stay sharp. Each part is lit by the kit
-(see `characters/_chibi/README.md`): a coloured edge, a gradient, soft bands of shadow on the
-side away from the light and a rim of light, drawn four times larger than it is saved and
-averaged down. His steel is lit harder than cloth (a stronger gradient, crisper shadow, a bright
-streak), and whichever bevel of the blade faces the light is the bright one, so it stays right
-as the sword turns.
+**Seams.** A part underneath goes on three pixels further beneath every part in front of it,
+and only the part on top has a soft edge, so no gap opens where two parts meet. Laid where the
+picture has them, the parts give the picture back: `--check` draws the first frame of `idle`
+at the picture's size and counts the pixels inside the figure that differ from the picture by
+more than a rounding (none).
 
-**The sword.** Each clip says where his sword hand is and which way the blade points; his arm
-reaches for the hand, bending at the elbow. The sword is drawn behind him, between his body and
-his head (resting on his shoulder), or in front of his face (raised, or upright in a salute),
-as the move needs.
+**Painted pieces.** Three pairs of eyelids (half shut, shut, and shut in a smile; a wink is
+one of the last) and five mouths (`o`, `open`, `cry`, `small`, `smile`) are laid over the
+picture's face: the eye or the mouth is painted out in the skin round it and the new one drawn
+in the colour and weight of the picture's lashes. The hair that hangs over his eye stays in
+front. His back (the back of the hood, the cape hanging down it) is painted in the picture's
+colours for the turns of the Whirlwind, and the inside of the cape is drawn between its two
+halves whenever they are thrown apart.
 
-**Turning round.** In Whirlwind his whole figure is squeezed sideways as he turns (by the cosine
-of how far round he is), so his sword swings round with him; past a quarter turn the back of his
-head is drawn instead of his face. Each frame of the spin is five moments of it laid over each
-other, so the faster he turns the more he blurs. The ring of wind is an arc behind the point of
-his blade, the part behind him drawn behind him.
+## How a frame is drawn
 
-**Springs.** The ends of his scarf and his cowlick hang on damped springs: when he hops, spins or
-swings they are left behind, swing back and settle. Every clip is run through the springs a few
-times before it is recorded, so the loops are seamless.
+A pose is a dict of numbers (`REST` lists them all, with what each does): the whole of him
+moved, squashed, leant or turned; his body lowered or turned at the waist; his breath; his
+head; the sword arm's angle and how long the forearm looks (`reach`: below 1 it points at us,
+below 0 it lies across him); the sword's own angle; the other forearm; each leg; each half of
+the cape; the hood's point and the lock of hair; his eyes and mouth; and the effects.
+`matrices` turns a pose into a matrix for each part, `draw` lays the parts down in order, and
+`render` is what `chibi_art.build_pack` calls for every frame.
 
-| Clip | When the app shows it |
+A part cannot be redrawn at another angle, so every pose is made from what the picture
+gives: the sword arm swings from the shoulder as one piece, his legs stay straight, and a
+glance is a turn of his head (the picture's eyes are never touched while they are open).
+Turning round squeezes his width (to a third of it, side on), and past side on his painted back
+is shown; the frames of the fast turns are drawn over a faint blur of the turns either side.
+
+**Springs.** The halves of the cape, the point of the hood and the lock of hair follow the
+movement of his shoulders and his head on damped springs (`prepare`): they start late, swing
+past and settle, and the loops stay seamless. They are left exactly as the picture has them
+until they are moved by more than a pixel and a half, which is what keeps the first frame of
+`idle` the picture.
+
+**Effects** are drawn from shapes with `chibi_art` and laid over or under the puppet: the
+crescent of light a fast blade leaves (the path of its outer end behind him, the path of its
+point as a thin line in front), glints, sparks, streaks of wind, dust, the sleeper's bubble.
+
+| Clip | What it does |
 | --- | --- |
-| `idle` | At ease with his sword on his shoulder: blinks, a look about, and now and then a twirl of the sword, finished with a glint and a wink. |
-| `walk` | One marching stride, the sword on his shoulder, his scarf streaming behind. |
-| `sit` | Cross-legged with the sword across his lap, polishing the blade now and then. |
-| `sleep` | Dozing where he sits, a bubble growing and shrinking at his nose. |
-| `dance` | **Sword Swing**: up beside his head with a shout on one beat, a slash down to point ahead on the next. Also shown during the 15 built-in moves. |
-| `dance_whirlwind` | **Whirlwind**: a crouch with the sword drawn back while the wind gathers, two turns with the blade held out in a ring of wind, and the sword held high in a burst of sparks. |
-| `dance_knights_salute` | **Knight's Salute**: the sword upright before his face, a glint running up the blade, then swept down as he bows with his hand on his heart, and back on his shoulder with a wink. |
-| `drag`, `fall` | Being carried and falling: eyes wide, legs kicking, sword and free arm waving. |
+| `idle` | Stands as the picture has him: his chest fills and his head rides on it, he blinks, and looks aside with a turn of his head. Now and then the blade tips back, he cuts down to level the sword ahead of him, a glint runs along the blade, and he brings it back up with a wink. |
+| `walk` | One stride to the right. Each foot is planted and goes back under him exactly as fast as the app moves him, then lifts and comes forward; he bobs and leans, and the cape streams behind. |
+| `sit` | Sat with the sword across his lap, a cloth under his hand on the blade: he polishes it, then tips it up to see it shine. |
+| `sleep` | The same seat, his head sunk in his hood and rising with his breath, a bubble growing and shrinking at his nose. |
+| `dance` | **Sword Swing**: the sword thrust up on the beat with a hop and a shout; drawn back over his shoulder; a cut down that leaves a trail of light, runs a little past and settles, with sparks off the point; and an upward cut back. Also shown during the built-in moves. |
+| `dance_whirlwind` | **Whirlwind**: a crouch with the sword drawn back to his side while wind winds in round him; two turns with the blade held out, the cape thrown wide and a ring of wind behind the blade; then the sword thrust high in a burst of sparks. |
+| `dance_knights_salute` | **Knight's Salute**: the sword brought upright before his face, eyes shut, a glint running up the blade; swept down and out to his side as he bows with his other hand on his heart; and back up with a wink. |
+| `drag`, `fall` | Carried: he dangles, legs kicking, his free arm waving. Dropped: mouth wide, his arm flung out, legs apart, the cape and the point of his hood streaming upwards. |
+
+## Sizes
+
+`DENSITY` is how many pixels of a frame one pixel of the picture takes (0.31, which keeps the
+frames about the size they were). `TARGET_HEIGHT` is how tall `build_pack` is to make him
+standing still, sword and all, on screen at 100%: 167 pixels. It works `height` in
+`character.json` out from that (168: the idle clip is a little taller than he stands), which
+puts his body, from his feet to the top of his hood, at 160 pixels on screen. `--check` prints
+both for the pack as it is built.
+
+The sheets' colours are saved a little lossily (`QUALITY = 95`; how see-through each pixel is
+stays exact). Saved losslessly the painted picture comes to about 16 MB; like this it is
+about 6.5 MB, and with the two side by side, enlarged, his face and his edges look the same.
+
+The walk is made for the speed the app moves him at, which goes by the height of the idle
+clip (`IDLE_TALL`, in the picture's pixels). If a change makes the idle clip taller or
+shorter, the build prints a note: set `IDLE_TALL` to what it says and build `walk` again.
 
 ## Changing things
 
-Each clip is a short function near the end of `make_frames.py` that returns a pose for any
-moment. A pose can set (see `DEFAULT`): `eyes`, `mouth`, `brows` (`"soft"`, `"frown"`, `"up"`,
-`"worried"`), `look`, `tilt`, `nod`, `sway`, `sword` (hand x, hand y and the blade's angle;
-`RAISED`, `FORWARD`, `SALUTE` and `REST_SWORD` are ready-made), `layer` (where the sword is
-drawn), `glow`, `off` (the other hand), `legs`, `crouch`, `seated`, `spin` and `smear`, the
-spring offsets `scarf` and `ahoge`, `fx` and `fx_back` (effects in front of him and behind),
-and `squash`, `lean`, `dx`, `dy`. Add a clip to `CLIPS`; a key starting with `dance_` appears
-under **Dance move**.
+- **A clip** is a short function near the end of the script that returns a pose for any
+  moment; `CLIPS` lists them with their length and frames a second. A key starting with
+  `dance_` appears under **Dance move**. `HIGH`, `AHEAD`, `UPRIGHT`, `SALUTE`, `LAP`, `COILED`,
+  `SWEPT` and `BOWING` are ready-made ways of holding the sword, and `hold` goes between two
+  of them.
+- **A cut** is its polygon (`P_SWORD`, `P_HEAD`, ...). Look at the picture with a grid to read
+  coordinates off it, and run `--check` afterwards.
+- **A joint** is one of the points under "Where things turn" (`GRIP`, `SHOULDER`, `ELBOW`,
+  `NECK`, `HIP_L`, `HIP_R`) or in `PIVOTS`.
+- **What is painted in** is in `build_layers` (what the parts covered), `make_face` (lids and
+  mouths: `LIDS` holds the lash lines) and `make_parts` (his back, the cloth).
+- **Another picture** of the same pose would need every polygon and point read off it again.

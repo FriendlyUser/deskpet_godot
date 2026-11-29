@@ -1,5 +1,6 @@
 extends SceneTree
-## Draws a buddy in a row of poses, as the README shows them (docs/lark.png, docs/rowan.png...),
+## Draws a buddy in a row of poses, the way the README shows them (the picture buddies' own
+## scripts now draw their README pictures themselves, with `make_frames.py --showcase`),
 ## with the app's own drawing: the floor shadow, the pool of light while dancing, and the
 ## character itself. Needs a screen to draw on (on a server, run it under xvfb-run):
 ## [codeblock]
