@@ -2,7 +2,7 @@ class_name Gathering
 ## Mates who have met and are dancing together: the one routine they all dance, in step, and
 ## who is there. Two mates that meet say hello with a hop and a heart each, then dance
 ## [constant MOVES] moves together, with confetti to start; any other mate that comes by joins in.
-## It is over when the routine is. Made by [method Crowd.gather].
+## It is over when the routine is. Made by [method MeetUps.gather].
 ##
 ## The members are held by weak references: a brain holds its gathering, and the gathering must
 ## not hold the brain back in return, or neither would ever be let go of.

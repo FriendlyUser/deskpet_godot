@@ -50,6 +50,15 @@ func has_clip(_clip: String) -> bool:
 	return false
 
 
+## A number that changes whenever what [method draw_character] draws for [param frame] changes
+## for reasons the pose does not show: the next picture of a clip, or the tick of a drawn
+## character's own little animations. The same number means the same picture, so a mate that
+## is standing still need not be drawn again (see [MatePicture]). Characters that draw the
+## same thing for the same pose return 0.
+func picture_key(_frame: CharacterFrame) -> int:
+	return 0
+
+
 ## Says [param clip] is about to be shown, so a character that loads its pictures
 ## lazily can start on them now. Drawn characters have nothing to load.
 func prepare(_clip: String) -> void:
@@ -85,4 +94,13 @@ func problem() -> String:
 ## is not drawn again. Called before the character is thrown away (for example when the
 ## characters are reloaded, or the app quits).
 func close() -> void:
+	pass
+
+
+## The first half of [method close], which does not wait: calls off any background work, queued
+## or under way, and starts no more. [method close] then waits for what is still running.
+## Closing several characters, call this on each of them before closing any, so that none of
+## their queued work runs while the first is waited for (see [method CharacterLibrary.close_all]).
+## Characters drawn in code have no background work.
+func call_off() -> void:
 	pass

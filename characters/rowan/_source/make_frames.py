@@ -1,30 +1,21 @@
-#!/usr/bin/env python3
-"""Draws Rowan, the hooded swordsman, and builds every animation in the pack.
+"""Rowan, the hooded swordsman: a picture puppet.
 
-    python3 make_frames.py             # writes the clips and character.json into the pack
-    python3 make_frames.py --sheet     # also saves sheet.png, every frame on one page
-    python3 make_frames.py idle walk   # only rebuilds the clips named
-    python3 make_frames.py --preview   # only draws preview.png: a few poses side by side
-    python3 make_frames.py --showcase  # draws docs/rowan.png from the sheets in the pack
+    python3 make_frames.py                 # every clip and character.json
+    python3 make_frames.py idle dance      # only the clips named
+    python3 make_frames.py --showcase      # draws docs/rowan.png, the picture in the README
+    python3 make_frames.py --check         # compares him standing still with the picture, and prints how far apart they are
 
-Rowan's look follows an AI-generated reference picture supplied by the project's author. No pixel of that
-picture is used and it is not in the repository: every frame is drawn here from shapes, with
-the drawing kit in characters/_chibi. He is a chibi swordsman with a large head: a wine-red
-hood worn up, with a small point at the back, over dark navy hair in layered bangs with pale
-blue shine; big amber eyes, pink cheeks and a wide toothy grin; a wine-red tunic under a dark
-jerkin with pale piping, small steel shoulder plates, leather straps crossed on his chest, a
-belt with a silver buckle and a pouch; a long black cape lined in charcoal; a black fingerless
-glove and a forearm wrapped in leather straps on his sword arm; grey trousers and dark boots
-with turned-down cuffs. He holds a broad straight sword up high, his other hand on his hip.
+His look is `reference.jpg`, a picture supplied by the app's author (made with an AI image
+generator). This script cuts that picture into parts (the head in its hood, the sword in his
+fist, the forearm that holds it, the other forearm, the body, each leg, the cape in two
+halves and its back, the point of the hood, a lock of hair), paints in what each part covered,
+and moves, turns and bends the parts frame by frame, like a cut-out puppet. Standing still he
+is the picture itself. Eyelids, other mouths, his back, the cloth he polishes with and the
+effects (light on the blade, wind, sparks, a sleeper's bubble) are painted here.
 
-Each clip is a small function of time that returns a pose. His sword hand goes where the clip
-says and his arm follows it, so the sword never leaves his hand. His cape, the point of his
-hood, the tufts of his hair and his pouch hang on springs: when he hops, spins or swings they
-are left behind, swing back and settle. The fastest frames of a swing leave a trail of light
-behind the blade.
-
-Needs numpy and pillow. This folder starts with "_", so the app does not load anything
-from it.
+The kit is tools/puppet_art.py (masks, parts, matrices, bends) and tools/chibi_art.py (the
+springs, the shapes for effects, and the builder that writes the sheets and character.json).
+Everything is measured in the picture's own pixels, from its top-left corner. See README.md.
 """
 import json
 import math
@@ -32,1280 +23,1273 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 PACK = HERE.parent
-sys.path.insert(0, str(PACK.parent / "_chibi"))
-
-import chibi as k  # noqa: E402
-from chibi import (bend, blink, bump, burst, capsule, ease, move, oval, point, ribbon,  # noqa: E402
-                   shift, smooth, soften, spline, stretch, turn)
-
-# ---------------------------------------------------------------- colours
-# Each colour is a Tone from the kit: the colour itself and the colours it goes in shadow,
-# in deep shadow, in the light, along the rim of light, and its edge. His edges are all
-# nearly black, for the bold outline of the reference.
-
-INK = (26, 20, 34)
-
-k.configure(box=(-400, -640, 400, 70), ink=INK, line=3.3, out=0.8)
-
-T = k.Tone
-SKIN = T((255, 228, 206), shadow=(247, 192, 172), deep=(228, 150, 142), light=(255, 244, 230), rim=(255, 238, 228),
-         edge=(112, 52, 52))
-ON_SKIN = (238, 176, 180)                  # what a shadow cast on his skin multiplies it by
-HOOD = T((136, 40, 62), shadow=(94, 24, 52), deep=(64, 14, 42), light=(182, 72, 90), rim=(218, 124, 136),
-         edge=(40, 10, 28))
-HOOD_IN = T((72, 18, 42), shadow=(50, 10, 32), edge=(34, 8, 24))        # the inside of the hood, round his face
-HAIR = T((48, 54, 114), shadow=(30, 32, 78), deep=(20, 20, 54), light=(88, 102, 180), rim=(134, 148, 224),
-         edge=(14, 12, 38))
-SHINE = (164, 178, 240)                    # the pale blue streaks of light on his hair
-TUNIC = T((150, 44, 62), shadow=(104, 26, 52), deep=(72, 16, 42), light=(194, 78, 92), rim=(224, 130, 140),
-          edge=(44, 10, 28))
-VEST = T((60, 58, 72), shadow=(40, 38, 52), deep=(27, 25, 38), light=(100, 100, 124), rim=(134, 136, 166),
-         edge=(18, 16, 26))
-PIPING = (208, 206, 222)
-PLATE = T((182, 188, 204), shadow=(114, 120, 146), deep=(78, 82, 110), light=(248, 250, 255), rim=(228, 238, 255),
-          edge=(32, 32, 48))
-LEATHER = T((146, 92, 56), shadow=(106, 60, 44), deep=(76, 40, 34), light=(200, 148, 100), rim=(226, 186, 150),
-            edge=(46, 24, 22))
-CAPE = T((42, 40, 54), shadow=(27, 25, 38), deep=(18, 16, 27), light=(76, 76, 100), rim=(116, 118, 154),
-         edge=(13, 11, 20))
-LINING = T((82, 80, 96), shadow=(58, 56, 72), deep=(42, 40, 56), light=(114, 114, 136), rim=(140, 142, 170),
-           edge=(18, 16, 26))
-GLOVE = T((46, 44, 58), shadow=(29, 27, 40), deep=(19, 17, 28), light=(92, 92, 116), rim=(124, 126, 156),
-          edge=(13, 11, 20))
-TROUSERS = T((116, 116, 132), shadow=(80, 80, 104), deep=(58, 58, 82), light=(160, 162, 180), rim=(190, 196, 220),
-             edge=(26, 26, 40))
-BOOT = T((68, 64, 78), shadow=(46, 42, 58), deep=(31, 29, 42), light=(120, 118, 142), rim=(146, 148, 178),
-         edge=(17, 15, 24))
-CUFF = T((94, 90, 106), shadow=(66, 62, 80), deep=(46, 44, 60), light=(144, 142, 164), rim=(168, 170, 198),
-         edge=(20, 18, 28))
-BLADE = T((212, 220, 234), shadow=(150, 162, 190), deep=(106, 116, 152), light=(250, 252, 255), rim=(232, 242, 255),
-          edge=(28, 28, 46))
-FULLER = (128, 138, 170)                   # the groove down the middle of the blade
-GUARD = T((52, 50, 64), shadow=(33, 31, 45), deep=(22, 20, 32), light=(110, 110, 138), rim=(144, 146, 178),
-          edge=(13, 11, 21))
-GOLD = T((242, 190, 72), shadow=(206, 134, 48), deep=(162, 94, 38), light=(255, 240, 172), rim=(255, 246, 212),
-         edge=(84, 46, 20))
-GRIP = T((130, 80, 50), shadow=(94, 54, 40), deep=(68, 36, 30), light=(184, 132, 92), edge=(42, 22, 20))
-TRAIL = (176, 212, 255)                    # the light a fast swing leaves behind the blade
-WIND = (214, 236, 255)
-
-FACE = k.Face(eye_x=36.0, eye_y=26.0, eye_rx=18.5, eye_ry=24.0, turned=5.0, mouth_y=61.0, brow_y=-10.0,
-              blush=(54.0, 53.0, 12.0, 6.0), skin=SKIN.base, skin_shadow=SKIN.shadow,
-              iris=((172, 88, 16), (255, 206, 92)), glint=(255, 238, 176), pupil=(84, 40, 14), lash=(24, 18, 34),
-              cheek=(255, 124, 118), brow=(16, 14, 40), mouth_in=(150, 44, 54), tongue=(240, 128, 130), flicks=1)
-
-# ---------------------------------------------------------------- his shape
-# Standing, in units: the floor is y = 0, and he is about 370 units tall to the top of his
-# hood (the point of his sword, held up, is a little higher). His head is more than half of
-# that. He faces right; his sword arm is the one on the left of the picture.
-
-HEAD = (2.0, -254.0)
-NECK_Y = -168.0
-SHOULDER_Y = -156.0
-SHOULDER_X = 35.0
-WAIST_Y = -108.0
-HIP_Y = -78.0
-HIP_X = 21.0
-ANKLE = (25.0, -24.0)                   # where an ankle is, standing (the other one mirrors it)
-THIGH = SHIN = 27.2
-UPPER, FORE, HAND_R = 39.0, 41.0, 11.5
-CROUCH = 34.0
-SEAT = 54.0
-
-OPEN, HAPPY, WIDE, CLOSED, NARROW = ("open", "open"), ("happy", "happy"), ("wide", "wide"), ("closed", "closed"), \
-    ("narrow", "narrow")
-
-REST_SWORD = (-96.0, -203.0, -115.0)   # sword hand (body units) and the blade's angle: held up high, as in the reference
-REST_OFF = (41.0, -110.0)              # the other hand: a fist on his hip
-
-DEFAULT = dict(eyes=OPEN, look=(0.0, 0.0), mouth="grin", open=1.0, brows="cocky", blush=0.8,
-               tilt=0.0, nod=0.0, sway=0.0,
-               sword=REST_SWORD,                       # hand x, y (body units) and the blade's angle (0 points right, -90 up)
-               layer="front",                          # the sword: "back" (behind his body), "mid" (behind his head), "front"
-               elbow=-1.0,                             # which way the sword arm's elbow bends (-1 to 1; between, the arm is foreshortened)
-               glow=0.0,                               # how brightly the blade shines
-               trail=(),                               # where the sword has just been (hand x, y, angle), oldest first: drawn as a smear
-               off=REST_OFF, off_elbow=-1.0,           # where the other hand is, and its elbow
-               off_over=False, rag=False,              # that arm drawn over the sword (polishing it), a cloth in its hand
-               legs=((0.0, 0.0), (0.0, 0.0)),          # each leg: how far it swings (degrees) and how high the foot lifts
-               feet="out",                             # toes turned "out" (standing) or both pointing "ahead" (walking)
-               crouch=0.0, seated=False,
-               spin=0.0, smear=0.0,                    # degrees turned round (0 faces us), and the blur of a fast turn
-               flare=0.0,                              # how far his cape is thrown out (a spin, a fall)
-               cape=(0.0, 0.0), hoodtip=(0.0, 0.0), hair=(0.0, 0.0), pouch=(0.0, 0.0),  # spring offsets (set by `animate`)
-               fx=(), fx_back=(),
-               squash=0.0, lean=0.0, dx=0.0, dy=0.0)
-
-
-# ---------------------------------------------------------------- the rig
-
-def turned(pose):
-    """How wide he is drawn as he turns round: 1 facing us, -1 facing away. Side on he still has
-    some thickness."""
-    c = math.cos(math.radians(pose["spin"]))
-    return math.copysign(max(abs(c), 0.45), c)
-
-
-def whole(pose, flat=True):
-    """The move for the whole figure. With `flat` False it leaves out the squeeze of a turn."""
-    wide = (1 + 0.6 * pose["squash"]) * (turned(pose) if flat else 1.0)
-    return shift(pose["dx"], pose["dy"]) @ turn(pose["lean"]) @ stretch(wide, 1 - pose["squash"])
-
-
-def hips_drop(pose):
-    return SEAT if pose["seated"] else CROUCH * pose["crouch"]
-
-
-def body(pose, flat=True):
-    return whole(pose, flat) @ shift(0, hips_drop(pose)) @ turn(pose["sway"], about=(0, WAIST_Y))
-
-
-def head(pose):
-    m = body(pose) @ turn(pose["tilt"], about=(0, NECK_Y)) @ shift(HEAD[0], HEAD[1] + pose["nod"])
-    if pose["spin"]:
-        # a head is round: turning, it narrows less than his body does
-        m = m @ stretch(max(abs(math.cos(math.radians(pose["spin"]))), 0.66) / abs(turned(pose)), 1)
-    return m
-
-
-def facing_away(pose):
-    return math.cos(math.radians(pose["spin"])) < 0
-
-
-def reach(shoulder, target, upper, fore, bend_side):
-    """Where the elbow and the hand go for an arm (or a leg) from `shoulder` to reach `target`,
-    or as near as it can get. `bend_side` says which side of the line between them the elbow
-    is on (1 or -1); between the two the limb is foreshortened, as if it pointed at us, so a
-    swing can pass from one to the other without a jump."""
-    s = np.asarray(shoulder, float)
-    d = np.asarray(target, float) - s
-    far = float(np.hypot(*d))
-    along = d / max(far, 1e-6)
-    far = min(max(far, abs(upper - fore) + 1e-3), upper + fore - 1e-3)
-    foot = (upper * upper - fore * fore + far * far) / (2 * far)
-    rise = math.sqrt(max(upper * upper - foot * foot, 0.0))
-    elbow = s + along * foot + np.array([-along[1], along[0]]) * rise * bend_side
-    return elbow, s + along * far
-
-
-def sword_arm(pose):
-    """The sword arm's shoulder, elbow and hand, in body units."""
-    shoulder = (-SHOULDER_X, SHOULDER_Y)
-    x, y, _ = pose["sword"]
-    if pose["spin"]:
-        # his hand goes round with the turn, though his body never gets thinner than side on
-        x = x * math.cos(math.radians(pose["spin"])) / turned(pose)
-    elbow, hand = reach(shoulder, (x, y), UPPER, FORE, pose["elbow"])
-    return np.asarray(shoulder), elbow, hand
-
-
-def sword_m(pose):
-    """The move for the sword: its grip is in his hand, wherever his arm could reach."""
-    _, _, hand = sword_arm(pose)
-    at = point(body(pose), hand)
-    lean = pose["lean"] + pose["sway"]
-    if pose["spin"]:
-        return shift(*at) @ stretch(math.cos(math.radians(pose["spin"])), 1) @ turn(pose["sword"][2] + lean)
-    return shift(*at) @ turn(pose["sword"][2] + lean)
-
-
-# ---------------------------------------------------------------- parts
-
-def unit(v):
-    v = np.asarray(v, float)
-    return v / max(float(np.hypot(*v)), 1e-9)
-
-
-def offset_line(points, by):
-    """A line moved `by` units to one side of itself (to the left of the way it runs)."""
-    p = np.asarray(points, float)
-    d = np.gradient(p, axis=0)
-    n = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
-    return p + n * by
-
-
-def path(*runs, n=8):
-    """A shape made of smooth runs that meet at sharp corners: each run is a list of points,
-    and ends where the next one starts (the last ends where the first starts)."""
-    return np.concatenate([spline(run, closed=False, n=n)[:-1] for run in runs])
-
-
-def lock(root_a, root_b, tip, belly=0.0, n=7):
-    """A lock of hair: from its two roots it narrows to a sharp point at `tip`, bowing
-    `belly` units to one side on the way."""
-    a, b, t = np.asarray(root_a, float), np.asarray(root_b, float), np.asarray(tip, float)
-    mid = (a + b) / 2
-    run = t - mid
-    across = np.array([-run[1], run[0]]) / max(float(np.hypot(*run)), 1e-6)
-    return path([a, a + (t - a) * 0.55 + across * belly, t], [t, b + (t - b) * 0.5 + across * belly * 0.8, b], [b, a], n=n)
-
-
-def head_shape():
-    return spline([(2, -80), (50, -66), (72, -24), (76, 20), (69, 52), (47, 79), (8, 93), (-34, 81), (-59, 55),
-                   (-70, 20), (-70, -24), (-50, -66)], n=10)
-
-
-HOOD_TIP = (-133.0, -76.0)              # the point at the back of his hood (head units)
-
-
-def hood_outline(pose):
-    """The outside of his hood, from under his chin up the back to its point, and over the
-    top down the front."""
-    ox, oy = pose["hoodtip"]
-    tx, ty = HOOD_TIP[0] + ox, HOOD_TIP[1] + oy
-    return path([(2, 111), (-40, 103), (-77, 81), (-101, 44), (-112, 2), (-110 + 0.2 * ox, -40 + 0.2 * oy),
-                 (-118 + 0.6 * ox, -62 + 0.6 * oy), (tx, ty)],
-                [(tx, ty), (-112 + 0.5 * ox, -84 + 0.5 * oy), (-92 + 0.15 * ox, -94 + 0.15 * oy), (-62, -110), (-8, -120),
-                 (44, -108), (76, -73), (90, -24), (90, 22), (81, 62), (58, 93), (30, 107), (2, 111)], n=8)
-
-
-def hood_opening():
-    """The edge of the hood round his face."""
-    return spline([(4, 101), (-26, 93), (-52, 73), (-68, 40), (-76, 0), (-67, -44), (-38, -72), (2, -83), (44, -71),
-                   (70, -38), (79, 5), (76, 40), (62, 72), (34, 94)], n=8)
-
-
-def hood_ring(pose):
-    """The hood as one shape with his face showing through: its outside, and the edge of the
-    opening the other way round. The join is under his chin, behind the cowl."""
-    outer, inner = hood_outline(pose), hood_opening()
-    return np.vstack([outer, outer[:1], inner[:1], inner[::-1]])
-
-
-def hair_shape():
-    """His hair inside the hood: a dome, and layered bangs falling in points over his brow,
-    longest between his eyes and at the sides of his face."""
-    tips = [(-66, 50), (-58, 4), (-50, 20), (-43, -15), (-25, 5), (-15, -19), (-4, 15), (1, -13), (9, 26), (15, -15),
-            (31, 6), (41, -19), (57, 12), (65, -3), (75, 46)]
-    dome = [(84, 6), (82, -28), (66, -62), (38, -82), (2, -90), (-36, -82), (-64, -60), (-78, -26), (-78, 8)]
-    cuts = [2 if i % 2 == 0 else 7 for i in range(len(tips))] + [10] * len(dome)
-    return soften(tips + dome, cuts, n=6)
-
-
-# locks laid over the rest, each with its own edge, for the layers: (root, root, tip, belly)
-LOCKS = [((-8, -60), (26, -66), (-27, 7), 9.0), ((-4, -52), (20, -50), (9, 27), -3.0), ((14, -62), (48, -52), (57, 13), -9.0),
-         ((-52, -40), (-30, -58), (-51, 21), 5.0)]
-# the tufts that flick out over the hood at each side of his face: (root, root, tip)
-TUFTS = [((-70, -24), (-66, 2), (-93, -18)), ((-68, -4), (-62, 18), (-84, 9)),
-         ((72, -28), (74, -4), (103, -22)), ((74, -8), (70, 14), (93, 3))]
-
-
-def cowl_shape():
-    """The hood's cowl, lying in a roll on his chest and shoulders under his chin (body units)."""
-    return spline([(-50, -172), (-28, -160), (4, -155), (36, -160), (54, -173), (52, -160), (34, -146), (4, -139),
-                   (-28, -146), (-50, -160)], n=6)
-
-
-def tunic_shape():
-    return soften([(-35, -168), (35, -168), (33, -118), (46, -73), (18, -70), (-18, -70), (-46, -73), (-33, -118)],
-                  [10, 10, 6, 5, 3, 3, 5, 6], n=6)
-
-
-def vest_shape():
-    """The dark jerkin: a panel down his front, to a point below his belt."""
-    return soften([(-18, -170), (18, -170), (21, -116), (18, -66), (0, -57), (-18, -66), (-21, -116)],
-                  [4, 4, 3, 4, 3, 4, 3], n=5)
-
-
-def leg_points(pose, side):
-    """A leg's hip, knee and ankle, in the units of the whole figure. Standing, the leg is
-    straight; crouching, the knee goes out to the side."""
-    i = 0 if side < 0 else 1
-    drop = hips_drop(pose)
-    swing, lift = pose["legs"][i]
-    hip = np.array([side * HIP_X, HIP_Y + drop])
-    rest = np.array([side * ANKLE[0], ANKLE[1]])
-    length = float(np.hypot(*(rest - np.array([side * HIP_X, HIP_Y]))))
-    a = math.radians(swing)
-    # a foot stays on the floor unless it is lifted, however far the leg swings
-    ankle = np.array([rest[0] - length * math.sin(a), ANKLE[1] - lift]) if swing or lift else rest
-    far = float(np.hypot(*(ankle - hip)))
-    each = max(THIGH, far / 2 + 0.01)                        # (a leg at full stretch gives a little)
-    knee, ankle = reach(hip, ankle, each, each, -side if pose["feet"] == "out" else -1.0)
-    return hip, knee, ankle
-
-
-def boot_shapes(ankle, angle, flip=1):
-    """A boot round the ankle at `ankle` (toe to the right, or the left with flip -1): its
-    move, the boot and its turned-down cuff."""
-    m = shift(*ankle) @ turn(angle) @ stretch(flip, 1)
-    boot = soften([(-14, -10), (14, -10), (15, 7), (28, 10), (35, 18), (32, 24), (-16, 24), (-16, 10)],
-                  [4, 4, 6, 9, 8, 4, 5, 5], n=6)
-    cuff = soften([(-18, -19), (12, -19), (20, -14), (19, -3), (-19, -3)], [3, 3, 3, 5, 5], n=4)
-    return m, move(m, boot), move(m, cuff)
-
-
-CAPE_ROOT = (0.0, -166.0)
-CAPE_LEFT = [(-28, -170), (-50, -144), (-76, -100), (-98, -60), (-112, -27)]
-CAPE_RIGHT = [(84, -33), (78, -66), (64, -106), (46, -142), (28, -170)]
-CAPE_HEM = [(-112, -27), (-90, -41), (-68, -25), (-42, -39), (-14, -27), (12, -39), (38, -27), (60, -41), (84, -33)]
-
-
-def cape_shapes(pose):
-    """His cape, in body units: its outline, and the lines its folds run along. It hangs from
-    his shoulders; its hem is swung by the spring offset `cape`, thrown out by `flare`, and
-    pools on the floor when he sits."""
-    floor = -hips_drop(pose) - 2.0
-    off = pose["cape"]
-    flare = pose["flare"]
-    cycles = max(1, round(pose.get("loop", 2.0) / 2.0))
-    beat = 2 * math.pi * cycles * pose.get("tick", 0.0) / max(pose.get("loop", 2.0), 1e-6)
-
-    room = min(1.0, (floor - 3.0 - CAPE_ROOT[1]) / 139.0)        # less than 1 when the floor is nearer than its hem
-
-    def hang(points, ripple=0.0):
-        p = np.asarray(points, float).copy()
-        depth = np.clip((p[:, 1] - CAPE_ROOT[1]) / 140.0, 0, 1.2)
-        p[:, 1] = CAPE_ROOT[1] + (p[:, 1] - CAPE_ROOT[1]) * room  # gathered up on the floor, it spreads
-        p[:, 0] *= 1 + 0.9 * (1 - room) * depth
-        p[:, 0] += ripple * np.sin(beat + p[:, 0] * 0.05) * depth
-        p[:, 0] *= 1 + (0.55 * flare + max(0.0, -off[1]) / 160.0) * depth
-        p[:, 1] -= 34 * flare * depth ** 2
-        p = bend(p, CAPE_ROOT, off, 140.0)
-        under = np.maximum(p[:, 1] - floor, 0)              # what would be below the floor spreads out on it
-        p[:, 0] += np.sign(p[:, 0]) * under * 0.9
-        p[:, 1] = np.minimum(p[:, 1], floor - 0.25 * np.minimum(under, 8))
-        return p
-
-    left, right, hem = hang(CAPE_LEFT), hang(CAPE_RIGHT), hang(CAPE_HEM, ripple=3.0)
-    outline = np.concatenate([spline(left, closed=False, n=6)[:-1],
-                              soften(hem, [1.5 if i % 2 == 0 else 9 for i in range(len(hem))], n=5),
-                              spline(right, closed=False, n=6)[1:]])
-    folds = []
-    for i in (1, 3, 5, 7):                                   # a fold runs up from each dip of the hem
-        top = (hem[i][0] * 0.3, CAPE_ROOT[1] + 26)
-        folds.append(spline([hem[i] + (0, -3), ((hem[i][0] + top[0]) / 2 + off[0] * 0.2, (hem[i][1] + top[1]) / 2), top],
-                            closed=False, n=6))
-    return outline, hem, folds
-
-
-def sword_point(pose, along, across=0.0):
-    """A point on the sword, in the units of the picture."""
-    return point(sword_m(pose), (along, across))
-
-
-BLADE_FROM, BLADE_TO = 34.0, 208.0       # along the sword from his hand: where the blade starts, and its point
-
-
-# ---------------------------------------------------------------- drawing
-
-def crisp(c, shapes, tone, line=None, **kw):
-    """A part painted the way most of him is: a clear band of shadow with a nearly hard edge."""
-    opts = dict(form=0.3, cel=1.0, core=0.35, rim=0.9, weight=0.8, soft=0.35)
-    opts.update(kw)
-    c.paint(shapes, tone, line=line, **opts)
-
-
-def metal(c, shapes, tone=PLATE, line=None, **kw):
-    """Polished steel: a strong gradient, crisp shadow and a bright rim."""
-    opts = dict(form=0.55, cel=0.9, core=0.5, rim=1.0, soft=0.25)
-    opts.update(kw)
-    c.paint(shapes, tone, line=line, **opts)
-
-
-def band(c, m, a, b, width, tone, clip=None, line=1.4):
-    """A strap from a to b: its edge, then its colour, kept inside `clip`."""
-    c.over([move(m, ribbon([a, b], width + 2 * line))], tone.edge, clip=clip)
-    c.over([move(m, ribbon([a, b], width))], tone.base, clip=clip)
-    c.over([move(m, ribbon(offset_line([a, b], -width * 0.25), width * 0.3))], tone.light, alpha=0.6, clip=clip)
-
-
-def draw_cape(c, pose, back=False):
-    """The cape. From the front its charcoal lining shows behind him, the black outside
-    turning forward at each edge; from behind it is all outside, and covers him."""
-    m = body(pose)
-    outline, hem, folds = cape_shapes(pose)
-    shape = move(m, outline)
-    crisp(c, [shape], CAPE, form=0.25, cel=0.8, core=0.3, rim=1.2)
-    inside = [k.inset(shape, k.LINE)]
-    if back:
-        for f in folds:
-            c.taper(move(m, f), 2.6, 0.6, CAPE.deep, alpha=0.9, clip=inside)
-            c.taper(move(m, f + (-4.5, 0)), 1.6, 0.4, CAPE.light, alpha=0.7, clip=inside)
-        collar = move(m, spline([(-34, -172), (0, -180), (34, -172), (30, -158), (0, -152), (-30, -158)], n=6))
-        crisp(c, [collar], CAPE, line=2.6, rim=0.6)
-        return
-    # the lining: everything but a band down each edge
-    top = np.array(CAPE_ROOT) + (0, 2)
-    lining = np.concatenate([[top + (-14, 0)], hem[1:-1] + np.array([(8, 0)] + [(0, 0)] * (len(hem) - 4) + [(-8, 0)]),
-                             [top + (14, 0)]])
-    lining = np.concatenate([lining[:1], soften(lining[1:-1], [1.5 if i % 2 else 9 for i in range(len(lining) - 2)], n=5),
-                             lining[-1:]])
-    c.over([move(m, lining)], LINING.base, clip=inside)
-    c.darken([move(m, oval(0, -150, 70, 96))], (170, 160, 196), alpha=0.9, blur=14.0, clip=[move(m, lining)])
-    for f in folds:
-        c.taper(move(m, f), 2.4, 0.6, LINING.deep, alpha=0.9, clip=inside)
-    for edge in (lining[:2], lining[-2:]):
-        c.stroke(move(m, edge), 1.6, CAPE.edge, alpha=0.9)
-
-
-def draw_legs(c, pose):
-    m = whole(pose)
-    if pose["seated"]:
-        # cross-legged: knees out, boots tucked in front
-        drop = hips_drop(pose)
-        legs = [((16, HIP_Y + drop), (58, -24), (-10, -15), -1), ((-16, HIP_Y + drop), (-58, -24), (14, -19), 1)]
-        for hip, knee, ankle, flip in legs:
-            crisp(c, [move(m, capsule(hip, knee, 16, 15)), move(m, capsule(knee, ankle, 15, 13.5))], TROUSERS)
-            c.darken([move(m, oval(knee[0] * 0.8, knee[1] + 2, 9, 6))], (180, 170, 204), alpha=0.6, blur=2.0)
-            draw_boot(c, m, ankle, 0.0, flip)
-        return
-    for side in (-1, 1):
-        hip, knee, ankle = leg_points(pose, side)
-        thigh, shin = move(m, capsule(hip, knee, 16.5, 15.5)), move(m, capsule(knee, ankle, 15.5, 14))
-        crisp(c, [thigh, shin], TROUSERS)
-        # a crease where the trouser leg bags over the boot
-        c.taper(move(m, [ankle + (-10, -22), ankle + (0, -19), ankle + (10, -22)]), 0.6, 0.6, TROUSERS.deep, mid=1.8, alpha=0.85)
-        swing = pose["legs"][0 if side < 0 else 1][0]
-        flip = side if pose["feet"] == "out" else 1
-        draw_boot(c, m, ankle, -0.5 * swing * (1 if pose["feet"] != "out" else -side), flip)
-
-
-def draw_boot(c, m, ankle, angle, flip=1):
-    bm, boot, cuff = boot_shapes(ankle, angle, flip)
-    bm = m @ bm
-    boot, cuff = move(m, boot), move(m, cuff)
-    crisp(c, [boot], BOOT, core=0.3)
-    inside = [k.inset(boot, 2.6)]
-    c.over([move(bm, soften([(-18, 19.5), (37, 19.5), (37, 27), (-18, 27)], 1, n=2))], BOOT.deep, clip=inside)   # the sole
-    c.soft([move(bm, oval(23, 14.0, 5.6, 2.6, tilt=12))], BOOT.rim, alpha=0.85, blur=0.7, clip=inside)          # shine on the toe
-    c.taper(move(bm, [(-9, 6), (0, 9), (9, 7)]), 0.6, 0.6, BOOT.deep, mid=1.6, alpha=0.9)
-    crisp(c, [cuff], CUFF, line=2.6, core=0, rim=0.7)
-    c.taper(move(bm, [(11, -18), (12, -11), (11, -4)]), 1.6, 0.6, CUFF.edge, alpha=0.85)                            # the cuff's split
-
-
-def draw_torso(c, pose):
-    m = body(pose)
-    # the tunic, with pale piping along its hem
-    tunic = move(m, tunic_shape())
-    crisp(c, [tunic], TUNIC, form=0.35)
-    inside = [k.inset(tunic, 2.8)]
-    hem = spline([(-44, -78), (-18, -75.5), (0, -75.5), (18, -75.5), (44, -78)], closed=False, n=6)
-    c.stroke(move(m, hem), 1.5, PIPING, alpha=0.9)
-    for x in (-31, 31):                                          # folds in its skirt
-        c.taper(move(m, [(x * 0.92, -103), (x * 1.04, -90), (x * 1.16, -79)]), 0.6, 0.8, TUNIC.deep, mid=2.0, alpha=0.8,
-                clip=inside)
-    # the jerkin, piped down both edges, with a seam down its middle
-    vest = move(m, vest_shape())
-    crisp(c, [vest], VEST, line=2.6, form=0.3, core=0.3, rim=0.5)
-    for side in (-1, 1):
-        edge = [(side * 13.5, -166), (side * 16.5, -116), (side * 14, -68), (side * 1.5, -61.5)]
-        c.stroke(move(m, edge), 1.4, PIPING, alpha=0.9)
-    c.stroke(move(m, [(0.5, -160), (0.5, -64)]), 1.0, VEST.deep, alpha=0.9)
-    # two leather straps crossed on his chest, one with a buckle
-    strap_clip = [k.inset(tunic, 1.4)]
-    band(c, m, (30, -170), (-27, -121), 6.0, LEATHER, clip=strap_clip)
-    band(c, m, (-30, -170), (27, -121), 6.0, LEATHER, clip=strap_clip)
-    buckle = move(m @ shift(14.5, -131.5) @ turn(41), soften([(-4.6, -5), (4.6, -5), (4.6, 5), (-4.6, 5)], 1.5, n=3))
-    metal(c, [buckle], line=1.3, core=0, weight=0.3)
-    # the belt, its silver buckle, the end of the belt hanging from it, and a pouch on his hip
-    belt = move(m, spline([(-36, -118), (0, -116), (36, -118), (36.5, -107), (0, -105), (-36.5, -107)], n=5))
-    crisp(c, [belt], LEATHER, line=2.4, core=0, rim=0.6)
-    c.stroke(move(m, [(-32, -114.6), (0, -112.8), (32, -114.6)]), 0.9, LEATHER.light, alpha=0.75)
-    tail = move(m, soften([(9, -108), (16, -108), (18, -92), (13, -88), (10, -93)], [1, 1, 2, 2, 2], n=3))
-    crisp(c, [tail], LEATHER, line=1.8, core=0, rim=0.4, weight=0.3)
-    bm = m @ shift(5, -111)
-    frame = move(bm, soften([(-8, -8.5), (8, -8.5), (8, 8.5), (-8, 8.5)], 2.5, n=3))
-    metal(c, [frame], line=2.0, core=0.3)
-    c.over([move(bm, soften([(-3.6, -4.2), (3.8, -4.2), (3.8, 4.2), (-3.6, 4.2)], 1.2, n=3))], LEATHER.shadow)
-    c.stroke(move(bm, [(-3.6, 0), (5.5, 0)]), 1.5, PLATE.edge)
-    c.over([move(bm, oval(-4.6, -5.2, 1.7, 1.3))], (255, 255, 255), alpha=0.95)
-    px, py = pose["pouch"]
-    pm = m @ turn(-px * 1.8, about=(-22, -108)) @ shift(0, py * 0.3)
-    pouch = move(pm, soften([(-33, -108), (-12, -108), (-10, -87), (-21, -82), (-34, -87)], [3, 3, 7, 7, 7], n=4))
-    crisp(c, [pouch], LEATHER, line=2.4, core=0.3, rim=0.6)
-    flap = move(pm, spline([(-34, -110), (-11, -110), (-11, -99), (-22, -94), (-34, -99)], n=4))
-    crisp(c, [flap], LEATHER, line=2.0, cel=0.5, core=0, rim=0.6, weight=0.3)
-    metal(c, [move(pm, oval(-22, -96.5, 2.6, 2.6, n=12))], line=1.1, core=0, weight=0)
-
-
-def draw_cowl(c, pose):
-    """The roll of the hood on his chest, under his chin: it hides where the hood joins."""
-    m = body(pose)
-    hm = head(pose)
-    cowl = move(m, cowl_shape())
-    crisp(c, [cowl], HOOD, form=0.3, cel_offset=6.0, core=0.3)
-    inside = [k.inset(cowl, 2.6)]
-    c.darken([move(hm, oval(6, 96, 46, 15))], (176, 130, 170), alpha=0.9, blur=2.4, clip=inside)   # his chin's shadow
-    c.taper(move(m, spline([(-34, -155), (-12, -148), (10, -146)], closed=False, n=6)), 0.5, 0.5, HOOD.deep, mid=1.8,
-            alpha=0.85, clip=inside)
-    c.taper(move(m, spline([(22, -150), (36, -156), (46, -164)], closed=False, n=6)), 0.5, 0.5, HOOD.deep, mid=1.6,
-            alpha=0.85, clip=inside)
-
-
-def draw_pauldron(c, pose, side):
-    """A small steel plate on a shoulder, a second lame showing under it. The sword arm's rides
-    higher, with the raised arm."""
-    lift = 6.0 if side < 0 else 0.0
-    m = body(pose) @ shift(side * 43, SHOULDER_Y - 3 - lift) @ turn(side * 34) @ stretch(side * 0.8, 0.8)
-    lame = move(m, spline([(-6, 2), (6, -2), (17, 3), (18, 10), (8, 14), (-4, 11)], n=5))
-    metal(c, [lame], line=2.2, core=0.3)
-    plate = move(m, spline([(-16, 3), (-13, -7), (-2, -12), (10, -10), (17, -2), (15, 6), (2, 9), (-10, 8)], n=6))
-    metal(c, [plate], line=2.6)
-    inside = [k.inset(plate, 2.6)]
-    c.stroke(move(m, spline([(-11, 4.5), (2, 5.5), (12, 2.5)], closed=False, n=6)), 1.0, PLATE.deep, alpha=0.8)
-    shine = oval(-4 * side, -5.5, 5.5, 2.3, tilt=-14 * side)
-    c.soft([move(m, shine)], (255, 255, 255), alpha=0.95, blur=0.5, clip=inside)
-
-
-def draw_arm(c, pose, side):
-    """An arm, without its hand: a wine-red sleeve and a black forearm. The sword arm's sleeve
-    stops at the elbow, the forearm wrapped round with leather straps; the other is longer."""
-    m = body(pose)
-    if side < 0:
-        shoulder, elbow, hand = sword_arm(pose)
+sys.path.insert(0, str(PACK.parent.parent / "tools"))
+import chibi_art as art          # noqa: E402
+import puppet_art as pa          # noqa: E402
+
+# ------------------------------------------------------------------------- the picture
+PICTURE = pa.load(HERE / "reference.jpg")
+SIZE = PICTURE.size
+RGB = np.asarray(PICTURE.convert("RGB")).astype(np.int16)
+LUM = (RGB * np.array([0.299, 0.587, 0.114])).sum(axis=2)
+GROUND = 15                                 # the picture's background is this grey, give or take a level or two
+RED, GREEN, BLUE = RGB[..., 0], RGB[..., 1], RGB[..., 2]
+# The wine red of the hood and the tunic (not their dark lines): for cutting steel and leather away from them.
+REDDISH = ((RED - GREEN >= 28) & (BLUE - GREEN >= 2) & (RED >= 70)).astype(np.float32)
+
+
+def poly(points):
+    return pa.mask_polygon(SIZE, points)
+
+
+def soften(mask):
+    """A mask with one more row of pixels round it, part see-through: a soft edge that leaves
+    every pixel of the mask itself solid (so a part laid where the picture has it is the
+    picture, to the pixel)."""
+    p = np.pad(mask, 1, mode="edge")
+    h, w = mask.shape
+    out = np.zeros_like(mask)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            out += p[dy:dy + h, dx:dx + w]
+    return np.maximum(mask, out / 9.0)
+
+
+def with_line(mask, darker_than, reach=3):
+    """The mask with the dark line that runs along its edge added (the pixels darker than
+    `darker_than` within `reach` pixels of it), so that a part keeps the whole of its outline."""
+    return np.maximum(mask, (LUM < darker_than) * (pa.grow(mask, reach) > 0.5)).astype(np.float32)
+
+
+def without_spurs(mask, core):
+    """`mask` without whatever sticks out of it thinner than five pixels (bits of some other
+    line it has caught), except that every pixel of `core` stays."""
+    opened = pa.grow(pa.shrink(mask, 2), 2)
+    return np.maximum(core, mask * (opened > 0.5)).astype(np.float32)
+
+
+def joined(mask, seed):
+    """The pixels of a mask that are joined to the one at `seed` (so: without stray specks)."""
+    return pa.mask_flood(Image.fromarray((np.clip(mask, 0, 1) * 255).astype(np.uint8), "L"), seed, 10)
+
+
+def box_of(mask, pad=0):
+    ys, xs = np.nonzero(mask > 0.5)
+    return (max(int(xs.min()) - pad, 0), max(int(ys.min()) - pad, 0),
+            min(int(xs.max()) + pad + 1, SIZE[0]), min(int(ys.max()) + pad + 1, SIZE[1]))
+
+
+def figure():
+    """The figure without its background. The picture is a JPEG, so its dark outline is
+    followed by a row of pixels darker than the background; those count as background too."""
+    clipped = Image.fromarray(np.maximum(RGB, GROUND).astype(np.uint8), "RGB")
+    mask = pa.figure_mask(clipped, tolerance=9, background=(GROUND,) * 3)
+    return joined(mask, (500, 800))
+
+
+INSIDE = figure()
+# The figure is cut one pixel wider than that, and the ring that adds takes the colour of the
+# outline beside it: a dark line all round, on any wallpaper.
+FIGURE = pa.grow(INSIDE, 1)
+BASE = pa.as_array(pa.fill_in(PICTURE, INSIDE, reach=(2, 4)))
+
+
+def fill(layer, source, target, reach=(2, 4, 8, 16, 32, 64)):
+    """Paints the pixels of `target` in `layer` (an RGBA array) with the colours of the pixels
+    of `source` nearest them: what a part covered, continued underneath it. (Anything too far
+    from them for pa.fill_in to reach takes their average colour.)"""
+    if not (target > 0.5).any() or not (source > 0.5).any():
+        return layer
+    x0, y0, x1, y1 = box_of(target, pad=max(reach) + 8)
+    known = source[y0:y1, x0:x1] > 0.5
+    piece = BASE[y0:y1, x0:x1].copy()
+    if known.any():
+        piece[~known, :3] = piece[known, :3].mean(axis=0)
+    got = pa.as_array(pa.fill_in(pa.as_image(piece), known.astype(np.float32), reach))
+    where = target[y0:y1, x0:x1] > 0.5
+    layer[y0:y1, x0:x1][where] = got[where]
+    return layer
+
+
+def lay(layer, paint, clip=None):
+    """Lays a pa.Paint over a layer (an RGBA array), inside the mask `clip` if one is given."""
+    part = paint.part()
+    x0, y0 = int(part.origin[0]), int(part.origin[1])
+    top = pa.as_array(part.image)
+    h, w = top.shape[:2]
+    a = top[..., 3:4]
+    if clip is not None:
+        a = a * clip[y0:y0 + h, x0:x0 + w, None]
+    layer[y0:y0 + h, x0:x0 + w, :3] = layer[y0:y0 + h, x0:x0 + w, :3] * (1 - a) + top[..., :3] * a
+    return layer
+
+
+# ------------------------------------------------------------------------------ cutting
+# Polygons in the picture's pixels. Where a part ends at the edge of the figure the polygon
+# is drawn wide and the figure's own edge decides; where it meets another part it follows
+# the dark line between them.
+P_SWORD = [(50, 60), (95, 60), (175, 135), (230, 300), (268, 395), (279, 430), (292, 455), (303, 480), (307, 497),
+           (314, 501), (326, 495), (333, 489), (335, 468), (345, 462), (356, 465), (359, 480), (356, 500), (358, 513),
+           (350, 524), (340, 520), (333, 524), (325, 534), (320, 543), (336, 546), (348, 556), (355, 572), (357, 590),
+           (356, 610), (351, 628), (352, 640), (360, 652), (368, 660), (374, 668), (375, 694), (355, 700), (328, 697),
+           (300, 640), (262, 628), (240, 590), (150, 600), (150, 520), (60, 200)]
+P_PATCH_L = [(433, 608), (455, 603), (480, 609), (510, 622), (531, 637), (538, 660), (537, 674), (520, 676), (490, 676),
+             (477, 674), (476, 690), (466, 696), (448, 693), (451, 675), (449, 650), (443, 628)]
+P_FOREARM = [(350, 566), (365, 571), (385, 584), (405, 597), (422, 606), (430, 611), (440, 611), (448, 625), (451, 650),
+             (453, 675), (448, 693), (420, 692), (400, 682), (380, 670), (362, 657), (350, 645), (340, 620), (335, 590),
+             (340, 566)]
+HOOD_EDGE = [(277, 432), (278, 465), (290, 505), (312, 545), (343, 580), (385, 609), (425, 632), (455, 646)]   # hidden by the sword arm
+HOOD_UNDER = [(485, 653), (515, 652), (533, 653)]                                  # and by the shoulder plate
+P_HEAD = [(235, 225), (255, 330), (274, 400)] + HOOD_EDGE + HOOD_UNDER + [
+    (545, 665), (560, 676), (580, 688), (598, 696), (612, 692), (630, 686), (650, 680), (670, 675), (690, 670),
+    (710, 664), (740, 656), (765, 648), (790, 636),                                # the lower edge of the cowl
+    (830, 620), (880, 420), (890, 380), (890, 300), (830, 80), (430, 60), (235, 180)]
+P_TIP = [(303, 206), (283, 212), (230, 232), (228, 260), (264, 310), (292, 331), (299, 338), (307, 300), (323, 270),
+         (334, 247), (319, 228)]                                                     # the point of his hood
+P_STRAND = [(768, 300), (794, 311), (835, 344), (892, 380), (890, 406), (840, 403), (816, 397), (800, 385), (792, 362),
+            (787, 343), (779, 322)]                                                  # the lock of hair that flicks out
+P_CUFF_R = [(662, 712), (705, 716), (738, 742), (752, 760), (752, 790), (742, 806), (738, 803), (726, 797), (710, 791),
+            (693, 786), (676, 787), (670, 775), (666, 750)]
+P_OFF_FORE = [(670, 790), (682, 780), (735, 795), (742, 806), (716, 831), (703, 851), (702, 866), (688, 869), (681, 852),
+              (670, 842)]
+P_TORSO = [(428, 702), (432, 715), (445, 728), (478, 745), (470, 770), (471, 800), (478, 815), (480, 830), (478, 848),
+           (463, 870), (455, 900), (452, 908), (480, 920), (510, 933), (538, 943), (562, 948), (585, 951), (592, 935),
+           (600, 923), (612, 932), (642, 944), (670, 933), (698, 916), (709, 905), (700, 880), (692, 862), (694, 850),
+           (698, 825), (702, 806), (742, 806), (756, 790), (756, 756), (742, 736), (718, 712), (722, 700), (710, 686),
+           (696, 666), (690, 650), (600, 645), (520, 640), (470, 625), (440, 610), (446, 628), (449, 650), (451, 675),
+           (448, 693)]
+P_LEG_L = [(456, 905), (452, 950), (451, 982), (441, 995), (439, 1008), (441, 1016), (410, 1030), (405, 1160),
+           (500, 1160), (514, 1090), (534, 1074), (533, 1048), (543, 1040),
+           (542, 1028), (540, 1012), (547, 990), (562, 953), (575, 890), (470, 870)]
+P_LEG_R = [(600, 925), (601, 940), (606, 965), (615, 990), (618, 1012), (620, 1030), (620, 1062), (630, 1070),
+           (640, 1150), (760, 1150), (760, 1100), (735, 1040), (722, 1000),
+           (715, 998), (700, 960), (694, 930), (700, 880), (600, 880)]
+CAPE_EDGE = [(396, 700), (409, 680), (425, 653), (440, 633)]                     # its edge behind the sword arm
+P_CAPE_L = [(230, 700)] + CAPE_EDGE + [(470, 650), (512, 700), (512, 1026), (470, 1020), (442, 1018), (412, 1012),
+                                       (382, 994), (350, 984), (340, 1000), (348, 1075), (300, 1095), (230, 1095)]
+CAPE_HEM = [(442, 1014), (470, 1018), (500, 1022), (540, 1029), (563, 1031), (592, 1024), (620, 1014), (660, 990),
+            (700, 966), (742, 976)]             # the hem of the cape, behind his legs
+P_CAPE_R = [(640, 700), (850, 700), (850, 1070), (760, 1070), (742, 1000), (742, 984), (700, 975), (640, 1008)]
+P_CAPE_MID = [(520, 700), (650, 700), (715, 900), (715, 972), (700, 975), (620, 1016), (592, 1026), (563, 1033),
+              (540, 1031), (500, 1024), (442, 1016), (440, 900)]
+
+MASKS = {}                                  # name -> the pixels of the picture that are that part's own
+
+
+def cut_masks():
+    """Which pixels of the picture are whose, from the front part to the back."""
+    taken = np.zeros(SIZE[::-1], np.float32)
+
+    def take(name, mask):
+        mask = np.clip(mask * FIGURE - taken, 0.0, 1.0)
+        mask = (mask > 0.5).astype(np.float32)
+        MASKS[name] = mask
+        np.maximum(taken, mask, out=taken)
+        return mask
+
+    for name, outline, inside in (("sword", P_SWORD, (180, 300)), ("patch_l", P_PATCH_L, (495, 650)), ("forearm", P_FOREARM, (400, 640))):
+        core = joined(poly(outline) * (1 - REDDISH) * FIGURE, inside)
+        take(name, without_spurs(with_line(core, 58, 2), core))
+    take("tip", poly(P_TIP))
+    take("strand", poly(P_STRAND) * (1 - REDDISH))
+    take("head", poly(P_HEAD))
+    take("cuff_r", with_line(poly(P_CUFF_R), 50))
+    take("off_fore", with_line(poly(P_OFF_FORE), 42, 2))
+    take("torso", with_line(poly(P_TORSO), 50))
+    take("leg_l", with_line(poly(P_LEG_L), 45))
+    take("leg_r", with_line(poly(P_LEG_R), 45))
+    take("cape_l", poly(P_CAPE_L))
+    take("cape_r", poly(P_CAPE_R))
+    take("cape_mid", poly(P_CAPE_MID))
+    left = np.clip(FIGURE - taken, 0, 1)
+    if left.sum() > 40:
+        sys.exit(f"{int(left.sum())} pixels of the figure belong to no part")
+    MASKS["cape_mid"] = np.clip(MASKS["cape_mid"] + left, 0, 1)
+
+    # A part that swings right away from the one behind it takes the soft edge of its own
+    # outline along: the row or two of the other part's pixels that its dark line shows in.
+    for fronts, backs in ((("sword", "forearm"), ("head", "cape_l")), (("off_fore",), ("torso", "cape_r"))):
+        for back in backs:
+            for front in fronts:
+                near = pa.grow(MASKS[front], 3) * MASKS[back]
+                if not near.any():
+                    continue
+                plain = fill(BASE.copy(), MASKS[back] * (LUM > 45) * (1 - near), near, reach=(3, 6, 12))
+                ghost = near * (np.abs(plain[..., :3] - BASE[..., :3]).max(axis=2) > 0.1)
+                ghost = without_spurs(np.clip(MASKS[front] + ghost, 0, 1), MASKS[front]) * ghost
+                MASKS[front] = np.clip(MASKS[front] + ghost, 0, 1)
+                MASKS[back] = np.clip(MASKS[back] - ghost, 0, 1)
+
+
+cut_masks()
+
+# Where things turn (the picture's pixels).
+GRIP = (314.0, 586.0)                       # the sword, in his fist
+SHOULDER = (480.0, 645.0)                   # the sword arm, under the shoulder plate
+ELBOW = (712.0, 780.0)                      # the other forearm, inside its cuff
+NECK = (592.0, 652.0)
+HIP_L, HIP_R = (502.0, 915.0), (655.0, 915.0)
+FEET = (585.0, 1146.0)
+
+LINE = (45, 37, 36)                         # the picture's outline, where it is not coloured
+HOOD_LINE = (62, 28, 35)
+GLOVE = (67, 62, 66)
+
+
+def disc(centre, radius):
+    yy, xx = np.mgrid[0:SIZE[1], 0:SIZE[0]]
+    return ((xx - centre[0]) ** 2 + (yy - centre[1]) ** 2 <= radius * radius).astype(np.float32)
+
+
+def rim(mask, width):
+    """The band `width` pixels wide just inside the edge of a mask."""
+    return np.clip(mask - pa.shrink(mask, width), 0.0, 1.0)
+
+
+def flat(layer, mask, colour, alpha=1.0):
+    a = (mask * alpha)[..., None]
+    layer[..., :3] = layer[..., :3] * (1 - a) + np.array(colour[:3], np.float32) / 255.0 * a
+    return layer
+
+
+def bright(mask, least):
+    """The pixels of a mask that are not line: for taking a part's flat colours from."""
+    return mask * (LUM > least)
+
+
+LAYERS, SHAPES = {}, {}                     # name -> the layer's picture (RGBA array) and its mask
+ORDER = ("cape_mid", "cape_l", "cape_r", "leg_l", "leg_r", "torso", "off_fore", "cuff_r", "head", "tip", "strand",
+         "forearm", "patch_l", "sword")
+FIXED_ON = {"torso": ("cuff_r", "patch_l")}  # parts in front that never move against the one behind
+
+
+def build_layers():
+    m = MASKS
+    ys, xs = np.mgrid[0:SIZE[1], 0:SIZE[0]]
+
+    def layer_of(name, *hidden, least=45):
+        """A part's picture and shape: its own pixels, what is hidden of it (each of `hidden`
+        is a mask, or a mask and the pixels to take its colours from), and a few pixels more
+        beneath everything in front of it, so that no gap opens where two parts meet."""
+        after = ORDER[ORDER.index(name) + 1:]
+        fixed = FIXED_ON.get(name, ())
+        front = np.clip(sum(m[n] for n in after if n not in fixed), 0, 1) if after else np.zeros_like(m[name])
+        kept = np.clip(sum(m[n] for n in fixed), 0, 1) if fixed else np.zeros_like(m[name])
+        whole = np.clip(m[name] + kept, 0, 1)
+        hidden = [(h, None) if not isinstance(h, tuple) else h for h in hidden]
+        for mask, _ in hidden:
+            whole = np.clip(whole + mask * front, 0, 1)
+        tuck = pa.grow(whole, 3) * front
+        layer = BASE.copy()
+        colours = bright(m[name], least)
+        fill(layer, colours, tuck, reach=(2, 4, 8, 16))
+        for mask, source in hidden:
+            fill(layer, colours if source is None else source, pa.grow(mask * front, 3) * front, reach=(3, 6, 12, 24, 48, 96))
+        return layer, np.clip(whole + tuck, 0, 1), front
+
+    # The sword and his fist, the shoulder plate, the cuff, the point of his hood and the lock
+    # of hair that flicks out: as they are.
+    for name in ("sword", "patch_l", "cuff_r", "tip", "strand"):
+        LAYERS[name], SHAPES[name] = BASE.copy(), soften(m[name])
+
+    # The forearm goes on under the fist (a round wrist) and under the shoulder plate.
+    wrist = np.clip(disc(GRIP, 30) + poly([(352, 562), (356, 650), (322, 616), (322, 558)]), 0, 1) * m["sword"]
+    elbow = np.clip(disc(SHOULDER, 30) + poly([(446, 611), (482, 616), (482, 676), (446, 694)]), 0, 1) * m["patch_l"]
+    layer, shape, front = layer_of("forearm", wrist,
+                                   (elbow, bright(m["forearm"], 70) * poly([(418, 600), (452, 600), (452, 700), (418, 700)])))
+    shape = joined(shape, (400, 640))            # (without the specks of it that would be left under the pommel)
+    flat(layer, wrist, GLOVE)
+    flat(layer, rim(shape, 3) * shape * front, LINE)
+    LAYERS["forearm"], SHAPES["forearm"] = layer, soften(shape)
+
+    # The head: the hood's edge goes on behind the sword arm, and the hood a little way under
+    # its point and under the lock of hair.
+    loose = np.clip(m["tip"] + m["strand"], 0, 1)
+    behind_arm = poly(P_HEAD) * np.clip(m["sword"] + m["forearm"] + m["patch_l"], 0, 1)
+    near = poly([(230, 200), (560, 200), (560, 700), (230, 700)])
+    layer, shape, front = layer_of("head", pa.grow(m["head"], 8) * loose, (behind_arm, bright(m["head"], 45) * REDDISH * near))
+    lay(layer, pa.Paint((250, 420, 560, 690)).line(HOOD_EDGE + HOOD_UNDER, HOOD_LINE, 5.0), clip=behind_arm)
+    LAYERS["head"], SHAPES["head"] = layer, soften(shape)
+
+    # His other forearm goes on up into its cuff (with a line round its end, for when it is
+    # drawn in front of the cuff).
+    under = np.clip(disc(ELBOW, 26) + poly([(674, 790), (742, 806), (738, 780), (690, 768)]), 0, 1)
+    layer, shape, front = layer_of("off_fore", (under, bright(m["off_fore"], 50) * (LUM < 80)), least=50)
+    flat(layer, rim(shape, 3) * shape * front, LINE)
+    LAYERS["off_fore"], SHAPES["off_fore"] = layer, soften(shape)
+
+    # The body: under the cowl, and where the hand rests on his hip (there the belt and the
+    # edge of the tunic go on).
+    grey = (np.abs(RED - GREEN) < 12) & (np.abs(GREEN - BLUE) < 12) & (LUM > 60) & (LUM < 110)
+    hip = poly([(668, 786), (706, 798), (701, 825), (697, 850), (694, 866), (668, 866)]) * m["off_fore"]
+    belt = poly([(660, 809), (702, 807), (698, 848), (660, 846)])
+    layer, shape, front = layer_of(
+        "torso", (poly(P_TORSO) * m["head"], m["torso"] * grey * poly([(450, 640), (720, 640), (720, 780), (450, 780)])),
+        (hip, m["torso"] * REDDISH * poly([(640, 770), (712, 770), (712, 910), (640, 910)])))
+    fill(layer, bright(m["torso"], 60) * belt * (1 - REDDISH), hip * belt, reach=(3, 6, 12, 24))
+    lines = pa.Paint((640, 770, 730, 880))
+    lines.line([(664, 808), (703, 806)], LINE, 4.0).line([(664, 847), (698, 849)], LINE, 4.0)
+    lines.line([(706, 798), (701, 825), (697, 850), (693, 866)], HOOD_LINE, 4.5)
+    lay(layer, lines, clip=hip)
+    LAYERS["torso"], SHAPES["torso"] = layer, soften(shape)
+
+    # The legs go on up under the tunic, to a round top about the hip.
+    for name, outline, hip_at in (("leg_l", P_LEG_L, HIP_L), ("leg_r", P_LEG_R, HIP_R)):
+        layer, shape, front = layer_of(name, (poly(outline) * disc(hip_at, 62) * m["torso"], bright(m[name], 85) * (ys < 1005)))
+        LAYERS[name], SHAPES[name] = layer, soften(shape)
+
+    # The cape: its halves go on behind him, and the back of it joins them. What is hidden of
+    # each has a line round it (its hem behind his legs, its edges), for when it swings into view.
+    hems = pa.Paint((380, 940, 760, 1050)).line(CAPE_HEM, LINE, 4.5)
+    for name, outline in (("cape_l", P_CAPE_L), ("cape_r", P_CAPE_R), ("cape_mid", P_CAPE_MID)):
+        layer, shape, front = layer_of(name, poly(outline), least=44)
+        hidden = shape * front
+        lay(layer, hems, clip=hidden)
+        flat(layer, rim(shape, 4) * hidden, LINE)
+        LAYERS[name], SHAPES[name] = layer, soften(shape)
+
+
+# --------------------------------------------------------------------------------- face
+# Pieces to lay over the picture's face: its eye or its mouth painted out in the skin round it,
+# and another drawn in its place in the picture's own line.
+FACE_LINE = (56, 34, 22)
+SKINLIKE = ((RED > 215) & (GREEN > 180) & (BLUE > 150) & (RED - BLUE > 18)).astype(np.float32)
+HAIRLIKE = ((BLUE - RED > 12) & (LUM < 150)).astype(np.float32)
+
+EYE_L = [(426, 462), (432, 446), (446, 438), (466, 432), (492, 429), (520, 431), (545, 439), (564, 449), (586, 466),
+         (589, 497), (576, 524), (558, 549), (530, 557), (498, 557), (468, 550), (449, 536), (436, 512), (428, 486)]
+EYE_R = [(646, 500), (652, 482), (670, 467), (694, 458), (716, 459), (740, 466), (760, 474), (770, 500), (768, 532),
+         (756, 558), (730, 574), (702, 579), (676, 575), (657, 560), (648, 534)]
+EYE_STRAND = [(690, 451), (700, 440), (728, 440), (737, 455), (742, 472), (746, 486), (750, 500), (742, 500), (722, 484),
+              (704, 468)]                   # the lock of hair that crosses his eye (the lashes show through it)
+MOUTH = [(539, 564), (560, 561), (600, 573), (645, 589), (647, 600), (635, 613), (600, 619), (570, 613), (547, 599),
+         (539, 580)]
+LIDS = {   # the line of the lashes when the eye is: shut, shut in a smile, half shut
+    "l": {"shut": [(441, 503), (456, 522), (478, 534), (505, 539), (532, 535), (553, 524), (569, 506)],
+          "glad": [(442, 522), (458, 503), (480, 492), (506, 488), (532, 492), (553, 503), (568, 521)],
+          "half": [(437, 487), (455, 480), (480, 477), (510, 477), (540, 481), (562, 490), (578, 503)]},
+    "r": {"shut": [(655, 522), (668, 543), (687, 555), (708, 558), (730, 551), (746, 537), (755, 518)],
+          "glad": [(655, 541), (668, 522), (688, 511), (708, 508), (730, 513), (746, 524), (756, 540)],
+          "half": [(652, 511), (668, 500), (690, 495), (714, 496), (736, 502), (756, 513)]},
+}
+
+
+def stroke(points, width, end=None, taper=0.22):
+    """A brush stroke through the points, as a shape."""
+    return art.ribbon(art.spline(points, closed=False, n=8), width, end, taper)
+
+
+def face_piece(name, cover, shapes):
+    """`cover` (a polygon) painted in the skin round it, then `shapes` (points and a colour
+    each) drawn on it. Hair that hangs over the place stays in front."""
+    hole = poly(cover)
+    layer = BASE.copy()
+    fill(layer, SKINLIKE * (1 - pa.grow(hole, 3)), pa.grow(hole, 3), reach=(4, 8, 16, 32, 64, 128))
+    x0, y0, x1, y1 = box_of(hole, pad=6)
+    paint = pa.Paint((x0, y0, x1, y1))
+    for points, colour in shapes:
+        paint.polygon(points, colour)
+    lay(layer, paint)
+    flat(layer, poly(EYE_STRAND) * (1 - HAIRLIKE), (78, 82, 112))
+    shape = pa.feather(hole, 2.0) * (1 - HAIRLIKE)
+    return pa.Part.cut(pa.as_image(layer), shape, pivot=NECK, name=name)
+
+
+def make_face():
+    face = {}
+    for side, eye in (("l", EYE_L), ("r", EYE_R)):
+        for kind in ("shut", "glad"):
+            line = LIDS[side][kind]
+            lashes = [(stroke(line, 8.5, taper=0.18), FACE_LINE)]
+            if kind == "shut":                   # two lashes at the outer end
+                (ax, ay), (bx, by) = line[-2], line[-1]
+                lashes.append((stroke([(ax + 4, ay - 2), (ax + 14, ay + 9)], 4.5, 1.5, taper=0.0), FACE_LINE))
+                lashes.append((stroke([(bx - 6, by + 4), (bx + 5, by + 12)], 4.5, 1.5, taper=0.0), FACE_LINE))
+            face[f"{kind}_{side}"] = face_piece(f"{kind}_{side}", eye, lashes)
+        # Half shut: the lid comes down to its line, and the eye shows below it.
+        line = art.spline(LIDS[side]["half"], closed=False, n=8)
+        top = [pt for pt in eye if pt[1] < min(line[0][1], line[-1][1]) + 2]
+        lid = sorted(top, key=lambda pt: pt[0]) + [(x, y + 7) for x, y in line[::-1]]
+        face[f"half_{side}"] = face_piece(f"half_{side}", lid, [(stroke(LIDS[side]["half"], 9.0, taper=0.15), FACE_LINE)])
+    inside, tongue = (126, 52, 54), (222, 128, 126)
+    face["mouth_o"] = face_piece("mouth_o", MOUTH, [(art.oval(597, 596, 12.5, 14.5), FACE_LINE), (art.oval(597, 596.5, 8.5, 10.5), inside)])
+    face["mouth_open"] = face_piece("mouth_open", MOUTH, [
+        (art.spline([(566, 580), (598, 584), (630, 592), (622, 610), (600, 617), (578, 610)], n=8), FACE_LINE),
+        (art.spline([(571, 584), (598, 588), (624, 595), (618, 607), (600, 612), (581, 606)], n=8), inside),
+        (art.spline([(588, 604), (600, 600), (614, 604), (608, 610), (598, 611)], n=6), tongue)])
+    face["mouth_cry"] = face_piece("mouth_cry", MOUTH, [(art.oval(596, 595, 17.0, 20.5), FACE_LINE), (art.oval(596, 595.5, 12.5, 16.0), inside),
+                                                        (art.oval(596, 604, 8.0, 6.0), tongue)])
+    face["mouth_small"] = face_piece("mouth_small", MOUTH, [(stroke([(580, 594), (590, 599), (602, 600), (614, 596)], 5.0), FACE_LINE)])
+    face["mouth_smile"] = face_piece("mouth_smile", MOUTH, [(stroke([(566, 584), (580, 597), (600, 602), (620, 598), (632, 588)], 6.0), FACE_LINE)])
+    return face
+
+
+# -------------------------------------------------------------------------------- parts
+PARTS, FACE = {}, {}
+PIVOTS = {"tip": (318.0, 270.0), "strand": (780.0, 318.0), "sword": GRIP, "forearm": SHOULDER, "patch_l": SHOULDER,
+          "cuff_r": ELBOW, "off_fore": ELBOW, "head": NECK, "torso": (585.0, 900.0), "leg_l": HIP_L, "leg_r": HIP_R,
+          "cape_l": (470.0, 690.0), "cape_r": (700.0, 730.0), "cape_mid": (585.0, 700.0)}
+
+# His back, for when he turns round: the picture does not show it, so it is painted here in
+# the picture's colours (the hood's own red, spread over where his face is; the cape's greys).
+HOOD_BACK = [(277, 432), (285, 400), (300, 330), (303, 214), (350, 165), (420, 128), (500, 112), (580, 112), (660, 135),
+             (720, 175), (770, 240), (800, 320), (812, 400), (815, 480), (812, 560), (800, 625), (790, 636), (765, 648),
+             (740, 656), (710, 664), (690, 670), (650, 680), (612, 692), (598, 696), (580, 688), (560, 676), (533, 653),
+             (455, 646), (425, 632), (385, 609), (343, 580), (312, 545), (290, 505), (278, 465)]
+CAPE_BACK = [(455, 652), (530, 640), (650, 640), (722, 660), (748, 720), (778, 820), (806, 930), (812, 1004), (770, 1040),
+             (722, 1012), (664, 1042), (604, 1016), (540, 1044), (478, 1014), (420, 1044), (362, 1010), (316, 1046),
+             (300, 960), (330, 850), (378, 760), (424, 690)]
+CAPE_FOLDS = [((722, 1012), (690, 730), (770, 1040)), ((604, 1016), (596, 720), (664, 1042)),      # a dip of the hem, where its
+              ((478, 1014), (500, 720), (540, 1044)), ((362, 1010), (430, 740), (420, 1044))]      # fold ends, the point beside it
+CAPE_GREY, CAPE_DARK = (81, 78, 84), (56, 51, 58)
+CLOTH = (236, 230, 220)
+
+
+def make_parts():
+    for name, layer in LAYERS.items():
+        PARTS[name] = pa.Part.cut(pa.as_image(layer), SHAPES[name], pivot=PIVOTS[name], name=name)
+
+    # The back of his hood: its own red spread over where his face and hair are, made smooth,
+    # with a line round it, a seam down the middle and a fold at each side.
+    m = MASKS
+    shape = poly(HOOD_BACK) * (SHAPES["head"] >= 1)
+    layer = LAYERS["head"].copy()
+    red = bright(m["head"], 45) * REDDISH * pa.shrink(poly(HOOD_BACK), 6)
+    fill(layer, red, shape * (1 - red), reach=(4, 8, 16, 32, 64, 128))
+    even = pa.blur(layer[..., :3] * shape[..., None], 18) / np.maximum(pa.blur(shape, 18), 1e-3)[..., None]
+    painted = (shape * (1 - red)) > 0.5
+    layer[painted, :3] = even[painted]
+    flat(layer, rim(shape, 5) * (1 - m["head"] * REDDISH), HOOD_LINE)
+    folds = pa.Paint((280, 100, 830, 710))
+    folds.line(art.spline([(548, 118), (566, 300), (590, 520), (600, 690)], closed=False), HOOD_LINE, 4.0, alpha=0.75)
+    folds.polygon(stroke([(470, 640), (520, 600), (560, 520)], 5.0), HOOD_LINE, alpha=0.6)
+    folds.polygon(stroke([(730, 650), (680, 610), (640, 530)], 5.0), HOOD_LINE, alpha=0.6)
+    lay(layer, folds, clip=shape)
+    PARTS["hood_back"] = pa.Part.cut(pa.as_image(layer), soften(shape), pivot=NECK, name="hood_back")
+
+    # The cape, hanging down his back: a fold runs up from each dip of its hem, dark on one side.
+    cape = pa.Paint((280, 620, 830, 1060))
+    outline = art.spline(CAPE_BACK[:8], closed=False, n=6) + CAPE_BACK[8:17] + art.spline(CAPE_BACK[16:] + CAPE_BACK[:1], closed=False, n=6)
+    cape.polygon(outline, CAPE_GREY)
+    for dip, top, point in CAPE_FOLDS:
+        towards = (dip[0] + 0.55 * (point[0] - dip[0]), dip[1] + 0.55 * (point[1] - dip[1]))
+        cape.polygon([dip, top, towards], CAPE_DARK, alpha=0.75)
+    cape.line(outline, LINE, 5.0, closed=True)
+    for dip, top, _ in CAPE_FOLDS:
+        cape.line([dip, top], LINE, 3.5, alpha=0.8)
+    PARTS["cape_back"] = cape.part(pivot=(585.0, 660.0), name="cape_back")
+
+    # A cloth for polishing the blade, in the hand that rests on his hip: a rag, its corners hanging.
+    cloth = pa.Paint((622, 800, 762, 930))
+    rag = art.spline([(640, 842), (662, 822), (700, 816), (734, 828), (746, 852), (738, 880), (722, 890), (716, 916), (700, 896),
+                      (678, 900), (664, 920), (656, 892), (640, 872)], n=6)
+    cloth.polygon(rag, CLOTH).line(rag, LINE, 4.0, closed=True)
+    cloth.polygon(stroke([(660, 840), (672, 862), (664, 886)], 3.5), LINE, alpha=0.55)
+    cloth.polygon(stroke([(722, 834), (730, 858), (720, 880)], 3.5), LINE, alpha=0.55)
+    PARTS["cloth"] = cloth.part(pivot=ELBOW, name="cloth")
+
+
+build_layers()
+make_parts()
+FACE.update(make_face())
+LAYERS.clear()                              # (large, and not needed again)
+SHAPES.clear()
+MASKS.clear()
+
+# -------------------------------------------------------------------------------- poses
+VIEW = (-900.0, -1400.0, 1760.0, 1500.0)    # left, top, width, height of the scene, in the picture's pixels, from his feet
+DENSITY = 0.31                              # frame pixels to one pixel of the picture
+WAIST = (585.0, 905.0)
+ARM_AXIS = math.degrees(math.atan2(GRIP[1] - SHOULDER[1], GRIP[0] - SHOULDER[0]))   # which way the forearm points in the picture
+BLADE = (-0.4358, -0.9000)                  # which way the blade points in the picture, from the grip
+BLADE_UP = 25.8                             # `sword` for a blade that stands upright; BLADE_UP + 90 points it ahead
+TIP_AT = 562.0                              # how far along it the point is
+
+REST = dict(
+    x=0.0, y=0.0,             # the whole of him moved (y < 0 is up)
+    squash=0.0,               # squashed about his feet (and wider, to keep his volume); below 0 stretched
+    lean=0.0,                 # leaning over from his feet, degrees (to the right above 0)
+    turn=0.0,                 # turned round: 0 faces us, 90 is edge on, 180 is his back
+    crouch=0.0,               # his body lowered over his legs, pixels of the picture
+    hips=0.0,                 # his hips lowered (with `crouch` the same: sat down)
+    body=0.0,                 # his body turned about his waist, degrees clockwise
+    breath=0.0,               # 0 to 1: his chest filled
+    head=0.0, head_x=0.0, head_y=0.0,
+    arm=0.0,                  # the sword arm turned about the shoulder, degrees clockwise (below 0 lowers it)
+    reach=1.0,                # how long the forearm looks: 1 as drawn, less as it points at us, below 0 across him
+    sword=0.0,                # the sword turned in his hand, degrees clockwise from where the picture has it
+    off=0.0,                  # the other forearm turned about its elbow
+    leg_l=0.0, leg_r=0.0,     # each leg turned about its hip
+    lift_l=0.0, lift_r=0.0,   # and lifted
+    leg_len=1.0,              # how long his legs look (less as they point at us)
+    cape_l=0.0, cape_r=0.0,   # each half of the cape: its hem pushed sideways (pixels)
+    flare_l=0.0, flare_r=0.0, # and thrown outwards about where it hangs from (degrees)
+    cape_y=0.0,               # the hems lifted
+    cape_drop=1.0,            # how long the cape hangs (less when it lies on the floor)
+    tip=0.0, strand=0.0,      # the point of his hood and the loose lock of hair, bent up or down (pixels at the end)
+    eyes="open",              # "open", "half", "shut", "glad" (shut in a smile), or "wink" (one of them shut in a smile)
+    mouth="grin",             # "grin" (the picture's), "o", "open", "cry", "small", "smile"
+    over=(),                  # parts drawn after the sword, in this order (his other hand, when it is on the blade)
+    fx=(), fx_back=(),        # effects in front of him and behind
+    smear=(),                 # turns (degrees, added to `turn`) drawn and laid over each other: the blur of a spin
+)
+BACK_ORDER = ("cape_mid", "leg_l", "leg_r", "torso", "cape_back", "forearm", "sword", "hood_back", "tip")
+
+
+def axis_scale(k, about, degrees):
+    """Stretches by k along the direction `degrees` (and not across it)."""
+    return pa.turn(degrees, about) @ pa.scale(k, 1.0, about) @ pa.turn(-degrees, about)
+
+
+CAPE_CORNER = {"cape_l": (512.0, 1024.0), "cape_r": (640.0, 1006.0)}     # where each half's hem ends, under him
+CAPE_HANGS = 330.0                          # how far down a half of the cape the bend reaches its full size
+CAPE_INSIDE = (62, 57, 64)
+SLACK = 1.5                                 # the soft parts stay exactly as drawn until they are moved more than this
+SMEAR = 0.8                                 # how strong the blur of a spin is
+
+
+def slack(v):
+    """A displacement of a soft part, less the little that is ignored (so that standing
+    still he is the picture to the pixel, whatever the springs are still doing)."""
+    return 0.0 if abs(v) <= SLACK else v - math.copysign(SLACK, v)
+
+
+def on_cape(p, name, point):
+    """Where a point of a half of the cape is once the half is bent (before it is turned):
+    what Part.bent does, worked the other way round."""
+    x, y = point
+    push, lift = slack(p[name]), slack(p["cape_y"])
+    below = y - (PIVOTS[name][1] + 20.0)
+    if below <= 0.0:
+        return point
+    if abs(lift) < 1e-6:
+        s = below / CAPE_HANGS
     else:
-        shoulder = np.array([SHOULDER_X, SHOULDER_Y])
-        elbow, hand = reach(shoulder, pose["off"], UPPER, FORE, pose["off_elbow"])
-    crisp(c, [move(m, capsule(shoulder, elbow, 13.5, 12.5))], TUNIC)
-    d = unit(hand - elbow)
-    p = np.array([-d[1], d[0]])
-    wrist = hand - d * 5
-    fore = move(m, capsule(elbow, wrist, 12.0, 10.6))
-    crisp(c, [fore], GLOVE, rim=1.1)
-    inside = [k.inset(fore, 1.6)]
-    if side < 0:
-        for f in (0.2, 0.42, 0.64, 0.86):                        # the straps wound round it
-            at = elbow + (wrist - elbow) * f
-            band(c, m, at - p * 14 - d * 3.4, at + p * 14 + d * 3.4, 5.0, LEATHER, clip=inside, line=1.2)
-        # the hem of the sleeve, at his elbow
-        u = unit(elbow - shoulder)
-        q = np.array([-u[1], u[0]])
-        c.stroke(move(m, [elbow - u * 2 - q * 11.5, elbow - u * 2 + q * 11.5]), 1.4, PIPING, alpha=0.8)
-    else:
-        # this sleeve is longer: it comes half way down his forearm, to the cuff of his glove
-        cuff = elbow + (wrist - elbow) * 0.5
-        sleeve = move(m, capsule(elbow, cuff, 12.6, 12.4))
-        crisp(c, [sleeve], TUNIC, rim=0.6)
-        c.over([move(m, oval(elbow[0], elbow[1], 9.5, 9.5))], TUNIC.base)       # no edge at the elbow, inside the sleeve
-        band(c, m, cuff - p * 15 + d * 3, cuff + p * 15 + d * 3, 3.6, LEATHER, clip=[k.inset(move(m, capsule(elbow, wrist, 13.5, 12.0)), 0.5)],
-             line=1.2)
+        s = (-CAPE_HANGS + math.sqrt(max(CAPE_HANGS ** 2 + 4.0 * lift * below, 0.0))) / (2.0 * lift)
+    t = min(s, 1.5) ** 2
+    return (x + push * t, y - lift * t)
 
 
-def draw_hand(c, pose, side):
-    """A fist in a black fingerless glove, his fingers showing. The sword hand's fingers are
-    wrapped round the grip."""
-    m = body(pose)
-    if side < 0:
-        _, elbow, hand = sword_arm(pose)
-        along = math.radians(pose["sword"][2])
-        g = np.array([math.cos(along), math.sin(along)])         # the way the grip runs
-    else:
-        elbow, hand = reach((SHOULDER_X, SHOULDER_Y), pose["off"], UPPER, FORE, pose["off_elbow"])
-        g = np.array([-1.0, 0.0])
-    d = unit(hand - elbow)
-    if pose["rag"] and side > 0:
-        # the cloth he polishes with, under his fist
-        rag = move(m @ shift(*hand), spline([(-13, -2), (-4, -8), (10, -6), (15, 4), (9, 13), (-3, 10), (-12, 12)], n=5))
-        c.paint([rag], T((240, 234, 220), shadow=(206, 196, 196), edge=(84, 70, 80)), line=2.0, form=0.2, cel=0.8, core=0,
-                rim=0, weight=0.3, soft=0.3)
-    fist = move(m, oval(hand[0] + d[0] * 1.5, hand[1] + d[1] * 1.5, HAND_R, HAND_R * 0.94))
-    crisp(c, [fist], GLOVE, line=2.6, core=0, rim=1.0)
-    # his fingers, on the far side of the fist from his wrist
-    out = d - g * float(np.dot(d, g))
-    out = unit(out) if float(np.hypot(*out)) > 0.2 else np.array([-g[1], g[0]])
-    at = hand + d * 1.5 + out * 3.6
-    fingers = move(m, capsule(at - g * 5.0, at + g * 5.0, 5.0, 5.0, n=8))
-    c.paint([fingers], SKIN, line=1.7, form=0.2, cel=0.7, core=0, rim=0, weight=0.3, soft=0.3)
-    for f in (-0.34, 0.34):
-        c.stroke(move(m, [at + g * 10.0 * f - out * 3.2, at + g * 10.0 * f + out * 4.0]), 0.9, SKIN.edge, alpha=0.8)
+def matrices(pose):
+    """Where every part goes for a pose: name -> matrix (and the pose with everything in it)."""
+    p = {**REST, **pose}
+    s = p["squash"]
+    c = math.cos(math.radians(p["turn"]))
+    c = math.copysign(max(abs(c), 0.3), c)                           # side on he is still a third as wide
+    whole = (pa.move(p["x"], p["y"]) @ pa.shear(-math.tan(math.radians(p["lean"])), 0.0, FEET)
+             @ pa.scale((1.0 + 0.7 * s) * c, 1.0 - s, FEET))
+    body = whole @ pa.move(0.0, p["crouch"]) @ pa.turn(p["body"], WAIST)
+    # A breath fills his chest: it grows a little, from the waist up, and what is joined to it
+    # (his head, his arms, the cape) rides up on it without growing.
+    swell = (0.014 * p["breath"], 0.022 * p["breath"])
+    chest = body @ pa.scale(1.0 + swell[0], 1.0 + swell[1], WAIST)
+
+    def riding(at):
+        return body @ pa.move(swell[0] * (at[0] - WAIST[0]), swell[1] * (at[1] - WAIST[1]))
+
+    reach = p["reach"] if abs(p["reach"]) > 0.04 else (0.04 if p["reach"] >= 0 else -0.04)
+    swing = pa.turn(p["arm"], SHOULDER) @ axis_scale(reach, SHOULDER, ARM_AXIS)
+    hand = pa.apply(swing, GRIP)
+    head = riding(NECK) @ pa.move(p["head_x"], p["head_y"]) @ pa.turn(p["head"], NECK)
+    legs = whole @ pa.move(0.0, p["hips"])
+    off = riding(ELBOW) @ pa.turn(p["off"], ELBOW)
+    cape = {"cape_l": pa.turn(p["flare_l"], PIVOTS["cape_l"]) @ pa.scale(1.0, p["cape_drop"], PIVOTS["cape_l"]),
+            "cape_r": pa.turn(-p["flare_r"], PIVOTS["cape_r"]) @ pa.scale(1.0, p["cape_drop"], PIVOTS["cape_r"])}
+    # The back of the cape is drawn up as far as its halves are (thrown out, or blown upwards).
+    top = PIVOTS["cape_mid"][1]
+    short = min((pa.apply(cape[n], on_cape(p, n, CAPE_CORNER[n]))[1] - top) / (pa.apply(cape[n], CAPE_CORNER[n])[1] - top) / p["cape_drop"]
+                for n in cape)
+    short = art.clamp(short, 0.1, 1.0)
+    flare = p["flare_l"] + p["flare_r"]
+    back = PARTS["cape_back"].pivot
+    m = {
+        "torso": chest, "cuff_r": chest, "patch_l": chest,
+        "cape_back": riding(back) @ pa.scale(1.0 + 0.006 * flare, 1.0 - 0.0015 * flare, back),
+        "cape_mid": riding(PIVOTS["cape_mid"]) @ pa.scale(1.0, p["cape_drop"] * short, PIVOTS["cape_mid"]),
+        "cape_l": riding(PIVOTS["cape_l"]) @ cape["cape_l"], "cape_r": riding(PIVOTS["cape_r"]) @ cape["cape_r"],
+        "leg_l": legs @ pa.move(0.0, -p["lift_l"]) @ pa.turn(p["leg_l"], HIP_L) @ pa.scale(1.0, p["leg_len"], HIP_L),
+        "leg_r": legs @ pa.move(0.0, -p["lift_r"]) @ pa.turn(p["leg_r"], HIP_R) @ pa.scale(1.0, p["leg_len"], HIP_R),
+        "off_fore": off, "cloth": off,
+        "head": head, "tip": head, "strand": head, "hood_back": head,
+        "forearm": riding(SHOULDER) @ swing,
+        "sword": riding(SHOULDER) @ pa.move(hand[0] - GRIP[0], hand[1] - GRIP[1]) @ pa.turn(p["sword"], GRIP),
+    }
+    return m, p
 
 
-def draw_trail(c, pose):
-    """The smear a fast swing leaves: a crescent of light from where the blade was to where
-    it is, widest and brightest at the blade and fading to nothing behind it. It is drawn on
-    a sheet of its own (see `render_one`), so that it stays see-through."""
-    trail = pose["trail"]
-    if len(trail) < 2:
-        return
-    m = body(pose)
-    lean = pose["sway"]
-    n = len(trail)
-    outer, inner, core = [], [], []
-    for i, (x, y, a) in enumerate(trail):
-        u = i / (n - 1)                                          # 0 at the oldest, 1 where the blade is now
-        r = math.radians(a - lean)
-        way = np.array([math.cos(r), math.sin(r)])
-        base = reach((-SHOULDER_X, SHOULDER_Y), (x, y), UPPER, FORE, 1.0)[1]
-        outer.append(base + way * (BLADE_TO - 3))
-        inner.append(base + way * (BLADE_TO - 3 - 112 * u ** 1.5))
-        core.append(base + way * (BLADE_TO - 3 - 26 * u ** 1.5))
-    for i in range(n - 1):
-        u = (i + 1) / (n - 1)
-        c.over([move(m, np.array([outer[i], outer[i + 1], inner[i + 1], inner[i]]))], TRAIL, alpha=0.62 * u ** 1.2)
-        c.over([move(m, np.array([outer[i], outer[i + 1], core[i + 1], core[i]]))], (255, 255, 255), alpha=0.9 * u ** 0.8)
+def on_blade(pose, along, across=0.0):
+    """A point of the blade as a pose has it: `along` from the grip towards the point, `across` to its right-hand edge."""
+    m, _ = matrices(pose)
+    return pa.apply(m["sword"], (GRIP[0] + BLADE[0] * along - BLADE[1] * across, GRIP[1] + BLADE[1] * along + BLADE[0] * across))
 
 
-def draw_sword(c, pose):
-    """His sword: a broad straight blade with a darker groove and a hard shine, a black
-    cross-guard trimmed with gold, a grip wrapped in leather and a dark pommel."""
-    m = sword_m(pose)
-    blade = soften([(BLADE_FROM, -14.5), (176, -14.5), (BLADE_TO, 0), (176, 14.5), (BLADE_FROM, 14.5)], [2, 7, 1.5, 7, 2], n=4)
-    bl = move(m, blade)
-    if pose["glow"] > 0:
-        c.glow(bl, (160, 214, 255), 18 * pose["glow"], min(1.0, 0.7 * pose["glow"]))
-    c.paint([bl], BLADE, line=2.8, form=0, cel=0, core=0, rim=0, weight=0.4)
-    inner = [k.inset(bl, 2.8)]
-    # the two bevels either side of the ridge: the one facing the light bright, the other dull
-    normal = np.asarray(point(m, (0, -1))) - np.asarray(point(m, (0, 0)))
-    upper_lit = float(np.dot(normal, k.LIGHT_DIR)) > 0
-    lit = -1.0 if upper_lit else 1.0
-    c.over([move(m, [(30, 0), (212, 0), (212, -lit * 18), (30, -lit * 18)])], BLADE.shadow, clip=inner)
-    c.over([move(m, [(164, 0), (212, 0), (212, lit * 18), (164, lit * 18)])], BLADE.light, alpha=0.7, clip=inner)
-    # the fuller, a broad darker groove down the middle, and the ridge running on to the point
-    fuller = move(m, soften([(BLADE_FROM + 5, -5.2), (150, -4.6), (163, 0), (150, 4.6), (BLADE_FROM + 5, 5.2)],
-                            [1.5, 3, 1, 3, 1.5], n=3))
-    c.over([fuller], FULLER, clip=inner)
-    c.stroke(move(m, [(BLADE_FROM + 6, lit * 4.8), (152, lit * 4.2)]), 1.0, BLADE.deep, alpha=0.9)
-    c.stroke(move(m, [(BLADE_FROM + 6, -lit * 4.8), (152, -lit * 4.2)]), 0.9, BLADE.light, alpha=0.8)
-    c.stroke(move(m, [(163, 0), (BLADE_TO - 6, 0)]), 1.0, BLADE.deep, alpha=0.8)
-    # the hard shine: two bright bars slanting across the blade
-    for x0, w, a in ((96, 15, 0.92), (119, 5, 0.8)):
-        c.over([move(m, [(x0, -17), (x0 + w, -17), (x0 + w - 13, 17), (x0 - 13, 17)])], (255, 255, 255), alpha=a, clip=inner)
-    c.stroke(move(m, [(BLADE_FROM + 4, lit * 10.8), (170, lit * 10.8)]), 1.3, (255, 255, 255), alpha=0.9)
-    # the grip, wrapped in leather, and the pommel
-    grip = move(m, soften([(-24, -5.4), (26, -5.4), (26, 5.4), (-24, 5.4)], 2, n=3))
-    c.paint([grip], GRIP, line=2.2, form=0.2, cel=0.8, core=0, rim=0.5, soft=0.3)
-    for x in range(-21, 22, 6):
-        c.stroke(move(m, [(x, -4.6), (x + 4, 4.6)]), 1.1, GRIP.edge, alpha=0.75)
-    pommel = move(m, spline([(-22, -6.5), (-28, -8.5), (-35, -6), (-37.5, 0), (-35, 6), (-28, 8.5), (-22, 6.5)], n=5))
-    c.paint([pommel], GUARD, line=2.3, form=0.4, cel=0.8, core=0.3, rim=0.9, soft=0.3)
-    c.over([move(m, oval(-31, lit * 3.0, 2.6, 1.6))], GUARD.rim, alpha=0.9)
-    # the cross-guard: black, its ends flaring back towards his hand, with a gold collar at the blade
-    guard = move(m, soften([(38, -8), (37, -27), (33, -37), (24, -41), (15, -37), (20, -27), (22, -9),
-                            (22, 9), (20, 27), (15, 37), (24, 41), (33, 37), (37, 27), (38, 8)],
-                           [3, 4, 5, 4, 3, 5, 3, 3, 5, 3, 4, 5, 4, 3], n=4))
-    c.paint([guard], GUARD, line=2.5, form=0.4, cel=0.8, core=0.3, rim=1.1, soft=0.3)
-    c.stroke(move(m, [(33.5, lit * 14), (32.5, lit * 26), (28, lit * 34)]), 1.5, GUARD.rim, alpha=0.9)
-    collar = move(m, soften([(23, -11), (37, -11), (48, 0), (37, 11), (23, 11), (29, 0)], [2, 3, 2, 3, 2, 2], n=3))
-    c.paint([collar], GOLD, line=1.9, form=0.35, cel=0.8, core=0, rim=0.6, weight=0.3, soft=0.3)
-    c.over([move(m, oval(35, lit * 4.2, 3.8, 1.7))], GOLD.light, alpha=0.95)
-    if pose["glow"] > 0.4:
-        tip = point(m, (182, lit * 5))
-        c.over([k.star(tip[0], tip[1], 17 * pose["glow"], 20)], (255, 255, 255), alpha=min(1.0, pose["glow"]))
+def on_head(pose, point):
+    m, _ = matrices(pose)
+    return pa.apply(m["head"], point)
 
 
-def draw_grin(c, m, wide=1.0):
-    """His wide grin, teeth together and showing, a little higher at one corner."""
-    x, y = FACE.turned + 3.0, FACE.mouth_y
-    w = 25.0 * wide
-    shape = path([(x - w, y - 5.5), (x - w * 0.4, y - 3.0), (x + w * 0.3, y - 3.4), (x + w * 1.04, y - 8.5)],
-                 [(x + w * 1.04, y - 8.5), (x + w * 0.84, y + 3.0), (x + w * 0.4, y + 10.5), (x, y + 12.5), (x - w * 0.5, y + 8.5),
-                  (x - w * 0.86, y + 1.0), (x - w, y - 5.5)], n=6)
-    teeth = T((255, 255, 255), shadow=(226, 222, 240), edge=k.mix(FACE.lash, FACE.mouth_in, 0.25))
-    c.paint([move(m, shape)], teeth, line=2.1, form=0, cel=0, core=0, rim=0, weight=0.3)
-    inside = [move(m, k.inset(shape, 2.1))]
-    c.over([move(m, [(x - w, y + 6.5), (x + w, y + 5.0), (x + w, y + 16), (x - w, y + 16)])], teeth.shadow, alpha=0.8, clip=inside)
-    # where his teeth meet, with a zigzag in the middle
-    line = [(x - w * 0.86, y + 0.8), (x - w * 0.44, y + 3.2), (x - w * 0.2, y + 2.2), (x - w * 0.04, y + 5.0),
-            (x + w * 0.14, y + 2.0), (x + w * 0.32, y + 4.4), (x + w * 0.5, y + 1.8), (x + w * 0.9, y - 1.6)]
-    c.stroke(move(m, line), 1.0, (120, 96, 118), alpha=0.95)
+# ------------------------------------------------------------------------------ effects
+# Drawn from shapes with chibi_art, over (or under) the puppet: light on the blade, the trail
+# of a cut, wind, sparks, dust, the bubble of a sleeper. Places are in the picture's pixels.
+GLOW, WIND, DUST = (176, 208, 250), (214, 228, 246), (206, 202, 212)
 
 
-def draw_brows(c, m, brows):
-    """His brows, drawn over his hair. "cocky" is his own: one drawn down, the other raised;
-    the rest ("soft", "frown", "up", "worried") are the kit's."""
-    if brows != "cocky":
-        k.draw_brows(c, m, FACE, brows)
-        return
-    y = FACE.brow_y
-    left, right = -FACE.eye_x + FACE.turned, FACE.eye_x + FACE.turned
-    c.taper(move(m, spline([(left - 15, y - 7), (left - 2, y - 2), (left + 12, y + 6)], closed=False, n=5)), 1.4, 3.6, FACE.brow)
-    c.taper(move(m, spline([(right - 12, y + 3), (right, y - 5), (right + 14, y - 5)], closed=False, n=5)), 3.6, 1.4, FACE.brow)
+def at(x, y):
+    return x - FEET[0], y - FEET[1]
 
 
-def draw_head(c, pose):
-    """His head: the inside of the hood, his face, his hair, then the hood round it, and the
-    tufts of hair that flick out over the hood."""
-    m = head(pose)
-    opening = move(m, hood_opening())
-    c.over([move(m, k.inset(hood_opening(), -5.0))], HOOD_IN.base)
-    c.over([move(m, oval(8, 70, 80, 40))], HOOD_IN.shadow, clip=[opening])
-    face = move(m, head_shape())
-    c.paint([face], SKIN, form=0.16, cel=0.5, core=0, rim=0.8, weight=0.5)
-    c.darken([move(m, hair_shape() + (4, 9))], ON_SKIN, alpha=0.9, blur=1.4, clip=[face])   # his hair's shadow on his brow
-    k.draw_blush(c, m, FACE, pose["blush"], lines=True)
-    eyes = pose["eyes"]
-    for side, state in ((-1, eyes[0]), (1, eyes[1])):
-        k.draw_eye(c, m, FACE, side, state, pose["look"])
-    k.draw_nose(c, m, FACE)
-    if pose["mouth"] == "grin":
-        draw_grin(c, m, pose["open"])
-    else:
-        k.draw_mouth(c, m, FACE, pose["mouth"], pose["open"])
-    # his hair
-    hair = [move(m, hair_shape())]
-    crisp(c, hair, HAIR, form=0.4, cel=0.8, core=0.35, rim=1.0)
-    hx, hy = pose["hair"]
-    inside = [k.inset(hair[0], 2.6)]
-    for a, b, tip, belly in LOCKS:
-        strand = move(m, lock(a, b, (tip[0] + hx * 0.25, tip[1] + hy * 0.2), belly))
-        c.paint([strand], HAIR, line=2.0, form=0.35, cel=0.9, core=0, rim=0.35, weight=0.4, soft=0.3)
-        c.over([move(m, ribbon([a, b], 9.0))], HAIR.base)                                    # no edge where it grows from
-    for x0, y0, x1, y1 in ((-58, -6, -64, -30), (40, -22, 30, -54), (66, 0, 72, -22)):                    # strands, dark
-        c.taper(move(m, spline([(x0, y0), ((x0 + x1) / 2 + 3, (y0 + y1) / 2), (x1, y1)], closed=False, n=5)), 2.0, 0.4,
-                HAIR.deep, alpha=0.9, clip=inside)
-    # the shine: pale blue dashes and dots high on each side
-    for x0, y0, x1, y1, w in ((-56, -42, -36, -60, 7.5), (38, -64, 62, -46, 7.5), (-22, -72, -14, -74, 5.0)):
-        c.over([move(m, capsule((x0, y0), (x1, y1), w / 2, w / 2 * 0.7, n=8))], SHINE, alpha=0.95, clip=inside)
-    for x, y, r in ((-28, -65, 2.6), (68, -37, 2.8), (30, -70, 2.4)):
-        c.over([move(m, oval(x, y, r, r, n=12))], SHINE, alpha=0.95, clip=inside)
-    # the hood's shadow on his hair and face, then the hood itself
-    wide, cast = k.inset(hood_opening(), -30.0), hood_opening() + (5.0, 9.0)
-    c.darken([move(m, np.vstack([wide, wide[:1], cast[:1], cast[::-1]]))], (150, 130, 190), alpha=0.75, blur=1.6,
-             clip=[opening])
-    hood = move(m, hood_ring(pose))
-    crisp(c, [hood], HOOD, form=0.4, cel_offset=13.0, core=0.4, rim=0)
-    draw_hood_folds(c, pose, m, [hood])
-    # the tufts over the hood's edge
-    tufts = [move(m, lock(a, b, (tip[0] + hx, tip[1] + hy), 3.0 if tip[0] < 0 else -3.0)) for a, b, tip in TUFTS]
-    crisp(c, tufts, HAIR, line=2.4, form=0.3, cel=0.7, core=0, rim=0.8, weight=0.4)
-    for a, b, tip in TUFTS:
-        c.over([move(m, ribbon([a, b], 8.0))], HAIR.base)
-    draw_brows(c, m, pose["brows"])
+def fx_glint(cv, x, y, r, alpha=1.0):
+    """A glint of light: a four-pointed star in a soft glow."""
+    x, y = at(x, y)
+    cv.paint(cv.mask(art.oval(x, y, r * 0.75, r * 0.75, n=24)).blurred(cv.units(r * 0.35)), GLOW, 0.55 * alpha)
+    art.sparkle(cv, x, y, r, (255, 255, 255), alpha=alpha)
+    art.sparkle(cv, x, y, r * 0.55, (255, 255, 255), alpha=alpha, rot=45)
 
 
-def draw_hood_folds(c, pose, m, outside):
-    """The hood's creases, the seam over its top and the light on its crown."""
-    ox, oy = pose["hoodtip"]
-    c.soft([move(m, ribbon(spline([(-78, -74), (-44, -100), (-4, -108)], closed=False, n=8), [2, 9, 2]))], HOOD.light,
-           alpha=0.85, blur=1.6, clip=outside)
-    c.soft([move(m, ribbon(spline([(-100, -30), (-104, -6), (-98, 22)], closed=False, n=8), [2, 6, 2]))], HOOD.light,
-           alpha=0.6, blur=1.6, clip=outside)
-    # a rim of light just inside the hood's edge, down the front of it (the outline's second run
-    # is the top and front: eight points to each of its stretches, after the seven up the back)
-    edge = k.inset(hood_outline(pose), 4.6)[(7 + 6) * 8 + 2:(7 + 8) * 8 + 2]
-    c.taper(move(m, edge), 0.6, 0.6, HOOD.rim, mid=2.2, alpha=0.9, clip=outside)
-    for pts, w in (([(-124 + ox * 0.8, -70 + oy * 0.8), (-100, -66), (-82, -56)], 1.8),         # from the point
-                   ([(-92, 40), (-84, 62), (-66, 80)], 1.8), ([(-50, 86), (-36, 96), (-18, 101)], 1.5),
-                   ([(60, -92), (76, -62), (84, -30)], 1.4)):
-        c.taper(move(m, spline(pts, closed=False, n=6)), 0.5, 0.5, HOOD.deep, mid=w, alpha=0.85, clip=outside)
+def fx_spark(cv, x, y, r, alpha=1.0, colour=(255, 255, 255), rot=0.0):
+    x, y = at(x, y)
+    art.sparkle(cv, x, y, r, colour, alpha=alpha, rot=rot)
 
 
-def draw_back_of_head(c, pose):
-    """Seen from behind, partway through a turn: all hood, its point hanging down the back."""
-    m = head(pose)
-    ox, oy = pose["hoodtip"]
-    hood = move(m, spline([(0, -120), (56, -108), (88, -62), (94, -6), (84, 52), (54, 96), (0, 110), (-54, 96), (-84, 52),
-                           (-94, -6), (-88, -62), (-56, -108)], n=8))
-    crisp(c, [hood], HOOD, form=0.4, core=0.4, rim=1.2)
-    tip = move(m, lock((-24, -58), (24, -58), (5 + ox * 1.5, 2 + oy), 0.0))
-    crisp(c, [tip], HOOD, line=2.6, form=0.3, cel=0.9, core=0.3, rim=0.8)
-    c.over([move(m, ribbon([(-22, -59), (22, -59)], 8.0))], HOOD.base)
-    c.darken([move(m, lock((-24, -52), (24, -52), (9 + ox * 1.5, 12 + oy), 0.0))], (190, 150, 180), alpha=0.5, blur=2.0, clip=[hood])
-    crisp(c, [tip], HOOD, line=2.6, form=0.3, cel=0.9, core=0.3, rim=0.8)
-    c.over([move(m, ribbon([(-22, -59), (22, -59)], 8.0))], HOOD.base)
-    for pts in ([(-60, -40), (-70, 10), (-56, 62)], [(58, -50), (70, 0), (60, 58)], [(0, -116), (2, -84), (0, -62)]):
-        c.taper(move(m, spline(pts, closed=False, n=6)), 0.5, 0.5, HOOD.deep, mid=2.0, alpha=0.85)
-    c.soft([move(m, ribbon(spline([(-70, -70), (-40, -98), (0, -108)], closed=False, n=8), [2, 9, 2]))], HOOD.light,
-           alpha=0.85, blur=1.6, clip=[hood])
+def light(cv, colour, draw_it):
+    """Lays `colour` over the effects through a mask that `draw_it` draws (with a pen, in
+    shades of grey: how strong the light is there). Pieces drawn one after another replace
+    each other where they meet, so no seams show between them."""
+    mask = Image.new("L", cv.img.size, 0)
+    draw_it(ImageDraw.Draw(mask))
+    layer = Image.new("RGBA", cv.img.size, tuple(colour) + (0,))
+    layer.putalpha(mask)
+    cv.img.alpha_composite(layer)
 
 
-def draw_sword_arm(c, pose):
-    """The sword arm, the sword in its hand and the plate on its shoulder (when the sword is
-    not drawn behind him)."""
-    draw_arm(c, pose, -1)
-    if pose["layer"] != "back" or pose["spin"]:
-        draw_sword(c, pose)
-    draw_hand(c, pose, -1)
+def fx_trail(cv, quads):
+    """The light a fast blade leaves: `quads` are four corners and how strong, oldest first."""
+    def draw_it(pen):
+        for corners, alpha in quads:
+            pen.polygon(cv.px([at(*c) for c in corners]), fill=int(round(255 * alpha)))
+    light(cv, GLOW, draw_it)
 
 
-def render_one(pose):
-    c = k.Canvas()
-    away = facing_away(pose)
-    k.draw_fx(c, pose["fx_back"])
-    layer = pose["layer"]
-    if pose["spin"]:
-        # turning, the sword is behind him for the half of the turn it is on his far side
-        layer = "front" if math.sin(math.radians(pose["spin"])) > 0 else "behind"
-    if layer == "behind":
-        draw_sword_arm(c, pose)
-    if not away:
-        draw_cape(c, pose)
-    if layer == "back":
-        draw_sword(c, pose)
-    draw_legs(c, pose)
-    draw_torso(c, pose)
-    if not pose["off_over"]:
-        draw_arm(c, pose, 1)
-        draw_hand(c, pose, 1)
-    if layer in ("mid", "back"):
-        draw_sword_arm(c, pose)
-    if away:
-        draw_cape(c, pose, back=True)
-        draw_back_of_head(c, pose)
-    else:
-        draw_head(c, pose)
-        draw_cowl(c, pose)
-        draw_pauldron(c, pose, 1)
-    if layer == "front":
-        draw_sword_arm(c, pose)
-    if pose["off_over"]:
-        draw_arm(c, pose, 1)
-        draw_hand(c, pose, 1)
-    if not away:
-        draw_pauldron(c, pose, -1)
-    k.draw_fx(c, pose["fx"])
-    picture = c.finish()
-    if len(pose["trail"]) > 1:
-        # the smear of a swing goes over the finished drawing: it has no edge, and what is under it shows through
-        light = k.Canvas()
-        draw_trail(light, pose)
-        picture = Image.fromarray(picture, "RGBA")
-        picture.alpha_composite(Image.fromarray(light.finish(outline=0), "RGBA"))
-        picture = np.asarray(picture)
-    return picture
+def fx_slash(cv, points, alphas):
+    """The path of the blade's point, as a thin bright line that fades towards where it began."""
+    pts = cv.px([at(*q) for q in points])
+
+    def draw_it(pen):
+        for a, b, alpha in zip(pts, pts[1:], alphas):
+            pen.line([a, b], fill=int(round(255 * alpha)), width=max(1, round(cv.units(7.0))))
+    light(cv, (255, 255, 255), draw_it)
 
 
-def render(pose):
-    """The pose, drawn (several moments of a fast turn averaged, for its blur)."""
-    pose = {**DEFAULT, **pose}
-    if pose["smear"] <= 0:
-        return render_one(pose)
-    n = 5
-    acc = None
-    for i in range(n):
-        sub = {**pose, "spin": pose["spin"] - pose["smear"] * i / (n - 1)}
-        im = render_one(sub).astype(np.float32)
-        a = im[..., 3:4] / 255.0
-        pre = np.concatenate([im[..., :3] * a, a], axis=2)
-        acc = pre if acc is None else acc + pre
-    acc /= n
-    alpha = acc[..., 3:4]
-    rgb = np.where(alpha > 1e-4, acc[..., :3] / np.maximum(alpha, 1e-4), 0)
-    return np.concatenate([np.clip(rgb, 0, 255), np.clip(alpha * 255, 0, 255)], axis=2).astype(np.uint8)
+def fx_wind(cv, points, w0, w1, alpha=1.0, taper=0.3, taper_end=0.3):
+    """A streak of wind along the points, `w0` wide at its start and `w1` at its end: pale
+    blue with a white core, and a darker edge so that it shows on a pale wallpaper too."""
+    pts = art.spline([at(*q) for q in points], closed=False, n=6)
+    cv.brush(pts, (120, 150, 204), w0 + 9.0, w1 + 7.0, taper=taper, taper_end=taper_end, alpha=0.6 * alpha)
+    cv.brush(pts, WIND, w0, w1, taper=taper, taper_end=taper_end, alpha=0.9 * alpha)
+    cv.brush(pts, (255, 255, 255), w0 * 0.4, w1 * 0.4, taper=taper, taper_end=taper_end, alpha=alpha)
 
 
-# ---------------------------------------------------------------- movement
+def fx_puff(cv, x, y, r, alpha=1.0, seed=0):
+    x, y = at(x, y)
+    art.puff(cv, x, y, r, color=DUST, line=(120, 112, 124), alpha=alpha, seed=seed)
 
-SPRINGS = [
-    # key, what it hangs from, how fast it swings back (per second), how soon it settles,
-    # how hard his movement throws it about, and how far it may go (units)
-    ("cape", lambda p: point(body(p, flat=False), (0.0, -40.0)), 1.7, 0.3, 2.4, 64.0),
-    ("hoodtip", lambda p: point(head(p), HOOD_TIP), 3.0, 0.26, 0.36, 20.0),
-    ("hair", lambda p: point(head(p), (96.0, -20.0)), 3.8, 0.24, 0.4, 12.0),
-    ("pouch", lambda p: point(body(p, flat=False), (-22.0, -92.0)), 2.6, 0.3, 0.5, 9.0),
-]
 
-BEAT = 0.5
-RAISED = (-90.0, -216.0, -100.0)        # the sword thrust up as high as it goes
-SALUTE = (-4.0, -134.0, -90.0)          # upright before his face
-LAP = (-57.0, -79.0, -13.0)            # sitting: slanted across his lap
-POINT = (-20.0, -129.0, -8.0)           # levelled ahead of him
+def fx_bubble(cv, x, y, r):
+    x, y = at(x, y)
+    ring = art.oval(x, y, r, r, n=40)
+    cv.paint(cv.mask(ring), (196, 222, 250), 0.42)
+    cv.stroke(ring, (120, 156, 208), 3.2, closed=True, alpha=0.9)
+    cv.stroke(art.arc(x, y, r * 0.62, r * 0.62, 200, 262, n=8), (255, 255, 255), max(2.0, r * 0.16), alpha=0.95)
+
+
+EFFECTS = {"glint": fx_glint, "spark": fx_spark, "trail": fx_trail, "slash": fx_slash, "wind": fx_wind, "puff": fx_puff,
+           "bubble": fx_bubble}
+
+
+def effects(items, density):
+    cv = art.Canvas(VIEW[0], VIEW[1], VIEW[2], VIEW[3], density)
+    for kind, *values in items:
+        EFFECTS[kind](cv, *values)
+    return cv.picture()
+
+
+# -------------------------------------------------------------------------------- frames
+def cape_lining(m, p):
+    """The inside of the cape between its two halves, for when they are thrown apart: a dark
+    shape from behind his back down to a hem that sags from one half's end to the other's.
+    At each side it runs on a little way under the half, so no gap can open between them."""
+    def under(name, x, heights):
+        return [pa.apply(m[name], on_cape(p, name, (x, y))) for y in heights]
+
+    left, right = under("cape_l", CAPE_CORNER["cape_l"][0], (CAPE_CORNER["cape_l"][1],))[0], under("cape_r", CAPE_CORNER["cape_r"][0], (CAPE_CORNER["cape_r"][1],))[0]
+    top = [pa.apply(m["torso"], (478.0, 740.0)), pa.apply(m["torso"], (692.0, 750.0))]
+    sag = 0.5 * (p["flare_l"] + p["flare_r"])
+    hem = art.spline([left] + [(left[0] + (right[0] - left[0]) * u, left[1] + (right[1] - left[1]) * u + sag * 4.0 * u * (1.0 - u))
+                              for u in (0.25, 0.5, 0.75)] + [right], closed=False, n=6)
+    shape = (top + under("cape_r", 676.0, (770.0, 840.0, 910.0, 975.0)) + hem[::-1]
+             + under("cape_l", 478.0, (1000.0, 920.0, 840.0, 760.0)))
+    xs, ys = [q[0] for q in shape], [q[1] for q in shape]
+    paint = pa.Paint((math.floor(min(xs)) - 6, math.floor(min(ys)) - 6, math.ceil(max(xs)) + 6, math.ceil(max(ys)) + 6))
+    return paint.polygon(shape, CAPE_INSIDE).line(hem, LINE, 4.5)
+
+
+def draw(pose, density, smooth=2):
+    """One pose as a frame (an RGBA array of the whole view)."""
+    m, p = matrices(pose)
+    scene = pa.Scene(VIEW, density, FEET, smooth=smooth)
+    if p["fx_back"]:
+        scene.place(effects(p["fx_back"], density))
+    back = math.cos(math.radians(p["turn"])) < 0.0
+    if not back and p["flare_l"] + p["flare_r"] > 1.0:
+        scene.draw(cape_lining(m, p))
+    order = BACK_ORDER if back else tuple(n for n in ORDER if n not in p["over"]) + tuple(p["over"])
+    for name in order:
+        part = PARTS[name]
+        if name in ("cape_l", "cape_r") and (slack(p[name]) or slack(p["cape_y"])):
+            part = part.bent(dx=slack(p[name]), dy=-slack(p["cape_y"]), start=PIVOTS[name][1] + 20.0, length=CAPE_HANGS)
+        elif name == "tip" and slack(p["tip"]):
+            part = part.bent(dy=slack(p["tip"]), start=332.0, length=-94.0, along="x")
+        elif name == "strand" and slack(p["strand"]):
+            part = part.bent(dy=slack(p["strand"]), start=776.0, length=106.0, along="x")
+        scene.draw(part, np.round(m[name], 9))
+        if name == "head":
+            eyes = {"open": (), "half": ("half_l", "half_r"), "shut": ("shut_l", "shut_r"), "glad": ("glad_l", "glad_r"),
+                    "wink": ("glad_r",)}[p["eyes"]]
+            for piece in eyes + (() if p["mouth"] == "grin" else ("mouth_" + p["mouth"],)):
+                scene.draw(FACE[piece], np.round(m["head"], 9))
+    if p["fx"]:
+        scene.place(effects(p["fx"], density))
+    return scene.picture()
+
+
+def render(pose, density=DENSITY, smooth=2):
+    """What chibi_art.build_pack asks for: the frame for a pose. A pose with `smear` is drawn
+    once for each of its turns as well, and those pictures are laid over each other, faint,
+    behind the pose itself: the blur of a spin."""
+    turns = pose.get("smear", ())
+    if not turns:
+        return draw(pose, density, smooth)
+    plain = {**pose, "smear": (), "fx": (), "fx_back": ()}
+    total = None
+    for extra in turns:
+        frame = draw({**plain, "turn": pose.get("turn", 0.0) + extra}, density, smooth).astype(np.float32)
+        frame[..., :3] *= frame[..., 3:4] / 255.0
+        total = frame if total is None else total + frame
+    total *= SMEAR / len(turns)
+    alpha = total[..., 3:4]
+    blur = np.zeros_like(total)
+    np.divide(total[..., :3] * 255.0, alpha, out=blur[..., :3], where=alpha > 0)
+    blur[..., 3:4] = alpha
+    out = Image.fromarray(np.clip(np.rint(blur), 0, 255).astype(np.uint8), "RGBA")
+    out.alpha_composite(Image.fromarray(draw({**pose, "smear": ()}, density, smooth), "RGBA"))
+    out = np.array(out)
+    out[out[..., 3] == 0] = 0
+    return out
+
+
+# ---------------------------------------------------------------------------- animation
+def ease(u):
+    u = art.clamp(u)
+    return u * u * (3.0 - 2.0 * u)
 
 
 def track(t, keys):
-    """A value that passes through `keys`, a list of (time, value) or (time, value, how it
-    gets there): "smooth" (the default: easing out of the last key and into this one), "in"
-    (gathering speed, for a swing that lands hard), "out" (losing it, for a settle) or "lin".
-    A value is a number or several."""
+    """A value that passes through `keys`: (time, value) or (time, value, how it gets there),
+    where how is "smooth" (easing out of the last key and into this one, the default), "in"
+    (gathering speed: a swing that lands hard), "out" (losing it: a settle) or "line"."""
     if t <= keys[0][0]:
         return keys[0][1]
     for (t0, v0, *_), (t1, v1, *how) in zip(keys, keys[1:]):
         if t <= t1:
             u = (t - t0) / max(t1 - t0, 1e-9)
             kind = how[0] if how else "smooth"
-            u = smooth(u) if kind == "smooth" else u * u if kind == "in" else 1 - (1 - u) ** 2 if kind == "out" else u
-            if isinstance(v0, tuple):
-                return tuple(a + (b - a) * u for a, b in zip(v0, v1))
+            u = ease(u) if kind == "smooth" else u * u if kind == "in" else 1.0 - (1.0 - u) ** 2 if kind == "out" else u
             return v0 + (v1 - v0) * u
     return keys[-1][1]
 
 
-def blend(a, b, u):
-    u = smooth(u)
-    return tuple(x + (y - x) * u for x, y in zip(a, b))
+def blink(t, starts, fps):
+    """Eyes for a blink that starts at each of `starts`: shut for a frame, half open for the next."""
+    for start in starts:
+        k = int(math.floor((t - start) * fps + 1e-6))
+        if 0 <= k < 2:
+            return ("shut", "half")[k]
+    return "open"
 
 
-def swing_trail(sword_at, t, loop, span=0.07, least=28.0, n=25):
-    """Where the sword has been over the last `span` seconds, oldest first, if it has turned
-    at least `least` degrees in them: the smear of a fast swing. Otherwise nothing."""
-    states = [sword_at((t - span * (1 - i / (n - 1))) % loop) for i in range(n)]
-    if abs(states[-1][2] - states[0][2]) < least:
-        return ()
-    return tuple(tuple(round(v, 2) for v in state) for state in states)
+def breathing(t, period):
+    return 0.5 - 0.5 * math.cos(2.0 * math.pi * t / period)
 
 
-def full(pose):
-    return {**DEFAULT, **pose}
+def trail(pose_at, t, loop, span, least=24.0, steps=25, strength=0.85, inner=300.0):
+    """The light the blade leaves when it has swung at least `least` degrees in the last
+    `span` seconds, as two effects: the path of its outer end (from `inner` along the blade to
+    the point) to draw behind him, and the path of the point itself, a thin line, to draw in
+    front. `pose_at(t)` is the clip's pose at a time, without its effects."""
+    poses = [pose_at((t - span * (1.0 - i / (steps - 1.0))) % loop) for i in range(steps)]
+    swung = sum(abs((b["sword"] - a["sword"] + 180.0) % 360.0 - 180.0) for a, b in zip(poses, poses[1:]))
+    if swung < least:
+        return (), ()
+    lines = [tuple((round(x, 1), round(y, 1)) for x, y in (on_blade(p, inner), on_blade(p, TIP_AT - 6.0))) for p in poses]
+    fade = [round(strength * ((i + 1.0) / (steps - 1.0)) ** 1.6, 3) for i in range(steps - 1)]
+    quads = tuple(((a0, a1, b1, b0), f) for ((a0, a1), (b0, b1)), f in zip(zip(lines, lines[1:]), fade))
+    return (("trail", quads),), (("slash", tuple(line[1] for line in lines), tuple(fade)),)
+
+
+# Where the sword is held: the arm's turn, the forearm's length, the sword's turn in the hand.
+HIGH = dict(arm=0.0, reach=1.0, sword=0.0)                        # as the picture has it
+AHEAD = dict(arm=-75.0, reach=1.0, sword=BLADE_UP + 82.0)         # levelled ahead of him, from the hip
+UPRIGHT = dict(arm=8.0, reach=1.0, sword=BLADE_UP)                # thrust straight up
+SALUTE = dict(arm=6.0, reach=-0.72, sword=BLADE_UP)               # upright before his face, the arm across him
+LAP = dict(arm=-100.0, reach=1.0, sword=BLADE_UP + 96.0)          # across his lap
+
+
+def hold(a, b, u):
+    """Between two ways of holding the sword."""
+    return {k: a[k] + (b[k] - a[k]) * u for k in ("arm", "reach", "sword")}
 
 
 def idle_sword(t):
-    return track(t, [(0.0, REST_SWORD), (2.8, REST_SWORD), (3.0, (-100.0, -194.0, -131.0)),
-                     (3.2, (-18.0, -128.0, 0.0), "in"), (3.4, POINT, "out"), (3.9, POINT), (4.05, (-22.0, -126.0, -2.0)),
-                     (4.3, (-99.0, -198.0, -123.0)), (4.5, REST_SWORD, "out"), (6.0, REST_SWORD)])
+    """Now and then he levels the sword ahead of him, and brings it back up."""
+    if t < 2.8 or t >= 4.5:
+        return dict(HIGH)
+    if t < 3.0:                                  # the blade tips back first
+        u = ease((t - 2.8) / 0.2)
+        return dict(arm=5.0 * u, reach=1.0, sword=-10.0 * u)
+    if t < 3.2:                                  # the cut down, gathering speed
+        u = ((t - 3.0) / 0.2) ** 1.6
+        return dict(arm=5.0 + (AHEAD["arm"] - 11.0) * u, reach=1.0, sword=-10.0 + (AHEAD["sword"] + 18.0) * u)
+    if t < 3.5:                                  # it runs a little past, and settles
+        u = ease((t - 3.2) / 0.3)
+        return dict(arm=AHEAD["arm"] - 6.0 * (1 - u), reach=1.0, sword=AHEAD["sword"] + 8.0 * (1 - u))
+    if t < 4.0:
+        return dict(AHEAD)
+    u = (t - 4.0) / 0.5                          # and back up, a little past and home
+    lift = ease(min(u / 0.7, 1.0))
+    past = math.sin(math.pi * art.clamp((u - 0.55) / 0.45)) if u > 0.55 else 0.0
+    return dict(arm=AHEAD["arm"] * (1 - lift) + 4.0 * past, reach=1.0, sword=AHEAD["sword"] * (1 - lift) - 7.0 * past)
 
 
-def idle(t):
-    """Stands as in the reference, sword held high and a fist on his hip: breathes, blinks and
-    glances aside. Now and then he swings the sword down to level it ahead of him, a glint
-    running along the blade, and swings it back up with a wink."""
-    eyes = blink(t, 0.9) or blink(t, 5.3) or OPEN
-    glance = bump(t, 1.3, 0.25, 0.7, 0.3)
-    breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 3.0)
-    out = bump(t, 3.0, 0.22, 0.75, 0.35)                    # how far into the flourish he is
-    pose = dict(eyes=eyes, look=(0.7 * glance, 0.0), tilt=3 * glance - 2 * out, nod=1.4 * breath,
-                sway=-1.2 + 1.2 * math.cos(2 * math.pi * t / 6.0) + 2.0 * out, squash=0.011 * breath,
-                sword=idle_sword(t), elbow=track(t, [(0, -1.0), (3.0, -1.0), (3.2, 1.0), (4.05, 1.0), (4.3, -1.0)]),
-                trail=swing_trail(idle_sword, t, 6.0, span=0.1), crouch=0.12 * out)
-    if 2.85 <= t < 4.1:
-        pose.update(eyes=NARROW, brows="frown", look=(0.5, 0.0))
-    if 3.4 <= t < 3.95:
-        u = (t - 3.4) / 0.55                                 # the glint runs along the blade
-        at = sword_point(full(pose), 50 + 140 * u, -6)
-        pose["fx"] = (("spark", round(at[0], 1), round(at[1], 1), round(17 * math.sin(math.pi * u) ** 0.6, 1), 20,
-                       (255, 255, 255), 1.0),)
-        pose["glow"] = 0.5 * math.sin(math.pi * u)
-    if 4.3 <= t < 4.9:
-        pose.update(eyes=("open", "wink"), brows="soft")
+def idle_pose(t):
+    out = art.bump(t, 3.0, 0.22, 0.8, 0.45)                           # how far into levelling the sword he is
+    glance = art.bump(t, 1.2, 0.3, 0.7, 0.35)
+    slow = math.sin(2.0 * math.pi * t / 6.0)                           # (every sway starts from the picture, at t = 0)
+    pose = dict(breath=breathing(t, 3.0), eyes=blink(t, (0.6, 5.3), 10),
+                head=3.2 * glance - 1.8 * out + 0.6 * slow, head_x=5.0 * glance, head_y=-4.0 * breathing(t, 3.0),
+                lean=1.6 * out - 1.0 * art.bump(t, 2.8, 0.2, 0.0, 0.2) + 0.4 * slow, crouch=12.0 * out, off=2.0 * slow,
+                cape_l=9.0 * slow, cape_r=7.0 * slow, tip=5.0 * math.sin(4.0 * math.pi * t / 6.0),
+                strand=-4.0 * math.sin(4.0 * math.pi * t / 6.0), **idle_sword(t))
+    if 2.9 <= t < 4.0:
+        pose["eyes"] = "half"
+    if 4.4 <= t < 5.0:
+        pose["eyes"] = "wink"
     return pose
 
 
+def idle(t):
+    """Stands as the picture has him, breathing; blinks, and looks about. Now and then he
+    levels the sword ahead of him, a glint runs along the blade, and he brings it back up with
+    a wink."""
+    pose = idle_pose(t)
+    pose["fx_back"], pose["fx"] = trail(idle_pose, t, 6.0, 0.1, strength=0.6, inner=400.0)
+    if 3.45 <= t < 4.0:                          # a glint runs along the blade
+        u = (t - 3.45) / 0.5
+        x, y = on_blade(pose, 110.0 + 430.0 * u, 12.0)
+        pose["fx"] += (("glint", round(x, 1), round(y, 1), round(30.0 + 34.0 * math.sin(math.pi * u), 1), 1.0),)
+    return pose
+
+
+SOLE = {"l": (-55.0, 234.0), "r": (51.0, 221.0)}      # the middle of each sole, from its hip (the picture's pixels)
+WALK_SPEED = 0.55                           # the app walks him this many times the height of his idle clip a second
+IDLE_TALL = 1094.0                          # the height of his idle clip, in the picture's pixels (a note is printed if it changes)
+
+
+def leg_reaching(side, ahead):
+    """How far to turn a leg (degrees) to put its sole `ahead` of where it is in the picture,
+    and how far that lifts the sole off the floor."""
+    dx, dy = SOLE[side]
+    turn = math.acos(art.clamp((dx + ahead) / math.hypot(dx, dy), -1.0, 1.0)) - math.atan2(dy, dx)
+    return math.degrees(turn), dy - (dx * math.sin(turn) + dy * math.cos(turn))
+
+
 def walk(t):
-    """One stride, marching: the sword held up and bobbing, his free arm swinging, his cape
-    streaming behind."""
-    a = 2 * math.pi * t / 0.5
-    swing = 24 * math.sin(a)
-    step = abs(math.sin(a))
-    return dict(legs=((swing, 11 * max(0.0, -math.cos(a))), (-swing, 11 * max(0.0, math.cos(a)))), feet="ahead",
-                crouch=0.16 - 0.14 * step, lean=3.5, sway=1.6 * math.sin(a), tilt=-1.5 * math.sin(a),
-                sword=(-92.0, -197.0 + 4 * step, -119.0 + 4 * math.sin(a - 0.6)),
-                off=(40 + 13 * math.sin(a), -100.0 + 4 * math.cos(a)), cape=(-20.0, -3.0), hoodtip=(-3.0, 1.0),
-                hair=(-2.0, 0.0))
+    """One stride to the right. Each foot in turn is planted and goes back under him exactly
+    as fast as the app moves him forward, so it does not slide; then it lifts and comes
+    forward. He bobs (lowest as the feet change over) and leans into it, the sword and his
+    free arm swing, and the cape streams behind."""
+    u = (t / 0.5) % 1.0
+    reach = WALK_SPEED * IDLE_TALL * 0.25 / 2.0                       # how far a foot goes either side of where it stands
+    pose = dict(lean=3.4, cape_l=-34.0, cape_r=-30.0, tip=-4.0, strand=-3.0)
+    for side, phase in (("l", u), ("r", (u + 0.5) % 1.0)):
+        if phase < 0.5:                          # on the floor, going back under him
+            ahead, step = reach * (1.0 - 4.0 * phase), 0.0
+            pose["y"] = 228.0 * (1.0 - math.sqrt(1.0 - (ahead / 228.0) ** 2))       # a straight leg at a slant reaches less far down
+        else:                                    # lifted, coming forward
+            v = (phase - 0.5) / 0.5
+            ahead, step = -reach * math.cos(math.pi * v), 34.0 * math.sin(math.pi * v) ** 0.8
+        pose["leg_" + side], rise = leg_reaching(side, ahead)
+        pose["lift_" + side] = step - rise       # (and `y`, below, sets it on the floor)
+    pose["lift_l"] += pose["y"]
+    pose["lift_r"] += pose["y"]
+    step = 4.0 * math.pi * u
+    pose.update(head=1.4 * math.sin(step - 0.9), arm=2.5 * math.sin(step), sword=3.5 * math.sin(step - 0.5),
+                off=6.0 * math.sin(2.0 * math.pi * u))
+    return pose
 
 
-def polish_sword(t):
-    return track(t, [(0.0, LAP), (3.75, LAP), (3.95, (-54.0, -100.0, -27.0)), (4.45, (-54.0, -99.0, -26.0)), (4.8, LAP),
-                     (5.0, LAP)])
-
-
-def on_blade(sword, along, across=-2.0):
-    """A point on the blade of a sword held at `sword`, in body units (for a hand laid on it)."""
-    x, y, a = sword
-    c, s_ = math.cos(math.radians(a)), math.sin(math.radians(a))
-    return (x + along * c - across * s_, y + along * s_ + across * c)
+# Sat on the floor: his body lowered, his legs out to either side, the cape gathered on the
+# floor behind him, the sword across his lap and his other hand on the blade.
+SAT = dict(crouch=166.0, hips=166.0, leg_l=64.0, leg_r=-64.0, leg_len=0.8, cape_drop=0.7, cape_l=-50.0, cape_r=44.0,
+           over=("off_fore", "cuff_r"), **LAP)
+POLISHING = ("cloth", "off_fore", "cuff_r")   # the cloth under his hand, both over the blade
 
 
 def sitting(t):
-    """Sat cross-legged on his cape with the sword across his lap. Now and then he polishes the
-    blade with a cloth, then lifts it to see it shine."""
-    eyes = blink(t, 0.7) or blink(t, 4.6) or OPEN
-    polish = bump(t, 1.5, 0.25, 1.8, 0.25)
-    rub = math.sin(2 * math.pi * (t - 1.5) / 0.5) if 1.5 <= t < 3.8 else 0.0
-    admire = bump(t, 3.8, 0.2, 0.5, 0.3)
-    breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 2.5)
-    sword = polish_sword(t)
-    pose = dict(seated=True, sword=sword, elbow=1.0, squash=0.01 * breath,
-                off=blend((62.0, -84.0), on_blade(sword, 98 + 26 * rub), polish), off_over=True, rag=polish > 0.3,
-                eyes=eyes, tilt=-2 + 2 * math.sin(2 * math.pi * t / 5.0) + 3 * polish, nod=5 * polish - 2 * admire,
-                look=(0.3 * polish - 0.5 * admire, 0.7 * polish - 0.3 * admire), sway=1.5 * rub * polish)
+    """Sat with the sword across his lap: now and then he polishes the blade with a cloth,
+    then tips it up to see it shine."""
+    polish = art.bump(t, 1.2, 0.3, 2.2, 0.3)
+    rub = math.sin(2.0 * math.pi * (t - 1.2) / 0.6) * polish
+    admire = art.bump(t, 3.9, 0.25, 0.45, 0.3)
+    pose = dict(SAT, over=POLISHING, breath=breathing(t, 2.5), eyes=blink(t, (0.5,), 10), off=-4.0 + 11.0 * rub,
+                head=1.5 * math.sin(2 * math.pi * t / 5.0) + 4.0 * polish - 3.0 * admire, head_y=5.0 * polish,
+                body=0.6 * rub, arm=LAP["arm"] + 9.0 * admire, sword=LAP["sword"] - 16.0 * admire)
     if polish > 0.5:
-        pose.update(mouth="cat", eyes=HAPPY if 2.0 <= t < 3.0 else eyes)
-    if 3.9 <= t < 4.5:
-        tip = sword_point(full(pose), 176, -6)
-        pose["fx"] = (("spark", round(tip[0], 1), round(tip[1], 1), round(19 * math.sin(math.pi * (t - 3.9) / 0.6), 1), 20,
-                       (255, 255, 255), 1.0),)
-        pose["glow"] = 0.6 * math.sin(math.pi * (t - 3.9) / 0.6)
+        pose.update(eyes="half", mouth="smile")
+    if admire > 0.4:
+        pose["eyes"] = "glad"
+    if 4.0 <= t < 4.6:
+        u = (t - 4.0) / 0.6
+        x, y = on_blade(pose, 150.0 + 380.0 * u, 10.0)
+        pose["fx"] = (("glint", round(x, 1), round(y, 1), round(30.0 + 36.0 * math.sin(math.pi * u), 1), 1.0),)
     return pose
 
 
 def asleep(t):
-    """Dozing where he sits, the sword across his lap, his head sunk in his hood and nodding as
-    he breathes, a bubble growing and shrinking at his nose. The app adds the Zs."""
-    breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)
-    size = 3 + 10.5 * breath ** 1.2
-    pose = dict(seated=True, sword=LAP, elbow=1.0, off=on_blade(LAP, 96), off_over=True, eyes=CLOSED, brows="soft", mouth="o",
-                open=0.6, nod=13.0 - 3.5 * breath, tilt=-9.0 + 1.5 * breath, sway=-2.0, blush=1.0, squash=0.014 * (1 - breath),
-                hoodtip=(2.0, 5.0))
-    at = point(head(full(pose)), (12 + size * 0.9, 46 + size * 0.3))
-    pose["fx"] = (("bubble", round(at[0], 1), round(at[1], 1), round(size, 1), 1.0),)
+    """Asleep where he sits, his head sunk in his hood and rising with his breath, a bubble
+    growing and shrinking at his nose. The app adds the Zs."""
+    b = breathing(t, 4.0)
+    pose = dict(SAT, breath=b, eyes="shut", mouth="small", head=7.0 - 1.2 * b, head_y=34.0 - 6.0 * b, head_x=4.0,
+                off=-4.0, tip=7.0 - 2.0 * b, strand=3.0)
+    r = 7.0 + 25.0 * b ** 1.3
+    x, y = on_head(pose, (636.0 + 0.8 * r, 574.0 + 0.45 * r))
+    pose["fx"] = (("bubble", round(x, 1), round(y, 1), round(r, 1)),)
     return pose
 
 
-def carried(t):
-    """Picked up: eyes wide, legs kicking, sword and free arm waving, his cape swinging under him."""
-    u = 2 * math.pi * t / 0.4
-    return dict(eyes=WIDE, mouth="o", brows="up", lean=3 * math.sin(u), sway=4 * math.sin(u + 1.0), tilt=-3 * math.sin(u + 0.5),
-                legs=((24 * math.sin(u), 7 + 4 * math.sin(u)), (-24 * math.sin(u), 7 - 4 * math.sin(u))),
-                sword=(-88.0, -190.0, -128 + 16 * math.sin(u + 0.8)), off=(70.0, -172.0 + 9 * math.sin(u)), off_elbow=1.0,
-                cape=(0.0, 4.0))
+def burst(t, start, length, centre, reach, count=6, size=26.0, seed=0, fan=(0.0, 360.0)):
+    """Sparks flying out from a point and fading, in the directions from fan[0] to fan[1]
+    (degrees, clockwise from the right)."""
+    if not start <= t < start + length:
+        return ()
+    u = (t - start) / length
+    out = []
+    for i in range(count):
+        a = math.radians(fan[0] + (fan[1] - fan[0]) * (i + 0.37 * art.rnd(seed, i)) / count)
+        d = reach * (0.35 + 0.65 * u) * (0.7 + 0.5 * art.rnd(seed, i + 20))
+        out.append(("spark", round(centre[0] + d * math.cos(a), 1), round(centre[1] + d * math.sin(a), 1),
+                    round(size * (0.6 + 0.6 * art.rnd(seed, i + 40)) * (1.0 - 0.6 * u), 1), round(1.0 - u ** 2, 2),
+                    (255, 255, 255) if i % 3 else (255, 232, 160), round(40.0 * art.rnd(seed, i + 60), 1)))
+    return tuple(out)
 
 
-def falling(t):
-    """Dropped: mouth open, sword and arm thrown up, his cape and the point of his hood
-    streaming above him."""
-    u = 2 * math.pi * t / 0.24
-    return dict(eyes=WIDE, mouth="open", brows="up", legs=((16 + 7 * math.sin(u), 12), (-14 + 7 * math.sin(u + 2), 14)),
-                sword=(-86.0, -214.0, -104 + 5 * math.sin(u)), off=(72.0, -184.0 + 4 * math.sin(u + 1)), off_elbow=1.0,
-                cape=(6 * math.sin(u), -72.0), flare=0.7 + 0.06 * math.sin(u + 1), hoodtip=(2.0, -16.0 + 2 * math.sin(u)),
-                hair=(0.0, -8.0), pouch=(0.0, -6.0), tilt=2 * math.sin(u))
-
-
-WIND_UP = (-106.0, -188.0, -154.0)      # drawn back over his shoulder, before the cut
-CUT = (36.0, -113.0, 18.0)              # where the cut ends: across him, low and ahead
-
-
-def swing_sword(t):
-    x, y, a = track(t, [(0.0, RAISED), (0.22, (-92.0, -210.0, -106.0), "out"), (0.4, WIND_UP),
-                        (0.5, (40.0, -110.0, 24.0), "in"), (0.58, CUT, "out"), (0.7, CUT),
-                        (0.79, (40.0, -106.0, 27.0)), (0.94, (-88.0, -220.0, -96.0), "in"), (1.0, RAISED, "out")])
-    if 0.5 <= t < 0.8:
-        # the blade shivers as the cut stops
-        a += 7 * math.exp(-9 * (t - 0.5)) * math.cos(2 * math.pi * (t - 0.5) / 0.15) * (1 - ease(t, 0.7, 0.8))
-    return x, y, a
+def swing_pose(t):
+    since = ((t + 0.5) % 1.0) - 0.5                                   # seconds from the beat
+    hop = math.cos(math.pi * since / 0.24) ** 2 if abs(since) < 0.12 else 0.0
+    land = art.bump(t, 0.11, 0.04, 0.0, 0.12)
+    gather = art.bump(t, 0.76, 0.08, 0.0, 0.06)                       # he gathers himself for the cut back up
+    cut = track(t, [(0.0, 0.0), (0.4, 0.0), (0.5, 1.0, "in"), (0.78, 1.0), (0.94, 0.0)])
+    up = BLADE_UP
+    pose = dict(
+        sword=track(t, [(0.0, up), (0.18, up + 2.0), (0.38, up - 62.0), (0.5, up + 116.0, "in"), (0.56, up + 122.0, "out"),
+                        (0.64, up + 108.0), (0.78, up + 110.0), (0.94, up - 7.0, "in"), (1.0, up, "out")]),
+        arm=track(t, [(0.0, 8.0), (0.18, 8.0), (0.38, 10.0), (0.5, -78.0, "in"), (0.56, -81.0, "out"), (0.64, -74.0),
+                      (0.78, -75.0), (0.94, 10.0, "in"), (1.0, 8.0, "out")]),
+        lean=track(t, [(0.0, 0.0), (0.2, 0.0), (0.38, -4.0), (0.5, 6.0, "in"), (0.78, 5.0), (0.94, 0.0)]),
+        crouch=track(t, [(0.0, 0.0), (0.2, 4.0), (0.38, 14.0), (0.52, 30.0, "in"), (0.78, 27.0), (0.92, 0.0)]),
+        x=track(t, [(0.0, 0.0), (0.2, 0.0), (0.38, -8.0), (0.5, 14.0, "in"), (0.78, 14.0), (0.95, 0.0)]),
+        head=track(t, [(0.0, -2.0), (0.2, 0.0), (0.38, -3.0), (0.5, 4.0, "in"), (0.78, 3.0), (0.94, -2.0), (1.0, -2.0)]),
+        y=-36.0 * hop, squash=0.05 * land + 0.035 * gather - 0.03 * hop,
+        leg_l=6.0 * cut - 3.0 * hop, leg_r=-6.0 * cut + 3.0 * hop, off=-10.0 * hop + 4.0 * cut)
+    if t < 0.16 or t >= 0.92:
+        pose.update(eyes="glad", mouth="open")
+    elif 0.2 <= t < 0.44:
+        pose.update(eyes="half")
+    elif 0.44 <= t < 0.64:
+        pose.update(mouth="open")
+    elif t >= 0.64:
+        pose.update(eyes="half")
+    return pose
 
 
 def sword_swing(t):
-    """Sword Swing: on the first beat the sword is thrust up with a shout and a hop; he draws
-    it back over his shoulder, and on the second beat cuts down across himself, leaving a
-    trail of light, his cape and hood swinging after; then an upward cut brings it back."""
-    hop = math.sin(math.pi * ((t + 0.05) % 1.0) / 0.23) if (t + 0.05) % 1.0 < 0.23 else 0.0
-    land = bump(t, 0.18, 0.04, 0.0, 0.1)
-    cut = track(t, [(0.0, 0.0), (0.4, 0.0), (0.5, 1.0, "in"), (0.79, 1.0), (0.94, 0.0)])    # 1 while the sword is down
-    dip = bump(t, 0.68, 0.1, 0.0, 0.1)                                                        # gathering himself for the upward cut
-    back = bump(t, 0.24, 0.14, 0.02, 0.07)                                                    # drawn back, before the cut
-    pose = dict(sword=swing_sword(t), elbow=1 - 2 * (1 - cut), trail=swing_trail(swing_sword, t, 1.0, span=0.06),
-                off=track(t, [(0.0, (64.0, -176.0)), (0.22, (62.0, -170.0)), (0.4, (48.0, -146.0)), (0.5, (66.0, -122.0), "in"),
-                              (0.79, (62.0, -116.0)), (0.94, (64.0, -180.0), "in"), (1.0, (64.0, -176.0))]),
-                off_elbow=track(t, [(0.0, 1.0), (0.3, 1.0), (0.5, -1.0), (0.79, -1.0), (0.94, 1.0)]),
-                dy=-13 * hop, squash=0.05 * land - 0.03 * hop,
-                crouch=0.2 * back + 0.42 * cut + 0.14 * dip - 0.1 * math.exp(-9 * max(t - 0.5, 0)) * math.sin(
-                    2 * math.pi * max(t - 0.5, 0) / 0.2) * (t < 0.8),
-                lean=-5 * back + 7 * cut, dx=-4 * back + 8 * cut, sway=-3 * back + 4 * cut, tilt=-4 * back + 5 * cut - 2 * hop,
-                legs=((7 * cut + 3 * back, 0.0), (-7 * cut - 3 * back, 0.0)))
-    if t < 0.24 or t >= 0.94:
-        pose.update(eyes=HAPPY, mouth="shout")
-    elif t < 0.42:
-        pose.update(eyes=NARROW, brows="frown", look=(0.6, 0.2))
-    elif t < 0.66:
-        pose.update(brows="frown", mouth="shout", look=(0.5, 0.4))
-    else:
-        pose.update(eyes=NARROW if t < 0.8 else OPEN, brows="frown", look=(0.5, 0.2))
-    if 0.48 <= t < 0.7:
-        # the cut lands: a flash off the point of the blade
-        at = sword_point(full(pose), 196)
-        pose["fx"] = burst(t, 0.48, 0.22, at, 46, count=5, size=13, colours=((255, 255, 255), (200, 228, 255)))
+    """Sword Swing: on the beat the sword is thrust up with a shout and a hop; he draws it back
+    over his shoulder; then a cut down across himself that leaves a trail of light and runs a
+    little past; and an upward cut brings it back."""
+    pose = swing_pose(t)
+    pose["fx_back"], pose["fx"] = trail(swing_pose, t, 1.0, 0.07, least=40.0, strength=0.85, inner=360.0)
+    if 0.5 <= t < 0.72:                          # the cut lands: sparks off the point of the blade
+        pose["fx"] += burst(t, 0.5, 0.22, on_blade(pose, TIP_AT - 10.0), 120.0, count=6, size=40.0, seed=3, fan=(170.0, 370.0))
     return pose
 
 
-def ring(turn_deg, sweep=130, rx=276.0, ry=44.0, y=-150.0, alpha=0.85):
-    """The ring of wind the blade's point leaves as he turns: an arc trailing from where the
-    point is, split into the part in front of him and the part behind."""
+def ring(turned, height, across, strength, sweep=160.0, width=46.0):
+    """A ring of wind round him as he spins: an arc trailing behind where the blade is, thick
+    at the blade and thinning away. Returns (in front, behind): the part of it on his far
+    side is drawn behind him."""
+    start, n = 180.0 - turned, 24             # the blade starts out to the left of the picture
+    runs = []                                    # (in front?, [how far along, point] ...)
+    for i in range(n + 1):
+        a = math.radians(start + sweep * i / n)
+        near = math.sin(a) >= 0.0
+        item = (i / n, (round(FEET[0] + across * math.cos(a), 1), round(height + 0.13 * across * math.sin(a), 1)))
+        if runs and runs[-1][0] == near:
+            runs[-1][1].append(item)
+        else:
+            runs.append((near, ([runs[-1][1][-1]] if runs else []) + [item]))
     front, back = [], []
-    at = 180.0 - turn_deg                       # the point starts out on the left of the picture
-    for part in range(6):
-        a0 = at + sweep * part / 6
-        a1 = at + sweep * (part + 1) / 6
-        pts = [(rx * math.cos(math.radians(a)), y + ry * math.sin(math.radians(a))) for a in np.linspace(a0, a1, 6)]
-        mid = math.sin(math.radians((a0 + a1) / 2))
-        fade = alpha * (1 - part / 6)
-        for width, colour, a in ((22.0, WIND, 0.7), (7.0, (255, 255, 255), 1.0)):
-            (back if mid < 0 else front).append(("streak", pts, width * (1 - part / 7), colour, round(fade * a, 2)))
+    for near, run in runs:
+        if len(run) < 3:
+            continue
+        u0, u1 = run[0][0], run[-1][0]
+        item = ("wind", tuple(q for _, q in run), round(width * (1.0 - u0) ** 0.7, 1), round(width * (1.0 - u1) ** 0.7, 1),
+                round(strength, 2), 0.25 if u0 == 0.0 else 0.0, 0.0)
+        (front if near else back).append(item)
     return tuple(front), tuple(back)
 
 
-COILED = (-66.0, -124.0, 172.0)         # drawn back at his side, as the Whirlwind starts
-WOUND = (-80.0, -122.0, 166.0)          # and further back still, the moment before he turns
-SWEEP = (-78.0, -148.0, 180.0)          # held out level, for the turns
+COILED = dict(arm=-52.0, reach=1.0, sword=-72.0)                    # drawn back at his side, level
+SWEPT = dict(arm=-30.0, reach=1.0, sword=-64.0)                     # held straight out, for the turns
 
 
 def whirlwind(t):
-    """Whirlwind: he crouches with the sword drawn back while the wind gathers, spins round
-    twice with the blade held out, his cape thrown wide, leaving a ring of wind, and comes
-    out of it facing us with the sword thrust high in a burst of sparks."""
+    """Whirlwind: he crouches with the sword drawn back while the wind gathers; spins round
+    twice with the blade held out and his cape thrown wide; and comes out of it with the
+    sword thrust high in a burst of sparks."""
     if t < 0.5:
         u = t / 0.5
-        gather = []
-        for i in range(5):
-            a = 2 * math.pi * (i / 5 + u * 0.6)
-            r = 150 * (1 - u) + 44
-            gather.append(("streak", [(r * math.cos(a + d), -110 + 0.4 * r * math.sin(a + d)) for d in np.linspace(0, 1.1, 8)],
-                           13, WIND, round(min(1.0, 2.2 * u) * (1 - smooth((u - 0.75) / 0.25)), 2)))
-        shake = 1.3 * u * math.sin(2 * math.pi * t / 0.1)        # he trembles as it builds
-        return dict(crouch=0.6 * smooth(u * 1.4), sword=blend(COILED, WOUND, u), elbow=1.0, layer="back",
-                    off=blend((-6.0, -132.0), (-16.0, -126.0), u), lean=-3 * smooth(u), sway=-5 * smooth(u), dx=shake,
-                    tilt=4 * smooth(u), eyes=NARROW, brows="frown", mouth="firm", look=(0.5, 0.0), glow=0.9 * u,
-                    fx=tuple(gather), flare=0.3 * u, cape=(0.0, -10.0 * u), hoodtip=(0.0, -4.0 * u),
-                    squash=0.03 * smooth(u * 1.4))
+        down = ease(u * 1.3)
+        front, back = [], []
+        for i in range(5):                       # streaks of wind winding in towards him (below his face, when in front)
+            a = 360.0 * (i / 5.0 + 0.6 * u)
+            r = 560.0 * (1.0 - u) + 230.0
+            pts = [(FEET[0] + r * math.cos(math.radians(a + d)), 980.0 - 70.0 * i + 0.22 * r * math.sin(math.radians(a + d)))
+                   for d in (0.0, 14.0, 28.0, 42.0, 56.0)]
+            item = ("wind", tuple((round(x, 1), round(y, 1)) for x, y in pts), 36.0, 14.0,
+                    round(min(1.0, 2.5 * u) * (1.0 - ease((u - 0.8) / 0.2)), 2))
+            (back if math.sin(math.radians(a + 28.0)) < 0 else front).append(item)
+        return dict(hold(HIGH, COILED, down), crouch=46.0 * down, squash=0.03 * down, lean=-3.0 * down, head=3.0 * down,
+                    x=6.0 * u * math.cos(2.0 * math.pi * t / 0.1), eyes="half", fx=tuple(front), fx_back=tuple(back),
+                    flare_l=6.0 * u, flare_r=6.0 * u, tip=-6.0 * u)
     if t < 1.4:
         u = (t - 0.5) / 0.9
-        turns = 720 * (u - math.sin(2 * math.pi * u) / (2 * math.pi))
-        speed = 720 * (1 - math.cos(2 * math.pi * u)) / 0.9          # degrees a second
-        front, back = ring(turns, alpha=0.85 * min(1.0, speed / 500))
-        puffs = tuple(("puff", round(x, 1), -4.0, 12.0, round(0.5 * math.sin(math.pi * u), 2)) for x in (-64, 64))
-        go = smooth(u * 5)
-        return dict(spin=turns, smear=min(speed / 20 * 0.8, 70), crouch=0.6 - 0.3 * go, dy=-16 * math.sin(math.pi * u),
-                    sword=blend(WOUND, SWEEP, u * 6), elbow=1.0, off=blend((-16.0, -126.0), (64.0, -150.0), u * 6),
-                    off_elbow=-1 + 2 * smooth(u * 6), eyes=NARROW, brows="frown", mouth="shout", glow=0.9, fx=front + puffs,
-                    fx_back=back, flare=0.3 + 0.7 * min(1.0, speed / 700), cape=(0.0, -10.0 * (1 - go)),
-                    squash=0.03 * (1 - go), sway=-5 * (1 - go), lean=-3 * (1 - go))
+        turned = 720.0 * (u - math.sin(2.0 * math.pi * u) / (2.0 * math.pi))
+        rate = 720.0 * (1.0 - math.cos(2.0 * math.pi * u)) / 0.9          # degrees a second
+        fast = min(1.0, rate / 700.0)
+        go = ease(u * 5.0)
+        step = rate / 20.0
+        front, back = ring(turned, 752.0, 770.0, fast)
+        front2, back2 = ring(turned + 170.0, 965.0, 440.0, 0.8 * fast, sweep=130.0, width=34.0)
+        puffs = tuple(("puff", FEET[0] + side * (150.0 + 60.0 * u), FEET[1] - 32.0, 34.0, round(0.7 * math.sin(math.pi * u), 2), k)
+                      for k, side in enumerate((-1.0, 1.0)))
+        return dict(hold(COILED, SWEPT, go), turn=turned, smear=tuple(round(step * (k - 4) / 9.0, 1) for k in range(9)) if step > 12.0 else (),
+                    crouch=46.0 - 26.0 * go, squash=0.03 * (1.0 - go), lean=-3.0 * (1.0 - go), y=-24.0 * math.sin(math.pi * u),
+                    flare_l=6.0 + 30.0 * fast, flare_r=6.0 + 30.0 * fast, cape_y=34.0 * fast, tip=-6.0 - 10.0 * fast,
+                    strand=-8.0 * fast, eyes="half", mouth="open", fx=front + front2 + puffs, fx_back=back + back2)
     u = (t - 1.4) / 0.6
-    tip = sword_point(full(dict(sword=RAISED)), 200)
-    # (angles the short way round: from pointing left, up past his shoulder)
-    pose = dict(sword=track(u, [(0.0, SWEEP), (0.22, (-88.0, -222.0, 264.0), "out"), (0.4, RAISED[:2] + (260.0,))]), elbow=-1.0,
-                off=blend((64.0, -150.0), (64.0, -176.0), u / 0.2), off_elbow=1.0, eyes=HAPPY, mouth="shout",
-                glow=1.2 * (1 - smooth(u)), crouch=0.3 * (1 - smooth(u / 0.2)), flare=0.3 * (1 - smooth(u / 0.3)),
-                dy=-14 * math.sin(math.pi * min(u / 0.45, 1.0)), squash=0.05 * bump(u, 0.42, 0.06, 0.0, 0.16),
-                fx=burst(t, 1.45, 0.45, tip, 104, count=10, size=18, colours=((255, 255, 255), (190, 226, 255), (255, 230, 150))))
-    if u > 0.62:
-        # into the crouch the clip starts with, so it loops
-        back_u = (u - 0.62) / 0.38
-        pose.update(sword=blend(RAISED, COILED[:2] + (COILED[2] - 360.0,), back_u), elbow=-1 + 2 * smooth(back_u),
-                    layer="back" if back_u > 0.6 else "front",
-                    off=blend((64.0, -176.0), (-6.0, -132.0), back_u), off_elbow=1 - 2 * smooth(back_u), mouth="grin",
-                    eyes=NARROW if back_u > 0.5 else HAPPY, brows="frown" if back_u > 0.5 else "cocky")
+    rise = ease(u / 0.3)
+    home = ease((u - 0.62) / 0.38)
+    held = hold(hold(SWEPT, UPRIGHT, rise), HIGH, home)
+    pose = dict(held, crouch=20.0 * (1.0 - rise), y=-34.0 * math.sin(math.pi * min(u / 0.5, 1.0)),
+                squash=0.05 * art.bump(u, 0.5, 0.06, 0.0, 0.16) - 0.03 * math.sin(math.pi * min(u / 0.5, 1.0)),
+                flare_l=10.0 * (1.0 - rise), flare_r=10.0 * (1.0 - rise))
+    pose["fx"] = burst(t, 1.5, 0.45, on_blade(dict(UPRIGHT, y=-30.0), TIP_AT - 30.0), 210.0, count=10, size=58.0, seed=7)
+    if u < 0.62:
+        pose.update(eyes="glad", mouth="open")
     return pose
 
 
-BOW = (-86.0, -116.0, -208.0)           # the sword swept down and out to his side, for the bow
+BOWING = dict(arm=-100.0, reach=1.0, sword=-94.0)                   # swept down and out to his side
 
 
 def salute_sword(t):
-    return track(t, [(0.0, REST_SWORD), (0.08, (-98.0, -200.0, -119.0)), (0.3, (-2.0, -137.0, -88.0), "in"),
-                     (0.4, SALUTE, "out"), (1.0, SALUTE), (1.08, (-2.0, -138.0, -86.0)), (1.34, (-88.0, -114.0, -215.0), "in"),
-                     (1.45, BOW, "out"), (1.52, BOW), (1.78, (-98.0, -202.0, -110.0)), (1.88, REST_SWORD, "out"),
-                     (2.0, REST_SWORD)])
+    if t < 0.1:
+        return dict(HIGH)
+    if t < 0.4:                                  # across to stand before his face
+        u = (t - 0.1) / 0.3
+        return hold(HIGH, SALUTE, ease(u) + 0.08 * math.sin(math.pi * u) * u)
+    if t < 1.04:
+        return dict(SALUTE)
+    if t < 1.4:                                  # down and out to his side
+        return hold(SALUTE, BOWING, ease((t - 1.04) / 0.36))
+    if t < 1.56:
+        return dict(BOWING)
+    u = (t - 1.56) / 0.36                        # and back up, a little past and home
+    return hold(BOWING, HIGH, ease(u) + 0.06 * math.sin(math.pi * art.clamp(u)))
+
+
+def salute_pose(t):
+    bow = art.bump(t, 1.04, 0.3, 0.2, 0.3)
+    stand = art.bump(t, 0.3, 0.1, 0.5, 0.2)                           # drawn up straight for the salute
+    pose = dict(salute_sword(t), body=6.0 * bow, crouch=26.0 * bow, head=7.5 * bow - 1.5 * stand,
+                head_y=30.0 * bow - 4.0 * stand, head_x=8.0 * bow, squash=0.02 * art.bump(t, 0.34, 0.05, 0.0, 0.12) - 0.012 * stand,
+                off=62.0 * bow, breath=stand, tip=5.0 * bow)
+    if bow > 0.3:
+        pose["over"] = ("off_fore",)             # his hand comes over his heart
+    if 0.28 <= t < 1.0:
+        pose["eyes"] = "shut" if t >= 0.4 else "half"
+    elif 1.0 <= t < 1.6:
+        pose.update(eyes="shut", mouth="smile")
+    elif 1.68 <= t < 1.94:
+        pose["eyes"] = "wink"
+    return pose
 
 
 def knights_salute(t):
     """Knight's Salute: the sword brought upright before his face, a glint running up the
-    blade; then swept down and out to his side as he bows with his hand on his heart; and
-    back up high with a grin and a wink."""
-    bow = bump(t, 1.08, 0.3, 0.14, 0.3)
-    heart = bump(t, 1.0, 0.3, 0.3, 0.26)
-    pose = dict(sword=salute_sword(t), trail=swing_trail(salute_sword, t, 2.0, span=0.06),
-                elbow=track(t, [(0.0, -1.0), (0.1, -1.0), (0.32, 1.0), (1.1, 1.0), (1.36, -1.0)]),
-                off=blend(REST_OFF, (-2.0, -136.0), heart), nod=13 * bow, tilt=-5 * bow, crouch=0.3 * bow, lean=2.5 * bow,
-                squash=0.02 * bump(t, 0.3, 0.05, 0.0, 0.12))
-    if t < 0.36:
-        pose.update(eyes=NARROW, mouth="firm", brows="frown")
-    elif t < 1.0:
-        pose.update(eyes=CLOSED if t > 0.44 else NARROW, mouth="firm", brows="soft")
-        if 0.5 <= t < 0.95:
-            u = (t - 0.5) / 0.45                             # the glint runs up the blade
-            at = sword_point(full(pose), 46 + 150 * u, -7)
-            pose["fx"] = (("spark", round(at[0], 1), round(at[1], 1), round(18 * math.sin(math.pi * u) ** 0.6, 1), 20,
-                           (255, 255, 255), 1.0),)
-            pose["glow"] = 0.8 * math.sin(math.pi * u)
-    elif t < 1.56:
-        pose.update(eyes=CLOSED, mouth="smile", brows="soft")
-    else:
-        pose.update(eyes=("open", "wink") if t < 1.92 else OPEN, brows="soft" if t < 1.92 else "cocky",
-                    fx=burst(t, 1.8, 0.2, sword_point(full(dict()), 196), 52, count=6, size=14,
-                             colours=((255, 255, 255), (255, 230, 150))))
+    blade; then swept down and out to his side as he bows, his other hand on his heart; and
+    back up with a wink."""
+    pose = salute_pose(t)
+    pose["fx_back"], pose["fx"] = trail(salute_pose, t, 2.0, 0.07, least=18.0, strength=0.6, inner=400.0)
+    if 0.5 <= t < 0.95:
+        u = (t - 0.5) / 0.45
+        x, y = on_blade(pose, 120.0 + 420.0 * u, 0.0)
+        pose["fx"] += (("glint", round(x, 1), round(y, 1), round(30.0 + 36.0 * math.sin(math.pi * u), 1), 1.0),)
     return pose
 
 
+def carried(t):
+    """Picked up: he dangles, legs kicking, his free arm waving, the sword wagging, and the cape
+    swinging under him."""
+    a = 2.0 * math.pi * t / 0.4
+    return dict(mouth="o", lean=3.0 * math.sin(a), head=-3.5 * math.sin(a + 0.6), squash=-0.02,
+                leg_l=6.0 + 15.0 * math.sin(a), leg_r=-6.0 + 15.0 * math.sin(a + 2.6),
+                lift_l=14.0 + 10.0 * math.sin(a + 1.0), lift_r=14.0 - 10.0 * math.sin(a + 1.0), arm=-16.0 + 8.0 * math.sin(a + 0.8),
+                sword=12.0 + 14.0 * math.sin(a + 1.6), off=-36.0 + 18.0 * math.sin(a + 2.0), over=("off_fore", "cuff_r"),
+                cape_l=-20.0 * math.sin(a - 0.8), cape_r=-20.0 * math.sin(a - 0.8), tip=6.0 * math.sin(a - 1.0),
+                strand=4.0 * math.sin(a - 1.2))
+
+
+def falling(t):
+    """Dropped: mouth wide, his free arm flung out, legs apart, the cape and the point of his
+    hood streaming up above him."""
+    a = 2.0 * math.pi * t / 0.24
+    return dict(mouth="cry", squash=-0.04 + 0.012 * math.sin(a), head=-2.0 + 2.0 * math.sin(a), leg_l=10.0 + 5.0 * math.sin(a),
+                leg_r=-10.0 + 5.0 * math.sin(a + 2.0), lift_l=6.0, lift_r=12.0, arm=5.0 + 3.0 * math.sin(a + 1.0),
+                sword=7.0 * math.sin(a), off=-64.0 + 9.0 * math.sin(a + 0.5), over=("off_fore", "cuff_r"),
+                flare_l=60.0 + 5.0 * math.sin(a), flare_r=56.0 + 5.0 * math.sin(a + 1.0), cape_y=70.0 + 12.0 * math.sin(a + 2.0),
+                tip=-18.0 + 3.0 * math.sin(a), strand=-12.0 + 2.0 * math.sin(a + 1.0))
+
+
+def prepare(poses, fps, loops):
+    """Follow-through: the cape, the point of his hood and the loose lock of hair hang on
+    springs, so they start late, swing past and settle after whatever he does."""
+    for p in poses:
+        p["_side"] = p.get("x", 0.0) + 7.9 * p.get("lean", 0.0) + 4.0 * p.get("body", 0.0)     # his shoulders, sideways
+        p["_down"] = p.get("y", 0.0) + p.get("crouch", 0.0)                                       # and how low they are
+    side, down, nod = art.motion(poses, "_side", fps, loops), art.motion(poses, "_down", fps, loops), art.motion(poses, "head", fps, loops)
+    for p, a, b, c in zip(poses, side, down, nod):
+        p["_vs"], p["_vd"], p["_vh"] = a, b, c
+    springs = {
+        "cape_l": (lambda p, i: art.clamp(p.get("cape_l", 0.0) - 0.11 * p["_vs"], -120.0, 120.0), 1.5, 0.35),
+        "cape_r": (lambda p, i: art.clamp(p.get("cape_r", 0.0) - 0.11 * p["_vs"], -120.0, 120.0), 1.7, 0.35),
+        "cape_y": (lambda p, i: art.clamp(p.get("cape_y", 0.0) + 0.10 * p["_vd"], -12.0, 130.0), 1.8, 0.45),
+        "tip": (lambda p, i: art.clamp(p.get("tip", 0.0) - 0.05 * p["_vd"] + 0.35 * p["_vh"], -24.0, 24.0), 2.8, 0.3),
+        "strand": (lambda p, i: art.clamp(p.get("strand", 0.0) - 0.04 * p["_vd"] - 0.3 * p["_vh"], -18.0, 18.0), 3.4, 0.3),
+    }
+    out = art.follow(poses, fps, loops, springs)
+    for p in out:
+        for key in ("cape_l", "cape_r", "cape_y", "tip", "strand"):
+            p[key] = round(p[key], 1)
+    return out
+
+
 CLIPS = {
-    "idle": ("idle", None, idle, 6.0, 10),
-    "walk": ("walk", None, walk, 0.5, 20),
-    "sit": ("sit", None, sitting, 5.0, 10),
-    "sleep": ("sleep", None, asleep, 4.0, 10),
-    "dance": ("dance", "Sword Swing", sword_swing, 1.0, 20),
-    "dance_whirlwind": ("dance_whirlwind", "Whirlwind", whirlwind, 2.0, 20),
-    "dance_knights_salute": ("dance_knights_salute", "Knight's Salute", knights_salute, 2.0, 20),
-    "drag": ("drag", None, carried, 0.4, 20),
-    "fall": ("fall", None, falling, 0.24, 25),
+    # key: name in the Dance move menu, the clip, its length, frames a second, pixels (1: full)
+    "idle": (None, idle, 6.0, 10, 1.0),
+    "walk": (None, walk, 0.5, 20, 1.0),
+    "sit": (None, sitting, 5.0, 10, 1.0),
+    "sleep": (None, asleep, 4.0, 10, 1.0),
+    "dance": ("Sword Swing", sword_swing, 1.0, 20, 1.0),
+    "dance_whirlwind": ("Whirlwind", whirlwind, 2.0, 20, 1.0),
+    "dance_knights_salute": ("Knight's Salute", knights_salute, 2.0, 20, 1.0),
+    "drag": (None, carried, 0.4, 20, 1.0),
+    "fall": (None, falling, 0.24, 25, 1.0),
 }
+
+SHOWCASE = [
+    # The picture in the README (docs/rowan.png): name, clip, the moment shown (s), and the
+    # colour of the ring under a dance.
+    ("Idle", "idle", 0.0, None),
+    ("Walking", "walk", 0.15, None),
+    ("Sword Swing", "dance", 0.5, (150, 190, 255)),
+    ("Whirlwind", "dance_whirlwind", 0.95, (200, 170, 255)),
+    ("Knight's Salute", "dance_knights_salute", 0.7, (255, 214, 120)),
+    ("Napping", "sleep", 2.0, None),
+]
+
+TARGET_HEIGHT = 167                       # how tall build_pack makes him standing still, sword and all, in pixels on screen at 100%:
+#                                           that puts his body, feet to the top of his hood, at 160 of them (--check prints it)
+QUALITY = 95                              # the sheets' colours are saved a little lossily (lossless, they come to 16 MB): see README.md
+
+
+def check():
+    """Compares the first frame of the idle clip, drawn at the picture's own size, with the
+    picture: inside the figure they should be the same, give or take a rounding."""
+    _, clip, seconds, fps, _ = CLIPS["idle"]
+    pose = prepare([clip(i / fps) for i in range(int(round(seconds * fps)))], fps, True)[0]
+    frame = render(pose, 1.0, smooth=1)
+    x0, y0 = -int(round(FEET[0] + VIEW[0])), -int(round(FEET[1] + VIEW[1]))
+    got = frame[y0:y0 + SIZE[1], x0:x0 + SIZE[0]].astype(np.int16)
+    differs = np.abs(got[..., :3] - RGB).max(axis=2)
+    ring = (FIGURE > 0.5) & (INSIDE < 0.5)
+    for name, region in (("inside the figure", INSIDE > 0.5),
+                         ("the ring one pixel wide round it (background in the picture, painted in the colour of the outline)", ring)):
+        d, solid = differs[region], got[..., 3][region] == 255
+        print(f"{name}: {int(region.sum())} pixels, {int((~solid).sum())} not solid, {int((d > 1).sum())} differ by more than 1 "
+              f"(of 255), the most {int(d.max())}, on average {d.mean():.3f}")
+    beyond = FIGURE < 0.5
+    print(f"beyond that: {int((got[..., 3][beyond] > 0).sum())} pixels drawn, all part see-through (the soft edge), "
+          f"and {int((got[..., 3][pa.grow(FIGURE, 1) < 0.5] > 0).sum())} more than a pixel out")
+    rows = []                                    # the rows of the picture his body is in, without the sword and the arm that holds it
+    for name in ORDER:
+        if name not in ("sword", "forearm"):
+            solid = np.nonzero(np.asarray(PARTS[name].image)[..., 3].max(axis=1) > 127)[0]
+            rows += [PARTS[name].origin[1] + solid[0], PARTS[name].origin[1] + solid[-1]]
+    tall = np.nonzero(frame[..., 3].any(axis=1))[0]
+    with_sword, body = tall[-1] - tall[0] + 1, max(rows) - min(rows) + 1
+    print(f"standing, he is {with_sword} pixels of the picture tall with the sword and {body:.0f} without")
+    manifest = PACK / "character.json"
+    if manifest.exists():
+        # The app shows the idle clip, as tall as its frames are (less their margin), `height` pixels high.
+        pack = json.loads(manifest.read_text())
+        with Image.open(PACK / pack["clips"]["idle"]["file"]) as sheet:
+            on_screen = pack["height"] / (sheet.height // pack["clips"]["idle"]["rows"] - 4) * DENSITY
+        print(f"in the pack as built (height {pack['height']}), that is {with_sword * on_screen:.1f} and {body * on_screen:.1f} pixels "
+              f"on screen at 100%")
 
 
 def main():
-    k.make_pack(PACK, HERE, "Rowan", 162, CLIPS, render, DEFAULT, SPRINGS)
-
-
-# ---------------------------------------------------------------- pictures
-
-def preview(poses, name="preview.png"):
-    images = [Image.fromarray(render(p), "RGBA") for p in poses]
-    w, h = images[0].size
-    board = Image.new("RGBA", (w * len(images), h), (52, 56, 84, 255))
-    for i, im in enumerate(images):
-        board.alpha_composite(im, (i * w, 0))
-    board.save(HERE / name)
-
-
-# the picture in the README: its label, the clip, and the moment of it shown (seconds)
-SHOWCASE = (("Idle", "idle", 0.0), ("Walking", "walk", 0.15), ("Sword Swing", "dance", 0.45),
-            ("Whirlwind", "dance_whirlwind", 0.7), ("Knight's Salute", "dance_knights_salute", 0.7), ("Napping", "sleep", 2.0))
-NEON = ((255, 95, 210), (60, 242, 255), (255, 228, 92), (140, 255, 122), (255, 138, 92), (182, 156, 255))   # the app's dance lights
-SHOWCASE_FONTS = ("/usr/share/fonts/opentype/inter/Inter-Regular.otf", "Inter-Regular.otf",
-                  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "DejaVuSans.ttf", "Arial.ttf")
-
-
-def showcase(path, size=(1880, 700), tall=300.0):
-    """Draws docs/rowan.png, the picture of him in the README: one frame of each of six clips,
-    read back from the sheets in the pack, on a floor, each with its name. It is laid out the
-    way the app's tools/showcase.gd lays the same picture out (a shadow under his feet, the
-    pool of coloured light the app puts under a dance), so it can be drawn without the app."""
-    manifest = json.loads((PACK / "character.json").read_text())
-
-    def frame(key, seconds):
-        clip = manifest["clips"][key]
-        sheet = Image.open(PACK / clip["file"]).convert("RGBA")
-        w, h = sheet.width // clip["columns"], sheet.height // clip["rows"]
-        at, i = 0.0, 0
-        for i, ms in enumerate(clip["durations"]):
-            at += ms / 1000.0
-            if at > seconds + 1e-6:
-                break
-        return sheet.crop(((i % clip["columns"]) * w, (i // clip["columns"]) * h, (i % clip["columns"] + 1) * w,
-                           (i // clip["columns"] + 1) * h)), clip["anchor"]
-
-    idle, _ = frame("idle", 0.0)
-    scale = tall / (idle.height - 4)                          # the app shows the idle clip `tall` pixels high
-    box = idle.getbbox()
-    reach = (0.2 + 0.2 * min(max((box[2] - box[0]) / (box[3] - box[1]), 0.3), 2.5)) * tall
-    width, height = size
-    ss = 3
-    page = Image.new("RGBA", (width * ss, height * ss))
-    top, bottom = np.array((31, 33, 66)), np.array((44, 43, 94))
-    shade = np.linspace(0.0, 1.0, height * ss)[:, None, None]
-    page.paste(Image.fromarray((top + (bottom - top) * shade).repeat(width * ss, axis=1).astype(np.uint8), "RGB"))
-    step = width / len(SHOWCASE)
-    placed = []
-    for i, (label, key, seconds) in enumerate(SHOWCASE):
-        feet = (step * (i + 0.5), height - 90.0)
-        floor = Image.new("RGBA", page.size)
-        pen = ImageDraw.Draw(floor)
-
-        def ellipse(rx, ry, colour, alpha):
-            pen.ellipse(((feet[0] - rx) * ss, (feet[1] - ry) * ss, (feet[0] + rx) * ss, (feet[1] + ry) * ss),
-                        fill=tuple(colour) + (round(255 * alpha),))
-            page.alpha_composite(floor)
-            pen.rectangle((0, 0) + floor.size, fill=(0, 0, 0, 0))
-        if key.startswith("dance"):
-            beat = seconds * 2.0
-            colour, hit = NEON[int(beat) % len(NEON)], math.exp(-(beat % 1.0) * 3.5)
-            ellipse(reach * (1.5 + 0.25 * hit), reach * 0.2 * (1.5 + 0.25 * hit), colour, 0.10 + 0.14 * hit)
-            ellipse(reach * 1.1, reach * 0.22, colour, 0.16 + 0.22 * hit)
-        ellipse(reach, reach * 0.2, (0, 0, 0), 0.24)
-        image, anchor = frame(key, seconds)
-        image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
-        placed.append((image, (round(feet[0] - anchor[0] * scale), round(feet[1] - anchor[1] * scale)), label, step * i + 20))
-    page = page.resize(size, Image.LANCZOS)
-    font = None
-    for name in SHOWCASE_FONTS:
-        try:
-            font = ImageFont.truetype(name, 22)
-            break
-        except OSError:
-            continue
-    font = font or ImageFont.load_default(22)
-    for image, at, label, x in placed:
-        page.alpha_composite(image, at)
-        ImageDraw.Draw(page).text((x, height - 24), label, font=font, fill=(255, 255, 255, 235), anchor="ls")
-    page.convert("RGB").save(path, optimize=True)
-    print(f"{path}: {page.width}x{page.height}")
+    if "--showcase" in sys.argv:
+        art.showcase(PACK.parent.parent / "docs" / "rowan.png", SHOWCASE, CLIPS, render, VIEW, {}, prepare=prepare)
+        return
+    if "--check" in sys.argv:
+        check()
+        return
+    only = [a for a in sys.argv[1:] if not a.startswith("--")]
+    manifest = art.build_pack(PACK, "Rowan", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY)
+    if not only or "idle" in only:
+        # The walk is made for the speed the app moves him at, which goes by the height of the idle clip.
+        idle = manifest["clips"]["idle"]
+        with Image.open(PACK / idle["file"]) as sheet:
+            tall = (sheet.height // idle["rows"] - 4) / DENSITY
+        if abs(tall - IDLE_TALL) > 0.01 * IDLE_TALL:
+            print(f"note: the idle clip is now {tall:.0f} pixels of the picture tall; set IDLE_TALL to that and build walk again, "
+                  f"or his feet will slide as he walks")
 
 
 if __name__ == "__main__":
-    if "--preview" in sys.argv:
-        preview([{}, sword_swing(0.0), sword_swing(0.5), knights_salute(0.6), sitting(2.2), whirlwind(0.72), falling(0.1)])
-    elif "--showcase" in sys.argv:
-        showcase(PACK.parent.parent / "docs" / "rowan.png")
-    else:
-        main()
+    main()

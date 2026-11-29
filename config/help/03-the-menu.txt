@@ -16,7 +16,7 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Wander around**: walks about by itself.
 - **Dance on its own**: breaks into a dance now and then.
 - **Do actions on its own**: does one of its actions now and then (for a buddy that has some).
-- **Bump into each other** and **Meet up and dance together** (with more than one buddy on the desktop): a buddy thrown at another knocks it flying, one carried into another pushes it along, and two that meet say hello and dance in step.
+- **Bump into each other** and **Meet up and dance together** (with more than one buddy on the desktop): whether buddies bump into each other instead of passing through (see *Settings*), and whether a buddy that sees another walks over to it, says hello and dances in step with it.
 - **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*). While a reminder is showing, the menu starts with **Remind me again in 5 minutes**.
 - **Fall to the floor when dropped**: without it, a buddy stays where you let go.
 - **Notes and sparkles**: the music notes, sparkles, hearts and confetti.

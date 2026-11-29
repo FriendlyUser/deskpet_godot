@@ -6,18 +6,94 @@ extends SceneTree
 ## godot --headless -s tests/run_tests.gd
 ## [/codeblock]
 ## Every check prints "ok" or "FAIL"; the run ends with a summary, and the exit code is 0
-## only if everything passed (handy for automatic builds).
+## only if everything passed (handy for automatic builds). A script error while the checks run
+## (a "SCRIPT ERROR" line) fails the run too: on any thread, and also in what the checks leave
+## for later, such as calls deferred to the end of a frame and background work still under way
+## at the end (see _end_run).
 
 var _passed := 0
 var _failed := 0
 var _frames_run := 0
 var _fit_form: Control  # see _start_text_fit()
+## Counts the script errors while the checks run (see the last check, in _end_run).
+var _script_errors := ScriptErrorCounter.new()
+## Set by a call the window checks' frame leaves for its end: whether script errors were still
+## counted when it ran (see _watch_what_is_left).
+var _left_for_later_counted := false
+## Set by a piece of background work posted just before the end: whether script errors were
+## still counted when it finished (see _end_run).
+var _last_work_counted := false
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
 
 
+## Counts script errors: the "SCRIPT ERROR" lines, such as an index past the end of an array in a
+## check or in the code it checks. Such an error stops only the function it happens in, and the
+## run goes on, so without this a check cut short there could pass unnoticed. Other errors
+## ("ERROR" lines, which some checks cause on purpose with bad input) and warnings are not counted.
+class ScriptErrorCounter extends Logger:
+	## How many script errors there have been since it was added (see [method OS.add_logger]),
+	## apart from those a check caused on purpose and said were coming (see [method expect]).
+	var count := 0
+	## Godot may report errors from any thread.
+	var _lock := Mutex.new()
+	## False once [method stop_counting] has been called.
+	var _counting := true
+	## How many more script errors are expected (see [method expect]).
+	var _expected := 0
+	## How many of the expected ones have come in so far.
+	var _expected_came := 0
+
+	## Counts the error if [param error_type] says it is a script error (Godot calls this for every
+	## error and warning), in [member count] unless one is expected just now.
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			_lock.lock()
+			if _expected > 0:
+				_expected -= 1
+				_expected_came += 1
+			else:
+				count += 1
+			_lock.unlock()
+
+	## Says that the next [param n] script errors are caused on purpose by the check about to run,
+	## so they are not counted in [member count]. One more than that is counted there as usual.
+	## The check then calls [method stop_expecting] to see that exactly [param n] came in.
+	func expect(n: int) -> void:
+		_lock.lock()
+		_expected = n
+		_expected_came = 0
+		_lock.unlock()
+
+	## How many of the errors said to be coming by [method expect] came in. No more are expected
+	## after this: any other one is counted in [member count] again.
+	func stop_expecting() -> int:
+		_lock.lock()
+		var came := _expected_came
+		_expected = 0
+		_expected_came = 0
+		_lock.unlock()
+		return came
+
+	## Takes the counter out of Godot's loggers: nothing is counted after this.
+	func stop_counting() -> void:
+		OS.remove_logger(self)
+		_lock.lock()
+		_counting = false
+		_lock.unlock()
+
+	## True until [method stop_counting]. Safe to ask from any thread.
+	func is_counting() -> bool:
+		_lock.lock()
+		var counting := _counting
+		_lock.unlock()
+		return counting
+
+
 func _initialize() -> void:
+	OS.add_logger(_script_errors)
 	print("Buddy Studio Desktop tests")
 	# Known settings, so nothing in this computer's user folder (its own buddies, renamed
 	# labels, settings) can change what the tests see.
@@ -37,16 +113,20 @@ func _initialize() -> void:
 	_test_pebble()
 	_test_scarecrow()
 	_test_jester()
+	_test_frankie()
+	_test_biscuit()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
 	_test_clip_check()
 	_test_background_work()
+	_test_letting_go_mid_work()
+	_test_closing_mid_work()
 	_test_painter()
 	_test_remix()
 	_test_brain()
 	_test_actions()
-	_test_crowd()
+	_test_meet_ups()
 	_test_floor()
 	_test_break_reminders()
 	_test_labels()
@@ -71,29 +151,70 @@ func _initialize() -> void:
 	_test_autostart()
 	_test_desktop()
 	_test_taskbar()
+	_test_redraws()
+	_test_resting_stage()
+	_test_desktop_stage()
+	_test_drawing_in_one_go()
+	_test_drawing_on_the_canvas()
+	_test_drawn_in_place()
+	_test_drawing_arcs_in_one_piece()
+	_test_solid_arc_coverage()
+	_test_settings_fixes()
+	_test_mate_collisions()
+	_test_bumped_windows()
+	_test_dancing_mates()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
-## is not yet in _initialize, so they run in the first frame instead. (One looks at text Godot
-## lays out as it draws, so the run ends a few frames later.)
+## is not yet in _initialize, so they run in the first frame instead. The run ends a few frames
+## later: one check looks at text Godot lays out as it draws, and what they leave for later in
+## that frame (calls deferred to its end, the windows they free then, and what those windows
+## still do in it) runs while script errors are counted.
 func _process(_delta: float) -> bool:
 	_frames_run += 1
 	if _frames_run == 1:
 		_test_studio()
 		_test_screen_scale()
 		_test_importer()
+		_test_character_editing()
+		_test_settings_page_fixes()
+		_test_settings_options()
 		_start_text_fit()
+		_watch_what_is_left()
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
+	_end_run()
+	return true
+
+
+## Leaves a call for the end of this frame, as the window checks do, so that the last checks can
+## tell that such calls still run while script errors are counted.
+func _watch_what_is_left() -> void:
+	(func() -> void: _left_for_later_counted = _script_errors.is_counting()).call_deferred()
+
+
+## Ends the run: waits for the background work still under way (Godot cannot quit while some is
+## queued, and the run fails if some does not finish), and only then stops counting script
+## errors, so that one in that work fails the run too. Then the summary, and the exit code.
+func _end_run() -> void:
+	var last := BackgroundWork.post(func() -> void:
+		OS.delay_msec(50)
+		_last_work_counted = _script_errors.is_counting(), "the last piece of background work")
+	var stopped := BackgroundWork.stop()
+	BackgroundWork.forget(last)  # (done by now: stop() waited for it)
+	_check(stopped, "all background work had finished by the end (%d still running)" % BackgroundWork.running())
+	_script_errors.stop_counting()
+	_check(_left_for_later_counted and _last_work_counted,
+		"what the checks left for later ran while script errors were still counted: a call deferred to the end of their frame (%s), and background work still under way at the end (%s)"
+			% [_left_for_later_counted, _last_work_counted])
+	_check(_script_errors.count == 0, "no script error happened while the checks ran (%d)" % _script_errors.count)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
-	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	quit(0 if _failed == 0 else 1)
-	return true
 
 
 func _check(condition: bool, what: String) -> void:
@@ -257,65 +378,187 @@ func _test_kori() -> void:
 
 
 func _test_sherlock() -> void:
-	print("Sherlock (picture character drawn with tools/chibi_art.py)")
+	print("Sherlock (picture character made from one picture with tools/paper_puppet.py)")
 	var result: Variant = SpritePackLoader.load_pack("sherlock", "res://characters/sherlock")
 	_check(result is SpriteCharacter, "Sherlock loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
 		return
 	var sherlock: SpriteCharacter = result
 	_check(sherlock.load_now(true) and sherlock.problem() == "", "every clip of Sherlock decodes")
-	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 173.0) and sherlock.clip_names().size() == 10,
+	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 172.0) and sherlock.clip_names().size() == 10,
 		"name, height and ten clips")
 	var dance_names := _dance_names(sherlock)
 	_check(dance_names == ["Glass Wave", "Elementary!", "On the Case", "Violin Solo"], "dances in order: %s" % [dance_names])
-	# Frames that are the same as the one before are saved once, with a longer time.
+	# Between the things he does he stands still, and a frame that stays is saved once.
 	var idle := sherlock.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 53 and is_equal_approx(idle.duration(), 8.0), "idle has 53 frames over 8 s")
+	_check(idle.frame_count() == 166 and is_equal_approx(idle.duration(), 8.0), "idle has 166 frames over 8 s")
 	_check(is_equal_approx(sherlock.get_clip("dance_violin_solo").seconds, 4.0), "Violin Solo lasts four seconds")
-	# The long dance is saved at 70% size, to keep its memory down, and drawn back up to full size.
+	# His own dances are saved at fewer pixels, to keep their memory down, and drawn back up to full size.
 	var case := sherlock.get_clip("dance_on_the_case")
-	_check(is_equal_approx(case.seconds, 9.6) and absf(case.frames(true).scale - 1.0 / 0.7) < 0.001,
-		"On the Case lasts 9.6 s and is drawn at 1/0.7 of its saved size")
+	_check(is_equal_approx(case.seconds, 9.6) and absf(case.frames(true).scale - 1.0 / 0.6) < 0.001,
+		"On the Case lasts 9.6 s and is drawn at 1/0.6 of its saved size")
 	_check(_unshrunk(sherlock), "no clip of Sherlock is shrunk on loading")
+	_check(_thirty_a_second(sherlock), "every clip of Sherlock is drawn at 30 frames a second")
+	_check(_plays_unevenly(sherlock, 30) == [] and _plays_unevenly(sherlock, 60) == [],
+		"at 30 and at 60 frames a second the app shows every picture of every clip, each for its own time: %s %s"
+		% [_plays_unevenly(sherlock, 30), _plays_unevenly(sherlock, 60)])
+	_check(_no_stray_pictures("res://characters/sherlock") == [], "no picture is left in Sherlock's folder that his character.json does not use: %s"
+		% [_no_stray_pictures("res://characters/sherlock")])
 	sherlock.close()
 
 
 func _test_dracula() -> void:
-	print("Dracula (picture character drawn with tools/chibi_art.py)")
+	print("Dracula (picture character made from one picture with tools/paper_puppet.py)")
 	var result: Variant = SpritePackLoader.load_pack("dracula", "res://characters/dracula")
 	_check(result is SpriteCharacter, "Dracula loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
 		return
 	var dracula: SpriteCharacter = result
 	_check(dracula.load_now(true) and dracula.problem() == "", "every clip of Dracula decodes")
-	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 162.0) and dracula.clip_names().size() == 9,
+	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 159.0) and dracula.clip_names().size() == 9,
 		"name, height and nine clips")
 	var dance_names := _dance_names(dracula)
 	_check(dance_names == ["Cape Swish", "Bat Swarm", "Night Flight"], "dances in order: %s" % [dance_names])
+	# Between the things he does he stands still, and a frame that stays is saved once.
 	var idle := dracula.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 120 and is_equal_approx(idle.duration(), 8.0), "idle has 120 frames over 8 s")
+	_check(idle.frame_count() == 161 and is_equal_approx(idle.duration(), 8.0), "idle has 161 frames over 8 s")
+	# The long dances are saved at fewer pixels, to keep their memory down, and drawn back up to full size.
 	var flight := dracula.get_clip("dance_night_flight")
 	_check(is_equal_approx(flight.seconds, 10.0) and absf(flight.frames(true).scale - 1.0 / 0.6) < 0.001,
 		"Night Flight lasts 10 s and is drawn at 1/0.6 of its saved size")
+	var swarm := dracula.get_clip("dance_bat_swarm")
+	_check(is_equal_approx(swarm.seconds, 4.0) and absf(swarm.frames(true).scale - 1.0 / 0.7) < 0.001,
+		"Bat Swarm lasts 4 s and is drawn at 1/0.7 of its saved size")
 	_check(not dracula.has_clip("action_bat_swarm") and dracula.has_clip("dance_bat_swarm"), "Bat Swarm is a dance")
 	_check(_unshrunk(dracula), "no clip of Dracula is shrunk on loading")
+	_check(_thirty_a_second(dracula), "every clip of Dracula is drawn at 30 frames a second")
+	_check(_plays_unevenly(dracula, 30) == [] and _plays_unevenly(dracula, 60) == [],
+		"at 30 and at 60 frames a second the app shows every picture of every clip, each for its own time: %s %s"
+		% [_plays_unevenly(dracula, 30), _plays_unevenly(dracula, 60)])
+	_check(_no_stray_pictures("res://characters/dracula") == [], "no picture is left in Dracula's folder that his character.json does not use: %s"
+		% [_no_stray_pictures("res://characters/dracula")])
+	# His walk ends with its first frame once more, for the app's sake; an export leaves that out.
+	var walk := dracula.get_clip("walk").frames(true)
+	var exported: Variant = FrameExporter.clip_frames("res://characters/dracula", "walk")
+	var seconds := 0.0
+	if exported is FrameExporter.Clip:
+		for d in (exported as FrameExporter.Clip).durations:
+			seconds += d
+	_check(walk.frame_count() == 19 and exported is FrameExporter.Clip and (exported as FrameExporter.Clip).frames.size() == 18
+			and absf(seconds - 0.6) < 0.0005 and absf((exported as FrameExporter.Clip).durations[0] - 1.0 / 30.0) < 0.001,
+		"his walk is 18 pictures and the first once more; exported, it is the 18, a thirtieth of a second each")
 	dracula.close()
 
 
+## True if every clip of [param character] changes frame thirty times a second: every change
+## comes half a screen refresh (1/120 s) before a whole number of thirtieths of a second, which
+## is how tools/paper_puppet.py times them (see timings() there), no frame is shown for less
+## than about a thirtieth, and a frame shown for longer holds still for a whole number of
+## them. A looping clip may end with its first frame once more, for the last 1/120 s.
+func _thirty_a_second(character: SpriteCharacter) -> bool:
+	for key: String in character.clip_names():
+		var clip := character.get_clip(key).frames(true)
+		if clip == null:
+			return false
+		var count := clip.ends.size()
+		var before := 0.0
+		for i in range(count):
+			var end := clip.ends[i]
+			var ends_the_clip := i == count - 1
+			var ticks := (end + (0.0 if ends_the_clip else 1.0 / 120.0)) * 30.0
+			if absf(ticks - roundf(ticks)) > 0.05:
+				return false
+			if end - before < (0.004 if ends_the_clip else 0.024):
+				return false
+			before = end
+	return true
+
+
+## Plays every clip of [param character] the way the app does when it draws [param fps] times a
+## second, for four runs of the clip: the clip's time is the sum of the times between the app's
+## frames (which are never exactly 1/fps), and the frame shown is the first that ends after
+## it, as [method SpriteClip.frame_at] picks it. Returns the names of the clips in which a
+## picture was skipped, or was shown for more or fewer of the app's frames than its time in
+## the clip asks for. Smooth playing means an empty list.
+## [br]A clip's last frame is the same picture as its first (see timings() in
+## tools/paper_puppet.py), so the two count as one picture, held across the moment the clip
+## starts again.
+func _plays_unevenly(character: SpriteCharacter, fps: int) -> Array:
+	var uneven := []
+	for key: String in character.clip_names():
+		var clip := character.get_clip(key).frames(true)
+		if clip == null:
+			uneven.append(key)
+			continue
+		var count := clip.frame_count()
+		if count < 3:
+			continue
+		var images: Array = clip.get("_images")
+		if not FrameExporter.same_picture(images[0], images[count - 1]):
+			uneven.append(key + " (does not end on its first picture)")
+			continue
+		var length := clip.duration()
+		var pictures := count - 1
+		# How many thirtieths of a second each picture is shown for.
+		var wanted := PackedInt32Array()
+		wanted.append(roundi((clip.ends[0] + length - clip.ends[count - 2]) * 30.0))
+		for i in range(1, pictures):
+			wanted.append(roundi((clip.ends[i] - clip.ends[i - 1]) * 30.0))
+		var time := 0.0
+		var showing := 0
+		var shown := 1
+		var changes := 0
+		var ok := true
+		for step in range(1, int(4.0 * length * fps) + 1):
+			time += 1.0 / fps + 0.0004 * sin(step * 12.9898)
+			var frame := mini(clip.ends.bsearch(fmod(time, length), false), count - 1)
+			var picture := frame % pictures
+			if picture == showing:
+				shown += 1
+				continue
+			# (The first showing began part of the way through its picture's time.)
+			if (picture - showing + pictures) % pictures != 1 or (changes > 0 and shown * 30 != wanted[showing] * fps):
+				ok = false
+				break
+			changes += 1
+			showing = picture
+			shown = 1
+		if not ok:
+			uneven.append(key)
+	return uneven
+
+
+## The picture files in the pack folder [param dir] that its character.json does not name:
+## leftovers of an older look, which must not ship. (A pack's working files are in folders
+## whose names start with "_", which are not looked into.)
+func _no_stray_pictures(dir: String) -> Array:
+	var manifest: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(dir.path_join("character.json")))
+	var named := {}
+	if manifest is Dictionary and (manifest as Dictionary).get("clips") is Dictionary:
+		for clip: Variant in ((manifest as Dictionary)["clips"] as Dictionary).values():
+			if clip is Dictionary:
+				named[str((clip as Dictionary).get("file", ""))] = true
+	var stray := []
+	for file in SpritePackLoader.list_files(dir):
+		if SpritePackLoader.is_image(file) and not named.has(file):
+			stray.append(file)
+	return stray
+
+
 func _test_pebble() -> void:
-	print("Pebble (picture character drawn with tools/chibi_art.py)")
+	print("Pebble (a picture puppet made with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("pebble", "res://characters/pebble")
 	_check(result is SpriteCharacter, "Pebble loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
 		return
 	var pebble: SpriteCharacter = result
 	_check(pebble.load_now(true) and pebble.problem() == "", "every clip of Pebble decodes")
-	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 156.0) and pebble.clip_names().size() == 10,
+	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 158.0) and pebble.clip_names().size() == 10,
 		"name, height and ten clips")
 	var dance_names := _dance_names(pebble)
 	_check(dance_names == ["Flipper Flap", "Belly Slide", "Fish Snack", "Snow Day"], "dances in order: %s" % [dance_names])
 	var idle := pebble.get_clip("idle").frames(true)
-	_check(idle.frame_count() == 74 and is_equal_approx(idle.duration(), 8.0), "idle has 74 frames over 8 s")
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
 	# Its three dances are saved at fewer pixels and drawn back up to full size.
 	var scales := {"dance_belly_slide": 0.75, "dance_fish_snack": 0.7, "dance_snow_day": 0.65}
 	var full_size := true
@@ -380,6 +623,63 @@ func _test_jester() -> void:
 	jester.close()
 
 
+func _test_frankie() -> void:
+	print("Frankie (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("frankie", "res://characters/frankie")
+	_check(result is SpriteCharacter, "Frankie loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var frankie: SpriteCharacter = result
+	_check(frankie.load_now(true) and frankie.problem() == "", "every clip of Frankie decodes")
+	_check(frankie.display_name == "Frankie" and is_equal_approx(frankie.preferred_height, 181.0) and frankie.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(frankie)
+	_check(dance_names == ["Monster Bop", "It's Alive!", "Lose His Head", "Monster Mash"], "dances in order: %s" % [dance_names])
+	var idle := frankie.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_monster_mash": 0.7, "dance_its_alive": 0.62, "dance_lose_his_head": 0.62}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(frankie.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	_check(is_equal_approx(frankie.get_clip("dance_its_alive").seconds, 4.0) and is_equal_approx(frankie.get_clip("dance_lose_his_head").seconds, 4.0),
+		"It's Alive! and Lose His Head last 4 s each")
+	_check(_unshrunk(frankie), "no clip of Frankie is shrunk on loading")
+	frankie.close()
+
+
+func _test_biscuit() -> void:
+	print("Biscuit (a picture puppet made with tools/puppet_art.py, whose artwork faces left)")
+	var result: Variant = SpritePackLoader.load_pack("biscuit", "res://characters/biscuit")
+	_check(result is SpriteCharacter, "Biscuit loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var biscuit: SpriteCharacter = result
+	_check(biscuit.load_now(true) and biscuit.problem() == "", "every clip of Biscuit decodes")
+	_check(biscuit.display_name == "Biscuit" and is_equal_approx(biscuit.preferred_height, 140.0) and biscuit.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Its picture looks to the left, so the app has to mirror it when it walks to the right.
+	_check(biscuit.natural_facing == -1, "its artwork faces left")
+	var dance_names := _dance_names(biscuit)
+	_check(dance_names == ["Tippy Taps", "Biscuit Time", "Good Dog!", "Zoomies"], "dances in order: %s" % [dance_names])
+	var idle := biscuit.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_zoomies": 0.75, "dance_biscuit_time": 0.75, "dance_good_dog": 0.7}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(biscuit.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(biscuit.get_clip("dance_good_dog").seconds, 8.0) and is_equal_approx(biscuit.get_clip("dance_zoomies").seconds, 4.0),
+		"Good Dog! lasts 8 s and Zoomies 4 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not biscuit.has_clip(key):
+			_check(false, "Biscuit has a %s clip" % key)
+	_check(_unshrunk(biscuit), "no clip of Biscuit is shrunk on loading")
+	biscuit.close()
+
+
 ## The names of [param character]'s dances, in the order the app lists them.
 func _dance_names(character: SpriteCharacter) -> Array:
 	var names := []
@@ -420,13 +720,14 @@ func _test_ember() -> void:
 	ember.close()
 
 
-## Lark the bard and Rowan the swordsman: drawn by characters/<id>/_source/make_frames.py with the
-## kit in characters/_chibi, saved as WebP sprite sheets.
+## Lark the bard and Rowan the swordsman: each made from one picture, cut into parts and
+## animated by characters/<id>/_source/make_frames.py with tools/puppet_art.py, and saved as WebP
+## sprite sheets.
 func _test_bard_and_swordsman() -> void:
-	print("Lark and Rowan (picture characters drawn by the chibi kit)")
+	print("Lark and Rowan (picture puppets made with tools/puppet_art.py)")
 	var expected := {
-		"lark": ["Lark", 167.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
-		"rowan": ["Rowan", 162.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
+		"lark": ["Lark", 162.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
+		"rowan": ["Rowan", 168.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
 	}
 	for id: String in expected:
 		var want: Array = expected[id]
@@ -604,6 +905,309 @@ func _test_background_work() -> void:
 	for file in ["idle.png", "walk.png", "sit.png"]:
 		DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
+
+
+## A buddy let go of while its animations are decoded or its clips checked in the background, with
+## the pool's threads for such work kept busy so that it is still queued: letting go never waits,
+## the work never finds the buddy gone (once "SCRIPT ERROR: Attempt to call function
+## 'null::_run_decode (Callable)' on a null instance"), and nothing is left running or un-waited.
+func _test_letting_go_mid_work() -> void:
+	print("Background work for a buddy let go of while it is queued or under way")
+	var dir := "user://_test_letting_go"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var picture := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(10, 10, 20, 40), Color.GREEN)
+	for file in ["idle.png", "walk.png", "sit.png", "dance_wiggle.png"]:
+		picture.save_png(dir.path_join(file))
+	var errors := _script_errors.count
+	var abandoned := BackgroundWork.abandoned()
+
+	# Its animation waits to be decoded.
+	var forgotten := BackgroundWork.forgotten()
+	var busy := _keep_background_busy(300)
+	var took := _let_go_mid_decode(dir)
+	var handed_over := BackgroundWork.forgotten() > forgotten
+	var finished := _background_work_done(busy, 5000)
+	_check(took < 100 and handed_over,
+		"a buddy let go of while an animation waits to be decoded is gone at once (%d ms), its task left for BackgroundWork to wait for" % took)
+	_check(finished and _script_errors.count == errors and BackgroundWork.abandoned() == abandoned,
+		"and once the work queued before it has run, nothing went wrong and nothing is running (%d running, %d script errors, %d abandoned)"
+			% [BackgroundWork.running(), _script_errors.count - errors, BackgroundWork.abandoned() - abandoned])
+
+	# Its clips wait to be checked.
+	busy = _keep_background_busy(300)
+	took = _let_go_mid_check(dir)
+	finished = _background_work_done(busy, 5000)
+	_check(took < 100 and finished and _script_errors.count == errors and BackgroundWork.abandoned() == abandoned,
+		"the same for a buddy let go of while its clips wait to be checked (%d ms; %d running, %d script errors, %d abandoned)"
+			% [took, BackgroundWork.running(), _script_errors.count - errors, BackgroundWork.abandoned() - abandoned])
+
+	# Its clips are being checked: the check stops after the clip it is on.
+	var gate := Semaphore.new()
+	var started := Semaphore.new()
+	var checked := [0]
+	var lock := Mutex.new()
+	var held_check := func() -> String:
+		lock.lock()
+		checked[0] += 1
+		lock.unlock()
+		started.post()
+		_held_until(gate, 2000)
+		return ""
+	took = _let_go_while_checking(held_check, started)
+	gate.post()
+	finished = _background_work_done([], 5000)
+	_check(took < 100 and finished and checked[0] == 1 and _script_errors.count == errors,
+		"a buddy let go of while one of its clips is being checked is gone at once (%d ms), and the check stops after that clip (%d of 3 checked)"
+			% [took, checked[0]])
+
+	# Its animation is being decoded.
+	gate = Semaphore.new()
+	started = Semaphore.new()
+	var held_decode := func() -> Variant:
+		started.post()
+		_held_until(gate, 2000)
+		return "nothing decoded (on purpose)"
+	took = _let_go_while_decoding(held_decode, started)
+	gate.post()
+	finished = _background_work_done([], 5000)
+	_check(took < 100 and finished and _script_errors.count == errors,
+		"an animation let go of while it is being decoded is gone at once, without waiting for it (%d ms)" % took)
+	# Its task is done now, and is waited for by the next post(), or here by stop().
+	forgotten = BackgroundWork.forgotten()
+	_check(forgotten > 0 and BackgroundWork.stop() and BackgroundWork.forgotten() == 0,
+		"and every task left to BackgroundWork is waited for once it is done (%d before stopping, %d after)"
+			% [forgotten, BackgroundWork.forgotten()])
+	BackgroundWork.restart()
+
+	# Work whose object has gone all the same (not the app's own way of posting any more).
+	busy = _keep_background_busy(100)
+	print("  (BackgroundWork prints that a piece of work was not run next: its object is gone on purpose.)")
+	var orphan := BackgroundWork.post(_work_of_something_gone(), "the work of something gone")
+	WorkerThreadPool.wait_for_task_completion(orphan)
+	finished = _background_work_done(busy, 5000)
+	_check(finished and BackgroundWork.abandoned() == abandoned + 1 and _script_errors.count == errors,
+		"work whose object has gone by the time a thread gets to it is not run, and is still counted as finished (%d running, %d abandoned, %d script errors)"
+			% [BackgroundWork.running(), BackgroundWork.abandoned() - abandoned, _script_errors.count - errors])
+
+	# Work whose call fails all the same, although it is valid: the script error stops only the
+	# call, and the work still counts as finished, so stop() is not left waiting for it.
+	var failing := Callable(OS, "delay_msec").bind(1, 2)  # (one argument too many)
+	print("  (A SCRIPT ERROR about 'delay_msec' follows: a call that fails, on purpose.)")
+	abandoned = BackgroundWork.abandoned()
+	_script_errors.expect(1)
+	var failed := BackgroundWork.post(failing, "a call that fails")
+	WorkerThreadPool.wait_for_task_completion(failed)
+	finished = _background_work_done([], 2000)
+	var came := _script_errors.stop_expecting()
+	var stopped := BackgroundWork.stop(2000)
+	BackgroundWork.restart()
+	_check(failing.is_valid() and finished and stopped and came == 1 and _script_errors.count == errors
+			and BackgroundWork.abandoned() == abandoned,
+		"valid work whose call fails is still counted as finished (%d running, stop() %s; %d script error from it, as expected, and %d others)"
+			% [BackgroundWork.running(), stopped, came, _script_errors.count - errors])
+	for file in ["idle.png", "walk.png", "sit.png", "dance_wiggle.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+## Keeps the thread pool's threads for background work busy for [param ms] milliseconds (Godot
+## runs only a few such tasks at once, and queues the rest behind them), and returns the tasks.
+func _keep_background_busy(ms: int) -> Array[int]:
+	var threads: int = ProjectSettings.get_setting("threading/worker_pool/max_threads", -1)
+	if threads < 0:
+		threads = OS.get_processor_count()
+	var ratio: float = ProjectSettings.get_setting("threading/worker_pool/low_priority_thread_ratio", 0.3)
+	var at_once := clampi(int(threads * ratio), 1, maxi(1, threads - 1))
+	var busy: Array[int] = []
+	for i in range(at_once):
+		busy.append(BackgroundWork.post(Callable(OS, "delay_msec").bind(ms), "keeping a thread busy"))
+	return busy
+
+
+## Waits (at most [param ms] milliseconds) until no background work is running, then for the
+## tasks in [param busy]. True if it all finished.
+func _background_work_done(busy: Array[int], ms: int) -> bool:
+	var give_up := Time.get_ticks_msec() + ms
+	while BackgroundWork.running() > 0 and Time.get_ticks_msec() < give_up:
+		OS.delay_msec(5)
+	var done := BackgroundWork.running() == 0
+	for task in busy:
+		if done:
+			WorkerThreadPool.wait_for_task_completion(task)
+		else:
+			BackgroundWork.forget(task)
+	return done
+
+
+## Waits on another thread until [param gate] is let through, or [param ms] milliseconds have
+## gone by.
+static func _held_until(gate: Semaphore, ms: int) -> void:
+	var give_up := Time.get_ticks_msec() + ms
+	while not gate.try_wait() and Time.get_ticks_msec() < give_up:
+		OS.delay_msec(2)
+
+
+## Opens the buddy in [param dir], asks for its walking animation (decoded in the background) and
+## lets go of the buddy straight away. Returns how long letting go took, in milliseconds. (All in
+## here, so that nothing of the caller's keeps the buddy.)
+func _let_go_mid_decode(dir: String) -> int:
+	var buddy: SpriteCharacter = SpritePackLoader.load_pack("letting-go", dir)
+	buddy.prepare("walk")
+	var started := Time.get_ticks_msec()
+	buddy = null
+	return Time.get_ticks_msec() - started
+
+
+## Opens the buddy in [param dir], has it check its clips in the background, and lets go of it
+## straight away. Returns how long letting go took, in milliseconds.
+func _let_go_mid_check(dir: String) -> int:
+	var buddy: SpriteCharacter = SpritePackLoader.load_pack("letting-go", dir)
+	buddy.check_clips()
+	var started := Time.get_ticks_msec()
+	buddy = null
+	return Time.get_ticks_msec() - started
+
+
+## A buddy of three clips besides its idle one, each checked by [param check]; has it check them,
+## waits until [param started] says the first check has begun, and lets go of the buddy. Returns
+## how long letting go took, in milliseconds.
+func _let_go_while_checking(check: Callable, started: Semaphore) -> int:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var images: Array[Image] = [image]
+	var idle := SpriteClip.create(images, Vector2i(4, 4))
+	idle.ends = PackedFloat64Array([1.0])
+	var never := func() -> Variant: return "not decoded (on purpose)"
+	var clips := {"idle": LazyClip.new("idle", "", 1.0, "a test", never, idle)}
+	for key in ["walk", "sit", "sleep"]:
+		clips[key] = LazyClip.new(key, "", 1.0, "a test", never, null, true, check)
+	var buddy: SpriteCharacter = SpriteCharacter.create("held", "Held", clips, 100.0, 1, false)
+	buddy.check_clips()
+	_held_until(started, 2000)
+	var at := Time.get_ticks_msec()
+	buddy = null
+	return Time.get_ticks_msec() - at
+
+
+## An animation decoded by [param decode]: asks for it, waits until [param started] says the
+## decoding has begun, and lets go of it. Returns how long letting go took, in milliseconds.
+func _let_go_while_decoding(decode: Callable, started: Semaphore) -> int:
+	var clip := LazyClip.new("walk", "", 1.0, "a test", decode)
+	clip.fetch()
+	_held_until(started, 2000)
+	var at := Time.get_ticks_msec()
+	clip = null
+	return Time.get_ticks_msec() - at
+
+
+## Something with work to do, for [method _work_of_something_gone].
+class Doomed:
+	## Does nothing (it is never meant to run).
+	func work() -> void:
+		pass
+
+
+## A [Callable] for the work of an object that is already gone.
+func _work_of_something_gone() -> Callable:
+	return Callable(Doomed.new(), "work")
+
+
+## Buddies closed while their clips wait to be checked and their animations to be decoded, every
+## piece of it slow, with the pool's threads for such work kept busy so that it is all still
+## queued: all of it is called off before any of it is waited for, so none of it runs, and closing
+## is over about as soon as the work queued before it is. (Each clip's decoding used to be called
+## off only once the one before it had been waited for; by then Godot had already started it, as
+## it starts the next task in the queue as soon as one ends, so every queued decode ran in full.)
+## The same for the library closing several buddies, and for the app as it quits.
+func _test_closing_mid_work() -> void:
+	print("Closing buddies whose background work is queued")
+	const BUSY_MS := 200  # the work queued before theirs
+	const SLOW_MS := 500  # each check of a clip, and each decode
+	var ran := [0]
+	var lock := Mutex.new()
+	var slow_decode := func() -> Variant:
+		OS.delay_msec(SLOW_MS)
+		lock.lock()
+		ran[0] += 1
+		lock.unlock()
+		return "nothing decoded (on purpose)"
+	var slow_check := func() -> String:
+		OS.delay_msec(SLOW_MS)
+		lock.lock()
+		ran[0] += 1
+		lock.unlock()
+		return ""
+	var errors := _script_errors.count
+
+	var busy := _keep_background_busy(BUSY_MS)
+	var buddy := _slow_busy_buddy("slow", slow_decode, slow_check)
+	var started := Time.get_ticks_msec()
+	buddy.close()
+	var took := Time.get_ticks_msec() - started
+	var finished := _background_work_done(busy, 5000)
+	_check(took < SLOW_MS and ran[0] == 0 and finished,
+		"a buddy closed while its clips wait to be checked and 4 animations to be decoded is closed in less than one decode's time (%d ms, each %d ms, the work before it %d ms), with none of that run (%d of 8 ran)"
+			% [took, SLOW_MS, BUSY_MS, ran[0]])
+
+	# The library calls off every buddy's work before it closes any of them. (Looking through the
+	# folders takes scan() a moment of its own, which is not counted.)
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	started = Time.get_ticks_msec()
+	library.scan()
+	var looking := Time.get_ticks_msec() - started
+	library.close_all()
+	for way in ["close_all()", "scan()"]:
+		ran[0] = 0
+		busy = _keep_background_busy(BUSY_MS)
+		for id in ["slow-a", "slow-b", "slow-c"]:
+			library._loaded[id] = _slow_busy_buddy(id, slow_decode, slow_check)
+		started = Time.get_ticks_msec()
+		if way == "scan()":
+			library.scan()
+		else:
+			library.close_all()
+		took = Time.get_ticks_msec() - started - (looking if way == "scan()" else 0)
+		finished = _background_work_done(busy, 10000)
+		_check(took < SLOW_MS and ran[0] == 0 and finished and not library._loaded.has("slow-a"),
+			"the same for three such buddies closed by the library's %s (%d ms, with none of their work run: %d of 24 ran)"
+				% [way, took, ran[0]])
+	library.close_all()
+
+	# The app, as it quits, calls off its buddies' work before it waits for all background work.
+	var app := BuddyDesktopApp.new()
+	ran[0] = 0
+	busy = _keep_background_busy(BUSY_MS)
+	app.library._loaded["slow-q"] = _slow_busy_buddy("slow-q", slow_decode, slow_check)
+	started = Time.get_ticks_msec()
+	app._finish_background_work()
+	took = Time.get_ticks_msec() - started
+	BackgroundWork.restart()
+	finished = _background_work_done(busy, 10000)
+	_check(took < SLOW_MS and ran[0] == 0 and finished,
+		"and the app, as it quits, does not wait for the work its buddies had queued (%d ms, %d of 8 ran)" % [took, ran[0]])
+	app.free()
+	_check(_script_errors.count == errors and BackgroundWork.running() == 0,
+		"(and nothing went wrong: %d script errors, %d running)" % [_script_errors.count - errors, BackgroundWork.running()])
+
+
+## A made-up buddy of four clips besides its idle one, each decoded by [param decode] and checked
+## by [param check], with its check and the decoding of every clip set going.
+func _slow_busy_buddy(id: String, decode: Callable, check: Callable) -> SpriteCharacter:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var images: Array[Image] = [image]
+	var idle := SpriteClip.create(images, Vector2i(4, 4))
+	idle.ends = PackedFloat64Array([1.0])
+	var never := func() -> Variant: return "not decoded (on purpose)"
+	var clips := {"idle": LazyClip.new("idle", "", 1.0, "a test", never, idle)}
+	var keys := ["walk", "sit", "sleep", "dance_slow"]
+	for key: String in keys:
+		clips[key] = LazyClip.new(key, "", 1.0, "a test", decode, null, true, check)
+	var buddy: SpriteCharacter = SpriteCharacter.create(id, id, clips, 100.0, 1, false)
+	buddy.check_clips()
+	for key: String in keys:
+		buddy.prepare(key)
+	return buddy
 
 
 func _test_painter() -> void:
@@ -794,9 +1398,8 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
-	_check(not ids.has("_chibi"), "the library skips the drawing kit")
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
 	_check(remix is DrawnCharacter and remix.is_rigged, "Remix is drawn and rigged")
@@ -812,7 +1415,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -982,70 +1585,45 @@ func _test_actions() -> void:
 	brain.set_character(remix)
 	_check(not brain.is_acting() and not brain.do_action("action_skate_off") and remix.action_clips.is_empty(),
 		"a character without the action stops it, and has none to do")
+
+	# Among other mates: a journey is only set off on by itself where it fits between them, and the
+	# others keep out of its way while it goes (see MateBrain.reach and MateCrowd).
+	settings.set_move_enabled("kori/action_skate_off", true)
+	var skater := _standing_brain(kori, settings, clock, conductor, 800.0)
+	var left_one := _standing_brain(remix, settings, clock, conductor, 700.0, 2)
+	var right_one := _standing_brain(remix, settings, clock, conductor, 900.0, 3)
+	var three: Array[MateBrain] = [left_one, skater, right_one]
+	MateCrowd.step(three, 1.0 / 60.0)
+	_check(not skater.start_random_action(), "hemmed in by the others, it does not skate off by itself")
+	right_one.place(1500.0, 900.0)
+	MateCrowd.step(three, 1.0 / 60.0)
+	_check(skater.start_random_action() and skater.reach().y > skater.foot_x + 2.0 * 150.0,
+		"with room on one side it does, that way, and its journey is the floor it is about to cover")
+	MateCrowd.step(three, 1.0 / 60.0)
+	_check(right_one.free_span().x >= skater.reach().y, "the mate on that side leaves it room: %s past %s" % [
+		right_one.free_span().x, skater.reach().y])
 	library.close_all()
 
 
-func _test_crowd() -> void:
-	print("The other mates")
+func _test_meet_ups() -> void:
+	print("Meeting up")
 	var clock := BeatClock.new()
 	var now := [0.0]
 	clock.time_source = func() -> float: return now[0]
 	var conductor := Conductor.new(clock)
 	var settings := _quiet_settings()
-	settings.mingle = false
+	settings.wander = true
 	var library := CharacterLibrary.new()
 	library.scan()
 	var remix := library.load_character("remix")
-	var crowd := Crowd.new(clock, conductor)
-	var one := _standing_brain(remix, settings, clock, conductor, 800.0, 1)
-	var two := _standing_brain(remix, settings, clock, conductor, 800.0, 2)
-	crowd.add(one)
-	crowd.add(two)
-	_check(one.crowd() == crowd and crowd.mates.size() == 2, "mates join the crowd")
+	var meet_ups := MeetUps.new(clock, conductor)
+	var one := _standing_brain(remix, settings, clock, conductor, 500.0, 1)
+	var two := _standing_brain(remix, settings, clock, conductor, 900.0, 2)
+	meet_ups.add(one)
+	meet_ups.add(two)
+	_check(one.meet_ups() == meet_ups and meet_ups.mates.size() == 2, "mates join in")
 
-	# Two on the very same spot step apart.
-	_run([one, two], 1.0, now)
-	_check(absf(one.foot_x - two.foot_x) >= one.half_width() + two.half_width() - 2.0,
-		"two mates on the same spot step apart: %d apart" % absf(one.foot_x - two.foot_x))
-
-	# Carried into another, it pushes it along the floor.
-	one.place(600.0, 900.0)
-	two.place(800.0, 900.0)
-	_run([one, two], 0.2, now)
-	one.begin_drag()
-	for i in range(30):
-		one.drag_to(600.0 + i * 5.0, 900.0)
-		_run([one, two], 1.0 / 60.0, now)
-	_check(two.foot_x > 800.0 and two.state != MateBrain.State.FALL and is_equal_approx(two.foot_y, 900.0),
-		"a carried mate pushes another along the floor: %d" % two.foot_x)
-	one.end_drag()
-
-	# Thrown hard at another, it bounces off, and the other is knocked flying.
-	one.place(500.0, 880.0)
-	two.place(800.0, 900.0)
-	one.drop(26.0 * 150.0, 0.0)
-	var knocked := false
-	for _i in range(120):
-		now[0] += 1.0 / 60.0
-		one.update(1.0 / 60.0)
-		two.update(1.0 / 60.0)
-		knocked = knocked or two.state == MateBrain.State.FALL
-	_check(knocked, "thrown hard at another, it knocks it flying")
-	_run([one, two], 3.0, now)
-	_check(is_equal_approx(one.foot_y, 900.0) and is_equal_approx(two.foot_y, 900.0), "and both land on the floor again")
-
-	settings.collide = false
-	one.place(800.0, 900.0)
-	two.place(800.0, 900.0)
-	_run([one, two], 1.0, now)
-	_check(is_equal_approx(one.foot_x, two.foot_x), "with \"Bump into each other\" off, they pass through each other")
-	settings.collide = true
-
-	# Meeting up: two mates a little way apart get together, say hello and dance in step.
-	settings.mingle = true
-	settings.wander = true
-	one.place(500.0, 900.0)
-	two.place(900.0, 900.0)
+	# Two mates a little way apart get together, say hello and dance in step.
 	one.wake()
 	two.wake()
 	var met := false
@@ -1061,9 +1639,26 @@ func _test_crowd() -> void:
 	_run([one, two], 30.0, now)
 	_check(one.gathering() == null and two.gathering() == null, "afterwards they go back to what they were doing")
 
-	crowd.remove(two)
-	_check(two.crowd() == null and crowd.mates == [one], "a mate that goes leaves the crowd")
-	crowd.clear()
+	# Switched off, or on another screen, they keep to themselves.
+	var three := _standing_brain(remix, settings, clock, conductor, 700.0, 3)
+	three.left_x = 1600.0
+	three.right_x = 3200.0
+	three.place(1700.0, 900.0)
+	meet_ups.add(three)
+	_check(not three.open_to(one) and not one.open_to(three), "mates on different screens never meet")
+	settings.mingle = false
+	var lonely := _standing_brain(remix, settings, clock, conductor, 300.0, 4)
+	var other := _standing_brain(remix, settings, clock, conductor, 450.0, 5)
+	var apart := MeetUps.new(clock, conductor)
+	apart.add(lonely)
+	apart.add(other)
+	_run([lonely, other], 10.0, now)
+	_check(lonely.gathering() == null and other.gathering() == null, "with \"Meet up and dance together\" off, they do not")
+	apart.clear()
+
+	meet_ups.remove(two)
+	_check(two.meet_ups() == null and not meet_ups.mates.has(two), "a mate that goes leaves")
+	meet_ups.clear()
 	library.close_all()
 
 
@@ -1467,6 +2062,21 @@ func _test_exporter() -> void:
 	var again: Variant = GifDecoder.decode_file((gif_path as PackedStringArray)[0]) if gif_path is PackedStringArray else gif_path
 	_check(again is GifDecoder.Decoded and (again as GifDecoder.Decoded).frames.size() == 8, "an animated GIF")
 
+	# Two frames are the same picture if they look the same: what colour is kept under a wholly
+	# see-through pixel does not count.
+	var one := Image.create_empty(4, 2, false, Image.FORMAT_RGBA8)
+	one.set_pixel(1, 0, Color8(200, 40, 40, 255))
+	one.set_pixel(2, 1, Color8(10, 20, 30, 128))
+	var other := one.duplicate() as Image
+	other.set_pixel(0, 0, Color8(90, 90, 90, 0))
+	var changed := one.duplicate() as Image
+	changed.set_pixel(1, 0, Color8(200, 40, 41, 255))
+	var fainter := one.duplicate() as Image
+	fainter.set_pixel(2, 1, Color8(10, 20, 30, 127))
+	_check(FrameExporter.same_picture(one, other) and not FrameExporter.same_picture(one, changed)
+			and not FrameExporter.same_picture(one, fainter) and not FrameExporter.same_picture(one, Image.create_empty(4, 3, false, Image.FORMAT_RGBA8)),
+		"frames are compared by what they show, whatever colour hides under their see-through pixels")
+
 
 func _test_ai_prompt() -> void:
 	print("AI prompts")
@@ -1512,6 +2122,8 @@ func _test_ai_keys() -> void:
 	_check(AiKeys.get_key(AiKeys.ANTHROPIC) == "ENV-FAKE-9999" and AiKeys.key_source(AiKeys.ANTHROPIC) == "ANTHROPIC_API_KEY", "an environment variable works too")
 	OS.unset_environment("ANTHROPIC_API_KEY")
 	_check(AiKeys.remove_key(AiKeys.GEMINI) == "" and not AiKeys.has_key(AiKeys.GEMINI), "a key can be removed")
+	_check(not FileAccess.file_exists(AiKeys.file_path) and AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_TEXT) == AiKeys.DEFAULT_MODELS["gemini/text"],
+		"with the last key gone and nothing else kept, no file is left (Godot reports an error when it encrypts nothing)")
 	_check(AiKeys.model(AiKeys.GEMINI, AiKeys.KIND_IMAGE) == AiKeys.DEFAULT_MODELS["gemini/image"], "models start at the defaults")
 	AiKeys.set_model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT, "my-model")
 	_check(AiKeys.model(AiKeys.ANTHROPIC, AiKeys.KIND_TEXT) == "my-model", "a model can be chosen")
@@ -2830,3 +3442,5465 @@ func _test_screen_scale() -> void:
 	DesktopInfo.fake = {"scale": 1.25}
 	_check(DesktopInfo.desktop_scale() == 1.25, "the desktop's own scale is read (X11's Xft.dpi)")
 	DesktopInfo.fake = {}
+
+
+func _test_redraws() -> void:
+	print("Performance: a mate is only drawn when it would look different")
+	var o := CommandLine.parse(PackedStringArray(["--dance", "--nap", "--character", "kori"]))
+	_check(o.dance and o.nap and o.character == "kori" and not o.is_batch(), "--dance and --nap start the mates dancing or asleep")
+	var library := CharacterLibrary.new()
+	library.scan()
+
+	# Which picture of a picture character shows: its key changes with each picture of the clip.
+	var kori: SpriteCharacter = SpritePackLoader.load_pack("kori", "res://characters/kori")
+	var idle := kori.get_clip("idle").frames(true)
+	var frame := CharacterFrame.new()
+	frame.clip = "idle"
+	var changes := 0
+	var last := kori.picture_key(frame)
+	var sequence_right := true
+	for i in range(300):
+		frame.clip_time = i / 30.0
+		var key := kori.picture_key(frame)
+		if key != last:
+			changes += 1
+		last = key
+		sequence_right = sequence_right and idle.frame_at(frame.clip_time) == idle.frame_at(idle.ends[idle.frame_index(frame.clip_time)] - 0.001)
+	_check(changes >= 50 and changes <= 83, "a picture character's key changes with each picture of its clip (%d times in Kori's 10 s idle)" % changes)
+	_check(sequence_right and idle.frame_index(0.0) == 0 and idle.frame_index(idle.duration() + 0.001) == 0,
+		"frame_index agrees with the frame drawn, and a looping clip starts again")
+	frame.clip_time = 0.0
+	var idle_key := kori.picture_key(frame)
+	frame.clip = "sit"
+	var standing_in := kori.picture_key(frame)
+	kori.get_clip("sit").frames(true)
+	var sitting := kori.picture_key(frame)
+	_check(sitting != idle_key and (standing_in == idle_key or standing_in == sitting),
+		"another clip is another picture, and the idle picture standing in for it until it is loaded is the idle one")
+	kori.close()
+	var remix := library.load_character("remix")
+	frame.time = 1.0
+	var tick := remix.picture_key(frame)
+	frame.time = 1.04
+	var same := remix.picture_key(frame)
+	frame.time = 1.16
+	_check(remix is DrawnCharacter and tick == same and remix.picture_key(frame) != tick,
+		"a drawn character ticks %.1f times a second for its own little animations" % (remix as DrawnCharacter).ticks_per_second(frame))
+
+	# Drift: half a pixel in all, or one part moving half a pixel.
+	var a := MatePicture.new()
+	a.whole = PackedFloat32Array([10.0, 20.0])
+	a.parts = PackedFloat32Array([1.0, 1.0])
+	var b := MatePicture.new()
+	b.whole = PackedFloat32Array([10.2, 20.1])
+	b.parts = PackedFloat32Array([1.1, 0.9])
+	_check(not a.looks_different(b) and is_equal_approx(a.drift_to(b), 0.4), "a few tenths of a pixel are not drawn again")
+	b.parts[1] = 1.3
+	_check(a.looks_different(b), "half a pixel is")
+	b.parts = PackedFloat32Array([1.0, 1.0])
+	b.whole = PackedFloat32Array([10.0, 20.0])
+	b.key = PackedInt64Array([1])
+	_check(a.looks_different(b), "so is any change in steps (another picture, the face, the size...)")
+	b.key = a.key
+	b.lively = true
+	_check(a.looks_different(b) and b.looks_different(a), "and anything lively, every frame, and the frame after it stops")
+
+	# A mate standing about, as the stage sees it 30 times a second.
+	var clock := BeatClock.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	settings.wander = false
+	settings.auto_dance = false
+	for id in ["kori", "lark", "remix"]:
+		var character := library.load_character(id)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var brain := MateBrain.new(clock, Conductor.new(clock), settings, character, rng)
+		brain.height = 150.0
+		brain.left_x = 0.0
+		brain.right_x = 1600.0
+		brain.floor_y = 900.0
+		brain.place(800.3, 900.0)
+		var view := MateView.new()
+		view.brain = brain
+		view.use_character(character)
+		view.character_height = 150.0
+		view.origin = Vector2(672.0, 615.0)
+		view.whole_pixels = true
+		var shown: MatePicture = null
+		var redraws := 0
+		# What the window shows, worked out the way the drawing works it out (not from
+		# MatePicture): the corners of the character's box and, for a picture character, the
+		# very texture drawn. A frame that is not drawn again must not differ in either.
+		var shown_corners := PackedVector2Array()
+		var shown_texture: Texture2D = null
+		var worst_drift := 0.0
+		var texture_missed := 0
+		for i in range(600):
+			brain.update(1.0 / 30.0)
+			var next := view.picture()
+			var corners := _drawn_corners(view)
+			var texture := _drawn_texture(view)
+			if shown == null or shown.looks_different(next):
+				shown = next
+				shown_corners = corners
+				shown_texture = texture
+				redraws += 1
+			else:
+				worst_drift = maxf(worst_drift, _farthest(shown_corners, corners))
+				if texture != shown_texture:
+					texture_missed += 1
+		_check(redraws < 400 and redraws > 20,
+			"%s standing about for 20 s is drawn %d times in 600 frames" % [character.display_name, redraws])
+		_check(worst_drift < 1.0 and texture_missed == 0,
+			"and between times its outline never moves a whole pixel (at most %.2f) and its picture never changes (%d times)" % [worst_drift, texture_missed])
+		_check(view.feet_in_window() == Vector2(128.0, 285.0), "its feet are drawn on a whole pixel of the window (%s)" % view.feet_in_window())
+		brain.poke()
+		brain.update(1.0 / 30.0)
+		_check(view.picture().lively, "a poke's hearts are drawn on every frame")
+		brain.start_random_dance(1)
+		brain.update(1.0 / 30.0)
+		_check(view.picture().lively, "and so is dancing")
+		view.free()
+
+	# Every change to a pose that moves the drawing by a pixel or more is drawn.
+	for id in ["kori", "remix"]:
+		var mistakes := _picture_mistakes(library.load_character(id), clock, settings)
+		_check(mistakes.is_empty(), "every part of %s's pose that moves the drawing a pixel makes it drawn again%s" % [id,
+			"" if mistakes.is_empty() else " (wrong: %s)" % ", ".join(mistakes)])
+
+	# Clips are made on background threads, several at once: each still gets a serial of its own.
+	var serials: Array[int] = []
+	var serials_lock := Mutex.new()
+	var make_clips := func(_index: int) -> void:
+		var mine: Array[int] = []
+		for i in range(200):
+			mine.append(SpriteClip.create([] as Array[Image], Vector2i.ONE).serial)
+		serials_lock.lock()
+		serials.append_array(mine)
+		serials_lock.unlock()
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(make_clips, 8))
+	var distinct := {}
+	for serial in serials:
+		distinct[serial] = true
+	_check(serials.size() == 1600 and distinct.size() == 1600,
+		"clips made on 8 threads at once all get serials of their own (%d of %d)" % [distinct.size(), serials.size()])
+	# That race hardly ever shows, so check the lock itself: while it is held, a clip being made on
+	# another thread waits for it, and then gets a serial no clip had before.
+	var last_serial := SpriteClip.create([] as Array[Image], Vector2i.ONE).serial
+	var made := [0]
+	SpriteClip._count_lock.lock()
+	var task := WorkerThreadPool.add_task(func() -> void:
+		made[0] = SpriteClip.create([] as Array[Image], Vector2i.ONE).serial)
+	OS.delay_msec(100)
+	var waited := not WorkerThreadPool.is_task_completed(task)
+	SpriteClip._count_lock.unlock()
+	WorkerThreadPool.wait_for_task_completion(task)
+	_check(waited and made[0] > last_serial,
+		"a clip made on another thread waits while the serial count is in use, then gets a new serial")
+
+	# Sleeping: the slow Zs alone do not wake the frame-rate governor; anything else does.
+	var particles := ParticleSystem.new()
+	var z := Particle.new()
+	z.kind = Particle.Kind.ZZZ
+	particles.add(z)
+	var heart := Particle.new()
+	heart.kind = Particle.Kind.HEART
+	_check(not particles.any_quick(), "a sleeping mate's Zs are slow")
+	particles.add(heart)
+	_check(particles.any_quick(), "hearts are quick")
+	library.close_all()
+
+
+## The corners of the box the character is drawn in, in the window's pixels, worked out the way
+## [method MateRenderer.draw_character] places the drawing (not from [MatePicture]).
+func _drawn_corners(view: MateView) -> PackedVector2Array:
+	var brain := view.brain
+	var h := view.character_height
+	var feet := view.feet_in_window()
+	var flip := -1.0 if brain.facing * view.character.natural_facing < 0 else 1.0
+	var xform := Transform2D(0.0, Vector2(feet.x, feet.y - brain.body.y * h)) * MateRenderer.body_transform(brain.body, h, flip)
+	var half := 0.5 * view.character.aspect_ratio * h
+	return PackedVector2Array([xform * Vector2(-half, 0.0), xform * Vector2(half, 0.0),
+		xform * Vector2(-half, -h), xform * Vector2(half, -h)])
+
+
+## The texture a picture character would draw now (null for a character drawn in code).
+func _drawn_texture(view: MateView) -> Texture2D:
+	if not view.character is SpriteCharacter:
+		return null
+	var frame := view.current_frame()
+	var clip := (view.character as SpriteCharacter)._clip_for(frame.clip)
+	return clip.frame_at(frame.clip_time) if clip != null else null
+
+
+## How far the corner that moved most moved between [param a] and [param b], in pixels.
+func _farthest(a: PackedVector2Array, b: PackedVector2Array) -> float:
+	var most := 0.0
+	for i in range(mini(a.size(), b.size())):
+		most = maxf(most, a[i].distance_to(b[i]))
+	return most
+
+
+## Changes each part of a resting mate's pose in turn, by an amount that moves some part of
+## [param character]'s drawing (150 pixels tall) by a pixel or more, and returns what
+## [MatePicture] gets wrong: a change that is drawn but not noticed (the window would go on
+## showing the old picture), or a change to something the character does not draw that is
+## (drawn again for nothing). Empty when all is well. Every field of [BodyPose], [LimbPose] and
+## [CharacterFrame] has to be listed here, so a field added later is reported until it is; and
+## each step of the body is measured on the drawing's own outline, so it cannot be too small.
+func _picture_mistakes(character: CharacterBase, clock: BeatClock, settings: AppSettings) -> PackedStringArray:
+	var mistakes := PackedStringArray()
+	var brain := MateBrain.new(clock, Conductor.new(clock), settings, character, RandomNumberGenerator.new())
+	brain.height = 150.0
+	brain.place(400.0, 600.0)
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(character)
+	view.character_height = 150.0
+	view.whole_pixels = true
+	# A resting pose in which every part has room to move (turned a little, so turning shows).
+	var body := BodyPose.new()
+	body.turn = 30.0
+	brain.body = body
+	brain.limbs = LimbPose.rest()
+	var resting := view.picture()
+	var outline := _drawn_corners(view)
+
+	# The whole body: every character draws these.
+	var body_steps := {"y": 0.01, "lean": 1.0, "spin": 1.0, "turn": 3.0, "scale_x": 0.03, "scale_y": 0.01, "skew": 0.01}
+	for field: String in body_steps:
+		var changed := body.copy()
+		changed.set(field, float(changed.get(field)) + float(body_steps[field]))
+		brain.body = changed
+		var moved := _farthest(outline, _drawn_corners(view))
+		if moved < 1.0:
+			mistakes.append("body.%s (this test's step moves the drawing only %.2f px)" % [field, moved])
+		elif not resting.looks_different(view.picture()):
+			mistakes.append("body.%s" % field)
+		brain.body = body
+	# body.x is the sideways step of a move, which moves the feet; body.facing is passed on to
+	# brain.facing, which is what the drawing is turned by.
+	brain.foot_x += 1.0
+	if not resting.looks_different(view.picture()):
+		mistakes.append("body.x (the feet a pixel along)")
+	brain.foot_x -= 1.0
+	brain.facing = -brain.facing
+	if not resting.looks_different(view.picture()):
+		mistakes.append("body.facing (turned round)")
+	brain.facing = -brain.facing
+
+	# Arms, legs, head and face (degrees, or shares of the height, that move a hand, a foot, the
+	# head or the eyes a pixel or more): only a character drawn in code draws them.
+	var limb_steps := {"arm_l": 2.0, "arm_r": 2.0, "elbow_l": 3.0, "elbow_r": 3.0, "leg_l": 2.0, "leg_r": 2.0,
+		"lift_l": 0.05, "lift_r": 0.05, "crouch": 0.05, "head_tilt": 2.0, "head_bob": 0.008,
+		"look_x": 0.25, "look_y": 0.25, "eye_open": -0.15, "face": 1}
+	for field: String in limb_steps:
+		var limbs := LimbPose.rest()
+		limbs.set(field, limbs.get(field) + limb_steps[field])
+		brain.limbs = limbs
+		if resting.looks_different(view.picture()) != character.is_rigged:
+			mistakes.append("limbs.%s%s" % [field, "" if character.is_rigged else " (drawn again for nothing)"])
+		brain.limbs = LimbPose.rest()
+
+	# The rest of what the character is told (CharacterFrame), each with whether it shows.
+	var sprite := character as SpriteCharacter
+	var next_picture := 0.5
+	if sprite != null:
+		next_picture = sprite.get_clip("idle").frames(true).ends[0] + 0.001
+		sprite.get_clip("sit").frames(true)
+	var drawn := character as DrawnCharacter
+	var tick := 1.0 / drawn.ticks_per_second(view.current_frame()) if drawn != null else 0.1
+	var frame_changes := {
+		# The next picture of the clip, and another clip: only picture characters have clips.
+		"clip_time": [func() -> void: brain.clip_time = next_picture, sprite != null],
+		"clip": [func() -> void: brain._clip = "sit", sprite != null],
+		# A tick later: a drawn character's own little animations move on.
+		"time": [func() -> void: brain.time += tick, character is DrawnCharacter],
+		# Another size is another picture.
+		"height": [func() -> void: view.character_height += 1.0, true],
+		# Loose parts swinging out: drawn by characters drawn in code.
+		"trail": [func() -> void: brain.trail += 3.0, character.is_rigged],
+		# Dancing lights everything up (drawn every frame); the beat only shows while dancing.
+		"energy": [func() -> void: brain.energy = 0.5, true],
+		"beat": [func() -> void: brain.beat += 0.5, false],
+	}
+	for field: String in frame_changes:
+		var change: Array = frame_changes[field]
+		(change[0] as Callable).call()
+		if resting.looks_different(view.picture()) != bool(change[1]):
+			mistakes.append("frame.%s%s" % [field, " (drawn again for nothing)" if not change[1] else ""])
+		brain.clip_time = 0.0
+		brain._clip = "idle"
+		view.character_height = 150.0
+		brain.time = 0.0
+		brain.trail = 0.0
+		brain.energy = 0.0
+		brain.beat = 0.0
+
+	for listed: Array in [[BodyPose.new(), body_steps.keys() + ["x", "facing"]], [LimbPose.new(), limb_steps.keys()],
+			[CharacterFrame.new(), frame_changes.keys() + ["limbs"]]]:
+		for property in (listed[0] as Object).get_property_list():
+			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not (listed[1] as Array).has(property.name):
+				mistakes.append("%s (not in this test)" % property.name)
+	view.free()
+	return mistakes
+
+
+## A mate's stage, inside a room (as on a phone or with --inside: no window of its own to move),
+## going through frames as the app would: drawn only when it changes, and the frame-rate
+## governor told how busy it is.
+func _test_resting_stage() -> void:
+	print("Performance: a resting stage")
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()  # (an empty list, kept nowhere)
+	app.achievements.persist = false
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	for i in range(300):
+		stage._process(1.0 / 30.0)
+	_check(stage.frame_count == 300 and stage.redraw_count > 10 and stage.redraw_count < 200,
+		"standing about for 10 s, Kori is drawn %d times in %d frames" % [stage.redraw_count, stage.frame_count])
+	_check(stage.activity() == 1, "the governor hears a resting mate")
+	var before := stage.redraw_count
+	stage.redraw()
+	stage._process(1.0 / 30.0)
+	_check(stage.redraw_count == before + 1, "a redraw can be asked for (after a pause, a new size...)")
+	stage.start_nap()
+	for i in range(90):
+		stage._process(1.0 / 30.0)
+	_check(stage.brain.state == MateBrain.State.SLEEP and not stage.brain.particles.items.is_empty() and stage.activity() == 0,
+		"--nap: asleep, Zs floating up, and the governor lets it sleep at the slow rate")
+	for i in range(30 * 70):
+		stage._process(1.0 / 30.0)
+	_check(stage.brain.state == MateBrain.State.SLEEP, "and it sleeps on until it is clicked")
+	_check(BuddyDesktopApp.choose_frame_rate(60, false, stage.activity(), false) == 15, "15 frames a second for it")
+	before = stage.redraw_count
+	stage.brain.poke()
+	for i in range(15):
+		stage._process(1.0 / 30.0)
+	_check(stage.brain.state != MateBrain.State.SLEEP and stage.activity() == 2 and stage.redraw_count == before + 15,
+		"a click wakes it, and its hearts are drawn on every frame at the full rate")
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+
+## A mate's stage on a pretend desktop of two screens side by side, each 1920 pixels wide: the
+## left one with a taskbar along its bottom (usable down to y = 1040), the right one without
+## (usable down to 1080). It counts how often the usable area is asked for, and the tests move
+## the pointer and hold the button down. (Godot without a screen has no screens at all.)
+class TwoScreenStage extends MateStage:
+	## Times the usable area was asked for.
+	var area_lookups := 0
+	## Where the pretend pointer is, in screen pixels.
+	var pointer_at := Vector2.ZERO
+	## The pretend mouse buttons held down.
+	var buttons := 0
+
+	func _usable_area() -> Rect2i:
+		area_lookups += 1
+		# (The real one asks about the screen the mate was last seen on, by the same probe.)
+		return Rect2i(1920, 0, 1920, 1080) if brain.foot_x >= 1920.0 else Rect2i(0, 0, 1920, 1040)
+
+	func _pointer() -> Vector2:
+		return pointer_at
+
+	func _buttons_held() -> int:
+		return buttons
+
+
+## An app with its settings, characters and achievements, as the stages need, kept nowhere.
+func _quiet_app() -> BuddyDesktopApp:
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	return app
+
+
+## A Kori on [param app]'s pretend two-screen desktop, in a window of its own, standing at
+## [param x] on the floor of its screen.
+func _stage_on_two_screens(app: BuddyDesktopApp, x: float) -> TwoScreenStage:
+	var window := Window.new()
+	var stage := TwoScreenStage.new()
+	window.add_child(stage)
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage.place_on_screen(0.5)
+	stage.brain.place(x, stage.brain.floor_y)
+	stage.brain.wake()  # (standing, not falling in from above)
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+	return stage
+
+
+## Carries [param stage]'s mate to the right, 40 pixels a frame (and up a little with
+## [param in_air]), and lets go of it [param late] frames after it crosses onto the right-hand
+## screen.
+func _carry_across(stage: TwoScreenStage, late: int, in_air: bool) -> void:
+	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 60.0)
+	stage.buttons = MOUSE_BUTTON_MASK_LEFT
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	stage._unhandled_input(press)
+	var after := -1
+	while after < late:
+		stage.pointer_at += Vector2(40.0, -12.0 if in_air else 0.0)
+		stage._process(1.0 / 60.0)
+		if after >= 0 or stage.brain.foot_x >= 1920.0:
+			after += 1
+	stage.buttons = 0
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	stage._unhandled_input(release)
+
+
+## A mate in a window of its own on the desktop (not inside a room): drawn on whole pixels, only
+## when it changes, by having its own window drawn and shown once; the screen looked up now and
+## then; and a mate carried onto another screen landing there.
+func _test_desktop_stage() -> void:
+	print("Performance: a mate in its own window on the desktop")
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 800.3)
+	var window := stage.window
+	var view := stage.view
+	_check(not stage.inside and view.whole_pixels and view.feet_in_window() == view.feet_in_window().round()
+			and Vector2(window.position) == view.origin,
+		"the window sits on a whole pixel, and the feet on a whole pixel of it (%s at %s)" % [view.feet_in_window(), window.position])
+
+	# Each redraw has this window, and only this window, drawn and shown once.
+	var rid := window.get_viewport_rid()
+	RenderingServer.viewport_set_update_mode(rid, RenderingServer.VIEWPORT_UPDATE_DISABLED)
+	stage.redraw()
+	stage._process(1.0 / 60.0)
+	_check(RenderingServer.viewport_get_update_mode(rid) == RenderingServer.VIEWPORT_UPDATE_ONCE,
+		"a mate drawn again has its own window drawn and shown once")
+	var still := 0
+	for i in range(30):
+		RenderingServer.viewport_set_update_mode(rid, RenderingServer.VIEWPORT_UPDATE_DISABLED)
+		var before := stage.redraw_count
+		stage._process(1.0 / 60.0)
+		if stage.redraw_count == before and RenderingServer.viewport_get_update_mode(rid) == RenderingServer.VIEWPORT_UPDATE_DISABLED:
+			still += 1
+	_check(still > 0, "and a frame in which it does not change leaves the window alone (%d of 30)" % still)
+
+	# The screen's usable area is asked for once a second while the mate rests.
+	stage.area_lookups = 0
+	for i in range(180):
+		stage._process(1.0 / 60.0)
+	_check(stage.area_lookups >= 2 and stage.area_lookups <= 4,
+		"resting for 3 s, the usable area is looked up %d times (about once a second)" % stage.area_lookups)
+
+	# Walking: the window moves along by whole pixels, the feet stay on the same pixel of it, and
+	# the mate is drawn again only for the walking clip's next picture.
+	(stage.character as SpriteCharacter).get_clip("walk").frames(true)  # (decoded now, not in the background)
+	stage.brain.walk_to(stage.brain.foot_x + 400.0)
+	for i in range(30):
+		stage._process(1.0 / 60.0)  # (past the blend into walking)
+	var feet := view.feet_in_window()
+	var start_x := window.position.x
+	var feet_kept := true
+	var redraws := 0
+	var new_pictures := 0
+	var drawn_for_nothing := 0
+	var last_key := stage.character.picture_key(view.current_frame())
+	for i in range(60):
+		var before := stage.redraw_count
+		stage._process(1.0 / 60.0)
+		var key := stage.character.picture_key(view.current_frame())
+		var drawn := stage.redraw_count > before
+		redraws += 1 if drawn else 0
+		new_pictures += 1 if key != last_key else 0
+		drawn_for_nothing += 1 if drawn and key == last_key else 0
+		last_key = key
+		feet_kept = feet_kept and view.feet_in_window() == feet
+	_check(stage.brain.state == MateBrain.State.WALK and window.position.x - start_x >= 40 and feet_kept,
+		"walking, the window moves %d pixels and the feet stay on the same pixel of it" % (window.position.x - start_x))
+	_check(new_pictures > 3 and redraws == new_pictures and drawn_for_nothing == 0,
+		"and it is drawn %d times in 60 frames, once for each new picture of the walk (%d)" % [redraws, new_pictures])
+	window.free()
+
+	# Carried onto the other screen and let go of at once, or a frame or two later: it lands on
+	# that screen (and on its floor), not back on the edge of the one it was picked up on.
+	var landed := 0
+	var tries := 0
+	for in_air in [false, true]:
+		for late in range(3):
+			var carried := _stage_on_two_screens(app, 1700.0)
+			_carry_across(carried, late, in_air)
+			for i in range(120):
+				carried._process(1.0 / 60.0)
+			tries += 1
+			var right_floor := 1080.0 - roundf(0.04 * carried.brain.height)
+			if carried.brain.foot_x >= 1920.0 and carried.brain.on_floor() and is_equal_approx(carried.brain.foot_y, right_floor):
+				landed += 1
+			else:
+				print("        let go %d frames after crossing%s: x %.0f, y %.0f, %s" % [late, " in the air" if in_air else "",
+					carried.brain.foot_x, carried.brain.foot_y, MateBrain.State.keys()[carried.brain.state]])
+			carried.window.free()
+	_check(landed == tries, "carried onto the next screen and let go, it lands there, on its floor (%d of %d)" % [landed, tries])
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+
+## A batch that works out each shape it is asked to add in a batch of its own, and puts together
+## from those what a real batch should hold: each shape's corners and colours after those of the
+## shapes before it, and its triangles pointing at its own corners there. It also counts the
+## shapes, and the pieces they were drawn in before solid arcs were drawn in one piece, to check
+## a real batch against (see _test_drawing_in_one_go).
+class CountingBatch extends ShapeBatch:
+	## How many shapes it was asked to add (each call of add_fill, add_outline and add_stroke).
+	var asked := 0
+	## How many corners those shapes have, each worked out on its own.
+	var corners := 0
+	## How many shapes there would be if each line along a path were a line for each of its
+	## straight pieces, as solid arcs were drawn before they were drawn in one piece.
+	var pieces := 0
+	## How many of the shapes it was asked to add are in each colour (a [Color] to a number), to
+	## tell a drawing's parts apart by the colours they are painted in.
+	var by_colour := {}
+	## Of those shapes, each worked out on its own: how many corners of their triangles are not
+	## among that shape's own corners, and how many of its corners are short of a colour or have
+	## one too many. 0 when every shape is whole (a real batch made of them can be drawn).
+	var strays := 0
+
+	## Counts a filled shape and adds it.
+	func add_fill(points: PackedVector2Array, color: Color, xform: Transform2D = Transform2D.IDENTITY) -> void:
+		var one := ShapeBatch.new()
+		one.add_fill(points, color, xform)
+		_count(one, 1, color)
+
+	## Counts an outline and adds it.
+	func add_outline(points: PackedVector2Array, color: Color, width: float,
+			xform: Transform2D = Transform2D.IDENTITY) -> void:
+		var one := ShapeBatch.new()
+		one.add_outline(points, color, width, xform)
+		_count(one, 1, color)
+
+	## Counts a line along a path, as one piece for each straight part of it, and adds it.
+	func add_stroke(points: PackedVector2Array, color: Color, width: float,
+			xform: Transform2D = Transform2D.IDENTITY) -> void:
+		var one := ShapeBatch.new()
+		one.add_stroke(points, color, width, xform)
+		_count(one, points.size() - 1, color)
+
+	## Counts one shape in [param color], as [param as_pieces] pieces, and adds [param one], the
+	## batch it was worked out in, after the shapes so far.
+	func _count(one: ShapeBatch, as_pieces: int, color: Color) -> void:
+		asked += 1
+		pieces += as_pieces
+		by_colour[color] = by_colour.get(color, 0) + 1
+		strays += absi(one.colors.size() - one.vertices.size())
+		for i in one.indices:
+			strays += 1 if i < 0 or i >= one.vertices.size() else 0
+		corners += one.vertices.size()
+		var base := vertices.size()
+		vertices.append_array(one.vertices)
+		colors.append_array(one.colors)
+		for i in one.indices:
+			indices.append(base + i)
+		shapes += one.shapes
+
+
+## Drawing in one go: the shapes of a mate's drawing (its shadow, a character drawn in code, the
+## sparkles) are collected in one [ShapeBatch] and handed to Godot as one piece, which is one draw
+## call, instead of a draw call and two new buffers for every shape. Without a screen nothing is
+## drawn, so what is checked is what is handed over ([member ShapeBatch.sent] counts the pieces).
+## Also: with several mates, one that moves all the time has only its own window drawn again.
+func _test_drawing_in_one_go() -> void:
+	print("Performance: a mate's shapes are drawn in one go")
+	# The triangles of a batch are each shape's own, one shape after the other.
+	var oval := Painter.ellipse_pixels(Vector2(40.0, 30.0), 20.0, 12.0)
+	var box := Painter.round_rect_pixels(Vector2(10.0, 50.0), 30.0, 20.0, 6.0)
+	var one := ShapeBatch.new()
+	one.add_fill(oval, Color.RED)
+	var two := ShapeBatch.new()
+	two.add_outline(box, Color(0.0, 0.0, 1.0, 0.5), 2.0)
+	var all := ShapeBatch.new()
+	all.add_fill(oval, Color.RED)
+	all.add_outline(box, Color(0.0, 0.0, 1.0, 0.5), 2.0)
+	all.add_fill(oval, Color.RED)
+	var n := oval.size()
+	var m := box.size()
+	_check(one.vertices.size() == 2 * n + 1 and one.indices.size() == 9 * n and one.colors.size() == one.vertices.size()
+			and two.vertices.size() == 4 * m and two.indices.size() == 18 * m and two.colors.size() == two.vertices.size(),
+		"a filled shape is a fan with a soft rim (3 triangles a point), an outline four rings (6 triangles a point)")
+	# (Each shape's triangles point at its own corners, which come after the shapes before it.)
+	var expected := one.indices.duplicate()
+	for i in two.indices:
+		expected.append(i + one.vertices.size())
+	for i in one.indices:
+		expected.append(i + one.vertices.size() + two.vertices.size())
+	_check(all.vertices == one.vertices + two.vertices + one.vertices and all.colors == one.colors + two.colors + one.colors
+			and all.indices == expected and all.shapes == 3,
+		"three shapes in one batch are the very triangles of each on its own, in the order they were added")
+	var stretched := Transform2D(0.7, Vector2(1.5, 0.8), 0.3, Vector2(3.0, -2.0))
+	var placed := ShapeBatch.new()
+	placed.add_fill(oval, Color.RED, stretched)
+	var same_corners := placed.vertices.size() == one.vertices.size()
+	for i in range(mini(placed.vertices.size(), one.vertices.size())):
+		same_corners = same_corners and placed.vertices[i].is_equal_approx(stretched * one.vertices[i])
+	_check(same_corners and placed.indices == one.indices and placed.colors == one.colors,
+		"a shape added turned and stretched is the shape worked out first and then moved, as Godot draws it with that transform")
+
+	# Remix in a mate's window, drawn as the window draws him, with a poke's hearts floating up.
+	var library := CharacterLibrary.new()
+	library.scan()
+	var clock := BeatClock.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	var remix := library.load_character("remix")
+	var brain := MateBrain.new(clock, Conductor.new(clock), settings, remix, RandomNumberGenerator.new())
+	brain.height = 150.0
+	brain.left_x = 0.0
+	brain.right_x = 1600.0
+	brain.floor_y = 900.0
+	brain.place(800.0, 900.0)
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(remix)
+	view.character_height = 150.0
+	view.origin = Vector2(672.0, 615.0)
+	brain.poke()
+	brain.update(1.0 / 30.0)
+	var feet := Transform2D(0.0, Vector2(128.0, 285.0))
+	var frame := view.current_frame()
+	# What he asks the painter for, counted shape by shape, and then what is collected of it.
+	var counted := CountingBatch.new()
+	(remix as DrawnCharacter).add_shapes(counted, view, feet, 150.0, frame)
+	var painted := ShapeBatch.new()
+	var before := ShapeBatch.sent
+	(remix as DrawnCharacter).add_shapes(painted, view, feet, 150.0, frame)
+	_check(painted.shapes == counted.asked and painted.vertices.size() == counted.corners and counted.asked > 1
+			and ShapeBatch.sent == before,
+		"Remix is %d shapes, collected as he is painted rather than drawn one by one: every one he paints (%d), with as many corners (%d of %d)"
+			% [painted.shapes, counted.asked, painted.vertices.size(), counted.corners])
+	# (A shape that leaves a corner without a colour, or puts a triangle on a corner not its own,
+	# does the same in the worked-out batch, so the two still agree. So the colours are counted
+	# against the corners too, and each shape's triangles against its own corners: Godot draws
+	# nothing of a batch with a corner short of a colour.)
+	_check(painted.vertices == counted.vertices and painted.colors == counted.colors and painted.indices == counted.indices
+			and not counted.is_empty() and painted.colors.size() == painted.vertices.size() and _loose_corners(painted) == 0
+			and counted.strays == 0,
+		"each of them is the shape worked out on its own, corner for corner and colour for colour, after the shapes before it, with its triangles on its own corners (%d of %d triangles; %d colours for %d corners, %d triangle corners not on one, %d not on their own shape's or short of a colour)"
+			% [painted.indices.size() / 3, counted.indices.size() / 3, painted.colors.size(), painted.vertices.size(),
+				_loose_corners(painted), counted.strays])
+	_check(counted.pieces > 100,
+		"and he is as much as he was before solid arcs were drawn in one piece: more than 100 shapes, a line along a path counted as a line for each of its pieces (%d)"
+			% counted.pieces)
+	_check_remix_parts(remix, counted, frame)
+	view._draw()
+	_check(ShapeBatch.sent - before == 1 and not brain.particles.items.is_empty() and view._shapes.is_empty(),
+		"his window draws him, his shadow and the hearts in one piece (%d)" % (ShapeBatch.sent - before))
+	# The same shared drawing, used on its own (as Buddy Studio's preview does): one piece a call.
+	before = ShapeBatch.sent
+	MateRenderer.draw_floor(view, Vector2(128.0, 285.0), 150.0, 0.66, 0.0, 1.0, 2.3)
+	var note := Particle.new()
+	note.kind = Particle.Kind.NOTE
+	note.size = 0.1
+	note.life = 0.5
+	MateRenderer.draw_particle(view, note, Vector2(100.0, 100.0), 150.0)
+	_check(ShapeBatch.sent - before == 2, "the shadow under the dance-floor lights, and a note, are one piece each (%d in all)" % (ShapeBatch.sent - before))
+	view.free()
+
+	# Several mates in windows of their own, one dancing between two standing about: the dancer's
+	# window is drawn and shown again on every frame, the others' only for their own new pictures,
+	# and bumping into nobody never moves them or draws them again.
+	var app := _quiet_app()
+	var windows: Array[Window] = []
+	var ids := ["kori", "remix", "lark"]
+	for k in range(ids.size()):
+		var window := Window.new()
+		windows.append(window)
+		var stage := TwoScreenStage.new()
+		window.add_child(stage)
+		stage.setup(app, window, MateSettings.new(ids[k]))
+		stage.place_on_screen(0.5)
+		stage.brain.place(400.0 + 600.0 * k, stage.brain.floor_y)
+		stage.brain.wake()
+		app.stages.append(stage)
+	for i in range(10):
+		for stage in app.stages:
+			stage._process(1.0 / 30.0)
+	app.stages[1].brain.start_random_dance(2, false)
+	var dancer_missed := 0
+	var others_touched := 0
+	var bumped := 0
+	for i in range(60):
+		var drawn: Array[bool] = []
+		for stage in app.stages:
+			RenderingServer.viewport_set_update_mode(stage.window.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_DISABLED)
+			var count := stage.redraw_count
+			stage._process(1.0 / 30.0)
+			drawn.append(stage.redraw_count > count)
+		var counts: Array[int] = []
+		var places: Array[Vector2i] = []
+		for stage in app.stages:
+			counts.append(stage.redraw_count)
+			places.append(stage.window.position)
+		app._bumped_frame = -1
+		app.bump_mates(1.0 / 30.0)
+		for k in range(app.stages.size()):
+			var stage := app.stages[k]
+			var once := RenderingServer.viewport_get_update_mode(stage.window.get_viewport_rid()) == RenderingServer.VIEWPORT_UPDATE_ONCE
+			if k == 1:
+				dancer_missed += 0 if once and drawn[k] else 1
+			else:
+				others_touched += 0 if once == drawn[k] else 1
+				bumped += 0 if stage.redraw_count == counts[k] and stage.window.position == places[k] else 1
+	_check(app.stages[1].brain.is_dancing() and dancer_missed == 0 and others_touched == 0,
+		"a dancing mate's window is drawn again on every frame, and the others' only when they change (missed %d, others %d)" % [dancer_missed, others_touched])
+	_check(bumped == 0, "and the bump moves or redraws none of the mates standing apart (%d times)" % bumped)
+	for stage in app.stages:
+		stage.free()
+	for window in windows:
+		window.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+	library.close_all()
+
+
+## Checks that every part of Remix is among [param counted], the shapes he asked to be painted in
+## the pose of [param frame] (just poked, with hearts for eyes), by how many shapes are in each of
+## his colours (see _test_drawing_in_one_go). His legs, torso, either arm, his face, his
+## headphones' band or an ear cup left out each leaves at least one colour short.
+func _check_remix_parts(remix: CharacterBase, counted: CountingBatch, frame: CharacterFrame) -> void:
+	var palette: Dictionary = (remix.get_script() as Script).get_script_constant_map()
+	# The shapes in each colour, and what paints them.
+	var expected := {
+		"LIMB": 2, # both legs, a tube each
+		"GREY": 4, # the two stripes on each sneaker
+		"HOODIE": 5, # the hoodie, and each sleeve in two lines
+		"HOODIE_DARK": 5, # the hem, the pocket, the hood and both cuffs
+		"VISOR": 2, # the equaliser's panel on his chest, and his visor
+		"SHELL": 1, # his head
+		"SHELL_LIGHT": 1, # the shine along its top
+		"GLOSS": 2, # the two streaks of shine on the visor
+		"LED": 7, # the LED face: two hearts of three shapes each, and a smile
+		"LED_GLOW": 20, # its glow (the smile's in 12 pieces), and a ring of it in each ear cup
+		"PINK": 7, # the rings in the ear cups, the sneakers' stripes, the drawstrings' ends, a bar of the equaliser
+		"WHITE": 9, # the headphone band, both ear cups, both gloves, both sneakers and both drawstrings
+		"OUTLINE": 16, # round the band, the head, the ear cups, the hoodie, the hood, the sleeves, the gloves, the legs and the sneakers
+	}
+	var shapes := {}
+	for name: String in expected:
+		shapes[name] = counted.by_colour.get(palette.get(name, Color.TRANSPARENT), 0)
+	var wrong := _part_counts_off(expected, shapes)
+	_check(wrong == "" and frame.limbs.face == LimbPose.Face.LOVE,
+		"every part of him is painted: legs, torso, both arms, head, face (%s) and headphones, as many shapes in each of his colours as they paint (%s)"
+			% [LimbPose.Face.keys()[frame.limbs.face], wrong if wrong != "" else "all as expected"])
+	var fewer := _part_counts_off({"GLOSS": 2}, {"GLOSS": 1})
+	var more := _part_counts_off({"GLOSS": 2}, {"GLOSS": 3})
+	_check(fewer.begins_with("fewer than the table") and not fewer.contains("more") and fewer.contains("_check_remix_parts")
+			and more.begins_with("more than the table") and not more.contains("fewer") and more.contains("_check_remix_parts"),
+		"(and a count that is off says whether there are fewer shapes than the table says or more, and either way where the table is: \"%s\" and \"%s\")" % [fewer, more])
+
+
+## What is off in [param counted] (colour name -> shapes) against [param expected], or "" if
+## nothing is: fewer shapes than the table (a part of him not painted, or his drawing changed on
+## purpose) apart from more (detail added to him, or a shape painted twice). Either way it says
+## where the table is, for when his look was changed on purpose.
+func _part_counts_off(expected: Dictionary, counted: Dictionary) -> String:
+	var fewer: Array[String] = []
+	var more: Array[String] = []
+	for name: String in expected:
+		var shapes: int = counted.get(name, 0)
+		if shapes < expected[name]:
+			fewer.append("%s %d of %d" % [name, shapes, expected[name]])
+		elif shapes > expected[name]:
+			more.append("%s %d, %d expected" % [name, shapes, expected[name]])
+	var off: Array[String] = []
+	if not fewer.is_empty():
+		off.append("fewer than the table (a part not painted, or the drawing changed on purpose): " + ", ".join(fewer))
+	if not more.is_empty():
+		off.append("more than the table (detail added, or a shape painted twice): " + ", ".join(more))
+	if not off.is_empty():
+		off.append("if Remix's look was changed on purpose, update the table in _check_remix_parts")
+	return "; ".join(off)
+
+
+## A drawn character such as people made before the painter collected its shapes to draw them
+## in one go: between two of the painter's shapes it draws a box on the painter's canvas itself,
+## and it may set a transform of its own there for a second box (see
+## _test_drawing_on_the_canvas). (It draws through RenderingServer, which is what
+## canvas.draw_rect and canvas.draw_set_transform_matrix do, without their check that this is
+## inside _draw(), so the test needs no screen.)
+class CanvasDrawer extends DrawnCharacter:
+	## The box drawn on the canvas, in the painter's pixels.
+	const BOX := Rect2(60.0, -160.0, 12.0, 8.0)
+	## The second box, drawn with the character's own transform.
+	const OWN_BOX := Rect2(5.0, 5.0, 10.0, 10.0)
+	## The character's own transform for the second box, in the canvas's pixels.
+	const OWN := Transform2D(0.0, Vector2(900.0, 700.0))
+	## Whether to draw the second box.
+	var own_transform := false
+	## How many batches had been drawn, in the whole app, just before and just after the
+	## canvas was asked for.
+	var sent_before := 0
+	var sent_after := 0
+	## Whether every shape so far was on the canvas when it was handed over.
+	var emptied := false
+	## The corners of the shapes collected before the canvas was asked for.
+	var before := PackedVector2Array()
+
+	## A white body turned by 30 degrees about its middle, the box on the canvas while it is
+	## turned, then a red ball, not turned.
+	func paint(p: Painter, _frame: CharacterFrame) -> void:
+		p.push_rotation(0.0, 0.5, 30.0)
+		p.oval(Color.WHITE, 0.0, 0.5, 0.2, 0.3)
+		before = p.shapes.vertices.duplicate()
+		sent_before = ShapeBatch.sent
+		var canvas := p.canvas
+		emptied = p.shapes.is_empty()
+		sent_after = ShapeBatch.sent
+		RenderingServer.canvas_item_add_rect(canvas.get_canvas_item(), BOX, Color.BLUE)
+		if own_transform:
+			RenderingServer.canvas_item_add_set_transform(p.canvas.get_canvas_item(), OWN)
+			RenderingServer.canvas_item_add_rect(p.canvas.get_canvas_item(), OWN_BOX, Color.GREEN)
+		p.pop()
+		p.oval(Color.RED, 0.0, 0.2, 0.1, 0.1)
+
+
+## A drawn character that draws on the painter's canvas itself still has that drawing shown, on
+## top of the shapes drawn before it and placed and turned like them, while the rest of its
+## shapes are still drawn in one go. (Godot works out how far a canvas's drawing reaches from
+## what was drawn on it, with each part's transform: that is how the checks see where it went.)
+func _test_drawing_on_the_canvas() -> void:
+	print("Performance: a drawn character may still draw on the painter's canvas itself")
+	var feet := Vector2(500.0, 400.0)
+	var place := Transform2D(0.0, feet) * Transform2D.FLIP_X
+	var pivot := Vector2(0.0, -50.0)
+	var turned := place * Transform2D(0.0, pivot) * Transform2D(30.0 * Ease.DEG, Vector2.ZERO) * Transform2D(0.0, -pivot)
+	var drawer := CanvasDrawer.new()
+	for own in [false, true]:
+		drawer.own_transform = own
+		var canvas := Node2D.new()
+		# As a mate's window draws it: its shadow first, in the same batch.
+		var batch := ShapeBatch.new()
+		batch.add_fill(Painter.ellipse_pixels(feet, 40.0, 8.0), Color(0.0, 0.0, 0.0, 0.24))
+		drawer.add_shapes(batch, canvas, place, 100.0, CharacterFrame.new())
+		var after := batch.vertices.duplicate()
+		var remaining := batch.shapes
+		batch.draw_on(canvas)
+		var expected := _bounds(drawer.before + after + turned * _corners(CanvasDrawer.BOX))
+		if own:
+			expected = expected.merge(_bounds(CanvasDrawer.OWN * _corners(CanvasDrawer.OWN_BOX)))
+		var reach := RenderingServer.debug_canvas_item_get_rect(canvas.get_canvas_item())
+		if not own:
+			_check(drawer.emptied and drawer.sent_after - drawer.sent_before == 1 and remaining == 1,
+				"asking for the canvas draws the shadow and the shapes so far first, in one piece (%d), and the rest are still collected (%d)"
+					% [drawer.sent_after - drawer.sent_before, remaining])
+			_check(reach.is_equal_approx(expected),
+				"what it draws there is placed, flipped and turned like its shapes (%s, expected %s)" % [reach, expected])
+		else:
+			_check(reach.is_equal_approx(expected),
+				"and a transform of its own set on the canvas holds while it keeps drawing there (%s, expected %s)" % [reach, expected])
+		canvas.free()
+
+
+## The four corners of [param rect].
+func _corners(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+		Vector2(rect.position.x, rect.end.y)])
+
+
+## The smallest box round all of [param points].
+func _bounds(points: PackedVector2Array) -> Rect2:
+	var box := Rect2(points[0], Vector2.ZERO)
+	for pt in points:
+		box = box.expand(pt)
+	return box
+
+
+## Collected shapes are still placed where they belong: the painter places, flips and turns a
+## buddy drawn in code (and its head) itself, and each particle is drawn where it is, turned.
+## (Godot used to do this, from the transform the canvas was drawing with.)
+func _test_drawn_in_place() -> void:
+	print("Performance: shapes collected to be drawn in one go are still put in their place")
+	var library := CharacterLibrary.new()
+	library.scan()
+	var remix := library.load_character("remix") as DrawnCharacter
+	var canvas := Node2D.new()
+	var feet := Vector2(128.0, 285.0)
+	var frame := CharacterFrame.new()
+	var at_origin := ShapeBatch.new()
+	remix.add_shapes(at_origin, canvas, Transform2D.IDENTITY, 150.0, frame)
+	var placed := ShapeBatch.new()
+	remix.add_shapes(placed, canvas, Transform2D(0.0, feet), 150.0, frame)
+	var flipped := ShapeBatch.new()
+	remix.add_shapes(flipped, canvas, Transform2D(0.0, feet) * Transform2D.FLIP_X, 150.0, frame)
+	var moved_right := placed.vertices.size() == at_origin.vertices.size() and not at_origin.is_empty()
+	var mirrored := flipped.vertices.size() == at_origin.vertices.size()
+	for i in range(mini(at_origin.vertices.size(), mini(placed.vertices.size(), flipped.vertices.size()))):
+		var v := at_origin.vertices[i]
+		moved_right = moved_right and placed.vertices[i].is_equal_approx(v + feet)
+		mirrored = mirrored and flipped.vertices[i].is_equal_approx(Vector2(feet.x - v.x, feet.y + v.y))
+	_check(moved_right and mirrored,
+		"Remix painted with his feet at %s is Remix painted at the corner moved there, corner for corner; flipped, his mirror image" % feet)
+
+	# The painter's own turns: a shape drawn between push_rotation and pop is turned about the
+	# pivot, then placed; the shapes before and after are only placed.
+	var painted := ShapeBatch.new()
+	var painter := Painter.new(canvas, Transform2D(0.0, feet), 100.0, painted)
+	for k in range(3):
+		if k == 1:
+			painter.push_rotation(0.0, 0.5, 90.0)
+		painter.oval(Color.WHITE, 0.3, 0.6, 0.1, 0.05)
+		if k == 1:
+			painter.pop()
+	var oval := Painter.ellipse_pixels(Vector2(30.0, -60.0), 10.0, 5.0)
+	var straight := ShapeBatch.new()
+	straight.add_fill(oval, Color.WHITE, Transform2D(0.0, feet))
+	var pivot := Vector2(0.0, -50.0)
+	var quarter := ShapeBatch.new()
+	quarter.add_fill(oval, Color.WHITE, Transform2D(0.0, feet + pivot) * Transform2D(PI / 2.0, Vector2.ZERO) * Transform2D(0.0, -pivot))
+	var one := straight.vertices.size()
+	_check(painted.vertices.size() == 3 * one and _same_corners(painted.vertices.slice(0, one), straight.vertices)
+			and _same_corners(painted.vertices.slice(one, 2 * one), quarter.vertices)
+			and _same_corners(painted.vertices.slice(2 * one), straight.vertices),
+		"a shape the painter draws while turned (push_rotation) is turned about the pivot and placed; before and after (pop), only placed")
+
+	# Remix's head tilts on his neck: his head's corners turn about one point, the rest stay put.
+	var tilted_frame := CharacterFrame.new()
+	tilted_frame.limbs = frame.limbs.copy()
+	tilted_frame.limbs.head_tilt = 25.0
+	var tilted := ShapeBatch.new()
+	remix.add_shapes(tilted, canvas, Transform2D(0.0, feet), 150.0, tilted_frame)
+	var first_moved := 0
+	while first_moved < mini(tilted.vertices.size(), placed.vertices.size()) \
+			and tilted.vertices[first_moved].is_equal_approx(placed.vertices[first_moved]):
+		first_moved += 1
+	var turn := 25.0 * Ease.DEG
+	var head_turned := tilted.vertices.size() == placed.vertices.size() and first_moved > 0 \
+			and first_moved < placed.vertices.size()
+	if head_turned:
+		# (Turning about a point o is v -> o + (v - o) turned, so v turned is off by the same
+		# o - o turned for every corner.)
+		var offset := tilted.vertices[first_moved] - placed.vertices[first_moved].rotated(turn)
+		for i in range(first_moved, placed.vertices.size()):
+			head_turned = head_turned and (tilted.vertices[i] - placed.vertices[i].rotated(turn)).is_equal_approx(offset)
+	_check(head_turned,
+		"tilting Remix's head turns the corners from his head on (%d of %d) about one point, and leaves the rest where they were" % [placed.vertices.size() - first_moved, placed.vertices.size()])
+
+	# Particles: each kind drawn somewhere else is drawn there, every corner moved by as much;
+	# a note or a sparkle turned is turned about its middle.
+	var shift := Vector2(37.0, -21.0)
+	var all_moved := true
+	var all_turned := true
+	for kind in Particle.Kind.values():
+		var p := Particle.new()
+		p.kind = kind
+		p.size = 0.1
+		p.life = 0.6
+		p.max_life = 1.0
+		p.rot = 0.4
+		p.wobble = 0.3
+		var here := ShapeBatch.new()
+		MateRenderer.draw_particle(canvas, p, Vector2(300.0, 200.0), 150.0, here)
+		var there := ShapeBatch.new()
+		MateRenderer.draw_particle(canvas, p, Vector2(300.0, 200.0) + shift, 150.0, there)
+		var moved := not here.is_empty() and there.vertices.size() == here.vertices.size()
+		for i in range(mini(here.vertices.size(), there.vertices.size())):
+			moved = moved and there.vertices[i].is_equal_approx(here.vertices[i] + shift)
+		all_moved = all_moved and moved
+		if kind == Particle.Kind.NOTE or kind == Particle.Kind.STAR:
+			p.rot += 0.9
+			var spun := ShapeBatch.new()
+			MateRenderer.draw_particle(canvas, p, Vector2(300.0, 200.0), 150.0, spun)
+			# (Each shape's first corner is its middle: a note's head, a sparkle's centre.)
+			var middle := here.vertices[0]
+			var turned := spun.vertices.size() == here.vertices.size()
+			for i in range(mini(here.vertices.size(), spun.vertices.size())):
+				turned = turned and spun.vertices[i].is_equal_approx(middle + (here.vertices[i] - middle).rotated(0.9))
+			all_turned = all_turned and turned and not spun.vertices[1].is_equal_approx(here.vertices[1])
+	_check(all_moved, "every kind of particle drawn %s further on has every corner moved by as much" % shift)
+	_check(all_turned, "a note or a sparkle turned further is turned about its middle")
+	canvas.free()
+	library.close_all()
+
+
+## A solid arc (Remix's headphone band, his face's lines) is one shape of far fewer triangles
+## than a line for each of its pieces, over the same ground; a see-through one (a glow) is drawn
+## as before, a line for each piece, so it keeps its look. A solid arc of a whole turn or more is a
+## ring of one turn. (What a solid arc's line covers: _test_solid_arc_coverage.)
+func _test_drawing_arcs_in_one_piece() -> void:
+	print("Performance: a solid arc is drawn as one line, not a line for each piece")
+	var canvas := Node2D.new()
+	var place := Transform2D(0.0, Vector2(200.0, 300.0))
+	var pieces := ShapeBatch.new()
+	var by_piece := Painter.new(canvas, place, 150.0, pieces)
+	var arc := ShapeBatch.new()
+	var at_once := Painter.new(canvas, place, 150.0, arc)
+	var white := Color("#f4f5fb")
+	# Remix's headphone band, as twelve lines (how it was drawn) and as an arc.
+	var path := PackedVector2Array()
+	for i in range(13):
+		var a := (12.0 + 156.0 * i / 12.0) * Ease.DEG
+		path.append(Vector2(0.275 * cos(a), 0.7 + 0.215 * sin(a)))
+	for i in range(12):
+		by_piece.line(white, 0.068, path[i].x, path[i].y, path[i + 1].x, path[i + 1].y)
+	at_once.arc(white, 0.068, 0.0, 0.7, 0.275, 0.215, 12.0, 168.0)
+	var tris_by_piece := pieces.indices.size() / 3
+	var tris_at_once := arc.indices.size() / 3
+	var a_box := _bounds(pieces.vertices)
+	var b_box := _bounds(arc.vertices)
+	# Every corner of the arc is within half its width and half the soft rim of the path (and a
+	# hair more at the outside of a bend, where its side reaches out to the corner).
+	var reach := (0.068 * 150.0 * 0.5 + ShapeBatch.FEATHER * 0.5) * 1.01
+	var within := not arc.is_empty()
+	for v in arc.vertices:
+		var near := INF
+		for i in range(12):
+			var from := place * by_piece.p(path[i].x, path[i].y)
+			var to := place * by_piece.p(path[i + 1].x, path[i + 1].y)
+			near = minf(near, v.distance_to(Geometry2D.get_closest_point_to_segment(v, from, to)))
+		within = within and near <= reach
+	_check(arc.shapes == 1 and tris_at_once * 3 < tris_by_piece and within
+			and a_box.position.distance_to(b_box.position) < 0.5 and a_box.end.distance_to(b_box.end) < 0.5,
+		"a solid arc is one shape of %d triangles instead of %d, within its width of its path and reaching as far (%s, before %s)"
+			% [tris_at_once, tris_by_piece, b_box, a_box])
+
+	# A see-through arc: the very lines it was drawn with before.
+	var glow := Color("#ff5fd24c")
+	var glow_pieces := ShapeBatch.new()
+	var glow_by_piece := Painter.new(canvas, place, 150.0, glow_pieces)
+	var glow_arc := ShapeBatch.new()
+	Painter.new(canvas, place, 150.0, glow_arc).arc(glow, 0.052, 0.1, 0.6, 0.036, 0.04, 20.0, 160.0)
+	var prev := Vector2.ZERO
+	for i in range(13):
+		var a := (20.0 + 140.0 * i / 12.0) * Ease.DEG
+		var pt := Vector2(0.1 + cos(a) * 0.036, 0.6 + sin(a) * 0.04)
+		if i > 0:
+			glow_by_piece.line(glow, 0.052, prev.x, prev.y, pt.x, pt.y)
+		prev = pt
+	_check(glow_arc.shapes == 12 and glow_arc.vertices == glow_pieces.vertices and glow_arc.indices == glow_pieces.indices
+			and glow_arc.colors == glow_pieces.colors,
+		"a see-through arc is still a line for each piece, overlapping where they meet as before (%d shapes)" % glow_arc.shapes)
+
+	# A whole turn is a ring: the outline of the ellipse, with no ends.
+	var ring := ShapeBatch.new()
+	Painter.new(canvas, place, 150.0, ring).arc(white, 0.02, 0.0, 0.5, 0.036, 0.042, 0.0, 360.0)
+	var outline := ShapeBatch.new()
+	var points := PackedVector2Array()
+	for i in range(12):
+		var a := (360.0 * i / 12.0) * Ease.DEG
+		points.append(Vector2(cos(a) * 0.036, 0.5 + sin(a) * 0.042) * Vector2(150.0, -150.0))
+	outline.add_outline(points, white, 0.02 * 150.0, place)
+	_check(ring.shapes == 1 and _same_corners(ring.vertices, outline.vertices) and ring.indices == outline.indices,
+		"a solid arc all the way round is a ring of %d triangles: the ellipse's outline" % (ring.indices.size() / 3))
+
+	# Further round than a whole turn is that same ring, one turn round: going on would only cut
+	# across the ellipse to close up. One and a half turns, one and a quarter, and one and a half
+	# the other way round (the same as a whole turn that way).
+	var back := ShapeBatch.new()
+	Painter.new(canvas, place, 150.0, back).arc(white, 0.02, 0.0, 0.5, 0.036, 0.042, 0.0, -360.0)
+	var unlike: Array[String] = []
+	for span in [540.0, 450.0, -540.0]:
+		var further := ShapeBatch.new()
+		Painter.new(canvas, place, 150.0, further).arc(white, 0.02, 0.0, 0.5, 0.036, 0.042, 0.0, span)
+		var one_turn := ring if span > 0.0 else back
+		if not (further.shapes == 1 and _same_corners(further.vertices, one_turn.vertices) and further.indices == one_turn.indices):
+			unlike.append("%d" % span)
+	_check(unlike.is_empty() and not back.is_empty(),
+		"a solid arc further round than a whole turn (540, 450 and -540 degrees) is the ring of one turn, corner for corner (unlike it: %s)"
+			% (", ".join(unlike) if not unlike.is_empty() else "none"))
+	canvas.free()
+
+
+## What a solid arc drawn in one piece covers (see _test_drawing_arcs_in_one_piece), worked out
+## from its triangles and their colours: solid in its own colour all along its path, nearly out
+## to its sides, and round both ends; a soft rim of its colour along both sides and round both
+## ends; nothing further off; and a solid part as big as a line of that width and length with
+## half a circle at each end. Checked on both lines of Remix's headphone band, in their colours,
+## and on a short arc that is not the same at both ends, drawn flipped; each painted after
+## another shape, as it always is in a mate's drawing.
+func _test_solid_arc_coverage() -> void:
+	print("Performance: a solid arc drawn in one piece covers all of its line, and nothing more")
+	var band := Transform2D(0.0, Vector2(200.0, 300.0))
+	var flipped := Transform2D(0.0, Vector2(150.0, 250.0)) * Transform2D.FLIP_X
+	var found: Array[Dictionary] = [
+		_arc_coverage(Color("#15162e"), 0.042 + 0.013 * 2.0, Vector2(0.0, 0.7), Vector2(0.275, 0.215), 12.0, 168.0, band),
+		_arc_coverage(Color("#f4f5fb"), 0.042, Vector2(0.0, 0.7), Vector2(0.275, 0.215), 12.0, 168.0, band),
+		_arc_coverage(Color("#ff7adb"), 0.03, Vector2(0.1, 0.4), Vector2(0.12, 0.07), 200.0, 260.0, flipped),
+	]
+	var missed := 0
+	var bare := 0
+	var stray := 0
+	var areas: Array[String] = []
+	var sizes_ok := true
+	var uncoloured := 0
+	var loose := 0
+	for one in found:
+		missed += one.solid
+		bare += one.rim
+		stray += one.clear
+		areas.append("%.3f" % one.area)
+		sizes_ok = sizes_ok and absf(one.area - 1.0) < 0.03
+		uncoloured += absi(one.corners - one.colours)
+		loose += one.loose
+	# (Godot draws nothing of a batch with a corner short of a colour, or a colour too many.)
+	_check(uncoloured == 0 and loose == 0,
+		"every corner of a solid arc has a colour, and every corner of its triangles is one of its own (%d colours short or too many, %d triangle corners not on one)"
+			% [uncoloured, loose])
+	_check(missed == 0, "a solid arc is solid in its own colour all along its path, nearly out to its sides, and round both ends, painted after another shape (headphone band, both lines, and a short arc flipped: %d of %d points missed)"
+		% [missed, found[0].points + found[1].points + found[2].points])
+	_check(bare == 0 and stray == 0, "with a soft rim of its colour along both sides and round both ends, and nothing drawn further off (%d rim points bare, %d points further off covered)"
+		% [bare, stray])
+	_check(sizes_ok, "and its solid part is as big as a line of its solid width and length with half a circle at each end (%s of that)" % ", ".join(areas))
+
+
+## Paints a solid arc ([method Painter.arc] in [param ink], [param width] wide, round
+## [param middle] with radii [param radii] from [param from] to [param to] degrees, at 150 pixels
+## a unit, placed with [param place]) after an oval well away from it, in the same batch, and
+## looks at what the arc's triangles cover (see _test_solid_arc_coverage). Returns how many points
+## that must be solid in [param ink] are not ("solid"), how many on the soft rim are not covered
+## by its colour at all ("rim"), how many further off are covered by anything ("clear"), how many
+## points must be solid ("points"), and its solid area over that of a line of its solid width
+## (its width less the soft rim) and length with half a circle at each end ("area"). Also how
+## many corners and colours the batch has ("corners", "colours"), and how many corners of its
+## triangles are not one of its corners ("loose"; see _loose_corners). A triangle on a corner that
+## is missing or has no colour covers nothing in the other counts; these count it instead.
+func _arc_coverage(ink: Color, width: float, middle: Vector2, radii: Vector2, from: float, to: float,
+		place: Transform2D) -> Dictionary:
+	var canvas := Node2D.new()
+	var batch := ShapeBatch.new()
+	var painter := Painter.new(canvas, place, 150.0, batch)
+	# (Something painted first, as there always is: the arc's triangles must point at its own
+	# corners, which come after the oval's.)
+	painter.oval(Color("#5a5fcf"), middle.x + 1.0, middle.y + 1.0, 0.1, 0.08)
+	painter.arc(ink, width, middle.x, middle.y, radii.x, radii.y, from, to)
+	canvas.free()
+	# The path it follows, in the canvas's pixels: the arc's twelve straight pieces.
+	var path := PackedVector2Array()
+	for i in range(13):
+		var a := (from + (to - from) * i / 12.0) * Ease.DEG
+		path.append(place * painter.p(middle.x + cos(a) * radii.x, middle.y + sin(a) * radii.y))
+	# Solid out to core either side of the path, fading out to edge (as the capsules were).
+	var core := (width * 150.0 - ShapeBatch.FEATHER) * 0.5
+	var edge := core + ShapeBatch.FEATHER
+	var rim_at := core + ShapeBatch.FEATHER * 0.5
+	var solid := PackedVector2Array()
+	var rim := PackedVector2Array()
+	var clear := PackedVector2Array([place * painter.p(middle.x, middle.y)])
+	var length := 0.0
+	for i in range(12):
+		var along := path[i + 1] - path[i]
+		length += along.length()
+		var side := along.orthogonal().normalized()
+		# (A third of the way along and two thirds, away from the lines between triangles.)
+		for t in [0.3, 0.7]:
+			var at: Vector2 = path[i] + along * t
+			solid.append_array([at, at + side * core * 0.6, at - side * core * 0.6])
+			rim.append_array([at + side * rim_at, at - side * rim_at])
+			clear.append_array([at + side * (edge + 1.0), at - side * (edge + 1.0)])
+	# Past each end, a little to either side of straight on (straight on is a line between triangles).
+	for end in [[path[12], path[11]], [path[0], path[1]]]:
+		var tip: Vector2 = end[0]
+		var out := (tip - (end[1] as Vector2)).normalized()
+		for turn in [-0.3, 0.3]:
+			solid.append(tip + out.rotated(turn) * core * 0.5)
+			rim.append(tip + out.rotated(turn) * rim_at)
+		clear.append(tip + out * (edge + 1.0))
+	var found := {"solid": 0, "rim": 0, "clear": 0, "points": solid.size(), "corners": batch.vertices.size(),
+		"colours": batch.colors.size(), "loose": _loose_corners(batch)}
+	for pt in solid:
+		found.solid += 0 if _covered(batch, pt, ink, true) else 1
+	for pt in rim:
+		found.rim += 0 if _covered(batch, pt, ink, false) else 1
+	for pt in clear:
+		found.clear += 1 if _covered_at_all(batch, pt) else 0
+	found.area = _solid_area(batch, ink) / (2.0 * core * length + PI * core * core)
+	return found
+
+
+## True when [param point] is inside one of [param batch]'s triangles whose three corners are all
+## of [param ink]'s colour: at any alpha, or, with [param solid_only], [param ink] itself.
+func _covered(batch: ShapeBatch, point: Vector2, ink: Color, solid_only: bool) -> bool:
+	for t in range(0, batch.indices.size(), 3):
+		if _inked(batch, t, ink, solid_only) and _inside(batch, t, point):
+			return true
+	return false
+
+
+## True when [param point] is inside any of [param batch]'s triangles, whatever its colour.
+func _covered_at_all(batch: ShapeBatch, point: Vector2) -> bool:
+	for t in range(0, batch.indices.size(), 3):
+		if _inside(batch, t, point):
+			return true
+	return false
+
+
+## The area, in square pixels, of [param batch]'s triangles whose corners are all [param ink].
+func _solid_area(batch: ShapeBatch, ink: Color) -> float:
+	var area := 0.0
+	for t in range(0, batch.indices.size(), 3):
+		if not _inked(batch, t, ink, true):
+			continue
+		var a := batch.vertices[batch.indices[t]]
+		area += absf((batch.vertices[batch.indices[t + 1]] - a).cross(batch.vertices[batch.indices[t + 2]] - a)) * 0.5
+	return area
+
+
+## True when the three corners of [param batch]'s triangle starting at index [param t] are all
+## of [param ink]'s colour: at any alpha, or, with [param solid_only], [param ink] itself. False,
+## with no script error, when one of them is missing or has no colour: _arc_coverage counts every
+## such corner as a fault of its own (see _loose_corners).
+func _inked(batch: ShapeBatch, t: int, ink: Color, solid_only: bool) -> bool:
+	for k in range(3):
+		if not _has_corner(batch, t + k, true):
+			return false
+		var corner := batch.colors[batch.indices[t + k]]
+		if Color(corner, 1.0) != Color(ink, 1.0) or (solid_only and corner.a != ink.a):
+			return false
+	return true
+
+
+## True when [param point] is inside [param batch]'s triangle starting at index [param t]. False,
+## with no script error, when one of its corners is missing: _arc_coverage counts every such
+## corner as a fault of its own (see _loose_corners).
+func _inside(batch: ShapeBatch, t: int, point: Vector2) -> bool:
+	for k in range(3):
+		if not _has_corner(batch, t + k, false):
+			return false
+	return Geometry2D.point_is_inside_triangle(point, batch.vertices[batch.indices[t]],
+		batch.vertices[batch.indices[t + 1]], batch.vertices[batch.indices[t + 2]])
+
+
+## True when index [param at] of [param batch]'s triangles is there and points at one of its
+## corners, and, with [param coloured], at one with a colour.
+func _has_corner(batch: ShapeBatch, at: int, coloured: bool) -> bool:
+	if at < 0 or at >= batch.indices.size():
+		return false
+	var corner := batch.indices[at]
+	return corner >= 0 and corner < batch.vertices.size() and (not coloured or corner < batch.colors.size())
+
+
+## How many corners of [param batch]'s triangles are not one of its corners: an index before the
+## first corner or past the last, or one of a triangle left with fewer than three. (Such a batch
+## cannot be drawn as it was meant to be; looked up here, such a corner would only stop the check
+## with a script error.)
+func _loose_corners(batch: ShapeBatch) -> int:
+	var loose := batch.indices.size() % 3
+	for corner in batch.indices:
+		loose += 1 if corner < 0 or corner >= batch.vertices.size() else 0
+	return loose
+
+
+## True when [param a] and [param b] are the same corners, give or take rounding.
+func _same_corners(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in range(a.size()):
+		if not a[i].is_equal_approx(b[i]):
+			return false
+	return true
+
+
+# ---- Editing characters (Buddy Studio's Animations tab) ------------------------------------------
+
+## The Animations tab, driven through its own buttons and boxes the way a person would, on
+## throwaway buddies: adding animations (from a picture, a sprite sheet, a GIF, frames), switching
+## between them, renaming, removing, Undo and saving, and what becomes of changes that are not
+## saved when another buddy is picked, the files change underneath, or the Studio is closed.
+## Only the scratch folder is searched for buddies, and nothing is saved or added unless the
+## editor is on a throwaway buddy there, so these checks can never change the buddies that ship
+## with the app (a last check makes sure of it).
+func _test_character_editing() -> void:
+	print("Editing characters")
+	var dest := _editing_scratch()
+	BuddyImporter._remove_tree(dest)
+	var shipped := _files_with_times(CharacterLibrary.APP_FOLDER)
+	var config := BuddyConfig.new()
+	config.characters_search = PackedStringArray([dest])
+	config.characters_save_to = dest
+	BuddyConfig.use(config)
+	var made := BuddyImporter.create("Edit Me", dest)
+	var made_other := BuddyImporter.create("Other One", dest)
+	_check(made.ok and made_other.ok and made.folder == dest.path_join("edit-me") and made_other.folder == dest.path_join("other-one"),
+		"the throwaway buddies to edit are made in the scratch folder")
+	if made.ok and made_other.ok:
+		_edit_throwaway_buddies(dest)
+
+	var restore := BuddyConfig.new()
+	restore.characters_search = PackedStringArray(["res://characters"])
+	BuddyConfig.use(restore)
+	BuddyImporter._remove_tree(SCRATCH)
+	_check(_files_with_times(CharacterLibrary.APP_FOLDER) == shipped, "editing changed no file of the buddies that ship with the app")
+
+
+## The editing checks proper, in a Buddy Studio that only knows the throwaway buddies in
+## [param dest].
+func _edit_throwaway_buddies(dest: String) -> void:
+	var settings := AppSettings.new()
+	settings.persist = false
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", settings)
+	root.add_child(studio)
+	studio.call("select_id", "edit-me")
+	studio.call("show_tab", "animations")
+	var editor: Node = studio.call("tab", "animations")
+	var folder := dest.path_join("edit-me")
+	var listed: Array = editor.get("_folders")
+	_check(editor.get("_dir") == folder and not listed.is_empty() and listed.all(func(f: String) -> bool: return f.begins_with(dest + "/")),
+		"the Animations tab lists only the throwaway buddies, and opens the one picked")
+
+	if editor.get("_dir") == folder:
+		_check_adding_animations(editor)
+		_check_saving_animations(editor, folder)
+		_check_unsaved_changes(studio, editor, dest)
+		_check_adding_pictures(editor, folder)
+		_check_same_names(studio, editor, folder)
+		_check_odd_places(studio, editor, dest)
+		_check_editing_edge_cases(studio, editor, dest)
+		_check_touched_up_pictures(studio, editor, dest)
+		_check_renamed_then_touched_up(studio, editor, dest)
+		_check_changes_on_disk(studio, editor, dest)
+		_check_borrowed_frames(studio, editor, dest)
+		_check_adding_then_undo(studio, editor, dest)
+		_check_undo_after_replacing(studio, editor, dest)
+		_check_replacing_a_borrowed_picture(studio, editor, dest)
+		_check_saving_over_hand_edits(studio, editor, dest)
+		_check_adding_keeps_pictures(studio, editor, dest)
+		_check_adding_over_hand_edits(studio, editor, dest)
+		_check_merging_layouts_and_sizes(studio, editor, dest)
+		_check_layouts_against_times(studio, editor, dest)
+		_check_adding_from_other_tabs(studio, editor, dest)
+		_check_adding_from_other_tabs_as_here(studio, editor, dest)
+		_check_typed_name_then_adding(studio, editor, dest)
+	studio.free()
+	_check_adding_never_deletes(dest)
+	_check_adding_never_writes_over(dest)
+	_check_adding_keeps_hidden_files(dest)
+	_check_adding_keeps_linked_folders(dest)
+	_check_adding_to_a_linked_buddy(dest)
+	_check_links_that_lead_nowhere(dest)
+	_check_links_followed_from_where_they_are()
+	_check_adding_keeps_what_is_in_the_folder(dest)
+
+
+## Adding animations, switching between them, changing them, renaming, removing and Undo.
+func _check_adding_animations(editor: Node) -> void:
+	_type_animation_name(editor, "spin")
+	_check(editor.get("_key") == "dance_spin" and _picked_clip(editor) == "dance_spin"
+		and (editor.get("_columns") as SpinBox).value == 8 and (editor.get("_rows") as SpinBox).value == 2
+		and (editor.get("_frames") as Array).size() == 16, "a new animation is picked at once, showing its picture and grid")
+	_check(editor.call("has_unsaved_changes") and (editor.get("_unsaved") as Label).visible
+		and (editor.get("_status") as Label).text.begins_with("Added dance_spin"),
+		"it shows as not saved yet, and the message says what to do next")
+	_choose_picture(editor, "walk_8x1.png")
+	(editor.get("_count") as SpinBox).value = 4
+	(editor.get("_fps") as SpinBox).value = 15
+	var menu: LineEdit = editor.get("_menu_name")
+	menu.text = "Spinny"
+	menu.text_changed.emit("Spinny")
+	_check((editor.get("_frames") as Array).size() == 4 and _clip_entry(editor, "dance_spin") == {"file": "walk_8x1.png",
+		"columns": 8, "rows": 1, "count": 4, "fps": 15.0, "name": "Spinny"}, "its picture, frames, speed and menu name can be set")
+
+	_type_animation_name(editor, "wave")
+	_pick_animation(editor, "dance_spin")
+	var picture: OptionButton = editor.get("_picture")
+	_check(picture.get_item_text(picture.selected) == "walk_8x1.png" and (editor.get("_count") as SpinBox).value == 4
+		and (editor.get("_fps") as SpinBox).value == 15 and menu.text == "Spinny" and (editor.get("_frames") as Array).size() == 4,
+		"switching back to an animation shows its own settings and frames")
+	_pick_animation(editor, "dance_wave")
+	_check(menu.text == "" and (editor.get("_count") as SpinBox).value == 0 and (editor.get("_frames") as Array).size() == 16,
+		"and switching away shows the other's, with nothing left over")
+
+	var new_name: LineEdit = editor.get("_new_name")
+	_type_animation_name(editor, "Spin")
+	_check(_picked_clip(editor) == "dance_spin" and (editor.get("_keys") as Array).count("dance_spin") == 1 and new_name.text == "Spin",
+		"a name that is taken picks that animation, and leaves the name in the box to be changed")
+	new_name.text = "hop"
+	new_name.text_submitted.emit("hop")
+	_check(_picked_clip(editor) == "dance_hop", "Enter in the name box adds the animation")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_check(not (editor.get("_keys") as Array).has("dance_hop") and (editor.get("_keys") as Array).has("dance_wave"),
+		"Undo takes back the last change, and only that")
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_frame_ms") as SpinBox).value = 250
+	_check(not (editor.get("_fps") as SpinBox).editable and not (editor.get("_same_time") as Button).disabled,
+		"once frames have times of their own, frames per second (which they no longer use) cannot be changed")
+	(editor.get("_same_time") as Button).pressed.emit()
+	_check((editor.get("_fps") as SpinBox).editable and not _clip_entry(editor, "walk").has("durations"),
+		"until every frame is given the same time again")
+
+	if not _pick_animation(editor, "dance_wave"):
+		return
+	editor.call("_rename_clip", "Hello")
+	_check(_picked_clip(editor) == "dance_hello" and not (editor.get("_keys") as Array).has("dance_wave"),
+		"an animation can be renamed, and stays picked")
+	editor.call("_rename_clip", "spin")
+	_check((editor.get("_keys") as Array).has("dance_hello") and (editor.get("_status") as Label).text.contains("already"),
+		"but not to a name another one has")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_check(not (editor.get("_keys") as Array).has("dance_hello") and _picked_clip(editor) == "dance_spin",
+		"removing an animation picks the one after it in the list")
+
+
+## Saving: the new animation is written, the editor stays where it was, and an animation that
+## was removed stays removed (its pictures are put aside, never deleted).
+func _check_saving_animations(editor: Node, folder: String) -> void:
+	_press_save(editor)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(clips.get("dance_spin", {}).get("file") == "walk_8x1.png" and clips.get("dance_spin", {}).get("name") == "Spinny",
+		"Save writes the new animation into character.json")
+	_check(_picked_clip(editor) == "dance_spin" and not editor.call("has_unsaved_changes")
+		and not (editor.get("_unsaved") as Label).visible and (editor.get("_status") as Label).text.begins_with("Saved"),
+		"after saving, the same animation is still picked, and the message says it was saved")
+	_check(not (editor.get("_undo_button") as Button).disabled, "Undo still works after saving")
+
+	if not _pick_animation(editor, "sleep"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	if not _pick_animation(editor, "dance_groove"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_press_save(editor)
+	_check(not (editor.get("_keys") as Array).has("sleep") and not FileAccess.file_exists(folder.path_join("sleep.png"))
+		and FileAccess.file_exists(folder.path_join("_removed/sleep.png")),
+		"a removed animation stays removed after saving: its picture is moved into _removed, not deleted")
+	_check(FileAccess.file_exists(folder.path_join("dance_groove_8x2.png")) and (editor.get("_keys") as Array).has("dance_half_groove"),
+		"a picture another animation still uses is never moved")
+	var loaded: Variant = SpritePackLoader.load_pack("edited", folder)
+	_check(loaded is SpriteCharacter and not (loaded as SpriteCharacter).clip_names().has("sleep")
+		and not (loaded as SpriteCharacter).clip_names().has("dance_groove") and (loaded as SpriteCharacter).clip_names().has("dance_spin"),
+		"and the app loads the buddy just as it was saved")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+
+## Changes not saved yet: picking another buddy asks first (Cancel, Don't save, Save), the
+## editor's own list is followed by the other tabs, and saving there does not jump back.
+func _check_unsaved_changes(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("edit-me")
+	var other := dest.path_join("other-one")
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_fps") as SpinBox).value = 30
+	studio.call("select_id", "other-one")
+	var question: ConfirmationDialog = editor.get("_question")
+	_check(question != null and editor.get("_dir") == folder and (editor.get("_fps") as SpinBox).value == 30,
+		"picking another buddy with changes not saved asks first, and changes nothing until it is answered")
+	if question == null:
+		return
+	question.get_cancel_button().pressed.emit()
+	_check((studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me" and editor.call("has_unsaved_changes")
+		and (editor.get("_fps") as SpinBox).value == 30, "Cancel goes back to the buddy being edited, changes and all")
+	studio.call("select_id", "other-one")
+	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
+	_check(editor.get("_dir") == other and BuddyImporter.read_manifest(folder)["clips"]["walk"]["fps"] == 12,
+		"\"Don't save\" lets them go and opens the other buddy")
+	studio.call("select_id", "edit-me")
+	_pick_animation(editor, "walk")
+	(editor.get("_fps") as SpinBox).value = 24
+	studio.call("select_id", "other-one")
+	_answer_save(editor)
+	_check(editor.get("_dir") == other and BuddyImporter.read_manifest(folder)["clips"]["walk"]["fps"] == 24,
+		"Save saves them, then opens the other buddy")
+	var status: Label = editor.get("_status")
+	_check(status.text.begins_with("Saved " + folder) and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "other-one",
+		"and what saving said is still shown once the other buddy is open")
+	studio.call("select_id", "edit-me")
+	if _pick_animation(editor, "walk"):
+		(editor.get("_start") as SpinBox).value = 40  # (walk_8x1.png has 8 cells: the app cannot load this)
+		studio.call("select_id", "other-one")
+		_answer_save(editor)
+		_check(editor.get("_dir") == other and status.text.contains("Edit Me") and status.text.contains("cannot load it yet"),
+			"so a buddy saved on the way to another that the app cannot load does not go unnoticed")
+		studio.call("select_id", "edit-me")
+		_pick_animation(editor, "walk")
+		(editor.get("_start") as SpinBox).value = 0
+		_press_save(editor)
+		studio.call("select_id", "other-one")
+
+	var list: OptionButton = editor.get("_character_list")
+	var index := (editor.get("_folders") as Array).find(folder)
+	list.select(index)
+	list.item_selected.emit(index)
+	_check((studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
+		"a buddy picked in the editor's own list is picked in the Studio's other tabs too")
+	(editor.get("_height") as SpinBox).value = 222
+	_press_save(editor)
+	_check(editor.get("_dir") == folder and BuddyImporter.read_manifest(folder)["height"] == 222,
+		"so saving it does not jump back to the buddy picked before")
+
+
+## Pictures added while there are changes not saved: a sheet for a new animation, several
+## pictures as its frames, and a GIF. The changes are kept, and what was added is picked.
+func _check_adding_pictures(editor: Node, folder: String) -> void:
+	var template := "res://characters/_templates/image_pack"
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	(editor.get("_fps") as SpinBox).value = 7
+	_type_animation_name(editor, "hop")
+	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_hop")
+	_check(_picked_clip(editor) == "dance_hop" and _clip_entry(editor, "dance_hop").get("file") == "dance_hop_4x1.png"
+		and (editor.get("_frames") as Array).size() == 4, "a new animation gets its picture from outside, with the grid in the picture's name")
+	_check(_clip_entry(editor, "walk").get("fps") == 7.0 and editor.call("has_unsaved_changes"),
+		"changes not saved yet are kept when pictures are added")
+
+	_type_animation_name(editor, "wave")
+	var frames := PackedStringArray()
+	for i in range(3):
+		frames.append(template.path_join("idle/%03d.png" % (3 - i)))
+	editor.call("_add_pictures", frames, "dance_wave")
+	_check(_picked_clip(editor) == "dance_wave" and _clip_entry(editor, "dance_wave") == {"folder": "dance_wave"}
+		and (editor.get("_frames") as Array).size() == 3
+		and SpritePackLoader.list_files(folder.path_join("dance_wave")) == PackedStringArray(["001.png", "002.png", "003.png"]),
+		"several pictures become the frames of one animation, in the order of their names")
+
+	editor.call("_add_pictures", PackedStringArray(["res://tests/fixtures/external_encoder.gif"]), "")
+	_check(_picked_clip(editor) == "dance_external_encoder" and (editor.get("_frames") as Array).size() == 6,
+		"a GIF becomes a new animation, and is picked")
+	_press_save(editor)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(clips.has("dance_hop") and clips.has("dance_wave") and clips.has("dance_external_encoder")
+		and clips.get("walk", {}).get("fps") == 7.0, "and all of it is saved together")
+
+	if not _pick_animation(editor, "dance_wave"):
+		return
+	editor.call("_add_pictures", frames, "dance_wave")
+	_check(_clip_entry(editor, "dance_wave") == {"folder": "dance_wave_2"} and SpritePackLoader.list_files(folder.path_join("dance_wave")).size() == 3,
+		"new frames for an animation go in a folder of their own: the old ones are never mixed in or deleted")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_press_save(editor)
+	_check(not DirAccess.dir_exists_absolute(folder.path_join("dance_wave")) and not DirAccess.dir_exists_absolute(folder.path_join("dance_wave_2"))
+		and DirAccess.dir_exists_absolute(folder.path_join("_removed/dance_wave")) and DirAccess.dir_exists_absolute(folder.path_join("_removed/dance_wave_2"))
+		and not (editor.get("_keys") as Array).has("dance_wave") and not (editor.get("_keys") as Array).has("dance_wave_2"),
+		"removing it puts both folders aside, so neither comes back as an animation")
+
+
+## Pictures replaced by others that end up with the same name ("Replace this animation's
+## pictures..." names the new one after the animation): the preview shows the new frames, with
+## or without changes not saved, and an animation removed here comes back when a picture of its
+## name is added again. Also: a new animation starts with the picture named after it, and Reload
+## shows a problem it finds with the frames rather than the message from before.
+func _check_same_names(studio: Node, editor: Node, folder: String) -> void:
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var blue := pictures.path_join("blue_8x1.png")
+	_gradient(8 * 70, 90, 3).save_png(blue)
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	(editor.get("_height") as SpinBox).value = 170
+	editor.call("_add_pictures", PackedStringArray([blue]), "walk")
+	_check(_clip_entry(editor, "walk").get("file") == "walk_8x1.png" and editor.get("_frame_size") == Vector2(70, 90)
+		and (editor.get("_frames") as Array).size() == 8 and (editor.get("_height") as SpinBox).value == 170
+		and editor.call("has_unsaved_changes"),
+		"a picture replaced by one given the same name shows its new frames at once, and the changes not saved are kept")
+	_press_save(editor)
+	var renamed := pictures.path_join("walk_8x1.png")
+	_gradient(8 * 50, 60, 5).save_png(renamed)
+	var added := BuddyImporter.add_files(folder, PackedStringArray([renamed]))
+	studio.call("refresh")
+	_check(added.ok and editor.get("_frame_size") == Vector2(50, 60) and _picked_clip(editor) == "walk" and not editor.call("has_unsaved_changes"),
+		"so does one replaced in the Buddies tab with nothing unsaved, once the Studio looks at the files again")
+
+	if not _pick_animation(editor, "sit"):
+		return
+	_check((editor.get("_status") as Label).text.begins_with("sit: 1 frame of "), "a picture of one frame is said to be 1 frame")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_type_animation_name(editor, "Sit")
+	_check(_picked_clip(editor) == "sit" and _clip_entry(editor, "sit").get("file") == "sit.png",
+		"a new animation starts with the picture named after it, when there is one")
+	(editor.get("_remove_button") as Button).pressed.emit()
+	editor.call("_add_pictures", PackedStringArray(["res://characters/_templates/image_pack/sit.png"]), "")
+	_check((editor.get("_keys") as Array).has("sit") and _picked_clip(editor) == "sit",
+		"an animation removed here comes back when a picture of its name is added for it, even the very same picture")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("again", folder)
+	_check(FileAccess.file_exists(folder.path_join("sit.png")) and not FileAccess.file_exists(folder.path_join("_removed/sit.png"))
+		and loaded is SpriteCharacter and (loaded as SpriteCharacter).clip_names().has("sit"),
+		"and saving keeps that picture where the app finds it, rather than putting it aside")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	if not _pick_animation(editor, "walk"):
+		return
+	var walk := folder.path_join("walk_8x1.png")
+	DirAccess.rename_absolute(walk, walk + ".away")
+	studio.call("refresh")
+	var status: Label = editor.get("_status")
+	_check(status.text.contains("walk") and status.text.contains("not found"),
+		"Reload shows a problem it finds with the frames, rather than the message from before")
+	DirAccess.rename_absolute(walk + ".away", walk)
+	studio.call("refresh")
+	_check(not status.text.contains("not found") and (editor.get("_frames") as Array).size() == 8,
+		"and stops showing it once the picture is back")
+
+
+## A character.json written by hand that names its pictures in other ways ("frames/",
+## "./dot.png"): the app does not find them a second time as animations of their own, and
+## saving never puts aside a picture or folder an animation being saved uses.
+func _check_odd_places(studio: Node, editor: Node, dest: String) -> void:
+	_check(SpritePackLoader.place_key("./frames/") == "frames" and SpritePackLoader.place_key("sheets\\walk.png") == "sheets/walk.png",
+		"places in character.json are compared as the system finds them (\"./frames/\" is the folder frames)")
+	var odd := dest.path_join("odd-places")
+	DirAccess.make_dir_recursive_absolute(odd.path_join("frames"))
+	for i in range(3):
+		_gradient(40, 50, i * 20).save_png(odd.path_join("frames/%03d.png" % (i + 1)))
+	_gradient(40, 50, 7).save_png(odd.path_join("dot.png"))
+	_gradient(40, 50, 9).save_png(odd.path_join("stand.png"))
+	BuddyImporter.write_manifest(odd, {"name": "Odd Places", "clips": {
+		"dance_stroll": {"folder": "frames/"}, "dance_dot": {"file": "./dot.png"}, "idle": {"file": "stand.png"}}})
+	var described: Variant = SpritePackLoader.describe_pack(odd)
+	_check(described is Dictionary and (described["sources"] as Dictionary).size() == 3
+		and not (described["sources"] as Dictionary).has("dance_frames") and not (described["sources"] as Dictionary).has("dance_dot_2"),
+		"a folder or picture named \"frames/\" or \"./dot.png\" in character.json is not found again as another animation")
+	var nested := SCRATCH.path_join("nested-sheet")  # (not where the Studio looks for buddies)
+	DirAccess.make_dir_recursive_absolute(nested.path_join("sheets"))
+	_gradient(4 * 40, 50, 3).save_png(nested.path_join("sheets/walk_4x1.png"))
+	_gradient(40, 50, 11).save_png(nested.path_join("idle.png"))
+	BuddyImporter.write_manifest(nested, {"clips": {"walk": {"file": "sheets/walk_4x1.png"}}})
+	var nested_found: Variant = SpritePackLoader.describe_pack(nested)
+	_check(nested_found is Dictionary and (nested_found["sources"] as Dictionary).keys().size() == 2
+		and (nested_found["sources"] as Dictionary).has("walk") and (nested_found["sources"] as Dictionary).has("idle"),
+		"a folder holding a picture an animation uses (\"sheets/walk_4x1.png\") is not found again as an animation of its own")
+	BuddyImporter._remove_tree(nested)
+	var borrowed := SCRATCH.path_join("borrowed-frame")
+	DirAccess.make_dir_recursive_absolute(borrowed.path_join("idle"))
+	DirAccess.make_dir_recursive_absolute(borrowed.path_join("sheets"))
+	for i in range(3):
+		_gradient(40, 50, i * 30).save_png(borrowed.path_join("idle/f%d.png" % (i + 1)))
+	_gradient(4 * 40, 50, 3).save_png(borrowed.path_join("sheets/walk_4x1.png"))
+	_gradient(40, 50, 5).save_png(borrowed.path_join("sheets/fall.png"))
+	BuddyImporter.write_manifest(borrowed, {"clips": {"sit": {"file": "idle/f2.png"},
+		"walk": {"file": "./sheets/walk_4x1.png"}, "fall": {"file": "sheets/fall.png"}}})
+	var with_borrowed: Variant = SpritePackLoader.describe_pack(borrowed)
+	var found: Dictionary = with_borrowed["sources"] if with_borrowed is Dictionary else {}
+	_check(found.has("sit") and found.has("idle") and (found["idle"] as SpritePackLoader.ClipSource).folder == "idle"
+		and SpritePackLoader.count_frames(borrowed, found["idle"], with_borrowed["options"]) == 3,
+		"a folder of frames the app finds by itself (idle/) is still found when another animation uses one picture in it (\"idle/f2.png\")")
+	_check(found.size() == 4 and not found.has("dance_sheets"),
+		"and a folder whose every picture an animation uses (\"./sheets/walk_4x1.png\", \"sheets/fall.png\") is not found a second time")
+	BuddyImporter._remove_tree(borrowed)
+
+	studio.call("refresh")
+	studio.call("select_id", "odd-places")
+	if editor.get("_dir") != odd or not _pick_animation(editor, "dance_dot"):
+		_check(false, "the Animations tab opens the buddy written by hand")
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(DirAccess.dir_exists_absolute(odd.path_join("frames")) and FileAccess.file_exists(odd.path_join("_removed/dot.png"))
+		and not FileAccess.file_exists(odd.path_join("dot.png")) and status.text.begins_with("Saved") and not status.text.contains("cannot load"),
+		"saving puts aside the picture of the animation removed, and never the folder another one uses")
+
+	# The case the app once made itself, when it found "frames/" a second time as "dance_frames":
+	# with that one removed, the folder still belongs to the animation that names it.
+	var base: Dictionary = editor.get("_base")
+	var kept := base.duplicate(true)
+	(base["clips"] as Dictionary)["dance_frames"] = {"folder": "frames"}
+	var aside: PackedStringArray = editor.call("_left_behind", {"dance_stroll": {"folder": "./frames/"}, "idle": {"file": "stand.png"}})
+	editor.set("_base", kept)
+	_check(not aside.has("frames"), "a folder an animation being saved uses is never put aside, however its name is written")
+	studio.call("select_id", "edit-me")
+
+
+## No animations left, playing in a hidden tab, exporting before saving, a character.json with
+## a mistake in it, the buddy being deleted, and closing the Studio or quitting the app.
+func _check_editing_edge_cases(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("edit-me")
+	var other := dest.path_join("other-one")
+	if not _in_scratch(editor):
+		return
+	if editor.get("_dir") != folder:
+		_check(false, "the editor is back on edit-me for the edge cases (it is on '%s')" % editor.get("_dir"))
+		return
+	for i in range(50):
+		if (editor.get("_keys") as Array).is_empty():
+			break
+		(editor.get("_remove_button") as Button).pressed.emit()
+	_check((editor.get("_picture") as OptionButton).disabled and not (editor.get("_columns") as SpinBox).editable
+		and not (editor.get("_fps") as SpinBox).editable and (editor.get("_remove_button") as Button).disabled
+		and (editor.get("_frame_label") as Label).text == Labels.text("editor.frame_of", {"frame": 0, "count": 0}),
+		"with no animations left, nothing of the last one is shown or can be changed")
+	_press_save(editor)
+	_check(BuddyImporter.read_manifest(folder).get("clips", {}).has("walk") and (editor.get("_status") as Label).text.contains("at least one"),
+		"and a buddy with no animations is not saved")
+	_type_animation_name(editor, "first")
+	_check(editor.get("_keys") == ["dance_first"] and not (editor.get("_picture") as OptionButton).disabled,
+		"an animation can be added to a buddy that has none")
+	studio.call("select_id", "other-one")
+	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
+	studio.call("select_id", "edit-me")
+
+	if not _pick_animation(editor, "walk"):
+		return
+	editor.call("_toggle_play")
+	studio.call("show_tab", "buddies")
+	editor.call("_process", 1.0)
+	var hidden_frame: int = editor.get("_frame")
+	studio.call("show_tab", "animations")
+	editor.call("_process", 0.2)
+	_check(hidden_frame == 0 and editor.get("_frame") > 0, "an animation plays while the tab is shown, not while it is hidden")
+	editor.call("_toggle_play")
+
+	var frame_ms: SpinBox = editor.get("_frame_ms")
+	var typing := frame_ms.get_line_edit()
+	editor.call("_toggle_play")
+	editor.call("_process", 0.3)
+	var shown: int = editor.get("_frame")
+	typing.grab_focus()
+	editor.call("_process", 0.5)
+	_check(typing.has_focus() and not editor.get("_playing") and shown > 0 and editor.get("_frame") == shown,
+		"clicking into a frame's time stops the animation on the frame shown, so the time typed is that frame's")
+	typing.text = "250"
+	editor.call("_toggle_play")  # (played again while the box is still being typed in)
+	editor.call("_process", 0.5)
+	_check(typing.text == "250" and editor.get("_playing"), "and if it is played again, what is being typed in that box is not written over")
+	editor.call("_toggle_play")
+	typing.text = "%d" % frame_ms.value  # (so letting go of the box changes nothing)
+	typing.release_focus()
+
+	var asked := []
+	editor.connect("export_requested", func(_f: String, clip: String) -> void: asked.append(clip))
+	(editor.get("_fps") as SpinBox).value = 3
+	(editor.get("_export_button") as Button).pressed.emit()
+	_check(asked.is_empty() and (editor.get("_status") as Label).text.begins_with("Save first"),
+		"exporting asks for the changes to be saved first, as the Export tab works from the saved files")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	(editor.get("_export_button") as Button).pressed.emit()
+	_check(asked == ["walk"] and not editor.call("has_unsaved_changes"), "and once nothing is left unsaved, it goes ahead")
+
+	var broken := other.path_join(SpritePackLoader.MANIFEST_NAME)
+	var text := FileAccess.get_file_as_string(broken).replace("\"clips\"", "\"clips\" oops")
+	UserFiles.write_text(broken, text)
+	studio.call("select_id", "other-one")
+	_check(editor.get("_unreadable") and (editor.get("_save_button") as Button).disabled and (editor.get("_add_button") as Button).disabled
+		and _in_scratch(editor) and not editor.call("_save") and FileAccess.get_file_as_string(broken) == text,
+		"a character.json with a mistake in it is never saved over, and nothing can be changed until it is fixed")
+	var added := BuddyImporter.add_files(other, PackedStringArray(["res://characters/_templates/image_pack/sit.png"]))
+	_check(added.ok and FileAccess.get_file_as_string(broken + ".unreadable") == text,
+		"adding pictures to such a buddy keeps the old file, as character.json.unreadable")
+	var said_before := (editor.get("_status") as Label).text
+	studio.call("refresh")
+	var said_after := (editor.get("_status") as Label).text
+	_check(editor.get("_dir") == other and not editor.get("_unreadable") and not (editor.get("_save_button") as Button).disabled
+		and said_before.contains("not valid JSON") and said_after != said_before and not said_after.contains("not valid JSON"),
+		"once character.json can be read again, Reload says nothing more about the mistake it had")
+
+	studio.call("select_id", "edit-me")
+	(editor.get("_height") as SpinBox).value = 333
+	BuddyImporter._remove_tree(other)
+	studio.call("refresh")
+	_check(editor.get("_dir") == folder and editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333,
+		"deleting another buddy keeps the changes not saved in this one")
+
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var good := FileAccess.get_file_as_string(manifest)
+	var typo := good.replace("\"clips\"", "\"clips\" oops")
+	UserFiles.write_text(manifest, typo)
+	studio.call("refresh")
+	_check(editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333 and (editor.get("_save_button") as Button).disabled
+		and _in_scratch(editor) and not editor.call("_save") and FileAccess.get_file_as_string(manifest) == typo
+		and (editor.get("_status") as Label).text.contains("mistake"),
+		"when character.json gets a mistake in it on disk while there are changes here, they are kept, but it is not saved over")
+	UserFiles.write_text(manifest, good)
+	studio.call("refresh")
+	_check(not (editor.get("_save_button") as Button).disabled and editor.call("has_unsaved_changes")
+		and (editor.get("_height") as SpinBox).value == 333 and (editor.get("_status") as Label).text.contains("read again"),
+		"and once it is fixed, they can be saved again")
+
+	studio.call("select_id", "odd-places")
+	var first: ConfirmationDialog = editor.get("_question")
+	var shut := []
+	studio.call("close_when_done", func() -> void: shut.append(true))
+	var second: ConfirmationDialog = editor.get("_question")
+	_check(first != null and second != null and second != first and not first.visible
+		and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
+		"a second question (closing the Studio while asked about another buddy) takes the place of the first, as if it was cancelled")
+	if second != null:
+		second.get_cancel_button().pressed.emit()
+	_check(shut.is_empty() and editor.get("_dir") == folder and editor.call("has_unsaved_changes")
+		and (studio.call("selected") as CharacterLibrary.CharacterInfo).id == "edit-me",
+		"and after Cancel, the Studio and the editor are both still on the buddy being edited, changes and all")
+
+	var app := BuddyDesktopApp.new()
+	app.set("_studio", studio)
+	app.quit()
+	var quitting: ConfirmationDialog = editor.get("_question")
+	_check(quitting != null, "quitting the app (from a mate's menu or the tray) asks first while Buddy Studio has changes not saved")
+	if quitting != null:
+		quitting.get_cancel_button().pressed.emit()
+	_check(editor.call("has_unsaved_changes") and (editor.get("_height") as SpinBox).value == 333,
+		"and Cancel keeps the app running, changes and all")
+	app.set("_studio", null)
+	app.free()
+
+	var closed := []
+	studio.call("close_when_done", func() -> void: closed.append(true))
+	_check(closed.is_empty() and editor.get("_question") != null, "closing Buddy Studio with changes not saved asks first")
+	(editor.get("_question") as ConfirmationDialog).custom_action.emit("discard")
+	_check(closed == [true], "and closes once they are let go")
+	BuddyImporter._remove_tree(folder)
+	studio.call("refresh")
+	_check(editor.get("_dir") != folder, "when the buddy being edited is deleted, the editor moves on")
+	var picked: CharacterLibrary.CharacterInfo = studio.call("selected")
+	_check(picked != null and picked.folder == editor.get("_dir"),
+		"and the Studio's other tabs move on to the same buddy, not to the drawn one first in the list that the editor cannot show")
+
+
+## Pictures touched up outside the app (same name, new pixels) while the Studio is open: Reload
+## reads their frames again and keeps the changes not saved yet, "Not saved yet" and Undo (and
+## the changes, when another animation was added on disk at the same time). Also: Reload does
+## not put back what was said about frames that were read again, Save and Reload do not read the
+## frames again when nothing changed, what character.json says besides what is edited here is
+## kept when it is changed by hand, and a picture changed twice within one second is not taken
+## for unchanged.
+func _check_touched_up_pictures(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Touch Up", dest)
+	var folder := dest.path_join("touch-up")
+	studio.call("refresh")
+	studio.call("select_id", "touch-up")
+	if not made.ok or editor.get("_dir") != folder:
+		_check(false, "the Animations tab opens the throwaway buddy to touch up (it is on '%s')" % editor.get("_dir"))
+		return
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	(editor.get("_count") as SpinBox).value = 6
+	(editor.get("_own_feet") as CheckBox).button_pressed = true
+	(editor.get("_feet_x") as SpinBox).value = 42
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var edited := _clip_entry(editor, "walk")
+	var steps := (editor.get("_undo") as Array).size()
+	var sheet := folder.path_join("walk_8x1.png")
+	_touch_up(sheet, Color.RED)
+	studio.call("refresh")
+	_check(_clip_entry(editor, "walk") == edited and edited.get("count") == 6 and editor.call("has_unsaved_changes")
+		and (editor.get("_unsaved") as Label).visible and (editor.get("_undo") as Array).size() == steps,
+		"a picture touched up outside the app (same name, new pixels) keeps its animation's changes not saved (frames used, feet, a frame's time), \"Not saved yet\" and Undo after Reload")
+	_check(_first_frame_pixel(editor).is_equal_approx(Color.RED) and (editor.get("_frames") as Array).size() == 6,
+		"and its frames are read again, showing the new pixels")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	var undone := _clip_entry(editor, "walk")
+	_check(not undone.has("durations") and undone.get("count") == 6 and (undone.get("anchor", [0.0]) as Array)[0] == 42.0,
+		"and Undo then takes back the last change made before it, and only that")
+	var hop := SCRATCH.path_join("pictures/hop.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(60, 70, 13).save_png(hop)
+	_touch_up(sheet, Color.GREEN)
+	var hopped := BuddyImporter.add_files(folder, PackedStringArray([hop]))
+	studio.call("refresh")
+	var kept := _clip_entry(editor, "walk")
+	_check(hopped.ok and (editor.get("_keys") as Array).has("dance_hop") and kept.get("count") == 6
+		and (kept.get("anchor", [0.0]) as Array)[0] == 42.0 and editor.call("has_unsaved_changes")
+		and _first_frame_pixel(editor).is_equal_approx(Color.GREEN),
+		"and so are they when another animation was added on disk at the same time (in the Buddies tab, say)")
+	(editor.get("_scale") as SpinBox).value = 1.5  # (a change for Undo to take back: that clears it)
+
+	var status: Label = editor.get("_status")
+	_pick_animation(editor, "walk")
+	var said_before := status.text
+	_gradient(8 * 50, 60, 5).save_png(sheet)
+	studio.call("refresh")
+	_check(said_before.ends_with("300 x 330 pixels") and editor.get("_frame_size") == Vector2(50, 60)
+		and status.text == "walk: 6 frames of 50 x 60 pixels" and editor.call("has_unsaved_changes"),
+		"Reload says how big the frames read again are, rather than putting back what it said about the old ones")
+
+	var shown: Array = (editor.get("_frames") as Array).duplicate()
+	_press_save(editor)
+	studio.call("refresh")
+	var now_shown: Array = editor.get("_frames")
+	_check(not editor.call("has_unsaved_changes") and status.text.begins_with("Saved") and not shown.is_empty()
+		and now_shown.size() == shown.size() and now_shown[0] == shown[0],
+		"Save and Reload do not read the frames again when nothing changed (reading a big picture takes a while)")
+	steps = (editor.get("_undo") as Array).size()
+	_touch_up(sheet, Color.BLUE)
+	studio.call("refresh")
+	_check(_first_frame_pixel(editor).is_equal_approx(Color.BLUE) and not editor.call("has_unsaved_changes")
+		and steps > 0 and (editor.get("_undo") as Array).size() == steps,
+		"with nothing unsaved, a touched-up picture is read again too, and Undo still works")
+
+	var manifest := BuddyImporter.read_manifest(folder)
+	manifest["author"] = "Someone"
+	manifest["tolerance"] = 40
+	BuddyImporter.write_manifest(folder, manifest)
+	studio.call("refresh")
+	(editor.get("_height") as SpinBox).value = 199
+	_press_save(editor)
+	var saved := BuddyImporter.read_manifest(folder)
+	_check(saved.get("author") == "Someone" and saved.get("tolerance") == 40 and saved.get("height") == 199,
+		"a setting written into character.json by hand while the Studio is open is kept when it is saved")
+	(editor.get("_height") as SpinBox).value = 201
+	manifest = BuddyImporter.read_manifest(folder)
+	manifest["author"] = "Someone Else"
+	BuddyImporter.write_manifest(folder, manifest)
+	studio.call("refresh")
+	_press_save(editor)
+	saved = BuddyImporter.read_manifest(folder)
+	_check(saved.get("author") == "Someone Else" and saved.get("height") == 201,
+		"and so is one written while there are changes not saved here")
+
+	# File times are kept to the second: a file changed again within the second it was looked at
+	# in, keeping its size, must not be taken for unchanged once that second is long gone.
+	var same_size := SCRATCH.path_join("same_size.txt")
+	var first := ""
+	var at := -1
+	for attempt in range(3):  # (until both are written within one second)
+		UserFiles.write_text(same_size, "aaaa")
+		first = editor.call("_content_of", same_size)
+		at = FileAccess.get_modified_time(same_size)
+		UserFiles.write_text(same_size, "bbbb")
+		if FileAccess.get_modified_time(same_size) == at:
+			break
+	OS.delay_msec(maxi(0, int((at + 3.2 - Time.get_unix_time_from_system()) * 1000.0)))
+	_check(FileAccess.get_modified_time(same_size) == at and editor.call("_content_of", same_size) != first,
+		"a picture changed again within the second it was last looked at, keeping its size, is still seen to have changed")
+
+
+## An animation renamed here (or removed, its picture given to another one), then its picture
+## touched up outside the app and Reload: the old name does not come back, and the changes not
+## saved, "Not saved yet" and Undo stay. One removed here whose picture no animation here uses
+## still comes back when that picture changes.
+func _check_renamed_then_touched_up(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Rename Me", dest)
+	var folder := dest.path_join("rename-me")
+	studio.call("refresh")
+	studio.call("select_id", "rename-me")
+	if not made.ok or editor.get("_dir") != folder:
+		_check(false, "the Animations tab opens the throwaway buddy to rename in (it is on '%s')" % editor.get("_dir"))
+		return
+	if not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		return
+	editor.call("_rename_clip", "stroll")
+	(editor.get("_fps") as SpinBox).value = 10
+	var steps := (editor.get("_undo") as Array).size()
+	_touch_up(folder.path_join("walk_8x1.png"), Color.RED)
+	studio.call("refresh")
+	var keys: Array = editor.get("_keys")
+	_check(keys.has("dance_stroll") and not keys.has("walk") and editor.call("has_unsaved_changes")
+		and (editor.get("_undo") as Array).size() == steps and steps >= 2 and _clip_entry(editor, "dance_stroll").get("fps") == 10.0,
+		"an animation renamed here, then its picture touched up outside the app: Reload does not bring back the old name, and keeps the changes and Undo")
+	_check(_picked_clip(editor) == "dance_stroll" and _first_frame_pixel(editor).is_equal_approx(Color.RED),
+		"and the renamed animation shows the touched-up pixels")
+	_press_save(editor)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	var described: Variant = SpritePackLoader.describe_pack(folder)
+	_check(clips.has("dance_stroll") and not clips.has("walk") and FileAccess.file_exists(folder.path_join("walk_8x1.png"))
+		and described is Dictionary and not (described["sources"] as Dictionary).has("walk"),
+		"and Save writes only the new name, keeping the picture where the renamed animation finds it")
+
+	if not _pick_animation(editor, "sit"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_type_animation_name(editor, "perch")
+	_choose_picture(editor, "sit.png")
+	steps = (editor.get("_undo") as Array).size()
+	_touch_up(folder.path_join("sit.png"), Color.GREEN)
+	studio.call("refresh")
+	keys = editor.get("_keys")
+	_check(keys.has("dance_perch") and not keys.has("sit") and _clip_entry(editor, "dance_perch").get("file") == "sit.png"
+		and editor.call("has_unsaved_changes") and (editor.get("_undo") as Array).size() == steps,
+		"an animation removed here whose picture another one now uses does not come back when that picture is touched up")
+	_touch_up(folder.path_join("sit.png"), Color.YELLOW)
+	var meanwhile := BuddyImporter.read_manifest(folder)
+	meanwhile["author"] = "Someone"
+	BuddyImporter.write_manifest(folder, meanwhile)
+	studio.call("refresh")
+	keys = editor.get("_keys")
+	_check(keys.has("dance_perch") and not keys.has("sit") and editor.call("has_unsaved_changes"),
+		"nor when character.json was changed on disk at the same time (the changes here are merged with it then)")
+
+	if not _pick_animation(editor, "sleep"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_touch_up(folder.path_join("sleep.png"), Color.BLUE)
+	studio.call("refresh")
+	keys = editor.get("_keys")
+	_check(keys.has("sleep") and not keys.has("sit") and keys.has("dance_perch"),
+		"but one removed here whose picture no animation here uses comes back when that picture changes (it was given it again)")
+	_press_save(editor)
+	clips = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(clips.get("dance_perch", {}).get("file") == "sit.png" and not clips.has("sit") and clips.has("sleep")
+		and FileAccess.file_exists(folder.path_join("sit.png")) and not FileAccess.file_exists(folder.path_join("_removed/sit.png")),
+		"and Save writes it so, never putting aside the picture the new animation uses")
+
+
+## character.json changed on disk while the Studio is open, and saved without pressing Reload
+## first: what was written into it by hand is kept, and a mistake made in it is never saved over.
+## Also: once it is fixed, Reload lets Save be used again even when Undo went back to nothing
+## unsaved meanwhile.
+func _check_changes_on_disk(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("rename-me")
+	if editor.get("_dir") != folder or not _pick_animation(editor, "dance_perch") or not _in_scratch(editor):
+		_check(false, "the editor is on rename-me with its animation dance_perch (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_height") as SpinBox).value = 211
+	(editor.get("_fps") as SpinBox).value = 9
+	var by_hand := BuddyImporter.read_manifest(folder)
+	by_hand["author"] = "Hand"
+	by_hand["removeBackground"] = false
+	(by_hand["clips"]["dance_stroll"] as Dictionary)["fps"] = 5
+	BuddyImporter.write_manifest(folder, by_hand)
+	_press_save(editor)
+	var saved := BuddyImporter.read_manifest(folder)
+	_check(saved.get("author") == "Hand" and saved.get("removeBackground") == false and saved.get("height") == 211
+		and saved["clips"]["dance_stroll"].get("fps") == 5 and saved["clips"]["dance_perch"].get("fps") == 9
+		and (editor.get("_status") as Label).text.begins_with("Saved"),
+		"what was written into character.json by hand is kept when it is saved without pressing Reload first, and so are the changes here")
+
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var good := FileAccess.get_file_as_string(manifest)
+	var typo := good.replace("\"clips\"", "\"clips\" oops")
+	(editor.get("_height") as SpinBox).value = 212
+	UserFiles.write_text(manifest, typo)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == typo and editor.call("has_unsaved_changes")
+		and (editor.get("_height") as SpinBox).value == 212 and (editor.get("_save_button") as Button).disabled
+		and (editor.get("_status") as Label).text.contains("mistake"),
+		"a mistake made in character.json by hand is never saved over, even without pressing Reload first: the changes here are kept")
+
+	UserFiles.write_text(manifest, good)
+	studio.call("refresh")
+	(editor.get("_undo_button") as Button).pressed.emit()  # (nothing unsaved now)
+
+	var save: Button = editor.get("_save_button")
+	(editor.get("_height") as SpinBox).value = 213
+	UserFiles.write_text(manifest, typo)
+	studio.call("refresh")
+	var was_off: bool = save.disabled and editor.call("has_unsaved_changes")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	UserFiles.write_text(manifest, good)
+	studio.call("refresh")
+	_check(was_off and not editor.call("has_unsaved_changes") and not save.disabled and save.tooltip_text == ""
+		and not (editor.get("_add_pictures_button") as Button).disabled and (editor.get("_status") as Label).text.contains("read again"),
+		"after Undo went back to nothing unsaved, Reload once character.json is fixed lets Save and Add pictures be used again, and says so")
+
+
+## A folder of frames the app finds by itself, one of whose pictures another animation uses as a
+## still pose: the editor finds it as the app does, keeps it when that picture is touched up after
+## it was removed here, and saving with it removed puts aside only its other pictures, so it does
+## not come back and the pose still loads. A folder whose only picture an animation used goes
+## aside whole once that animation is removed.
+func _check_borrowed_frames(studio: Node, editor: Node, dest: String) -> void:
+	var folder := dest.path_join("borrowed-frame")
+	DirAccess.make_dir_recursive_absolute(folder.path_join("idle"))
+	DirAccess.make_dir_recursive_absolute(folder.path_join("sheets"))
+	for i in range(3):
+		_gradient(40, 50, i * 30).save_png(folder.path_join("idle/f%d.png" % (i + 1)))
+	_gradient(4 * 40, 50, 3).save_png(folder.path_join("sheets/walk_4x1.png"))
+	BuddyImporter.write_manifest(folder, {"name": "Borrowed Frame", "clips": {"sit": {"file": "idle/f2.png"},
+		"walk": {"file": "sheets/walk_4x1.png"}}})
+	studio.call("refresh")
+	studio.call("select_id", "borrowed-frame")
+	if editor.get("_dir") != folder or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the buddy with a borrowed frame (it is on '%s')" % editor.get("_dir"))
+		return
+	var used_pose: Dictionary = editor.call("_places_used", [{"file": "idle/f2.png"}])
+	var used_sheet: Dictionary = editor.call("_places_used", [{"file": "sheets/walk_4x1.png"}])
+	_check(editor.get("_keys") == ["idle", "sit", "walk"] and not used_pose.has("idle") and used_sheet.has("sheets"),
+		"the editor finds a folder of frames as the app does: still there when one of its pictures is used elsewhere, not when all are")
+	if _pick_animation(editor, "sit"):
+		var picture: OptionButton = editor.get("_picture")
+		_check(picture.selected >= 0 and picture.get_item_text(picture.selected) == "idle/f2.png",
+			"the Picture list shows the picture an animation uses inside a folder (\"idle/f2.png\"), rather than nothing")
+	if not _pick_animation(editor, "idle"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_touch_up(folder.path_join("idle/f2.png"), Color.RED)
+	studio.call("refresh")
+	_check(not (editor.get("_keys") as Array).has("idle") and editor.call("has_unsaved_changes"),
+		"a folder of frames removed here stays removed when a picture in it another animation uses is touched up")
+	_press_save(editor)
+	studio.call("refresh")
+	var loaded: Variant = SpritePackLoader.load_pack("borrowed", folder)
+	_check(FileAccess.file_exists(folder.path_join("idle/f2.png")) and FileAccess.file_exists(folder.path_join("_removed/idle/f1.png"))
+		and FileAccess.file_exists(folder.path_join("_removed/idle/f3.png")) and not FileAccess.file_exists(folder.path_join("idle/f1.png"))
+		and not (editor.get("_keys") as Array).has("idle") and loaded is SpriteCharacter,
+		"saving puts aside only its other pictures, so it does not come back, and the picture still used stays where its animation finds it")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	_press_save(editor)
+	studio.call("refresh")
+	_check(DirAccess.dir_exists_absolute(folder.path_join("_removed/sheets")) and not DirAccess.dir_exists_absolute(folder.path_join("sheets"))
+		and not (editor.get("_keys") as Array).has("dance_sheets"),
+		"and a folder whose only picture an animation used is put aside whole once it is removed, so it does not come back as another")
+
+
+## Adding a new animation and giving it pictures here: Undo can still take that back (and what
+## came before), also when character.json was changed from outside meanwhile (that is taken in
+## first, as Save does, and Undo does not take it back); a sheet whose name
+## gives no grid gets a hint to set its columns and rows; a name the app reads as another one
+## ("rest" is idle) says so.
+func _check_adding_then_undo(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Undo Me", dest)
+	var folder := dest.path_join("undo-me")
+	studio.call("refresh")
+	studio.call("select_id", "undo-me")
+	if not made.ok or editor.get("_dir") != folder or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to (it is on '%s')" % editor.get("_dir"))
+		return
+	var template := "res://characters/_templates/image_pack"
+	_type_animation_name(editor, "hop")
+	var first_picture: String = _clip_entry(editor, "dance_hop").get("file", "")
+	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_hop")
+	var undo: Button = editor.get("_undo_button")
+	_check(_clip_entry(editor, "dance_hop").get("file") == "dance_hop_4x1.png" and not undo.disabled and (editor.get("_undo") as Array).size() == 2,
+		"giving a new animation its pictures here keeps Undo: it can take that back, and adding the animation too")
+	undo.pressed.emit()
+	_check(_picked_clip(editor) == "dance_hop" and _clip_entry(editor, "dance_hop").get("file") == first_picture
+		and editor.call("has_unsaved_changes") and (editor.get("_unsaved") as Label).visible,
+		"Undo goes back to the picture it started with, as a change not saved yet (the files have the new picture)")
+	undo.pressed.emit()
+	_press_save(editor)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	var described: Variant = SpritePackLoader.describe_pack(folder)
+	_check(not (editor.get("_keys") as Array).has("dance_hop") and not clips.has("dance_hop")
+		and FileAccess.file_exists(folder.path_join("_removed/dance_hop_4x1.png")) and described is Dictionary
+		and not (described["sources"] as Dictionary).has("dance_hop"),
+		"and once adding the animation is taken back too and saved, it is gone, its new picture put aside")
+
+	var by_hand := BuddyImporter.read_manifest(folder)
+	by_hand["author"] = "Hand"
+	BuddyImporter.write_manifest(folder, by_hand)
+	_type_animation_name(editor, "skip")
+	editor.call("_add_pictures", PackedStringArray([template.path_join("fall_4x1.png")]), "dance_skip")
+	_check((editor.get("_undo") as Array).size() == 2 and BuddyImporter.read_manifest(folder).get("author") == "Hand"
+		and (editor.get("_status") as Label).text.contains("changed outside"),
+		"and when the buddy's files were changed from outside meanwhile, that is taken in first, as Save does: Undo is kept, the change outside stays, and it says so")
+
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(8 * 40, 50, 9).save_png(pictures.path_join("strip.png"))
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("strip.png")]), "dance_skip")
+	var status: Label = editor.get("_status")
+	var said_on_adding := status.text
+	_pick_animation(editor, "idle")
+	_pick_animation(editor, "dance_skip")
+	_check((editor.get("_frames") as Array).size() == 1 and said_on_adding.contains("columns and rows") and status.text.contains("columns and rows"),
+		"a sheet whose name gives no grid (strip.png) is shown as one frame, with a hint to set its columns and rows (on adding it, and when it is picked)")
+	_type_animation_name(editor, "rest")
+	_check(_picked_clip(editor) == "idle" and status.text.contains("\"rest\"") and status.text.contains("idle"),
+		"a name the app reads as another (\"rest\" is idle) says so, rather than only that idle is taken")
+	_press_save(editor)
+
+
+## Adding pictures that take the place of a picture an earlier step uses: the old picture of an
+## animation found by its file name (sleep.png, once sleep_4x1.png is added for sleep; walk_8x1.png,
+## once Replace gives walk run_4x1.png), or one of the same name written over. Undo cannot go back
+## to those steps then (going back would name a picture that is gone, and saving that would make a
+## buddy the app cannot load), so it starts again from there, and says so.
+func _check_undo_after_replacing(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Replace Me", dest)
+	var folder := dest.path_join("replace-me")
+	studio.call("refresh")
+	studio.call("select_id", "replace-me")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to replace pictures in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 21).save_png(pictures.path_join("sleep_4x1.png"))
+	_gradient(4 * 40, 50, 33).save_png(pictures.path_join("run_4x1.png"))
+	(editor.get("_fps") as SpinBox).value = 9  # (so there is something for Undo to go back to)
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("sleep_4x1.png")]), "")
+	var undo: Button = editor.get("_undo_button")
+	var status: Label = editor.get("_status")
+	_check(not FileAccess.file_exists(folder.path_join("sleep.png")) and undo.disabled
+		and status.text.contains("Undo cannot go back") and status.text.contains("sleep.png"),
+		"adding sleep_4x1.png for sleep, found by its file name, takes the place of sleep.png, so Undo cannot go back to the steps that use it, and says so")
+	if not undo.disabled:
+		undo.pressed.emit()
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("replaced", folder)
+	_check(loaded is SpriteCharacter and _clip_entry(editor, "walk").get("fps") == 9.0,
+		"so the buddy saved after that loads, with the changes made before adding kept")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var plain := dest.path_join("plain-walk")
+	DirAccess.make_dir_recursive_absolute(plain)
+	_gradient(40, 50, 5).save_png(plain.path_join("idle.png"))
+	_gradient(8 * 40, 50, 7).save_png(plain.path_join("walk_8x1.png"))
+	BuddyImporter.write_manifest(plain, {"name": "Plain Walk"})
+	studio.call("refresh")
+	studio.call("select_id", "plain-walk")
+	if editor.get("_dir") != plain or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the buddy whose walk is found by its file name (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("run_4x1.png")]), "walk")
+	_check(not FileAccess.file_exists(plain.path_join("walk_8x1.png")) and undo.disabled and status.text.contains("walk_8x1.png"),
+		"so does Replace on an animation found by its file name (walk_8x1.png gives way to walk_4x1.png)")
+	if not undo.disabled:
+		undo.pressed.emit()
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("replaced", plain)
+	var walk: Dictionary = BuddyImporter.read_manifest(plain).get("clips", {}).get("walk", {})
+	_check(loaded is SpriteCharacter and walk.get("file") == "walk_4x1.png" and walk.get("fps") == 9.0,
+		"and saving then gives a buddy the app loads, its walk on the new picture with the speed set before")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	_type_animation_name(editor, "hop")
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("run_4x1.png")]), "dance_hop")
+	_check(_clip_entry(editor, "dance_hop").get("file") == "dance_hop_4x1.png" and not undo.disabled
+		and status.text.begins_with("Added") and not status.text.contains("Undo cannot") and not status.text.contains("clash"),
+		"but giving pictures to an animation just added here replaces nothing an earlier step uses: Undo stays, and that is no clash")
+	var same_name := pictures.path_join("idle.png")
+	_gradient(40, 50, 99).save_png(same_name)
+	var old_idle := FileAccess.get_md5(plain.path_join("idle.png"))
+	editor.call("_add_pictures", PackedStringArray([same_name]), "")
+	_check(undo.disabled and status.text.contains("Undo cannot go back") and status.text.contains("idle.png"),
+		"and adding a picture of the same name with other pixels (idle.png) clears Undo too: the old pixels cannot come back")
+	_check(old_idle != "" and FileAccess.get_md5(plain.path_join("_removed/idle.png")) == old_idle
+		and status.text.contains("The old idle.png was moved into _removed"),
+		"though they are not lost: the old idle.png is moved into _removed, and Buddy Studio says so")
+	_press_save(editor)
+	var by_hand := BuddyImporter.read_manifest(plain)
+	by_hand["author"] = "Hand"
+	BuddyImporter.write_manifest(plain, by_hand)
+	(editor.get("_height") as SpinBox).value = 160
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("sleep_4x1.png")]), "")
+	_check(not undo.disabled and status.text.contains("changed outside") and BuddyImporter.read_manifest(plain).get("author") == "Hand",
+		"but adding pictures after the buddy's files were changed outside Buddy Studio keeps Undo (that is taken in first, as Save does), and says so")
+	_press_save(editor)
+	DirAccess.remove_absolute(plain.path_join("idle.png"))  # (taken away outside the app)
+	studio.call("refresh")
+	(editor.get("_height") as SpinBox).value = 170
+	editor.call("_add_pictures", PackedStringArray([same_name]), "")
+	_check(FileAccess.file_exists(plain.path_join("idle.png")) and not undo.disabled and not status.text.contains("Undo cannot"),
+		"but putting back a picture that was missing replaces nothing: Undo stays")
+	_press_save(editor)
+
+
+## Replace gives only the animation picked new pictures. perch, added here and not saved yet,
+## borrows sit.png; sit's pictures are replaced by one that would be called sit.png too: perch
+## keeps the old one, and the new one gets a name of its own. Once saved, perch and sit share
+## sit.png in the files, so a sit.png added with Add pictures takes the old one's place for both,
+## and the animations here that show it now are named; the picture sit had before, which nothing
+## uses then, goes into _removed, so the app does not take it for an animation of its own.
+func _check_replacing_a_borrowed_picture(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Perch Borrow", dest)
+	var folder := dest.path_join("perch-borrow")
+	studio.call("refresh")
+	studio.call("select_id", "perch-borrow")
+	if not made.ok or editor.get("_dir") != folder or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to borrow a picture in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("borrowed_sit")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var photo := pictures.path_join("photo.png")
+	_gradient(60, 70, 110).save_png(photo)
+	var old_sit := FileAccess.get_md5(folder.path_join("sit.png"))
+	_type_animation_name(editor, "perch")
+	_choose_picture(editor, "sit.png")
+	if not _pick_animation(editor, "sit"):
+		return
+	var steps := (editor.get("_undo") as Array).size()
+	editor.call("_add_pictures", PackedStringArray([photo]), "sit")
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_md5(folder.path_join("sit.png")) == old_sit and _clip_entry(editor, "dance_perch").get("file") == "sit.png"
+		and _clip_entry(editor, "sit").get("file") == "sit_2.png" and FileAccess.get_md5(folder.path_join("sit_2.png")) == FileAccess.get_md5(photo)
+		and status.text.contains("sit.png stays where it is") and (editor.get("_undo") as Array).size() == steps + 1,
+		"Replace gives sit a new picture while perch, added here and not saved yet, borrows sit.png: perch keeps it, the new one is called sit_2.png, that is said, and Undo is kept")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("perch-borrow", folder)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_perch") and clips.get("dance_perch", {}).get("file") == "sit.png"
+		and clips.get("sit", {}).get("file") == "sit_2.png",
+		"and the buddy saved so loads, perch on the old sit.png and sit on the new picture")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var again := pictures.path_join("sit.png")
+	_gradient(50, 60, 111).save_png(again)
+	editor.call("_add_pictures", PackedStringArray([again]), "")
+	_check(FileAccess.get_md5(folder.path_join("sit.png")) == FileAccess.get_md5(again) and FileAccess.get_md5(folder.path_join("_removed/sit.png")) == old_sit
+		and status.text.contains("Also showing the new picture now: dance_perch (sit.png)"),
+		"once saved, perch and sit share sit.png in the files: a sit.png added with Add pictures takes the old one's place for both (the old one goes into _removed), and it says that perch shows the new one too")
+	var described: Variant = SpritePackLoader.describe_pack(folder)
+	_check(not FileAccess.file_exists(folder.path_join("sit_2.png")) and FileAccess.get_md5(folder.path_join("_removed/sit_2.png")) == FileAccess.get_md5(photo)
+		and described is Dictionary and not (described["sources"] as Dictionary).has("dance_sit_2") and not (editor.get("_keys") as Array).has("dance_sit_2"),
+		"and sit_2.png, which sit used before and nothing uses now, is moved into _removed, so the app does not take it for an animation of its own")
+	_press_save(editor)
+
+
+## character.json changed by hand while there are changes here, then Save without Reload: what
+## each side changed is put together, part by part, Undo is kept and takes back only the changes
+## made here; and where they clash (a removed animation whose entry was changed on disk, the same
+## part changed on both sides), nothing is saved and it says what clashes. Reload list then takes
+## the file in and says what it settled.
+func _check_saving_over_hand_edits(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Hand Merge", dest)
+	var folder := dest.path_join("hand-merge")
+	studio.call("refresh")
+	studio.call("select_id", "hand-merge")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to edit by hand (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_count") as SpinBox).value = 6
+	(editor.get("_own_feet") as CheckBox).button_pressed = true
+	(editor.get("_feet_x") as SpinBox).value = 42
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["name"] = "Walking"
+	(by_hand["clips"]["walk"] as Dictionary)["fps"] = 10  # (no clash: the frames have times of their own here)
+	BuddyImporter.write_manifest(folder, by_hand)
+	_press_save(editor)
+	var walk: Dictionary = BuddyImporter.read_manifest(folder)["clips"]["walk"]
+	var times: Array = walk.get("durations", [])
+	_check(walk.get("name") == "Walking" and walk.get("count") == 6 and times.size() == 6 and times[2] == 400
+		and (walk.get("anchor", [0]) as Array)[0] == 42 and (editor.get("_status") as Label).text.begins_with("Saved"),
+		"unsaved frame times, frames used and feet on walk, and walk's name and speed changed in character.json by hand: Save without Reload keeps the name with the changes here")
+	var said := (editor.get("_status") as Label).text
+	_check(not walk.has("fps") and said.contains("except walk's speed") and said.contains("times of their own"),
+		"and it says that the speed set by hand is not used, as walk's frames have times of their own here (those are saved instead)")
+	var undo: Button = editor.get("_undo_button")
+	var steps := (editor.get("_undo") as Array).size()
+	undo.pressed.emit()
+	var undone := _clip_entry(editor, "walk")
+	_check(steps >= 4 and undone.get("name") == "Walking" and undone.get("fps") == 10.0 and not undone.has("durations")
+		and undone.get("count") == 6 and editor.call("has_unsaved_changes"),
+		"and Undo is kept: it takes back the last change made here (the frame's time), not what was changed by hand")
+	undo.pressed.emit()  # (the feet, still not saved)
+
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	if not _pick_animation(editor, "fall"):
+		return
+	(editor.get("_remove_button") as Button).pressed.emit()
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["fall"] as Dictionary)["fps"] = 5
+	BuddyImporter.write_manifest(folder, by_hand)
+	var written := FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_file_as_string(manifest) == written and not (editor.get("_keys") as Array).has("fall")
+		and editor.call("has_unsaved_changes") and status.text.begins_with("Not saved") and status.text.contains("fall: removed here"),
+		"an animation removed here whose entry was changed on disk does not come back silently: Save saves nothing, and says it clashes")
+	studio.call("refresh")
+	_check((editor.get("_keys") as Array).has("fall") and _clip_entry(editor, "fall").get("fps") == 5.0
+		and status.text.contains("settled") and status.text.contains("fall"),
+		"Reload list then brings it back as the file has it, and says so")
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_menu_name") as LineEdit).text = "Amble"
+	(editor.get("_menu_name") as LineEdit).text_changed.emit("Amble")
+	(editor.get("_height") as SpinBox).value = 190
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["name"] = "Saunter"
+	by_hand["height"] = 180
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "walk").get("name") == "Amble"
+		and (editor.get("_height") as SpinBox).value == 190 and status.text.contains("walk: name in the menu")
+		and status.text.contains("height"),
+		"nor is anything saved when the same thing was changed on both sides (an animation's name, the buddy's height): it says which")
+	undo.pressed.emit()
+	undo.pressed.emit()
+	_press_save(editor)
+	var saved := BuddyImporter.read_manifest(folder)
+	_check(saved.get("height") == 180 and saved["clips"]["walk"].get("name") == "Saunter" and status.text.begins_with("Saved"),
+		"and once those changes are taken back here, Save goes ahead with the file's")
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_scale") as SpinBox).value = 2  # (a step that changes walk's size...)
+	(editor.get("_height") as SpinBox).value = 175
+	(editor.get("_scale") as SpinBox).value = 1  # (...and one that sets it back, so walk's size is unchanged here)
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["scale"] = 1.5
+	BuddyImporter.write_manifest(folder, by_hand)
+	_press_save(editor)
+	var kept := (editor.get("_undo") as Array).size()
+	undo.pressed.emit()
+	_check(kept >= 3 and BuddyImporter.read_manifest(folder)["clips"]["walk"].get("scale") == 1.5 and _clip_entry(editor, "walk").get("scale") == 1.5
+		and (editor.get("_height") as SpinBox).value == 175,
+		"going back to an earlier step that changed what the file changed since (walk's size) keeps the file's: Undo takes back only changes made here")
+	undo.pressed.emit()
+	undo.pressed.emit()
+	_press_save(editor)
+
+	if not _pick_animation(editor, "dance_groove"):
+		return
+	(editor.get("_frame_ms") as SpinBox).value = 300
+	by_hand = BuddyImporter.read_manifest(folder)
+	by_hand["clips"]["dance_groove"] = {"file": "dance_star_jump_6x1.png", "name": "Groove"}
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "dance_groove").has("durations")
+		and status.text.contains("dance_groove: given another picture on disk"),
+		"nor when an animation was given another picture by hand while its frame times were changed here (they were for the old one)")
+	undo.pressed.emit()
+	_press_save(editor)
+	if not _pick_animation(editor, "drag"):
+		return
+	(editor.get("_scale") as SpinBox).value = 1.3
+	DirAccess.remove_absolute(folder.path_join("drag.png"))
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"] as Dictionary).erase("drag")
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "drag").get("scale") == 1.3
+		and status.text.contains("drag: changed here, but gone from the files"),
+		"nor when an animation changed here was taken out of the files meanwhile (saving it would name a picture that is gone)")
+	undo.pressed.emit()
+	_press_save(editor)
+
+
+## Adding pictures never deletes one an animation here uses. sleep renamed doze here, then
+## sleep_4x1.png added for a new sleep: sleep.png stays where it is (doze uses it, though the
+## files do not say so yet), the buddy saved loads, and Undo across it stays safe. Pictures
+## added some other way (the inbox), which knows nothing of the changes here, move sleep.png
+## aside into _removed instead, and the Animations tab then says plainly that doze has no
+## picture now.
+func _check_adding_keeps_pictures(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Doze Me", dest)
+	var folder := dest.path_join("doze-me")
+	studio.call("refresh")
+	studio.call("select_id", "doze-me")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to rename sleep in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var new_sleep := pictures.path_join("sleep_4x1.png")
+	_gradient(4 * 40, 50, 41).save_png(new_sleep)
+	editor.call("_rename_clip", "doze")
+	editor.call("_add_pictures", PackedStringArray([new_sleep]), "")
+	var undo: Button = editor.get("_undo_button")
+	_check(FileAccess.file_exists(folder.path_join("sleep.png")) and _clip_entry(editor, "dance_doze").get("file") == "sleep.png"
+		and _clip_entry(editor, "sleep").get("file") == "sleep_4x1.png" and not undo.disabled,
+		"sleep renamed doze here, then sleep_4x1.png added for a new sleep: sleep.png stays where it is, as doze still uses it, and Undo is kept")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("doze", folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_doze")
+		and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4,
+		"and the buddy saved then loads, doze on the old picture and sleep on the new one")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+	undo.pressed.emit()
+	undo.pressed.emit()
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("doze", folder)
+	_check(loaded is SpriteCharacter and not (loaded as SpriteCharacter).has_clip("dance_doze")
+		and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 1,
+		"and going back before both with Undo, then saving, gives a buddy that loads too, its sleep on sleep.png again")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var other := BuddyImporter.create("Inbox Doze", dest)
+	var other_folder := dest.path_join("inbox-doze")
+	studio.call("refresh")
+	studio.call("select_id", "inbox-doze")
+	if not other.ok or editor.get("_dir") != other_folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to from outside (it is on '%s')" % editor.get("_dir"))
+		return
+	var old_sleep := FileAccess.get_md5(other_folder.path_join("sleep.png"))
+	editor.call("_rename_clip", "doze")
+	var asked: PackedStringArray = studio.call("pictures_in_use", other_folder, PackedStringArray([new_sleep]))
+	_check(asked.has("sleep.png") and (studio.call("pictures_in_use", folder, PackedStringArray([new_sleep])) as PackedStringArray).is_empty(),
+		"Buddy Studio tells its Buddies tab which pictures doze, renamed here, still uses, so Add sprites there leaves sleep.png too (only for the buddy being edited)")
+	var outside := BuddyImporter.add_files(other_folder, PackedStringArray([new_sleep]))
+	_check(outside.ok and not FileAccess.file_exists(other_folder.path_join("sleep.png"))
+		and FileAccess.get_md5(other_folder.path_join("_removed/sleep.png")) == old_sleep and "\n".join(outside.notes).contains("_removed"),
+		"pictures added another way (the inbox, say) move the old sleep.png aside into _removed, rather than deleting it, and say so")
+	studio.call("refresh")
+	var status: Label = editor.get("_status")
+	_check(status.text.contains("No picture now for dance_doze (sleep.png)") and status.text.contains("_removed"),
+		"and the Animations tab then says plainly that doze, renamed here, has no picture now, and where it went")
+	if _pick_animation(editor, "dance_doze"):
+		_choose_picture(editor, "sleep_4x1.png")
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("doze", other_folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_doze")
+		and FileAccess.get_md5(other_folder.path_join("_removed/sleep.png")) == old_sleep,
+		"and once doze is given another picture, the buddy saved loads, the old sleep.png still kept in _removed")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	_gradient(40, 50, 45).save_png(other_folder.path_join("wave.png"))  # (dropped into the folder: found by its name)
+	studio.call("refresh")
+	_gradient(4 * 40, 50, 43).save_png(pictures.path_join("wave_4x1.png"))
+	_gradient(4 * 40, 50, 44).save_png(pictures.path_join("nod_4x1.png"))
+	_type_animation_name(editor, "perch")
+	_choose_picture(editor, "wave.png")
+	BuddyImporter.add_files(other_folder, PackedStringArray([pictures.path_join("wave_4x1.png")]))  # (the inbox again)
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("nod_4x1.png")]), "")
+	_check(status.text.contains("No picture now for dance_perch (wave.png)") and (editor.get("_keys") as Array).has("dance_nod"),
+		"Add pictures here says so too, when an animation added here borrows a picture that pictures added another way moved aside meanwhile")
+	if _pick_animation(editor, "dance_perch"):
+		_choose_picture(editor, "wave_4x1.png")
+	_press_save(editor)
+
+
+## Add pictures after the buddy's files were changed outside Buddy Studio takes that in first,
+## as Save does. On a clash nothing is added, and what to do (press Reload list first) comes
+## before the list of clashes, so it shows on the one line the message has. Otherwise Undo is
+## kept, and takes back only changes made here. A picture dropped into the folder is a change to
+## the buddy's files, and is called that, not a change to character.json.
+func _check_adding_over_hand_edits(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Hand Add", dest)
+	var folder := dest.path_join("hand-add")
+	studio.call("refresh")
+	studio.call("select_id", "hand-add")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to over a hand edit (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 71).save_png(pictures.path_join("hop_4x1.png"))
+	_gradient(4 * 40, 50, 72).save_png(pictures.path_join("bounce_4x1.png"))
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["durations"] = [100, 100, 100, 100, 100, 100, 100, 100]
+	BuddyImporter.write_manifest(folder, by_hand)
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var written := FileAccess.get_file_as_string(manifest)
+	var steps := (editor.get("_undo") as Array).size()
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("hop_4x1.png")]), "")
+	var status: Label = editor.get("_status")
+	var times: Array = _clip_entry(editor, "walk").get("durations", [])
+	_check(not FileAccess.file_exists(folder.path_join("hop_4x1.png")) and FileAccess.get_file_as_string(manifest) == written
+		and times.size() == 8 and times[2] == 400 and (editor.get("_undo") as Array).size() == steps
+		and status.text.begins_with("Nothing added") and status.text.contains("walk: frame times changed both"),
+		"Add pictures over a hand edit that clashes with the changes here (walk's frame times) adds nothing, and keeps the frame times set here")
+	_check(status.text.find("Reload list") >= 0 and status.text.find("Reload list") < status.text.find("walk: frame times"),
+		"and what to do (press Reload list first) is said before the clashes, so it shows on the message's one line")
+
+	var undo: Button = editor.get("_undo_button")
+	undo.pressed.emit()  # (the frame's time: walk is as it was here again, so nothing clashes)
+	(editor.get("_height") as SpinBox).value = 175
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("hop_4x1.png")]), "")
+	times = _clip_entry(editor, "walk").get("durations", [])
+	_check((editor.get("_keys") as Array).has("dance_hop") and times.size() == 8 and times[2] == 100
+		and (editor.get("_undo") as Array).size() == 2 and status.text.contains("The buddy's files were changed outside"),
+		"with no clash, it adds them, taking in the hand edit first (walk's frame times from the file); Undo is kept, and it says so")
+	undo.pressed.emit()
+	undo.pressed.emit()
+	times = _clip_entry(editor, "walk").get("durations", [])
+	_check((editor.get("_height") as SpinBox).value == 150 and times.size() == 8 and times[2] == 100,
+		"and Undo takes back only the changes made here (the height), not what was changed by hand")
+	_press_save(editor)
+
+	_gradient(40, 50, 5).save_png(folder.path_join("wave.png"))  # (dropped into the folder in a file manager)
+	(editor.get("_height") as SpinBox).value = 180
+	editor.call("_add_pictures", PackedStringArray([pictures.path_join("bounce_4x1.png")]), "")
+	_check(status.text.contains("The buddy's files were changed outside") and not status.text.contains("character.json was changed")
+		and (editor.get("_undo") as Array).size() == 2,
+		"a picture dropped into the folder meanwhile is called a change to the buddy's files, not to character.json, and Undo is kept then too")
+	_press_save(editor)
+
+
+## How the frames are laid out on a sheet (columns, rows, first cell, frames used) is one part
+## when changes on disk are put together with the changes here: 4 columns here and a first cell
+## of 5 on disk would make a buddy that does not load, so Save refuses that as a clash. And
+## what was just saved does not look changed on disk because a number does not come back from
+## character.json exactly as it was (a size of 1.4): Buddy Studio's look at the files after
+## saving keeps Undo.
+func _check_merging_layouts_and_sizes(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Lay Out", dest)
+	var folder := dest.path_join("lay-out")
+	studio.call("refresh")
+	studio.call("select_id", "lay-out")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to lay out frames in (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_columns") as SpinBox).value = 4
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["start"] = 5
+	(by_hand["clips"]["walk"] as Dictionary)["count"] = 3
+	BuddyImporter.write_manifest(folder, by_hand)
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var written := FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "walk").get("columns") == 4
+		and status.text.begins_with("Not saved") and status.text.contains("walk: frames changed both"),
+		"columns changed here and the first cell and frames used changed on disk are one layout changed on both sides: Save refuses, rather than write a walk that does not load")
+	_check(status.text.find("Undo yours") >= 0 and status.text.find("Undo yours") < status.text.find("walk: frames"),
+		"and what to do is said before the clashes")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_press_save(editor)  # (the columns taken back here, Save goes ahead with the file's layout)
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	(editor.get("_scale") as SpinBox).value = 1.4
+	_press_save(editor)
+	_check((editor.get("_undo") as Array).size() >= 2 and not editor.call("has_unsaved_changes"),
+		"a size of 1.4, which character.json gives back as a slightly different number, does not make the files look changed after saving: Undo is kept")
+	_press_save(editor)
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_frame_ms") as SpinBox).value = 250
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["fps"] = 6
+	BuddyImporter.write_manifest(folder, by_hand)
+	studio.call("refresh")
+	var times: Array = _clip_entry(editor, "walk").get("durations", [])
+	_check(times.size() == 3 and times[0] == 250 and status.text.contains("walk's speed from the files"),
+		"Reload list says too that a speed changed by hand is not used while walk's frames have times of their own here")
+	_press_save(editor)
+
+
+## Frame times and feet only fit the frames as they were laid out when they were set. walk's
+## first frame and frames used changed by hand while a frame's time was set here would put the
+## pause meant for the third frame on another one, so Save refuses that as a clash, and Reload
+## list takes walk's frames and their times from the file. The other way round (frames used
+## changed here, frame times set by hand) is a clash too.
+func _check_layouts_against_times(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Times Layout", dest)
+	var folder := dest.path_join("times-layout")
+	studio.call("refresh")
+	studio.call("select_id", "times-layout")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to set frame times in (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_frame_slider") as HSlider).value = 2
+	(editor.get("_frame_ms") as SpinBox).value = 400
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["start"] = 4
+	(by_hand["clips"]["walk"] as Dictionary)["count"] = 4
+	BuddyImporter.write_manifest(folder, by_hand)
+	var manifest := folder.path_join(SpritePackLoader.MANIFEST_NAME)
+	var written := FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_file_as_string(manifest) == written and (_clip_entry(editor, "walk").get("durations", []) as Array).size() == 8
+		and status.text.begins_with("Not saved") and status.text.contains("walk: its frames were laid out anew on disk"),
+		"a frame time set here, and walk's first frame and frames used changed by hand: Save refuses, rather than put the pause meant for the third frame on another one")
+	studio.call("refresh")
+	var walk := _clip_entry(editor, "walk")
+	_check(walk.get("start") == 4 and walk.get("count") == 4 and not walk.has("durations") and status.text.contains("settled")
+		and status.text.contains("laid out anew"),
+		"Reload list then takes walk's frames, and their times, from the file, and says so")
+	_press_save(editor)
+
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_count") as SpinBox).value = 2
+	by_hand = BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["durations"] = [100, 300, 100, 100]
+	BuddyImporter.write_manifest(folder, by_hand)
+	written = FileAccess.get_file_as_string(manifest)
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(manifest) == written and _clip_entry(editor, "walk").get("count") == 2
+		and status.text.begins_with("Not saved") and status.text.contains("walk: its frames were laid out anew here"),
+		"and so is changing the frames used here while frame times were set by hand")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_press_save(editor)
+
+	# The feet are one point in a frame's own pixels: they fit other frames used, not other cells.
+	var feet_made := BuddyImporter.create("Feet Fit", dest)
+	var feet_folder := dest.path_join("feet-fit")
+	studio.call("refresh")
+	studio.call("select_id", "feet-fit")
+	if not feet_made.ok or editor.get("_dir") != feet_folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to set the feet in (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_own_feet") as CheckBox).button_pressed = true
+	(editor.get("_feet_x") as SpinBox).value = 120
+	(editor.get("_feet_y") as SpinBox).value = 300
+	by_hand = BuddyImporter.read_manifest(feet_folder)
+	(by_hand["clips"]["walk"] as Dictionary)["count"] = 6
+	BuddyImporter.write_manifest(feet_folder, by_hand)
+	_press_save(editor)
+	var saved_walk: Dictionary = BuddyImporter.read_manifest(feet_folder)["clips"]["walk"]
+	_check(status.text.begins_with("Saved") and saved_walk.get("count") == 6 and saved_walk.get("anchor") == [120.0, 300.0],
+		"feet set here, and walk's frames used changed by hand: the feet, a point in a frame's own pixels, still fit, so Save keeps both")
+	(editor.get("_feet_x") as SpinBox).value = 110
+	by_hand = BuddyImporter.read_manifest(feet_folder)
+	(by_hand["clips"]["walk"] as Dictionary)["columns"] = 4
+	(by_hand["clips"]["walk"] as Dictionary)["rows"] = 2
+	BuddyImporter.write_manifest(feet_folder, by_hand)
+	written = FileAccess.get_file_as_string(feet_folder.path_join(SpritePackLoader.MANIFEST_NAME))
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(feet_folder.path_join(SpritePackLoader.MANIFEST_NAME)) == written
+		and status.text.begins_with("Not saved") and status.text.contains("walk: its frames were laid out anew on disk, while their feet changed here"),
+		"but feet set here while walk's columns and rows changed by hand are a clash: the cells are another size now")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_press_save(editor)
+
+
+## Pictures added to the buddy being edited from Buddy Studio's other tabs (Add sprites in the
+## Buddies tab, a picture the AI tab drew) are taken in by the Animations tab the way its own Add
+## pictures takes them. sleep renamed doze here, then a sleep_4x1.png added there: doze keeps
+## sleep.png, that is no clash, and Undo is kept, so it can take back adding it and the rename.
+func _check_adding_from_other_tabs(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Tab Doze", dest)
+	var folder := dest.path_join("tab-doze")
+	studio.call("refresh")
+	studio.call("select_id", "tab-doze")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to rename sleep in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var new_sleep := pictures.path_join("sleep_4x1.png")
+	_gradient(4 * 40, 50, 101).save_png(new_sleep)
+	(editor.get("_fps") as SpinBox).value = 7
+	editor.call("_rename_clip", "doze")
+	var steps := (editor.get("_undo") as Array).size()
+	var buddies: Node = studio.call("tab", "buddies")
+	buddies.call("_add_sprites", folder, PackedStringArray([pictures.path_join("not_there/sleep_4x1.png")]))
+	var done := _finish_jobs(studio)
+	_check(done and not (editor.get("_keys") as Array).has("sleep") and (editor.get("_keys") as Array).has("dance_doze")
+		and (editor.get("_undo") as Array).size() == steps and _message_box_saying(studio, "File not found"),
+		"an Add sprites that fails (its sleep_4x1.png is not there) changes nothing here: sleep, renamed doze, does not come back, and Undo is as it was")
+	buddies.call("_add_sprites", folder, PackedStringArray([new_sleep]))
+	done = _finish_jobs(studio)
+	var status: Label = editor.get("_status")
+	_check(done and FileAccess.file_exists(folder.path_join("sleep.png")) and _clip_entry(editor, "dance_doze").get("file") == "sleep.png"
+		and _clip_entry(editor, "sleep").get("file") == "sleep_4x1.png" and not status.text.contains("clash"),
+		"sleep renamed doze here, then sleep_4x1.png added in the Buddies tab: doze keeps sleep.png, sleep gets the new sheet, and that is no clash")
+	_check((editor.get("_undo") as Array).size() == steps + 1 and editor.call("has_unsaved_changes"),
+		"and Undo is kept, with a step more: before the picture was added")
+	var undo: Button = editor.get("_undo_button")
+	undo.pressed.emit()  # (adding it)
+	undo.pressed.emit()  # (the rename)
+	_check(not (editor.get("_keys") as Array).has("dance_doze") and _clip_entry(editor, "sleep").get("file") == "sleep.png"
+		and _clip_entry(editor, "sleep").get("fps") == 7.0,
+		"Undo then takes back adding it and the rename, and keeps the speed set before")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("tab-doze", folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 1,
+		"and the buddy saved so loads, its sleep on sleep.png again")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var aside_made := BuddyImporter.create("Tab Aside", dest)
+	var aside_folder := dest.path_join("tab-aside")
+	studio.call("refresh")
+	studio.call("select_id", "tab-aside")
+	if not aside_made.ok or editor.get("_dir") != aside_folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add to in the Buddies tab (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_fps") as SpinBox).value = 5  # (a step that uses sleep.png)
+	buddies.call("_add_sprites", aside_folder, PackedStringArray([new_sleep]))
+	done = _finish_jobs(studio)
+	_check(done and FileAccess.file_exists(aside_folder.path_join("_removed/sleep.png")) and (editor.get("_undo") as Array).is_empty()
+		and status.text.contains("Undo cannot go back") and status.text.contains("sleep.png")
+		and _clip_entry(editor, "sleep").get("file") == "sleep_4x1.png" and _clip_entry(editor, "sleep").get("fps") == 5.0,
+		"but when a picture added there moves aside one an earlier step uses (sleep.png), Undo starts again from there, and says so; the speed set here stays")
+	_check(_message_box_saying(studio, "sleep.png was moved into _removed"),
+		"and Buddy Studio shows what adding did, as a picture was moved into _removed: where it went is not only in the log")
+	_press_save(editor)
+	if not _pick_animation(editor, "walk"):
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	var by_hand := BuddyImporter.read_manifest(aside_folder)
+	by_hand["author"] = "Hand"
+	BuddyImporter.write_manifest(aside_folder, by_hand)
+	_gradient(4 * 40, 50, 102).save_png(pictures.path_join("hop_4x1.png"))
+	buddies.call("_add_sprites", aside_folder, PackedStringArray([pictures.path_join("hop_4x1.png")]))
+	done = _finish_jobs(studio)
+	_check(done and (editor.get("_keys") as Array).has("dance_hop") and (editor.get("_undo") as Array).is_empty()
+		and status.text.contains("changed in other ways too") and _clip_entry(editor, "walk").get("fps") == 9.0,
+		"and so it does, and says so, when the buddy's files were changed in other ways too (character.json by hand), which Undo could not take back")
+	_press_save(editor)
+
+	var ai_made := BuddyImporter.create("Ai Doze", dest)
+	var ai_folder := dest.path_join("ai-doze")
+	studio.call("refresh")
+	studio.call("select_id", "ai-doze")
+	if not ai_made.ok or editor.get("_dir") != ai_folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to draw a picture for (it is on '%s')" % editor.get("_dir"))
+		return
+	editor.call("_rename_clip", "doze")
+	steps = (editor.get("_undo") as Array).size()
+	var ai: Node = studio.call("tab", "ai")
+	ai.call("_add_to_buddy", _gradient(4 * 40, 50, 103), "sleep_4x1.png")
+	_check(FileAccess.file_exists(ai_folder.path_join("sleep.png")) and not FileAccess.file_exists(ai_folder.path_join("_removed/sleep.png"))
+		and _clip_entry(editor, "dance_doze").get("file") == "sleep.png" and not status.text.contains("No picture now")
+		and (editor.get("_undo") as Array).size() == steps + 1,
+		"a sleep_4x1.png the AI tab draws leaves sleep.png where it is too, as doze, renamed here, still uses it; and Undo is kept")
+	_press_save(editor)
+	loaded = SpritePackLoader.load_pack("ai-doze", ai_folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_doze")
+		and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4,
+		"and the buddy saved then loads, doze on the old picture and sleep on the one drawn")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+	var first_sheet: String = ai.call("_keep_to_one_side", _gradient(80, 60, 104), "reference.png", true)
+	var first_sum := FileAccess.get_md5(first_sheet)
+	var second_sheet: String = ai.call("_keep_to_one_side", _gradient(80, 60, 105), "reference.png", true)
+	_check(first_sheet.begins_with(ai_folder.path_join("_ai")) and second_sheet != first_sheet and FileAccess.file_exists(second_sheet)
+		and FileAccess.get_md5(first_sheet) == first_sum,
+		"a second reference sheet the AI tab draws gets a name of its own in _ai: the first one is not written over")
+
+
+## Pictures added in the Buddies tab keep or clear Undo just as Add pictures here does. A buddy
+## whose character.json gives no name, or that has none at all, is named after its folder by
+## adding them: that is part of adding them, not a change Undo cannot take back, and the name box
+## (which shows the folder's name then) gives it no name of its own when another box is changed,
+## so that is no clash either. After a Save, a picture of the same name with other pixels clears
+## Undo, and says so, as a step that used the old pixels cannot come back.
+func _check_adding_from_other_tabs_as_here(studio: Node, editor: Node, dest: String) -> void:
+	var pictures := SCRATCH.path_join("other_tabs")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var new_sleep := pictures.path_join("sleep_4x1.png")
+	_gradient(4 * 40, 50, 108).save_png(new_sleep)
+	var buddies: Node = studio.call("tab", "buddies")
+	var status: Label = editor.get("_status")
+	for case: Array in [["Tab Nameless", "no name in its character.json"], ["Tab Bare", "no character.json at all"]]:
+		var made := BuddyImporter.create(case[0], dest)
+		var folder := made.folder
+		if case[0] == "Tab Bare":
+			DirAccess.remove_absolute(folder.path_join(SpritePackLoader.MANIFEST_NAME))
+		else:
+			var unnamed := BuddyImporter.read_manifest(folder)
+			unnamed.erase("name")
+			BuddyImporter.write_manifest(folder, unnamed)
+		studio.call("refresh")
+		studio.call("select_id", made.id)
+		if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+			_check(false, "the Animations tab opens the throwaway buddy with %s (it is on '%s')" % [case[1], editor.get("_dir")])
+			return
+		(editor.get("_fps") as SpinBox).value = 7
+		editor.call("_rename_clip", "doze")
+		var steps := (editor.get("_undo") as Array).size()
+		buddies.call("_add_sprites", folder, PackedStringArray([new_sleep]))
+		var done := _finish_jobs(studio)
+		_check(done and BuddyImporter.read_manifest(folder).get("name") == case[0] and (editor.get("_undo") as Array).size() == steps + 1
+			and not status.text.contains("changed in other ways") and not status.text.contains("clash")
+			and _clip_entry(editor, "dance_doze").get("file") == "sleep.png" and _clip_entry(editor, "sleep").get("file") == "sleep_4x1.png",
+			"a buddy with %s: sleep's speed set and sleep renamed doze here, then sleep_4x1.png added in the Buddies tab (which names the buddy): Undo is kept with a step more, as with Add pictures here, and nothing is called a clash" % case[1])
+		_message_box_saying(studio, "")
+		_press_save(editor)
+
+	var same := BuddyImporter.create("Tab Same", dest)
+	studio.call("refresh")
+	studio.call("select_id", "tab-same")
+	if not same.ok or editor.get("_dir") != same.folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add a picture of the same name to (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	_press_save(editor)
+	var old_walk := FileAccess.get_md5(same.folder.path_join("walk_8x1.png"))
+	var walk := pictures.path_join("walk_8x1.png")
+	_gradient(8 * 40, 50, 109).save_png(walk)
+	var steps_saved := (editor.get("_undo") as Array).size()
+	buddies.call("_add_sprites", same.folder, PackedStringArray([walk]))
+	var added := _finish_jobs(studio)
+	_check(added and steps_saved > 0 and (editor.get("_undo") as Array).is_empty() and status.text.contains("Undo cannot go back")
+		and status.text.contains("walk_8x1.png") and FileAccess.get_md5(same.folder.path_join("_removed/walk_8x1.png")) == old_walk,
+		"after a Save, a walk_8x1.png with other pixels added in the Buddies tab clears Undo, as Add pictures here does, and says so: a step that used the old pixels cannot come back")
+	_message_box_saying(studio, "")
+	_press_save(editor)
+
+
+## A buddy with no name in its character.json, given one here (not saved yet), then given a
+## picture with Add pictures here or with Add sprites in the Buddies tab: adding it names the
+## buddy after its folder on disk (see _check_adding_from_other_tabs_as_here), which is no clash
+## with the name typed here. Nothing is called a clash, the name typed stays in its box, and Save
+## writes it.
+func _check_typed_name_then_adding(studio: Node, editor: Node, dest: String) -> void:
+	var hop := SCRATCH.path_join("typed_name/hop_4x1.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(4 * 40, 50, 122).save_png(hop)
+	var buddies: Node = studio.call("tab", "buddies")
+	var status: Label = editor.get("_status")
+	var name_edit: LineEdit = editor.get("_name_edit")
+	for tab: String in ["Animations", "Buddies"]:
+		var made := BuddyImporter.create("Typed %s" % tab, dest)
+		var unnamed := BuddyImporter.read_manifest(made.folder)
+		unnamed.erase("name")
+		BuddyImporter.write_manifest(made.folder, unnamed)
+		studio.call("refresh")
+		studio.call("select_id", made.id)
+		if not made.ok or editor.get("_dir") != made.folder or not _in_scratch(editor):
+			_check(false, "the Animations tab opens the throwaway buddy with no name to type one for (it is on '%s')" % editor.get("_dir"))
+			return
+		name_edit.text = "Pip the Brave"
+		name_edit.text_changed.emit(name_edit.text)
+		if tab == "Animations":
+			editor.call("_add_pictures", PackedStringArray([hop]), "")
+		else:
+			buddies.call("_add_sprites", made.folder, PackedStringArray([hop]))
+			_finish_jobs(studio)
+		var said := status.text
+		var typed := name_edit.text
+		_message_box_saying(studio, "")
+		_press_save(editor)
+		_check(FileAccess.file_exists(made.folder.path_join("hop_4x1.png")) and not said.contains("clash") and typed == "Pip the Brave"
+			and BuddyImporter.read_manifest(made.folder).get("name") == "Pip the Brave",
+			"a buddy with no name, given one here (not saved yet), then a picture in the %s tab, which names the buddy after its folder on disk: that is no clash with the name typed here; the typed name stays, and Save writes it" % tab)
+
+
+## True if [param studio] shows a message box whose text has [param text] in it. The message
+## boxes it shows are closed.
+func _message_box_saying(studio: Node, text: String) -> bool:
+	var found := false
+	for child in studio.get_children():
+		if child is AcceptDialog and not child is ConfirmationDialog:
+			found = found or (child as AcceptDialog).dialog_text.contains(text)
+			child.free()
+	return found
+
+
+## Waits for the background jobs [param studio] is running (an add in the Buddies tab, say), and
+## hands their results back as it would between frames. False if they took too long.
+func _finish_jobs(studio: Node) -> bool:
+	var jobs: BackgroundJobs = studio.get("jobs")
+	var waited := 0
+	while jobs.busy() and waited < 1000:
+		OS.delay_msec(10)
+		waited += 1
+		jobs._process(0.0)
+	return not jobs.busy()
+
+
+## The importer itself never deletes a picture. When a new picture takes the place of an
+## animation's old one (an unlisted sleep.png, once sleep_4x1.png is added; a folder of frames,
+## once a sheet of its name is added), the old one is moved into the buddy's _removed folder,
+## under a name of its own if one of that name is there already. One that changes not saved yet
+## still use stays where it is, and character.json then says which picture the animation uses.
+## Updating a buddy from a folder of the same name (as the inbox does) moves it aside too.
+func _check_adding_never_deletes(dest: String) -> void:
+	var made := BuddyImporter.create("Keep All", dest)
+	var folder := dest.path_join("keep-all")
+	if not made.ok:
+		_check(false, "the throwaway buddy to add pictures to is made: %s" % made.summary())
+		return
+	DirAccess.make_dir_recursive_absolute(folder.path_join("wave"))
+	_gradient(40, 50, 3).save_png(folder.path_join("wave/1.png"))
+	_gradient(40, 50, 4).save_png(folder.path_join("wave/2.png"))
+	var before := _pictures_in(folder)
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 51).save_png(pictures.path_join("sleep_4x1.png"))
+	_gradient(4 * 40, 50, 52).save_png(pictures.path_join("wave_4x1.png"))
+	_gradient(2 * 40, 50, 53).save_png(pictures.path_join("sleep_2x1.png"))
+	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sleep_4x1.png"), pictures.path_join("wave_4x1.png")]))
+	var after := _pictures_in(folder)
+	var all_kept := not before.is_empty()
+	for place: String in before.keys():
+		if after.get(place) != before[place] and after.get("_removed/" + place) != before[place]:
+			all_kept = false
+	_check(added.ok and all_kept and not FileAccess.file_exists(folder.path_join("sleep.png")) and not DirAccess.dir_exists_absolute(folder.path_join("wave"))
+		and "\n".join(added.notes).contains("sleep.png was moved into _removed") and "\n".join(added.notes).contains("wave was moved into _removed"),
+		"adding pictures deletes nothing: the old sleep.png and the folder of frames wave/ that new sheets take the place of are moved into _removed, and it says so")
+	var loaded: Variant = SpritePackLoader.load_pack("keep-all", folder)
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4
+		and (loaded as SpriteCharacter).get_clip("dance_wave").frames(true).frame_count() == 4,
+		"and the buddy loads with the new sheets, not the old pictures")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	_gradient(40, 50, 61).save_png(folder.path_join("sleep.png"))  # (put back by hand, say)
+	var put_back := FileAccess.get_md5(folder.path_join("sleep.png"))
+	BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sleep_4x1.png")]))
+	_check(FileAccess.get_md5(folder.path_join("_removed/sleep.png")) == before["sleep.png"]
+		and FileAccess.get_md5(folder.path_join("_removed/sleep (2).png")) == put_back,
+		"a second sleep.png moved aside gets a name of its own there, so the first is not written over")
+
+	var kept := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sleep_2x1.png")]), "", PackedStringArray(["sleep_4x1.png"]))
+	loaded = SpritePackLoader.load_pack("keep-all", folder)
+	_check(kept.ok and FileAccess.file_exists(folder.path_join("sleep_4x1.png"))
+		and BuddyImporter.read_manifest(folder)["clips"].get("sleep", {}).get("file") == "sleep_2x1.png"
+		and loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 2,
+		"a picture that changes not saved yet still use stays where it is, and character.json says which picture sleep uses now")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var update := SCRATCH.path_join("update/keep-all")
+	DirAccess.make_dir_recursive_absolute(update)
+	_gradient(4 * 40, 50, 81).save_png(update.path_join("drag_4x1.png"))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	_check(updated.size() == 1 and updated[0].ok and not FileAccess.file_exists(folder.path_join("drag.png"))
+		and FileAccess.get_md5(folder.path_join("_removed/drag.png")) == before["drag.png"],
+		"updating a buddy from a folder of the same name (as the inbox does) moves the old drag.png aside too")
+
+	var borrow := dest.path_join("borrow-frame")
+	DirAccess.make_dir_recursive_absolute(borrow.path_join("idle"))
+	for i in range(3):
+		_gradient(40, 50, 20 + i).save_png(borrow.path_join("idle/f%d.png" % (i + 1)))
+	_gradient(40, 50, 30).save_png(borrow.path_join("sleep.png"))
+	BuddyImporter.write_manifest(borrow, {"name": "Borrow Frame", "clips": {"sit": {"file": "idle/f2.png"}, "dance_nap": {"file": "./sleep.png"}}})
+	_gradient(4 * 40, 50, 11).save_png(pictures.path_join("idle_4x1.png"))
+	var borrowed := BuddyImporter.add_files(borrow, PackedStringArray([pictures.path_join("idle_4x1.png"), pictures.path_join("sleep_4x1.png")]))
+	loaded = SpritePackLoader.load_pack("borrow-frame", borrow)
+	_check(borrowed.ok and FileAccess.file_exists(borrow.path_join("idle/f2.png")) and FileAccess.file_exists(borrow.path_join("sleep.png"))
+		and loaded is SpriteCharacter and (loaded as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 4
+		and (loaded as SpriteCharacter).has_clip("dance_nap") and (loaded as SpriteCharacter).get_clip("sleep").frames(true).frame_count() == 4,
+		"a folder of frames another animation borrows a frame of (idle/f2.png), and a picture character.json names in another way (./sleep.png), stay where they are when new sheets are added for idle and sleep")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+
+## Nor does the importer write over a file: one that a new file of the same name (with other
+## bytes) takes the place of is moved into _removed first, and that is said. Replace gives walk
+## run_8x1.png, which is named walk_8x1.png then; sit.png is added again with other pixels; a GIF
+## is added again (its sheet and its original); and a buddy is updated from a folder of the same
+## name, as the inbox does (a sheet, and one frame of a folder of frames). The same bytes again
+## move nothing.
+func _check_adding_never_writes_over(dest: String) -> void:
+	var made := BuddyImporter.create("Same Names", dest)
+	var folder := dest.path_join("same-names")
+	if not made.ok:
+		_check(false, "the throwaway buddy to add pictures of the same names to is made: %s" % made.summary())
+		return
+	var pictures := SCRATCH.path_join("same_names")
+	DirAccess.make_dir_recursive_absolute(pictures.path_join("one"))
+	DirAccess.make_dir_recursive_absolute(pictures.path_join("two"))
+	var old_walk := FileAccess.get_md5(folder.path_join("walk_8x1.png"))
+	var run := pictures.path_join("run_8x1.png")
+	_gradient(8 * 40, 50, 91).save_png(run)
+	var replaced := BuddyImporter.add_files(folder, PackedStringArray([run]), "walk")
+	_check(replaced.ok and FileAccess.get_md5(folder.path_join("walk_8x1.png")) == FileAccess.get_md5(run)
+		and FileAccess.get_md5(folder.path_join("_removed/walk_8x1.png")) == old_walk and replaced.set_aside.has("walk_8x1.png")
+		and "\n".join(replaced.notes).contains("The old walk_8x1.png was moved into _removed"),
+		"Replace gives walk run_8x1.png, named walk_8x1.png then: the old walk_8x1.png is moved into _removed, not written over, and it says so")
+
+	var old_sit := FileAccess.get_md5(folder.path_join("sit.png"))
+	var sit := pictures.path_join("sit.png")
+	_gradient(40, 50, 92).save_png(sit)
+	var first := BuddyImporter.add_files(folder, PackedStringArray([sit]))
+	var again := BuddyImporter.add_files(folder, PackedStringArray([sit]))
+	_check(first.ok and again.ok and FileAccess.get_md5(folder.path_join("_removed/sit.png")) == old_sit
+		and FileAccess.get_md5(folder.path_join("sit.png")) == FileAccess.get_md5(sit) and again.set_aside.is_empty()
+		and not FileAccess.file_exists(folder.path_join("_removed/sit (2).png")),
+		"adding sit.png again with other pixels moves the old one into _removed too; adding the same picture once more moves nothing")
+
+	var gif_one := pictures.path_join("one/wave.gif")
+	var gif_two := pictures.path_join("two/wave.gif")
+	var frames_one: Array[Image] = [_gradient(40, 30, 0), _gradient(40, 30, 90)]
+	var frames_two: Array[Image] = [_gradient(40, 30, 50), _gradient(40, 30, 140)]
+	for pair: Array in [[gif_one, frames_one], [gif_two, frames_two]]:
+		var out := FileAccess.open(pair[0], FileAccess.WRITE)
+		out.store_buffer(GifEncoder.encode(pair[1], PackedFloat64Array([0.1, 0.25])))
+		out.close()
+	var sheet := folder.path_join("dance_wave_2x1.png")
+	var original := folder.path_join("_originals/wave.gif")
+	BuddyImporter.add_files(folder, PackedStringArray([gif_one]))
+	var first_sheet := FileAccess.get_md5(sheet)
+	var same_gif := BuddyImporter.add_files(folder, PackedStringArray([gif_one]))
+	var other_gif := BuddyImporter.add_files(folder, PackedStringArray([gif_two]))
+	_check(same_gif.ok and same_gif.set_aside.is_empty() and other_gif.ok and FileAccess.get_md5(folder.path_join("_removed/dance_wave_2x1.png")) == first_sheet
+		and FileAccess.get_md5(folder.path_join("_removed/_originals/wave.gif")) == FileAccess.get_md5(gif_one)
+		and FileAccess.get_md5(original) == FileAccess.get_md5(gif_two) and FileAccess.get_md5(sheet) != first_sheet,
+		"adding wave.gif again keeps the first sheet and the first original GIF in _removed (the same GIF again moves nothing)")
+
+	var update := SCRATCH.path_join("same_names_update/same-names")
+	DirAccess.make_dir_recursive_absolute(update.path_join("idle"))
+	var first_frame := FileAccess.get_md5(folder.path_join("idle/001.png"))
+	var second_frame := FileAccess.get_md5(folder.path_join("idle/002.png"))
+	_gradient(8 * 40, 50, 93).save_png(update.path_join("walk_8x1.png"))
+	_gradient(300, 330, 94).save_png(update.path_join("idle/001.png"))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	_check(updated.size() == 1 and updated[0].ok and FileAccess.get_md5(folder.path_join("_removed/walk_8x1 (2).png")) == FileAccess.get_md5(run)
+		and FileAccess.get_md5(folder.path_join("_removed/idle/001.png")) == first_frame
+		and FileAccess.get_md5(folder.path_join("idle/002.png")) == second_frame
+		and FileAccess.get_md5(folder.path_join("idle/001.png")) == FileAccess.get_md5(update.path_join("idle/001.png")),
+		"updating a buddy from a folder of the same name (as the inbox does) moves the walk_8x1.png and idle/001.png it brings new ones of into _removed, under names of their own there")
+
+
+## Hidden files and folders in a buddy's folder (a .git folder, a .gitignore, a .DS_Store among
+## its frames) stay across adding pictures, although every add builds the buddy anew in a staging
+## folder: those at the top are moved across as they are (a git hook stays one that can be run),
+## those deeper down go with their folder. No old folder is left behind.
+func _check_adding_keeps_hidden_files(dest: String) -> void:
+	var made := BuddyImporter.create("Hidden Kept", dest)
+	var folder := dest.path_join("hidden-kept")
+	if not made.ok:
+		_check(false, "the throwaway buddy with hidden files is made: %s" % made.summary())
+		return
+	var texts := {".git/config": "[core]\n", ".git/hooks/pre-commit": "#!/bin/sh\n", ".gitignore": "*.tmp\n", "idle/.DS_Store": "finder\n"}
+	for place: String in texts.keys():
+		DirAccess.make_dir_recursive_absolute(folder.path_join(place).get_base_dir())
+		BuddyImporter._write_text(folder.path_join(place), texts[place])
+	var hook := folder.path_join(".git/hooks/pre-commit")
+	var runnable := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER | FileAccess.UNIX_EXECUTE_OWNER
+	var can_run := not OS.has_feature("windows") and FileAccess.set_unix_permissions(hook, runnable) == OK
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 95).save_png(pictures.path_join("hop_4x1.png"))
+	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("hop_4x1.png")]))
+	_gradient(40, 50, 96).save_png(pictures.path_join("drag.png"))
+	var replaced := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("drag.png")]), "sit")
+	var all_there := true
+	for place: String in texts.keys():
+		all_there = all_there and FileAccess.file_exists(folder.path_join(place)) and FileAccess.get_file_as_string(folder.path_join(place)) == texts[place]
+	var left := DirAccess.get_directories_at(dest)
+	var old_left := Array(left).any(func(sub: String) -> bool: return sub.begins_with(".old-") or sub.begins_with(".staging-"))
+	_check(added.ok and replaced.ok and all_there and not old_left and FileAccess.file_exists(folder.path_join("hop_4x1.png")),
+		"a buddy's .git folder, its .gitignore and a .DS_Store among its frames stay across adding pictures and Replace, and no old folder is left behind")
+	if can_run:
+		_check(FileAccess.get_unix_permissions(hook) & FileAccess.UNIX_EXECUTE_OWNER != 0,
+			"and the hidden folders at the top are moved across as they are, not copied: a git hook can still be run")
+
+
+## A buddy's folder may hold a link (a symbolic link) to a folder of frames kept elsewhere, which
+## other buddies may share. Adding pictures builds the buddy anew, with the link in it again,
+## then takes its old folder away: what the link points at stays as it is. (Not checked where
+## links cannot be made, as on Windows without the right to.)
+func _check_adding_keeps_linked_folders(dest: String) -> void:
+	var made := BuddyImporter.create("Linked Frames", dest)
+	var folder := dest.path_join("linked-frames")
+	var shared := SCRATCH.path_join("shared_frames")
+	DirAccess.make_dir_recursive_absolute(shared)
+	_gradient(40, 50, 97).save_png(shared.path_join("001.png"))
+	_gradient(40, 50, 98).save_png(shared.path_join("002.png"))
+	var linked := FAILED
+	if made.ok:
+		linked = DirAccess.open(folder).create_link(ProjectSettings.globalize_path(shared),
+			ProjectSettings.globalize_path(folder.path_join("wave")))
+	if linked != OK:
+		return
+	var pictures := SCRATCH.path_join("pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 99).save_png(pictures.path_join("sit_4x1.png"))
+	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sit_4x1.png")]))
+	_check(added.ok and Array(DirAccess.get_files_at(shared)) == ["001.png", "002.png"]
+		and FileAccess.get_md5(folder.path_join("wave/002.png")) == FileAccess.get_md5(shared.path_join("002.png")),
+		"a folder of frames a buddy links to elsewhere keeps its frames when pictures are added (the buddy still shows them)")
+
+
+## A buddy's whole folder may be a link to a folder kept elsewhere (the user's own copy of it,
+## under git, say). Adding pictures changes that folder where it is: it keeps its files, hidden
+## ones included, and gets the new one, and the link stays a link to it, whether it says where it
+## leads in full or from where it is. Updating it afresh (as --replace does) puts a folder of its
+## own in the link's place and leaves the folder it led to as it is; and a link to a folder that
+## holds the characters folder itself is refused. (Not checked where links cannot be made.)
+func _check_adding_to_a_linked_buddy(dest: String) -> void:
+	var elsewhere := SCRATCH.path_join("own_copies")
+	var whole := BuddyImporter.create("Whole", elsewhere)
+	var near := BuddyImporter.create("Near", elsewhere)
+	if not whole.ok or not near.ok:
+		_check(false, "the buddies kept elsewhere, to link to, are made: %s %s" % [whole.summary(), near.summary()])
+		return
+	for folder: String in [whole.folder, near.folder]:
+		DirAccess.make_dir_recursive_absolute(folder.path_join(".git"))
+		BuddyImporter._write_text(folder.path_join(".git/config"), "[core]\n")
+		BuddyImporter._write_text(folder.path_join("notes.txt"), "my notes\n")
+	var chars := DirAccess.open(dest)
+	if chars.create_link(ProjectSettings.globalize_path(whole.folder), ProjectSettings.globalize_path(dest.path_join("whole-link"))) != OK:
+		return
+	chars.create_link("../own_copies/near", ProjectSettings.globalize_path(dest.path_join("near-link")))  # (from where it is)
+	var hop := SCRATCH.path_join("pictures/hop_4x1.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(4 * 40, 50, 106).save_png(hop)
+	for pair: Array in [["whole-link", whole.folder, "in full"], ["near-link", near.folder, "from where it is"]]:
+		var before := _files_with_sums(pair[1])
+		var added := BuddyImporter.add_files(dest.path_join(pair[0]), PackedStringArray([hop]))
+		var after := _files_with_sums(pair[1])
+		var kept := before.has(".git/config") and before.has("notes.txt")
+		for place: String in before.keys():
+			kept = kept and (after.get(place) == before[place] or place == SpritePackLoader.MANIFEST_NAME)
+		var left := Array(DirAccess.get_directories_at(elsewhere)) + Array(DirAccess.get_directories_at(dest))
+		_check(added.ok and kept and after.get("hop_4x1.png") == FileAccess.get_md5(hop) and chars.is_link(pair[0])
+			and not left.any(func(sub: String) -> bool: return sub.begins_with(".old-") or sub.begins_with(".staging-")),
+			"a buddy whose whole folder is a link to a folder elsewhere (one saying where it leads %s): adding a picture changes that folder, which keeps its files (.git included) and gets the new one, and the link stays a link to it" % pair[2])
+
+	var afresh := SCRATCH.path_join("afresh/whole-link")
+	DirAccess.make_dir_recursive_absolute(afresh)
+	_gradient(40, 50, 107).save_png(afresh.path_join("idle.png"))
+	var before_afresh := _files_with_sums(whole.folder)
+	var replaced := BuddyImporter.import_folder(afresh, dest, BuddyImporter.Mode.REPLACE)
+	_check(replaced.size() == 1 and replaced[0].ok and not chars.is_link("whole-link") and FileAccess.file_exists(dest.path_join("whole-link/idle.png"))
+		and _files_with_sums(whole.folder) == before_afresh and "\n".join(replaced[0].notes).contains("left as it is"),
+		"updating that buddy afresh (as --replace does) puts a folder of its own in the link's place, and leaves the folder it led to as it is")
+
+	if chars.create_link(ProjectSettings.globalize_path(dest), ProjectSettings.globalize_path(dest.path_join("round-link"))) == OK:
+		var looped := BuddyImporter.add_files(dest.path_join("round-link"), PackedStringArray([hop]))
+		_check(not looped.ok and looped.error.contains("holds the characters folder") and not FileAccess.file_exists(dest.path_join("hop_4x1.png")),
+			"a buddy's folder that is a link to the characters folder itself is refused, and nothing is changed")
+		DirAccess.remove_absolute(dest.path_join("round-link"))
+
+
+## A buddy's folder that is a link the importer cannot follow for certain is refused with a
+## message saying so, and nothing is changed: here a link to a folder that is not there (on a
+## drive that was unplugged, say), by Add pictures and by an update from a folder of the same
+## name (as the inbox does) alike. Updating it afresh (as --replace does) puts a folder of its
+## own in the link's place. And how Godot says on Windows that it could not read a link (it gives
+## back the path itself, in the system's own form) is taken as no answer, not as a link that
+## leads to itself, so such a link is never taken for a folder of the buddy's own. (The links are
+## not checked where they cannot be made.)
+func _check_links_that_lead_nowhere(dest: String) -> void:
+	_check(BuddyImporter._link_answer("\\\\?\\C:\\Users\\me\\chars\\pipkin", true) == ""
+		and BuddyImporter._link_answer("\\\\server\\share\\chars\\pipkin", true) == ""
+		and BuddyImporter._link_answer("C:/Users/me/own/pipkin", true) == "C:/Users/me/own/pipkin"
+		and BuddyImporter._link_answer("UNC/server/share/own/pipkin", true) == "//server/share/own/pipkin"
+		and BuddyImporter._link_answer("../own/pipkin", false) == "../own/pipkin",
+		"Godot's answer on Windows when it cannot read a link (the path itself, with \\) counts as no answer; what it read, and a network share, are taken as they are")
+	var gone := ProjectSettings.globalize_path(SCRATCH.path_join("gone_away/pipkin"))  # (never made)
+	var chars := DirAccess.open(dest)
+	var link := dest.path_join("nowhere-link")
+	if chars.create_link(gone, ProjectSettings.globalize_path(link)) != OK:
+		return
+	var hop := SCRATCH.path_join("nowhere/hop_4x1.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(4 * 40, 50, 111).save_png(hop)
+	var update := SCRATCH.path_join("nowhere_update/nowhere-link")
+	DirAccess.make_dir_recursive_absolute(update)
+	_gradient(4 * 40, 50, 112).save_png(update.path_join("hop_4x1.png"))
+	var added := BuddyImporter.add_files(link, PackedStringArray([hop]))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	var left := Array(DirAccess.get_directories_at(dest)).filter(func(sub: String) -> bool: return sub.begins_with(".old-") or sub.begins_with(".staging-"))
+	_check(not added.ok and added.error.contains("is a link to a folder that could not be found or opened")
+		and updated.size() == 1 and not updated[0].ok and updated[0].error == added.error
+		and chars.is_link("nowhere-link") and chars.read_link("nowhere-link") == gone and not DirAccess.dir_exists_absolute(gone) and left.is_empty(),
+		"a buddy's folder that is a link to a folder that is not there: Add pictures and an update from a folder of its name (as the inbox does) are refused, saying so, and the link is left as it is")
+	var afresh := SCRATCH.path_join("nowhere_afresh/nowhere-link")
+	DirAccess.make_dir_recursive_absolute(afresh)
+	_gradient(40, 50, 113).save_png(afresh.path_join("idle.png"))
+	var replaced := BuddyImporter.import_folder(afresh, dest, BuddyImporter.Mode.REPLACE)
+	_check(replaced.size() == 1 and replaced[0].ok and not chars.is_link("nowhere-link") and FileAccess.file_exists(link.path_join("idle.png"))
+		and "\n".join(replaced[0].notes).contains("a folder that could not be found"),
+		"updating that buddy afresh (as --replace does) puts a folder of its own in place of the link that leads nowhere, and says so")
+
+
+## A link to a buddy's folder that says where it leads from where it is ("../../buddies/pipkin",
+## as `ln -sr` makes one) is followed from where it really is, also when the characters folder is
+## reached through another link (a data folder moved to another disk and linked back, say): adding
+## a picture changes the folder the link shows, not another of that name that the path's text
+## would lead to. A link to the folder that really holds the characters folder is refused, also
+## when the characters folder is reached through a link. (Not checked where links cannot be made.)
+func _check_links_followed_from_where_they_are() -> void:
+	var base := SCRATCH.path_join("followed")
+	var data := base.path_join("phys/data")
+	DirAccess.make_dir_recursive_absolute(data.path_join("chars"))
+	DirAccess.make_dir_recursive_absolute(base.path_join("q/deep"))
+	var real := BuddyImporter.create("Pipkin", base.path_join("phys/buddies"))
+	var decoy := BuddyImporter.create("Pipkin", base.path_join("q/deep/buddies"))  # (where the text "../../buddies" leads from the alias)
+	if not real.ok or not decoy.ok:
+		_check(false, "the buddies to link to are made: %s %s" % [real.summary(), decoy.summary()])
+		return
+	if DirAccess.open(base).create_link(ProjectSettings.globalize_path(data), ProjectSettings.globalize_path(base.path_join("q/deep/alias"))) != OK:
+		return
+	var physical := DirAccess.open(data.path_join("chars"))
+	physical.create_link("../../buddies/pipkin", ProjectSettings.globalize_path(data.path_join("chars/pipkin")))
+	var chars := base.path_join("q/deep/alias/chars")  # (the characters folder, as the app reaches it)
+	var hop := base.path_join("hop_4x1.png")
+	_gradient(4 * 40, 50, 114).save_png(hop)
+	var added := BuddyImporter.add_files(chars.path_join("pipkin"), PackedStringArray([hop]))
+	_check(added.ok and FileAccess.file_exists(real.folder.path_join("hop_4x1.png")) and not FileAccess.file_exists(decoy.folder.path_join("hop_4x1.png"))
+		and FileAccess.file_exists(chars.path_join("pipkin/hop_4x1.png")) and physical.is_link("pipkin"),
+		"a link saying where the buddy is from where it is, in a characters folder reached through another link: adding a picture changes the folder the link shows, not another of that name the path's text leads to, and the link stays a link")
+	var before := _files_with_sums(data)  # (taken without the link, which leads back into it)
+	physical.create_link(ProjectSettings.globalize_path(data), ProjectSettings.globalize_path(data.path_join("chars/loop")))
+	var looped := BuddyImporter.add_files(chars.path_join("loop"), PackedStringArray([hop]))
+	var still_a_link := physical.is_link("loop")
+	DirAccess.remove_absolute(data.path_join("chars/loop"))
+	_check(not looped.ok and looped.error.contains("holds the characters folder") and still_a_link and _files_with_sums(data) == before,
+		"a link to the folder that really holds the characters folder is refused, also when the characters folder is reached through a link, and nothing is changed")
+
+
+## Adding pictures keeps the rest of a buddy's folder as it is (the user's own copy of a buddy,
+## inside a Godot project, say). Godot's .import files stay; the one of a picture moved into
+## _removed goes with it, and one whose picture is not there (which would stop the buddy loading)
+## is moved there too. A script stays one that can be run. Links inside the folder stay links,
+## saying what they said: to a file, to a folder, and to nowhere. Nothing is written through a
+## link: character.json kept elsewhere and linked in is moved into _removed as a link before the
+## new one is written, and a linked folder of frames that an update from a folder (as the inbox
+## does) adds a frame to becomes a folder of the buddy's own first; what they lead to is left as
+## it is. (Permissions are not checked on Windows; links not where they cannot be made.)
+func _check_adding_keeps_what_is_in_the_folder(dest: String) -> void:
+	var made := BuddyImporter.create("Own Copy", dest)
+	var folder := dest.path_join("own-copy")
+	if not made.ok:
+		_check(false, "the throwaway buddy kept as one's own copy is made: %s" % made.summary())
+		return
+	var notes := {"walk_8x1.png.import": "[remap]\nimporter=\"texture\"\n", "idle/001.png.import": "[remap]\nimporter=\"texture\"\n",
+		"sleep.png.import": "[remap]\nimporter=\"keep\"\n", "ghost.png.import": "[remap]\nimporter=\"texture\"\n"}
+	for place: String in notes.keys():
+		BuddyImporter._write_text(folder.path_join(place), notes[place])
+	var script := folder.path_join("export.sh")
+	BuddyImporter._write_text(script, "#!/bin/sh\necho hi\n")
+	var runnable := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER | FileAccess.UNIX_EXECUTE_OWNER
+	var can_run := not OS.has_feature("windows") and FileAccess.set_unix_permissions(script, runnable) == OK
+	var outside := SCRATCH.path_join("own_copy_outside")
+	DirAccess.make_dir_recursive_absolute(outside.path_join("frames"))
+	_gradient(40, 50, 115).save_png(outside.path_join("frames/001.png"))
+	_gradient(40, 50, 116).save_png(outside.path_join("frames/002.png"))
+	_gradient(40, 50, 117).save_png(outside.path_join("pose.png"))
+	var inside := DirAccess.open(folder)
+	var texts := {"pose_link.png": "../../own_copy_outside/pose.png", "wave": ProjectSettings.globalize_path(outside.path_join("frames")),
+		"notes_link.txt": "nowhere/at_all.txt"}
+	var can_link := true
+	for place: String in texts.keys():
+		can_link = can_link and inside.create_link(texts[place], ProjectSettings.globalize_path(folder.path_join(place))) == OK
+	var outside_before := _files_with_sums(outside)
+	var pictures := SCRATCH.path_join("own_copy_pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 118).save_png(pictures.path_join("hop_4x1.png"))
+	_gradient(4 * 300, 330, 119).save_png(pictures.path_join("sleep_4x1.png"))
+	var old_sleep := FileAccess.get_md5(folder.path_join("sleep.png"))
+	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("hop_4x1.png"), pictures.path_join("sleep_4x1.png")]))
+	var kept := added.ok
+	for place: String in ["walk_8x1.png.import", "idle/001.png.import"]:
+		kept = kept and FileAccess.get_file_as_string(folder.path_join(place)) == notes[place]
+	_check(kept and FileAccess.get_md5(folder.path_join("_removed/sleep.png")) == old_sleep
+		and FileAccess.get_file_as_string(folder.path_join("_removed/sleep.png.import")) == notes["sleep.png.import"]
+		and not FileAccess.file_exists(folder.path_join("sleep.png.import"))
+		and FileAccess.get_file_as_string(folder.path_join("_removed/ghost.png.import")) == notes["ghost.png.import"]
+		and not FileAccess.file_exists(folder.path_join("ghost.png.import")) and "\n".join(added.notes).contains("as ghost.png is not there"),
+		"adding pictures keeps a buddy's .import files; the one of a picture moved into _removed goes with it, and one whose picture is not there is moved there too, and that is said")
+	if can_run:
+		_check(added.ok and FileAccess.get_unix_permissions(script) & FileAccess.UNIX_EXECUTE_OWNER != 0,
+			"and a script in the buddy's folder stays one that can be run")
+	if not can_link:
+		return
+	var links_kept := added.ok
+	for place: String in texts.keys():
+		links_kept = links_kept and inside.is_link(place) and inside.read_link(place) == texts[place]
+	_check(links_kept and FileAccess.get_md5(folder.path_join("wave/002.png")) == outside_before["frames/002.png"] and _files_with_sums(outside) == outside_before,
+		"and links inside the buddy's folder stay links, saying what they said (to a file, from where it is; to a folder of frames; to nowhere), and what they lead to is left as it is")
+
+	var own_manifest := outside.path_join("character.json")
+	DirAccess.copy_absolute(folder.path_join("character.json"), own_manifest)
+	DirAccess.remove_absolute(folder.path_join("character.json"))
+	inside.create_link(ProjectSettings.globalize_path(own_manifest), ProjectSettings.globalize_path(folder.path_join("character.json")))
+	outside_before = _files_with_sums(outside)
+	var update := SCRATCH.path_join("own_copy_update/own-copy")
+	DirAccess.make_dir_recursive_absolute(update.path_join("wave"))
+	_gradient(4 * 40, 50, 120).save_png(update.path_join("jump_4x1.png"))
+	_gradient(40, 50, 121).save_png(update.path_join("wave/003.png"))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	var said := "\n".join(updated[0].notes) if updated.size() == 1 else ""
+	_check(updated.size() == 1 and updated[0].ok and _files_with_sums(outside) == outside_before
+		and not inside.is_link("wave") and Array(DirAccess.get_files_at(folder.path_join("wave"))) == ["001.png", "002.png", "003.png"]
+		and not inside.is_link("character.json") and DirAccess.open(folder.path_join("_removed")).is_link("character.json")
+		and said.contains("wave was a link to") and said.contains("character.json was a link to"),
+		"nothing is written through a link: an update from a folder (as the inbox does) makes a linked folder of frames it adds a frame to a folder of the buddy's own first, and moves a linked character.json into _removed before writing a new one; what they led to is left as it is, and that is said")
+
+
+## Every file under [param dir], hidden ones included, by its path inside it, with what is in it.
+## [param inside] is the path so far (for the folders in it).
+func _files_with_sums(dir: String, inside: String = "") -> Dictionary:
+	var out := {}
+	var access := DirAccess.open(dir.path_join(inside) if inside != "" else dir)
+	if access == null:
+		return out
+	access.include_hidden = true
+	for file in access.get_files():
+		var place := inside.path_join(file) if inside != "" else file
+		out[place] = FileAccess.get_md5(dir.path_join(place))
+	for sub in access.get_directories():
+		out.merge(_files_with_sums(dir, inside.path_join(sub) if inside != "" else sub))
+	return out
+
+
+## Every picture under [param dir], by its path inside it, with what is in it, to tell whether
+## any was lost. [param inside] is the path so far (for the folders in it).
+func _pictures_in(dir: String, inside: String = "") -> Dictionary:
+	var out := {}
+	var here := dir.path_join(inside) if inside != "" else dir
+	for file in DirAccess.get_files_at(here):
+		if SpritePackLoader.is_image(file):
+			out[inside.path_join(file) if inside != "" else file] = FileAccess.get_md5(here.path_join(file))
+	for sub in DirAccess.get_directories_at(here):
+		out.merge(_pictures_in(dir, inside.path_join(sub) if inside != "" else sub))
+	return out
+
+
+## Paints a corner of the picture at [param path] [param colour] and saves it again under the
+## same name, as a paint program would.
+func _touch_up(path: String, colour: Color) -> void:
+	var image := Image.load_from_file(ProjectSettings.globalize_path(path))
+	image.convert(Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(0, 0, 6, 6), colour)
+	image.save_png(path)
+
+
+## The colour of a pixel near the top left of the first frame the animation editor shows.
+func _first_frame_pixel(editor: Node) -> Color:
+	var frames: Array = editor.get("_frames")
+	return (frames[0] as Texture2D).get_image().get_pixel(2, 2) if not frames.is_empty() else Color.TRANSPARENT
+
+
+## The scratch folder the editing checks make their throwaway buddies in.
+func _editing_scratch() -> String:
+	return SCRATCH.path_join("editing")
+
+
+## True if the animation editor is on one of the throwaway buddies. Otherwise a check fails, and
+## the caller writes nothing: no buddy that ships with the app is ever saved by these checks.
+func _in_scratch(editor: Node) -> bool:
+	var dir := str(editor.get("_dir"))
+	if dir.begins_with(_editing_scratch() + "/"):
+		return true
+	_check(false, "the editor is on a throwaway buddy before anything is written (it is on '%s')" % dir)
+	return false
+
+
+## Presses Save in the animation editor, if it is on a throwaway buddy.
+func _press_save(editor: Node) -> void:
+	if _in_scratch(editor):
+		(editor.get("_save_button") as Button).pressed.emit()
+
+
+## Answers Save to the editor's "save first?" question, if it is on a throwaway buddy.
+func _answer_save(editor: Node) -> void:
+	var question: ConfirmationDialog = editor.get("_question")
+	if question == null:
+		_check(false, "the editor asks whether to save first")
+	elif _in_scratch(editor):
+		question.get_ok_button().pressed.emit()
+
+
+## Every file and folder under [param dir], with when each file last changed and its size, to
+## tell whether anything there was changed.
+func _files_with_times(dir: String) -> Dictionary:
+	var out := {}
+	var access := DirAccess.open(dir)
+	if access == null:
+		return out
+	access.include_hidden = true
+	for file in access.get_files():
+		var path := dir.path_join(file)
+		out[path] = "%d %d" % [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+	for sub in access.get_directories():
+		out[dir.path_join(sub) + "/"] = ""
+		out.merge(_files_with_times(dir.path_join(sub)))
+	return out
+
+
+## Types [param text] into the animation editor's name box and presses Add.
+func _type_animation_name(editor: Node, text: String) -> void:
+	(editor.get("_new_name") as LineEdit).text = text
+	(editor.get("_add_button") as Button).pressed.emit()
+
+
+## Clicks the animation [param key] in the editor's list. If it is not there, a check fails
+## and nothing is clicked (so what comes next, a Remove say, does not act on another one);
+## returns false then.
+func _pick_animation(editor: Node, key: String) -> bool:
+	var index := (editor.get("_keys") as Array).find(key)
+	if index < 0:
+		_check(false, "the animation %s is in the editor's list, to be picked (the list: %s)" % [key, editor.get("_keys")])
+		return false
+	var list: ItemList = editor.get("_clip_list")
+	list.select(index)
+	list.item_selected.emit(index)
+	return true
+
+
+## Chooses [param choice] in the editor's "Picture" list.
+func _choose_picture(editor: Node, choice: String) -> void:
+	var index := (editor.get("_choices") as Array).find(choice)
+	var picture: OptionButton = editor.get("_picture")
+	picture.select(index)
+	picture.item_selected.emit(index)
+
+
+## The animation picked in the editor's list ("" if none).
+func _picked_clip(editor: Node) -> String:
+	var list: ItemList = editor.get("_clip_list")
+	var picked := list.get_selected_items()
+	return list.get_item_text(picked[0]) if not picked.is_empty() else ""
+
+
+## What character.json would say about the animation [param key] as it is in the editor.
+func _clip_entry(editor: Node, key: String) -> Dictionary:
+	var src: SpritePackLoader.ClipSource = (editor.get("_sources") as Dictionary).get(key)
+	return src.to_manifest() if src != null else {}
+
+
+## Settings bugs that were found and fixed: two copies of the app saving the same file, and a
+## change made in one of them reaching the other.
+func _test_settings_fixes() -> void:
+	print("Settings: two copies of the app, and passing changes on")
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("two_copies.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(AppSettings.file_path)
+
+	# On the first run there is no file yet: what the other copy saves first is still kept.
+	var mates := AppSettings.load_from_disk()
+	var studio := AppSettings.load_from_disk()
+	studio.wander = false
+	studio.save()
+	mates.bpm = 160.0
+	mates.save()
+	var both := AppSettings.load_from_disk()
+	_check(not both.wander and both.bpm == 160.0 and not mates.wander,
+		"before there is a settings file, two copies still keep each other's changes")
+
+	# A copy looks at the file now and then, and takes over what the other one saved.
+	var heard := [0]
+	mates.changed.connect(func() -> void: heard[0] += 1)
+	studio.gravity = false
+	studio.save()
+	mates.take_over_saved()
+	_check(not mates.gravity and heard[0] == 1, "a change saved by the other copy is taken over without waiting for a save here, and said")
+	mates.take_over_saved()
+	_check(heard[0] == 1, "and only once")
+	mates.effects = false
+	mates.save()
+	_check(heard[0] == 2, "every save says something changed, so the app and an open Settings page can follow")
+	var throwaway := AppSettings.new()
+	throwaway.persist = false
+	var told := [false]
+	throwaway.changed.connect(func() -> void: told[0] = true)
+	throwaway.wander = false
+	throwaway.save()
+	throwaway.take_over_saved()
+	_check(told[0] and throwaway.gravity, "even in a run that saves nothing, which takes nothing over either")
+
+	# The copy that shows the mates keeps its own list of them: each mate holds on to its entry.
+	mates.shows_mates = true
+	var entry: MateSettings = mates.mates[0]
+	studio.take_over_saved()
+	studio.auto_dance = false
+	studio.mates[0].scale = 3.0
+	studio.save()
+	entry.scale = 2.0
+	mates.save()
+	_check(mates.mates[0] == entry and not mates.auto_dance, "taking over the other copy's changes leaves the mates' own entries in place")
+	entry.scale = 1.5
+	mates.save()
+	_check(is_equal_approx(AppSettings.load_from_disk().mates[0].scale, 1.5), "so a mate's next change of size is still saved")
+
+	# Buddy Studio on its own shows no mates, so it takes over the mates' changes to them.
+	entry.character = "ember"
+	mates.save()
+	studio.take_over_saved()
+	studio.bpm = 80.0
+	studio.save()
+	_check(studio.mates[0].character == "ember" and AppSettings.load_from_disk().mates[0].character == "ember",
+		"Buddy Studio on its own takes over a mate's new character, and does not write the old one back")
+
+	# With automatic saving off, a change waiting for "Save now" is not lost to the other copy's.
+	studio.auto_save = false
+	studio.save(true)
+	studio.wander = true
+	studio.save()
+	mates.take_over_saved()
+	mates.click_through = false
+	mates.save(true)  # ("Save now": the mates took over automatic saving being off, too)
+	studio.take_over_saved()
+	_check(studio.wander and not studio.click_through and studio.unsaved and not mates.auto_save,
+		"a copy takes over the other's changes and keeps its own unsaved one")
+	studio.save(true)
+	var last := AppSettings.load_from_disk()
+	_check(last.wander and not last.click_through and last.bpm == 80.0, "until it is saved, with both")
+
+	# A value out of range in the file is read as the nearest one allowed, and is no change.
+	BuddyConfig.write_json(AppSettings.file_path, {"bpm": 999, "wander": "no"})
+	var odd := AppSettings.load_from_disk()
+	var odd_heard := [0]
+	odd.changed.connect(func() -> void: odd_heard[0] += 1)
+	odd.take_over_saved()
+	_check(odd.bpm == 240.0 and odd.wander and odd_heard[0] == 0, "a file with odd values in it is not taken for a change again and again")
+
+	# A value of the wrong kind typed into the file while the app runs, next to a good change.
+	_check(AppSettings.same_value(60, 60.0) and not AppSettings.same_value("no", true) and not AppSettings.same_value([], {})
+		and not AppSettings.same_value(null, false) and AppSettings.same_value([{"a": 1.0}], [{"a": 1.0}]),
+		"settings values are compared safely, whatever kinds they are")
+	var running := AppSettings.load_from_disk()
+	running.save()
+	var running_heard := [0]
+	running.changed.connect(func() -> void: running_heard[0] += 1)
+	var edited: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AppSettings.file_path))
+	edited["gravity"] = false
+	edited["wander"] = "no"
+	edited["mates"] = "kori"
+	edited["disabled_moves"] = {"backflip": true}
+	BuddyConfig.write_json(AppSettings.file_path, edited)
+	running.take_over_saved()
+	_check(not running.gravity and running.wander and running.mates.size() == 1 and running.move_enabled("backflip")
+		and running_heard[0] == 1, "a good change is taken over and the values of the wrong kind left out, said once")
+	edited["bpm"] = 100
+	BuddyConfig.write_json(AppSettings.file_path, edited)
+	running.effects = false
+	running.save()  # (a save looks at the file first, the same way)
+	var written := AppSettings.load_from_disk()
+	_check(written.bpm == 100.0 and not written.effects and not written.gravity and written.wander
+		and (JSON.parse_string(FileAccess.get_file_as_string(AppSettings.file_path)) as Dictionary)["wander"] == true,
+		"and a save takes over the good ones too, and writes sound values over the others")
+
+	# The file is broken while the app runs: kept before the next save writes over it.
+	DirAccess.remove_absolute(AppSettings.file_path + ".unreadable")
+	print("  (Godot prints an error about the settings file next: it is damaged on purpose.)")
+	UserFiles.write_text(AppSettings.file_path, "{\"wander\": fals")
+	running.take_over_saved()
+	running.save()
+	_check(FileAccess.get_file_as_string(AppSettings.file_path + ".unreadable") == "{\"wander\": fals"
+		and AppSettings.load_from_disk().bpm == 100.0, "a settings file broken while the app runs is kept before it is saved over")
+	DirAccess.remove_absolute(AppSettings.file_path + ".unreadable")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+
+
+## Settings bugs that were found and fixed on the Settings page and in the windows around it.
+func _test_settings_page_fixes() -> void:
+	print("Settings page: in step with the menu, odd values, the interface size")
+	var settings := AppSettings.new()
+	settings.persist = false
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	var wander: CheckButton = (page.get("_switches") as Dictionary)["wander"]
+	var tempo: OptionButton = page.get("_tempo")
+
+	# A mate's menu changes the settings and saves them, while the page is in front.
+	settings.wander = false
+	settings.bpm = 160.0
+	settings.save()
+	_check(not wander.button_pressed and tempo.text == Labels.text("menu.tempo_bpm", {"bpm": 160}),
+		"the page shows a change made in a mate's menu while it is open")
+	settings.bpm = 90.0
+	settings.save()
+	_check(tempo.selected == -1 and tempo.text == Labels.text("menu.tempo_bpm", {"bpm": 90}),
+		"a tempo that is not one offered is shown as it is, not as the nearest one")
+	tempo.select(2)
+	tempo.item_selected.emit(2)
+	_check(settings.bpm == AppSettings.TEMPOS[2] and tempo.selected == 2, "and picking one from the list still works")
+
+	# The mate the page was opened for goes away (removed from its menu).
+	var gone := MateStage.new()
+	studio.set("stage", gone)
+	gone.free()
+	_check(page.call("_mate") == null, "a mate that was removed is no longer the page's mate")
+	settings.wander = true
+	settings.save()
+	_check(wander.button_pressed, "and the page carries on")
+	studio.free()
+
+	# Changing the interface size resizes Buddy Studio's window straight away.
+	var window := Window.new()
+	window.min_size = Vector2i(400, 300)
+	window.size = Vector2i(400, 300)
+	root.add_child(window)
+	StudioUI.ScaleFollower.attach(window, 0)
+	Platform.interface_scale = 1.5
+	StudioUI.ScaleFollower.rescale(window)
+	_check(is_equal_approx(window.content_scale_factor, 1.5) and window.size == Vector2i(600, 450),
+		"a bigger interface size makes the Studio's window bigger at once: %s" % window.size)
+	Platform.interface_scale = 1.0
+	StudioUI.ScaleFollower.rescale(window)
+	_check(is_equal_approx(window.content_scale_factor, 1.0) and window.size == Vector2i(400, 300),
+		"and a smaller one smaller again: %s" % window.size)
+	window.queue_free()  # (not free(): its follower is only added to it at the end of the frame)
+	Platform.interface_scale = 0.0
+	_check(StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 2.0, Vector2i(1920, 1040)) == Vector2i(1600, 1000)
+		and StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 1.5, Vector2i(1920, 1040)) == Vector2i(1200, 840),
+		"at 200% on a 1080p screen the Studio's smallest size still fits on the screen")
+	var follower := StudioUI.ScaleFollower.new()
+	var screen := Vector2i(1920, 1040)
+	var at_150 := follower.resized(Vector2i(1280, 820), 1.0, 1.5, screen, Vector2i(1200, 840))
+	var back_at_100 := follower.resized(at_150, 1.5, 1.0, screen, Vector2i(800, 560))
+	_check(at_150 == Vector2i(1880, 1000) and back_at_100 == Vector2i(1280, 820),
+		"150%% and back gives the Studio its own size again, though 150%% had to be cut down to fit: %s, %s" % [at_150, back_at_100])
+	_check(follower.resized(Vector2i(1000, 700), 1.0, 1.25, screen, Vector2i(1000, 700)) == Vector2i(1250, 875),
+		"a window the user resized in between grows from the size they gave it")
+	follower.free()
+	# Opened at 150% (cut down to fit the screen by show_on_current_screen), then 100%.
+	var opened := Window.new()
+	follower = StudioUI.ScaleFollower.new()
+	opened.set_meta("scale_follower", follower)
+	StudioUI.ScaleFollower.remember(opened, Vector2(1280, 820), Vector2i(1880, 1000))
+	_check(follower.resized(Vector2i(1880, 1000), 1.5, 1.0, screen, Vector2i(800, 560)) == Vector2i(1280, 820),
+		"a Studio opened at 150% and cut down to fit is 1280 x 820 again at 100%, not smaller")
+	follower.free()
+	opened.free()
+
+
+## Starting options and Smoothness against the rest of the app: --dance and --nap, and how often
+## the app looks at the mates with "As smooth as the screen".
+func _test_settings_options() -> void:
+	print("Settings: --dance and --nap, and Smoothness")
+	var app := BuddyDesktopApp.new()
+	app.options = CommandLine.parse(PackedStringArray(["--dance", "--nap"]))
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()  # (an empty list, kept nowhere)
+	app.achievements.persist = false
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	app.start_as_asked()
+	_check(app.conductor.party_on and stage.brain.state == MateBrain.State.SLEEP and app.achievements.enabled
+		and app.achievements.value("parties") == 0 and app.achievements.value("naps") == 0,
+		"--dance and --nap start the party and the naps, and count for no achievement (nobody started or caught them)")
+	app.set_party(false)
+	app.set_party(true)
+	stage.brain.sleep()
+	_check(app.achievements.value("parties") == 1 and app.achievements.value("naps") == 1, "a party or a nap started afterwards counts")
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+	# The dances and moves of the party --dance starts are not counted either, however long it
+	# goes on; those of a party started afterwards are.
+	app = BuddyDesktopApp.new()
+	app.options = CommandLine.parse(PackedStringArray(["--dance"]))
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	window = Window.new()
+	stage = MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	var now := [0.0]
+	app.clock.time_source = func() -> float: return now[0]
+	app.start_as_asked()
+	var party_frames := func(seconds: float) -> void:
+		for i in range(int(seconds * 30.0)):
+			now[0] += 1.0 / 30.0
+			stage.brain.update(1.0 / 30.0)
+	party_frames.call(20.0)
+	var danced := stage.brain.state == MateBrain.State.DANCE
+	_check(danced and app.achievements.value("dances") == 0 and app.achievements.value("moves_seen") == 0,
+		"a mate dancing for 20 s in the --dance party earns nothing (dances %d, moves seen %d)"
+			% [app.achievements.value("dances"), app.achievements.value("moves_seen")])
+	app.set_party(false)
+	var waited := 0.0
+	while stage.brain.state == MateBrain.State.DANCE and waited < 30.0:  # (it finishes its move and stops)
+		party_frames.call(1.0)
+		waited += 1.0
+	var stopped := stage.brain.state != MateBrain.State.DANCE
+	app.set_party(true)
+	party_frames.call(20.0)
+	_check(stopped and app.achievements.value("dances") >= 1 and app.achievements.value("moves_seen") >= 1,
+		"in a party started afterwards the dances and moves count (dances %d, moves seen %d)"
+			% [app.achievements.value("dances"), app.achievements.value("moves_seen")])
+	# (Dancing asked for the dance clips, decoded in the background: wait for that to finish, or
+	# the test run can hang when it quits, on work still queued in Godot's thread pool.)
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+	# Godot's usual wait between two looks (6.9 ms) would hold "As smooth as the screen" to 145
+	# frames a second on any screen.
+	var usual: int = ProjectSettings.get_setting("application/run/low_processor_mode_sleep_usec", 6900)
+	_check(BuddyDesktopApp.rest_between_frames(0, 240.0) == 4166 and BuddyDesktopApp.rest_between_frames(0, 165.0) == 6060,
+		"\"As smooth as the screen\" waits less between frames on a 240 or 165 Hz screen")
+	_check(BuddyDesktopApp.rest_between_frames(0, 60.0) == usual and BuddyDesktopApp.rest_between_frames(0, 0.0) == usual
+		and BuddyDesktopApp.rest_between_frames(60, 240.0) == usual and BuddyDesktopApp.rest_between_frames(30, 0.0) == usual
+		and BuddyDesktopApp.rest_between_frames(0, NAN) == usual and BuddyDesktopApp.rest_between_frames(0, -1.0) == usual,
+		"and the usual wait otherwise (a slower screen, one that does not say, or a set number of frames a second)")
+
+
+# ---- Mates bumping into each other --------------------------------------------------------------
+
+func _test_mate_collisions() -> void:
+	print("Mates bumping into each other")
+	var library := CharacterLibrary.new()
+	library.scan()
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var settings := AppSettings.new()
+	settings.persist = false
+	# Nobody wanders off or starts dancing while being watched.
+	settings.wander = false
+	settings.auto_dance = false
+	_check(settings.collide and AppSettings.SWITCHES.has("collide"), "mates bump into each other unless that is switched off, and the switch is saved")
+	# Each mate's shape (its width over its height) is fixed here, as its pictures were when these
+	# checks were written, so that a buddy drawn afresh (wider or narrower) does not change what they
+	# see; heights are always given. (The library is this test's own, so nothing else sees the shapes
+	# it is given.) _check_every_buddy_bumps tries every buddy as it is drawn now, from this library
+	# (each given back the shape it was first loaded with, which drawn remembers).
+	var shapes := {"kori": 275.0 / 287.0, "ember": 19.0 / 32.0, "pebble": 283.0 / 274.0, "lark": 333.0 / 400.0,
+			"rowan": 297.0 / 358.0, "sherlock": 225.0 / 296.0}
+	var drawn := {}  # (each character's own shape, as drawn, from before it was first fixed here)
+	var make := func(id: String, x: float, h: float = 150.0, seed_value: int = 11) -> MateBrain:
+		var character := library.load_character(id)
+		if not drawn.has(id):
+			drawn[id] = character.aspect_ratio
+		if shapes.has(id):
+			character.aspect_ratio = shapes[id]
+		return _crowd_brain(character, clock, conductor, settings, x, h, seed_value)
+	var h := 150.0
+	var frame := h / 60.0  # one character height a second, in pixels a frame
+
+	# Walking into each other.
+	var a: MateBrain = make.call("kori", 600.0)
+	var b: MateBrain = make.call("ember", 1000.0)
+	a.walk_to(1400.0)
+	b.walk_to(200.0)
+	var seen := {"worst": -INF, "passed": false}
+	var push := _crowd_run([a, b], 5.0, func() -> void:
+		seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(a, b))
+		if a.foot_x >= b.foot_x:
+			seen["passed"] = true)
+	_check(not seen["passed"], "two mates walking into each other never walk through")
+	_check(seen["worst"] < 0.05 * h, "they only touch before turning round or stopping (overlapping %.1f px at most)" % seen["worst"])
+	_check(MateCrowd.overlap(a, b) <= 0.0 and a.walking_direction() != 1 and b.walking_direction() != -1,
+		"afterwards they are apart, and neither is still walking into the other")
+	_check(push < 1.0, "walking mates are hardly pushed at all (%.2f px a frame at most)" % push)
+
+	# A mate walking into one that stands still: it turns round (or stops), and the other wobbles.
+	a = make.call("kori", 700.0)
+	b = make.call("pebble", 900.0)
+	a.walk_to(1500.0)
+	seen = {"lean": 0.0}
+	_crowd_run([a, b], 3.0, func() -> void: seen["lean"] = maxf(seen["lean"], absf(b.body.lean)))
+	_check(a.walking_direction() != 1 and MateCrowd.overlap(a, b) <= 0.0 and a.foot_x < b.foot_x,
+		"a mate that walks into another turns round or stops")
+	_check(seen["lean"] > 2.0, "and the one it bumped into wobbles (leaning %.1f degrees)" % seen["lean"])
+
+	# Two mates standing on top of each other are eased apart: smoothly, on the floor, then still.
+	a = make.call("kori", 800.0)
+	b = make.call("pebble", 805.0)
+	seen = {"floor": true}
+	push = _crowd_run([a, b], 2.0, func() -> void:
+		if a.foot_y != a.floor_y or b.foot_y != b.floor_y:
+			seen["floor"] = false)
+	var rest_a := a.foot_x
+	var rest_b := b.foot_x
+	var rested := _crowd_run([a, b], 2.0)
+	_check(MateCrowd.overlap(a, b) <= 0.0 and a.foot_x < 800.0 and b.foot_x > 805.0, "two mates in the same spot are eased apart, each to its own side")
+	_check(push <= MateCrowd.EASE_SPEED * frame + 0.001, "smoothly: never more than %.1f px a frame (%.2f)" % [MateCrowd.EASE_SPEED * frame, push])
+	_check(seen["floor"], "and never off the floor")
+	_check(rested == 0.0 and a.foot_x == rest_a and b.foot_x == rest_b, "once apart they keep still: no jitter")
+
+	# Mates exactly on top of each other part the same way every time, the first to the left.
+	a = make.call("remix", 900.0)
+	b = make.call("remix", 900.0)
+	_crowd_run([a, b], 2.0)
+	_check(a.foot_x < 900.0 and b.foot_x > 900.0 and MateCrowd.overlap(a, b) <= 0.0, "mates in exactly the same place part too")
+
+	# Four in a row, each pressed against the next: they are eased apart without the ones in the
+	# middle being pushed one way and the other on alternate frames.
+	for fps: float in [60.0, 30.0]:
+		var row: Array[MateBrain] = [make.call("ember", 0.0, 260.0), make.call("kori", 0.0), make.call("pebble", 0.0, 90.0), make.call("lark", 0.0, 167.0)]
+		var row_x := 800.0
+		for k in range(row.size()):
+			if k > 0:
+				row_x += MateCrowd.half_width(row[k - 1]) + MateCrowd.half_width(row[k]) - 6.0  # (6 px of overlap)
+			row[k].place(row_x, row[k].floor_y)
+		var last_move := [0.0, 0.0, 0.0, 0.0]
+		var row_was := [row[0].foot_x, row[1].foot_x, row[2].foot_x, row[3].foot_x]
+		seen = {"turns": 0}
+		_crowd_run(row, 4.0, func() -> void:
+			for k in range(row.size()):
+				var moved: float = row[k].foot_x - row_was[k]
+				if moved * last_move[k] < 0.0 and absf(moved) > 0.001:
+					seen["turns"] += 1
+				if absf(moved) > 0.001:
+					last_move[k] = moved
+				row_was[k] = row[k].foot_x, fps)
+		var parted := true
+		for k in range(row.size() - 1):
+			parted = parted and MateCrowd.overlap(row[k], row[k + 1]) <= 0.0
+		_check(parted and seen["turns"] <= 4,
+			"four mates in a row, each pressed against the next, are eased apart without being pushed back and forth (%d turns, at %d frames a second)" % [seen["turns"], fps])
+
+	# Up against the screen edges.
+	a = make.call("kori", 0.0)
+	b = make.call("ember", 0.0)
+	a.place(a.min_x(), a.floor_y)
+	b.place(a.min_x() + 5.0, b.floor_y)
+	seen = {"edge": true}
+	_crowd_run([a, b], 2.0, func() -> void:
+		if a.foot_x < a.min_x() - 0.001 or b.foot_x < b.min_x() - 0.001:
+			seen["edge"] = false)
+	_check(seen["edge"] and MateCrowd.overlap(a, b) <= 0.0 and b.foot_x > a.foot_x,
+		"a mate against the screen edge is never pushed through it: the other one moves instead")
+	a = make.call("kori", 1500.0)
+	b = make.call("ember", 1500.0)
+	var c: MateBrain = make.call("pebble", 1500.0)
+	for each: MateBrain in [a, b, c]:
+		each.right_x = 1600.0
+		each.left_x = 1300.0  # (too narrow for all three)
+	seen = {"edge": true}
+	_crowd_run([a, b, c], 3.0, func() -> void:
+		for each: MateBrain in [a, b, c]:
+			if each.foot_x < each.min_x() - 0.001 or each.foot_x > each.max_x() + 0.001 or each.foot_y != each.floor_y:
+				seen["edge"] = false)
+	_check(seen["edge"], "three mates squeezed onto a screen too small for them stay inside it, on the floor")
+
+	# Thrown into a mate that is standing still.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 500.0)
+	b.place(500.0, a.floor_y - 0.6 * h)
+	b.drop(12.0 * h, 0.0)
+	seen = {"back": false, "hop": false, "lean": 0.0, "floor": true}
+	_crowd_run([a, b], 3.0, func() -> void:
+		if b.state == MateBrain.State.FALL and b.velocity().x < 0.0:
+			seen["back"] = true
+		if b.state == MateBrain.State.FALL and b.velocity().y < 0.0:
+			seen["hop"] = true
+		seen["lean"] = maxf(seen["lean"], absf(a.body.lean))
+		if a.foot_y != a.floor_y:
+			seen["floor"] = false)
+	_check(seen["back"] and seen["hop"], "a thrown mate that hits another bounces back off it, with a little hop")
+	_check(a.foot_x > 1000.0 + 0.1 * h and seen["lean"] > 2.0 and seen["floor"],
+		"the one it hit slides back along the floor (%.0f px) and wobbles" % (a.foot_x - 1000.0))
+	_check(b.on_floor() and b.foot_x < a.foot_x and MateCrowd.overlap(a, b) <= 0.0, "and the thrown one lands beside it")
+	var first := Vector2(b.foot_x, a.foot_x)
+
+	# The same again gives the same result: nothing in it is left to chance.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 500.0)
+	b.place(500.0, a.floor_y - 0.6 * h)
+	b.drop(12.0 * h, 0.0)
+	_crowd_run([a, b], 3.0)
+	_check(Vector2(b.foot_x, a.foot_x) == first, "the same throw always ends the same way")
+
+	# Thrown as hard as can be, at a low frame rate: never through the other.
+	a = make.call("ember", 1000.0)
+	b = make.call("ember", 300.0)
+	b.place(300.0, a.floor_y - 0.5 * h)
+	b.drop(26.0 * h, 0.0)
+	seen = {"through": false}
+	_crowd_run([a, b], 2.0, func() -> void:
+		if b.foot_x > a.foot_x:
+			seen["through"] = true, 20.0)
+	_check(not seen["through"], "a mate thrown as hard as it can be, at 20 frames a second, still does not go through")
+
+	# Dropped on another's head.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1010.0)
+	b.place(1010.0, 400.0)
+	b.drop()
+	seen = {"squash": 1.0}
+	_crowd_run([a, b], 3.0, func() -> void: seen["squash"] = minf(seen["squash"], a.body.scale_y))
+	_check(b.on_floor() and b.foot_x > a.foot_x and MateCrowd.overlap(a, b) <= 0.0,
+		"a mate dropped on another's head bounces off and lands beside it, on the side it was nearer")
+	_check(seen["squash"] < 0.95 and is_equal_approx(a.foot_x, 1000.0), "the one underneath is squashed, but stays where it was")
+
+	# Dropped gently, from just above another's head (let go of while held there): it sits on the
+	# head and slides off, instead of sinking through the other's body.
+	var top := 1040.0 - MateCrowd.BODY_HEIGHT * h
+	var sank := func(flier: MateBrain, under: MateBrain, deepest: Dictionary) -> void:
+		if flier.state == MateBrain.State.FALL and absf(flier.foot_x - under.foot_x) < MateCrowd.half_width(flier) + MateCrowd.half_width(under):
+			deepest["deep"] = maxf(deepest["deep"], (flier.foot_y - top) / h)
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1000.0)
+	b.place(1000.0, top - 0.1 * h)
+	b.drop()
+	seen = {"deep": 0.0}
+	_crowd_run([a, b], 3.0, func() -> void: sank.call(b, a, seen))
+	_check(seen["deep"] <= 0.15, "a mate dropped gently onto another's head never sinks into it (%.2f of its height at most)" % seen["deep"])
+	_check(b.on_floor() and MateCrowd.overlap(a, b) <= 0.0 and a.foot_x == 1000.0 and a.foot_y == a.floor_y,
+		"it slides off the head and lands beside it, and the one underneath stays where it was")
+	# The same, with a third mate standing on the side it was nearer: it slides off the other way.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1010.0)
+	c = make.call("pebble", 0.0)
+	var c_at := 1000.0 + MateCrowd.half_width(a) + MateCrowd.half_width(c) + 0.15 * h
+	c.place(c_at, c.floor_y)
+	b.place(1010.0, top - 0.1 * h)
+	b.drop()
+	seen = {"deep": 0.0}
+	_crowd_run([a, b, c], 3.0, func() -> void: sank.call(b, a, seen))
+	_check(seen["deep"] <= 0.15 and b.on_floor() and b.foot_x < a.foot_x and MateCrowd.overlap(a, b) <= 0.0
+		and c.foot_x == c_at and a.foot_x == 1000.0, "with a mate in the way on the side it was nearer, it slides off the other side")
+	# With mates close by on both sides there is nowhere to slide to: it comes down where it is,
+	# and they make room for it on the floor.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1000.0)
+	c = make.call("pebble", c_at)
+	var d: MateBrain = make.call("pebble", 2000.0 - c_at)
+	b.place(1000.0, top - 0.1 * h)
+	b.drop()
+	seen = {"air": 0}
+	_crowd_run([a, b, c, d], 4.0, func() -> void:
+		if b.state == MateBrain.State.FALL:
+			seen["air"] += 1)
+	_check(b.on_floor() and seen["air"] < 60 and MateCrowd.overlap(a, b) <= 0.0 and MateCrowd.overlap(b, c) <= 0.0
+		and MateCrowd.overlap(a, d) <= 0.0 and MateCrowd.overlap(b, d) <= 0.0,
+		"with no room on either side it comes down at once (%.2f s), and the others make room for it" % (seen["air"] / 60.0))
+	# In a room too small for them all (as on a phone), let go of just above the tallest one's head:
+	# once it has come down into it, it is not bounced off it again, nor from head to head.
+	var tall: MateBrain = make.call("ember", 156.0, 260.0)
+	b = make.call("kori", 202.0)
+	c = make.call("pebble", 259.0, 94.0)
+	d = make.call("lark", 342.0, 167.0)
+	for each: MateBrain in [tall, b, c, d]:
+		each.right_x = 412.0
+	b.place(202.0, tall.floor_y - MateCrowd.BODY_HEIGHT * 260.0 - 0.1 * h)
+	b.drop()
+	seen = {"air": 0}
+	_crowd_run([b, c, tall, d], 4.0, func() -> void:
+		if b.state == MateBrain.State.FALL:
+			seen["air"] += 1)
+	_check(b.on_floor() and seen["air"] < 1.5 * 60, "in a room too small for them all, one let go of just above another's head is down in %.2f s" % (seen["air"] / 60.0))
+	_check_gentle_drops(make)
+	_check_tight_slots(make)
+	_check_throws_over_heads(make)
+	_check_throws_past_corners(make)
+	_check_throws_along_heads(make)
+	_check_slow_throws_on_heads(make)
+	_check_bounces_into_slots(make)
+	_check_throws_onto_walkers(make)
+	_check_every_buddy_bumps(library, drawn, shapes, clock, conductor, settings)
+
+	# Dropped onto two mates with no room between them (a phone-sized room): it must not keep
+	# bouncing from head to head, but come down and have them make room.
+	a = make.call("kori", 150.0)
+	b = make.call("ember", 180.0)
+	c = make.call("pebble", 312.0)
+	for each: MateBrain in [a, b, c]:
+		each.right_x = 412.0
+	b.place(180.0, b.floor_y - 500.0)
+	b.drop()
+	seen = {"air": 0, "edge": true}
+	_crowd_run([a, b, c], 4.0, func() -> void:
+		if b.state == MateBrain.State.FALL:
+			seen["air"] += 1
+		for each: MateBrain in [a, b, c]:
+			if each.foot_x < each.min_x() - 0.001 or each.foot_x > each.max_x() + 0.001:
+				seen["edge"] = false)
+	_check(b.on_floor() and seen["air"] < 2.5 * 60 and seen["edge"],
+		"one dropped where there is no room comes down within 2.5 seconds (%.2f), inside the room" % (seen["air"] / 60.0))
+	_check(MateCrowd.overlap(a, b) <= 0.0 and MateCrowd.overlap(b, c) <= 0.0 and a.foot_x < b.foot_x and b.foot_x < c.foot_x,
+		"and the others make room for it")
+
+	# Thrown at a mate that stands by the screen edge, from the edge side: no hovering in between.
+	a = make.call("kori", 120.0)
+	b = make.call("ember", 64.0)
+	b.place(64.0, b.floor_y - 0.4 * h)
+	b.drop(3.0 * h, 0.0)
+	seen = {"air": 0}
+	_crowd_run([a, b], 2.0, func() -> void:
+		if b.state == MateBrain.State.FALL:
+			seen["air"] += 1)
+	_check(b.on_floor() and seen["air"] < 0.6 * 60 and MateCrowd.overlap(a, b) <= 0.0 and b.foot_x >= b.min_x(),
+		"one caught between the screen edge and another mate comes straight down, and the other makes room")
+
+	# Two in the air.
+	a = make.call("kori", 600.0)
+	b = make.call("ember", 1100.0)
+	a.place(600.0, 500.0)
+	b.place(1100.0, 500.0)
+	a.drop(10.0 * h, -2.0 * h)
+	b.drop(-10.0 * h, -2.0 * h)
+	seen = {"turned": false}
+	_crowd_run([a, b], 3.0, func() -> void:
+		if a.state == MateBrain.State.FALL and a.velocity().x < 0.0:
+			seen["turned"] = true)
+	_check(seen["turned"] and a.foot_x < b.foot_x and MateCrowd.overlap(a, b) <= 0.0, "two mates thrown at each other bounce apart in mid-air")
+
+	# Different sizes.
+	a = make.call("kori", 800.0, 300.0)
+	b = make.call("kori", 820.0, 100.0)
+	_crowd_run([a, b], 3.0)
+	var big := absf(a.foot_x - 800.0)
+	var small := absf(b.foot_x - 820.0)
+	_check(MateCrowd.overlap(a, b) <= 0.0 and big < small * 0.5, "the bigger mate gives way less (%.0f px against %.0f)" % [big, small])
+
+	# Carried by the mouse: pushes the others aside, and is not moved itself.
+	a = make.call("kori", 600.0)
+	b = make.call("ember", 1000.0)
+	c = make.call("pebble", 1400.0)
+	a.begin_drag()
+	var held := true
+	var crowd: Array[MateBrain] = [a, b, c]
+	for i in range(90):
+		var to := Vector2(600.0 + 6.0 * i, a.floor_y - 0.1 * h)
+		a.drag_to(to.x, to.y)
+		for each in crowd:
+			each.update(1.0 / 60.0)
+		MateCrowd.step(crowd, 1.0 / 60.0)
+		if Vector2(a.foot_x, a.foot_y) != to:
+			held = false
+	_check(held, "a mate carried by the mouse is never moved by the others")
+	_check(b.foot_x > 1150.0 and MateCrowd.overlap(a, b) < 0.15 * h, "it pushes the others aside as it goes (to %.0f)" % b.foot_x)
+	a.end_drag()
+	# Carried quickly right across another: that one is swept along the way it goes, not shoved
+	# one way and then straight back the other once its middle is passed.
+	a = make.call("kori", 300.0)
+	b = make.call("ember", 900.0)
+	var swept := _carry_through([a, b] as Array[MateBrain], 1500.0, 20.0)
+	_check(swept["back"] == 0 and b.foot_x > 900.0, "a mate carried quickly right across another sweeps it along, never back and forth (%d turns)" % swept["back"])
+	# Pushing a big mate into a small one: the big one pushes the small one on just as quickly, and
+	# is never shoved right through it.
+	for pace in [4.0, 8.0]:
+		a = make.call("kori", 300.0)
+		b = make.call("ember", 700.0, 260.0)
+		c = make.call("pebble", 830.0, 90.0)
+		var shoved := _carry_through([a, b, c] as Array[MateBrain], 1400.0, pace)
+		var reach := MateCrowd.half_width(b) + MateCrowd.half_width(c)
+		_check(not shoved["passed"] and shoved["worst"] < 0.5 * reach and b.foot_x < c.foot_x,
+			"a mate carried at %d heights a second shoves a big mate into a small one without pushing it through (overlapping %.0f px of %.0f)" % [pace, shoved["worst"], reach])
+
+	# Dancers in the dance party are only nudged, so the dance goes on as it was.
+	conductor.set_party(true)
+	a = make.call("kori", 800.0)
+	b = make.call("ember", 830.0)
+	push = _crowd_run([a, b], 2.0)
+	_check(a.in_party() and b.in_party(), "two mates dancing in the party, overlapping, keep dancing")
+	_check(push > 0.0 and push <= MateCrowd.EASE_SPEED * MateCrowd.PARTY_GIVE * frame + 0.001,
+		"and are only nudged apart (%.2f px a frame at most)" % push)
+	conductor.set_party(false)
+
+	# Different screens.
+	a = make.call("kori", 1000.0)
+	b = make.call("ember", 1000.0)
+	b.left_x = 500.0  # (another monitor that happens to overlap this one's area)
+	b.right_x = 2420.0
+	_crowd_run([a, b], 1.0)
+	_check(not MateCrowd.same_place(a, b) and a.foot_x == 1000.0 and b.foot_x == 1000.0, "mates on different screens never meet")
+
+	_check_crowd_wandering(make, settings, h)
+
+	# The switch.
+	settings.collide = false
+	a = make.call("kori", 600.0)
+	b = make.call("ember", 1000.0)
+	a.walk_to(1400.0)
+	b.walk_to(200.0)
+	_crowd_run([a, b], 4.0)
+	_check(a.foot_x > b.foot_x, "with the switch off, mates walk straight through each other")
+	settings.collide = true
+
+	# Nothing breaks, whatever it is given.
+	var odd: Array[MateBrain] = [make.call("kori", 50.0), null, make.call("ember", 50.0), make.call("pebble", 50.0, 1.0)]
+	for each in odd:
+		if each != null:
+			each.left_x = 0.0
+			each.right_x = 60.0  # narrower than a mate
+	MateCrowd.step(odd, 0.0)
+	MateCrowd.step(odd, NAN)
+	MateCrowd.step(odd, 50.0)
+	MateCrowd.step([] as Array[MateBrain], 1.0 / 60.0)
+	_crowd_run(odd, 2.0)
+	odd[0].place(30.0, 500.0)
+	odd[0].drop(NAN, INF)
+	odd[2].place(30.0, 500.0)
+	odd[2].drop(-5.0 * h, 0.0)
+	odd[3].place(30.0, 500.0)
+	odd[3].drop(5.0 * h, -3.0 * h)
+	_crowd_run(odd, 2.0)
+	var finite := true
+	for each in odd:
+		if each != null and not (is_finite(each.foot_x) and is_finite(each.foot_y) and each.velocity().is_finite()):
+			finite = false
+	_check(finite, "no NaN: no time at all, a NaN or huge frame, a NaN throw, a missing mate, a screen narrower than a mate, a 1-pixel mate")
+
+	# It costs next to nothing.
+	var four: Array[MateBrain] = [make.call("kori", 300.0), make.call("ember", 420.0), make.call("pebble", 900.0), make.call("lark", 1500.0)]
+	var started := Time.get_ticks_usec()
+	for i in range(2000):
+		MateCrowd.step(four, 1.0 / 60.0)
+	var each_step := (Time.get_ticks_usec() - started) / 2000.0
+	_check(each_step < 200.0, "four mates take %.1f microseconds a frame" % each_step)
+	library.close_all()
+
+
+## Mates never walk through each other, so each wanders along its own stretch of floor, up to its
+## neighbours: it is told where that ends, picks somewhere along it, and never sets off only to be
+## stopped. [param make] makes a mate as in _test_mate_collisions, [param h] pixels tall.
+func _check_crowd_wandering(make: Callable, settings: AppSettings, h: float) -> void:
+	var step := 1.0 / 60.0
+	var a: MateBrain = make.call("kori", 400.0)
+	var b: MateBrain = make.call("ember", 900.0)
+	var c: MateBrain = make.call("pebble", 1500.0)
+	var lone: MateBrain = make.call("lark", 900.0)
+	lone.left_x = 1920.0  # (on the next screen)
+	lone.right_x = 3840.0
+	MateCrowd.step([a, b, c, lone] as Array[MateBrain], step)
+	var room := func(p: MateBrain, q: MateBrain) -> float:
+		return MateCrowd.half_width(p) + MateCrowd.half_width(q) + MateCrowd.GAP * h
+	_check(absf(b.free_span().x - (400.0 + room.call(a, b))) < 0.01 and absf(b.free_span().y - (1500.0 - room.call(b, c))) < 0.01
+		and a.free_span() == Vector2(a.min_x(), 900.0 - room.call(a, b)) and c.free_span().y == c.max_x(),
+		"each mate on the floor is told the stretch of floor it can walk along: up to its neighbours, or the screen edge")
+	_check(lone.free_span() == Vector2(lone.min_x(), lone.max_x()), "a mate alone on its screen has all of it")
+	for i in range(roundi(MateBrain.FREE_SPAN_LIFE / step) + 1):
+		b.update(step)
+	_check(b.free_span() == Vector2(b.min_x(), b.max_x()), "once the mates stop bumping into each other (switched off), the whole screen is free again")
+
+	# With gravity off, a mate let go of in mid-air stays there, and is in nobody's way on the floor.
+	settings.gravity = false
+	a = make.call("kori", 300.0)
+	b = make.call("ember", 0.0)
+	b.place(700.0, 300.0)
+	c = make.call("pebble", 0.0)
+	c.place(1300.0, 300.0)
+	MateCrowd.step([a, b, c] as Array[MateBrain], step)
+	_check(a.free_span() == Vector2(a.min_x(), a.max_x()) and b.free_span().x == b.min_x(),
+		"with gravity off, a mate parked in mid-air leaves the whole floor below it free for one standing there, and the other way round")
+	_check(absf(b.free_span().y - (1300.0 - room.call(b, c))) < 0.01, "while two parked at the same height still leave each other room")
+	settings.gravity = true
+
+	# A walk the mate chose itself ends where another mate came into the way, without bumping into it.
+	a = make.call("kori", 300.0)
+	c = make.call("pebble", 1700.0)
+	MateCrowd.step([a, c] as Array[MateBrain], step)
+	var set_off := a._try_start_walk()
+	var goal := a.heading_for()
+	_check(set_off and a.state == MateBrain.State.WALK and goal > a.foot_x and goal <= 1700.0 - room.call(a, c) + 0.01,
+		"a mate setting off to wander picks a spot along its stretch of floor (%.0f)" % goal)
+	b = make.call("ember", goal)  # (just landed there)
+	var seen := {"lean": 0.0, "worst": -INF}
+	_crowd_run([a, b, c], (goal - a.foot_x) / (MateBrain.WALK_SPEED * h) + 1.0, func() -> void:
+		seen["lean"] = maxf(seen["lean"], absf(b.body.lean))
+		seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(a, b)))
+	_check(a.state != MateBrain.State.WALK and seen["worst"] <= 0.0 and seen["lean"] < 0.5 and a.foot_x < b.foot_x,
+		"when another mate turns up where it was going, it stops short of it instead of bumping into it")
+
+	# Three mates wandering for three minutes: no walk is cut short, and each still gets about.
+	settings.wander = true
+	var roamers: Array[MateBrain] = [make.call("kori", 400.0, h, 1), make.call("ember", 960.0, h, 2), make.call("pebble", 1500.0, h, 3)]
+	var walking := [false, false, false]
+	var heading := [0.0, 0.0, 0.0]
+	var started := [0, 0, 0]
+	var lowest := [INF, INF, INF]
+	var highest := [-INF, -INF, -INF]
+	seen = {"cut": 0, "worst": -INF}
+	_crowd_run(roamers, 180.0, func() -> void:
+		for k in range(3):
+			var mate := roamers[k]
+			var now_walking := mate.state == MateBrain.State.WALK
+			if walking[k] and ((now_walking and mate.heading_for() != heading[k])
+					or (not now_walking and absf(mate.foot_x - heading[k]) > 1.0)):
+				seen["cut"] += 1
+			if now_walking and not walking[k]:
+				started[k] += 1
+			walking[k] = now_walking
+			heading[k] = mate.heading_for()
+			lowest[k] = minf(lowest[k], mate.foot_x)
+			highest[k] = maxf(highest[k], mate.foot_x)
+			for m in range(k + 1, 3):
+				seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(mate, roamers[m])))
+	var roamed := true
+	for k in range(3):
+		if started[k] < 3 or highest[k] - lowest[k] < h:
+			roamed = false
+	_check(seen["cut"] == 0 and seen["worst"] <= 0.0, "three mates wandering for three minutes never walk into each other: no walk is cut short (%d)" % seen["cut"])
+	_check(roamed, "and each still gets about (walks %s, across %s px)" % [started, range(3).map(func(k: int) -> int: return roundi(highest[k] - lowest[k]))])
+
+	# Hemmed in, between a screen edge and the others: a mate turns round instead of setting off.
+	var packed: Array[MateBrain] = [make.call("kori", 0.0, h, 4), make.call("ember", 0.0, h, 5), make.call("pebble", 0.0, h, 6)]
+	var x := packed[0].min_x()
+	for k in range(3):
+		if k > 0:
+			x += room.call(packed[k - 1], packed[k]) + 0.2 * h
+		packed[k].place(x, packed[k].floor_y)
+	for mate in packed:
+		mate.right_x = x + MateBrain.EDGE_MARGIN * h  # (the last one stands at the right-hand edge)
+	var facing := [packed[0].facing, packed[1].facing, packed[2].facing]
+	seen = {"walked": false, "turned": 0, "worst": -INF}
+	_crowd_run(packed, 60.0, func() -> void:
+		for k in range(3):
+			if packed[k].state == MateBrain.State.WALK:
+				seen["walked"] = true
+			if packed[k].facing != facing[k]:
+				seen["turned"] += 1
+				facing[k] = packed[k].facing
+		seen["worst"] = maxf(seen["worst"], maxf(MateCrowd.overlap(packed[0], packed[1]), MateCrowd.overlap(packed[1], packed[2]))))
+	_check(not seen["walked"] and seen["turned"] >= 3 and seen["worst"] <= 0.0,
+		"mates hemmed in with no room to wander turn round to look about instead (%d times in a minute), and never set off" % seen["turned"])
+	settings.wander = false
+
+	# Throwing one over the others changes their order.
+	a = make.call("kori", 900.0)
+	b = make.call("ember", 600.0)
+	b.place(600.0, b.floor_y - 0.5 * h)
+	b.drop(8.0 * h, -9.0 * h)
+	_crowd_run([a, b], 3.0)
+	_check(b.on_floor() and b.foot_x > a.foot_x and MateCrowd.overlap(a, b) <= 0.0, "a mate thrown over another lands on its far side: the order changes")
+	a = make.call("kori", 900.0)
+	b = make.call("ember", 600.0)
+	b.begin_drag()
+	var pairs: Array[MateBrain] = [a, b]
+	for i in range(61):
+		var t := i / 60.0
+		b.drag_to(600.0 + 600.0 * t, b.floor_y - 1.4 * h * sin(PI * t))
+		for each in pairs:
+			each.update(step)
+		MateCrowd.step(pairs, step)
+	b.end_drag()
+	_crowd_run(pairs, 1.0)
+	_check(b.on_floor() and b.foot_x > a.foot_x and MateCrowd.overlap(a, b) <= 0.0 and absf(a.foot_x - 900.0) < 1.0,
+		"and so does carrying one over another's head and putting it down on the far side")
+
+
+## A mate let go of gently, just above another's head, where there is only just room beside it:
+## by a screen edge (the one underneath 0 to 10 px from where the other only just fits beside it),
+## or over a gap between two mates 0 to 30 px wider than it. At 60 and at 30 frames a second it
+## must slide off and drop into the room: on the floor within 1.5 seconds, touching nobody, instead
+## of sliding back and forth over the gap for ever. [param make] makes a mate as in
+## _test_mate_collisions. Also: one thrown sideways into another just below the top of its head
+## bounces off its side instead of being lifted onto the head; one let go of on the head of a mate
+## walking its way comes down beside it instead of being carried along; one sliding off towards
+## room that has just been taken comes down where it is; and one coming down beside a mate walking
+## into it is not kept in the air by a little hop every frame.
+func _check_gentle_drops(make: Callable) -> void:
+	var pairs := [["kori", 150.0, "ember", 150.0], ["pebble", 90.0, "ember", 260.0], ["ember", 150.0, "kori", 150.0],
+			["lark", 167.0, "pebble", 90.0], ["rowan", 150.0, "sherlock", 150.0]]
+	var trios := [["kori", 150.0, "ember", 260.0, "lark", 167.0], ["kori", 150.0, "ember", 150.0, "pebble", 90.0],
+			["rowan", 150.0, "kori", 150.0, "sherlock", 150.0]]
+	for fps: float in [60.0, 30.0]:
+		var by_edge := {"runs": 0, "bad": 0, "air": 0.0}
+		for pair: Array in pairs:
+			for side in [1, -1]:
+				for gap in range(11):
+					var under: MateBrain = make.call(pair[0], 0.0, pair[1], 1)
+					var flier: MateBrain = make.call(pair[2], 0.0, pair[3], 2)
+					var reach := MateCrowd.half_width(under) + MateCrowd.half_width(flier)
+					var x := flier.max_x() - reach - gap if side > 0 else flier.min_x() + reach + gap
+					under.place(x, under.floor_y)
+					_drop_on_head(by_edge, [under, flier] as Array[MateBrain], x + side * 0.3 * reach, fps)
+		_check(by_edge["bad"] == 0, "a mate let go of just above another's head by a screen edge, with only just room beside it, is on the floor beside it within 1.5 s, at %d frames a second (%d of %d runs not; %.2f s at worst)"
+			% [fps, by_edge["bad"], by_edge["runs"], by_edge["air"]])
+		var by_gap := {"runs": 0, "bad": 0, "air": 0.0}
+		for trio: Array in trios:
+			for wider in range(31):
+				var a: MateBrain = make.call(trio[0], 800.0, trio[1], 1)
+				var flier: MateBrain = make.call(trio[2], 0.0, trio[3], 2)
+				var c: MateBrain = make.call(trio[4], 0.0, trio[5], 3)
+				var reach := MateCrowd.half_width(a) + MateCrowd.half_width(flier)
+				c.place(800.0 + reach + MateCrowd.half_width(c) + MateCrowd.half_width(flier) + wider, c.floor_y)
+				_drop_on_head(by_gap, [a, flier, c] as Array[MateBrain], 800.0 + 0.3 * reach, fps)
+		_check(by_gap["bad"] == 0, "and one let go of above a mate next to a gap 0 to 30 px wider than it drops into the gap (or off the other side) within 1.5 s, at %d frames a second (%d of %d runs not; %.2f s at worst)"
+			% [fps, by_gap["bad"], by_gap["runs"], by_gap["air"]])
+
+	# Thrown sideways, hardly falling, into another a tenth of its height below the top of its head.
+	var seen := {}
+	for fps: float in [60.0, 30.0]:
+		var other: MateBrain = make.call("kori", 1000.0)
+		var drifter: MateBrain = make.call("kori", 0.0)
+		var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+		var speed := 4.0 * drifter.height
+		drifter.place(1000.0 - MateCrowd.half_width(other) - MateCrowd.half_width(drifter) - 0.5 * speed / fps, top + 15.0)
+		drifter.drop(speed, 0.0)
+		seen = {"on_head": false}
+		_crowd_run([other, drifter] as Array[MateBrain], 1.5, func() -> void:
+			if MateCrowd.overlap(other, drifter) > 0.0 and drifter.foot_y <= top + 1.0:
+				seen["on_head"] = true, fps)
+		_check(not seen["on_head"] and drifter.on_floor() and MateCrowd.overlap(other, drifter) <= 0.0,
+			"a mate thrown sideways into another, just below the top of its head, bounces off its side instead of being lifted up onto the head (at %d frames a second)" % fps)
+
+	for fps: float in [60.0, 30.0]:
+		# Let go of gently on the head of one walking the way it slides off: put down beside it, it
+		# falls straight on from there, instead of being walked back into and carried along on top.
+		var walker: MateBrain = make.call("ember", 600.0, 260.0)
+		var rider: MateBrain = make.call("lark", 0.0, 167.0)
+		walker.walk_to(1500.0)
+		var riding := MateCrowd.half_width(walker) + MateCrowd.half_width(rider)
+		rider.place(600.0 + 0.3 * riding, walker.floor_y - MateCrowd.BODY_HEIGHT * walker.height - 0.05 * walker.height)
+		rider.drop()
+		seen = {"air": 0, "off_at": INF, "lifted": false, "walking": false}
+		_crowd_run([walker, rider] as Array[MateBrain], 3.0, func() -> void:
+			if rider.state == MateBrain.State.FALL:
+				seen["air"] += 1
+				# (Once it is off the head, it should only ever go down.)
+				if MateCrowd.overlap(walker, rider) <= 0.0 and seen["off_at"] == INF:
+					seen["off_at"] = rider.foot_y
+				seen["lifted"] = seen["lifted"] or (seen["off_at"] < INF and rider.foot_y < seen["off_at"] - 0.01)
+				seen["walking"] = walker.walking_direction() == 1, fps)
+		_check(rider.on_floor() and seen["air"] < 1.5 * fps and MateCrowd.overlap(walker, rider) <= 0.0,
+			"one let go of on the head of a mate walking the way it slides off comes down beside it in %.2f s, at %d frames a second" % [seen["air"] / fps, fps])
+		_check(seen["off_at"] < INF and not seen["lifted"] and not seen["walking"],
+			"once off the head it is never lifted back onto it, and the walker, walking into it, stops or turns round before it lands (at %d frames a second)" % fps)
+
+		# Sliding off a head towards room that is no longer there (another mate has just come too
+		# close, closing the gap by less than a pixel, or by 3 px): it comes down where it is, instead
+		# of sliding on into the mate beyond.
+		for slightly: bool in [true, false]:
+			var below: MateBrain = make.call("pebble", 0.0, 90.0)
+			below.place(below.min_x(), below.floor_y)
+			var slider: MateBrain = make.call("kori", 0.0)
+			var beyond: MateBrain = make.call("lark", 0.0, 167.0, 3)
+			# (Too narrow for it, only just or by 3 px: a slot it only just fits into would still be
+			# room for it.)
+			var beyond_at := MateCrowd._spot_beside(slider, below, 1) + MateCrowd.half_width(slider) + MateCrowd.half_width(beyond) - 3.0
+			if not slightly:
+				beyond_at = below.foot_x + MateCrowd.half_width(below) + 2.0 * MateCrowd.half_width(slider) + MateCrowd.half_width(beyond) - 3.0
+			var narrower := 2.0 * MateCrowd.half_width(slider) - (beyond_at - MateCrowd.half_width(beyond) - below.foot_x - MateCrowd.half_width(below))
+			beyond.place(beyond_at, beyond.floor_y)
+			beyond.sit()
+			slider.place(below.foot_x + 0.4 * (MateCrowd.half_width(slider) + MateCrowd.half_width(below)), below.floor_y - MateCrowd.BODY_HEIGHT * below.height)
+			slider.drop(MateCrowd.SLIDE_OFF * slider.height, 0.0)  # (as if it had been sliding off that way)
+			seen = {"knocked": 0.0}
+			_crowd_run([below, slider, beyond] as Array[MateBrain], 1.5, func() -> void:
+				if slider.state == MateBrain.State.FALL:
+					seen["knocked"] = maxf(seen["knocked"], maxf(absf(beyond.body.lean), absf(beyond.foot_x - beyond_at))), fps)
+			_check(slider.on_floor() and seen["knocked"] == 0.0,
+				"one sliding off a head towards room that has just been taken comes down where it is, and never knocks the mate beyond (at %d frames a second; the room %.1f px too narrow)" % [fps, narrower])
+
+		# Coming down beside a mate that walks into it, against another: it is pushed aside and comes
+		# down, rather than hovering on a little hop every frame; and the walker stops or turns round.
+		var pusher: MateBrain = make.call("pebble", 48.0, 90.0)
+		var faller: MateBrain = make.call("kori", 0.0)
+		var wall: MateBrain = make.call("lark", 0.0, 167.0, 3)
+		var fall_x := 48.0 + MateCrowd.half_width(pusher) + MateCrowd.half_width(faller) + 1.0
+		wall.place(fall_x + MateCrowd.half_width(faller) + MateCrowd.half_width(wall) + 1.0, wall.floor_y)
+		wall.sit()
+		faller.place(fall_x, 960.0)
+		faller.drop()
+		pusher.walk_to(600.0)
+		seen = {"air": 0, "rose": false, "walking": false}
+		_crowd_run([pusher, faller, wall] as Array[MateBrain], 2.0, func() -> void:
+			if faller.state == MateBrain.State.FALL:
+				seen["air"] += 1
+				seen["rose"] = seen["rose"] or faller.velocity().y < 0.0
+				seen["walking"] = pusher.walking_direction() == 1, fps)
+		_check(faller.on_floor() and seen["air"] < 0.5 * fps and not seen["rose"] and not seen["walking"],
+			"one coming down beside a mate walking into it is down in %.2f s, never hopping, and the walker stops (at %d frames a second)" % [seen["air"] / fps, fps])
+
+	# Let go of a quarter of its height above another's head, it comes down on the head at 2.7 of its
+	# heights a second, a little more gently than it would bounce off (MateCrowd.HEAD_BOUNCE_SPEED):
+	# it slides off without bouncing, at any frame rate (at a low one it has fallen on past the top
+	# by the end of the frame it reached the head in, and is falling faster by then).
+	var bounced := []
+	for fps: float in [60.0, 30.0, 20.0]:
+		var under: MateBrain = make.call("ember", 1000.0, 260.0)
+		var dropped: MateBrain = make.call("kori", 0.0)
+		dropped.place(1000.0 + 0.3 * (MateCrowd.half_width(under) + MateCrowd.half_width(dropped)),
+				under.floor_y - MateCrowd.BODY_HEIGHT * under.height - 0.25 * dropped.height)
+		dropped.drop()
+		seen = {"rose": false}
+		_crowd_run([under, dropped] as Array[MateBrain], 2.0, func() -> void:
+			# (Going up while over the head: bounced off it. Once off it, it may bounce on the floor.)
+			seen["rose"] = seen["rose"] or (dropped.state == MateBrain.State.FALL and dropped.velocity().y < 0.0
+					and MateCrowd.overlap(under, dropped) > 0.0), fps)
+		if seen["rose"] or not dropped.on_floor() or MateCrowd.overlap(under, dropped) > 0.0:
+			bounced.append("%d" % fps)
+	_check(bounced.is_empty(), "a mate let go of a little above another's head comes down on it gently and slides off, never bouncing up, whatever the frame rate (at 60, 30 and 20 frames a second; bounced at %s)"
+		% ("none" if bounced.is_empty() else ", ".join(bounced)))
+
+	# Let go of one and two of its heights above the head, it comes down hard and bounces off: as
+	# high (within 3 px) at 60, 30, 25 and 20 frames a second, going by how fast it came down on the
+	# head rather than how fast it was falling by the end of that frame.
+	var peaks := []
+	var same := true
+	for above: float in [1.0, 2.0]:
+		var heights := []
+		for fps: float in [60.0, 30.0, 25.0, 20.0]:
+			var under: MateBrain = make.call("ember", 1000.0, 260.0)
+			var dropped: MateBrain = make.call("kori", 0.0)
+			var top := under.floor_y - MateCrowd.BODY_HEIGHT * under.height
+			dropped.place(1000.0 + 0.1 * (MateCrowd.half_width(under) + MateCrowd.half_width(dropped)), top - above * dropped.height)
+			dropped.drop()
+			seen = {"peak": INF, "done": false}
+			_crowd_run([under, dropped] as Array[MateBrain], 2.0, func() -> void:
+				# (The top of its first bounce: the highest it gets going up, before it comes down again.)
+				if seen["done"] or dropped.state != MateBrain.State.FALL:
+					return
+				if dropped.velocity().y < 0.0:
+					seen["peak"] = minf(seen["peak"], dropped.foot_y)
+				elif seen["peak"] < INF:
+					seen["done"] = true, fps)
+			heights.append(top - seen["peak"])
+		same = same and heights.max() - heights.min() <= 3.0 and heights.min() > 0.0
+		peaks.append("%s px from %d of its heights" % [heights.map(func(px: float) -> int: return roundi(px)), above])
+	_check(same, "a mate dropped from higher onto another's head bounces off it as high at any frame rate (%s, at 60, 30, 25 and 20 frames a second)"
+		% "; ".join(peaks))
+
+
+## Lets go of the second of [param mates] just above the first one's head (a twentieth of its
+## height), at [param x], and runs them at [param fps] frames a second for two seconds. Counts in
+## [param tally] the runs ("runs"), those where it was not on the floor within 1.5 seconds or then
+## touched another mate ("bad"), and the longest it was in the air ("air", seconds).
+func _drop_on_head(tally: Dictionary, mates: Array[MateBrain], x: float, fps: float) -> void:
+	var under := mates[0]
+	var flier := mates[1]
+	flier.place(x, under.floor_y - MateCrowd.BODY_HEIGHT * under.height - 0.05 * under.height)
+	flier.drop()
+	var seen := {"air": 0, "touching": false}
+	_crowd_run(mates, 2.0, func() -> void:
+		if flier.state == MateBrain.State.FALL:
+			seen["air"] += 1
+		elif flier.on_floor():
+			for k in range(mates.size()):
+				if mates[k] != flier and MateCrowd.overlap(mates[k], flier) > 0.0:
+					seen["touching"] = true, fps)
+	var air: float = seen["air"] / fps
+	tally["runs"] += 1
+	tally["air"] = maxf(tally["air"], air)
+	if air > 1.5 or seen["touching"] or not flier.on_floor():
+		tally["bad"] += 1
+
+
+## A mate let go of gently just above another's head, where the slots on both sides of that one are
+## only 0 to 9 px wider than it (too narrow for a gap on each side, and no room anywhere else): at
+## 60 and at 30 frames a second it must slide off into one of them, never sinking into the head it
+## was let go of on, and be on the floor within 1.5 seconds, clear of all three once they have been
+## eased apart. [param make] makes a mate as in _test_mate_collisions.
+func _check_tight_slots(make: Callable) -> void:
+	var rows := [["sherlock", 150.0, "rowan", 150.0, "lark", 167.0, "kori", 150.0],
+			["pebble", 90.0, "ember", 260.0, "kori", 150.0, "lark", 167.0]]
+	for fps: float in [60.0, 30.0]:
+		var seen := {"runs": 0, "bad": 0, "deep": 0.0, "air": 0.0}
+		for row: Array in rows:
+			for extra in range(10):
+				var under: MateBrain = make.call(row[2], 900.0, row[3], 1)
+				var flier: MateBrain = make.call(row[6], 0.0, row[7], 2)
+				var left: MateBrain = make.call(row[0], 0.0, row[1], 3)
+				var right: MateBrain = make.call(row[4], 0.0, row[5], 4)
+				var slot := 2.0 * MateCrowd.half_width(flier) + extra
+				left.place(900.0 - MateCrowd.half_width(under) - slot - MateCrowd.half_width(left), left.floor_y)
+				right.place(900.0 + MateCrowd.half_width(under) + slot + MateCrowd.half_width(right), right.floor_y)
+				var top := under.floor_y - MateCrowd.BODY_HEIGHT * under.height
+				var reach := MateCrowd.half_width(under) + MateCrowd.half_width(flier)
+				flier.place(900.0 + 0.3 * reach, top - 0.05 * under.height)
+				flier.drop()
+				var mates: Array[MateBrain] = [left, under, flier, right]
+				var run := {"air": 0, "deep": 0.0}
+				_crowd_run(mates, 4.0, func() -> void:
+					if flier.state == MateBrain.State.FALL:
+						run["air"] += 1
+						# (While it is still well over the head: over a quarter of its width.)
+						if MateCrowd.overlap(flier, under) > 0.5 * MateCrowd.half_width(flier):
+							run["deep"] = maxf(run["deep"], flier.foot_y - top), fps)
+				var apart := true
+				for mate: MateBrain in [left, under, right]:
+					apart = apart and MateCrowd.overlap(flier, mate) <= 0.0
+				seen["runs"] += 1
+				seen["deep"] = maxf(seen["deep"], run["deep"])
+				seen["air"] = maxf(seen["air"], run["air"] / fps)
+				if run["deep"] > 3.0 or run["air"] > 1.5 * fps or not flier.on_floor() or not apart:
+					seen["bad"] += 1
+		_check(seen["bad"] == 0,
+			"one let go of just above a mate with a slot on each side only 0 to 9 px wider than it slides off into one, never more than a few px into the head (%.1f at most), and is down within 1.5 s (%.2f at worst), at %d frames a second (%d of %d runs not)"
+			% [seen["deep"], seen["air"], fps, seen["bad"], seen["runs"]])
+
+
+## A mate thrown at 10 heights a second, just above another's head (the top of the throw 12 or 20 px
+## above it, over its middle or a little before it): coming down gently on the head, it skims over
+## it and flies on, landing at least a height past the spot beside it, instead of stopping dead in
+## mid-air beside it (or being turned round) and dropping straight down, or bouncing back off the
+## corner of the head. At a steady 60, 30, 25 and 20 frames a second, and at 30 a second on average
+## with frames of 1/60 and 1/20 s in turn (starting with either), as when the computer is busy: a
+## throw follows the same arc however long the frames are, so one that clears a head at one rate
+## clears it at another, and with uneven frames too. Over a mate 0.83 times as wide as tall (Rowan's
+## shape, as fixed here) and over one 1.11 times (one with a cape and a raised sword, say).
+## [param make] makes a mate as in _test_mate_collisions.
+func _check_throws_over_heads(make: Callable) -> void:
+	var rowan: CharacterBase = (make.call("rowan", 1000.0) as MateBrain).get_character()
+	var pinned := rowan.aspect_ratio  # (0.83, as fixed in _test_mate_collisions)
+	for aspect: float in [pinned, 1.11]:
+		# (Steady rates in frames a second; then frame lengths in seconds, taken in turn.)
+		for frames: Variant in [60.0, 30.0, 25.0, 20.0, [1.0 / 60.0, 1.0 / 20.0], [1.0 / 20.0, 1.0 / 60.0]]:
+			var landed := []
+			var short := 0
+			var spot := 0.0
+			for d: float in [12.0, 20.0]:
+				for before_middle: float in [0.4, 0.0]:
+					var other: MateBrain = make.call("rowan", 1000.0)
+					rowan.aspect_ratio = aspect  # (the same character as every Rowan made here)
+					var flier: MateBrain = make.call("kori", 0.0)
+					var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+					var apex := Vector2(1000.0 - before_middle * (MateCrowd.half_width(other) + MateCrowd.half_width(flier)), top - d)
+					# Thrown 0.3 s before the top of the throw.
+					var fall := MateBrain.GRAVITY_ACCEL * flier.height
+					var speed := 10.0 * flier.height
+					flier.place(apex.x - 0.3 * speed, apex.y + 0.5 * fall * 0.3 * 0.3)
+					flier.drop(speed, -0.3 * fall)
+					var mates: Array[MateBrain] = [other, flier]
+					if frames is float:
+						_crowd_run(mates, 3.0, Callable(), frames)
+					else:
+						_crowd_run_frames(mates, 3.0, frames)
+					spot = MateCrowd._spot_beside(flier, other, 1)
+					landed.append(roundi(flier.foot_x))
+					if not flier.on_floor() or flier.foot_x < spot + flier.height:
+						short += 1
+			var rate: String = "at %d frames a second" % frames if frames is float \
+					else "with frames of 1/%d and 1/%d s in turn (30 a second on average)" % [roundi(1.0 / frames[0]), roundi(1.0 / frames[1])]
+			_check(short == 0, "a mate thrown at 10 heights a second just above another's head (one %.2f times as wide as tall) flies on, landing at least a height past the spot beside it, %s (landed at %s; the spot is at %d)"
+				% [aspect, rate, landed, roundi(spot)])
+	rowan.aspect_ratio = pinned
+
+
+## How far a mate still going up may come in under the corner of another's head and go on over it
+## (MateCrowd._rises_over_corner), each aimed to come in from the side on a frame of its own:
+## [br]- Kori going along at 8 heights a second and up at 3, its feet 8 px under the top of Rowan's
+##   head on a frame of 1/30 s (it would rise 14 px in another): it goes over and lands beyond him,
+##   even when the next frame is much shorter (1/60, 1/90 or 1/120 s, as when a frame comes early
+##   after a slow one), rather than being stopped or sent back against his side.
+## [br]- Kori thrown steeply up (16 heights a second, 4 along) past Ember (260 px), its feet a fifth
+##   of her height under the top: too far under it (more than [constant MateCrowd.HEAD_ROOM]), it
+##   bounces off her side, though it would rise past the top in another frame.
+## [br]- Kori near the top of its throw (going up at 0.3 heights a second, 4 along), its feet 10 px
+##   under the top of Ember's head: it would not rise past the top in another frame, so it bounces
+##   off her side too, rather than being lifted up onto the head.
+## [br][param make] makes a mate as in _test_mate_collisions.
+func _check_throws_past_corners(make: Callable) -> void:
+	var grazes := []
+	var over := true
+	var spot := 0.0
+	for next_fps: float in [30.0, 60.0, 90.0, 120.0]:
+		var other: MateBrain = make.call("rowan", 1000.0)
+		var flier: MateBrain = make.call("kori", 0.0)
+		var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+		var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+		var seen := _throw_at_corner([other, flier] as Array[MateBrain], Vector2(1000.0 - reach + 2.0, top + 8.0),
+				Vector2(8.0, -3.0) * flier.height, 30.0, next_fps)
+		spot = MateCrowd._spot_beside(flier, other, 1)
+		grazes.append("1/%d s: landed at %d, %s" % [next_fps, roundi(flier.foot_x),
+				"turned round" if seen["turned"] else "going along at %.1f heights a second at the least" % (seen["slowest"] / flier.height)])
+		# (Never slowed to less than half its speed on the way: the air alone takes it down to 7.5.)
+		over = over and flier.on_floor() and flier.foot_x > spot and not seen["turned"] and seen["slowest"] > 4.0 * flier.height
+	_check(over, "a mate going up that comes in from the side just under the top of a head, and would rise past it in another frame, goes over it and lands beyond, however short the next frame (after a frame of 1/30 s, the next %s; the spot beyond is at %d)"
+		% ["; ".join(grazes), roundi(spot)])
+
+	# Too far under the top, or near the top of its throw: it bounces off the side.
+	for throw: Array in [[0.2, Vector2(4.0, -16.0), 30.0, "thrown steeply up, its feet a fifth of the other's height under the top"],
+			[10.0 / 260.0, Vector2(4.0, -0.3), 60.0, "near the top of its throw, its feet 10 px under the top"]]:
+		var other: MateBrain = make.call("ember", 1000.0, 260.0)
+		var flier: MateBrain = make.call("kori", 0.0)
+		var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+		var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+		var seen := _throw_at_corner([other, flier] as Array[MateBrain], Vector2(1000.0 - reach + 2.0, top + throw[0] * other.height),
+				throw[1] * flier.height, throw[2], throw[2])
+		_check(seen["turned"] and not seen["on_top"] and flier.on_floor() and flier.foot_x < 1000.0 and MateCrowd.overlap(flier, other) <= 0.0,
+			"a mate %s, coming in from the side, bounces off it instead of going over the corner (at %d frames a second; %s, landed at %d)"
+			% [throw[3], throw[2], "on top of the head at times" if seen["on_top"] else "never on top of the head", roundi(flier.foot_x)])
+
+
+## Throws the second of [param mates] so that, after one frame of 1/[param fps] s, its feet are at
+## [param at], moving at [param speed] (pixels a second), not yet having met the first; then runs
+## the two on, bumping them into each other: that frame, one of 1/[param next_fps] s, and then three
+## seconds at [param fps]. Returns whether its sideways speed ever turned round while it was in the
+## air ("turned"), the slowest it went sideways in the air before that and before it was past the
+## first one ("slowest", pixels a second), and whether its feet were ever on or above the top of
+## the first one's head while it was over that head ("on_top").
+func _throw_at_corner(mates: Array[MateBrain], at: Vector2, speed: Vector2, fps: float, next_fps: float) -> Dictionary:
+	var other := mates[0]
+	var flier := mates[1]
+	var dt := 1.0 / fps
+	# (Back one frame: moving at its average speed through the frame, gravity speeding it up and
+	# the air slowing it sideways, as in MateBrain._fall_frame.)
+	var gravity := MateBrain.GRAVITY_ACCEL * flier.height
+	flier.place(at.x - speed.x * dt, at.y - (speed.y - 0.5 * gravity * dt) * dt)
+	flier.drop(speed.x / exp(-MateBrain.AIR_DRAG * dt), speed.y - gravity * dt)
+	var seen := {"turned": false, "slowest": INF, "on_top": false}
+	var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+	var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+	var frames := [dt, 1.0 / next_fps]
+	for i in range(roundi(3.0 * fps)):
+		frames.append(dt)
+	for step: float in frames:
+		for mate in mates:
+			mate.update(step)
+		MateCrowd.step(mates, step)
+		if flier.state == MateBrain.State.FALL:
+			if flier.velocity().x < 0.0:
+				seen["turned"] = true
+			if not seen["turned"] and flier.foot_x - other.foot_x < reach:
+				seen["slowest"] = minf(seen["slowest"], flier.velocity().x)
+			if absf(flier.foot_x - other.foot_x) < reach - MateCrowd.TOUCH_SLACK and flier.foot_y <= top + 0.01:
+				seen["on_top"] = true
+	return seen
+
+
+## A mate thrown along fast, low over the heads of mates standing close together, at 60 and at 30
+## frames a second. With a third standing just beside the one it comes down on (the usual gap
+## apart, as mates come to rest) and open floor beyond, it skims over both heads and lands beyond
+## the third, instead of being turned round and put down behind the first. In a room packed full,
+## with no gap for it anywhere, it comes down at once instead of skimming along the heads. And over
+## a long row with the only gap too far along, it rides over heads for no more than a second in
+## all ([constant MateCrowd.SKIM_TIME]) and then comes down among them, further along than the
+## first (never sent back behind it). Over a short row, where that second runs out while it is over
+## the last head with room right beside, it goes on off that head into the room instead of dropping
+## through it, riding over heads for no longer than its second and the time it takes to cross two
+## more heads at the slide-off speed ([constant MateCrowd.SLIDE_OFF]); and once its second is up,
+## one caught by the near corner of a head slides back off it, and one let go of over a head slides
+## off it, as with time to spare (_check_late_on_heads).
+## [param make] makes a mate as in _test_mate_collisions.
+func _check_throws_along_heads(make: Callable) -> void:
+	for fps: float in [60.0, 30.0]:
+		var landed := []
+		var bad := 0
+		var beside_at := 0.0
+		for vxh: float in [6.0, 10.0]:
+			for d: float in [12.0, 20.0]:
+				for before_middle: float in [0.8, 0.4]:
+					var other: MateBrain = make.call("rowan", 900.0, 150.0, 1)
+					var beside: MateBrain = make.call("kori", 0.0, 150.0, 3)
+					var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+					beside_at = MateCrowd._spot_beside(beside, other, 1)
+					beside.place(beside_at, beside.floor_y)
+					_throw_over(flier, other, vxh, d, before_middle)
+					_crowd_run([other, beside, flier] as Array[MateBrain], 3.0, Callable(), fps)
+					landed.append(roundi(flier.foot_x))
+					if not flier.on_floor() or flier.foot_x <= beside.foot_x or MateCrowd.overlap(flier, beside) > 0.0:
+						bad += 1
+		_check(bad == 0, "a mate thrown at 6 and 10 heights a second just above another's head, with a third standing just beside it and open floor beyond, skims over both and lands beyond the third, never behind the first (at %d frames a second; landed at %s; the third at %d)"
+			% [fps, landed, roundi(beside_at)])
+
+		# A 412 px room packed full (Kori, Rowan and Sherlock from the left edge, 1 px apart): let go
+		# of just above the middle one's head, thrown along at 5 heights a second either way.
+		var worst := 0.0
+		for dir: float in [1.0, -1.0]:
+			var room: Array[MateBrain] = [make.call("kori", 0.0, 150.0, 10), make.call("rowan", 0.0, 150.0, 12),
+					make.call("sherlock", 0.0, 150.0, 14)]
+			var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+			var x := room[0].min_x()
+			for k in range(room.size()):
+				if k > 0:
+					x += MateCrowd.half_width(room[k - 1]) + MateCrowd.half_width(room[k]) + 1.0
+				room[k].place(x, room[k].floor_y)
+			room.append(flier)
+			for mate in room:
+				mate.right_x = 412.0
+			flier.place(room[1].foot_x, room[1].floor_y - MateCrowd.BODY_HEIGHT * room[1].height - 0.05 * room[1].height)
+			flier.drop(dir * 5.0 * flier.height, 0.0)
+			var air := {"frames": 0}
+			_crowd_run(room, 3.0, func() -> void:
+				if flier.state == MateBrain.State.FALL:
+					air["frames"] += 1, fps)
+			worst = maxf(worst, air["frames"] / fps)
+		_check(worst <= 0.7, "a mate thrown along at 5 heights a second low over the heads in a room packed full comes down where it is within 0.7 s, rather than skimming along the heads (%.2f s at worst, at %d frames a second)"
+			% [worst, fps])
+
+		# A long row of ten mates the usual gap apart, with open floor beyond the far end and behind
+		# the first: let go of just above the first one's head, thrown along at 3 and 6 heights
+		# a second, too slowly to get there in time (even to the last head); and the same with its
+		# second over heads already used up. It comes down among them, further along than the first
+		# (never sent back behind it, even with the floor there free), and they make room for it.
+		var riding := 0.0
+		var landed_at := []
+		var astray := 0
+		for throw: Array in [[3.0, false], [6.0, false], [3.0, true], [6.0, true]]:
+			var vxh: float = throw[0]
+			var row: Array[MateBrain] = [make.call("kori", 400.0, 150.0, 20)]
+			for k in range(1, 10):
+				var mate: MateBrain = make.call("kori", 0.0, 150.0, 20 + k)
+				mate.place(MateCrowd._spot_beside(mate, row[k - 1], 1), mate.floor_y)
+				row.append(mate)
+			var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+			flier.place(row[0].foot_x, row[0].floor_y - MateCrowd.BODY_HEIGHT * row[0].height - 0.05 * row[0].height)
+			flier.drop(vxh * flier.height, 0.0)
+			if throw[1]:  # (its second over heads used up already)
+				flier.skim(Vector2(flier.foot_x, flier.foot_y), vxh * flier.height, MateCrowd.SKIM_TIME)
+			var mates: Array[MateBrain] = row.duplicate()
+			mates.append(flier)
+			var on_heads := {"frames": 0}
+			_crowd_run(mates, 4.0, func() -> void:
+				# (Riding over a head: in the air, not falling, its feet on top of one.)
+				if flier.state == MateBrain.State.FALL and flier.velocity().y == 0.0:
+					for mate in row:
+						if absf(flier.foot_y - (mate.floor_y - MateCrowd.BODY_HEIGHT * mate.height)) < 0.01 \
+								and absf(flier.foot_x - mate.foot_x) < MateCrowd.half_width(flier) + MateCrowd.half_width(mate):
+							on_heads["frames"] += 1
+							break, fps)
+			riding = maxf(riding, on_heads["frames"] / fps)
+			# (Among them: on the floor between the first and the last, clear of every one of them once
+			# the whole row has had four seconds more to make room.)
+			_crowd_run(mates, 4.0, Callable(), fps)
+			landed_at.append("%d (the row %d to %d)" % [roundi(flier.foot_x), roundi(row[0].foot_x), roundi(row[-1].foot_x)])
+			var apart := flier.on_floor()
+			for mate in row:
+				apart = apart and MateCrowd.overlap(flier, mate) <= 0.0
+			if not apart or flier.foot_x <= row[0].foot_x or flier.foot_x >= row[-1].foot_x:
+				astray += 1
+		_check(riding <= 1.05, "thrown along low over a long row of mates standing close together, with the only gap too far along to reach in time, it rides over their heads for no more than a second in all (%.2f s at worst, at %d frames a second)"
+			% [riding, fps])
+		_check(astray == 0, "and then comes down among them, further along than the first (never sent back behind it, also when its second over heads was used up already), and they make room for it (landed at %s; at %d frames a second)"
+			% [", ".join(landed_at), fps])
+
+		# A short row: four mates the usual gap apart with open floor beyond the last, thrown along at 3
+		# heights a second, and at 2.5 (when it is over the last two heads at once); five, thrown along
+		# at 3 (over the last two heads at once too: the longest it rides); and five, then a slot a
+		# little wider than it, then one more standing on its own with open floor beyond, thrown along
+		# at 5. Its second over their heads runs out while it is over the last head of the row (or the
+		# one on its own), with room right beside: it goes on off that head into the room, rather than
+		# stopping dead on it and dropping through its body.
+		var sank := {"px": 0.0}
+		var landings := []
+		var inside := 0
+		var rides := []
+		var longest := 0.0
+		for short_row: Array in [[4, 0.0, 3.0], [4, 0.0, 2.5], [5, 0.0, 3.0], [5, 1.05, 5.0]]:  # (how many, the slot after them in bodies (0: no one beyond), the throw)
+			var row: Array[MateBrain] = [make.call("kori", 300.0, 150.0, 20)]
+			for k in range(1, short_row[0]):
+				var mate: MateBrain = make.call("kori", 0.0, 150.0, 20 + k)
+				mate.place(MateCrowd._spot_beside(mate, row[k - 1], 1), mate.floor_y)
+				row.append(mate)
+			if short_row[1] > 0.0:
+				var lone: MateBrain = make.call("kori", 0.0, 150.0, 40)
+				lone.place(MateCrowd._spot_beside(lone, row[-1], 1) + short_row[1] * 2.0 * MateCrowd.half_width(lone), lone.floor_y)
+				row.append(lone)
+			var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+			flier.place(row[0].foot_x, row[0].floor_y - MateCrowd.BODY_HEIGHT * row[0].height - 0.05 * row[0].height)
+			flier.drop(short_row[2] * flier.height, 0.0)
+			var mates: Array[MateBrain] = row.duplicate()
+			mates.append(flier)
+			var landing := {"overlap": -INF, "landed": false, "riding": 0}
+			_crowd_run(mates, 4.0, func() -> void:
+				if flier.state == MateBrain.State.FALL:
+					var on_top := false
+					for mate in row:
+						var top := mate.floor_y - MateCrowd.BODY_HEIGHT * mate.height
+						if absf(flier.foot_x - mate.foot_x) < MateCrowd.half_width(flier) + MateCrowd.half_width(mate) - MateCrowd.TOUCH_SLACK:
+							sank["px"] = maxf(sank["px"], flier.foot_y - top)
+							# (Riding over a head: in the air, not falling, its feet on top of one.)
+							on_top = on_top or (flier.velocity().y == 0.0 and absf(flier.foot_y - top) < 0.01)
+					if on_top:
+						landing["riding"] += 1
+				elif not landing["landed"]:
+					landing["landed"] = true
+					for mate in row:
+						landing["overlap"] = maxf(landing["overlap"], MateCrowd.overlap(flier, mate)), fps)
+			landings.append("%d (the last at %d)" % [roundi(flier.foot_x), roundi(row[-1].foot_x)])
+			if not landing["landed"] or landing["overlap"] > 0.0:
+				inside += 1
+			rides.append("%.2f" % (landing["riding"] / fps))
+			longest = maxf(longest, landing["riding"] / fps)
+		_check(sank["px"] <= MateCrowd.HEAD_SINK * 150.0 and inside == 0, "thrown along over a short row with room right beside the last head it is over when its second runs out, it goes on off that head into the room: its feet never sink into a head (%.1f px at most) and it lands clear of every mate (landed at %s; at %d frames a second)"
+			% [sank["px"], ", ".join(landings), fps])
+		# Once its second is up it only finishes the heads it is over (at most this one and the next),
+		# at no less than the slide-off speed.
+		var kori: MateBrain = make.call("kori", 0.0)
+		var limit := MateCrowd.SKIM_TIME + 2.0 * 2.0 * MateCrowd.half_width(kori) / (MateCrowd.SLIDE_OFF * kori.height)
+		_check(longest <= limit, "and it rides over their heads for no longer than its second and the time it takes to cross two heads at the slide-off speed (%.2f s; riding %s s; at %d frames a second)"
+			% [limit, ", ".join(rides), fps])
+		_check_late_on_heads(make, fps)
+
+
+## A mate that has already ridden over heads for its second in this flight
+## ([constant MateCrowd.SKIM_TIME]), coming down just above the head of a mate standing on its own
+## with open floor on both sides, at [param fps] frames a second. Thrown gently along (at 0.6, 1 and
+## 1.4 heights a second, more slowly than it would slide off) onto the near corner (its middle not
+## yet over the head), it slides back off that corner and lands beside it, as it would with time to
+## spare, rather than riding across the whole head and off the far side. Let go of there, with no
+## speed of its own (a little before the middle, and a little past it), it slides off the side it is
+## nearer, as it would with time to spare, rather than dropping through the head. Its feet never
+## sink into the head. [param make] makes a mate as in _test_mate_collisions.
+func _check_late_on_heads(make: Callable, fps: float) -> void:
+	for let_go: bool in [false, true]:
+		# (Each: its own speed in heights a second, and where it comes down, in the reach of the two
+		# from the other's middle, below 0 before it.)
+		var throws := [[0.0, -0.3], [0.0, 0.2]] if let_go else [[0.6, -0.8], [1.0, -0.8], [1.4, -0.8]]
+		var seen := {"deep": 0.0, "riding": 0}
+		var landed := []
+		var bad := 0
+		for throw: Array in throws:
+			var lone: MateBrain = make.call("kori", 1000.0, 150.0, 40)
+			var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+			_late_on_head(lone, flier, throw[0], throw[1], fps, seen)
+			landed.append(roundi(flier.foot_x))
+			# (It lands on the side it came down on.)
+			if not flier.on_floor() or (flier.foot_x - lone.foot_x) * throw[1] <= 0.0 or MateCrowd.overlap(flier, lone) > 0.0:
+				bad += 1
+		_check(bad == 0 and seen["deep"] <= MateCrowd.HEAD_SINK * 150.0, "one that has used up its second over heads, %s and lands beside it, its feet never sinking into the head (%.1f px at most; riding %.2f s in all; landed at %s, the other at 1000; at %d frames a second)"
+			% ["let go of just above another's head with no speed of its own, slides off the side it is nearer" if let_go
+				else "thrown gently along onto the near corner of a mate standing on its own, slides back off that corner",
+				seen["deep"], seen["riding"] / fps, landed, fps])
+
+
+## Lets go of [param flier] just above [param other]'s head, [param at] of the two's reach from its
+## middle (below 0: before it), going along at [param vxh] of its heights a second, as if it had
+## ridden over heads for its second already ([constant MateCrowd.SKIM_TIME]), and runs the two on
+## for four seconds at [param fps] frames a second. In [param seen], "deep" is the furthest (px)
+## its feet went under the top of the head while it was over it, and "riding" the frames it rode on
+## top of the head (both kept from earlier calls).
+func _late_on_head(other: MateBrain, flier: MateBrain, vxh: float, at: float, fps: float, seen: Dictionary) -> void:
+	var reach := MateCrowd.half_width(other) + MateCrowd.half_width(flier)
+	var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+	flier.place(other.foot_x + at * reach, top - 0.05 * other.height)
+	flier.drop(vxh * flier.height, 0.0)
+	flier.skim(Vector2(flier.foot_x, flier.foot_y), vxh * flier.height, MateCrowd.SKIM_TIME)  # (its second used up)
+	_crowd_run([other, flier] as Array[MateBrain], 4.0, func() -> void:
+		if flier.state == MateBrain.State.FALL and absf(flier.foot_x - other.foot_x) < reach - MateCrowd.TOUCH_SLACK:
+			seen["deep"] = maxf(seen["deep"], flier.foot_y - top)
+			if flier.velocity().y == 0.0 and absf(flier.foot_y - top) < 0.01:
+				seen["riding"] += 1, fps)
+
+
+## Throws [param flier] along at [param vxh] of its heights a second so that the top of the throw
+## is [param d] px above [param other]'s head, [param before_middle] of the way back from its middle
+## towards the edge the throw comes from (in the two mates' reach), 0.3 s after it is thrown.
+func _throw_over(flier: MateBrain, other: MateBrain, vxh: float, d: float, before_middle: float) -> void:
+	var top := other.floor_y - MateCrowd.BODY_HEIGHT * other.height
+	var apex := Vector2(other.foot_x - before_middle * (MateCrowd.half_width(other) + MateCrowd.half_width(flier)), top - d)
+	var fall := MateBrain.GRAVITY_ACCEL * flier.height
+	var speed := vxh * flier.height
+	flier.place(apex.x - 0.3 * speed, apex.y + 0.5 * fall * 0.3 * 0.3)
+	flier.drop(speed, -0.3 * fall)
+
+
+## A small mate let go of over a big one's head, or thrown gently along onto it (more slowly than it
+## would slide off), at 60 and at 30 frames a second. Let go of with the hand still drifting a
+## little, it comes down at (or close to) the spot beside the head, instead of being flung off.
+## Thrown along, it goes across the head the way it was thrown and leaves it at its own speed, so
+## the harder the throw, the further past the spot it lands, instead of being turned round or
+## stopped dead beside the head. And one let go of with no sideways speed over the near half of a
+## head, with a taller mate standing just beside that side, slides off the other side to the spot
+## beside it, even though the tall one's side eases it out on the way. [param make] makes a mate as
+## in _test_mate_collisions.
+func _check_slow_throws_on_heads(make: Callable) -> void:
+	for fps: float in [60.0, 30.0]:
+		# Let go of with the hand drifting 6 px in the last 0.12 s.
+		var worst := 0.0
+		var down := true
+		for pair: Array in [["pebble", 90.0], ["kori", 150.0]]:
+			for off: float in [-0.2, 0.0, 0.2]:
+				var big: MateBrain = make.call("ember", 1000.0, 260.0, 1)
+				var small: MateBrain = make.call(pair[0], 0.0, pair[1], 2)
+				var reach := MateCrowd.half_width(big) + MateCrowd.half_width(small)
+				var at := Vector2(1000.0 + off * reach, big.floor_y - MateCrowd.BODY_HEIGHT * big.height - 0.05 * small.height)
+				_let_go_drifting(small, [big, small] as Array[MateBrain], at, 6.0, fps)
+				var nearest := minf(absf(small.foot_x - MateCrowd._spot_beside(small, big, 1)), absf(small.foot_x - MateCrowd._spot_beside(small, big, -1)))
+				worst = maxf(worst, nearest / small.height)
+				down = down and small.on_floor() and MateCrowd.overlap(small, big) <= 0.0
+		_check(down and worst <= 0.5, "a mate let go of just above another's head, with the hand drifting 6 px as it lets go, lands within half its height of the spot beside it (%.2f of its height at most, at %d frames a second)"
+			% [worst, fps])
+
+		# Thrown along onto Ember's head, over its middle, at more and more speed.
+		for pair: Array in [["pebble", 90.0], ["kori", 150.0]]:
+			var past := []
+			var growing := true
+			for vxh: float in [0.0, 1.0, 2.0, 3.0]:
+				var big: MateBrain = make.call("ember", 1000.0, 260.0, 1)
+				var small: MateBrain = make.call(pair[0], 0.0, pair[1], 2)
+				var at := Vector2(1000.0, big.floor_y - MateCrowd.BODY_HEIGHT * big.height - 0.05 * small.height)
+				if vxh == 0.0:
+					_let_go_drifting(small, [big, small] as Array[MateBrain], at, 6.0, fps)
+				else:
+					small.place(at.x, at.y)
+					small.drop(vxh * small.height, 0.0)
+					_crowd_run([big, small] as Array[MateBrain], 3.0, Callable(), fps)
+				var beyond := small.foot_x - MateCrowd._spot_beside(small, big, 1)
+				growing = growing and small.on_floor() and (past.is_empty() or beyond > past[-1] + 1.0)
+				past.append(roundi(beyond))
+			_check(growing, "%s thrown along onto a big mate's head at 1, 2 and 3 of its heights a second, more slowly than it slides off, lands further past the spot beside it the harder it is thrown (%s px past it, the first let go of with the hand drifting 6 px; at %d frames a second)"
+				% [String(pair[0]).capitalize(), past, fps])
+
+		# Let go of over the right half of Rowan's head, with Lark (taller) standing just beside it.
+		var under: MateBrain = make.call("rowan", 900.0, 150.0, 1)
+		var tall: MateBrain = make.call("lark", 0.0, 167.0, 3)
+		var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+		tall.place(MateCrowd._spot_beside(tall, under, 1), tall.floor_y)
+		flier.place(900.0 + 0.3 * (MateCrowd.half_width(under) + MateCrowd.half_width(flier)), under.floor_y - MateCrowd.BODY_HEIGHT * under.height - 0.05 * flier.height)
+		flier.drop()
+		_crowd_run([under, tall, flier] as Array[MateBrain], 3.0, Callable(), fps)
+		var spot := MateCrowd._spot_beside(flier, under, -1)
+		_check(flier.on_floor() and absf(flier.foot_x - spot) < 1.0,
+			"one let go of over a head, with a taller mate just beside it on the side it is nearer, slides off the other side to the spot beside it, though the tall one eases it out on the way (landed at %d; the spot is at %d; at %d frames a second)"
+			% [roundi(flier.foot_x), roundi(spot), fps])
+
+
+## Mates that bounce back towards a slot only just wide enough for them drop into it:
+## [br]- One dropped with a little push (2 heights a second, either way) from 0.7 of a height above
+##   another's head, a little off its middle, between slots 0 to 8 px wider than it: it bounces
+##   off the head at the least speed, which the head gives it, so coming down on the head again it
+##   slides off into a slot as one let go of there does, rather than carrying that speed on across
+##   the head as if thrown. It is down within 1.4 s, clear of all three (at 60 frames a second,
+##   where carrying it on takes longer than that).
+## [br]- One thrown along at 4 and 6 heights a second just above a head, towards a slot 3 px wider
+##   than it with a taller mate beyond: it skims over the head, runs into the tall one's side and
+##   bounces back slowly, and caught only by the corner of the head it skimmed over, it drops back
+##   into the slot rather than sliding back across that head. In the slot within 1.2 s, at 60 and at
+##   30 frames a second.
+## [br][param make] makes a mate as in _test_mate_collisions.
+func _check_bounces_into_slots(make: Callable) -> void:
+	var fps := 60.0
+	var seen := {"runs": 0, "bad": 0, "air": 0.0}
+	for extra: float in [0.0, 2.0, 5.0, 8.0]:
+		for vxh: float in [-2.0, 2.0]:
+			for off: float in [-0.3, 0.3]:
+				var under: MateBrain = make.call("rowan", 900.0, 150.0, 1)
+				var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+				var left: MateBrain = make.call("sherlock", 0.0, 150.0, 3)
+				var right: MateBrain = make.call("lark", 0.0, 167.0, 4)
+				var slot := 2.0 * MateCrowd.half_width(flier) + extra
+				left.place(900.0 - MateCrowd.half_width(under) - slot - MateCrowd.half_width(left), left.floor_y)
+				right.place(900.0 + MateCrowd.half_width(under) + slot + MateCrowd.half_width(right), right.floor_y)
+				var reach := MateCrowd.half_width(under) + MateCrowd.half_width(flier)
+				flier.place(900.0 + off * reach, under.floor_y - MateCrowd.BODY_HEIGHT * under.height - 0.7 * under.height)
+				flier.drop(vxh * flier.height, 0.0)
+				var air := {"frames": 0}
+				_crowd_run([left, under, right, flier] as Array[MateBrain], 3.0, func() -> void:
+					if flier.state == MateBrain.State.FALL:
+						air["frames"] += 1, fps)
+				var apart := flier.on_floor()
+				for mate: MateBrain in [left, under, right]:
+					apart = apart and MateCrowd.overlap(flier, mate) <= 0.0
+				seen["runs"] += 1
+				seen["air"] = maxf(seen["air"], air["frames"] / fps)
+				if not apart or air["frames"] > 1.4 * fps:
+					seen["bad"] += 1
+	_check(seen["bad"] == 0, "one dropped with a little push from above a mate between two slots only just wide enough for it bounces off and slides into a slot within 1.4 s, clear of all three (%.2f s at worst; %d of %d runs not)"
+		% [seen["air"], seen["bad"], seen["runs"]])
+
+	for rate: float in [60.0, 30.0]:
+		var worst := 0.0
+		var landed := []
+		var bad := 0
+		var slot_at := Vector2.ZERO
+		for vxh: float in [4.0, 6.0]:
+			for off: float in [-0.3, 0.0, 0.3]:
+				var under: MateBrain = make.call("rowan", 900.0, 150.0, 1)
+				var flier: MateBrain = make.call("kori", 0.0, 150.0, 2)
+				var tall: MateBrain = make.call("lark", 0.0, 167.0, 3)
+				var slot_from := 900.0 + MateCrowd.half_width(under)
+				var slot_to := slot_from + 2.0 * MateCrowd.half_width(flier) + 3.0
+				slot_at = Vector2(slot_from, slot_to)
+				tall.place(slot_to + MateCrowd.half_width(tall), tall.floor_y)
+				var reach := MateCrowd.half_width(under) + MateCrowd.half_width(flier)
+				flier.place(900.0 + off * reach, under.floor_y - MateCrowd.BODY_HEIGHT * under.height - 0.05 * under.height)
+				flier.drop(vxh * flier.height, 0.0)
+				var air := {"frames": 0}
+				_crowd_run([under, tall, flier] as Array[MateBrain], 3.0, func() -> void:
+					if flier.state == MateBrain.State.FALL:
+						air["frames"] += 1, rate)
+				worst = maxf(worst, air["frames"] / rate)
+				landed.append(roundi(flier.foot_x))
+				# (In the slot: between the two, touching neither once they have been eased apart.)
+				var in_slot := under.foot_x < flier.foot_x and flier.foot_x < tall.foot_x \
+						and MateCrowd.overlap(flier, under) <= 0.0 and MateCrowd.overlap(flier, tall) <= 0.0
+				if not flier.on_floor() or not in_slot or air["frames"] > 1.2 * rate:
+					bad += 1
+		_check(bad == 0, "one thrown along just above a head towards a slot only just wide enough for it, with a taller mate beyond, bounces back off the tall one and drops into the slot within 1.2 s (%.2f s at worst; landed at %s, the slot %d to %d; at %d frames a second)"
+			% [worst, landed, roundi(slot_at.x), roundi(slot_at.y), rate])
+
+
+## A mate thrown gently along onto the head of one walking the same way more quickly (Ember, at
+## 0.55 of its heights a second), or let go of there with the hand drifting 10 or 20 px as Ember
+## sets off, at 60 and at 30 frames a second. It goes across the head and off its front edge,
+## falling on from there, so the walker, catching it up, meets its side and turns round or stops:
+## it is down ahead of the walker within 1.5 s, and the walker is no longer walking into it when it
+## lands (walking its way while touching it). (It is not kept at head height beside the walker,
+## carried along by it, until its own speed has gone.) [param make] makes a mate as in
+## _test_mate_collisions.
+func _check_throws_onto_walkers(make: Callable) -> void:
+	for fps: float in [60.0, 30.0]:
+		var worst := 0.0
+		var bad := 0
+		var runs := 0
+		# (Who rides, how tall, thrown at how many of its heights a second (below 0: let go of with the
+		# hand drifting that many px), and where, in the two mates' reach from Ember's middle.)
+		for ride: Array in [["lark", 167.0, 0.8, 0.3], ["pebble", 90.0, 1.2, 0.3], ["pebble", 90.0, -10.0, 0.3],
+				["pebble", 90.0, -20.0, 0.3], ["kori", 150.0, -10.0, 0.0]]:
+			var walker: MateBrain = make.call("ember", 600.0, 260.0, 1)
+			var rider: MateBrain = make.call(ride[0], 0.0, ride[1], 2)
+			var reach := MateCrowd.half_width(walker) + MateCrowd.half_width(rider)
+			var at := Vector2(600.0 + ride[3] * reach, walker.floor_y - MateCrowd.BODY_HEIGHT * walker.height - 0.05 * walker.height)
+			var mates: Array[MateBrain] = [walker, rider]
+			var seen := {"air": 0, "walking_into": false}
+			var watch := func() -> void:
+				if rider.state == MateBrain.State.FALL:
+					seen["air"] += 1
+					seen["walking_into"] = walker.walking_direction() == 1 and MateCrowd.overlap(walker, rider) > -1.0
+			if ride[2] < 0.0:
+				_let_go_drifting(rider, mates, at, -ride[2], fps, func() -> void: walker.walk_to(1500.0), watch)
+			else:
+				walker.walk_to(1500.0)
+				rider.place(at.x, at.y)
+				rider.drop(ride[2] * rider.height, 0.0)
+				_crowd_run(mates, 3.0, watch, fps)
+			runs += 1
+			worst = maxf(worst, seen["air"] / fps)
+			if not rider.on_floor() or seen["air"] > 1.5 * fps or seen["walking_into"] or rider.foot_x <= walker.foot_x \
+					or MateCrowd.overlap(walker, rider) > 0.0:
+				bad += 1
+		_check(bad == 0, "a mate thrown gently along onto the head of one walking the same way more quickly (or let go of there with the hand drifting 10 or 20 px) is down ahead of it within 1.5 s, and the walker is no longer walking into it (%.2f s at worst; %d of %d runs not; at %d frames a second)"
+			% [worst, bad, runs, fps])
+
+
+## Every buddy that ships, as it is drawn now (its own shape and height, unlike the checks above,
+## which fix them): each thrown over Kori (the top of the throw a height of its own above Kori's
+## head) and Kori over it in the same way, each let go of just above Kori's head and Kori just
+## above its head, and each walking into Kori and Kori into it. Whatever shape and size a buddy is
+## drawn with: the one thrown lands on the far side, the one let go of comes down beside without
+## sinking into the head, and the walker never walks through; each is on the floor within three
+## seconds, never held level in mid-air for more than 1.5 s at a time, and the two are apart once
+## they have come to rest.
+## [br]The buddies come from [param library], _test_mate_collisions' own (so none is loaded twice):
+## those whose shapes it has fixed ([param shapes]) are given back the shapes they are drawn with
+## ([param drawn], taken as each was first loaded) for this check, and fixed again afterwards.
+## [param clock], [param conductor] and [param settings] as in _test_mate_collisions.
+func _check_every_buddy_bumps(library: CharacterLibrary, drawn: Dictionary, shapes: Dictionary, clock: BeatClock,
+		conductor: Conductor, settings: AppSettings) -> void:
+	for id: String in drawn:
+		library.load_character(id).aspect_ratio = drawn[id]
+	var make := func(id: String, seed_value: int) -> MateBrain:
+		var character := library.load_character(id)
+		return _crowd_brain(character, clock, conductor, settings, 900.0, clampf(character.preferred_height, 60.0, 400.0), seed_value)
+	var ids := []
+	var bad := []
+	for info: CharacterLibrary.CharacterInfo in library.available():
+		if not info.is_bundled():
+			continue
+		ids.append(info.id)
+		for kind: String in ["thrown over", "let go of over", "walking into"]:
+			for kori_moves: bool in [false, true]:
+				var moving_id := "kori" if kori_moves else info.id
+				var still_id := info.id if kori_moves else "kori"
+				var problem := _bump_into(make.call(moving_id, 1), make.call(still_id, 2), kind)
+				if problem != "":
+					bad.append("%s %s %s: %s" % [moving_id, kind, still_id, problem])
+	_check(ids.size() >= 8 and bad.is_empty(), "every buddy as it is drawn now (%s), thrown over Kori, let go of over its head or walking into it, and Kori into each of them: lands beyond, comes down beside without sinking in, or stops, is on the floor within 3 s, never held in mid-air, and the two end up apart%s"
+		% [", ".join(ids), "" if bad.is_empty() else " (not: %s)" % "; ".join(bad)])
+	for id: String in shapes:
+		if drawn.has(id):
+			library.load_character(id).aspect_ratio = shapes[id]
+
+
+## [param moving] is thrown over [param still] (standing at x = 900), let go of just above
+## its head, or walks into it, as [param kind] says ("thrown over", "let go of over" or "walking
+## into"), from where it is put here, and the two are run on for seven seconds. Returns what went
+## wrong ("" if nothing; see _check_every_buddy_bumps).
+func _bump_into(moving: MateBrain, still: MateBrain, kind: String) -> String:
+	var reach := MateCrowd.half_width(moving) + MateCrowd.half_width(still)
+	var top := still.floor_y - MateCrowd.BODY_HEIGHT * still.height
+	match kind:
+		"thrown over":
+			# (Aimed so that the top of the throw, 0.3 s after it, is a height of its own above the
+			# other's head, over its middle: as high a throw over it whatever the two look like.)
+			var gravity := MateBrain.GRAVITY_ACCEL * moving.height
+			var from_x := 900.0 - reach - 0.5 * moving.height
+			moving.place(from_x, top - moving.height + 0.5 * gravity * 0.3 * 0.3)
+			moving.drop((900.0 - from_x) / 0.3, -0.3 * gravity)
+		"let go of over":
+			moving.place(900.0 + 0.3 * reach, top - 0.05 * still.height)
+			moving.drop()
+		_:
+			moving.place(900.0 - reach - 2.0 * moving.height, moving.floor_y)
+			moving.walk_to(1500.0)
+	var seen := {"air": 0.0, "level": 0.0, "longest": 0.0, "was_y": moving.foot_y, "passed": false, "worst": -INF, "deep": 0.0}
+	var mates: Array[MateBrain] = [still, moving]
+	_crowd_run(mates, 7.0, func() -> void:
+		if moving.state == MateBrain.State.FALL:
+			seen["air"] += 1.0 / 60.0
+			seen["level"] = seen["level"] + 1.0 / 60.0 if absf(moving.foot_y - seen["was_y"]) < 0.01 else 0.0
+			seen["longest"] = maxf(seen["longest"], seen["level"])
+			if absf(moving.foot_x - still.foot_x) < reach - MateCrowd.TOUCH_SLACK:
+				seen["deep"] = maxf(seen["deep"], moving.foot_y - top)
+		seen["was_y"] = moving.foot_y
+		seen["passed"] = seen["passed"] or moving.foot_x > still.foot_x
+		if moving.on_floor():
+			seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(moving, still)))
+	var problems := []
+	if not (moving.on_floor() and still.on_floor()) or seen["air"] > 3.0:
+		problems.append("in the air %.2f s" % seen["air"])
+	if seen["longest"] > 1.5:
+		problems.append("held level in mid-air %.2f s" % seen["longest"])
+	if seen["deep"] > 0.15 * still.height:
+		problems.append("sank %.0f px into its head" % seen["deep"])
+	if MateCrowd.overlap(moving, still) > 0.0:
+		problems.append("overlapping %.0f px at rest" % MateCrowd.overlap(moving, still))
+	if kind == "thrown over" and moving.foot_x <= still.foot_x:
+		problems.append("landed short, at %d (the other at %d)" % [roundi(moving.foot_x), roundi(still.foot_x)])
+	if kind == "walking into" and (seen["passed"] or seen["worst"] > 0.05 * minf(moving.height, still.height)):
+		problems.append("walked %s (overlapping %.0f px)" % ["through" if seen["passed"] else "into it", seen["worst"]])
+	return ", ".join(problems)
+
+
+## Carries [param flier] down to [param at] from 300 px above it over a second, as the mouse
+## would, holds it there, and lets go of it with the hand drifting [param drift] px to the right
+## over the last 0.12 s; then calls [param on_release] (if given) and runs [param mates] (the flier
+## among them) on for three seconds, at [param fps] frames a second, bumping them into each other
+## as the app does and calling [param watch] (if given) after each frame.
+func _let_go_drifting(flier: MateBrain, mates: Array[MateBrain], at: Vector2, drift: float, fps: float,
+		on_release: Callable = Callable(), watch: Callable = Callable()) -> void:
+	var step := 1.0 / fps
+	var held := 1.5
+	flier.place(at.x - drift, at.y - 300.0)
+	flier.begin_drag()
+	for i in range(roundi(held * fps)):
+		var t := (i + 1) * step
+		var x := at.x - drift + drift * clampf((t - (held - 0.12)) / 0.12, 0.0, 1.0)
+		flier.drag_to(x, lerpf(at.y - 300.0, at.y, minf(t, 1.0)))
+		for mate in mates:
+			mate.update(step)
+		MateCrowd.step(mates, step)
+	flier.end_drag()
+	if on_release.is_valid():
+		on_release.call()
+	_crowd_run(mates, 3.0, watch, fps)
+
+
+## Carries the first of [param mates] along the floor to [param to_x] at [param pace] of its
+## heights a second, as the mouse would, bumping them all into each other, and lets go. Returns
+## how often one of the others was moved back the way it had just been moved ("back"), the worst
+## overlap between the second and third ("worst"), and whether the second went past the third's
+## middle ("passed").
+func _carry_through(mates: Array[MateBrain], to_x: float, pace: float) -> Dictionary:
+	var held := mates[0]
+	var from_x := held.foot_x
+	var frames := roundi(absf(to_x - from_x) / (pace * held.height) * 60.0)
+	var seen := {"back": 0, "worst": -INF, "passed": false}
+	var last_x := []
+	var last_move := []
+	for mate in mates:
+		last_x.append(mate.foot_x)
+		last_move.append(0.0)
+	var in_order := mates.size() < 3 or mates[1].foot_x < mates[2].foot_x
+	held.begin_drag()
+	for i in range(frames + 30):
+		held.drag_to(lerpf(from_x, to_x, minf(float(i) / frames, 1.0)), held.floor_y - 0.05 * held.height)
+		for mate in mates:
+			mate.update(1.0 / 60.0)
+		MateCrowd.step(mates, 1.0 / 60.0)
+		for k in range(1, mates.size()):
+			var moved: float = mates[k].foot_x - last_x[k]
+			if moved * last_move[k] < 0.0 and absf(moved) > 0.2:
+				seen["back"] += 1
+			if absf(moved) > 0.01:
+				last_move[k] = moved
+			last_x[k] = mates[k].foot_x
+		if mates.size() >= 3:
+			seen["worst"] = maxf(seen["worst"], MateCrowd.overlap(mates[1], mates[2]))
+			if (mates[1].foot_x < mates[2].foot_x) != in_order:
+				seen["passed"] = true
+	held.end_drag()
+	return seen
+
+
+## A mate called [param character], [param h] pixels tall, standing at [param x] on a 1920 by 1080
+## screen, for the checks above. Its random choices are always the same (for the same
+## [param seed_value]).
+func _crowd_brain(character: CharacterBase, clock: BeatClock, conductor: Conductor, settings: AppSettings,
+		x: float, h: float, seed_value: int = 11) -> MateBrain:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var brain := MateBrain.new(clock, conductor, settings, character, rng)
+	brain.height = h
+	brain.left_x = 0.0
+	brain.right_x = 1920.0
+	brain.top_y = 0.0
+	brain.floor_y = 1040.0
+	brain.place(x, brain.floor_y)
+	return brain
+
+
+## Moves [param brains] on by [param seconds] at [param fps] frames a second, bumping them into
+## each other after every frame as the app does, and calls [param watch] after each. Returns the
+## furthest the bumping moved a mate on the floor in one frame, in pixels.
+func _crowd_run(brains: Array[MateBrain], seconds: float, watch: Callable = Callable(), fps: float = 60.0) -> float:
+	var furthest := 0.0
+	var before := PackedFloat64Array()
+	before.resize(brains.size())
+	for i in range(roundi(seconds * fps)):
+		for k in range(brains.size()):
+			if brains[k] != null:
+				brains[k].update(1.0 / fps)
+				before[k] = brains[k].foot_x
+		MateCrowd.step(brains, 1.0 / fps)
+		for k in range(brains.size()):
+			if brains[k] != null and brains[k].on_floor():
+				furthest = maxf(furthest, absf(brains[k].foot_x - before[k]))
+		if watch.is_valid():
+			watch.call()
+	return furthest
+
+
+## As [method _crowd_run], for [param seconds], but with frames as long as [param frames] says
+## (in seconds), taken in turn over and over, as when the computer is busy.
+func _crowd_run_frames(brains: Array[MateBrain], seconds: float, frames: Array) -> void:
+	var gone := 0.0
+	var k := 0
+	while gone < seconds:
+		var dt: float = frames[k % frames.size()]
+		k += 1
+		for brain in brains:
+			if brain != null:
+				brain.update(dt)
+		MateCrowd.step(brains, dt)
+		gone += dt
+
+
+## The mates' own windows on the desktop while the app bumps them into each other
+## (BuddyDesktopApp.bump_mates): a window keeps up with its mate in the same frame, so a mate
+## knocked hard is never drawn outside it; and with nothing to bump, next to no time goes on it.
+func _test_bumped_windows() -> void:
+	print("Mates bumping into each other: their windows")
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.achievements = Achievements.new()  # (an empty list, kept nowhere)
+	app.achievements.persist = false
+	var windows: Array[Window] = []
+	for id in ["kori", "ember", "pebble", "lark"]:
+		var stage := MateStage.new()
+		var window := Window.new()
+		windows.append(window)
+		stage.setup(app, window, MateSettings.new(id))
+		# (A 1920 by 1080 screen, as the stage would tell the brain.)
+		stage.brain.left_x = 0.0
+		stage.brain.right_x = 1920.0
+		stage.brain.top_y = 0.0
+		stage.brain.floor_y = 1040.0
+		app.stages.append(stage)
+	var one := app.stages[0]
+	var two := app.stages[1]
+	var h := one.brain.height
+	# One frame of the app at [param dt]: every stage moves its mate and places its window (as in
+	# MateStage._process), then the bump. Returns how far the bump moved the first mate.
+	var frame := func(dt: float) -> float:
+		for stage in app.stages:
+			if not stage.paused:
+				stage.brain.update(dt)
+				stage._apply_position()
+				stage._redraw_if_changed()
+		var placed := one.brain.foot_x
+		app._bumped_frame = -1  # (every call here is a frame of its own)
+		app.bump_mates(dt)
+		return absf(one.brain.foot_x - placed)
+	# How far a mate's feet are from the middle of its window, sideways, in pixels.
+	var off_centre := func(stage: MateStage) -> float:
+		return absf(stage.brain.foot_x - stage.window.position.x - stage.window.size.x / 2.0)
+
+	# Thrown as hard as can be at another, at 30 frames a second.
+	two.brain.place(1000.0, 1040.0)
+	app.stages[2].brain.place(1600.0, 1040.0)
+	app.stages[3].brain.place(150.0, 1040.0)
+	one.brain.place(450.0, 1040.0 - 0.5 * h)
+	one.brain.drop(26.0 * h, 0.0)
+	var seen := {"put_back": 0.0, "off": 0.0, "origin": true}
+	for i in range(60):
+		seen["put_back"] = maxf(seen["put_back"], frame.call(1.0 / 30.0))
+		for stage in app.stages:
+			seen["off"] = maxf(seen["off"], off_centre.call(stage))
+			if stage.view.origin != Vector2(stage.window.position):
+				seen["origin"] = false
+	_check(seen["put_back"] > 0.2 * h, "a hard throw at 30 frames a second is put back by the bump after its window was placed (%.0f px)" % seen["put_back"])
+	_check(seen["off"] <= 1.0 and seen["origin"],
+		"and each window follows its mate in the same frame: the feet stay in the middle of the window (%.1f px out at most)" % seen["off"])
+
+	# A mate hidden for a full-screen game is left alone, and inside a room nothing about the
+	# window is moved.
+	two.paused = true
+	var hidden_at := two.window.position
+	var spot := one.brain.foot_x
+	two.brain.place(spot, 1040.0)
+	frame.call(1.0 / 60.0)
+	_check(two.window.position == hidden_at and two.brain.foot_x == spot, "a paused mate is not bumped, and its window stays where it is")
+	two.paused = false
+	two.inside = true
+	two.brain.place(two.brain.foot_x + 200.0, 1040.0)
+	two.follow_brain()
+	_check(two.window.position == hidden_at, "inside a room a mate's window is never moved after it")
+	two.inside = false
+
+	# With nothing to bump, the app hardly notices.
+	for k in range(app.stages.size()):
+		app.stages[k].brain.place(200.0 + 480.0 * k, 1040.0)
+	for i in range(30):
+		frame.call(1.0 / 60.0)
+	var where: Array[Vector2i] = []
+	for stage in app.stages:
+		where.append(stage.window.position)
+	var started := Time.get_ticks_usec()
+	for i in range(1000):
+		app._bumped_frame = -1
+		app.bump_mates(1.0 / 60.0)
+	var each_frame := (Time.get_ticks_usec() - started) / 1000.0
+	var still := true
+	for k in range(app.stages.size()):
+		if app.stages[k].window.position != where[k]:
+			still = false
+	_check(each_frame < 200.0 and still, "four mates standing apart take %.1f microseconds a frame to bump, and no window is moved" % each_frame)
+	for stage in app.stages:
+		stage.free()
+	for window in windows:
+		window.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+
+## Dancing next to other mates, with the music keeping time with the frames: when a dance ends,
+## the mate stays where its last pose left it (no one-frame step on by the sway of that pose and
+## straight back); a mate dancing on its own takes its travelling moves the way there is room, and
+## one hemmed in by the others picks only moves that stay on the spot.
+func _test_dancing_mates() -> void:
+	print("Mates bumping into each other: dancing")
+	var library := CharacterLibrary.new()
+	library.scan()
+	var clock := BeatClock.new()
+	var now := [0.0]  # (the music keeps time with the frames, not with the real clock)
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	conductor._rng.seed = 1  # (the same moves every time)
+	var settings := AppSettings.new()
+	settings.persist = false
+	settings.wander = false
+	settings.auto_dance = false
+	var kori := library.load_character("kori")
+	var brain := _crowd_brain(kori, clock, conductor, settings, 900.0, 150.0)
+	var step := 1.0 / 60.0
+	conductor.set_party(true)
+	# Dance until the pose has swayed well to one side (well within ten seconds).
+	var swayed := 0.0
+	for i in range(600):
+		now[0] += step
+		brain.update(step)
+		swayed = absf(brain.body.x) * brain.height
+		if brain.in_party() and swayed > 10.0:
+			break
+	conductor.set_party(false)
+	var stood := brain.foot_x
+	var moved := 0.0
+	for i in range(30):
+		now[0] += step
+		brain.update(step)
+		moved = maxf(moved, absf(brain.foot_x - stood))
+	_check(swayed > 10.0 and brain.state == MateBrain.State.IDLE and moved < 0.001,
+		"a mate swayed %.1f px to the side when the party ends stays just there (it moves %.2f px)" % [swayed, moved])
+
+	# Each travelling move, danced on its own with another mate standing close by on the side with
+	# more screen: it travels the other way, and never shoves the other along.
+	var ember := library.load_character("ember")
+	var tick := func() -> void: now[0] += step
+	for id in ["strut", "moonwalk", "cartwheel"]:
+		var dancer := _crowd_brain(kori, clock, conductor, settings, 700.0, 150.0)
+		var other := _crowd_brain(ember, clock, conductor, settings, 0.0, 150.0)
+		var other_at := 700.0 + MateCrowd.half_width(dancer) + MateCrowd.half_width(other) + 10.0
+		other.place(other_at, other.floor_y)
+		MateCrowd.step([dancer, other] as Array[MateBrain], step)
+		dancer.start_dance([Moves.find(id)] as Array[DanceMove])
+		var went := {"right": dancer.foot_x, "left": dancer.foot_x}
+		_crowd_run([dancer, other] as Array[MateBrain], 12.0, func() -> void:
+			tick.call()
+			went["right"] = maxf(went["right"], dancer.foot_x)
+			went["left"] = minf(went["left"], dancer.foot_x))
+		_check(other.foot_x == other_at and went["right"] <= 700.0 + 0.01 and went["left"] < 700.0 - 0.5 * dancer.height and not dancer.is_dancing(),
+			"dancing \"%s\" on its own next to another mate, it travels away from it (%.0f px) and never pushes it" % [id, 700.0 - went["left"]])
+
+	# Hemmed in by two mates (asleep, close by on both sides), a mate dancing by itself for four
+	# minutes picks only moves that stay on the spot, and pushes neither.
+	settings.auto_dance = true
+	var hemmed := _crowd_brain(kori, clock, conductor, settings, 900.0, 150.0, 5)
+	var left_one := _crowd_brain(ember, clock, conductor, settings, 0.0, 150.0, 6)
+	var right_one := _crowd_brain(library.load_character("pebble"), clock, conductor, settings, 0.0, 150.0, 7)
+	var left_at := 900.0 - MateCrowd.half_width(hemmed) - MateCrowd.half_width(left_one) - 0.3 * 150.0
+	var right_at := 900.0 + MateCrowd.half_width(hemmed) + MateCrowd.half_width(right_one) + 0.3 * 150.0
+	left_one.place(left_at, left_one.floor_y)
+	right_one.place(right_at, right_one.floor_y)
+	left_one.sleep(600.0)
+	right_one.sleep(600.0)
+	var danced := {"moves": 0, "travelling": 0, "was": "", "pushed": 0.0}
+	_crowd_run([hemmed, left_one, right_one] as Array[MateBrain], 240.0, func() -> void:
+		tick.call()
+		var name := hemmed.current_move_name()
+		if name != "" and name != danced["was"]:
+			danced["moves"] += 1
+			if hemmed._session.current.travels:
+				danced["travelling"] += 1
+		danced["was"] = name
+		danced["pushed"] = maxf(danced["pushed"], maxf(absf(left_one.foot_x - left_at), absf(right_one.foot_x - right_at))))
+	_check(danced["moves"] >= 5 and danced["travelling"] == 0 and danced["pushed"] < 0.5 * hemmed.height,
+		"hemmed in by others, a mate dancing by itself picks only moves that stay on the spot (%d moves, %d travelling), so it only nudges them as it sways (%.0f px at most)" % [danced["moves"], danced["travelling"], danced["pushed"]])
+	settings.auto_dance = false
+	library.close_all()

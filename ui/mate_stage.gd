@@ -25,6 +25,22 @@ extends Node
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
 ##
+## [b]Resting.[/b] A buddy is on screen all day and spends most of it standing about, so the stage
+## does as little as it can while nothing changes:
+## [br]- The mate is only drawn again when it would look different from what the window shows
+##   ([MatePicture]), and then only its own window is drawn and shown again, not every mate's.
+##   The app runs Godot in its low-processor mode, so a frame with nothing new in it is not
+##   drawn at all, and the system (on Windows, the desktop compositor) has nothing to redo.
+## [br]- While it walks, the window moves by whole pixels with the feet drawn on a whole pixel
+##   of it, so inside the window only the walking clip changes.
+## [br]- The pointer is asked for once a frame for every mate together, and off Windows only now
+##   and then while it is nowhere near ([method pointer_on_screen]).
+## [br]- Which screen the mate is on, and that screen's usable area and scale, are looked up once
+##   a second rather than every frame (on X11 each is a round trip to the X server), ten times a
+##   second while it is carried or falling, when it can cross to another screen, and once more
+##   the moment it is let go of, so it lands on the screen it was carried to.
+## [br]How often frames come at all is up to the app's frame-rate governor ([method activity]).
+##
 ## [b]The floor.[/b] The mate stands on the top of the taskbar, or as far above it as
 ## [member AppSettings.floor_height] says (see [method _update_world]).
 ##
@@ -39,12 +55,23 @@ const DRAG_THRESHOLD := 4
 const TOUCH_THRESHOLD := 12
 ## How long (in seconds) a finger must rest on the mate to open the menu, inside a room.
 const HOLD_SECONDS := 0.55
+## How often (seconds) to look again at which screen the mate is on, and at that screen's
+## usable area and scale. (On X11 each of those questions is a round trip to the X server.)
+const SCREEN_CHECK_SECONDS := 1.0
+## The same while the mate is carried or falling, when it can cross from one screen to another.
+const SCREEN_CHECK_MOVING := 0.1
+## Off Windows, while the pointer is nowhere near a mate, how old (seconds) the pointer's
+## position may be before the system is asked again (see [method pointer_on_screen]).
+const POINTER_FAR_SECONDS := 0.1
 ## On Windows, the side of the see-through square around the pointer (points; see above).
 const HOLE_POINTS := 44
 ## How close the pointer must be to the window (points) for the mate to count as pointed at.
 const NEAR_POINTS := 48
 ## How see-through a mate in ghost mode gets while the pointer is near it.
 const GHOST_ALPHA := 0.45
+## Where the mates stand when there is no screen at all (see [method _usable_area]).
+const NO_SCREEN_AREA := Rect2i(0, 0, 1920, 1080)
+
 ## Two left presses at most this far apart in time (milliseconds) and on the screen (points)
 ## are a double-click. The window system has its own test, but it compares where the presses
 ## land inside the window, and a dancing mate's window slides along with it: the second press
@@ -66,8 +93,10 @@ var settings: MateSettings
 var brain: MateBrain
 ## The character being shown.
 var character: CharacterBase
-## Frames drawn so far (handy for tests).
+## Frames gone through so far (handy for tests).
 var frame_count := 0
+## Times the mate was drawn so far: only when it looked different (see [MatePicture]).
+var redraw_count := 0
 ## True when the mate lives inside the app's window, in a [MateRoom], instead of in a window
 ## of its own that follows it about the desktop.
 var inside := false
@@ -86,7 +115,13 @@ var _feet_y := 1
 var _scaling := 1.0
 var _screen := -1
 var _screen_check_in := 0.0
+# The usable part of the mate's screen, as last looked up (see _usable_area).
+var _area := Rect2i()
 var _last_pos := Vector2i(-1000000, -1000000)
+# What the window shows: the picture last drawn (null = draw it again on the next frame).
+var _shown: MatePicture = null
+# The frame the mate was last asked to be drawn on (see _redraw_if_changed and follow_brain).
+var _queued_frame := -1
 
 var _pressed := false
 var _dragging := false
@@ -107,6 +142,11 @@ var _reminder_until := 0
 var _applied_polygon := PackedVector2Array()
 var _applied_pass_all := false
 var _pointer_near := false
+
+# The pointer, as asked of the system on frame _pointer_frame (see pointer_on_screen).
+static var _pointer_at := Vector2i.ZERO
+static var _pointer_frame := -1
+static var _pointer_msec := -1000000
 
 # The screens, as last read from the window system. Asking it takes a round trip on some
 # systems (a fifth of a millisecond for the usable area on X11) and every mate needs to know
@@ -135,6 +175,7 @@ func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateS
 	_menu = MateMenu.new(self)
 	window.mouse_exited.connect(_on_mouse_exited)
 	inside = app.room != null
+	view.whole_pixels = not inside
 	_screen = DisplayServer.get_primary_screen()
 	# (Inside a room the whole window is scaled for the screen already.)
 	_scaling = 1.0 if inside else _screen_scale(_screen)
@@ -147,12 +188,20 @@ func place_on_screen(fraction: float = -1.0) -> void:
 	if not inside:
 		_screen = DisplayServer.get_primary_screen()
 		_scaling = _screen_scale(_screen)
+		_area = _usable_area()
 	_apply_layout()
 	_update_world()
 	var area := _world()
 	var across := fraction if fraction >= 0.0 else 0.2 + 0.6 * _rng.randf()
 	brain.place(area.position.x + area.size.x * across, area.position.y + area.size.y * 0.4)
 	brain.drop()
+	_apply_position()
+
+
+## Puts the mate to sleep on the floor below it straight away, until it is clicked (--nap).
+func start_nap() -> void:
+	brain.place(brain.foot_x, brain.floor_y)
+	brain.sleep(INF)
 	_apply_position()
 
 
@@ -165,6 +214,7 @@ func _notification(what: int) -> void:
 
 func _apply_character() -> void:
 	view.use_character(character)
+	_shown = null
 	brain.set_character(character)
 	_apply_layout()
 	app.note_character(character.id)
@@ -178,21 +228,24 @@ func _apply_layout() -> void:
 	_feet_y = _stage_h - roundi(0.14 * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
 		window.size = Vector2i(_stage_w, _stage_h)
+		redraw()
 	brain.height = h
 	view.character_height = h
 
 
-## Where the mate may go: the usable part of the screen it is on, or, inside a room, the
-## room (whose bottom edge is the floor).
+## Where the mate may go: the usable part of the screen it is on (as last looked up), or,
+## inside a room, the room (whose bottom edge is the floor).
 func _world() -> Rect2:
 	if inside:
 		return app.room.world
-	return Rect2(_usable_area())
+	if not _area.has_area():
+		_area = _usable_area()
+	return Rect2(_area)
 
 
-## The usable part of the mate's screen. Should that screen be gone (a monitor unplugged, a
-## laptop undocked), the mate moves to the main screen instead of being left on a screen
-## that no longer exists, where nobody could see it or get it back.
+## The usable part of the mate's screen, asked of the system. Should that screen be gone (a
+## monitor unplugged, a laptop undocked), the mate moves to the main screen instead of being
+## left on a screen that no longer exists, where nobody could see it or get it back.
 func _usable_area() -> Rect2i:
 	_read_screens()
 	var area := Rect2i()
@@ -202,6 +255,11 @@ func _usable_area() -> Rect2i:
 		_screen = DisplayServer.get_primary_screen()
 		area = _usable_rects[_screen] if _screen >= 0 and _screen < _usable_rects.size() \
 				else DisplayServer.screen_get_usable_rect(_screen)
+	if not area.has_area():
+		# No screen at all: Godot without a display (--headless), which tools/perf/measure_cpu.py
+		# uses to measure the app's own work. A pretend screen gives the mates a floor to stand
+		# on, away from the pointer (which is then at 0, 0), as on a desktop.
+		area = NO_SCREEN_AREA
 	return area
 
 
@@ -238,11 +296,12 @@ func _update_world() -> void:
 func _apply_position() -> void:
 	if inside:
 		return  # the window stays put, and the mate is drawn where it is (view.origin is zero)
-	var pos := Vector2i(roundi(brain.foot_x - _stage_w / 2.0), roundi(brain.foot_y - _feet_y))
+	# The window moves by whole pixels, and the feet are drawn on the same whole pixel of it
+	# every time (view.whole_pixels), so a mate that walks along need not be drawn again.
+	var pos := Vector2i(roundi(brain.foot_x) - int(_stage_w / 2.0), roundi(brain.foot_y) - _feet_y)
 	if pos != _last_pos:
 		window.position = pos
 		_last_pos = pos
-	# Whatever fraction of a pixel the window could not move by is made up when drawing.
 	view.origin = Vector2(pos)
 
 
@@ -265,21 +324,14 @@ static func _screen_at(point: Vector2i) -> int:
 func _process(delta: float) -> void:
 	if brain == null or paused:
 		return
-	# Work out which monitor the mate is on. While it is carried or thrown it can cross
-	# monitors, so check every frame then, and only now and then otherwise.
+	# Work out which monitor the mate is on, now and then. While it is carried or thrown it can
+	# cross from one to another, so more often then. (Inside a room: one window, one screen.)
 	_screen_check_in -= delta
-	if inside:
-		pass  # one window, one screen
-	elif _screen_check_in <= 0.0 or brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL:
-		var probe := Vector2i(int(brain.foot_x), int(brain.foot_y - brain.height * 0.5))
-		var found := _screen_at(probe)
-		if found >= 0:
-			_screen = found
-		_screen_check_in = 0.5
-		var scale_now := _screen_scale(_screen)
-		if not is_equal_approx(scale_now, _scaling):
-			_scaling = scale_now
-			_apply_layout()
+	if not inside:
+		if brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL:
+			_screen_check_in = minf(_screen_check_in, SCREEN_CHECK_MOVING)
+		if _screen_check_in <= 0.0:
+			_check_screen()
 
 	_update_world()
 	if _pressed:
@@ -294,8 +346,67 @@ func _process(delta: float) -> void:
 	_remember_body()
 	if not inside:
 		_update_click_through()
-	view.queue_redraw()
+	_redraw_if_changed()
 	frame_count += 1
+
+
+## Moves the window to where the brain says the mate is now, in the same frame, after something
+## other than this stage moved it: the mates bumping into each other ([method
+## BuddyDesktopApp.bump_mates]), which comes after every stage's own frame. Otherwise the window
+## would follow a frame late, and for that frame a mate knocked hard could be drawn partly outside
+## its window, with clicks landing where it was. The window only moves when the mate moved by a
+## whole pixel, and the part that takes clicks is brought up to date too. Does nothing inside a
+## room (the mate is simply drawn where it is) or while paused.
+func follow_brain() -> void:
+	if brain == null or paused or inside:
+		return
+	_apply_position()
+	_update_click_through(false)
+	if _queued_frame == Engine.get_process_frames():
+		# Already to be drawn this frame, from the brain as it is by then: the picture kept to
+		# compare the next frame with is that one.
+		_shown = view.picture()
+	else:
+		_redraw_if_changed()
+
+
+## Looks up which screen the mate is on, that screen's scale and its usable area (the part
+## the taskbar or the dock leaves free), and sets the next look for later.
+func _check_screen() -> void:
+	var moving := brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL
+	_screen_check_in = SCREEN_CHECK_MOVING if moving else SCREEN_CHECK_SECONDS
+	var probe := Vector2i(int(brain.foot_x), int(brain.foot_y - brain.height * 0.5))
+	var found := _screen_at(probe)
+	if found >= 0:
+		_screen = found
+	_area = _usable_area()
+	var scale_now := _screen_scale(_screen)
+	if not is_equal_approx(scale_now, _scaling):
+		_scaling = scale_now
+		_apply_layout()
+
+
+## Asks for the mate to be drawn again if it would look any different from what the window
+## shows (see [MatePicture]). Otherwise nothing is drawn, and in Godot's low-processor mode
+## nothing is shown again either, so the system has nothing to put on the screen.
+func _redraw_if_changed() -> void:
+	var next := view.picture()
+	if next == null:
+		return
+	if _shown == null or _shown.looks_different(next):
+		view.queue_redraw()
+		_shown = next
+		_queued_frame = Engine.get_process_frames()
+		redraw_count += 1
+		if not inside:
+			# Only this window is drawn and shown again; the other mates' windows keep what they
+			# show. (Inside a room every mate, the room and its menus share the one window.)
+			RenderingServer.viewport_set_update_mode(window.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+
+
+## Makes the mate be drawn again on the next frame, whether or not it changed.
+func redraw() -> void:
+	_shown = null
 
 
 ## Adds where the body is now to [member _body_trail], and lets go of where it was longer
@@ -337,21 +448,40 @@ func _body_rect() -> Rect2:
 func _pointer() -> Vector2:
 	if inside:
 		return window.get_mouse_position()
-	return Vector2(DisplayServer.mouse_get_position())
+	return Vector2(pointer_on_screen())
+
+
+## Where the pointer is on the screen, in screen pixels. The system is asked at most once a
+## frame, for every mate together, and with [param max_age] above 0 not again until that many
+## seconds have gone by (on X11 each question is a round trip to the X server).
+static func pointer_on_screen(max_age: float = 0.0) -> Vector2i:
+	var frame := Engine.get_process_frames()
+	var now := Time.get_ticks_msec()
+	if frame != _pointer_frame and now - _pointer_msec >= int(max_age * 1000.0):
+		_pointer_frame = frame
+		_pointer_msec = now
+		_pointer_at = DisplayServer.mouse_get_position()
+	return _pointer_at
 
 
 ## Keeps clicks on the empty part of the stage (or, in ghost mode, every click) from being
-## swallowed: see "Letting clicks through" at the top. Called every frame.
-func _update_click_through() -> void:
+## swallowed: see "Letting clicks through" at the top. Called every frame, with [param fade] true:
+## that also fades a mate in ghost mode a step further (so false when called again in the frame).
+func _update_click_through(fade: bool = true) -> void:
 	var ghost: bool = app.ghost_mode()
 	var points := maxf(_scaling, 1.0)
-	var pointer := Vector2(DisplayServer.mouse_get_position() - window.position)
+	# On Windows the hole around the pointer must follow it closely (and asking is cheap there).
+	# Elsewhere the clickable part does not depend on the pointer, which is only wanted to see
+	# whether it is near: while it is not, a look every so often is enough.
+	var fresh := _pressed or _pointer_near or Platform.click_through_clips_drawing()
+	var pointer := Vector2(pointer_on_screen(0.0 if fresh else POINTER_FAR_SECONDS) - window.position)
 	var inside_window := Rect2(Vector2.ZERO, Vector2(window.size)).has_point(pointer)
 	_pointer_near = Rect2(Vector2.ZERO, Vector2(window.size)).grow(NEAR_POINTS * points).has_point(pointer)
 	# In ghost mode the mate fades while the pointer is near, so it is plain the clicks go past it.
 	var alpha := GHOST_ALPHA if ghost and _pointer_near else 1.0
-	if not is_equal_approx(view.modulate.a, alpha):
+	if fade and not is_equal_approx(view.modulate.a, alpha):
 		view.modulate.a = move_toward(view.modulate.a, alpha, 0.08)
+		redraw()
 
 	var polygon := PackedVector2Array()
 	var pass_all := false
@@ -439,18 +569,20 @@ func set_paused(on: bool) -> void:
 		_last_pos = Vector2i(-1000000, -1000000)
 		_apply_layout()
 		_apply_position()
+		redraw()
 	Log.info("%s is %s (window mode %d)" % [name, "resting until the full-screen window closes" if on else "back", window.mode])
 
 
 ## How busy the mate is, for the frame-rate governor ([method BuddyDesktopApp.choose_frame_rate]):
 ## 2 when it moves (walking, dancing, carried, falling, sparkling, or pointed at), 1 when it
-## rests (standing or sitting), 0 asleep, and -1 while paused.
+## rests (standing or sitting), 0 asleep (the slow "Z"s floating up do not wake the governor),
+## and -1 while paused.
 func activity() -> int:
 	if paused:
 		return -1
 	if brain == null:
 		return 1
-	if _pressed or _pointer_near or not brain.particles.items.is_empty() or view.announcing() or brain.energy > 0.02:
+	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02:
 		return 2
 	match brain.state:
 		MateBrain.State.SLEEP:
@@ -499,10 +631,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_grab = Vector2(at.x - brain.foot_x, at.y - brain.foot_y)
 			else:
 				_finish_press(true)
-			get_viewport().set_input_as_handled()
+			window.set_input_as_handled()
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
 			_menu.open()
-			get_viewport().set_input_as_handled()
+			window.set_input_as_handled()
 	elif event is InputEventMouseMotion and not _pressed:
 		# The eyes follow the pointer while it is over the stage.
 		var local := (event as InputEventMouseMotion).position
@@ -534,13 +666,18 @@ func _follow_pointer() -> void:
 		brain.drag_to(at.x - _grab.x, at.y - _grab.y)
 	# If the release happened somewhere the window never heard about it, let go anyway. A
 	# few frames' grace leaves time for the normal release event to arrive first.
-	var buttons := Input.get_mouse_button_mask() if inside else DisplayServer.mouse_get_button_state()
-	if (buttons & MOUSE_BUTTON_MASK_LEFT) == 0:
+	if (_buttons_held() & MOUSE_BUTTON_MASK_LEFT) == 0:
 		_released_frames += 1
 		if _released_frames >= 3:
 			_finish_press(false)
 	else:
 		_released_frames = 0
+
+
+## The mouse buttons held down now, as a [enum MouseButtonMask]: asked of the system on the
+## desktop, where the button may be let go of outside the window.
+func _buttons_held() -> int:
+	return Input.get_mouse_button_mask() if inside else DisplayServer.mouse_get_button_state()
 
 
 func _finish_press(clicked: bool) -> void:
@@ -549,6 +686,12 @@ func _finish_press(clicked: bool) -> void:
 	_pressed = false
 	if _dragging:
 		_dragging = false
+		if not inside:
+			# It may have been carried onto another screen since the screen was last looked up
+			# (that is only every so often): look again before it lands, or it would land on the
+			# edge of the screen it was picked up on.
+			_check_screen()
+			_update_world()
 		brain.end_drag()
 	elif clicked:
 		brain.poke()
@@ -638,5 +781,6 @@ func take_over_from(other: MateStage) -> void:
 	_dragging = false
 	_last_pos = Vector2i(-1000000, -1000000)
 	_applied_polygon = PackedVector2Array([Vector2.ONE])  # forces the clickable area to be set again
+	_area = Rect2i()  # looked up again
 	_apply_character()
 	_apply_position()

@@ -51,7 +51,7 @@ echo "Command line"
 "$GODOT" --headless --import > /dev/null 2>&1
 run 0 "--help lists every option" "--export <id or folder>" -- --help
 run 0 "--list-characters lists the buddies" "pebble" -- --list-characters
-for c in kori ember sherlock dracula pebble scarecrow jester lark rowan; do
+for c in kori ember sherlock dracula pebble scarecrow jester frankie biscuit lark rowan; do
 	run 0 "--check-character $c: everything looks good" "Everything looks good" -- --check-character "res://characters/$c"
 done
 run 1 "--check-character on a missing folder is a problem (exit 1)" "PROBLEM" -- --check-character /no/such/folder
@@ -75,7 +75,7 @@ gif = glob.glob(out + "/gif/**/*.gif", recursive=True)
 check(bool(gif) and Image.open(gif[0]).n_frames == 20, "the GIF has all 20 frames of Flipper Flap")
 sheet = glob.glob(out + "/sheet/**/*.png", recursive=True)
 check(len(sheet) == 1 and Image.open(sheet[0]).size[1] > 0, "the sprite sheet was written")
-check(len(glob.glob(out + "/frames/**/*.png", recursive=True)) == 11, "every PNG frame of the walk was written")
+check(len(glob.glob(out + "/frames/**/*.png", recursive=True)) == 18, "every PNG frame of the walk was written")
 white = glob.glob(out + "/white/**/*.gif", recursive=True)
 check(bool(white) and Image.open(white[0]).convert("RGBA").getpixel((0, 0)) == (255, 255, 255, 255), "over white, the corner is white and solid")
 check(len(glob.glob(out + "/all/**/*.*", recursive=True)) >= 10, "all of Ember's animations were exported")

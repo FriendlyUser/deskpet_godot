@@ -223,8 +223,8 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _app.stages.size() == 3 and _app.stages[2].brain.state != MateBrain.State.FALL, 5.0),
 		"two more mates arrive, each in a window of its own")
 	_check(_app.stages[1].window != stage.window and _app.stages[1].window.visible, "a second mate has its own window")
-	_check(_app.crowd.mates.size() == 3 and _app.stages.all(func(s: MateStage) -> bool: return _app.crowd.mates.has(s.brain)),
-		"every mate is in the crowd, where they notice each other")
+	_check(_app.meet_ups.mates.size() == 3 and _app.stages.all(func(s: MateStage) -> bool: return _app.meet_ups.mates.has(s.brain)),
+		"every mate can meet up with the others")
 	if DesktopInfo.can_hide_from_taskbar():
 		var out_of_taskbar := func() -> bool:
 			return _app.stages.all(func(s: MateStage) -> bool: return DesktopInfo.in_taskbar(s.window) == 0)

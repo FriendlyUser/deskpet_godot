@@ -20,7 +20,9 @@ extends ScrollContainer
 ##
 ## Everything takes effect straight away. The switches live in [AppSettings] (settings.json) and
 ## the characters folder in [BuddyConfig] (buddy_config.json); the page tells the Studio what
-## changed with [signal BuddyStudio.settings_changed], and the app does the rest.
+## changed with [signal BuddyStudio.settings_changed], and the app does the rest. A change made
+## anywhere else (a mate's menu, or another copy of the app) shows on the page at once
+## ([signal AppSettings.changed]).
 
 var _studio: Node
 var _settings: AppSettings
@@ -66,6 +68,8 @@ func setup(studio: Node) -> void:
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
 			refresh())
+	# ...or while it is in front.
+	_settings.changed.connect(_on_settings_changed)
 
 
 func _build() -> void:
@@ -104,8 +108,10 @@ func _build() -> void:
 			StudioUI.button_row(mate).add_child(StudioUI.button(Labels.text("settings.edit_character"), _edit_character))
 
 	var behaviour := StudioUI.card(left, Labels.text("settings.behaviour"))
-	for switch: String in ["wander", "auto_dance", "auto_actions", "collide", "mingle", "gravity", "effects"]:
+	for switch: String in ["wander", "auto_dance", "auto_actions", "gravity", "effects"]:
 		_add_switch(behaviour, switch, "menu." + switch)
+	_add_switch(behaviour, "collide", "settings.collide")
+	_add_switch(behaviour, "mingle", "menu.mingle")
 	_tempo = OptionButton.new()
 	for bpm: int in AppSettings.TEMPOS:
 		_tempo.add_item(Labels.text("menu.tempo_bpm", {"bpm": bpm}))
@@ -270,23 +276,31 @@ func _add_switch(card: Container, setting: String, label_key: String) -> void:
 
 ## Fills every control in from the settings as they are now.
 func refresh() -> void:
+	_show_settings()
 	_loading = true
-	for setting: String in _switches.keys():
-		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
-	_tempo.select(_nearest(AppSettings.TEMPOS, _settings.bpm))
-	_fps.select(maxi(0, AppSettings.FRAME_RATES.find(_settings.fps_limit())))
-	if _ui_scale != null:
-		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
 	if _autostart != null:
 		_autostart.button_pressed = Autostart.is_on()
-	if _floor != null:
-		_floor.value = _settings.floor_height
-	_language.select(maxi(0, _language_codes.find(_settings.language)))
-	_refresh_breaks()
+	_loading = false
 	_show_achievements()
 	StudioUI.show_path(_folder, ProjectSettings.globalize_path(BuddyConfig.current().save_folder()))
 	if _usual_folder != null:
 		_usual_folder.disabled = BuddyConfig.uses_build_characters_folder()
+
+
+## Fills in the controls for what is in [AppSettings], and the mate's character and size.
+## (Quick: it is done after every change, wherever it was made.)
+func _show_settings() -> void:
+	_loading = true
+	for setting: String in _switches.keys():
+		(_switches[setting] as CheckButton).button_pressed = _settings.get(setting)
+	_show_choice(_tempo, AppSettings.TEMPOS, _settings.bpm, Labels.text("menu.tempo_bpm", {"bpm": roundi(_settings.bpm)}))
+	_fps.select(maxi(0, AppSettings.FRAME_RATES.find(_settings.fps_limit())))
+	if _ui_scale != null:
+		_ui_scale.select(maxi(0, AppSettings.UI_SCALES.find(_settings.ui_scale)))
+	if _floor != null:
+		_floor.value = _settings.floor_height
+	_language.select(maxi(0, _language_codes.find(_settings.language)))
+	_refresh_breaks()
 	var mate := _mate()
 	if _character != null and mate != null:
 		_characters = _studio.library.available().duplicate()
@@ -295,9 +309,17 @@ func refresh() -> void:
 			_character.add_item(info.display_name)
 			if info.id == mate.settings.character.to_lower():
 				_character.select(_character.item_count - 1)
-		_size.select(_nearest(MateSettings.SIZES, mate.settings.scale))
+		_show_choice(_size, MateSettings.SIZES, mate.settings.scale,
+			Labels.text("menu.size_percent", {"percent": roundi(mate.settings.scale * 100.0)}))
 	_loading = false
 	_show_saving()
+
+
+## The settings changed (here, in a mate's menu, or in another copy of the app): the page shows
+## them, if it is in sight. (Out of sight, it catches up when it is shown again.)
+func _on_settings_changed() -> void:
+	if is_visible_in_tree() and not _loading:
+		_show_settings()
 
 
 ## Fills in the Break reminders card for the buddy [member _break_id].
@@ -319,7 +341,9 @@ func _refresh_breaks() -> void:
 	var entry := BreakReminders.settings_for(_settings, _break_id)
 	_break_on.button_pressed = entry["on"]
 	_break_every.select(maxi(0, BreakReminders.MINUTES.find(int(entry["minutes"]))))
-	_break_message.text = entry["message"]
+	if not _break_message.has_focus():
+		# (Not while it is being typed into: a change made elsewhere must not take the typing away.)
+		_break_message.text = entry["message"]
 	_break_message.placeholder_text = BreakReminders.message_for(_break_id)
 
 	# What it does: a hop, a dance, or one of this buddy's own dances and actions.
@@ -422,8 +446,12 @@ func _show_achievements() -> void:
 
 ## The mate this page was opened for, if it is still on the desktop.
 func _mate() -> MateStage:
-	var mate: MateStage = _studio.stage
-	return mate if mate != null and is_instance_valid(mate) and mate.brain != null else null
+	# (Looked at as a Variant first: a mate that was removed is a freed object, which a typed
+	# variable refuses to hold.)
+	var mate: Variant = _studio.get("stage")
+	if mate == null or not is_instance_valid(mate):
+		return null
+	return mate if (mate as MateStage).brain != null else null
 
 
 ## The index of the entry of [param choices] closest to [param value].
@@ -433,6 +461,18 @@ static func _nearest(choices: Array, value: float) -> int:
 		if absf(float(choices[i]) - value) < absf(float(choices[best]) - value):
 			best = i
 	return best
+
+
+## Shows [param value] in [param box], whose items are [param choices]: the item that is that
+## value or, for a value none of them is (as a settings file edited by hand can have), that
+## value itself as [param text] with no item picked, rather than a neighbour that is not set.
+static func _show_choice(box: OptionButton, choices: Array, value: float, text: String) -> void:
+	var index := _nearest(choices, value)
+	if is_equal_approx(float(choices[index]), value):
+		box.select(index)
+	else:
+		box.select(-1)
+		box.text = text
 
 
 ## Says whether what is on the page has been written to disk.
@@ -505,20 +545,22 @@ func _on_language_selected(index: int) -> void:
 
 
 ## After the language setting changed: if the language to show is not [param before] any more,
-## shows Buddy Studio again in the new one. (It asks first when another tab may hold work that is
-## not saved, which building the Studio again would lose; without a yes, the Studio changes the
-## next time it opens.)
+## shows Buddy Studio again in the new one. Building it again could lose work not saved yet, so it
+## asks first: about what is typed into another tab, and the Animations tab about its own changes
+## (Save, Don't save, Cancel). Without a yes, the Studio changes the next time it opens.
 func _show_language_from(before: String) -> void:
 	var wanted := Labels.resolve(_settings.language)
 	if wanted == before:
 		return
 	if Labels.language() != wanted:
 		Labels.use_language(wanted)  # (the app does this itself when it is there to hear the change)
+	var studio := _studio
+	var remake := func() -> void:
+		studio.call("close_when_done", func() -> void: studio.relabel.call_deferred())
 	if _studio.may_hold_unsaved_work():
-		StudioUI.confirm(self, Labels.text("settings.language"), Labels.text("settings.language_reopen"),
-			func() -> void: _studio.relabel.call_deferred())
+		StudioUI.confirm(self, Labels.text("settings.language"), Labels.text("settings.language_reopen"), remake)
 	else:
-		_studio.relabel.call_deferred()
+		remake.call()
 
 
 func _on_autostart(on: bool) -> void:

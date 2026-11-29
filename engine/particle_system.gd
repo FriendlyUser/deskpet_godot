@@ -25,6 +25,16 @@ func add(p: Particle) -> void:
 		items.append(p)
 
 
+## True while there is a particle that moves quickly: anything but the "Z"s that float slowly
+## up from a sleeping mate. Only quick ones keep the frame-rate governor at full speed (see
+## [method MateStage.activity]); a sleeping mate's Zs are drawn smoothly enough at its slow rate.
+func any_quick() -> bool:
+	for p in items:
+		if p.kind != Particle.Kind.ZZZ:
+			return true
+	return false
+
+
 ## Moves every particle on by [param dt] seconds and removes the ones that have expired.
 func update(dt: float) -> void:
 	# Walk backwards so removing an item does not skip the next one.

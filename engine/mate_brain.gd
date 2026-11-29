@@ -10,16 +10,17 @@ class_name MateBrain
 ## state has its own function below ([method _idle_frame], [method _walk_frame], ...)
 ## that produces the pose for that state.
 ##
-## [b]The other mates.[/b] A brain in a [Crowd] (every mate on the desktop is in the app's) takes
-## notice of the others: a thrown mate bounces off them and knocks them flying, a carried one
-## pushes them along, two standing on the same spot step apart ([method _collide]), and a mate
-## that sees another a little way off walks over to it, says hello, and dances with it
-## ([method _mingle], [Gathering]). [member AppSettings.collide] and [member AppSettings.mingle]
-## switch these off.
+## Each brain moves as if it were alone; bumping into the other mates is worked out by
+## [MateCrowd] once every brain has moved, through the methods under "Other mates" below.
+##
+## [b]Meeting up.[/b] A brain in a [MeetUps] (every mate on the desktop is in the app's) also takes
+## notice of the others itself: a mate that sees another a little way off walks over to it, says
+## hello, and dances with it ([method _mingle], [Gathering]). [member AppSettings.mingle] switches
+## that off.
 ##
 ## [b]The floor.[/b] [member floor_y] is the level the mate stands on. With
 ## [member AppSettings.keep_on_floor] on, nothing takes it below: carried down past the floor it
-## slides along it, and no dance, action or knock puts its feet under it.
+## slides along it, and no dance or action puts its feet under it.
 
 ## What the mate is doing. [constant ACT] is one of the character's own actions (see
 ## [ActionClip]): played once through, off the beat, with no notes and no dance floor.
@@ -38,10 +39,29 @@ const THROW_SPEED := 8.0
 
 const WALK_SPEED := 0.55     ## Walking speed in character heights per second.
 const GRAVITY_ACCEL := 15.0  ## Falling acceleration in character heights per second squared.
+## How quickly a mate in the air slows down sideways: each second, its sideways speed falls to
+## e^-AIR_DRAG of what it was.
+const AIR_DRAG := 0.4
 const EDGE_MARGIN := 0.42    ## How close the feet may get to a screen edge, in character heights.
-const BODY_TALL := 0.88      ## How much of its height a mate takes up when another runs into it.
-const KNOCK_SPEED := 3.2     ## Hit faster than this (heights per second), a mate is knocked flying.
-const NOTICE_FROM := 4.5     ## How far off (in heights) a mate sees another and goes over to it.
+## The fastest a mate knocked by another slides along the floor, in character heights per second
+## (see [method slide]).
+const MAX_SLIDE := 4.0
+## How quickly a slide along the floor slows down (per second; higher stops sooner).
+const SLIDE_FRICTION := 7.0
+## Bumps from other mates closer together than this (seconds) count as one (see [method bump]).
+const BUMP_REST := 0.6
+## How long (seconds) what [MateCrowd] last said about the floor free for this mate is believed
+## (see [method set_free_span]). The crowd says it on every frame; once it stops (the switch
+## turned off, or the other mates gone), the mate soon has the whole screen to itself again.
+const FREE_SPAN_LIFE := 0.25
+## The shortest walk a mate sets off on by itself, in character heights.
+const SHORTEST_WALK := 0.8
+## How much room (in character heights) a mate needs along its free stretch of floor, on one
+## side, to pick dance moves that travel across the floor by itself (the longest built-in one
+## goes about 1.5): hemmed in by the others, it picks moves that stay on the spot.
+const TRAVEL_ROOM := 1.6
+## How far off (in heights) a mate sees another and goes over to it, to meet up.
+const NOTICE_FROM := 4.5
 ## How long an action waits for its pictures before it is given up on, in seconds.
 const LONGEST_ACTION_WAIT := 10.0
 ## What [method remind] does to catch the eye: a happy hop and hearts...
@@ -121,6 +141,11 @@ var _swing := 0.0
 var _swing_v := 0.0
 var _vx := 0.0
 var _vy := 0.0
+# In this flight (since drop()): how much of the sideways speed is its own, from the throw or a
+# knock, rather than lent it by a mate's head it slides over (see own_speed()), in pixels per
+# second; and how long it has ridden along over heads so far, thrown along, in seconds (see skim()).
+var _own_vx := 0.0
+var _skim_t := 0.0
 # Recent drag positions (time, x, y), used to work out the throwing speed. Kept in
 # 64-bit float arrays so they stay precise even after the app has run for days.
 var _sample_t := PackedFloat64Array()
@@ -130,6 +155,20 @@ var _sample_y := PackedFloat64Array()
 var _land_t := 10.0
 var _impact := 0.0
 var _poke_t := 10.0
+# A bump from another mate (see bump()): how long ago, which way it was pushed, and how hard.
+var _bump_t := 10.0
+var _bump_side := 0
+var _bump_strength := 0.0
+# Sliding along the floor after being knocked by a thrown mate, in pixels per second.
+var _slide_v := 0.0
+# The stretch of floor this mate can walk along without bumping into another (see
+# set_free_span), and how long ago the crowd said so.
+var _free_from := -INF
+var _free_to := INF
+var _free_age := INF
+# True while the walk is one the mate chose itself (wandering), which is ended early when another
+# mate is in the way; false for a walk it was sent on (walk_to).
+var _wandering := false
 var _blink_in := 2.0
 var _blink_t := 0.0
 var _zzz_in := 0.0
@@ -147,15 +186,13 @@ var _action_waiting := false
 var _action_wait := 0.0
 var _action_side := 1
 
-# The other mates: bumping into them, and meeting them.
-var _crowd: WeakRef = null
-var _shove := 0.0        # pixels a second it is being slid along the floor
-var _drag_speed := 0.0   # how fast it is being carried sideways, pixels a second
-var _bump_rest := 0.0    # seconds before it can bump again
+# Meeting the other mates (see MeetUps): who they are, the get-together this mate is at, and the
+# mate it is walking over to.
+var _meet_ups: WeakRef = null
 var _mingle_rest := 0.0  # seconds before it wants company again
 var _greet_in := -1.0    # seconds until it says hello at a get-together
 var _gathering: Gathering = null
-var _visiting: WeakRef = null  # the mate it is walking over to
+var _visiting: WeakRef = null
 var _visit_side := 1
 
 
@@ -216,33 +253,19 @@ func current_action_name() -> String:
 	return _action.display_name if state == State.ACT and _action != null else ""
 
 
-## The other mates on the desktop, if this one is among them (see [Crowd]), else null.
-func crowd() -> Crowd:
-	return _crowd.get_ref() if _crowd != null else null
+## The other mates on the desktop, for meeting up, if this one is among them (see [MeetUps]).
+func meet_ups() -> MeetUps:
+	return _meet_ups.get_ref() if _meet_ups != null else null
 
 
-## Called by [Crowd] as this mate joins it ([param new_crowd] null as it leaves).
-func join_crowd(new_crowd: Crowd) -> void:
-	_crowd = weakref(new_crowd) if new_crowd != null else null
+## Called by [MeetUps] as this mate joins it ([param joined] null as it leaves).
+func join_meet_ups(joined: MeetUps) -> void:
+	_meet_ups = weakref(joined) if joined != null else null
 
 
 ## The get-together this mate is at (saying hello, or dancing), or null.
 func gathering() -> Gathering:
 	return _gathering
-
-
-## Half the width it takes up when another mate runs into it, in pixels.
-func half_width() -> float:
-	return 0.37 * height * clampf(_character.aspect_ratio, 0.45, 1.15)
-
-
-## How fast it is moving sideways through the air or in the hand, in pixels a second.
-func velocity_x() -> float:
-	if state == State.FALL:
-		return _vx
-	if state == State.DRAG:
-		return _drag_speed
-	return 0.0
 
 
 ## Puts the feet at this screen position, without any animation.
@@ -254,10 +277,13 @@ func place(x: float, y: float) -> void:
 	foot_y = y
 
 
-## Lets go of the mate in mid-air so it falls to the floor, with an optional push.
+## Lets go of the mate in mid-air so it falls to the floor, with an optional push (pixels per
+## second; a push that is not a number is left out).
 func drop(vx: float = 0.0, vy: float = 0.0) -> void:
-	_vx = vx
-	_vy = vy
+	_vx = vx if is_finite(vx) else 0.0
+	_vy = vy if is_finite(vy) else 0.0
+	_own_vx = _vx
+	_skim_t = 0.0
 	# A new mate drops in before its first frame is drawn, so this is early notice.
 	_character.prepare("fall")
 	_set_state(State.FALL, 0.0, 0.1)
@@ -350,25 +376,37 @@ func do_action(id: String) -> bool:
 	return true
 
 
-## Does one of the actions that are switched on, picked at random. False if there are none.
+## Does one of the actions that are switched on, picked at random, as a mate does now and then by
+## itself. An action that goes somewhere is only picked when its journey fits the mate's free
+## stretch of floor one way or the other ([method free_span]), so that it does not run into the
+## other mates. False if there is none to do.
 func start_random_action() -> bool:
-	var pool := available_actions()
+	var pool: Array[ActionClip] = []
+	for action in available_actions():
+		if action.travel == null or minf(_travel_overflow(action.travel, 1), _travel_overflow(action.travel, -1)) <= 0.0:
+			pool.append(action)
 	if pool.is_empty():
 		return false
 	return do_action(pool[_rng.randi_range(0, pool.size() - 1)].id)
 
 
 ## Which way round to play an action that travels: as it is showing now (1 as drawn, -1
-## mirrored) if that keeps it on the screen, and if not, whichever way goes less far off it.
+## mirrored) if that keeps it on its free stretch of floor ([method free_span]: up to the screen
+## edges, and up to the other mates when they bump into each other), and if not, whichever way
+## goes less far past it.
 func _side_with_room(travel: ClipTravel) -> int:
 	var now := -1 if facing * _character.natural_facing < 0 else 1
-	var lo := left_x + EDGE_MARGIN * height
-	var hi := right_x - EDGE_MARGIN * height
-	var over := func(side: int) -> float:
-		var a := foot_x + side * travel.min_heights * height
-		var b := foot_x + side * travel.max_heights * height
-		return maxf(0.0, lo - minf(a, b)) + maxf(0.0, maxf(a, b) - hi)
-	return -now if float(over.call(-now)) < float(over.call(now)) - 1.0 else now
+	return -now if _travel_overflow(travel, -now) < _travel_overflow(travel, now) - 1.0 else now
+
+
+## How far (pixels) an action's journey played on [param side] (1 as drawn, -1 mirrored) would go
+## past the mate's free stretch of floor, from where it stands now: 0 when it fits. (Where it
+## stands counts as free, as it may stand a hair inside the gap kept to a neighbour.)
+func _travel_overflow(travel: ClipTravel, side: int) -> float:
+	var free := free_span()
+	var a := foot_x + side * travel.min_heights * height
+	var b := foot_x + side * travel.max_heights * height
+	return maxf(0.0, minf(free.x, foot_x) - minf(a, b)) + maxf(0.0, maxf(a, b) - maxf(free.y, foot_x))
 
 
 ## Dances these moves in order, then goes back to idling.
@@ -411,11 +449,12 @@ func sit() -> void:
 	_set_state(State.SIT, 6.0 + _rng.randf() * 8.0, 0.35)
 
 
-## Takes a nap.
-func sleep() -> void:
+## Takes a nap of [param seconds], or of 25 to 55 seconds picked at random when that is 0.
+## (A click wakes the mate either way.)
+func sleep(seconds: float = 0.0) -> void:
 	_stop_own_session()
 	_zzz_in = 0.8
-	_set_state(State.SLEEP, 25.0 + _rng.randf() * 30.0, 0.5)
+	_set_state(State.SLEEP, seconds if seconds > 0.0 else 25.0 + _rng.randf() * 30.0, 0.5)
 	happened.emit("nap", "")
 
 
@@ -423,6 +462,7 @@ func sleep() -> void:
 func walk_to(x: float) -> void:
 	_stop_own_session()
 	_walk_target = _clamp_x(x)
+	_wandering = false
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
 
@@ -440,7 +480,6 @@ func begin_drag() -> void:
 	_drag_y = foot_y
 	_swing = 0.0
 	_swing_v = 0.0
-	_drag_speed = 0.0
 	_sample_t.clear()
 	_sample_x.clear()
 	_sample_y.clear()
@@ -459,14 +498,9 @@ func drag_to(x: float, y: float) -> void:
 func end_drag() -> void:
 	if state != State.DRAG:
 		return
-	var vx := 0.0
-	var vy := 0.0
-	var n := _sample_t.size()
-	if n >= 2:
-		var duration := _sample_t[n - 1] - _sample_t[0]
-		if duration > 0.015:
-			vx = (_sample_x[n - 1] - _sample_x[0]) / duration
-			vy = (_sample_y[n - 1] - _sample_y[0]) / duration
+	var moving := _drag_velocity()
+	var vx := moving.x
+	var vy := moving.y
 	var limit := 26.0 * height
 	vx = clampf(vx, -limit, limit)
 	vy = clampf(vy, -limit, limit)
@@ -534,6 +568,215 @@ func set_hover(hover: bool, look_x: float = 0.0, look_y: float = 0.0) -> void:
 	_look_y = clampf(look_y, -1.0, 1.0)
 
 
+# ---- Other mates (called by [MateCrowd], once every brain has moved) ---------------------------
+
+## True when this mate bumps into the others (the "Mates bump into each other" switch).
+func bumps_into_others() -> bool:
+	return _settings.collide
+
+
+## True while the mate is on the floor (or, with gravity off, standing in mid-air): standing,
+## walking, sitting, asleep, dancing or doing an action. False while it is carried or falling.
+func on_floor() -> bool:
+	return state == State.IDLE or state == State.WALK or state == State.SIT \
+			or state == State.SLEEP or state == State.DANCE or state == State.ACT
+
+
+## True while dancing in the dance party, in step with every other mate.
+func in_party() -> bool:
+	return state == State.DANCE and _session != null and _session == _conductor.session
+
+
+## The furthest left the feet may go, in screen pixels (clear of the screen edge).
+func min_x() -> float:
+	return left_x + EDGE_MARGIN * height
+
+
+## The furthest right the feet may go, in screen pixels (clear of the screen edge).
+func max_x() -> float:
+	return right_x - EDGE_MARGIN * height
+
+
+## Which way the mate is walking: +1 right, -1 left, or 0 when it is not walking.
+func walking_direction() -> int:
+	if state != State.WALK:
+		return 0
+	return 1 if _walk_target - _base_x >= 0.0 else -1
+
+
+## Where the feet are heading, in screen pixels: the end of the walk while walking, otherwise
+## where they are. (The other mates leave room for a walk that has begun: see [method set_free_span].)
+func heading_for() -> float:
+	return _walk_target if state == State.WALK else foot_x
+
+
+## The stretch of floor the feet are about to cover, as x (leftmost) and y (rightmost), in screen
+## pixels: from where they are to the end of a walk, or the whole of the journey an action is
+## taking the mate on (see [ActionClip]), or just where they are. [MateCrowd] keeps the others out
+## of it, as it does for a walk that has begun.
+func reach() -> Vector2:
+	var from := minf(foot_x, heading_for())
+	var to := maxf(foot_x, heading_for())
+	if state == State.ACT and _action != null and _action.travel != null:
+		var a := _base_x + _action_side * _action.travel.min_heights * height
+		var b := _base_x + _action_side * _action.travel.max_heights * height
+		from = minf(from, minf(a, b))
+		to = maxf(to, maxf(a, b))
+	return Vector2(from, to)
+
+
+## [MateCrowd] tells the mate, on every frame, the stretch of floor it can walk along without
+## bumping into another mate: from [param from_x] to [param to_x] (screen pixels, for its feet;
+## -INF and INF where nobody is in the way). Wandering then only picks somewhere in that stretch,
+## so a walk is not begun only to be cut short (see [method free_span]), and a walk the mate
+## chose itself that now heads past it, because another mate came into the way, ends at its edge
+## instead of bumping into the other. (A walk it was sent on with [method walk_to] is left as it is.)
+func set_free_span(from_x: float, to_x: float) -> void:
+	if is_nan(from_x) or is_nan(to_x):
+		return
+	_free_from = from_x
+	_free_to = to_x
+	_free_age = 0.0
+	if state == State.WALK and _wandering:
+		if _walk_target >= _base_x:
+			_walk_target = maxf(_base_x, minf(_walk_target, to_x))
+		else:
+			_walk_target = minf(_base_x, maxf(_walk_target, from_x))
+
+
+## The stretch of floor this mate can walk along without bumping into another, as x (from) and
+## y (to), in screen pixels for its feet, inside the screen edges: what [MateCrowd] last said (see
+## [method set_free_span]), or the whole screen when the mate is on its own or the mates do not
+## bump into each other. With mates on both sides close by, x can be more than y.
+func free_span() -> Vector2:
+	var lo := min_x()
+	var hi := max_x()
+	if _free_age < FREE_SPAN_LIFE and _settings.collide:
+		return Vector2(maxf(lo, _free_from), minf(hi, _free_to))
+	return Vector2(lo, hi)
+
+
+## How fast the mate is moving, in screen pixels per second: thrown or falling, carried by the
+## mouse, walking, or sliding along the floor after a knock. Zero when it stays where it is.
+func velocity() -> Vector2:
+	match state:
+		State.FALL:
+			return Vector2(_vx, _vy)
+		State.DRAG:
+			return _drag_velocity()
+		State.WALK:
+			return Vector2(walking_direction() * WALK_SPEED * height + _slide_v, 0.0)
+	return Vector2(_slide_v, 0.0)
+
+
+## Moves a mate that is on the floor sideways by up to [param dx] pixels, never past the screen
+## edges, and returns how far it really went. Used to ease mates apart; a mate in the air or
+## carried by the mouse is not moved (0 is returned).
+func shove(dx: float) -> float:
+	if dx == 0.0 or not on_floor() or is_nan(dx):
+		return 0.0
+	var to := foot_x + dx
+	# (A mate already past an edge, because the screen shrank, is not pushed further out; the
+	# next update brings it back in.)
+	if dx > 0.0:
+		to = minf(to, maxf(max_x(), foot_x))
+	else:
+		to = maxf(to, minf(min_x(), foot_x))
+	var moved := to - foot_x
+	_base_x += moved
+	foot_x = to
+	return moved
+
+
+## Gives a mate on the floor a push of [param vx] pixels per second that slides it along for a
+## moment, slowing as it goes: how it feels being hit by a thrown mate.
+func slide(vx: float) -> void:
+	if not on_floor() or is_nan(vx):
+		return
+	var limit := MAX_SLIDE * height
+	_slide_v = clampf(_slide_v + vx, -limit, limit)
+
+
+## Another mate bumped into this one, pushing it towards [param side] (+1 right, -1 left, 0 from
+## above): a little wobble and a surprised face. [param strength] goes from 0 (a brush) to 1 (a
+## hard knock); a hard one wakes it from a nap. Bumps closer together than [constant BUMP_REST]
+## seconds count as one, and a mate in the air or carried by the mouse does not wobble.
+func bump(side: int, strength: float) -> void:
+	if not on_floor() or _bump_t < BUMP_REST or is_nan(strength):
+		return
+	_bump_t = 0.0
+	_bump_side = signi(side)
+	_bump_strength = clampf(strength, 0.0, 1.0)
+	if state == State.SLEEP and strength >= 0.75:
+		wake()
+
+
+## The mate walked into another one on [param side] (+1: it is to the right): it turns round
+## and walks back the way it came, or, with no room behind it, stops. Nothing happens unless
+## it is walking that way.
+func walk_blocked(side: int) -> void:
+	if walking_direction() == 0 or walking_direction() != side:
+		return
+	var room := (_base_x - min_x()) if side > 0 else (max_x() - _base_x)
+	if room >= height and _rng.randf() < 0.75:
+		_walk_target = _base_x - side * minf(room, (0.8 + _rng.randf() * 1.6) * height)
+		_walk_phase = 0.0
+		_set_state(State.WALK, 0.0, 0.2)
+	else:
+		_set_state(State.IDLE, _random_idle(), 0.25)
+
+
+## While falling or thrown: puts the feet at [param at] and sets the speed to [param speed]
+## (screen pixels, and pixels per second), as when it bounces off another mate. The feet stay
+## inside the screen edges and never go below the floor. [param own_vx] is how much of the
+## sideways speed is its own ([method own_speed]); left out, all of it is. (A mate's head it slides
+## over lends it more, or turns it round.) Does nothing unless falling.
+func fly(at: Vector2, speed: Vector2, own_vx: float = NAN) -> void:
+	if state != State.FALL or not at.is_finite() or not speed.is_finite():
+		return
+	var limit := 26.0 * height
+	_vx = clampf(speed.x, -limit, limit)
+	_vy = clampf(speed.y, -limit, limit)
+	_own_vx = _vx if not is_finite(own_vx) else clampf(own_vx, -limit, limit)
+	_base_x = _clamp_x(at.x)
+	_base_y = minf(at.y, floor_y)
+	foot_x = _base_x
+	foot_y = _base_y
+
+
+## While falling or thrown: how much of its sideways speed (pixels per second) is its own, from
+## the throw or from a knock, rather than lent it for sliding off another mate's head (see
+## [method fly]). 0 unless falling.
+func own_speed() -> float:
+	return _own_vx if state == State.FALL else 0.0
+
+
+## Thrown along over another mate's head: puts the feet at [param at], on top of it, going
+## sideways at [param vx] pixels a second and no longer falling (its own speed stays as it was:
+## the head may lend it more, see [method fly]), and counts these [param dt] seconds towards
+## [method skim_time]. Does nothing unless falling.
+func skim(at: Vector2, vx: float, dt: float) -> void:
+	if state != State.FALL or not is_finite(dt):
+		return
+	fly(at, Vector2(vx, 0.0), _own_vx)
+	_skim_t += maxf(dt, 0.0)
+
+
+## How long, in this flight, it has ridden along over other mates' heads, thrown along (seconds;
+## see [method skim]). 0 unless falling.
+func skim_time() -> float:
+	return _skim_t if state == State.FALL else 0.0
+
+
+## How far a mate in the air, [param h] pixels tall, goes down in a frame [param dt] seconds long
+## at the end of which it is falling at [param vy] pixels a second (both below 0: going up).
+## Gravity speeds it up evenly through the frame, so it moves at its average speed in that time:
+## a throw follows the same arc whatever the frame rate, rather than one a little lower the
+## longer the frames are.
+static func fall_in_frame(vy: float, h: float, dt: float) -> float:
+	return (vy - 0.5 * GRAVITY_ACCEL * h * dt) * dt
+
+
 # ---- Simulation -------------------------------------------------------------------
 
 ## Moves the simulation on by [param dt] seconds. Call once per frame.
@@ -543,30 +786,18 @@ func update(dt: float) -> void:
 	_state_time += dt
 	clip_time += dt
 	_awake += dt
+	_free_age += dt
 	beat = _clock.beat()
 
-	if _bump_rest > 0.0:
-		_bump_rest -= dt
 	if _mingle_rest > 0.0:
 		_mingle_rest -= dt
-	var others := crowd()
+	var others := meet_ups()
 	if others != null and others.mates.size() > 1:
-		if _settings.collide:
-			_collide(others, dt)
 		_mingle(others)
 	elif _gathering != null:
 		leave_gathering(false)
 
-	var on_floor := state == State.IDLE or state == State.WALK or state == State.SIT \
-			or state == State.SLEEP or state == State.DANCE or state == State.ACT
-	if on_floor:
-		# Shoved along the floor, it slides a little way and stops.
-		if absf(_shove) > 0.02 * height:
-			_base_x += _shove * dt
-			_shove *= exp(-7.0 * dt)
-		else:
-			_shove = 0.0
-
+	if on_floor():
 		# The floor can move: gravity toggled, taskbar resized, or dropped on another monitor.
 		if _base_y > floor_y:
 			_base_y = floor_y
@@ -577,8 +808,11 @@ func update(dt: float) -> void:
 		var party := _conductor.session
 		if _conductor.party_on and party != null and _session != party and state != State.FALL and state != State.ACT:
 			_begin_session(party)
+	# Knocked by a thrown mate: sliding along the floor for a moment.
+	if _slide_v != 0.0:
+		_slide_along(dt)
 
-	var target := MoveFrame.neutral()
+	var target: MoveFrame = null  # (every state makes its own)
 	var next_clip := "idle"
 	match state:
 		State.IDLE:
@@ -615,6 +849,8 @@ func update(dt: float) -> void:
 		State.FALL:
 			target = _fall_frame(dt)
 			next_clip = "fall"
+	if target == null:
+		target = MoveFrame.neutral()
 
 	if next_clip != _clip:
 		_clip = next_clip
@@ -643,6 +879,10 @@ func update(dt: float) -> void:
 		frame.body.squash(-0.05 * hop + landing)
 		if state != State.SLEEP:
 			frame.limbs.face = LimbPose.Face.LOVE
+	# A wobble after another mate bumped into this one.
+	if _bump_t < 1.0:
+		_bump_t += dt
+		_add_bump_wobble(frame)
 
 	# Blink every few seconds.
 	_blink_in -= dt
@@ -697,6 +937,35 @@ func _clamp_x(x: float) -> float:
 	if hi > lo:
 		return clampf(x, lo, hi)
 	return (left_x + right_x) / 2.0
+
+
+## Moves the mate on along the floor while it slides from a knock (see [method slide]), slowing
+## all the time, and stopping at a screen edge.
+func _slide_along(dt: float) -> void:
+	if not on_floor():
+		_slide_v = 0.0
+		return
+	var step := _slide_v * dt
+	if absf(shove(step)) < absf(step) * 0.5:
+		_slide_v = 0.0  # up against an edge
+		return
+	_slide_v *= exp(-SLIDE_FRICTION * dt)
+	if absf(_slide_v) < 0.05 * height:
+		_slide_v = 0.0
+
+
+## Layers the wobble from a bump (see [method bump]) on top of this frame's pose: the body rocks
+## the way it was pushed (or squashes, when bumped from above), and the eyes go wide.
+func _add_bump_wobble(frame: MoveFrame) -> void:
+	var fade := _bump_strength * Ease.decay(_bump_t, 5.0)
+	var rock := cos(_bump_t * 17.0)
+	if _bump_side != 0:
+		frame.body.lean += _bump_side * 9.0 * fade * rock
+		frame.body.squash(0.03 * fade * absf(rock))
+	else:
+		frame.body.squash(0.12 * fade * rock)
+	if state != State.SLEEP and _bump_t < 0.45:
+		frame.limbs.face = LimbPose.Face.WIDE
 
 
 func _random_idle() -> float:
@@ -756,7 +1025,7 @@ func _choose_next() -> void:
 	if _settings.wander and r < 0.45 and _try_start_walk():
 		return
 	if _settings.auto_dance and r < 0.63:
-		start_random_dance(1 + _rng.randi_range(0, 1))
+		start_random_dance(1 + _rng.randi_range(0, 1), _room_to_travel())
 		return
 	# A character with no actions sits down instead, as it always has.
 	if _settings.auto_actions and r >= 0.63 and r < 0.68 and start_random_action():
@@ -769,18 +1038,56 @@ func _choose_next() -> void:
 		_set_state(State.IDLE, _random_idle(), 0.0)
 
 
+## Picks somewhere to wander to and sets off, returning true; or returns false to do something
+## else. On its own a mate may pick anywhere on the screen (and does something else when that is
+## too close by). Next to other mates it only picks a spot along its free stretch of floor
+## ([method free_span]) at least [constant SHORTEST_WALK] of its height away, so the others never
+## cut its walk short; and when the others leave it no such spot (see [method _look_round]), it
+## turns round instead, which counts as its move (true).
 func _try_start_walk() -> bool:
-	var lo := left_x + EDGE_MARGIN * height
-	var hi := right_x - EDGE_MARGIN * height
+	var lo := min_x()
+	var hi := max_x()
 	if hi - lo < height:
 		return false
-	var target := lo + _rng.randf() * (hi - lo)
-	if absf(target - _base_x) < 0.8 * height:
-		return false
+	var free := free_span()
+	var shortest := SHORTEST_WALK * height
+	var target: float
+	if free == Vector2(lo, hi):
+		target = lo + _rng.randf() * (hi - lo)
+		if absf(target - _base_x) < shortest:
+			return false
+	else:
+		# The parts of the free stretch far enough away, to the left and to the right.
+		var left := maxf(0.0, _base_x - shortest - free.x)
+		var right := maxf(0.0, free.y - _base_x - shortest)
+		if left + right < 1.0:
+			_look_round()
+			return true
+		var pick := _rng.randf() * (left + right)
+		target = free.x + pick if pick < left else _base_x + shortest + (pick - left)
 	_walk_target = target
+	_wandering = true
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
 	return true
+
+
+## True if a mate choosing a dance by itself may pick moves that travel across the floor: always
+## when it has the screen to itself (or the mates do not bump into each other), otherwise only
+## with room for them ([constant TRAVEL_ROOM]) on one side of its free stretch of floor
+## ([method free_span]), so that it does not dance into the others and shove them along.
+func _room_to_travel() -> bool:
+	var free := free_span()
+	if free == Vector2(min_x(), max_x()):
+		return true
+	return maxf(free.y - foot_x, foot_x - free.x) >= TRAVEL_ROOM * height
+
+
+## Hemmed in by the other mates (or by them and a screen edge), with nowhere to wander to: the
+## mate turns round to look the other way, and stands a little while before choosing again.
+func _look_round() -> void:
+	facing = -facing
+	_set_state(State.IDLE, 1.5 + _rng.randf() * 2.5, 0.0)
 
 
 ## While the mouse is over the mate, it smiles and looks at the pointer.
@@ -905,12 +1212,15 @@ func _sleep_frame(dt: float) -> MoveFrame:
 	return f
 
 
-## Returns [pose, clip name] for the move being danced right now.
+## Returns [pose, clip name] for the move being danced right now. Once the dance is over, the
+## pose is the idle one (as [method _walk_frame] gives on arriving): going back to idling has
+## already made where the last pose left the feet the new spot to stand on, so the last pose
+## itself would move them on by its sway for one frame and then straight back.
 func _dance_frame() -> Array:
 	var s := _session
 	if s == null:
 		_set_state(State.IDLE, _random_idle(), 0.3)
-		return [_last, "idle"]
+		return [_idle_frame(), "idle"]
 
 	s.update(beat)
 	if s.finished:
@@ -918,7 +1228,7 @@ func _dance_frame() -> Array:
 			leave_gathering(true)
 		_session = null
 		_set_state(State.IDLE, _random_idle(), 0.3)
-		return [_last, "idle"]
+		return [_idle_frame(), "idle"]
 
 	var t := beat - s.start_beat
 	if s.serial != _seen_serial:
@@ -940,11 +1250,15 @@ func _dance_frame() -> Array:
 	return [f, move_clip]
 
 
-## Travelling moves head towards whichever side has room for them.
+## Travelling moves head towards whichever side has room for them: up to the screen edge, and, for
+## a mate dancing on its own, up to the other mates as well ([method free_span]), so that it does
+## not dance straight into one and shove it along the floor. (In the dance party every dancer goes
+## the shared way, unless a screen edge is in the way.)
 func _pick_direction(s: DanceSession) -> int:
-	var room_right := right_x - EDGE_MARGIN * height - foot_x
-	var room_left := foot_x - left_x - EDGE_MARGIN * height
 	var shared := s == _conductor.session or (_gathering != null and s == _gathering.session)
+	var free := Vector2(min_x(), max_x()) if shared else free_span()
+	var room_right := free.y - foot_x
+	var room_left := foot_x - free.x
 	var preferred: int
 	if shared:
 		preferred = s.dir
@@ -961,6 +1275,16 @@ func _pick_direction(s: DanceSession) -> int:
 	if room_other >= need:
 		return -preferred
 	return 1 if room_right >= room_left else -1
+
+
+## How fast the mouse has been carrying the mate lately (pixels per second): the throwing speed.
+func _drag_velocity() -> Vector2:
+	var n := _sample_t.size()
+	if n >= 2:
+		var duration := _sample_t[n - 1] - _sample_t[0]
+		if duration > 0.015:
+			return Vector2((_sample_x[n - 1] - _sample_x[0]) / duration, (_sample_y[n - 1] - _sample_y[0]) / duration)
+	return Vector2.ZERO
 
 
 ## Returns [pose, clip name] for the action being done right now.
@@ -1003,7 +1327,6 @@ func _act_frame(dt: float) -> Array:
 
 func _drag_frame(dt: float) -> MoveFrame:
 	var vx := (_drag_x - _base_x) / dt if dt > 0.0 else 0.0
-	_drag_speed = lerpf(_drag_speed, vx, 1.0 - exp(-dt * 18.0))
 	_base_x = _drag_x
 	# Carried down past the floor, it stays on the floor and is slid along it.
 	_base_y = minf(_drag_y, floor_y) if _settings.keep_on_floor else _drag_y
@@ -1034,22 +1357,28 @@ func _drag_frame(dt: float) -> MoveFrame:
 	return f
 
 
+## Moves a falling or thrown mate on by [param dt] seconds: gravity, the air slowing it sideways,
+## bouncing off the screen edges and landing on the floor. Returns its pose.
 func _fall_frame(dt: float) -> MoveFrame:
 	_vy += GRAVITY_ACCEL * height * dt
-	_vx *= exp(-0.4 * dt)
+	var slowing := exp(-AIR_DRAG * dt)
+	_vx *= slowing
+	_own_vx *= slowing
 	_base_x += _vx * dt
-	_base_y += _vy * dt
+	_base_y += fall_in_frame(_vy, height, dt)
 
-	# Bounce off the sides and the top of the screen.
+	# Bounce off the sides and the top of the screen. (What it bounces off with is all its own.)
 	var lo := left_x + EDGE_MARGIN * height
 	var hi := right_x - EDGE_MARGIN * height
 	if hi > lo:
 		if _base_x < lo:
 			_base_x = lo
 			_vx = absf(_vx) * 0.55
+			_own_vx = _vx
 		elif _base_x > hi:
 			_base_x = hi
 			_vx = -absf(_vx) * 0.55
+			_own_vx = _vx
 	if _base_y < top_y + height and _vy < 0.0:
 		_base_y = top_y + height
 		_vy = absf(_vy) * 0.3
@@ -1073,6 +1402,7 @@ func _fall_frame(dt: float) -> MoveFrame:
 			# A hard landing gets one bounce.
 			_vy = -_vy * 0.36
 			_vx *= 0.7
+			_own_vx *= 0.7
 			_emit(DanceMove.Fx.STOMP)
 		else:
 			_impact = clampf(_vy / (6.0 * height), 0.3, 1.0)
@@ -1084,151 +1414,17 @@ func _fall_frame(dt: float) -> MoveFrame:
 	return f
 
 
-# ---- The other mates ------------------------------------------------------------
-
-## True for a mate that is staying where it is: not walking by, and not being taken somewhere by
-## a dance or an action.
-func standing() -> bool:
-	if state == State.IDLE or state == State.SIT or state == State.SLEEP:
-		return true
-	return state == State.DANCE and _session != null and not _session.current.travels
-
-
-## Keeps this mate out of the others. In the air it bounces off whatever it hits, and what it
-## hits is knocked flying, or shoved if it was hit gently. On the floor it is pushed along by a
-## mate that is being carried, or batted away by one swung at it, and two mates standing in the
-## same place step apart. A mate that is walking, or that a dance or an action is taking
-## somewhere, goes past the others as if behind them.
-func _collide(others: Crowd, dt: float) -> void:
-	if state == State.DRAG:
-		return  # in the hand, it is the others that give way
-	for other in others.mates:
-		if other == self:
-			continue
-		# Each is a box standing on its feet. They have collided if the boxes overlap.
-		var dx := foot_x - other.foot_x
-		var over_x := half_width() + other.half_width() - absf(dx)
-		if over_x <= 0.0:
-			continue
-		var bottom := foot_y - body.y * height
-		var theirs := other.foot_y - other.body.y * other.height
-		var over_y := minf(bottom, theirs) - maxf(bottom - BODY_TALL * height, theirs - BODY_TALL * other.height)
-		if over_y <= 0.0:
-			continue
-		var away := 1 if dx > 0.0 else -1 if dx < 0.0 else (-1 if others.index_of(self) < others.index_of(other) else 1)
-
-		if state == State.FALL:
-			_bounce(other, away, over_x, over_y, bottom, theirs)
-		elif other.state == State.DRAG:
-			_give_way(other, away, over_x)
-		elif standing() and other.standing():
-			_base_x += away * minf(over_x / 2.0, 2.2 * height * dt)
-
-
-## In the air, and into another mate: off it, and it feels the blow.
-func _bounce(other: MateBrain, away: int, over_x: float, over_y: float, bottom: float, theirs: float) -> void:
-	# Coming down on top of it: up off its head, and to one side.
-	if _vy > 0.0 and over_y < over_x and bottom < theirs - 0.45 * other.height:
-		_base_y -= over_y
-		if _bump_rest > 0.0:
-			return
-		_bump_rest = 0.12
-		var hard := absf(_vy) / height
-		_vy = -maxf(absf(_vy) * 0.5, 4.5 * height)
-		_vx += away * (1.0 + _rng.randf()) * height
-		other.squashed(clampf(hard / 9.0, 0.4, 1.0))
-		_bonk(foot_x, theirs - BODY_TALL * other.height)
-		return
-
-	_base_x += away * over_x
-	var closing := -away * (_vx - other.velocity_x())  # how fast the two are coming together
-	if closing <= 0.0 or _bump_rest > 0.0:
-		return
-	_bump_rest = 0.12
-	_vx = other.velocity_x() + away * closing * 0.5
-	_bonk(foot_x - away * half_width(), minf(bottom, theirs) - 0.5 * minf(height, other.height))
-	other.hit(-away * closing)
-
-
-## On the floor, with a mate that is being carried pushed into this one.
-func _give_way(other: MateBrain, away: int, over_x: float) -> void:
-	var swing := other.velocity_x() * away  # how fast it is being swung this way
-	if swing > KNOCK_SPEED * height and _settings.gravity and _bump_rest <= 0.0:
-		_bonk(foot_x - away * half_width(), foot_y - 0.5 * height)
-		knock(away * swing * 0.6, -(2.2 + minf(swing / height * 0.25, 4.0)) * height)
-		return
-	_base_x += away * over_x
-	if _bump_rest <= 0.0 and swing > 0.4 * height:
-		_bump_rest = 0.5
-		squashed(0.35)
-
-
-## Another mate has run into this one, at [param speed] pixels a second (less than nothing is
-## from the right). Hit hard, it is knocked flying; hit gently, it is shoved along the floor.
-func hit(speed: float) -> void:
-	_bump_rest = 0.12
-	if state == State.DRAG:
-		return
-	if state == State.FALL:
-		_vx += speed * 0.5
-		return
-	if absf(speed) > KNOCK_SPEED * height and _settings.gravity:
-		knock(speed * 0.55, -minf(1.5 + absf(speed) / height * 0.3, 7.0) * height)
-	else:
-		_shove += speed * 0.45
-		squashed(0.5)
-
-
-## Sends the mate flying, as when another is thrown at it. It drops whatever it was doing.
-func knock(vx: float, vy: float) -> void:
-	_stop_own_session()
-	_awake = 0.0
-	_swing = 0.0
-	_swing_v = 0.0
-	_shove = 0.0
-	_bump_rest = 0.15
-	# Clear of the floor, or it would land before it had left.
-	_base_y = minf(_base_y, floor_y) - 2.0
-	drop(vx, minf(vy, -0.5 * height))
-
-
-## Squashes and springs back, as it does on landing: something has come down on it or bumped it.
-func squashed(strength: float) -> void:
-	_impact = strength
-	_land_t = 0.0
-
-
-## A few stars where two mates have knocked together.
-func _bonk(x: float, y: float) -> void:
-	if not _settings.effects:
-		return
-	for _i in range(5):
-		var a := _rng.randf() * TAU
-		var v := (0.5 + _rng.randf() * 0.7) * height
-		var life := 0.35 + _rng.randf() * 0.25
-		var p := Particle.new()
-		p.kind = Particle.Kind.STAR
-		p.x = x
-		p.y = y
-		p.vx = cos(a) * v
-		p.vy = sin(a) * v - 0.3 * height
-		p.life = life
-		p.max_life = life
-		p.size = 0.04 + _rng.randf() * 0.035
-		p.vrot = (_rng.randf() - 0.5) * 8.0
-		p.color = Color("#ffe27a")
-		particles.add(p)
-
+# ---- Meeting up (see MeetUps and Gathering) -----------------------------------------
 
 ## How far apart two mates stand when they get together, feet to feet, in pixels.
 func _meeting_gap(other: MateBrain) -> float:
-	return half_width() + other.half_width() + 0.2 * maxf(height, other.height)
+	return MateCrowd.half_width(self) + MateCrowd.half_width(other) + 0.2 * maxf(height, other.height)
 
 
-## Whether [param asker] could get together with this mate now.
+## Whether [param asker] could get together with this mate now: in the same place (the same
+## screen, or the room) and on the same floor, and not busy.
 func open_to(asker: MateBrain) -> bool:
-	# On the same floor: another monitor's can be higher or lower.
-	if absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height):
+	if not MateCrowd.same_place(self, asker) or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height):
 		return false
 	if _gathering != null:
 		return not _gathering.over(beat) and (state == State.IDLE or state == State.DANCE)
@@ -1238,7 +1434,7 @@ func open_to(asker: MateBrain) -> bool:
 ## Has this mate take notice of the others. One that is right beside it, it gets together with:
 ## they say hello and dance (see [Gathering]). One that is a little way off, it walks over to.
 ## After a get-together it has had enough company for a while.
-func _mingle(others: Crowd) -> void:
+func _mingle(others: MeetUps) -> void:
 	if not _settings.mingle or _conductor.party_on:
 		# Not wanted; or the party is on, and everyone is dancing already.
 		leave_gathering(false)
@@ -1268,7 +1464,7 @@ func _mingle(others: Crowd) -> void:
 
 ## Sets off to see one of the other mates, wherever on the floor it is. False if there is none to see.
 func _try_visit() -> bool:
-	var others := crowd()
+	var others := meet_ups()
 	if not _settings.mingle or _mingle_rest > 0.0 or _conductor.party_on or others == null or others.mates.size() < 2:
 		return false
 	var open: Array[MateBrain] = []
@@ -1281,13 +1477,15 @@ func _try_visit() -> bool:
 	return state == State.WALK
 
 
-## Walks over to stand beside [param other], on the side of it this one is on already.
+## Walks over to stand beside [param other], on the side of it this one is on already. (A walk it
+## was sent on, not one it chose: the other mates do not cut it short, see [method set_free_span].)
 func _visit(other: MateBrain) -> void:
 	var side := 1 if foot_x >= other.foot_x else -1
 	var target := _clamp_x(other.foot_x + side * _meeting_gap(other))
 	if absf(target - _base_x) < 0.1 * height:
 		return  # as near as it can get
 	_walk_target = target
+	_wandering = false
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
 	_visiting = weakref(other)

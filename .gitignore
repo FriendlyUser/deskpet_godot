@@ -23,3 +23,8 @@ steam_appid.txt
 characters/*/_source/preview.png
 characters/*/_source/still.png
 characters/*/_source/*.png.import
+# The pictures Sherlock and Dracula are made from are not kept in the repository. To rebuild
+# either buddy, put its picture in its _source folder as reference.jpg (see the README there).
+characters/sherlock/_source/reference.jpg
+characters/dracula/_source/reference.jpg
+characters/*/_source/*.jpg.import

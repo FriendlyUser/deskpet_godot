@@ -41,6 +41,7 @@ var _action := 0
 # no size yet, so this waits for the first frame the canvas is really there.
 var _needs_placing := true
 var _frame := CharacterFrame.new()
+var _own_library := false  # true when the preview made its library itself (see _notification)
 
 var _character_list: OptionButton
 var _action_list: OptionButton
@@ -61,6 +62,7 @@ func _ready() -> void:
 	conductor = Conductor.new(clock)
 	if library == null:
 		library = CharacterLibrary.new()
+		_own_library = true
 	if not embedded:
 		library.scan()
 	_build_ui()
@@ -74,6 +76,13 @@ func _ready() -> void:
 			start = i
 	_character_list.select(start)
 	_use_character(start)
+
+
+## A library the preview made itself is closed as the preview goes, so the buddies it loaded
+## stop their background work. (Buddy Studio closes the one it passes.)
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _own_library and library != null:
+		library.close_all()
 
 
 ## Looks for characters again (after one was added or changed), keeping the one shown.

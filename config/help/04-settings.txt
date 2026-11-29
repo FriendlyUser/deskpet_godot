@@ -5,7 +5,7 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | Card | What is on it |
 | --- | --- |
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
-| **What the mates do** | Wander around, dance and do actions on its own, bump into each other, meet up and dance together, fall when dropped, notes and sparkles, the tempo, and **Smoothness**. |
+| **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo, and **Smoothness**. |
 | **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
 | **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
@@ -18,6 +18,9 @@ On this computer that is:
 `{characters_folder}`
 **Change...** picks another folder (the characters that come with the app stay available). **Use the usual folder** goes back.
 
+## Mates bump into each other
+With it on (the usual), buddies on the same screen do not walk through one another: one that walks into another turns round, a thrown one bounces off, and one dropped on another's head bounces or slips off beside it. Switch it off to let them pass through each other.
+
 ## Break reminders
 Pick a buddy at the top of the card, switch on **Remind me to take breaks**, and choose how often. Every so often that buddy catches your eye (a hop, a little dance, or one of its own dances or actions: **What it does**) and shows its message above its head; leave **Message** empty for its usual one. Click the buddy to put the note away. Each buddy keeps its own reminder, counted while it is on the desktop, and time away from the computer (five minutes or more without the keyboard or mouse, where {app} can tell) counts as a break. **Try it now** shows it straight away.
 
@@ -28,7 +31,7 @@ How far above the taskbar the buddies stand: at 0 (the usual) they stand on it; 
 The help pages, and the names of the buddies and of their own dances, stay in English. The translations were made with the help of an AI model.
 
 ## Smoothness
-How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120 or 144 Hz screen.
+How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120, 144 or 240 Hz screen.
 
 ## Full-screen games and videos
 With **Hide during full-screen games and videos** on (the usual), a buddy steps aside while a full-screen game or video is in front on its screen, and comes back where it was when it closes. Buddies on other screens carry on. {app} only looks at which window is in front, about once a second, the way any program may: it adds nothing to the game and watches no keys, so anti-cheat software has nothing to object to. (Windows and Linux; on a Mac a full-screen app has a desktop of its own, where the buddies are not shown anyway.)
