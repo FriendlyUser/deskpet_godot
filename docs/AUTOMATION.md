@@ -42,7 +42,7 @@ already in your characters folder, `inbox_mode` decides what happens:
 
 | `inbox_mode` | What happens |
 | --- | --- |
-| `"update"` (default) | Its files are added to the existing buddy, replacing files with the same name. An animation that gets a new picture is pointed at it, keeping its menu name. Everything else stays. |
+| `"update"` (default) | Its files are added to the existing buddy, replacing files with the same name (an old file a new one takes the place of is moved into the buddy's `_removed` folder). An animation that gets a new picture is pointed at it, keeping its menu name. Everything else stays. |
 | `"replace"` | The old buddy is replaced completely. |
 | `"new"` | Both are kept; the new one gets a number (`kori-2`). |
 
