@@ -123,7 +123,7 @@
   page says the translations are AI-made.
 
 ### Fixed
-- **Biscuit and Frankie have break reminder messages of their own** ("Walkies!" and "It's
+- **Biscuit and Frankie have break reminder messages of their own** ("Woof!" and "It's
   alive!"), in English, Simplified Chinese and Japanese. They were the only buddies that come
   with the app to say just the usual "Time for a break!", though the break reminders (below)
   promise each its own. A check now goes through every buddy that comes with the app, so a new
