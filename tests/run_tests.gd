@@ -1821,6 +1821,17 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
+	# Twiga and Kibo, the newest buddies, have a message of their own too, and their plain dance
+	# can be their reminder.
+	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"]]:
+		var id: String = newer[0]
+		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
+		reminder.sit()
+		reminder.remind("dance")
+		_check(BreakReminders.message_for(id) == Labels.text(newer[1])
+			and BreakReminders.message_for(id) != Labels.text("break.message") and reminder.is_dancing()
+			and reminder.current_move_name() == newer[2],
+			"%s says its own thing, and its plain \"dance\" (%s) can be its reminder" % [id, newer[2]])
 	library.close_all()
 
 

@@ -58,18 +58,24 @@
   script has that option now, and makes the same sheets as before. `docs/MAKING_CHARACTERS.md`
   points to Twiga's script for an animal that sits up holding something and has a long neck,
   and to Kibo's for one that faces you.
+- With the mates that meet up and the break reminders (below), Twiga and Kibo meet up and dance
+  with the other mates as any buddy does, and each has a break reminder message of its own
+  ("Reach for the treetops!" and "Swing into a break!"), in English, Simplified Chinese and
+  Japanese; either can remind you with any of its dances, its plain one too. The Chinese and
+  Japanese About pages name them as the English one does. Neither has an action.
 - The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
   (`docs/buddies.gif`) are recorded again and show all fourteen buddies, seven at a time:
   Twiga and Kibo are new in them, and Kibo drums on his chest in the round of the buddies' own
   dances.
 
 ### Checked
-- On Godot 4.8 RC 1: the 1005 headless checks (20 of them Twiga's and Kibo's own, and their
-  turns in the library, the simulated-life and the every-buddy collision checks), the
-  command-line check, where `--check-character` says "Everything looks good" for both (47), the
-  desktop tour (53), the quit check (3 of 3 rounds, with fourteen buddies), and the app for 40
-  seconds with Twiga, Kibo, Biscuit and Pebble as mates, on the desktop and in one window, with
-  no script error.
+- On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
+  reminders and the languages (below): the 1076 headless checks (22 of them Twiga's and Kibo's
+  own, and their turns in the library, the simulated-life and the every-buddy collision
+  checks), the command-line check, where `--check-character` says "Everything looks good" for
+  both (47), the desktop tour (71), the quit check (3 of 3 rounds, with fourteen buddies), and
+  the app with Twiga, Kibo, Biscuit and Kori as mates meeting up and dancing together, for a
+  minute on the desktop and half a minute in one window, with no script error.
 
 ## Unreleased: mates that notice each other, actions, the floor, break reminders, Chinese and Japanese
 
