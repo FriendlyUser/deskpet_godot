@@ -15,7 +15,7 @@ extends Node
 ##   making buddies, in a window of its own.
 ## [br]- [BeatClock] and [Conductor]: the music's beat and the dance party.
 ## [br]- [MateStage]: one per mate; a window with a [MateBrain] (what it does) and a
-##   [MateView] (how it is drawn).
+##   [MateView] (how it is drawn). [MateCrowd] lets mates on the same screen bump into each other.
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -57,6 +57,7 @@ var _release_timer: Timer
 var _minute_timer: Timer
 var _presence_timer: Timer
 var _frame_rate_timer: Timer
+var _settings_timer: Timer
 # The brain that last did something, so an achievement is shown by the mate that earned it.
 var _last_active: MateBrain
 var _inbox_timer: Timer
@@ -66,6 +67,15 @@ var _inbox_busy := false
 # over the mates on a phone.
 var _studio: Node
 var _studio_holder: Node
+# Buddy Studio when it is the whole app (--studio): closing the window asks it first.
+var _studio_only: Node
+# The frame the mates last bumped into each other in (see bump_mates).
+var _bumped_frame := -1
+# True while the dance party asked for on the command line (--dance) is on: nobody started it,
+# so what the mates dance in it is not counted towards the achievements.
+var _party_from_options := false
+# The fastest screen's refresh rate, once looked up (see _fastest_refresh); -1 until then.
+var _refresh := -1.0
 
 
 func _ready() -> void:
@@ -109,7 +119,15 @@ func _ready() -> void:
 	else:
 		settings = AppSettings.load_from_disk()
 	Engine.max_fps = settings.fps_limit()
+	# Draw a frame only when something on screen changed. A mate that stands still is then not
+	# drawn again (see MateStage and MatePicture), Buddy Studio only when something in it
+	# changes, and the system is not asked to put an unchanged window on the screen again (on
+	# Windows each new frame of a see-through window makes the desktop compositor redo it).
+	# Not on phones and tablets: there the app stopped answering touches with it on (the
+	# Android try-out in CI, Godot 4.8), and the frame-rate cap already keeps the room calm.
+	OS.low_processor_usage_mode = not Platform.is_mobile()
 	Platform.interface_scale = settings.ui_scale
+	_watch_settings()
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
 	_start_achievements()
@@ -120,6 +138,10 @@ func _ready() -> void:
 		# Buddy Studio on its own (--studio): the same Studio as in the menu, in this window.
 		_run_studio_only()
 		return
+	settings.shows_mates = true
+	# Closing the window goes through quit(), which asks Buddy Studio first if it is open with
+	# changes not saved yet.
+	get_tree().auto_accept_quit = false
 
 	var inside := Platform.inside_window()
 	if Engine.is_embedded_in_editor() and not inside:
@@ -139,6 +161,8 @@ func _ready() -> void:
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 
+	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
+	process_priority = 100
 	if inside:
 		_set_up_room()
 	else:
@@ -187,6 +211,18 @@ func _ready() -> void:
 	_update_presence.call_deferred()
 
 
+## Every change to the settings is passed on (see [method apply_settings]), however it was
+## made: the Settings page, a mate's menu, or another copy of the app (Buddy Studio on its own
+## and the mates can run at once), whose saves are looked for every couple of seconds.
+func _watch_settings() -> void:
+	settings.changed.connect(apply_settings)
+	_settings_timer = Timer.new()
+	_settings_timer.wait_time = 2.0
+	_settings_timer.timeout.connect(settings.take_over_saved)
+	add_child(_settings_timer)
+	_settings_timer.start()
+
+
 # ---- Steam and achievements ---------------------------------------------------------------
 
 ## Starts Steam, if this build is on Steam (see [SteamService]). Returns true if the app must
@@ -228,6 +264,10 @@ func _start_achievements() -> void:
 ## Counts what a mate did towards the achievements (see [signal MateBrain.happened]).
 func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
 	_last_active = brain
+	if _party_from_options and (what == "dance" or what == "move"):
+		if conductor.party_on:
+			return
+		_party_from_options = false
 	match what:
 		"poke":
 			achievements.add("pokes")
@@ -302,7 +342,9 @@ func _update_frame_rate() -> void:
 	for stage in stages:
 		busiest = maxi(busiest, stage.activity())
 	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
-	Engine.max_fps = choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+	var rate := choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+	Engine.max_fps = rate
+	OS.low_processor_usage_mode_sleep_usec = rest_between_frames(rate, _fastest_refresh() if rate == 0 else 0.0)
 
 
 ## How many frames a second to draw at most (0 = no limit). [param cap] is the Smoothness the
@@ -310,7 +352,8 @@ func _update_frame_rate() -> void:
 ## moves gets the full [param cap]; resting ones 30 (a picture buddy's own animations run at
 ## about 10 frames a second, and a standing buddy only breathes); sleeping ones 15; and while
 ## every mate is hidden for a full-screen game, 5. Buddy Studio, while open, gets the full cap.
-## [param on_battery] limits it all to 30.
+## [param on_battery] limits it all to 30. (This is how often the app looks; a resting mate is
+## only drawn on the frames where it would look different: see [MatePicture].)
 static func choose_frame_rate(cap: int, studio_open: bool, busiest: int, on_battery: bool) -> int:
 	var wanted := cap
 	if not studio_open:
@@ -326,6 +369,32 @@ static func choose_frame_rate(cap: int, studio_open: bool, busiest: int, on_batt
 	if on_battery and (wanted == 0 or wanted > 30):
 		wanted = 30
 	return wanted
+
+
+## How long the app waits before it looks at the mates again, in microseconds ([member
+## OS.low_processor_usage_mode_sleep_usec]), when it draws at most [param rate] frames a second
+## (0 = as fast as the screen) and the fastest screen shows [param refresh] a second (0 if not
+## known). Godot's usual wait, 6.9 ms, would hold the app to 145 frames a second, so "As smooth as
+## the screen" waits less on a faster screen (a 165 or 240 Hz one). Any other rate is kept by
+## [member Engine.max_fps], and the usual wait is shorter than that.
+static func rest_between_frames(rate: int, refresh: float) -> int:
+	var usual: int = ProjectSettings.get_setting("application/run/low_processor_mode_sleep_usec", 6900)
+	if rate == 0 and is_finite(refresh) and refresh > 0.0:
+		return mini(usual, int(1000000.0 / refresh))
+	return usual
+
+
+## The refresh rate of the fastest screen, in frames a second (0 if no screen says: a screen
+## that does not know gives -1, or on X11 without a refresh rate not even a number). Looked up
+## once, the first time "As smooth as the screen" needs it.
+func _fastest_refresh() -> float:
+	if _refresh < 0.0:
+		_refresh = 0.0
+		for screen in range(DisplayServer.get_screen_count()):
+			var refresh := DisplayServer.screen_get_refresh_rate(screen)
+			if is_finite(refresh) and refresh > _refresh:
+				_refresh = refresh
+	return _refresh
 
 
 ## Tells Steam what the first mate is up to (shown to the player's friends).
@@ -353,9 +422,12 @@ func _run_studio_only() -> void:
 	var window := get_window()
 	window.min_size = Vector2i(800, 560)  # (in points: scaled for the screen by make_window_ordinary)
 	StudioUI.make_window_ordinary(window, Labels.text("app.studio_title"), Vector2i(1280, 820))
-	# Buddy Studio on its own only needs drawing when something in it changes.
-	OS.low_processor_usage_mode = true
-	add_child(_new_studio("settings", null, false))
+	# (Buddy Studio is only drawn when something in it changes: see low_processor_usage_mode.)
+	_studio_only = _new_studio("settings", null, false)
+	add_child(_studio_only)
+	_update_frame_rate()  # (so Smoothness and the battery saver apply from the start, not only after a change)
+	# Closing the window quits only once unsaved animation changes are saved or let go.
+	get_tree().auto_accept_quit = false
 
 
 ## Explains, inside the editor's game view, how to let the mates out onto the desktop.
@@ -378,7 +450,12 @@ func _show_embedding_help() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_CLOSE_REQUEST:
-			quit()
+			# (Asked once this notification has been passed on, so the question Buddy Studio
+			# may put up is not handed the same close request.)
+			if _studio_only != null:
+				_studio_only.call_deferred("close_when_done", quit)
+			else:
+				call_deferred("quit")
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# A phone's Back button closes whatever is on top: a menu or a message box, then
 			# the Settings page, then the app.
@@ -446,6 +523,22 @@ func _spawn_saved_mates() -> void:
 	for i in range(count):
 		var fraction := (i + 1.0) / (count + 1.0) if count > 1 else -1.0
 		_spawn(settings.mates[i], fraction)
+	start_as_asked()
+
+
+## Carries out --dance and --nap: for showing the mates off, and for measuring what each costs.
+## Neither counts towards the achievements (Party Starter, Nap Time...): nobody started that
+## party or caught that nap, it was asked for on the command line.
+func start_as_asked() -> void:
+	var counting := achievements.enabled
+	achievements.enabled = false
+	if options.dance:
+		set_party(true)
+		_party_from_options = true
+	if options.nap:
+		for stage in stages:
+			stage.start_nap()
+	achievements.enabled = counting
 
 
 func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
@@ -486,6 +579,38 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 	return stage
 
 
+# ---- Bumping into each other -----------------------------------------------------------
+
+func _process(delta: float) -> void:
+	bump_mates(delta)
+
+
+## Lets the mates that share a screen (or the room) bump into each other ([MateCrowd]). Called
+## every frame from [method _process], which comes after every mate's own (see [member
+## Node.process_priority] in [method _ready]); should the mates ever be moved from elsewhere,
+## call it once they all have. It does its work once a frame, however often it is called. Mates
+## hidden for a full-screen game are left out. The window of every mate the bumping moved follows
+## it straight away ([method MateStage.follow_brain]).
+func bump_mates(delta: float) -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _bumped_frame or stages.size() < 2 or not settings.collide:
+		return
+	_bumped_frame = frame
+	var taking_part: Array[MateStage] = []
+	var brains: Array[MateBrain] = []
+	var was := PackedFloat64Array()
+	for stage in stages:
+		if stage.brain != null and not stage.paused:
+			taking_part.append(stage)
+			brains.append(stage.brain)
+			was.append(stage.brain.foot_x)
+			was.append(stage.brain.foot_y)
+	MateCrowd.step(brains, delta)
+	for i in range(brains.size()):
+		if brains[i].foot_x != was[2 * i] or brains[i].foot_y != was[2 * i + 1]:
+			taking_part[i].follow_brain()
+
+
 # ---- Commands (from the menus) ---------------------------------------------------------
 
 ## Adds another mate showing the character [param id].
@@ -523,11 +648,15 @@ func remove_mate(stage: MateStage) -> void:
 	else:
 		stages.erase(stage)
 		stage.window.queue_free()
+	if _studio != null and not stages.has(_studio.get("stage")):
+		# The Settings page was about the mate that went: it shows another one instead.
+		_studio.call("set_stage", stages[0])
 	settings.save()
 
 
 ## Starts or stops the dance party.
 func set_party(on: bool) -> void:
+	_party_from_options = false
 	if on and not conductor.party_on:
 		achievements.add("parties")
 	conductor.set_party(on)
@@ -548,21 +677,34 @@ func set_always_on_top(on: bool) -> void:
 
 
 ## Passes on the settings that something other than [AppSettings] has to know about: the
-## tempo to the clock, and "always on top" to the windows. (The rest are read from
-## [member settings] as they are needed.) Called after any setting changed.
+## tempo to the clock, the frame rate and the interface size, and "always on top" to the
+## windows. (The rest are read from [member settings] as they are needed.) Called after any
+## setting changed ([signal AppSettings.changed]).
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
-	Engine.max_fps = settings.fps_limit()
+	_update_frame_rate()
 	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
 		Platform.interface_scale = settings.ui_scale
-		if _studio_holder is Window:
-			StudioUI.ScaleFollower.attach(_studio_holder as Window, (_studio_holder as Window).current_screen)
+		var studio_window := _studio_window()
+		if studio_window != null:
+			StudioUI.ScaleFollower.rescale(studio_window)
 	if room == null:
 		for stage in stages:
-			stage.window.always_on_top = settings.always_on_top
+			# (A mate hidden for a full-screen game is put back on top when it comes back.)
+			var on_top := settings.always_on_top and not stage.paused
+			if stage.window.always_on_top != on_top:
+				stage.window.always_on_top = on_top
 		if fullscreen != null:
 			_apply_fullscreen()
+
+
+## The window Buddy Studio is in while it is open in one: a window of its own, or with
+## --studio the app's own. Null when it is closed, or drawn over the mates in a room.
+func _studio_window() -> Window:
+	if _studio_holder is Window:
+		return _studio_holder
+	return get_window() if options != null and options.studio else null
 
 
 ## Looks for characters again (after the user added or changed one) and reloads every mate's.
@@ -705,7 +847,7 @@ func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
 		window.always_on_top = false
 		window.unfocusable = false
 		window.add_child(_studio)
-		window.close_requested.connect(close_studio)
+		window.close_requested.connect(_close_studio_when_done)
 		_studio_holder = window
 		add_child(window)
 		StudioUI.show_on_current_screen(window, Vector2i(560, 760) if compact else Vector2i(1280, 820))
@@ -722,6 +864,13 @@ func open_help(page_id: String = "", stage: MateStage = null) -> void:
 	open_studio("help", stage)
 	if _studio != null:
 		_studio.call("show_help", page_id)
+
+
+## Closes Buddy Studio's window once nothing would be lost: the Studio asks first if it has
+## animation changes that are not saved yet.
+func _close_studio_when_done() -> void:
+	if _studio != null:
+		_studio.call("close_when_done", close_studio)
 
 
 ## Closes Buddy Studio (or the Settings page), if it is open.
@@ -750,8 +899,18 @@ func show_character_report(near: MateStage) -> void:
 	StudioUI.tell_report(near, Labels.text("app.report_title"), PackChecker.report_for_library(library))
 
 
-## Saves the settings and closes the app.
+## Closes the app (from a mate's menu, the tray icon's menu, or closing the window). If Buddy
+## Studio is open with animation changes that are not saved yet, it asks first, and the app
+## goes on running if the user goes back to them.
 func quit() -> void:
+	if _studio != null and is_instance_valid(_studio):
+		_studio.call("close_when_done", quit_now)
+	else:
+		quit_now()
+
+
+## Saves the settings and closes the app straight away.
+func quit_now() -> void:
 	if conductor != null:
 		settings.save()
 	if achievements != null:
@@ -770,7 +929,9 @@ func quit() -> void:
 ## Lets no new background work start, waits for what is under way (see [BackgroundWork]), and
 ## closes every character, so the mates draw nothing and decode nothing more in the frames
 ## drawn before the app is gone. Godot cannot shut down while background work is still waiting
-## for a thread, so every way out of the app comes through here.
+## for a thread, so every way out of the app comes through here. The buddies' own work is called
+## off first, so what they had queued does not hold the app up.
 func _finish_background_work() -> void:
+	library.call_off_all()
 	BackgroundWork.stop()
 	library.close_all()

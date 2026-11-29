@@ -254,6 +254,8 @@ func _make_tab(key: String) -> Control:
 				tab("ai").call("show_clip", folder, clip)
 				show_tab("ai"))
 			made.connect("saved", func(_folder: String) -> void: refresh())
+			# A buddy picked in the editor's own list is picked in the other tabs too.
+			made.connect("character_picked", select_folder)
 		"preview":
 			made = preload("res://tools/character_preview.tscn").instantiate()
 	if made.has_method("setup"):
@@ -337,19 +339,67 @@ func select_id(id: String) -> void:
 		select(info)
 
 
+## Picks the buddy in [param folder] (if there is one).
+func select_folder(folder: String) -> void:
+	for info in library.available():
+		if info.folder == folder:
+			select(info)
+			return
+
+
+## Calls [param close] once nothing would be lost by closing the Studio (or quitting the app):
+## the Animations tab asks first if it has changes that are not saved yet, and is brought to the
+## front to do so, as the app may be quitting from a mate's menu with the Studio behind other
+## windows. Nothing happens if the user goes back to the changes.
+func close_when_done(close: Callable) -> void:
+	var editor: Node = _built.get("animations")
+	if editor != null and editor.call("has_unsaved_changes"):
+		show_tab("animations")
+		StudioUI.bring_to_front(get_window())
+		editor.call("finish_editing", close)
+	else:
+		close.call()
+
+
+## The pictures and folders of frames in [param folder] that changes not saved yet in the
+## Animations tab still use, for adding [param paths] to that buddy from another tab: adding
+## leaves them where they are (see [method BuddyImporter.add_files]). Empty when that tab was
+## not opened, or has nothing waiting to be saved for that buddy.
+func pictures_in_use(folder: String, paths: PackedStringArray) -> PackedStringArray:
+	var editor: Node = _built.get("animations")
+	return editor.call("pictures_in_use", folder, paths) if editor != null else PackedStringArray()
+
+
 ## Looks for buddies again (after something was added or changed) and picks [param select_after]
-## (an id), or the buddy that was picked before.
-func refresh(select_after: String = "") -> void:
+## (an id), or the buddy that was picked before. If that one has gone, the one the Animations tab
+## moved on to is picked (see [method _instead_of_gone]). [param added] says pictures were just
+## added to a buddy from another tab (see [method report_added]); the Animations tab is told.
+func refresh(select_after: String = "", added: Dictionary = {}) -> void:
 	var keep := select_after if select_after != "" else (_selected.id if _selected != null else "")
 	library.scan()
-	for key: String in ["animations", "preview"]:
-		if _built.has(key):
-			_built[key].call("refresh")
+	if _built.has("animations"):
+		_built["animations"].call("refresh", added)
+	if _built.has("preview"):
+		_built["preview"].call("refresh")
 	characters_changed.emit()
 	var info := library.find(keep)
-	if info == null and not library.available().is_empty():
-		info = library.available()[0]
+	if info == null:
+		info = _instead_of_gone()
 	select(info)
+
+
+## The buddy to pick when the one picked is not there any more (it was deleted, say): the one the
+## Animations tab moved on to, if it has been opened, so every tab shows the same buddy (that tab
+## only shows buddies made of pictures, and the first buddy is the drawn one built into the app);
+## else the first buddy. Null when there are none.
+func _instead_of_gone() -> CharacterLibrary.CharacterInfo:
+	var editor: Node = _built.get("animations")
+	if editor != null:
+		var folder: String = editor.call("edited_folder")
+		for info in library.available():
+			if info.folder == folder:
+				return info
+	return library.available()[0] if not library.available().is_empty() else null
 
 
 ## Shows a message in the title bar.
@@ -392,12 +442,31 @@ func add_paths(paths: PackedStringArray, adopt: bool = false) -> void:
 		func(results: Variant) -> void: report_import(results, adopt))
 
 
+## Shows what adding [param paths] (pictures and GIFs) to the buddy in [param folder] from one of
+## the tabs other than Animations did ([param results]: what [method BuddyImporter.add_files]
+## gave), as [method report_import] does. If they were added, the Animations tab takes the new
+## pictures in the way its own Add pictures does (see its [code]refresh[/code]): an animation
+## renamed there whose old name they have is no clash, and Undo is kept.
+func report_added(folder: String, paths: PackedStringArray, results: Array) -> void:
+	var moved := PackedStringArray()
+	var added := false
+	for result: BuddyImporter.Result in results:
+		moved.append_array(result.set_aside)
+		added = added or result.ok
+	report_import(results, false, {"folder": folder, "paths": paths, "moved": moved} if added else {})
+
+
 ## Shows what an import did, and picks the first buddy it added or changed. With [param adopt],
-## the mate that opened the Studio becomes that buddy.
-func report_import(results: Array, adopt: bool = false) -> void:
+## the mate that opened the Studio becomes that buddy. [param added] is passed on to
+## [method refresh] (see [method report_added]). The whole report is shown in a message box when
+## something could not be added, when there was more than one buddy, or when a file was moved
+## into a buddy's _removed folder (see [member BuddyImporter.Result.set_aside]), so it is known
+## where it went; otherwise the first line is said.
+func report_import(results: Array, adopt: bool = false, added: Dictionary = {}) -> void:
 	var lines := PackedStringArray()
 	var first := ""
 	var problems := false
+	var moved_aside := false
 	for result: BuddyImporter.Result in results:
 		lines.append(result.summary())
 		Log.info(result.summary())
@@ -406,12 +475,13 @@ func report_import(results: Array, adopt: bool = false) -> void:
 		if result.ok and first == "":
 			first = result.id
 		problems = problems or not result.ok
-	refresh(first)
+		moved_aside = moved_aside or (result.ok and not result.set_aside.is_empty())
+	refresh(first, added)
 	if adopt and first != "" and stage != null and is_instance_valid(stage) and stage.brain != null:
 		stage.set_character(first)
 		characters_changed.emit()  # (so the Settings tab shows the mate's new character)
 	say(lines[0].get_slice("\n", 0) if not lines.is_empty() else "", problems)
-	if problems or lines.size() > 1:
+	if problems or lines.size() > 1 or moved_aside:
 		StudioUI.tell(self, Labels.text("app.import_title"), "\n\n".join(lines))
 
 

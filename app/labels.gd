@@ -139,6 +139,7 @@ const DEFAULTS := {
 	"settings.touch_help": "Tap the mate to poke it, double-tap to make it dance, drag it to carry it, and hold a finger on it for the menu.",
 	"settings.behaviour": "What the mates do",
 	"settings.tempo": "Tempo",
+	"settings.collide": "Mates bump into each other",
 	"settings.window": "On the desktop",
 	"settings.characters": "Your characters",
 	"settings.characters_saved_in": "Characters you add or make are saved in:",
@@ -281,6 +282,15 @@ const DEFAULTS := {
 	"editor.heading_timing": "Timing of single frames",
 	"editor.frame_ms": "This frame lasts (milliseconds)",
 	"editor.same_time": "Give every frame the same time again",
+	"editor.rename": "Rename animation",
+	"editor.rename_caption": "New name (walk, sit, dance_spin...)",
+	"editor.undo": "Undo",
+	"editor.unsaved": "Not saved yet",
+	"editor.unsaved_title": "Changes not saved",
+	"editor.unsaved_question": "{name} has changes that are not saved yet. Save them first?",
+	"editor.discard": "Don't save",
+	"editor.fps_per_frame": "Every frame has a time of its own. Press \"Give every frame the same time again\" to use frames per second.",
+	"editor.no_animations": "No animations yet. Type a name under the list (idle, walk, dance_spin...) and press \"Add animation\", then choose its picture.",
 
 	# ---- The character preview (tools/character_preview.gd) -------------------------------------
 	"preview.title": "{app} - character preview",

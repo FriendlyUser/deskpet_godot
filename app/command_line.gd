@@ -24,6 +24,9 @@ Running the mates
                               instead of the mates
   --inside                    Keep the mates inside the app's own window, as on a phone
   --fresh                     Ignore saved settings for this run, and do not save any
+  --dance                     Start with the dance party on (every mate dances until it is
+                              switched off in the menu)
+  --nap                       Start with every mate asleep (until it is clicked)
   --verbose                   Print details while running
   --help                      Show this text and quit
 
@@ -66,6 +69,10 @@ var help := false
 var studio := false
 ## Keep the mates inside the app's own window, as on a phone (--inside). See [Platform].
 var inside := false
+## Start with the dance party on (--dance).
+var dance := false
+## Start with every mate asleep, until it is clicked (--nap).
+var nap := false
 
 ## Paths to add as buddies (--add-character, repeatable).
 var add_characters := PackedStringArray()
@@ -175,6 +182,10 @@ static func parse(args: PackedStringArray) -> CommandLine:
 						o.studio = true
 					"--inside":
 						o.inside = true
+					"--dance":
+						o.dance = true
+					"--nap":
+						o.nap = true
 					"--help", "-h":
 						o.help = true
 					"--update":

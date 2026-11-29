@@ -312,26 +312,45 @@ func _draw_picture() -> void:
 	var writable := _folder != "" and BuddyConfig.is_writable(_folder)
 	if key == "" or not writable:
 		# A reference sheet, or a buddy that cannot be changed: keep the picture to one side.
-		var place := _folder.path_join("_ai").path_join(file) if writable \
-				else BuddyConfig.current().exports().path_join(BuddyImporter.make_id(_name.text) + "_" + file)
-		DirAccess.make_dir_recursive_absolute(place.get_base_dir())
-		var error := image.save_png(place)
-		if error != OK:
-			_studio.say("Could not write %s (%s)" % [place, error_string(error)], true)
-		else:
-			_studio.say(Labels.text("studio.ai_saved", {"path": ProjectSettings.globalize_path(place)}))
+		_keep_to_one_side(image, file, writable)
 		return
-	# An animation: add it to the buddy like any other sprite.
+	_add_to_buddy(image, file)
+
+
+## Saves the picture the AI drew, [param image], to one side as [param file]: in the buddy's _ai
+## folder if it can be changed ([param writable]), else in the exports folder. One drawn before
+## is never written over: the new one gets a name of its own ("reference (2).png"). Says where it
+## went, and returns that ("" if it could not be written).
+func _keep_to_one_side(image: Image, file: String, writable: bool) -> String:
+	var place := _folder.path_join("_ai").path_join(file) if writable \
+			else BuddyConfig.current().exports().path_join(BuddyImporter.make_id(_name.text) + "_" + file)
+	DirAccess.make_dir_recursive_absolute(place.get_base_dir())
+	place = BuddyImporter._free_name(place.get_base_dir(), place.get_file())
+	var error := image.save_png(place)
+	if error != OK:
+		_studio.say("Could not write %s (%s)" % [place, error_string(error)], true)
+		return ""
+	_studio.say(Labels.text("studio.ai_saved", {"path": ProjectSettings.globalize_path(place)}))
+	return place
+
+
+## Adds the picture the AI drew, [param image], to the buddy as [param file] (walk_8x1.png...),
+## like any other sprite. Pictures that changes not saved yet in the Animations tab still use are
+## not moved aside, and that tab then takes the new one in as its own Add pictures does (see
+## [method BuddyStudio.report_added]).
+func _add_to_buddy(image: Image, file: String) -> void:
 	var temp := "user://.ai_tmp".path_join(file)
 	DirAccess.make_dir_recursive_absolute(temp.get_base_dir())
 	if image.save_png(temp) != OK:
 		_studio.say("Could not write %s" % temp, true)
 		return
-	var result := BuddyImporter.add_files(_folder, PackedStringArray([temp]))
+	var paths := PackedStringArray([temp])
+	var in_use: PackedStringArray = _studio.call("pictures_in_use", _folder, paths)
+	var result := BuddyImporter.add_files(_folder, paths, "", in_use)
 	DirAccess.remove_absolute(temp)
 	if result.ok:
 		result.notes.append(Labels.text("studio.ai_drawn_check", {"file": file}))
-	_studio.report_import([result])
+	_studio.call("report_added", _folder, paths, [result])
 
 
 ## Saves the prompt as a text file in the buddy's _ai folder (which the app ignores).

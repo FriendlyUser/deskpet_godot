@@ -399,9 +399,11 @@ func paint(p: Painter, frame: CharacterFrame) -> void:
 	# ... more shapes, using frame.limbs for the pose
 ```
 
-`paint` is called for every frame. Shapes are drawn in order, so draw what is at the back
-first. The app has already moved, turned, squashed and mirrored everything for the dance move,
-so you only ever draw the character standing upright, facing right.
+`paint` is called each time the mate is drawn. While it stands still that is only when its pose
+has changed, or, for animations of its own that the pose does not show (lights that blink, say),
+`ambient_fps` times a second (10 unless you set another). Shapes are drawn in order, so draw
+what is at the back first. The app has already moved, turned, squashed and mirrored everything
+for the dance move, so you only ever draw the character standing upright, facing right.
 
 ### Character units
 

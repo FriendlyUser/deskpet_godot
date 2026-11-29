@@ -50,10 +50,135 @@
   processor then, what was closed or died, and how much memory and storage were left.
 
 ### Checked
-- On Godot 4.8 RC 1: the 531 headless checks (9 of them Biscuit's own, and its turns in the
-  library and simulated-life checks), the command-line check, where `--check-character` says
-  "Everything looks good" for it (45), the desktop tour (53) and the quit check (3 of 3 rounds,
-  with twelve buddies).
+- On Godot 4.8 RC 1, together with the lighter app and the mates that bump into each other
+  (below): the 975 headless checks (9 of them Biscuit's own, and its turns in the library, the
+  simulated-life and the every-buddy collision checks), the command-line check, where
+  `--check-character` says "Everything looks good" for it (45), the desktop tour (53) and the
+  quit check (3 of 3 rounds, with twelve buddies).
+
+## Unreleased: lighter, steadier editing, and mates that bump into each other
+
+### Faster
+- **A mate is only drawn when it would look different** (`ui/mate_picture.gd`): a new picture of
+  its animation, a tick of a drawn buddy's own little animations, or any part of it moving by half
+  a pixel or more. Dancing, being carried or thrown, sparkles and notes are drawn on every frame as
+  before. Only that mate's window is drawn and shown again, and the whole app now runs in Godot's
+  low-processor mode (before, only Buddy Studio on its own did), so a frame with nothing new is not
+  drawn at all. (Not on phones and tablets, where it stopped the app answering touches.)
+- **Walking and sleeping cost less.** A walking mate's window moves by whole pixels, with the feet
+  on a whole pixel of it, so only the walk's own pictures make it be drawn again. A sleeping mate
+  runs at 15 frames a second, as meant, not 60: the "Z"s floating up counted as moving. The
+  pointer and the screens are asked about less often (on X11 each question is a round trip to the
+  X server).
+- **Drawn in one go.** A mate's shapes (its shadow, a buddy drawn in code, the sparkles) go to Godot
+  as one piece: Remix, his shadow and his hearts are one draw call instead of about 110. Solid arcs
+  are one line instead of twelve pieces, and Remix's chest lights are drawn anew just often enough
+  for how slowly they move (3.5 times a second at 150 pixels tall, not 10).
+- **Measured** with the new `tools/perf/measure_cpu.py`, in % of one core (of the whole machine in
+  brackets). On one Linux machine with no graphics card (4 cores, Mesa drawing in software under
+  Xvfb, Godot 4.7.2's editor program), before and after the redraw work: Kori standing about 10.2%
+  and 5 to 6%, Remix 20.6% and 11%, three mates 30% and 14 to 15%, Kori asleep 22.3% and 6%, Kori
+  dancing 23 to 24% and 21 to 23%. The automatic build's new job **CPU use (Windows and Linux)**
+  runs the release builds on GitHub's 4-core runners (no graphics card: ANGLE over WARP on Windows,
+  llvmpipe on Linux), with screenshots to check the mates still show. Its latest run, Windows then
+  Linux: Kori standing about 3.0% (0.76%) and 4.8% (1.2%); Lark 5.2% and 5.1%; Remix 10.9% and 8.0%;
+  Kori, Lark and Rowan 13.6% (3.4%) on both; Kori dancing 36.6% and 23.4%; asleep 6.1% and 6.6%.
+  Runners differ: on Windows Kori standing about took 1.0 to 3.9% over four runs (0.25 to 1.0% of
+  the machine), and on Linux the latest run was about a third above an earlier one in every
+  scenario. A graphics card draws for far less, so these are an upper bound.
+
+### New
+- **Mates bump into each other** on the same screen, instead of walking, landing and standing
+  through one another; **Mates bump into each other** (Settings, *What the mates do*; on to begin
+  with) turns it off, and the help page *Using your buddy* tells the whole story. They are eased
+  apart on the floor, and one that walks into another turns round or stops: each wanders its own
+  stretch of floor (carry or throw one over the others to change their order). One thrown at
+  another bounces off with a hop; one dropped on a head slides or bounces off to the side with
+  room, into any gap just wide enough; one thrown low over heads carries on to a gap it fits, or
+  after about a second comes down among them and they make room. A throw follows the same arc at
+  any frame rate. A mate you carry pushes the others aside, dancers in the party are only nudged,
+  and mates on different monitors never meet.
+- **`--dance`** starts with the dance party on, **`--nap`** with every mate asleep until it is
+  clicked: for showing the mates off and for measuring. Neither counts towards the achievements.
+
+### Editing buddies
+- **Nothing is lost by accident in the Animations tab.** **Not saved yet** shows next to **Save**
+  (Ctrl+S); **Undo** (Ctrl+Z) takes back up to 100 changes; picking another buddy, closing Buddy
+  Studio, or quitting from a mate's menu, the tray icon or the window asks Save / Don't save /
+  Cancel first; and a broken `character.json` is never saved over. Also new: **Rename animation**,
+  Enter to add one, a new animation starting with the picture named after it, and **Replace this
+  animation's pictures...** taking several pictures as frames.
+- **Changes made outside are taken in.** A picture touched up in a paint program shows after
+  **Reload list**, with the changes not saved yet and Undo kept. **Save** and **Add pictures** take
+  in a hand-edited `character.json` setting by setting and animation by animation; if it clashes
+  with the changes here, nothing is saved or added and Buddy Studio says what clashes and what to
+  do, and **Reload list** settles each clash and says how.
+- **Adding pictures deletes and writes over nothing** (Add pictures, Replace, Add sprites, the AI
+  tab, the inbox). What a buddy no longer needs goes into its `_removed` folder, under a name of
+  its own there (Buddy Studio says so): a removed animation's pictures (on Save); an old picture
+  a new one takes the place of (`sleep.png`, once `sleep_4x1.png` is added), unless an animation
+  still uses it, saved or not; a file a new one of the same name replaces (`walk_8x1.png`, a GIF
+  added again); an old picture nothing uses whose name would make it a dance (`sit_2.png`); and
+  their `.import` files. Replace changes only the animation picked: an unsaved one borrowing that
+  picture keeps it. Undo works across adding, and starts again, saying so, when a picture an
+  earlier step uses was replaced.
+- **The rest of a buddy's folder is kept**: hidden files (a `.git` folder), Godot's `.import` files
+  (one whose picture has gone is moved into `_removed`) and which files can be run. A file that
+  cannot be read makes the add fail instead of being copied empty.
+- **Linked folders are safe.** A buddy whose folder is a link (a symbolic link, or a junction on
+  Windows) to one kept elsewhere is changed there and the link stays; before, adding pictures
+  emptied that folder. One whose link cannot be followed is left alone, and the add says why;
+  `--replace` (and the inbox's `"replace"`) gives it a folder of its own, leaving the other alone.
+  A link inside a buddy to somewhere outside it stays a link, and no file is written through it.
+- **Found as the app finds it.** Saving never moves aside a picture or folder an animation uses,
+  however `character.json` writes it (`frames/`, `./walk.png`, other letter case on Windows and
+  macOS), and a folder is an animation of its own unless `character.json` names it or every
+  picture in it.
+
+### Settings
+- **Two copies stay in step.** Buddy Studio on its own (`--studio`) and the running mates take over
+  each other's changes within about two seconds, and the Settings page shows a change made in a
+  mate's menu. On a first run with both open, the first save of one no longer undoes the other's,
+  and a mate's change of character or size after taking over the other's changes is saved again.
+- **Hand-edited `settings.json`**: a value of the wrong kind (`"wander": "no"`) no longer makes a
+  script error that loses the edit, and a file broken while the app runs is kept as
+  `settings.json.unreadable` first. A tempo or size not in the lists shows as it is.
+- **Interface size** applies at once in Buddy Studio on its own too, and resizes the Studio's
+  window; 150% and back no longer leaves it smaller, and at 200% it fits a 1080p screen. **As
+  smooth as the screen** follows 165 and 240 Hz screens (it was held to 145 frames a second).
+- Removing the mate the Settings page was opened for moves the page to another mate (it was a
+  script error), and removing the last AI key no longer prints an error from Godot.
+
+### Fixed
+- **Background work never finds its buddy gone.** A buddy's decoding and checking is handed only
+  what it needs, never the buddy, so letting go of one without closing it (as the stand-alone
+  character preview did) no longer makes that work fail: that was a script error "on a null
+  instance", which a release build could crash on, and it held up quitting for 20 s.
+- **Closing a buddy, reloading the characters and quitting call off all the buddies' queued work
+  before waiting for any**, so only what is being decoded at that moment is waited for. In a probe,
+  closing a buddy with six decodes queued took 80 to 85 ms instead of 580 to 680 ms, and none of
+  the six ran (five or six before).
+
+### Checked
+- In the automatic build on Godot 4.8 RC 1: 925 headless checks, with no script error; the desktop
+  tour (53), the quit check (3 of 3 rounds) and the command-line check (43).
+- The test run now fails on a script error while the checks run (also in calls left for the end
+  of the frame, or in background work still running at the end), and when background work never
+  finishes. The drawing checks count colours against corners and check Remix part by part.
+
+### Known issues
+- Closing a buddy, or reloading the characters, still waits for other background work queued
+  ahead of the buddy's called-off work (a second dropped file being imported, say). Quitting with
+  Buddy Studio open still lets the Studio's own buddies' queued work run (about a second at most).
+- When pictures are added, a link inside a buddy that leads to another place in the same buddy
+  becomes a copy, and one that leads back up to the buddy's own folder makes every add fail
+  (Duplicate and the Workshop copy such a buddy into itself, many levels deep). A link moved into
+  `_removed` that says where it leads from where it is then leads nowhere (what it led to is kept).
+- Updating from a folder can leave empty folders in a shared folder that a link in the buddy leads
+  to, and Save can write over a Godot `.import` file that adding pictures had moved into `_removed`.
+- Not tried on Windows: links that cannot be made again there, and a link inside a buddy that leads
+  nowhere, which by Godot's Windows code would make every add to that buddy fail.
+- CPU use has only been measured without a graphics card, on runners whose numbers vary.
 
 ## Unreleased: Frankie
 
