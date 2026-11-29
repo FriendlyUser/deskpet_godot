@@ -36,7 +36,9 @@
   repository variable `STEAM_FEATURES_OFF` (`feeding,moods`, say), as it does the AI keys with
   `STEAM_ALLOW_API_KEYS`; a name it does not know stops the build. A feature can also wait for an
   unlock, `"steam_dlc:<DLC App ID>"` (only for players who own that DLC; the app only asks Steam
-  and sells nothing), or one added from code with `Features.add_unlocker`.
+  and sells nothing), or one added from code with `Features.add_unlocker`. Only the build's own
+  settings can say a feature is there: a player's `user://buddy_config.json` or a `--config` file
+  can switch one off, but never on.
 - **Break reminders can be left out of a build** (`"break_reminders": false`), as an example of
   an older feature behind the same switches: the menu item, the Settings card, the reminders and
   their help all go.
@@ -48,6 +50,11 @@
   (`"feature"` in `config/achievements.json`): a build without them neither shows nor gives it.
 
 ### Changed
+- **A player's own settings file can no longer switch on what the build switched off**: the
+  older switches `allow_api_keys`, `achievements`, `steam_workshop`, `inbox_enabled` and
+  `accept_dropped_files` in `user://buddy_config.json` or a `--config` file can now only switch
+  those off. Before, a player could write `"allow_api_keys": true` in their own file and get the
+  AI keys back in a Steam build made without them.
 - The help pages can hold text for one feature only, between `@if <feature>` and `@end` lines.
   *Using your buddy*, *The right-click menu* and *Settings* tell of petting, treats, moods and
   break reminders that way, so a build that leaves them out says nothing of them.
@@ -59,8 +66,9 @@
   middle-click (`x11_input.py` has `stroke` and `wheel` for it).
 
 ### Checked
-- On Godot 4.8 RC 1: the 1159 headless checks (78 new: the list of features and both of its
-  layers, the shipped file, hand-written values, the unlocks with a stand-in for Steam and its
+- On Godot 4.8 RC 1: the 1161 headless checks (80 new: the list of features and both of its
+  layers, the shipped file, hand-written values, a player's own file and `--config` taking
+  features away but never giving them, the unlocks with a stand-in for Steam and its
   DLC, a build without petting, treats, moods and break reminders leaving no trace in the menu,
   the gestures, the Settings page, the help and the achievements; petting, treats, pokes and
   moods, each buddy's mouth, all 14 buddies petted and fed with no pictures of their own, and

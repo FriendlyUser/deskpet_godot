@@ -11,6 +11,11 @@ class_name BuddyConfig
 ## [br]- [b]Scripts and installers[/b] can add [code]--config <file>[/code] on the command line.
 ## [br]Each file is laid over the one before (defaults, then the project's file, then the user's,
 ## then the command line's). A file only needs the settings it changes.
+## [br][b]Features are the build's to give.[/b] The user's file and the command line's can switch a
+## feature off (see [Features]: the "features" object, and older switches such as
+## [member allow_api_keys]), but never on: only the project's file says what the build has, so a
+## store build that leaves a feature out, or keeps it for an unlock, cannot be talked round by a
+## file the player writes.
 ##
 ## [b]Paths.[/b] A folder can be written as any of:
 ## [br]- [code]{user}/characters[/code]: the app's user folder (see [Log] for where that is).
@@ -109,7 +114,8 @@ static func load_all(extra_file: String = "") -> BuddyConfig:
 	var config := BuddyConfig.new()
 	for path in [PROJECT_FILE, user_file, extra_file]:
 		if path != "" and FileAccess.file_exists(path):
-			config.apply_file(path)
+			# (Only the project's file says what the build has; the others can only take away.)
+			config.apply_file(path, path != PROJECT_FILE)
 	var labels := {}
 	for path in [PROJECT_LABELS, USER_LABELS]:
 		labels.merge(read_json_object(path), true)
@@ -118,20 +124,23 @@ static func load_all(extra_file: String = "") -> BuddyConfig:
 
 
 ## Lays the settings in a JSON file over these. Returns "" or what was wrong with the file.
-func apply_file(path: String) -> String:
+## [param players_own] is true for a file the player can write (see [method apply]).
+func apply_file(path: String, players_own: bool = false) -> String:
 	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:
 		var problem := "%s is not a JSON object, so it was ignored" % path
 		Log.error(problem)
 		return problem
-	apply(data)
+	apply(data, players_own)
 	_sources.append(path)
 	return ""
 
 
 ## Lays the settings in [param data] over these. Unknown keys and values of the wrong type
-## are ignored, so an old or hand-written file can never break the app.
-func apply(data: Dictionary) -> void:
+## are ignored, so an old or hand-written file can never break the app. With [param players_own]
+## (settings from a file the player can write, not the build's own), a feature can be switched
+## off but never on, and an unlock rule cannot be set: see "Features are the build's to give".
+func apply(data: Dictionary, players_own: bool = false) -> void:
 	var search: Variant = data.get("characters_search")
 	if search is Array:
 		var list := PackedStringArray()
@@ -142,31 +151,35 @@ func apply(data: Dictionary) -> void:
 	characters_save_to = _string(data, "characters_save_to", characters_save_to)
 	default_character = _string(data, "default_character", default_character).to_lower()
 	inbox_folder = _string(data, "inbox_folder", inbox_folder)
-	inbox_enabled = _bool(data, "inbox_enabled", inbox_enabled)
+	inbox_enabled = _feature(data, "inbox_enabled", inbox_enabled, players_own)
 	var watch: Variant = data.get("inbox_watch_seconds")
 	if watch is float or watch is int:
 		inbox_watch_seconds = clampf(float(watch), 0.0, 3600.0)
 	var mode := _string(data, "inbox_mode", inbox_mode).to_lower()
 	if mode in ["update", "replace", "new"]:
 		inbox_mode = mode
-	accept_dropped_files = _bool(data, "accept_dropped_files", accept_dropped_files)
+	accept_dropped_files = _feature(data, "accept_dropped_files", accept_dropped_files, players_own)
 	exports_folder = _string(data, "exports_folder", exports_folder)
 	settings_in_menu = _bool(data, "settings_in_menu", settings_in_menu)
 	studio_in_menu = _bool(data, "studio_in_menu", studio_in_menu)
 	character_tools_in_menu = _bool(data, "character_tools_in_menu", character_tools_in_menu)
-	allow_api_keys = _bool(data, "allow_api_keys", allow_api_keys)
+	allow_api_keys = _feature(data, "allow_api_keys", allow_api_keys, players_own)
 	var app_id: Variant = data.get("steam_app_id")
 	if (app_id is float or app_id is int) and float(app_id) >= 0.0:
 		steam_app_id = int(app_id)
 	steam_restart_through_steam = _bool(data, "steam_restart_through_steam", steam_restart_through_steam)
-	steam_workshop = _bool(data, "steam_workshop", steam_workshop)
-	achievements = _bool(data, "achievements", achievements)
+	steam_workshop = _feature(data, "steam_workshop", steam_workshop, players_own)
+	achievements = _feature(data, "achievements", achievements, players_own)
 	var wanted: Variant = data.get("features")
 	if wanted is Dictionary:
 		for id: Variant in (wanted as Dictionary).keys():
 			var known := Features.find(str(id))
 			var value: Variant = wanted[id]
-			if known != null and known.config_key == "" and Features.is_valid_value(value):
+			if known != null and players_own and value is bool and value == true:
+				pass  # (only the build can say a feature is there: true here changes nothing)
+			elif known != null and players_own and value is String:
+				Log.error("\"features\": \"%s\": only the build's own settings can make a feature wait for an unlock, so it was ignored" % id)
+			elif known != null and known.config_key == "" and Features.is_valid_value(value):
 				features[known.id] = (value as String).strip_edges() if value is String else value
 			elif known != null and value is bool:
 				# One of the older switches ("achievements"...), named by its feature id instead.
@@ -324,7 +337,7 @@ static func save_user_settings(changes: Dictionary) -> String:
 	data.merge(changes, true)
 	var problem := write_json(user_file, data)
 	if problem == "":
-		current().apply(changes)
+		current().apply(changes, true)
 	return problem
 
 
@@ -413,6 +426,13 @@ static func write_json(path: String, data: Variant) -> String:
 static func _string(d: Dictionary, key: String, fallback: String) -> String:
 	var value: Variant = d.get(key)
 	return value if value is String and (value as String).strip_edges() != "" else fallback
+
+
+## A setting that says whether the build has a feature: from a file the player can write
+## ([param players_own]) it can only switch the feature off.
+static func _feature(d: Dictionary, key: String, current: bool, players_own: bool) -> bool:
+	var wanted := _bool(d, key, current)
+	return (current and wanted) if players_own else wanted
 
 
 static func _bool(d: Dictionary, key: String, fallback: bool) -> bool:

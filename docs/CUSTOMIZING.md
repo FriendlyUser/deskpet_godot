@@ -21,7 +21,7 @@ toolkit.
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
 Each `config/` file ships inside every build. Players can lay their own over them, on their
-computer only: the **Settings** page's "Your characters" card writes the folder they choose to
+computer only (but not to switch on a feature the build leaves out: see [Features](#features)): the **Settings** page's "Your characters" card writes the folder they choose to
 `user://buddy_config.json` (a file that may hold any of the settings below, written by hand),
 and Buddy Studio's **Labels** tab writes `user://labels.json`.
 
@@ -104,6 +104,12 @@ layers:
 
 A feature the build leaves out leaves no trace: no menu item, no gesture, no Settings row, no
 help text and no achievement.
+
+Only the build's own `config/buddy_config.json` says which features it has. A player's
+`user://buddy_config.json`, and a file given with `--config`, can leave a feature out too, but
+never put back one the build leaves out, nor one that waits for an unlock (below). That goes for
+the older switches as well: a Steam build without AI keys stays without them whatever a player
+writes in their own file.
 
 | Feature | Default | What it is | Player's switch |
 | --- | --- | --- | --- |

@@ -9,6 +9,7 @@
 //  Users choose where their own characters are saved on the Settings page, which writes
 //  "user://buddy_config.json". That file can hold any of these settings, and wins over this one.
 //  Scripts can add another file on the command line:  --config path/to/settings.json
+//  Only this file says which features the build has: those two can switch a feature off, never on.
 //
 //  WRITING FOLDERS
 //    {user}/characters      the app's user folder  (Windows: %APPDATA%\Buddy Studio Desktop)

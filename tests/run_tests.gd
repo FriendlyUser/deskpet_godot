@@ -3458,6 +3458,31 @@ func _test_features() -> void:
 		"the older switches are features: \"allow_api_keys\" and \"inbox_enabled\" still say whether the build has them")
 	_check(BuddyConfig.new().to_dict()["features"] == Features.defaults(), "the build's features are among its settings")
 
+	# Features are the build's to give: a file the player can write takes them away, never gives them.
+	var store := BuddyConfig.new()
+	store.apply({"allow_api_keys": false, "features": {"feeding": false, "moods": "steam_dlc:7"}})
+	store.apply({"allow_api_keys": true, "achievements": false, "inbox_enabled": true,
+		"features": {"feeding": true, "moods": true, "petting": false, "break_reminders": "test_unlock:x"}}, true)
+	_check(not store.allow_api_keys and not Features.in_build("feeding", store) and store.features["moods"] == "steam_dlc:7"
+		and not Features.in_build("petting", store) and not store.achievements and store.inbox_enabled
+		and store.features["break_reminders"] == true,
+		"a file the player writes switches features off, but never on: not one the build leaves out, nor one waiting for an unlock")
+	var real_user_file := BuddyConfig.user_file
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	BuddyConfig.user_file = SCRATCH.path_join("features_user.json")
+	var extra := SCRATCH.path_join("features_extra.json")
+	BuddyConfig.write_json(BuddyConfig.user_file, {"allow_api_keys": false, "features": {"moods": false, "feeding": "steam_dlc:1"}})
+	BuddyConfig.write_json(extra, {"achievements": false, "features": {"petting": false}})
+	var layered := BuddyConfig.load_all(extra)
+	_check(not layered.allow_api_keys and not Features.in_build("moods", layered) and not Features.in_build("petting", layered)
+		and not layered.achievements and layered.features["feeding"] == true and Features.in_build("break_reminders", layered),
+		"the player's buddy_config.json and --config can leave features out, and cannot make one wait for an unlock")
+	BuddyConfig.user_file = real_user_file
+	BuddyConfig.load_all()  # (forgets the extra file again)
+	Labels.set_overrides({})
+	DirAccess.remove_absolute(SCRATCH.path_join("features_user.json"))
+	DirAccess.remove_absolute(extra)
+
 	# Unlocks: another switch for the build, from code.
 	var locked := BuddyConfig.new()
 	locked.apply({"features": {"feeding": "test_unlock:gold", "moods": "test_unlock:silver", "petting": "nobody:x"}})
