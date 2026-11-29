@@ -75,6 +75,11 @@
   with the app to say just the usual "Time for a break!", though the break reminders (below)
   promise each its own. A check now goes through every buddy that comes with the app, so a new
   one cannot be missed.
+- **An achievement no longer hides a break reminder.** The dance a reminder starts can win an
+  achievement (First Dance, say), and the achievement's note took the reminder's place at once:
+  the message was never seen, and five seconds later **Remind me again in 5 minutes** had gone
+  from the menu as well. Now a note that comes while a reminder is showing waits until the
+  reminder has gone (after 20 seconds, or when the buddy is clicked).
 
 ### Checked
 - On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break

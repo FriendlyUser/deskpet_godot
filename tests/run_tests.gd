@@ -1845,6 +1845,49 @@ func _test_break_reminders() -> void:
 		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
 
+	# The dance a reminder starts can win an achievement (First Dance). The achievement's note
+	# waits until the reminder has gone, instead of taking its place before it is read.
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	app.achievements.read_list(Achievements.LIST_FILE)
+	app.achievements.unlocked.connect(app._on_achievement_unlocked)
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("twiga"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	var words := BreakReminders.message_for("twiga")
+	stage.remind_break("Twiga", words, BreakReminders.ACT_DANCE, BreakReminders.NOTE_SECONDS)
+	var shown := func() -> String: return str(stage.view.get("_note_text"))
+	var first_dance := ""
+	for d: Achievements.Definition in app.achievements.definitions:
+		if d.id == "FIRST_DANCE":
+			first_dance = d.shown_name()
+	_check(stage.brain.is_dancing() and app.achievements.is_unlocked("FIRST_DANCE") and shown.call() == words
+		and stage.reminding(), "a reminder's dance wins First Dance, and the reminder stays above the mate: \"%s\"" % shown.call())
+	stage.view._process(6.0)
+	stage._process(1.0 / 30.0)
+	_check(stage.reminding() and shown.call() == words, "still there 6 s later, when an achievement's note would be gone")
+	stage.view._process(BreakReminders.NOTE_SECONDS)
+	stage._process(1.0 / 30.0)
+	_check(first_dance != "" and shown.call() == first_dance and stage.view.announcing() and not stage.reminding(),
+		"once the reminder has gone, the achievement's note shows: \"%s\"" % shown.call())
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
 
 func _test_languages() -> void:
 	print("Languages")
