@@ -71,28 +71,34 @@ pale rim is left on a dark desktop.
 
 **Into parts.** The twig is found by its green (nothing else in her is green) and the dark line
 round its leaves; off the front of her chest, all of it is the twig. The hooves she holds it
-with are ovals round their outlines, with the little shadow they cast on her belly. The forelock
-is what lies inside its own outline, found by flooding from its middle, so it takes none of the
-head's yellow round it and none of the flower. The other cuts are polygons along the picture's
-dark lines, read off the picture and listed in the script. Each part that lies on top of another
-takes the whole of its own outline with it, and the parts beneath are carried on under it, so
-that nothing shows through when it moves. Where a part lies over a body painted right up to its
-edge (the head and the left ear over the neck and mane, the twig and the hooves over the chest
-and belly, the body over the far thigh), it keeps a hard edge there, so that no thread of its
-outline is left behind when it moves.
+with are ovals round their outlines, with the little shadow they cast on her belly and a row of
+the belly's cream round that. The forelock is what lies inside its own outline, found by flooding
+from its middle and then following the dark of that outline all the way round, so it takes none
+of the head's yellow round it and none of the flower. The other cuts are polygons along the
+picture's dark lines, read off the picture and listed in the script. Each part that lies on top
+of another takes the whole of its own outline with it, and the parts beneath are carried on under
+it, so that nothing shows through when it moves. Where a part lies over a body painted right up
+to its edge (the head and the left ear over the neck and mane, the twig and the hooves over the
+chest and belly, the body over the far thigh), it keeps a hard edge there, so that no thread of
+its outline is left behind when it moves. Its outermost row, though, where that is the body's own
+fur (beside the line of the head and the ear, and the cream round the hooves' shadow), lies softly
+over the picture's own pixels, as edges do everywhere else, so that no thread of paint shows
+along it when she breathes. A few lines belong to the body, not to the leg that touches them, and
+stay with it: the top of the chest's line under the right knee, the shade on the belly under that
+knee, and the belly's line where the far hind leg's bottom line runs into it.
 
 | Part | Turns about (units) | Painted in, where the picture hid it |
 | --- | --- | --- |
 | `head`: the head, with the ossicones and the flower | the top of the neck, (330, 340) | its top under the forelock, with its line (`SCALP`: from the left ossicone's edge across the top of the head and up the right ossicone's edge; above it, between the ossicones, is sky); the fur under each eye and each brow |
 | `tuft`: the forelock | where it grows from, (345, 150) | |
 | `ear_l`, `ear_r` | where they join the head, (252, 186) and (458, 150) | each carried on behind the head, but only below the line of its top edge, with that line (so when an ear flops, nothing but the ear shows past the head) |
-| `torso`: the neck, the mane and the body | swells about its base, (330, 655); the neck bends above y = 480 | the neck up under the head and the mane up under the head and the left ear, only as far as their own edges would go (the front of the neck straight on up under the jaw, the outside of the mane on up behind the ear), with their lines, and the mane behind the ear with the light the mane has just inside its outline; the chest and belly behind the front legs, the twig and the hooves, out to the front edge of the neck and chest, with its line (carried on from the picture's line above the leaves to where it shows again below the right front leg); the belly under the near hind leg, down to an outline of its own |
-| `torso_up`: the same, for when she stands or folds her legs, and when the legs she sits on swing far (being carried, and falling) | as `torso` | the near hind leg gone altogether: the haunch's yellow fur where it was, with two of its spots carried on, rounding off into the belly's cream in front of it; where the leg ran into the haunch, the picture's own fur (a spot and all) fading into that; and an outline where the far hind leg lay against the belly |
+| `torso`: the neck, the mane and the body | swells about its base, (330, 655); the neck bends above y = 480 | the neck up under the head and the mane up under the head and the left ear, only as far as their own edges would go (the front of the neck straight on up under the jaw, the outside of the mane on up behind the ear), with their lines, and the mane behind the ear with the light the mane has just inside its outline; the chest and belly behind the front legs, the twig and the hooves, out to the front edge of the neck and chest, with its line (carried on from the picture's line above the leaves to where it shows again below the right front leg), and under the hooves from the belly's cream just round them; the belly under the near hind leg, down to an outline of its own, with the haunch's two big spots that the leg's cut runs through carried on whole |
+| `torso_up`: the same, for when she stands or folds her legs, and when the legs she sits on swing far (being carried, and falling) | as `torso` | the near hind leg gone altogether: the haunch's yellow fur where it was, with its two big spots whole and two more of its spots carried on, rounding off into the belly's cream in front of it; where the leg ran into the haunch, the picture's own fur fading into that; and an outline where the far hind leg lay against the belly, where the body stops (none of that leg's fur or line goes with it) |
 | `tail` | where it comes out from behind the body, (190, 598) | its root, behind the body |
 | `arm_l`, `arm_r`: the front legs | the shoulders, (284, 492) and (440, 482) | the left one under its hoof; the right one under its hoof and up under the leaves to the round top of its knee, with its outline carried on round it (so with the twig lifted it is a folded leg, not a cut-off one) |
 | `hoof_l`, `hoof_r`: the front hooves | with their legs | |
 | `twig` | where the hooves grip it, (379, 512) | its stem, behind the hooves |
-| `leg_near`, `leg_far`: the hind legs she sits on | their hips, (266, 606) and (436, 592) | the far one's thigh, round about its hip (`THIGH_FAR`), carried on under the body with its outline, so that however it turns nothing but that round top shows |
+| `leg_near`, `leg_far`: the hind legs she sits on | their hips, (266, 606) and (436, 592) | the far one's thigh, round about its hip (`THIGH_FAR`), carried on under the body with its outline, so that however it turns nothing but that round top shows; where that round top meets the leg's own top and bottom lines it stops at their outer edge and its outline runs into theirs (`FAR_TOP`, `FAR_BOTTOM`). When they swing far, the near one (`leg_near_loose`) has plain fur where it fades in, not its share of the haunch's spots |
 | `stand_leg_near`, `stand_leg_far`: the legs she stands on | their hips | painted (see below) |
 
 The left front leg and the near hind leg run into the body with no line. Each fades in from that
@@ -139,7 +145,9 @@ her she would sit a little above it).
 
 **The twig.** Both front hooves move together (`hands`), each front leg swinging from its
 shoulder and drawn out or in along its length, and the twig goes with them and turns. The
-hooves are drawn over the twig and the twig over the legs, as in the picture.
+hooves are drawn over the twig and the twig over the legs, as in the picture. When she holds it
+up to her mouth (`twig_front`), the twig and her hooves are drawn in front of her face; it goes
+in front, and back again, only while the two are apart, so nothing jumps.
 
 **Things.** The leaves, the hearts, the music notes, the twinkle and the puffs of dust are
 painted from shapes with the drawing tools in `tools/chibi_art.py`, once each, in the picture's
@@ -159,7 +167,7 @@ with her legs folded on all three).
 | --- | --- |
 | `idle_10x8.webp` | About, at rest: sitting as in the picture. She breathes, blinks and swishes her tail; flicks an ear; tips her head to look at her twig and sniffs a leaf, pleased; wriggles her hind hooves; and looks about the other way with an ear cocked. It begins and ends as the picture itself. |
 | `walk_10x2.webp` | Wandering: up on her hind legs, a toddle to the right (the app turns her round for the other way), her twig held to her chest. Each hoof is still on the floor while it carries her over it; her body bobs and rocks a little and her tail swings. |
-| `sit_10x8.webp` | Resting, her legs folded under her. She bends her neck down to her twig, bites a leaf off it and munches it up happily (the leaf in her mouth smaller with every bite), yawns hugely, looks to the side and flicks an ear. |
+| `sit_10x8.webp` | Resting, her legs folded under her. She bends her neck down to the twig she holds up to her mouth, takes the tip of its top leaf between her lips and nibbles at it, munching happily; then yawns hugely, looks to the side and flicks an ear. |
 | `sleep_10x4.webp` | Asleep, her legs folded under her and her neck curled down, her ears gone soft, breathing slowly; an ear twitches as she dreams. The app adds the Zs. |
 | `dance_10x2.webp` | During all the built-in dance moves, which add their own body motion: sat up, bobbing, waving her twig from side to side and kicking her hooves, with a happy grin. Listed as **Happy Hooves**. |
 | `dance_leaf_twirl_10x8.webp` | **Leaf Twirl**, eight beats: she gets up on her hind legs, holds her twig up and twirls round twice on the spot (turning like a card), and leaves fly off it and flutter down round her; a little bow, and she plops down to sit again in a puff of dust. |
@@ -210,12 +218,14 @@ with a comment. The ones used most:
 - `ear_l`, `ear_r`, `tuft`, `tail`, `curl`: added to what the springs give (positive ears flop
   down). `still` 1 stops the springs altogether.
 - `hands`: both front hooves moved across and down, and the twig turned, in units and degrees;
-  `hoof_l`, `hoof_r` move one hoof on its own. `twig` 0 leaves the twig out.
+  `hoof_l`, `hoof_r` move one hoof on its own. `twig` 0 leaves the twig out, and `twig_front` 1
+  draws it (and her hooves) in front of her face.
 - `leg_near`, `leg_far`: the hind legs she sits on, moved and turned about their hips (`loose`
   1 draws the body without them behind them, for when they swing far);
   `step_near`, `step_far`: the legs she stands on, each hoof carried across and lifted.
 - `behind`, `before`: other things to draw, each made with `put(part, x, y, turn, size, how
-  solid)`, or a function that is given where Twiga's parts are (the leaf in her mouth uses that).
+  solid)`, or a function that is given where Twiga's parts are (the leaf in her mouth in Treetop
+  Snack uses that).
 
 "Left" and "right" are as we look at the picture. Distances are in the picture's units: sitting,
 Twiga is 632 tall and 424 wide, tail and all, and the floor is at y = 661. The clip must end as
