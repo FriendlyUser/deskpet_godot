@@ -69,9 +69,9 @@ Each folder has one job, and the arrows only point one way: `engine/` never draw
 **One frame, start to finish.** Each mate's `MateStage` tells its `MateBrain` the size of the
 screen and calls `brain.update(delta)`. The brain works out a state (walking, dancing...) and a
 pose (`BodyPose` for the body, `LimbPose` for arms, legs and face). The stage moves its window to
-the mate's feet and the `MateView` draws the shadow, the character and the sparkles. A dance move
-is only a function from "beats since the move started" to a pose, which is why every move follows
-the tempo.
+the mate's feet and, if the mate would look any different (`MatePicture`), the `MateView` draws
+the shadow, the character and the sparkles. A dance move is only a function from "beats since the
+move started" to a pose, which is why every move follows the tempo.
 
 Press **F1** in the Godot editor and search for any class above: every script and public function
 has a `##` comment, and Godot shows them as built-in help.

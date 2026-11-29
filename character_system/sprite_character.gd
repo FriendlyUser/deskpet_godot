@@ -20,6 +20,7 @@ var _clips: Dictionary = {}  # clip key (String) -> LazyClip
 var _idle: LazyClip
 var _idle_height := 1.0
 var _check_task := -1  # -1: not checked yet, -2: closed (see close())
+var _checking: LazyClip.Job = null  # the check under way (with _check_task)
 var _background := true
 
 
@@ -133,12 +134,23 @@ func load_now(every_clip: bool = false) -> bool:
 ## Decodes every clip once in the background, to find out whether each can be. Opening a
 ## pack only decodes its idle clip, so this is what reports a damaged clip while the pack
 ## is being loaded rather than whenever the mate first happens to need it. What it finds
-## goes to the log and to [method problem].
+## goes to the log and to [method problem]. The thread doing it is handed each clip's
+## [method LazyClip.checking], not the character, so the character can be let go of at any
+## moment: the check then stops after the clip it is on.
 func check_clips() -> void:
 	if not _background:
 		return  # its pictures can only be read on the main thread, so they are not checked ahead
-	if _check_task == -1:
-		_check_task = BackgroundWork.post(_check_all, "Check %s" % id)
+	if _check_task != -1:
+		return
+	var checks: Array[Callable] = []
+	for clip: LazyClip in _clips.values():
+		if clip != _idle:
+			checks.append(clip.checking())
+	_checking = LazyClip.Job.new()
+	_check_task = BackgroundWork.post(Callable(SpriteCharacter, "_check_each").bind([checks, _checking]),
+			"Check %s" % id)
+	if _check_task < 0:
+		_checking = null
 
 
 ## True once [method check_clips] has been through every clip.
@@ -146,11 +158,16 @@ func is_checked() -> bool:
 	return _check_task >= 0 and WorkerThreadPool.is_task_completed(_check_task)
 
 
-# Runs on a background thread.
-func _check_all() -> void:
-	for clip: LazyClip in _clips.values():
-		if clip != _idle:
-			clip.check()
+# Runs on a background thread: each check in handed ([checks, Job]) in turn, until the Job is
+# called off. Empties handed first, as LazyClip._decode_for does (see LazyClip).
+static func _check_each(handed: Array) -> void:
+	var checks: Array[Callable] = handed[0]
+	var job: LazyClip.Job = handed[1]
+	handed.clear()
+	for check in checks:
+		if job.is_called_off():
+			return
+		check.call()
 
 
 ## Lets go of the frames of every clip that has not been asked for in at least
@@ -165,27 +182,71 @@ func release_unused(unused_for: float) -> int:
 	return freed
 
 
-## Finishes any background work and lets go of every frame, for good: after this the
-## character draws nothing and decodes nothing, even if something still asks it to. Call
-## before throwing the character away.
+## Calls off its background work and waits for it to end (a check under way stops after the
+## clip it is on; work still waiting for a thread does nothing when it gets one), and lets go of
+## every frame, for good: after this the character draws nothing and decodes nothing, even if
+## something still asks it to. Call before throwing the character away. (Throwing it away
+## without this is safe too, and does not wait: see [method check_clips] and [LazyClip].)
+## [br]All of its work is called off before any of it is waited for, so none of what it had
+## queued runs: it waits only for what is running already (a decode or a check of one clip on each
+## of the pool's threads for such work) and for other work queued ahead of its own.
 func close() -> void:
+	call_off()
 	if _check_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_check_task)
+		_checking = null
 	_check_task = -2  # never started again
 	for clip: LazyClip in _clips.values():
 		clip.close()
 
 
-## Draws the character for one frame (see [method CharacterBase.draw_character]).
-func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
+## The first half of [method close], which does not wait: calls off the check and the decoding of
+## every clip, queued or under way, and starts nothing more (see [method CharacterBase.call_off]).
+func call_off() -> void:
+	if _check_task >= 0:
+		_checking.call_off()
+	elif _check_task == -1:
+		_check_task = -2  # never started
+	for clip: LazyClip in _clips.values():
+		clip.call_off()
+
+
+## A character let go of without [method close] calls off its check all the same, and leaves its
+## task to [BackgroundWork], without waiting (see [method BackgroundWork.forget]). Each of its
+## clips does the same with its own decoding as it goes.
+func _notification(what: int) -> void:
+	# (Members only: see LazyClip._notification.)
+	if what == NOTIFICATION_PREDELETE and _check_task >= 0:
+		_checking.call_off()
+		BackgroundWork.forget(_check_task)
+
+
+## Which picture [param frame] shows: the clip drawn (or the idle clip standing in for it) and
+## its frame (see [method CharacterBase.picture_key]).
+func picture_key(frame: CharacterFrame) -> int:
+	var clip := _clip_for(frame.clip)
+	if clip == null:
+		return -1
+	return clip.serial * 65536 + clip.frame_index(frame.clip_time)
+
+
+## The clip drawn when [param wanted] is asked for: that one once its frames are in memory, and
+## the idle clip until then (and for clips the pack does not have). Null if not even the idle
+## clip can be read.
+func _clip_for(wanted: String) -> SpriteClip:
 	# The idle clip stands in while another is being decoded, so it is wanted every time.
 	var idle := _idle.frames(true)
-	var wanted := _resolve(frame.clip)
-	var clip: SpriteClip = idle
-	if wanted != _idle:
-		var frames := wanted.frames()
+	var lazy := _resolve(wanted)
+	if lazy != _idle:
+		var frames := lazy.frames()
 		if frames != null:
-			clip = frames
+			return frames
+	return idle
+
+
+## Draws the character for one frame (see [method CharacterBase.draw_character]).
+func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
+	var clip := _clip_for(frame.clip)
 	# Without an idle clip there is nothing to show. That only happens if its files have
 	# gone since the pack was opened, and it is in the log.
 	if clip == null:

@@ -1,7 +1,7 @@
 """Tools for picture-puppet buddies: a finished picture of a character, cut into parts, and the
 parts moved, turned, bent and painted over, frame by frame.
 
-Used by the scripts that make Pebble, Lark and Rowan (characters/<name>/_source/make_frames.py),
+Used by the scripts that make Pebble, Lark, Rowan and Biscuit (characters/<name>/_source/make_frames.py),
 whose looks are pictures supplied by the app's author. Where the other picture buddies are drawn
 from shapes (see chibi_art.py), a puppet starts from its picture:
 
@@ -121,8 +121,9 @@ def figure_mask(picture, tolerance=24, background=None, seeds=None):
 
     Look at the result before trusting it. On a near-black background the figure's own dark
     lines, hair and clothes are within the tolerance too, a JPEG leaves a row of pixels darker
-    than the background beside every line, and a floor shadow may or may not go: each of the
-    three buddies made with this kit mends the mask in its own script (see `flood`)."""
+    than the background beside every line, a floor shadow may or may not go, and white fur on
+    white paper has only the faintest line to stop at: each of the buddies made with this kit
+    mends the mask in its own script (see `flood`)."""
     rgb = np.asarray(picture.convert("RGB"), dtype=np.int16)
     h, w = rgb.shape[:2]
     if background is None:

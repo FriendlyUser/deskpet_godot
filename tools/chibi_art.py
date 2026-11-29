@@ -2,8 +2,8 @@
 sheets and character.json the app reads.
 
 Used by the scripts that draw Scarecrow, Jester and Frankie
-(characters/<id>/_source/make_frames.py); its build_pack also writes the packs of Pebble, Lark
-and Rowan, which are made from pictures with tools/puppet_art.py. (Sherlock and Dracula are made
+(characters/<id>/_source/make_frames.py); its build_pack also writes the packs of Pebble, Lark,
+Rowan and Biscuit, which are made from pictures with tools/puppet_art.py. (Sherlock and Dracula are made
 from pictures with tools/paper_puppet.py, which builds their packs itself.)
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 
@@ -858,7 +858,7 @@ def save_sheet(path, frames, quality=None):
 
 
 def build_pack(pack, name, clips, render, view, base_density, standing_pose, target_height,
-               prepare=None, only=(), sheet=None, quality=None):
+               prepare=None, only=(), sheet=None, quality=None, facing="right"):
     """Draws every clip of a character and writes its sheets, their .import files and
     character.json into the folder `pack`.
 
@@ -870,10 +870,12 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
     target_height: how tall the character standing still is on screen, in pixels at 100%
     quality: None saves the sheets losslessly; 1 to 100 saves their colours lossily (see
              save_sheet), for painted pictures
+    facing: which way the character looks in its frames, "right" or "left" (the app mirrors
+            the frames when it walks the other way)
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
-    manifest = {"name": name, "height": old.get("height", target_height), "facing": "right",
+    manifest = {"name": name, "height": old.get("height", target_height), "facing": facing,
                 "removeBackground": False, "clips": {}}
     left, top = view[0], view[1]
     rows_for_sheet = []

@@ -40,9 +40,10 @@ Things a desktop pet needs that are not Steam features, also in the app:
   per-monitor DPI aware before Godot opens a window; mates, Buddy Studio, menus and message boxes
   all follow the scale of the screen they are on (Retina Macs and Wayland too, and X11's Xft.dpi),
   with an **Interface size** setting to override it.
-- **Light on the CPU.** The app draws as often as what is on screen needs: the Smoothness cap
-  (60 out of the box) while a mate moves, 30 while they rest, 15 while they sleep, 5 while
-  they are out of the way of a full-screen game, and at most 30 on battery.
+- **Light on the CPU.** The app looks at the mates as often as what is on screen needs: the
+  Smoothness cap (60 out of the box) while a mate moves, 30 while they rest, 15 while they
+  sleep, 5 while they are out of the way of a full-screen game, and at most 30 on battery. A
+  mate is only drawn again when it would look different.
 - **A tray icon** (Windows notification area, macOS menu bar, Linux trays that support it).
   Clicking it opens the menu, with **Call the mates back** for mates lost on an unplugged screen.
 - **Start when I log in**, off until the player switches it on (Settings > On the desktop). On
@@ -58,8 +59,8 @@ Things a desktop pet needs that are not Steam features, also in the app:
   its own). Exports include `addons/*/license*`. To write the file by hand:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app
-  was written with Claude, Anthropic's AI model; five buddies (Pebble, Lark, Rowan, Sherlock and
-  Dracula) are made from AI-generated pictures, cut into parts and animated by scripts, and three
+  was written with Claude, Anthropic's AI model; six buddies (Pebble, Lark, Rowan, Biscuit,
+  Sherlock and Dracula) are made from AI-generated pictures, cut into parts and animated by scripts, and three
   more (Scarecrow, Jester and Frankie) follow AI-generated reference pictures that are not in the
   app. No AI sound or video generator was used. That page also has the answers for Steam's
   content survey.
@@ -253,7 +254,7 @@ days for each.
     scripts that make the bundled characters' pictures were written with Claude (Anthropic),
     directed by the developer; the commit history marks every such change. Say so in the survey
     and, if you like, in the store description.
-  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Sherlock and Dracula are made from
+  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula are made from
     pictures the developer generated with an AI image tool: a script cuts each picture into
     parts and animates them (`characters/*/_source/make_frames.py`, which reads the picture
     beside it as `reference.*`). Say that in the survey; it is the part players see. The designs

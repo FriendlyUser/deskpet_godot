@@ -5,7 +5,7 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | Card | What is on it |
 | --- | --- |
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
-| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, the tempo, and **Smoothness**. |
+| **What the mates do** | Wander around, dance on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, the tempo, and **Smoothness**. |
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Achievements** | How many you have unlocked, and how close you are to each of the others. |
@@ -16,8 +16,11 @@ On this computer that is:
 `{characters_folder}`
 **Change...** picks another folder (the characters that come with the app stay available). **Use the usual folder** goes back.
 
+## Mates bump into each other
+With it on (the usual), buddies on the same screen do not walk through one another: one that walks into another turns round, a thrown one bounces off, and one dropped on another's head bounces or slips off beside it. Switch it off to let them pass through each other.
+
 ## Smoothness
-How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120 or 144 Hz screen.
+How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120, 144 or 240 Hz screen.
 
 ## Full-screen games and videos
 With **Hide during full-screen games and videos** on (the usual), a buddy steps aside while a full-screen game or video is in front on its screen, and comes back where it was when it closes. Buddies on other screens carry on. {app} only looks at which window is in front, about once a second, the way any program may: it adds nothing to the game and watches no keys, so anti-cheat software has nothing to object to. (Windows and Linux; on a Mac a full-screen app has a desktop of its own, where the buddies are not shown anyway.)

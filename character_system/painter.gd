@@ -14,28 +14,70 @@ class_name Painter
 ##
 ## Colours with transparency are drawn exactly once per shape, so they do not get darker
 ## where parts of a shape overlap. Edges are smoothed by the painter itself (see
-## [method fill_on]), not by Godot's line anti-aliasing, so characters look the same in
+## [ShapeBatch]), not by Godot's line anti-aliasing, so characters look the same in
 ## every Godot 4 version.
+##
+## The shapes are not drawn one by one: they are collected in a [ShapeBatch] ([member shapes]),
+## already turned and placed, and drawn together, in the order they were drawn, when the
+## character is finished (see [method flush]). That is one draw call for the whole character
+## instead of one per shape.
+##
+## You may still draw on [member canvas] yourself (with [code]p.canvas.draw_texture[/code], say),
+## as characters made before the shapes were collected do: asking for [member canvas] draws the
+## shapes so far first, so what you draw lands on top of them, placed and turned like them. Ask
+## for it each time ([code]p.canvas.draw_...[/code]) rather than keeping it in a variable of your
+## own, so that it is ready for the shapes drawn and the turns made since.
 
-## The canvas being drawn on.
-var canvas: CanvasItem
+## The canvas being drawn on. Asking for it gets it ready to be drawn on directly, like the
+## painter's shapes: every shape so far is drawn on it first, and it is set to draw with the
+## painter's transform as it is now (see [method flush]). It is left as it is when nothing has
+## changed since it was last asked for, so a transform of your own set on it holds until then.
+var canvas: CanvasItem:
+	get:
+		if not shapes.is_empty() or not _canvas_ready or _canvas_xform != _xform:
+			flush()
+		return _canvas
+	set(value):
+		_canvas = value
+		_canvas_ready = false
 ## Pixels per character unit (the body height in pixels).
 var unit := 150.0
+## The shapes drawn so far that are not on the canvas yet (see [method flush]).
+var shapes: ShapeBatch
 
 ## Width, in pixels, of the soft rim that smooths the edge of every shape.
-const FEATHER := 1.0
+const FEATHER := ShapeBatch.FEATHER
 
 var _xform := Transform2D.IDENTITY
 var _stack: Array[Transform2D] = []
+# The canvas itself (see canvas), and whether it was last set to draw with _canvas_xform by flush().
+var _canvas: CanvasItem
+var _canvas_ready := false
+var _canvas_xform := Transform2D.IDENTITY
 
 
 ## [param target] is the node being drawn on, [param xform] the transform that puts the
-## feet in place, and [param pixels_per_unit] the body height in pixels.
-func _init(target: CanvasItem, xform: Transform2D, pixels_per_unit: float) -> void:
-	canvas = target
+## feet in place, and [param pixels_per_unit] the body height in pixels. The shapes go into
+## [param batch] if one is given (to be drawn with whatever else is in it), else into a batch
+## of the painter's own.
+func _init(target: CanvasItem, xform: Transform2D, pixels_per_unit: float, batch: ShapeBatch = null) -> void:
+	_canvas = target
 	unit = pixels_per_unit
+	shapes = batch if batch != null else ShapeBatch.new()
 	_xform = xform
-	canvas.draw_set_transform_matrix(_xform)
+
+
+## Draws every shape so far onto the canvas, in one go, and sets the canvas to draw with the
+## painter's transform as it is now (the feet in place, and any [method push_rotation] still
+## in force). Done for you when the character is finished, and whenever [member canvas] is
+## asked for.
+func flush() -> void:
+	shapes.draw_on(_canvas)
+	# (The same as canvas.draw_set_transform_matrix, without its check that this is inside
+	# _draw(), so a test can draw a character without a screen.)
+	RenderingServer.canvas_item_add_set_transform(_canvas.get_canvas_item(), _xform)
+	_canvas_ready = true
+	_canvas_xform = _xform
 
 
 ## Converts a point in character units to the painter's pixel space.
@@ -49,7 +91,6 @@ func p(x: float, y: float) -> Vector2:
 func push_transform(local: Transform2D) -> void:
 	_stack.append(_xform)
 	_xform = _xform * local
-	canvas.draw_set_transform_matrix(_xform)
 
 
 ## Rotates everything drawn until [method pop] by [param degrees] (positive turns
@@ -68,7 +109,6 @@ func pop() -> void:
 		push_error("Painter.pop() called more times than push_transform()")
 		return
 	_xform = _stack.pop_back()
-	canvas.draw_set_transform_matrix(_xform)
 
 
 # ---- Shapes (all sizes in character units) ------------------------------------------
@@ -93,7 +133,7 @@ func box(fill: Color, cx: float, cy: float, w: float, h: float, r: float,
 	if fill.a > 0.0:
 		fill_pixels(points, fill)
 	if stroke_width > 0.0 and stroke.a > 0.0:
-		outline_on(canvas, points, stroke, stroke_width * unit)
+		outline_pixels(points, stroke, stroke_width * unit)
 
 
 ## An ellipse centred on ([param cx], [param cy]) with radii [param rx] and [param ry].
@@ -104,20 +144,58 @@ func oval(fill: Color, cx: float, cy: float, rx: float, ry: float,
 	if fill.a > 0.0:
 		fill_pixels(points, fill)
 	if stroke_width > 0.0 and stroke.a > 0.0:
-		outline_on(canvas, points, stroke, stroke_width * unit)
+		outline_pixels(points, stroke, stroke_width * unit)
 
 
-## Part of an ellipse drawn as a thick line. Angles are in degrees: 0 points right and
-## 90 points up. [param segments] is how many straight pieces it is made of.
+## Part of an ellipse drawn as a thick line with rounded ends (a whole turn or more is a ring).
+## Angles are in degrees: 0 points right and 90 points up. [param segments] is how many straight
+## pieces it is made of.
+##
+## A solid colour is drawn as one shape (see [method ShapeBatch.add_stroke]): the same line, with
+## far fewer triangles than a line for each piece. A see-through colour is still drawn as a line
+## for each piece, overlapping where they meet, which makes it denser there: that is how glows
+## drawn like this were made to look (Remix's face, say), so they keep that look.
+##
+## A solid ring is one turn round, in [param segments] pieces, however far round it was asked to
+## go: going on past the start only covers the same ground again, and a ring that stopped part
+## of the way round a second time would have to cut across the ellipse to close up.
 func arc(color: Color, width: float, cx: float, cy: float, rx: float, ry: float,
 		from_degrees: float, to_degrees: float, segments: int = 12) -> void:
-	var prev := Vector2.ZERO
+	if segments < 1:
+		return
+	var span := to_degrees - from_degrees
+	if color.a < 1.0:
+		var points := _arc_points(cx, cy, rx, ry, from_degrees, span, segments)
+		for i in range(segments):
+			line(color, width, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y)
+		return
+	if absf(span) >= 360.0 and segments >= 3 and rx != 0.0 and ry != 0.0:
+		# Round and back to the start: a ring, with no ends to round off.
+		var ring := _arc_pixels(cx, cy, rx, ry, from_degrees, signf(span) * 360.0, segments)
+		ring.remove_at(segments)
+		outline_pixels(ring, color, width * unit)
+	else:
+		shapes.add_stroke(_arc_pixels(cx, cy, rx, ry, from_degrees, span, segments), color, width * unit, _xform)
+
+
+## The [param segments] + 1 points of an arc (see [method arc]) from [param from_degrees] round
+## by [param span] degrees, in character units.
+static func _arc_points(cx: float, cy: float, rx: float, ry: float, from_degrees: float, span: float,
+		segments: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
 	for i in range(segments + 1):
-		var a := (from_degrees + (to_degrees - from_degrees) * i / float(segments)) * Ease.DEG
-		var pt := Vector2(cx + cos(a) * rx, cy + sin(a) * ry)
-		if i > 0:
-			line(color, width, prev.x, prev.y, pt.x, pt.y)
-		prev = pt
+		var a := (from_degrees + span * i / float(segments)) * Ease.DEG
+		points.append(Vector2(cx + cos(a) * rx, cy + sin(a) * ry))
+	return points
+
+
+## Like [method _arc_points], but in the painter's pixel space.
+func _arc_pixels(cx: float, cy: float, rx: float, ry: float, from_degrees: float, span: float,
+		segments: int) -> PackedVector2Array:
+	var pixels := PackedVector2Array()
+	for pt in _arc_points(cx, cy, rx, ry, from_degrees, span, segments):
+		pixels.append(p(pt.x, pt.y))
+	return pixels
 
 
 ## A filled shape through the given points (in character units).
@@ -130,9 +208,24 @@ func polygon(color: Color, points: PackedVector2Array) -> void:
 
 # ---- Lower level: shapes in pixel space ---------------------------------------------
 
-## Fills a shape given in pixel space (see [method fill_on]).
+## Fills a shape given in pixel space (see [method ShapeBatch.add_fill]).
 func fill_pixels(points: PackedVector2Array, color: Color) -> void:
-	fill_on(canvas, points, color)
+	shapes.add_fill(points, color, _xform)
+
+
+## Outlines a shape given in pixel space, [param width] pixels thick (see
+## [method ShapeBatch.add_outline]).
+func outline_pixels(points: PackedVector2Array, color: Color, width: float) -> void:
+	shapes.add_outline(points, color, width, _xform)
+
+
+## Fills a shape given in pixel space on any canvas, straight away and on its own, with the
+## transform the canvas is drawing with (see [method ShapeBatch.add_fill]). To draw many
+## shapes, put them in a [ShapeBatch] instead: that is one draw call for them all.
+static func fill_on(canvas: CanvasItem, points: PackedVector2Array, color: Color) -> void:
+	var one := ShapeBatch.new()
+	one.add_fill(points, color)
+	one.draw_here(canvas)
 
 
 # Everything below depends only on how many points a shape has, so it is worked out once per
@@ -145,20 +238,7 @@ static var _half_circles := {}       # steps -> PackedVector2Array: half a circl
 static var _quarters := {}           # steps -> Array of 4 PackedVector2Array: each corner's quarter
 
 
-## Fills a shape given in pixel space on any canvas. The shape must be convex or
-## star-shaped around its middle (true for circles, boxes, hearts and stars), which lets it
-## be drawn as a fan of triangles that cannot fail.
-##
-## The edge is smoothed by a thin rim that fades from the colour to nothing (a "feather"),
-## built into the shape itself. That looks the same in every Godot version, and it works
-## for see-through colours too.
-static func fill_on(canvas: CanvasItem, points: PackedVector2Array, color: Color) -> void:
-	var mesh := fill_mesh(points, color)
-	if not mesh.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), mesh[0], mesh[1], mesh[2])
-
-
-## The triangles [method fill_on] draws for a shape: [indices, vertices, colours], or an empty
+## The triangles of a filled shape (see [method ShapeBatch.add_fill]): [indices, vertices, colours], or an empty
 ## Array if the shape has fewer than 3 points.
 static func fill_mesh(points: PackedVector2Array, color: Color) -> Array:
 	var n := points.size()
@@ -218,15 +298,16 @@ static func ellipse_pixels(centre: Vector2, rx: float, ry: float) -> PackedVecto
 
 
 ## Draws a closed outline through the points (pixel space), [param width] pixels thick,
-## centred on the shape's edge and with smoothed sides. It is built from triangles rather
-## than Godot's line drawing, so it is the same thickness in every Godot version.
+## straight away and on its own, with the transform the canvas is drawing with (see
+## [method ShapeBatch.add_outline]). It is built from triangles rather than Godot's line
+## drawing, so it is the same thickness in every Godot version.
 static func outline_on(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float) -> void:
-	var mesh := outline_mesh(points, color, width)
-	if not mesh.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), mesh[0], mesh[1], mesh[2])
+	var one := ShapeBatch.new()
+	one.add_outline(points, color, width)
+	one.draw_here(canvas)
 
 
-## The triangles [method outline_on] draws: [indices, vertices, colours], or an empty Array if
+## The triangles of an outline (see [method ShapeBatch.add_outline]): [indices, vertices, colours], or an empty Array if
 ## there is nothing to draw.
 static func outline_mesh(points: PackedVector2Array, color: Color, width: float) -> Array:
 	var n := points.size()

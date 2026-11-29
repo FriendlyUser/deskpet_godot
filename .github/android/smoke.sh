@@ -130,6 +130,28 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb logcat -s godot:V > "$out/app-log.txt" 2> /dev/null &
 collector=$!
+# What Android itself says about apps that hang, are closed or die, kept from the start: by the
+# end of a slow run the phone's whole log has started over, and these lines are gone from it.
+adb logcat -s ActivityManager:I lowmemorykiller:I > "$out/system-log.txt" 2> /dev/null &
+watcher=$!
+# How busy the phone is, and how much memory it has left, on one line.
+phone_state() {
+  echo "load $(adb shell cat /proc/loadavg 2> /dev/null | tr -d '\r' | cut -d' ' -f1-3);" \
+    "$(adb shell cat /proc/meminfo 2> /dev/null | tr -d '\r' | grep -E '^(MemTotal|MemAvailable):' | tr -s ' ' | paste -sd' ' -)"
+}
+# When a step failed, what the phone has to say about it: what Android found not responding
+# and what was using the processor at the time, what it closed or what died, and how much
+# memory and storage are left. (Its whole log is in the artifact, as logcat.txt.)
+phone_report() {
+  log "what the phone says about it"
+  phone_state
+  adb shell df -h /data 2> /dev/null | tr -d '\r' | tail -1
+  echo "the APK is $(($(stat -c %s "$apk") / 1048576)) MB"
+  echo "-- what Android found not responding, and what was busy then (the first two)"
+  grep -m 2 -A 26 -F "ANR in " "$out/system-log.txt" | sed -E 's/^.*ActivityManager: //' | head -60
+  echo "-- what was closed, or died (the last twenty)"
+  grep -E "Killing [0-9]+:|has died|Force stopping|lowmemorykiller" "$out/system-log.txt" | sed -E 's/^.* [IWE] //' | tail -20
+}
 
 # An emulated phone with no graphics card is slow, and Android sometimes offers to close an
 # app (often its own home screen) that is taking its time. Say "Wait", so the box is not in
@@ -161,6 +183,14 @@ press_until() {
   done
   return 1
 }
+
+# A phone that has only just been switched on for the first time in its life is busy with
+# itself, and that is when Android's own home screen is slowest to answer and the boxes above
+# come thickest. Give it up to two minutes to get through what it has queued.
+log "letting the phone settle"
+phone_state
+timeout 120 adb shell am wait-for-broadcast-idle 2> /dev/null | tail -1
+phone_state
 
 log "starting the app"
 adb shell am start -W -n $pkg/com.godot.game.GodotAppLauncher
@@ -233,18 +263,17 @@ else
 fi
 
 log "closing Settings with the Back button"
-# One of Android's boxes can take the Back key just as it takes a touch (see press_until), so
-# when the app does not say that Settings closed, whatever is in the way is dealt with and Back
-# is pressed again: three tries in all. Once the page has closed, another Back would close the
-# app. A Back that did arrive is logged well within the wait, and the log is looked at again
-# before each press: the Back for the picker above closes the page instead when one of Android's
-# boxes hid that the picker was not open.
+# One of Android's own boxes takes a key as readily as a touch (see patience), so Back gets the
+# three tries the buttons have. A second Back is never sent to a page that has closed (it would
+# close the app): a Back that reached the app is logged well within the wait, and the log is
+# looked at again before each press, because the Back for the picker above closes the page
+# instead when one of Android's boxes hid that the picker was not open.
 for try in 1 2 3; do
   patience "back-$try"
   app_log | grep -q -F "Settings closed" && break
   adb shell input keyevent KEYCODE_BACK
-  wait_for "Settings closed" 20 && break
-  echo "(the app did not answer the Back button: try $try of 3)"
+  wait_for "Settings closed" 30 && break
+  echo "(the app did not answer Back: try $try of 3)"
 done
 sleep 2
 shot 7-closed
@@ -257,7 +286,7 @@ else
 fi
 
 adb logcat -d > "$out/logcat.txt"
-kill "$collector" 2> /dev/null || true
+kill "$collector" "$watcher" 2> /dev/null || true
 log "what the app logged"
 app_log | grep -E "Room |Settings (opened|closed)|Setting .* is now|The mate is now|Added |Could not add|OpenGL API|SCRIPT ERROR" | tail -30
 log "errors the app logged (the emulator's software graphics card is known to refuse some of Godot's shaders)"
@@ -275,6 +304,7 @@ fi
 if [ "$failed" = 0 ]; then
   echo "The Android build works."
 else
+  phone_report
   echo "The Android build has problems (see FAIL above)."
 fi
 exit $failed

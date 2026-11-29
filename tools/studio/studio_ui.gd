@@ -451,6 +451,8 @@ static func show_on_current_screen(window: Window, wanted: Vector2i, follow: boo
 	if window.mode == Window.MODE_MINIMIZED or window.mode == Window.MODE_MAXIMIZED:
 		window.mode = Window.MODE_WINDOWED
 	window.size = fitted
+	if follow and not Engine.is_embedded_in_editor():
+		ScaleFollower.remember(window, Vector2(wanted), fitted)
 	@warning_ignore("integer_division")
 	window.position = area.position + (area.size - fitted) / 2
 	bring_to_front(window)
@@ -491,14 +493,19 @@ static func make_window_ordinary(window: Window, title: String, wanted: Vector2i
 
 ## Keeps a window drawn at the scale of the screen it is on ([method Platform.ui_scale_on]):
 ## sets its [member Window.content_scale_factor], scales its minimum size, and, when it is moved
-## to a screen with another scale (or the interface size is changed on the Settings page),
-## grows or shrinks it to match. It looks twice a second; Godot has no signal for it.
+## to a screen with another scale, grows or shrinks it to match. It looks twice a second; Godot
+## has no signal for it. A change of interface size on the Settings page is followed at once
+## ([method rescale]).
 class ScaleFollower:
 	extends Node
 	## The window's minimum size in points.
 	var base_min := Vector2i.ZERO
 	var _screen := -2
 	var _wait := 0.0
+	# The room the contents were given, in points, the last time the window was grown or shrunk
+	# here, and the size in pixels that came to (see resized).
+	var _room := Vector2.ZERO
+	var _given := Vector2i.ZERO
 
 	## Puts a follower on [param window] (or updates the one it has) for [param screen], and
 	## returns the scale it set.
@@ -514,13 +521,38 @@ class ScaleFollower:
 			window.add_child.call_deferred(follower, false, Node.INTERNAL_MODE_BACK)
 		follower._screen = screen
 		var scale := Platform.ui_scale_on(screen)
-		follower._apply(window, scale)
+		follower._apply(window, scale, screen)
 		return scale
+
+	## Tells the follower of [param window] (if it has one) that the window was just given
+	## [param given] pixels for [param room] points of contents, as Buddy Studio's window is when
+	## it opens. Going to another interface size, or onto a screen with another scale, then
+	## starts from that room, not from a size that had to be cut down to fit the screen: opened
+	## at 150% on a 1080p screen and switched to 100%, the window is 1280 x 820 again.
+	static func remember(window: Window, room: Vector2, given: Vector2i) -> void:
+		var follower: ScaleFollower = window.get_meta("scale_follower") if window.has_meta("scale_follower") else null
+		if follower != null and is_instance_valid(follower):
+			follower._room = room
+			follower._given = given
 
 	## Looks again straight away (after the interface size was changed).
 	func refresh() -> void:
 		_screen = -2
 		_wait = 0.0
+
+	## Draws [param window] at the interface size chosen now, straight away, growing or
+	## shrinking it so its contents keep the same room, and keeping it on its screen. For when
+	## the interface size is changed on the Settings page.
+	static func rescale(window: Window) -> void:
+		var follower: ScaleFollower = window.get_meta("scale_follower") if window.has_meta("scale_follower") else null
+		if follower == null or not is_instance_valid(follower):
+			attach(window, window.current_screen)
+			return
+		var screen := window.current_screen
+		follower._follow(window, screen)
+		if window.mode == Window.MODE_WINDOWED:
+			var area := DisplayServer.screen_get_usable_rect(screen)
+			window.position = window.position.min(area.end - window.size).max(area.position)
 
 	func _process(delta: float) -> void:
 		_wait -= delta
@@ -534,18 +566,45 @@ class ScaleFollower:
 		var scale := Platform.ui_scale_on(screen)
 		if screen == _screen and is_equal_approx(scale, window.content_scale_factor):
 			return
-		_screen = screen
-		var old := maxf(window.content_scale_factor, 0.01)
-		_apply(window, scale)
-		if not is_equal_approx(old, scale) and window.mode == Window.MODE_WINDOWED:
-			# Keep the same amount of room for the contents on the new screen, as far as it fits.
-			var area := DisplayServer.screen_get_usable_rect(screen)
-			var grown := Vector2i(Vector2(window.size) * scale / old)
-			window.size = grown.min(area.size - Vector2i(20, 20)).max(window.min_size)
+		_follow(window, screen)
 
-	func _apply(window: Window, scale: float) -> void:
+	# Draws the window at the scale [param screen] wants; if that is a new scale, the window
+	# grows or shrinks to keep the same amount of room for its contents, as far as it fits.
+	func _follow(window: Window, screen: int) -> void:
+		_screen = screen
+		var scale := Platform.ui_scale_on(screen)
+		var old := maxf(window.content_scale_factor, 0.01)
+		var size_now := window.size
+		_apply(window, scale, screen)
+		if not is_equal_approx(old, scale) and window.mode == Window.MODE_WINDOWED:
+			window.size = resized(size_now, old, scale, DisplayServer.screen_get_usable_rect(screen).size, window.min_size)
+
+	## The size for a window that is [param size_now] at [param old_scale], once it is drawn at
+	## [param scale]: the same room for its contents, as far as it fits in [param area] (the
+	## screen's usable part), and no smaller than [param smallest]. While the window keeps the size
+	## given here last, the room it had then is kept: at 150% a 1280 x 820 window is cut down to
+	## fit a 1080p screen, and back at 100% it is 1280 x 820 again, not a little smaller each time.
+	## A window the user has resized since is taken as it is.
+	func resized(size_now: Vector2i, old_scale: float, scale: float, area: Vector2i, smallest: Vector2i) -> Vector2i:
+		if size_now != _given or _room == Vector2.ZERO:
+			_room = Vector2(size_now) / old_scale
+		_given = Vector2i(_room * scale).min(area - Vector2i(40, 40)).max(smallest)
+		return _given
+
+	# Sets the window's scale, and its smallest size to match (see smallest_size).
+	func _apply(window: Window, scale: float, screen: int) -> void:
 		window.content_scale_factor = scale
-		window.min_size = Vector2i(Vector2(base_min) * scale)
+		window.min_size = smallest_size(base_min, scale, DisplayServer.screen_get_usable_rect(screen).size)
+
+	## The smallest size, in pixels, of a window whose smallest size in points is [param points],
+	## drawn at [param scale] on a screen whose usable part is [param area]. Never more than
+	## the screen has room for (at 200% the smallest Studio is 1600 x 1120 pixels, and a 1080p
+	## screen is not that tall), so the bottom of the window stays on the screen. An [param area]
+	## of nothing (no screen to ask) leaves it as it is.
+	static func smallest_size(points: Vector2i, scale: float, area: Vector2i) -> Vector2i:
+		var wanted := Vector2i(Vector2(points) * scale)
+		var room := area - Vector2i(40, 40)
+		return wanted.min(room) if room.x > 0 and room.y > 0 else wanted
 
 
 # ---- Pictures -------------------------------------------------------------------------------
