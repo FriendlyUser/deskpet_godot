@@ -1641,7 +1641,7 @@ def steadiness(drawn, loops=True):
 
 
 def build_pack(pack, name, clips, render, view, feet, density, standing_pose, target_height, prepare=None, only=(),
-               sheet=None, quality=None, report=None):
+               sheet=None, quality=None, report=None, points=None):
     """Draws every clip of a character and writes its sheets, their .import files and
     character.json into the folder `pack`.
 
@@ -1653,6 +1653,9 @@ def build_pack(pack, name, clips, render, view, feet, density, standing_pose, ta
     feet:  the point between the feet, standing, in picture units
     target_height: how tall the character standing still is on screen, in pixels at 100%
     quality: None saves the sheets exactly as drawn; a number packs them smaller (see save_sheet)
+    points: key -> {name: (x, y)}: points of a clip in picture units, saved in character.json in
+            the frames' own pixels, like the anchor. "grip" is where the hands hold the fishing
+            rod in fish_hold and fish_reel (see docs/MAKING_CHARACTERS.md)
 
     When the whole pack is built (no `only`), every sprite sheet in the folder is deleted
     first; otherwise the old sheet of each clip is deleted before the new one is written. So
@@ -1693,6 +1696,8 @@ def build_pack(pack, name, clips, render, view, feet, density, standing_pose, ta
             entry["scale"] = round(1.0 / factor, 4)
         if menu:
             entry["name"] = menu
+        for point, (ux, uy) in ((points or {}).get(key) or {}).items():
+            entry[point] = [round(anchor[0] + (ux - feet[0]) * d, 1), round(anchor[1] + (uy - feet[1]) * d, 1)]
         manifest["clips"][key] = entry
         if key == "idle":
             # The app makes the idle clip, at its tallest, `height` pixels high; the character

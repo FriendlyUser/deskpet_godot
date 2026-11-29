@@ -3,8 +3,8 @@
   "height": 152,
   "facing": "right",
   "mouth": [
-    0.02,
-    0.59
+    0.09,
+    0.57
   ],
   "removeBackground": false,
   "clips": {

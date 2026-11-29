@@ -1123,13 +1123,15 @@ def save_import_files():
 
 
 def main():
-    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.)
-    manifest = {"name": "Kori", "height": 140, "facing": "right", "mouth": [-0.08, 0.35], "removeBackground": False,
-                "clips": {}}
+    previous = json.loads((PACK / "character.json").read_text()) if (PACK / "character.json").exists() else {}
+    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.
+    # It is set by hand in character.json and kept from it.)
+    manifest = {"name": "Kori", "height": 140, "facing": "right", "mouth": previous.get("mouth", [-0.08, 0.35]),
+                "removeBackground": False, "clips": {}}
     standing = render({})[..., 3].any(axis=1).sum()            # how tall the mate is standing still, in saved pixels
     rows, pixels = [], 0
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
-    old = json.loads((PACK / "character.json").read_text())["clips"] if (PACK / "character.json").exists() else {}
+    old = previous.get("clips", {})
     for key, (file, name, *_) in CLIPS.items():
         if only and key not in only:
             if key in old:
