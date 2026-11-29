@@ -8,7 +8,7 @@
 - **Make it dance.** Double-click it. Double-click again to stop.
 - **Pick it up.** Drag it anywhere, then let go: it falls back to the floor, or you can throw it.
 - **Open the menu.** Right-click it. Everything else is in there: dance moves, the tempo, which character it is, its size, more buddies, Settings, this help, and Quit.
-- **Change who it is.** Right-click > **Character**, and pick another buddy. Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective, Dracula the vampire, Pebble the penguin, Scarecrow and his crow, Jester the court jester, Lark the bard and Rowan the swordsman come with the app (unless this build chose otherwise).
+- **Change who it is.** Right-click > **Character**, and pick another buddy. Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective, Dracula the vampire, Pebble the penguin, Scarecrow and his crow, Jester the court jester, Frankie the little monster, Lark the bard and Rowan the swordsman come with the app (unless this build chose otherwise).
 
 ## Make one of your own
 The quickest way: drag a picture or an animated GIF of your character onto your buddy. It becomes a new buddy straight away. To do more, right-click > **Character > Buddy Studio...**: see *Buddy Studio* and *Making your own buddy* in this help.
