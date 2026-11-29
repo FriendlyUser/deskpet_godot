@@ -1482,8 +1482,8 @@ def resting(t):
 
 
 def asleep(t):
-    """Asleep, her legs folded under her and her neck curled down, breathing slowly; an ear
-    twitches as she dreams. (The app adds the Zs.)"""
+    """Asleep, still sitting up, her legs folded under her and her head bowed low, breathing
+    slowly; an ear twitches as she dreams. (The app adds the Zs.)"""
     breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)
     late = 0.5 - 0.5 * math.cos(2 * math.pi * (t - 0.5) / 4.0)
     return dict(FOLDED, breath=breath, bend=22.0 + 3.0 * late, stretch=-40.0 - 4.0 * late, head=4.0 + 2.0 * late, nod=6.0, eyes="closed",

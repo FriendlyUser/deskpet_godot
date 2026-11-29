@@ -5,13 +5,13 @@
 ### New
 - **Twiga**, a baby giraffe ("twiga" is Swahili for giraffe): yellow with brown patches, two
   little ossicones with brown knobs, a fluffy orange-brown mane and forelock, pink-lined ears
-  and a small pink flower by her right ossicone, big glossy dark eyes, rosy cheeks, a cream
+  and a small pink flower by her left ossicone, big glossy dark eyes, rosy cheeks, a cream
   muzzle with a small smile, a cream belly and a thin tail with a brown tuft. She sits upright
   like a toddler with her hind legs out in front, holding a leafy twig in both front hooves.
   She breathes, blinks, swishes her tail, flicks an ear, sniffs a leaf of her twig and wriggles
   her hooves; gets up on her hind legs to toddle about, her twig held to her chest; rests with
   her legs folded under her and nibbles the top leaf of her twig, munching happily, then yawns
-  and looks about; and sleeps there with her long neck curled down. She dangles her legs and
+  and looks about; and sleeps there sitting up, her head bowed low. She dangles her legs and
   hangs on to her twig when carried, and flings everything up when dropped. She waves her twig
   and kicks her hooves on every beat of the built-in moves (**Happy Hooves**) and has three
   dances of her own, four seconds each: **Leaf Twirl** (up on her hind legs, two twirls with her

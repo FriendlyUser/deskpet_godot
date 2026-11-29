@@ -2,10 +2,11 @@
 
 Twiga is a baby giraffe ("twiga" is the Swahili word for giraffe). She is yellow with brown
 patches, with two little ossicones topped with brown knobs, a fluffy orange-brown mane and
-forelock, pink-lined ears and a small pink flower by her right ossicone, big glossy dark eyes,
-rosy cheeks, a cream muzzle with a small smile, a cream belly, and a thin tail with a brown tuft.
-In her picture she sits upright like a toddler, turned to the right, her hind legs stretched out
-in front of her, holding a leafy green twig in both front hooves.
+forelock, pink-lined ears and a small pink flower by her left ossicone (on the right as we look
+at her), big glossy dark eyes, rosy cheeks, a cream muzzle with a small smile, a cream belly,
+and a thin tail with a brown tuft. In her picture she sits upright like a toddler, turned to the
+right, her hind legs stretched out in front of her, holding a leafy green twig in both front
+hooves.
 
 Twiga's look is a picture supplied by the project's owner: `reference.webp` in this folder (the
 left half of one picture of two new buddies side by side; Kibo, the baby gorilla, is the other
@@ -170,7 +171,7 @@ with her legs folded on all three).
 | `idle_10x8.webp` | About, at rest: sitting as in the picture. She breathes, blinks and swishes her tail; flicks an ear; tips her head to look at her twig and sniffs a leaf, pleased; wriggles her hind hooves; and looks about the other way with an ear cocked. It begins and ends as the picture itself. |
 | `walk_10x2.webp` | Wandering: up on her hind legs, a toddle to the right (the app turns her round for the other way), her twig held to her chest. Each hoof is still on the floor while it carries her over it; her body bobs and rocks a little and her tail swings. |
 | `sit_10x8.webp` | Resting, her legs folded under her. She bends her neck down to the twig she holds up to her mouth, takes the tip of its top leaf between her lips and nibbles at it, munching happily; then yawns hugely, looks to the side and flicks an ear. |
-| `sleep_10x4.webp` | Asleep, her legs folded under her and her neck curled down, her ears gone soft, breathing slowly; an ear twitches as she dreams. The app adds the Zs. |
+| `sleep_10x4.webp` | Asleep, still sitting up, her legs folded under her and her head bowed low, her ears gone soft, breathing slowly; an ear twitches as she dreams. The app adds the Zs. |
 | `dance_10x2.webp` | During all the built-in dance moves, which add their own body motion: sat up, bobbing, waving her twig from side to side and kicking her hooves, with a happy grin. Listed as **Happy Hooves**. |
 | `dance_leaf_twirl_10x8.webp` | **Leaf Twirl**, eight beats: she gets up on her hind legs, holds her twig up and twirls round twice on the spot (turning like a card), and leaves fly off it and flutter down round her; a little bow, and she plops down to sit again in a puff of dust. |
 | `dance_neck_sway_10x8.webp` | **Neck Sway**, eight beats: her long neck sways from side to side on the beat like a reed in the wind, her twig swaying the other way, her eyes shut happily, her hooves bouncing, and music notes float up. |

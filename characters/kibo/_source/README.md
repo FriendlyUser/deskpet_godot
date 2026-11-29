@@ -84,7 +84,7 @@ and the part beneath is carried on under it, so that nothing shows through when 
 | `ear_l`, `ear_r` | where they join the head, (236, 250) and (496, 285); an ear bends out from the head, and stays where it meets it | each carried on behind the head |
 | `torso`: the body, its chest and belly and the fur round them | swells about its base, (366, 674) | the fur of the chest up under the chin; its sides and its pale front behind the arms and hands, with its outline down its sides; its belly and the fur between its legs behind the legs and the feet. The patches of fur painted in are given the grain of the picture's own fur, laid down unevenly so that it makes no pattern |
 | `chest_clean`: the chest round the hands and behind them | with the body | (painted: see **Arms**) |
-| `arm_l`, `arm_r`: each arm with its hand (the right one with the vine) | the shoulders, (186, 428) and (546, 424) | |
+| `arm_l`, `arm_r`: each arm with its hand (the right one as we look, which is his left, has the vine) | the shoulders, (186, 428) and (546, 424) | |
 | `cap_l`, `cap_r`: the fur of each shoulder | with the body | (the picture's own, laid over the top of the arm: see below) |
 | `thigh_l`, `thigh_r`: the two great tufts of fur he sits on, which are his legs | lean from their tops, under the body; turn about where they meet the floor | each carried on up under its arm and in behind its foot, with its outline drawn all round what was hidden: from where the picture's outline goes under the arm, over its top and down its inner side to the floor |
 | `leg_top_l`, `leg_top_r` | with the legs | (the top of each leg without the crease that the arm's line leaves on it: see **Arms**) |
