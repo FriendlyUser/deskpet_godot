@@ -115,6 +115,8 @@ func _initialize() -> void:
 	_test_jester()
 	_test_frankie()
 	_test_biscuit()
+	_test_twiga()
+	_test_kibo()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -678,6 +680,75 @@ func _test_biscuit() -> void:
 			_check(false, "Biscuit has a %s clip" % key)
 	_check(_unshrunk(biscuit), "no clip of Biscuit is shrunk on loading")
 	biscuit.close()
+
+
+func _test_twiga() -> void:
+	print("Twiga (a picture puppet made with tools/puppet_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("twiga", "res://characters/twiga")
+	_check(result is SpriteCharacter, "Twiga loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var twiga: SpriteCharacter = result
+	_check(twiga.load_now(true) and twiga.problem() == "", "every clip of Twiga decodes")
+	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Her picture looks to the right, so the app mirrors her when she walks to the left.
+	_check(twiga.natural_facing == 1, "her artwork faces right")
+	var dance_names := _dance_names(twiga)
+	_check(dance_names == ["Happy Hooves", "Leaf Twirl", "Neck Sway", "Treetop Snack"], "dances in order: %s" % [dance_names])
+	var idle := twiga.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	var sit := twiga.get_clip("sit").frames(true)
+	_check(sit.frame_count() == 72 and is_equal_approx(sit.duration(), 6.0), "resting (the sit clip) has 72 frames over 6 s")
+	# Her three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_leaf_twirl": 0.75, "dance_neck_sway": 0.75, "dance_treetop_snack": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(twiga.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "her own dances are drawn at full size")
+	var four_seconds := true
+	for key: String in scales:
+		four_seconds = four_seconds and is_equal_approx(twiga.get_clip(key).seconds, 4.0)
+	_check(four_seconds and is_equal_approx(twiga.get_clip("dance").seconds, 1.0), "her own dances last 4 s each, and Happy Hooves 1 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not twiga.has_clip(key):
+			_check(false, "Twiga has a %s clip" % key)
+	_check(_unshrunk(twiga), "no clip of Twiga is shrunk on loading")
+	twiga.close()
+
+
+func _test_kibo() -> void:
+	print("Kibo (a picture puppet made with tools/puppet_art.py, who faces us)")
+	var result: Variant = SpritePackLoader.load_pack("kibo", "res://characters/kibo")
+	_check(result is SpriteCharacter, "Kibo loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var kibo: SpriteCharacter = result
+	_check(kibo.load_now(true) and kibo.problem() == "", "every clip of Kibo decodes")
+	_check(kibo.display_name == "Kibo" and is_equal_approx(kibo.preferred_height, 146.0) and kibo.clip_names().size() == 10,
+		"name, height and ten clips")
+	# He faces us and walks sideways to the right, so the app mirrors him when he walks to the left.
+	_check(kibo.natural_facing == 1, "his artwork faces right")
+	var dance_names := _dance_names(kibo)
+	_check(dance_names == ["Happy Claps", "Chest Drum", "Jungle Shuffle", "Vine Swing"], "dances in order: %s" % [dance_names])
+	var idle := kibo.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_chest_drum": 0.75, "dance_jungle_shuffle": 0.75, "dance_vine_swing": 0.7}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(kibo.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	var vine := kibo.get_clip("dance_vine_swing").frames(true)
+	_check(vine.frame_count() == 120 and is_equal_approx(vine.duration(), 8.0), "Vine Swing has 120 frames over 8 s")
+	_check(is_equal_approx(kibo.get_clip("dance_vine_swing").seconds, 8.0) and is_equal_approx(kibo.get_clip("dance_chest_drum").seconds, 4.0)
+			and is_equal_approx(kibo.get_clip("dance_jungle_shuffle").seconds, 4.0),
+		"Vine Swing lasts 8 s, and Chest Drum and Jungle Shuffle 4 s each")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not kibo.has_clip(key):
+			_check(false, "Kibo has a %s clip" % key)
+	_check(_unshrunk(kibo), "no clip of Kibo is shrunk on loading")
+	kibo.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1398,7 +1469,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1415,7 +1486,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1708,26 +1779,6 @@ func _test_break_reminders() -> void:
 	_check(BreakReminders.message_for("kori") == Labels.text("break.message_kori") and BreakReminders.message_for("someone")
 		== Labels.text("break.message") and BreakReminders.message_for("kori", "Stretch!") == "Stretch!",
 		"a buddy that comes with the app says its own thing; any other the usual; and either can be told what to say")
-	# Every buddy that comes with the app has a message of its own, in every language.
-	var shipped := CharacterLibrary.new()
-	shipped.workshop = []
-	shipped.scan()
-	var ids := PackedStringArray()
-	for info in shipped.available():
-		if info.is_bundled():
-			ids.append(info.id)
-	shipped.close_all()
-	var in_use := Labels.language()
-	var usual := PackedStringArray()
-	for entry: Array in Labels.languages():
-		Labels.use_language(entry[0])
-		for id: String in ids:
-			if BreakReminders.message_for(id) == Labels.text("break.message"):
-				usual.append("%s in %s" % [id, entry[0]])
-	Labels.use_language(in_use)
-	_check(ids.has("frankie") and ids.has("biscuit") and usual.is_empty(),
-		"every buddy that comes with the app (%s) says its own thing, in every language%s"
-		% [", ".join(ids), "" if usual.is_empty() else " (not: %s)" % ", ".join(usual)])
 
 	var settings := _quiet_settings()
 	BreakReminders.change(settings, "Kori", {"on": true, "minutes": 20})
@@ -1770,7 +1821,72 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
+	# Twiga and Kibo, the newest buddies, have a message of their own too, and their plain dance
+	# can be their reminder.
+	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"]]:
+		var id: String = newer[0]
+		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
+		reminder.sit()
+		reminder.remind("dance")
+		_check(BreakReminders.message_for(id) == Labels.text(newer[1])
+			and BreakReminders.message_for(id) != Labels.text("break.message") and reminder.is_dancing()
+			and reminder.current_move_name() == newer[2],
+			"%s says its own thing, and its plain \"dance\" (%s) can be its reminder" % [id, newer[2]])
+	# So does every other buddy that comes with the app: a new one needs a "break.message_<id>"
+	# label of its own (and the languages check then wants it in every translation).
+	var bundled := PackedStringArray()
+	var usual := PackedStringArray()
+	for info: CharacterLibrary.CharacterInfo in library.available():
+		if info.is_bundled():
+			bundled.append(info.id)
+			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
+				usual.append(info.id)
+	_check(bundled.size() >= 14 and usual.is_empty(),
+		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
+
+	# The dance a reminder starts can win an achievement (First Dance). The achievement's note
+	# waits until the reminder has gone, instead of taking its place before it is read.
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	app.achievements.read_list(Achievements.LIST_FILE)
+	app.achievements.unlocked.connect(app._on_achievement_unlocked)
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("twiga"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	var words := BreakReminders.message_for("twiga")
+	stage.remind_break("Twiga", words, BreakReminders.ACT_DANCE, BreakReminders.NOTE_SECONDS)
+	var shown := func() -> String: return str(stage.view.get("_note_text"))
+	var first_dance := ""
+	for d: Achievements.Definition in app.achievements.definitions:
+		if d.id == "FIRST_DANCE":
+			first_dance = d.shown_name()
+	_check(stage.brain.is_dancing() and app.achievements.is_unlocked("FIRST_DANCE") and shown.call() == words
+		and stage.reminding(), "a reminder's dance wins First Dance, and the reminder stays above the mate: \"%s\"" % shown.call())
+	stage.view._process(6.0)
+	stage._process(1.0 / 30.0)
+	_check(stage.reminding() and shown.call() == words, "still there 6 s later, when an achievement's note would be gone")
+	stage.view._process(BreakReminders.NOTE_SECONDS)
+	stage._process(1.0 / 30.0)
+	_check(first_dance != "" and shown.call() == first_dance and stage.view.announcing() and not stage.reminding(),
+		"once the reminder has gone, the achievement's note shows: \"%s\"" % shown.call())
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
 
 
 func _test_languages() -> void:
@@ -1901,6 +2017,13 @@ func _test_labels() -> void:
 		if not known.has(key):
 			unknown.append(key)
 	_check(not shipped.is_empty() and unknown.is_empty(), "config/labels.json only has known keys: %s" % [unknown])
+	# A label in the shipped file that differs from its English default wins over every
+	# translation, so an old wording left there shows in English in every language.
+	var stale := PackedStringArray()
+	for key: String in shipped.keys():
+		if Labels.DEFAULTS.has(key) and str(shipped[key]) != Labels.DEFAULTS[key]:
+			stale.append(key)
+	_check(stale.is_empty(), "config/labels.json says what the English defaults say: %s" % [stale])
 
 
 ## Every .gd file under [param dir], skipping hidden folders.

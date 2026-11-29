@@ -137,6 +137,9 @@ var _held := 0.0
 var _grab := Vector2.ZERO
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
+# Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
+# is shown once the reminder has gone (see announce).
+var _waiting_notes: Array = []
 
 # What was last given to the window for letting clicks through, so it is only changed when needed.
 var _applied_polygon := PackedVector2Array()
@@ -342,6 +345,9 @@ func _process(delta: float) -> void:
 			_finish_press(false)
 			_menu.open()
 	brain.update(delta)
+	if not _waiting_notes.is_empty() and not view.announcing():
+		var note: Array = _waiting_notes.pop_front()
+		announce(note[0], note[1])
 	_apply_position()
 	_remember_body()
 	if not inside:
@@ -714,8 +720,14 @@ func open_menu(from_tray: bool = false) -> void:
 	_menu.open(from_tray)
 
 
-## Shows a note above the mate for a few seconds, with a burst of confetti.
+## Shows a note above the mate for a few seconds, with a burst of confetti. While a break
+## reminder is showing, the note waits until the reminder has gone, so that it does not take the
+## reminder's place before it has been read (the dance a reminder starts can win an achievement).
 func announce(title: String, text: String) -> void:
+	if reminding():
+		_waiting_notes.append([title, text])
+		return
+	_reminder_until = 0  # (any reminder has gone, and this note is not one)
 	view.announce(title, text)
 	brain.celebrate()
 
@@ -725,8 +737,9 @@ func announce(title: String, text: String) -> void:
 ## [param seconds], or until it is clicked.
 func remind_break(title: String, text: String, act: String, seconds: float) -> void:
 	view.announce(title, text, seconds)
-	brain.remind(act)
+	# (Before the mate moves: anything that comes of its moving, an achievement's note, waits.)
 	_reminder_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+	brain.remind(act)
 
 
 ## True while a break reminder is showing above the mate (its menu then offers to remind again

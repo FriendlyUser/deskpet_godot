@@ -53,7 +53,10 @@ also works. A photo with a busy background will not.
   that folder or change it. Which folders are searched can be set for a whole build in
   `config/buddy_config.json` (see [CUSTOMIZING.md](CUSTOMIZING.md)).
 - **In the Godot project:** put the folder in `res://characters` to ship it with the app (see
-  "Exporting" in the [README](../README.md) for one setting to change on its pictures).
+  "Exporting" in the [README](../README.md) for one setting to change on its pictures). A buddy
+  that comes with the app also has its own break reminder: add a `break.message_<folder name>`
+  label to `app/labels.gd` and to each file in `config/translations/` (the tests check that
+  every buddy in `res://characters` has one, in every language).
 - **Anywhere else**, while testing: start the app with `-- --characters <the folder holding it>`.
 
 A folder in the user's characters folder wins over one of the same name in the project, so
@@ -262,17 +265,18 @@ A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the 
 a `scale` in `character.json` so the app draws it back up to size: that is how the
 ten-second dances keep their memory down.
 
-**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula each start from a
-single finished picture of the character (`reference.*` in the `_source` folder, though
-Sherlock's and Dracula's are not kept in the repository; theirs were made by the app's author
-with an AI image generator). The script cuts the picture into parts (a head, arms, legs, a cape,
+**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Twiga, Kibo, Sherlock and
+Dracula each start from a single finished picture of the character (`reference.*` in the
+`_source` folder, though Sherlock's and Dracula's are not kept in the repository; theirs were
+made by the app's author with an AI image generator). Twiga's and Kibo's are the two halves of
+one picture of the pair. The script cuts the picture into parts (a head, arms, legs, a cape,
 whatever is held), paints in what each part covered, and moves, turns and bends the parts frame
 by frame like a cut-out puppet. Standing still, the buddy is the picture, line for line. Use
 this when you have one picture you love and want it to move without it being redrawn.
 
 There are two kits for it, written at the same time for different buddies; either can be
-copied. Pebble, Lark, Rowan and Biscuit use `tools/puppet_art.py`, and `build_pack` from
-`tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
+copied. Pebble, Lark, Rowan, Biscuit, Twiga and Kibo use `tools/puppet_art.py`, and
+`build_pack` from `tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
 `tools/paper_puppet.py`, which also builds the pack itself, at 30 frames a second.
 
 With `tools/puppet_art.py`:
@@ -282,12 +286,15 @@ With `tools/puppet_art.py`:
    cut away.
 2. Copy the script of the buddy most like yours (Pebble: a round animal; Lark: a person holding
    something across the body; Rowan: a person with a cape and something held up; Biscuit: a
-   four-legged animal, sitting, that also gets up on its legs to walk and lies down). Every
-   number in it that is a place in the picture has to be read off your picture again: the
-   parts' shapes, the joints they turn about, and where the feet stand. Biscuit's script also
-   shows two harder cases: a picture on white paper of an animal with white fur, where the
-   places the two meet are marked by hand; and a picture that looks to the left (its pack says
-   `"facing": "left"`, and the app mirrors it to walk to the right).
+   four-legged animal, sitting, that also gets up on its legs to walk and lies down; Twiga: an
+   animal sitting up like a toddler with something held in its front hooves, that gets up on
+   its hind legs to walk, folds its legs under it to rest and has a long neck that bends; Kibo:
+   an animal that faces you, whose arms are its outline at the sides, with no line where they
+   join the body). Every number in it that is a place in the picture has to be read off your
+   picture again: the parts' shapes, the joints they turn about, and where the feet stand.
+   Biscuit's script also shows two harder cases: a picture on white paper of an animal with
+   white fur, where the places the two meet are marked by hand; and a picture that looks to the
+   left (its pack says `"facing": "left"`, and the app mirrors it to walk to the right).
 3. Look at the parts by themselves and at the buddy on white, on green and on black before
    building everything; the top of each script lists its quick looks.
 

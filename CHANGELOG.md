@@ -1,5 +1,110 @@
 # Changelog
 
+## Unreleased: Twiga and Kibo
+
+### New
+- **Twiga**, a baby giraffe ("twiga" is Swahili for giraffe): yellow with brown patches, two
+  little ossicones with brown knobs, a fluffy orange-brown mane and forelock, pink-lined ears
+  and a small pink flower by her left ossicone, big glossy dark eyes, rosy cheeks, a cream
+  muzzle with a small smile, a cream belly and a thin tail with a brown tuft. She sits upright
+  like a toddler with her hind legs out in front, holding a leafy twig in both front hooves.
+  She breathes, blinks, swishes her tail, flicks an ear, sniffs a leaf of her twig and wriggles
+  her hooves; gets up on her hind legs to toddle about, her twig held to her chest; rests with
+  her legs folded under her and nibbles the top leaf of her twig, munching happily, then yawns
+  and looks about; and sleeps there sitting up, her head bowed low. She dangles her legs and
+  hangs on to her twig when carried, and flings everything up when dropped. She waves her twig
+  and kicks her hooves on every beat of the built-in moves (**Happy Hooves**) and has three
+  dances of her own, four seconds each: **Leaf Twirl** (up on her hind legs, two twirls with her
+  twig held high while leaves fly off it, a little bow, and down she plops in a puff of dust),
+  **Neck Sway** (her long neck sways from side to side like a reed, her eyes shut happily, music
+  notes floating up) and **Treetop Snack** (a leaf drifts down past her face; she stretches her
+  neck up, snaps it out of the air, munches it, gulps and is delighted). Pick her under
+  **Character**, or start with `-- --character twiga`.
+- **Kibo**, a baby gorilla: soft charcoal fur, a lighter grey face, chest, hands and feet, big
+  round ears, big glossy brown eyes, a wide smile, and a green vine bracelet with little leaves
+  round his left wrist. He sits facing you with his hands in his lap. He breathes, blinks,
+  twitches an ear, looks to one side, pats his tummy and wriggles his toes; gets up on his feet
+  to toddle sideways with his arms out for balance; lies on his tummy with his chin on his hands
+  to look about, yawn and rest his cheek; and naps curled up on his side with a little smile. He
+  is picked up under his arms like a toddler, legs dangling and kicking, and flings his arms up
+  when dropped. He claps twice a beat through the built-in moves (**Happy Claps**) and has three
+  dances of his own: **Chest Drum** (up on his feet, he drums on his chest with his fists,
+  hooting, then flings his arms up high with a hop, stars about him, and sits back down, proud)
+  and **Jungle Shuffle** (two shuffling steps left and two back, a bounce at the knees, a spin
+  and a "ta-da!"), four seconds each, and **Vine Swing** (eight seconds: a vine comes down, he
+  takes hold with the hand that has the bracelet, swings out and back with leaves flying, drops
+  to sit in a puff of dust and claps). Pick him under **Character**, or start with
+  `-- --character kibo`.
+- Both are **picture puppets**, like Pebble, Lark, Rowan and Biscuit. They come from one picture
+  of the two side by side, supplied by the author, who told us it is AI-generated: Twiga is its
+  left half (`characters/twiga/_source/reference.webp`) and Kibo its right
+  (`characters/kibo/_source/reference.webp`). Each is made from its half by the
+  `make_frames.py` beside it, with `tools/puppet_art.py`: the script takes the picture off its
+  paper, cuts it into parts, paints in what each part covered, and moves, turns and bends the
+  parts. Sitting still, each is the picture: inside the figure no pixel of the first idle frame
+  differs from it by more than 3 of 255 for Twiga and 4 for Kibo (`make_frames.py --check`).
+  What the picture does not have is painted by the script: eyelids, an open mouth, Twiga's legs
+  to stand on and the fur where her legs were, the sides of Kibo's body behind his arms, and
+  their props (leaves, hearts, notes, stars, a vine, dust). With every animation loaded Twiga
+  takes about 103 MB (15 MB sitting about) and Kibo about 140 MB (16 MB); on disk they take
+  6.5 MB and 7.4 MB. Both rebuild to the same files.
+
+### Changed
+- The README, the About page, the help, the guides and the AI disclosure name Twiga and Kibo:
+  with Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula, eight buddies are now made from
+  AI-generated pictures (the disclosure's note for Steam's survey still said five; it says
+  eight now), and their picture is in the repository. The README has a picture of each in
+  eight poses (`docs/twiga.png`, `docs/kibo.png`), drawn by `make_frames.py --showcase`; Twiga's
+  script has that option now, and makes the same sheets as before. `docs/MAKING_CHARACTERS.md`
+  points to Twiga's script for an animal that sits up holding something and has a long neck,
+  and to Kibo's for one that faces you.
+- With the mates that meet up and the break reminders (below), Twiga and Kibo meet up and dance
+  with the other mates as any buddy does, and each has a break reminder message of its own
+  ("Reach for the treetops!" and "Swing into a break!"), in English, Simplified Chinese and
+  Japanese; either can remind you with any of its dances, its plain one too. The Chinese and
+  Japanese About pages name them as the English one does. Neither has an action.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all fourteen buddies, seven at a time:
+  Twiga and Kibo are new in them, and Kibo drums on his chest in the round of the buddies' own
+  dances. The tour is recorded on the app with the changes below, so its Settings page has the
+  new switches, the break reminders and the language, and with the fixes below, so its About
+  page says the translations are AI-made.
+
+### Fixed
+- **Biscuit and Frankie have break reminder messages of their own** ("Woof!" and "It's
+  alive!"), in English, Simplified Chinese and Japanese. They were the only buddies that come
+  with the app to say just the usual "Time for a break!", though the break reminders (below)
+  promise each its own. A check now goes through every buddy that comes with the app, so a new
+  one cannot be missed.
+- **An achievement no longer hides a break reminder.** The dance a reminder starts can win an
+  achievement (First Dance, say), and the achievement's note took the reminder's place at once:
+  the message was never seen, and five seconds later **Remind me again in 5 minutes** had gone
+  from the menu as well. Now a note that comes while a reminder is showing waits until the
+  reminder has gone (after 20 seconds, or when the buddy is clicked).
+- **The Chinese and Japanese translations are said to be AI-made** in the AI disclosure
+  (`docs/AI_DISCLOSURE.md`, its suggested answer for Steam's content survey too), on the About
+  page, in all three languages, and in the README's "Made with AI"; the help and the README's
+  known limitations said so already. **The Steam guide** (`docs/STEAM.md`) still said the app
+  was in English and to upload only `english.vdf`: it now says to tick English, Simplified
+  Chinese and Japanese for the interface, to upload all three rich presence files, and where
+  the translated achievement names are for Steamworks.
+- **Reset to defaults asks the right question in every language.** The project's
+  `config/labels.json` still had the question's old English wording (before the floor, the
+  language and the break reminders), and a label there that differs from its default wins over
+  the translation, so Chinese and Japanese users saw the old English question. It now matches
+  the default, and a new check makes sure every label in that file does. The guide to making
+  characters says that a buddy shipped with the app needs a break reminder message of its own.
+
+### Checked
+- On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
+  reminders and the languages (below): the 1081 headless checks (22 of them Twiga's and Kibo's
+  own, and their turns in the library, the simulated-life and the every-buddy collision
+  checks; 5 for the fixes above), the command-line check, where `--check-character` says
+  "Everything looks good" for both (47), the desktop tour (71), the quit check (3 of 3 rounds,
+  with fourteen buddies), and the app with Twiga, Kibo, Biscuit and Kori as mates meeting up
+  and dancing together, for a minute on the desktop and half a minute in one window, and with
+  Frankie in Kori's place for 40 seconds more, with no script error.
+
 ## Unreleased: mates that notice each other, actions, the floor, break reminders, Chinese and Japanese
 
 ### Added
@@ -52,13 +157,6 @@
 - A note above a mate breaks a long text onto up to three lines instead of shrinking it past
   reading.
 - **Reset to defaults** also puts the floor, the language and the break reminders back.
-
-### Fixed
-- **Frankie and Biscuit have break messages of their own**, as the other buddies that come with the
-  app do (they said the usual one): "It's alive! Stand up and stretch some life back into your
-  legs." and "Woof! Time for walkies: stand up, stretch and take a little stroll.", in Chinese and
-  Japanese too. A new check sees that every buddy that comes with the app has one, in every
-  language.
 
 ### Checked
 - The headless checks (with new ones for actions and travel, meeting up, the floor, break
