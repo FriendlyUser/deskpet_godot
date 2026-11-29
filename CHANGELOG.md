@@ -67,7 +67,8 @@
   (`docs/buddies.gif`) are recorded again and show all fourteen buddies, seven at a time:
   Twiga and Kibo are new in them, and Kibo drums on his chest in the round of the buddies' own
   dances. The tour is recorded on the app with the changes below, so its Settings page has the
-  new switches, the break reminders and the language.
+  new switches, the break reminders and the language, and with the fixes below, so its About
+  page says the translations are AI-made.
 
 ### Fixed
 - **Biscuit and Frankie have break reminder messages of their own** ("Walkies!" and "It's
