@@ -58,6 +58,10 @@
   script has that option now, and makes the same sheets as before. `docs/MAKING_CHARACTERS.md`
   points to Twiga's script for an animal that sits up holding something and has a long neck,
   and to Kibo's for one that faces you.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all fourteen buddies, seven at a time:
+  Twiga and Kibo are new in them, and Kibo drums on his chest in the round of the buddies' own
+  dances.
 
 ### Checked
 - On Godot 4.8 RC 1: the 1005 headless checks (20 of them Twiga's and Kibo's own, and their

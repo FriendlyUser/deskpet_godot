@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All twelve buddies dancing](docs/buddies.gif)
+![All fourteen buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
