@@ -114,6 +114,7 @@ func _initialize() -> void:
 	_test_scarecrow()
 	_test_jester()
 	_test_frankie()
+	_test_biscuit()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -637,6 +638,37 @@ func _test_frankie() -> void:
 		"It's Alive! and Lose His Head last 4 s each")
 	_check(_unshrunk(frankie), "no clip of Frankie is shrunk on loading")
 	frankie.close()
+
+
+func _test_biscuit() -> void:
+	print("Biscuit (a picture puppet made with tools/puppet_art.py, whose artwork faces left)")
+	var result: Variant = SpritePackLoader.load_pack("biscuit", "res://characters/biscuit")
+	_check(result is SpriteCharacter, "Biscuit loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var biscuit: SpriteCharacter = result
+	_check(biscuit.load_now(true) and biscuit.problem() == "", "every clip of Biscuit decodes")
+	_check(biscuit.display_name == "Biscuit" and is_equal_approx(biscuit.preferred_height, 140.0) and biscuit.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Its picture looks to the left, so the app has to mirror it when it walks to the right.
+	_check(biscuit.natural_facing == -1, "its artwork faces left")
+	var dance_names := _dance_names(biscuit)
+	_check(dance_names == ["Tippy Taps", "Biscuit Time", "Good Dog!", "Zoomies"], "dances in order: %s" % [dance_names])
+	var idle := biscuit.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_zoomies": 0.75, "dance_biscuit_time": 0.75, "dance_good_dog": 0.7}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(biscuit.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(biscuit.get_clip("dance_good_dog").seconds, 8.0) and is_equal_approx(biscuit.get_clip("dance_zoomies").seconds, 4.0),
+		"Good Dog! lasts 8 s and Zoomies 4 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not biscuit.has_clip(key):
+			_check(false, "Biscuit has a %s clip" % key)
+	_check(_unshrunk(biscuit), "no clip of Biscuit is shrunk on loading")
+	biscuit.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1357,7 +1389,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1374,7 +1406,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
