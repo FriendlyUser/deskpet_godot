@@ -55,7 +55,7 @@ everything needed to make, change, brand and ship buddies of your own:
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with ten buddies:
+It comes with eleven buddies:
 
 ![Remix in five poses](docs/remix.png)
 
@@ -171,6 +171,26 @@ is bonked and jingled at by his own marotte, laughs and dances a jig with it. He
 script in `characters/jester/_source`. Pick him under **Character**, or start with
 `-- --character jester`.
 
+![Frankie in eight poses](docs/frankie.png)
+
+**Frankie** is a little monster made of spare parts, and very pleased about it: a big square
+head with a flat top, pale green skin, a mop of black hair cut in a jagged fringe, a scar
+stapled right across his forehead and another sewn up one cheek, thick eyebrows, big green eyes,
+a pink button nose and rosy cheeks, and four steel bolts, one at each temple and one each side
+of his neck. He wears a ragged olive-green coat with patches and a torn hem over a brown
+waistcoat and a striped shirt, baggy charcoal trousers that end in rags, and big scuffed boots,
+and his hands are sewn on at the wrists. He stands with one hand up and waves, with a laugh;
+a spark goes off at one of his bolts now and then and gives him a start. He lumbers about
+rocking from boot to boot, sits on the floor with the soles of his boots towards you and
+wiggles them, and naps sitting up with his chin on his chest. He bops through every built-in
+dance move (**Monster Bop**) and has three dances of his own: **Monster Mash**, four great
+stomps with his arms held out stiff and four hops with them thrown up; **It's Alive!**, when
+lightning comes down into his bolts, stands his hair on end, lights him up and leaves him
+smoking and delighted; and **Lose His Head**, when it pops clean off, turns right over in the
+air, and he catches it on his neck and waves to show that all is well. He is drawn by the script
+in `characters/frankie/_source`. Pick him under **Character**, or start with
+`-- --character frankie`.
+
 ![Lark in six poses](docs/lark.png)
 
 **Lark the bard** plays a honey-gold lute with a carved rosette and a long dark neck. Lark has
@@ -212,9 +232,9 @@ a bard and a swordsman.
 
 **Where the looks come from.** The pictures Pebble, Lark, Rowan, Sherlock and Dracula are made
 from were made by the app's author with an AI image generator, so AI-generated art is in the
-app as those five buddies. Scarecrow and Jester each follow a reference picture made the same
-way, but are drawn from shapes by their scripts: no pixel of those two pictures is in the app or
-in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+app as those five buddies. Scarecrow, Jester and Frankie each follow a reference picture made
+the same way, but are drawn from shapes by their scripts: no pixel of those three pictures is in
+the app or in this repository. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -433,6 +453,7 @@ characters/            the characters that come with the app
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (drawn by _source scripts)
+  frankie/             Frankie the little monster (the same)
   pebble/, lark/, rowan/, sherlock/, dracula/
                        Pebble the penguin, Lark the bard, Rowan the swordsman, Sherlock the detective
                        and Dracula the vampire: picture puppets, each made from the picture in its
@@ -448,8 +469,8 @@ tools/                 for people making characters
                        the animation editor and the preview (also tabs of the Studio)
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
-  chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester), and the
-                       builder of their packs and of Pebble's, Lark's and Rowan's
+  chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester, Frankie),
+                       and the builder of their packs and of Pebble's, Lark's and Rowan's
   puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan)
   paper_puppet.py      the same, with a pack builder of its own, at 30 frames a second (Sherlock, Dracula)
   choose_characters.py which buddies a build ships with
@@ -636,9 +657,9 @@ Anthropic's AI model, in Claude Code, with David Li directing the work. Every su
 so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Sherlock and Dracula are made
 from pictures the author made with an AI image generator**: a script cuts each picture into
 parts and animates them, so what you see of those five is AI-generated artwork, animated by
-code. Scarecrow and Jester follow AI-generated reference pictures that are not in the app; they,
-Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound
-or video generator was used.
+code. Scarecrow, Jester and Frankie follow AI-generated reference pictures that are not in the
+app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No
+AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -656,8 +677,9 @@ Buddy Studio Desktop is made by **David Li**. For more information, questions, i
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
 Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark and Rowan are original characters made for
-Buddy Studio Desktop, which is built with the Godot engine. Sherlock and Dracula are chibi
-versions of two public-domain characters, Arthur Conan Doyle's detective and Bram Stoker's vampire.
+Buddy Studio Desktop, which is built with the Godot engine. Sherlock, Dracula and Frankie are
+chibi versions of three public-domain characters: Arthur Conan Doyle's detective, Bram Stoker's
+vampire and the creature of Mary Shelley's *Frankenstein*.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

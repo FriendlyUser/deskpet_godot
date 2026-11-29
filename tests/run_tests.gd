@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_test_pebble()
 	_test_scarecrow()
 	_test_jester()
+	_test_frankie()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -493,6 +494,32 @@ func _test_jester() -> void:
 	jester.close()
 
 
+func _test_frankie() -> void:
+	print("Frankie (picture character drawn with tools/chibi_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("frankie", "res://characters/frankie")
+	_check(result is SpriteCharacter, "Frankie loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var frankie: SpriteCharacter = result
+	_check(frankie.load_now(true) and frankie.problem() == "", "every clip of Frankie decodes")
+	_check(frankie.display_name == "Frankie" and is_equal_approx(frankie.preferred_height, 181.0) and frankie.clip_names().size() == 10,
+		"name, height and ten clips")
+	var dance_names := _dance_names(frankie)
+	_check(dance_names == ["Monster Bop", "It's Alive!", "Lose His Head", "Monster Mash"], "dances in order: %s" % [dance_names])
+	var idle := frankie.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_monster_mash": 0.7, "dance_its_alive": 0.62, "dance_lose_his_head": 0.62}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(frankie.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	_check(is_equal_approx(frankie.get_clip("dance_its_alive").seconds, 4.0) and is_equal_approx(frankie.get_clip("dance_lose_his_head").seconds, 4.0),
+		"It's Alive! and Lose His Head last 4 s each")
+	_check(_unshrunk(frankie), "no clip of Frankie is shrunk on loading")
+	frankie.close()
+
+
 ## The names of [param character]'s dances, in the order the app lists them.
 func _dance_names(character: SpriteCharacter) -> Array:
 	var names := []
@@ -908,7 +935,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -925,7 +952,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
