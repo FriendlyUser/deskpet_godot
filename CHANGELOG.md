@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased: Hana
+
+### New
+- **Hana**, a cheerful chibi anime girl, and now **the buddy a new mate starts as**: dark brown
+  hair pulled up into a big messy bun with long locks hanging by her face, big glossy brown eyes
+  with winged lashes, rosy cheeks, gold hoop earrings and a wide open smile, in a dark teal
+  sundress with a lace bodice and a tiered skirt that flares out. She stands on one foot with the
+  other kicked up behind her, making a peace sign beside her face. She breathes, blinks, swings
+  her kicked-up foot, wags her peace sign with a wink and tips her head with a happy squint;
+  skips about on both feet with her skirt swinging; sits on the floor with her skirt spread round
+  her to sway and hum a tune, music notes floating up; and naps there with her head tipped over
+  on to her hand. She dangles with her feet paddling when carried, and flings her arms up when
+  dropped. She bounces and pumps her peace sign on every beat of the built-in moves (**Peace
+  Sign**) and has three dances of her own: **Twirl** (four seconds: two spins on the spot with
+  her skirt flaring out and sparkles all round, a curtsy, and a wink), **Blown Kiss** (four
+  seconds: a sway, a kiss blown to you with a wink, hearts floating up from her hand) and
+  **Happy Hop** (two seconds: four hops from foot to foot). Her picture looks to the left, so her
+  pack says `"facing": "left"`. Pick her under **Character**, or start with
+  `-- --character hana`.
+- She is a **picture puppet**, like Rowan: her picture, supplied by the author, is in
+  `characters/hana/_source/reference.webp`, and the `make_frames.py` beside it takes it off its
+  navy background (and the shadow under her feet), cuts it into parts (her head and hair, the
+  two locks that hang by her face, the peace-sign arm in two pieces, her other arm, her body in
+  its dress, and each leg), paints in what each part covered, and moves, turns and bends the
+  parts with `tools/puppet_art.py`. Standing still she is the picture: inside the figure no pixel
+  of the first idle frame differs from it by more than 1 of 255 (`make_frames.py --check`). What
+  the picture does not have is painted by the script: eyelids, other mouths, her neck under her
+  chin, round shoulders under her arms, her bodice behind them, the legs she walks on (the one she
+  stands on, carried on up under her skirt), and hearts, music notes and sparkles. With every
+  animation loaded she takes about 104 MB (17 MB standing about); on disk, 8.3 MB. She has a
+  break reminder message of her own ("Time for a twirl!"), in English, Simplified Chinese and
+  Japanese.
+
+### Changed
+- **A new mate starts as Hana**, not Kori: `default_character` in `config/buddy_config.json`
+  (and the fallback in the code) is `hana`. A build can still choose any other buddy there, and
+  mates that already exist keep the buddy they are.
+- The README, the About page (in all three languages), the help, the guides and the AI
+  disclosure name Hana. Her picture is counted as AI-generated, like the others the author
+  supplied, so nine buddies are now made from AI-generated pictures. The README has a picture of
+  her in seven poses (`docs/hana.png`, drawn by `make_frames.py --showcase`), and
+  `docs/MAKING_CHARACTERS.md` points to her script for a person in a flared skirt on a dark
+  background.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again with all fifteen buddies: seven, then eight, with Hana
+  twirling in the round of the buddies' own dances.
+- The checks: Hana's own (name, height, facing left, ten clips, her dances in order, sizes and
+  lengths, and that she is the buddy a new mate starts as), her break reminder, and Hana in the
+  lists of bundled buddies and in the command-line check. The desktop tour checks that a fresh
+  start begins with Hana, then turns the mate into Kori for the menu (Hana has no actions) and
+  Kori's Skate Off; the Settings page's Break reminders check picks Kori the same way.
+
 ## Unreleased: Twiga and Kibo
 
 ### New

@@ -40,7 +40,7 @@ var characters_search := PackedStringArray(["{user}/characters", "{exe}/characte
 ## Where new, copied and imported buddies are saved. Must be a folder users can write to.
 var characters_save_to := "{user}/characters"
 ## The buddy a brand new mate starts as (a folder name).
-var default_character := "kori"
+var default_character := "hana"
 ## A folder watched for new buddies: drop a folder, ZIP, picture or GIF in it and it is added
 ## to [member characters_save_to] by itself, then moved to the inbox's "_done" folder.
 var inbox_folder := "{user}/inbox"
