@@ -81,10 +81,10 @@ nothing shows through when it moves.
 | `head`: the head, with the ossicones and the flower | the top of the neck, (330, 340) | its top under the forelock, with the line of it; the fur under each eye and each brow |
 | `tuft`: the forelock | where it grows from, (345, 150) | |
 | `ear_l`, `ear_r` | where they join the head, (252, 186) and (458, 150) | each carried on behind the head |
-| `torso`: the neck, the mane and the body | swells about its base, (330, 655); the neck bends above y = 480 | the neck up under the jaw; the mane under the edge of the head and of the left ear; the chest and belly behind the front legs and the twig, out to the front edge of the neck and chest, with its line; the belly under the near hind leg, down to an outline of its own |
-| `torso_up`: the same, for when she stands or folds her legs | as `torso` | the near hind leg gone altogether: fur where it was, and where it ran into the haunch the picture's own fur (a spot and all) fading into that |
+| `torso`: the neck, the mane and the body | swells about its base, (330, 655); the neck bends above y = 480 | the neck up under the head and the mane up under the head and the left ear, only as far as their own edges would go (the front of the neck straight on up under the jaw, the outside of the mane on up behind the ear), with their lines; the chest and belly behind the front legs and the twig, out to the front edge of the neck and chest, with its line; the belly under the near hind leg, down to an outline of its own |
+| `torso_up`: the same, for when she stands or folds her legs | as `torso` | the near hind leg gone altogether: the haunch's yellow fur where it was, with two of its spots carried on, rounding off into the belly's cream in front of it; where the leg ran into the haunch, the picture's own fur (a spot and all) fading into that; and an outline where the far hind leg lay against the belly |
 | `tail` | where it comes out from behind the body, (190, 598) | its root, behind the body |
-| `arm_l`, `arm_r`: the front legs | the shoulders, (284, 492) and (440, 482) | the left one under its hoof; the right one under its hoof and up under the leaves, with the line of its top |
+| `arm_l`, `arm_r`: the front legs | the shoulders, (284, 492) and (440, 482) | the left one under its hoof; the right one under its hoof and up under the leaves to the round top of its knee, with its outline carried on round it (so with the twig lifted it is a folded leg, not a cut-off one) |
 | `hoof_l`, `hoof_r`: the front hooves | with their legs | |
 | `twig` | where the hooves grip it, (379, 512) | its stem, behind the hooves |
 | `leg_near`, `leg_far`: the hind legs she sits on | their hips, (266, 606) and (440, 590) | the far one carried on under the belly |
@@ -118,15 +118,19 @@ there. So she can sway her neck from side to side, stretch it up for a leaf, and
 sleep.
 
 **Up on her legs, and with them folded.** The picture shows Twiga sitting. To walk, she gets up
-on her hind legs, like a toddler (`stand`): her body rises (`RISE`), the hind legs she sat on go,
-the body without them (`torso_up`) takes the place of the one with them, and two legs she
+on her hind legs, like a toddler (`stand`): her body rises (`RISE`), the hind legs she sat on
+go, the body without them (`torso_up`) takes the place of the one with them, and two legs she
 stands on come out from under her, painted in the picture's yellow with its line, a spot or two
-and a brown hoof, the far one smaller in shade. They change over in one frame, a third of the
-way up, with nothing see-through between. A standing leg leans from its hip so that its hoof
-goes across, and slides up into her body (where its top is hidden) to lift its hoof or when her
-body sinks, so its hoof keeps its shape and its sole stays flat. To rest (`fold`), she sits with
-her hind legs folded under her as giraffes do: the body without its near hind leg, and the far
-one tucked in so that only its hoof shows.
+and a brown hoof, the far one smaller in shade. They change over in one frame as she starts to
+get up (`STAND_SWITCH`), with nothing see-through between: until then her body stays on the
+floor, and the legs she stands on come out bent under her, so she never hangs in the air on the
+legs she sits on (`risen`). The line round each standing hoof's sole is on the floor, as low as
+she is when she sits. A standing leg leans from its hip so that its hoof goes across, and slides
+up into her body (where its top is hidden) to lift its hoof or when her body sinks, so its hoof
+keeps its shape and its sole stays flat. To rest (`fold`), she sits with her hind legs folded
+under her as giraffes do: the body without its near hind leg, and the far one tucked in so that
+only its hoof shows; and she sits 8 units lower, on the floor (with no legs stretched out under
+her she would sit a little above it).
 
 **The twig.** Both front hooves move together (`hands`), each front leg swinging from its
 shoulder and drawn out or in along its length, and the twig goes with them and turns. The
@@ -155,9 +159,9 @@ with her legs folded on all three).
 | `dance_10x2.webp` | During all the built-in dance moves, which add their own body motion: sat up, bobbing, waving her twig from side to side and kicking her hooves, with a happy grin. Listed as **Happy Hooves**. |
 | `dance_leaf_twirl_10x8.webp` | **Leaf Twirl**, eight beats: she gets up on her hind legs, holds her twig up and twirls round twice on the spot (turning like a card), and leaves fly off it and flutter down round her; a little bow, and she plops down to sit again in a puff of dust. |
 | `dance_neck_sway_10x8.webp` | **Neck Sway**, eight beats: her long neck sways from side to side on the beat like a reed in the wind, her twig swaying the other way, her eyes shut happily, her hooves bouncing, and music notes float up. |
-| `dance_treetop_snack_10x8.webp` | **Treetop Snack**, eight beats: a leaf comes drifting down from high above; she spots it, stretches her long neck up and catches it in her mouth, munches it up, gulps, and is delighted: hearts, a bounce and a kick. |
+| `dance_treetop_snack_10x8.webp` | **Treetop Snack**, eight beats: a leaf comes drifting down from high above, past the side of her face; she spots it, stretches her long neck up, and as it comes level with her mouth it swings in and she snaps it up; she munches it up, gulps, and is delighted: hearts, a bounce and a kick. |
 | `drag_8x1.webp` | Being carried: she hangs there, her hind legs dangling and paddling, her ears and tail drooping, a worried face, holding on to her twig. |
-| `fall_6x1.webp` | Dropping through the air: ears, tail and forelock streaming up, legs out, mouth wide open. |
+| `fall_6x1.webp` | Dropping through the air: her ears flung up, her forelock blown back, her tail up behind her, her hind legs kicked up, her hooves up with her twig, and her mouth open wide in surprise. |
 
 Clip dances get no motion from the app, so the twirls and bounces are in the frames. At the
 usual 120 BPM the eight-beat dances last four seconds.
@@ -173,9 +177,12 @@ The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of
 see-through each pixel is exact. A painted picture does not pack well losslessly; like this the
 pack is under 7 MB, for a difference that cannot be seen at the size it is shown.
 
-`TARGET_HEIGHT` is how tall Twiga sitting still is on screen at 100%, in pixels (155, ossicones
-and all); `character.json`'s `height` is worked out from it (159), and comes out a little larger
-because the idle clip is a little taller than the picture when she tips her head.
+`TARGET_HEIGHT` is how tall Twiga sitting still is on screen at 100%, in pixels (148, ossicones
+and all); `character.json`'s `height` is worked out from it (152), and comes out a little larger
+because the idle clip is a little taller than the picture when she tips her head. It is chosen
+for how tall she is up on her legs, not only sitting: sitting she is a little taller than Kibo
+(146), and up on her legs to walk she is about 169 pixels tall, about as tall as Rowan (168).
+(At 155 she stood about 182 tall, taller than most of the others.)
 
 ## Changing things
 

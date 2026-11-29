@@ -55,6 +55,17 @@ def shifted(points, dx, dy):
     return [(x + dx, y + dy) for x, y in points]
 
 
+def beside(points, by):
+    """The line through `points` moved `by` units to its left, as seen going along it (y
+    downwards; a negative `by` moves it to its right)."""
+    out = []
+    for i, (x, y) in enumerate(points):
+        (ax, ay), (bx, by_) = points[max(i - 1, 0)], points[min(i + 1, len(points) - 1)]
+        n = math.hypot(bx - ax, by_ - ay)
+        out.append((x + by * (by_ - ay) / n, y - by * (bx - ax) / n))
+    return out
+
+
 def poly(points, soft=0.0):
     """The inside of a polygon, as a mask the size of the picture."""
     return pa.mask_polygon((W, H), points, soft)
@@ -245,8 +256,8 @@ TAIL_POLY = [(90, 455), (176, 455), (179, 560), (181, 584), (182, 600), (184, 61
 # turned in under it. Both hooves grip the stem of the twig.
 ARM_L_POLY = [(305, 455), (320, 467), (340, 479), (356, 486), (370, 493), (382, 503), (384, 520), (366, 551), (350, 554),
               (330, 554), (310, 550), (289, 540), (269, 527), (266, 505), (276, 482), (292, 462)]
-ARM_R_POLY = [(384, 500), (392, 488), (408, 478), (425, 468), (446, 461), (472, 468), (472, 540), (452, 546), (440, 553),
-              (420, 557), (400, 557), (386, 549), (382, 520)]
+ARM_R_POLY = [(384, 500), (392, 488), (408, 478), (425, 468), (446, 461), (472, 468), (472, 532), (453, 535), (443, 540),
+              (434, 546), (420, 552), (400, 553), (386, 547), (382, 520)]
 HOOF_L_AT = (362.0, 525.0, 21.0, 30.0, 0.0)       # each front hoof: an oval round its outline (middle, half sizes, turn)
 HOOF_R_AT = (405.0, 522.0, 23.0, 31.5, -10.0)
 TWIG_ZONE = [(340, 340), (500, 340), (500, 470), (470, 472), (440, 480), (420, 490), (395, 500), (385, 510),
@@ -259,8 +270,9 @@ CHEST_EDGE = [(400, 340), (400, 380), (401, 405), (405, 430), (412, 455), (421, 
 # the haunch to its hoof, whose sole faces us; the far one, behind the belly.
 LEG_NEAR_POLY = [(266, 553), (290, 556), (310, 563), (326, 574), (337, 584), (347, 590), (362, 590), (376, 598), (381, 615),
                  (382, 640), (376, 652), (362, 668), (330, 669), (300, 665), (266, 661)]
-LEG_FAR_POLY = [(442, 544), (443, 575), (440, 583), (434, 596), (426, 608), (419, 614), (412, 620), (403, 626), (394, 632),
-                (394, 662), (530, 662), (530, 560), (470, 548), (448, 540)]
+# (FAR_THIGH is its front edge, where it lies against the belly.)
+FAR_THIGH = [(440, 538), (442, 556), (443, 575), (440, 583), (434, 596), (426, 608), (419, 614), (412, 620), (403, 626), (394, 632)]
+LEG_FAR_POLY = FAR_THIGH + [(394, 662), (530, 662), (530, 560), (470, 548), (448, 538)]
 
 # What each part turns about.
 NECK = (330.0, 340.0)                     # the head tips about this
@@ -306,6 +318,10 @@ HOOF_R = oval_mask(HOOF_R_AT) & _fig & ~HOOF_L
 _off_body = ((poly(shifted(CHEST_EDGE, 3.0, 0) + [(600, 575), (600, 300), (400, 300)]) > 0.5) & ~(poly(ARM_R_POLY) > 0.5)
              & ~(poly(HEAD_POLY) > 0.5))
 TWIG = (more(whole(_green | (grown(_green, 7) & (LUM < 150) & _zone)), 1) | (_fig & _zone & _off_body)) & ~HOOF_L & ~HOOF_R
+# (Over the right front leg the leaves take the whole of their outline, and the pale green where
+# a leaf's tip runs into the leg, so that no ghost of them stays on the knee when the twig moves.)
+TWIG |= (grown(TWIG, 2) & _fig & ((LUM < 150) | ((_G > _R - 25) & (_G - _B > 20))) & (poly(ARM_R_POLY) > 0.5)
+         & ~HOOF_L & ~HOOF_R)
 ARM_L = more(_fig & (poly(ARM_L_POLY) > 0.5) & ~HOOF_L & ~HOOF_R & ~TWIG) & ~HOOF_L & ~HOOF_R & ~TWIG
 ARM_R = more(_fig & (poly(ARM_R_POLY) > 0.5) & ~HOOF_L & ~HOOF_R & ~TWIG) & ~HOOF_L & ~HOOF_R & ~TWIG & ~ARM_L
 TUFT = more(_fig & (poly(TUFT_POLY) > 0.5))
@@ -500,29 +516,53 @@ LEG_NEAR_CUT = [(266, 668), (266, 548)]
 JOINT = 22.0                              # how far the leg fades in from the cut
 ARM_L_FADE, LEG_NEAR_FADE = faded_in(ARM_L_CUT, JOINT), faded_in(LEG_NEAR_CUT, JOINT)
 _keep = (((ARM_L_FADE < 1.0) & ARM_L) | ((LEG_NEAR_FADE < 1.0) & LEG_NEAR)) & SOLID
-_under_head = under(TORSO, HEAD, 44) & inside(HEAD) & (YS > 196)
-_under_ear = under(TORSO, EAR_L, 14) & inside(EAR_L) & (XS > 198)
+# Under the head and the left ear the neck and the mane go on up only as far as their own edges
+# would: the front of the neck straight on up under the jaw, and the outside of the mane on up
+# behind the ear, each with the picture's line. So when the head tips, what it uncovers is neck
+# and mane with an outline round them, and nothing painted sticks out past them.
+NECK_FRONT = [(397.5, 352.0), (399.0, 320.0), (400.5, 290.0), (401.5, 260.0), (402.0, 220.0)]
+MANE_BACK = [(207.5, 244.0), (208.5, 228.0), (212.0, 213.0), (219.0, 199.0), (229.0, 188.0), (242.0, 179.0), (258.0, 173.0)]
+_neck_up = poly([(150, 430), (150, 250)] + beside(MANE_BACK, 3.0) + [(262, 140), (406, 140)] + beside(NECK_FRONT, -3.0)[::-1]
+                + [(401, 430)]) > 0.5
+# (The head and the ear together: where they meet, neither one's edge may leave a crack in this.)
+_under_top = under(TORSO, HEAD | EAR_L, 70) & inside(HEAD | EAR_L) & _neck_up
+_under_head, _under_ear = _under_top & HEAD, _under_top & ~HEAD
 _front = (ARM_L | ARM_R | HOOF_L | HOOF_R | TWIG) & SOLID & _body_side & _belly_side & ~_keep
 _under_leg = LEG_NEAR & SOLID & _belly_side & ~_keep & (YS < 660)
-_neck = fill_from(CLEAN, TORSO & SOLID & (XS > 262) & (YS > 340) & (YS < 430) & (LUM > 135), _under_head & (XS > 250), even=5)
-_mane = fill_from(CLEAN, TORSO & SOLID & (XS < 258) & (YS > 200) & (YS < 360), (_under_head & (XS < 300)) | _under_ear, even=2)
+_neck = fill_from(CLEAN, TORSO & SOLID & (XS > 262) & (YS > 340) & (YS < 430) & (LUM > 135), _under_head & (XS > 250),
+                  reach=(2, 4, 8, 16, 32, 64, 128), even=5)
+_mane = fill_from(CLEAN, TORSO & SOLID & (XS < 258) & (YS > 200) & (YS < 360), (_under_head & (XS < 300)) | _under_ear,
+                  reach=(2, 4, 8, 16, 32, 64, 128), even=2)
 _torso = CLEAN.copy()
 _torso[_under_head] = (_mane * _mane_side + _neck * (1 - _mane_side))[_under_head]
 _torso[_under_ear] = _mane[_under_ear]
+_p = pa.Paint((190, 160, 410, 360))
+brush(_p, NECK_FRONT, LINE, 5.0)
+brush(_p, MANE_BACK, LINE, 5.0)
+lay(_torso, _p, clip=_under_head | _under_ear)
 _leg_new = _under_leg & inside(LEG_NEAR)
 _new = (_front & inside(ARM_L | ARM_R | HOOF_L | HOOF_R | TWIG)) | _leg_new
 _pool = TORSO & SOLID & (LUM > 150) & (YS > 420) & (YS < 650)
 _torso = fill_from(_torso, _pool, _new, reach=(2, 4, 8, 16, 32, 64), even=6)
-# Under the near hind leg: the haunch's yellow fur, from the picture just behind the leg, and
-# in front of a curve down from where the leg's top line begins, the belly's cream, from the
-# picture just above that line; a little darker towards the floor.
+# Under the near hind leg: the haunch's yellow fur, from the picture just behind the leg, with
+# its spots carried on; and in front of the haunch, the belly's cream, from the picture just
+# above the leg; a little darker towards the floor. The front of the haunch goes on down from
+# where the picture's own yellow ends above the leg, and rounds off back towards the floor, so
+# that the cream runs along the bottom of the belly.
 _lower = (LEG_NEAR & SOLID & _belly_side) | _leg_new
 _yellow = fill_from(_torso, TORSO & SOLID & (XS < 264) & (LUM > 150) & (YS > 540), _lower, reach=(2, 4, 8, 16, 32, 64, 128), even=4)
 _cream = fill_from(_torso, TORSO & SOLID & (LUM > 215) & (YS > 545) & (YS < 600) & (XS > 292) & (XS < 430), _lower,
                    reach=(2, 4, 8, 16, 32, 64), even=4)
-_u = np.clip((XS - (284.0 + (YS - 556.0) * 0.30)) / 26.0, 0.0, 1.0)[..., None]
+_down = np.clip((YS - 556.0) / 95.0, 0.0, 1.0)
+_haunch = 322.0 + 6.0 * np.sin(math.pi * _down) - 22.0 * _down * _down
+_u = np.clip((XS - _haunch) / 10.0 + 0.5, 0.0, 1.0)[..., None]
 _u = _u * _u * (3 - 2 * _u)
 _fur = (_yellow * (1 - _u) + _cream * _u) * (1.0 - 0.08 * np.clip((YS - 600.0) / 50.0, 0.0, 1.0))[..., None]
+# (The colour of her spots, from one on her haunch: for these, and for the legs she stands on.)
+SPOT_COLOUR = tuple(int(v) for v in np.median(RGB[(YS > 612) & (YS < 638) & (XS > 246) & (XS < 262) & (LUM < 150) & SOLID], axis=0))
+HAUNCH_SPOTS = [(303.0, 593.0, 13.0, 10.5, 12.0), (292.0, 630.0, 13.5, 9.5, -8.0)]   # middle, half sizes, turn
+_spots = np.minimum(sum(poly(art.oval(*_spot), soft=1.0) for _spot in HAUNCH_SPOTS), 1.0)[..., None] * 0.9
+_fur = _fur * (1 - _spots) + np.array(SPOT_COLOUR, np.float32) * _spots
 _torso[_leg_new] = _fur[_leg_new]
 _p = pa.Paint((220, 330, 460, 670))
 brush(_p, CHEST_EDGE[1:], LINE, 5.0)
@@ -534,8 +574,6 @@ TORSO_ALL = (tucked(TORSO, HEAD, EAR_L, ARM_L, ARM_R, HOOF_L, HOOF_R, TWIG, LEG_
 # no trace of it: the same fur is painted where the leg was, running softly into the picture
 # round it; and where the leg ran into the haunch, the picture's own fur there (a spot and all)
 # fades into the paint, so there is no seam.
-# (The colour of her spots, from one on her haunch: for the legs she stands on.)
-SPOT_COLOUR = tuple(int(v) for v in np.median(RGB[(YS > 612) & (YS < 638) & (XS > 246) & (XS < 262) & (LUM < 150) & SOLID], axis=0))
 _ring = grown(_lower, 6) & ~_lower & TORSO & SOLID & ~LEG_NEAR
 _fur = fill_from(_fur, _lower, _ring, reach=(2, 4, 8), even=0)
 _soft = np.clip(pa.blur(_lower.astype(np.float32), 4) * 1.6 - 0.3, 0.0, 1.0)
@@ -547,6 +585,10 @@ _torso_up = _torso * (1 - _k) + _fur * _k
 _p = pa.Paint((220, 590, 420, 670))
 brush(_p, BELLY_BOTTOM, LINE, 5.5)
 lay(_torso_up, _p, clip=_lower)
+# Nor is the far hind leg she sits on: the belly gets an outline of its own where it lay against it.
+_p = pa.Paint((380, 520, 460, 645))
+brush(_p, beside(FAR_THIGH, -2.5)[:-1] + [BELLY_BOTTOM[-1]], LINE, 5.5)
+lay(_torso_up, _p, clip=TORSO & grown(LEG_FAR, 8))
 TORSO_UP_ALL = TORSO_ALL & ~(LEG_NEAR & ~_belly_side)
 
 # -- the far hind leg: carried on under the belly in front of it
@@ -556,17 +598,24 @@ LEG_FAR_ALL = tucked(LEG_FAR, TORSO, ARM_R, HOOF_R) | _u
 LEG_NEAR_ALL = tucked(LEG_NEAR, ARM_L, HOOF_L, TWIG)
 
 # -- the front legs: the left one carried on under its hoof; the right one under its hoof and
-# up under the leaves, with the line of its top
-ARM_R_TOP = [(387, 499), (396, 489), (410, 480), (426, 472), (442, 466), (452, 467)]
+# up under the leaves to the round top of its knee (its outline there carries on the picture's
+# own, from where the leaves cover it), so that with the twig lifted away it is a folded leg
+KNEE_R = [(453.0, 483.0), (449.0, 474.0), (443.0, 466.0), (434.0, 460.0), (423.0, 457.0), (412.0, 459.0), (402.0, 465.0),
+          (394.0, 474.0), (389.0, 485.0), (387.0, 495.0)]
 _arms = CLEAN.copy()
 _u = under(ARM_L, HOOF_L, 14) & inside(HOOF_L)
 _arms = fill_from(_arms, ARM_L & SOLID & (LUM > 150), _u, reach=(2, 4, 8, 16), even=3)
-_knee_side = poly(shifted(ARM_R_TOP, 0, -2.5) + [(470, 470), (470, 560), (380, 560)]) > 0.5
-_v = (TWIG | HOOF_R) & SOLID & (poly(ARM_R_POLY) > 0.5) & _knee_side
-_arms = fill_from(_arms, ARM_R & SOLID & (LUM > 150), _v & inside(TWIG | HOOF_R), reach=(2, 4, 8, 16, 32), even=4)
-_p = pa.Paint((380, 455, 460, 510))
-brush(_p, ARM_R_TOP, LINE, 5.5)
-lay(_arms, _p, clip=_v & inside(TWIG))
+_knee = poly(beside(KNEE_R, -2.5) + [(382, 520), (386, 547), (400, 553), (420, 552), (434, 546), (443, 540), (453, 535), (472, 532),
+                                     (472, 483)]) > 0.5
+_v = (TWIG | HOOF_R) & SOLID & _knee
+# (Here the leaves keep a hard edge where they lie over the leg, so the leg under them is painted
+# right up to it: no thread of their outline is left on the knee.)
+KNEE_TWIG = TWIG & SOLID & _knee
+_new = _v & (inside(TWIG | HOOF_R) | KNEE_TWIG)
+_arms = fill_from(_arms, ARM_R & SOLID & (LUM > 150), _new, reach=(2, 4, 8, 16, 32, 64), even=4)
+_p = pa.Paint((380, 445, 465, 505))
+brush(_p, KNEE_R, LINE, 5.5)
+lay(_arms, _p, clip=_new & TWIG)
 # (Each part is carried on a little under every part drawn after it that it touches.)
 ARM_L_ALL = tucked(ARM_L, ARM_R, HOOF_L, HOOF_R, TWIG) | _u
 ARM_R_ALL = tucked(ARM_R, HOOF_L, HOOF_R, TWIG) | _v
@@ -695,7 +744,7 @@ def _mouth(kind):
     if kind == "wobble":                  # worried: a small wavy line
         cv.brush([(x - 13, y + 2), (x - 6.5, y - 2), (x, y + 2), (x + 6.5, y - 2), (x + 13, y + 2)], LASH, 4.0, taper=0.15)
     else:
-        rx, ry, dy = {"o": (7.0, 6.5, 1.0), "open": (10.5, 11.5, 3.0), "yawn": (12.0, 16.5, 6.0), "grin": (15.0, 10.0, 0.0)}[kind]
+        rx, ry, dy = {"o": (7.0, 6.5, 1.0), "open": (12.5, 13.5, 4.0), "yawn": (12.0, 16.5, 6.0), "grin": (15.0, 10.0, 0.0)}[kind]
         if kind == "grin":                # a D on its back: nearly flat along the top, round below
             top = y - 5.0
             outer = [(x - rx + 2 * rx * i / 16, top - 1.5 * math.sin(math.pi * i / 16)) for i in range(17)] + \
@@ -732,7 +781,7 @@ arm_l = cut(_arms, edge(ARM_L_ALL) * np.where(SOLID, ARM_L_FADE, 1.0), SHOULDER_
 arm_r = cut(_arms, edge(ARM_R_ALL), SHOULDER_R, "arm_r")
 hoof_l = cut(CLEAN, edge(HOOF_L_ALL), SHOULDER_L, "hoof_l")
 hoof_r = cut(CLEAN, edge(HOOF_R), SHOULDER_R, "hoof_r")
-twig = cut(_twig, edge(TWIG_ALL), GRIP, "twig")
+twig = cut(_twig, np.where(KNEE_TWIG, 1.0, edge(TWIG_ALL)), GRIP, "twig")
 leg_near = cut(CLEAN, edge(LEG_NEAR_ALL) * np.where(SOLID, LEG_NEAR_FADE, 1.0), HIP_NEAR, "leg_near")
 leg_far = cut(_legs, edge(LEG_FAR_ALL), HIP_FAR, "leg_far")
 
@@ -741,10 +790,17 @@ leg_far = cut(_legs, edge(LEG_FAR_ALL), HIP_FAR, "leg_far")
 LEG_YELLOW, LEG_SHADE, LEG_LIGHT = (240, 190, 98), (214, 150, 72), (252, 214, 124)
 HOOF_COLOUR, HOOF_LIGHT, HOOF_DARK = (143, 96, 72), (178, 130, 98), (112, 70, 52)
 RISE = 96.0                               # how far her body comes up when she stands
-STAND_SWITCH = 0.3                        # how far up she is when her legs change over
-LEG_LENGTH = FEET[1] - 620.0 + RISE       # from a hip, inside the body, down to the sole
-HIP_STAND_NEAR = (300.0, 620.0)           # where each leg she stands on comes out of the body
-HIP_STAND_FAR = (382.0, 612.0)
+STAND_SWITCH = 0.1                        # how far up she is when her legs change over
+LEG_LENGTH = FEET[1] - 620.0 + RISE       # from a hip, inside the body, down to the sole (its line reaches 5 further)
+HIP_STAND_NEAR = (300.0, 612.5)           # where each leg she stands on comes out of the body: so that the line
+HIP_STAND_FAR = (382.0, 613.0)            # round each sole is on the floor, as low as she is when she sits
+
+
+def risen(stand):
+    """How far her body is up (units) when she is `stand` of the way up on her legs. Until her
+    legs change over it stays on the floor, so that she never hangs in the air on the legs she
+    sits on; then the legs she stands on come out bent under her, and straighten."""
+    return RISE * stand if stand >= STAND_SWITCH else 0.0
 
 
 def painted(left, top, width, height, draw, pivot=(0.0, 0.0), name=""):
@@ -914,7 +970,7 @@ def rig(pose):
     width = p["width"] if abs(p["width"]) > 0.03 else math.copysign(0.03, p["width"])
     stand = pa.move(p["x"], p["y"]) @ pa.scale(width, 1.0, about=FEET)
     root = stand @ pa.turn(p["lean"], pivot) @ pa.scale(1 + 0.6 * q, 1 - q, about=FEET)
-    body = root @ pa.move(0.0, -RISE * p["stand"] + p["sink"])
+    body = root @ pa.move(0.0, -risen(p["stand"]) + p["sink"])
     chest = body @ pa.scale(1 + 0.012 * p["breath"], 1 + 0.010 * p["breath"], about=BODY_BASE)
     top = chest @ neck_matrix(p["bend"], p["stretch"] + 3.0 * p["breath"])
     neck = top @ pa.move(p["head_x"], p["nod"]) @ pa.turn(p["head"], NECK)
@@ -933,7 +989,7 @@ def rig(pose):
         # yet all the way up, or the hoof is lifted, the leg slides up into her body by as much (its
         # top is hidden there), so that the hoof keeps its shape.
         reach, lift = p[key]
-        bent = lift + p["sink"] + RISE * (1.0 - p["stand"])
+        bent = lift + p["sink"] + RISE - risen(p["stand"])
         return body @ pa.move(*hip) @ pa.shear(reach / max(LEG_LENGTH - bent, 20.0)) @ pa.move(0.0, -bent)
 
     return dict(
@@ -963,9 +1019,9 @@ def render(pose, density=DENSITY):
     scene = pa.Scene(VIEW, density, FEET, smooth=1 if density >= 1 else 2)
     for part, matrix, alpha in things(p["behind"], m):
         scene.draw(part, matrix, alpha)
-    # A third of the way up, the legs she sits on give way to the legs she stands on (bent at
-    # first, and straightening as she rises): from one frame to the next, as a cartoon does it,
-    # with nothing see-through in between.
+    # As she starts to get up, the legs she sits on give way to the legs she stands on (bent
+    # under her at first, and straightening as she rises; see risen()): from one frame to the
+    # next, as a cartoon does it, with nothing see-through in between.
     standing = 1.0 if p["stand"] >= STAND_SWITCH else 0.0
     sitting = (1.0 - standing) * (1.0 - p["fold"])
     up = standing > 0 or p["fold"] > 0.5
@@ -1119,7 +1175,7 @@ def prepare(poses, fps, loops):
     for these are added to what the springs give."""
     full = [{**BASE, **p} for p in poses]
     side = [math.copysign(1.0, p["width"]) for p in full]
-    lift = [p["y"] - RISE * p["stand"] + p["sink"] for p in full]
+    lift = [p["y"] - risen(p["stand"]) + p["sink"] for p in full]
     vx = [v * s for v, s in zip(rate([p["x"] for p in full], fps, loops), side)]     # (as she feels it: turned round, the other way)
     vy = rate([v + 0.5 * p["nod"] - 0.5 * p["stretch"] for v, p in zip(lift, full)], fps, loops)
     ay = rate(rate(lift, fps, loops), fps, loops)
@@ -1217,8 +1273,9 @@ def walk(t):
                 hands=(2.0 * math.sin(w), 3.0 * math.cos(2 * w), 4.0 * math.sin(w)))
 
 
-# Sitting with her legs folded under her: the far hind leg is tucked in, only its hoof showing.
-FOLDED = dict(fold=1.0, leg_far=(-34.0, 4.0, -4.0))
+# Sitting with her legs folded under her: the far hind leg is tucked in, only its hoof showing, and
+# she sits that much lower (on the floor, as low as she sits in the picture).
+FOLDED = dict(fold=1.0, leg_far=(-34.0, 4.0, -4.0), y=8.0)
 
 
 def resting(t):
@@ -1287,12 +1344,13 @@ def carried(t):
 
 
 def falling(t):
-    """Dropping through the air: ears, tail and forelock streaming up, legs out, mouth wide open."""
+    """Dropping through the air: her ears flung up, her forelock blown back, her tail up behind
+    her, her hind legs kicked up, her hooves up with her twig, and her mouth wide open."""
     w = 2 * math.pi * t / 0.12
     s = math.sin(w)
-    return dict(squash=-0.04, mouth="open", brow_l=(0.0, -10.0, 0.0), brow_r=(0.0, -10.0, 0.0),
-                ear_l=-12.0 + 3.0 * s, ear_r=-12.0 - 3.0 * s, tuft=-14.0 + 4.0 * s, tail=-22.0, curl=-18.0 + 5.0 * s,
-                hands=(-4.0 - 4.0 * s, -18.0, -8.0 + 4.0 * s), leg_near=(0.0, 0.0, -16.0 - 4.0 * s), leg_far=(0.0, 0.0, -14.0 + 4.0 * s),
+    return dict(y=8.0, squash=-0.04, mouth="open", brow_l=(0.0, -10.0, 0.0), brow_r=(0.0, -10.0, 0.0), head=-3.0,
+                ear_l=-26.0 + 4.0 * s, ear_r=-26.0 - 4.0 * s, tuft=-16.0 + 4.0 * s, tail=14.0, curl=12.0 + 6.0 * s,
+                hands=(-4.0 - 4.0 * s, -22.0, -10.0 + 4.0 * s), leg_near=(0.0, 0.0, -30.0 - 5.0 * s), leg_far=(0.0, 0.0, -26.0 + 5.0 * s),
                 still=1.0)
 
 
@@ -1312,8 +1370,8 @@ def twirl_body(t):
         p["step_far"] = (0.0, 18.0 * max(0.0, -math.sin(tread)))
         p["sink"] = 5.0 * abs(math.cos(tread))
         p["hands"] = (p["hands"][0], p["hands"][1], p["hands"][2] + 14.0 * math.sin(tread))
-    bow = bump(t, 2.45, 0.2, 0.25, 0.2)                           # a little bow at the end
-    p["lean"] = 6.0 * bow
+    bow = bump(t, 2.45, 0.2, 0.25, 0.2)                           # a little bow at the end (over her front hoof,
+    p["lean"], p["pivot"] = 6.0 * bow, (HIP_STAND_FAR[0] + 12.0, FLOOR)  # which stays on the floor)
     p["head"] += 10.0 * bow
     p["bend"] = 12.0 * bow
     y, squash = hop(t, 3.0, 0.22, 26.0, crouch=0.04, wind=0.12, land=0.25)   # and down she plops
@@ -1425,12 +1483,18 @@ def treetop_snack(t):
     if 0.3 <= t < 0.85:                                           # a twinkle where she sees it
         a = bump(t, 0.3, 0.1, 0.25, 0.2)
         before.append(put(star, FEET[0] + 300, FLOOR - 900, 30 * a, 0.5 + 0.5 * a, a))
-    if t < CATCH:                                                 # the leaf drifts down to her mouth, rocking
+    if t < CATCH:
+        # The leaf drifts down, rocking, in front of her and to the side of her face (never over
+        # it); level with her mouth, which is coming up to meet it, it swings in between her lips.
         u = ramp(t, 0.0, CATCH)
-        mx, my = pa.apply(rig(snack_body(CATCH))["neck"], HELD_AT)
-        x = lerp(FEET[0] + 300.0, mx, smooth(u, 0.0, 1.0)) + 40 * math.sin(2 * math.pi * 1.4 * t) * (1 - u)
-        y = lerp(FLOOR - 1080.0, my, u)
-        before.append(put(leaf, x, y, lerp(70.0 * math.sin(2 * math.pi * 1.4 * t), HELD_TURN, smooth(u, 0.6, 1.0)), 0.9, smooth(t, 0.0, 0.15)))
+        dx = 210.0 * (1 - smooth(u, 0.78, 1.0)) + 40 * math.sin(2 * math.pi * 1.4 * t) * (1 - u)
+        dy = -720.0 * (1 - u) ** 1.5
+        turn = lerp(70.0 * math.sin(2 * math.pi * 1.4 * t), HELD_TURN, smooth(u, 0.6, 1.0))
+
+        def drifting(m, dx=dx, dy=dy, turn=turn, a=smooth(t, 0.0, 0.15)):
+            x, y = pa.apply(m["neck"], HELD_AT)                  # (where her mouth is in this very frame)
+            return [put(leaf, x + dx, y + dy, turn, 0.9, a)]
+        before.append(drifting)
     elif t < 2.65:                                                # in her mouth, and smaller with every bite
         bites = min(4, int((t - CATCH) / 0.3))
         size = 0.9 * (1 - 0.2 * bites)
@@ -1458,7 +1522,7 @@ CLIPS = {
     "fall": (None, falling, 0.24, 25, 1.0),
 }
 
-TARGET_HEIGHT = 155                       # how tall Twiga sitting still is on screen, in pixels at 100%
+TARGET_HEIGHT = 148                       # how tall Twiga sitting still is on screen, in pixels at 100%
 # The sheets are saved as WebP with their colours a little lossy (95 of 100) and how see-through
 # each pixel is exact: lossless, a painted picture like this one packs several times larger, for
 # a difference that cannot be seen at the size it is shown.
