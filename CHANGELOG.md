@@ -42,6 +42,12 @@
   (`docs/buddies.gif`) are recorded again and show all twelve buddies, six at a time: Frankie
   and Biscuit are new in them. A buddy whose picture looks to the left stands on that stage as
   its picture has it.
+- The Android try-out on an emulated phone (`.github/android/smoke.sh`) is harder to trip up
+  and says more when it fails. It gives the phone up to two minutes to settle before the app
+  is started; the Back key gets the three tries the buttons have, because one of Android's own
+  "isn't responding" boxes takes a key as readily as a touch; and when a step fails it prints
+  what the phone itself logged: what Android found not responding and what was using the
+  processor then, what was closed or died, and how much memory and storage were left.
 
 ### Checked
 - On Godot 4.8 RC 1: the 531 headless checks (9 of them Biscuit's own, and its turns in the
