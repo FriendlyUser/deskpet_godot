@@ -4030,17 +4030,24 @@ func _edit_throwaway_buddies(dest: String) -> void:
 		_check_borrowed_frames(studio, editor, dest)
 		_check_adding_then_undo(studio, editor, dest)
 		_check_undo_after_replacing(studio, editor, dest)
+		_check_replacing_a_borrowed_picture(studio, editor, dest)
 		_check_saving_over_hand_edits(studio, editor, dest)
 		_check_adding_keeps_pictures(studio, editor, dest)
 		_check_adding_over_hand_edits(studio, editor, dest)
 		_check_merging_layouts_and_sizes(studio, editor, dest)
 		_check_layouts_against_times(studio, editor, dest)
 		_check_adding_from_other_tabs(studio, editor, dest)
+		_check_adding_from_other_tabs_as_here(studio, editor, dest)
+		_check_typed_name_then_adding(studio, editor, dest)
 	studio.free()
 	_check_adding_never_deletes(dest)
 	_check_adding_never_writes_over(dest)
 	_check_adding_keeps_hidden_files(dest)
 	_check_adding_keeps_linked_folders(dest)
+	_check_adding_to_a_linked_buddy(dest)
+	_check_links_that_lead_nowhere(dest)
+	_check_links_followed_from_where_they_are()
+	_check_adding_keeps_what_is_in_the_folder(dest)
 
 
 ## Adding animations, switching between them, changing them, renaming, removing and Undo.
@@ -4937,6 +4944,58 @@ func _check_undo_after_replacing(studio: Node, editor: Node, dest: String) -> vo
 	_press_save(editor)
 
 
+## Replace gives only the animation picked new pictures. perch, added here and not saved yet,
+## borrows sit.png; sit's pictures are replaced by one that would be called sit.png too: perch
+## keeps the old one, and the new one gets a name of its own. Once saved, perch and sit share
+## sit.png in the files, so a sit.png added with Add pictures takes the old one's place for both,
+## and the animations here that show it now are named; the picture sit had before, which nothing
+## uses then, goes into _removed, so the app does not take it for an animation of its own.
+func _check_replacing_a_borrowed_picture(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Perch Borrow", dest)
+	var folder := dest.path_join("perch-borrow")
+	studio.call("refresh")
+	studio.call("select_id", "perch-borrow")
+	if not made.ok or editor.get("_dir") != folder or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to borrow a picture in (it is on '%s')" % editor.get("_dir"))
+		return
+	var pictures := SCRATCH.path_join("borrowed_sit")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var photo := pictures.path_join("photo.png")
+	_gradient(60, 70, 110).save_png(photo)
+	var old_sit := FileAccess.get_md5(folder.path_join("sit.png"))
+	_type_animation_name(editor, "perch")
+	_choose_picture(editor, "sit.png")
+	if not _pick_animation(editor, "sit"):
+		return
+	var steps := (editor.get("_undo") as Array).size()
+	editor.call("_add_pictures", PackedStringArray([photo]), "sit")
+	var status: Label = editor.get("_status")
+	_check(FileAccess.get_md5(folder.path_join("sit.png")) == old_sit and _clip_entry(editor, "dance_perch").get("file") == "sit.png"
+		and _clip_entry(editor, "sit").get("file") == "sit_2.png" and FileAccess.get_md5(folder.path_join("sit_2.png")) == FileAccess.get_md5(photo)
+		and status.text.contains("sit.png stays where it is") and (editor.get("_undo") as Array).size() == steps + 1,
+		"Replace gives sit a new picture while perch, added here and not saved yet, borrows sit.png: perch keeps it, the new one is called sit_2.png, that is said, and Undo is kept")
+	_press_save(editor)
+	var loaded: Variant = SpritePackLoader.load_pack("perch-borrow", folder)
+	var clips: Dictionary = BuddyImporter.read_manifest(folder).get("clips", {})
+	_check(loaded is SpriteCharacter and (loaded as SpriteCharacter).has_clip("dance_perch") and clips.get("dance_perch", {}).get("file") == "sit.png"
+		and clips.get("sit", {}).get("file") == "sit_2.png",
+		"and the buddy saved so loads, perch on the old sit.png and sit on the new picture")
+	if loaded is SpriteCharacter:
+		(loaded as SpriteCharacter).close()
+
+	var again := pictures.path_join("sit.png")
+	_gradient(50, 60, 111).save_png(again)
+	editor.call("_add_pictures", PackedStringArray([again]), "")
+	_check(FileAccess.get_md5(folder.path_join("sit.png")) == FileAccess.get_md5(again) and FileAccess.get_md5(folder.path_join("_removed/sit.png")) == old_sit
+		and status.text.contains("Also showing the new picture now: dance_perch (sit.png)"),
+		"once saved, perch and sit share sit.png in the files: a sit.png added with Add pictures takes the old one's place for both (the old one goes into _removed), and it says that perch shows the new one too")
+	var described: Variant = SpritePackLoader.describe_pack(folder)
+	_check(not FileAccess.file_exists(folder.path_join("sit_2.png")) and FileAccess.get_md5(folder.path_join("_removed/sit_2.png")) == FileAccess.get_md5(photo)
+		and described is Dictionary and not (described["sources"] as Dictionary).has("dance_sit_2") and not (editor.get("_keys") as Array).has("dance_sit_2"),
+		"and sit_2.png, which sit used before and nothing uses now, is moved into _removed, so the app does not take it for an animation of its own")
+	_press_save(editor)
+
+
 ## character.json changed by hand while there are changes here, then Save without Reload: what
 ## each side changed is put together, part by part, Undo is kept and takes back only the changes
 ## made here; and where they clash (a removed animation whose entry was changed on disk, the same
@@ -5309,6 +5368,37 @@ func _check_layouts_against_times(studio: Node, editor: Node, dest: String) -> v
 	(editor.get("_undo_button") as Button).pressed.emit()
 	_press_save(editor)
 
+	# The feet are one point in a frame's own pixels: they fit other frames used, not other cells.
+	var feet_made := BuddyImporter.create("Feet Fit", dest)
+	var feet_folder := dest.path_join("feet-fit")
+	studio.call("refresh")
+	studio.call("select_id", "feet-fit")
+	if not feet_made.ok or editor.get("_dir") != feet_folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to set the feet in (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_own_feet") as CheckBox).button_pressed = true
+	(editor.get("_feet_x") as SpinBox).value = 120
+	(editor.get("_feet_y") as SpinBox).value = 300
+	by_hand = BuddyImporter.read_manifest(feet_folder)
+	(by_hand["clips"]["walk"] as Dictionary)["count"] = 6
+	BuddyImporter.write_manifest(feet_folder, by_hand)
+	_press_save(editor)
+	var saved_walk: Dictionary = BuddyImporter.read_manifest(feet_folder)["clips"]["walk"]
+	_check(status.text.begins_with("Saved") and saved_walk.get("count") == 6 and saved_walk.get("anchor") == [120.0, 300.0],
+		"feet set here, and walk's frames used changed by hand: the feet, a point in a frame's own pixels, still fit, so Save keeps both")
+	(editor.get("_feet_x") as SpinBox).value = 110
+	by_hand = BuddyImporter.read_manifest(feet_folder)
+	(by_hand["clips"]["walk"] as Dictionary)["columns"] = 4
+	(by_hand["clips"]["walk"] as Dictionary)["rows"] = 2
+	BuddyImporter.write_manifest(feet_folder, by_hand)
+	written = FileAccess.get_file_as_string(feet_folder.path_join(SpritePackLoader.MANIFEST_NAME))
+	_press_save(editor)
+	_check(FileAccess.get_file_as_string(feet_folder.path_join(SpritePackLoader.MANIFEST_NAME)) == written
+		and status.text.begins_with("Not saved") and status.text.contains("walk: its frames were laid out anew on disk, while their feet changed here"),
+		"but feet set here while walk's columns and rows changed by hand are a clash: the cells are another size now")
+	(editor.get("_undo_button") as Button).pressed.emit()
+	_press_save(editor)
+
 
 ## Pictures added to the buddy being edited from Buddy Studio's other tabs (Add sprites in the
 ## Buddies tab, a picture the AI tab drew) are taken in by the Animations tab the way its own Add
@@ -5415,6 +5505,104 @@ func _check_adding_from_other_tabs(studio: Node, editor: Node, dest: String) -> 
 	_check(first_sheet.begins_with(ai_folder.path_join("_ai")) and second_sheet != first_sheet and FileAccess.file_exists(second_sheet)
 		and FileAccess.get_md5(first_sheet) == first_sum,
 		"a second reference sheet the AI tab draws gets a name of its own in _ai: the first one is not written over")
+
+
+## Pictures added in the Buddies tab keep or clear Undo just as Add pictures here does. A buddy
+## whose character.json gives no name, or that has none at all, is named after its folder by
+## adding them: that is part of adding them, not a change Undo cannot take back, and the name box
+## (which shows the folder's name then) gives it no name of its own when another box is changed,
+## so that is no clash either. After a Save, a picture of the same name with other pixels clears
+## Undo, and says so, as a step that used the old pixels cannot come back.
+func _check_adding_from_other_tabs_as_here(studio: Node, editor: Node, dest: String) -> void:
+	var pictures := SCRATCH.path_join("other_tabs")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	var new_sleep := pictures.path_join("sleep_4x1.png")
+	_gradient(4 * 40, 50, 108).save_png(new_sleep)
+	var buddies: Node = studio.call("tab", "buddies")
+	var status: Label = editor.get("_status")
+	for case: Array in [["Tab Nameless", "no name in its character.json"], ["Tab Bare", "no character.json at all"]]:
+		var made := BuddyImporter.create(case[0], dest)
+		var folder := made.folder
+		if case[0] == "Tab Bare":
+			DirAccess.remove_absolute(folder.path_join(SpritePackLoader.MANIFEST_NAME))
+		else:
+			var unnamed := BuddyImporter.read_manifest(folder)
+			unnamed.erase("name")
+			BuddyImporter.write_manifest(folder, unnamed)
+		studio.call("refresh")
+		studio.call("select_id", made.id)
+		if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "sleep") or not _in_scratch(editor):
+			_check(false, "the Animations tab opens the throwaway buddy with %s (it is on '%s')" % [case[1], editor.get("_dir")])
+			return
+		(editor.get("_fps") as SpinBox).value = 7
+		editor.call("_rename_clip", "doze")
+		var steps := (editor.get("_undo") as Array).size()
+		buddies.call("_add_sprites", folder, PackedStringArray([new_sleep]))
+		var done := _finish_jobs(studio)
+		_check(done and BuddyImporter.read_manifest(folder).get("name") == case[0] and (editor.get("_undo") as Array).size() == steps + 1
+			and not status.text.contains("changed in other ways") and not status.text.contains("clash")
+			and _clip_entry(editor, "dance_doze").get("file") == "sleep.png" and _clip_entry(editor, "sleep").get("file") == "sleep_4x1.png",
+			"a buddy with %s: sleep's speed set and sleep renamed doze here, then sleep_4x1.png added in the Buddies tab (which names the buddy): Undo is kept with a step more, as with Add pictures here, and nothing is called a clash" % case[1])
+		_message_box_saying(studio, "")
+		_press_save(editor)
+
+	var same := BuddyImporter.create("Tab Same", dest)
+	studio.call("refresh")
+	studio.call("select_id", "tab-same")
+	if not same.ok or editor.get("_dir") != same.folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens the throwaway buddy to add a picture of the same name to (it is on '%s')" % editor.get("_dir"))
+		return
+	(editor.get("_fps") as SpinBox).value = 9
+	_press_save(editor)
+	var old_walk := FileAccess.get_md5(same.folder.path_join("walk_8x1.png"))
+	var walk := pictures.path_join("walk_8x1.png")
+	_gradient(8 * 40, 50, 109).save_png(walk)
+	var steps_saved := (editor.get("_undo") as Array).size()
+	buddies.call("_add_sprites", same.folder, PackedStringArray([walk]))
+	var added := _finish_jobs(studio)
+	_check(added and steps_saved > 0 and (editor.get("_undo") as Array).is_empty() and status.text.contains("Undo cannot go back")
+		and status.text.contains("walk_8x1.png") and FileAccess.get_md5(same.folder.path_join("_removed/walk_8x1.png")) == old_walk,
+		"after a Save, a walk_8x1.png with other pixels added in the Buddies tab clears Undo, as Add pictures here does, and says so: a step that used the old pixels cannot come back")
+	_message_box_saying(studio, "")
+	_press_save(editor)
+
+
+## A buddy with no name in its character.json, given one here (not saved yet), then given a
+## picture with Add pictures here or with Add sprites in the Buddies tab: adding it names the
+## buddy after its folder on disk (see _check_adding_from_other_tabs_as_here), which is no clash
+## with the name typed here. Nothing is called a clash, the name typed stays in its box, and Save
+## writes it.
+func _check_typed_name_then_adding(studio: Node, editor: Node, dest: String) -> void:
+	var hop := SCRATCH.path_join("typed_name/hop_4x1.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(4 * 40, 50, 122).save_png(hop)
+	var buddies: Node = studio.call("tab", "buddies")
+	var status: Label = editor.get("_status")
+	var name_edit: LineEdit = editor.get("_name_edit")
+	for tab: String in ["Animations", "Buddies"]:
+		var made := BuddyImporter.create("Typed %s" % tab, dest)
+		var unnamed := BuddyImporter.read_manifest(made.folder)
+		unnamed.erase("name")
+		BuddyImporter.write_manifest(made.folder, unnamed)
+		studio.call("refresh")
+		studio.call("select_id", made.id)
+		if not made.ok or editor.get("_dir") != made.folder or not _in_scratch(editor):
+			_check(false, "the Animations tab opens the throwaway buddy with no name to type one for (it is on '%s')" % editor.get("_dir"))
+			return
+		name_edit.text = "Pip the Brave"
+		name_edit.text_changed.emit(name_edit.text)
+		if tab == "Animations":
+			editor.call("_add_pictures", PackedStringArray([hop]), "")
+		else:
+			buddies.call("_add_sprites", made.folder, PackedStringArray([hop]))
+			_finish_jobs(studio)
+		var said := status.text
+		var typed := name_edit.text
+		_message_box_saying(studio, "")
+		_press_save(editor)
+		_check(FileAccess.file_exists(made.folder.path_join("hop_4x1.png")) and not said.contains("clash") and typed == "Pip the Brave"
+			and BuddyImporter.read_manifest(made.folder).get("name") == "Pip the Brave",
+			"a buddy with no name, given one here (not saved yet), then a picture in the %s tab, which names the buddy after its folder on disk: that is no clash with the name typed here; the typed name stays, and Save writes it" % tab)
 
 
 ## True if [param studio] shows a message box whose text has [param text] in it. The message
@@ -5621,7 +5809,7 @@ func _check_adding_keeps_hidden_files(dest: String) -> void:
 
 
 ## A buddy's folder may hold a link (a symbolic link) to a folder of frames kept elsewhere, which
-## other buddies may share. Adding pictures builds the buddy anew, with copies of those frames,
+## other buddies may share. Adding pictures builds the buddy anew, with the link in it again,
 ## then takes its old folder away: what the link points at stays as it is. (Not checked where
 ## links cannot be made, as on Windows without the right to.)
 func _check_adding_keeps_linked_folders(dest: String) -> void:
@@ -5643,7 +5831,232 @@ func _check_adding_keeps_linked_folders(dest: String) -> void:
 	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("sit_4x1.png")]))
 	_check(added.ok and Array(DirAccess.get_files_at(shared)) == ["001.png", "002.png"]
 		and FileAccess.get_md5(folder.path_join("wave/002.png")) == FileAccess.get_md5(shared.path_join("002.png")),
-		"a folder of frames a buddy links to elsewhere keeps its frames when pictures are added (the buddy gets copies of them)")
+		"a folder of frames a buddy links to elsewhere keeps its frames when pictures are added (the buddy still shows them)")
+
+
+## A buddy's whole folder may be a link to a folder kept elsewhere (the user's own copy of it,
+## under git, say). Adding pictures changes that folder where it is: it keeps its files, hidden
+## ones included, and gets the new one, and the link stays a link to it, whether it says where it
+## leads in full or from where it is. Updating it afresh (as --replace does) puts a folder of its
+## own in the link's place and leaves the folder it led to as it is; and a link to a folder that
+## holds the characters folder itself is refused. (Not checked where links cannot be made.)
+func _check_adding_to_a_linked_buddy(dest: String) -> void:
+	var elsewhere := SCRATCH.path_join("own_copies")
+	var whole := BuddyImporter.create("Whole", elsewhere)
+	var near := BuddyImporter.create("Near", elsewhere)
+	if not whole.ok or not near.ok:
+		_check(false, "the buddies kept elsewhere, to link to, are made: %s %s" % [whole.summary(), near.summary()])
+		return
+	for folder: String in [whole.folder, near.folder]:
+		DirAccess.make_dir_recursive_absolute(folder.path_join(".git"))
+		BuddyImporter._write_text(folder.path_join(".git/config"), "[core]\n")
+		BuddyImporter._write_text(folder.path_join("notes.txt"), "my notes\n")
+	var chars := DirAccess.open(dest)
+	if chars.create_link(ProjectSettings.globalize_path(whole.folder), ProjectSettings.globalize_path(dest.path_join("whole-link"))) != OK:
+		return
+	chars.create_link("../own_copies/near", ProjectSettings.globalize_path(dest.path_join("near-link")))  # (from where it is)
+	var hop := SCRATCH.path_join("pictures/hop_4x1.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(4 * 40, 50, 106).save_png(hop)
+	for pair: Array in [["whole-link", whole.folder, "in full"], ["near-link", near.folder, "from where it is"]]:
+		var before := _files_with_sums(pair[1])
+		var added := BuddyImporter.add_files(dest.path_join(pair[0]), PackedStringArray([hop]))
+		var after := _files_with_sums(pair[1])
+		var kept := before.has(".git/config") and before.has("notes.txt")
+		for place: String in before.keys():
+			kept = kept and (after.get(place) == before[place] or place == SpritePackLoader.MANIFEST_NAME)
+		var left := Array(DirAccess.get_directories_at(elsewhere)) + Array(DirAccess.get_directories_at(dest))
+		_check(added.ok and kept and after.get("hop_4x1.png") == FileAccess.get_md5(hop) and chars.is_link(pair[0])
+			and not left.any(func(sub: String) -> bool: return sub.begins_with(".old-") or sub.begins_with(".staging-")),
+			"a buddy whose whole folder is a link to a folder elsewhere (one saying where it leads %s): adding a picture changes that folder, which keeps its files (.git included) and gets the new one, and the link stays a link to it" % pair[2])
+
+	var afresh := SCRATCH.path_join("afresh/whole-link")
+	DirAccess.make_dir_recursive_absolute(afresh)
+	_gradient(40, 50, 107).save_png(afresh.path_join("idle.png"))
+	var before_afresh := _files_with_sums(whole.folder)
+	var replaced := BuddyImporter.import_folder(afresh, dest, BuddyImporter.Mode.REPLACE)
+	_check(replaced.size() == 1 and replaced[0].ok and not chars.is_link("whole-link") and FileAccess.file_exists(dest.path_join("whole-link/idle.png"))
+		and _files_with_sums(whole.folder) == before_afresh and "\n".join(replaced[0].notes).contains("left as it is"),
+		"updating that buddy afresh (as --replace does) puts a folder of its own in the link's place, and leaves the folder it led to as it is")
+
+	if chars.create_link(ProjectSettings.globalize_path(dest), ProjectSettings.globalize_path(dest.path_join("round-link"))) == OK:
+		var looped := BuddyImporter.add_files(dest.path_join("round-link"), PackedStringArray([hop]))
+		_check(not looped.ok and looped.error.contains("holds the characters folder") and not FileAccess.file_exists(dest.path_join("hop_4x1.png")),
+			"a buddy's folder that is a link to the characters folder itself is refused, and nothing is changed")
+		DirAccess.remove_absolute(dest.path_join("round-link"))
+
+
+## A buddy's folder that is a link the importer cannot follow for certain is refused with a
+## message saying so, and nothing is changed: here a link to a folder that is not there (on a
+## drive that was unplugged, say), by Add pictures and by an update from a folder of the same
+## name (as the inbox does) alike. Updating it afresh (as --replace does) puts a folder of its
+## own in the link's place. And how Godot says on Windows that it could not read a link (it gives
+## back the path itself, in the system's own form) is taken as no answer, not as a link that
+## leads to itself, so such a link is never taken for a folder of the buddy's own. (The links are
+## not checked where they cannot be made.)
+func _check_links_that_lead_nowhere(dest: String) -> void:
+	_check(BuddyImporter._link_answer("\\\\?\\C:\\Users\\me\\chars\\pipkin", true) == ""
+		and BuddyImporter._link_answer("\\\\server\\share\\chars\\pipkin", true) == ""
+		and BuddyImporter._link_answer("C:/Users/me/own/pipkin", true) == "C:/Users/me/own/pipkin"
+		and BuddyImporter._link_answer("UNC/server/share/own/pipkin", true) == "//server/share/own/pipkin"
+		and BuddyImporter._link_answer("../own/pipkin", false) == "../own/pipkin",
+		"Godot's answer on Windows when it cannot read a link (the path itself, with \\) counts as no answer; what it read, and a network share, are taken as they are")
+	var gone := ProjectSettings.globalize_path(SCRATCH.path_join("gone_away/pipkin"))  # (never made)
+	var chars := DirAccess.open(dest)
+	var link := dest.path_join("nowhere-link")
+	if chars.create_link(gone, ProjectSettings.globalize_path(link)) != OK:
+		return
+	var hop := SCRATCH.path_join("nowhere/hop_4x1.png")
+	DirAccess.make_dir_recursive_absolute(hop.get_base_dir())
+	_gradient(4 * 40, 50, 111).save_png(hop)
+	var update := SCRATCH.path_join("nowhere_update/nowhere-link")
+	DirAccess.make_dir_recursive_absolute(update)
+	_gradient(4 * 40, 50, 112).save_png(update.path_join("hop_4x1.png"))
+	var added := BuddyImporter.add_files(link, PackedStringArray([hop]))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	var left := Array(DirAccess.get_directories_at(dest)).filter(func(sub: String) -> bool: return sub.begins_with(".old-") or sub.begins_with(".staging-"))
+	_check(not added.ok and added.error.contains("is a link to a folder that could not be found or opened")
+		and updated.size() == 1 and not updated[0].ok and updated[0].error == added.error
+		and chars.is_link("nowhere-link") and chars.read_link("nowhere-link") == gone and not DirAccess.dir_exists_absolute(gone) and left.is_empty(),
+		"a buddy's folder that is a link to a folder that is not there: Add pictures and an update from a folder of its name (as the inbox does) are refused, saying so, and the link is left as it is")
+	var afresh := SCRATCH.path_join("nowhere_afresh/nowhere-link")
+	DirAccess.make_dir_recursive_absolute(afresh)
+	_gradient(40, 50, 113).save_png(afresh.path_join("idle.png"))
+	var replaced := BuddyImporter.import_folder(afresh, dest, BuddyImporter.Mode.REPLACE)
+	_check(replaced.size() == 1 and replaced[0].ok and not chars.is_link("nowhere-link") and FileAccess.file_exists(link.path_join("idle.png"))
+		and "\n".join(replaced[0].notes).contains("a folder that could not be found"),
+		"updating that buddy afresh (as --replace does) puts a folder of its own in place of the link that leads nowhere, and says so")
+
+
+## A link to a buddy's folder that says where it leads from where it is ("../../buddies/pipkin",
+## as `ln -sr` makes one) is followed from where it really is, also when the characters folder is
+## reached through another link (a data folder moved to another disk and linked back, say): adding
+## a picture changes the folder the link shows, not another of that name that the path's text
+## would lead to. A link to the folder that really holds the characters folder is refused, also
+## when the characters folder is reached through a link. (Not checked where links cannot be made.)
+func _check_links_followed_from_where_they_are() -> void:
+	var base := SCRATCH.path_join("followed")
+	var data := base.path_join("phys/data")
+	DirAccess.make_dir_recursive_absolute(data.path_join("chars"))
+	DirAccess.make_dir_recursive_absolute(base.path_join("q/deep"))
+	var real := BuddyImporter.create("Pipkin", base.path_join("phys/buddies"))
+	var decoy := BuddyImporter.create("Pipkin", base.path_join("q/deep/buddies"))  # (where the text "../../buddies" leads from the alias)
+	if not real.ok or not decoy.ok:
+		_check(false, "the buddies to link to are made: %s %s" % [real.summary(), decoy.summary()])
+		return
+	if DirAccess.open(base).create_link(ProjectSettings.globalize_path(data), ProjectSettings.globalize_path(base.path_join("q/deep/alias"))) != OK:
+		return
+	var physical := DirAccess.open(data.path_join("chars"))
+	physical.create_link("../../buddies/pipkin", ProjectSettings.globalize_path(data.path_join("chars/pipkin")))
+	var chars := base.path_join("q/deep/alias/chars")  # (the characters folder, as the app reaches it)
+	var hop := base.path_join("hop_4x1.png")
+	_gradient(4 * 40, 50, 114).save_png(hop)
+	var added := BuddyImporter.add_files(chars.path_join("pipkin"), PackedStringArray([hop]))
+	_check(added.ok and FileAccess.file_exists(real.folder.path_join("hop_4x1.png")) and not FileAccess.file_exists(decoy.folder.path_join("hop_4x1.png"))
+		and FileAccess.file_exists(chars.path_join("pipkin/hop_4x1.png")) and physical.is_link("pipkin"),
+		"a link saying where the buddy is from where it is, in a characters folder reached through another link: adding a picture changes the folder the link shows, not another of that name the path's text leads to, and the link stays a link")
+	var before := _files_with_sums(data)  # (taken without the link, which leads back into it)
+	physical.create_link(ProjectSettings.globalize_path(data), ProjectSettings.globalize_path(data.path_join("chars/loop")))
+	var looped := BuddyImporter.add_files(chars.path_join("loop"), PackedStringArray([hop]))
+	var still_a_link := physical.is_link("loop")
+	DirAccess.remove_absolute(data.path_join("chars/loop"))
+	_check(not looped.ok and looped.error.contains("holds the characters folder") and still_a_link and _files_with_sums(data) == before,
+		"a link to the folder that really holds the characters folder is refused, also when the characters folder is reached through a link, and nothing is changed")
+
+
+## Adding pictures keeps the rest of a buddy's folder as it is (the user's own copy of a buddy,
+## inside a Godot project, say). Godot's .import files stay; the one of a picture moved into
+## _removed goes with it, and one whose picture is not there (which would stop the buddy loading)
+## is moved there too. A script stays one that can be run. Links inside the folder stay links,
+## saying what they said: to a file, to a folder, and to nowhere. Nothing is written through a
+## link: character.json kept elsewhere and linked in is moved into _removed as a link before the
+## new one is written, and a linked folder of frames that an update from a folder (as the inbox
+## does) adds a frame to becomes a folder of the buddy's own first; what they lead to is left as
+## it is. (Permissions are not checked on Windows; links not where they cannot be made.)
+func _check_adding_keeps_what_is_in_the_folder(dest: String) -> void:
+	var made := BuddyImporter.create("Own Copy", dest)
+	var folder := dest.path_join("own-copy")
+	if not made.ok:
+		_check(false, "the throwaway buddy kept as one's own copy is made: %s" % made.summary())
+		return
+	var notes := {"walk_8x1.png.import": "[remap]\nimporter=\"texture\"\n", "idle/001.png.import": "[remap]\nimporter=\"texture\"\n",
+		"sleep.png.import": "[remap]\nimporter=\"keep\"\n", "ghost.png.import": "[remap]\nimporter=\"texture\"\n"}
+	for place: String in notes.keys():
+		BuddyImporter._write_text(folder.path_join(place), notes[place])
+	var script := folder.path_join("export.sh")
+	BuddyImporter._write_text(script, "#!/bin/sh\necho hi\n")
+	var runnable := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER | FileAccess.UNIX_EXECUTE_OWNER
+	var can_run := not OS.has_feature("windows") and FileAccess.set_unix_permissions(script, runnable) == OK
+	var outside := SCRATCH.path_join("own_copy_outside")
+	DirAccess.make_dir_recursive_absolute(outside.path_join("frames"))
+	_gradient(40, 50, 115).save_png(outside.path_join("frames/001.png"))
+	_gradient(40, 50, 116).save_png(outside.path_join("frames/002.png"))
+	_gradient(40, 50, 117).save_png(outside.path_join("pose.png"))
+	var inside := DirAccess.open(folder)
+	var texts := {"pose_link.png": "../../own_copy_outside/pose.png", "wave": ProjectSettings.globalize_path(outside.path_join("frames")),
+		"notes_link.txt": "nowhere/at_all.txt"}
+	var can_link := true
+	for place: String in texts.keys():
+		can_link = can_link and inside.create_link(texts[place], ProjectSettings.globalize_path(folder.path_join(place))) == OK
+	var outside_before := _files_with_sums(outside)
+	var pictures := SCRATCH.path_join("own_copy_pictures")
+	DirAccess.make_dir_recursive_absolute(pictures)
+	_gradient(4 * 40, 50, 118).save_png(pictures.path_join("hop_4x1.png"))
+	_gradient(4 * 300, 330, 119).save_png(pictures.path_join("sleep_4x1.png"))
+	var old_sleep := FileAccess.get_md5(folder.path_join("sleep.png"))
+	var added := BuddyImporter.add_files(folder, PackedStringArray([pictures.path_join("hop_4x1.png"), pictures.path_join("sleep_4x1.png")]))
+	var kept := added.ok
+	for place: String in ["walk_8x1.png.import", "idle/001.png.import"]:
+		kept = kept and FileAccess.get_file_as_string(folder.path_join(place)) == notes[place]
+	_check(kept and FileAccess.get_md5(folder.path_join("_removed/sleep.png")) == old_sleep
+		and FileAccess.get_file_as_string(folder.path_join("_removed/sleep.png.import")) == notes["sleep.png.import"]
+		and not FileAccess.file_exists(folder.path_join("sleep.png.import"))
+		and FileAccess.get_file_as_string(folder.path_join("_removed/ghost.png.import")) == notes["ghost.png.import"]
+		and not FileAccess.file_exists(folder.path_join("ghost.png.import")) and "\n".join(added.notes).contains("as ghost.png is not there"),
+		"adding pictures keeps a buddy's .import files; the one of a picture moved into _removed goes with it, and one whose picture is not there is moved there too, and that is said")
+	if can_run:
+		_check(added.ok and FileAccess.get_unix_permissions(script) & FileAccess.UNIX_EXECUTE_OWNER != 0,
+			"and a script in the buddy's folder stays one that can be run")
+	if not can_link:
+		return
+	var links_kept := added.ok
+	for place: String in texts.keys():
+		links_kept = links_kept and inside.is_link(place) and inside.read_link(place) == texts[place]
+	_check(links_kept and FileAccess.get_md5(folder.path_join("wave/002.png")) == outside_before["frames/002.png"] and _files_with_sums(outside) == outside_before,
+		"and links inside the buddy's folder stay links, saying what they said (to a file, from where it is; to a folder of frames; to nowhere), and what they lead to is left as it is")
+
+	var own_manifest := outside.path_join("character.json")
+	DirAccess.copy_absolute(folder.path_join("character.json"), own_manifest)
+	DirAccess.remove_absolute(folder.path_join("character.json"))
+	inside.create_link(ProjectSettings.globalize_path(own_manifest), ProjectSettings.globalize_path(folder.path_join("character.json")))
+	outside_before = _files_with_sums(outside)
+	var update := SCRATCH.path_join("own_copy_update/own-copy")
+	DirAccess.make_dir_recursive_absolute(update.path_join("wave"))
+	_gradient(4 * 40, 50, 120).save_png(update.path_join("jump_4x1.png"))
+	_gradient(40, 50, 121).save_png(update.path_join("wave/003.png"))
+	var updated := BuddyImporter.import_folder(update, dest, BuddyImporter.Mode.UPDATE)
+	var said := "\n".join(updated[0].notes) if updated.size() == 1 else ""
+	_check(updated.size() == 1 and updated[0].ok and _files_with_sums(outside) == outside_before
+		and not inside.is_link("wave") and Array(DirAccess.get_files_at(folder.path_join("wave"))) == ["001.png", "002.png", "003.png"]
+		and not inside.is_link("character.json") and DirAccess.open(folder.path_join("_removed")).is_link("character.json")
+		and said.contains("wave was a link to") and said.contains("character.json was a link to"),
+		"nothing is written through a link: an update from a folder (as the inbox does) makes a linked folder of frames it adds a frame to a folder of the buddy's own first, and moves a linked character.json into _removed before writing a new one; what they led to is left as it is, and that is said")
+
+
+## Every file under [param dir], hidden ones included, by its path inside it, with what is in it.
+## [param inside] is the path so far (for the folders in it).
+func _files_with_sums(dir: String, inside: String = "") -> Dictionary:
+	var out := {}
+	var access := DirAccess.open(dir.path_join(inside) if inside != "" else dir)
+	if access == null:
+		return out
+	access.include_hidden = true
+	for file in access.get_files():
+		var place := inside.path_join(file) if inside != "" else file
+		out[place] = FileAccess.get_md5(dir.path_join(place))
+	for sub in access.get_directories():
+		out.merge(_files_with_sums(dir, inside.path_join(sub) if inside != "" else sub))
+	return out
 
 
 ## Every picture under [param dir], by its path inside it, with what is in it, to tell whether

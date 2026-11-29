@@ -14,25 +14,49 @@ class_name BuddyImporter
 ## is kept in the buddy's [code]_originals[/code] folder, which the app ignores.
 ##
 ## [b]Safe by design.[/b] Every change is built in a hidden staging folder next to the
-## destination, then checked by loading it exactly as the app will. Only if that works is the
-## old folder swapped for the new one, so a broken download can never damage a buddy that
-## already works. Nothing here ever runs code from a download.
+## destination (next to the folder it leads to, for a buddy's folder that is a link), then
+## checked by loading it exactly as the app will. Only if that works is the old folder swapped
+## for the new one, so a broken download can never damage a buddy that already works. Nothing
+## here ever runs code from a download.
 ##
 ## [b]When a buddy of that name already exists[/b], [enum Mode] decides: NEW keeps both (the new
 ## one gets a number), UPDATE adds the new files to the existing buddy (replacing files with the
 ## same name, and pointing its animations at new pictures), REPLACE starts it afresh (the old
-## folder, with everything in it, is deleted once the new one is in place).
+## folder, with everything in it, is deleted once the new one is in place; a buddy's folder that
+## is a link to a folder elsewhere is replaced by a folder of its own, and the folder it led to
+## is left as it is).
 ## [b]Updating deletes none of the buddy's files.[/b] A file that a new one takes the place of is
-## moved into the buddy's [constant SET_ASIDE] folder, which the app does not look in: one with
-## the same name and other bytes (walk_8x1.png, once Replace gives walk run_8x1.png; a GIF's sheet
-## and its original, once a GIF of the same name is added again), and an animation's old picture
-## (sleep.png, once sleep_4x1.png is added for an animation found by its file name), unless
-## character.json names it or changes not saved yet use it: then it stays where it is. Hidden
-## files and folders (.git, .gitignore...) stay in the buddy's folder too. A link to a file or
-## folder elsewhere becomes a copy of it, and what it points at is left as it is. Left out of
-## the new folder are only Godot's own bookkeeping files ([constant SKIP_EXTENSIONS]) and the
-## importer's own ".staging-" and ".old-" folders; and character.json is written anew, with what
-## it said and what changed, so // comments in it are not kept.
+## moved into the buddy's [constant SET_ASIDE] folder, which the app does not look in:
+## [br]- one with the same name and other bytes (walk_8x1.png, once Replace gives walk
+## run_8x1.png; a GIF's sheet and its original, once a GIF of the same name is added again).
+## But when Replace gives an animation a picture of the name of one that only changes not saved
+## yet use for another animation (sit.png, borrowed by an animation added in Buddy Studio), that
+## one stays where it is for it, and the new picture gets a name of its own (sit_2.png), which
+## character.json then names. (Animations that share a picture in character.json share it on
+## purpose, as on a sprite map, so they all show the new one.)
+## [br]- an animation's old picture (sleep.png, once sleep_4x1.png is added for an animation
+## found by its file name), unless character.json names it or changes not saved yet use it:
+## then it stays where it is.
+## [br]- the old picture of an animation character.json lists, once nothing uses it and its name
+## would make the app take it for an animation of its own (sit_2.png, once sit is given another).
+## [br]- Godot's own file for a picture moved there (sleep.png.import) goes with it, unless a new
+## picture of that name takes its place (then it stays, for that one); and one whose file is not
+## there any more (ghost.png.import, which would stop the app loading the buddy).
+## [br]Everything else stays as it is: hidden files and folders (.git, .gitignore...), Godot's own
+## files ([constant SKIP_EXTENSIONS]: a picture's .import file keeps how Godot imports it), and
+## each file's permissions (a script stays one that can be run, where the system has them). A
+## link inside the buddy's folder to a file or folder elsewhere (a symbolic link, or a junction on
+## Windows) stays a link, and nothing is written through one: a link that a new file of its name
+## takes the place of is moved into [constant SET_ASIDE] as a link, and a linked folder that a new
+## file goes into (updating from a folder, as the inbox does) becomes a folder of the buddy's own
+## first, a copy of what it led to; what a link leads to is never changed. (Where a link cannot be
+## made again, as on Windows without Developer Mode or an administrator, it becomes a copy of what
+## it leads to, and that is noted.) A buddy's folder that is itself a link to a folder elsewhere is updated where
+## that folder is, and the link goes on leading to it; one that cannot be followed for certain
+## (it leads nowhere, or cannot be read or opened) is refused, and nothing is changed.
+## Left out of the new folder are only the importer's own ".staging-" and ".old-" folders; and
+## character.json is written anew, with what it said and what changed, so // comments in it are
+## not kept.
 ##
 ## Every function returns [BuddyImporter.Result]s (or a [String] problem), never throws, and is
 ## safe to run on a background thread.
@@ -64,8 +88,15 @@ const SHEET_COLUMNS := 8
 ## What a ".import" file must say so Godot exports a picture as it is (see the README's
 ## "Exporting"). Written next to pictures saved inside the project.
 const KEEP_IMPORT := "[remap]\n\nimporter=\"keep\"\n"
-## Files that are never copied: Godot's own bookkeeping.
+## Godot's own bookkeeping files. They are never copied from outside, nor into a new buddy; a
+## buddy being updated keeps its own (see [method _copy_own]).
 const SKIP_EXTENSIONS := ["import", "uid", "remap"]
+## The most links followed one after another to find where a buddy's folder really is (see
+## [method _resolved]); more, and they are taken to lead round in a circle.
+const MAX_LINKS := 40
+## The deepest a buddy's folder is copied (see [method _copy_own]): deeper, and a link inside it
+## is taken to lead back into it.
+const MAX_DEPTH := 32
 ## The only kinds of file taken from a folder or .zip someone hands the app: pictures, GIFs,
 ## character.json (and a buddy's other notes). Everything else is left behind, above all
 ## anything Godot could run or load: a script or a scene in a download is not a picture.
@@ -297,13 +328,15 @@ static func import_files(files: PackedStringArray, dest_root: String, mode: Mode
 ## Studio: an animation's old picture among them stays where it is rather than being moved
 ## aside (see [method _remove_superseded]). A file that a new one of the same name takes the
 ## place of is moved aside whatever uses it, and the new one takes its name (see
-## [method _write_into]).
+## [method _write_into]); but with [param clip_key] (Replace), one among [param in_use] that
+## character.json does not list for another animation stays, and the new picture gets a name of
+## its own (see [method _borrowed_places]).
 static func add_files(character_dir: String, files: PackedStringArray, clip_key: String = "",
 		in_use: PackedStringArray = PackedStringArray()) -> Result:
 	var dir := character_dir.trim_suffix("/")
 	if ResourceLoader.exists(dir.path_join(CharacterLibrary.DRAWN_SCRIPT)):
 		return _failure(dir, "This buddy is drawn in code; pictures cannot be added to it.")
-	if not DirAccess.dir_exists_absolute(dir):
+	if not _folder_there(dir):  # (a link that leads nowhere is refused with a message of its own)
 		return _failure(dir, "The buddy's folder was not found.")
 	if files.is_empty():
 		return _failure(dir, "No files were given.")
@@ -647,14 +680,14 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 		id += "-2"
 		result.notes.append("'%s' is the built-in character's name, so this one is '%s'." % [CharacterLibrary.BUILT_IN_ID, id])
 	var dest := dest_root.path_join(id)
-	var exists := DirAccess.dir_exists_absolute(dest)
+	var exists := _folder_there(dest)
 	if mode == Mode.NEW and (exists or (not exact_folder and _is_taken_elsewhere(id, dest_root))):
 		# A new buddy never takes the place of one that is there: not in this folder, and not
 		# of one that comes with the app either (a picture called kori.png dropped on a mate
 		# would otherwise quietly replace Kori in the menu). It gets a name of its own.
 		var wanted := id
 		var number := 2
-		while DirAccess.dir_exists_absolute(dest_root.path_join(id)) or (not exact_folder and _is_taken_elsewhere(id, dest_root)):
+		while _folder_there(dest_root.path_join(id)) or (not exact_folder and _is_taken_elsewhere(id, dest_root)):
 			id = "%s-%d" % [wanted, number]
 			number += 1
 		dest = dest_root.path_join(id)
@@ -663,9 +696,25 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 		result.error = "%s is drawn in code; it cannot be replaced by pictures." % id
 		return result
 
-	var staging := dest_root.path_join(".staging-%s-%d" % [id, Time.get_ticks_usec()])
-	DirAccess.make_dir_recursive_absolute(staging)
-	var problem := _build(result, staging, src_dir, files, dest, mode, name, hint, first_becomes_idle,
+	# A buddy's folder may be a link to a folder kept elsewhere: updating it changes that folder,
+	# so the link goes on leading to the buddy (see _real_folder). One that cannot be followed
+	# for certain is refused, and nothing is changed.
+	var real := dest
+	if exists and mode == Mode.UPDATE and _is_link(dest):
+		real = _real_folder(dest)
+		var refused := _link_refused(dest, real, dest_root)
+		if refused != "":
+			result.error = refused
+			return result
+	elif exists and mode == Mode.REPLACE and _is_link(dest):
+		var led_to := _real_folder(dest)
+		result.notes.append("%s was a link to %s: it is now a folder of its own, and the folder it led to is left as it is." % [
+			dest, led_to if led_to != "" else "a folder that could not be found"])
+	var staging := real.get_base_dir().path_join(".staging-%s-%d" % [id, Time.get_ticks_usec()])
+	if DirAccess.make_dir_recursive_absolute(staging) != OK:
+		result.error = "Could not make a folder in %s to build the new files in." % real.get_base_dir()
+		return result
+	var problem := _build(result, staging, src_dir, files, real, mode, name, hint, first_becomes_idle,
 		clip_key, src_manifest, src_manifest_text, id, in_use)
 	if problem == "":
 		problem = validate(staging)
@@ -673,7 +722,7 @@ static func _install(src_dir: String, files: PackedStringArray, dest_root: Strin
 		_write_keep_imports(staging)
 	if problem == "":
 		# (Updating keeps the buddy's hidden files, such as a .git folder; REPLACE starts afresh.)
-		problem = _swap_in(staging, dest, result, mode == Mode.UPDATE)
+		problem = _swap_in(staging, real, result, mode == Mode.UPDATE)
 	if problem != "":
 		_remove_tree(staging)
 		result.error = problem
@@ -695,9 +744,11 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 	if mode == Mode.UPDATE:
 		var seed := dest if DirAccess.dir_exists_absolute(dest) else _find_existing(id, dest.get_base_dir())
 		if seed != "":
-			var copied := _copy_tree(seed, staging, null, result)
+			# (The buddy's own folder is copied as it is, links and Godot's files included; one
+			# from another characters folder, the app's own say, as a new buddy is.)
+			var copied := _copy_own(seed, staging, result) if seed == dest else _copy_tree(seed, staging, null, result)
 			if copied == "" and seed == dest:
-				copied = _copy_hidden(seed, staging)  # (those at the top are moved across: see _swap_in)
+				_set_aside_orphans(staging, result)
 			if copied != "":
 				return copied
 			manifest = read_manifest(seed)
@@ -743,14 +794,21 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 					names_a_standard = true
 			if not names_a_standard:
 				idle_from = files[0]
+	# Replace gives one animation new pictures, not the others: a picture of the name the new one
+	# gets, which only changes not saved yet use for another animation, stays theirs (see
+	# _borrowed_places and _beside_if_borrowed).
+	var borrowed := _borrowed_places(manifest, clip_key, in_use) if clip_key != "" else {}
+	var beside := {}  # the pictures that stayed theirs so (in the form SpritePackLoader.place_key gives)
 	for file in files:
 		var target_key := ""
 		if file == idle_from:
 			target_key = clip_key if clip_key != "" else "idle"
-		var placed: Variant = _place_file(file, staging, target_key, result)
+		var placed: Variant = _place_file(file, staging, target_key, result, borrowed if target_key == clip_key else {})
 		if placed is String:
 			return placed
 		var entry: Dictionary = placed
+		if entry.has("beside"):
+			beside[SpritePackLoader.place_key(entry["beside"])] = true
 		if entry.has("converted"):
 			converted[entry["key"]] = entry["converted"]
 		else:
@@ -760,15 +818,18 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 	# settings, then the converted GIFs. Settings that only fit the old pictures (frame timing,
 	# where the feet are) are dropped when an animation gets new pictures; its menu name stays.
 	var clips: Dictionary = manifest.get("clips", {}) if manifest.get("clips") is Dictionary else {}
+	var left := {}  # clip key -> the picture or folder it had, for animations listed there given new ones
 	for key: String in changed.keys():
 		if clips.has(key) and clips[key] is Dictionary:
 			var old: Dictionary = clips[key]
 			var new_entry: Dictionary = changed[key]
 			if old.get("file", "") != new_entry.get("file", "") or old.get("folder", "") != new_entry.get("folder", ""):
+				left[key] = _listed_place(old)
 				clips[key] = _keep_identity(old, new_entry)
 				var what: String = new_entry["file"] if new_entry.has("file") else new_entry["folder"] + "/"
-				result.notes.append("'%s' now uses %s." % [key, what])
-		elif _remove_superseded(staging, key, changed[key], clips, in_use, result):
+				if not beside.has(SpritePackLoader.place_key(old.get("file", ""))):  # (that was said)
+					result.notes.append("'%s' now uses %s." % [key, what])
+		elif _remove_superseded(staging, key, changed[key], clips, in_use, result, beside):
 			# An old picture of it stays in the folder, so the app is told which one to use.
 			clips[key] = (changed[key] as Dictionary).duplicate()
 	for key: String in src_manifest.keys():
@@ -779,7 +840,10 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 			manifest[key] = src_manifest[key]
 	for key: String in converted.keys():
 		var before: Variant = clips.get(key)
+		if before != null:
+			left[key] = _listed_place(before)
 		clips[key] = _keep_identity(before, converted[key]) if before is Dictionary else converted[key]
+	_set_aside_left(staging, left, clips, in_use, beside, result)
 	if not clips.is_empty():
 		manifest["clips"] = clips
 	elif manifest.has("clips"):
@@ -791,6 +855,9 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 
 	# Write it, keeping the source's comments when nothing but its name changes.
 	var manifest_path := staging.path_join(SpritePackLoader.MANIFEST_NAME)
+	var unlinked := _no_link_at(staging, SpritePackLoader.MANIFEST_NAME, result)
+	if unlinked != "":
+		return unlinked
 	# (Without a starting point or converted GIFs, the manifest is exactly the source's.)
 	var plain_copy := src_manifest_text != "" and not seeded and converted.is_empty()
 	if plain_copy:
@@ -815,10 +882,11 @@ static func _build(result: Result, staging: String, src_dir: String, files: Pack
 ## shared sprite map, say) stays where it is; so does one in [param in_use] (changes not saved
 ## yet use it), and a folder that holds either. What was moved is noted in [param result].
 ## Returns true if a picture of the animation stayed for one of those reasons (or could not be
-## moved): the animation must then be listed in character.json, so the app does not go on
-## finding the old picture by its name.
+## moved), or is among [param stays] (places that stay where they are, as was said already; in
+## the form [method SpritePackLoader.place_key] gives): the animation must then be listed in
+## character.json, so the app does not go on finding the old picture by its name.
 static func _remove_superseded(staging: String, key: String, now: Dictionary, clips: Dictionary,
-		in_use: PackedStringArray, result: Result) -> bool:
+		in_use: PackedStringArray, result: Result, stays: Dictionary = {}) -> bool:
 	var kept := {}  # (in the form SpritePackLoader.place_key gives)
 	for value: Variant in clips.values():
 		var listed: Variant = value if value is String else (value as Dictionary).get("file", (value as Dictionary).get("folder")) if value is Dictionary else null
@@ -836,6 +904,9 @@ static func _remove_superseded(staging: String, key: String, now: Dictionary, cl
 		if folder != now.get("folder", "") and not folder.begins_with("_") and SpritePackLoader.normalise_key(folder)[0] == key:
 			superseded.append(folder)
 	for place in superseded:
+		if stays.has(SpritePackLoader.place_key(place)):
+			stayed = true
+			continue
 		var why := _kept_because(place, kept)
 		if why == "listed":
 			continue  # (character.json names it, so the app does not take it for this animation)
@@ -852,6 +923,71 @@ static func _remove_superseded(staging: String, key: String, now: Dictionary, cl
 			result.notes.append("%s takes the place of %s for '%s', so %s was moved into %s%s." % [new_place, place, key,
 				place, SET_ASIDE, (" (as %s)" % moved) if moved != place.get_file() else ""])
 	return stayed
+
+
+## Moves into [constant SET_ASIDE] (inside [param staging]) the pictures and folders of frames
+## that animations character.json lists had before they were given new ones ([param left]: clip
+## key -> what it used), if nothing uses them now and the app would take them for animations of
+## their own: their names give one that character.json does not list (the picture sit_2.png,
+## which Replace named so, would be "dance_sit_2"). Nothing uses one that the animations as
+## character.json will list them ([param clips]) and the changes not saved yet ([param in_use])
+## do not use, and that is not among [param stays] (see [method _remove_superseded]). One whose
+## name is that of an animation listed (walk_8x1.png, once walk uses walk_4x1.png) is left where
+## it is: the app does not take it for one. What was moved is noted in [param result].
+static func _set_aside_left(staging: String, left: Dictionary, clips: Dictionary, in_use: PackedStringArray,
+		stays: Dictionary, result: Result) -> void:
+	if left.is_empty():
+		return
+	var kept := {}  # (as _remove_superseded has it)
+	var listed := {}  # the animations character.json lists, by key
+	for clip: String in clips.keys():
+		listed[SpritePackLoader.normalise_key(clip)[0]] = true
+		var place := _listed_place(clips[clip])
+		if place != "":
+			kept[SpritePackLoader.place_key(place.trim_suffix("/"))] = false
+	for place in in_use:
+		kept[SpritePackLoader.place_key(place.trim_suffix("/"))] = true
+	for key: String in left.keys():
+		var place := str(left[key]).replace("\\", "/").simplify_path().trim_suffix("/")
+		if place == "" or place.contains("/") or place.begins_with(".") or stays.has(SpritePackLoader.place_key(place)) \
+				or _kept_because(place, kept) != "":
+			continue
+		var found := _found_as(staging, place)
+		if found == "" or listed.has(found):
+			continue
+		var moved := _set_aside(staging, place, result)
+		if moved != "":
+			result.notes.append("%s, which '%s' used before, was moved into %s%s, so the app does not take it for an animation of its own." % [
+				place, key, SET_ASIDE, (" (as %s)" % moved) if moved != place.get_file() else ""])
+
+
+## The picture or folder a character.json clip entry ([param value]: a [String], or a
+## [Dictionary] with "file" or "folder") names, or "".
+static func _listed_place(value: Variant) -> String:
+	if value is String:
+		return value
+	if value is Dictionary:
+		var place: Variant = (value as Dictionary).get("file", (value as Dictionary).get("folder"))
+		if place is String:
+			return place
+	return ""
+
+
+## The animation the app would make of [param place] (a picture or folder at the top of
+## [param dir], a buddy's folder) if character.json did not name it, or "" if it would make
+## none: a folder whose name starts with "_" or "." holds the buddy's own working files.
+static func _found_as(dir: String, place: String) -> String:
+	var path := dir.path_join(place)
+	if DirAccess.dir_exists_absolute(path):
+		if place.begins_with("_") or place.begins_with("."):
+			return ""
+		for file in SpritePackLoader.list_files(path):
+			if SpritePackLoader.is_image(file):
+				return SpritePackLoader.normalise_key(place)[0]
+		return ""
+	if SpritePackLoader.is_image(place) and FileAccess.file_exists(path):
+		return SpritePackLoader.normalise_key(place.get_basename())[0]
+	return ""
 
 
 ## Why [param place] (a file or folder at the top of a buddy's folder) is not to be moved aside:
@@ -871,15 +1007,26 @@ static func _kept_because(place: String, kept: Dictionary) -> String:
 
 ## Moves [param place], a file or folder in [param dir] ("sleep.png", or "_originals/wave.gif"
 ## deeper down), into its [constant SET_ASIDE] folder, at the same place in there, under a name
-## not taken there yet ("sleep (2).png" if an earlier sleep.png is there). What was moved is
-## listed in [param result] (see [member Result.set_aside]). Returns the name it has there, or ""
-## if it could not be moved (it then stays where it is).
-static func _set_aside(dir: String, place: String, result: Result = null) -> String:
+## not taken there yet ("sleep (2).png" if an earlier sleep.png is there). A link is moved as
+## it is, so what it leads to stays where it is. With [param bookkeeping], Godot's own files
+## for it ([constant SKIP_EXTENSIONS]: sleep.png.import...) go with it, under its new name.
+## What was moved is listed in [param result] (see [member Result.set_aside]). Returns the name
+## it has there, or "" if it could not be moved (it then stays where it is).
+static func _set_aside(dir: String, place: String, result: Result = null, bookkeeping: bool = true) -> String:
+	if _no_link_on_the_way(dir, place, result) != "" or _no_link_on_the_way(dir, SET_ASIDE.path_join(place), result) != "":
+		return ""
 	var aside := dir.path_join(SET_ASIDE)
 	DirAccess.make_dir_recursive_absolute(aside.path_join(place).get_base_dir())
-	var target := _free_name(aside, place)
+	var sidecars := PackedStringArray()
+	if bookkeeping:
+		for extension: String in SKIP_EXTENSIONS:
+			if FileAccess.file_exists(dir.path_join(place) + "." + extension):
+				sidecars.append("." + extension)
+	var target := _free_name(aside, place, sidecars)
 	if DirAccess.rename_absolute(dir.path_join(place), target) != OK:
 		return ""
+	for sidecar in sidecars:
+		DirAccess.rename_absolute(dir.path_join(place) + sidecar, target + sidecar)
 	if result != null:
 		result.set_aside.append(place)
 	return target.get_file()
@@ -887,15 +1034,21 @@ static func _set_aside(dir: String, place: String, result: Result = null) -> Str
 
 ## Writes [param bytes] as the file [param place] in [param dir] (the staging folder of a buddy).
 ## A file of that name there already with other bytes is not written over: it is moved into
-## [constant SET_ASIDE] first (see [method _set_aside]), and that is noted in [param result]. One
-## with the same bytes is left as it is. Returns "" or what went wrong; if the old file cannot
-## be moved aside, nothing is written, so the add fails rather than lose it.
+## [constant SET_ASIDE] first (see [method _set_aside]; Godot's own files for it stay, for the
+## new one), and that is noted in [param result]. One with the same bytes is left as it is.
+## Nothing is written through a link (see [method _no_link_on_the_way]): a link of that name is
+## moved aside the same way, unless what it leads to has the same bytes. Returns "" or what went
+## wrong; if the old file cannot be moved aside, nothing is written, so the add fails rather
+## than lose it.
 static func _write_into(dir: String, place: String, bytes: PackedByteArray, result: Result) -> String:
+	var unlinked := _no_link_on_the_way(dir, place, result)
+	if unlinked != "":
+		return unlinked
 	var path := dir.path_join(place)
-	if FileAccess.file_exists(path):
-		if FileAccess.get_file_as_bytes(path) == bytes:
+	if FileAccess.file_exists(path) or _marked_as_link(path):
+		if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == bytes:
 			return ""
-		var moved := _set_aside(dir, place, result)
+		var moved := _set_aside(dir, place, result, false)
 		if moved == "":
 			return "Could not move the old %s aside, so it was not written over." % place
 		if result != null:
@@ -931,17 +1084,25 @@ static func _is_taken_elsewhere(id: String, dest_root: String) -> bool:
 
 ## Copies [param file] into [param staging]. A GIF becomes a sprite sheet. With [param target_key]
 ## the file is renamed to that animation (keeping any _8x1 grid in its name). An old file it
-## would write over is moved aside first (see [method _write_into]).
-## Returns {"key", "file"} or {"key", "converted": character.json entry}, or a [String] problem.
-static func _place_file(file: String, staging: String, target_key: String, result: Result) -> Variant:
+## would write over is moved aside first (see [method _write_into]), unless it is among
+## [param borrowed]: then it stays, and the new one gets a name of its own (see
+## [method _beside_if_borrowed]).
+## Returns {"key", "file"} or {"key", "converted": character.json entry}, or a [String] problem;
+## with "beside": the old picture that stayed so.
+static func _place_file(file: String, staging: String, target_key: String, result: Result,
+		borrowed: Dictionary = {}) -> Variant:
 	var base := file.get_file().get_basename()
 	var ext := file.get_extension().to_lower()
 	if ext == "gif":
 		var key: String = target_key if target_key != "" else SpritePackLoader.normalise_key(base)[0]
-		var converted: Variant = convert_gif(file, staging, key, result)
+		var converted: Variant = convert_gif(file, staging, key, result, borrowed)
 		if converted is String:
 			return converted
-		return {"key": key, "converted": converted}
+		var placed := {"key": key, "converted": converted}
+		if converted.has("beside"):
+			placed["beside"] = converted["beside"]
+			(converted as Dictionary).erase("beside")
+		return placed
 	var parsed := SpritePackLoader.normalise_key(base)
 	var key: String = parsed[0]
 	var target_name := file.get_file()
@@ -949,10 +1110,76 @@ static func _place_file(file: String, staging: String, target_key: String, resul
 		key = target_key
 		var grid := "_%dx%d" % [parsed[1], parsed[2]] if int(parsed[1]) * int(parsed[2]) > 1 else ""
 		target_name = "%s%s.%s" % [target_key, grid, ext]
-	var copied := _copy_into(file, staging, target_name, result)
-	if copied != "":
-		return copied
-	return {"key": key, "file": target_name}
+	var bytes: Variant = _bytes_of(file)
+	if bytes is String:
+		return bytes
+	var name := _beside_if_borrowed(staging, target_name, bytes, borrowed, key, result)
+	var written := _write_into(staging, name, bytes, result)
+	if written != "":
+		return written
+	var placed := {"key": key, "file": name}
+	if name != target_name:
+		placed["beside"] = target_name
+	return placed
+
+
+## The places of the pictures and folders that only changes not saved yet use for animations
+## other than [param clip_key] ([param in_use], see [method add_files]): those [param manifest]
+## (character.json) does not list for any animation but [param clip_key]. (Animations that share
+## a picture in the saved files share it on purpose, as several animations on one sprite map do,
+## so they all show a new picture of its name.) As Dictionary keys, in the form
+## [method SpritePackLoader.place_key] gives.
+static func _borrowed_places(manifest: Dictionary, clip_key: String, in_use: PackedStringArray) -> Dictionary:
+	var shared := {}
+	var clips: Variant = manifest.get("clips")
+	if clips is Dictionary:
+		for clip: String in (clips as Dictionary).keys():
+			var place := _listed_place(clips[clip])
+			if place != "" and SpritePackLoader.normalise_key(clip)[0] != clip_key:
+				shared[SpritePackLoader.place_key(place.trim_suffix("/"))] = true
+	var out := {}
+	for place in in_use:
+		var it := SpritePackLoader.place_key(place.trim_suffix("/"))
+		if not shared.has(it):
+			out[it] = true
+	return out
+
+
+## The name to write the new picture [param bytes] for the animation [param key] under in
+## [param dir]: [param place], unless a picture of that name with other pixels is there and is
+## among [param borrowed] (only changes not saved yet use it, for another animation: see
+## [method _borrowed_places]). Then that one stays as it is for the animation that uses it, and
+## the new picture gets a name of its own (see [method _free_picture_name]), which is noted in
+## [param result]; character.json is then to say [param key] uses it.
+static func _beside_if_borrowed(dir: String, place: String, bytes: PackedByteArray, borrowed: Dictionary,
+		key: String, result: Result) -> String:
+	var path := dir.path_join(place)
+	if not borrowed.has(SpritePackLoader.place_key(place)) or not FileAccess.file_exists(path) \
+			or FileAccess.get_file_as_bytes(path) == bytes:
+		return place
+	var free := _free_picture_name(dir, place)
+	if result != null:
+		result.notes.append("%s stays where it is, as another animation uses it: the new picture is %s, and character.json says '%s' uses it." % [
+			place, free, key])
+	return free
+
+
+## A name like [param place] (a picture at the top of [param dir]) that is not taken there yet,
+## with its grid still at the end, so the grid is still read from it: "sit_2.png" for sit.png,
+## "walk_2_8x1.png" for walk_8x1.png.
+static func _free_picture_name(dir: String, place: String) -> String:
+	var stem := place.get_basename()
+	var grid := ""
+	var found := RegEx.create_from_string("_\\d+x\\d+$").search(stem)
+	if found != null:
+		grid = found.get_string()
+		stem = stem.substr(0, found.get_start())
+	var number := 2
+	var name := "%s_%d%s.%s" % [stem, number, grid, place.get_extension()]
+	while FileAccess.file_exists(dir.path_join(name)) or DirAccess.dir_exists_absolute(dir.path_join(name)):
+		number += 1
+		name = "%s_%d%s.%s" % [stem, number, grid, place.get_extension()]
+	return name
 
 
 ## Copies several pictures into a new folder of frames in [param staging] for the animation
@@ -967,7 +1194,7 @@ static func _place_frames(files: PackedStringArray, staging: String, key: String
 	var base := _safe_base(key)
 	var folder := base
 	var number := 2
-	while DirAccess.dir_exists_absolute(staging.path_join(folder)) or FileAccess.file_exists(staging.path_join(folder)):
+	while _folder_there(staging.path_join(folder)) or FileAccess.file_exists(staging.path_join(folder)):
 		folder = "%s_%d" % [base, number]
 		number += 1
 	var ordered := Array(files)
@@ -998,8 +1225,11 @@ static func _keep_unreadable_manifest(seed: String, staging: String, result: Res
 ## staging copy), keeps the original in [constant ORIGINALS], and returns the character.json
 ## entry for it (or a [String] problem). A sheet or original of the same name with other bytes
 ## there already (the GIF was added before) is moved into [constant SET_ASIDE] first, not
-## written over (see [method _write_into]).
-static func convert_gif(gif_path: String, dest_dir: String, key: String, result: Result = null) -> Variant:
+## written over (see [method _write_into]); unless it is a sheet among [param borrowed] (see
+## [method _borrowed_places]): then it stays, the new sheet gets a name of its own, and the entry
+## says which one stayed, as "beside" (see [method _beside_if_borrowed]).
+static func convert_gif(gif_path: String, dest_dir: String, key: String, result: Result = null,
+		borrowed: Dictionary = {}) -> Variant:
 	var decoded: Variant = GifDecoder.decode_file(gif_path)
 	if decoded is String:
 		return decoded
@@ -1007,8 +1237,10 @@ static func convert_gif(gif_path: String, dest_dir: String, key: String, result:
 	var sheet := FrameExporter.make_sheet(gif.frames, SHEET_COLUMNS)
 	if sheet.has("error"):
 		return "%s: %s" % [gif_path.get_file(), sheet["error"]]
-	var file := "%s_%dx%d.png" % [_safe_base(key), sheet["columns"], sheet["rows"]]
-	var written := _write_into(dest_dir, file, (sheet["image"] as Image).save_png_to_buffer(), result)
+	var wanted := "%s_%dx%d.png" % [_safe_base(key), sheet["columns"], sheet["rows"]]
+	var bytes := (sheet["image"] as Image).save_png_to_buffer()
+	var file := _beside_if_borrowed(dest_dir, wanted, bytes, borrowed, key, result)
+	var written := _write_into(dest_dir, file, bytes, result)
 	if written != "":
 		return written
 	var kept := _copy_into(gif_path, dest_dir, ORIGINALS.path_join(gif_path.get_file()), result)
@@ -1021,6 +1253,8 @@ static func convert_gif(gif_path: String, dest_dir: String, key: String, result:
 		result.notes.append("%s: %d frames turned into %s." % [gif_path.get_file(), gif.frames.size(), file])
 		if gif.truncated:
 			result.notes.append("%s has more than %d frames; the rest were left out." % [gif_path.get_file(), GifDecoder.MAX_FRAMES])
+	if file != wanted:
+		entry["beside"] = wanted
 	return entry
 
 
@@ -1126,8 +1360,10 @@ static func _copy_tree(from: String, to: String, gifs: Variant, result: Result, 
 
 
 ## Copies one file. Pictures inside an exported build that Godot imported as textures are
-## saved back out as pictures. Returns "" or what went wrong.
-static func _copy_file(from: String, to: String) -> String:
+## saved back out as pictures. With [param marks], the copy also gets the file's permissions (so
+## a script stays one that can be run; where the system has them, not on Windows) and its hidden
+## mark (where the system has one, as Windows and macOS do). Returns "" or what went wrong.
+static func _copy_file(from: String, to: String, marks: bool = false) -> String:
 	var read: Variant = _bytes_of(from)
 	if read is String:
 		return read
@@ -1138,6 +1374,12 @@ static func _copy_file(from: String, to: String) -> String:
 		return "Could not write %s (%s)" % [to, error_string(FileAccess.get_open_error())]
 	file.store_buffer(bytes)
 	file.close()
+	if marks:
+		var permissions := FileAccess.get_unix_permissions(from)
+		if permissions != 0:
+			FileAccess.set_unix_permissions(to, permissions)
+		if FileAccess.get_hidden_attribute(from):
+			FileAccess.set_hidden_attribute(to, true)
 	return ""
 
 
@@ -1184,7 +1426,7 @@ static func _write_text(path: String, text: String) -> String:
 ## wrong.
 static func _swap_in(staging: String, dest: String, result: Result = null, carry: bool = false) -> String:
 	var old := ""
-	if DirAccess.dir_exists_absolute(dest):
+	if _folder_there(dest):  # (a link that leads nowhere is moved away too, see _install)
 		old = dest.get_base_dir().path_join(".old-%s-%d" % [dest.get_file(), Time.get_ticks_usec()])
 		if DirAccess.rename_absolute(dest, old) != OK:
 			return "Could not replace %s: is one of its files open in another program?" % dest
@@ -1218,34 +1460,98 @@ static func _carry_hidden(old: String, new: String) -> PackedStringArray:
 	return stuck
 
 
-## Copies the hidden files and folders inside the sub-folders of [param from] (a buddy being
-## updated; not those at its top, which [method _carry_hidden] moves) to the same places in
-## [param to], its staging copy, which [method _copy_tree] leaves them out of (see
-## [method _hidden_in]): a ".DS_Store" in idle/, say. So they stay with their folder, also when it
-## is moved aside. Returns "" or what went wrong.
-static func _copy_hidden(from: String, to: String, top: bool = true) -> String:
-	if not top:
-		var hidden := _hidden_in(from)
-		for file: String in hidden["files"]:
-			var copied := _copy_file(from.path_join(file), to.path_join(file))
-			if copied != "":
-				return copied
-		for sub: String in hidden["folders"]:
-			var all := _copy_all(from.path_join(sub), to.path_join(sub))
-			if all != "":
-				return all
-	for sub in _all_dirs(from):  # (the folders the staging copy went into)
-		var deeper := _copy_hidden(from.path_join(sub), to.path_join(sub), false)
+## Copies the buddy's own folder [param from] (one being updated) into [param to], its staging
+## copy, as it is: Godot's own files ([constant SKIP_EXTENSIONS]: a picture's .import file keeps
+## how Godot imports it) and the hidden files deeper down included, each file with its
+## permissions and hidden mark (see [method _copy_file]), and each link inside it (a symbolic
+## link, or a junction on Windows) as a link to the same place, not a copy of what it leads to
+## (see [method _copy_link]). Left out at the top ([param depth] 0) are the hidden files and
+## folders, which are moved across once the new folder is in place (see [method _carry_hidden]),
+## and the importer's own ".staging-" and ".old-" folders. Returns "" or what went wrong.
+static func _copy_own(from: String, to: String, result: Result, depth: int = 0) -> String:
+	if depth > MAX_DEPTH:
+		return "%s goes too deep (does a link inside it lead back into it?)." % from
+	DirAccess.make_dir_recursive_absolute(to)
+	var access := DirAccess.open(from)
+	if access == null:
+		return "Could not read %s." % from
+	access.include_hidden = true
+	var moved_later := _hidden_in(from) if depth == 0 else {"files": PackedStringArray(), "folders": PackedStringArray()}
+	var real := ""  # (where this folder really is, worked out once there is a link in it; see _is_link)
+	for file in access.get_files():
+		if (moved_later["files"] as PackedStringArray).has(file):
+			continue
+		if access.is_link(file) and real == "":
+			real = _resolved(from)
+		var copied := _copy_link(from.path_join(file), to.path_join(file), result, depth) \
+				if access.is_link(file) and _is_link(from.path_join(file), real) \
+				else _copy_file(from.path_join(file), to.path_join(file), true)
+		if copied != "":
+			return copied
+	for sub in access.get_directories():
+		if depth == 0 and ((moved_later["folders"] as PackedStringArray).has(sub) or sub.begins_with(".staging-") or sub.begins_with(".old-")):
+			continue
+		if access.is_link(sub) and real == "":
+			real = _resolved(from)
+		var deeper := _copy_link(from.path_join(sub), to.path_join(sub), result, depth) \
+				if access.is_link(sub) and _is_link(from.path_join(sub), real) \
+				else _copy_own(from.path_join(sub), to.path_join(sub), result, depth + 1)
 		if deeper != "":
 			return deeper
 	return ""
 
 
+## Moves into [constant SET_ASIDE] each of Godot's own files ([constant SKIP_EXTENSIONS]) under
+## [param dir] (the staging copy of a buddy, see [method _copy_own]) whose file is not there
+## (ghost.png.import, once ghost.png has gone): the app would look for that file, and not load the
+## buddy. Nothing in what a link leads to, nor in [constant SET_ASIDE] itself, is moved. What was
+## moved is noted in [param result]. [param inside] is the path so far (for the folders in it).
+static func _set_aside_orphans(dir: String, result: Result, inside: String = "") -> void:
+	var here := dir.path_join(inside) if inside != "" else dir
+	var access := DirAccess.open(here)
+	if access == null:
+		return
+	access.include_hidden = true
+	for file in access.get_files():
+		var place := inside.path_join(file) if inside != "" else file
+		if SKIP_EXTENSIONS.has(file.get_extension().to_lower()) and not _name_taken(here.path_join(file.get_basename())) \
+				and _set_aside(dir, place, result, false) != "" and result != null:
+			result.notes.append("%s was moved into %s, as %s is not there." % [place, SET_ASIDE, place.get_basename()])
+	for sub in access.get_directories():
+		if not (inside == "" and sub == SET_ASIDE) and not _is_link(here.path_join(sub)):
+			_set_aside_orphans(dir, result, inside.path_join(sub) if inside != "" else sub)
+
+
+## Makes [param to] a link to the place the link [param from] (inside a buddy being updated)
+## leads to, saying it as [param from] says it, so a folder of frames other buddies share stays
+## one they share. The new link must show what [param from] shows (the system says so; for a link
+## that leads nowhere, it must say the same). Where a link cannot be made so (on Windows, making
+## one takes Developer Mode or an administrator), [param to] is a copy of what [param from] leads to
+## instead, as every link inside a buddy used to become, and that is noted in [param result].
+## [param depth] is how deep [param from] is (see [method _copy_own]). Returns "" or what went
+## wrong.
+static func _copy_link(from: String, to: String, result: Result, depth: int) -> String:
+	var text := _link_text(from)
+	var here := DirAccess.open(to.get_base_dir())
+	if text != "" and here != null and here.create_link(text, ProjectSettings.globalize_path(to)) == OK:
+		var leads_somewhere := FileAccess.file_exists(from) or DirAccess.dir_exists_absolute(from)
+		if (leads_somewhere and here.is_equivalent(ProjectSettings.globalize_path(to), ProjectSettings.globalize_path(from))) \
+				or (not leads_somewhere and _link_text(to) == text):
+			return ""
+		DirAccess.remove_absolute(to)  # (the link made, never what it leads to)
+	if result != null:
+		result.notes.append("%s, a link to %s, could not be kept as a link, so the buddy now has a copy of what it leads to." % [
+			from.get_file(), text if text != "" else "somewhere that could not be read"])
+	if DirAccess.dir_exists_absolute(from):
+		return _copy_own(from, to, result, depth + 1)
+	return _copy_file(from, to, true)
+
+
 ## The files and folders directly in [param dir] that copying a buddy leaves out (see
-## [method _copy_tree]): the hidden ones, whose names start with "." (a .git folder, a
-## .gitignore) or that the system marks as hidden (as Windows and macOS can). Not among them are
-## the importer's own folders (".staging-...", ".old-...") and Godot's bookkeeping files
-## ([constant SKIP_EXTENSIONS]), which are never kept. Returns {"files": [...], "folders": [...]}.
+## [method _copy_tree] and [method _copy_own]): the hidden ones, whose names start with "." (a
+## .git folder, a .gitignore) or that the system marks as hidden (as Windows and macOS can).
+## Not among them are the importer's own folders (".staging-...", ".old-..."), which are never
+## kept. Returns {"files": [...], "folders": [...]}.
 static func _hidden_in(dir: String) -> Dictionary:
 	var files := PackedStringArray()
 	var folders := PackedStringArray()
@@ -1256,7 +1562,7 @@ static func _hidden_in(dir: String) -> Dictionary:
 		var shown_folders := access.get_directories()
 		access.include_hidden = true
 		for file in access.get_files():
-			if (file.begins_with(".") or not shown_files.has(file)) and not SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
+			if file.begins_with(".") or not shown_files.has(file):
 				files.append(file)
 		for sub in access.get_directories():
 			if (sub.begins_with(".") or not shown_folders.has(sub)) and not sub.begins_with(".staging-") \
@@ -1265,44 +1571,233 @@ static func _hidden_in(dir: String) -> Dictionary:
 	return {"files": files, "folders": folders}
 
 
-## Copies the folder [param from] into [param to], everything in it, hidden files and folders
-## included, but Godot's bookkeeping files ([constant SKIP_EXTENSIONS]). Returns "" or what went
-## wrong.
-static func _copy_all(from: String, to: String) -> String:
-	DirAccess.make_dir_recursive_absolute(to)
-	var access := DirAccess.open(from)
-	if access == null:
-		return "Could not read %s." % from
-	access.include_hidden = true
-	for file in access.get_files():
-		if not SKIP_EXTENSIONS.has(file.get_extension().to_lower()):
-			var copied := _copy_file(from.path_join(file), to.path_join(file))
-			if copied != "":
-				return copied
-	for sub in access.get_directories():
-		var deeper := _copy_all(from.path_join(sub), to.path_join(sub))
-		if deeper != "":
-			return deeper
-	return ""
-
-
 ## Deletes a folder and everything in it (only ever used on staging and temporary folders, and
 ## on a buddy's old folder once its new one is in place). A link to a folder elsewhere (a
-## symbolic link, or a junction on Windows) is taken away itself: what it points at is never
-## touched, as that may be a folder of frames other buddies share.
+## symbolic link, or a junction on Windows), whether [param path] itself or one inside it, is
+## taken away itself: what it leads to is never touched, as that may be a folder of frames other
+## buddies share, or the user's own copy of the buddy. Whatever the system marks as a link is
+## taken away as one first: that takes away a link itself, never what it leads to, and does not
+## take away a folder with anything in it. Only if it is still there and leads nowhere else (on
+## Windows, an ordinary folder a cloud drive keeps in step is marked so: see [method _is_link])
+## is what is in it deleted; a link that could not be taken away is left as it is.
 static func _remove_tree(path: String) -> void:
+	path = path.trim_suffix("/")
+	if _marked_as_link(path):
+		DirAccess.remove_absolute(path)
+		if not _folder_there(path) or _is_link(path):
+			return
 	var access := DirAccess.open(path)
 	if access == null:
 		return
 	access.include_hidden = true
 	for file in access.get_files():
-		DirAccess.remove_absolute(path.path_join(file))
+		DirAccess.remove_absolute(path.path_join(file))  # (a link to a file is taken away itself)
 	for sub in access.get_directories():
-		if access.is_link(sub):
-			DirAccess.remove_absolute(path.path_join(sub))
-		else:
-			_remove_tree(path.path_join(sub))
+		_remove_tree(path.path_join(sub))  # (a link among them is taken away itself, see above)
 	DirAccess.remove_absolute(path)
+
+
+## True if a folder is at [param path], or something the system marks as a link (see
+## [method _marked_as_link]), even one that leads nowhere.
+static func _folder_there(path: String) -> bool:
+	return DirAccess.dir_exists_absolute(path) or _marked_as_link(path)
+
+
+## True if the system marks [param path] itself as a link: a symbolic link; or, on Windows, any
+## "reparse point", which a junction is, but so are some ordinary folders (those a cloud drive
+## keeps in step). [method _is_link] tells which of them lead elsewhere.
+static func _marked_as_link(path: String) -> bool:
+	path = path.trim_suffix("/")
+	var parent := DirAccess.open(path.get_base_dir())
+	return parent != null and parent.is_link(path.get_file())
+
+
+## What the link [param path] says it leads to, as it says it: from where it is
+## ("../own/kori") or in full; or "" if that cannot be read (see [method _link_answer]).
+static func _link_text(path: String) -> String:
+	path = path.trim_suffix("/")
+	var parent := DirAccess.open(path.get_base_dir())
+	if parent == null:
+		return ""
+	return _link_answer(parent.read_link(path.get_file()), OS.has_feature("windows"))
+
+
+## What [method DirAccess.read_link]'s answer [param raw] means: where the link leads, or "" if
+## it could not be read. Elsewhere that is the answer as it is ("" when it fails). On Windows
+## ([param windows]) the system always says it in full, every link on the way followed, with "/";
+## when it cannot read the link, Godot gives back the path itself in the system's own form, with
+## "\" (\\?\C:\...), which is no answer; and a network share comes as "UNC/server/share/...".
+static func _link_answer(raw: String, windows: bool) -> String:
+	if not windows:
+		return raw
+	if raw.contains("\\"):
+		return ""
+	if raw.begins_with("UNC/"):
+		return "/" + raw.trim_prefix("UNC")  # (//server/share/...)
+	return raw
+
+
+## True if [param path] is itself a link to somewhere else (a symbolic link, or a junction on
+## Windows), rather than what it leads to. Windows marks some ordinary folders in the same way,
+## such as those a cloud drive keeps in step: they lead to themselves, so they are no links.
+## One the system marks as a link but whose link cannot be read counts as one, so it is never
+## gone into or taken for a folder of the buddy's own (see [method _real_folder]).
+## [param parent], if given, is where the folder [param path] is in really is (see
+## [method _resolved]), to save working it out again for each thing in one folder.
+static func _is_link(path: String, parent: String = "") -> bool:
+	path = path.trim_suffix("/")
+	if not _marked_as_link(path):
+		return false
+	var text := _link_text(path)
+	if parent == "":
+		parent = _resolved(path.get_base_dir())
+	if text == "" or parent == "":
+		return true
+	var target := parent.path_join(text) if text.is_relative_path() else text
+	return not _same_path(target.simplify_path(), parent.path_join(path.get_file()))
+
+
+## The full path of [param path] with every link on the way followed, from the top down, as the
+## system follows them: so a link that says where it leads from where it is ("../own/kori") is
+## followed from where it really is, also when the folder it is in is reached through another
+## link (a data folder moved to another disk and linked back, say), and ".." goes up from where
+## a link led. "" if a link on the way cannot be read, or links lead round in a circle.
+static func _resolved(path: String) -> String:
+	return _follow(ProjectSettings.globalize_path(path), [MAX_LINKS])
+
+
+## [method _resolved] for the full path [param full], with [param left] (an [Array] holding one
+## [int]) the number of links that may still be followed on the way.
+static func _follow(full: String, left: Array) -> String:
+	if OS.has_feature("windows"):
+		full = full.replace("\\", "/")
+	var top := _top_of(full)
+	if top == "":
+		return ""
+	var at := top
+	for part in full.substr(top.length()).split("/", false):
+		if part == ".":
+			continue
+		if part == "..":
+			if at.length() > top.length():
+				at = at.get_base_dir()
+			continue
+		var next := at.path_join(part)
+		if _marked_as_link(next):
+			var text := _link_text(next)
+			if text == "":
+				return ""
+			var target := at.path_join(text) if text.is_relative_path() else text
+			if not _same_path(target.simplify_path(), next):  # (one that leads to itself is no link, see _is_link)
+				left[0] = int(left[0]) - 1
+				if int(left[0]) < 0:
+					return ""
+				next = _follow(target, left)
+				if next == "":
+					return ""
+		at = next
+	return at
+
+
+## Where the full path [param full] starts: "/", a drive ("C:/") or a network share
+## ("//server/share"); "" if it is not a full path.
+static func _top_of(full: String) -> String:
+	if full.begins_with("//"):
+		var parts := full.substr(2).split("/", false)
+		return "//%s/%s" % [parts[0], parts[1]] if parts.size() >= 2 else ""
+	if full.begins_with("/"):
+		return "/"
+	if full.length() >= 3 and full[1] == ":" and full[2] == "/":
+		return full.substr(0, 3)
+	return ""
+
+
+## True if the full paths [param a] and [param b] name the same place as text (ignoring case on
+## Windows, as the system does there).
+static func _same_path(a: String, b: String) -> bool:
+	a = a.trim_suffix("/")
+	b = b.trim_suffix("/")
+	return a.to_lower() == b.to_lower() if OS.has_feature("windows") else a == b
+
+
+## Where the buddy's folder [param dir], a link to a folder elsewhere (a symbolic link, or a
+## junction on Windows; a link to a link too), really is: the folder it leads to, every link on
+## the way followed as the system follows them (see [method _resolved]). The buddy's files are
+## changed there, and the link stays as it is. The system must say it is the very folder the
+## link shows. "" if the link leads nowhere, cannot be read or followed, leads round in a circle,
+## or the folder it leads to cannot be opened.
+static func _real_folder(dir: String) -> String:
+	var real := _resolved(dir)
+	if real == "" or not DirAccess.dir_exists_absolute(real) or DirAccess.open(real) == null:
+		return ""
+	var shown := ProjectSettings.globalize_path(dir.trim_suffix("/"))
+	var access := DirAccess.open(shown)
+	if access == null or not access.is_equivalent(shown, real):
+		return ""
+	return real
+
+
+## Why the buddy in [param dest], a link in the characters folder [param dest_root] to the folder
+## [param real] (see [method _real_folder]), cannot be updated, or "": a link that leads nowhere
+## or cannot be followed for certain, or one to a folder that holds the characters folder itself
+## (updating it would build all of that anew). Both are worked out with every link on the way
+## followed (see [method _resolved]), so a characters folder reached through a link is no way
+## round this.
+static func _link_refused(dest: String, real: String, dest_root: String) -> String:
+	if real == "":
+		return "%s is a link to a folder that could not be found or opened, so nothing was changed." % dest
+	var root := _resolved(dest_root)
+	if root == "":
+		root = ProjectSettings.globalize_path(dest_root).simplify_path()
+	var inside := _same_path(root, real) or (root.to_lower() if OS.has_feature("windows") else root).begins_with(
+		(real.to_lower() if OS.has_feature("windows") else real).trim_suffix("/") + "/")
+	if inside:
+		return "%s is a link to %s, which holds the characters folder itself, so nothing was changed." % [dest, real]
+	return ""
+
+
+## Makes sure that nothing at [param place] inside [param dir] (the staging copy of a buddy, see
+## [method _copy_own]) is reached through a link: a folder on the way there that is a link to a
+## folder elsewhere is made a folder of its own first, holding a copy of what it leads to (see
+## [method _copy_own]), so writing or moving a file there never changes what the link leads to
+## (a folder of frames other buddies share, say). That is noted in [param result]. Returns "" or
+## what went wrong.
+static func _no_link_on_the_way(dir: String, place: String, result: Result) -> String:
+	var parts := place.split("/", false)
+	var at := dir
+	for i in range(parts.size() - 1):
+		at = at.path_join(parts[i])
+		if not _is_link(at):
+			continue
+		var text := _link_text(at)
+		var copy := at.get_base_dir().path_join(".unlinked-%s-%d" % [parts[i], Time.get_ticks_usec()])
+		var copied := _copy_own(at, copy, result, 1)
+		if copied != "" or DirAccess.remove_absolute(at) != OK or DirAccess.rename_absolute(copy, at) != OK:
+			_remove_tree(copy)
+			return "Could not make %s, a link to %s, a folder of its own to add to: %s" % [place.get_base_dir(), text,
+				copied if copied != "" else "it could not be moved"]
+		if result != null:
+			result.notes.append("%s was a link to %s; as a file was added in it, the buddy now has a folder of its own there, a copy of it, and what the link led to is left as it is." % [
+				at.trim_prefix(dir + "/"), text])
+	return ""
+
+
+## Moves a link at [param place] in [param dir] (the staging copy of a buddy) into
+## [constant SET_ASIDE] (see [method _set_aside]) before a file is written there, so the file is
+## not written into what the link leads to: character.json kept elsewhere and linked in, say.
+## That is noted in [param result]. Returns "" or what went wrong.
+static func _no_link_at(dir: String, place: String, result: Result) -> String:
+	if not _marked_as_link(dir.path_join(place)):
+		return ""
+	var text := _link_text(dir.path_join(place))
+	var moved := _set_aside(dir, place, result, false)
+	if moved == "":
+		return "Could not move %s, a link, aside to write a new one." % place
+	if result != null:
+		result.notes.append("%s was a link to %s: the link was moved into %s%s, and a file of the buddy's own written in its place." % [
+			place, text if text != "" else "somewhere that could not be read", SET_ASIDE,
+			(" (as %s)" % moved) if moved != place.get_file() else ""])
+	return ""
 
 
 ## Every sub-folder that is not hidden (names starting with "_" included, unlike
@@ -1320,12 +1815,15 @@ static func _all_dirs(dir: String) -> PackedStringArray:
 
 
 ## Writes a "keep" .import file next to every picture under [param dir] (see [constant KEEP_IMPORT]).
+## Nothing is written into what a link inside it leads to, nor next to a link.
 static func _write_keep_imports(dir: String) -> void:
 	for file in SpritePackLoader.list_files(dir):
-		if SpritePackLoader.is_image(file) and not FileAccess.file_exists(dir.path_join(file + ".import")):
+		if SpritePackLoader.is_image(file) and not FileAccess.file_exists(dir.path_join(file + ".import")) \
+				and not _is_link(dir.path_join(file)):
 			_write_text(dir.path_join(file + ".import"), KEEP_IMPORT)
 	for sub in _all_dirs(dir):
-		_write_keep_imports(dir.path_join(sub))
+		if not _is_link(dir.path_join(sub)):
+			_write_keep_imports(dir.path_join(sub))
 
 
 ## The picture character with this id in another characters folder, to start an update from
@@ -1383,16 +1881,26 @@ static func _newest_change(path: String) -> int:
 	return newest
 
 
-## A name in [param dir] like [param name] that is not taken yet ("cat.gif", "cat (2).gif"...).
-static func _free_name(dir: String, name: String) -> String:
+## A name in [param dir] like [param name] that is not taken yet ("cat.gif", "cat (2).gif"...),
+## nor with any of [param endings] after it (".import", for Godot's own file that goes with it).
+static func _free_name(dir: String, name: String, endings: PackedStringArray = PackedStringArray()) -> String:
 	var candidate := dir.path_join(name)
 	var n := 2
-	while FileAccess.file_exists(candidate) or DirAccess.dir_exists_absolute(candidate):
+	while _name_taken(candidate, endings):
 		var ext := name.get_extension()
 		var stem := name.get_basename() if ext != "" else name
 		candidate = dir.path_join("%s (%d)%s" % [stem, n, ("." + ext) if ext != "" else ""])
 		n += 1
 	return candidate
+
+
+## True if something is at [param path] (a file, a folder, or a link, even one that leads
+## nowhere), or at [param path] with any of [param endings] after it.
+static func _name_taken(path: String, endings: PackedStringArray = PackedStringArray()) -> bool:
+	for ending in PackedStringArray([""]) + endings:
+		if FileAccess.file_exists(path + ending) or DirAccess.dir_exists_absolute(path + ending) or _marked_as_link(path + ending):
+			return true
+	return false
 
 
 ## "Walk Cycle_8x1" without its grid: "Walk Cycle".

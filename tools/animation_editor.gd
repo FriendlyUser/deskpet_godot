@@ -29,10 +29,14 @@ extends Control
 ## animation found by its file name (sleep.png, once sleep_4x1.png is added for sleep) is moved
 ## into the character's "_removed" folder, unless an animation here still uses it (sleep renamed
 ## doze here, say): then it stays. A picture that a new one of the same name and other pixels
-## takes the place of (walk_8x1.png, once Replace gives walk run_8x1.png) is always moved into
-## "_removed", and the new one takes its name. Undo can take adding back, unless a new picture
-## took the place of one an earlier step uses: then Undo starts again from there. Pictures added
-## in Buddy Studio's other tabs (Add sprites, the AI tab) are taken in the same way (see
+## takes the place of (walk_8x1.png, once Replace gives walk run_8x1.png) is moved into
+## "_removed", and the new one takes its name: the other animations here that use that name show
+## the new picture too, and are named. But Replace gives only the animation picked a new
+## picture: one of that name that another animation uses only in the changes not saved yet
+## (sit.png, borrowed by perch, added here) stays theirs, and the new picture gets a name of its
+## own (sit_2.png). Undo can take adding back, unless a new picture took the place of one an
+## earlier step uses: then Undo starts again from there. Pictures added in Buddy Studio's other
+## tabs (Add sprites, the AI tab) are taken in the same way, Undo included (see
 ## [method refresh]).
 ##
 ## Nothing is deleted: the pictures of an animation that was removed are moved into the
@@ -202,8 +206,9 @@ func _ready() -> void:
 ## settled), and so are the animation picked and the message shown. If its
 ## files did not change (as after Save), or only what is in some pictures did (one was touched
 ## up in a paint program, or replaced by another of the same name), nothing else about it
-## changes, Undo included: the frames of the animation picked are read again only if what is in
-## its pictures changed. The message shown before stays only if it still holds: not after
+## changes, Undo included (unless those pictures were added in another tab: see below): the
+## frames of the animation picked are read again only if what is in its pictures changed. The
+## message shown before stays only if it still holds: not after
 ## character.json was fixed or broken, nor when it said how many frames there were and how big
 ## they are (the frames say it again if they were read again), nor when the frames can no longer
 ## be read. If an animation here has lost its picture meanwhile (see [method _lost_pictures]),
@@ -216,8 +221,10 @@ func _ready() -> void:
 ## given to count as changed on disk whatever their files look like, so an animation renamed
 ## here whose old name the new pictures have is no clash, and Undo is kept, so it can take back
 ## adding them and what was done before. Undo starts again from there only if the files changed
-## in other ways as well, or adding them moved aside a picture an earlier step uses (see
-## [method _undo_survives]); that is said then.
+## in other ways as well (beyond the name adding them gives a buddy that had none), or adding
+## them moved aside a picture an earlier step uses, one of the same name included (see
+## [method _undo_survives]); that is said then, and so are the animations here that show a new
+## picture of the same name now (see [method _showing_new]).
 func refresh(added: Dictionary = {}) -> void:
 	var keep := _dir
 	var message := _status.text
@@ -264,8 +271,12 @@ func refresh(added: Dictionary = {}) -> void:
 			_say_fixed(was_broken)
 		else:
 			_open_character(index, _key)
-			if not given.is_empty() and not _unreadable:
-				undo_note = _keep_history_if_safe(history, given, was, added.get("moved", PackedStringArray()))
+		# (Even when only what is in some pictures changed, as when one of the same name took the
+		# place of another, Undo is kept only if that is safe, as it is after Add pictures here.)
+		if not given.is_empty() and not _unreadable:
+			undo_note = _keep_history_if_safe(history, given, was, added.get("moved", PackedStringArray()))
+	if not given.is_empty() and read and not _unreadable:
+		undo_note = (_showing_note(_showing_new(added.get("moved", PackedStringArray()), given)) + " " + undo_note).strip_edges()
 	var took_in := "" if settled.is_empty() else \
 			"Took in what was changed on disk. Some of it clashed with your changes here, and was settled as the help page says: %s." % "; ".join(settled)
 	if undo_note != "":
@@ -1089,7 +1100,7 @@ func _on_form_changed(_value: Variant = null, what: String = "") -> void:
 	if _loading or _options == null or _unreadable:
 		return
 	_remember(what)
-	_options.display_name = _name_edit.text
+	_options.display_name = _typed_name()
 	_options.height = _height.value
 	_options.facing = -1 if _facing.selected == 1 else 1
 	_options.pixel_art = _pixel_art.button_pressed
@@ -1128,6 +1139,17 @@ func _on_form_changed(_value: Variant = null, what: String = "") -> void:
 		_show_frame_details()
 	_mark_dirty()
 	_canvas.queue_redraw()
+
+
+## The buddy's name as it is typed in its box. A buddy with no name of its own shows its folder's
+## name there, as the menu does (see [method _fill_character_form]); left as it is, that is not
+## taken as a name, so changing something else does not give the buddy one (which would also
+## clash with the name adding pictures gives it, see [method _named_by_adding]).
+func _typed_name() -> String:
+	var typed := _name_edit.text
+	if _options.display_name.strip_edges() == "" and typed == _dir.trim_suffix("/").get_file():
+		return _options.display_name
+	return typed
 
 
 ## Notes that something was changed: "Not saved yet" shows, and the controls follow.
@@ -1651,11 +1673,14 @@ func _say_fixed(was_broken: bool) -> void:
 ## [param clashes] (in words), and settled: with [param file_wins] the files win; otherwise as
 ## Reload list settles it (see [method _merge_from_disk]). [param touched] (clip key -> true) are
 ## animations that count as changed on disk whatever their files say (they were just given
-## pictures here, so what they clash with is not noted). Returns a new state;
+## pictures here, so what they clash with is not noted); then the name adding them gives a buddy
+## that had none (see [method _named_by_adding]) is no change on disk either, so a name typed
+## here is no clash with it. Returns a new state;
 ## [param state] is not changed, but the new one may share its animations.
 func _merged_state(state: Dictionary, before: Dictionary, now: Dictionary, disk: Dictionary, touched: Dictionary,
 		clashes: Array[String], file_wins: bool) -> Dictionary:
-	var options := _merged_options(state["options"], before["options"], now["options"], clashes, file_wins)
+	var named: Dictionary = _named_by_adding(before["options"]) if not touched.is_empty() else before["options"]
+	var options := _merged_options(state["options"], before["options"], now["options"], clashes, file_wins, named)
 	var sources: Dictionary = state["sources"]
 	var merged := {}
 	var keys := {}
@@ -1680,14 +1705,17 @@ func _merged_state(state: Dictionary, before: Dictionary, now: Dictionary, disk:
 ## The character's own settings (see [method _options_entry]) from how they are edited here
 ## ([param mine]), how they were last read or saved ([param was]) and how they are on disk now
 ## ([param disk]): each from the side that changed it. One changed in both, in different ways,
-## is added to [param clashes]; it is kept as changed here, unless [param file_wins].
+## is added to [param clashes]; it is kept as changed here, unless [param file_wins]. A setting
+## on disk that is as [param also_was] has it (the settings as adding pictures leaves them, see
+## [method _merged_state]) did not change there.
 func _merged_options(mine: Dictionary, was: Dictionary, disk: Dictionary, clashes: Array[String],
-		file_wins: bool) -> Dictionary:
+		file_wins: bool, also_was: Dictionary = {}) -> Dictionary:
 	var out := disk.duplicate()
 	for field: String in mine.keys():
 		if _same(mine[field], was[field]):
 			continue  # (not changed here: as it is on disk)
-		if not _same(disk[field], was[field]) and not _same(disk[field], mine[field]):
+		var changed_on_disk := not _same(disk[field], was[field]) and not (also_was.has(field) and _same(disk[field], also_was[field]))
+		if changed_on_disk and not _same(disk[field], mine[field]):
 			clashes.append("the buddy's %s changed both here and on disk" % OPTION_WORDS[field])
 			if file_wins:
 				continue
@@ -1724,7 +1752,8 @@ func _merge_clip(key: String, was: Variant, mine: SpritePackLoader.ClipSource, d
 ## only, it takes all of those from that side. How the frames are laid out is one part, not five
 ## (see [method _take_layout]). Where both changed the same part in different ways, or one side
 ## gave it a new picture while the other changed what only fits the old one, or one side laid its
-## frames out anew while the other changed their times or feet (see [method _laid_out_anew]),
+## frames out anew while the other changed what only fits them as they were laid out before
+## (their times; their feet, when the cells are another size now: see [method _laid_out_anew]),
 ## that is added to [param clashes]; the pictures and what fits them then come from disk, and the
 ## rest ([constant OWN_PARTS]) stays as it is here, unless [param file_wins]. While its frames
 ## have times of their own here, its speed counts as not changed here: the times are used (and
@@ -1806,19 +1835,50 @@ func _take_layout(was: Dictionary, here: Dictionary, there: Dictionary, merged: 
 
 ## The clash, in words, if the frames of the animation [param key] (which keeps its picture; its
 ## character.json entry was [param was]) were laid out anew ([constant LAYOUT_PARTS]: columns,
-## rows, first frame, frames used) on one side only ([param here] or [param there]) while their
-## times or feet changed on the other; else "". Those times and feet were set for the frames as
-## they were laid out before (a pause for the third cell, which may not be used now, or be another
-## frame), so they cannot be put with the other side's layout (see [method _merge_parts]).
+## rows, first frame, frames used) on one side only ([param here] or [param there]) while what
+## only fits the frames as they were laid out before changed on the other (see
+## [method _no_longer_fits]); else "". That cannot be put with the other side's layout (see
+## [method _merge_parts]).
 static func _laid_out_anew(key: String, was: Dictionary, here: Dictionary, there: Dictionary) -> String:
-	var fitted := ["durations", "anchor"]
 	var layout_here := _differ(was, here, LAYOUT_PARTS)
 	var layout_there := _differ(was, there, LAYOUT_PARTS)
-	if layout_there and not layout_here and _differ(was, here, fitted):
-		return "%s: its frames were laid out anew on disk, while their times or feet changed here" % key
-	if layout_here and not layout_there and _differ(was, there, fitted):
-		return "%s: its frames were laid out anew here, while their times or feet changed on disk" % key
+	if layout_there and not layout_here:
+		var lost := _no_longer_fits(was, there, here)
+		if lost != "":
+			return "%s: its frames were laid out anew on disk, while %s changed here" % [key, lost]
+	if layout_here and not layout_there:
+		var lost := _no_longer_fits(was, here, there)
+		if lost != "":
+			return "%s: its frames were laid out anew here, while %s changed on disk" % [key, lost]
 	return ""
+
+
+## What of an animation's frames that changed on one side ([param changed], its character.json
+## entry; it was [param was]) no longer fits them, now that the other side laid them out anew
+## ([param laid_out]), in words ("their times", "their feet", or both); "" if nothing. Frame times
+## fit only the frames used as they were (a pause for the third cell, which may not be used now,
+## or be another frame). The feet are one point in a frame's own pixels, so they still fit
+## another first frame or other frames used, but not cells of another size (other columns or
+## rows, or listed frames of other sizes: see [method _cell_size]).
+static func _no_longer_fits(was: Dictionary, laid_out: Dictionary, changed: Dictionary) -> String:
+	var lost := PackedStringArray()
+	if _differ(was, changed, ["durations"]):
+		lost.append("their times")
+	if _differ(was, changed, ["anchor"]) and not _same(_cell_size(was), _cell_size(laid_out)):
+		lost.append("their feet")
+	return " and ".join(lost)
+
+
+## How big the cells an animation's frames are cut from are, by its character.json [param entry]:
+## the sheet's columns and rows (its picture is the same on both sides here), or the width and
+## height of each frame it lists ("frames").
+static func _cell_size(entry: Dictionary) -> Array:
+	if entry.get("frames") is Array:
+		var sizes := []
+		for frame: Variant in entry["frames"]:
+			sizes.append((frame as Array).slice(2, 4) if frame is Array else frame)
+		return sizes
+	return [entry.get("columns", 1), entry.get("rows", 1)]
 
 
 ## True if [param a] and [param b] (character.json entries) say something different about any of
@@ -2230,8 +2290,11 @@ func _choose_pictures(replace_selected: bool) -> void:
 ## picture that a new one of another name takes the place of is moved into [constant SET_ASIDE],
 ## unless an animation here still uses it (renamed here, say, or borrowing it): it then stays (see
 ## [method _places_still_used]). One of the same name is moved there whatever uses it, and the new
-## one takes its name. If an animation here has no picture all the same, that is said (see
-## [method _lost_pictures]).
+## one takes its name; the other animations here that show the new one so are named (see
+## [method _showing_new]). Only with [param clip_key] (Replace) does one of the same name that
+## another animation uses only in the changes not saved yet stay theirs: the new picture then
+## gets a name of its own (see [method BuddyImporter.add_files]). If an animation here has no
+## picture all the same, that is said (see [method _lost_pictures]).
 func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 	if _dir == "" or _unreadable or _disk_problem != "" or paths.is_empty():
 		return
@@ -2270,24 +2333,28 @@ func _add_pictures(paths: PackedStringArray, clip_key: String) -> void:
 				break
 	if added != "" and added != _key:
 		_select_clip(added)
-	_say(_added_message(paths, clip_key, result, settled, replaced, outside, unused))
+	_say(_added_message(paths, clip_key, result, settled, replaced, outside, unused, _showing_new(result.set_aside, touched)))
 	var lost := _lost_pictures(was)
 	if not lost.is_empty():
 		_say_lost(lost, _status.text)
 	saved.emit(_dir)
 
 
-## What to say once [param paths] were added (see [method _add_pictures]): what was added and
-## what the importer noted ([param result]), what was [param settled] taking it in, the pictures
-## [param replaced] that Undo cannot go back to, and, if the buddy's files were changed
-## [param outside] Buddy Studio before, that this was taken in too, but not what is
-## [param unused].
+## What to say once [param paths] were added (see [method _add_pictures]): what was added, the
+## animations here [param showing] a new picture of the same name too (see
+## [method _showing_new]; first, as the message has one line), what the importer noted
+## ([param result]), what was [param settled] taking it in, the pictures [param replaced] that
+## Undo cannot go back to, and, if the buddy's files were changed [param outside] Buddy Studio
+## before, that this was taken in too, but not what is [param unused].
 func _added_message(paths: PackedStringArray, clip_key: String, result: BuddyImporter.Result, settled: Array[String],
-		replaced: PackedStringArray, outside: bool, unused: Array[String]) -> String:
+		replaced: PackedStringArray, outside: bool, unused: Array[String],
+		showing: PackedStringArray = PackedStringArray()) -> String:
 	var names := PackedStringArray()
 	for path in paths:
 		names.append(path.get_file())
 	var message := "Added %s%s." % [", ".join(names), " to " + clip_key if clip_key != "" else ""]
+	if not showing.is_empty():
+		message += " " + _showing_note(showing)
 	if not result.notes.is_empty():
 		message += " " + " ".join(result.notes)
 	if _one_frame_of_a_sheet():
@@ -2360,6 +2427,35 @@ func _lost_pictures(was: Dictionary) -> PackedStringArray:
 	return out
 
 
+## The animations here, other than those [param given] pictures (clip key -> true), that show a
+## new picture now because one of the same name took the place of theirs: their picture, or one
+## in their folder of frames, is among [param moved] (what adding moved into
+## [constant SET_ASIDE], see [member BuddyImporter.Result.set_aside]) and is there again. (Replace
+## gives the animation picked a new picture of a name of its own instead, when only changes not
+## saved yet use the old one for another animation: see [method BuddyImporter.add_files].) Each
+## with that picture, in words: "dance_perch (sit.png)".
+func _showing_new(moved: PackedStringArray, given: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	for key in _keys:
+		if given.has(key):
+			continue
+		var src: SpritePackLoader.ClipSource = _sources[key]
+		var it := SpritePackLoader.place_key((src.folder if src.folder != "" else src.file).trim_suffix("/"))
+		for place in moved:
+			var other := SpritePackLoader.place_key(place)
+			if (other == it or other.begins_with(it + "/")) and SpritePackLoader.file_exists(_dir.path_join(place)):
+				out.append("%s (%s)" % [key, place])
+				break
+	return out
+
+
+## What to say about the animations [param showing] (see [method _showing_new]): "" if none.
+static func _showing_note(showing: PackedStringArray) -> String:
+	if showing.is_empty():
+		return ""
+	return "Also showing the new picture now: %s." % ", ".join(showing)
+
+
 ## Says that the animations [param lost] (see [method _lost_pictures]) have no picture now, and
 ## what to do, before [param also] (another message that still matters, or "").
 func _say_lost(lost: PackedStringArray, also: String) -> void:
@@ -2429,21 +2525,34 @@ func _keep_history_if_safe(history: Array[Dictionary], given: Dictionary, was: D
 ## True if Undo can be kept once pictures added in another tab were taken in (see
 ## [method _keep_history_if_safe]): the files, which were [param was] before (see
 ## [method _snapshot]) and are [member _base] now, changed only in the animations [param given]
-## pictures (clip key -> true), so going back to an earlier step takes back only changes made
+## pictures (clip key -> true), and in the name adding pictures gives a buddy that had none (see
+## [method _named_by_adding]), so going back to an earlier step takes back only changes made
 ## here and adding them; and none of the pictures the earlier steps use is [param gone] (see
 ## [method _moved_from]).
 func _undo_survives(given: Dictionary, was: Dictionary, gone: PackedStringArray) -> bool:
 	if not gone.is_empty() or was.is_empty():
 		return false
-	for part: String in ["options", "rest"]:
-		if not _same(_base.get(part), was.get(part)):
-			return false
+	if not _same(_base.get("options"), _named_by_adding(was.get("options", {}))):
+		return false
+	if not _same(_base.get("rest"), was.get("rest")):
+		return false
 	var before: Dictionary = was.get("clips", {})
 	var now: Dictionary = _base.get("clips", {})
 	for key: String in before.keys() + now.keys():
 		if not given.has(key) and not _same(now.get(key), before.get(key)):
 			return false
 	return true
+
+
+## The character's own settings [param options] (see [method _options_entry]: as they were
+## before pictures were added to it), with the name adding pictures writes into character.json
+## when it names none ([method BuddyImporter.add_files] names the buddy after its folder then:
+## "tab-doze" is "Tab Doze"). Adding pictures here keeps Undo across that too.
+func _named_by_adding(options: Dictionary) -> Dictionary:
+	var named := options.duplicate()
+	if str(named.get("name", "")).strip_edges() == "":
+		named["name"] = BuddyImporter.pretty(_dir.trim_suffix("/").get_file())
+	return named
 
 
 ## The pictures and folders of frames that [param states] (see [method _state]) use, by their
