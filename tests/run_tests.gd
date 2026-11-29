@@ -173,6 +173,7 @@ func _initialize() -> void:
 	_test_hide_and_seek_mates()
 	_test_hide_and_seek_app()
 	_test_hide_and_seek_switched_off()
+	_test_race()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -189,6 +190,7 @@ func _process(_delta: float) -> bool:
 		_test_character_editing()
 		_test_settings_page_fixes()
 		_test_settings_options()
+		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
@@ -2050,7 +2052,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -3475,7 +3477,7 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates"]),
+	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]),
 		"and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
@@ -3483,7 +3485,7 @@ func _test_features() -> void:
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates"]),
+		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
 	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
@@ -4358,6 +4360,7 @@ func _test_redraws() -> void:
 	_check(o.dance and o.nap and o.character == "kori" and not o.is_batch(), "--dance and --nap start the mates dancing or asleep")
 	_check(CommandLine.parse(PackedStringArray(["--hide-and-seek"])).hide_and_seek and not o.hide_and_seek,
 		"--hide-and-seek starts a game of hide and seek")
+	_check(CommandLine.parse(PackedStringArray(["--race"])).race and not o.race, "--race starts a race")
 	var library := CharacterLibrary.new()
 	library.scan()
 
@@ -10251,6 +10254,155 @@ func _test_hide_and_seek_switched_off() -> void:
 		"with it, the help tells how to play")
 	_check(goals["PEEKABOO"].features == PackedStringArray(["hide_and_seek"]) and goals["EAGLE_EYED"].features == PackedStringArray(["hide_and_seek"])
 		and goals["PLAYMATES"].features == PackedStringArray(["hide_and_seek_mates"]), "each achievement names its game")
+	one.window.free()
+	two.window.free()
+	app.free()
+
+
+
+# ---- The mates' race ---------------------------------------------------------------------------
+
+func _test_race() -> void:
+	print("The mates' race")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	var kori := library.load_character("kori")
+	var one := _standing_brain(kori, settings, clock, conductor, 400.0, 1)
+	var two := _standing_brain(library.load_character("remix"), settings, clock, conductor, 800.0, 2)
+
+	# The track: the start line at the bottom middle, the lanes inside to outside, running right.
+	var start := MateRace.point_at(0.0, 0)
+	var outside := MateRace.point_at(0.0, MateRace.MOST - 1)
+	_check(absf(start.x) < 0.001 and start.y > 0.0 and outside.y > start.y and MateRace.heading_at(0.0) == 1
+		and MateRace.heading_at(0.5) == -1 and MateRace.point_at(1.25, 2).is_equal_approx(MateRace.point_at(0.25, 2)),
+		"the start line is at the bottom middle, the lanes go outwards, and the racers run right, round and back")
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var race := MateRace.new([["kori", "Kori", one], ["remix", "Remix", two], ["ember", "Ember", null]], 3, rng)
+	_check(race.racers.size() == 3 and race.racers[0].lane == 0 and race.racers[2].lane == MateRace.MOST - 1
+		and race.phase == MateRace.Phase.COUNTDOWN
+		and one.playing and two.playing, "three racers, a lane each, a countdown first, and the mates watch")
+	for _i in range(roundi(MateRace.COUNTDOWN_SECONDS * 30.0) - 3):
+		race.update(1.0 / 30.0)
+	_check(race.phase == MateRace.Phase.COUNTDOWN and race.leading_distance() == 0.0 and race.countdown() == 1,
+		"nobody moves until the countdown is over")
+	var finished := [false]
+	race.finished.connect(func() -> void: finished[0] = true)
+	var overtakes := 0
+	var leader := ""
+	var seconds := 0.0
+	while race.running() and seconds < 120.0:
+		race.update(1.0 / 30.0)
+		seconds += 1.0 / 30.0
+		var front := race.standings()[0].name
+		if race.phase == MateRace.Phase.RACING and front != leader:
+			overtakes += 1
+			leader = front
+	var places := []
+	var times_in_order := true
+	for i in range(race.results.size()):
+		places.append(race.results[i].place)
+		if i > 0 and race.results[i].time < race.results[i - 1].time:
+			times_in_order = false
+	_check(finished[0] and not race.running() and places == [1, 2, 3] and times_in_order,
+		"the race ends with every racer placed, in the order they crossed the line")
+	var lap_time := race.results[0].time / race.laps
+	_check(lap_time > MateRace.LAP_SECONDS * 0.7 and lap_time < MateRace.LAP_SECONDS * 1.3,
+		"a lap takes about %.0f seconds (the winner's took %.1f)" % [MateRace.LAP_SECONDS, lap_time])
+	_check(not one.playing and not two.playing, "afterwards the mates go back to doing as they please")
+	var winner := race.results[0].brain
+	_check(winner == null or winner.particles.items.size() > 5, "the winner, on the desktop, cheers")
+	var at := race.clock
+	race.update(1.0)
+	_check(race.clock == at, "once it is over, a race does nothing at all")
+
+	# Stopped half way (the window closed): everyone placed where they were, the mates let go.
+	var cut := MateRace.new([["kori", "Kori", one], ["remix", "Remix", two]])
+	for _i in range(30 * 8):
+		cut.update(1.0 / 30.0)
+	cut.stop()
+	_check(not cut.running() and cut.results.size() == 2 and not one.playing, "a race stopped half way ends at once")
+	var crowd: Array = []
+	for i in range(MateRace.MOST + 3):
+		crowd.append(["kori", "Kori %d" % i, null])
+	_check(MateRace.new(crowd).racers.size() == MateRace.MOST, "at most %d race at once" % MateRace.MOST)
+
+	# Every buddy that ships can run: with its walking clip, or, drawn in code, its walking pose.
+	var lame := PackedStringArray()
+	for info in library.available():
+		var character := library.load_character(info.id)
+		if not character.has_clip("walk") and not character.is_rigged:
+			lame.append(info.id)
+	_check(library.available().size() >= 15, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
+		library.available().size(), lame])
+
+	library.close_all()
+
+
+func _test_race_in_the_app() -> void:
+	print("The mates' race: in the app")
+	var original := BuddyConfig.current()
+	var app := _quiet_app()
+	var one := _stage_on_two_screens(app, 500.0)
+	var two := _stage_on_two_screens(app, 1100.0)
+	app.stages.append(one)
+	app.stages.append(two)
+	_check(_menu_texts(one).has(Labels.text("menu.race")), "a mate's menu offers Race the mates")
+
+	# The window's card: every mate ticked; pick one; start; run it to the end.
+	var view := RaceView.new()
+	view.setup(app)
+	root.add_child(view)
+	view.size = Vector2(1000, 620)
+	_check(view.picked_stages().size() == 2, "the card lists every mate on the desktop, ticked")
+	var none: Array[MateStage] = []
+	view.pick(none)
+	_check(not view.start_race() and view.race == null, "with nobody ticked, there is no race")
+	var just: Array[MateStage] = [two]
+	view.pick(just)
+	_check(view.start_race() and view.racing() and view.race.racers.size() == 1 and view.race.racers[0].brain == two.brain,
+		"Start the race starts one with the mates ticked")
+	_check(view.is_processing() and two.brain.playing, "while it runs the view moves it on each frame, and the mate watches")
+	var frames := 0
+	while view.racing() and frames < 30 * 60:
+		view._process(1.0 / 30.0)
+		frames += 1
+	_check(not view.racing() and not view.is_processing() and view.race.results.size() == 1,
+		"at the end it stops: nothing more is done from frame to frame")
+	_check(two.view.announcing(), "and the winner says so on the desktop")
+	view.show_picker()
+	_check(view.picked_stages() == just, "Race again brings the card back")
+	view.free()
+
+	# The app opens one window, and closing it stops the race.
+	app.open_race()
+	_check(app.race_view != null, "the menu item opens the race")
+	app.close_race()
+	_check(app.race_view == null, "and it closes")
+
+	# Switched off by the player, or left out of the build: no trace.
+	app.settings.racing = false
+	_check(not _menu_texts(one).has(Labels.text("menu.race")), "switched off by the player, the menu has no race")
+	app.open_race()
+	_check(app.race_view == null, "and none opens")
+	app.settings.racing = true
+	BuddyConfig.use(_build_without(["racing"]))
+	var help := ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	var switches := Features.player_switches().filter(func(f: Features.Feature) -> bool: return f.id == "racing")
+	_check(not _menu_texts(one).has(Labels.text("menu.race")) and not help.contains("Race the mates") and switches.is_empty(),
+		"a build without the race has no menu item, no help and no Settings switch for it")
+	BuddyConfig.use(original)
+	help = ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	_check(help.contains("Race the mates") and not help.contains("@if"), "with it, the help tells of it")
 	one.window.free()
 	two.window.free()
 	app.free()
