@@ -117,6 +117,7 @@ func _initialize() -> void:
 	_test_biscuit()
 	_test_twiga()
 	_test_kibo()
+	_test_hana()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -757,6 +758,42 @@ func _test_kibo() -> void:
 			_check(false, "Kibo has a %s clip" % key)
 	_check(_unshrunk(kibo), "no clip of Kibo is shrunk on loading")
 	kibo.close()
+
+
+func _test_hana() -> void:
+	print("Hana (a picture puppet made with tools/puppet_art.py, the buddy a new mate starts as)")
+	var result: Variant = SpritePackLoader.load_pack("hana", "res://characters/hana")
+	_check(result is SpriteCharacter, "Hana loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var hana: SpriteCharacter = result
+	_check(hana.load_now(true) and hana.problem() == "", "every clip of Hana decodes")
+	_check(hana.display_name == "Hana" and is_equal_approx(hana.preferred_height, 163.0) and hana.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Her picture looks to the left, so the app mirrors her when she walks to the right.
+	_check(hana.natural_facing == -1, "her artwork faces left")
+	_check(CharacterLibrary.DEFAULT_ID == "hana" and BuddyConfig.new().default_character == "hana",
+		"she is the buddy a new mate starts as")
+	var dance_names := _dance_names(hana)
+	_check(dance_names == ["Peace Sign", "Blown Kiss", "Happy Hop", "Twirl"], "dances in order: %s" % [dance_names])
+	var idle := hana.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
+	var sit := hana.get_clip("sit").frames(true)
+	_check(sit.frame_count() == 80 and is_equal_approx(sit.duration(), 8.0), "sitting has 80 frames over 8 s")
+	# Her three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_twirl": 0.75, "dance_blown_kiss": 0.75, "dance_happy_hop": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(hana.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "her own dances are drawn at full size")
+	_check(is_equal_approx(hana.get_clip("dance_twirl").seconds, 4.0) and is_equal_approx(hana.get_clip("dance_blown_kiss").seconds, 4.0)
+			and is_equal_approx(hana.get_clip("dance_happy_hop").seconds, 2.0) and is_equal_approx(hana.get_clip("dance").seconds, 1.0),
+		"Twirl and Blown Kiss last 4 s each, Happy Hop 2 s and Peace Sign 1 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not hana.has_clip(key):
+			_check(false, "Hana has a %s clip" % key)
+	_check(_unshrunk(hana), "no clip of Hana is shrunk on loading")
+	hana.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1477,7 +1514,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "hana", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1494,7 +1531,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "hana", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1829,9 +1866,10 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
-	# Twiga and Kibo, the newest buddies, have a message of their own too, and their plain dance
-	# can be their reminder.
-	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"]]:
+	# Twiga, Kibo and Hana, the newest buddies, have a message of their own too, and their plain
+	# dance can be their reminder.
+	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"],
+			["hana", "break.message_hana", "Peace Sign"]]:
 		var id: String = newer[0]
 		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
 		reminder.sit()
@@ -1849,7 +1887,7 @@ func _test_break_reminders() -> void:
 			bundled.append(info.id)
 			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
 				usual.append(info.id)
-	_check(bundled.size() >= 14 and usual.is_empty(),
+	_check(bundled.size() >= 15 and usual.is_empty(),
 		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
 
@@ -2620,6 +2658,10 @@ func _test_studio() -> void:
 	var settings := AppSettings.new()
 	settings.persist = false
 	var changes := []
+	# With no mate to open it, the Studio starts on the buddy a new mate starts as (Hana). Here it
+	# is Kori instead, which has an action of its own as well as dances, for the Break reminders card.
+	var default_id := BuddyConfig.current().default_character
+	BuddyConfig.current().default_character = "kori"
 	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
 	studio.set("hosted", true)
 	studio.set("settings", settings)
@@ -2646,6 +2688,7 @@ func _test_studio() -> void:
 	_check(BreakReminders.settings_for(settings, "kori")["act"] == "dance" and act_menu.selected == 2,
 		"its own plain dance can be picked, and stays picked")
 	BreakReminders.change(settings, "kori", {"act": BreakReminders.ACT_HOP})
+	BuddyConfig.current().default_character = default_id
 	changes.clear()
 
 	# Animations: a new animation takes its sheet's grid from the file name, and can show it whole.

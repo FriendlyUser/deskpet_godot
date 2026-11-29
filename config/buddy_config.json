@@ -38,7 +38,7 @@
   "characters_save_to": "{user}/characters",
 
   // The buddy a brand-new mate starts as: the name of its folder.
-  "default_character": "kori",
+  "default_character": "hana",
 
   // THE INBOX: drop a buddy folder, a .zip, a picture or a GIF in here and the app adds it
   // to "characters_save_to" by itself, then moves the original into the inbox's _done folder
