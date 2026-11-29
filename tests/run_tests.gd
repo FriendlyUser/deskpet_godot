@@ -7,14 +7,22 @@ extends SceneTree
 ## [/codeblock]
 ## Every check prints "ok" or "FAIL"; the run ends with a summary, and the exit code is 0
 ## only if everything passed (handy for automatic builds). A script error while the checks run
-## (a "SCRIPT ERROR" line) fails the run too.
+## (a "SCRIPT ERROR" line) fails the run too: on any thread, and also in what the checks leave
+## for later, such as calls deferred to the end of a frame and background work still under way
+## at the end (see _end_run).
 
 var _passed := 0
 var _failed := 0
 var _frames_run := 0
 var _fit_form: Control  # see _start_text_fit()
-## Counts the script errors while the checks run (see the last check, in _process).
+## Counts the script errors while the checks run (see the last check, in _end_run).
 var _script_errors := ScriptErrorCounter.new()
+## Set by a call the window checks' frame leaves for its end: whether script errors were still
+## counted when it ran (see _watch_what_is_left).
+var _left_for_later_counted := false
+## Set by a piece of background work posted just before the end: whether script errors were
+## still counted when it finished (see _end_run).
+var _last_work_counted := false
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
@@ -29,6 +37,8 @@ class ScriptErrorCounter extends Logger:
 	var count := 0
 	## Godot may report errors from any thread.
 	var _lock := Mutex.new()
+	## False once [method stop_counting] has been called.
+	var _counting := true
 
 	## Counts the error if [param error_type] says it is a script error (Godot calls this for every
 	## error and warning).
@@ -38,6 +48,20 @@ class ScriptErrorCounter extends Logger:
 			_lock.lock()
 			count += 1
 			_lock.unlock()
+
+	## Takes the counter out of Godot's loggers: nothing is counted after this.
+	func stop_counting() -> void:
+		OS.remove_logger(self)
+		_lock.lock()
+		_counting = false
+		_lock.unlock()
+
+	## True until [method stop_counting]. Safe to ask from any thread.
+	func is_counting() -> bool:
+		_lock.lock()
+		var counting := _counting
+		_lock.unlock()
+		return counting
 
 
 func _initialize() -> void:
@@ -66,6 +90,7 @@ func _initialize() -> void:
 	_test_sprite_maps()
 	_test_clip_check()
 	_test_background_work()
+	_test_letting_go_mid_work()
 	_test_painter()
 	_test_remix()
 	_test_brain()
@@ -104,8 +129,10 @@ func _initialize() -> void:
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
-## is not yet in _initialize, so they run in the first frame instead. (One looks at text Godot
-## lays out as it draws, so the run ends a few frames later.)
+## is not yet in _initialize, so they run in the first frame instead. The run ends a few frames
+## later: one check looks at text Godot lays out as it draws, and what they leave for later in
+## that frame (calls deferred to its end, the windows they free then, and what those windows
+## still do in it) runs while script errors are counted.
 func _process(_delta: float) -> bool:
 	_frames_run += 1
 	if _frames_run == 1:
@@ -116,19 +143,41 @@ func _process(_delta: float) -> bool:
 		_test_settings_page_fixes()
 		_test_settings_options()
 		_start_text_fit()
+		_watch_what_is_left()
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
 	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
 	SteamService.current().free()
 	SteamService.use(null)
-	OS.remove_logger(_script_errors)
+	_end_run()
+	return true
+
+
+## Leaves a call for the end of this frame, as the window checks do, so that the last checks can
+## tell that such calls still run while script errors are counted.
+func _watch_what_is_left() -> void:
+	(func() -> void: _left_for_later_counted = _script_errors.is_counting()).call_deferred()
+
+
+## Ends the run: waits for the background work still under way (Godot cannot quit while some is
+## queued, and the run fails if some does not finish), and only then stops counting script
+## errors, so that one in that work fails the run too. Then the summary, and the exit code.
+func _end_run() -> void:
+	var last := BackgroundWork.post(func() -> void:
+		OS.delay_msec(50)
+		_last_work_counted = _script_errors.is_counting(), "the last piece of background work")
+	var stopped := BackgroundWork.stop()
+	BackgroundWork.forget(last)  # (done by now: stop() waited for it)
+	_check(stopped, "all background work had finished by the end (%d still running)" % BackgroundWork.running())
+	_script_errors.stop_counting()
+	_check(_left_for_later_counted and _last_work_counted,
+		"what the checks left for later ran while script errors were still counted: a call deferred to the end of their frame (%s), and background work still under way at the end (%s)"
+			% [_left_for_later_counted, _last_work_counted])
 	_check(_script_errors.count == 0, "no script error happened while the checks ran (%d)" % _script_errors.count)
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
-	BackgroundWork.stop()  # (Godot cannot quit while background work is queued)
 	quit(0 if _failed == 0 else 1)
-	return true
 
 
 func _check(condition: bool, what: String) -> void:
@@ -637,6 +686,194 @@ func _test_background_work() -> void:
 	for file in ["idle.png", "walk.png", "sit.png"]:
 		DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
+
+
+## A buddy let go of while its animations are decoded or its clips checked in the background, with
+## the pool's threads for such work kept busy so that it is still queued: letting go never waits,
+## the work never finds the buddy gone (once "SCRIPT ERROR: Attempt to call function
+## 'null::_run_decode (Callable)' on a null instance"), and nothing is left running or un-waited.
+func _test_letting_go_mid_work() -> void:
+	print("Background work for a buddy let go of while it is queued or under way")
+	var dir := "user://_test_letting_go"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var picture := Image.create(40, 60, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(10, 10, 20, 40), Color.GREEN)
+	for file in ["idle.png", "walk.png", "sit.png", "dance_wiggle.png"]:
+		picture.save_png(dir.path_join(file))
+	var errors := _script_errors.count
+	var abandoned := BackgroundWork.abandoned()
+
+	# Its animation waits to be decoded.
+	var forgotten := BackgroundWork.forgotten()
+	var busy := _keep_background_busy(300)
+	var took := _let_go_mid_decode(dir)
+	var handed_over := BackgroundWork.forgotten() > forgotten
+	var finished := _background_work_done(busy, 5000)
+	_check(took < 100 and handed_over,
+		"a buddy let go of while an animation waits to be decoded is gone at once (%d ms), its task left for BackgroundWork to wait for" % took)
+	_check(finished and _script_errors.count == errors and BackgroundWork.abandoned() == abandoned,
+		"and once the work queued before it has run, nothing went wrong and nothing is running (%d running, %d script errors, %d abandoned)"
+			% [BackgroundWork.running(), _script_errors.count - errors, BackgroundWork.abandoned() - abandoned])
+
+	# Its clips wait to be checked.
+	busy = _keep_background_busy(300)
+	took = _let_go_mid_check(dir)
+	finished = _background_work_done(busy, 5000)
+	_check(took < 100 and finished and _script_errors.count == errors and BackgroundWork.abandoned() == abandoned,
+		"the same for a buddy let go of while its clips wait to be checked (%d ms; %d running, %d script errors, %d abandoned)"
+			% [took, BackgroundWork.running(), _script_errors.count - errors, BackgroundWork.abandoned() - abandoned])
+
+	# Its clips are being checked: the check stops after the clip it is on.
+	var gate := Semaphore.new()
+	var started := Semaphore.new()
+	var checked := [0]
+	var lock := Mutex.new()
+	var held_check := func() -> String:
+		lock.lock()
+		checked[0] += 1
+		lock.unlock()
+		started.post()
+		_held_until(gate, 2000)
+		return ""
+	took = _let_go_while_checking(held_check, started)
+	gate.post()
+	finished = _background_work_done([], 5000)
+	_check(took < 100 and finished and checked[0] == 1 and _script_errors.count == errors,
+		"a buddy let go of while one of its clips is being checked is gone at once (%d ms), and the check stops after that clip (%d of 3 checked)"
+			% [took, checked[0]])
+
+	# Its animation is being decoded.
+	gate = Semaphore.new()
+	started = Semaphore.new()
+	var held_decode := func() -> Variant:
+		started.post()
+		_held_until(gate, 2000)
+		return "nothing decoded (on purpose)"
+	took = _let_go_while_decoding(held_decode, started)
+	gate.post()
+	finished = _background_work_done([], 5000)
+	_check(took < 100 and finished and _script_errors.count == errors,
+		"an animation let go of while it is being decoded is gone at once, without waiting for it (%d ms)" % took)
+	# Its task is done now, and is waited for by the next post(), or here by stop().
+	forgotten = BackgroundWork.forgotten()
+	_check(forgotten > 0 and BackgroundWork.stop() and BackgroundWork.forgotten() == 0,
+		"and every task left to BackgroundWork is waited for once it is done (%d before stopping, %d after)"
+			% [forgotten, BackgroundWork.forgotten()])
+	BackgroundWork.restart()
+
+	# Work whose object has gone all the same (not the app's own way of posting any more).
+	busy = _keep_background_busy(100)
+	print("  (BackgroundWork prints that a piece of work was not run next: its object is gone on purpose.)")
+	var orphan := BackgroundWork.post(_work_of_something_gone(), "the work of something gone")
+	WorkerThreadPool.wait_for_task_completion(orphan)
+	finished = _background_work_done(busy, 5000)
+	_check(finished and BackgroundWork.abandoned() == abandoned + 1 and _script_errors.count == errors,
+		"work whose object has gone by the time a thread gets to it is not run, and is still counted as finished (%d running, %d abandoned, %d script errors)"
+			% [BackgroundWork.running(), BackgroundWork.abandoned() - abandoned, _script_errors.count - errors])
+	for file in ["idle.png", "walk.png", "sit.png", "dance_wiggle.png"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+
+
+## Keeps the thread pool's threads for background work busy for [param ms] milliseconds (Godot
+## runs only a few such tasks at once, and queues the rest behind them), and returns the tasks.
+func _keep_background_busy(ms: int) -> Array[int]:
+	var threads: int = ProjectSettings.get_setting("threading/worker_pool/max_threads", -1)
+	if threads < 0:
+		threads = OS.get_processor_count()
+	var ratio: float = ProjectSettings.get_setting("threading/worker_pool/low_priority_thread_ratio", 0.3)
+	var at_once := clampi(int(threads * ratio), 1, maxi(1, threads - 1))
+	var busy: Array[int] = []
+	for i in range(at_once):
+		busy.append(BackgroundWork.post(Callable(OS, "delay_msec").bind(ms), "keeping a thread busy"))
+	return busy
+
+
+## Waits (at most [param ms] milliseconds) until no background work is running, then for the
+## tasks in [param busy]. True if it all finished.
+func _background_work_done(busy: Array[int], ms: int) -> bool:
+	var give_up := Time.get_ticks_msec() + ms
+	while BackgroundWork.running() > 0 and Time.get_ticks_msec() < give_up:
+		OS.delay_msec(5)
+	var done := BackgroundWork.running() == 0
+	for task in busy:
+		if done:
+			WorkerThreadPool.wait_for_task_completion(task)
+		else:
+			BackgroundWork.forget(task)
+	return done
+
+
+## Waits on another thread until [param gate] is let through, or [param ms] milliseconds have
+## gone by.
+static func _held_until(gate: Semaphore, ms: int) -> void:
+	var give_up := Time.get_ticks_msec() + ms
+	while not gate.try_wait() and Time.get_ticks_msec() < give_up:
+		OS.delay_msec(2)
+
+
+## Opens the buddy in [param dir], asks for its walking animation (decoded in the background) and
+## lets go of the buddy straight away. Returns how long letting go took, in milliseconds. (All in
+## here, so that nothing of the caller's keeps the buddy.)
+func _let_go_mid_decode(dir: String) -> int:
+	var buddy: SpriteCharacter = SpritePackLoader.load_pack("letting-go", dir)
+	buddy.prepare("walk")
+	var started := Time.get_ticks_msec()
+	buddy = null
+	return Time.get_ticks_msec() - started
+
+
+## Opens the buddy in [param dir], has it check its clips in the background, and lets go of it
+## straight away. Returns how long letting go took, in milliseconds.
+func _let_go_mid_check(dir: String) -> int:
+	var buddy: SpriteCharacter = SpritePackLoader.load_pack("letting-go", dir)
+	buddy.check_clips()
+	var started := Time.get_ticks_msec()
+	buddy = null
+	return Time.get_ticks_msec() - started
+
+
+## A buddy of three clips besides its idle one, each checked by [param check]; has it check them,
+## waits until [param started] says the first check has begun, and lets go of the buddy. Returns
+## how long letting go took, in milliseconds.
+func _let_go_while_checking(check: Callable, started: Semaphore) -> int:
+	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var images: Array[Image] = [image]
+	var idle := SpriteClip.create(images, Vector2i(4, 4))
+	idle.ends = PackedFloat64Array([1.0])
+	var never := func() -> Variant: return "not decoded (on purpose)"
+	var clips := {"idle": LazyClip.new("idle", "", 1.0, "a test", never, idle)}
+	for key in ["walk", "sit", "sleep"]:
+		clips[key] = LazyClip.new(key, "", 1.0, "a test", never, null, true, check)
+	var buddy: SpriteCharacter = SpriteCharacter.create("held", "Held", clips, 100.0, 1, false)
+	buddy.check_clips()
+	_held_until(started, 2000)
+	var at := Time.get_ticks_msec()
+	buddy = null
+	return Time.get_ticks_msec() - at
+
+
+## An animation decoded by [param decode]: asks for it, waits until [param started] says the
+## decoding has begun, and lets go of it. Returns how long letting go took, in milliseconds.
+func _let_go_while_decoding(decode: Callable, started: Semaphore) -> int:
+	var clip := LazyClip.new("walk", "", 1.0, "a test", decode)
+	clip.fetch()
+	_held_until(started, 2000)
+	var at := Time.get_ticks_msec()
+	clip = null
+	return Time.get_ticks_msec() - at
+
+
+## Something with work to do, for [method _work_of_something_gone].
+class Doomed:
+	## Does nothing (it is never meant to run).
+	func work() -> void:
+		pass
+
+
+## A [Callable] for the work of an object that is already gone.
+func _work_of_something_gone() -> Callable:
+	return Callable(Doomed.new(), "work")
 
 
 func _test_painter() -> void:
@@ -2628,6 +2865,7 @@ func _test_redraws() -> void:
 	_check(not particles.any_quick(), "a sleeping mate's Zs are slow")
 	particles.add(heart)
 	_check(particles.any_quick(), "hearts are quick")
+	library.close_all()
 
 
 ## The corners of the box the character is drawn in, in the window's pixels, worked out the way
@@ -2811,6 +3049,7 @@ func _test_resting_stage() -> void:
 	stage.free()
 	window.free()
 	app.room.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
 	app.free()
 
 
@@ -2973,6 +3212,7 @@ func _test_desktop_stage() -> void:
 					carried.brain.foot_x, carried.brain.foot_y, MateBrain.State.keys()[carried.brain.state]])
 			carried.window.free()
 	_check(landed == tries, "carried onto the next screen and let go, it lands there, on its floor (%d of %d)" % [landed, tries])
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
 	app.free()
 
 
@@ -3188,7 +3428,9 @@ func _test_drawing_in_one_go() -> void:
 		stage.free()
 	for window in windows:
 		window.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
 	app.free()
+	library.close_all()
 
 
 ## Checks that every part of Remix is among [param counted], the shapes he asked to be painted in
@@ -3213,14 +3455,39 @@ func _check_remix_parts(remix: CharacterBase, counted: CountingBatch, frame: Cha
 		"WHITE": 9, # the headphone band, both ear cups, both gloves, both sneakers and both drawstrings
 		"OUTLINE": 16, # round the band, the head, the ear cups, the hoodie, the hood, the sleeves, the gloves, the legs and the sneakers
 	}
-	var wrong: Array[String] = []
+	var shapes := {}
 	for name: String in expected:
-		var shapes: int = counted.by_colour.get(palette.get(name, Color.TRANSPARENT), 0)
-		if shapes != expected[name]:
-			wrong.append("%s %d of %d" % [name, shapes, expected[name]])
-	_check(wrong.is_empty() and frame.limbs.face == LimbPose.Face.LOVE,
-		"every part of him is painted: legs, torso, both arms, head, face (%s) and headphones, as many shapes in each of his colours as they paint (wrong: %s)"
-			% [LimbPose.Face.keys()[frame.limbs.face], ", ".join(wrong) if not wrong.is_empty() else "none"])
+		shapes[name] = counted.by_colour.get(palette.get(name, Color.TRANSPARENT), 0)
+	var wrong := _part_counts_off(expected, shapes)
+	_check(wrong == "" and frame.limbs.face == LimbPose.Face.LOVE,
+		"every part of him is painted: legs, torso, both arms, head, face (%s) and headphones, as many shapes in each of his colours as they paint (%s)"
+			% [LimbPose.Face.keys()[frame.limbs.face], wrong if wrong != "" else "all as expected"])
+	var fewer := _part_counts_off({"GLOSS": 2}, {"GLOSS": 1})
+	var more := _part_counts_off({"GLOSS": 2}, {"GLOSS": 3})
+	_check(fewer.begins_with("missing") and not fewer.contains("more") and more.begins_with("more") and not more.contains("missing")
+			and more.contains("_check_remix_parts"),
+		"(and a count that is off says whether shapes are missing, or there are more than the table says: \"%s\" and \"%s\")" % [fewer, more])
+
+
+## What is off in [param counted] (colour name -> shapes) against [param expected], or "" if
+## nothing is: shapes missing (a part of him not painted) apart from more shapes than expected
+## (detail added to him, which is harmless, but the table has to be told).
+func _part_counts_off(expected: Dictionary, counted: Dictionary) -> String:
+	var fewer: Array[String] = []
+	var more: Array[String] = []
+	for name: String in expected:
+		var shapes: int = counted.get(name, 0)
+		if shapes < expected[name]:
+			fewer.append("%s %d of %d" % [name, shapes, expected[name]])
+		elif shapes > expected[name]:
+			more.append("%s %d, %d expected" % [name, shapes, expected[name]])
+	var off: Array[String] = []
+	if not fewer.is_empty():
+		off.append("missing: " + ", ".join(fewer))
+	if not more.is_empty():
+		off.append("more than expected: %s (if Remix's look was changed on purpose, update the table in _check_remix_parts)"
+			% ", ".join(more))
+	return "; ".join(off)
 
 
 ## A drawn character such as people made before the painter collected its shapes to draw them
@@ -3420,6 +3687,7 @@ func _test_drawn_in_place() -> void:
 	_check(all_moved, "every kind of particle drawn %s further on has every corner moved by as much" % shift)
 	_check(all_turned, "a note or a sparkle turned further is turned about its middle")
 	canvas.free()
+	library.close_all()
 
 
 ## A solid arc (Remix's headphone band, his face's lines) is one shape of far fewer triangles
@@ -5723,6 +5991,7 @@ func _test_settings_options() -> void:
 	stage.free()
 	window.free()
 	app.room.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
 	app.free()
 
 	# The dances and moves of the party --dance starts are not counted either, however long it
@@ -5768,6 +6037,7 @@ func _test_settings_options() -> void:
 	stage.free()
 	window.free()
 	app.room.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
 	app.free()
 
 	# Godot's usual wait between two looks (6.9 ms) would hold "As smooth as the screen" to 145
@@ -7009,6 +7279,7 @@ func _test_bumped_windows() -> void:
 		stage.free()
 	for window in windows:
 		window.free()
+	app.library.close_all()  # (its buddies' background work is called off and waited for)
 	app.free()
 
 
