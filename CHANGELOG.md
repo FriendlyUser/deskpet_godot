@@ -45,7 +45,8 @@
 - The Android try-out on an emulated phone (`.github/android/smoke.sh`) is harder to trip up
   and says more when it fails. It gives the phone up to two minutes to settle before the app
   is started; the Back key gets the three tries the buttons have, because one of Android's own
-  "isn't responding" boxes takes a key as readily as a touch; and when a step fails it prints
+  "isn't responding" boxes takes a key as readily as a touch, and is never pressed again once
+  the Settings page has closed, which would close the app; and when a step fails it prints
   what the phone itself logged: what Android found not responding and what was using the
   processor then, what was closed or died, and how much memory and storage were left.
 
