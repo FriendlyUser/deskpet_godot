@@ -19,6 +19,8 @@ var _next_id := 0
 var _moves_menu: PopupMenu
 var _routines_menu: PopupMenu
 var _routines_index := -1
+var _actions_menu: PopupMenu
+var _actions_index := -1
 var _checklist: PopupMenu
 var _checklist_keys: Dictionary = {}  # item id -> settings key of the move
 var _checklist_built_in: Dictionary = {}  # item id -> true for built-in moves
@@ -138,11 +140,17 @@ func _build() -> void:
 
 	var config := BuddyConfig.current()
 
+	if _stage.reminding() and app.breaks != null:
+		# A break reminder is showing: "not now" comes first.
+		var id := _stage.character.id
+		_add_item(menu, Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}), func() -> void:
+			app.breaks.snooze(id)
+			_stage.view.dismiss_note())
+		menu.add_separator()
 	_add_item(menu, Labels.text("menu.stop_dancing") if brain.is_dancing() else Labels.text("menu.dance"), _stage.toggle_dance)
 	_moves_menu = _add_submenu(menu, Labels.text("menu.dance_move"))
 	_routines_menu = _add_submenu(menu, Labels.text("menu.routine"))
 	_routines_index = menu.item_count - 1
-	_fill_dances()
 	_checklist = _add_submenu(menu, Labels.text("menu.moves_to_use"))
 	_fill_checklist()
 	_add_check(menu, Labels.text("menu.party"), app.conductor.party_on,
@@ -153,12 +161,28 @@ func _build() -> void:
 			func() -> void: app.set_tempo(bpm))
 	menu.add_separator()
 
+	# The character's own actions, such as taking a bow: not dances, so no beat and no notes.
+	_actions_menu = null
+	if not brain.all_actions().is_empty():
+		_actions_menu = _add_submenu(menu, Labels.text("menu.actions"))
+		_actions_index = menu.item_count - 1
+	_fill_dances()
 	_add_item(menu, Labels.text("menu.sit"), brain.sit)
 	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
 	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
 	_add_check(menu, Labels.text("menu.auto_dance"), settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
+	if not brain.all_actions().is_empty():
+		_add_check(menu, Labels.text("menu.auto_actions"), settings.auto_actions, func() -> void: _toggle_setting("auto_actions"))
+	if app.stages.size() > 1:
+		# What the mates do about one another, which takes more than one of them.
+		_add_check(menu, Labels.text("menu.collide"), settings.collide, func() -> void: _toggle_setting("collide"))
+		_add_check(menu, Labels.text("menu.mingle"), settings.mingle, func() -> void: _toggle_setting("mingle"))
 	_add_check(menu, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
 	_add_check(menu, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
+	if app.breaks != null:
+		var id := _stage.character.id
+		var on: bool = BreakReminders.settings_for(settings, id)["on"]
+		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
 	menu.add_separator()
 
 	var characters := _add_submenu(menu, Labels.text("menu.character"))
@@ -216,13 +240,21 @@ func _toggle_setting(setting: String) -> void:
 	settings.save()
 
 
-## Fills in the "Dance move" and "Routine" submenus, leaving out moves that are switched off.
+## Fills in the "Dance move", "Routine" and "Actions" submenus, leaving out moves and actions
+## that are switched off. "Actions" is only there for a character that has actions.
 func _fill_dances() -> void:
 	var brain := _stage.brain
 	_moves_menu.clear()
 	for move in brain.available_moves():
 		var chosen := move
 		_add_item(_moves_menu, Labels.move_name(move), func() -> void: _dance_twice(chosen))
+
+	if _actions_menu != null:
+		_actions_menu.clear()
+		for action in brain.available_actions():
+			var id := action.id
+			_add_item(_actions_menu, action.display_name, func() -> void: brain.do_action(id))
+		_popup.set_item_disabled(_actions_index, _actions_menu.item_count == 0)
 
 	# A routine plays without its switched-off moves, and is left out if that leaves none.
 	_routines_menu.clear()
@@ -265,6 +297,13 @@ func _fill_checklist() -> void:
 		_checklist.add_separator(Labels.text("menu.own_dances", {"name": _stage.character.display_name}))
 		for move in own:
 			_add_checklist_box(move, false)
+	if not brain.all_actions().is_empty():
+		_checklist.add_separator(Labels.text("menu.own_actions", {"name": _stage.character.display_name}))
+		for action in brain.all_actions():
+			var key := brain.action_key(action)
+			var id := _add_check(_checklist, action.display_name, false, func() -> void: _toggle_move(key, false))
+			_checklist_keys[id] = key
+			_checklist_built_in[id] = false
 	_checklist.add_separator(Labels.text("menu.built_in_moves"))
 	for move in built_in:
 		_add_checklist_box(move, true)

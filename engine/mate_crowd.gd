@@ -791,9 +791,10 @@ static func _share_out_floor(brains: Array[MateBrain], widths: PackedFloat64Arra
 		if width[i] <= 0.0 or not brains[i].on_floor():
 			width[i] = 0.0
 			continue
-		var heading := brains[i].heading_for()
-		left[i] = minf(brains[i].foot_x, heading)
-		right[i] = maxf(brains[i].foot_x, heading)
+		# (Its walk, or the journey an action is taking it on: see MateBrain.reach().)
+		var reach := brains[i].reach()
+		left[i] = reach.x
+		right[i] = reach.y
 		from_x[i] = -INF
 		to_x[i] = INF
 	for i in range(count):

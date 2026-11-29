@@ -90,6 +90,7 @@ Name each file after what it is for. Everything is optional except some kind of 
 | `drag` | being carried by the mouse (if there is none, `fall` is used) |
 | `fall` | dropping through the air (if there is none, `drag` is used) |
 | `dance`, `dance_anything` | each one becomes its own entry under **Dance move** |
+| `action_anything` | each one becomes its own entry under **Actions** (see below) |
 | any other name | also becomes a dance, so no animation goes to waste |
 
 Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
@@ -100,6 +101,18 @@ A missing animation is covered by the idle picture plus built-in motion. When yo
 `walk`, the built-in waddle is switched off so your frames are shown as drawn. The plain `dance`
 animation is shown during all 15 built-in moves (which add their own body motion on top);
 `dance_something` animations are dances of their own, shown exactly as drawn.
+
+**Actions.** An animation named `action_something`, such as `action_take_a_bow`, is something the
+mate *does* rather than a dance: it is played once through at its own speed, with no music notes
+and no dance floor, and then the mate goes back to standing about. It is in the right-click menu
+under **Actions**, and the mate also does one now and then on its own (unless **Do actions on its
+own** is off). Start and end an action standing as in your idle picture, so the mate goes into it
+and comes out of it without a jump. An action can take the mate across the screen: draw it
+running (or skating, or flying) on the spot, in the middle of the picture, and say in
+`character.json` how far it has really got at each moment with `travel` (below); the app moves the
+mate by that much while it plays, and plays it the other way round where the screen has no room
+for the journey. Kori's **Skate Off** is one (`action_skate_off`, drawn by
+`characters/kori/_source/make_frames.py`).
 
 An animation can be supplied in two ways:
 
@@ -212,8 +225,9 @@ file names above):
 | `frames` | Instead of a grid: a list of `[x, y, width, height]` rectangles, one per frame. |
 | `fps` | Frames per second for this animation. |
 | `durations` | How long each frame is shown, in milliseconds, one number per frame. Overrides `fps`. |
-| `loop` | `false` plays it once and holds the last frame. Default `true`. |
-| `name` | Menu name for a dance. Defaults to the file name in words (`dance_ice_skate` is "Ice Skate"). |
+| `loop` | `false` plays it once and holds the last frame. Default `true`, except for an action, which plays once. |
+| `name` | Menu name for a dance or an action. Defaults to the file name in words (`dance_ice_skate` is "Ice Skate"). |
+| `travel` | For an action that goes somewhere: a list of `[seconds, distance]` pairs saying how far the mate has got by each moment, in the character's own heights, positive to the right of the picture, with straight lines between: `"travel": [[1.0, 0], [3.0, -2.5], [5.0, 0]]`. It starts at 0, stays where the last pair leaves it, and goes no further than 20 heights. |
 | `scale` | Size multiplier for this animation only. |
 | `anchor` | `[x, y]`: the point between the feet, in pixels of one frame, if the automatic guess is off. |
 

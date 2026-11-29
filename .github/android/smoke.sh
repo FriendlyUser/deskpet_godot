@@ -264,10 +264,13 @@ fi
 
 log "closing Settings with the Back button"
 # One of Android's own boxes takes a key as readily as a touch (see patience), so Back gets the
-# three tries the buttons have. A Back that reached the app is logged well within the wait, so
-# a second one is never sent to a page that has closed (it would close the app).
+# three tries the buttons have. A second Back is never sent to a page that has closed (it would
+# close the app): a Back that reached the app is logged well within the wait, and the log is
+# looked at again before each press, because the Back for the picker above closes the page
+# instead when one of Android's boxes hid that the picker was not open.
 for try in 1 2 3; do
   patience "back-$try"
+  app_log | grep -q -F "Settings closed" && break
   adb shell input keyevent KEYCODE_BACK
   wait_for "Settings closed" 30 && break
   echo "(the app did not answer Back: try $try of 3)"

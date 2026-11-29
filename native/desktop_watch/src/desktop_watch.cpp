@@ -12,7 +12,7 @@
 
 using namespace godot;
 
-#define DESKTOP_WATCH_VERSION "1.0.0"
+#define DESKTOP_WATCH_VERSION "1.1.0"
 
 static bool per_monitor = false;
 
@@ -43,6 +43,8 @@ static bool want_per_monitor_dpi() {
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#include <objbase.h>
+#include <shobjidl.h>
 
 #include <cwchar>
 
@@ -168,6 +170,91 @@ String DesktopWatch::backend() {
 	return "win32";
 }
 
+// The taskbar's own list of buttons (ITaskbarList), for taking a window's button off it straight
+// away. Made once, on Godot's main thread; COM stays set up on that thread for the life of the
+// program. The GUIDs are written out here (they are fixed by Windows) so no uuid library is needed.
+static ITaskbarList *taskbar_list() {
+	static ITaskbarList *list = nullptr;
+	static bool tried = false;
+	if (tried) {
+		return list;
+	}
+	tried = true;
+	static const CLSID clsid_taskbar_list = { 0x56FDF344, 0xFD6D, 0x11d0, { 0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90 } };
+	static const IID iid_taskbar_list = { 0x56FDF342, 0xFD6D, 0x11d0, { 0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90 } };
+	// S_FALSE or RPC_E_CHANGED_MODE: COM is set up on this thread already, which is as good.
+	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+	ITaskbarList *made = nullptr;
+	if (SUCCEEDED(CoCreateInstance(clsid_taskbar_list, nullptr, CLSCTX_INPROC_SERVER, iid_taskbar_list, (void **)&made)) && made) {
+		if (SUCCEEDED(made->HrInit())) {
+			list = made;
+		} else {
+			made->Release();
+		}
+	}
+	return list;
+}
+
+// A window of this program, or null.
+static HWND own_window(int64_t handle) {
+	HWND window = (HWND)(intptr_t)handle;
+	if (!window || !IsWindow(window)) {
+		return nullptr;
+	}
+	DWORD pid = 0;
+	GetWindowThreadProcessId(window, &pid);
+	return pid == GetCurrentProcessId() ? window : nullptr;
+}
+
+int DesktopWatch::in_taskbar(int64_t window) {
+	HWND own = own_window(window);
+	if (!own) {
+		return -1;
+	}
+	const LONG_PTR style = GetWindowLongPtrW(own, GWL_EXSTYLE);
+	return (style & WS_EX_TOOLWINDOW) && !(style & WS_EX_APPWINDOW) ? 0 : 1;
+}
+
+bool DesktopWatch::set_in_taskbar(int64_t window, bool shown) {
+	HWND own = own_window(window);
+	if (!own) {
+		return false;
+	}
+	// The taskbar leaves out "tool windows", which also keeps them out of Alt+Tab. Godot sets the
+	// styles again when it changes a window (always on top, minimised...), so the app asks again
+	// after such changes; when the style is as wanted already, nothing is done.
+	const LONG_PTR style = GetWindowLongPtrW(own, GWL_EXSTYLE);
+	const LONG_PTR wanted = shown ? ((style & ~LONG_PTR(WS_EX_TOOLWINDOW)) | WS_EX_APPWINDOW)
+								  : ((style | WS_EX_TOOLWINDOW) & ~LONG_PTR(WS_EX_APPWINDOW));
+	if (wanted == style) {
+		return true;
+	}
+	SetWindowLongPtrW(own, GWL_EXSTYLE, wanted);
+	SetWindowPos(own, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	// The taskbar only looks at the style when a window is shown, so a window that is showing
+	// already has its button taken off (or put back) by hand.
+	if (IsWindowVisible(own)) {
+		if (ITaskbarList *list = taskbar_list()) {
+			if (shown) {
+				list->AddTab(own);
+			} else {
+				list->DeleteTab(own);
+			}
+		}
+	}
+	return true;
+}
+
+double DesktopWatch::seconds_since_input() {
+	LASTINPUTINFO info;
+	info.cbSize = sizeof(info);
+	info.dwTime = 0;
+	if (!GetLastInputInfo(&info)) {
+		return -1.0;
+	}
+	return double(DWORD(GetTickCount() - info.dwTime)) / 1000.0; // (DWORD arithmetic: fine across the 49-day wrap)
+}
+
 #elif defined(__linux__) || defined(__FreeBSD__)
 // ============================================================================================
 //  Linux and FreeBSD, under X11 (also XWayland). Xlib is opened when first needed, so the
@@ -197,10 +284,35 @@ struct Xlib {
 	char *(*resource_manager_string)(Display *) = nullptr;
 	int (*sync)(Display *, Bool) = nullptr;
 	XErrorHandler (*set_error_handler)(XErrorHandler) = nullptr;
+	// For the taskbar (optional: without them, only the taskbar is left alone).
+	Status (*send_event)(Display *, ::Window, Bool, long, XEvent *) = nullptr;
+	int (*change_property)(Display *, ::Window, Atom, Atom, int, int, const unsigned char *, int) = nullptr;
 	::Window root = 0;
 };
 
 Xlib x;
+
+// The X11 screen saver extension (libXss), which knows how long since the keyboard or mouse was
+// last used. Its one structure is written out here, so its headers are not needed to build.
+struct ScreenSaverInfo {
+	::Window window;
+	int state;
+	int kind;
+	unsigned long til_or_since;
+	unsigned long idle; // milliseconds
+	unsigned long event_mask;
+};
+
+struct Xss {
+	bool tried = false;
+	void *handle = nullptr;
+	Bool (*query_extension)(Display *, int *, int *) = nullptr;
+	ScreenSaverInfo *(*alloc_info)() = nullptr;
+	Status (*query_info)(Display *, Drawable, ScreenSaverInfo *) = nullptr;
+	ScreenSaverInfo *info = nullptr;
+};
+
+Xss xss;
 
 // A window can close while it is being asked about. Xlib's usual answer to that is to end the
 // program, so for the length of each question a handler that ignores errors is put in place,
@@ -233,6 +345,8 @@ bool open_xlib() {
 	if (!ok) {
 		return false;
 	}
+	find(x.send_event, "XSendEvent");
+	find(x.change_property, "XChangeProperty");
 	x.display = x.open_display(nullptr);
 	if (!x.display) {
 		return false;
@@ -351,6 +465,131 @@ String DesktopWatch::backend() {
 	return open_xlib() ? "x11" : "none";
 }
 
+namespace {
+
+// True when a window manager that follows the standard is running (it says so on the root window).
+bool window_manager_running() {
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	if (!read_items(x.root, "_NET_SUPPORTING_WM_CHECK", XA_WINDOW, items, count)) {
+		return false;
+	}
+	x.free(items);
+	return true;
+}
+
+} // namespace
+
+int DesktopWatch::in_taskbar(int64_t window) {
+	if (!open_xlib() || window == 0) {
+		return -1;
+	}
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	XWindowAttributes attributes;
+	int answer = -1;
+	if (x.get_window_attributes(x.display, (::Window)window, &attributes)) {
+		// A window the window manager does not look after (override-redirect: Godot makes its
+		// windows that take no focus so) never has a taskbar button.
+		answer = attributes.override_redirect ||
+						has_atom((::Window)window, "_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR")
+				? 0
+				: 1;
+	}
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	return answer;
+}
+
+bool DesktopWatch::set_in_taskbar(int64_t window, bool shown) {
+	if (!open_xlib() || window == 0 || !x.send_event || !x.change_property) {
+		return false;
+	}
+	const int now = in_taskbar(window);
+	if (now < 0) {
+		return false; // no such window
+	}
+	if (now == (shown ? 1 : 0)) {
+		return true; // as wanted already
+	}
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	const ::Window target = (::Window)window;
+	const Atom state = x.intern_atom(x.display, "_NET_WM_STATE", False);
+	const Atom skip_taskbar = x.intern_atom(x.display, "_NET_WM_STATE_SKIP_TASKBAR", False);
+	const Atom skip_pager = x.intern_atom(x.display, "_NET_WM_STATE_SKIP_PAGER", False);
+	XWindowAttributes attributes;
+	if (!x.get_window_attributes(x.display, target, &attributes) || attributes.override_redirect) {
+		// Gone, or a window no window manager looks after: it has no button to put back.
+		x.set_error_handler(previous);
+		return false;
+	}
+	const bool showing = attributes.map_state != IsUnmapped;
+	if (showing && window_manager_running()) {
+		// The standard way for a window that is showing: ask the window manager, which keeps the
+		// window's state (and the taskbar, and the pager, follow it).
+		XEvent event;
+		std::memset(&event, 0, sizeof(event));
+		event.xclient.type = ClientMessage;
+		event.xclient.window = target;
+		event.xclient.message_type = state;
+		event.xclient.format = 32;
+		event.xclient.data.l[0] = shown ? 0 : 1; // _NET_WM_STATE_REMOVE, _NET_WM_STATE_ADD
+		event.xclient.data.l[1] = (long)skip_taskbar;
+		event.xclient.data.l[2] = (long)skip_pager;
+		event.xclient.data.l[3] = 1; // asked for by an ordinary program
+		x.send_event(x.display, x.root, False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
+	} else {
+		// Not showing, or no window manager to ask: the property is the window's own to set.
+		unsigned long *items = nullptr;
+		unsigned long count = 0;
+		read_items(target, "_NET_WM_STATE", XA_ATOM, items, count);
+		long kept[64];
+		int n = 0;
+		for (unsigned long i = 0; i < count && n < 62; i++) {
+			if (items[i] != skip_taskbar && items[i] != skip_pager) {
+				kept[n++] = (long)items[i];
+			}
+		}
+		if (items) {
+			x.free(items);
+		}
+		if (!shown) {
+			kept[n++] = (long)skip_taskbar;
+			kept[n++] = (long)skip_pager;
+		}
+		x.change_property(x.display, target, state, XA_ATOM, 32, PropModeReplace, (const unsigned char *)kept, n);
+	}
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	return true;
+}
+
+double DesktopWatch::seconds_since_input() {
+	if (!open_xlib()) {
+		return -1.0;
+	}
+	if (!xss.tried) {
+		xss.tried = true;
+		xss.handle = dlopen("libXss.so.1", RTLD_LAZY | RTLD_LOCAL);
+		if (xss.handle) {
+			xss.query_extension = (Bool(*)(Display *, int *, int *))dlsym(xss.handle, "XScreenSaverQueryExtension");
+			xss.alloc_info = (ScreenSaverInfo * (*)()) dlsym(xss.handle, "XScreenSaverAllocInfo");
+			xss.query_info = (Status(*)(Display *, Drawable, ScreenSaverInfo *))dlsym(xss.handle, "XScreenSaverQueryInfo");
+			int event_base = 0, error_base = 0;
+			if (xss.query_extension && xss.alloc_info && xss.query_info &&
+					xss.query_extension(x.display, &event_base, &error_base)) {
+				xss.info = xss.alloc_info();
+			}
+		}
+	}
+	if (!xss.info) {
+		return -1.0;
+	}
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	const Status ok = xss.query_info(x.display, x.root, xss.info);
+	x.set_error_handler(previous);
+	return ok ? double(xss.info->idle) / 1000.0 : -1.0;
+}
+
 #else
 // ============================================================================================
 //  Anywhere else: nothing can be asked.
@@ -379,6 +618,18 @@ double DesktopWatch::desktop_scale() {
 String DesktopWatch::backend() {
 	return "none";
 }
+
+int DesktopWatch::in_taskbar(int64_t) {
+	return -1;
+}
+
+bool DesktopWatch::set_in_taskbar(int64_t, bool) {
+	return false;
+}
+
+double DesktopWatch::seconds_since_input() {
+	return -1.0;
+}
 #endif
 
 bool DesktopWatch::per_monitor_dpi() {
@@ -397,4 +648,7 @@ void DesktopWatch::_bind_methods() {
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("per_monitor_dpi"), &DesktopWatch::per_monitor_dpi);
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("backend"), &DesktopWatch::backend);
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("version"), &DesktopWatch::version);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("in_taskbar", "window"), &DesktopWatch::in_taskbar);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("set_in_taskbar", "window", "shown"), &DesktopWatch::set_in_taskbar);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("seconds_since_input"), &DesktopWatch::seconds_since_input);
 }

@@ -18,6 +18,15 @@ class_name Labels
 ## for example [code]"move.moonwalk": "Space Glide"[/code]. A character's own dances are named in
 ## its [code]character.json[/code] instead (see docs/MAKING_CHARACTERS.md).
 ##
+## [b]Languages.[/b] English is in [constant DEFAULTS]. Every other language is a file in
+## [constant TRANSLATIONS] named after its code ([code]zh_CN.json[/code], [code]ja.json[/code]):
+## the same [code]"key": "text"[/code] pairs, plus [code]"language.name"[/code], the language's
+## name in itself, for the Settings page. [method use_language] picks one; a key the file does not
+## have stays in English. A label that is renamed in the files above still wins over the
+## translation, unless its text is just the English default (the project's labels.json lists
+## every label, mostly unchanged), so a renamed label is not lost when the language changes.
+## A new language needs no code: add its file ([method languages] finds it).
+##
 ## [b]Using it in code.[/b]
 ## [codeblock]
 ## button.text = Labels.text("studio.save")
@@ -78,6 +87,28 @@ const DEFAULTS := {
 	"menu.about": "About {app}...",
 	"menu.quit": "Quit",
 	"menu.call_back": "Call the mates back",
+	"menu.actions": "Actions",
+	"menu.auto_actions": "Do actions on its own",
+	"menu.own_actions": "{name}'s actions",
+	"menu.collide": "Bump into each other",
+	"menu.mingle": "Meet up and dance together",
+	"menu.break_reminder": "Remind me to take breaks",
+	"menu.break_snooze": "Remind me again in {minutes} minutes",
+
+	# ---- Break reminders (see app/break_reminders.gd). "break.message_<id>" is what the buddy -------
+	# ---- with that id says; any other buddy says "break.message". ---------------------------------
+	"break.title": "{name} says",
+	"break.message": "Time for a break! Stand up, stretch and rest your eyes for a minute.",
+	"break.message_remix": "Let's drop the beat for a minute! Stand up and stretch.",
+	"break.message_kori": "Brr, you've been sitting a while! Stand up, stretch and have some water.",
+	"break.message_ember": "You're on fire! Cool down with a break and a stretch.",
+	"break.message_sherlock": "Elementary: you need a break. Stand up and stretch your legs.",
+	"break.message_dracula": "Even I leave my coffin now and then. Up you get, and stretch!",
+	"break.message_pebble": "Waddle break! Stand up, stretch and have a sip of water.",
+	"break.message_scarecrow": "Don't sit as still as me! Stand up and stretch a bit.",
+	"break.message_jester": "Jest a moment! Up you get for a stretch and a laugh.",
+	"break.message_lark": "Rest a verse: stand up, stretch, and look out of the window.",
+	"break.message_rowan": "Even a swordsman lowers his blade. Take a break and stretch!",
 
 	# ---- Routines (named lists of moves, see engine/routine.gd) -----------------------------
 	"routine.disco_fever": "Disco Fever",
@@ -130,6 +161,7 @@ const DEFAULTS := {
 	"studio.copy": "Copy to clipboard",
 	"studio.copied": "Copied to the clipboard.",
 	"studio.working": "Working...",
+	"studio.write_failed": "Could not write {path}",
 
 	# ---- The Settings page (tools/studio/settings_tab.gd) ----------------------------------------
 	"settings.mate": "This mate",
@@ -138,6 +170,28 @@ const DEFAULTS := {
 	"settings.edit_character": "Edit this character...",
 	"settings.touch_help": "Tap the mate to poke it, double-tap to make it dance, drag it to carry it, and hold a finger on it for the menu.",
 	"settings.behaviour": "What the mates do",
+	"settings.hide_from_taskbar": "Keep the mates out of the taskbar",
+	"settings.floor_height": "Floor height",
+	"settings.floor_pixels": "pixels",
+	"settings.floor_note": "How far above the taskbar the mates stand. At 0 they stand on the taskbar; they never stand so high that they would not fit on the screen.",
+	"settings.language": "Language",
+	"settings.language_auto": "Like the computer ({language})",
+	"settings.language_note": "The help pages, and the names of the buddies and their own dances, are in English.",
+	"settings.language_reopen": "Show Buddy Studio in the new language now? It is made again, and anything not saved in its other tabs is lost. If not, it changes the next time Buddy Studio opens.",
+	"settings.breaks": "Break reminders",
+	"settings.break_buddy": "Buddy",
+	"settings.break_every": "Every",
+	"settings.break_minutes": "{minutes} minutes",
+	"settings.break_message": "Message",
+	"settings.break_act": "What it does",
+	"settings.break_act_hop": "A happy hop",
+	"settings.break_act_dance": "A little dance",
+	"settings.break_try": "Try it now",
+	"settings.break_next": "Next reminder in about {minutes} minutes.",
+	"settings.break_waiting": "{name} is not on the desktop: its reminder waits until it is.",
+	"settings.break_not_here": "Put {name} on the desktop to see its reminder.",
+	"settings.break_note": "Each buddy has its own reminder, counted while it is on the desktop. A click on the buddy puts its note away.",
+	"settings.break_away_note": "Time away from the computer ({minutes} minutes or more without the keyboard or mouse) counts as a break.",
 	"settings.tempo": "Tempo",
 	"settings.collide": "Mates bump into each other",
 	"settings.window": "On the desktop",
@@ -156,7 +210,7 @@ const DEFAULTS := {
 	"settings.auto_save_off": "Changes now last until you quit, unless you press \"Save now\".",
 	"settings.save_now": "Save now",
 	"settings.reset": "Reset to defaults",
-	"settings.reset_confirm": "Put the tempo, every switch and the moves back to how they started?\n\nYour characters and mates are kept.",
+	"settings.reset_confirm": "Put the tempo, every switch, the moves, the floor, the language and the break reminders back to how they started?\n\nYour characters and mates are kept.",
 	"settings.saved_in": "Settings are saved in:",
 	"settings.status_saved": "Saved.",
 	"settings.status_saved_to": "Saved to {path}",
@@ -413,8 +467,18 @@ const DEFAULTS := {
 
 }
 
+## The folder of translations: one [code]<code>.json[/code] file per language.
+const TRANSLATIONS := "res://config/translations"
+## The language [constant DEFAULTS] are written in.
+const ENGLISH := "en"
+
 # Labels laid over DEFAULTS by BuddyConfig: key -> text.
 static var _overrides: Dictionary = {}
+# The language in use, and its texts (key -> text; empty for English).
+static var _language := ENGLISH
+static var _translation: Dictionary = {}
+# The languages there are ([code, name] pairs), once looked for.
+static var _languages: Array = []
 
 
 ## The text for [param key], with any [code]{placeholders}[/code] filled in from [param values].
@@ -439,16 +503,135 @@ static func app_name() -> String:
 
 
 ## The text of a label before placeholders are filled in: the renamed text, else the
-## default, else [param fallback], else the key itself.
+## translation, else the default, else [param fallback], else the key itself. (A "renamed" text
+## that is only the English default gives way to the translation: see "Languages" above.)
 static func _raw(key: String, fallback: String) -> String:
 	var override: Variant = _overrides.get(key)
-	if override is String:
+	var translated: Variant = _translation.get(key)
+	if override is String and not (translated is String and override == default_text(key)):
 		return override
+	if translated is String:
+		return translated
 	if DEFAULTS.has(key):
 		return DEFAULTS[key]
 	if fallback != "":
 		return fallback
 	return key
+
+
+## What [param key] says before anything renames it: its translation in the language in use, or
+## its English default ([method default_text]).
+static func base_text(key: String) -> String:
+	var translated: Variant = _translation.get(key)
+	return translated if translated is String else default_text(key)
+
+
+# ---- Languages -------------------------------------------------------------------------------
+
+## Every language the app can be shown in, as [code][code, name][/code] pairs: English first, then
+## one for each file in [constant TRANSLATIONS], by code. The name is the language's own
+## ("日本語"), from the file's [code]"language.name"[/code].
+static func languages() -> Array:
+	if _languages.is_empty():
+		var found: Array = []
+		for file in SpritePackLoader.list_files(TRANSLATIONS):
+			if file.get_extension().to_lower() != "json":
+				continue
+			var code := file.get_basename()
+			var table := read_translation(code)
+			if not table.is_empty():
+				found.append([code, str(table.get("language.name", code))])
+		found.sort_custom(func(a: Array, b: Array) -> bool: return (a[0] as String) < (b[0] as String))
+		_languages = [[ENGLISH, "English"]]
+		_languages.append_array(found)
+	return _languages
+
+
+## True if the app can be shown in the language [param code].
+static func has_language(code: String) -> bool:
+	for entry: Array in languages():
+		if entry[0] == code:
+			return true
+	return false
+
+
+## The texts of the language [param code] (key -> text), from its file in [constant TRANSLATIONS];
+## empty if there is none, or it cannot be read. Only text values are kept.
+static func read_translation(code: String) -> Dictionary:
+	if code == ENGLISH or code.contains("/") or code.contains("\\") or code.contains(".."):
+		return {}
+	var path := TRANSLATIONS.path_join(code + ".json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		Log.error("%s is not a JSON object, so it was ignored" % path)
+		return {}
+	var table := {}
+	for key: Variant in (data as Dictionary).keys():
+		if key is String and data[key] is String:
+			table[key] = data[key]
+	return table
+
+
+## Shows the app in the language [param code] from now on (English for a code there is no file
+## for). Text that is already on the screen keeps its old language until it is made again.
+static func use_language(code: String) -> void:
+	_translation = read_translation(code) if has_language(code) else {}
+	_language = code if not _translation.is_empty() else ENGLISH
+	# Godot picks the fallback fonts (for Chinese and Japanese characters) by the locale, among
+	# other things.
+	TranslationServer.set_locale(_language)
+
+
+## The language in use (a code such as "en", "zh_CN" or "ja").
+static func language() -> String:
+	return _language
+
+
+## The language to use for the setting [param chosen] ([member AppSettings.language]): itself if
+## the app has it, else the one that best fits Steam's language (when the app is on Steam) or the
+## computer's ([method OS.get_locale]).
+static func resolve(chosen: String) -> String:
+	if chosen != "" and has_language(chosen):
+		return chosen
+	var from_steam := steam_locale(SteamService.current().game_language() if SteamService.current() != null else "")
+	return best_language(from_steam if from_steam != "" else OS.get_locale())
+
+
+## The language the app has that best fits the locale [param locale] ("ja_JP", "zh_Hans_CN",
+## "pt-BR"...), or English. Chinese for Taiwan, Hong Kong and Macau, written in traditional
+## characters, only gets a translation made for it.
+static func best_language(locale: String) -> String:
+	var parts := locale.replace("-", "_").split("_", false)
+	if parts.is_empty():
+		return ENGLISH
+	var lang := parts[0].to_lower()
+	var region := parts[parts.size() - 1].to_upper() if parts.size() > 1 else ""
+	var whole := lang + ("_" + region if region != "" else "")
+	if has_language(whole):
+		return whole
+	if lang == "zh":
+		var traditional := region in ["TW", "HK", "MO"] or parts.has("Hant")
+		return "zh_CN" if not traditional and has_language("zh_CN") else ENGLISH
+	if has_language(lang):
+		return lang
+	for entry: Array in languages():
+		if (entry[0] as String).split("_")[0] == lang:
+			return entry[0]
+	return ENGLISH
+
+
+## Steam's name for a language ("schinese", "japanese"...) as a locale, or "" for one it does not
+## know (see the Steamworks list of API language codes).
+static func steam_locale(steam_language: String) -> String:
+	const STEAM := {"english": "en", "schinese": "zh_CN", "tchinese": "zh_TW", "japanese": "ja", "koreana": "ko",
+		"french": "fr", "german": "de", "spanish": "es", "latam": "es_419", "brazilian": "pt_BR",
+		"portuguese": "pt", "russian": "ru", "italian": "it", "polish": "pl", "turkish": "tr", "ukrainian": "uk",
+		"thai": "th", "vietnamese": "vi", "dutch": "nl", "swedish": "sv", "danish": "da", "finnish": "fi",
+		"norwegian": "nb", "czech": "cs", "hungarian": "hu", "romanian": "ro", "greek": "el", "bulgarian": "bg",
+		"indonesian": "id", "arabic": "ar"}
+	return STEAM.get(steam_language.to_lower(), "")
 
 
 ## The menu name of a dance move. Built-in moves can be renamed with "move.<id>"; a

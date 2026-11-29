@@ -7,16 +7,18 @@
 //
 // It only ever ASKS, with the ordinary calls any program may make about the desktop:
 //   Windows: GetForegroundWindow, GetWindowRect, MonitorFromWindow, GetMonitorInfo,
-//            SHQueryUserNotificationState, GetSystemPowerStatus.
+//            SHQueryUserNotificationState, GetSystemPowerStatus, GetLastInputInfo.
 //   Linux (X11): the window manager's standard properties (_NET_ACTIVE_WINDOW,
-//            _NET_WM_STATE_FULLSCREEN) and the Xft.dpi setting, read with Xlib.
+//            _NET_WM_STATE_FULLSCREEN) and the Xft.dpi setting, read with Xlib, and the
+//            screen saver extension's idle time (libXss, where it is installed).
 // There are no hooks (no SetWindowsHookEx), nothing is injected into other programs, and no other
 // program's memory is read, so anti-cheat software has nothing to object to. The app polls it
 // about once a second.
 //
-// The one thing it changes is in this program only: on Windows it asks for per-monitor DPI
-// awareness (version 2) before Godot opens any window, so a buddy on a second screen with a
-// different scale is drawn sharp instead of stretched by Windows. See register_types.cpp.
+// What it changes is in this program only: on Windows it asks for per-monitor DPI awareness
+// (version 2) before Godot opens any window, so a buddy on a second screen with a different scale
+// is drawn sharp instead of stretched by Windows (see register_types.cpp); and it can keep this
+// program's own windows out of the taskbar (set_in_taskbar), which Godot has no way to do.
 
 #pragma once
 
@@ -53,6 +55,16 @@ public:
 	static bool per_monitor_dpi();
 	// "win32", "x11", or "none".
 	static String backend();
+	// Whether one of this program's windows (Godot's native handle for it: an HWND on Windows, an
+	// X11 window id on Linux) has a button in the taskbar: 1 yes, 0 no, -1 cannot be told.
+	static int in_taskbar(int64_t window);
+	// Puts one of this program's windows in the taskbar (shown true) or keeps it out of it: on
+	// Windows as a "tool window" (out of Alt+Tab too), on X11 with _NET_WM_STATE_SKIP_TASKBAR and
+	// _NET_WM_STATE_SKIP_PAGER. Does nothing when it is that way already. False where it cannot.
+	static bool set_in_taskbar(int64_t window, bool shown);
+	// Seconds since the keyboard or mouse was last used, anywhere on the desktop (Windows:
+	// GetLastInputInfo; X11: the screen saver extension), or -1 where it cannot be told.
+	static double seconds_since_input();
 	// The extension's version.
 	static String version();
 };

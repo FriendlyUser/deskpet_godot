@@ -26,9 +26,10 @@ var _background := true
 
 ## Makes a character from its clips. The idle clip must be decoded already; returns a
 ## [String] saying what is wrong if it cannot be read.
-## With [param background] false its clips are decoded on the main thread.
+## With [param background] false its clips are decoded on the main thread. [param travels] says
+## where each action that goes somewhere takes the mate: clip key -> [ClipTravel].
 static func create(character_id: String, name: String, clips: Dictionary, height: float, facing: int,
-		is_pixel_art: bool, background: bool = true) -> Variant:
+		is_pixel_art: bool, background: bool = true, travels: Dictionary = {}) -> Variant:
 	var c := SpriteCharacter.new()
 	c._background = background
 	c.id = character_id
@@ -55,6 +56,14 @@ static func create(character_id: String, name: String, clips: Dictionary, height
 	for key in dance_keys:
 		var clip: LazyClip = clips[key]
 		c.dance_clips.append(DanceClip.new(key, clip.display_name, clip.seconds))
+	var action_keys: Array[String] = []
+	for key: String in clips.keys():
+		if key.begins_with("action"):
+			action_keys.append(key)
+	action_keys.sort()
+	for key in action_keys:
+		var clip: LazyClip = clips[key]
+		c.action_clips.append(ActionClip.new(key, clip.display_name, clip.seconds, travels.get(key)))
 	return c
 
 
@@ -113,6 +122,17 @@ func _resolve(clip: String) -> LazyClip:
 ## Starts loading the frames [param clip] will need (see [method CharacterBase.prepare]).
 func prepare(clip: String) -> void:
 	_resolve(clip).fetch()
+
+
+## Whether [param clip]'s frames can be drawn now (see [method CharacterBase.readiness]). Asking
+## takes in frames read in the background, or starts reading them (a pack whose pictures can only
+## be read on the main thread reads them there and then, as drawing would). A clip the pack does
+## not have is drawn with the idle picture, which is always there.
+func readiness(clip: String) -> Readiness:
+	var wanted := _resolve(clip)
+	if wanted.frames() != null:
+		return Readiness.READY
+	return Readiness.LOST if wanted.failure() != "" else Readiness.COMING
 
 
 ## Makes sure frames are in memory before returning: those of the idle clip, which nothing

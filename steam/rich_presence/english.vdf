@@ -10,6 +10,7 @@
 	{
 		"#Status_Idle"		"Hanging out with %buddy%"
 		"#Status_Dancing"	"Dancing the %move% with %buddy%"
+		"#Status_Acting"	"Watching %buddy%: %action%"
 		"#Status_Napping"	"Letting %buddy% nap"
 		"#Status_Party"		"Throwing a dance party (%mates% buddies)"
 		"#Status_Studio"	"Making buddies in Buddy Studio"

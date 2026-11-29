@@ -7,6 +7,13 @@ A small C++ library that tells Buddy Studio Desktop what the rest of the desktop
 - **Is the computer on battery?** The app then draws at most 30 frames a second (Windows; Linux
   and macOS are asked from GDScript, in `app/desktop_info.gd`).
 - **The desktop's interface scale** on X11 (`Xft.dpi`), where Godot only knows the screens' DPI.
+- **How long since the keyboard or mouse was last used**, anywhere on the desktop, for the break
+  reminders (`seconds_since_input`; -1 where it cannot be told).
+- **Keeping the app's own windows out of the taskbar** (`set_in_taskbar`, `in_taskbar`): on
+  Windows a mate's window is made a "tool window" (out of Alt+Tab too) and its button is taken off
+  the taskbar; on X11 the window manager is asked for `_NET_WM_STATE_SKIP_TASKBAR`. Only windows of
+  this program are touched. (Godot's mates on X11 are windows the window manager does not look
+  after, which never have a button, so there it changes nothing; the app uses it on Windows.)
 - **Per-monitor DPI awareness on Windows.** Godot (4.7 and 4.8) asks Windows for "system" DPI awareness,
   so on a second screen with another scale Windows stretches (blurs) the app's windows and
   reports the main screen's DPI for every screen. The library asks for per-monitor (v2)
@@ -21,7 +28,11 @@ and the app asks about once a second (polling):
 
 | Windows | Linux (X11) |
 | --- | --- |
-| `GetForegroundWindow`, `GetWindowRect`, `GetWindowLongW`, `IsZoomed`, `MonitorFromWindow`, `GetMonitorInfoW`, `EnumDisplayMonitors`, `GetWindowThreadProcessId`, `SHQueryUserNotificationState`, `GetSystemPowerStatus` | `_NET_ACTIVE_WINDOW`, `_NET_WM_STATE`, `_NET_WM_PID`, `_NET_WM_WINDOW_TYPE`, `XGetWindowAttributes`, `XTranslateCoordinates`, `Xft.dpi` |
+| `GetForegroundWindow`, `GetWindowRect`, `GetWindowLongW`, `IsZoomed`, `MonitorFromWindow`, `GetMonitorInfoW`, `EnumDisplayMonitors`, `GetWindowThreadProcessId`, `SHQueryUserNotificationState`, `GetSystemPowerStatus`, `GetLastInputInfo` | `_NET_ACTIVE_WINDOW`, `_NET_WM_STATE`, `_NET_WM_PID`, `_NET_WM_WINDOW_TYPE`, `XGetWindowAttributes`, `XTranslateCoordinates`, `Xft.dpi`, `XScreenSaverQueryInfo` (libXss, opened with `dlopen` where it is installed) |
+
+What it changes is the app's own windows only: on Windows `SetWindowLongPtrW`, `SetWindowPos` and
+`ITaskbarList::DeleteTab`/`AddTab` on a mate's window; on X11 a `_NET_WM_STATE` request for it (or,
+while it is not showing, its own `_NET_WM_STATE` property).
 
 No hooks (`SetWindowsHookEx` or the like), no DLL injection, nothing written to or read from
 another program's memory, no input captured. Anti-cheat software watches for those; a desktop
