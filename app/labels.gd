@@ -630,6 +630,26 @@ static func base_text(key: String) -> String:
 ## Every language the app can be shown in, as [code][code, name][/code] pairs: English first, then
 ## one for each file in [constant TRANSLATIONS], by code. The name is the language's own
 ## ("日本語"), from the file's [code]"language.name"[/code].
+# What a translation file holds: read as plain JSON after the // comment lines at its top (as every
+# file the app ships is, and quickly, by Godot's own reader: every file is read at each start, to
+# list the languages), and only should that fail by the more forgiving reader, which also takes
+# comments and trailing commas anywhere (and is far slower).
+static func _parse_translation(text: String) -> Variant:
+	var start := 0
+	while start < text.length():
+		var line_end := text.find("\n", start)
+		if line_end < 0:
+			line_end = text.length()
+		var line := text.substr(start, line_end - start).strip_edges()
+		if line != "" and not line.begins_with("//"):
+			break
+		start = line_end + 1
+	var json := JSON.new()
+	if json.parse(text.substr(start)) == OK:
+		return json.data
+	return SpritePackLoader.parse_json(text)
+
+
 static func languages() -> Array:
 	if _languages.is_empty():
 		var found: Array = []
@@ -662,7 +682,7 @@ static func read_translation(code: String) -> Dictionary:
 	var path := TRANSLATIONS.path_join(code + ".json")
 	if not FileAccess.file_exists(path):
 		return {}
-	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
+	var data: Variant = _parse_translation(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:
 		Log.error("%s is not a JSON object, so it was ignored" % path)
 		return {}
@@ -699,22 +719,26 @@ static func resolve(chosen: String) -> String:
 
 
 ## The language the app has that best fits the locale [param locale] ("ja_JP", "zh_Hans_CN",
-## "pt-BR"...), or English. Chinese written in traditional characters (Taiwan, Hong Kong, Macau,
-## or "Hant") gets the Traditional Chinese translation, zh_TW, and never the simplified one; any
-## other Chinese gets zh_CN.
+## "pt-BR"...), or English. Chinese follows the locale's script (Hant or Hans) or, without one,
+## its region: Taiwan, Hong Kong and Macau get Traditional Chinese (zh_TW), everywhere else
+## Simplified (zh_CN); neither is ever given the other's translation.
 static func best_language(locale: String) -> String:
 	var parts := locale.replace("-", "_").split("_", false)
 	if parts.is_empty():
 		return ENGLISH
 	var lang := parts[0].to_lower()
+	if lang == "zh":
+		# By the script first (Hant, Hans), then by the region.
+		var tags := PackedStringArray()
+		for part in parts.slice(1):
+			tags.append(part.to_upper())
+		var traditional := tags.has("HANT") or (not tags.has("HANS") and (tags.has("TW") or tags.has("HK") or tags.has("MO")))
+		var wanted := "zh_TW" if traditional else "zh_CN"
+		return wanted if has_language(wanted) else ENGLISH
 	var region := parts[parts.size() - 1].to_upper() if parts.size() > 1 else ""
 	var whole := lang + ("_" + region if region != "" else "")
 	if has_language(whole):
 		return whole
-	if lang == "zh":
-		var traditional := region in ["TW", "HK", "MO"] or parts.has("Hant")
-		var wanted := "zh_TW" if traditional else "zh_CN"
-		return wanted if has_language(wanted) else ENGLISH
 	if has_language(lang):
 		return lang
 	for entry: Array in languages():
