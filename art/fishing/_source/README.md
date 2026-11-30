@@ -15,6 +15,13 @@ owner supplied, each on a black background with no transparency, 1200 x 896:
 Each has a small `.import` file that tells Godot to keep the picture as it is ("Keep File"): the
 app reads the pictures itself, as it does the bushes and the buddies' sprite sheets.
 
+**Nothing of the black is left.** Around each picture every pixel that cannot be seen has the
+colour of the nearest one that can (`bled`), saved exactly (WebP's `exact`). The app draws
+the boot and the coin small, from smaller copies of the pictures (mipmaps) that mix in the
+colour of the pixels round an edge even where they cannot be seen; left black, those pixels
+would put a dark rim round the catch. How see-through each pixel is stays as it was, so the
+boot's outline for the physics (below) does not change.
+
 **Taking the black away.**
 - **The pond** is cut out like the bushes. Everything bright enough is pond, bank or grass;
   that shape is closed a little and its holes filled, and well inside it everything is solid, so
@@ -24,9 +31,12 @@ app reads the pictures itself, as it does the bushes and the buddies' sprite she
 - **The boot** is the largest solid shape, closed and filled, then opened (shrunk and grown back
   by a few pixels): the grass by its heel and the bright rim of its shadow are thinner than that
   and go, while the boot keeps its shape. It is grown by a pixel to keep its dark outline, and its
-  edge is softened. Its shadow is left out: the game draws one under wherever the boot is.
-- **The coin** is a circle, found from the bright part of the picture, with a smooth edge; its
-  shadow is left out too. Its turn is made from its face: the face is squeezed to the width the
+  edge is softened. The edge's colour is the boot's own, carried out from just inside it
+  (`carried_out`): the pixels it is made of are partly, and the outermost ones wholly, the black
+  background, which would otherwise ring the boot with a dark line on a light desktop. Its
+  shadow is left out: the game draws one under wherever the boot is.
+- **The coin** is a circle, found from the bright part of the picture, with a smooth edge in the
+  colour of its rim, carried out from just inside it as the boot's is; its shadow is left out too. Its turn is made from its face: the face is squeezed to the width the
   turn shows, the back is the face mirrored and a little darker, and between them the rim is
   drawn in the colour of the coin's edge, lit in the middle.
 

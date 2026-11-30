@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased: the boot and the coin, with no black left round them
+
+### Fixed
+- **The old boot and the coin are cut out cleanly.** Their pictures came on a black background,
+  and some of it was left: the boot's edge was made partly of the black around it (a thin dark
+  line round the toe, the cuff and the sole on a light desktop), the coin's rim a little too,
+  and every pixel that cannot be seen kept a dark colour, which the app's smaller copies of the
+  pictures (its mipmaps, used when a catch is drawn small) mix into the edge. Now each edge has
+  the catch's own colour, carried out from just inside it, and so does every pixel round it
+  that cannot be seen, kept exactly in the file. The pond gets the same around its bank. How
+  see-through each pixel is did not change, so the boot's outline for the physics is the same.
+  `art/fishing/_source/make_fishing.py` makes the pictures again, and its README says how.
+
+### Checked
+- On the boot, the soft pixels at its edge are now as bright as the boot (82 on average, out of
+  255, against 24 before, when a tenth of them were black), and so are those round it that cannot
+  be seen (66, against 36); the coin's rim keeps its own copper (its edge 80, against 78). The
+  boot's outline and its width over its height came out the same, and the 1425 headless checks
+  pass.
+
 ## Unreleased: fishing
 
 ### New
