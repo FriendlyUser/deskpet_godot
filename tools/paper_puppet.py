@@ -1662,9 +1662,10 @@ def build_pack(pack, name, clips, render, view, feet, density, standing_pose, ta
     no picture from an earlier look can be left lying in the pack."""
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
-    # (Where the mouth is, for treats, and the face in each fishing clip, kept clear of the rod, are
-    # set by hand in character.json and kept from it.)
-    kept = {key: old[key] for key in ("mouth", "faces") if key in old}
+    # (Where the mouth is, for treats, the face in each fishing clip, kept clear of the rod, and what
+    # puts right the hats, the skin and the main colour of the colour variants are set by hand in
+    # character.json and kept from it.)
+    kept = {key: old[key] for key in ("mouth", "faces", "hats", "hatWidth", "hatUnder", "skin", "mainColour") if key in old}
     if not only:
         for stale in sorted(pack.glob("*.webp")) + sorted(pack.glob("*.webp.import")):
             stale.unlink()

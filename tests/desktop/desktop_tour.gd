@@ -1,9 +1,9 @@
 extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
-## right-click menu, a game of hide and seek, fishing, the toys, several mates, the dance party,
-## sizes, characters, Buddy Studio and every one of its tabs, and the frame rate dropping while the
-## mates are quiet.
+## right-click menu, a game of hide and seek, fishing, the toys, a hat and a colour variant, several
+## mates, the dance party, sizes, characters, Buddy Studio and every one of its tabs, and the frame
+## rate dropping while the mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -203,6 +203,134 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	await process_frame
 	_check(_app.perches != null and brain.ledges == _app.perches, "and switched on again, there is")
 	DesktopInfo.fake = {}
+
+
+## Picks [param item] in the submenu called [param submenu] of the open [param menu], as a click on
+## it would; true if there was such an item.
+func _choose(menu: MateMenu, submenu: String, item: String) -> bool:
+	var popup: PopupMenu = menu.get("_popup")
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null and popup.get_item_text(i) == submenu:
+			for k in range(sub.item_count):
+				if sub.get_item_text(k) == item:
+					sub.id_pressed.emit(sub.get_item_id(k))
+					return true
+	return false
+
+
+## True if [param item] is ticked in the submenu called [param submenu] of the open [param menu].
+func _ticked(menu: MateMenu, submenu: String, item: String) -> bool:
+	var popup: PopupMenu = menu.get("_popup")
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null and popup.get_item_text(i) == submenu:
+			for k in range(sub.item_count):
+				if sub.get_item_text(k) == item:
+					return sub.is_item_checked(k)
+	return false
+
+
+## The last frame drawn in [param stage]'s window, and where its hat sits on its head in it: the
+## middle of the top of the head, in the window's pixels, and how wide the hat is, in pixels.
+func _picture_and_hat(stage: MateStage) -> Array:
+	await RenderingServer.frame_post_draw
+	var image := stage.window.get_texture().get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	var view := stage.view
+	var h := view.character_height
+	var spot := stage.character.hat_spot(view.current_frame())
+	var xform := MateRenderer.character_transform(stage.character, h, view.feet_in_window(), stage.brain.body, stage.brain.facing)
+	return [image, xform * (Vector2(spot.x, spot.y) * h), spot.z * h]
+
+
+## How many of the pixels of [param image] in [param box] are drawn (more than faintly), and how
+## many of those [param kind] says yes to.
+func _pixels(image: Image, box: Rect2i, kind: Callable) -> Vector2i:
+	var drawn := 0
+	var matching := 0
+	box = box.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var c := image.get_pixel(x, y)
+			if c.a > 0.5:
+				drawn += 1
+				matching += 1 if kind.call(c) else 0
+	return Vector2i(drawn, matching)
+
+
+## A hat and a colour variant, chosen from the menu: the hat is drawn on the mate's head, in a
+## window grown to fit it, and the mate in the colours chosen, while the hat keeps its own; and the
+## app rests as ever.
+func _hats_and_colours(stage: MateStage, menu: MateMenu, resting: int) -> void:
+	await _wait(0.3)
+	var at := _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
+	var popup: PopupMenu = menu.get("_popup")
+	var items := PackedStringArray()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	_check(Labels.text("menu.hat") in items and Labels.text("menu.colour") in items, "and offers Hat and Colour")
+	var tall := stage.window.size.y
+	_check(_choose(menu, Labels.text("menu.hat"), Labels.text("hat.party")), "Hat > Party hat")
+	await _close(menu)
+	_input(["move", 5, 5])
+	_check(stage.settings.hat == "party" and await _until(func() -> bool: return stage.window.size.y > tall, 1.0),
+		"puts a party hat on the mate, and its window grows to fit it (%d to %d pixels tall)" % [tall, stage.window.size.y])
+	# The cone of the hat, just above the head: pink, in the last frame drawn.
+	var seen: Array = await _picture_and_hat(stage)
+	var top: Vector2 = seen[1]
+	var w: float = seen[2]
+	var cone := Rect2i(Vector2i(roundi(top.x - 0.08 * w), roundi(top.y - 0.6 * w)), Vector2i(roundi(0.16 * w), roundi(0.4 * w)))
+	var pink := _pixels(seen[0], cone, func(c: Color) -> bool: return c.r > 0.75 and c.b > 0.45 and c.g < 0.65)
+	_check(pink.x >= cone.get_area() * 0.8 and pink.y >= pink.x * 0.6,
+		"and it is there, on its head: %d of the %d pixels just above it are the hat's pink" % [pink.y, pink.x])
+	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 10.0),
+		"wearing a hat, standing quietly, the app rests as ever (%d frames a second; %s)" % [Engine.max_fps, _busy_with(stage)])
+
+	# A colour, and a crown: the mate in mint, the crown in its own gold.
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0) and _ticked(menu, Labels.text("menu.hat"), Labels.text("hat.party")),
+		"the menu ticks the hat it wears")
+	seen = await _picture_and_hat(stage)
+	var feet := stage.view.feet_in_window()
+	var h := stage.view.character_height
+	var body := Rect2i(Vector2i(roundi(feet.x - 0.2 * h), roundi(feet.y - 0.8 * h)), Vector2i(roundi(0.4 * h), roundi(0.2 * h)))
+	# (Blue: more blue than green, as well as than red. Mint has more blue than red too.)
+	var blue := _pixels(seen[0], body, func(c: Color) -> bool: return c.b > c.r + 0.05 and c.b > c.g + 0.02)
+	_check(_choose(menu, Labels.text("menu.colour"), Labels.text("colour.mint")), "Colour > Mint")
+	await _close(menu)
+	_input(["move", 5, 5])
+	stage.set_hat("crown")
+	_check(stage.settings.colour == "mint" and stage.view.has_layers(), "shows the mate in mint, its picture drawn through the variant's shader")
+	seen = await _picture_and_hat(stage)
+	feet = stage.view.feet_in_window()
+	body = Rect2i(Vector2i(roundi(feet.x - 0.2 * h), roundi(feet.y - 0.8 * h)), Vector2i(roundi(0.4 * h), roundi(0.2 * h)))
+	var green := _pixels(seen[0], body, func(c: Color) -> bool: return c.g > c.r + 0.03 and c.g > c.b)
+	var still_blue := _pixels(seen[0], body, func(c: Color) -> bool: return c.b > c.r + 0.05 and c.b > c.g + 0.02)
+	top = seen[1]
+	w = seen[2]
+	var band := Rect2i(Vector2i(roundi(top.x - 0.3 * w), roundi(top.y - 0.2 * w)), Vector2i(roundi(0.6 * w), roundi(0.12 * w)))
+	var gold := _pixels(seen[0], band, func(c: Color) -> bool: return c.r > c.b + 0.2 and c.g > c.b + 0.1)
+	_check(blue.x > 0 and blue.y >= blue.x * 0.6 and green.x > 0 and green.y >= green.x * 0.4 and still_blue.y < blue.y / 2,
+		"Kori, pale blue (%d of %d pixels), is mint green now (%d of %d; %d still blue)" % [blue.y, blue.x, green.y, green.x, still_blue.y])
+	_check(gold.x > 0 and gold.y >= gold.x * 0.5, "and her crown keeps its gold (%d of %d pixels)" % [gold.y, gold.x])
+	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 10.0),
+		"with a hat and in a colour, standing quietly, the app rests as ever (%d frames a second; %s)" % [Engine.max_fps, _busy_with(stage)])
+
+	# Off again: the window as it was, nothing above the head, its own colours.
+	stage.set_hat("")
+	stage.set_colour("")
+	_check(await _until(func() -> bool: return stage.window.size.y == tall, 1.0) and not stage.view.has_layers(),
+		"No hat and Its own colours: the window is as it was, and the shader's layers go")
+	seen = await _picture_and_hat(stage)
+	top = seen[1]
+	var empty := _pixels(seen[0], Rect2i(Vector2i(roundi(top.x - 0.08 * w), roundi(top.y - 0.6 * w)), Vector2i(roundi(0.16 * w), roundi(0.4 * w))),
+		func(_c: Color) -> bool: return true)
+	_check(empty.x == 0, "and nothing is drawn above its head (%d pixels)" % empty.x)
 
 
 ## The middle of a mate's body, in screen pixels.
@@ -491,6 +619,9 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return not stage.brain.in_bed() and stage.brain.toy == MateBrain.Toy.NONE, 3.0),
 		"a click wakes it: it hops out, and the bed folds away")
 	_input(["move", 5, 5])
+
+	# ---- A hat and a colour, from the menu ----
+	await _hats_and_colours(stage, menu, resting)
 
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y

@@ -47,6 +47,9 @@ func _init() -> void:
 	is_rigged = true          # true: the brain sends arm and leg angles for us to draw
 	natural_facing = 1        # 1 if the drawing looks to the right, -1 if to the left
 	mouth = Vector2(0.0, 0.38)  # where a treat is held: forward of the middle, up from the feet
+	hat_width = 0.45          # how wide a hat it wears is, as a share of its height (see hat_spot)
+	hat_height = 0.75         # how high the top of its head is, standing (where hat_spot puts a hat)
+	main_colour = BODY        # the colour a colour variant turns into the variant's own colour
 
 
 ## Draws one frame of the character.
@@ -62,6 +65,14 @@ func paint(p: Painter, frame: CharacterFrame) -> void:
 	_draw_face(p, body_y + limbs.head_bob, limbs, frame.time)
 	_draw_arm(p, -1, body_y, limbs.arm_l, limbs.elbow_l)
 	_draw_arm(p, 1, body_y, limbs.arm_r, limbs.elbow_r)
+
+
+## Where a hat sits, if the player gives it one: on the top of its round body (which goes down as it
+## crouches, as in paint). x and y are in heights from the point between the feet, with y DOWN this
+## time (so above the feet is below 0); then how wide the hat is, and how far it tilts (degrees).
+func hat_spot(frame: CharacterFrame) -> Vector4:
+	var top := 0.42 - 0.18 * frame.limbs.crouch + 0.33
+	return Vector4(0.0, -top, hat_width, 0.0)
 
 
 ## The round body, with a lighter belly and a shine on top.

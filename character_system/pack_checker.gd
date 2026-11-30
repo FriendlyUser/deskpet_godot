@@ -55,9 +55,9 @@ static func report_for_folder(folder: String) -> String:
 		if key.begins_with("dance"):
 			label = "%s (\"%s\")" % [key, lazy.display_name]
 		var hand := ", hand on the rod at (%d, %d)" % [int(clip.grip_x), int(clip.grip_y)] if clip.has_grip() else ""
-		lines.append("  %-18s %3d frames, %5.2f s, %dx%d px, feet at (%d, %d)%s%s" % [
+		lines.append("  %-18s %3d frames, %5.2f s, %dx%d px, feet at (%d, %d)%s%s%s" % [
 			label, clip.frame_count(), clip.duration(), clip.frame_size.x, clip.frame_size.y,
-			int(clip.anchor_x), int(clip.anchor_y), hand, "" if clip.loop else ", plays once"])
+			int(clip.anchor_x), int(clip.anchor_y), hand, _hat_of(character, clip), "" if clip.loop else ", plays once"])
 		if not is_equal_approx(clip.shrink, 1.0):
 			lines.append("  %-18s note: shrunk to %d%% on loading because it is larger than %d px" % [
 				"", int(clip.shrink * 100.0), SpritePackLoader.max_frame_side])
@@ -111,6 +111,23 @@ static func report_for_folder(folder: String) -> String:
 
 	character.close()
 	return "\n".join(lines)
+
+
+## Where a hat sits in [param clip] of [param character], for its line in the report: where it is
+## usually (the middle one of its frames' places), in the frame's pixels, or that the pack says
+## where, or that it has none (see [member SpriteCharacter.hats]).
+static func _hat_of(character: SpriteCharacter, clip: SpriteClip) -> String:
+	var given: Variant = character.hats.get(clip.key)
+	if given is bool:
+		return ", no hat"
+	if given is Vector4:
+		return ", hat where character.json says"
+	var usual := HatSpots.usual(clip)
+	if not usual.is_finite():
+		return ", no hat"
+	var unit := clip.content_height
+	return ", hat at (%d, %d)%s" % [roundi(clip.anchor_x + usual.x * unit), roundi(clip.anchor_y + usual.y * unit),
+		" (put right in character.json)" if given != null else ""]
 
 
 ## Builds one report covering every character in the library.

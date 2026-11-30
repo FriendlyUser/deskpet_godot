@@ -19,6 +19,10 @@
     ]
   },
   "removeBackground": false,
+  "skin": [
+    "#8a664e",
+    "#8a5a4e"
+  ],
   "clips": {
     "idle": {
       "file": "idle_10x6.webp",

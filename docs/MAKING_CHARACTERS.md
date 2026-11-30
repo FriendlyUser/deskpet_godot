@@ -281,6 +281,11 @@ For the whole character:
 | `removeBackground` | `"auto"` (default), `false` to never touch the pictures, or a colour such as `"#00ff00"` to remove that colour even from pictures that already have transparency. |
 | `tolerance` | How close to the background colour a pixel must be to be removed, 0 to 200. Default 28. |
 | `normalize` | `true` scales every animation to the same height as idle. Useful when your pictures come in different sizes. |
+| `hats` | Where a hat sits ([Hats and colours](#hats-and-colours) below), for the animations where the place found in the pictures is not right: `{"walk": false}` for no hat in that animation; `{"sit": [forward, up, width]}` for one place in every frame, in character heights like `mouth` (a fourth number tilts it forward, in degrees); or `{"dance_spin": {"hold": [[12, 22]], "hide": [[40, 50]], "turn": [[30, 34]], "shift": [forward, up], "tilt": degrees, "width": w}}` (any of them) to keep the hat where it was before frames 12 to 22 (counting from 0), leave it off in frames 40 to 50, turn it round with the buddy in frames 30 to 34, where it spins round like a coin (it goes straight from where it is before them to where it is after them, and narrows as the buddy does), or move, tilt or size it in every frame. The scripts that draw the bundled buddies keep it. |
+| `hatWidth` | How wide a hat is, in character heights. Without it, about as wide as the top of the head in the idle animation. |
+| `hatUnder` | Anything on top of the head narrower than this many character heights is under the hat, not under its brim: a bun of hair, say (Hana's is `0.26`). Default `0.16`, which leaves out ears, horns, tufts and the tips of a flame. |
+| `skin` | The colours of its skin, such as `["#de9666", "#e8a47a"]` (at most four): a colour variant leaves them, and colours near them (their shading), as they are, so a person keeps their own face and hands. |
+| `mainColour` | The colour it mostly is, such as `"#7a9a5a"`, if the guess from the idle picture is wrong: a colour variant turns that colour into its own (see below). |
 
 For each animation, inside `clips` (the name on the left is the animation, as in the table of
 file names above):
@@ -304,6 +309,29 @@ file names above):
 
 Kori's own `character.json` (in `res://characters/kori`) is a real example with sheets,
 durations and anchors.
+
+### Hats and colours
+
+A mate can wear a hat and be shown in other colours (**Hat** and **Colour** in its menu). Nothing
+needs to be drawn for either.
+
+**Hats** sit on the top of the head, wherever it is in each frame: as each animation is loaded,
+the top of the drawing is found in every frame, passing over anything floating above it (a ball,
+a note, a moon) and anything thin sticking up (ears, horns, a sword held up). Something held up
+over the head, a cartwheel or a buddy that turns into bats can fool it, and a buddy that spins
+round like a coin needs to say so for its hat to turn with it (`turn`), so put a hat on your buddy
+on the desktop and watch it in each of its animations (**Dance move** and **Actions** in its menu
+play each one), and use `hats` in `character.json` where it is wrong. `--check-character` says
+where the hat usually is in each animation, in the frames' pixels.
+
+**Colour variants** turn the colour your buddy mostly is into the variant's own colour (a rose
+pink, a mint green...), and every other colour round the colour wheel by as much, as a palette
+swap does: lightness, shading and outlines stay. A person's skin should not turn green, so list
+its colours in `skin` (pick them from the picture's face: the middle tone and its shadow).
+
+A drawn character says where its hat goes with `hat_spot(frame)`, and sets `hat_width` and
+`main_colour` in `_init` (see the template, and Remix, whose hat sits on his headphones and tilts
+with his head).
 
 ### Making one with a script
 

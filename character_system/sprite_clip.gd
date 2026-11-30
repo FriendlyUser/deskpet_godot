@@ -20,6 +20,8 @@ var grip_y := NAN
 ## The colour of the picture there (for the fist the app draws round the rod's handle), or
 ## transparent when the picture has no hand there.
 var grip_colour := Color.TRANSPARENT
+## The colour the picture mostly is (the idle clip's, see [member CharacterBase.main_colour]).
+var main_colour := Color.TRANSPARENT
 ## Size of the drawn part of the character, in pixels of a frame.
 var content_width := 1.0
 var content_height := 1.0
@@ -29,6 +31,15 @@ var scale := 1.0
 var shrink := 1.0
 ## Width and height of every frame, in pixels.
 var frame_size := Vector2i(1, 1)
+## The clip's key in its pack ("idle", "dance_ice_skate"...).
+var key := ""
+## Where a hat sits in each frame: the middle of the top of the head (x, y) and how wide the head is
+## there (z), in pixels of a frame, worked out from the pictures as they are loaded (see
+## [HatSpots]); x is NAN in a frame with nothing drawn. Empty when the clip was made without them.
+var hats := PackedVector3Array()
+## How wide a hat is in each frame, as a share of its width, in a clip whose buddy turns round in
+## some frames (see [member HatSpots.Rule.turn]); empty in every other clip (1 in every frame).
+var hat_turns := PackedFloat32Array()
 
 
 ## True if the clip says where a hand holds a fishing rod.
@@ -112,3 +123,5 @@ func frame_at(time: float) -> Texture2D:
 func dispose() -> void:
 	_images.clear()
 	_textures.clear()
+	hats.clear()
+	hat_turns.clear()

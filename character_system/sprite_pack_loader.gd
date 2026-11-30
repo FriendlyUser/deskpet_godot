@@ -177,6 +177,23 @@ class PackOptions:
 	## Where the face is in each fishing clip ("faces" in character.json; see
 	## [member CharacterBase.faces]).
 	var faces := {}
+	## Where a hat sits in the clips that say so ("hats" in character.json; see
+	## [member SpriteCharacter.hats]).
+	var hats := {}
+	## How wide a hat is drawn, in character heights ("hatWidth" in character.json; see
+	## [member CharacterBase.hat_width]); 0 to work it out from the idle picture.
+	var hat_width := 0.0
+	## Anything on top of the head narrower than this (in heights) has the hat put on the head under
+	## it, not on top of it ("hatUnder" in character.json; see [constant HatSpots.THIN]).
+	var hat_under := HatSpots.THIN
+	## Where the top of the head usually is when the buddy stands about, in character heights from
+	## the feet (x right, y down): from the idle clip, once it is loaded (see [method HatSpots.steady]).
+	var hat_home := Vector2(NAN, NAN)
+	## The colours of its skin ("skin" in character.json; see [member CharacterBase.skin]).
+	var skin := PackedColorArray()
+	## The colour it mostly is ("mainColour" in character.json; see [member CharacterBase.main_colour]);
+	## transparent to work it out from the idle picture.
+	var main_colour := Color.TRANSPARENT
 	## False when some of the pack's pictures can only be read through Godot's importer
 	## (see [method read_image]); those are then decoded on the main thread.
 	var background_decoding := true
@@ -309,6 +326,7 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	var idle: SpriteClip = idle_result
 	var idle_height := idle.content_height
 	var idle_shrink := idle.shrink
+	options.hat_home = HatSpots.usual(idle)
 
 	var keys: Array = sources.keys()
 	keys.erase("idle")
@@ -335,6 +353,11 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	if made is SpriteCharacter:
 		(made as SpriteCharacter).mouth = options.mouth
 		(made as SpriteCharacter).faces = options.faces
+		(made as SpriteCharacter).hats = options.hats
+		(made as SpriteCharacter).skin = options.skin
+		(made as SpriteCharacter).main_colour = options.main_colour if options.main_colour.a > 0.0 else idle.main_colour
+		if options.hat_width > 0.0:
+			(made as SpriteCharacter).hat_width = options.hat_width
 	return made
 
 
@@ -387,6 +410,23 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 					and _is_number(face[1]) and _is_number(face[2]) and float(face[2]) > 0.0:
 				options.faces[clip] = Vector3(clampf(float(face[0]), -1.0, 1.0), clampf(float(face[1]), 0.0, 1.5),
 						clampf(float(face[2]), 0.01, 1.0))
+	var hats: Variant = root.get("hats")
+	if hats is Dictionary:
+		for clip: Variant in hats:
+			var spot: Variant = _hat_entry(hats[clip])
+			if clip is String and spot != null:
+				options.hats[normalise_key(clip)[0]] = spot
+	if _is_number(root.get("hatWidth")) and float(root["hatWidth"]) > 0.0:
+		options.hat_width = clampf(float(root["hatWidth"]), 0.05, 1.5)
+	if _is_number(root.get("hatUnder")):
+		options.hat_under = clampf(float(root["hatUnder"]), 0.02, 0.8)
+	var skin: Variant = root.get("skin")
+	if skin is Array:
+		for colour: Variant in skin:
+			if colour is String and Color.html_is_valid(colour) and options.skin.size() < ColourVariants.MOST_SKIN_COLOURS:
+				options.skin.append(Color.html(colour))
+	if root.get("mainColour") is String and Color.html_is_valid(root["mainColour"]):
+		options.main_colour = Color.html(root["mainColour"])
 	if _is_number(root.get("fps")):
 		options.fps = float(root["fps"])
 	if _is_number(root.get("tolerance")):
@@ -941,25 +981,50 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 	var out_w := maxi(1, roundi(crop.size.x * shrink))
 	var out_h := maxi(1, roundi(crop.size.y * shrink))
 
+	var content_w := bounds.size.x * shrink
+	var content_h := bounds.size.y * shrink
+	# Everything is drawn relative to the idle clip. Clips are assumed to share its pixel
+	# scale, so any difference in how much each was shrunk is cancelled out; or heights are
+	# matched outright when the pack asks for that.
+	var scale := src.scale
+	if src.key != "idle":
+		if options.normalize and idle_height > 0.0:
+			scale *= idle_height / maxf(1.0, content_h)
+		else:
+			scale *= idle_shrink / shrink
+	# How many of this clip's pixels make one character height (the idle clip's height), for
+	# finding where a hat goes (see HatSpots.find).
+	var unit := idle_height / scale if src.key != "idle" and idle_height > 0.0 else content_h
+
 	var pixel_art := options.pixel_art
+	# What character.json says about the clip's hats, if it says how to put them right. A clip whose
+	# buddy turns round in some frames, where its hat turns with it, also needs how wide the buddy is
+	# in each frame (see HatSpots.Rule.turn).
+	var given: Variant = options.hats.get(src.key)
+	var rule: HatSpots.Rule = given if given is HatSpots.Rule else null
+	var turns := rule != null and not rule.turn.is_empty()
 	var kept: Array[Image] = []
+	var places := PackedVector3Array()
+	var breadths := PackedFloat32Array()
 	# Every frame is worked on by itself, so they are shared out over a few threads: this is
 	# where most of the time of loading a clip goes.
-	for cell: Image in Parallel.map(frames, func(image: Image) -> Image:
+	for done: Array in Parallel.map(frames, func(image: Image) -> Array:
 			var cell := image.get_region(crop)
 			if shrink < 1.0:
 				cell.resize(out_w, out_h, Image.INTERPOLATE_LANCZOS)
+			# Where a hat sits, from the picture as it is now (its smaller copies are not made yet).
+			var spots := HatSpots.find(cell, unit, options.hat_under)
+			var breadth := HatSpots.breadth(cell, unit) if turns else NAN
 			# Give the invisible pixels round the edge the colour of their visible neighbours, so
 			# smoothing when the picture is scaled does not leave a dark rim round the character.
 			cell.fix_alpha_edges()
 			if not pixel_art:
 				# Smaller copies for when the mate is drawn small, so it stays smooth.
 				cell.generate_mipmaps()
-			return cell):
-		kept.append(cell)
-
-	var content_w := bounds.size.x * shrink
-	var content_h := bounds.size.y * shrink
+			return [cell, spots, breadth]):
+		kept.append(done[0])
+		places.append_array(done[1])
+		breadths.append(done[2])
 	var anchor_x: float
 	var anchor_y: float
 	if src.has_anchor:
@@ -970,17 +1035,13 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 		anchor_x = (bounds.position.x + bounds.size.x / 2.0 - crop.position.x) * shrink
 		anchor_y = (bounds.end.y - crop.position.y) * shrink
 
-	# Everything is drawn relative to the idle clip. Clips are assumed to share its pixel
-	# scale, so any difference in how much each was shrunk is cancelled out; or heights are
-	# matched outright when the pack asks for that.
-	var scale := src.scale
-	if src.key != "idle":
-		if options.normalize and idle_height > 0.0:
-			scale *= idle_height / maxf(1.0, content_h)
-		else:
-			scale *= idle_shrink / shrink
-
 	var clip := SpriteClip.create(kept, Vector2i(out_w, out_h))
+	clip.key = src.key
+	clip.hats = HatSpots.steady(rule.blanked(places) if rule != null else places, unit, Vector2(anchor_x, anchor_y),
+			options.hat_home)
+	if turns:
+		clip.hats = rule.turned(clip.hats)
+		clip.hat_turns = rule.turns_of(places, breadths, clip.hats, unit)
 	clip.ends = _end_times(durations)
 	clip.loop = src.loop
 	clip.anchor_x = anchor_x
@@ -989,6 +1050,9 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 		clip.grip_x = (src.grip.x - crop.position.x) * shrink
 		clip.grip_y = (src.grip.y - crop.position.y) * shrink
 		clip.grip_colour = _colour_at(kept[0], Vector2(clip.grip_x, clip.grip_y)) if not kept.is_empty() else Color.TRANSPARENT
+	if src.key == "idle" and not kept.is_empty() and options.main_colour.a <= 0.0:
+		# (What a colour variant turns: see ColourVariants. Once, from the first picture.)
+		clip.main_colour = ColourVariants.main_colour_of(kept[0], options.skin)
 	clip.content_width = content_w
 	clip.content_height = content_h
 	clip.scale = scale
@@ -1023,6 +1087,60 @@ static func _is_faint(frames: Array[Image], area: Rect2i) -> bool:
 			if data[i] > 12:
 				return false
 	return true
+
+
+# ---- Where a hat sits (see HatSpots) ------------------------------------------------
+
+## A clip's entry in "hats" in character.json (see [member SpriteCharacter.hats]): [code]false[/code]
+## for no hat in that clip; [code][x, y, width][/code] (or with a tilt in degrees, forward, as a fourth
+## number) for one place in every frame, in character heights, x forward of the middle and y up from
+## the feet, like "mouth"; or [code]{"shift": [x, y], "tilt": degrees, "width": w, "hide": [[first,
+## last], ...], "hold": [[first, last], ...], "turn": [[first, last], ...]}[/code] (any of them) to
+## put right the place found in each frame (see [HatSpots.Rule]). Returns false, a Vector4, a Rule, or null if it is
+## none of those.
+static func _hat_entry(value: Variant) -> Variant:
+	if value is bool and not value:
+		return false
+	if value is Dictionary:
+		var d: Dictionary = value
+		var rule := HatSpots.Rule.new()
+		var shift: Variant = d.get("shift")
+		if shift is Array and (shift as Array).size() == 2 and _is_number(shift[0]) and _is_number(shift[1]):
+			rule.shift = Vector2(clampf(float(shift[0]), -1.0, 1.0), clampf(float(shift[1]), -1.0, 1.0))
+		if _is_number(d.get("tilt")):
+			rule.tilt = clampf(float(d["tilt"]), -180.0, 180.0)
+		if _is_number(d.get("width")):
+			rule.width = clampf(float(d["width"]), 0.0, 1.5)
+		rule.hide = _frame_ranges(d.get("hide"))
+		rule.hold = _frame_ranges(d.get("hold"))
+		rule.turn = _frame_ranges(d.get("turn"))
+		return rule
+	if not value is Array:
+		return null
+	var list: Array = value
+	if list.size() < 3 or list.size() > 4:
+		return null
+	for number: Variant in list:
+		if not _is_number(number):
+			return null
+	return Vector4(clampf(float(list[0]), -1.0, 1.0), clampf(float(list[1]), -0.5, 2.0), clampf(float(list[2]), 0.05, 1.5),
+			clampf(float(list[3]), -180.0, 180.0) if list.size() == 4 else 0.0)
+
+
+## Ranges of frames from character.json: [code][first, last][/code], or a list of them; each first
+## and last frame counting from 0. Anything else is left out.
+static func _frame_ranges(value: Variant) -> Array[Vector2i]:
+	var ranges: Array[Vector2i] = []
+	if not value is Array:
+		return ranges
+	var list: Array = value
+	if list.size() == 2 and _is_number(list[0]) and _is_number(list[1]):
+		list = [list]
+	for each: Variant in list:
+		if each is Array and (each as Array).size() == 2 and _is_number(each[0]) and _is_number(each[1]):
+			var first := clampi(int(each[0]), 0, MAX_FRAMES_PER_CLIP)
+			ranges.append(Vector2i(first, clampi(int(each[1]), first, MAX_FRAMES_PER_CLIP)))
+	return ranges
 
 
 # ---- Background removal ---------------------------------------------------------------

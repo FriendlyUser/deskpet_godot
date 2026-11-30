@@ -90,6 +90,13 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
     "kori-fish-soon": ("Kori fishing with bites ten times as soon (reeling in, catches landing)",
                        {**STILL, "mates": [{"character": "kori"}]}, ["--fish-soon"]),
     "kori-lively": ("Kori as installed (walks and dances on its own)", {"mates": [{"character": "kori"}]}, []),
+    # (A hat and a colour variant: to compare with kori-still, remix-still and kori-dance.)
+    "kori-dressed": ("Kori standing about in a top hat, in mint (drawn through the colour shader)",
+                     {**STILL, "mates": [{"character": "kori", "hat": "top_hat", "colour": "mint"}]}, []),
+    "remix-dressed": ("Remix (drawn in code) standing about in a party hat, in gold",
+                      {**STILL, "mates": [{"character": "remix", "hat": "party", "colour": "gold"}]}, []),
+    "kori-dressed-dance": ("Kori dancing in a crown, in rose",
+                           {**STILL, "mates": [{"character": "kori", "hat": "crown", "colour": "rose"}]}, ["--dance"]),
 }
 DEFAULT_SCENARIOS = ["kori-still", "lark-still", "remix-still", "three-still", "kori-dance", "kori-nap", "kori-fish"]
 

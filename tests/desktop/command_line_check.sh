@@ -2,8 +2,9 @@
 # Runs every command-line option of the app and checks its exit code, what it prints and the
 # files it makes: checking buddies, exporting (GIF, sheet, frames, scaled, over a colour), adding
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
-# AI prompts, labels, the options that must be refused, starting the app seven ways (two of them
-# with a game of hide and seek on, two fishing), and Buddy Studio and two of its tools on their own.
+# AI prompts, labels, the options that must be refused, starting the app eight ways (two of them
+# with a game of hide and seek on, two fishing, one with every mate in a hat and a colour), and
+# Buddy Studio and two of its tools on their own.
 # Each one must also leave nothing behind when Godot shuts down (no "leaked at exit" or "still in
 # use at exit" line) and hit no script error.
 #
@@ -66,6 +67,10 @@ done
 # (By name rather than by folder, the buddy is looked for among the Workshop ones too, which asks
 # Steam: a switched-off one, which must not be left behind when the job quits.)
 run 0 "--check-character kori, by name" "Everything looks good" -- --check-character kori
+run 0 "--check-character says where the hat sits in each animation" "hat at \(" -- --check-character kori
+run 0 "--help lists --hat and --colour" "--colour <id>" -- --help
+run 2 "--hat with a hat there is not is refused (exit 2)" "-" -- --hat fedora
+run 2 "--colour with a colour there is not is refused (exit 2)" "-" -- --colour plaid
 run 1 "--check-character on a missing folder is a problem (exit 1)" "PROBLEM" -- --check-character /no/such/folder
 
 run 0 "--export a GIF" "-" -- --export pebble --clip dance --format gif --out "$OUT/gif"
@@ -129,7 +134,7 @@ run 2 "--character without a value is refused (exit 2)" "-" -- --character
 
 for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "--fresh --hide-and-seek" \
 		"--fresh --inside --character pebble --hide-and-seek" "--fresh --fish-soon --verbose" \
-		"--fresh --inside --character pebble --fish-soon --verbose"; do
+		"--fresh --inside --character pebble --fish-soon --verbose" "--fresh --character kori --hat crown --colour mint"; do
 	# Fishing runs go on long enough for a catch to land and lie about (and say so, with --verbose),
 	# so that what quits with it is a catch's window and its physics too.
 	frames=180

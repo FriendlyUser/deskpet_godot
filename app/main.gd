@@ -192,6 +192,14 @@ func _ready() -> void:
 		only.append(MateSettings.new(options.character))
 		settings.mates = only
 		settings.persist = false
+	if options.hat != "" or options.colour != "":
+		# A hat or colours to try on, for this run only (as --character is), where the build has them.
+		for mate in settings.mates:
+			if options.hat != "":
+				mate.hat = "" if options.hat == "none" else options.hat
+			if options.colour != "":
+				mate.colour = "" if options.colour == "own" else options.colour
+		settings.persist = false
 	clock.set_bpm(settings.bpm)
 	conductor = Conductor.new(clock)
 	# The party dances only the moves that are switched on.
@@ -1213,6 +1221,8 @@ func apply_settings() -> void:
 		for c in catches:
 			c.age = maxf(c.age, FishingCatch.LONGEST_SECONDS)
 	apply_perching()
+	for stage in stages:
+		stage.apply_look()  # (the hats and colours, as far as the build has them now)
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)

@@ -4,6 +4,14 @@ extends Node2D
 ## and the particles from what the [MateBrain] worked out. The [MateStage] asks for that
 ## ([method CanvasItem.queue_redraw]) only when the mate would look different from what is on
 ## screen: see [method picture] and [MatePicture].
+##
+## [b]Its look.[/b] A mate can wear a hat ([HatArt]) and be shown in a colour variant
+## ([ColourVariants]): see [method set_look]. The hat is shapes like the shadow's, put on the head
+## where it is in each frame ([method CharacterBase.hat_spot]) with the body's own transform. A buddy
+## drawn in code is recoloured as it is painted; a picture buddy's picture is drawn through the
+## variant's shader on a canvas item of its own, with the shadow and the toys behind it on another,
+## both drawn before this node's own drawing (see [method _draw]): the hat, sparkles and everything
+## else in front are never recoloured.
 
 ## The brain whose mate is drawn.
 var brain: MateBrain
@@ -32,6 +40,11 @@ var drawn_catch: FishingCatch
 ## The most lines a note's text is broken into (see [method announce]).
 const NOTE_LINES := 3
 
+## The hat the mate wears ([constant HatArt.HATS]; "" for none) and the colour variant it is shown
+## in ([constant ColourVariants.VARIANTS]; "" for its own colours): see [method set_look].
+var hat := ""
+var colour := ""
+
 var _frame := CharacterFrame.new()
 # The shapes of one drawing, collected so they are drawn together (see _draw).
 var _shapes := ShapeBatch.new()
@@ -42,6 +55,16 @@ var _note_text := ""
 var _note_left := 0.0
 var _note_age := 0.0
 var _note_box: StyleBoxFlat
+
+# The look (hat and colour) as one number, for the picture's key (see picture()).
+var _look_key := 0
+# The colour variant as it applies to the character, or null for its own colours.
+var _look: ColourVariants.Look = null
+# A picture buddy in a colour variant is drawn on two canvas items of its own, children of this
+# node's, drawn before it (see _draw): the toys behind it and its shadow, then the picture through
+# the variant's shader. Invalid when not needed (see _update_layers).
+var _back_item := RID()
+var _picture_item := RID()
 
 
 ## Shows a little note above the mate for [param seconds]: [param title] small and gold (such
@@ -78,15 +101,105 @@ func use_character(new_character: CharacterBase) -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	else:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_update_layers()
 	queue_redraw()
 
 
-## Draws the shadow, the character and the particles, back to front. Everything made of shapes
-## is collected in one [ShapeBatch] and drawn in one go: the shadow, a character drawn in code
-## and the particles are then one draw call, however many shapes they have. (A picture
-## character's picture goes between the shadow and the particles, so for it they are two.)
+## Puts [param new_hat] on the mate ([constant HatArt.HATS], "" for none) and shows it in the colour
+## variant [param new_colour] ([constant ColourVariants.VARIANTS], "" for its own colours). One it
+## does not know counts as none. Drawn again straight away (the look is in [method picture]'s key).
+func set_look(new_hat: String, new_colour: String) -> void:
+	hat = new_hat if HatArt.is_known(new_hat) else ""
+	colour = new_colour if ColourVariants.is_known(new_colour) else ""
+	_look_key = (HatArt.HATS.find(hat) + 1) * 256 + ColourVariants.VARIANTS.find(colour) + 1
+	_update_layers()
+	queue_redraw()
+
+
+## How far the mate's hat reaches above the mate's own height, in character heights (0 with none,
+## or with a hat that stays lower than that, on a head below the top of the character, say): the
+## room its window leaves above it (see [method MateStage._apply_layout]).
+func hat_room() -> float:
+	if hat == "" or character == null:
+		return 0.0
+	return maxf(0.0, character.hat_height + HatArt.reach_of(hat, character.hat_width) - 1.0)
+
+
+## The colour variant as it applies to the character now, or null for its own colours.
+func look() -> ColourVariants.Look:
+	return _look
+
+
+# Works out the colour variant for the character, and makes the canvas items a picture in a colour
+# variant is drawn on, or lets go of them when they are not needed (its own colours, or a character
+# drawn in code, which is recoloured as it is painted).
+func _update_layers() -> void:
+	_look = ColourVariants.look(colour, character) if character != null and colour != "" else null
+	var wanted := _look != null and character is SpriteCharacter
+	if not wanted:
+		_free_layers()
+		return
+	if not _picture_item.is_valid():
+		_back_item = _new_layer(0)
+		_picture_item = _new_layer(1)
+	RenderingServer.canvas_item_set_material(_picture_item, _look.material().get_rid())
+	# (An item of the RenderingServer's own does not take its parent's filter: a pixel-art buddy
+	# would come out blurred, and a smooth one without its smaller copies.)
+	var filter := RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST if character.pixel_art \
+			else RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	RenderingServer.canvas_item_set_default_texture_filter(_back_item, filter)
+	RenderingServer.canvas_item_set_default_texture_filter(_picture_item, filter)
+
+
+# A canvas item of the RenderingServer's, a child of this node's, drawn before this node's own
+# drawing, [param index]th of those.
+func _new_layer(index: int) -> RID:
+	var item := RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(item, get_canvas_item())
+	RenderingServer.canvas_item_set_draw_behind_parent(item, true)
+	RenderingServer.canvas_item_set_draw_index(item, index)
+	return item
+
+
+# Lets go of the canvas items of _update_layers, if there are any.
+func _free_layers() -> void:
+	if _picture_item.is_valid():
+		RenderingServer.free_rid(_picture_item)
+		RenderingServer.free_rid(_back_item)
+	_picture_item = RID()
+	_back_item = RID()
+
+
+## True while a picture in a colour variant is drawn on canvas items of the view's own (see
+## [method set_look]).
+func has_layers() -> bool:
+	return _picture_item.is_valid()
+
+
+## The canvas items a picture in a colour variant is drawn on: the one behind it (its shadow and the
+## toys behind it) and the picture's own; invalid ones when there are none.
+func layers() -> Array[RID]:
+	return [_back_item, _picture_item]
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_free_layers()  # (the RenderingServer's own items do not go with the node)
+
+
+## Draws the shadow, the character, its hat and the particles, back to front. Everything made of
+## shapes is collected in one [ShapeBatch] and drawn in one go: the shadow, a character drawn in
+## code, its hat and the particles are then one draw call, however many shapes they have. (A
+## picture character's picture goes between the shadow and the particles, so for it they are two.)
 ## Fewer draw calls matter most where pictures are drawn in software, without a graphics card.
+## [br]A picture in a colour variant is drawn on canvas items of the view's own instead (see
+## [method set_look]): the toys behind it and its shadow on one, the picture on the other, both
+## drawn before what is drawn here; the hat and everything in front are drawn here as ever.
 func _draw() -> void:
+	if _picture_item.is_valid():
+		# (Emptied first, whatever is drawn this time: a mate hidden behind a bush shows nothing.)
+		RenderingServer.canvas_item_clear(_back_item)
+		RenderingServer.canvas_item_clear(_picture_item)
 	if brain == null or character == null:
 		return
 	var h := character_height
@@ -116,7 +229,14 @@ func _draw() -> void:
 	if not (toy == MateBrain.Toy.BED and brain.in_bed()):
 		MateRenderer.draw_floor(self, Vector2(feet.x, floor_y), h, character.aspect_ratio, lift, brain.energy, brain.beat, _shapes)
 
-	MateRenderer.draw_character(self, character, h, feet, brain.body, brain.facing, current_frame(), _shapes)
+	var frame := current_frame()
+	if _picture_item.is_valid():
+		_shapes.draw_on_item(_back_item)
+		(character as SpriteCharacter).draw_picture(_picture_item,
+			MateRenderer.character_transform(character, h, feet, brain.body, brain.facing), h, frame)
+	else:
+		MateRenderer.draw_character(self, character, h, feet, brain.body, brain.facing, frame, _shapes)
+	_add_hat(h, feet, frame)
 	if toy != MateBrain.Toy.NONE:
 		ToyArt.add_in_front(_shapes, brain, toy_at, h)
 	if brain.stick_t >= 0.0:
@@ -129,7 +249,7 @@ func _draw() -> void:
 			BushArt.draw(self, bush, bush.rect(game.floor_y), origin)
 	if fishing != null and fishing.holding():
 		_shapes.draw_on(self)
-		var rod := FishingRod.pose(brain, character, feet, h, fishing.rod_angle, fishing.rod_bend)
+		var rod := FishingRod.pose(brain, character, feet, h, fishing.rod_angle, fishing.rod_bend, colour)
 		FishingArt.draw_gear(self, fishing, rod, origin)
 		if fishing.alert > 0.0:
 			FishingArt.draw_alert(self, feet - Vector2(0.0, (brain.body.y + 1.2) * h), h, clampf(fishing.alert * 3.0, 0.0, 1.0))
@@ -143,6 +263,19 @@ func _draw() -> void:
 
 	if _note_left > 0.0:
 		_draw_note(feet, h)
+
+
+# Adds the hat to the shapes, on the head where it is in [param frame], with the body's own
+# transform (so it leans, spins, squashes and turns round with the mate).
+func _add_hat(h: float, feet: Vector2, frame: CharacterFrame) -> void:
+	if hat == "":
+		return
+	var spot := character.hat_spot(frame)
+	if not spot.is_finite() or spot.z <= 0.0:
+		return
+	var xform := MateRenderer.character_transform(character, h, feet, brain.body, brain.facing) \
+			* HatArt.place(spot, h, character.natural_facing, character.hat_turn(frame))
+	HatArt.add_kept(_shapes, hat, spot.z * h, xform)
 
 
 func _draw_particles(h: float) -> void:
@@ -184,6 +317,7 @@ func current_frame() -> CharacterFrame:
 	_frame.energy = brain.energy
 	_frame.trail = brain.trail
 	_frame.height = character_height
+	_frame.colour = colour
 	return _frame
 
 
@@ -199,6 +333,10 @@ func picture() -> MatePicture:
 	if brain == null or character == null:
 		return null
 	var picture := MatePicture.take(brain, character, character_height, feet_in_window(), current_frame(), announcing())
+	# Its hat and its colours: a change is drawn straight away. (Always there, so the key keeps its
+	# length. A hat on a picture buddy moves with its pictures, which are in the key already, and one
+	# on a buddy drawn in code with its head, which is in its drifting parts: see MatePicture.)
+	picture.key.append(_look_key)
 	if fishing != null and fishing.holding():
 		# The rod, the line and the float: drawn again whenever they change (see Fishing.rod_serial;
 		# the pond's ripples are drawn in its own window).
@@ -244,7 +382,7 @@ func _draw_note(feet: Vector2, h: float) -> void:
 		lines = NOTE_LINES
 	var title_w := font.get_string_size(_note_title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x
 	var size := Vector2(minf(maxf(title_w, text_w) + 18.0, widest), title_size + text_h + 16.0)
-	var top := feet.y - (brain.body.y + 1.3) * h - size.y
+	var top := feet.y - (brain.body.y + 1.3 + hat_room()) * h - size.y
 	var box := Rect2(Vector2(clampf(feet.x - size.x / 2.0, 4.0, maxf(4.0, room.x - size.x - 4.0)), maxf(4.0, top)), size)
 	var alpha := clampf(minf(_note_age * 4.0, _note_left * 2.0), 0.0, 1.0)
 	if _note_box == null:

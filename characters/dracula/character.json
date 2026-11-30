@@ -19,6 +19,28 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_bat_swarm": {
+      "hide": [
+        [
+          31,
+          98
+        ]
+      ]
+    },
+    "dance_night_flight": {
+      "hide": [
+        [
+          35,
+          241
+        ]
+      ]
+    }
+  },
+  "skin": [
+    "#f6dede",
+    "#dec6c6"
+  ],
   "clips": {
     "idle": {
       "file": "idle_10x17.webp",

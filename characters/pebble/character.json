@@ -19,6 +19,20 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_belly_slide": {
+      "turn": [
+        [
+          43,
+          46
+        ],
+        [
+          69,
+          71
+        ]
+      ]
+    }
+  },
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",

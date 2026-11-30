@@ -13,9 +13,13 @@ class_name MatePicture
 ##   every frame, but inside the window only its walking clip changes: see
 ##   [member MateView.whole_pixels].)
 ## [br]- [b]Things that change in steps[/b] ([member key]): the character and its size, which picture
-##   of a picture character's clip is showing, which way it faces, the face it pulls, and the
-##   tick of a drawn character's own little animations ([method CharacterBase.picture_key]).
-##   Any change is drawn straight away.
+##   of a picture character's clip is showing, which way it faces, the face it pulls, the
+##   tick of a drawn character's own little animations ([method CharacterBase.picture_key]), and
+##   its hat and colours ([method MateView.set_look], added by [method MateView.picture]).
+##   Any change is drawn straight away. (A hat moves with what it sits on: with the pictures of a
+##   picture character, and with the head of a drawn one, which drifts as below; the tip of a tall
+##   hat may then lag a pixel or so behind a slowly tilting head, so a mate with a hat is never
+##   drawn more often than without.)
 ## [br]- [b]Things that drift[/b]: where the feet are in the window, breathing, a head tilt, the arms.
 ##   Each is kept as the number of pixels it moves the drawing by, and the mate is drawn again
 ##   once some part of it would be [constant TOLERANCE] pixels or more from where it is on screen.

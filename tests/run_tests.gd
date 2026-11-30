@@ -161,6 +161,7 @@ func _initialize() -> void:
 	_test_features()
 	_test_petting_and_treats()
 	_test_toys()
+	_test_hats_and_colours()
 	_test_gestures()
 	_test_steam()
 	_test_autostart()
@@ -212,6 +213,7 @@ func _process(_delta: float) -> bool:
 		_test_settings_options()
 		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
+		_test_looks_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
 	if _frames_run < 4:
@@ -2423,7 +2425,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish|hat|colour)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -3983,6 +3985,8 @@ func _test_features() -> void:
 		"bed": ["Go to bed", "patchwork quilt"],
 		"trampoline": ["Bounce on the trampoline", "somersault"],
 		"perching": ["Climb onto a window", "Perch on other windows", "Up on your windows", "title bar"],
+		"hats": ["[b]Hat[/b]", "party hat", "[b]No hat[/b]", "--hat"],
+		"colours": ["[b]Colour[/b]", "[b]Its own colours[/b]", "--colour"],
 	}
 	var everything := _help_text()
 	var original := BuddyConfig.current()
@@ -4304,6 +4308,535 @@ func _test_toys() -> void:
 	_check(is_equal_approx(brain.foot_x, bed_x) and brain.in_bed()
 		and absf(other.foot_x - bed_x) >= MateCrowd.half_width(brain) + MateCrowd.half_width(other) - 2.0,
 		"a mate beside the bed is eased off it, and the one in bed stays put (%.0f apart)" % absf(other.foot_x - bed_x))
+	library.close_all()
+
+
+func _test_hats_and_colours() -> void:
+	print("Hats and colours")
+	# ---- The hats, drawn in code ---------------------------------------------------------------
+	var counts := {}
+	var unlabelled := PackedStringArray()
+	for hat: String in HatArt.HATS:
+		var batch := ShapeBatch.new()
+		HatArt.add(batch, hat, 60.0, Transform2D(0.0, Vector2(100.0, 100.0)))
+		counts[hat] = batch.shapes
+		if not Labels.DEFAULTS.has("hat." + hat) or HatArt.height_of(hat) <= 0.0 or HatArt.reach_of(hat, 0.4) <= 0.0:
+			unlabelled.append(hat)
+	var none := ShapeBatch.new()
+	HatArt.add(none, "", 60.0, Transform2D.IDENTITY)
+	HatArt.add(none, "fedora", 60.0, Transform2D.IDENTITY)
+	HatArt.add_kept(none, "", 60.0, Transform2D.IDENTITY)
+	HatArt.add_kept(none, "fedora", 60.0, Transform2D.IDENTITY)
+	var shapely := counts.values().all(func(n: int) -> bool: return n > 3 and n <= 20)
+	_check(shapely and none.shapes == 0 and unlabelled.is_empty() and Labels.DEFAULTS.has("hat.none") and HatArt.is_known("")
+		and not HatArt.is_known("fedora") and HatArt.reach_of("", 0.4) == 0.0,
+		"every hat is a handful of shapes (at most 20: %s), with a name and a height; no hat, or one it does not know, is none" % [counts])
+	# Each hat is worked out once for a width and kept; the copy is exactly the shapes worked out
+	# afresh, moved, with or without shapes before it in the batch.
+	var differ := PackedStringArray()
+	for hat: String in ["flowers", "santa"]:
+		for width: float in [61.3, 33.0]:
+			for between: bool in [false, true]:
+				var xform := Transform2D(0.4, Vector2(1.2, 0.9), 0.1, Vector2(140.0, 77.0))
+				var kept := ShapeBatch.new()
+				var fresh := ShapeBatch.new()
+				if between:
+					for each: ShapeBatch in [kept, fresh]:
+						each.add_fill(Painter.ellipse_pixels(Vector2(20.0, 30.0), 10.0, 6.0), Color.ORANGE)
+				HatArt.add_kept(kept, hat, width, xform)
+				HatArt.add(fresh, hat, roundf(width), xform)
+				var close := kept.vertices.size() == fresh.vertices.size()
+				for i in range(mini(kept.vertices.size(), fresh.vertices.size())):
+					close = close and kept.vertices[i].is_equal_approx(fresh.vertices[i])
+				if not close or kept.colors != fresh.colors or kept.indices != fresh.indices or kept.shapes != fresh.shapes:
+					differ.append("%s %.1f%s" % [hat, width, " (after a shape)" if between else ""])
+	var first := 2000
+	for i in range(HatArt.KEPT_HATS + 3):
+		HatArt.add_kept(ShapeBatch.new(), "crown", first + i, Transform2D.IDENTITY)
+	var crown := HatArt.HATS.find("crown")
+	_check(differ.is_empty() and HatArt._kept_hats.size() == HatArt.KEPT_HATS and not HatArt._kept_hats.has(Vector2i(crown, first + 2))
+		and HatArt._kept_hats.has(Vector2i(crown, first + 3)) and counts["flowers"] <= 15,
+		"a hat is drawn from a copy kept for its width (the flower crown is %d shapes), exactly as if worked out afresh, and %d at most are kept, the oldest let go of first: %s"
+			% [counts["flowers"], HatArt.KEPT_HATS, differ])
+	# Its back is at the back of the head: a hat is mirrored for pictures that face left.
+	var spot := Vector4(0.02, -0.9, 0.4, 5.0)
+	var right := HatArt.place(spot, 100.0, 1)
+	var left := HatArt.place(spot, 100.0, -1)
+	_check(right.origin.is_equal_approx(left.origin) and right.x.is_equal_approx(-left.x) and right.y.is_equal_approx(left.y)
+		and right.origin.is_equal_approx(Vector2(2.0, -90.0) + Vector2(0.0, HatArt.SINK * 40.0).rotated(deg_to_rad(5.0))),
+		"a hat sits on its spot, tilted as it is and a little sunk into the head, its back (a Santa hat's flop) behind the head whichever way the picture faces")
+	var narrowed := HatArt.place(spot, 100.0, 1, 0.25)
+	_check(narrowed.origin.is_equal_approx(right.origin) and narrowed.x.is_equal_approx(right.x * 0.25) and narrowed.y.is_equal_approx(right.y),
+		"a hat turned round with its buddy is narrower, not shorter")
+	# A head that moved on while nothing was found in the frames between is followed, not held where
+	# it was (a hundred pixels a height: it may go twelve a frame).
+	var lost := Vector3(NAN, NAN, NAN)
+	var moved := HatSpots.steady(PackedVector3Array([Vector3(50, 20, 30), Vector3(50, 20, 30), lost, lost, lost, lost,
+		Vector3(80, 20, 30), Vector3(80, 20, 30), Vector3(80, 20, 30), Vector3(80, 20, 30)]), 100.0, Vector2(50, 120), Vector2(NAN, NAN))
+	_check(is_equal_approx(moved[3].x, 80.0) and is_equal_approx(moved[4].x, 80.0) and not moved[1].is_finite(),
+		"a head that moved on in frames where nothing was found is followed: %s" % [moved])
+	# A head that drops further than that in one frame (a dive) is followed at once; something that
+	# appears higher up (a moon behind it) is not, for a while.
+	var high := Vector3(50, 20, 30)
+	var low := Vector3(52, 60, 30)
+	var dived := HatSpots.steady(PackedVector3Array([high, high, high, high, low, low, low, low, low, low, low, low]), 100.0,
+		Vector2(50, 120), Vector2(NAN, NAN))
+	var mooned := HatSpots.steady(PackedVector3Array([low, low, low, low, high, high, high, high, low, low, low, low]), 100.0,
+		Vector2(50, 120), Vector2(NAN, NAN))
+	_check(dived[2].is_equal_approx(low) and dived[3].is_equal_approx(low) and mooned[2].is_equal_approx(low),
+		"a head that drops further than a step at once is followed down, and the hat does not jump up to what appears above it: %s %s" % [dived, mooned])
+
+	# ---- The colour variants -----------------------------------------------------------------
+	var library := CharacterLibrary.new()
+	library.scan()
+	var kori := library.load_character("kori")
+	var remix := library.load_character("remix")
+	var hana := library.load_character("hana")
+	var no_labels := PackedStringArray()
+	for variant: String in ColourVariants.VARIANTS:
+		if not Labels.DEFAULTS.has("colour." + variant):
+			no_labels.append(variant)
+	var red := Color(0.85, 0.15, 0.2, 0.7)
+	_check(no_labels.is_empty() and Labels.DEFAULTS.has("colour.own") and ColourVariants.is_known("") and not ColourVariants.is_known("teal")
+		and ColourVariants.look("", kori) == null and ColourVariants.look("teal", kori) == null and ColourVariants.apply(red, "", kori) == red,
+		"every colour variant has a name; its own colours, or one it does not know, change nothing")
+	var wrong := PackedStringArray()
+	for variant: String in ColourVariants.VARIANTS:
+		var look := ColourVariants.look(variant, kori)
+		for colour: Color in [Color.BLACK, Color.WHITE]:
+			var shown := look.apply(colour)
+			if Vector3(shown.r - colour.r, shown.g - colour.g, shown.b - colour.b).length() > 0.12 and variant != "midnight" and variant != "snow":
+				wrong.append("%s turns %s into %s" % [variant, colour.to_html(false), shown.to_html(false)])
+		for colour: Color in [red, Color(0.2, 0.9, 0.3, 0.25), Color(0.5, 0.5, 0.5), kori.main_colour]:
+			var shown := look.apply(colour)
+			if not is_equal_approx(shown.a, colour.a) or shown.r < 0.0 or shown.g > 1.0 or shown.b > 1.0 or shown.r > 1.0:
+				wrong.append("%s spoils %s: %s" % [variant, colour, shown])
+		# The colour the buddy mostly is takes the variant's hue.
+		var own := ColourVariants.to_yiq(Vector3(kori.main_colour.r, kori.main_colour.g, kori.main_colour.b))
+		var shown := look.apply(kori.main_colour)
+		var turned := ColourVariants.to_yiq(Vector3(shown.r, shown.g, shown.b))
+		var target := deg_to_rad(float(ColourVariants.PARAMETERS[variant][0]))
+		if variant != "snow" and absf(angle_difference(atan2(turned.z, turned.y), target)) > deg_to_rad(12.0):
+			wrong.append("%s gives Kori's own colour (hue %.0f) the hue %.0f, not %.0f" % [variant, rad_to_deg(atan2(own.z, own.y)),
+				rad_to_deg(atan2(turned.z, turned.y)), rad_to_deg(target)])
+	_check(wrong.is_empty(), "each variant turns the buddy's own colour to its hue, keeps black outlines, white highlights and see-through parts, and stays in range: %s" % [wrong])
+	# A person keeps their skin; the rest of them changes.
+	var skin_kept := hana.skin.size() >= 1
+	for variant: String in ColourVariants.VARIANTS:
+		var look := ColourVariants.look(variant, hana)
+		for colour in hana.skin:
+			skin_kept = skin_kept and look.apply(colour).is_equal_approx(colour)
+		skin_kept = skin_kept and not look.apply(Color(0.15, 0.35, 0.4)).is_equal_approx(Color(0.15, 0.35, 0.4))
+	_check(skin_kept, "a person's skin (Hana's) is the same in every variant, and her clothes are not")
+	# The colour a picture is mostly: the commonest hue, apart from greys and skin.
+	var image := Image.create(60, 60, false, Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(0, 0, 60, 40), Color("#3fa040"))  # green, most of it
+	image.fill_rect(Rect2i(0, 40, 60, 12), Color("#d02020"))  # red, less of it
+	image.fill_rect(Rect2i(0, 52, 60, 8), Color("#808080"))  # grey
+	var greens := ColourVariants.main_colour_of(image, PackedColorArray())
+	var reds := ColourVariants.main_colour_of(image, PackedColorArray([Color("#3fa040")]))
+	var grey := Image.create(20, 20, false, Image.FORMAT_RGBA8)
+	grey.fill(Color(0.4, 0.4, 0.4))
+	_check(greens.g > greens.r and greens.g > greens.b and reds.r > reds.g and ColourVariants.main_colour_of(grey, PackedColorArray()).a == 0.0
+		and kori.main_colour.b > kori.main_colour.r and remix.main_colour.a > 0.0,
+		"a buddy's own colour is the commonest one in its idle picture (green), apart from its skin (then red); a grey one has none")
+	var made := ColourVariants.look("mint", kori).material()
+	var skinned := ColourVariants.look("mint", hana).material()
+	_check(made == ColourVariants.look("mint", kori).material() and made.shader == ColourVariants.shader(false)
+		and made.get_shader_parameter("curve") == ColourVariants.look("mint", kori).curve and made.get_shader_parameter("skin") == null
+		and skinned.shader == ColourVariants.shader(true) and not made.shader.code.contains("skin")
+		and (skinned.get_shader_parameter("skin") as PackedVector3Array).size() == ColourVariants.MOST_SKIN_COLOURS,
+		"a look is made once, with its material and the shader's settings; only a character with skin has the shader's sums for it")
+
+	# ---- Where a hat sits on a picture buddy -------------------------------------------------
+	# A made-up buddy 120 by 160 pixels a frame: a round head on a body, with two thin ears, its head
+	# bobbing a little; in two frames a ball in the air over its head. And a dance in which its head
+	# flies up off its body and back (a little further each frame, as Frankie's does), and one in
+	# which it spins round like a coin (narrower in frames 1 to 3, edge on in frame 2).
+	var dir := SCRATCH.path_join("hat_pack")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var bobs := [0, 2, 4, 6, 4, 2]
+	var lifts := [0, 8, 16, 24, 16, 8]
+	var sheet := Image.create(720, 160, false, Image.FORMAT_RGBA8)
+	var tossed := Image.create(720, 160, false, Image.FORMAT_RGBA8)
+	for k in range(6):
+		for each: Image in [sheet, tossed]:
+			var x0 := k * 120
+			var up: int = lifts[k] if each == tossed else bobs[k]
+			each.fill_rect(Rect2i(x0 + 35, 80, 50, 75), Color("#5a8ad0"))
+			for y in range(160):
+				for x in range(120):
+					var head := Vector2(x - 60, y - 60 + up).length() <= 28.0
+					var ear := (absi(x - 41) <= 3 or absi(x - 79) <= 3) and y >= 12 - up and y <= 40 - up
+					var floating := each == sheet and (k == 1 or k == 2) and Vector2(x - 60, y - 8).length() <= 3.6
+					if head or ear or floating:
+						each.set_pixel(x0 + x, y, Color("#5a8ad0"))
+	var widths := [1.0, 0.6, 0.15, 0.6, 1.0, 1.0]
+	var spun := Image.create(720, 160, false, Image.FORMAT_RGBA8)
+	for k in range(6):
+		for y in range(160):
+			for x in range(120):
+				var u: float = (x - 60) / float(widths[k]) + 60.0
+				var body := u >= 35.0 and u < 85.0 and y >= 80 and y < 155
+				var head := Vector2(u - 60.0, y - 60).length() <= 28.0
+				var ear := (absf(u - 41.0) <= 3.0 or absf(u - 79.0) <= 3.0) and y >= 12 and y <= 40
+				if body or head or ear:
+					spun.set_pixel(k * 120 + x, y, Color("#5a8ad0"))
+	sheet.save_png(dir.path_join("idle_6x1.png"))
+	tossed.save_png(dir.path_join("dance_toss_6x1.png"))
+	spun.save_png(dir.path_join("dance_spin_6x1.png"))
+	for clip: String in ["walk", "sit", "dance_held", "dance_hidden"]:
+		sheet.save_png(dir.path_join(clip + "_6x1.png"))
+	var json := FileAccess.open(dir.path_join("character.json"), FileAccess.WRITE)
+	json.store_string(JSON.stringify({"name": "Hatty", "facing": "left", "skin": ["#ffd2b4", "nonsense"], "mainColour": "#336699",
+		"hats": {"walk": false, "sit": [0.1, 0.9, 0.3], "dance_held": {"hold": [[1, 2]], "shift": [0.05, 0.02]},
+			"dance_hidden": {"hide": [0, 0]}, "dance_spin": {"turn": [[1, 3]]}, "nap": "nonsense"}}))
+	json.close()
+	var loaded: Variant = SpritePackLoader.load_pack("hatty", dir)
+	_check(loaded is SpriteCharacter, "a made-up buddy with hats in its character.json loads")
+	if loaded is SpriteCharacter:
+		var hatty: SpriteCharacter = loaded
+		hatty.load_now(true)
+		var idle := hatty.get_clip("idle").frames(true)
+		var places := PackedStringArray()
+		var on_head := idle.hats.size() == 6
+		for i in range(idle.hats.size()):
+			var at := idle.hats[i]
+			places.append("(%.0f, %.0f, %.0f)" % [at.x - idle.anchor_x, at.y - idle.anchor_y, at.z])
+			# The head's top is 123 pixels above the feet (and its bob), in the middle; it is about 41
+			# pixels across a little below that.
+			on_head = on_head and absf(at.x - idle.anchor_x) <= 3.0 and absf(at.y - idle.anchor_y + 123.0 + bobs[i]) <= 3.0 \
+					and absf(at.z - 41.0) <= 8.0
+		_check(on_head, "the hat sits on the top of the head, between the ears, and not on the ball in the air: %s" % [places])
+		var toss := hatty.get_clip("dance_toss").frames(true)
+		var followed := toss.hats.size() == 6
+		places.clear()
+		for i in range(toss.hats.size()):
+			places.append("%.0f" % (toss.hats[i].y - toss.anchor_y))
+			followed = followed and absf(toss.hats[i].y - toss.anchor_y + 123.0 + lifts[i]) <= 3.0
+		_check(followed, "a head that flies off keeps its hat, frame by frame: %s" % [places])
+		var frame := CharacterFrame.new()
+		frame.clip = "walk"
+		var walk := hatty.hat_spot(frame)
+		frame.clip = "sit"
+		var sit := hatty.hat_spot(frame)
+		frame.clip = "idle"
+		var idle_spot := hatty.hat_spot(frame)
+		frame.clip = "dance_held"
+		var held := PackedVector4Array()
+		for i in range(6):
+			frame.clip_time = i * 0.1 + 0.05
+			held.append(hatty.hat_spot(frame))
+		frame.clip = "dance_hidden"
+		frame.clip_time = 0.05
+		var hidden := hatty.hat_spot(frame)
+		frame.clip_time = 0.15
+		var shown := hatty.hat_spot(frame)
+		# (Facing left: forward is to the left, -x; a shift up is a smaller y.)
+		_check(not walk.is_finite() and sit.is_equal_approx(Vector4(-0.1, -0.9, 0.3, 0.0)) and idle_spot.is_finite()
+			and is_equal_approx(idle_spot.z, hatty.hat_width) and hatty.hat_width > 0.2 and hatty.hat_width < 0.35,
+			"character.json can say there is no hat in a clip (walk), or where it is (sit, facing left); elsewhere it is where the picture says, as wide as the head: %s %s %.2f" % [sit, idle_spot, hatty.hat_width])
+		_check(held[1].is_equal_approx(held[0]) and held[2].is_equal_approx(held[0]) and not held[3].is_equal_approx(held[0])
+			and absf(held[0].x - idle_spot.x + 0.05) < 0.01 and absf(held[0].y - idle_spot.y + 0.02) < 0.01
+			and not hidden.is_finite() and shown.is_finite(),
+			"and hold the hat where it was for some frames, move it, or leave it off for some: %s, %s" % [held, hidden])
+		frame.clip = "dance_spin"
+		var turns := PackedFloat32Array()
+		var spun_at := PackedVector4Array()
+		for i in range(6):
+			frame.clip_time = i * 0.1 + 0.05
+			turns.append(hatty.hat_turn(frame))
+			spun_at.append(hatty.hat_spot(frame))
+		var turning: Variant = hatty.hats.get("dance_spin")
+		var straight := true
+		for i in range(1, 4):
+			straight = straight and spun_at[i].is_finite() and Vector2(spun_at[i].x - spun_at[0].x, spun_at[i].y - spun_at[0].y).length() < 0.02
+		_check(turning is HatSpots.Rule and str((turning as HatSpots.Rule).turn) == str([Vector2i(1, 3)]) and turns[0] == 1.0 and turns[4] == 1.0
+			and turns[5] == 1.0 and turns[2] <= 0.3 and turns[1] > 0.45 and turns[1] < 0.8 and turns[3] > 0.45 and turns[3] < 0.8,
+			"in frames where a buddy spins round like a coin (turn in character.json), its hat narrows with it: %s" % [turns])
+		frame.clip = "idle"
+		_check(straight and hatty.hat_turn(frame) == 1.0,
+			"...and goes straight on where the head is hard to find, seen edge on; elsewhere it is as wide as ever: %s" % [spun_at])
+		_check(hatty.skin == PackedColorArray([Color("#ffd2b4")]) and hatty.main_colour.is_equal_approx(Color("#336699"))
+			and hatty.hats.size() == 5, "character.json gives the skin colours and the main colour; what is not a colour or a hat place is left out")
+		var report := PackChecker.report_for_folder(dir)
+		_check(report.contains("idle") and report.contains("hat at (") and report.contains(", no hat"),
+			"--check-character says where the hat usually is in each animation, or that it has none")
+		hatty.close()
+	for file in ["idle_6x1.png", "dance_toss_6x1.png", "walk_6x1.png", "sit_6x1.png", "dance_held_6x1.png", "dance_hidden_6x1.png",
+			"dance_spin_6x1.png", "character.json"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+	# The animation editor keeps all of it when it saves.
+	var rest: Dictionary = load("res://tools/animation_editor.gd").call("_rest_of", {"name": "x", "clips": {}, "hats": {"walk": false},
+		"hatWidth": 0.3, "hatUnder": 0.2, "skin": ["#ffffff"], "mainColour": "#123456"})
+	_check(rest.has("hats") and rest.has("hatWidth") and rest.has("hatUnder") and rest.has("skin") and rest.has("mainColour"),
+		"the animation editor keeps what character.json says about hats and colours")
+
+	# Every buddy that comes with the app wears its hat on its head in every idle frame. (It moves
+	# with the head, a fifth of a height at most from one frame to the next: Pebble squashes down
+	# that far before a hop.)
+	var astray := PackedStringArray()
+	for info in library.available():
+		var c := library.load_character(info.id)
+		if not c is SpriteCharacter:
+			continue
+		var clip := (c as SpriteCharacter).get_clip("idle").frames(true)
+		var frame := CharacterFrame.new()
+		var last := Vector4(NAN, NAN, NAN, NAN)
+		for i in range(clip.frame_count()):
+			frame.clip_time = ((clip.ends[i - 1] if i > 0 else 0.0) + clip.ends[i]) * 0.5
+			var at := c.hat_spot(frame)
+			if not at.is_finite() or absf(at.x) > 0.3 * c.aspect_ratio or at.y < -1.05 or at.y > -0.55 \
+					or (last.is_finite() and Vector2(at.x - last.x, at.y - last.y).length() > 0.2):
+				astray.append("%s %d: %s" % [info.id, i, at])
+				break
+			last = at
+		if c.hat_width < 0.15 or c.hat_width > 0.8:
+			astray.append("%s is %.2f wide" % [info.id, c.hat_width])
+	_check(astray.is_empty(), "every buddy's hat is on its head in every idle frame, near the middle and the top, never jumping, and as wide as a head: %s" % [astray])
+
+	# Remix's hat follows his head: down as he crouches, round his neck as his head tilts.
+	var frame := CharacterFrame.new()
+	var upright := remix.hat_spot(frame)
+	frame.limbs.crouch = 1.0
+	var crouched := remix.hat_spot(frame)
+	frame.limbs = LimbPose.rest()
+	frame.limbs.head_tilt = 20.0
+	var tilted := remix.hat_spot(frame)
+	_check(upright.is_finite() and is_equal_approx(crouched.y - upright.y, 0.15) and tilted.x > 0.05 and tilted.y > upright.y
+		and is_equal_approx(tilted.w, 20.0) and is_equal_approx(upright.z, remix.hat_width),
+		"Remix's hat sits on his headphones, lower as he crouches, and goes round with his head as it tilts: %s %s %s" % [upright, crouched, tilted])
+
+	# ---- Drawing -----------------------------------------------------------------------------
+	var clock := BeatClock.new()
+	var settings := _quiet_settings()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var brain := _standing_brain(remix, settings, clock, conductor, 800.0)
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(remix)
+	view.character_height = 150.0
+	view.origin = Vector2(672.0, 615.0)
+	_run([brain], 0.5, now)
+	var bare := view.picture()
+	view.set_look("party", "")
+	var hatted := view.picture()
+	view.set_look("party", "")
+	_check(bare.key.size() == hatted.key.size() and bare.looks_different(hatted) and not hatted.looks_different(view.picture()),
+		"a hat put on is drawn straight away, and the same look again is the same picture")
+	brain.poke()
+	_run([brain], 0.1, now)
+	var before := ShapeBatch.sent
+	view._draw()
+	var sent := ShapeBatch.sent - before
+	var party := ShapeBatch.new()
+	HatArt.add(party, "party", 1.0, Transform2D.IDENTITY)
+	_check(sent == 1 and not brain.particles.items.is_empty(), "Remix, his shadow, his hat and the hearts are still drawn in one piece (%d)" % sent)
+	# The same in a colour: as many shapes, with as many corners, in other colours; the hat's and the
+	# shadow's are their own.
+	var counted := CountingBatch.new()
+	(remix as DrawnCharacter).add_shapes(counted, view, Transform2D.IDENTITY, 150.0, view.current_frame())
+	view.set_look("party", "rose")
+	var rosy := CountingBatch.new()
+	(remix as DrawnCharacter).add_shapes(rosy, view, Transform2D.IDENTITY, 150.0, view.current_frame())
+	_check(rosy.asked == counted.asked and rosy.corners == counted.corners and rosy.colors != counted.colors
+		and not view.has_layers(), "Remix in rose is painted with as many shapes and corners, in other colours, and needs no layers of his own")
+	var hat_colours := ShapeBatch.new()
+	HatArt.add_kept(hat_colours, "party", roundf(remix.hat_width * 150.0), Transform2D.IDENTITY)
+	view._shapes.clear()
+	view.call("_add_hat", 150.0, view.feet_in_window(), view.current_frame())
+	_check(view._shapes.colors == hat_colours.colors, "and his hat keeps its own colours")
+	view._shapes.clear()
+	view.set_look("", "")
+	view.free()
+
+	# A picture buddy's hat reaches above its head, and turns round with it.
+	var kori_brain := _standing_brain(kori, settings, clock, conductor, 800.0)
+	var kori_view := MateView.new()
+	kori_view.brain = kori_brain
+	kori_view.use_character(kori)
+	kori_view.character_height = 150.0
+	kori_view.origin = Vector2(672.0, 615.0)
+	_run([kori_brain], 0.2, now)
+	var reach := {}
+	for look: Array in [["", 1], ["witch", 1], ["witch", -1]]:
+		kori_view.set_look(look[0], "")
+		kori_brain.facing = look[1]
+		RenderingServer.canvas_item_clear(kori_view.get_canvas_item())
+		kori_view._draw()
+		reach[look] = RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item())
+	var head_top: float = reach[["", 1]].position.y
+	var witch: Rect2 = reach[["witch", 1]]
+	var turned: Rect2 = reach[["witch", -1]]
+	var tall := HatArt.reach_of("witch", kori.hat_width) * 150.0
+	_check(head_top - witch.position.y > 0.8 * tall and head_top - witch.position.y < 1.2 * tall + 10.0
+		and absf(witch.position.y - turned.position.y) < 1.0 and absf((witch.end.x - 800.0 + 672.0) + (turned.position.x - 800.0 + 672.0)) < 4.0,
+		"Kori's witch's hat reaches %.0f pixels above her head (%.0f tall), and turns round with her" % [head_top - witch.position.y, tall])
+	kori_brain.hidden = true
+	RenderingServer.canvas_item_clear(kori_view.get_canvas_item())
+	kori_view._draw()
+	_check(RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item()).size == Vector2.ZERO, "a mate hidden behind a bush shows no hat")
+	kori_brain.hidden = false
+	kori_brain.facing = 1
+
+	# In a colour variant her picture is drawn through the variant's shader on a layer of its own,
+	# with her shadow on another behind it; the hat and the rest are on the view as ever.
+	kori_view.set_look("", "mint")
+	var layers := kori_view.layers()
+	_check(kori_view.has_layers() and layers[0].is_valid() and layers[1].is_valid() and kori_view.look() == ColourVariants.look("mint", kori),
+		"Kori in mint is drawn on two layers of her own")
+	for item: RID in layers + [kori_view.get_canvas_item()]:
+		RenderingServer.canvas_item_clear(item)
+	kori_view._draw()
+	var picture := RenderingServer.debug_canvas_item_get_rect(layers[1])
+	var shadow := RenderingServer.debug_canvas_item_get_rect(layers[0])
+	var own := RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item())
+	var clip := (kori as SpriteCharacter)._clip_for("idle")
+	var s: float = 150.0 / float(kori.get("_idle_height")) * clip.scale
+	var expected := MateRenderer.character_transform(kori, 150.0, kori_view.feet_in_window(), kori_brain.body, 1) \
+			* Rect2(-clip.anchor_x * s, -clip.anchor_y * s, clip.frame_size.x * s, clip.frame_size.y * s)
+	_check(picture.is_equal_approx(expected) and shadow.has_area() and shadow.position.y > picture.position.y and own.size == Vector2.ZERO,
+		"her picture is on its layer where it would be on the view (%s, expected %s), her shadow behind it, and nothing else on the view" % [picture, expected])
+	kori_view.set_look("crown", "mint")
+	for item: RID in layers + [kori_view.get_canvas_item()]:
+		RenderingServer.canvas_item_clear(item)
+	kori_view._draw()
+	_check(RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item()).has_area() and kori_view.layers()[1] == layers[1],
+		"a hat on a mate in a colour is drawn on the view, over the layers, which stay")
+	kori_view.set_look("crown", "")
+	RenderingServer.canvas_item_clear(kori_view.get_canvas_item())
+	kori_view._draw()
+	_check(not kori_view.has_layers() and RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item()).has_area(),
+		"back in her own colours the layers go, and she is drawn on the view again")
+	kori_view.set_look("", "sky")
+	kori_view.use_character(remix)
+	_check(not kori_view.has_layers() and kori_view.look() == ColourVariants.look("sky", remix),
+		"a buddy drawn in code in a colour needs no layers either")
+	kori_view.use_character(kori)
+	kori_view.free()  # (its layers with it: a canvas item left over would be "leaked at exit")
+
+	# A resting mate wearing a hat, in a colour, is drawn as often as without them.
+	var redraws := []
+	for look: Array in [["", ""], ["top_hat", "lilac"]]:
+		for character: CharacterBase in [remix, kori]:
+			var resting := _standing_brain(character, settings, clock, conductor, 800.0)
+			var still := MateView.new()
+			still.brain = resting
+			still.use_character(character)
+			still.character_height = 150.0
+			still.origin = Vector2(672.0, 615.0)
+			still.whole_pixels = true
+			still.set_look(look[0], look[1])
+			var shown_now := still.picture()
+			var count := 0
+			for i in range(600):
+				now[0] = 1000.0 + i / 60.0
+				resting.update(1.0 / 60.0)
+				var next := still.picture()
+				if shown_now.looks_different(next):
+					count += 1
+					shown_now = next
+			redraws.append(count)
+			still.free()
+	_check(redraws[0] == redraws[2] and redraws[1] == redraws[3] and redraws[0] > 0,
+		"a mate standing about with a hat and in a colour is drawn again exactly as often as without (Remix %d and %d, Kori %d and %d times in 10 seconds)"
+			% [redraws[0], redraws[2], redraws[1], redraws[3]])
+
+	# ---- Saved with the mate --------------------------------------------------------------------
+	var mate := MateSettings.from_dict({"character": "kori", "hat": "crown", "colour": "mint"})
+	var odd := MateSettings.from_dict({"character": "kori", "hat": "fedora", "colour": 5})
+	var round_trip := MateSettings.from_dict(mate.to_dict())
+	_check(mate.hat == "crown" and mate.colour == "mint" and odd.hat == "" and odd.colour == "" and round_trip.hat == "crown"
+		and round_trip.colour == "mint" and MateSettings.new().hat == "" and MateSettings.new().colour == "",
+		"a mate's hat and colours are saved with it; one it does not know is none")
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("hat_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	var saved := AppSettings.new()
+	saved.mates = [MateSettings.from_dict({"character": "kori", "hat": "santa", "colour": "gold"}), MateSettings.new("remix")]
+	saved.save(true)
+	var back := AppSettings.load_from_disk()
+	_check(back.mates.size() == 2 and back.mates[0].hat == "santa" and back.mates[0].colour == "gold" and back.mates[1].hat == "",
+		"and kept in the settings file, each mate its own")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+
+	# ---- A mate on the desktop -------------------------------------------------------------------
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	var tall_before: int = stage.get("_stage_h")
+	stage.set_hat("top_hat")
+	var tall_after: int = stage.get("_stage_h")
+	var h := stage.brain.height
+	var room := kori.hat_height + HatArt.reach_of("top_hat", kori.hat_width) - 1.0
+	_check(stage.settings.hat == "top_hat" and stage.view.hat == "top_hat" and tall_after > tall_before
+		and absf(tall_after - tall_before - room * h) <= 1.5 and is_equal_approx(stage.view.hat_room(), room),
+		"Hat > Top hat puts it on, and the window is taller by as much as the hat reaches above the mate's own height (%d to %d pixels)"
+			% [tall_before, tall_after])
+	# Room for a hat on a backflip, or bouncing high on the trampoline, with a hop on top.
+	var cramped := PackedStringArray()
+	for hat: String in HatArt.HATS:
+		stage.set_hat(hat)
+		var above := float(stage.get("_stage_h")) - 0.14 * h
+		var highest := (maxf(0.6, MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y) + maxf(1.0, kori.hat_height
+			+ HatArt.reach_of(hat, kori.hat_width))) * h
+		if highest > above:
+			cramped.append(hat)
+	_check(cramped.is_empty(), "every hat fits in the window, high in a backflip or on the trampoline: %s" % [cramped])
+	var ember := library.load_character("ember")
+	_check(ember.hat_height < 0.8 and ember.hat_height + HatArt.reach_of("crown", ember.hat_width) < 1.0,
+		"a crown on Ember's flame, which sits lower than Ember is tall, needs no taller window (%.2f + %.2f)"
+			% [ember.hat_height, HatArt.reach_of("crown", ember.hat_width)])
+	stage.set_colour("rose")
+	_check(stage.settings.colour == "rose" and stage.view.colour == "rose" and stage.view.has_layers(), "Colour > Rose shows it in rose")
+	var hats_offered := _submenu_texts(stage, Labels.text("menu.hat"))
+	var colours_offered := _submenu_texts(stage, Labels.text("menu.colour"))
+	var every_hat := [HatArt.shown_name("")]
+	for hat: String in HatArt.HATS:
+		every_hat.append(HatArt.shown_name(hat))
+	var every_colour := [ColourVariants.shown_name("")]
+	for variant: String in ColourVariants.VARIANTS:
+		every_colour.append(ColourVariants.shown_name(variant))
+	var offered := Array(hats_offered).filter(func(t: String) -> bool: return t != "")
+	var offered_colours := Array(colours_offered).filter(func(t: String) -> bool: return t != "")
+	_check(offered == every_hat and offered_colours == every_colour,
+		"the menu has Hat and Colour, next to Size, with No hat and Its own colours first: %s %s" % [hats_offered, colours_offered])
+	# A build without them: no menu items, and what is saved is not shown (but is kept).
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["hats", "colours"]))
+	app.apply_settings()
+	var texts := _menu_texts(stage)
+	_check(not texts.has(Labels.text("menu.hat")) and not texts.has(Labels.text("menu.colour")) and stage.view.hat == ""
+		and stage.view.colour == "" and not stage.view.has_layers() and stage.settings.hat == "bow" and stage.settings.colour == "rose"
+		and int(stage.get("_stage_h")) == tall_before, "a build without hats and colours has neither in the menu, and shows none, though the mate keeps them")
+	BuddyConfig.use(_build_without(["colours"]))
+	app.apply_settings()
+	_check(stage.view.hat == "bow" and stage.view.colour == "" and _menu_texts(stage).has(Labels.text("menu.hat"))
+		and not _menu_texts(stage).has(Labels.text("menu.colour")), "with hats and no colours, the hat is back")
+	BuddyConfig.use(original)
+	app.apply_settings()
+	_check(stage.view.colour == "rose", "and with both, the colours too")
+	stage.set_hat("")
+	stage.set_colour("")
+	_check(int(stage.get("_stage_h")) == tall_before and not stage.view.has_layers(), "No hat and Its own colours put the mate back as it was")
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+	# ---- The command line ------------------------------------------------------------------------
+	var options := CommandLine.parse(PackedStringArray(["--hat", "Crown", "--colour", "mint"]))
+	var bad := CommandLine.parse(PackedStringArray(["--hat", "fedora"]))
+	var plain := CommandLine.parse(PackedStringArray(["--hat", "none", "--color", "own"]))
+	_check(options.hat == "crown" and options.colour == "mint" and options.problem == "" and bad.problem.contains("--hat")
+		and plain.hat == "none" and plain.colour == "own" and plain.problem == "",
+		"--hat and --colour (or --color) take a hat and a colour variant, or none and own; anything else is refused")
+	_check(CommandLine.help_text().contains("--hat") and not CommandLine.help_text(_build_without(["hats"])).contains("--hat")
+		and not CommandLine.help_text(_build_without(["colours"])).contains("--colour"),
+		"--help lists them only where the build has hats and colours")
 	library.close_all()
 
 
@@ -5029,6 +5562,62 @@ func _test_features_on_the_settings_page() -> void:
 		"a build without the toys has no Toys card, and still has the others: %s" % [toys_left])
 
 
+## The Settings page opened from a mate's menu: its hat and its colours are on the This mate card,
+## where the build has them, and picking one there dresses the mate; a change made in the mate's
+## menu shows there too.
+func _test_looks_on_the_settings_page() -> void:
+	print("Hats and colours on the Settings page")
+	var original := BuddyConfig.current()
+	for build: BuddyConfig in [original, _build_without(["hats", "colours"])]:
+		BuddyConfig.use(build)
+		var app := _quiet_app()
+		var stage := _stage_on_two_screens(app, 600.0)
+		app.stages.append(stage)
+		var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+		studio.set("hosted", true)
+		studio.set("settings", app.settings)
+		studio.set("stage", stage)
+		root.add_child(studio)
+		var page: Control = studio.call("tab", "settings")
+		var hat: OptionButton = page.get("_hat")
+		var colour: OptionButton = page.get("_colour")
+		if build == original:
+			_check(hat != null and colour != null and _card_title(hat) == Labels.text("settings.mate")
+				and _card_title(colour) == Labels.text("settings.mate") and hat.item_count == HatArt.HATS.size() + 1
+				and colour.item_count == ColourVariants.VARIANTS.size() + 1 and hat.selected == 0 and colour.selected == 0
+				and hat.get_item_text(0) == Labels.text("hat.none") and colour.get_item_text(0) == Labels.text("colour.own"),
+				"the This mate card has the mate's hat and colours, No hat and Its own colours to start with")
+			var crown := HatArt.HATS.find("crown") + 1
+			var lilac := ColourVariants.VARIANTS.find("lilac") + 1
+			hat.select(crown)
+			hat.item_selected.emit(crown)
+			colour.select(lilac)
+			colour.item_selected.emit(lilac)
+			_check(stage.settings.hat == "crown" and stage.view.hat == "crown" and stage.settings.colour == "lilac"
+				and stage.view.colour == "lilac", "picking a hat and colours there dresses the mate")
+			stage.set_hat("santa")
+			stage.set_colour("")
+			_check(hat.get_item_text(hat.selected) == Labels.text("hat.santa") and colour.selected == 0,
+				"and a hat put on in the mate's menu shows on the page")
+		else:
+			_check(hat == null and colour == null and not _texts_of(page).has(Labels.text("settings.hat"))
+				and not _texts_of(page).has(Labels.text("settings.colour")), "a build without hats and colours has neither row")
+		studio.free()
+		stage.window.free()
+		app.library.close_all()
+		app.free()
+	BuddyConfig.use(original)
+
+
+## The text of every label and button on [param page].
+func _texts_of(page: Control) -> PackedStringArray:
+	var words := PackedStringArray()
+	for control: Node in page.find_children("*", "Control", true, false):
+		if control is Label or control is Button:
+			words.append(control.get("text"))
+	return words
+
+
 ## The title of the Settings page's card that holds [param control], or "" if none does.
 func _card_title(control: Node) -> String:
 	var at := control.get_parent()
@@ -5608,6 +6197,8 @@ func _picture_mistakes(character: CharacterBase, clock: BeatClock, settings: App
 		# Dancing lights everything up (drawn every frame); the beat only shows while dancing.
 		"energy": [func() -> void: brain.energy = 0.5, true],
 		"beat": [func() -> void: brain.beat += 0.5, false],
+		# Another colour variant is another picture (MateView.set_look).
+		"colour": [func() -> void: view.set_look("", "mint"), true],
 	}
 	for field: String in frame_changes:
 		var change: Array = frame_changes[field]
@@ -5621,6 +6212,7 @@ func _picture_mistakes(character: CharacterBase, clock: BeatClock, settings: App
 		brain.trail = 0.0
 		brain.energy = 0.0
 		brain.beat = 0.0
+		view.set_look("", "")
 
 	for listed: Array in [[BodyPose.new(), body_steps.keys() + ["x", "facing"]], [LimbPose.new(), limb_steps.keys()],
 			[CharacterFrame.new(), frame_changes.keys() + ["limbs"]]]:

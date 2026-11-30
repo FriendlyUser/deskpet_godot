@@ -26,6 +26,15 @@ everything needed to make, change, brand and ship buddies of your own:
   trampoline* (it bounces higher and higher, with somersaults). Drawn in code too, in the buddy's
   own window, so every buddy can use them, on the desktop and on a phone alike; each one can be
   left out of a build or switched off.
+- **Hats**: give each mate a hat to wear (a party hat, a crown, a top hat, a cowboy hat, a witch's
+  hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a bow). It sits on the top of its
+  head in every picture of every animation, found in the pictures as they are loaded (a juggled
+  ball, a moon rising behind it or a sword held up do not fool it), and it leans, spins, squashes
+  and turns round with it. Drawn in code, so it needs no art.
+- **Colour variants**: show each mate in another colour: rose, gold, mint, sky, lilac, midnight or
+  snow. All of its colours turn together, like a palette swap, so it still looks like itself, and
+  people keep their own skin. A picture buddy is recoloured on the graphics card; nothing else in
+  its window is.
 - **Hide and seek**: 3 to 6 bushes spring up along the floor, and your buddy hides behind one,
   then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
   Two buddies on one screen can play together too: one counts while the other hides. Every
@@ -455,7 +464,8 @@ never does that, so none of the gestures can be taken for another. On a phone, *
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, play hide and seek or **Go fishing**, choose the character and size, add more mates, open
+do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, play hide and seek or **Go fishing**, choose the character and size, a **Hat**
+and a **Colour**, add more mates, open
 **Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
 bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
 and click-through on and off.
@@ -478,10 +488,11 @@ Right-click a mate and choose **Settings...** It is one page:
 
 | Card | What is on it |
 | --- | --- |
-| **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+| **This mate** | Its character, its size, its **Hat** and its **Colour**, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo. |
 | **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
-| **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
+| **Toys** | **Poke with a stick**, **Bed** and **Trampoline** on or off, and how to use each. |
+| **Games** | **Hide and seek**, **Hide and seek for two mates**, the **Mate race** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
 | **Language** | English, 简体中文, 日本語, or like the computer. |
@@ -542,6 +553,8 @@ Put Buddy Studio Desktop's options after a lone `--` when starting it with the `
 
 ```
 godot --path . -- --character remix      start as Remix (does not change the saved settings)
+godot --path . -- --hat crown            every mate in a crown, this time (none: no hat)
+godot --path . -- --colour mint          every mate in mint, this time (own: its own colours)
 godot --path . -- --fresh                ignore the saved settings this time
 godot --path . -- --characters <folder>  also look for characters in <folder>
 godot --path . -- --config <file>        also read toolkit settings from <file>
@@ -617,6 +630,8 @@ character_system/      how characters are found, loaded and drawn
                        characters drawn in code, and the shapes they draw with
   sprite_pack_loader.gd, sprite_character.gd, lazy_clip.gd, sprite_clip.gd
                        characters made of pictures
+  hat_spots.gd         where a hat sits on a picture buddy's head, found in each picture as
+                       it is loaded
   action_clip.gd, clip_travel.gd
                        a character's own actions, and where one takes the mate
   character_library.gd finds every character; falls back to Remix if one is broken
@@ -631,6 +646,10 @@ toolkit/               making and changing buddies, with no windows in it
                        the user's own Gemini / Anthropic key, and the requests that use it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
   mate_room.gd         the room the mates share on a phone (and with --inside)
+  toy_art.gd           the toys: the stick, the bed and the trampoline, drawn in code
+  hat_art.gd           the hats a mate can wear, drawn in code
+  colour_variants.gd   the colour variants: how each colour turns, and the shader that turns a
+                       picture buddy's
   hide_and_seek_view.gd, bush_art.gd
                        the bushes, each in a window of its own, and how they are drawn
   fishing_view.gd, fishing_art.gd

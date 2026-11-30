@@ -19,6 +19,34 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_twirl": {
+      "turn": [
+        [
+          18,
+          23
+        ],
+        [
+          26,
+          29
+        ],
+        [
+          31,
+          34
+        ],
+        [
+          37,
+          43
+        ]
+      ]
+    }
+  },
+  "hatUnder": 0.26,
+  "hatWidth": 0.4,
+  "skin": [
+    "#de9666",
+    "#e8a47a"
+  ],
   "clips": {
     "idle": {
       "file": "idle_10x6.webp",

@@ -19,6 +19,16 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_its_alive": {
+      "hold": [
+        [
+          24,
+          53
+        ]
+      ]
+    }
+  },
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",

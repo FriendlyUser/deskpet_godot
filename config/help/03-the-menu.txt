@@ -88,6 +88,12 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 
 ## The rest
 - **Size**: from 50% to 300%.
+@if hats
+- **Hat**: a hat for this buddy to wear, or **No hat** (see *Using your buddy*).
+@end
+@if colours
+- **Colour**: this buddy in other colours, or **Its own colours** (see *Using your buddy*).
+@end
 - **Add another mate** / **Remove this mate**.
 - **Always on top**: stays above other windows.
 - **Click through empty space**: clicks on the empty space round a buddy reach the window underneath.
