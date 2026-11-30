@@ -82,6 +82,11 @@ func get_clip(clip: String) -> LazyClip:
 	return _clips.get(clip)
 
 
+## How long its [param clip] lasts, in seconds; 0 for one it does not have.
+func clip_seconds(clip: String) -> float:
+	return (_clips[clip] as LazyClip).seconds if _clips.has(clip) else 0.0
+
+
 ## The clips whose frames are in memory right now.
 func clips_in_memory() -> Array[String]:
 	var keys: Array[String] = []

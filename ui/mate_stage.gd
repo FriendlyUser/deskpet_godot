@@ -385,6 +385,18 @@ func follow_brain() -> void:
 		_redraw_if_changed()
 
 
+## Draws the mate again in this frame if it would now look any different: for a change made after
+## its own frame (by [BuddyDesktopApp], as a fishing buddy's catch comes into its hands), which would
+## otherwise show a frame late. Inside a room too; not while paused.
+func redraw_if_changed() -> void:
+	if brain == null or paused:
+		return
+	if _queued_frame == Engine.get_process_frames():
+		_shown = view.picture()  # (to be drawn this frame already, from the brain as it is by then)
+	else:
+		_redraw_if_changed()
+
+
 ## Looks up which screen the mate is on, that screen's scale and its usable area (the part
 ## the taskbar or the dock leaves free), and sets the next look for later.
 func _check_screen() -> void:
@@ -523,11 +535,8 @@ func _update_click_through(fade: bool = true) -> void:
 		else:
 			polygon = rect_polygon(_snapped_body())
 	elif inside_window and (ghost or not _hit_rect().has_point(pointer)):
-		var side := roundi(HOLE_POINTS * points)
-		var grid := 8
-		@warning_ignore("integer_division")
-		var corner := Vector2i(roundi(pointer.x - side / 2.0) / grid * grid, roundi(pointer.y - side / 2.0) / grid * grid)
-		polygon = keyhole(window.size, Rect2i(corner, Vector2i(side, side)))
+		var hole := _hole_for(pointer, points, ghost)
+		polygon = keyhole(window.size, Rect2i(Vector2i(hole.position.round()), Vector2i(hole.size.round())))
 
 	if pass_all != _applied_pass_all:
 		window.mouse_passthrough = pass_all
@@ -578,6 +587,40 @@ static func rect_polygon(rect: Rect2i) -> PackedVector2Array:
 		Vector2(rect.position.x, rect.position.y), Vector2(rect.end.x, rect.position.y),
 		Vector2(rect.end.x, rect.end.y), Vector2(rect.position.x, rect.end.y),
 	])
+
+
+## On Windows: the hole round [param pointer] (in a mate's window's pixels) for clicks to fall
+## through, [param side] pixels across on an 8-pixel grid; cut back to keep clear of
+## [param drawn] (boxes round what else the window draws: a catch the mate holds up), and none at
+## all while the pointer is over one of those.
+static func hole_round(pointer: Vector2, side: int, drawn: Array) -> Rect2:
+	var grid := 8
+	@warning_ignore("integer_division")
+	var corner := Vector2i(roundi(pointer.x - side / 2.0) / grid * grid, roundi(pointer.y - side / 2.0) / grid * grid)
+	var hole := Rect2(Vector2(corner), Vector2(side, side))
+	for box: Rect2 in drawn:
+		if box.has_point(pointer):
+			return Rect2()
+		hole = FishingView.hole_beside(hole, box, pointer)
+	return hole
+
+
+# On Windows: the hole round [param pointer] in this window (see hole_round), clear of a catch the
+# mate holds up, unless every click goes through ([param ghost]); [param points] is the screen's scale.
+func _hole_for(pointer: Vector2, points: float, ghost: bool) -> Rect2:
+	return hole_round(pointer, roundi(HOLE_POINTS * points), [] if ghost else _held_up_boxes())
+
+
+# Where a catch the mate holds up is drawn (see FishingView.catch_drawn), in this window's pixels,
+# with room for where it moves to in this frame (the app moves it after the mate's own frame):
+# none while it holds none.
+func _held_up_boxes() -> Array:
+	var boxes := []
+	if view.fishing != null and view.fishing.carrying != null:
+		var room := 0.05 * view.fishing.brain.height
+		for box: Rect2 in FishingView.catch_drawn(view.fishing.carrying):
+			boxes.append(Rect2(box.position - Vector2(window.position), box.size).grow(room))
+	return boxes
 
 
 ## A window of [param size] with a square hole [param hole] in it, as one polygon (a "keyhole":

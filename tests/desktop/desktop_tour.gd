@@ -309,19 +309,68 @@ func _run() -> void:
 	fishing.set("_wait", 0.0)  # (and then something bites at once, rather than in up to a minute)
 	_check(await _until(func() -> bool: return not _app.catches.is_empty(), 30.0), "something bites, and it lands its catch on the bank")
 	var caught: FishingCatch = _app.catches[0]
-	_check(await _until(func() -> bool: return caught.asleep, 8.0), "the %s comes to rest on the floor" % ("coin" if caught.kind == FishingCatch.Kind.COIN else "boot"))
+	var what := "coin" if caught.kind == FishingCatch.Kind.COIN else "boot"
+	var catch_windows: Dictionary = _app.get_node("Fishing").get("_catches")
+	var shown_alone := func() -> bool: return catch_windows.has(caught) and (catch_windows[caught] as Window).visible
+	_check(await _until(shown_alone, 3.0), "the %s lands on the bank, in a window of its own" % what)
+	_check(await _until(func() -> bool: return fishing.carrying == caught, 20.0) and fishing.rod_down(),
+		"the mate puts its rod down, goes to get the %s and picks it up" % what)
+	_check(await _until(func() -> bool: return caught.carried and not shown_alone.call(), 2.0),
+		"in the mate's hands the %s's own window hides" % what)
+	# The mate's window draws it instead, where it is: look at the pixels there, in the last frame
+	# drawn. (Kori is pale blue, outlined in dark blue; a boot is brown, and a coin grey and gold.)
+	await RenderingServer.frame_post_draw
+	var drawn_there := stage.view.drawn_catch == caught
+	var in_window := stage.window.get_texture().get_image()
+	in_window.convert(Image.FORMAT_RGBA8)
+	var half := caught.reach() * 0.6
+	var box := Rect2i(Vector2i((caught.pos - Vector2(half, half)).round()) - stage.window.position, Vector2i(Vector2(2.0 * half, 2.0 * half).round()))
+	box = box.intersection(Rect2i(Vector2i.ZERO, in_window.get_size()))
+	var opaque := 0
+	var not_blue := 0
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var c := in_window.get_pixel(x, y)
+			if c.a > 0.5:
+				opaque += 1
+				not_blue += 1 if c.b <= c.r + 0.05 else 0
+	_check(drawn_there and opaque >= box.get_area() / 4 and not_blue >= 0.6 * opaque,
+		"and the mate's window draws it there, in its hands (%d of the %d pixels drawn there are the %s's)" % [not_blue, opaque, what])
+	_check(await _until(func() -> bool: return caught.gone() and not _app.catches.has(caught), 6.0), "then the %s vanishes" % what)
+	var fishing_spot: Vector2 = fishing.get("_stood")
+	_check(await _until(func() -> bool: return fishing.phase == Fishing.Phase.WAITING and fishing.cast_out, 15.0)
+		and absf(stage.brain.foot_x - fishing_spot.x) <= 0.05 * stage.brain.height and stage.brain.facing == fishing.side,
+		"and the mate goes back to its spot, faces the pond and casts again")
+	# Stopped while its next catch is landing, it leaves that lying on the bank, for a click.
+	fishing.set("_wait", 0.0)
+	_check(await _until(func() -> bool: return not _app.catches.is_empty(), 30.0), "something bites again")
+	caught = _app.catches[0]
+	what = "coin" if caught.kind == FishingCatch.Kind.COIN else "boot"
+	_app.stop_fishing(stage)
+	_check(await _until(func() -> bool: return _app.fishing.is_empty(), 3.0) and stage.brain.state != MateBrain.State.FISH and not stage.brain.playing,
+		"Stop fishing: the rod goes and the pond dries up")
+	_check(await _until(func() -> bool: return caught.asleep, 8.0) and not caught.carried and _app.catches.has(caught),
+		"and the %s it had just caught lies where it came to rest" % what)
 	var was := caught.pos
 	_input(["click", caught.pos.x, caught.pos.y])
 	if caught.kind == FishingCatch.Kind.COIN:
 		_check(await _until(func() -> bool: return caught.picked >= 0.0, 2.0), "a click on the coin picks it up")
 	else:
 		_check(await _until(func() -> bool: return caught.pos.distance_to(was) > 0.2 * stage.brain.height, 2.0), "a click on the boot kicks it")
-	_app.stop_fishing(stage)
-	_check(await _until(func() -> bool: return _app.fishing.is_empty(), 3.0) and stage.brain.state != MateBrain.State.FISH and not stage.brain.playing,
-		"Stop fishing: the rod goes and the pond dries up")
-	for each in _app.catches:
-		each.fading = FishingCatch.FADE_SECONDS
-	_check(await _until(func() -> bool: return not _app.has_node("Fishing"), 3.0), "and once nothing lies about, its windows go")
+	# Whatever lies about is made to fade at once, once it lies still again, and again each frame
+	# after that: a catch that is knocked (a kicked boot bumping into the mate, say) starts its fade
+	# afresh, so as not to fade away while it moves.
+	var all_still := func() -> bool:
+		for each: FishingCatch in _app.catches:
+			if not each.asleep:
+				return false
+		return true
+	await _until(all_still, 8.0)
+	var faded_away := func() -> bool:
+		for each: FishingCatch in _app.catches:
+			each.fading = maxf(each.fading, FishingCatch.FADE_SECONDS)
+		return not _app.has_node("Fishing")
+	_check(await _until(faded_away, 3.0), "and once nothing lies about, its windows go")
 
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y
@@ -360,10 +409,24 @@ func _run() -> void:
 		var out_of_taskbar := func() -> bool:
 			return _app.stages.all(func(s: MateStage) -> bool: return DesktopInfo.in_taskbar(s.window) == 0)
 		_check(await _until(out_of_taskbar, 3.0), "no mate has a button in the taskbar")
+	# A mate in the middle of an action, a pat or a treat finishes it before it joins the party (see
+	# MateBrain.update): the party starts once none is, so that each has 3 seconds to join in.
+	var free_to_join := func() -> bool:
+		for s: MateStage in _app.stages:
+			if s.brain.playing or s.brain.state in [MateBrain.State.ACT, MateBrain.State.PET, MateBrain.State.EAT, MateBrain.State.FALL]:
+				return false
+		return true
+	await _until(free_to_join, 15.0)
 	_app.set_party(true)
 	var all_dancing := func() -> bool:
 		return _app.stages.all(func(s: MateStage) -> bool: return s.brain.is_dancing())
-	_check(await _until(all_dancing, 3.0), "the dance party gets every mate dancing")
+	var dancing_all := await _until(all_dancing, 3.0)
+	var not_dancing := PackedStringArray()
+	for s: MateStage in _app.stages:
+		if not s.brain.is_dancing():
+			not_dancing.append("%s %s%s%s" % [s.character.id, MateBrain.State.keys()[s.brain.state],
+				" playing" if s.brain.playing else "", " fishing" if s.brain.is_fishing() else ""])
+	_check(dancing_all, "the dance party gets every mate dancing %s" % [not_dancing])
 	_check(_app.conductor.session != null and _app.stages.all(func(s: MateStage) -> bool: return s.brain.get("_session") == _app.conductor.session),
 		"all in step, in the same dance")
 	_app.set_party(false)

@@ -82,6 +82,21 @@ static func report_for_folder(folder: String) -> String:
 			tips.append("%s has no \"grip\" (or it is not two numbers): its rod is propped on a stick in front of it, not held. See docs/MAKING_CHARACTERS.md, Fishing." % fishing_clip)
 		elif frames.grip_colour.a <= 0.0:
 			tips.append("The \"grip\" of %s is not on the picture: no hand is drawn round its rod." % fishing_clip)
+		elif not character.faces.has(fishing_clip):
+			tips.append("\"faces\" in character.json does not say where the face is in %s: it is taken to be round the mouth, and the rod held up may cross the face. See docs/MAKING_CHARACTERS.md, Fishing." % fishing_clip)
+	# Putting away what it holds, to fish: the clips for it go together.
+	if character.has_clip(MateBrain.FISH_STOW_CLIP) or character.has_clip(MateBrain.FISH_UNSTOW_CLIP):
+		var without := {
+			MateBrain.FISH_STOW_CLIP: "it never puts anything away, so fish_unstow is not shown either",
+			MateBrain.FISH_UNSTOW_CLIP: "what it put away is back in its hands at once when it stops fishing",
+			MateBrain.FISH_WALK_CLIP: "it fetches its catch in its walk clip, with what it put away back in its hands",
+			MateBrain.FISH_HOLD_CLIP: "it fishes in its idle clip, with what it put away back in its hands",
+		}
+		for wanted: String in without.keys():
+			if not character.has_clip(wanted):
+				tips.append("It has a fish_stow or fish_unstow clip but no %s: %s. See docs/MAKING_CHARACTERS.md, Fishing." % [wanted, without[wanted]])
+	elif character.has_clip(MateBrain.FISH_WALK_CLIP):
+		tips.append("It has a fish_walk clip but no fish_stow: fish_walk is only shown while it has put something away to fish, so it is never shown (nor is it a dance). See docs/MAKING_CHARACTERS.md, Fishing.")
 	var problem := character.problem()
 	if problem != "":
 		tips.insert(0, "PROBLEM: %s" % problem)

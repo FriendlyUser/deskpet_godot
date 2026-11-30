@@ -33,6 +33,15 @@ var natural_facing := 1
 var mouth := DEFAULT_MOUTH
 ## Where most buddies' mouths are, near enough, for one that does not say.
 const DEFAULT_MOUTH := Vector2(0.0, 0.5)
+## Where its face is in each clip it fishes in, so that a fishing rod held up keeps clear of it:
+## clip key -> the middle of the face in character heights, like [member mouth] (x forward of the
+## middle, y up from the feet), and how far the face reaches round it (z, in heights). "faces" in
+## a picture character's character.json. See [method face_round] for a clip it does not list.
+var faces := {}
+## For a clip it does not say where its face is in: the face is taken to be this far above the
+## mouth, and this big, in character heights (the face of most chibis, near enough).
+const FACE_ABOVE_MOUTH := 0.07
+const FACE_RADIUS := 0.17
 ## The character's own dances, listed first in the "Dance move" menu.
 var dance_clips: Array[DanceClip] = []
 ## The character's own actions (clips whose names start with "action"), listed in the
@@ -63,6 +72,12 @@ func has_clip(_clip: String) -> bool:
 ## same thing for the same pose return 0.
 func picture_key(_frame: CharacterFrame) -> int:
 	return 0
+
+
+## How long the character's own [param clip] lasts, in seconds; 0 for one it does not have (a drawn
+## character has none).
+func clip_seconds(_clip: String) -> float:
+	return 0.0
 
 
 ## Says [param clip] is about to be shown, so a character that loads its pictures
@@ -98,6 +113,15 @@ func grip(_frame: CharacterFrame) -> Vector2:
 ## transparent for no fist.
 func grip_colour(_frame: CharacterFrame) -> Color:
 	return Color.TRANSPARENT
+
+
+## Where its face is in [param clip] ([member faces]), or round its mouth if it does not say: x
+## forward of the middle, y up from the feet, z how far the face reaches, in character heights.
+func face_round(clip: String) -> Vector3:
+	var face: Variant = faces.get(clip)
+	if face is Vector3 and (face as Vector3).z > 0.0:
+		return face
+	return Vector3(mouth.x, mouth.y + FACE_ABOVE_MOUTH, FACE_RADIUS)
 
 
 ## Lets go of pictures that have not been shown for [param unused_for] seconds, and returns

@@ -6,6 +6,18 @@
     0.0,
     0.56
   ],
+  "faces": {
+    "fish_hold": [
+      -0.01,
+      0.64,
+      0.14
+    ],
+    "fish_reel": [
+      -0.03,
+      0.64,
+      0.14
+    ]
+  },
   "removeBackground": false,
   "clips": {
     "idle": {

@@ -4,8 +4,9 @@ Rowan is a picture puppet. His look is `reference.jpg` in this folder: a picture
 project's author made with an AI image generator. `make_frames.py` cuts that picture into
 parts, paints in what each part covered, and moves, turns and bends the parts frame by frame
 with `tools/puppet_art.py`, like a cut-out puppet. Standing still he is the picture itself.
-His eyelids, his other mouths, his back, the cloth he polishes with and every effect (light on
-the blade, wind, sparks, dust, the bubble at a sleeper's nose) are painted by the script.
+His eyelids, his other mouths, his back, the cloth he polishes with, his fist and his sword each
+on their own (he puts the sword away to fish) and every effect (light on the blade, wind,
+sparks, dust, the bubble at a sleeper's nose) are painted by the script.
 
 The app never reads this folder (its name starts with `_`, and `.gdignore` keeps Godot out of
 it); it is here so the animations can be changed and rebuilt.
@@ -16,6 +17,7 @@ it); it is here so the animations can be changed and rebuilt.
 pip install numpy pillow
 python3 make_frames.py               # every clip and character.json, about two minutes
 python3 make_frames.py idle dance    # only the clips named
+python3 make_frames.py fish_hold fish_reel fish_stow fish_unstow fish_walk   # the fishing clips
 python3 make_frames.py --showcase    # docs/rowan.png, his picture in the README
 python3 make_frames.py --check       # compares him standing still with the picture
 ```
@@ -66,6 +68,15 @@ arm and his legs, with its hems and edges drawn. The colours come from the pixel
 part nearest by (`fill`, which uses `puppet_art.fill_in`), and the lines are drawn on top in
 the picture's own line colours.
 
+**His fist and his sword on their own.** To fish he puts the sword away, so `hand_and_blade`
+cuts `sword` once more, in two. `fist` is his hand without the sword: where the grip showed
+through it, it is painted in the grey of the glove beside it, the lines between his fingers are
+carried on across, and a line is drawn where it was cut from the grip; his fingertips stay as
+the picture has them. `blade` is the sword without his hand: under where the fist was, its grip
+goes on, wrapped as it is below the fist (the grip as it is 38 pixels further down it, 76 near
+the guard), and the scraps of the glove beside the grip below the fist are left out. Laid where
+the picture has them, the two give the sword in his fist back, but for the grip inside the fist.
+
 **Seams.** A part underneath goes on three pixels further beneath every part in front of it,
 and only the part on top has a soft edge, so no gap opens where two parts meet. Laid where the
 picture has them, the parts give the picture back: `--check` draws the first frame of `idle`
@@ -86,8 +97,10 @@ thrown apart.
 A pose is a dict of numbers (`REST` lists them all, with what each does): the whole of him
 moved, squashed, leant or turned; his body lowered or turned at the waist; his breath; his
 head; the sword arm's angle and how long the forearm looks (`reach`: below 1 it points at us,
-below 0 it lies across him); the sword's own angle; the other forearm; each leg; each half of
-the cape; the hood's point and the lock of hair; his eyes and mouth; and the effects.
+below 0 it lies across him); the sword's own angle, or, with the sword out of his hand
+(`hand`), how his empty fist is turned (`fist`) and where the sword is in the air (`thrown`);
+the other forearm and how long it looks (`off_len`); each leg; each half of the cape; the
+hood's point and the lock of hair; his eyes and mouth; and the effects.
 `matrices` turns a pose into a matrix for each part, `draw` lays the parts down in order, and
 `render` is what `chibi_art.build_pack` calls for every frame.
 
@@ -117,14 +130,62 @@ point as a thin line in front), glints, sparks, streaks of wind, dust, the sleep
 | `dance_whirlwind` | **Whirlwind**: a crouch with the sword drawn back to his side while wind winds in round him; two turns with the blade held out, the cape thrown wide and a ring of wind behind the blade; then the sword thrust high in a burst of sparks. |
 | `dance_knights_salute` | **Knight's Salute**: the sword brought upright before his face, eyes shut, a glint running up the blade; swept down and out to his side as he bows with his other hand on his heart; and back up with a wink. |
 | `drag`, `fall` | Carried: he dangles, legs kicking, his free arm waving. Dropped: mouth wide, his arm flung out, legs apart, the cape and the point of his hood streaming upwards. |
-| `fish_hold` | Fishing, waiting for a bite (the app draws the rod, its line and float, the pond and the catch): he holds the rod out over the pond in his free hand, the other on the hilt of his sword, planted point-down at his side. He breathes slowly with his head bent towards the float, blinks, and for a moment leans in and lowers his eyes to look closer. |
-| `fish_reel` | Reeling in a catch: he leans back on the planted sword, eyes squeezed shut and teeth set, and hauls on the rod in two short tugs a loop. |
+| `fish_stow` | Played once as he sets up to fish: he puts his sword away. It dips back, and with a flick of his wrist he tosses it up; it turns over above his head and drops point first behind him into a scabbard on his back, out of sight, and he winks. Meanwhile his empty hand drops to his side, and his other hand comes up off his hip to where the rod will be, out to his side. It begins as the picture itself and ends as the first frame of `fish_hold`. |
+| `fish_hold` | Fishing, waiting for a bite (the app draws the rod, its line and float, the pond and the catch): his sword put away, he holds the rod out over the pond in his free hand, well out to his side, and his empty sword hand hangs at his other side. He breathes slowly with his head bent towards the float, blinks, and for a moment leans in and lowers his eyes to look closer. The app also shows it with no rod while he picks up his catch: then his free hand is held out where the rod was. |
+| `fish_reel` | Reeling in a catch: he leans back, his head tipped back, eyes squeezed shut and teeth set, and hauls on the rod in his free hand in two short tugs a loop, his empty hand swinging at his side. |
+| `fish_walk` | Walking to his catch and back while his sword is put away: the same stride as `walk`, the same steps at the same speed, his arms hanging free and swinging with his steps. |
+| `fish_unstow` | Played once when he has done fishing: he takes his sword out again, `fish_stow` played backwards. His free hand goes back to his hip and his empty hand rises. He winks, the sword springs up out of the scabbard over his head, turns over and drops into his raised hand, which gives with it, and he holds it up as the picture has it. It begins as the first frame of `fish_hold` and ends as the picture itself. |
 
-In both fishing clips his free hand stays on the point where the app draws the rod, the clip's
-`grip` in `character.json` (`HOLD_GRIP` and `REEL_GRIP` in the script, written there through
-`POINTS`): `angling` turns his free forearm to keep the hand on it, and the sword arm and the
-sword to keep the point of the blade where it stands on the floor, whatever the rest of him
-does.
+In `fish_hold` and `fish_reel` his free hand holds the rod, well out to his side. It stays on the
+point where the app draws the rod, the clip's `grip` in `character.json` (`HOLD_GRIP` and
+`REEL_GRIP` in the script, written there through `POINTS`). `angling` keeps it there, whatever the
+rest of him does: it turns his forearm up from his hip, and lets it look up to a tenth shorter or
+longer (`off_len`). The app draws the rod over him, 35 degrees above level while he waits and 60
+while he reels in. At times it is nearly upright: 70 to 88 degrees as he lands a catch, 75 while he
+watches it come to rest, and 80 as he takes the rod up again and as each cast begins. The grips are
+far enough out that the rod passes clear of his face at all of these. Held up, it is never drawn
+steeper than the angle that keeps it clear of his face (`faces` in `character.json`): about 83
+degrees in `fish_hold`, which also stops a cast's swing back over his shoulder short of his face,
+and 94 in `fish_reel`. His sword hand cannot reach the rod out there: his arm would have to be about
+1.7 times as long. A grip nearer his body would put the upright rod across his face. So his empty
+sword hand hangs at his side (`ARM_DOWN`), swaying a little as he breathes and swinging as he tugs.
+
+**Putting the sword away.** The sword is too long to hang at his side (it would reach below his
+feet), so it goes in a scabbard on his back, under the cape, its hilt behind his hood, where his
+hood and body hide all of it. In `fish_stow` it dips back and he flicks it up (`stow_body`), and
+it leaves his hand at `LET_GO`. From then on his fist and the sword are drawn apart (`fist` and
+`blade`, above), and the sword goes by itself (`flight`): across at an even speed, up and down
+as a thrown thing goes, to `TOP_Y` above his hood and down into the scabbard (`SHEATHED`, at
+`IN`). It turns as fast as the flick turned it as it leaves his hand, then slower, so that it
+lies level at the top, well clear of his hood, and drops upright, point down. It is drawn in
+front of him as it goes up and behind him from the top on, when it is clear of him, so the
+change does not show; behind him, his hood and body hide it as it drops, and once it is in the
+scabbard it is not drawn at all. So no clip in which it is away (`fish_hold`, `fish_reel`,
+`fish_walk`) shows any of it. Meanwhile his empty hand follows through, then drops to his side,
+and his free hand comes up off his hip to the grip, under its sleeve as in the picture.
+`fish_unstow` is `fish_stow` played backwards.
+
+The app changes from one clip to the next with no cross-fade, so the frames where these clips
+meet are made the same: `fish_stow` begins as the picture itself (the first frame of `idle`) and
+ends as the first frame of `fish_hold` (`first_pose`), and `fish_unstow` goes the other way.
+Drawn at the same size, those frames are the same to the pixel. On screen his outline is a
+little softer in the fishing clips than in `idle`, as they are saved at 75% of the size (see
+Sizes).
+
+So he changes clip without a jump only at those frames. Sent fishing, he lets `idle` come round to
+its first frame before `fish_stow` starts when that is no more than 5.5 seconds off (the app's
+`ROUND_WAIT`), from frame 5 of `idle` on. That takes in frames 14 to 22, where he glances aside, and
+29 to 44, where he levels the sword ahead of him and brings it back up: his head, or the sword,
+would snap back in one frame. Sent fishing in the first half second of `idle`, he goes into
+`fish_stow` at once, from frames 2 to 4 with a jump of a pixel or two. `fish_unstow` starts from
+whatever frame of `fish_hold` is showing: from frames 18 to 31, where he leans in, his head snaps
+back up.
+
+Both are played once (`ONCE` in the script; `character.json` says `"loop": false` for them), so
+their springs do not run on from the end round to the start. `fish_stow` holds its last pose for
+its last four frames (the sheet keeps them as one frame of 0.2 seconds), and the app holds it
+there until it changes clip. `fish_unstow` holds its first pose for its first five frames (one
+frame of 0.25 seconds), and reaches the picture on its last.
 
 ## Sizes
 
@@ -136,8 +197,18 @@ puts his body, from his feet to the top of his hood, at 160 pixels on screen. `-
 both for the pack as it is built.
 
 The sheets' colours are saved a little lossily (`QUALITY = 95`; how see-through each pixel is
-stays exact). Saved losslessly the painted picture comes to about 16 MB; like this it is
-about 6.5 MB, and with the two side by side, enlarged, his face and his edges look the same.
+stays exact). Saved losslessly his sheets come to about 20 MB; like this they are about 8.3 MB,
+and with the two side by side, enlarged, his face and his edges look the same.
+
+The app keeps every frame of a clip it is showing unpacked in memory: his idle clip all the
+time (about 25 MB), and each other clip from when it is first shown until a while after it was
+last shown. With every clip loaded at once he takes about 153 MB, his five fishing clips about
+29 MB of it. While he waits for a bite he has `fish_hold` (about 6 MB) as well, and each of the
+other fishing clips only around the time it is shown: `fish_stow` and `fish_unstow` about 9 MB
+each (the sword flies high above him, so their frames are tall), `fish_walk` about 3 MB and
+`fish_reel` about 2 MB. All the fishing clips except `fish_walk` are saved at 75% of the size (the
+last number of each line in `CLIPS`), and `character.json` gives each a `scale` that draws it back
+up to full size; `fish_walk` is saved at full size, as `walk` is.
 
 The walk is made for the speed the app moves him at, which goes by the height of the idle
 clip (`IDLE_TALL`, in the picture's pixels). If a change makes the idle clip taller or
@@ -147,13 +218,16 @@ shorter, the build prints a note: set `IDLE_TALL` to what it says and build `wal
 
 - **A clip** is a short function near the end of the script that returns a pose for any
   moment; `CLIPS` lists them with their length and frames a second. A key starting with
-  `dance_` appears under **Dance move**. `HIGH`, `AHEAD`, `UPRIGHT`, `SALUTE`, `LAP`, `COILED`,
-  `SWEPT` and `BOWING` are ready-made ways of holding the sword, and `hold` goes between two
-  of them.
+  `dance_` appears under **Dance move**. A clip must end as it began, because it loops; those in
+  `ONCE` are played once instead, and must reach their last pose a frame or two before their
+  end (the last frame is drawn one frame short of the clip's length). `HIGH`, `AHEAD`,
+  `UPRIGHT`, `SALUTE`, `LAP`, `COILED`, `SWEPT` and `BOWING` are ready-made ways of holding the
+  sword, and `hold` goes between two of them.
 - **A cut** is its polygon (`P_SWORD`, `P_HEAD`, ...). Look at the picture with a grid to read
   coordinates off it, and run `--check` afterwards.
 - **A joint** is one of the points under "Where things turn" (`GRIP`, `SHOULDER`, `ELBOW`,
   `NECK`, `HIP_L`, `HIP_R`) or in `PIVOTS`.
 - **What is painted in** is in `build_layers` (what the parts covered), `make_face` (lids and
-  mouths: `LIDS` holds the lash lines) and `make_parts` (his back, the cloth).
+  mouths: `LIDS` holds the lash lines), `make_parts` (his back, the cloth) and `hand_and_blade`
+  (his fist and his sword on their own: `P_FIST` is the fist's outline).
 - **Another picture** of the same pose would need every polygon and point read off it again.

@@ -3,7 +3,7 @@
 
     python3 make_frames.py             # writes the clips and character.json into the pack
     python3 make_frames.py idle walk   # only rebuilds the clips named
-    python3 make_frames.py fish_hold fish_reel   # the fishing clips (the app draws the rod at their grip)
+    python3 make_frames.py fish_hold fish_reel fish_stow fish_unstow fish_walk   # the fishing clips
     python3 make_frames.py --showcase  # draws docs/lark.png, the picture in the README
 
 Quick looks while changing things (each takes the picture to write as its last word):
@@ -19,7 +19,7 @@ beside this script. Nothing of Lark is drawn from scratch. The script cuts the p
 turns and bends the parts frame by frame like a cut-out puppet, with tools/puppet_art.py. Only
 what the picture cannot give is painted here, in the picture's colours: eyelids and lashes, other
 mouths, the lute's face under the strumming hand, the seat of the trousers, the belly and the far
-arm for fishing (when the lute is slung on the back), and the music notes and sparks (those with
+arm for fishing (when the lute is put away), and the music notes and sparks (those with
 tools/chibi_art.py, which also builds the sheets).
 
 At rest Lark is the picture: the first frame of the idle clip has every part where the picture
@@ -354,13 +354,15 @@ PELVIS, WAIST = (488.0, 880.0), (470.0, 800.0)
 STRINGS = (0.880, -0.475)                     # the way the lute's strings run (towards the pegs)
 ACROSS = (0.475, 0.880)                       # and across them: the way a strum goes down
 
-# For fishing (see belly and holding_the_rod) the lute is slung on the back and the far arm, whose
-# hand holds the lute's neck in the picture, is raised to the rod beside the strumming hand.
-LUTE_BOWL = (345.0, 815.0)                    # the middle of the lute's bowl
-SLUNG = (-37.0, (-95.0, -35.0))               # the lute on the back: turned (degrees) about its bowl, then moved
-FAR_SHOULDER = (598.0, 638.0)                 # the far shoulder, under the scarf, where its raised upper arm turns
+# For fishing the lute is put away (see lute_away and belly): with a last strum Lark shrinks it into
+# their hands with a twist, and it is gone in a burst of sparks and notes. The far arm, whose hand
+# holds the lute's neck in the picture, then joins the strumming hand on the rod, or both hang free.
+HANDS_MEET = (520.0, 711.0)                   # the point of the lute between the two hands, which it shrinks towards
+TWIST = -50.0                                 # how far it turns as it goes (degrees clockwise: so anticlockwise, the neck rising)
+FAR_SHOULDER = (598.0, 638.0)                 # the far shoulder, under the scarf, where its upper arm turns
 FAR_ELBOW, FAR_HAND = (595.0, 728.0), (683.0, 640.0)   # its forearm (fret_fore), from the elbow to the hand
 FAR_UPPER = 112.0                             # how long the upper arm is, shoulder to elbow
+FAR_FORE = math.dist(FAR_ELBOW, FAR_HAND)     # and the forearm, elbow to hand
 FAR_REACH = (12.0, -6.0)                      # where the far hand holds the rod: just behind the near one
 
 
@@ -529,7 +531,7 @@ ROPE = [(346, 800), (380, 796), (420, 790), (460, 784), (500, 777)]
 
 
 def belly():
-    """The body where the lute covers it, for when the lute is slung on the back: the black top
+    """The body where the lute covers it, for when the lute is put away: the black top
     down to the waist, closing its V under the chest; the sash round the waist, with its folds and
     its rope (pale, twisted with a blue thread); the top of the trousers below it; and the
     outlines of the near side and of the far side of the top."""
@@ -565,38 +567,88 @@ def belly():
     return shape | sash, painted(data, p)
 
 
+def trimmed(piece, points):
+    """A part with what lies inside a polygon (in the picture) taken away, its edge soft."""
+    x0, y0 = int(piece.origin[0]), int(piece.origin[1])
+    data = pa.as_array(piece.image)
+    h, w = data.shape[:2]
+    data[..., 3] *= 1.0 - pa.mask_polygon((W, H), points)[y0:y0 + h, x0:x0 + w]
+    return piece.with_image(pa.as_image(data))
+
+
 def bare_trunk():
-    """The trunk for when the lute is on the back: the belly painted in, and no shadow of the
-    strumming arm (which is raised to the rod)."""
+    """The trunk for when the lute is put away: the belly painted in, and no shadow of the
+    strumming arm (which is raised to the rod, or hangs free). Its near side is cut clean along
+    its outline: the picture's sliver of the top between the arm and the lute (with a speck of
+    their lines) is painted over as the top, the outline drawn on over it, and nothing is left
+    beyond it, where scraps would be specks beside the body."""
     covered = wider(own("trunk"), 25) & under("bell", "gem", "sash_end", "silver_bell")
-    return part("trunk", hidden=[(covered, carried_on("trunk", covered, far=(2, 4, 8, 16))), belly(),
-                                 scarf_under_the_chin(), neck_under_the_chin()])
+    trunk = part("trunk", hidden=[(covered, carried_on("trunk", covered, far=(2, 4, 8, 16))), belly(),
+                                  scarf_under_the_chin(), neck_under_the_chin()])
+    trunk = trimmed(trunk, [(352.0, 612.0)] + beside(NEAR_SIDE, 2.4) + [(180.0, 910.0), (180.0, 612.0)])
+    sliver = polygon([(344, 670), (380, 670), (380, 710), (344, 710)]) & own("trunk")
+    dark = RGB.max(axis=2) < 80
+    top = carried_on("trunk", sliver, only=dark & polygon([(360, 640), (440, 640), (440, 696), (360, 696)]))
+    side = NEAR_SIDE[:3]
+    p = pa.Paint((330, 620, 380, 750))
+    p.line(side, INK, 5.0)
+    over = sliver | polygon(strip(side, 5.6))
+    return trimmed(trunk.over(pa.Part.cut(pa.as_image(painted(top, p)), over.astype(np.float32))),
+                   beside(side, 2.4) + [(300.0, 750.0), (300.0, 620.0)])
 
 
-CAPE_EDGE = [(626, 598), (650, 640), (672, 676), (690, 704)]     # the cape's front edge, up behind the far arm
+# The cape's front edge on the far side, where it turns back: the dark line inside its gold band,
+# from under the far shoulder down to below the far hand, where the picture shows it.
+CAPE_EDGE = [(586, 562), (604, 590), (622, 620), (647, 660), (675, 704), (696, 738)]
 
 
 def bare_cape():
-    """The cape's far end for when the lute is on the back: where the lute's neck and the far
-    hand covered it, cloth only on this side of its front edge, which runs on up behind the far
-    arm with its gold hem."""
+    """The cape's far end for when the lute is put away: where the lute's neck and the far arm
+    covered it, cloth up to its front edge, and the edge carried on up under the shoulder as the
+    picture shows it below the far hand: a dark line, the gold band, the paler fold outside it
+    and its outline. Beyond that there is no cape."""
     hidden, colours = cape_behind_the_body()
-    beyond = polygon([(626, 590), (760, 590), (760, 720), (690, 704), (672, 676), (650, 640)])
-    p = pa.Paint((600, 580, 720, 720))
-    p.line(beside(CAPE_EDGE, -5.0), (163, 130, 97), 9.0)
-    p.line(beside(CAPE_EDGE, -10.5), (32, 14, 8), 2.2)
-    p.line(CAPE_EDGE, INK, 4.0)
-    hem = wider(polygon(strip(beside(CAPE_EDGE, -6.0), 16.0)), 1) & under(*[n for n in ORDER if n != "cape"])
-    cape = part("cape", hidden=[((hidden & ~beyond) | hem, painted(colours, p))])
+    beyond = polygon(beside(CAPE_EDGE, -24.0) + [(780, 780), (780, 560), (600, 560)])
+    p = pa.Paint((580, 560, 740, 760))
+    p.line(CAPE_EDGE, (34, 20, 18), 3.0)
+    p.line(beside(CAPE_EDGE, -3.6), (160, 123, 90), 6.0)
+    p.line(beside(CAPE_EDGE, -7.6), (62, 70, 58), 1.6)
+    p.line(beside(CAPE_EDGE, -15.0), (68, 115, 109), 12.0)
+    p.line(beside(CAPE_EDGE, -22.4), (30, 30, 32), 3.6)
+    bands = wider(polygon(strip(beside(CAPE_EDGE, -12.0), 26.0)), 1) & under(*[n for n in ORDER if n != "cape"])
+    cape = part("cape", hidden=[((hidden & ~beyond) | bands, painted(colours, p))])
     middle = int(400 - cape.origin[0])
     return pa.Part(cape.image.crop((middle, 0, cape.image.width, cape.image.height)), (400.0, cape.origin[1]),
                    (640.0, 640.0), "cape_r")
 
 
+# The cape's near edge, from under the strumming arm down to where the picture shows its corner
+CAPE_NEAR_EDGE = [(340, 630), (324, 670), (302, 716), (278, 762), (254, 804), (234, 838), (222, 860)]
+
+
+def bare_cape_near():
+    """The cape's near end for when the lute is put away. The picture shows only its corner,
+    below the lute's bowl: where the bowl and the strumming arm covered it, cloth from that
+    corner up behind the near side of the body to under the arm, with an outline along its edge
+    and a pale trim inside it like the corner's."""
+    inner = beside(CAPE_NEAR_EDGE, -2.0)              # (the outline is drawn just inside the edge)
+    cloth = polygon(CAPE_NEAR_EDGE + [(212, 884), (262, 934), (330, 934), (400, 900), (400, 600), (352, 600)])
+    hidden = cloth & under(*[n for n in ORDER if n != "cape"])
+    r, g, b = RGB[..., 0], RGB[..., 1], RGB[..., 2]
+    teal = (g > r + 15) & (b > r) & polygon([(200, 850), (300, 850), (300, 1000), (200, 1000)])
+    colours = carried_on("cape", hidden, far=(2, 4, 8, 16, 32, 64), only=teal)
+    p = pa.Paint((200, 600, 360, 880))
+    p.line(beside(CAPE_NEAR_EDGE, -6.0), (128, 150, 140), 2.6, alpha=0.8)
+    p.line(inner, INK, 4.0)
+    cape = part("cape", hidden=[(hidden, painted(colours, p))])
+    middle = int(400 - cape.origin[0])
+    return pa.Part(cape.image.crop((0, 0, middle, cape.image.height)), cape.origin, (245.0, 850.0), "cape_l")
+
+
 def rounded(piece, a, b, back, r):
     """A limb that the picture shows cut off square at its end b (where something covered it),
     rounded off instead: `piece` as far as `back` short of b, along the bone from a to b, and
-    there a round end of radius r, outlined, in the colour of what is just short of it."""
+    there a round end of radius r, outlined, in the colour of the skin just short of it."""
     length = math.dist(a, b)
     dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
     cx, cy = b[0] - back * dx, b[1] - back * dy
@@ -609,7 +661,8 @@ def rounded(piece, a, b, back, r):
     ys, xs = np.mgrid[0:data.shape[0], 0:data.shape[1]]
     x, y = xs + piece.origin[0] + 0.5 - cx, ys + piece.origin[1] + 0.5 - cy
     along, across = x * dx + y * dy, np.abs(y * dx - x * dy)
-    near = (along > -20.0) & (along < -4.0) & (across < 0.7 * r) & (data[..., 3] > 0.9) & (data[..., 1] > 0.1)   # (not its outline)
+    near = ((along > -4.0) & (along < 0.0) & (across < 0.8 * r) & (data[..., 3] > 0.9)
+            & (data[..., 0] > data[..., 1] + 0.08) & (data[..., 0] > data[..., 2] + 0.08))   # (skin: not its outline nor a bracer)
     colour = tuple(int(v) for v in np.rint(data[..., :3][near].mean(axis=0) * 255))
     image = piece.image.copy()
     image.putalpha(ImageChops.multiply(image.getchannel("A"), keep.part().image.getchannel("A")))
@@ -620,20 +673,83 @@ def rounded(piece, a, b, back, r):
 
 
 def far_upper_arm(upper):
-    """The far upper arm, for when it is raised to the rod. The picture never shows it, so it is
+    """The far upper arm, for when the lute is put away. The picture never shows it, so it is
     the strumming arm's upper arm (`upper`), armband and all, a little darker as it is further
-    away (and drawn mirrored: see holding_the_rod), with a round elbow."""
+    away (and drawn mirrored: see lute_away), with a round elbow."""
     return rounded(upper.tinted((0.86, 0.86, 0.86)), SHOULDER, ELBOW, 12.0, 27.0)
 
 
 def far_forearm(forearm):
-    """The far forearm, raised to the rod: as the picture has it (`forearm`), without the scraps
+    """The far forearm, off the lute's neck: as the picture has it (`forearm`), without the scraps
     of the cape at its edge, and with a round elbow where the cape cut it off. (The top of its
-    glove, where the fingers round the lute's neck were, is hidden behind the strumming hand.)"""
+    glove, where the fingers round the lute's neck were, is hidden behind the strumming hand on
+    the rod. Hanging free, the hand gets its fingers back: see far_hand.)"""
     data = pa.as_array(forearm.image)
     r, g, b = data[..., 0], data[..., 1], data[..., 2]
     data[..., 3] *= ~((g > r + 0.03) & (b > r + 0.03))                # (skin, glove, bracer and lines are all redder)
     return rounded(forearm.with_image(pa.as_image(data)), FAR_HAND, FAR_ELBOW, 14.0, 33.0)
+
+
+# The far hand's fingers lie over the lute's neck in the picture, so they were cut with the lute: a
+# rough shape round them. And the edge of the far glove where the neck ran under it, whose line
+# went with the lute too.
+FAR_FINGERS = [(641, 650), (641, 628), (647, 607), (659, 596), (677, 588), (697, 585), (713, 591), (721, 606), (720, 623),
+               (716, 634), (700, 640), (684, 646), (668, 652), (660, 656)]
+GLOVE_EDGE = [(657.5, 639.0), (655.5, 650.0), (653.5, 660.0), (651.5, 670.0)]
+
+
+def far_fingers():
+    """The far hand's fingers, taken back from the lute: the patches of skin inside FAR_FINGERS
+    that the neck round them does not reach (flooded in from the edge of the shape, with the dark
+    lines as walls), their outline, and the ends of the lines between them that run on into the
+    glove."""
+    shape, lute = polygon(FAR_FINGERS), own("lute")
+    dark = RGB[..., 1] <= 40
+    rim = shape & ~(pa.shrink(shape.astype(np.float32), 1) > 0.5)
+    ys, xs = np.nonzero(rim & lute & ~dark)
+    neck = pa.flood(shape & lute & ~dark, list(zip(xs.tolist(), ys.tolist())))
+    patches, which = joined(shape & lute & ~dark & ~neck)
+    skin = np.isin(which, [n for count, n in patches if count >= 60])  # (not the specks of the neck shut in by its lines)
+    fingers = wider(skin, 3) & shape & lute & ~neck
+    fingers &= wider(pa.shrink(fingers.astype(np.float32), 1) > 0.5)   # (without the specks of the neck along the edge)
+    fingers |= shape & lute & dark & wider(own("fret_fore"), 2) & wider(skin, 7)
+    data = DATA.copy()
+    data[..., 3] = 1.0
+    return pa.Part.cut(pa.as_image(data), fingers.astype(np.float32), name="far_fingers")
+
+
+def together(*pieces):
+    """Parts laid one on another, the first at the back, in a box that holds them all."""
+    x0, y0 = min(p.box[0] for p in pieces), min(p.box[1] for p in pieces)
+    x1, y1 = max(p.box[2] for p in pieces), max(p.box[3] for p in pieces)
+    out = pa.Part(Image.new("RGBA", (int(math.ceil(x1 - x0)), int(math.ceil(y1 - y0)))), (x0, y0), pieces[0].pivot, pieces[0].name)
+    for piece in pieces:
+        out = out.over(piece)
+    return out
+
+
+def far_hand(forearm):
+    """The far forearm for when the arm hangs free (`forearm`, from far_forearm), with its hand
+    whole: the fingers taken back from the lute, and the glove's edge along the neck outlined,
+    as nothing covers it now. What the forearm carried on beyond that edge, under the neck, goes."""
+    edge = beside(GLOVE_EDGE, 1.0)
+    forearm = trimmed(forearm, edge + [(x - 24.0, y) for x, y in edge[::-1]])
+    p = pa.Paint((640, 630, 670, 680))
+    p.line(GLOVE_EDGE, INK, 4.0)
+    return together(forearm, far_fingers(), p.part())
+
+
+def bare_hand(hand):
+    """The strumming hand for when the lute is put away: as the picture has it (`hand`), but
+    without the bits of the strings between and beyond its fingertips (pale, and a stub with a
+    dark edge), which would show above the fist on the rod."""
+    data = pa.as_array(hand.image)
+    fingers = np.arange(data.shape[1])[None, :] + hand.origin[0] > 370.0
+    rgb = data[..., :3]
+    data[..., 3] *= ~(fingers & (rgb.min(axis=2) > 0.41) & (rgb.max(axis=2) - rgb.min(axis=2) < 0.16))
+    hand = hand.with_image(pa.as_image(data))
+    return trimmed(trimmed(hand, [(391.5, 743.5), (430.0, 743.5), (430.0, 758.5), (391.5, 758.5)]),
+                   [(389.5, 769.5), (430.0, 769.5), (430.0, 782.5), (389.5, 782.5)])
 
 
 def cut_parts():
@@ -673,11 +789,40 @@ _bare = {}
 
 
 def bare_parts():
-    """The parts for fishing, made the first time they are wanted (see belly)."""
+    """The parts for when the lute is put away, made the first time they are wanted (see belly).
+    Under the lute in its place they are the picture, so they stand in from the moment it moves."""
     if not _bare:
-        _bare.update(trunk=bare_trunk(), cape_r=bare_cape(), far_upper=far_upper_arm(P["strum_upper"]),
-                     far_fore=far_forearm(P["fret_fore"]))
+        _bare.update(trunk=bare_trunk(), cape_r=bare_cape(), cape_l=bare_cape_near(), hand=bare_hand(P["strum_fore"]),
+                     far_upper=far_upper_arm(P["strum_upper"]), far_fore=far_forearm(P["fret_fore"]))
+        _bare["far_hand"] = far_hand(_bare["far_fore"])
     return _bare
+
+
+_blends = {}
+
+
+def blended(one, other, u):
+    """Part `one` turned into part `other` as u goes from 0 to 1: each pixel's colour and how
+    solid it is go from the one's to the other's. For what the picture shows a little
+    differently from how it is drawn with the lute away: the far forearm, whose round elbow comes
+    in as it leaves the lute's neck, the trunk, whose scraps beside the near side go, and the
+    strumming hand, whose bits of string go."""
+    u = round(clamp(u), 2)
+    if u <= 0.0 or u >= 1.0:
+        return other if u >= 1.0 else one
+    key = (one.name, id(one), id(other), u)
+    if key not in _blends:
+        x0, y0 = min(one.box[0], other.box[0]), min(one.box[1], other.box[1])
+        x1, y1 = max(one.box[2], other.box[2]), max(one.box[3], other.box[3])
+        size = (int(x1 - x0), int(y1 - y0))
+        a, b = Image.new("RGBA", size), Image.new("RGBA", size)
+        a.paste(one.image, (int(one.origin[0] - x0), int(one.origin[1] - y0)))
+        b.paste(other.image, (int(other.origin[0] - x0), int(other.origin[1] - y0)))
+        a, b = pa.as_array(a), pa.as_array(b)
+        solid = a[..., 3:] * (1.0 - u) + b[..., 3:] * u
+        colour = (a[..., :3] * a[..., 3:] * (1.0 - u) + b[..., :3] * b[..., 3:] * u) / np.maximum(solid, 1e-6)
+        _blends[key] = pa.Part(pa.as_image(np.concatenate([colour, solid], axis=2)), (x0, y0), one.pivot, one.name)
+    return _blends[key]
 
 
 # ---------------------------------------------------------------- other faces
@@ -794,7 +939,9 @@ DEFAULT = dict(
     head=0.0, nod=(0.0, 0.0),          # the head tipped about the neck, and moved
     eyes="open", mouth="grin",         # open, half, closed, happy, squeezed; grin, smile, o, sing, shout
     strum=0.0, slide=0.0,              # the strumming hand: across the strings (down is more), and along them
-    grip=None,                         # or both hands on a fishing rod, here in the scene, the lute on the back
+    away=0.0,                          # the lute: 0 in the hands, 1 put away (out of sight); see lute_away
+    grip=None,                         # with the lute away, both hands on a fishing rod, here in the scene,
+    swing=0.0,                         # or with no grip, the arms hanging free, swung forwards (degrees)
     foot_l=(0.0, 0.0), foot_r=(0.0, 0.0),   # each foot moved from where it stands
     sit=0.0,                           # 0 standing, 1 sat on the floor with the legs out to the sides
     # what hangs, bent or swung by this much: set by the springs (see prepare), and a clip can add its own
@@ -850,34 +997,74 @@ def two_bones(shoulder, elbow, hand, hand_to):
     return math.degrees(upper - upper_was), math.degrees(lower - lower_was), elbow_to
 
 
-def laid(a, b, a_to, b_to, mirrored=False):
+def laid(a, b, a_to, b_to, mirrored=False, across=None):
     """The matrix that lays the bone from a to b along the one from a_to to b_to: turned and
-    scaled (both ways alike, so the part keeps its shape), and if `mirrored`, flipped over."""
+    scaled (both ways alike, so the part keeps its shape, unless `across` says how much it is
+    scaled across the bone), and if `mirrored`, flipped over."""
     k = math.dist(a_to, b_to) / math.dist(a, b)
-    return (pa.move(*a_to) @ spin(math.atan2(b_to[1] - a_to[1], b_to[0] - a_to[0])) @ pa.scale(k, -k if mirrored else k)
+    w = k if across is None else across
+    return (pa.move(*a_to) @ spin(math.atan2(b_to[1] - a_to[1], b_to[0] - a_to[0])) @ pa.scale(k, -w if mirrored else w)
             @ spin(-math.atan2(b[1] - a[1], b[0] - a[0])) @ pa.move(-a[0], -a[1]))
 
 
-def holding_the_rod(chest, grip):
-    """The matrices of what moves for fishing, the hands on the rod at `grip` (in the scene):
-    the lute slung on the back, and the far arm, its hand just behind the strumming hand on the
-    rod and its elbow out ahead (the strumming arm's upper arm, mirrored, and the far forearm)."""
-    hand = pa.apply(np.linalg.inv(chest), (grip[0] + FAR_REACH[0], grip[1] + FAR_REACH[1]))
-    upper, fore = FAR_UPPER, math.dist(FAR_ELBOW, FAR_HAND)
-    d = clamp(math.dist(FAR_SHOULDER, hand), abs(upper - fore) + 1.0, upper + fore - 1.0)
+def far_elbow_for(hand):
+    """Where the far elbow goes for the far hand to be at `hand` (in the picture), the elbow out
+    ahead of it, as when both hands hold the rod."""
+    d = clamp(math.dist(FAR_SHOULDER, hand), abs(FAR_UPPER - FAR_FORE) + 1.0, FAR_UPPER + FAR_FORE - 1.0)
     ux, uy = (hand[0] - FAR_SHOULDER[0]) / d, (hand[1] - FAR_SHOULDER[1]) / d
-    on = (upper * upper - fore * fore + d * d) / (2.0 * d)
-    out = math.sqrt(max(upper * upper - on * on, 0.0))
-    elbow = (FAR_SHOULDER[0] + ux * on + uy * out, FAR_SHOULDER[1] + uy * on - ux * out)
-    return {"lute": chest @ pa.move(*SLUNG[1]) @ pa.turn(SLUNG[0], LUTE_BOWL),
-            "far_upper": chest @ laid(SHOULDER, ELBOW, FAR_SHOULDER, elbow, mirrored=True),
-            "fret_fore": chest @ laid(FAR_ELBOW, FAR_HAND, elbow, hand)}
+    on = (FAR_UPPER * FAR_UPPER - FAR_FORE * FAR_FORE + d * d) / (2.0 * d)
+    out = math.sqrt(max(FAR_UPPER * FAR_UPPER - on * on, 0.0))
+    return (FAR_SHOULDER[0] + ux * on + uy * out, FAR_SHOULDER[1] + uy * on - ux * out)
+
+
+def lute_away(chest, pose, strings):
+    """Where the hands go when the lute is being put away or is away, and the matrices of what
+    moves with them (in the scene). `away` runs from 0 (the lute in the hands, as in the picture)
+    to 1 (out of sight). On the way the lute shrinks into the hands with a twist, towards where
+    they are to hold the rod (`grip`), and the hands go with it, the strumming hand on its strings
+    (at `strings`, where the strum puts it) and the far hand on its neck. The far forearm turns
+    from the neck to the rod, its elbow coming out ahead, and the far upper arm (the strumming
+    arm's, mirrored: see far_upper_arm) follows the elbow from behind the body. With the lute away
+    and no grip, the hands hang free, swung forwards by `swing` degrees (the far one backwards).
+    Returns where the strumming hand goes (in the picture, before the chest moves it) and the
+    matrices."""
+    a = pose["away"]
+    across = FAR_UPPER / math.dist(SHOULDER, ELBOW)  # the far upper arm, as long as it is, a little thinner
+    if pose["grip"] is None:                         # nothing in the hands: they hang at the sides
+        near, far = math.radians(4.0 + pose["swing"]), math.radians(-4.0 - pose["swing"])
+        elbow = (FAR_SHOULDER[0] + FAR_UPPER * math.sin(far), FAR_SHOULDER[1] + FAR_UPPER * math.cos(far))
+        hand = (elbow[0] + FAR_FORE * math.sin(far + 0.3), elbow[1] + FAR_FORE * math.cos(far + 0.3))
+        return ((SHOULDER[0] + 216.0 * math.sin(near), SHOULDER[1] + 216.0 * math.cos(near)),
+                {"far_upper": chest @ laid(SHOULDER, ELBOW, FAR_SHOULDER, elbow, mirrored=True, across=across),
+                 "far_fore": chest @ laid(FAR_ELBOW, FAR_HAND, elbow, hand)})
+    back = np.linalg.inv(chest)
+    near_to = pa.apply(back, pose["grip"])
+    far_to = pa.apply(back, (pose["grip"][0] + FAR_REACH[0], pose["grip"][1] + FAR_REACH[1]))
+    mid = ((near_to[0] + far_to[0]) / 2.0, (near_to[1] + far_to[1]) / 2.0)
+    lute = (pa.move(lerp(HANDS_MEET[0], mid[0], a), lerp(HANDS_MEET[1], mid[1], a)) @ pa.turn(TWIST * a)
+            @ pa.scale(1.0 - a) @ pa.move(-HANDS_MEET[0], -HANDS_MEET[1]))
+
+    def on_the_lute(point, to):                      # a hand on the lute, which ends at `to` as the lute goes
+        x, y = pa.apply(lute, point)
+        return (x + a * (to[0] - mid[0]), y + a * (to[1] - mid[1]))
+    hand = on_the_lute(FAR_HAND, far_to)
+    # the far forearm turns (anticlockwise, through upright) from the lute's neck to the rod
+    start = math.atan2(FAR_HAND[1] - FAR_ELBOW[1], FAR_HAND[0] - FAR_ELBOW[0])
+    elbow_to = far_elbow_for(far_to)
+    end = math.atan2(far_to[1] - elbow_to[1], far_to[0] - elbow_to[0])
+    end -= TAU if end > start else 0.0
+    way = lerp(start, end, a)
+    elbow = (hand[0] - FAR_FORE * math.cos(way), hand[1] - FAR_FORE * math.sin(way))
+    return on_the_lute(strings, near_to), {
+        "lute": chest @ lute,
+        "far_upper": chest @ laid(SHOULDER, ELBOW, FAR_SHOULDER, elbow, mirrored=True, across=across),
+        "far_fore": tidy(chest @ laid(FAR_ELBOW, FAR_HAND, elbow, hand))}
 
 
 def bodies(pose):
     """The matrices of the rig for a pose: the floor, the chest (which carries the lute, the cape
     and the arm on its neck), the head, each leg and the two halves of the strumming arm (and,
-    holding a fishing rod, what holding_the_rod moves)."""
+    with the lute put away, what lute_away moves)."""
     m = {}
     sq, sit = pose["squash"], pose["sit"]
     floor = pa.move(pose["x"], pose["y"]) @ pa.scale(1.0 / math.sqrt(1.0 - sq), 1.0 - sq, FEET)
@@ -893,9 +1080,9 @@ def bodies(pose):
     # the strumming arm: the hand goes across the strings, and the arm follows it
     s, far = pose["strum"], pose["slide"]
     target = (HAND[0] + ACROSS[0] * s + STRINGS[0] * far, HAND[1] + ACROSS[1] * s + STRINGS[1] * far)
-    if pose["grip"] is not None:                      # or the hand holds a fishing rod
-        target = pa.apply(np.linalg.inv(chest), pose["grip"])
-        m.update(holding_the_rod(chest, pose["grip"]))
+    if pose["away"] > 0.0:                            # or the lute is going (or gone), and the hands with it
+        target, moved = lute_away(chest, pose, target)
+        m.update(moved)
     up, low, elbow_to = two_bones(SHOULDER, ELBOW, HAND, target)
     m["strum_upper"] = tidy(chest @ pa.turn(up, SHOULDER))
     m["strum_fore"] = tidy(chest @ pa.move(elbow_to[0] - ELBOW[0], elbow_to[1] - ELBOW[1]) @ pa.turn(low, ELBOW))
@@ -962,13 +1149,13 @@ def render(pose, density=DENSITY, smooth=2):
     pose = {**DEFAULT, **pose}
     m = bodies(pose)
     chest, head = m["chest"], m["head"]
-    rod = pose["grip"] is not None                    # fishing: the lute on the back, the far arm on the rod
-    bare = bare_parts() if rod else {}
+    away = pose["away"]                               # the lute put away (see lute_away), or on its way
+    bare = bare_parts() if away > 0.0 else {}
+    free = away >= 1.0 and pose["grip"] is None       # nothing in the hands, which hang at the sides
+    leaving = clamp(away / 0.2)                       # how far the far arm (and the trunk) have gone over to their looks for it
     sc = pa.Scene(VIEW, density, FEET, smooth=smooth)
     sc.draw(hung(bare.get("cape_r", P["cape_r"]), pose["cape_r"], 640.0, 320.0, 1.6, pose["tassels"]), chest)
-    sc.draw(hung(P["cape_l"], pose["cape_l"], 845.0, 140.0, 1.4, pose["tassels"], 3.0), chest)
-    if rod:
-        sc.draw(P["lute"], m["lute"])
+    sc.draw(hung(bare.get("cape_l", P["cape_l"]), pose["cape_l"], 845.0, 140.0, 1.4, pose["tassels"], 3.0), chest)
     back, front = P["head_back"], head_with(pose["eyes"], pose["mouth"])
     swing = swinging_hair(pose)
     if swing is not None:
@@ -979,20 +1166,26 @@ def render(pose, density=DENSITY, smooth=2):
         sc.draw(P["seat"], chest)
     sc.draw(P["leg_l"], m["leg_l"])
     sc.draw(P["leg_r"], m["leg_r"])
-    sc.draw(bare.get("trunk", P["trunk"]), chest)
+    if bare:                                          # the far upper arm comes out from behind the body
+        sc.draw(bare["far_upper"], m["far_upper"], alpha=leaving)
+        if free:                                      # and hanging free, the whole far arm is behind it, the hand
+            sc.draw(bare["far_hand"], m["far_fore"])  # whole (it shows beside the sash as it swings forwards)
+    sc.draw(blended(P["trunk"], bare["trunk"], leaving) if bare else P["trunk"], chest)
     sx, sy = pose["sash"]
     sc.draw(hung(P["sash_end"], pose["sash"], 850.0, 100.0, 1.5), chest)
     sc.draw(P["silver_bell"], tidy(chest @ pa.move(sx * 0.92, sy * 0.92) @ pa.turn(-sx * 0.9, P["silver_bell"].pivot)))
     sc.draw(P["gem"], tidy(chest @ pa.turn(pose["bell"] * 0.7, P["gem"].pivot)))
     sc.draw(P["bell"], tidy(chest @ pa.turn(pose["bell"], P["bell"].pivot)))
-    if rod:
-        sc.draw(bare["far_upper"], m["far_upper"])
-        sc.draw(bare["far_fore"], m["fret_fore"])
-    else:
+    if not bare:
         sc.draw(P["fret_fore"], chest)
         sc.draw(P["lute"], chest)
+    else:
+        if not free:
+            sc.draw(blended(P["fret_fore"], bare["far_fore"], leaving), m["far_fore"])
+        if away < 1.0:                                # shrinking into the hands, and fading as it goes
+            sc.draw(P["lute"], m["lute"], alpha=clamp((0.92 - away) / 0.27))
     sc.draw(P["strum_upper"], m["strum_upper"])
-    sc.draw(P["strum_fore"], m["strum_fore"])
+    sc.draw(blended(P["strum_fore"], bare["hand"], leaving) if bare else P["strum_fore"], m["strum_fore"])
     sc.draw(P["earring_l"], tidy(head @ pa.turn(pose["ear_l"], P["earring_l"].pivot)))
     sc.draw(front, head)
     sc.draw(P["earring_r"], tidy(head @ pa.turn(pose["ear_r"], P["earring_r"].pivot)))
@@ -1287,11 +1480,11 @@ REEL_GRIP = (535.0, 672.0)                    # and reeling in: higher, and near
 
 
 def fish_hold(t):
-    """Fishing, waiting for a bite: the lute slung on the back, both hands on the rod, leaning a
-    little towards the water and looking down at it with a calm smile; slow breaths and two
-    blinks."""
+    """Fishing, waiting for a bite: the lute put away, both hands on the rod, leaning a little
+    towards the water and looking down at it with a calm smile; slow breaths and two blinks.
+    (Shown with no rod too, as Lark picks up a catch: the hands then hold nothing.)"""
     w = TAU * t / 4.0
-    return dict(grip=HOLD_GRIP, hips=(18.0 + 2.5 * math.sin(w), 1.5 * (1.0 - math.cos(w))), sway=3.5 + 0.7 * math.sin(w),
+    return dict(away=1.0, grip=HOLD_GRIP, hips=(18.0 + 2.5 * math.sin(w), 1.5 * (1.0 - math.cos(w))), sway=3.5 + 0.7 * math.sin(w),
                 breath=0.012 * math.sin(2 * w), head=4.0 + 1.2 * math.sin(w + 0.8), nod=(2.0, 5.0 + 1.5 * math.sin(w + 0.4)),
                 eyes=blink(t, 1.0) or blink(t, 3.1) or "open", mouth="smile")
 
@@ -1301,8 +1494,112 @@ def fish_reel(t):
     with a tug twice in the loop (a quick pull back, then easing forward again)."""
     u = (t / 0.4) % 1.0
     pull = ease(u / 0.3) if u < 0.3 else 1.0 - ease((u - 0.3) / 0.7)
-    return dict(grip=REEL_GRIP, sway=-3.0 - 2.6 * pull, hips=(4.0 - 5.0 * pull, 6.0 + 4.0 * pull), head=-3.0 - 4.0 * pull,
+    return dict(away=1.0, grip=REEL_GRIP, sway=-3.0 - 2.6 * pull, hips=(4.0 - 5.0 * pull, 6.0 + 4.0 * pull), head=-3.0 - 4.0 * pull,
                 nod=(-5.0 * pull, 2.0 * pull), breath=0.012 * pull, eyes="squeezed", mouth="grin")
+
+
+# Putting the lute away and taking it out again: each is played once, the first as Lark starts
+# fishing and the second when the player stops. The app draws no rod in either, and switches
+# straight from one clip to the next, so each starts and ends exactly as the clip beside it.
+STOW = 1.5                                    # how long each takes (seconds)
+VANISH = (HOLD_GRIP[0] + FAR_REACH[0] / 2.0, HOLD_GRIP[1] + FAR_REACH[1] / 2.0)    # where the lute goes: between the hands
+FADE = (0.95, 1.2)                            # the notes and sparks fade out between these moments (seconds), before the last frames
+
+
+def leaning_in(k, **pose):
+    """A pose k of the way (0 to 1) into fish_hold's first: moved over and tipped towards the
+    water, the head bent to it. The pose's own hips, nod, sway, head and breath are added."""
+    hold = fish_hold(0.0)
+    for key in ("hips", "nod"):
+        own = pose.get(key, (0.0, 0.0))
+        pose[key] = (hold[key][0] * k + own[0], hold[key][1] * k + own[1])
+    for key in ("sway", "head", "breath"):
+        pose[key] = hold[key] * k + pose.get(key, 0.0)
+    return pose
+
+
+HANGS = ("locs_l", "locs_r", "top", "cape_l", "cape_r", "tassels", "ear_l", "ear_r", "bell", "sash")
+_held = {}
+
+
+def as_held(pose, k):
+    """The pose with what hangs swung k of the way (0 to 1) to where it is in fish_hold's first
+    frame. There the springs have been swinging round the loop, and what hangs is a little behind
+    the body; a clip played once starts and ends with them at rest. So that fish_stow ends, and
+    fish_unstow starts, exactly as fish_hold's first frame, they swing it so themselves."""
+    if not _held:
+        _, clip, seconds, fps, _ = CLIPS["fish_hold"]
+        swung = prepare([clip(i / fps) for i in range(int(round(seconds * fps)))], fps, True)[0]
+        still = prepare([clip(0.0)], fps, False)[0]
+        for key in HANGS:
+            a, b = swung[key], still[key]
+            _held[key] = tuple(u - v for u, v in zip(a, b)) if isinstance(a, tuple) else a - b
+    for key, by in _held.items():
+        own = pose.get(key, DEFAULT[key])
+        pose[key] = tuple(u + k * v for u, v in zip(own, by)) if isinstance(by, tuple) else own + k * by
+    return pose
+
+
+def sparkling(t, at, centre, notes=2):
+    """The burst of sparks that the lute goes out (or comes back) in, at the moment `at`, with a
+    few notes flying up out of its far side (beside the head, not across the face)."""
+    side = (centre[0] + 150.0, centre[1] - 20.0)
+    return burst(t, at, 0.55, centre, 230.0, count=12, size=42.0) + tuple(
+        note(k + 3, (t - at - 0.05 * k) / 0.9, origin=side, rise=240.0, drift=40.0)
+        for k in range(notes) if 0.0 <= t - at - 0.05 * k < 0.9)
+
+
+def fading(fx, t):
+    """The notes and sparks at the moment t, faded out over FADE. The last frames are held still
+    and must look just like the clip that comes next, so nothing may be left of them by then. (A
+    note that simply stopped being drawn would blink out.)"""
+    k = 1.0 - ease((t - FADE[0]) / (FADE[1] - FADE[0]))
+    return tuple(item[:5] + (item[5] * k,) + item[6:] for item in fx) if k > 0.0 else ()
+
+
+def fish_stow(t):
+    """Puts the lute away to go fishing (once through): one last strum, with notes; then Lark
+    shrinks the lute into their hands with a twist until it is gone in a burst of sparks, and
+    leans towards the water, the hands where the rod will be. The notes and sparks fade away as
+    Lark settles. It starts as the picture (idle's first frame) and ends as fish_hold's first
+    frame, held for the last frames."""
+    if t >= 1.25:
+        return as_held(fish_hold(0.0), 1.0)
+    lift = ease(t / 0.22) * (1.0 - ease((t - 0.24) / 0.1))      # drawn up above the strings,
+    down = ease((t - 0.24) / 0.1)                                # then down across them
+    dip = bump(t, 0.24, 0.1, 0.0, 0.35)                          # the body giving with the strum
+    pose = leaning_in(ease((t - 0.42) / 0.8), hips=(0.0, 12.0 * dip - 6.0 * lift), head=2.5 * dip - 3.5 * lift, nod=(0.0, 5.0 * dip))
+    pose.update(away=ease((t - 0.38) / 0.42), grip=HOLD_GRIP, strum=STRUM * (-1.4 * ease(t / 0.22) + 2.6 * down),
+                eyes="happy" if 0.12 <= t < 0.75 else "open", mouth="grin" if t < 0.8 else "smile",
+                fx=fading(notes_from(t, (0.3, 0.36, 0.44), 1.1) + sparkling(t, 0.62, VANISH), t))
+    return as_held(pose, ease((t - 0.9) / 0.35))
+
+
+def fish_unstow(t):
+    """Takes the lute out again when fishing is over (once through): the hands come up from where
+    the rod was (it is put away by then), the lute grows out of them with a twist in a burst of
+    sparks, and Lark strums it, with notes, and stands as in the picture, the notes fading away.
+    It starts as fish_hold's first frame and ends as idle's (the picture), held for the last
+    frames."""
+    if t >= 1.25:
+        return {}
+    up = math.sin(math.pi * clamp(t / 0.45))                     # the hands raised as the lute comes
+    strum = STRUM * (-0.8 * ease((t - 0.62) / 0.12) + 1.6 * ease((t - 0.76) / 0.1)) * (1.0 - ease((t - 0.9) / 0.3))
+    dip = bump(t, 0.76, 0.1, 0.0, 0.35)
+    pose = leaning_in(1.0 - ease((t - 0.1) / 0.85), hips=(0.0, 9.0 * dip), head=2.0 * dip, nod=(0.0, 4.0 * dip))
+    pose.update(away=1.0 - ease((t - 0.16) / 0.42), grip=(HOLD_GRIP[0], HOLD_GRIP[1] - 28.0 * up), strum=strum,
+                eyes="happy" if 0.16 <= t < 0.98 else "open", mouth="smile" if t < 0.16 else "grin",
+                fx=fading(sparkling(t, 0.16, (VANISH[0], VANISH[1] - 24.0)) + notes_from(t, (0.82, 0.9), 1.0), t))
+    return as_held(pose, 1.0 - ease(t / 0.35))
+
+
+def fish_walk(t):
+    """Walking with the lute put away and nothing in the hands (to fetch a catch, and back): the
+    same steps as walk, the arms hanging free and swinging, each with the other leg."""
+    pose = walk(t)
+    del pose["strum"], pose["slide"]
+    pose.update(away=1.0, swing=16.0 * math.cos(TAU * t / STRIDE))
+    return pose
 
 
 CLIPS = {
@@ -1319,7 +1616,11 @@ CLIPS = {
     "fall": (None, falling, 0.24, 25, 1.0),
     "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
     "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
+    "fish_stow": (None, fish_stow, STOW, 20, 0.75),
+    "fish_unstow": (None, fish_unstow, STOW, 20, 0.75),
+    "fish_walk": (None, fish_walk, 0.6, 20, 1.0),
 }
+ONCE = ("fish_stow", "fish_unstow")           # the clips played once through, not over and over
 # The points of the clips that character.json gives the app (in units from the feet): where the
 # hands hold the fishing rod.
 POINTS = {key: {"grip": (x - FEET[0], y - FEET[1])} for key, (x, y) in (("fish_hold", HOLD_GRIP), ("fish_reel", REEL_GRIP))}
@@ -1341,7 +1642,7 @@ SHOWCASE = [
 def poses_of(key):
     """Every pose of a clip, follow-through and all."""
     _, clip, seconds, fps, _ = CLIPS[key]
-    return prepare([clip(i / fps) for i in range(max(1, int(round(seconds * fps))))], fps, True)
+    return prepare([clip(i / fps) for i in range(max(1, int(round(seconds * fps))))], fps, key not in ONCE)
 
 
 def check():
@@ -1401,7 +1702,7 @@ def main():
     else:
         only = [a for a in args if not a.startswith("--")]
         art.build_pack(PACK, "Lark", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY,
-                       points=POINTS)
+                       points=POINTS, once=ONCE)
 
 
 if __name__ == "__main__":

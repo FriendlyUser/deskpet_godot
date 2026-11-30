@@ -25,6 +25,9 @@ var game: HideAndSeek
 ## This mate's fishing, or null. The rod in its hand, and the parts of the line and the float that
 ## are inside this window, are drawn here (the pond's own window draws the rest: see [FishingView]).
 var fishing: Fishing
+## The catch it held up in its hands when it was last drawn (see [member Fishing.carrying]), or
+## null: what the desktop tour checks.
+var drawn_catch: FishingCatch
 
 ## The most lines a note's text is broken into (see [method announce]).
 const NOTE_LINES := 3
@@ -113,6 +116,12 @@ func _draw() -> void:
 		FishingArt.draw_gear(self, fishing, rod, origin)
 		if fishing.alert > 0.0:
 			FishingArt.draw_alert(self, feet - Vector2(0.0, (brain.body.y + 1.2) * h), h, clampf(fishing.alert * 3.0, 0.0, 1.0))
+	drawn_catch = null
+	if fishing != null and fishing.carrying != null:
+		# Its catch in its hands, as it fetches it: in front of it.
+		_shapes.draw_on(self)
+		FishingArt.draw_catch(self, fishing.carrying, origin)
+		drawn_catch = fishing.carrying
 	_draw_particles(h)
 
 	if _note_left > 0.0:
@@ -171,6 +180,9 @@ func picture() -> MatePicture:
 		# the pond's ripples are drawn in its own window).
 		picture.key.append(fishing.rod_serial)
 		picture.lively = picture.lively or fishing.lively()
+	if fishing != null and fishing.carrying != null:
+		picture.key.append(fishing.carrying.serial)
+		picture.lively = true
 	if brain.hidden:
 		picture.key.append(1)
 	elif game != null:

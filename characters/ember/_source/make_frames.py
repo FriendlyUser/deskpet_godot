@@ -1025,10 +1025,11 @@ def build(key):
 
 def main():
     previous = json.loads((PACK / "character.json").read_text()) if (PACK / "character.json").exists() else {}
-    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.
-    # It is set by hand in character.json and kept from it.)
+    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten;
+    # the face in each fishing clip, there and how far it reaches, is kept clear of the rod. Both are
+    # set by hand in character.json and kept from it.)
     manifest = {"name": "Ember", "height": 150, "facing": "right", "mouth": previous.get("mouth", [0.0, 0.28]),
-                "removeBackground": False, "clips": {}}
+                **({"faces": previous["faces"]} if "faces" in previous else {}), "removeBackground": False, "clips": {}}
     standing = render({})[..., 3].any(axis=1).sum()            # how tall the mate is standing still, in saved pixels
     rows, pixels = [], 0
     only = [a for a in sys.argv[1:] if not a.startswith("--")]

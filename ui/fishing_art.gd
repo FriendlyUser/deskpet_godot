@@ -271,10 +271,11 @@ static func draw_catch(canvas: CanvasItem, caught: FishingCatch, offset: Vector2
 			canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if caught.kind == FishingCatch.Kind.COIN:
 		_draw_coin(canvas, at, caught.size, caught.turn, caught.angle, alpha)
-		if caught.picked >= 0.0:
-			_draw_sparkles(canvas, at, caught.size, caught.picked / FishingCatch.PICKED_SECONDS)
 	else:
 		_draw_boot(canvas, at, caught.size, caught.angle, caught.flip, alpha)
+	if caught.picked >= 0.0:
+		# (Picked up, or vanishing from a buddy's hands.)
+		_draw_sparkles(canvas, at, caught.size, caught.picked / FishingCatch.PICKED_SECONDS)
 
 
 static func _draw_boot(canvas: CanvasItem, at: Vector2, size: float, angle: float, flip: bool, alpha: float) -> void:
