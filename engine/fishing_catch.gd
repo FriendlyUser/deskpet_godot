@@ -246,6 +246,13 @@ func carry() -> void:
 	spin = 0.0
 	turn_speed = 0.0
 	fading = -1.0
+	# (Out of the physics for good: what it rested or leant on means nothing now. Kept, a mate it
+	# leant on would be kept with it, even once taken away.)
+	_held_by = null
+	_on_catch = null
+	_resting_on = null
+	_leaning = null
+	_leant_on = null
 	serial += 1
 
 

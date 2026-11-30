@@ -79,8 +79,9 @@ var _presence_timer: Timer
 var _frame_rate_timer: Timer
 var _taskbar_timer: Timer
 var _settings_timer: Timer
-# The brain that last did something, so an achievement is shown by the mate that earned it.
-var _last_active: MateBrain
+# The brain that last did something, so an achievement is shown by the mate that earned it. (A
+# weak reference: it never keeps a brain whose mate has been taken away.)
+var _last_active: WeakRef = null
 var _inbox_timer: Timer
 # True while the inbox is being checked, so two checks never overlap.
 var _inbox_busy := false
@@ -152,8 +153,9 @@ func _ready() -> void:
 	Engine.max_fps = settings.fps_limit()
 	# Draw a frame only when something on screen changed. A mate that stands still is then not
 	# drawn again (see MateStage and MatePicture), Buddy Studio only when something in it
-	# changes, and the system is not asked to put an unchanged window on the screen again (on
-	# Windows each new frame of a see-through window makes the desktop compositor redo it).
+	# changes (DrawWhenChanged), and the system is not asked to put an unchanged window on the
+	# screen again (on Windows each new frame of a see-through window makes the desktop
+	# compositor redo it).
 	# Not on phones and tablets: there the app stopped answering touches with it on (the
 	# Android try-out in CI, Godot 4.8), and the frame-rate cap already keeps the room calm.
 	OS.low_processor_usage_mode = not Platform.is_mobile()
@@ -307,9 +309,18 @@ func _start_achievements() -> void:
 	_minute_timer.start()
 
 
+## What a mate's brain tells of ([signal MateBrain.happened]), passed on to [method on_mate_event]
+## while the brain is still there. The brain comes as a weak reference: see
+## [method MateStage.setup].
+func on_brain_event(what: String, detail: String, brain_ref: WeakRef) -> void:
+	var brain: MateBrain = brain_ref.get_ref()
+	if brain != null:
+		on_mate_event(what, detail, brain)
+
+
 ## Counts what a mate did towards the achievements (see [signal MateBrain.happened]).
 func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
-	_last_active = brain
+	_last_active = weakref(brain)
 	if _party_from_options and (what == "dance" or what == "move"):
 		if conductor.party_on:
 			return
@@ -351,8 +362,9 @@ func note_character(id: String) -> void:
 func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
 	var title := Labels.text("app.achievement_unlocked")
 	var stage: MateStage = null
+	var last: MateBrain = _last_active.get_ref() if _last_active != null else null
 	for each in stages:
-		if each.brain == _last_active:
+		if last != null and each.brain == last:
 			stage = each
 	if stage == null and not stages.is_empty():
 		stage = stages[0]
@@ -825,6 +837,8 @@ func open_race() -> void:
 		_race_holder = window
 		add_child(window)
 		StudioUI.show_on_current_screen(window, Vector2i(640, 400))
+		# Drawn only when something in it changes (on every frame of a race, as its racers move).
+		DrawWhenChanged.attach(window)
 	Log.info("Race opened")
 
 
@@ -970,8 +984,10 @@ func start_fishing(stage: MateStage) -> bool:
 		stage.view.announce(Labels.text("fish.title"), Labels.text("fish.no_room"))
 		return false
 	var session := Fishing.new(stage.brain)
-	# (Listened to from the start: a buddy that fishes where it stands has its pond at once.)
-	session.happened.connect(_on_fish_event.bind(session))
+	# (Listened to from the start: a buddy that fishes where it stands has its pond at once. The
+	# session is bound as a weak reference: the connection belongs to the session, so binding the
+	# session itself kept it, with its brain and its buddy, until the app quit.)
+	session.happened.connect(_on_session_event.bind(weakref(session)))
 	session.landed.connect(func(caught: FishingCatch) -> void: catches.append(caught))
 	if not session.begin(where, taken):
 		return false
@@ -1085,6 +1101,14 @@ func _fish_when_landed() -> void:
 			fishing_of(stage).first_wait = Fishing.WAIT.y  # (see Fishing.first_wait)
 
 
+# What a fishing trip tells of ([signal Fishing.happened]), passed on to _on_fish_event while the
+# trip is still there. The trip comes as a weak reference: see start_fishing.
+func _on_session_event(what: String, detail: String, session_ref: WeakRef) -> void:
+	var session: Fishing = session_ref.get_ref()
+	if session != null:
+		_on_fish_event(what, detail, session)
+
+
 ## Says what was caught, and counts it towards the achievements.
 func _on_fish_event(what: String, detail: String, session: Fishing) -> void:
 	if what == "no_room":
@@ -1095,7 +1119,7 @@ func _on_fish_event(what: String, detail: String, session: Fishing) -> void:
 		return
 	if what == "fish" and not _quick_bites:
 		# (Its pond has come: it has gone fishing. An achievement's note goes above it.)
-		_last_active = session.brain
+		_last_active = weakref(session.brain)
 		achievements.add("fishing_trips")
 		return
 	if what != "catch":
@@ -1108,7 +1132,7 @@ func _on_fish_event(what: String, detail: String, session: Fishing) -> void:
 	if _quick_bites:
 		return
 	# ...and then the achievements: the note of one unlocked takes its place, above this mate.
-	_last_active = session.brain
+	_last_active = weakref(session.brain)
 	_count_together(PackedStringArray(["catches", "coins" if detail == "coin" else "boots"]))
 
 
@@ -1366,6 +1390,8 @@ func open_studio(tab: String = "settings", stage: MateStage = null) -> void:
 		_studio_holder = window
 		add_child(window)
 		StudioUI.show_on_current_screen(window, Vector2i(560, 760) if compact else Vector2i(1280, 820))
+		# Drawn only when something in it changes, not on every frame a mate is drawn.
+		DrawWhenChanged.attach(window)
 	_studio.connect("close_requested", close_studio)
 	_studio.connect("settings_changed", func(_what: String) -> void: apply_settings())
 	_studio.connect("characters_changed", _rescan)

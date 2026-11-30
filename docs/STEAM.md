@@ -275,9 +275,10 @@ days for each.
   has no sound. The Chinese and Japanese were translated with an AI model and still want a
   native speaker's eye before launch. Another interface language needs no code, only one more
   file in `config/translations/`.
-- **System requirements.** Windows 10 or newer (64-bit), macOS (Intel or Apple Silicon), Linux
-  (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility" renderer).
-  Check Godot 4.8's own minimums for macOS.
+- **System requirements.** Windows 10 or newer (64-bit); macOS 11 (Big Sur) or newer on an Intel
+  Mac, macOS 13 (Ventura) or newer on Apple Silicon (what Godot's Mac export has asked for since
+  4.7.1); Linux (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility"
+  renderer).
 - **Content survey and age rating.** Fill in the content survey, and the free IARC
   questionnaire in Steamworks for age ratings.
 - **AI.** Valve asks every game whether it uses generative AI for anything players see,
