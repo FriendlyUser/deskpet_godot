@@ -2843,11 +2843,13 @@ func _test_languages() -> void:
 			tight.append("%s: no translation" % code)
 			continue
 		for key: String in ["settings.break_act", "settings.break_buddy", "settings.break_every", "settings.break_message",
-				"settings.character", "settings.floor_height", "settings.frame_rate", "settings.size", "settings.tempo", "settings.ui_scale"]:
+				"settings.character", "settings.floor_height", "settings.frame_rate", "settings.size", "settings.tempo", "settings.ui_scale",
+				"settings.timer_focus", "settings.timer_break"]:
 			if font.get_string_size(str(table.get(key, "")), HORIZONTAL_ALIGNMENT_LEFT, -1, StudioUI.SMALLEST_TEXT_SIZE).x > 110.0:
 				tight.append("%s %s" % [code, key])
 		for key: String in table.keys():
-			if not (key.begins_with("break.message") or key.begins_with("fish.") or key == "race.winner"):
+			if not (key.begins_with("break.message") or key.begins_with("fish.") or key == "race.winner" or key.begins_with("timer.done")
+					or key == "timer.focus_start" or key.begins_with("timer.break_over")):
 				continue
 			var text := str(table[key]).replace("{name}", "Lightbulb").replace("{hider}", "Scarecrow")
 			var block := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, 229.0, 12)
@@ -2871,7 +2873,8 @@ static func _names_its_menu_items(table: Dictionary) -> PackedStringArray:
 		["studio.check_hint", "studio.check"], ["preview.report_hint", "preview.check"],
 		["editor.fps_per_frame", "editor.same_time"], ["editor.no_animations", "editor.add"],
 		["studio.ai_no_key", "studio.tab_keys"], ["help.about_ai_in_app", "studio.tab_keys"],
-		["help.about_licenses", "help.licenses_title"]]
+		["help.about_licenses", "help.licenses_title"], ["settings.timer_note", "menu.timer"],
+		["settings.timer_note_touch", "menu.timer"]]
 	var wrong := PackedStringArray()
 	for pair: Array in pairs:
 		if not table.has(pair[0]) or not table.has(pair[1]):
