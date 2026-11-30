@@ -573,9 +573,9 @@ belly_lit = cut(_lit, pa.feather(pa.shrink(_shadow.astype(np.float32), 5), 5) * 
 
 # ---------------------------------------------------------------- the face
 # At rest the picture's face is untouched. What it can do besides is painted here, once: each
-# eye half shut, shut, smiling or screwed up (a patch of the face with no eye in it, and the
-# lid's line drawn on that in the lashes' own colour), and the beak open (its lower half is a
-# part of its own, and the inside of the mouth is painted behind it).
+# eye half shut, shut, smiling, screwed up or with its lid lowered a little (a patch of the face
+# with no eye in it, and the lid's line drawn on that in the lashes' own colour), and the beak
+# open (its lower half is a part of its own, and the inside of the mouth is painted behind it).
 LASH = (22, 10, 14)
 EYES = {  # the middle of each eye, half its width and height, and which side its outer corner is on
     "l": dict(cx=353.0, cy=436.0, rx=67.0, ry=71.0, side=-1),
@@ -631,11 +631,24 @@ def _lid(key, kind):
         above = poly([_eye_point(e, s, line(s) + 0.04) for s in (-1.8, *steps, 1.8)] + [_eye_point(e, 1.8, -1.8), _eye_point(e, -1.8, -1.8)])
         mask = wide & (above > 0.5)
         image = np.where(mask[..., None], image, _head)        # below the lid the eye is the picture's
+    elif kind == "low":                   # the lid lowered a little, across the top of the eye: a calm look down
+        reach = 0.8                       # (it meets the eye's outline this far out each way)
+
+        def line(s):
+            u = min(max(s / reach, -1.0), 1.0)
+            return -0.64 - 0.06 * (1 - u * u)
+        across = [reach * s for s in steps]
+        brush(p, [_eye_point(e, s, line(s)) for s in across], LASH, 15.0, taper=0.12, taper_end=0.12, curved=False)
+        brush(p, [_eye_point(e, -0.97 * reach, line(-reach) + 0.02), _eye_point(e, -reach - 0.2, line(-reach) - 0.06),
+                  _eye_point(e, -reach - 0.38, line(-reach) - 0.18)], LASH, 11.0, 1.5, taper_end=0.5)
+        above = poly([_eye_point(e, s, line(s) + 0.04) for s in (-1.8, *across, 1.8)] + [_eye_point(e, 1.8, -1.8), _eye_point(e, -1.8, -1.8)])
+        mask = wide & (above > 0.5)
+        image = np.where(mask[..., None], image, _head)
     lay(image, p)
     return cut(image, soften(pa.grow(mask.astype(np.float32), 6) > 0.5, 3), NECK, f"{kind}_{key}")
 
 
-LIDS = {(kind, key): _lid(key, kind) for kind in ("half", "closed", "happy", "squint") for key in ("l", "r")}
+LIDS = {(kind, key): _lid(key, kind) for kind in ("half", "closed", "happy", "squint", "low") for key in ("l", "r")}
 
 # The beak: the dark line between its halves, read off the picture (the lower edge of the line).
 MOUTH_LINE = [(436, 499), (444, 502.5), (450, 505.5), (456, 507.5), (462, 509.5), (468, 511.5), (474, 512.5), (480, 513.5),
@@ -733,12 +746,14 @@ BASE = dict(
     width=1.0,                            # its width: a card turn squeezes this through 0 (-1: turned round)
     breath=0.0,                           # the body swollen with a breath, 0 to 1
     head=0.0, nod=0.0, head_x=0.0,        # the head tipped about the neck (degrees), sunk (units) and moved across
-    eyes="open",                          # or "half", "closed", "happy", "squint"; or a pair (left, right)
+    eyes="open",                          # or "half", "closed", "happy", "squint", "low"; or a pair (left, right)
     beak=0.0,                             # the beak open, 0 to 1
     flipper_l=0.0, flipper_r=0.0,         # each flipper swung out and up from where it hangs (degrees; negative: in, over the belly)
     flex_l=0.0, flex_r=0.0,               # their tips bent (units): springs give them this, lagging behind a flap
     shoulder_l=(0.0, 0.0), shoulder_r=(0.0, 0.0),   # the shoulders moved (they are hidden under the scarf)
     front_l=False, front_r=False,         # a flipper brought in front of the hanging ends of the scarf
+    grip_r=None,                          # or a point of the scene (units): the right flipper's hand is held there, whatever
+                                          # the rest does (it is turned to reach, and its shoulder slid a little: see reach())
     foot_l=(0.0, 0.0, 0.0), foot_r=(0.0, 0.0, 0.0),  # each foot moved (across, down) and turned (degrees)
     feet_follow=False,                    # the feet lean and squash with the body (in the air, lying down)
     feet_front=False,                     # the feet out in front of the body (sitting)
@@ -753,6 +768,27 @@ BASE = dict(
 )
 
 
+# The right flipper's "hand": the middle of it, a little way up from its tip. In the fishing
+# clips it holds the rod there, and the app draws a fist over it.
+HAND_R = (797.0, 852.0)
+
+
+def reach(chest, grip, shoulder, flex):
+    """How the right flipper holds its hand at `grip` (a point of the scene) when the body is
+    where `chest` puts it: the flipper turned to point there, and its shoulder (hidden under the
+    scarf) slid along it by the little that is left over. Returns (the shoulder moved, the
+    flipper's turn as `flipper_r`). `flex` is the pose's flex_r, which bends the tip aside."""
+    bent = min(max((HAND_R[1] - (FLIPPER_R_PIVOT[1] + 70)) / 230, 0.0), 1.5) ** 1.8     # (as flexed() bends it)
+    hx, hy = HAND_R[0] - flex * bent, HAND_R[1]
+    qx, qy = pa.apply(np.linalg.inv(chest), grip)          # the grip, as the body sees it
+    px, py = FLIPPER_R_PIVOT
+    dx, dy = qx - px - shoulder[0], qy - py - shoulder[1]
+    far = math.hypot(dx, dy)
+    slide = far - math.hypot(hx - px, hy - py)
+    turned = (math.degrees(math.atan2(dy, dx) - math.atan2(hy - py, hx - px)) + 180.0) % 360.0 - 180.0
+    return (shoulder[0] + slide * dx / far, shoulder[1] + slide * dy / far), -turned
+
+
 def rig(pose):
     """Where a pose puts each part: a matrix for the feet's floor ("stand"), the whole figure
     ("root"), the body ("chest"), the head ("neck"), each flipper and the scarf's ends."""
@@ -764,12 +800,15 @@ def rig(pose):
     stand = pa.move(p["x"], p["y"]) @ pa.scale(width, 1.0, about=FEET)
     root = stand @ pa.turn(p["lean"], pivot) @ pa.scale(1 + 0.6 * q, 1 - q, about=FEET)
     chest = root @ pa.scale(1 + 0.014 * p["breath"], 1 + 0.008 * p["breath"], about=BODY_PIVOT)
+    shoulder_r, flipper_r = p["shoulder_r"], p["flipper_r"]
+    if p["grip_r"] is not None:
+        shoulder_r, flipper_r = reach(chest, p["grip_r"], shoulder_r, p["flex_r"])
     return dict(
         stand=stand, root=root, chest=chest,
         ground=root if p["feet_follow"] else stand @ pa.scale(1 + 0.3 * q, 1.0, about=FEET),
         neck=chest @ pa.move(p["head_x"], p["nod"]) @ pa.turn(p["head"], NECK),
         arm_l=chest @ pa.move(*p["shoulder_l"]) @ pa.turn(p["flipper_l"], FLIPPER_L_PIVOT),
-        arm_r=chest @ pa.move(*p["shoulder_r"]) @ pa.turn(-p["flipper_r"], FLIPPER_R_PIVOT),
+        arm_r=chest @ pa.move(*shoulder_r) @ pa.turn(-flipper_r, FLIPPER_R_PIVOT),
         tie=chest @ pa.turn(p["scarf_turn"], BUTTON),
     )
 
@@ -1553,6 +1592,42 @@ def snow_day(t):
     return p
 
 
+# -- Fishing. The app draws the rod, its line and float, the pond and the catch, the same for
+# every buddy: the rod runs forward and up from the clip's "grip", and a fist is drawn over its
+# handle there. Pebble holds it in its right flipper, the one on the side it faces, hanging at
+# its side with the hand on the grip in every frame (grip_r and reach() see to that).
+HOLD_GRIP = (766.0, 821.0)                # where the hand is while it waits for a bite (units, in the picture)
+REEL_GRIP = (732.0, 790.0)                # ... and while it reels in, leaning back: a little higher, nearer its middle
+
+
+def fishing(t):
+    """Fishing, waiting for a bite: it stands holding the rod, breathing slowly, its head tipped
+    towards the water and its lids a little lowered, watching the float; the tuft and the ends of
+    its scarf stir in the breeze, and it blinks."""
+    a = 2 * math.pi * t / 4.0
+    breath = 0.5 - 0.5 * math.cos(a)
+    look = 0.5 - 0.5 * math.cos(a + 0.9)
+    p = dict(breath=breath, nod=5.0 - 2.5 * breath, head=3.5 + 1.2 * look, lean=0.8 + 0.3 * breath, eyes="low",
+             flipper_l=2.5 * breath, flipper_r=-8.0, shoulder_r=(-4.0, -34.0), grip_r=HOLD_GRIP,
+             tuft=(1.6 * math.sin(a), 1.2 * math.sin(2 * a + 1.0), -1.4 * math.sin(a + 0.6)),
+             scarf=(5.0 * math.sin(a + 0.4), 3.5 * math.sin(a + 1.5)))
+    e = blink(t, (2.3,))
+    if e:
+        p["eyes"] = e
+    return p
+
+
+def reeling(t):
+    """Reeling in a catch: leaning back, its eyes screwed up and its beak open with the effort,
+    the left flipper out for balance and the right foot braced, it tugs twice a loop: a quick
+    pull back, and easing forward again."""
+    u = (t % 0.4) / 0.4
+    tug = smooth(u, 0.0, 0.25) * (1 - smooth(u, 0.3, 1.0))
+    return dict(lean=-4.5 - 2.0 * tug, head=-2.0 - 1.5 * tug, nod=2.0 + 3.0 * tug, squash=0.012 * tug, eyes="squint",
+                beak=0.12 + 0.18 * tug, flipper_l=22.0 + 14.0 * tug, flipper_r=-8.0, shoulder_r=(-4.0, -34.0),
+                grip_r=REEL_GRIP, foot_r=(14.0, 0.0, -5.0), tuft=(-2.0, -2.5, -3.0))
+
+
 CLIPS = {
     # key: name in the Dance move menu, the clip, its length, frames a second, pixels (1: full)
     "idle": (None, idle, 8.0, 10, 1.0),
@@ -1565,7 +1640,13 @@ CLIPS = {
     "dance_snow_day": ("Snow Day", snow_day, 10.0, 12, 0.65),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fishing, 4.0, 10, 0.75),
+    "fish_reel": (None, reeling, 0.8, 15, 0.75),
 }
+# Points of a clip saved in character.json, from the feet (as VIEW): where the right flipper
+# holds the fishing rod, which the app draws from there.
+POINTS = {"fish_hold": {"grip": (HOLD_GRIP[0] - FEET[0], HOLD_GRIP[1] - FEET[1])},
+          "fish_reel": {"grip": (REEL_GRIP[0] - FEET[0], REEL_GRIP[1] - FEET[1])}}
 
 SHOWCASE = [
     # The picture in the README (docs/pebble.png): name, clip, the moment shown (s), and the
@@ -1645,7 +1726,8 @@ def main():
         look(Path(args[args.index("--parts") + 1]))
         return
     only = [a for a in args if not a.startswith("--")]
-    art.build_pack(PACK, "Pebble", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY)
+    art.build_pack(PACK, "Pebble", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY,
+                   points=POINTS)
 
 
 if __name__ == "__main__":

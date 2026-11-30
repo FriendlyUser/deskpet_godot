@@ -32,6 +32,11 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 @end
 - **Stop hide and seek**: while a game is on, the bushes go and your buddy comes out.
 @end
+@if fishing
+## Fishing
+- **Go fishing**: a pond appears beside your buddy, and it fishes there (see *Using your buddy*).
+- **Stop fishing**: while it fishes, it puts its rod away and the pond dries up.
+@end
 
 ## What it does on its own
 - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.
@@ -44,13 +49,25 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*). While a reminder is showing, the menu starts with **Remind me again in 5 minutes**.
 @end
 - **Fall to the floor when dropped**: without it, a buddy stays where you let go.
+@if feeding
 - **Notes and sparkles**: the music notes, sparkles, hearts, crumbs and confetti.
+@end
+@if not feeding
+- **Notes and sparkles**: the music notes, sparkles, hearts and confetti.
+@end
 
 ## Character
 - The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.
 - **Buddy Studio...**: everything for making and changing buddies (see *Buddy Studio*).
+@if dropped_files
 - **Add a buddy from a file...**: pick pictures, GIFs or a .zip to make a new buddy.
+@end
+@if inbox
 - **Open characters folder** and **Open inbox folder**: open those folders (see *Where your files are*).
+@end
+@if not inbox
+- **Open characters folder**: opens that folder (see *Where your files are*).
+@end
 - **Reload characters**: looks for new or changed characters.
 - **Check characters...**: a report on every character's files, and what is wrong with any of them.
 

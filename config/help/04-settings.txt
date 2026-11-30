@@ -6,16 +6,41 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | --- | --- |
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo, and **Smoothness**. |
-@if petting feeding moods
+@if petting
+@if feeding
 | **Petting and treats** | A switch for each way of looking after your buddy, and how to use it. |
+@end
+@if not feeding
+| **Petting** | A switch for each way of looking after your buddy, and how to use it. |
+@end
+@end
+@if not petting
+@if feeding
+| **Treats** | A switch for each way of looking after your buddy, and how to use it. |
+@end
+@if not feeding
+@if moods
+| **Moods** | A switch for each way of looking after your buddy, and how to use it. |
+@end
+@end
+@end
+@if hide_and_seek hide_and_seek_mates fishing
+| **Games** | A switch for each game, and how to play it. |
 @end
 @if break_reminders
 | **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
 @end
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
 | **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
+@if dropped_files
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
+@end
+@if not dropped_files
+| **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Reload characters**. |
+@end
+@if achievements
 | **Achievements** | How many you have unlocked, and how close you are to each of the others. |
+@end
 | **Saving** | **Save changes as I make them**, **Save now**, **Reset to defaults**, and where the settings file is. |
 
 ## Where your characters are saved
@@ -27,10 +52,30 @@ On this computer that is:
 With it on (the usual), buddies on the same screen do not walk through one another: one that walks into another turns round, a thrown one bounces off, and one dropped on another's head bounces or slips off beside it. Switch it off to let them pass through each other.
 
 @if petting feeding moods
+@if petting
+@if feeding
 ## Petting and treats
+@end
+@if not feeding
+## Petting
+@end
+@end
+@if not petting
+@if feeding
+## Treats
+@end
+@if not feeding
+## Moods
+@end
+@end
 Each switch on this card leaves its part out while it is off: its menu items and its gestures go too.
 @if moods
+@if feeding
 With **Moods** off, a buddy never turns a treat down and never gets dizzy.
+@end
+@if not feeding
+With **Moods** off, a buddy never gets dizzy.
+@end
 @end
 
 @end

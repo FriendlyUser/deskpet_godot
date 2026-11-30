@@ -5,6 +5,7 @@ in his pack.
     python3 make_frames.py                 # writes the sheets and character.json into the pack
     python3 make_frames.py --sheet         # also saves sheet.png, a few frames of every clip
     python3 make_frames.py idle walk       # only rebuilds the clips named
+    python3 make_frames.py fish_hold fish_reel                    # only the two fishing clips
     python3 make_frames.py --showcase      # draws docs/sherlock.png, the picture in the README
     python3 make_frames.py --preview out.png idle 1.5 2.0 2.5     # moments of a clip, side by side
     python3 make_frames.py --parts parts.png                      # the picture cut into its parts
@@ -334,7 +335,7 @@ def paint(box):
 
 
 def paint_mouths():
-    """Mouths the picture does not have: open in a grin, and a small "o"."""
+    """Mouths the picture does not have: open in a grin, a small "o", and teeth gritted."""
     out = {}
     inside, tongue, tooth = (150, 52, 52), (242, 138, 132), (255, 252, 246)
     p = paint((480, 440, 600, 520))
@@ -348,6 +349,13 @@ def paint_mouths():
     m = p.shape(oval(539, 476, 11, 13), inside, line=4.6, shade=0.2, glow=0)
     p.shape(oval(539, 484, 7, 5), tongue, line=0, shade=0, glow=0.1, within=m)
     out["o"] = p.sprite()
+    p = paint((488, 440, 592, 506))
+    pts = spline([(511, 464), (538, 461), (565, 464), (570, 472), (565, 481), (538, 484), (511, 481), (506, 472)], closed=True, n=6)
+    m = p.shape(pts, tooth, line=4.6, shade=0.14, glow=0)
+    p.stroke([(509, 472.5), (567, 472.5)], 2.6, within=m)                 # where the teeth meet
+    for x in (523.0, 538.0, 553.0):
+        p.stroke([(x, 462), (x, 483)], 2.0, within=m)
+    out["grit"] = p.sprite()
     return out
 
 
@@ -486,7 +494,7 @@ BASE = dict(
     look=(0.0, 0.0),                      # where his eyes look, in picture units
     wide=0.0,                             # 1: eyes wide
     brows=(0.0, 0.0),                     # the brows: raised (units), and knit (degrees)
-    mouth="smile", open=1.0,              # "smile" (as drawn), "open", "o"; how far a painted mouth is open
+    mouth="smile", open=1.0,              # "smile" (as drawn), "open", "o", "grit"; how far a painted mouth is open
     hat=(0.0, 0.0, 0.0),                  # his hat: lifted (units), tipped (degrees), slid sideways
     arm_r=0.0, hand_r=0.0,                # the waving arm about its shoulder (degrees, down is positive); its hand about the wrist
     glass=True,                           # whether he has his magnifying glass
@@ -505,6 +513,7 @@ BASE = dict(
     stars=(),                             # sparkles: (x, y, size, how solid, turned)
     paws=(),                              # paw prints on the floor: (x, how solid, turned)
     kitten=None,                          # (x, y, size, squashed, tail swung, how solid, "floor"/"hat")
+    held=1,                               # how many thirtieths of a second each picture is held (3: the clip runs at 10 frames a second)
 )
 
 VIEW = (-300.0, -360.0, 1650.0, 1340.0)   # the part of the picture's space a frame can show
@@ -915,8 +924,61 @@ def falling(t, period=0.4):
                 lift=30 + 5 * s, flare=22 + 4 * c)
 
 
+# ---- Fishing: the app draws the rod, the line, the float, the pond and the catch. He holds the
+# rod in his waving hand, at the clip's "grip" in character.json, and his palm stays there in
+# every frame: the rod is drawn from that point. His glass stays in his other hand, at his chest.
+PALM = (745.0, 546.0)                     # the middle of the waving hand's palm, in the picture, where he holds the rod
+HOLD_GRIP = (757.0, 648.0)                # where his palm is while he waits for a bite: his arm held out, lower than at rest
+REEL_GRIP = (723.5, 587.5)                # and while he reels in: leaning back, his arm raised, so higher and nearer him
+
+
+def reach(pose, grip):
+    """The turn of the waving arm (arm_r) that points his palm at `grip`, with the rest of the
+    pose as it is: he breathes or leans, and the arm turns at the shoulder to keep his hand
+    where it was. (An arm does not stretch, so when a lean takes his shoulder back, his hand
+    comes back a little way with it, as a hand does that tugs.)"""
+    p = {**BASE, **pose}
+    gx, gy = art.apply(np.linalg.inv(body_matrix(p) @ matrix(move=(0.0, p["sit"] * SIT_DROP))), grip)
+    hx, hy = art.apply(matrix(rotate=p["hand_r"], about=WRIST_R), PALM)
+    sx, sy = SHOULDER_R
+    turn = math.degrees(math.atan2(gy - sy, gx - sx) - math.atan2(hy - sy, hx - sx))
+    return (turn + 180) % 360 - 180
+
+
+def fish_hold(t):
+    """Fishing, waiting for a bite: he holds the rod out over the pond in his waving hand, his
+    glass at his chest in the other, and waits, breathing slowly, his eyes on the float; once
+    a loop he blinks. Ten frames a second."""
+    breath = math.sin(2 * math.pi * t / 4.0)                  # one slow breath a loop, in and out
+    p = dict(held=3, hand_r=-5.0, squash=-0.009 * breath, nod=3.0 - 1.2 * breath, tilt=2.0, face=(3.0, 1.5), look=(6.0, 5.0),
+             shut=blink(t, (2.25,), 0.3), hat=(0.8 + 0.8 * breath, 0.0, 0.0))
+    p["arm_r"] = reach(p, HOLD_GRIP)
+    return p
+
+
+def tug(t, period=0.4):
+    """A tug on the rod every `period` seconds: a quick pull, from 0 to 1, and a slower give."""
+    u = (t % period) / period
+    return smoother(u, 0.0, 0.35) * (1.0 - smoother(u, 0.35, 1.0))
+
+
+def fish_reel(t):
+    """Fishing, reeling in a catch: leaning back, his eyes screwed up and his teeth gritted, he
+    gives the rod a tug twice a loop; his head goes back with each, and his hat after it.
+    Fifteen frames a second."""
+    pull, late = tug(t), tug(t - 0.05)                         # (his hat a moment after his head)
+    p = dict(held=2, hand_r=-15.0, lean=-5.5 - 1.6 * pull, squash=0.008 * pull, tilt=-3.0 - 3.0 * pull, nod=1.5 * pull,
+             face=(2.0, 0.0), look=(4.0, 3.0), shut=0.78 + 0.14 * pull, brows=(-3.0 - 2.0 * pull, 12.0 + 4.0 * pull),
+             mouth="grit", hat=(1.5 * late, -2.5 * late, -1.0 * late), arm_l=-4.0 * pull, leg_l=(-4.0, 0.0, 3.0),
+             leg_r=(6.0, 0.0, -4.0))
+    p["arm_r"] = reach(p, REEL_GRIP)
+    return p
+
+
 def prepare(poses, fps, loops):
-    """Follow-through: the hem of his coat trails behind his movements and settles after them."""
+    """Follow-through: the hem of his coat trails behind his movements and settles after them. A
+    clip whose poses are `held` for more than a thirtieth of a second then shows each of them
+    for that long, follow-through and all, so each picture is saved once (the fishing clips)."""
     lean = art.motion(poses, "lean", fps, loops)
     for p, v in zip(poses, lean):
         p["_lean"] = v
@@ -927,7 +989,7 @@ def prepare(poses, fps, loops):
     out = art.follow(poses, fps, loops, springs)
     for p in out:
         p.pop("_lean", None)
-    return out
+    return [dict(out[i - i % p["held"]]) if p.get("held", 1) > 1 else p for i, p in enumerate(out)]
 
 
 CLIPS = {
@@ -942,6 +1004,14 @@ CLIPS = {
     "dance_on_the_case": ("On the Case", on_the_case, 9.6, 0.6),
     "drag": (None, carried, 0.8, 1.0),
     "fall": (None, falling, 0.4, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 0.75),
+}
+POINTS = {
+    # Points of a clip that the app needs, in picture units: "grip" is where his hand holds the
+    # fishing rod (character.json gives it in the frames' own pixels, like the anchor).
+    "fish_hold": {"grip": HOLD_GRIP},
+    "fish_reel": {"grip": REEL_GRIP},
 }
 
 STANDING = dict(arm_r=REST)
@@ -984,7 +1054,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     art.build_pack(PACK, "Sherlock", CLIPS, render, VIEW, (CENTRE, FLOOR), DENSITY, STANDING, TARGET_HEIGHT, prepare=prepare,
-                   only=only, sheet=HERE / "sheet.png" if "--sheet" in args else None)
+                   only=only, sheet=HERE / "sheet.png" if "--sheet" in args else None, points=POINTS)
 
 
 if __name__ == "__main__":

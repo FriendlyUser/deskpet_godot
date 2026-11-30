@@ -264,6 +264,22 @@ func _clip_for(wanted: String) -> SpriteClip:
 	return idle
 
 
+## Where the hand holds a fishing rod in the clip [param frame] shows (see
+## [method CharacterBase.grip]): its "grip", or NAN for a clip that has none (or is still being read).
+func grip(frame: CharacterFrame) -> Vector2:
+	var clip := _clip_for(frame.clip)
+	if clip == null or not clip.has_grip():
+		return Vector2(NAN, NAN)
+	var k := clip.scale / _idle_height
+	return Vector2((clip.grip_x - clip.anchor_x) * k, (clip.grip_y - clip.anchor_y) * k)
+
+
+## The colour of the picture at the grip (see [method CharacterBase.grip_colour]).
+func grip_colour(frame: CharacterFrame) -> Color:
+	var clip := _clip_for(frame.clip)
+	return clip.grip_colour if clip != null and clip.has_grip() else Color.TRANSPARENT
+
+
 ## Draws the character for one frame (see [method CharacterBase.draw_character]).
 func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	var clip := _clip_for(frame.clip)

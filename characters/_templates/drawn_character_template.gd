@@ -46,6 +46,7 @@ func _init() -> void:
 	aspect_ratio = 0.8        # its width divided by its height (used for its shadow)
 	is_rigged = true          # true: the brain sends arm and leg angles for us to draw
 	natural_facing = 1        # 1 if the drawing looks to the right, -1 if to the left
+	mouth = Vector2(0.0, 0.38)  # where a treat is held: forward of the middle, up from the feet
 
 
 ## Draws one frame of the character.

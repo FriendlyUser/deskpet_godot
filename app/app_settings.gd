@@ -29,7 +29,7 @@ static var file_path := "user://settings.json"
 ## The on/off settings, by name. They are saved under the same names.
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
-	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]
+	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -84,6 +84,9 @@ var hide_and_seek := true
 var hide_and_seek_mates := true
 ## The mates' race ([RaceView]).
 var racing := true
+## Fishing, from a mate's menu ([Fishing]). Only while the build has it too: ask
+## [method Fishing.switched_on], not this.
+var fishing := true
 ## Mates on the same screen bump into each other, instead of walking through one another (see
 ## [MateCrowd]).
 var collide := true

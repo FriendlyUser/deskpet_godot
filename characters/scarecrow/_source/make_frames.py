@@ -26,6 +26,9 @@ with a hand on his hip.
 
 Each clip is a function of time that returns a pose; render() draws a pose. The hat and its
 brim, the straw, the rope's ends and the bow at his neck follow his movements on springs.
+In the two fishing clips (fish_hold and fish_reel) both his mittens are put on the rod's grip
+in every frame, however the rest of him moves (hands_on()): the app draws the rod from there,
+and the line, the float, the pond and the catch. The grips are FISH_GRIP and REEL_GRIP.
 
 Needs numpy and pillow. This folder starts with "_", so the app does not load anything
 from it, and it is not part of the builds.
@@ -933,6 +936,31 @@ def hand_of(pose, side="front"):
     return wrist[0] + (wrist[0] - elbow[0]) / d * 8.5, wrist[1] + (wrist[1] - elbow[1]) / d * 8.5
 
 
+def own_point(pose, x, y):
+    """The point of his own space (before he leans, squashes or moves) that is at (x, y) in the
+    scene, in a pose: where() the other way round."""
+    p = {**BASE, **pose}
+    cv = art.Canvas(0, 0, 1, 1, 1.0)
+    push_figure(cv, p)
+    ox, oy, _ = np.linalg.inv(cv.m) @ np.array([x, y, 1.0])
+    return float(ox), float(oy)
+
+
+def hands_on(p, grip, front_elbow=1, back_elbow=-1):
+    """Puts the middles of both his mittens on `grip`, a point of the scene, however the rest of
+    him leans, squashes or moves in the pose p: that is where the app draws the fishing rod."""
+    q = {**BASE, **p}
+    gx, gy = own_point(q, *grip)
+    for side, shoulder, elbow in (("front", front_shoulder(q), front_elbow), ("back", back_shoulder(q), back_elbow)):
+        wrist = (gx, gy)
+        for _ in range(12):                        # the wrist is 8.5 units short of the mitten's middle, along the forearm
+            e, w = bend(shoulder, UPPER, FORE, wrist, outward=elbow)
+            d = math.hypot(w[0] - e[0], w[1] - e[1]) or 1.0
+            wrist = (gx - (w[0] - e[0]) / d * 8.5, gy - (w[1] - e[1]) / d * 8.5)
+        p[side + "_hand"], p[side + "_elbow"] = wrist, elbow
+    return p
+
+
 def render(pose, density=DENSITY):
     """One frame: Scarecrow in `pose`, as an RGBA array of the whole scene."""
     p = {**BASE, **pose}
@@ -1646,6 +1674,57 @@ def falling(t):
     return arms(p, (238 + 5 * s, 54.0, -1), (-58 - 5 * s, 54.0, 1))
 
 
+# ---- Fishing: the app draws the rod, the line, the float, the pond and the catch
+# Where his mittens hold the rod (units, from his feet, in the scene): the app draws it from
+# there, so they stay on it in every frame, whatever the rest of him does.
+FISH_GRIP = (22.0, -99.0)                 # waiting for a bite: in front of his belly
+REEL_GRIP = (13.0, -82.0)                 # reeling in: lower, braced at his rope belt, so that the
+#                                           steeper rod passes clear of his big head
+
+
+def planted(p, feet):
+    """His feet (front, back) on these spots of the floor, however he leans: a boot tipped with
+    him rests on the lower end of its sole, so it does not sink into the floor."""
+    q = {**BASE, **p}
+    s = math.sin(math.radians(q["lean"]))
+    out = []
+    for (x, y), toe in zip(feet, q["toes"]):
+        lift = max(0.0, -13.0 * s * toe, 26.0 * s * toe)
+        out.append(own_point(q, x, y - lift))
+    return tuple(out)
+
+
+def fish_hold(t):
+    """Fishing: standing at the water with both mittens round the rod, waiting for a bite. He
+    breathes slowly, watches the float with a little smile and blinks; his crow peers down at
+    the water from the brim."""
+    breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)          # in, and out again
+    p = dict(squash=0.012 * (0.5 - breath), lean=0.6 * wave(t, 4.0, 0.1), tilt=4.0 + 1.2 * wave(t, 4.0, -0.15),
+             nod=1.0 - 2.0 * breath, look=(0.6, 0.6), eyes=blink(t, (1.1, 3.0)) or "open", mouth="smile",
+             front_grip="hold", back_grip="hold",
+             straw=3 * wave(t, 2.0), brim=1.5 * wave(t, 4.0, 0.2), rope=1.5 * wave(t, 4.0), twine=1.5 * wave(t, 2.0, 0.3),
+             crow=1.0, crow_kind="sit", crow_face=1, crow_look=0.3 * wave(t, 4.0))
+    peer = bump(t, 1.6, 0.25, 0.9, 0.25)
+    if peer > 0.5:
+        p.update(crow_kind="peck", crow_look=0.6 * peer)
+    return hands_on(p, FISH_GRIP)
+
+
+def fish_reel(t):
+    """Reeling in a catch: braced, his hips forward and leaning back, his head thrown back, his
+    button eyes squeezed shut and his mouth set, heaving on the rod in short tugs. His crow hops
+    and flaps on the brim, cheering him on, and caws at the first heave."""
+    u = (t / 0.4) % 1.0                                           # two tugs a loop
+    tug = smooth(u, 0.0, 0.35) * (1 - smooth(u, 0.45, 1.0))
+    p = dict(lean=-6.0 - 2.5 * tug, x=6.0, crouch=3.0 + 1.5 * tug, squash=0.012 * tug, tilt=-8.0 - 2.5 * tug,
+             eyes="squint", mouth="flat", front_grip="hold", back_grip="hold",
+             straw=-3 - 3 * tug, brim=-2 * tug, rope=-3 * tug, twine=2 * tug,
+             crow=1.0, crow_kind="caw" if tug > 0.5 and t < 0.4 else "hop", crow_face=1, crow_hop=4.0 * tug,
+             crow_flap=0.6 * math.sin(2 * math.pi * u))
+    p["feet"] = planted(p, ((-21.0, 0.0), (21.0, 0.0)))
+    return hands_on(p, REEL_GRIP)
+
+
 def prepare(poses, fps, loops):
     """Follow-through: the hat and its brim, the straw, the rope's ends and the bow at his
     neck trail behind his movements and settle after them. A pose marked `hold` is then made
@@ -1682,6 +1761,8 @@ CLIPS = {
     "dance_harvest_moon": ("Harvest Moon", harvest_moon, 10.0, 12, 0.58),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
 }
 
 SHOWCASE = [
@@ -1744,7 +1825,8 @@ def main():
         return
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     made = art.build_pack(PACK, "Scarecrow", CLIPS, render, VIEW, DENSITY, STANDING, TARGET_HEIGHT, prepare=prepare, only=only,
-                          sheet=HERE / "sheet.png" if "--sheet" in sys.argv else None)
+                          sheet=HERE / "sheet.png" if "--sheet" in sys.argv else None,
+                          points={"fish_hold": {"grip": FISH_GRIP}, "fish_reel": {"grip": REEL_GRIP}})
     if made["height"] != HEIGHT:
         print(f"note: character.json now says height {made['height']}, not {HEIGHT}: the idle clip has grown or shrunk, "
               f"so change TARGET_HEIGHT to bring it back")

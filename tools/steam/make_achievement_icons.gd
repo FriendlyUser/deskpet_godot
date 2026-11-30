@@ -2,7 +2,8 @@ extends SceneTree
 ## Makes a 256 x 256 PNG icon for every achievement in config/achievements.json, ready to upload
 ## in Steamworks (App Admin > Stats & Achievements > Achievements: each achievement's "Achieved
 ## icon"; Steamworks can make the grey "Unachieved" one from it). They are a starting point
-## made from Kori and Ember's own pictures; swap in drawn ones whenever you like.
+## made from Kori and Ember's own pictures (Old Boot and Lucky Coin show the boot and the coin from
+## fishing instead); swap in drawn ones whenever you like.
 ## Run from the project folder:
 ## [codeblock]
 ## godot --headless -s tools/steam/make_achievement_icons.gd
@@ -13,6 +14,12 @@ const OUT := "res://steam/achievement_icons"
 const SIZE := 256
 ## Background colours, taken in turn.
 const COLOURS := ["#3cf2ff", "#ff6fb5", "#ffd166", "#7cf29a", "#a78bfa", "#ff8a5b"]
+## Achievements shown with a picture of their own rather than a buddy: id -> [picture, frames
+## across it (the first is used)].
+const OWN_PICTURES := {
+	"OLD_BOOT": ["res://art/fishing/boot.webp", 1],
+	"LUCKY_COIN": ["res://art/fishing/coin_16x1.webp", 16],
+}
 
 
 func _initialize() -> void:
@@ -28,11 +35,27 @@ func _initialize() -> void:
 	var made := 0
 	for i in range(achievements.definitions.size()):
 		var d := achievements.definitions[i]
-		var icon := _icon(Color(COLOURS[i % COLOURS.size()]), buddies[i % buddies.size()] if not buddies.is_empty() else null)
+		var picture: Image = buddies[i % buddies.size()] if not buddies.is_empty() else null
+		if OWN_PICTURES.has(d.id):
+			picture = _own_picture(OWN_PICTURES[d.id][0], OWN_PICTURES[d.id][1])
+		var icon := _icon(Color(COLOURS[i % COLOURS.size()]), picture)
 		if icon.save_png(ProjectSettings.globalize_path(OUT.path_join(d.id + ".png"))) == OK:
 			made += 1
 	print("Made %d icons in %s" % [made, ProjectSettings.globalize_path(OUT)])
 	quit(0 if made == achievements.definitions.size() else 1)
+
+
+## The first frame of the picture at [param path] ([param frames] frames side by side), made to
+## fit the badge as the buddies do.
+func _own_picture(path: String, frames: int) -> Image:
+	var image := Image.new()
+	if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
+		return null
+	image = image.get_region(Rect2i(0, 0, image.get_width() / frames, image.get_height()))
+	image.convert(Image.FORMAT_RGBA8)
+	var k := 150.0 / maxf(image.get_width(), image.get_height())
+	image.resize(maxi(1, roundi(image.get_width() * k)), maxi(1, roundi(image.get_height() * k)), Image.INTERPOLATE_LANCZOS)
+	return image
 
 
 ## A round badge: a soft glow of [param colour] on dark blue, a gold ring, and the buddy.

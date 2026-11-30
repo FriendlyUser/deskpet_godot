@@ -14,7 +14,7 @@ paper, cuts it into parts (the head, each ear, the body, each arm with its hand,
 foot), paints in what each part covered, and then every frame of every clip is those parts
 moved, turned and bent with the tools in tools/puppet_art.py. Sitting still, Kibo is the
 picture. What the picture does not have is painted by the script in the picture's own colours:
-eyelids, an open mouth, and the things in his clips.
+eyelids, an open mouth or one pressed shut, and the things in his clips.
 
 Everything is measured in the picture's own pixels ("units"), from its top-left corner. Each
 clip is a function of time that returns a pose; prepare() adds what follows through on springs
@@ -651,8 +651,9 @@ CHEST_CLEAN = (_ring | (_new & _hands)) & _in_chest
 
 # ---------------------------------------------------------------- the face
 # At rest the picture's face is untouched. What it can do besides is painted here, once: each
-# eye half shut, shut, smiling or screwed up (the grey of the face carried on over the eye, and
-# the lid's line drawn on that), and an open mouth (over a muzzle with its smile painted out).
+# eye half shut, shut, smiling, screwed up or a little lowered (the grey of the face carried on
+# over the eye, and the lid's line drawn on that), and an open mouth or one pressed shut (over a
+# muzzle with its smile painted out).
 LASH = (44, 24, 28)
 EYES = {  # the middle of each eye, and half its width and height
     "l": dict(cx=289.3, cy=255.0, rx=19.0, ry=20.0),
@@ -691,10 +692,12 @@ def _lid(key, kind):
         d = -1 if key == "l" else 1
         brush(p, [_eye_point(e, -0.85 * d, -0.55), _eye_point(e, 0.55 * d, 0.0), _eye_point(e, -0.85 * d, 0.55)], LASH, 6.5,
               taper=0.2, taper_end=0.2, curved=False)
-    elif kind == "half":                  # the lid half way down: the top of the eye is covered
+    elif kind in ("half", "low"):         # the lid half way down, or a little way (looking down): the top of the eye is covered
+        top, curve, width = (-0.02, 0.12, 6.0) if kind == "half" else (-0.58, 0.22, 5.0)
+
         def line(s):
-            return -0.02 - 0.12 * (1 - s * s)
-        arc(line, 6.0, taper=0.1, reach=1.06)
+            return top - curve * (1 - s * s)
+        arc(line, width, taper=0.1, reach=1.06)
         above = poly([_eye_point(e, s, line(s) + 0.04) for s in (-1.6, *steps, 1.6)] + [_eye_point(e, 1.6, -1.8), _eye_point(e, -1.6, -1.8)])
         mask = wide & (above > 0.5)
         image = np.where(mask[..., None], image, _head)        # below the lid the eye is the picture's
@@ -702,7 +705,7 @@ def _lid(key, kind):
     return cut(image, soften(grown(wide, 3), 2), NECK, f"{kind}_{key}")
 
 
-LIDS = {(kind, key): _lid(key, kind) for kind in ("half", "closed", "happy", "squint") for key in ("l", "r")}
+LIDS = {(kind, key): _lid(key, kind) for kind in ("half", "closed", "happy", "squint", "low") for key in ("l", "r")}
 
 # The mouth. The picture's smile is a single line; the muzzle is painted again without it (but
 # for the little hooks at its ends), and an open mouth is drawn on that whenever the mouth opens.
@@ -717,13 +720,25 @@ _line_zone = np.asarray(_p.part().image, dtype=np.float32)[..., 3] > 0
 _zone = np.zeros((H, W), bool)
 _zone[296:296 + _line_zone.shape[0], 260:260 + _line_zone.shape[1]] = _line_zone
 _no_mouth = fill_from(_head, HEAD & SOLID & PALE & ~grown(_zone, 2) & (YS > 300) & (YS < 372), _zone, reach=(2, 4, 8, 16), even=4)
+# Pressed shut, his mouth is a flat line, which those little hooks would not suit: for that the
+# muzzle is painted again without the smile, a little more widely (no trace of its edge is left
+# beside the flat line), and without the hooks.
+_p = pa.Paint((250, 290, 410, 360))
+brush(_p, SMILE, (0, 0, 0), 14.0)
+for _x, _y in ((278.0, 311.0), (384.0, 314.0)):          # the hooks
+    _p.ellipse(_x, _y, 8.0, 8.0, (0, 0, 0))
+_line_zone = np.asarray(_p.part().image, dtype=np.float32)[..., 3] > 0
+_set_zone = np.zeros((H, W), bool)
+_set_zone[290:290 + _line_zone.shape[0], 250:250 + _line_zone.shape[1]] = _line_zone
+_no_smile = fill_from(_head, HEAD & SOLID & PALE & ~grown(_set_zone, 2) & (YS > 296) & (YS < 372), _set_zone, reach=(2, 4, 8, 16), even=4)
 _mouths = {}
 
 
 def mouth_part(kind, amount):
     """The mouth, opened: "open" is the smile opened downwards into a grin, `amount` 1 about
     as deep as the eyes are wide; "oh" is a small round mouth, `amount` 1 the size of an eye.
-    As a part to lay over the head (cached)."""
+    Or "set": pressed shut, the smile drawn out flat (`amount` 1: a straight line, a little
+    shorter than the smile). As a part to lay over the head (cached)."""
     key = (kind, round(amount * 20))
     if key in _mouths:
         return _mouths[key]
@@ -743,18 +758,30 @@ def mouth_part(kind, amount):
         p.polygon(spline(SMILE + [(x, y + 7.0 * a * (1 - (2 * i / (n - 1) - 1) ** 2)) for i, (x, y) in enumerate(SMILE)][::-1][1:-1],
                          closed=True, n=6), MOUTH_INSIDE, alpha=0.6)
         brush(p, shape + shape[:1], LINE, 4.5, curved=False)
+    elif kind == "set":
+        n = len(SMILE)
+        (x0, y0), (x1, y1) = SMILE[0], SMILE[-1]
+        line = []
+        for i, (x, y) in enumerate(SMILE):
+            s = 2 * i / (n - 1) - 1
+            # (Straight across from end to end, but for a slight sag, a little lower than the
+            # ends of the smile and drawn in a little from them.)
+            flat_x, flat_y = x - 6.0 * s, y0 + (y1 - y0) * (s + 1) / 2 + 2.0 + 3.0 * (1 - s * s)
+            line.append((lerp(x, flat_x, a), lerp(y, flat_y, a)))
+        brush(p, line, LINE, 6.5, taper=0.18, taper_end=0.18)
     else:
         mx, my = MOUTH_MIDDLE
         oval = art.oval(mx, my - 2.0, 9.0 * a + 3.0, 11.0 * a + 2.0)
         p.polygon(oval, MOUTH_DEEP)
         p.ellipse(mx, my + 5.0 * a, 6.0 * a, 4.0 * a, TONGUE, alpha=0.9)
         brush(p, oval + oval[:1], LINE, 4.5, curved=False)
-    image = _no_mouth.copy()
+    muzzle, zone = (_no_smile, _set_zone) if kind == "set" else (_no_mouth, _zone)
+    image = muzzle.copy()
     lay(image, p)
     drawn = np.zeros((H, W), bool)
     painted = np.asarray(p.part().image, dtype=np.float32)[..., 3] > 0
     drawn[box[1]:box[1] + painted.shape[0], box[0]:box[0] + painted.shape[1]] = painted
-    _mouths[key] = cut(image, soften(grown(drawn | _zone, 2), 2) * SOLID, NECK, f"mouth_{kind}")
+    _mouths[key] = cut(image, soften(grown(drawn | zone, 2), 2) * SOLID, NECK, f"mouth_{kind}")
     return _mouths[key]
 
 
@@ -884,9 +911,10 @@ BASE = dict(
     leg_l=(0.0, 0.0, 0.0), leg_r=(0.0, 0.0, 0.0),  # each leg with its foot: moved across (units, right is positive), lifted, and
                                           # turned about its hip (degrees, clockwise)
     foot_l=(0.0, 0.0, 0.0), foot_r=(0.0, 0.0, 0.0),  # each foot alone: moved (across, down) and turned on its heel
-    eyes="open",                          # or "half", "closed", "happy", "squint"; or a pair (left, right)
+    eyes="open",                          # or "half", "closed", "happy", "squint", "low" (looking down); or a pair (left, right)
     mouth=0.0,                            # 0 his smile, as in the picture; more: open, in a grin (1 wide open)
     oh=0.0,                               # a small round mouth instead, this big (1: about as big as an eye)
+    set=0.0,                              # or his mouth pressed shut, his smile drawn out flat (1: a straight line)
     still=0.0,                            # 1: nothing stirs on its springs (so that a clip can come round to the picture itself)
     behind=(), before=(),                 # other things to draw, behind him and in front (see things())
 )
@@ -1000,6 +1028,8 @@ def render(pose, density=DENSITY):
         scene.draw(mouth_part("oh", p["oh"]), m["neck"])
     elif p["mouth"] > 0.05:
         scene.draw(mouth_part("open", p["mouth"]), m["neck"])
+    elif p["set"] > 0.05:
+        scene.draw(mouth_part("set", p["set"]), m["neck"])
     for part, matrix, alpha in things(p["before"], m):
         scene.draw(part, matrix, alpha)
     return scene.picture()
@@ -1535,6 +1565,67 @@ def vine_swing(t):
     return p
 
 
+# -- Fishing
+# The app draws the rod, its line and float, the pond and the catch, the same way for every
+# buddy, from the point of each fishing clip where his hands hold the rod (its "grip" in
+# character.json): the rod runs out from there to the right and up (the way he walks), over
+# him, and a fist is drawn over its handle there. So in every frame his hands are on that point:
+# his right hand (as we look: the one with the bracelet) on it, and his left hand against it.
+FISH_GRIP = (428.0, 492.0)                # where his hands hold the rod while he waits for a bite
+REEL_GRIP = (422.0, 488.0)                # ... and while he reels a catch in (a little higher, and nearer his middle)
+HAND_L = (298.0, 520.0)                   # the middle of each hand in the picture
+HAND_R = (368.0, 526.0)
+
+
+def hand_on(pose, key, hand, at, turn):
+    """The setting of the arm `key` ("arm_l" or "arm_r") that puts the point `hand` of its hand
+    (a point of the picture) at the point `at` of the frame, with the rest of `pose` as it is:
+    the arm turned `turn` degrees about its shoulder, and its hand carried the rest of the way
+    (see reached())."""
+    shoulder, side = (SHOULDER_L, -1) if key == "arm_l" else (SHOULDER_R, 1)
+    x, y = pa.apply(np.linalg.inv(rig({**pose, key: (turn, 0.0, 0.0)})[key]), at)     # where the hand has to be carried to
+    k = max(smooth(math.hypot(x - shoulder[0], y - shoulder[1]), 30.0, 135.0), 1e-3)   # (how much of the carry gets there)
+    return (turn, side * (x - hand[0]) / k, (y - hand[1]) / k)
+
+
+def on_the_rod(pose, grip, left):
+    """The pose with his right hand (as we look) on the rod at `grip`, and his left hand `left`
+    (units) from there, against it. Worked out afresh for every frame, so that his hands stay
+    where the rod is whatever his body does. (The right arm is turned out a little as it is
+    gathered in, and the left one a little up as it reaches across: then neither makes an
+    elbow that sticks out.)"""
+    pose["arm_r"] = hand_on(pose, "arm_r", HAND_R, grip, 16.0)
+    pose["arm_l"] = hand_on(pose, "arm_l", HAND_L, (grip[0] + left[0], grip[1] + left[1]), -8.0)
+    return pose
+
+
+def fishing(t):
+    """Fishing, waiting for a bite: sitting as in the picture, he holds the rod (the app draws
+    it) in both hands in front of him, a little to the right, his head tipped a little towards
+    the water and his lids a little lowered, looking down at the float. He breathes slowly,
+    blinks, twitches an ear and wriggles his toes; his hands stay on the rod."""
+    w = 2 * math.pi * t / 4.0
+    p = dict(breath=0.5 - 0.5 * math.cos(w), head=4.0 + 1.0 * math.sin(w), nod=4.0, sway=1.0, eyes="low")
+    p["ear_r"] = 8.0 * bump(t, 2.2, 0.06, 0.06, 0.14)
+    wiggle = bump(t, 1.4, 0.15, 0.5, 0.2) * math.sin(2 * math.pi * 3.0 * (t - 1.4))
+    p["foot_r"] = (0.0, 0.0, 6.0 * wiggle)
+    e = blink(t, (0.8, 3.1))
+    if e:
+        p["eyes"] = e
+    return on_the_rod(p, FISH_GRIP, (-63.0, 38.0))            # (his left hand on the handle, behind the other)
+
+
+def reeling(t):
+    """Reeling a catch in: leaning back, his eyes screwed up and his mouth set, he tugs at the
+    rod (the app draws it), twice in the loop, his toes braced; his hands stay on the rod,
+    together."""
+    u = (t / 0.4) % 1.0
+    pull = smooth(u, 0.0, 0.3) * (1 - smooth(u, 0.35, 1.0))      # a quick tug back, and slowly forward again
+    p = dict(sway=-8.0 - 2.5 * pull, head=-6.0 - 2.0 * pull, nod=-2.0 * pull, breath=0.6 + 0.3 * pull, eyes="squint", set=1.0,
+             foot_l=(0.0, 0.0, -5.0 * pull), foot_r=(0.0, 0.0, 5.0 * pull))
+    return on_the_rod(p, REEL_GRIP, (-45.0, 10.0))            # (his left hand beside the other)
+
+
 CLIPS = {
     # key: name in the Dance move menu, the clip, its length, frames a second, pixels (1: full)
     "idle": (None, idle, 8.0, 10, 1.0),
@@ -1547,7 +1638,12 @@ CLIPS = {
     "dance_vine_swing": ("Vine Swing", vine_swing, 8.0, 15, 0.7),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fishing, 4.0, 10, 0.75),
+    "fish_reel": (None, reeling, 0.8, 15, 0.75),
 }
+# Points of clips that the app needs, in units from his feet: where his hands hold the fishing rod.
+POINTS = {"fish_hold": {"grip": (FISH_GRIP[0] - FEET[0], FISH_GRIP[1] - FEET[1])},
+          "fish_reel": {"grip": (REEL_GRIP[0] - FEET[0], REEL_GRIP[1] - FEET[1])}}
 
 TARGET_HEIGHT = 144                       # how tall Kibo sitting still is on screen, in pixels at 100%
 # The sheets are saved as WebP with their colours a little lossy (95 of 100) and how see-through
@@ -1572,7 +1668,7 @@ PARTS = dict(head=head, ear_l=ear_l, ear_r=ear_r, torso=torso, chest_clean=chest
              arm_l_up=arm_l_up, arm_r_up=arm_r_up, thigh_l=thigh_l, thigh_r=thigh_r, leg_top_l=LEG_TOPS["l"], leg_top_r=LEG_TOPS["r"],
              leg_line_l=LEG_LINES["l"], leg_line_r=LEG_LINES["r"],
              foot_l=foot_l, foot_r=foot_r, mouth_open=mouth_part("open", 1.0),
-             mouth_oh=mouth_part("oh", 1.0), vine=vine, leaf=leaf, boom=boom,
+             mouth_oh=mouth_part("oh", 1.0), mouth_set=mouth_part("set", 1.0), vine=vine, leaf=leaf, boom=boom,
              **{f"eyes_{kind}_{key}": part for (kind, key), part in LIDS.items()})
 OUTLINED = dict(head=(HEAD, (255, 60, 60)), ear_l=(EAR_L, (255, 200, 0)), ear_r=(EAR_R, (255, 200, 0)), torso=(TORSO, (60, 160, 255)),
                 arm_l=(ARM_L, (60, 255, 120)), arm_r=(ARM_R, (200, 80, 255)), thigh_l=(THIGH_L, (255, 140, 0)),
@@ -1656,7 +1752,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     manifest = art.build_pack(PACK, "Kibo", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only,
-                              quality=QUALITY, facing="right")
+                              quality=QUALITY, facing="right", points=POINTS)
     # How fast the app will move him when he walks (see WALK_SPEED).
     sitting = int(render({}, DENSITY)[..., 3].any(axis=1).sum()) / DENSITY
     speed = 0.55 * manifest["height"] * sitting / TARGET_HEIGHT

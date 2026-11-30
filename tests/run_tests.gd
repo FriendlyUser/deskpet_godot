@@ -175,6 +175,14 @@ func _initialize() -> void:
 	_test_hide_and_seek_app()
 	_test_hide_and_seek_switched_off()
 	_test_race()
+	_test_fishing()
+	_test_fishing_catches()
+	_test_fishing_catches_more()
+	_test_fishing_app()
+	_test_fishing_in_a_room()
+	_test_fishing_with_others()
+	_test_fishing_app_more()
+	_test_fishing_shown()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -379,7 +387,7 @@ func _test_kori() -> void:
 	var kori: SpriteCharacter = result
 	_check(kori.load_now(true) and kori.problem() == "", "every clip of Kori decodes")
 	_check(kori.display_name == "Kori" and is_equal_approx(kori.preferred_height, 150.0), "name and height")
-	_check(kori.clip_names().size() == 11, "eleven clips")
+	_check(kori.clip_names().size() == 13, "thirteen clips (two of them for fishing)")
 	var dance_names := _dance_names(kori)
 	_check(dance_names == ["Cool Moves", "Brr!", "Ice Skate", "Meltdown"], "dances in order: %s" % [dance_names])
 	_check(kori.action_clips.size() == 1 and kori.action_clips[0].id == "action_skate_off"
@@ -399,8 +407,8 @@ func _test_sherlock() -> void:
 		return
 	var sherlock: SpriteCharacter = result
 	_check(sherlock.load_now(true) and sherlock.problem() == "", "every clip of Sherlock decodes")
-	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 172.0) and sherlock.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(sherlock.display_name == "Sherlock" and is_equal_approx(sherlock.preferred_height, 172.0) and sherlock.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	var dance_names := _dance_names(sherlock)
 	_check(dance_names == ["Glass Wave", "Elementary!", "On the Case", "Violin Solo"], "dances in order: %s" % [dance_names])
 	# Between the things he does he stands still, and a frame that stays is saved once.
@@ -429,8 +437,8 @@ func _test_dracula() -> void:
 		return
 	var dracula: SpriteCharacter = result
 	_check(dracula.load_now(true) and dracula.problem() == "", "every clip of Dracula decodes")
-	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 159.0) and dracula.clip_names().size() == 9,
-		"name, height and nine clips")
+	_check(dracula.display_name == "Dracula" and is_equal_approx(dracula.preferred_height, 159.0) and dracula.clip_names().size() == 11,
+		"name, height and eleven clips (two of them for fishing)")
 	var dance_names := _dance_names(dracula)
 	_check(dance_names == ["Cape Swish", "Bat Swarm", "Night Flight"], "dances in order: %s" % [dance_names])
 	# Between the things he does he stands still, and a frame that stays is saved once.
@@ -567,8 +575,8 @@ func _test_pebble() -> void:
 		return
 	var pebble: SpriteCharacter = result
 	_check(pebble.load_now(true) and pebble.problem() == "", "every clip of Pebble decodes")
-	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 158.0) and pebble.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(pebble.display_name == "Pebble" and is_equal_approx(pebble.preferred_height, 158.0) and pebble.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	var dance_names := _dance_names(pebble)
 	_check(dance_names == ["Flipper Flap", "Belly Slide", "Fish Snack", "Snow Day"], "dances in order: %s" % [dance_names])
 	var idle := pebble.get_clip("idle").frames(true)
@@ -594,7 +602,7 @@ func _test_scarecrow() -> void:
 	var scarecrow: SpriteCharacter = result
 	_check(scarecrow.load_now(true) and scarecrow.problem() == "", "every clip of Scarecrow decodes")
 	_check(scarecrow.display_name == "Scarecrow" and is_equal_approx(scarecrow.preferred_height, 197.0)
-			and scarecrow.clip_names().size() == 10, "name, height and ten clips")
+			and scarecrow.clip_names().size() == 12, "name, height and twelve clips")
 	var dance_names := _dance_names(scarecrow)
 	_check(dance_names == ["Hay Shake", "Harvest Moon", "Hoedown", "Straw Storm"], "dances in order: %s" % [dance_names])
 	var idle := scarecrow.get_clip("idle").frames(true)
@@ -619,8 +627,8 @@ func _test_jester() -> void:
 		return
 	var jester: SpriteCharacter = result
 	_check(jester.load_now(true) and jester.problem() == "", "every clip of Jester decodes")
-	_check(jester.display_name == "Jester" and is_equal_approx(jester.preferred_height, 208.0) and jester.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(jester.display_name == "Jester" and is_equal_approx(jester.preferred_height, 208.0) and jester.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	var dance_names := _dance_names(jester)
 	_check(dance_names == ["Jingle Jig", "Banana Slip", "Cartwheels", "Juggling Act"], "dances in order: %s" % [dance_names])
 	var idle := jester.get_clip("idle").frames(true)
@@ -645,8 +653,8 @@ func _test_frankie() -> void:
 		return
 	var frankie: SpriteCharacter = result
 	_check(frankie.load_now(true) and frankie.problem() == "", "every clip of Frankie decodes")
-	_check(frankie.display_name == "Frankie" and is_equal_approx(frankie.preferred_height, 181.0) and frankie.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(frankie.display_name == "Frankie" and is_equal_approx(frankie.preferred_height, 181.0) and frankie.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	var dance_names := _dance_names(frankie)
 	_check(dance_names == ["Monster Bop", "It's Alive!", "Lose His Head", "Monster Mash"], "dances in order: %s" % [dance_names])
 	var idle := frankie.get_clip("idle").frames(true)
@@ -671,8 +679,8 @@ func _test_biscuit() -> void:
 		return
 	var biscuit: SpriteCharacter = result
 	_check(biscuit.load_now(true) and biscuit.problem() == "", "every clip of Biscuit decodes")
-	_check(biscuit.display_name == "Biscuit" and is_equal_approx(biscuit.preferred_height, 140.0) and biscuit.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(biscuit.display_name == "Biscuit" and is_equal_approx(biscuit.preferred_height, 140.0) and biscuit.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	# Its picture looks to the left, so the app has to mirror it when it walks to the right.
 	_check(biscuit.natural_facing == -1, "its artwork faces left")
 	var dance_names := _dance_names(biscuit)
@@ -737,8 +745,8 @@ func _test_twiga() -> void:
 		return
 	var twiga: SpriteCharacter = result
 	_check(twiga.load_now(true) and twiga.problem() == "", "every clip of Twiga decodes")
-	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	# Her picture looks to the right, so the app mirrors her when she walks to the left.
 	_check(twiga.natural_facing == 1, "her artwork faces right")
 	var dance_names := _dance_names(twiga)
@@ -772,8 +780,8 @@ func _test_kibo() -> void:
 		return
 	var kibo: SpriteCharacter = result
 	_check(kibo.load_now(true) and kibo.problem() == "", "every clip of Kibo decodes")
-	_check(kibo.display_name == "Kibo" and is_equal_approx(kibo.preferred_height, 146.0) and kibo.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(kibo.display_name == "Kibo" and is_equal_approx(kibo.preferred_height, 146.0) and kibo.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	# He faces us and walks sideways to the right, so the app mirrors him when he walks to the left.
 	_check(kibo.natural_facing == 1, "his artwork faces right")
 	var dance_names := _dance_names(kibo)
@@ -806,8 +814,8 @@ func _test_hana() -> void:
 		return
 	var hana: SpriteCharacter = result
 	_check(hana.load_now(true) and hana.problem() == "", "every clip of Hana decodes")
-	_check(hana.display_name == "Hana" and is_equal_approx(hana.preferred_height, 163.0) and hana.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(hana.display_name == "Hana" and is_equal_approx(hana.preferred_height, 163.0) and hana.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	# Her picture looks to the left, so the app mirrors her when she walks to the right.
 	_check(hana.natural_facing == -1, "her artwork faces left")
 	_check(CharacterLibrary.DEFAULT_ID == "hana" and BuddyConfig.new().default_character == "hana",
@@ -863,7 +871,7 @@ func _test_ember() -> void:
 	var ember: SpriteCharacter = result
 	_check(ember.load_now(true) and ember.problem() == "", "every clip of Ember decodes")
 	_check(ember.display_name == "Ember" and is_equal_approx(ember.preferred_height, 163.0), "name and height")
-	_check(ember.clip_names().size() == 10, "ten clips")
+	_check(ember.clip_names().size() == 12, "twelve clips (two of them for fishing)")
 	var dance_names := _dance_names(ember)
 	_check(dance_names == ["Happy Flames", "Fireworks", "Flare Up", "Hot Potato"], "dances in order: %s" % [dance_names])
 	var idle := ember.get_clip("idle").frames(true)
@@ -882,8 +890,8 @@ func _test_ember() -> void:
 func _test_bard_and_swordsman() -> void:
 	print("Lark and Rowan (picture puppets made with tools/puppet_art.py)")
 	var expected := {
-		"lark": ["Lark", 162.0, 10, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
-		"rowan": ["Rowan", 168.0, 9, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
+		"lark": ["Lark", 162.0, 12, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
+		"rowan": ["Rowan", 168.0, 11, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
 	}
 	for id: String in expected:
 		var want: Array = expected[id]
@@ -2090,7 +2098,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -2193,6 +2201,16 @@ func _test_command_line() -> void:
 	_check(CommandLine.parse(PackedStringArray(["--scale", "nope"])).scale == 1.0, "a bad number is ignored")
 	var studio := CommandLine.parse(PackedStringArray(["--studio", "--config", "x.json"]))
 	_check(studio.studio and studio.config_file == "x.json" and not studio.is_batch(), "--studio opens Buddy Studio (it is not a job that quits)")
+	# --help lists the options for what the build has, and only those.
+	var no_fishing := CommandLine.help_text(_build_without(["fishing"]))
+	var bare := CommandLine.help_text(_build_without(["fishing", "hide_and_seek", "hide_and_seek_mates", "inbox"]))
+	_check(CommandLine.help_text() == CommandLine.HELP_TEXT and CommandLine.HELP_TEXT.contains("--fish-soon"),
+		"--help lists every option in a build with everything")
+	_check(not no_fishing.contains("--fish") and not no_fishing.contains("bites") and no_fishing.contains("--hide-and-seek")
+		and no_fishing.contains("--verbose"), "and in a build without fishing, no --fish or --fish-soon")
+	_check(not bare.contains("--hide-and-seek") and not bare.contains("hides from you") and not bare.contains("--import-inbox")
+		and bare.contains("--nap") and bare.contains("--export <id or folder>") and bare.contains("Automation"),
+		"nor, without the games and the inbox, their options, but every other: %s" % [bare.split("\n").size()])
 	_check(CommandLine.parse(PackedStringArray(["--inside"])).inside and not studio.inside, "--inside keeps the mates in the app's window")
 
 
@@ -2985,7 +3003,7 @@ func _test_importer() -> void:
 	packer.close()
 	var added_pack := BuddyImporter.import_zip(pack_zip, dest)
 	var installed: Variant = SpritePackLoader.load_pack("lark", dest.path_join(added_pack[0].id)) if added_pack.size() == 1 and added_pack[0].ok else null
-	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 10
+	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 12
 		and (installed as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 60,
 		"a character pack (a shipped character, zipped) installs with every animation: %s" % (added_pack[0].summary() if added_pack.size() == 1 else "nothing"))
 	if installed is SpriteCharacter:
@@ -3265,14 +3283,15 @@ func _test_achievements() -> void:
 	var a := Achievements.load_all()
 	var counters := ["pokes", "wake_ups", "dances", "moves_seen", "own_dances", "throws", "naps", "parties",
 		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies",
-		"pets", "treats", "treats_seen", "full_ups", "dizzies", "seek_finds", "seek_first_tries", "mate_seeks"]
+		"pets", "treats", "treats_seen", "full_ups", "dizzies", "seek_finds", "seek_first_tries", "mate_seeks",
+		"fishing_trips", "catches", "boots", "coins"]
 	var ids := {}
 	var unknown := PackedStringArray()
 	for d in a.definitions:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 32 and ids.size() == 32, "32 achievements, each with an id of its own")
+	_check(a.definitions.size() == 36 and ids.size() == 36, "36 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
@@ -3312,7 +3331,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 30,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 34,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -3460,6 +3479,29 @@ func _menu_texts(stage: MateStage) -> PackedStringArray:
 	return texts
 
 
+## The text of the items in the submenu of [param stage]'s right-click menu called [param name].
+func _submenu_texts(stage: MateStage, name: String) -> PackedStringArray:
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var texts := PackedStringArray()
+	var todo: Array[PopupMenu] = [popup]
+	while not todo.is_empty():
+		var each: PopupMenu = todo.pop_back()
+		for i in range(each.item_count):
+			var sub := each.get_item_submenu_node(i)
+			if sub == null:
+				continue
+			if each.get_item_text(i) == name:
+				for k in range(sub.item_count):
+					texts.append(sub.get_item_text(k))
+			todo.append(sub)
+	menu.forget()
+	popup.free()
+	return texts
+
+
 ## A build with [param off] left out (feature ids).
 func _build_without(off: Array) -> BuddyConfig:
 	var config := BuddyConfig.new()
@@ -3515,7 +3557,7 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]),
+	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]),
 		"and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
@@ -3523,7 +3565,7 @@ func _test_features() -> void:
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]),
+		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
 	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
@@ -3581,6 +3623,13 @@ func _test_features() -> void:
 	Features.remove_unlocker("test_unlock")
 	_check(not Features.in_build("feeding", locked), "and once it is gone, they are left out again")
 	_check(not Features.in_build("feeding", _locked_by_dlc()), "\"steam_dlc:...\" without Steam leaves the feature out")
+	var older_rules := BuddyConfig.new()
+	older_rules.apply({"allow_api_keys": "steam_dlc:5", "features": {"achievements": "steam_dlc:5", "inbox": "test_unlock:gold"}})
+	Features.add_unlocker("test_unlock", func(_value: String) -> bool: return true)
+	_check(not Features.in_build("api_keys", older_rules) and not Features.in_build("achievements", older_rules)
+		and not Features.in_build("inbox", older_rules) and Features.in_build("dropped_files", older_rules),
+		"an older switch cannot wait for an unlock: given a rule, it is left out rather than given away")
+	Features.remove_unlocker("test_unlock")
 
 	# The help: parts for features the build leaves out are taken away.
 	var text := "a\n@if feeding\nb\n@if moods\nc\n@end\n@end\n@if not feeding\nd\n@end\n@if feeding petting\ne\n@end\n@if flying\nf\n@end\ng"
@@ -3588,25 +3637,55 @@ func _test_features() -> void:
 	_check(Features.filter_help(text, no_treats) == "a\nd\ne\ng", "and leaves out the rest: %s" % [Features.filter_help(text, no_treats).split("\n")])
 	_check(Features.filter_help(text, _build_without(["feeding", "petting"])) == "a\nd\ng", "\"@if a b\" is shown when the build has either")
 
-	var everything := ""
-	for page in HelpPages.pages():
-		everything += str(page["text"]) + "\n"
+	# Each feature's own words: the help has them all, and a build that leaves out one feature (or
+	# every one) has none of that one's. A new feature needs its words here too.
+	var words_of := {
+		"petting": ["Stroke it", "[b]Pet[/b]", "Petting", "petted", "a pat puts"],
+		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up"],
+		"moods": ["Moods", "dizzy", "full up"],
+		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
+		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
+		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
+		"achievements": ["chievement"],
+		"steam_workshop": ["Workshop"],
+		"inbox": ["inbox folder", "import-inbox", "The inbox", "_failed"],
+		"dropped_files": ["Drop pictures", "from a file", "drag a picture", "drag the .zip", "Drag it onto your buddy"],
+		"api_keys": ["AI key"],
+		"fishing": ["Go fishing", "Stop fishing", "old boot", "--fish", "the coin of fishing"],
+	}
+	var everything := _help_text()
 	var original := BuddyConfig.current()
-	BuddyConfig.use(_build_without(["petting", "feeding", "moods", "break_reminders"]))
-	var bare := ""
-	for page in HelpPages.pages():
-		bare += str(page["text"]) + "\n"
-	BuddyConfig.use(original)
 	var traces := PackedStringArray()
-	for words: String in ["Give a treat", "[b]Pet[/b]", "Petting", "Moods", "Remind me to take breaks", "Break reminders", "biscuit", "dizzy"]:
-		if not everything.contains(words):
-			traces.append("missing " + words)
-		if bare.contains(words):
-			traces.append("left over " + words)
+	for f in Features.all():
+		if not words_of.has(f.id):
+			traces.append("no words listed for " + f.id)
+	for id: String in words_of.keys():
+		BuddyConfig.use(_build_without([id]))
+		var without := _help_text()
+		for words: String in words_of[id]:
+			if not everything.contains(words):
+				traces.append("missing " + words)
+			if without.contains(words):
+				traces.append("without %s, left over: ...%s..." % [id, without.substr(maxi(0, without.find(words) - 50), 100)])
+	BuddyConfig.use(_build_without(words_of.keys()))
+	var bare := _help_text()
+	BuddyConfig.use(original)
+	for id: String in words_of.keys():
+		for words: String in words_of[id]:
+			if bare.contains(words):
+				traces.append("left over with every feature out: " + words)
 	for marker: String in ["@if", "@end"]:
-		if everything.contains(marker):
+		if everything.contains(marker) or bare.contains(marker):
 			traces.append("%s left in: ...%s..." % [marker, everything.substr(maxi(0, everything.find(marker) - 40), 80)])
-	_check(traces.is_empty(), "the help tells of petting, treats, moods and break reminders, and a build without them has no word of them: %s" % [traces])
+	_check(traces.is_empty(), "the help tells of every feature, and a build that leaves one out has no word of it: %s" % [traces])
+	# And what is said of one feature is there whatever else a build leaves out (the row for --fish
+	# was once inside hide and seek's).
+	BuddyConfig.use(_build_without(["hide_and_seek", "hide_and_seek_mates"]))
+	var no_seek := _help_text()
+	BuddyConfig.use(original)
+	_check(no_seek.contains("--fish") and no_seek.contains("Go fishing"), "a build without hide and seek still tells of fishing, and of --fish")
+	_check(everything.contains("The bushes of hide and seek are cut out") and not no_seek.contains("The bushes of hide and seek"),
+		"About tells where the bushes come from, in a build with hide and seek, as it tells of the pond, the boot and the coin")
 
 	# Achievements about a feature the build leaves out are neither shown nor given.
 	var a := Achievements.load_all()
@@ -3618,7 +3697,7 @@ func _test_features() -> void:
 		left_out = left_out and not treat_ids.has(d.id)
 	a.add("treats")
 	a.add("full_ups")
-	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 27,
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 31,
 		"a build without treats shows no achievement for them, and gives none (%d shown)" % a.shown().size())
 	BuddyConfig.use(_build_without(["moods"]))
 	a.add("full_ups")
@@ -3629,9 +3708,31 @@ func _test_features() -> void:
 	var goals := {}
 	for d in a.definitions:
 		goals[d.id] = d
-	_check(goals["A_BIT_OF_EVERYTHING"].goal == MateBrain.TREATS.size() and goals["GENTLE_TOUCH"].features == PackedStringArray(["petting"])
-		and goals["NOT_ANOTHER_BITE"].features == PackedStringArray(["feeding", "moods"]),
-		"A Bit of Everything asks for every treat, and each new achievement names its features")
+	var features_of := {"GENTLE_TOUCH": ["petting"], "WELL_LOVED": ["petting"], "SNACK_TIME": ["feeding"],
+		"A_BIT_OF_EVERYTHING": ["feeding"], "NOT_ANOTHER_BITE": ["feeding", "moods"], "SEEING_STARS": ["moods"],
+		"PEEKABOO": ["hide_and_seek"], "EAGLE_EYED": ["hide_and_seek"], "PLAYMATES": ["hide_and_seek_mates"],
+		"SHARING_IS_CARING": ["steam_workshop"], "ADOPTED": ["steam_workshop"], "GONE_FISHING": ["fishing"],
+		"OLD_BOOT": ["fishing"], "LUCKY_COIN": ["fishing"], "PATIENT_ANGLER": ["fishing"]}
+	var wrong := PackedStringArray()
+	for d in a.definitions:
+		if d.features != PackedStringArray(features_of.get(d.id, [])):
+			wrong.append("%s %s" % [d.id, d.features])
+	_check(goals["A_BIT_OF_EVERYTHING"].goal == MateBrain.TREATS.size() and wrong.is_empty(),
+		"A Bit of Everything asks for every treat, and each achievement about a feature names it: %s" % [wrong])
+	var counts := []
+	for off: String in ["petting", "moods"]:
+		BuddyConfig.use(_build_without([off]))
+		counts.append(a.shown().size())
+	BuddyConfig.use(original)
+	_check(counts == [32, 32], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+
+
+## Every help page, titles too, as the build in use has it.
+func _help_text() -> String:
+	var text := ""
+	for page in HelpPages.pages():
+		text += str(page["title"]) + "\n" + str(page["text"]) + "\n"
+	return text
 
 
 ## A build whose treats wait for a Steam DLC.
@@ -3732,9 +3833,12 @@ func _test_petting_and_treats() -> void:
 	brain.pet()
 	_check(not brain.is_dizzy(), "a pat puts that right")
 	_run([brain], 3.0, now)
-	brain.poke()
-	_run([brain], MateBrain.DIZZY_WINDOW + 1.0, now)
-	_check(not brain.is_dizzy(), "a poke now and then never makes it dizzy")
+	events.clear()
+	for i in range(MateBrain.DIZZY_POKES):
+		brain.poke()
+		_run([brain], MateBrain.DIZZY_WINDOW / (MateBrain.DIZZY_POKES - 1) + 0.05, now)
+	_check(not brain.is_dizzy() and not events.has(["dizzy", ""]),
+		"as many pokes, spread out so the first is old by the last, never make it dizzy: %s" % [events])
 
 	# Moods switched off by the player, or left out of the build.
 	settings.moods = false
@@ -3840,15 +3944,21 @@ func _test_petting_and_treats() -> void:
 		"dizzy, three stars go round its head (%d), and they go when it gets over it" % while_dizzy)
 
 	# Interrupted: picked up while eating, the treat goes.
-	brain.feed("apple")
-	_run([brain], 0.5, now)
-	brain.begin_drag()
-	_run([brain], 0.1, now)
+	var carried := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([carried], 0.3, now)
+	var given := carried.feed("apple")
+	_run([carried], 0.5, now)
+	var treat_before := false
+	for p in carried.particles.items:
+		treat_before = treat_before or p.kind == Particle.Kind.TREAT
+	carried.begin_drag()
+	_run([carried], 0.1, now)
 	treat_left = false
-	for p in brain.particles.items:
+	for p in carried.particles.items:
 		treat_left = treat_left or p.kind == Particle.Kind.TREAT
-	_check(not treat_left and brain.eating() == "", "picked up in the middle of a treat, the treat goes")
-	brain.end_drag()
+	_check(given and treat_before and not treat_left and carried.eating() == "",
+		"picked up in the middle of a treat, the treat goes (given %s, there before %s)" % [given, treat_before])
+	carried.end_drag()
 
 	# Every buddy, drawn in code or made of pictures, can be petted and fed with no pictures of its own.
 	var broken := PackedStringArray()
@@ -3882,6 +3992,71 @@ func _test_petting_and_treats() -> void:
 	reacting.update(1.0 / 60.0)
 	_check(pet_clip == "react_pet" and reacting.clip() == "react_eat" and own.prepared.has("react_pet") and own.prepared.has("react_eat"),
 		"a buddy with its own react_pet and react_eat clips shows those (%s, %s)" % [pet_clip, reacting.clip()])
+	# Its own clip moves as drawn: no rocking, squashing or hopping on top, though the treat is
+	# still bitten and the hearts still come.
+	var most_lean := 0.0
+	var most_squash := 0.0
+	var highest := 0.0
+	var bitten := 0
+	var hearted := false
+	var own_treat: Particle = null
+	# (Measured once the pose has settled from standing, which breathes, until the treat is eaten.)
+	for i in range(roundi((MateBrain.EAT_SECONDS + 0.3) * 60.0)):
+		now[0] += 1.0 / 60.0
+		reacting.update(1.0 / 60.0)
+		var into := (i + 2) / 60.0
+		if into > 0.35 and into < MateBrain.EAT_SECONDS - 0.05:
+			most_lean = maxf(most_lean, absf(reacting.body.lean))
+			most_squash = maxf(most_squash, absf(reacting.body.scale_y - 1.0))
+			highest = maxf(highest, absf(reacting.body.y))
+		for p in reacting.particles.items:
+			own_treat = p if p.kind == Particle.Kind.TREAT else own_treat
+			hearted = hearted or p.kind == Particle.Kind.HEART
+		if own_treat != null:
+			bitten = maxi(bitten, own_treat.bites)
+	reacting.pet(true)
+	for i in range(90):
+		now[0] += 1.0 / 60.0
+		reacting.update(1.0 / 60.0)
+		if i > 20:
+			most_lean = maxf(most_lean, absf(reacting.body.lean))
+			most_squash = maxf(most_squash, absf(reacting.body.scale_y - 1.0))
+	_check(most_lean < 0.01 and most_squash < 0.001 and highest < 0.001 and bitten == 3 and hearted,
+		"and they play as drawn: nothing rocks, squashes or hops them (lean %.2f, squash %.3f, hop %.3f), while the treat is bitten (%d) and hearts come"
+		% [most_lean, most_squash, highest, bitten])
+
+	# A treat wakes a napping mate, which then stays up a while, as after a click.
+	var napper := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([napper], 0.3, now)
+	napper.set("_awake", 1000.0)
+	napper.sleep()
+	var woke := napper.feed()
+	_check(woke and napper.state == MateBrain.State.EAT and float(napper.get("_awake")) < 1.0,
+		"a treat wakes a napping mate, and it stays up a while before it naps again")
+
+	# The hop of a cheer is straight up, however the last poke leaned.
+	var hopper := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([hopper], 0.5, now)
+	hopper.poke(1.0)
+	_run([hopper], 1.5, now)
+	hopper.cheer()
+	_run([hopper], 0.1, now)
+	_check(absf(hopper.body.lean) < 1.0, "a cheer hops straight up, not leaning the way an old poke did (%.1f)" % hopper.body.lean)
+
+	# Getting over being dizzy, the sway eases off rather than stopping with a jump.
+	var swaying := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	_run([swaying], 0.3, now)
+	for i in range(MateBrain.DIZZY_POKES):
+		swaying.poke()
+		_run([swaying], 0.3, now)
+	var was := swaying.body.lean
+	var biggest_step := 0.0
+	for i in range(roundi((MateBrain.DIZZY_SECONDS + 1.0) * 60.0)):
+		now[0] += 1.0 / 60.0
+		swaying.update(1.0 / 60.0)
+		biggest_step = maxf(biggest_step, absf(swaying.body.lean - was))
+		was = swaying.body.lean
+	_check(not swaying.is_dizzy() and biggest_step < 2.0, "the dizzy sway eases off (%.2f degrees in a frame at most)" % biggest_step)
 
 	# The stroke of a hand, told from the pointer passing by.
 	var strokes := StrokeDetector.new()
@@ -3907,10 +4082,43 @@ func _test_petting_and_treats() -> void:
 		slow += 1 if strokes.motion(Vector2(400.0 + (i % 2) * 60.0, 300.0), 150.0, 9000 + i * 900) else 0
 	_check(passing == 0 and trembling == 0 and slow == 0, "passing over the mate, a trembling hand or very slow moves are not petting (%d, %d, %d)" % [passing, trembling, slow])
 	_check(to_and_fro == [3, 4], "stroking to and fro is: from the third turn on, every turn is a stroke (%s)" % [to_and_fro])
+	# A pass with hitches: the hand stops, goes back a pixel, and goes on.
+	var hitched := 0
+	strokes.reset()
+	var hx := 300.0
+	for i in range(60):
+		hx += -1.0 if i % 6 == 5 else 8.0
+		hitched += 1 if strokes.motion(Vector2(hx, 300.0), 150.0, 12000 + i * 16) else 0
+	# A pass that waves up and down on its way across.
+	var waving := 0
+	strokes.reset()
+	for i in range(64):
+		var leg := i % 16
+		var wy := (leg * 3.0) if leg < 8 else (48.0 - leg * 3.0)
+		waving += 1 if strokes.motion(Vector2(200.0 + i * 8.0, 300.0 + wy), 150.0, 14000 + i * 16) else 0
+	_check(hitched == 0 and waving == 0, "nor is a pass that hitches back a pixel now and then, or waves up and down on its way across (%d, %d)" % [hitched, waving])
+	# Stroking on a slant, corner to corner, counts.
+	var slanted := []
+	strokes.reset()
+	t = 16000
+	for turn in range(5):
+		for step in range(6):
+			var d := step * 8.0 if turn % 2 == 0 else 40.0 - step * 8.0
+			t += 16
+			if strokes.motion(Vector2(400.0 + d, 300.0 + d), 150.0, t):
+				slanted.append(turn)
+	_check(slanted == [3, 4], "stroking on a slant is stroking too (%s)" % [slanted])
 	var notches := []
 	for i in range(5):
 		notches.append(strokes.wheel(20000 + i * 100))
 	_check(notches == [false, false, true, true, true] and not strokes.wheel(30000), "three turns of the wheel in a row pet it too; one alone does not")
+	# A touchpad sends a stream of little scrolls: those close together are one turn of the wheel.
+	var pans := []
+	strokes.reset()
+	for i in range(12):
+		pans.append(strokes.pan(40000 + i * 40))
+	_check(pans == [false, false, false, false, false, false, true, false, false, true, false, false],
+		"a touchpad's little scrolls, 40 ms apart, are a turn of the wheel every 120 ms: the third and fourth pet it (%s)" % [pans])
 	library.close_all()
 
 
@@ -3941,16 +4149,16 @@ func _test_gestures() -> void:
 	var body := stage._body_rect()
 	var middle := body.get_center()
 
-	# Stroking it to and fro with no button held pets it.
-	var motion := func(at: Vector2) -> void:
-		var e := InputEventMouseMotion.new()
-		e.position = at
-		stage._unhandled_input(e)
+	# Stroking it to and fro with no button held pets it. On the desktop the stage watches where the
+	# pointer is on the screen, each frame it is near (a mate's window may never be told it moved).
+	var hover := func(local: Vector2) -> void:
+		stage.pointer_at = local + stage.view.origin
+		stage._process(1.0 / 60.0)
 	var stroke := func() -> void:
 		for turn in range(5):
 			for step in range(6):
 				var dx := (step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)
-				motion.call(middle + Vector2(dx - 25.0, 0.0))
+				hover.call(middle + Vector2(dx - 25.0, 0.0))
 				OS.delay_msec(2)
 	stroke.call()
 	_check(brain.state == MateBrain.State.PET and events.has("pet"), "stroking the mate to and fro with the pointer pets it")
@@ -3958,10 +4166,39 @@ func _test_gestures() -> void:
 		stage._process(1.0 / 60.0)
 	# The pointer coming from outside and passing over it once does not.
 	events.clear()
-	motion.call(body.position - Vector2(10.0, 10.0))
+	hover.call(body.position - Vector2(10.0, 10.0))
 	for i in range(30):
-		motion.call(Vector2(body.position.x + i * body.size.x / 30.0, middle.y))
+		hover.call(Vector2(body.position.x + i * body.size.x / 30.0, middle.y))
 	_check(not events.has("pet") and brain.state != MateBrain.State.PET, "the pointer passing over it does not")
+	# Nor does the mate moving to and fro under a pointer that stays still (its window moves, so the
+	# pointer moves across the window, but not across the screen).
+	var still := middle + stage.view.origin
+	var start_x := brain.foot_x
+	for turn in range(5):
+		for step in range(6):
+			var dx := (step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)
+			brain.place(start_x + dx - 25.0, brain.floor_y)
+			stage.pointer_at = still
+			stage._process(1.0 / 60.0)
+			OS.delay_msec(2)
+	brain.place(start_x, brain.floor_y)
+	for i in range(5):
+		stage._process(1.0 / 60.0)
+	_check(not events.has("pet"), "nor the mate swaying to and fro under a still pointer")
+	# Nor moving over it with a button held (carrying something else across it).
+	stage.buttons = MOUSE_BUTTON_MASK_LEFT
+	stroke.call()
+	stage.buttons = 0
+	_check(not events.has("pet"), "nor stroking it with a button held")
+	# On the desktop the window's own reports of the pointer moving are left out of it: the
+	# pointer is watched instead, and counting both would count strokes twice.
+	for turn in range(5):
+		for step in range(6):
+			var e := InputEventMouseMotion.new()
+			e.position = middle + Vector2(((step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)) - 25.0, 0.0)
+			stage._unhandled_input(e)
+			OS.delay_msec(2)
+	_check(not events.has("pet"), "and on the desktop the window's own reports of the pointer moving do not count")
 	# Nor with petting switched off.
 	app.settings.petting = false
 	stroke.call()
@@ -3977,6 +4214,17 @@ func _test_gestures() -> void:
 			stage._unhandled_input(e)
 	wheel.call()
 	_check(events.has("pet"), "rolling the wheel over it pets it")
+	for i in range(200):
+		stage._process(1.0 / 60.0)
+	# A Mac's touchpad or Magic Mouse sends pan gestures instead.
+	events.clear()
+	for i in range(4):
+		var e := InputEventPanGesture.new()
+		e.position = middle
+		e.delta = Vector2(0.0, 1.5)
+		stage._unhandled_input(e)
+		OS.delay_msec(int(StrokeDetector.PAN_STEP * 1000.0) + 15)
+	_check(events.has("pet"), "scrolling over it on a touchpad pets it too")
 	for i in range(200):
 		stage._process(1.0 / 60.0)
 
@@ -4000,6 +4248,40 @@ func _test_gestures() -> void:
 	wheel.call()
 	_check(events.is_empty() and brain.state == MateBrain.State.IDLE, "in a build without petting and treats, neither gesture does anything: %s" % [events])
 	BuddyConfig.use(original)
+
+	# Inside a room (a phone, the web, --inside), the window is the room and stays put: its own
+	# reports of the pointer moving are watched, and only while no button is held.
+	var room_app := _quiet_app()
+	room_app.room = MateRoom.new()
+	var room_window := Window.new()
+	var room := MateStage.new()
+	room.setup(room_app, room_window, MateSettings.new("kori"))
+	room._update_world()
+	room.brain.place(300.0, room.brain.floor_y)
+	room.brain.wake()
+	for i in range(10):
+		room._process(1.0 / 60.0)
+	var room_events: Array = []
+	room.brain.happened.connect(func(what: String, _detail: String) -> void: room_events.append(what))
+	var room_middle := room._body_rect().get_center()
+	var room_stroke := func(mask: int) -> void:
+		for turn in range(5):
+			for step in range(6):
+				var e := InputEventMouseMotion.new()
+				e.position = room_middle + Vector2(((step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)) - 25.0, 0.0)
+				e.button_mask = mask
+				room._unhandled_input(e)
+				OS.delay_msec(2)
+	room_stroke.call(MOUSE_BUTTON_MASK_LEFT)
+	var carried_over := room_events.has("pet")
+	room_stroke.call(0)
+	_check(not carried_over and room_events.has("pet"),
+		"in a room, stroking a mate pets it, but a finger or a held button moving over it (carrying another) does not")
+	room.free()
+	room_window.free()
+	room_app.room.free()
+	room_app.library.close_all()
+	room_app.free()
 
 	# The old gestures are as they were: a click pokes, a double-click dances, a drag carries.
 	var press := func(down: bool) -> void:
@@ -4035,8 +4317,8 @@ func _test_gestures() -> void:
 
 	# The menu: Pet and Give a treat where the build and the player have them, and nothing otherwise.
 	var texts := _menu_texts(stage)
-	_check(texts.has("Pet") and texts.has("Give a treat") and texts.has("Biscuit") and texts.has("Apple") and texts.has("Cupcake")
-		and texts.has("Remind me to take breaks") == (app.breaks != null), "the menu has Pet, and Give a treat with three treats")
+	_check(texts.has("Pet") and _submenu_texts(stage, "Give a treat") == PackedStringArray(["Biscuit", "Apple", "Cupcake"])
+		and texts.has("Remind me to take breaks"), "the menu has Pet, and Give a treat with three treats: %s" % [_submenu_texts(stage, "Give a treat")])
 	app.settings.petting = false
 	texts = _menu_texts(stage)
 	_check(not texts.has("Pet") and texts.has("Give a treat"), "the player can switch Pet out of the menu")
@@ -4046,14 +4328,14 @@ func _test_gestures() -> void:
 	BuddyConfig.use(original)
 	_check(not texts.has("Pet") and not texts.has("Give a treat") and not texts.has("Cupcake") and not texts.has("Apple") and texts.has("Sit down"),
 		"a build without them has no trace of them in the menu: %s" % [texts])
-	var fake_breaks := BreakReminders.new()
-	fake_breaks.app = app
-	app.breaks = fake_breaks
-	texts = _menu_texts(stage)
-	app.breaks = null
-	fake_breaks.free()
-	_check(texts.has("Remind me to take breaks") and not _menu_texts(stage).has("Remind me to take breaks"),
-		"Remind me to take breaks is there only while the app has break reminders, which a build can leave out")
+	# Break reminders follow the build, even while the app runs (a DLC bought or given back).
+	var had := app.break_reminders() != null
+	BuddyConfig.use(_build_without(["break_reminders"]))
+	var without_breaks := _menu_texts(stage)
+	var gone := app.break_reminders() == null and app.breaks == null
+	BuddyConfig.use(original)
+	_check(had and gone and not without_breaks.has("Remind me to take breaks") and _menu_texts(stage).has("Remind me to take breaks")
+		and app.breaks != null, "the app has break reminders, and their menu item, only while the build has them")
 
 	# What they do counts towards the achievements (on top of what the gestures above earned).
 	var before := {}
@@ -4078,7 +4360,8 @@ func _test_features_on_the_settings_page() -> void:
 	print("Features on the Settings page")
 	var pages := []
 	var original := BuddyConfig.current()
-	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"])]:
+	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"]),
+			_build_without(["hide_and_seek", "hide_and_seek_mates", "fishing"])]:
 		BuddyConfig.use(build)
 		var settings := AppSettings.new()
 		settings.persist = false
@@ -4089,14 +4372,17 @@ func _test_features_on_the_settings_page() -> void:
 		var page: Control = studio.call("tab", "settings")
 		var words := PackedStringArray()
 		var petting: CheckButton = null
+		var cards := {}  # the switches' card titles
 		for control: Node in page.find_children("*", "Control", true, false):
 			if control is Label or control is Button:
 				words.append(control.get("text"))
 			if control is CheckButton and control.text == Labels.text("settings.petting"):
 				petting = control
+			if control is CheckButton:
+				cards[control.text] = _card_title(control)
 		if petting != null:
 			petting.button_pressed = false
-		pages.append([words, petting != null and not settings.petting])
+		pages.append([words, petting != null and not settings.petting, cards])
 		studio.free()
 	BuddyConfig.use(original)
 	var full: PackedStringArray = pages[0][0]
@@ -4112,6 +4398,33 @@ func _test_features_on_the_settings_page() -> void:
 			left.append(key)
 	_check(missing.is_empty() and pages[0][1], "the page has the Petting and treats card and the Break reminders card, and its switches work: missing %s" % [missing])
 	_check(left.is_empty(), "a build without them has neither card, and no word of them: %s" % [left])
+	# The games have a card of their own, with every game's switch on it, and none without them.
+	var no_games: PackedStringArray = pages[2][0]
+	var cards: Dictionary = pages[0][2]
+	var astray := PackedStringArray()
+	for key: String in ["settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.fishing"]:
+		if cards.get(Labels.text(key), "") != Labels.text("settings.games"):
+			astray.append("%s on %s" % [key, cards.get(Labels.text(key), "no card")])
+	var games_left := PackedStringArray()
+	for key: String in ["settings.games", "settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.fishing",
+			"settings.hide_and_seek_note", "settings.hide_and_seek_mates_note", "settings.fishing_note"]:
+		if not full.has(Labels.text(key)):
+			astray.append("%s missing" % key)
+		if no_games.has(Labels.text(key)):
+			games_left.append(key)
+	_check(astray.is_empty(), "the Games card has the switch and the note of each game: %s" % [astray])
+	_check(games_left.is_empty() and no_games.has(Labels.text("settings.interact")),
+		"a build without the games has no Games card, and still has the others: %s" % [games_left])
+
+
+## The title of the Settings page's card that holds [param control], or "" if none does.
+func _card_title(control: Node) -> String:
+	var at := control.get_parent()
+	while at != null:
+		if at is VBoxContainer and at.get_parent() is PanelContainer and at.get_child_count() > 0 and at.get_child(0) is Label:
+			return (at.get_child(0) as Label).text
+		at = at.get_parent()
+	return ""
 
 
 func _test_steam() -> void:
@@ -4168,7 +4481,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 32 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(a.shown().size() == 36 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.
@@ -4776,6 +5089,9 @@ class TwoScreenStage extends MateStage:
 
 	func _pointer() -> Vector2:
 		return pointer_at
+
+	func _screen_pointer(_max_age: float) -> Vector2i:
+		return Vector2i(pointer_at.round())
 
 	func _buttons_held() -> int:
 		return buttons
@@ -5738,6 +6054,7 @@ func _edit_throwaway_buddies(dest: String) -> void:
 		_check_undo_after_replacing(studio, editor, dest)
 		_check_replacing_a_borrowed_picture(studio, editor, dest)
 		_check_saving_over_hand_edits(studio, editor, dest)
+		_check_saving_keeps_grips(studio, editor, dest)
 		_check_adding_keeps_pictures(studio, editor, dest)
 		_check_adding_over_hand_edits(studio, editor, dest)
 		_check_merging_layouts_and_sizes(studio, editor, dest)
@@ -6700,6 +7017,37 @@ func _check_replacing_a_borrowed_picture(studio: Node, editor: Node, dest: Strin
 		and described is Dictionary and not (described["sources"] as Dictionary).has("dance_sit_2") and not (editor.get("_keys") as Array).has("dance_sit_2"),
 		"and sit_2.png, which sit used before and nothing uses now, is moved into _removed, so the app does not take it for an animation of its own")
 	_press_save(editor)
+
+
+## A hand on a fishing rod ("grip" in character.json, see docs/MAKING_CHARACTERS.md) is kept by the
+## Animations tab whatever is done there: through an Undo, and when it is moved in character.json
+## by hand while the tab has changes of its own (both used to lose it on Save).
+func _check_saving_keeps_grips(studio: Node, editor: Node, dest: String) -> void:
+	var made := BuddyImporter.create("Grip Keeper", dest)
+	var folder := dest.path_join("grip-keeper")
+	var by_hand := BuddyImporter.read_manifest(folder)
+	(by_hand["clips"]["walk"] as Dictionary)["grip"] = [30, 40]
+	BuddyImporter.write_manifest(folder, by_hand)
+	studio.call("refresh")
+	studio.call("select_id", "grip-keeper")
+	if not made.ok or editor.get("_dir") != folder or not _pick_animation(editor, "walk") or not _in_scratch(editor):
+		_check(false, "the Animations tab opens a throwaway buddy with a hand on a rod (it is on '%s')" % editor.get("_dir"))
+		return
+	var held_at := func(x: float, y: float) -> bool:
+		var grip: Variant = (BuddyImporter.read_manifest(folder)["clips"]["walk"] as Dictionary).get("grip")
+		return grip is Array and (grip as Array).size() == 2 and is_equal_approx(float(grip[0]), x) and is_equal_approx(float(grip[1]), y)
+	(editor.get("_count") as SpinBox).value = 5
+	(editor.get("_undo_button") as Button).pressed.emit()
+	(editor.get("_count") as SpinBox).value = 4
+	_press_save(editor)
+	_check(held_at.call(30.0, 40.0), "Buddy Studio keeps a clip's hand on a fishing rod (\"grip\") through a change, an Undo and a Save")
+	(editor.get("_count") as SpinBox).value = 3
+	var edited := BuddyImporter.read_manifest(folder)
+	(edited["clips"]["walk"] as Dictionary)["grip"] = [31, 41]
+	BuddyImporter.write_manifest(folder, edited)
+	_press_save(editor)
+	_check(held_at.call(31.0, 41.0) and int((BuddyImporter.read_manifest(folder)["clips"]["walk"] as Dictionary).get("count", 0)) == 3,
+		"and a hand moved in character.json by hand while the tab had changes of its own is kept on Save, with those changes")
 
 
 ## character.json changed by hand while there are changes here, then Save without Reload: what
@@ -10185,10 +10533,13 @@ func _test_hide_and_seek_app() -> void:
 	while game.phase != HideAndSeek.Phase.SEEKING:
 		stage._process(1.0 / 60.0)
 		app._process(1.0 / 60.0)
-	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 20.0)
+	# (Where the press is, not where the pointer was last seen: that is only looked up once a frame.)
+	var on_bush := Vector2(stage.brain.foot_x, stage.brain.foot_y - 20.0)
+	stage.pointer_at = on_bush + Vector2(0.0, -3.0 * stage.brain.height)
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
+	press.position = on_bush - Vector2(stage.window.position)
 	var pokes := app.achievements.value("pokes")
 	stage._unhandled_input(press)
 	_check(game.phase == HideAndSeek.Phase.FOUND and not stage.brain.hidden and app.achievements.value("pokes") == pokes
@@ -10452,3 +10803,1470 @@ func _test_race_in_the_app() -> void:
 	one.window.free()
 	two.window.free()
 	app.free()
+
+# ---- Fishing ---------------------------------------------------------------------------------
+
+## A brain of [param id] standing at [param x] on a floor at 900, on a screen 1600 wide.
+func _fisher(library: CharacterLibrary, id: String, clock: BeatClock, conductor: Conductor, x: float) -> MateBrain:
+	var brain := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, x)
+	brain.update(1.0 / 60.0)
+	return brain
+
+
+## Runs [param fishing] (and its brain) for [param seconds] at 60 frames a second; [param also]
+## are more brains that move with it, and [param catches] what lies about.
+func _fish_for(fishing: Fishing, seconds: float, now: Array, also: Array = [], catches: Array[FishingCatch] = []) -> void:
+	for _i in range(roundi(seconds * 60.0)):
+		now[0] += 1.0 / 60.0
+		fishing.brain.update(1.0 / 60.0)
+		for b: MateBrain in also:
+			b.update(1.0 / 60.0)
+		fishing.update(1.0 / 60.0, [fishing.brain] + also)
+		FishingCatch.step(catches, [fishing.brain] + also, 1.0 / 60.0)
+
+
+func _test_fishing() -> void:
+	print("Fishing")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+
+	# Every buddy made of pictures has its own clips for it, each saying where the hand holds the
+	# rod, with a hand there to hold it; none of them is taken for a dance.
+	var problems := PackedStringArray()
+	var pictures := 0
+	for info in library.available():
+		var character := library.load_character(info.id)
+		if not character is SpriteCharacter:
+			continue
+		pictures += 1
+		var buddy := character as SpriteCharacter
+		for clip: String in [MateBrain.FISH_HOLD_CLIP, MateBrain.FISH_REEL_CLIP]:
+			if not buddy.has_clip(clip):
+				problems.append("%s has no %s" % [info.id, clip])
+				continue
+			var frames := buddy.get_clip(clip).frames(true)
+			if frames == null or not frames.has_grip() or frames.grip_colour.a < 1.0:
+				problems.append("%s: %s has no grip with a hand at it" % [info.id, clip])
+				continue
+			# The hand is in the picture, low enough to hold a rod (between a tenth and two thirds of
+			# the way up), and in front of the middle rather than behind it.
+			var frame := CharacterFrame.new()
+			frame.clip = clip
+			var grip := buddy.grip(frame)
+			var forward := grip.x * buddy.natural_facing
+			if not grip.is_finite() or -grip.y < 0.1 or -grip.y > 0.67 or forward < 0.0 or forward > 0.7:
+				problems.append("%s: %s grip %s" % [info.id, clip, grip])
+		for dance in buddy.dance_clips:
+			if dance.id == "dance_" + MateBrain.FISH_HOLD_CLIP or dance.id == "dance_" + MateBrain.FISH_REEL_CLIP:
+				problems.append("%s dances %s" % [info.id, dance.id])
+	_check(pictures >= 14 and problems.is_empty(), "every buddy made of pictures (%d) holds a rod in its own fishing clips: %s" % [pictures, problems])
+	_check(SpritePackLoader.normalise_key("fish_hold")[0] == "fish_hold" and SpritePackLoader.normalise_key("Fish Reel_10x2")
+		== ["fish_reel", 10, 2], "fish_hold and fish_reel are clips for fishing, not dances")
+
+	# "grip" in character.json: read like the anchor, kept when the pack is saved again, and the
+	# colour of the picture there taken for the fist.
+	var packs := SCRATCH.path_join("grips")
+	DirAccess.make_dir_recursive_absolute(packs)
+	var sheet := Image.create_empty(40, 60, false, Image.FORMAT_RGBA8)
+	sheet.fill_rect(Rect2i(10, 10, 20, 50), Color.ORANGE)
+	sheet.fill_rect(Rect2i(26, 28, 8, 8), Color(0.2, 0.4, 1.0))  # a blue hand
+	sheet.save_png(packs.path_join("idle.png"))
+	sheet.save_png(packs.path_join("fish_hold.png"))
+	var manifest := FileAccess.open(packs.path_join("character.json"), FileAccess.WRITE)
+	manifest.store_string("{\"clips\": {\"fish_hold\": {\"file\": \"fish_hold.png\", \"anchor\": [20, 60], \"grip\": [30, 32]}, "
+		+ "\"fish_reel\": {\"file\": \"idle.png\", \"grip\": \"nonsense\"}}}")
+	manifest.close()
+	var made: Variant = SpritePackLoader.load_pack("grips", packs)
+	var hold_clip: SpriteClip = (made as SpriteCharacter).get_clip("fish_hold").frames(true) if made is SpriteCharacter else null
+	var reel_clip: SpriteClip = (made as SpriteCharacter).get_clip("fish_reel").frames(true) if made is SpriteCharacter else null
+	_check(hold_clip != null and hold_clip.has_grip() and Vector2(hold_clip.grip_x - hold_clip.anchor_x, hold_clip.grip_y - hold_clip.anchor_y).is_equal_approx(Vector2(10, -28))
+		and hold_clip.grip_colour.is_equal_approx(Color(0.2, 0.4, 1.0)) and reel_clip != null and not reel_clip.has_grip(),
+		"\"grip\" is read like the anchor, with the colour of the hand there; a value that is not two numbers is ignored")
+	var source := SpritePackLoader.ClipSource.new()
+	source.file = "fish_hold.png"
+	source.has_grip = true
+	source.grip = Vector2(30, 32)
+	_check(source.to_manifest().get("grip") == [30.0, 32.0], "and it is kept when the pack is saved again (%s)" % [source.to_manifest()])
+	if made is SpriteCharacter:
+		(made as SpriteCharacter).close()
+	var report := PackChecker.report_for_folder(packs)
+	_check(report.contains("hand on the rod at") and report.contains("fish_reel has no \"grip\"") and not report.contains("Everything looks good"),
+		"Check characters says where each fishing clip's hand is, and which has none (its rod is then propped on a stick)")
+
+	# The rod: held at the grip, pointing the way the buddy faces, as long as the preview tool says.
+	var kori := library.load_character("kori") as SpriteCharacter
+	kori.load_now(true)
+	var brain := _fisher(library, "kori", clock, conductor, 600.0)
+	_check(brain.fish(1) and brain.state == MateBrain.State.FISH and brain.facing == 1 and brain.playing, "a buddy takes up its rod, facing the pond")
+	brain.update(1.0 / 60.0)
+	_check(brain.clip() == MateBrain.FISH_HOLD_CLIP, "and shows its fish_hold clip (%s)" % brain.clip())
+	var feet := Vector2(brain.foot_x, brain.foot_y)
+	var rod := FishingRod.pose(brain, kori, feet, brain.height, FishingRod.HOLD_ANGLE, 0.0)
+	var frame_now := FishingRod.frame_of(brain, brain.height)
+	var grip_at := feet + kori.grip(frame_now) * brain.height
+	var along := rod.tip() - rod.grip
+	_check(rod.held and rod.grip.distance_to(grip_at) < 0.5 and rod.fist.a == 1.0
+		and absf(along.length() - FishingRod.LENGTH * brain.height) < 1.0 and along.x > 0.0
+		and absf(rad_to_deg(atan2(-along.y, along.x)) - FishingRod.HOLD_ANGLE) < 0.5,
+		"the rod is held at the grip, a fist in the hand's colour round it, its tip a height away at 35 degrees")
+	brain.face(-1)
+	var mirrored := FishingRod.pose(brain, kori, feet, brain.height, FishingRod.HOLD_ANGLE, 0.0)
+	_check(mirrored.tip().x < mirrored.grip.x and absf((mirrored.grip.x - feet.x) + (rod.grip.x - feet.x)) < 0.5,
+		"facing the other way, the rod and the hand are mirrored")
+	brain.face(1)
+	var bent := FishingRod.pose(brain, kori, feet, brain.height, FishingRod.REEL_ANGLE, FishingRod.REEL_BEND)
+	var straight := FishingRod.pose(brain, kori, feet, brain.height, FishingRod.REEL_ANGLE, 0.0)
+	_check(bent.tip().y > straight.tip().y + 0.1 * brain.height, "reeling in, its tip bends down")
+	var plain := DrawnCharacterStandIn.new()
+	var stand_in := _standing_brain(plain, _quiet_settings(), clock, conductor, 600.0)
+	var propped := FishingRod.pose(stand_in, plain, Vector2(600.0, 900.0), 150.0, FishingRod.HOLD_ANGLE, 0.0)
+	_check(not propped.held and is_equal_approx(propped.stick_from.y, 900.0) and propped.points[0].y > 890.0 and propped.tip().x > 600.0,
+		"a buddy that does not say where its hands are props its rod on a stick in front of it")
+	var remix := library.load_character("remix")
+	var remix_brain := _standing_brain(remix, _quiet_settings(), clock, conductor, 600.0)
+	remix_brain.fish(1)
+	_run([remix_brain], 0.5, now)  # (its arm comes up to hold the rod)
+	var remix_rod := FishingRod.pose(remix_brain, remix, Vector2(600.0, 900.0), 150.0, FishingRod.HOLD_ANGLE, 0.0)
+	_check(remix_rod.held and remix_rod.fist == Color("#f4f5fb") and remix_rod.grip.x > 600.0 + 0.3 * 150.0 and remix_rod.grip.y < 900.0 - 0.3 * 150.0,
+		"Remix, drawn in code, holds it out in its glove (%s)" % [remix_rod.grip])
+	# A drawn buddy that does not say where its hand is (one made from the template) stands as
+	# usual, its rod propped: it does not hold its arm out round nothing.
+	var template: CharacterBase = load("res://characters/_templates/drawn_character_template.gd").new()
+	var armless := _standing_brain(template, _quiet_settings(), clock, conductor, 900.0)
+	armless.fish(1)
+	_run([armless], 0.6, now)
+	_check(template.is_rigged and not template.grip(FishingRod.frame_of(armless, armless.height)).is_finite() and armless.limbs.arm_r < 50.0,
+		"a drawn buddy that does not say where its hand is stands as usual, its rod propped (arm at %.0f degrees)" % armless.limbs.arm_r)
+	armless.stop_fishing()
+	brain.stop_fishing()
+	remix_brain.stop_fishing()
+	_check(brain.state == MateBrain.State.IDLE and not brain.playing, "putting the rod down, it is back to itself")
+
+	# Where the pond goes: beside the buddy, clear of its window, on the side with room.
+	var wide := _fisher(library, "kori", clock, conductor, 400.0)
+	wide.face(1)
+	var where := Fishing.plan(wide)
+	_check(where.get("side") == 1 and is_equal_approx(float(where.get("x")), 400.0), "room in front: it fishes where it stands, facing the way it faces")
+	var at_edge := _fisher(library, "kori", clock, conductor, 1500.0)
+	at_edge.face(1)
+	where = Fishing.plan(at_edge)
+	_check(where.get("side") == -1 and is_equal_approx(float(where.get("x")), 1500.0), "near the screen's edge it fishes the other way")
+	var narrow := _fisher(library, "kori", clock, conductor, 230.0)
+	narrow.right_x = 540.0
+	narrow.place(230.0, 900.0)
+	where = Fishing.plan(narrow)
+	_check(not where.is_empty() and float(where.get("x")) < 230.0, "on a narrow floor it walks to one end first (%s)" % [where])
+	narrow.right_x = 250.0
+	_check(Fishing.plan(narrow).is_empty(), "and with no room anywhere, it does not fish")
+	var gap := Fishing.pond_gap(wide) * wide.height
+	var window_half := maxf(1.7 * wide.height, (kori.aspect_ratio + 1.0) * wide.height) / 2.0
+	_check(gap > window_half, "the pond lies clear of the buddy's own window (%.0f past %.0f)" % [gap, window_half])
+
+	# A whole go: it casts, waits a long while with nibbles, gets a bite, reels in, lands its catch,
+	# and casts again.
+	var fisher := _fisher(library, "kori", clock, conductor, 400.0)
+	var fishing := Fishing.new(fisher, _seeded(11))
+	var events: Array = []
+	fishing.happened.connect(func(what: String, detail: String) -> void: events.append([what, detail]))
+	var landed: Array[FishingCatch] = []
+	fishing.landed.connect(func(caught: FishingCatch) -> void: landed.append(caught))
+	_check(fishing.begin(Fishing.plan(fisher)) and fisher.state == MateBrain.State.FISH and fishing.phase == Fishing.Phase.SETTING_UP,
+		"it begins: the buddy takes up its rod and the pond appears")
+	_check(fishing.pond.position.x > fisher.foot_x and is_equal_approx(fishing.pond.size.x, Fishing.POND_WIDTH * fisher.height)
+		and fishing.pond.end.y > fisher.foot_y, "the pond lies on the floor beside it, coming a little below its feet")
+	_fish_for(fishing, 2.2, now, [], landed)
+	_check(fishing.phase == Fishing.Phase.WAITING and fishing.cast_out and fishing.pond.has_point(fishing.float_at),
+		"it casts, and the float lands in the pond")
+	var wait: float = fishing.get("_wait")
+	_check(wait >= Fishing.WAIT.x and wait <= Fishing.WAIT.y, "a bite takes a while to come: %.0f seconds this time" % wait)
+	var serials := fishing.serial
+	var busy_frames := 0
+	var nibbles := 0
+	var was_under := 0.0
+	var waited := 0.0
+	var into: float = fishing.get("_t")  # (how long it has waited already)
+	while fishing.phase == Fishing.Phase.WAITING and waited < Fishing.WAIT.y + 1.0:
+		_fish_for(fishing, 1.0 / 60.0, now, [], landed)
+		waited += 1.0 / 60.0
+		busy_frames += 1 if fisher.fishing_busy and fishing.phase == Fishing.Phase.WAITING else 0
+		if fishing.under > 0.05 and was_under <= 0.05 and fishing.phase == Fishing.Phase.WAITING:
+			nibbles += 1
+		was_under = fishing.under
+	var per_second := (fishing.serial - serials) / maxf(waited, 0.001)
+	_check(nibbles >= Fishing.NIBBLES.x and nibbles <= Fishing.NIBBLES.y and fishing.phase == Fishing.Phase.BITING,
+		"meanwhile something nibbles (%d times), and then it bites" % nibbles)
+	_check(absf(into + waited - wait) <= 1.0 / 30.0, "and the bite comes when it was meant to: %.1f seconds into the wait" % (into + waited))
+	_check(per_second <= Fishing.WAITING_FPS + 0.5 and busy_frames == 0,
+		"while it waits, what is drawn changes only %.1f times a second, and the app may rest" % per_second)
+	_check(fishing.alert > 0.0 and fisher.reeling and fisher.fishing_busy, "a bite: a \"!\" over its head, and it starts to reel in")
+	# (The rod goes on smoothly from the bite into reeling in: in the first frame of reeling in its
+	# tip moves no more than a couple of pixels.)
+	var tip_was := FishingRod.tip(fisher, fishing.rod_angle, fishing.rod_bend)
+	var first_reel := -1.0
+	for i in range(60):
+		var phase_was := fishing.phase
+		_fish_for(fishing, 1.0 / 60.0, now, [], landed)
+		var tip := FishingRod.tip(fisher, fishing.rod_angle, fishing.rod_bend)
+		if phase_was == Fishing.Phase.REELING and first_reel < 0.0:
+			first_reel = tip.distance_to(tip_was)
+		tip_was = tip
+	_check(first_reel >= 0.0 and first_reel <= 0.02 * fisher.height,
+		"the rod goes on into reeling in without a jump (its tip %.1f px on in the first frame)" % first_reel)
+	_check(fishing.phase == Fishing.Phase.REELING and fisher.clip() == MateBrain.FISH_REEL_CLIP and fishing.taut and fishing.under == 1.0,
+		"it reels in, in its fish_reel clip, the line taut and the float under")
+	var start_x := fishing.hook_at.x
+	_fish_for(fishing, Fishing.REEL_SECONDS - 0.6, now, [], landed)
+	_check(fishing.hook_at.x < start_x - 0.2 * fisher.height, "what it hooked comes through the water towards the bank")
+	_fish_for(fishing, 0.3, now, [], landed)
+	_check(fishing.phase == Fishing.Phase.LANDING and fishing.hooked >= 0, "out it comes, on the end of the line")
+	_fish_for(fishing, 1.2, now, [], landed)
+	var caught_events := events.filter(func(e: Array) -> bool: return e[0] == "catch")
+	_check(landed.size() == 1 and caught_events.size() == 1 and fishing.hooked < 0 and ["boot", "coin"].has(caught_events[0][1]),
+		"it comes off the hook onto the bank, and the catch is told: %s" % [caught_events])
+	_fish_for(fishing, Fishing.CHEER_SECONDS + 0.5, now, [], landed)
+	_check(fishing.phase == Fishing.Phase.CASTING or fishing.phase == Fishing.Phase.WAITING, "then it casts again")
+	_check(landed[0].asleep and landed[0].pos.y < fisher.floor_y and landed[0].pos.x > fisher.left_x and landed[0].pos.x < fisher.right_x,
+		"its catch has come to rest on the floor")
+
+	# Only boots and coins, coins rarer.
+	var kinds := {}
+	for i in range(200):
+		var each := Fishing.new(fisher, _seeded(1000 + i))
+		each.call("_bite")
+		kinds[each.get("_kind")] = int(kinds.get(each.get("_kind"), 0)) + 1
+	_check(kinds.size() == 2 and int(kinds.get(FishingCatch.Kind.BOOT, 0)) > int(kinds.get(FishingCatch.Kind.COIN, 0))
+		and int(kinds.get(FishingCatch.Kind.COIN, 0)) > 40, "only boots and coins come up, boots more often: %s" % [kinds])
+
+	# Taken away from the pond (carried off), it packs up; so it does when stopped.
+	fisher.begin_drag()
+	_fish_for(fishing, Fishing.PACK_SECONDS + 0.2, now, [], landed)
+	_check(not fishing.running() and fishing.grown == 0.0 and not fisher.playing and fisher.state == MateBrain.State.DRAG,
+		"picked up while fishing, it lets go of its rod and the pond dries up")
+	fisher.end_drag()
+	_run([fisher], 1.0, now)
+	var again := Fishing.new(fisher, _seeded(3))
+	again.begin(Fishing.plan(fisher))
+	_fish_for(again, 3.0, now)
+	again.stop()
+	_fish_for(again, Fishing.PACK_SECONDS + 0.2, now)
+	_check(not again.running() and fisher.state == MateBrain.State.IDLE, "and stopped, it puts its rod away")
+
+	# While it fishes: a click hops, a pat brings hearts, a treat waits (its hands are full).
+	var busy := _fisher(library, "kori", clock, conductor, 400.0)
+	var session := Fishing.new(busy, _seeded(5))
+	session.begin(Fishing.plan(busy))
+	_fish_for(session, 3.0, now)
+	busy.poke()
+	var petted := busy.pet()
+	_check(busy.state == MateBrain.State.FISH and petted and not busy.feed() and session.running(),
+		"fishing, a click and a pat leave it fishing, and it takes no treat")
+	busy.remind(MateBrain.ACT_DANCE)
+	_fish_for(session, 0.1, now)
+	_check(busy.state == MateBrain.State.FISH, "a break reminder catches the eye with a hop, and it fishes on")
+
+	# Other mates walking along turn round at the pond's edge.
+	var walker := _fisher(library, "remix", clock, conductor, 1400.0)
+	walker.walk_to(300.0)
+	var reached := INF
+	for i in range(60 * 8):
+		_fish_for(session, 1.0 / 60.0, now, [walker])
+		if walker.foot_x > session.pond.position.x - 5.0:
+			reached = minf(reached, walker.foot_x - MateCrowd.half_width(walker))
+	_check(reached >= session.pond.end.x - 0.05 * walker.height, "another mate walking that way turns round at the pond's edge (%.0f past it)" % (session.pond.end.x - reached))
+	session.stop()
+	_fish_for(session, 1.0, now)
+	library.close_all()
+
+
+## A drawn character that says nothing about its hands, for the checks.
+class DrawnCharacterStandIn extends CharacterBase:
+	func _init() -> void:
+		id = "stand_in"
+		display_name = "Stand-in"
+
+
+func _seeded(seed: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	return rng
+
+
+func _test_fishing_catches() -> void:
+	print("Fishing: what lies about")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var mate := _standing_brain(library.load_character("kori"), _quiet_settings(), clock, conductor, 300.0)
+	mate.update(1.0 / 60.0)
+	var h := 150.0
+	var run := func(catches: Array[FishingCatch], seconds: float, brains: Array) -> void:
+		for i in range(roundi(seconds * 60.0)):
+			for b: MateBrain in brains:
+				b.update(1.0 / 60.0)
+			FishingCatch.step(catches, brains, 1.0 / 60.0)
+
+	# A boot thrown up: it falls, bounces, tumbles and comes to rest on the floor, never through it.
+	var lowest := -INF
+	var rested := 0
+	var upright := 0
+	var topsy := 0
+	var throws := _seeded(99)
+	for i in range(20):
+		var boot := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(800.0, 700.0), Vector2(throws.randf_range(-300.0, 300.0), -200.0), h, mate, _seeded(i))
+		var one: Array[FishingCatch] = [boot]
+		for k in range(60 * 6):
+			FishingCatch.step(one, [], 1.0 / 60.0)
+			for p in boot.corners_now():
+				lowest = maxf(lowest, p.y)
+		rested += 1 if boot.asleep else 0
+		upright += 1 if absf(wrapf(boot.angle, -PI, PI)) < 0.1 else 0
+		topsy += 1 if absf(wrapf(boot.angle, -PI, PI)) > 2.8 else 0
+	_check(rested == 20 and lowest <= mate.floor_y + 2.0, "a boot thrown up falls, bounces and comes to rest, never through the floor (%d of 20 at rest, lowest %.1f)" % [rested, lowest - mate.floor_y])
+	_check(upright >= 6 and topsy == 0, "many come to rest standing on their soles, as drawn (%d of 20), and none on its top" % upright)
+	# At a low frame rate too, a boot only comes to rest where it can lie: never balanced on a corner,
+	# part of the way through tipping over.
+	var tipping := PackedStringArray()
+	for i in range(40):
+		var boot := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(800.0, 700.0), Vector2(throws.randf_range(-300.0, 300.0), -200.0), h, mate, _seeded(200 + i))
+		var one: Array[FishingCatch] = [boot]
+		for k in range(20 * 8):
+			FishingCatch.step(one, [], 1.0 / 20.0)
+		var lo := INF
+		var hi := -INF
+		for p in boot.corners_now():
+			if p.y >= mate.floor_y - 2.0:
+				lo = minf(lo, p.x)
+				hi = maxf(hi, p.x)
+		if boot.asleep and (boot.pos.x < lo or boot.pos.x > hi):
+			tipping.append("%.0f degrees" % rad_to_deg(wrapf(boot.angle, -PI, PI)))
+	_check(tipping.is_empty(), "at 20 frames a second too, every boot comes to rest with its weight over what it stands on: %s" % [tipping])
+
+	# A coin rolls, and comes to rest standing, a face to the front.
+	var coin := FishingCatch.make(FishingCatch.Kind.COIN, Vector2(800.0, 800.0), Vector2(250.0, -100.0), h, mate, _seeded(2))
+	var coins: Array[FishingCatch] = [coin]
+	var rolled := 0.0
+	for k in range(60 * 8):
+		var before := coin.angle
+		FishingCatch.step(coins, [], 1.0 / 60.0)
+		rolled += absf(coin.angle - before)
+	var faced := absf(fmod(absf(coin.turn), PI))
+	_check(coin.asleep and rolled > 1.0 and (faced < 0.05 or faced > PI - 0.05) and absf(coin.pos.y + coin.size * 0.5 - mate.floor_y) < 0.5,
+		"a coin rolls along, and comes to rest standing, a face to the front (rolled %.1f)" % rolled)
+
+	# The screen's edges keep them in.
+	var walled := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(1580.0, 800.0), Vector2(2000.0, -100.0), h, mate, _seeded(4))
+	var walled_list: Array[FishingCatch] = [walled]
+	var furthest := -INF
+	for k in range(60 * 5):
+		FishingCatch.step(walled_list, [], 1.0 / 60.0)
+		for p in walled.corners_now():
+			furthest = maxf(furthest, p.x)
+	_check(furthest <= mate.right_x + 2.0, "the screen's edge keeps it in (%.1f past it)" % (furthest - mate.right_x))
+
+	# Two do not lie inside each other.
+	var pile: Array[FishingCatch] = [
+		FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(900.0, 600.0), Vector2.ZERO, h, mate, _seeded(6)),
+		FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(905.0, 450.0), Vector2.ZERO, h, mate, _seeded(7)),
+	]
+	run.call(pile, 6.0, [])
+	_check(pile[0].pos.distance_to(pile[1].pos) > 0.5 * (pile[0].reach() + pile[1].reach()), "two boots do not lie inside each other")
+
+	# A boot dropped on a mate's head bounces off it, and the mate wobbles.
+	var events: Array = []
+	var bumped := false
+	var head := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(mate.foot_x, mate.foot_y - 2.2 * h), Vector2(0.0, 300.0), h, mate, _seeded(8))
+	var on_head: Array[FishingCatch] = [head]
+	var mate_bump_before: float = mate.get("_bump_t")
+	for k in range(60 * 3):
+		mate.update(1.0 / 60.0)
+		FishingCatch.step(on_head, [mate], 1.0 / 60.0)
+		bumped = bumped or float(mate.get("_bump_t")) < 0.1
+	var hw := MateCrowd.half_width(mate)
+	_check(bumped and absf(head.pos.x - mate.foot_x) >= hw * 0.8 and head.asleep,
+		"a boot landing on a mate's head bounces off, the mate wobbles, and the boot lies beside it")
+
+	# A mate walking into a boot pushes it along.
+	var lying := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(700.0, 860.0), Vector2.ZERO, h, mate, _seeded(9))
+	var lying_list: Array[FishingCatch] = [lying]
+	run.call(lying_list, 2.0, [])
+	var lying_x := lying.pos.x
+	mate.place(450.0, mate.floor_y)
+	mate.walk_to(1200.0)
+	run.call(lying_list, 4.0, [mate])
+	_check(lying.pos.x > lying_x + 0.3 * h, "a mate walking into a boot pushes it along (%.0f pixels)" % (lying.pos.x - lying_x))
+
+	# Clicks: a boot is kicked away from the click, a coin picked up.
+	var kicked := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(1000.0, 860.0), Vector2.ZERO, h, mate, _seeded(10))
+	var kicked_list: Array[FishingCatch] = [kicked]
+	run.call(kicked_list, 2.0, [])
+	var was := kicked.pos
+	_check(kicked.asleep and kicked.hit(was) and not kicked.hit(was + Vector2(0.0, -0.6 * h)), "a boot lying still can be clicked, on the boot only")
+	kicked.click(was + Vector2(10.0, 0.0))
+	_check(not kicked.asleep and kicked.vel.x < 0.0 and kicked.vel.y < 0.0, "clicked on its right, it is kicked up and to the left")
+	var picked := FishingCatch.make(FishingCatch.Kind.COIN, Vector2(1100.0, 860.0), Vector2.ZERO, h, mate, _seeded(11))
+	var picked_list: Array[FishingCatch] = [picked]
+	run.call(picked_list, 2.0, [])
+	_check(picked.click(picked.pos), "a coin clicked is picked up")
+	run.call(picked_list, FishingCatch.PICKED_SECONDS + 0.1, [])
+	_check(picked_list.is_empty(), "and goes, with a sparkle")
+
+	# Left alone, they fade after a while; and not too many lie about at once.
+	var old := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(1000.0, 860.0), Vector2.ZERO, h, mate, _seeded(12))
+	var old_list: Array[FishingCatch] = [old]
+	run.call(old_list, 2.0, [])
+	_check(old.asleep and not old.moving(), "a catch lying still asks for nothing to be drawn")
+	run.call(old_list, FishingCatch.REST_SECONDS + FishingCatch.FADE_SECONDS + 0.2, [])
+	_check(old_list.is_empty(), "left alone, it fades away after %d seconds" % roundi(FishingCatch.REST_SECONDS))
+	var crowd: Array[FishingCatch] = []
+	for i in range(FishingCatch.MOST + 3):
+		crowd.append(FishingCatch.make(FishingCatch.Kind.COIN, Vector2(100.0 + i * 120.0, 860.0), Vector2.ZERO, h, mate, _seeded(20 + i)))
+	FishingCatch.step(crowd, [], 1.0 / 60.0)
+	var fading := crowd.filter(func(c: FishingCatch) -> bool: return c.fading >= 0.0)
+	_check(fading.size() == 3 and crowd.find(fading[0]) == 0, "at most %d lie about: the oldest go first" % FishingCatch.MOST)
+	library.close_all()
+
+## The catches among mates and each other, at any frame rate: a mate dancing across one, a heap of
+## them beside a still mate, one that never settles, a mate swept fast into one, one lying on
+## another that is kicked away, and the floor moving under them.
+func _test_fishing_catches_more() -> void:
+	print("Fishing: what lies about, among mates and each other")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var h := 150.0
+
+	# A mate dancing across the floor (a move that travels) pushes a boot along, rather than
+	# dancing through it.
+	var dancer := _standing_brain(library.load_character("kori"), _quiet_settings(), clock, conductor, 600.0)
+	dancer.update(1.0 / 60.0)
+	var strut: Array[DanceMove] = []
+	for m in dancer.available_moves():
+		if m.id == "strut":
+			strut.append(m)
+	var boot := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(600.0 + 0.6 * h, 860.0), Vector2.ZERO, h, dancer, _seeded(4))
+	var lying: Array[FishingCatch] = [boot]
+	for i in range(180):
+		FishingCatch.step(lying, [], 1.0 / 60.0)
+	var was := boot.pos
+	dancer.face(1)
+	dancer.start_dance(strut)
+	var through := false
+	for i in range(60 * 6):
+		now[0] += 1.0 / 60.0
+		dancer.update(1.0 / 60.0)
+		FishingCatch.step(lying, [dancer], 1.0 / 60.0)
+		through = through or boot.pos.x < dancer.foot_x
+	_check(not strut.is_empty() and boot.pos.x > was.x + 20.0 and not through,
+		"a mate dancing across the floor pushes a boot along, rather than dance through it (%.0f px)" % (boot.pos.x - was.x))
+
+	# Catches flicked one after another at a still mate, into a heap beside it: every one comes to
+	# rest, so the app may rest too, at 60 frames a second or 30.
+	for fps: int in [60, 30]:
+		var mate := _standing_brain(library.load_character("kori"), _quiet_settings(), clock, conductor, 600.0)
+		mate.update(1.0 / 60.0)
+		var heap: Array[FishingCatch] = []
+		for k in range(8):
+			heap.append(FishingCatch.make(FishingCatch.Kind.COIN if k % 3 == 1 else FishingCatch.Kind.BOOT,
+				Vector2(600.0 + 1.1 * h, 700.0), Vector2(-0.8 * h, -1.3 * h), h, mate, _seeded(30 + k)))
+			for i in range(fps):
+				FishingCatch.step(heap, [mate], 1.0 / fps)
+		var settled := -1.0
+		for i in range(fps * 20):
+			FishingCatch.step(heap, [mate], 1.0 / fps)
+			if heap.all(func(c: FishingCatch) -> bool: return not c.moving()):
+				settled = i / float(fps)
+				break
+		_check(settled >= 0.0 and heap.size() == 8 and heap.all(func(c: FishingCatch) -> bool: return c.vel == Vector2.ZERO),
+			"a heap of catches beside a still mate all come to rest, at %d frames a second (%.1f s after the last), and lie still" % [fps, settled])
+
+	# One wedged between the screen's edge and a still mate, off the floor, comes to rest there too
+	# (it is held up as well as on the floor), and falls when the mate walks off; and so does a boot
+	# thrown at the screen's edge, leaning on it.
+	var wedged := PackedStringArray()
+	for kind: FishingCatch.Kind in [FishingCatch.Kind.COIN, FishingCatch.Kind.BOOT]:
+		for s in range(4):
+			var m := _standing_brain(library.load_character("kori"), _quiet_settings(), clock, conductor, 0.0)
+			m.update(1.0 / 60.0)
+			var hw := MateCrowd.half_width(m)
+			m.place(m.left_x + hw + (0.2 + 0.03 * s) * h * (0.5 if kind == FishingCatch.Kind.COIN else 1.0), m.floor_y)
+			m.update(1.0 / 60.0)
+			var gap := m.foot_x - hw - m.left_x
+			var c := FishingCatch.make(kind, Vector2(m.left_x + 0.5 * gap, m.foot_y - 1.3 * h), Vector2.ZERO, h, m, _seeded(800 + s))
+			var in_gap: Array[FishingCatch] = [c]
+			var t := 0.0
+			while t < 10.0 and c.moving():
+				now[0] += 1.0 / 60.0
+				m.update(1.0 / 60.0)
+				FishingCatch.step(in_gap, [m], 1.0 / 60.0)
+				t += 1.0 / 60.0
+			var rested := not c.moving()
+			var off_floor := _lowest_of(c) < m.floor_y - 2.0
+			m.walk_to(m.foot_x + 3.0 * h)
+			for i in range(60 * 6):
+				now[0] += 1.0 / 60.0
+				m.update(1.0 / 60.0)
+				FishingCatch.step(in_gap, [m], 1.0 / 60.0)
+			var on_floor_now := _lowest_of(c) >= m.floor_y - 2.0
+			if not rested or not on_floor_now:
+				wedged.append("%s %d: %s, then %s" % [FishingCatch.Kind.keys()[kind], s, "at rest" if rested else "still moving after 10 s",
+					"on the floor" if on_floor_now else "still off the floor"])
+			elif not off_floor:
+				wedged.append("%s %d: never wedged (it came to rest on the floor)" % [FishingCatch.Kind.keys()[kind], s])
+	for fps: int in [60, 30]:
+		for s in range(6):
+			var thrown_at: Array[FishingCatch] = [FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(dancer.right_x - 150.0, 750.0),
+				Vector2(300.0 + 50.0 * s, -150.0), h, dancer, _seeded(700 + s))]
+			var t := 0.0
+			while t < 10.0 and thrown_at[0].moving():
+				FishingCatch.step(thrown_at, [], 1.0 / fps)
+				t += 1.0 / fps
+			if thrown_at[0].moving():
+				wedged.append("a boot thrown at the edge at %d fps" % fps)
+	_check(wedged.is_empty(), "one wedged between the screen's edge and a still mate comes to rest there, and falls when the mate walks off; one thrown at the edge comes to rest against it: %s" % [wedged])
+
+	# Each comes to rest at the app's lowest frame rates too (a frame long enough used to keep a coin
+	# bouncing on the floor for ever).
+	var slow_ones := PackedStringArray()
+	for fps: int in [30, 20]:
+		for k in range(10):
+			var kind := FishingCatch.Kind.COIN if k % 2 == 0 else FishingCatch.Kind.BOOT
+			var alone: Array[FishingCatch] = [FishingCatch.make(kind, Vector2(800.0, 700.0), Vector2((k - 5) * 40.0, -200.0), h, dancer, _seeded(50 + k))]
+			var t := 0.0
+			while t < 10.0 and alone[0].moving():
+				FishingCatch.step(alone, [], 1.0 / fps)
+				t += 1.0 / fps
+			if alone[0].moving():
+				slow_ones.append("%s at %d fps" % [FishingCatch.Kind.keys()[kind], fps])
+	_check(slow_ones.is_empty(), "every boot and coin comes to rest within 10 seconds at 30 or 20 frames a second: %s" % [slow_ones])
+
+	# One kept moving all the same fades away in the end.
+	var restless := FishingCatch.make(FishingCatch.Kind.COIN, Vector2(800.0, 860.0), Vector2.ZERO, h, dancer, _seeded(40))
+	var nudged: Array[FishingCatch] = [restless]
+	var waited := 0.0
+	while waited < FishingCatch.LONGEST_SECONDS + FishingCatch.FADE_SECONDS + 1.0 and not nudged.is_empty():
+		restless.vel.x = 0.5 * h
+		restless.call("_wake")
+		FishingCatch.step(nudged, [], 1.0 / 30.0)
+		waited += 1.0 / 30.0
+	_check(nudged.is_empty(), "one kept moving all the same fades away in the end, after %d seconds" % roundi(FishingCatch.LONGEST_SECONDS))
+
+	# However fast a mate goes (swept along with the mouse), a catch it knocks goes no faster than
+	# FASTEST heights a second, so it cannot pass through the next mate between two frames.
+	var sweeper := _standing_brain(library.load_character("kori"), _quiet_settings(), clock, conductor, 300.0)
+	sweeper.update(1.0 / 60.0)
+	var hit := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(500.0, 860.0), Vector2.ZERO, h, sweeper, _seeded(41))
+	var target: Array[FishingCatch] = [hit]
+	for i in range(120):
+		FishingCatch.step(target, [], 1.0 / 60.0)
+	sweeper.begin_drag()
+	var fastest := 0.0
+	for i in range(20):
+		now[0] += 1.0 / 60.0
+		sweeper.drag_to(300.0 + i * 70.0, sweeper.floor_y)
+		sweeper.update(1.0 / 60.0)
+		FishingCatch.step(target, [sweeper], 1.0 / 60.0)
+		fastest = maxf(fastest, hit.vel.length() / h)
+	sweeper.end_drag()
+	_check(fastest > 1.0 and fastest <= FishingCatch.FASTEST + 0.5,
+		"a mate swept fast into a boot sends it flying, but no faster than %.0f heights a second (%.1f)" % [FishingCatch.FASTEST, fastest])
+	# And one going that fast does not go through the thinnest buddy, even at 30 frames a second.
+	var through_thin := 0
+	for s in range(10):
+		var thin := _standing_brain(library.load_character("ember"), _quiet_settings(), clock, conductor, 800.0)
+		thin.update(1.0 / 30.0)
+		var flung: Array[FishingCatch] = [FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(thin.foot_x - h - s * 3.0, thin.foot_y - 0.3 * h),
+			Vector2(FishingCatch.FASTEST * h, -0.5 * h), h, thin, _seeded(s))]
+		for i in range(60):
+			thin.update(1.0 / 30.0)
+			FishingCatch.step(flung, [thin], 1.0 / 30.0)
+		through_thin += 1 if flung[0].pos.x > thin.foot_x else 0
+	_check(through_thin == 0, "a boot going that fast never goes through the thinnest buddy, Ember, at 30 frames a second (%d of 10 did)" % through_thin)
+
+	# A coin asleep on a boot wakes, and falls, when the boot is kicked away.
+	var under := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(800.0, 860.0), Vector2.ZERO, h, dancer, _seeded(42))
+	var pile: Array[FishingCatch] = [under]
+	for i in range(180):
+		FishingCatch.step(pile, [], 1.0 / 60.0)
+	var on_top := FishingCatch.make(FishingCatch.Kind.COIN, under.pos, Vector2.ZERO, h, dancer, _seeded(43))
+	on_top.pos.y -= (under.reach() + on_top.reach()) * 0.82 + 1.0  # (set down on it gently)
+	on_top.turn_speed = 0.0
+	pile.append(on_top)
+	for i in range(240):
+		FishingCatch.step(pile, [], 1.0 / 60.0)
+	var resting := on_top.asleep and under.asleep and on_top.pos.y < under.pos.y - 0.1 * h
+	under.fading = FishingCatch.FADE_SECONDS  # (gone, without a knock)
+	for i in range(10):
+		FishingCatch.step(pile, [], 1.0 / 60.0)
+	var woke := not on_top.asleep
+	for i in range(240):
+		FishingCatch.step(pile, [], 1.0 / 60.0)
+	_check(resting and woke and on_top.pos.y > dancer.floor_y - 0.6 * on_top.size,
+		"a coin asleep on a boot wakes and falls to the floor when the boot goes from under it")
+
+	# Let go just above the floor, a catch does not bounce: a rebound that slow would rise less than
+	# a pixel, and keep it from settling.
+	var bounced := PackedStringArray()
+	for kind: FishingCatch.Kind in [FishingCatch.Kind.BOOT, FishingCatch.Kind.COIN]:
+		var low := FishingCatch.make(kind, Vector2(700.0, dancer.floor_y - 0.5 * h * FishingCatch.COIN_SIZE), Vector2.ZERO, h, dancer, _seeded(45))
+		low.spin = 0.0
+		low.angle = 0.0
+		var drop: Array[FishingCatch] = [low]
+		var landed := false
+		for i in range(60):
+			FishingCatch.step(drop, [], 1.0 / 60.0)
+			landed = landed or low.get("_on_floor")
+			if landed and low.vel.y < -1.0:
+				bounced.append("%s at %.0f px a second" % [FishingCatch.Kind.keys()[kind], -low.vel.y])
+				break
+	_check(bounced.is_empty(), "let go just above the floor, a boot or a coin lands without bouncing: %s" % [bounced])
+
+	# The floor raised (in Settings, or a room laid out again): what lies about is lifted onto it.
+	var lifter := _standing_brain(library.load_character("kori"), _quiet_settings(), clock, conductor, 300.0)
+	var low := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(800.0, 860.0), Vector2.ZERO, h, lifter, _seeded(44))
+	var floor_list: Array[FishingCatch] = [low]
+	for i in range(180):
+		FishingCatch.step(floor_list, [lifter], 1.0 / 60.0)
+	lifter.floor_y = 700.0
+	lifter.place(300.0, 700.0)
+	for i in range(180):
+		FishingCatch.step(floor_list, [lifter], 1.0 / 60.0)
+	var bottom := -INF
+	for p in low.corners_now():
+		bottom = maxf(bottom, p.y)
+	_check(is_equal_approx(low.floor_y, 700.0) and absf(bottom - 700.0) < 3.0 and low.asleep,
+		"the floor raised, what lies about is lifted onto it, and lies there (%.0f)" % bottom)
+	library.close_all()
+
+
+## Achievements with nothing done yet, whatever this computer has saved, and saving nothing.
+func _fresh_achievements() -> Achievements:
+	var a := Achievements.new()
+	a.read_list(Achievements.LIST_FILE)
+	a.persist = false
+	return a
+
+
+## How far down [param c] reaches (its lowest corner, or the bottom of a coin), in the mates' units.
+func _lowest_of(c: FishingCatch) -> float:
+	var lowest := -INF
+	for p in c.corners_now():
+		lowest = maxf(lowest, p.y)
+	return lowest
+
+
+## The name an achievement is shown by.
+func _achievement_name(a: Achievements, id: String) -> String:
+	for d in a.definitions:
+		if d.id == id:
+			return d.shown_name()
+	return ""
+
+
+func _test_fishing_app() -> void:
+	print("Fishing: in the app")
+	var app := _quiet_app()
+	app.achievements = _fresh_achievements()
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	var texts := _menu_texts(stage)
+	_check(texts.has("Go fishing") and not texts.has("Stop fishing"), "the menu has Go fishing")
+	var before := stage.redraw_count
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(app.fishing.is_empty() and app.get_node_or_null("Fishing") == null and stage.view.fishing == null,
+		"while nobody fishes, nothing is done for it")
+	Fishing.wait_scale = 0.02
+	_check(app.start_fishing(stage), "Go fishing sends the mate fishing")
+	var session := app.fishing_of(stage)
+	var view: FishingView = app.get_node_or_null("Fishing")
+	_check(session != null and stage.view.fishing == session and view != null, "the fishing, its view, and the mate's view know of it")
+	texts = _menu_texts(stage)
+	_check(texts.has("Stop fishing") and not texts.has("Go fishing") and not texts.has("Give a treat"),
+		"while it fishes, the menu has Stop fishing, and no treats")
+	var resting := 0
+	var busy := 0
+	var caught := 0
+	for i in range(60 * 12):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if session.phase == Fishing.Phase.WAITING:
+			resting += 1 if stage.activity() == 1 else 0
+		elif session.phase == Fishing.Phase.REELING:
+			busy += 1 if stage.activity() == 2 else 0
+	_check(resting > 0 and busy > 0, "waiting for a bite counts as resting for the frame rate, reeling in does not")
+	var ponds := 0
+	var pond_window: Window = null
+	for child in view.get_children():
+		if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas:
+			ponds += 1
+			pond_window = child
+	_check(ponds == 1 and not Rect2i(pond_window.position, pond_window.size).intersects(stage.screen_rect())
+		and Rect2(Vector2(pond_window.position), Vector2(pond_window.size)).encloses(session.pond),
+		"the pond has a window of its own, beside the mate's and not over it, holding the whole pond")
+	_check(app.catches.size() >= 1 and app.achievements.value("catches") == app.catches.size()
+		and app.achievements.value("boots") + app.achievements.value("coins") == app.catches.size()
+		and app.achievements.value("fishing_trips") == 1 and app.achievements.is_unlocked("GONE_FISHING"),
+		"the trip and what it catches count towards the achievements (%d caught)" % app.catches.size())
+	var windows := 0
+	for child in view.get_children():
+		if child is Window and (child as Window).get_child(0) is FishingView.CatchCanvas:
+			windows += 1
+	_check(windows == app.catches.size(), "each catch lying about has a window of its own")
+	# A click on a catch, as its window passes it on (the desktop tour clicks one for real).
+	var first: FishingCatch = app.catches[0]
+	for i in range(120):
+		app._process(1.0 / 60.0)
+	var was_coin := first.kind == FishingCatch.Kind.COIN
+	app.click_catch(first, first.pos)
+	_check(first.picked >= 0.0 if was_coin else not first.asleep, "a click on a catch kicks a boot or picks up a coin")
+	# A catch lying in front of the mate: a click there is on the catch, whichever window is on top.
+	var near := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(stage.brain.foot_x + 0.3 * stage.brain.height, stage.brain.floor_y - 20.0),
+		Vector2.ZERO, stage.brain.height, stage.brain)
+	near.asleep = true
+	app.catches.append(near)
+	var pokes := [0]
+	stage.brain.happened.connect(func(what: String, _detail: String) -> void:
+		if what == "poke":
+			pokes[0] += 1)
+	# (The pointer's last known place is somewhere else: it is only looked up once a frame, and the
+	# click is where the click is.)
+	stage.pointer_at = near.pos + Vector2(0.0, -2.0 * stage.brain.height)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = near.pos - Vector2(stage.window.position)
+	stage._unhandled_input(press)
+	_check(not near.asleep and pokes[0] == 0, "a click on a boot lying in front of the mate kicks the boot, and does not poke the mate")
+
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(app.fishing.is_empty() and stage.view.fishing == null and stage.brain.state != MateBrain.State.FISH and not stage.brain.playing,
+		"Stop fishing: the rod goes, the pond dries up, and the mate is itself again")
+	_check(_menu_texts(stage).has("Go fishing"), "and the menu offers it again")
+
+	# Switched off on the Settings page, it stops, and what lies about fades away at once; a build
+	# without it has no trace of it.
+	var lying := app.catches.size()
+	app.start_fishing(stage)
+	app.settings.fishing = false
+	app.apply_settings()
+	for i in range(60 * 2):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(lying > 0 and app.fishing.is_empty() and app.catches.is_empty() and not _menu_texts(stage).has("Go fishing")
+		and not app.start_fishing(stage), "switched off by the player, it stops, what lay about fades away at once (%d), and it is neither offered nor started" % lying)
+	app.settings.fishing = true
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["fishing"]))
+	var traces := PackedStringArray()
+	if _menu_texts(stage).has("Go fishing") or app.start_fishing(stage):
+		traces.append("menu")
+	for f in Features.player_switches():
+		if f.id == "fishing":
+			traces.append("Settings switch")
+	var a := _fresh_achievements()
+	for d in a.shown():
+		if ["GONE_FISHING", "OLD_BOOT", "LUCKY_COIN", "PATIENT_ANGLER"].has(d.id):
+			traces.append(d.id)
+	BuddyConfig.use(original)
+	_check(traces.is_empty(), "a build without fishing has no trace of it: %s" % [traces])
+	Fishing.wait_scale = 1.0
+	# Every catch fades in the end, and with nothing left the view goes.
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	var gone := app.get_node_or_null("Fishing")
+	_check(app.catches.is_empty() and (gone == null or gone.is_queued_for_deletion()), "once nothing lies about, the windows go")
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+
+func _test_fishing_in_a_room() -> void:
+	print("Fishing: inside a room")
+	var app := _quiet_app()
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage._update_world()
+	stage.brain.place(150.0, stage.brain.floor_y)
+	stage.brain.wake()
+	app.stages.append(stage)
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+	Fishing.wait_scale = 0.02
+	_check(app.start_fishing(stage), "in a room a mate fishes too")
+	var view: FishingView = app.get_node_or_null("Fishing")
+	var reeled := false
+	for i in range(60 * 20):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		var session := app.fishing_of(stage)
+		reeled = reeled or (session != null and session.phase == Fishing.Phase.REELING)
+		if not app.catches.is_empty() and app.catches[0].asleep:
+			break  # (its first catch has come to rest)
+	var windows := 0
+	for child in view.get_children():
+		if child is Window:
+			windows += 1
+	_check(view.inside and windows == 0 and app.room.get_children().any(func(c: Node) -> bool: return c is FishingView.Layer),
+		"the pond and the catches are drawn on a layer of the room, with no windows of their own")
+	# (In a room this narrow the buddy fishes with its back to the wall, so what it flicks onto the
+	# bank may come to rest against it, or on its head, as well as on the floor.)
+	var lowest := -INF
+	var first: FishingCatch = app.catches[0] if not app.catches.is_empty() else null
+	if first != null:
+		for p in first.corners_now():
+			lowest = maxf(lowest, p.y)
+	_check(reeled and first != null and first.asleep and first.floor_y == stage.brain.floor_y and lowest <= stage.brain.floor_y + 1.0
+		and first.pos.x >= stage.brain.left_x and first.pos.x <= stage.brain.right_x,
+		"it reels in, and what it lands first comes to rest in the room, on its floor or held up by the buddy (%d caught, lowest at %.0f, the floor at %.0f)" % [
+			app.catches.size(), lowest, stage.brain.floor_y])
+	# A boot lying behind the mate (the layer is drawn under the mates): a tap on the mate's body is
+	# the mate's, and one beside it, on the boot, is the boot's.
+	var behind := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(stage.brain.foot_x, stage.brain.floor_y - 20.0), Vector2.ZERO,
+		stage.brain.height, stage.brain)
+	behind.asleep = true
+	app.catches.append(behind)
+	var taps := [0]
+	stage.brain.happened.connect(func(what: String, _detail: String) -> void:
+		if what == "poke":
+			taps[0] += 1)
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	tap.position = behind.pos  # (on the boot, and on the mate's legs in front of it)
+	var on_both: bool = behind.hit(tap.position) and (stage.call("_body_rect") as Rect2).has_point(tap.position)
+	stage._unhandled_input(tap)
+	var untap := InputEventMouseButton.new()
+	untap.button_index = MOUSE_BUTTON_LEFT
+	untap.position = tap.position
+	stage._unhandled_input(untap)
+	_check(on_both and taps[0] == 1 and behind.asleep, "inside a room, a tap on a mate with a boot lying behind it is the mate's, not the boot's")
+	# A coin come to rest against the mate's side, where catches stop, but within reach of a tap on
+	# the mate: a tap on the coin picks it up.
+	var r := 0.5 * FishingCatch.COIN_SIZE * stage.brain.height
+	var beside := FishingCatch.make(FishingCatch.Kind.COIN, Vector2(stage.brain.foot_x + MateCrowd.half_width(stage.brain) + r + 1.0,
+		stage.brain.floor_y - r), Vector2.ZERO, stage.brain.height, stage.brain)
+	beside.asleep = true
+	app.catches.append(beside)
+	var on_coin := InputEventMouseButton.new()
+	on_coin.button_index = MOUSE_BUTTON_LEFT
+	on_coin.pressed = true
+	on_coin.position = beside.pos
+	var near_body: bool = (stage.call("_body_rect") as Rect2).has_point(on_coin.position)
+	stage._unhandled_input(on_coin)
+	var off_coin := InputEventMouseButton.new()
+	off_coin.button_index = MOUSE_BUTTON_LEFT
+	off_coin.position = on_coin.position
+	stage._unhandled_input(off_coin)
+	_check(near_body and beside.picked >= 0.0 and taps[0] == 1,
+		"and a tap on a coin resting against its side picks the coin up, and does not poke the mate")
+	Fishing.wait_scale = 1.0
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+## Fishing among other mates, and in a world that changes: a second buddy fishing, mates walking or
+## carried into a fisher, a game's players, a walk to the pond cut short, the screen or the buddy
+## changing under it, gravity off, a mate going over to another, and a pond stopped as it comes.
+func _test_fishing_with_others() -> void:
+	print("Fishing: with other mates, and the world changing")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+
+	# A second buddy fishes clear of the first and its pond, wherever it starts from.
+	var first := _fisher(library, "kori", clock, conductor, 600.0)
+	first.face(1)
+	var one := Fishing.new(first, _seeded(11))
+	one.begin(Fishing.plan(first))
+	_fish_for(one, 1.0, now)
+	var clashes := PackedStringArray()
+	for x: float in [300.0, 700.0, 900.0, 1100.0, 1400.0]:
+		for facing: int in [1, -1]:
+			var second := _fisher(library, "kori", clock, conductor, x)
+			second.face(facing)
+			var taken: Array[Vector2] = [one.span()]
+			var two := Fishing.new(second, _seeded(12))
+			if not two.begin(Fishing.plan(second, false, taken), taken):
+				clashes.append("from %d: no room" % x)
+				continue
+			var mine := two.span()
+			if mine.y > taken[0].x and mine.x < taken[0].y:
+				clashes.append("from %d facing %d: %s over %s" % [x, facing, mine, taken[0]])
+	_check(clashes.is_empty(), "a second buddy fishes clear of the first and its pond, wherever it starts from: %s" % [clashes])
+	var cramped := _fisher(library, "kori", clock, conductor, 1100.0)
+	cramped.right_x = 1200.0
+	var most_taken: Array[Vector2] = [Vector2(cramped.left_x, 1000.0)]
+	_check(Fishing.plan(cramped, false, most_taken).is_empty(), "and with no room left beside it, it has nowhere to fish")
+
+	# It stands its ground: a mate walking into its back turns round, and one carried right across it
+	# does not move it, let alone into its own pond.
+	var walker := _fisher(library, "remix", clock, conductor, 250.0)
+	walker.walk_to(1000.0)
+	var carried := _fisher(library, "kori", clock, conductor, 350.0)
+	carried.begin_drag()
+	var crowd: Array[MateBrain] = [first, walker, carried]
+	var stood := first.foot_x
+	var furthest := 0.0
+	for i in range(60 * 3):
+		now[0] += 1.0 / 60.0
+		carried.drag_to(lerpf(350.0, 950.0, i / 180.0), first.foot_y - 40.0)
+		for b in crowd:
+			b.update(1.0 / 60.0)
+		MateCrowd.step(crowd, 1.0 / 60.0)
+		one.update(1.0 / 60.0, crowd)
+		furthest = maxf(furthest, absf(first.foot_x - stood))
+	carried.end_drag()
+	_check(furthest < 1.0 and one.running() and one.phase != Fishing.Phase.PACKING_UP and walker.foot_x < stood,
+		"a fisher stands its ground: a mate walking into its back turns round, and one carried across it does not move it (%.1f)" % furthest)
+
+	# A game's players go where the game sends them, across a pond and on past the buddy fishing,
+	# as players pass each other (or the game would be held up), and the buddy fishes on where it
+	# stood.
+	var player := _fisher(library, "remix", clock, conductor, 1400.0)
+	player.playing = true
+	player.walk_to(200.0)
+	var crossed := false
+	var with_player: Array[MateBrain] = [first, player]
+	for i in range(60 * 14):
+		now[0] += 1.0 / 60.0
+		for b in with_player:
+			b.update(1.0 / 60.0)
+		MateCrowd.step(with_player, 1.0 / 60.0)
+		one.update(1.0 / 60.0, with_player)
+		crossed = crossed or player.foot_x < one.pond.position.x
+	var past_it := player.foot_x < first.foot_x - MateCrowd.half_width(first) - MateCrowd.half_width(player)
+	_check(crossed and past_it and absf(first.foot_x - stood) < 1.0 and one.running(),
+		"a mate a game walks about goes across a pond and on past the buddy fishing, which fishes on where it stood (got to %d)" % player.foot_x)
+	player.playing = false
+
+	# A buddy on its way to fish beyond another (with no room this side of it) goes past it in the
+	# same way, rather than bump into its back, turn round and give up for want of room.
+	var lead := _fisher(library, "kori", clock, conductor, 400.0)
+	lead.face(1)
+	var leading := Fishing.new(lead, _seeded(13))
+	leading.begin(Fishing.plan(lead))
+	var beyond := _fisher(library, "kori", clock, conductor, 150.0)
+	beyond.face(1)
+	var past: Array[Vector2] = [leading.span()]
+	var spot := Fishing.plan(beyond, false, past)
+	var further := Fishing.new(beyond, _seeded(18))
+	var heard: Array = []
+	further.happened.connect(func(what: String, _detail: String) -> void: heard.append(what))
+	var walked := further.begin(spot, past) and further.phase == Fishing.Phase.WALKING
+	var lead_at := lead.foot_x
+	var two_fishing: Array[MateBrain] = [lead, beyond]
+	for i in range(60 * 18):
+		now[0] += 1.0 / 60.0
+		for b in two_fishing:
+			b.update(1.0 / 60.0)
+		MateCrowd.step(two_fishing, 1.0 / 60.0)
+		leading.update(1.0 / 60.0, two_fishing)
+		further.update(1.0 / 60.0, two_fishing)
+	_check(walked and float(spot.get("x", 0.0)) > leading.pond.end.x and absf(beyond.foot_x - float(spot.get("x", 0.0))) < 1.0
+		and further.phase > Fishing.Phase.SETTING_UP and further.phase < Fishing.Phase.PACKING_UP and not heard.has("no_room")
+		and absf(lead.foot_x - lead_at) < 1.0 and leading.running(),
+		"a buddy on its way to fish beyond another walks on past it and fishes where it meant to (%s, at %d of %d)" % [
+			heard, beyond.foot_x, float(spot.get("x", 0.0))])
+	further.stop()
+	leading.stop()
+	_fish_for(further, 1.0, now, [lead])
+	_fish_for(leading, 1.0, now)
+
+	# Mates walking high up (gravity off) do not turn round over a pond on the floor below, and a
+	# buddy standing in mid-air does not fish: there is nowhere for a pond.
+	var floating := _quiet_settings()
+	floating.gravity = false
+	var high := _standing_brain(library.load_character("remix"), floating, clock, conductor, 1400.0)
+	high.place(1400.0, 450.0)
+	high.walk_to(200.0)
+	var over := false
+	for i in range(60 * 8):
+		_fish_for(one, 1.0 / 60.0, now, [high])
+		over = over or high.foot_x < one.pond.position.x
+	var up := _standing_brain(library.load_character("kori"), floating, clock, conductor, 800.0)
+	up.place(800.0, 450.0)
+	up.update(1.0 / 60.0)
+	_check(over and up.on_floor() and not Fishing.stands_on_floor(up) and not Fishing.new(up).begin(Fishing.plan(up)),
+		"with gravity off, a mate walking high up goes over a pond below, and one standing in mid-air does not fish")
+	one.stop()
+	_fish_for(one, 1.0, now)
+
+	# Pushed off its spot all the same, or its world changing under it, it packs up.
+	var kept := PackedStringArray()
+	var changes := {
+		"pushed off its spot": func(b: MateBrain) -> void: b.place(b.foot_x - 0.2 * b.height, b.floor_y),
+		"its screen's edge": func(b: MateBrain) -> void: b.right_x -= 300.0,
+		"its size": func(b: MateBrain) -> void: b.height *= 1.5,
+		"its character": func(b: MateBrain) -> void: b.set_character(library.load_character("twiga")),
+	}
+	var held_by_another := false
+	for what: String in changes.keys():
+		var b := _fisher(library, "kori", clock, conductor, 600.0)
+		b.face(1)
+		var s := Fishing.new(b, _seeded(13))
+		s.begin(Fishing.plan(b))
+		_fish_for(s, 1.5, now)
+		(changes[what] as Callable).call(b)
+		_fish_for(s, 0.1, now)
+		if s.running() and s.phase != Fishing.Phase.PACKING_UP:
+			kept.append(what)
+		if what == "its character":
+			held_by_another = s.holding()
+		_fish_for(s, 1.0, now)
+	_check(kept.is_empty(), "pushed off its spot, or its screen's edges, its size or its character changing, it packs up: %s" % [kept])
+	_check(not held_by_another, "and changed into another buddy, it holds no rod as its pond dries up (none propped on a stick meanwhile)")
+
+	# Its walk to a pond cut short (another mate in the way), it looks again from where it stands;
+	# and if there is no room left, it says so.
+	var mover := _fisher(library, "kori", clock, conductor, 230.0)
+	mover.right_x = 540.0
+	mover.place(230.0, 900.0)
+	var trip := Fishing.new(mover, _seeded(14))
+	trip.begin(Fishing.plan(mover))
+	var was_walking := trip.phase == Fishing.Phase.WALKING
+	mover.walk_blocked(mover.walking_direction())
+	_fish_for(trip, 8.0, now)
+	_check(was_walking and trip.running() and mover.state == MateBrain.State.FISH,
+		"its walk to a pond cut short, it looks again from where it stands, and fishes")
+	trip.stop()
+	_fish_for(trip, 1.0, now)
+	var stuck := _fisher(library, "kori", clock, conductor, 230.0)
+	stuck.right_x = 540.0
+	stuck.place(230.0, 900.0)
+	var tries := Fishing.new(stuck, _seeded(15))
+	var told: Array = []
+	tries.happened.connect(func(what: String, _detail: String) -> void: told.append(what))
+	tries.begin(Fishing.plan(stuck))
+	var everything: Array[Vector2] = [Vector2(stuck.left_x, stuck.right_x)]
+	tries.set("_taken", everything)  # (meanwhile another buddy has begun fishing over all the room there was)
+	stuck.walk_blocked(stuck.walking_direction())
+	_fish_for(tries, 8.0, now)
+	_check(told.has("no_room") and not tries.running() and not stuck.playing,
+		"and if there is no room left from where it stands, it gives up, and says so")
+
+	# A mate going over to another, turned back on its way, does not head straight back.
+	var visitor := _fisher(library, "remix", clock, conductor, 300.0)
+	var friend := _fisher(library, "kori", clock, conductor, 1300.0)
+	visitor.call("_visit", friend)
+	_run([visitor, friend], 0.5, now)
+	var on_its_way := visitor.state == MateBrain.State.WALK and visitor.walking_direction() == 1
+	var blocked_at := visitor.foot_x
+	visitor.walk_blocked(1)
+	_run([visitor, friend], 1.0, now)
+	_check(on_its_way and visitor.foot_x <= blocked_at + 1.0,
+		"a mate going over to another, turned back on its way, does not head straight back (%.0f px on)" % (visitor.foot_x - blocked_at))
+
+	# Stopped while its pond is still coming, the pond dries up from as big as it got.
+	var hasty := _fisher(library, "kori", clock, conductor, 600.0)
+	hasty.face(1)
+	var quick := Fishing.new(hasty, _seeded(17))
+	quick.begin(Fishing.plan(hasty))
+	_fish_for(quick, 0.2, now)
+	var grew := quick.grown
+	quick.stop()
+	var biggest := 0.0
+	for i in range(30):
+		_fish_for(quick, 1.0 / 60.0, now)
+		biggest = maxf(biggest, quick.grown)
+	_check(grew < 1.0 and biggest <= grew + 0.001,
+		"stopped while its pond is still coming, the pond dries up from as big as it got (%.2f, then at most %.2f)" % [grew, biggest])
+	library.close_all()
+
+
+## Fishing in the app, with more going on: --fish and --fish-soon from the command line, the notes
+## of a catch, a break reminder and an achievement, a fishing mate's menu during a game of hide and
+## seek, a full-screen game, and Always on top.
+func _test_fishing_app_more() -> void:
+	print("Fishing: in the app, with more going on")
+	# --fish: every mate drops in from above as the app starts; this one goes fishing once it has
+	# landed. With --fish-soon, what it catches counts towards no achievement.
+	var app := _quiet_app()
+	app.options = CommandLine.parse(PackedStringArray(["--fish-soon"]))
+	app.achievements = _fresh_achievements()
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	var window := Window.new()
+	var stage := TwoScreenStage.new()
+	window.add_child(stage)
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage.place_on_screen(0.3)
+	app.stages.append(stage)
+	app.start_as_asked()
+	var falling := stage.brain.state == MateBrain.State.FALL and app.fishing.is_empty()
+	for i in range(60 * 3):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(falling and app.fishing_of(stage) != null, "--fish: the mate drops in as the app starts, and goes fishing once it has landed")
+	for i in range(60 * 20):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if not app.catches.is_empty():
+			break
+	_check(not app.catches.is_empty() and app.achievements.value("catches") == 0 and app.achievements.value("fishing_trips") == 0,
+		"--fish-soon: bites come soon, and neither the trip nor what is caught counts towards an achievement")
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	Fishing.wait_scale = 1.0
+	window.free()
+	app.library.close_all()
+	app.free()
+
+	# --fish: the first bite takes the longest wait, so that a measurement of a buddy waiting for a
+	# bite never takes in a reel-in (tools/perf/measure_cpu.py).
+	app = _quiet_app()
+	app.options = CommandLine.parse(PackedStringArray(["--fish"]))
+	app.achievements = _fresh_achievements()
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	window = Window.new()
+	stage = TwoScreenStage.new()
+	window.add_child(stage)
+	stage.setup(app, window, MateSettings.new("kori"))
+	stage.place_on_screen(0.3)
+	app.stages.append(stage)
+	app.start_as_asked()
+	for i in range(60 * 6):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var waiting := app.fishing_of(stage)
+	_check(waiting != null and waiting.phase == Fishing.Phase.WAITING and Fishing.wait_scale == 1.0
+		and is_equal_approx(float(waiting.get("_wait")), Fishing.WAIT.y) and waiting.first_wait < 0.0,
+		"--fish: its first bite takes the longest wait, a minute; the waits after it are picked at random")
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	window.free()
+	app.library.close_all()
+	app.free()
+
+	# The notes above the fisher: Gone Fishing as its pond comes; then what it caught, unless an
+	# achievement it unlocked has something to say (that is shown instead); and never in place of a
+	# break reminder.
+	app = _quiet_app()
+	app.achievements = _fresh_achievements()
+	app.achievements.unlocked.connect(app._on_achievement_unlocked)  # (as the app does as it starts)
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	stage = _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	var told := func(id: String) -> bool:
+		return stage.view.get("_note_title") == Labels.text("app.achievement_unlocked") \
+			and stage.view.get("_note_text") == _achievement_name(app.achievements, id)
+	Fishing.wait_scale = 0.02
+	app.start_fishing(stage)
+	var gone_fishing := false
+	for i in range(60 * 3):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		gone_fishing = gone_fishing or told.call("GONE_FISHING")
+	_check(app.achievements.value("fishing_trips") == 1 and app.achievements.value("catches") == 0 and gone_fishing,
+		"its pond come, Gone Fishing is told above the fisher")
+	for i in range(60 * 12):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if not app.catches.is_empty():
+			break
+	var first_kind := "LUCKY_COIN" if not app.catches.is_empty() and app.catches[0].kind == FishingCatch.Kind.COIN else "OLD_BOOT"
+	_check(not app.catches.is_empty() and app.achievements.is_unlocked(first_kind) and told.call(first_kind),
+		"the first catch's achievement is told above the fisher (%s)" % stage.view.get("_note_text"))
+	stage.remind_break("Break", "Stand up and stretch!", MateBrain.ACT_HOP, 20.0)
+	var had := app.catches.size()
+	for i in range(60 * 12):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if app.catches.size() > had:
+			break
+	_check(app.catches.size() > had and stage.reminding() and stage.view.get("_note_title") == "Break",
+		"a catch during a break reminder leaves the reminder showing")
+
+	# Two achievements unlocked by one catch (the tenth, and the first coin) are told one after the
+	# other, rather than the second in place of the first.
+	var both := _quiet_app()
+	both.achievements = _fresh_achievements()
+	both.achievements.unlocked.connect(both._on_achievement_unlocked)
+	var both_stage := _stage_on_two_screens(both, 600.0)
+	both.stages.append(both_stage)
+	both.achievements.add("catches", 9)
+	both.achievements.add("boots", 9)
+	both._on_fish_event("catch", "coin", Fishing.new(both_stage.brain))
+	var first_told := str(both_stage.view.get("_note_text"))
+	both_stage.view._process(6.0)
+	both_stage._process(1.0 / 30.0)
+	var then_told := str(both_stage.view.get("_note_text"))
+	_check(both.achievements.is_unlocked("PATIENT_ANGLER") and both.achievements.is_unlocked("LUCKY_COIN")
+		and first_told == _achievement_name(both.achievements, "PATIENT_ANGLER") and then_told == _achievement_name(both.achievements, "LUCKY_COIN")
+		and both_stage.view.announcing(), "two achievements one catch unlocks are told one after the other: %s, then %s" % [first_told, then_told])
+	both_stage.character.close()
+	both_stage.window.free()
+	both.library.close_all()
+	both.free()
+
+	# A game of hide and seek between others: the fishing mate's menu still has Stop fishing.
+	var other := _stage_on_two_screens(app, 2600.0)
+	app.stages.append(other)
+	var game_on := app.start_hide_and_seek(other)
+	var texts := _menu_texts(stage)
+	_check(game_on and app.fishing_of(stage) != null and texts.has("Stop fishing") and texts.has("Stop hide and seek"),
+		"during a game of hide and seek between others, a fishing mate's menu still has Stop fishing")
+	app.stop_hide_and_seek()
+
+	# A full-screen game on its screen hides what lies about there, as it hides the mates; and the
+	# windows follow Always on top.
+	var view: FishingView = app.get_node_or_null("Fishing")
+	var catch_windows: Array[Window] = []
+	for child in view.get_children():
+		if child is Window and (child as Window).get_child(0) is FishingView.CatchCanvas:
+			catch_windows.append(child)
+	app.settings.pause_for_fullscreen = true
+	app.fullscreen = FullscreenWatch.new()
+	app.fullscreen.covered = [Rect2i(0, 0, 1920, 1080)]
+	var mates := app.stages.duplicate()
+	app.stages.clear()  # (the mates' own windows are left out: hiding those needs the scene tree)
+	app._apply_fullscreen()
+	var hidden_all := not catch_windows.is_empty() and catch_windows.all(func(w: Window) -> bool: return not w.visible)
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	app.stages.assign(mates)
+	_check(hidden_all and catch_windows.all(func(w: Window) -> bool: return w.visible),
+		"a full-screen game on its screen hides the boots and coins lying there, until it is gone")
+	app.settings.always_on_top = false
+	app.apply_settings()
+	var below := catch_windows.all(func(w: Window) -> bool: return not w.always_on_top)
+	app.settings.always_on_top = true
+	app.apply_settings()
+	_check(below and catch_windows.all(func(w: Window) -> bool: return w.always_on_top), "and they follow Always on top")
+	app.fullscreen.free()
+	app.fullscreen = null
+	Fishing.wait_scale = 1.0
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	other.window.free()
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+## How fishing is shown, and what it costs: the rod hidden while its clip is read, the pond's
+## window keeping up with the rod as the buddy hops, framing the pond alone once the rod is put
+## away, few drawings while it waits, the pictures drawn smoothly, the windows going when the
+## fishing is called off, and on Windows the hole the clicks go through.
+func _test_fishing_shown() -> void:
+	print("Fishing: how it is shown")
+	# The pictures are drawn with their mipmaps in every window, whatever its own filter.
+	var pond := FishingArt.pond_texture()
+	var coin := FishingArt.coin_frame(0.0)
+	_check(pond is CanvasTexture and (pond as CanvasTexture).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		and coin is CanvasTexture and (coin as CanvasTexture).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS,
+		"the pond, the boot and the coin are drawn smoothly, with their mipmaps, in every window")
+
+	# While its holding clip is still being read, the rod is not drawn (it would be propped on a
+	# stick, then jump into its hand).
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var slow := SlowClipStandIn.new()
+	var waiting := _standing_brain(slow, _quiet_settings(), clock, conductor, 600.0)
+	waiting.update(1.0 / 60.0)
+	waiting.face(1)
+	var setting_up := Fishing.new(waiting, _seeded(60))
+	setting_up.begin(Fishing.plan(waiting))
+	_fish_for(setting_up, 0.5, now)
+	var hidden_while_read := setting_up.phase == Fishing.Phase.SETTING_UP and not setting_up.holding()
+	slow.ready = true
+	_fish_for(setting_up, 0.1, now)
+	_check(hidden_while_read and setting_up.holding(), "while its holding clip is still being read, the rod is not drawn; once it is, it is")
+	setting_up.stop()
+	_fish_for(setting_up, 1.0, now)
+
+	# In the app: the pond's window, the rod and the frame rate.
+	var app := _quiet_app()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	Fishing.wait_scale = 1.0
+	# (Its holding clip read first, so the rod is in its hand, not propped on a stick.)
+	var reading_until := Time.get_ticks_msec() + 10000
+	while stage.character.readiness(MateBrain.FISH_HOLD_CLIP) == CharacterBase.Readiness.COMING and Time.get_ticks_msec() < reading_until:
+		OS.delay_msec(10)
+	app.start_fishing(stage)
+	var session := app.fishing_of(stage)
+	for i in range(60 * 3):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var view: FishingView = app._fishing_view
+	var pond_window: Window = null
+	for child in view.get_children():
+		if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas:
+			pond_window = child
+	var canvas: FishingView.PondCanvas = pond_window.get_child(0)
+
+	# While it waits, the buddy's own window is drawn again for the rod only when something has moved.
+	for i in range(60 * 6):
+		if session.phase == Fishing.Phase.WAITING:
+			break
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var rod_changes := 0
+	var was := session.rod_serial
+	for i in range(60 * 5):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if session.rod_serial != was and float(session.get("_nibble_t")) < 0.0:
+			rod_changes += 1
+		was = session.rod_serial
+	_check(session.phase == Fishing.Phase.WAITING and rod_changes < 5 * Fishing.WAITING_FPS,
+		"while it waits for a bite (but for a nibble), the rod is drawn again only when it has moved: %d times in 5 s, not %d" % [rod_changes, 5 * Fishing.WAITING_FPS])
+
+	# A hop as it waits (a click): the pond's window, which draws the outer part of the rod, keeps up
+	# with the buddy's own, frame by frame.
+	var looks := {}
+	stage.brain.poke()
+	var behind := 0
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		var look: PackedInt32Array = view.call("_rod_look", session)
+		looks[look] = true
+		if canvas.rod != look:
+			behind += 1
+	_check(looks.size() > 5 and behind == 0 and session.running(),
+		"as it hops, the rod in the pond's window keeps up with it every frame (%d places, behind %d of 60)" % [looks.size(), behind])
+
+	# Picked up, the rod goes, and the pond's window stays round the pond as it dries up, however the
+	# buddy is carried about.
+	stage.brain.begin_drag()
+	var frames := {}
+	for i in range(30):
+		stage.brain.drag_to(stage.brain.foot_x + 12.0, stage.brain.foot_y - 6.0)
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if pond_window != null and is_instance_valid(pond_window) and session.running():
+			frames[Rect2i(pond_window.position, pond_window.size)] = true
+	stage.brain.end_drag()
+	_check(frames.size() == 1, "picked up as it fishes, the pond's window stays round the pond as it dries up (%d places)" % frames.size())
+	for i in range(60 * 2):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+
+	# Called away with nothing lying about (here, to play hide and seek), its windows go.
+	app.start_fishing(stage)
+	for i in range(60 * 2):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var had_view := app._fishing_view != null
+	app.start_hide_and_seek(stage)
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(had_view and app.catches.is_empty() and app._fishing_view == null,
+		"called away to play hide and seek, with nothing lying about, its pond's window goes at once")
+	app.stop_hide_and_seek()
+
+	# A catch's window keeps one size wherever the catch goes (resizing a window costs far more than
+	# moving it).
+	var flying := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(700.0, 300.0), Vector2.ZERO, stage.brain.height, stage.brain)
+	var low_frame := FishingView.catch_frame(flying)
+	flying.pos = Vector2(760.0, stage.brain.floor_y - 30.0)
+	_check(FishingView.catch_frame(flying).size == low_frame.size, "a catch's window keeps one size, high in the air or on the floor")
+	var picked_up := FishingCatch.make(FishingCatch.Kind.COIN, Vector2(700.0, 300.0), Vector2.ZERO, stage.brain.height, stage.brain)
+	var sparkles := 1.17 * picked_up.size  # (as far out as FishingArt draws them)
+	_check(Rect2(FishingView.catch_frame(picked_up)).encloses(Rect2(picked_up.pos - Vector2.ONE * sparkles, Vector2.ONE * 2.0 * sparkles)),
+		"and a coin's window has room for the sparkles as it is picked up")
+
+	# On Windows (where a window's clickable part is all that is drawn of it): a hole round the
+	# pointer where nothing is drawn, none over what is, and none once the pointer has gone. A hole
+	# beside what is drawn is cut back clear of it, and the pointer stays in it.
+	var hole_view := FishingView.new()
+	hole_view.app = app
+	var w := Window.new()
+	w.position = Vector2i(100, 100)
+	w.size = Vector2i(300, 300)
+	var drawn: Array[Rect2] = [Rect2(150.0, 150.0, 100.0, 100.0), Rect2(300.0, 140.0, 40.0, 20.0)]
+	var holes := []
+	var bites := []
+	for at: Vector2i in [Vector2i(120, 120), Vector2i(180, 180), Vector2i(900, 900), Vector2i(146, 200), Vector2i(270, 152),
+			Vector2i(253, 253)]:
+		MateStage._pointer_at = at
+		MateStage._pointer_frame = Engine.get_process_frames()
+		MateStage._pointer_msec = Time.get_ticks_msec()
+		hole_view.call("_let_clicks_through", w, func() -> Array[Rect2]: return drawn)
+		var polygon := w.mouse_passthrough_polygon
+		holes.append(not polygon.is_empty())
+		if polygon.size() == 11:
+			var hole := Rect2(polygon[5] + Vector2(w.position), polygon[7] - polygon[5])
+			bites.append(drawn.any(func(box: Rect2) -> bool: return hole.intersects(box)) or not hole.has_point(Vector2(at)))
+	_check(holes == [true, false, false, true, true, true] and not bites.has(true),
+		"on Windows, a hole for clicks round the pointer where nothing is drawn, none over what is, none once it has gone, and none that bites into what is drawn beside it: %s, %s" % [holes, bites])
+	w.free()
+	hole_view.free()
+	MateStage._pointer_frame = -1
+	# What is drawn of a catch, for that: snug round it, and its shadow on the floor.
+	var lying := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(800.0, stage.brain.floor_y - 25.0), Vector2.ZERO, stage.brain.height, stage.brain)
+	var parts := FishingView.catch_drawn(lying)
+	var corners_in := true
+	for corner in lying.corners_now():
+		corners_in = corners_in and parts[0].has_point(corner)
+	_check(corners_in and parts[0].get_area() < 0.8 * 4.0 * lying.reach() * lying.reach() and parts.size() == 2
+		and parts[1].has_point(Vector2(lying.pos.x, lying.floor_y)), "and what is drawn of a boot is boxed snugly, its shadow too")
+
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+
+## A buddy made of pictures whose clips take a while to be read (until [member ready]), for the
+## checks.
+class SlowClipStandIn extends CharacterBase:
+	var ready := false
+	func _init() -> void:
+		id = "slow_stand_in"
+		display_name = "Slow stand-in"
+	func readiness(_clip: String) -> Readiness:
+		return Readiness.READY if ready else Readiness.COMING

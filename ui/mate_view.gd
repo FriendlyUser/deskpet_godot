@@ -22,6 +22,9 @@ var whole_pixels := false
 ## A game of hide and seek going on, or null. Its bushes are always in front of the mates: the
 ## ones that cover this mate are drawn over it here too (see [HideAndSeekView]).
 var game: HideAndSeek
+## This mate's fishing, or null. The rod in its hand, and the parts of the line and the float that
+## are inside this window, are drawn here (the pond's own window draws the rest: see [FishingView]).
+var fishing: Fishing
 
 ## The most lines a note's text is broken into (see [method announce]).
 const NOTE_LINES := 3
@@ -104,6 +107,12 @@ func _draw() -> void:
 		_shapes.draw_on(self)
 		for bush in covers:
 			BushArt.draw(self, bush, bush.rect(game.floor_y), origin)
+	if fishing != null and fishing.holding():
+		_shapes.draw_on(self)
+		var rod := FishingRod.pose(brain, character, feet, h, fishing.rod_angle, fishing.rod_bend)
+		FishingArt.draw_gear(self, fishing, rod, origin)
+		if fishing.alert > 0.0:
+			FishingArt.draw_alert(self, feet - Vector2(0.0, (brain.body.y + 1.2) * h), h, clampf(fishing.alert * 3.0, 0.0, 1.0))
 	_draw_particles(h)
 
 	if _note_left > 0.0:
@@ -157,6 +166,11 @@ func picture() -> MatePicture:
 	if brain == null or character == null:
 		return null
 	var picture := MatePicture.take(brain, character, character_height, feet_in_window(), current_frame(), announcing())
+	if fishing != null and fishing.holding():
+		# The rod, the line and the float: drawn again whenever they change (see Fishing.rod_serial;
+		# the pond's ripples are drawn in its own window).
+		picture.key.append(fishing.rod_serial)
+		picture.lively = picture.lively or fishing.lively()
 	if brain.hidden:
 		picture.key.append(1)
 	elif game != null:

@@ -95,6 +95,7 @@ BASE = dict(
     tilt=0.0, nod=0.0,                              # the head tipped (degrees) and moved down
     head_off=(0.0, 0.0), head_turn=0.0,             # the head moved off his neck, and turned over
     eyes="open", look=(0.0, 0.0), lid=0.0, brows=0.0, mouth="smile",
+    knit=0.0,                                       # the eyebrows drawn down in the middle, 0 to 1 (straining)
     hair=0.0,                                       # his hair standing on end, 0 to 1
     left_hand=None, right_hand=None,                # where the wrists are (None: one hanging, the other up in a wave)
     left_grip="round", right_grip="open",
@@ -552,9 +553,11 @@ def hair_shape(hx, hy, stand, tuft):
     return top + [(hx + x, hy + y) for x, y in fringe]
 
 
-def draw_brow(cv, x, y, side, raise_=0.0):
-    """A thick dark eyebrow, a little arched (side: -1 our left)."""
-    pts = [(x - side * 13, y + 3.0 - raise_ * 1.5), (x - side * 3, y - 2.5 - raise_ * 4), (x + side * 13, y - 0.5 - raise_ * 5)]
+def draw_brow(cv, x, y, side, raise_=0.0, knit=0.0):
+    """A thick dark eyebrow, a little arched (side: -1 our left). `knit` draws its inner end
+    down, as when he strains."""
+    pts = [(x - side * 13, y + 3.0 - raise_ * 1.5 + knit * 4.5), (x - side * 3, y - 2.5 - raise_ * 4 + knit * 5.0),
+           (x + side * 13, y - 0.5 - raise_ * 5 - knit * 1.0)]
     cv.brush(spline(pts, closed=False, n=6), LINE, 9.4, 8.0, taper=0.12)
     cv.brush(spline(pts, closed=False, n=6), BROW, 7.0, 5.6, taper=0.14)
 
@@ -613,7 +616,7 @@ def draw_head(cv, p):
     for ex, kind, far in ((hx - 29, kinds[0], False), (hx + 25, kinds[1], True)):
         art.eye(cv, ex, eye_y, 14.0, 14.6, kind, p["look"], iris=IRIS, iris_dark=IRIS_DARK, lash=LASH, lid=p["lid"], far=far)
     for ex, s in ((hx - 29, -1), (hx + 25, 1)):
-        draw_brow(cv, ex, hy - 13, s, p["brows"])
+        draw_brow(cv, ex, hy - 13, s, p["brows"], p["knit"])
     nm = cv.fill(oval(hx - 2, hy + 25, 7.2, 5.6), NOSE, line=LINE, width=2.2)
     cv.shade(nm, NOSE_SHADE, depth=2.4)
     cv.within(nm, oval(hx - 4, hy + 23, 2.6, 1.6, -20), NOSE_LIGHT, alpha=0.95)
@@ -656,6 +659,16 @@ def hand_of(pose, side="right"):
     cv = art.Canvas(0, 0, 1, 1, 1.0)
     push_figure(cv, p)
     return cv.at(*arm_geo(p, side)[3])
+
+
+def to_figure(pose, x, y):
+    """Where a point of the scene is in his own space, before he is moved, leant and squashed:
+    the other way round from where()."""
+    p = {**BASE, **pose}
+    cv = art.Canvas(0, 0, 1, 1, 1.0)
+    push_figure(cv, p)
+    v = np.linalg.inv(cv.m) @ np.array([x, y, 1.0])
+    return float(v[0]), float(v[1])
 
 
 def light_up(cv, amount):
@@ -765,6 +778,34 @@ def arms(p, left=None, right=None):
             a = math.radians(arm[0])
             p[side + "_hand"] = (sx + arm[1] * math.cos(a), sy + arm[1] * math.sin(a))
             p[side + "_elbow"] = arm[2]
+    return p
+
+
+def grasp(p, side, at, elbow=1):
+    """Puts the middle of a hand exactly at `at`, a point of the scene, however he leans or
+    squashes: the wrist goes wherever that needs. This keeps his hand on the fishing rod, which
+    the app draws from a point that does not move."""
+    q = {**BASE, **p, side + "_elbow": elbow}
+    gx, gy = to_figure(q, *at)
+    wx, wy = gx, gy
+    for _ in range(24):
+        q[side + "_hand"] = (wx, wy)
+        hx, hy = arm_geo(q, side)[3]
+        wx, wy = wx + gx - hx, wy + gy - hy
+    p[side + "_hand"], p[side + "_elbow"] = (wx, wy), elbow
+    return p
+
+
+def lean_on(p, degrees, foot):
+    """Leans him `degrees` about a point of the floor (under one of his boots) instead of about
+    his middle, and puts both boots flat on the floor again."""
+    a = math.radians(degrees)
+    c, s = math.cos(a), math.sin(a)
+    fx, fy = foot
+    p.update(lean=degrees, x=fx - (c * fx - s * fy), y=fy - (s * fx + c * fy))
+    feet = p.get("feet", BASE["feet"])
+    p["feet"] = tuple(to_figure(p, x, 0.0) for x, _ in feet)
+    p["pitch"] = tuple(-degrees * toe for toe in p.get("toes", BASE["toes"]))
     return p
 
 
@@ -1018,6 +1059,36 @@ def falling(t):
     return arms(p, (L_UP[0] + 5 * s, L_UP[1], 1), (R_UP[0] - 5 * s, R_UP[1], -1))
 
 
+# Where his hand holds the fishing rod, in units from his feet. The app draws the rod, its line,
+# the float, the pond and the catch, all from this point, so his hand stays on it in every frame.
+# (His arms are short and his shoulders wide: the hand on our left cannot reach across to it.)
+GRIPS = {"fish_hold": (86.0, -104.0), "fish_reel": (70.0, -124.0)}
+
+
+def fish_hold(t):
+    """Fishing, waiting for a bite, four seconds: standing as usual, the rod held out in front
+    of him in the hand on our right, the other hand hanging at his side. He breathes slowly,
+    blinks twice and watches the float, his head tipped towards it."""
+    breath = 0.5 - 0.5 * math.cos(2 * math.pi * t / 4.0)
+    p = dict(eyes=blink(t, (1.1, 3.0)) or "open", look=(0.7, 0.55), lid=0.18, mouth="smile", right_grip="fist",
+             squash=-0.010 * breath, tilt=3.0 + 1.0 * wave(t, 4.0, 0.1), coat=1.5 * wave(t, 4.0, 0.25))
+    arms(p, (L_REST[0] - 2.0 + 2.0 * breath, L_REST[1], 1))
+    return grasp(p, "right", GRIPS["fish_hold"])
+
+
+def fish_reel(t):
+    """Fishing, reeling in a catch, 0.8 s: leaning back on his heel with his eyes screwed shut,
+    his brows drawn down and his teeth gritted, he hauls on the rod in two small tugs (a big
+    one and a smaller one), his other fist clenched and swinging back with each."""
+    u = (t / 0.4) % 1.0
+    pull = (1.0, 0.6)[int(t / 0.4) % 2] * smooth(u, 0.0, 0.3) * (1 - smooth(u, 0.35, 1.0))
+    p = dict(eyes="squint", mouth="zap", brows=-0.5, knit=0.8, right_grip="fist", left_grip="fist",
+             feet=((-30.0, 0.0), (29.0, 0.0)), squash=0.02 * pull, tilt=-4.0 - 3.0 * pull)
+    lean_on(p, -5.0 - 3.0 * pull, (20.0, 0.0))
+    arms(p, (140.0 + 14.0 * pull, 46.0, 1))
+    return grasp(p, "right", GRIPS["fish_reel"])
+
+
 def prepare(poses, fps, loops):
     """Follow-through: the tails of his coat and the locks of his hair trail behind his
     movements and settle after them."""
@@ -1045,6 +1116,8 @@ CLIPS = {
     "dance_lose_his_head": ("Lose His Head", lose_head, 4.0, 20, 0.62),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
 }
 
 SHOWCASE = [
@@ -1110,7 +1183,8 @@ def main():
         return
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     made = art.build_pack(PACK, "Frankie", CLIPS, render, VIEW, DENSITY, STANDING, TARGET_HEIGHT, prepare=prepare, only=only,
-                          sheet=HERE / "sheet.png" if "--sheet" in sys.argv else None)
+                          sheet=HERE / "sheet.png" if "--sheet" in sys.argv else None,
+                          points={key: {"grip": grip} for key, grip in GRIPS.items()})
     if made["height"] != HEIGHT:
         print(f"note: character.json now says height {made['height']}, not {HEIGHT}: the idle clip has grown or shrunk, "
               f"so change HEIGHT (and the tests and documents that name it), or TARGET_HEIGHT to bring it back")

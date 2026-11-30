@@ -159,8 +159,10 @@ static func step(brains: Array[MateBrain], dt: float) -> void:
 	_share_out_floor(brains, widths)
 
 
-## True when two mates are in a game together ([HideAndSeek]): they pass each other on their way
-## round the bushes, rather than bumping. (Mates not in the game still bump into them.)
+## True when two mates are both in a game ([HideAndSeek]) or fishing ([Fishing]): they pass each
+## other on their way round the bushes or to a spot by the water, rather than bumping, or a game
+## would be held up by a buddy fishing in the way. (Mates in neither still bump into them, and a
+## buddy fishing stands its ground: see [method _give].)
 static func playing_together(a: MateBrain, b: MateBrain) -> bool:
 	return a.playing and b.playing
 
@@ -833,9 +835,10 @@ static func _mass(brain: MateBrain) -> float:
 
 
 ## How readily [param brain] gives way when two mates are eased apart: not at all while carried by
-## the mouse (or in the air), [constant PARTY_GIVE] while dancing in the party, otherwise fully.
+## the mouse (or in the air), nor while it fishes (it stands its ground at its pond, and the other
+## gives way), [constant PARTY_GIVE] while dancing in the party, otherwise fully.
 static func _give(brain: MateBrain) -> float:
-	if not brain.on_floor():
+	if not brain.on_floor() or brain.state == MateBrain.State.FISH:
 		return 0.0
 	if brain.in_party():
 		return PARTY_GIVE

@@ -27,8 +27,12 @@ class_name MateBrain
 ## anything from frame to frame while nothing is happening: moods are worked out from the time
 ## when they are asked about.
 ##
+## [b]Fishing.[/b] [method fish] has the mate stand at a pond, rod in hand ([constant State.FISH]),
+## showing its own "fish_hold" and "fish_reel" clips if it has them; [Fishing] does the rest.
+##
 ## [b]Games.[/b] In a game of [HideAndSeek] the game sets [member playing]: the mate then makes no
-## plans of its own, and the game walks it about. Behind a bush it is [member hidden].
+## plans of its own, and the game walks it about. Behind a bush it is [member hidden]. Fishing
+## ([Fishing]) sets it too, and puts the mate in [constant FISH] ([method fish]).
 ##
 ## [b]The floor.[/b] [member floor_y] is the level the mate stands on. With
 ## [member AppSettings.keep_on_floor] on, nothing takes it below: carried down past the floor it
@@ -37,7 +41,8 @@ class_name MateBrain
 ## What the mate is doing. [constant ACT] is one of the character's own actions (see
 ## [ActionClip]): played once through, off the beat, with no notes and no dance floor.
 ## [constant PET] is being petted ([method pet]) and [constant EAT] eating a treat ([method feed]).
-enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL, PET, EAT }
+## [constant FISH] is fishing at a pond, rod in hand ([method fish]; [Fishing] does the rest).
+enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL, PET, EAT, FISH }
 
 ## Something worth knowing about happened, for achievements and the like ([Achievements]):
 ## "poke" (a click), "wake_up" (a click woke it), "dance" (a dance began), "move" (a move began;
@@ -91,6 +96,10 @@ const CRUMBS := [Color("#d9a35b"), Color("#e8433f"), Color("#fff2f6")]
 ## A buddy's own clips for petting and eating, if it has them (see docs/MAKING_CHARACTERS.md).
 const PET_CLIP := "react_pet"
 const EAT_CLIP := "react_eat"
+## A buddy's own clips for fishing, if it has them: holding the rod while it waits for a bite,
+## and reeling in (see docs/MAKING_CHARACTERS.md). Each says where its hands hold the rod.
+const FISH_HOLD_CLIP := "fish_hold"
+const FISH_REEL_CLIP := "fish_reel"
 ## How long (seconds) a mate stays petted after the last stroke of the pointer...
 const PET_LINGER := 1.2
 ## ...and after Pet in its menu.
@@ -111,6 +120,8 @@ const DIGEST_SECONDS := 180.0
 const DIZZY_POKES := 5
 const DIZZY_WINDOW := 5.0
 const DIZZY_SECONDS := 3.5
+## How long (seconds) the dizzy sway takes to come and to go.
+const DIZZY_EASE := 0.3
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -152,8 +163,8 @@ var trail := 0.0
 ## This mate's particles.
 var particles := ParticleSystem.new()
 
-## True while a game ([HideAndSeek]) has the mate: it does not wander, meet up, join a party or
-## choose anything else to do by itself, and the others do not come over to it.
+## True while a game ([HideAndSeek]) or fishing ([Fishing]) has the mate: it does not wander, meet
+## up, join a party or choose anything else to do by itself, and the others do not come over to it.
 var playing := false
 ## True while the mate is behind a bush in a game: it is not drawn, and the others do not bump
 ## into it.
@@ -162,6 +173,17 @@ var hidden := false
 var eyes_shut := false
 ## How fast it walks, in its usual walking speeds (a game has it hurry).
 var walk_speed := 1.0
+## While fishing: true while it reels in (it shows its fish_reel clip), and true while something
+## quick happens at the pond rather than a wait for a bite (the app then draws every frame). Set by
+## [Fishing].
+var reeling := false
+var fishing_busy := false
+## While reeling in: how hard it tugs now, from 0 to 1, in step with its reeling clip (set by
+## [Fishing]; a drawn buddy's arms pull to it).
+var reel_tug := 0.0
+## How fast its feet went sideways in the last frame, in pixels a second, however they were moved
+## (a walk, a slide, or a dance move or action that travels: [method velocity] leaves those out).
+var foot_speed := 0.0
 
 var _clock: BeatClock
 var _conductor: Conductor
@@ -225,6 +247,8 @@ var _fed_at := 0.0
 var _poke_times := PackedFloat64Array()
 var _dizzy_until := -INF
 var _dizzy_stars: Array[Particle] = []
+# How much of the dizzy sway shows, from 0 to 1: it eases in and out over DIZZY_EASE seconds.
+var _sway := 0.0
 var _refuse_t := 10.0
 # A bump from another mate (see bump()): how long ago, which way it was pushed, and how hard.
 var _bump_t := 10.0
@@ -601,8 +625,7 @@ func celebrate() -> void:
 ## [constant DIZZY_POKES] times in a few seconds gets dizzy, and further pokes only make it
 ## dizzier until it gets over it (or is petted).
 func poke(side: float = 0.0) -> void:
-	_poke_t = 0.0
-	_poke_side = clampf(side, -1.0, 1.0) if is_finite(side) else 0.0
+	_hop(side)
 	happened.emit("poke", "")
 	if Features.on("moods", _settings):
 		while not _poke_times.is_empty() and time - _poke_times[0] > DIZZY_WINDOW:
@@ -626,7 +649,8 @@ func poke(side: float = 0.0) -> void:
 ## A stroke of the hand: the pointer moving to and fro over the mate (see [StrokeDetector]), or,
 ## with [param from_menu] true, Pet in its menu. The mate stops what it is doing, leans into it
 ## and throws out hearts, for a little while after the last stroke. A sleeping mate sleeps on,
-## contented, a little longer; one eating a treat finishes it; a dizzy one gets over it. Nothing
+## contented, a little longer; one eating a treat finishes it; one fishing fishes on; a dizzy one
+## gets over it. Nothing
 ## happens while it is carried, in the air or behind a bush in hide and seek (false). Emits "pet"
 ## when a petting begins, not at every stroke.
 func pet(from_menu: bool = false) -> bool:
@@ -638,8 +662,9 @@ func pet(from_menu: bool = false) -> bool:
 		happened.emit("pet", "")
 	var linger := PET_FROM_MENU if from_menu else PET_LINGER
 	_petted_until = time + linger
-	if state == State.SLEEP or state == State.EAT:
-		# Asleep, it sleeps on a little longer; eating, it finishes its treat. Hearts either way.
+	if state == State.SLEEP or state == State.EAT or state == State.FISH:
+		# Asleep, it sleeps on a little longer; eating, it finishes its treat; fishing, it fishes
+		# on. Hearts either way.
 		if state == State.SLEEP:
 			_state_duration = maxf(_state_duration, _state_time + 8.0)
 		if time - _pet_hearts_at >= PET_HEARTS_EVERY:
@@ -663,10 +688,10 @@ func is_petted() -> bool:
 ## Gives the mate a treat, one of [constant TREATS] ("" picks one at random). It stops what it is
 ## doing (waking up if asleep), watches the treat drop in, eats it in three bites with crumbs
 ## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air, behind
-## a bush in hide and seek or eating already; and, with moods on, when it is full up ([method
-## is_full]): then it shakes its head instead, and emits "full".
+## a bush in hide and seek, eating already or fishing (its hands are full); and, with moods on,
+## when it is full up ([method is_full]): then it shakes its head instead, and emits "full".
 func feed(treat: String = "") -> bool:
-	if state == State.DRAG or state == State.FALL or state == State.EAT or hidden:
+	if state == State.DRAG or state == State.FALL or state == State.EAT or state == State.FISH or hidden:
 		return false
 	if not TREATS.has(treat):
 		treat = TREATS[_rng.randi_range(0, TREATS.size() - 1)]
@@ -678,6 +703,8 @@ func feed(treat: String = "") -> bool:
 	if moods:
 		_fullness = fullness() + 1.0
 		_fed_at = time
+	if state == State.SLEEP:
+		_awake = 0.0  # (woken up by it, as by a click: it stays up a while before it naps again)
 	_stop_own_session()
 	_character.prepare(EAT_CLIP)
 	_set_state(State.EAT, EAT_SECONDS, 0.25)
@@ -723,10 +750,13 @@ func is_dizzy() -> bool:
 ## Catches the user's eye for a break reminder ([BreakReminders]): [param act] is [constant ACT_HOP]
 ## (a happy hop and hearts), [constant ACT_DANCE] (a short dance on the spot), or the id of one of
 ## the character's own dances or actions. A mate that is sitting or napping gets up first; one that
-## is carried, falling or at a dance party only throws out hearts.
+## is carried, falling or at a dance party only throws out hearts, and one fishing hops.
 func remind(act: String) -> void:
 	_emit(DanceMove.Fx.HEARTS)
 	if state == State.DRAG or state == State.FALL or _conductor.party_on:
+		return
+	if state == State.FISH:
+		_hop()  # (it keeps fishing: a hop catches the eye well enough)
 		return
 	if state == State.SLEEP or state == State.SIT:
 		wake()
@@ -740,7 +770,7 @@ func remind(act: String) -> void:
 			var twice: Array[DanceMove] = [move, move]
 			start_dance(twice)
 			return
-	_poke_t = 0.0  # the hop it does when it is clicked
+	_hop()  # the hop it does when it is clicked
 
 
 # ---- Games (called by [HideAndSeek]) ------------------------------------------------------
@@ -786,9 +816,56 @@ func come_out(x: float) -> void:
 
 ## Good news in a game: a happy hop with hearts, and confetti.
 func cheer() -> void:
-	_poke_t = 0.0
+	_hop()
 	_emit(DanceMove.Fx.HEARTS)
 	celebrate()
+
+
+## Not what it hoped for (an old boot on its line): it shakes its head.
+func shrug() -> void:
+	_refuse_t = 0.0
+
+
+# ---- Fishing (called by [Fishing]) --------------------------------------------------------------
+
+## Takes up its rod, facing [param side] (where the pond is: 1 right, -1 left), and stays there,
+## fishing, until [method stop_fishing] or until anything else (a drag, a dance, a nap) takes it
+## away. Returns false, doing nothing, while it is carried, in the air or hidden in a game.
+func fish(side: int) -> bool:
+	if state == State.DRAG or state == State.FALL or hidden:
+		return false
+	_stop_own_session()
+	if state == State.SLEEP:
+		_awake = 0.0
+	face(side)
+	_character.prepare(FISH_HOLD_CLIP)
+	_character.prepare(FISH_REEL_CLIP)
+	playing = true
+	reeling = false
+	_set_state(State.FISH, INF, 0.3)
+	return true
+
+
+## Puts the rod down: back to standing about, if it was still fishing, and making its own plans again.
+func stop_fishing() -> void:
+	reeling = false
+	fishing_busy = false
+	playing = false
+	if state == State.FISH:
+		_set_state(State.IDLE, _random_idle(), 0.3)
+
+
+## True while it fishes ([method fish]).
+func is_fishing() -> bool:
+	return state == State.FISH
+
+
+## Starts the happy little hop a click gives, leaning away from [param side] (where it was poked:
+## -1 its left edge, 1 its right, 0 straight up). Every hop goes through here, so that one never
+## takes over the lean of an earlier poke.
+func _hop(side: float = 0.0) -> void:
+	_poke_t = 0.0
+	_poke_side = clampf(side, -1.0, 1.0) if is_finite(side) else 0.0
 
 
 ## The mouse is over the mate ([param hover] true) and where it is, from -1 to 1 each
@@ -807,11 +884,12 @@ func bumps_into_others() -> bool:
 
 
 ## True while the mate is on the floor (or, with gravity off, standing in mid-air): standing,
-## walking, sitting, asleep, dancing, doing an action, being petted or eating. False while it is carried or falling.
+## walking, sitting, asleep, dancing, doing an action, being petted, eating or fishing. False while
+## it is carried or falling.
 func on_floor() -> bool:
 	return state == State.IDLE or state == State.WALK or state == State.SIT \
 			or state == State.SLEEP or state == State.DANCE or state == State.ACT \
-			or state == State.PET or state == State.EAT
+			or state == State.PET or state == State.EAT or state == State.FISH
 
 
 ## True while dancing in the dance party, in step with every other mate.
@@ -949,6 +1027,7 @@ func bump(side: int, strength: float) -> void:
 func walk_blocked(side: int) -> void:
 	if walking_direction() == 0 or walking_direction() != side:
 		return
+	_visiting = null  # (a mate going over to another gives up: otherwise it heads straight back)
 	var room := (_base_x - min_x()) if side > 0 else (max_x() - _base_x)
 	if room >= height and _rng.randf() < 0.75:
 		_walk_target = _base_x - side * minf(room, (0.8 + _rng.randf() * 1.6) * height)
@@ -1093,6 +1172,9 @@ func update(dt: float) -> void:
 			next_clip = EAT_CLIP if _character.has_clip(EAT_CLIP) else "idle"
 			if _state_time >= _state_duration:
 				_set_state(State.IDLE, _random_idle(), 0.3)
+		State.FISH:
+			next_clip = _fish_clip()
+			target = _fish_frame(next_clip)
 	if target == null:
 		target = MoveFrame.neutral()
 
@@ -1137,15 +1219,14 @@ func update(dt: float) -> void:
 		frame.limbs.head_tilt += 16.0 * shake
 		if state != State.SLEEP:
 			frame.limbs.face = LimbPose.Face.NORMAL
-	# Dizzy from too many pokes: it sways, and stars go round its head.
-	if time < _dizzy_until and state != State.SLEEP and state != State.DRAG:
-		frame.body.lean += 8.0 * sin(time * 5.5)
+	# Dizzy from too many pokes: it sways (easing in and out), and stars go round its head (placed
+	# below, once the feet are where they are this frame).
+	var dizzy := is_dizzy() and state != State.SLEEP and state != State.DRAG
+	if dizzy or _sway > 0.0:
+		_sway = move_toward(_sway, 1.0 if dizzy else 0.0, dt / DIZZY_EASE)
+		frame.body.lean += 8.0 * _sway * sin(time * 5.5)
+	if dizzy:
 		frame.limbs.face = LimbPose.Face.DIZZY
-		_circle_stars(frame.body.y)
-	elif not _dizzy_stars.is_empty():
-		for star in _dizzy_stars:
-			star.life = 0.0
-		_dizzy_stars.clear()
 
 	# Blink every few seconds.
 	_blink_in -= dt
@@ -1175,9 +1256,16 @@ func update(dt: float) -> void:
 		x = _clamp_x(x)
 	foot_x = x
 	foot_y = _base_y
+	if dizzy:
+		_circle_stars(frame.body.y)
+	elif not _dizzy_stars.is_empty():
+		for star in _dizzy_stars:
+			star.life = 0.0
+		_dizzy_stars.clear()
 
 	# Loose parts lag behind sideways movement, on a soft spring.
-	var speed := (foot_x - _prev_foot_x) / dt / height if dt > 0.0 else 0.0
+	foot_speed = (foot_x - _prev_foot_x) / dt if dt > 0.0 else 0.0
+	var speed := foot_speed / height
 	_prev_foot_x = foot_x
 	var trail_target := clampf(-speed * 16.0 - frame.body.lean * 0.6, -55.0, 55.0)
 	_trail_v += ((trail_target - trail) * 70.0 - _trail_v * 9.0) * dt
@@ -1596,15 +1684,17 @@ func _act_frame(dt: float) -> Array:
 ## The pose while being petted: it rocks gently into the hand with its eyes half shut, and hearts
 ## come out every so often.
 func _pet_frame() -> MoveFrame:
-	var f := _idle_frame()
-	var rock := sin(_state_time * 6.5)
-	f.body.lean += 4.5 * rock
-	f.body.squash(0.03 + 0.02 * absf(rock))
-	f.limbs.head_tilt = 12.0 * rock
-	f.limbs.face = LimbPose.Face.HAPPY
-	f.limbs.eye_open = minf(f.limbs.eye_open, 0.35)
-	f.limbs.arm_l = 22.0 + 6.0 * absf(rock)
-	f.limbs.arm_r = f.limbs.arm_l
+	# A buddy with its own react_pet clip moves as drawn: the brain adds only the hearts.
+	var f := MoveFrame.neutral() if _character.has_clip(PET_CLIP) else _idle_frame()
+	if not _character.has_clip(PET_CLIP):
+		var rock := sin(_state_time * 6.5)
+		f.body.lean += 4.5 * rock
+		f.body.squash(0.03 + 0.02 * absf(rock))
+		f.limbs.head_tilt = 12.0 * rock
+		f.limbs.face = LimbPose.Face.HAPPY
+		f.limbs.eye_open = minf(f.limbs.eye_open, 0.35)
+		f.limbs.arm_l = 22.0 + 6.0 * absf(rock)
+		f.limbs.arm_r = f.limbs.arm_l
 	if time - _pet_hearts_at >= PET_HEARTS_EVERY:
 		_pet_hearts_at = time
 		_emit(DanceMove.Fx.HEARTS)
@@ -1614,10 +1704,15 @@ func _pet_frame() -> MoveFrame:
 ## The pose while eating a treat: it looks up as the treat drops in, takes three bites (each a
 ## squash, with crumbs), and hops for joy once it is gone.
 func _eat_frame(dt: float) -> MoveFrame:
-	var f := _idle_frame()
+	# A buddy with its own react_eat clip moves as drawn: the brain adds only the treat, its
+	# bites (at EAT_BITES), the crumbs and the hearts.
+	var own_clip := _character.has_clip(EAT_CLIP)
+	var f := MoveFrame.neutral() if own_clip else _idle_frame()
 	var t := _state_time
 	var before := t - dt
-	if t < EAT_DROP:
+	if own_clip:
+		pass
+	elif t < EAT_DROP:
 		# Looking up at the treat as it comes.
 		var up := Ease.clamp01(t / EAT_DROP)
 		f.limbs.look_y = 0.8 * up
@@ -1628,18 +1723,54 @@ func _eat_frame(dt: float) -> MoveFrame:
 		f.limbs.face = LimbPose.Face.HAPPY
 	for bite: float in EAT_BITES:
 		var since := t - bite
-		if since >= 0.0 and since < 0.25:
+		if since >= 0.0 and since < 0.25 and not own_clip:
 			f.body.squash(0.07 * sin(since / 0.25 * PI))
 			f.limbs.eye_open = minf(f.limbs.eye_open, 0.3)
 		if before < bite and t >= bite:
 			_take_bite()
 	var last: float = EAT_BITES[EAT_BITES.size() - 1]
 	if before < last + 0.2 and t >= last + 0.2:
-		_poke_t = 0.0  # the hop it does when it is clicked, for joy
-		_poke_side = 0.0
+		if not own_clip:
+			_hop()  # the hop it does when it is clicked, for joy
 		_emit(DanceMove.Fx.HEARTS)
 	if _treat_p != null:
 		_place_treat(t)
+	return f
+
+
+## The clip to show while fishing: fish_reel while reeling in and fish_hold otherwise, for a buddy
+## that has them, or its idle clip.
+func _fish_clip() -> String:
+	if reeling and _character.has_clip(FISH_REEL_CLIP):
+		return FISH_REEL_CLIP
+	if _character.has_clip(FISH_HOLD_CLIP):
+		return FISH_HOLD_CLIP
+	return "idle"
+
+
+## The pose while fishing. A buddy's own fishing clip moves as drawn (the rod is drawn at its
+## clip's grip: see [FishingRod]). A drawn buddy that can be posed holds the rod out in its front
+## hand, leaning back and pulling while it reels in; any other stands as usual, its rod propped.
+func _fish_frame(clip: String) -> MoveFrame:
+	if clip != "idle":
+		return MoveFrame.neutral()
+	var f := _idle_frame()
+	# (A drawn buddy that says where its hand is holds the rod in it; one that does not stands as
+	# usual, its rod propped on a stick: see FishingRod.)
+	if _character.is_rigged and _character.grip(FishingRod.frame_of(self, height)).is_finite():
+		var tug := reel_tug * 2.0 - 1.0
+		if reeling:
+			f.limbs.arm_r = 84.0 + 4.0 * tug
+			f.limbs.elbow_r = 14.0
+			f.limbs.arm_l = 42.0 + 6.0 * tug
+			f.limbs.elbow_l = 20.0
+			f.body.lean -= 6.0 + 1.5 * tug
+			f.limbs.face = LimbPose.Face.WIDE
+		else:
+			f.limbs.arm_r = 64.0
+			f.limbs.elbow_r = 26.0
+			f.limbs.look_y = -0.35
+			f.limbs.face = LimbPose.Face.NORMAL
 	return f
 
 
@@ -1890,7 +2021,7 @@ func _greet(at: Gathering, f: MoveFrame, dt: float) -> void:
 	if _greet_in >= 0.0:
 		_greet_in -= dt
 		if _greet_in < 0.0:
-			_poke_t = 0.0  # the hop it does when it is clicked
+			_hop()  # the hop it does when it is clicked
 			_emit(DanceMove.Fx.HEARTS)
 	if beat >= at.start_beat:
 		if not members.is_empty() and members[0] == self:

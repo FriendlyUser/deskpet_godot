@@ -96,6 +96,8 @@ Name each file after what it is for. Everything is optional except some kind of 
 | `action_anything` | each one becomes its own entry under **Actions** (see below) |
 | `react_pet` | being petted (if there is none, `idle` is used, rocking gently) |
 | `react_eat` | eating a treat (if there is none, `idle` is used, taking bites) |
+| `fish_hold` | fishing, holding the rod while it waits for a bite (a loop); its `grip` says where the hand is (see below) |
+| `fish_reel` | fishing, reeling in, leaning back and tugging (a short loop); with its own `grip` |
 | any other name | also becomes a dance, so no animation goes to waste |
 
 Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
@@ -124,8 +126,26 @@ stands as in its idle picture, and the app adds the motion, the hearts, the trea
 To draw your own, add `react_pet` (looped while it is petted, for a second or two after each
 stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The treat itself is
 always drawn by the app, held at the buddy's mouth (`mouth` in `character.json`, below), so
-leave room for it there rather than drawing one. Both are optional, and a build without
-petting or treats never shows them.
+leave room for it there rather than drawing one. A clip of your own is shown as drawn: the app
+adds no rocking, squashing or hopping to it, only the hearts and, while eating, the treat and its
+crumbs. So that your bites match the treat: it drops in over the first 0.45 seconds, is bitten
+at 0.8, 1.2 and 1.6 seconds (getting smaller each time, with crumbs), and hearts come out at
+1.8 seconds. Both are optional, and a build without petting or treats never shows them.
+
+**Fishing.** The app draws the rod, the line and the float itself, at the hand: give
+`fish_hold` and `fish_reel` a `"grip"` in `character.json`, the point in a frame where the hand
+holds the rod, in the frame's pixels like `anchor`, the same in every frame (keep the hand on it
+as the buddy breathes, leans and tugs). The rod runs from 0.2 heights behind the grip to a whole
+height ahead of it, 35 degrees above level towards the way the buddy faces (60 while reeling in,
+the tip bent down), and a fist in the colour of the picture at the grip is drawn over its handle,
+so the hand seems to hold it. Keep the face clear of where the rod goes. `fish_hold` is shown
+while it waits for a bite (every bundled buddy's is a 4-second loop at 10 frames a second:
+breathing, a blink or two, eyes on the float), and `fish_reel` while it reels in (a 0.8-second
+loop at 15 frames a second with two tugs, leaning back). `python3 tools/fishing_preview.py
+characters/<id>` draws a buddy's frames with the rod at its grip, the way the app will, and
+`--clip idle --grip x,y` tries a grip on any clip before the fishing clips exist. A buddy without
+them still fishes: it stands as when idle and props its rod on a forked stick in front of it. A
+character drawn in code says where its hand is with `grip()` (Remix's is an example).
 
 An animation can be supplied in two ways:
 
@@ -245,6 +265,7 @@ file names above):
 | `travel` | For an action that goes somewhere: a list of `[seconds, distance]` pairs saying how far the mate has got by each moment, in the character's own heights, positive to the right of the picture, with straight lines between: `"travel": [[1.0, 0], [3.0, -2.5], [5.0, 0]]`. It starts at 0, stays where the last pair leaves it, and goes no further than 20 heights. |
 | `scale` | Size multiplier for this animation only. |
 | `anchor` | `[x, y]`: the point between the feet, in pixels of one frame, if the automatic guess is off. |
+| `grip` | `[x, y]`: for `fish_hold` and `fish_reel`, where the hand holds the fishing rod, in pixels of one frame (see "Fishing" above). |
 
 Kori's own `character.json` (in `res://characters/kori`) is a real example with sheets,
 durations and anchors.
@@ -432,11 +453,23 @@ func _init() -> void:
 	preferred_height = 140.0  # pixels tall at 100% size
 	aspect_ratio = 0.8        # width divided by height
 	is_rigged = true          # the brain sends arm and leg angles
+	mouth = Vector2(0.0, 0.38)  # where a treat is held (forward, up from the feet)
 
 func paint(p: Painter, frame: CharacterFrame) -> void:
 	p.oval(Color.ORANGE, 0.0, 0.42, 0.34, 0.33)  # the body
 	# ... more shapes, using frame.limbs for the pose
 ```
+
+`mouth` is where a treat is held while the buddy eats it, in character heights: forward of the
+middle and up from the feet, like `mouth` in `character.json`. Without it a treat is held at
+`(0, 0.5)`, the middle of a chibi's face, which may be over your buddy's eyes.
+
+To hold a fishing rod in its hand, a drawn character also gives `grip(frame)`: where that hand
+is in the frame it is given, in character heights from the point between the feet, with y going
+**down** (a hand above the feet has a y below 0, unlike the painter's). While it fishes, the brain
+raises its right arm (`arm_r` and `elbow_r` in `frame.limbs`), so `grip` should say where that
+hand ends up; `characters/remix/character.gd` shows how. Without `grip` (the template has none)
+the arm is left as it is, and the buddy props its rod on a forked stick in front of it.
 
 `paint` is called each time the mate is drawn. While it stands still that is only when its pose
 has changed, or, for animations of its own that the pose does not show (lights that blink, say),

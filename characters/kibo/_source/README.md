@@ -11,9 +11,9 @@ of that picture. `make_frames.py` takes the picture off its white paper, cuts it
 paints in what each part covered, and then builds every frame of every clip by moving, turning
 and bending those parts, with the tools in `tools/puppet_art.py`. Sitting still (the first frame
 of the idle clip) Kibo is the picture itself. What the picture does not have is painted by the
-script, in colours taken from the picture: eyelids, an open mouth, the sides of his body and
-his pale front where his arms hide them, and the things in his clips (a vine, leaves, thumps,
-stars, notes, hearts, dust).
+script, in colours taken from the picture: eyelids, an open mouth or one pressed shut, the
+sides of his body and his pale front where his arms hide them, and the things in his clips (a
+vine, leaves, thumps, stars, notes, hearts, dust).
 
 The app never reads this folder (its name starts with `_`, and `.gdignore` keeps Godot out of
 it), and it is not part of the builds; it is here so the animations can be changed and rebuilt.
@@ -110,14 +110,16 @@ gathered in between (`reached`). Raised high, an arm comes up from behind the sh
 drawn behind the body then, cut off cleanly at the shoulder (`arm_l_up`, `arm_r_up`, past
 `RAISED` degrees).
 
-**The face.** At rest the picture's face is not touched. For each eye there are four other
-states: half shut, shut (a curve that hangs down), smiling (a curve that arches up) and screwed
-up tight. Each is the grey of the face carried on over the eye, with a line drawn on it in the
-dark of the picture's lashes. A blink goes half shut, shut, half shut; and whenever the eyes
-change between open and shut, one frame with the lids half way is put between. His smile is a
-single line in the picture: for an open mouth the muzzle is painted again without it (but for
-the little hooks at its ends) and an open mouth drawn on that, from the line of the smile down,
-dark inside with a pink tongue (`mouth`, from a grin to a yawn); or a small round "oh" (`oh`).
+**The face.** At rest the picture's face is not touched. For each eye there are five other
+states: half shut, shut (a curve that hangs down), smiling (a curve that arches up), screwed
+up tight, and a little lowered, as when he looks down. Each is the grey of the face carried on
+over the eye, with a line drawn on it in the dark of the picture's lashes. A blink goes half
+shut, shut, half shut; and whenever the eyes change between open and shut, one frame with the
+lids half way is put between. His smile is a single line in the picture: for an open mouth the
+muzzle is painted again without it (but for the little hooks at its ends) and an open mouth
+drawn on that, from the line of the smile down, dark inside with a pink tongue (`mouth`, from a
+grin to a yawn); or a small round "oh" (`oh`). Pressed shut (`set`), his mouth is the smile
+drawn out into a flat line, on a muzzle painted again without the smile and without its hooks.
 
 **Up on his feet, and lying down.** The picture shows Kibo sitting. To stand (`stand`), his body,
 arms and head come up, and each leg is drawn out from the floor up to the body, a little
@@ -160,21 +162,36 @@ clip.
 | `dance_vine_swing_10x12.webp` | **Vine Swing**, sixteen beats: a vine comes down beside him; he looks up, gets up, reaches and takes hold with the hand that has the bracelet; and off he swings on it, out and back, his other arm waving and his legs swinging, leaves flying; he lets go, drops to sit in a puff of dust, claps, and the vine goes back up. |
 | `drag_8x1.webp` | Being carried: picked up under his arms like a toddler, arms up, legs dangling and kicking, an "oh!" on his face. |
 | `fall_6x1.webp` | Dropping through the air: arms flung up and fluttering, legs out, ears up, mouth wide open in an "oh!". |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: sitting as in the picture, he holds the rod in both hands in front of him, a little to the right, his head tipped a little towards the water and his lids a little lowered, looking down at the float. He breathes slowly, blinks, twitches an ear and wriggles his toes. |
+| `fish_reel_10x2.webp` | Reeling a catch in: leaning back, his eyes screwed up and his mouth set, he tugs at the rod, twice in the loop, his toes braced; his hands stay on it, together. |
 
 Clip dances get no motion from the app, so the steps, hops and swings are in the frames. At the
 usual 120 BPM the eight-beat dances last four seconds.
+
+**Fishing.** The app draws the rod, its line and float, the pond and the catch, the same way
+for every buddy, from the point of each fishing clip where his hands hold the rod: its `grip`
+in `character.json`, in the frames' own pixels like the anchor. The rod runs from there out to
+the right and up (the way he walks: up at 35 degrees while he waits, 60 degrees and bent while
+he reels in), over him, and a fist in the colour of his hand is drawn over its handle there.
+So in every frame of both clips his right hand (as we look, with the bracelet) is on that point
+and his left hand against it: `on_the_rod()` works out the arms afresh for each frame
+(`hand_on()` finds the setting of an arm that puts a point of its hand on a point of the frame),
+so that whatever his body does his hands stay where the rod is drawn. The grips are
+`FISH_GRIP` and `REEL_GRIP`, in units, and the script gives them to `chibi_art.build_pack`
+from his feet (`POINTS`). Reeling in he leans back and holds the rod a little higher and nearer
+his middle: the rod is steep then, and that way it passes clear of his head.
 
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
 at once Kibo takes about 140 MB (the Vine Swing alone, tall enough for the vine, about 47 MB);
 sitting about, with only his idle clip, about 16 MB. His three own dances are saved at 70% to
-75% of the size (the last number of each line in `CLIPS`), and `character.json` gives each a
-`scale` that draws it back up to full size.
+75% of the size (the last number of each line in `CLIPS`), and so are his two fishing clips
+(75%), and `character.json` gives each a `scale` that draws it back up to full size.
 
 The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
 see-through each pixel is exact. A painted picture does not pack well losslessly: the pack
-would be several times larger on disk that way, and is under 8 MB like this, for a difference
+would be several times larger on disk that way, and is about 8 MB like this, for a difference
 that cannot be seen at the size it is shown.
 
 `TARGET_HEIGHT` is how tall Kibo sitting still is on screen at 100%, in pixels (144, from the
@@ -185,9 +202,9 @@ clip.
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `lying`, `asleep`,
-`happy_claps`, `chest_drum`, `jungle_shuffle`, `vine_swing`, `carried`, `falling`). It is given
-the time in seconds and returns a pose: only what differs from `BASE`, which lists every setting
-with a comment. The ones used most:
+`happy_claps`, `chest_drum`, `jungle_shuffle`, `vine_swing`, `carried`, `falling`, `fishing`,
+`reeling`). It is given the time in seconds and returns a pose: only what differs from `BASE`,
+which lists every setting with a comment. The ones used most:
 
 - `x`, `y`, `lean`, `squash`, `width`: the whole of him, in units and degrees (`width` -1 turns
   him round; passing through 0 is a card turn). `pivot` is what he leans about: his feet,
@@ -197,14 +214,15 @@ with a comment. The ones used most:
 - `stand` (0 sitting, 1 up on his feet) and `down` (1 lying on his tummy).
 - `breath`, `head`, `nod`: the body swollen with a breath; the head tipped about the neck, and
   sunk.
-- `eyes` (`"open"`, `"half"`, `"closed"`, `"happy"`, `"squint"`, or a pair, left eye first),
-  `mouth` (0 his smile, as in the picture; more, open in a grin, up to about 1.5 for a yawn) and
-  `oh` (a small round mouth instead).
+- `eyes` (`"open"`, `"half"`, `"closed"`, `"happy"`, `"squint"`, `"low"`, or a pair, left eye
+  first), `mouth` (0 his smile, as in the picture; more, open in a grin, up to about 1.5 for a
+  yawn), `oh` (a small round mouth instead) and `set` (his mouth pressed shut: 1 a flat line).
 - `ear_l`, `ear_r`: added to what the springs give (positive turns an ear outwards). `still` 1
   stops the springs altogether.
 - `arm_l`, `arm_r`: each arm turned outwards about its shoulder, in degrees (negative brings
   the hand up and in, to the chest; past `RAISED` the arm is up beside his head), and its hand
-  carried outwards and down, in units.
+  carried outwards and down, in units. (`hand_on()` works out the setting that puts a hand on
+  a given point.)
 - `leg_l`, `leg_r`: each leg with its foot, its foot carried across (right is positive) and
   lifted, in units, and the leg turned, in degrees. `foot_l`, `foot_r`: each foot alone, moved
   and turned on its heel.

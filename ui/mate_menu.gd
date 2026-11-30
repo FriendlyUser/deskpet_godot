@@ -139,12 +139,13 @@ func _build() -> void:
 	var menu := _popup
 
 	var config := BuddyConfig.current()
+	var breaks := app.break_reminders()  # (null while the build has none)
 
-	if _stage.reminding() and app.breaks != null:
+	if _stage.reminding() and breaks != null:
 		# A break reminder is showing: "not now" comes first.
 		var id := _stage.character.id
 		_add_item(menu, Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}), func() -> void:
-			app.breaks.snooze(id)
+			breaks.snooze(id)
 			_stage.view.dismiss_note())
 		menu.add_separator()
 	if brain.hidden:
@@ -171,7 +172,8 @@ func _build() -> void:
 	# screen these are the only way to them; with a mouse they are here to be found.
 	if Features.on("petting", settings):
 		_add_item(menu, Labels.text("menu.pet"), func() -> void: brain.pet(true))
-	if Features.on("feeding", settings):
+	if Features.on("feeding", settings) and not brain.is_fishing():
+		# (Not while it fishes: its hands are full.)
 		var treats := _add_submenu(menu, Labels.text("menu.treat"))
 		for treat: String in MateBrain.TREATS:
 			_add_item(treats, Labels.text("menu.treat_%s" % treat), func() -> void: brain.feed(treat))
@@ -195,7 +197,7 @@ func _build() -> void:
 		_add_check(menu, Labels.text("menu.mingle"), settings.mingle, func() -> void: _toggle_setting("mingle"))
 	_add_check(menu, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
 	_add_check(menu, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
-	if app.breaks != null:
+	if breaks != null:
 		var id := _stage.character.id
 		var on: bool = BreakReminders.settings_for(settings, id)["on"]
 		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
@@ -255,16 +257,23 @@ func _add_last(menu: PopupMenu) -> void:
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 
-## The games: "Race the mates..." ([RaceView]); and hide and seek ([HideAndSeek]): "Stop hide and
-## seek" while a game is on, otherwise a game against the player, and one with another mate on the
-## same screen. Each only when switched on.
+## The games: "Race the mates..." ([RaceView]); fishing ([Fishing]): "Stop fishing" while this mate
+## fishes, game or no game; and hide and seek ([HideAndSeek]). While a game of hide and seek is on,
+## "Stop hide and seek" and nothing more; otherwise "Go fishing" (if it does not fish), a game
+## against the player, and one with another mate on the same screen, each only when switched on.
 func _add_games(menu: PopupMenu) -> void:
 	var app := _stage.app
 	if Features.on("racing", app.settings):
 		_add_item(menu, Labels.text("menu.race"), app.open_race)
+	var fishing := app.fishing_of(_stage) != null
+	if fishing:
+		_add_item(menu, Labels.text("menu.fish_stop"), func() -> void: app.stop_fishing(_stage))
 	if app.hide_and_seek != null:
+		# (While a game is on, the way to end it, and nothing to start another.)
 		_add_item(menu, Labels.text("menu.seek_stop"), app.stop_hide_and_seek)
 		return
+	if not fishing and Fishing.switched_on(app.settings):
+		_add_item(menu, Labels.text("menu.fish"), func() -> void: app.start_fishing(_stage))
 	if HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER, app.settings):
 		_add_item(menu, Labels.text("menu.seek_play"), func() -> void: app.start_hide_and_seek(_stage))
 	if HideAndSeek.switched_on(HideAndSeek.Mode.MATES, app.settings):

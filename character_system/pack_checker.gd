@@ -54,9 +54,10 @@ static func report_for_folder(folder: String) -> String:
 		var label := key
 		if key.begins_with("dance"):
 			label = "%s (\"%s\")" % [key, lazy.display_name]
-		lines.append("  %-18s %3d frames, %5.2f s, %dx%d px, feet at (%d, %d)%s" % [
+		var hand := ", hand on the rod at (%d, %d)" % [int(clip.grip_x), int(clip.grip_y)] if clip.has_grip() else ""
+		lines.append("  %-18s %3d frames, %5.2f s, %dx%d px, feet at (%d, %d)%s%s" % [
 			label, clip.frame_count(), clip.duration(), clip.frame_size.x, clip.frame_size.y,
-			int(clip.anchor_x), int(clip.anchor_y), "" if clip.loop else ", plays once"])
+			int(clip.anchor_x), int(clip.anchor_y), hand, "" if clip.loop else ", plays once"])
 		if not is_equal_approx(clip.shrink, 1.0):
 			lines.append("  %-18s note: shrunk to %d%% on loading because it is larger than %d px" % [
 				"", int(clip.shrink * 100.0), SpritePackLoader.max_frame_side])
@@ -70,6 +71,17 @@ static func report_for_folder(folder: String) -> String:
 			tips.append("No '%s' animation: the idle picture is moved about instead (that is fine)." % wanted)
 	if character.dance_clips.is_empty():
 		tips.append("No dances of its own: add a picture named dance_something to give it one.")
+	# Fishing: each clip it has for it should say where the hand holds the rod, on the picture.
+	for fishing_clip: String in [MateBrain.FISH_HOLD_CLIP, MateBrain.FISH_REEL_CLIP]:
+		if not character.has_clip(fishing_clip):
+			continue
+		var frames := character.get_clip(fishing_clip).frames(true)
+		if frames == null:
+			continue
+		if not frames.has_grip():
+			tips.append("%s has no \"grip\" (or it is not two numbers): its rod is propped on a stick in front of it, not held. See docs/MAKING_CHARACTERS.md, Fishing." % fishing_clip)
+		elif frames.grip_colour.a <= 0.0:
+			tips.append("The \"grip\" of %s is not on the picture: no hand is drawn round its rod." % fishing_clip)
 	var problem := character.problem()
 	if problem != "":
 		tips.insert(0, "PROBLEM: %s" % problem)

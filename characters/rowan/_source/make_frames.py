@@ -368,13 +368,15 @@ EYE_STRAND = [(690, 451), (700, 440), (728, 440), (737, 455), (742, 472), (746, 
               (704, 468)]                   # the lock of hair that crosses his eye (the lashes show through it)
 MOUTH = [(539, 564), (560, 561), (600, 573), (645, 589), (647, 600), (635, 613), (600, 619), (570, 613), (547, 599),
          (539, 580)]
-LIDS = {   # the line of the lashes when the eye is: shut, shut in a smile, half shut
+LIDS = {   # the line of the lashes when the eye is: shut, shut in a smile, half shut, squeezed shut
     "l": {"shut": [(441, 503), (456, 522), (478, 534), (505, 539), (532, 535), (553, 524), (569, 506)],
           "glad": [(442, 522), (458, 503), (480, 492), (506, 488), (532, 492), (553, 503), (568, 521)],
-          "half": [(437, 487), (455, 480), (480, 477), (510, 477), (540, 481), (562, 490), (578, 503)]},
+          "half": [(437, 487), (455, 480), (480, 477), (510, 477), (540, 481), (562, 490), (578, 503)],
+          "squeeze": [(456, 466), (512, 486), (566, 503), (514, 519), (460, 536)]},
     "r": {"shut": [(655, 522), (668, 543), (687, 555), (708, 558), (730, 551), (746, 537), (755, 518)],
           "glad": [(655, 541), (668, 522), (688, 511), (708, 508), (730, 513), (746, 524), (756, 540)],
-          "half": [(652, 511), (668, 500), (690, 495), (714, 496), (736, 502), (756, 513)]},
+          "half": [(652, 511), (668, 500), (690, 495), (714, 496), (736, 502), (756, 513)],
+          "squeeze": [(756, 492), (705, 508), (656, 523), (704, 538), (754, 554)]},
 }
 
 
@@ -415,6 +417,11 @@ def make_face():
         top = [pt for pt in eye if pt[1] < min(line[0][1], line[-1][1]) + 2]
         lid = sorted(top, key=lambda pt: pt[0]) + [(x, y + 7) for x, y in line[::-1]]
         face[f"half_{side}"] = face_piece(f"half_{side}", lid, [(stroke(LIDS[side]["half"], 9.0, taper=0.15), FACE_LINE)])
+        # Squeezed shut, with a strain: the lashes in a point towards his nose, each half a stroke
+        # of its own so that the point stays sharp.
+        line = LIDS[side]["squeeze"]
+        face[f"squeeze_{side}"] = face_piece(f"squeeze_{side}", eye, [(stroke(line[:3], 9.0, taper=0.3), FACE_LINE),
+                                                                     (stroke(line[2:], 9.0, taper=0.3), FACE_LINE)])
     inside, tongue = (126, 52, 54), (222, 128, 126)
     face["mouth_o"] = face_piece("mouth_o", MOUTH, [(art.oval(597, 596, 12.5, 14.5), FACE_LINE), (art.oval(597, 596.5, 8.5, 10.5), inside)])
     face["mouth_open"] = face_piece("mouth_open", MOUTH, [
@@ -531,7 +538,8 @@ REST = dict(
     cape_y=0.0,               # the hems lifted
     cape_drop=1.0,            # how long the cape hangs (less when it lies on the floor)
     tip=0.0, strand=0.0,      # the point of his hood and the loose lock of hair, bent up or down (pixels at the end)
-    eyes="open",              # "open", "half", "shut", "glad" (shut in a smile), or "wink" (one of them shut in a smile)
+    eyes="open",              # "open", "half", "shut", "glad" (shut in a smile), "wink" (one of them shut in a smile)
+    #                           or "squeeze" (squeezed shut, straining)
     mouth="grin",             # "grin" (the picture's), "o", "open", "cry", "small", "smile"
     over=(),                  # parts drawn after the sword, in this order (his other hand, when it is on the blade)
     fx=(), fx_back=(),        # effects in front of him and behind
@@ -758,7 +766,7 @@ def draw(pose, density, smooth=2):
         scene.draw(part, np.round(m[name], 9))
         if name == "head":
             eyes = {"open": (), "half": ("half_l", "half_r"), "shut": ("shut_l", "shut_r"), "glad": ("glad_l", "glad_r"),
-                    "wink": ("glad_r",)}[p["eyes"]]
+                    "wink": ("glad_r",), "squeeze": ("squeeze_l", "squeeze_r")}[p["eyes"]]
             for piece in eyes + (() if p["mouth"] == "grin" else ("mouth_" + p["mouth"],)):
                 scene.draw(FACE[piece], np.round(m["head"], 9))
     if p["fx"]:
@@ -1184,6 +1192,73 @@ def falling(t):
                 tip=-18.0 + 3.0 * math.sin(a), strand=-12.0 + 2.0 * math.sin(a + 1.0))
 
 
+# Fishing. The app draws the rod, its line and float, the pond and the catch (the same for
+# every buddy) from the point where the rod is held, the "grip" of each clip: the rod runs on
+# ahead of it and up, and a little way back past it, and a fist is drawn on it there. His free
+# hand holds it out in front of him, from under its sleeve; the other rests on the hilt of his
+# sword, planted point-down on the floor at his side, well clear of the rod.
+HAND = (688.0, 835.0)                       # the middle of his free hand (on his hip in the picture)
+HOLD_GRIP = (774.7, 787.6)                  # where that hand holds the rod while he waits for a bite
+REEL_GRIP = (734.2, 762.5)                  # and while he reels in: higher, and nearer him
+PLANTED = (306.0, 1146.0)                   # where the point of the planted sword stands
+DOWN = BLADE_UP - 180.0                     # `sword` for a blade that points straight down
+
+
+def solve(pose, keys, error, steps=8):
+    """The pose with the numbers `keys` changed so that `error(pose)` (a pair of numbers, a
+    distance across and down) comes as near nothing as they can bring it."""
+    p = dict(pose)
+    for _ in range(steps):
+        e = np.array(error(p))
+        if np.abs(e).max() < 1e-3:
+            break
+        slopes = [(np.array(error({**p, k: p.get(k, REST[k]) + 0.01})) - e) / 0.01 for k in keys]
+        step = np.linalg.lstsq(np.array(slopes).T, -e, rcond=None)[0]
+        for k, d in zip(keys, step):
+            p[k] = p.get(k, REST[k]) + float(d)
+    return p
+
+
+def on_hand(pose):
+    m, _ = matrices(pose)
+    return pa.apply(m["off_fore"], HAND)
+
+
+def angling(pose, grip):
+    """A pose with the sword planted where it stands, the sword arm and the sword turned to
+    keep its point there whatever the rest of him does, and his free hand on the rod at `grip`."""
+    pose = solve(dict(pose, sword=pose.get("sword", DOWN)), ("arm", "sword"),
+                 lambda p: np.subtract(on_blade(p, TIP_AT), PLANTED))
+    return solve(pose, ("off",), lambda p: np.subtract(on_hand(p), grip))
+
+
+def fishing(t):
+    """Fishing, waiting for a bite: he holds the rod out over the pond in his free hand, the
+    other on the hilt of his sword, planted point-down at his side. He breathes slowly, his head
+    bent a little towards the float, and blinks; for a moment he leans in and lowers his eyes to
+    look closer at it; the cape stirs."""
+    b = breathing(t, 4.0)
+    slow = math.sin(2.0 * math.pi * t / 4.0)
+    look = art.bump(t, 1.7, 0.4, 0.7, 0.5)                               # a closer look at the float
+    pose = dict(breath=b, eyes=blink(t, (0.8, 3.5), 10), mouth="smile",
+                head=4.0 + 2.5 * look + 0.6 * slow, head_x=4.0 + 3.0 * look, head_y=-3.0 * b + 2.0 * look,
+                lean=0.8 * look, cape_l=6.0 * slow, cape_r=5.0 * slow, tip=4.0 * math.sin(4.0 * math.pi * t / 4.0),
+                strand=-3.0 * math.sin(4.0 * math.pi * t / 4.0))
+    if look > 0.5:
+        pose["eyes"] = "half"
+    return angling(pose, HOLD_GRIP)
+
+
+def reeling(t):
+    """Reeling in a catch: he leans back on his planted sword, eyes squeezed shut and teeth
+    set, and hauls on the rod in short tugs, his head and shoulders jerking back with each."""
+    u = (t / 0.4) % 1.0                                                  # two tugs a loop
+    tug = ease(u / 0.25) if u < 0.25 else 1.0 - ease((u - 0.25) / 0.75)
+    pose = dict(lean=-3.5 - 1.5 * tug, body=-2.0 - 2.0 * tug, crouch=10.0 + 6.0 * tug, head=2.0 - 4.5 * tug,
+                head_y=2.0 * tug, breath=0.6 + 0.4 * tug, eyes="squeeze", mouth="grin")
+    return angling(pose, REEL_GRIP)
+
+
 def prepare(poses, fps, loops):
     """Follow-through: the cape, the point of his hood and the loose lock of hair hang on
     springs, so they start late, swing past and settle after whatever he does."""
@@ -1218,7 +1293,11 @@ CLIPS = {
     "dance_knights_salute": ("Knight's Salute", knights_salute, 2.0, 20, 1.0),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fishing, 4.0, 10, 0.75),
+    "fish_reel": (None, reeling, 0.8, 15, 0.75),
 }
+# Points of a clip that the app draws things at, from his feet: where his hand holds the rod.
+POINTS = {"fish_hold": {"grip": at(*HOLD_GRIP)}, "fish_reel": {"grip": at(*REEL_GRIP)}}
 
 SHOWCASE = [
     # The picture in the README (docs/rowan.png): name, clip, the moment shown (s), and the
@@ -1280,7 +1359,8 @@ def main():
         check()
         return
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
-    manifest = art.build_pack(PACK, "Rowan", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY)
+    manifest = art.build_pack(PACK, "Rowan", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY,
+                              points=POINTS)
     if not only or "idle" in only:
         # The walk is made for the speed the app moves him at, which goes by the height of the idle clip.
         idle = manifest["clips"]["idle"]

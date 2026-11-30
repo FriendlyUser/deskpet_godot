@@ -34,7 +34,11 @@ DISPLAY_RUN=()
 failed=0
 for round in $(seq "$ROUNDS"); do
 	log="$WORK/round$round.log"
-	HOME="$WORK/home$round" "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --path . \
+	# (A home of its own for each round, and the XDG folders Godot keeps user data in when they are
+	# set, in it too, so nothing outside WORK is touched.)
+	home="$WORK/home$round"
+	HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
+		"${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --path . \
 		-s tests/desktop/quit_check.gd -- --fresh > "$log" 2>&1 &
 	runner=$!
 	# Wait for the quit (at most two minutes), then for the process to end.

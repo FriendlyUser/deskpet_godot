@@ -12,8 +12,9 @@ and then builds every frame of every clip by moving, turning and bending those p
 tools in `tools/puppet_art.py`. Sitting still (the first frame of the idle clip) Biscuit is the
 picture itself. What the picture does not have is painted by the script, in colours taken from
 the picture: eyelids, a chin with no mouth in it (for a shut mouth), the belly behind its front
-legs, the hind legs it stands on to walk, and the things in its clips (a biscuit, crumbs,
-hearts, stars, dust, streaks of speed, a bark).
+legs, what is behind its near front leg when it holds that up, the hind legs it stands on to
+walk, and the things in its clips (a biscuit, crumbs, hearts, stars, dust, streaks of speed, a
+bark).
 
 The app never reads this folder (its name starts with `_`, and `.gdignore` keeps Godot out of
 it), and it is not part of the builds; it is here so the animations can be changed and rebuilt.
@@ -91,18 +92,21 @@ moves.
 | `thigh`: the far thigh, between the left hind paw and the chest | with the body | under the paw in front of it |
 | `belly`: what is behind the front legs | with the body | all of it but the dark gap between the legs |
 | `hind_near`, `hind_far`: the hind legs it stands on | their soles | they are the front legs again (see below) |
+| `leg_l_up`: the near front leg held up in front of the chest (for the fishing rod) | its shoulder | its top fades out, so that it comes out of the fur of the chest |
+| `hollow`, `thigh_bare`, `foot_l_bare`: what shows behind that leg when it is held up | with the body | the far thigh and the hind paw carried on to an outline of their own, and the belly's shade beyond it |
 
 The floor is at y = 952 (`FEET`); that point of every frame is the anchor in `character.json`.
 
-**The face.** At rest the picture's face is not touched. For each eye there are four other
-states: half shut, shut (a curve that hangs down, with two lashes), smiling (a curve that
-arches up) and screwed up tight. Each is the fur of the face carried on over the eye (orange
-above the line where the cheek begins, white below it), with a line drawn on it in the colour
-of the eye's own outline. A blink goes half shut, shut, half shut; and whenever the eyes change
-between open and shut, one frame with the lids half way is put between. The brows are parts of
-their own, so that they can lift and tip (worried, pleading, surprised). The mouth is a part of
-its own too, over a chin painted with no mouth in it: it is squeezed towards the line of the
-muzzle to close (shut, that line is all there is) and drawn out longer for a yawn or a bark.
+**The face.** At rest the picture's face is not touched. For each eye there are five other
+states: half shut, a little lowered (looking down), shut (a curve that hangs down, with two
+lashes), smiling (a curve that arches up) and screwed up tight. Each is the fur of the face
+carried on over the eye (orange above the line where the cheek begins, white below it), with a
+line drawn on it in the colour of the eye's own outline. A blink goes half shut, shut, half
+shut; and whenever the eyes change between open and shut, one frame with the lids half way is
+put between. The brows are parts of their own, so that they can lift and tip (worried,
+pleading, surprised). The mouth is a part of its own too, over a chin painted with no mouth in
+it: it is squeezed towards the line of the muzzle to close (shut, that line is all there is)
+and drawn out longer for a yawn or a bark.
 
 **Soft parts.** The ears bend over in their outer half, the lick of hair is swept one way or
 the other, and the tail turns about its root and curls at its tip (`flopped`). Springs drive
@@ -142,6 +146,8 @@ nearly black ground (`--parts` saves Biscuit sitting, standing and lying down on
 | `dance_good_dog_10x12.webp` | **Good Dog!**, sixteen beats: its tricks, one after another. It gives a paw and shakes; gets up, hops and spins round; lies down flat with its chin on its paws; speaks, twice; jumps as high as it can; and is told how good it is. |
 | `drag_8x1.webp` | Being carried: it hangs there, stretched, its paws paddling, its ears and tail drooping, a worried face. |
 | `fall_6x1.webp` | Dropping through the air: ears, tail and the lick of hair streaming up, legs out, mouth wide open. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: sitting, the rod held up in its near front paw in front of its chest, it breathes slowly and looks down at the float with its lids a little lowered, blinks, flicks an ear, and sweeps its tail. The app draws the rod, the line, the float, the pond and the catch, from the clip's `grip`. |
+| `fish_reel_10x2.webp` | Fishing, reeling in a catch: leaning back with its eyes screwed shut, its brows down and its mouth open a little with the effort, it pulls at the rod in small tugs, its tail going. |
 
 Clip dances get no motion from the app, so the runs and jumps are in the frames. At the usual
 120 BPM the eight-beat dances last four seconds.
@@ -149,13 +155,14 @@ Clip dances get no motion from the app, so the runs and jumps are in the frames.
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
-at once Biscuit takes about 127 MB; sitting about, with only its idle clip, about 20 MB. Its
+at once Biscuit takes about 130 MB; sitting about, with only its idle clip, about 20 MB. Its
 three own dances are saved at 70% to 75% of the size (the last number of each line in `CLIPS`),
-and `character.json` gives each a `scale` that draws it back up to full size.
+and so are its two fishing clips (75%); `character.json` gives each a `scale` that draws it
+back up to full size.
 
 The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
 see-through each pixel is exact. A painted picture does not pack well losslessly: the pack
-would be about 25 MB on disk that way, and is under 9 MB like this, for a difference that
+would be about 25 MB on disk that way, and is under 10 MB like this, for a difference that
 cannot be seen at the size it is shown.
 
 `TARGET_HEIGHT` is how tall Biscuit sitting still is on screen at 100%, in pixels (136, ears
@@ -165,7 +172,8 @@ because the idle clip has a little hop in it.
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `lying`, `asleep`,
-`tippy_taps`, `zoomies`, `biscuit_time`, `good_dog`, `carried`, `falling`). It is given the
+`tippy_taps`, `zoomies`, `biscuit_time`, `good_dog`, `carried`, `falling`, `fish_hold`,
+`fish_reel`). It is given the
 time in seconds and returns a pose: only what differs from `BASE`, which lists every setting
 with a comment. The ones used most:
 
@@ -175,7 +183,7 @@ with a comment. The ones used most:
 - `stand` (0 sitting, 1 up on its legs) and `down` (1 lying down).
 - `breath`, `head`, `nod`: the body swollen with a breath; the head tipped about the neck, and
   sunk towards its paws.
-- `eyes` (`"open"`, `"half"`, `"closed"`, `"happy"`, `"squint"`, or a pair, left eye first),
+- `eyes` (`"open"`, `"half"`, `"low"`, `"closed"`, `"happy"`, `"squint"`, or a pair, left eye first),
   `brow_l`, `brow_r` (moved across and down, and turned) and `mouth` (1 as in the picture, 0
   shut, up to about 1.5 for a yawn).
 - `ear_l`, `ear_r`, `tuft`, `tail`, `curl`: added to what the springs give (positive ears flop
@@ -183,6 +191,10 @@ with a comment. The ones used most:
 - `leg_l`, `leg_r`: each front paw carried across (left is negative) and lifted, in units, and
   the leg turned about its shoulder, in degrees. `trot(u, reach)` gives all four legs for a
   moment of a trot.
+- `paw`: the near front paw held up at a point of the scene, in units (its middle there,
+  whatever the rest of Biscuit does: its leg turns and stretches from the shoulder to reach it),
+  drawn in front of the chest, with what is behind the leg painted in. The fishing clips hold
+  the rod with it, at `GRIP_HOLD` and `GRIP_REEL`.
 - `foot_l`, `foot_r`: the hind paws it sits on, moved and turned; `hind_l`, `hind_r`: the hind
   paws it stands on.
 - `behind`, `before`: other things to draw, each made with `put(part, x, y, turn, size, how
@@ -194,6 +206,16 @@ is 932 tall and 855 wide, tail and all, and the floor is at y = 952. The clip mu
 began, because it loops. `CLIPS` gives each clip its menu name, length, frames a second and
 pixel factor; to add a dance, write another function and add a line whose key starts with
 `dance_`.
+
+The fishing clips are the buddy's own part of the app's fishing: the app draws the rod, its
+line and float, the pond and the catch, the same for every buddy, from the point where the
+paw holds the rod. That point is `GRIP_HOLD` (waiting) and `GRIP_REEL` (reeling in), which
+`POINTS` hands to the build, and which it writes into `character.json` as each clip's `grip`,
+in the frame's pixels like the anchor. The paw has to stay on it in every frame: each clip
+puts its `paw` there (the reel only a few units off, with each tug), so moving either point
+moves the paw with it. From the root of the project,
+`python3 tools/fishing_preview.py characters/biscuit` draws the clips with the rod, as the app
+will.
 
 To change the cutting, change the polygons near the top of the script, and look at the result
 with `--parts`. If the picture itself is replaced, every polygon and pivot has to be read off

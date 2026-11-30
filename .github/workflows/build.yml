@@ -712,12 +712,23 @@ jobs:
           if [ "$ALLOW_API_KEYS" = "false" ]; then
             sed -i 's/"allow_api_keys": true,/"allow_api_keys": false,/' config/buddy_config.json
           fi
+          # The names it knows come from the one list of features, app/features.gd: the ones in the
+          # "features" object, and the older switches by their own names (such as inbox_enabled).
+          known=" $(sed -nE 's/^\t\["([a-z_]+)", "",.*/\1/p; s/^\t\["[a-z_]+", "([a-z_]+)",.*/\1/p' app/features.gd | tr '\n' ' ')"
           for feature in $(echo "${FEATURES_OFF:-}" | tr ',' ' '); do
-            if ! printf '%s' "$feature" | grep -Eq '^[a-z_]+$' || ! grep -q "\"$feature\": true," config/buddy_config.json; then
-              echo "::error::STEAM_FEATURES_OFF names \"$feature\", which is not a feature in config/buddy_config.json"
+            if ! printf '%s' "$feature" | grep -Eq '^[a-z_]+$' || [[ "$known" != *" $feature "* ]]; then
+              echo "::error::STEAM_FEATURES_OFF names \"$feature\", which is not a feature. The features are:$known"
               exit 1
             fi
-            sed -i "s/\"$feature\": true,/\"$feature\": false,/" config/buddy_config.json
+            if grep -q "\"$feature\": false," config/buddy_config.json; then
+              echo "\"$feature\" is left out already"
+              continue
+            fi
+            if ! grep -Eq "\"$feature\": (true|\"[^\"]*\")," config/buddy_config.json; then
+              echo "::error::config/buddy_config.json has no line \"$feature\": true, for STEAM_FEATURES_OFF to change"
+              exit 1
+            fi
+            sed -i -E "s/\"$feature\": (true|\"[^\"]*\"),/\"$feature\": false,/" config/buddy_config.json
           done
           grep -n '"steam_app_id"\|"allow_api_keys"\|": false,' config/buddy_config.json
           if [ ! -d addons/godotsteam ]; then

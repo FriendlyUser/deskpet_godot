@@ -82,9 +82,9 @@ const UNDO_MERGE_MS := 1500
 ## The parts of an animation's character.json entry (see
 ## [method SpritePackLoader.ClipSource.to_manifest]) that say which pictures it uses...
 const PICTURE_PARTS := ["file", "folder"]
-## ...the parts that only fit those pictures: how the frames are laid out, their times and where
-## the feet are...
-const FRAME_PARTS := ["frames", "columns", "rows", "start", "count", "durations", "anchor"]
+## ...the parts that only fit those pictures: how the frames are laid out, their times, where the
+## feet are and where a hand holds a fishing rod...
+const FRAME_PARTS := ["frames", "columns", "rows", "start", "count", "durations", "anchor", "grip"]
 ## ...of which these say how the frames are laid out on the picture. They only make sense
 ## together (the first cell 5 of an 8 x 1 sheet is no cell of a 4 x 1 one), so they are merged
 ## as one part (see [method _take_layout])...
@@ -94,7 +94,7 @@ const OWN_PARTS := ["fps", "loop", "name", "scale"]
 ## What each part of an animation's entry is called in a message.
 const PART_WORDS := {"file": "picture", "folder": "picture", "frames": "frames", "columns": "frames",
 	"rows": "frames", "start": "frames", "count": "frames", "durations": "frame times", "anchor": "feet",
-	"fps": "speed", "loop": "looping", "name": "name in the menu", "scale": "size"}
+	"grip": "hand on the rod", "fps": "speed", "loop": "looping", "name": "name in the menu", "scale": "size"}
 ## What each of the character's own settings (see [method _options_entry]) is called in a message.
 const OPTION_WORDS := {"name": "name", "height": "height", "facing": "facing", "pixelArt": "pixel art setting",
 	"fps": "frames per second"}
@@ -1397,10 +1397,14 @@ func _copy_source(src: SpritePackLoader.ClipSource) -> SpritePackLoader.ClipSour
 	c.fps = src.fps
 	c.durations = src.durations.duplicate()
 	c.loop = src.loop
+	c.loop_given = src.loop_given
 	c.display_name = src.display_name
 	c.scale = src.scale
 	c.has_anchor = src.has_anchor
 	c.anchor = src.anchor
+	c.has_grip = src.has_grip
+	c.grip = src.grip
+	c.travel = ClipTravel.from_pairs(src.travel.to_pairs()) if src.travel != null else null
 	c.still = src.still
 	return c
 
@@ -1855,17 +1859,20 @@ static func _laid_out_anew(key: String, was: Dictionary, here: Dictionary, there
 
 ## What of an animation's frames that changed on one side ([param changed], its character.json
 ## entry; it was [param was]) no longer fits them, now that the other side laid them out anew
-## ([param laid_out]), in words ("their times", "their feet", or both); "" if nothing. Frame times
-## fit only the frames used as they were (a pause for the third cell, which may not be used now,
-## or be another frame). The feet are one point in a frame's own pixels, so they still fit
-## another first frame or other frames used, but not cells of another size (other columns or
-## rows, or listed frames of other sizes: see [method _cell_size]).
+## ([param laid_out]), in words ("their times", "their feet", where the hand holds the rod, or
+## more than one); "" if nothing. Frame times fit only the frames used as they were (a pause for
+## the third cell, which may not be used now, or be another frame). The feet, and a hand on a
+## fishing rod, are each one point in a frame's own pixels, so they still fit another first frame
+## or other frames used, but not cells of another size (other columns or rows, or listed frames of
+## other sizes: see [method _cell_size]).
 static func _no_longer_fits(was: Dictionary, laid_out: Dictionary, changed: Dictionary) -> String:
 	var lost := PackedStringArray()
 	if _differ(was, changed, ["durations"]):
 		lost.append("their times")
 	if _differ(was, changed, ["anchor"]) and not _same(_cell_size(was), _cell_size(laid_out)):
 		lost.append("their feet")
+	if _differ(was, changed, ["grip"]) and not _same(_cell_size(was), _cell_size(laid_out)):
+		lost.append("where the hand holds the rod")
 	return " and ".join(lost)
 
 
@@ -1913,6 +1920,9 @@ func _copy_part(part: String, from: SpritePackLoader.ClipSource, to: SpritePackL
 		"anchor":
 			to.has_anchor = from.has_anchor
 			to.anchor = from.anchor
+		"grip":
+			to.has_grip = from.has_grip
+			to.grip = from.grip
 		"fps":
 			to.fps = from.fps
 		"loop":

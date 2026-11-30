@@ -29,7 +29,7 @@ extends ScrollContainer
 ## ([signal AppSettings.changed]).
 
 ## The features shown on the Games card rather than the Petting and treats card.
-const GAMES := ["hide_and_seek", "hide_and_seek_mates", "racing"]
+const GAMES := ["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]
 
 var _studio: Node
 var _settings: AppSettings
@@ -133,7 +133,10 @@ func _build() -> void:
 
 	_build_interactions(left, desktop)
 	_build_interactions(left, desktop, true)
-	if Features.in_build("break_reminders"):
+	# (The app makes or drops its break reminders as the build says, a DLC bought meanwhile, say.)
+	var app := _app()
+	var has_breaks := (app.break_reminders() != null) if app != null else Features.in_build("break_reminders")
+	if has_breaks:
 		_build_breaks(left)
 
 	if desktop:
@@ -221,7 +224,8 @@ func _build() -> void:
 	var save_buttons := StudioUI.button_row(saving)
 	save_buttons.add_child(StudioUI.button(Labels.text("settings.save_now"), _save_now))
 	save_buttons.add_child(StudioUI.button(Labels.text("settings.reset"), func() -> void:
-		StudioUI.confirm(self, Labels.text("settings.reset"), Labels.text("settings.reset_confirm"), _reset)))
+		StudioUI.confirm(self, Labels.text("settings.reset"), Labels.text("settings.reset_confirm"
+				if Features.in_build("break_reminders") else "settings.reset_confirm_no_breaks"), _reset)))
 	saving.add_child(StudioUI.label(Labels.text("settings.saved_in"), true))
 	StudioUI.show_path(StudioUI.path_label(saving), ProjectSettings.globalize_path(AppSettings.file_path))
 	if Platform.can_open_folders():
@@ -242,13 +246,27 @@ func _build_interactions(column: Container, desktop: bool, games: bool = false) 
 			features.append(f)
 	if features.is_empty():
 		return
-	var card := StudioUI.card(column, Labels.text("settings.games" if games else "settings.interact"))
+	var card := StudioUI.card(column, Labels.text(_interactions_title(games)))
 	for f in features:
 		_add_switch(card, f.player_switch, f.label_key)
 		var how := "settings.%s_note" % f.id
-		if not desktop and Labels.DEFAULTS.has(how + "_touch"):
+		if f.id == "moods":
+			# Only what this build has: treats make a mate full up, a pat puts a dizzy one right.
+			how += ("_full" if Features.in_build("feeding") else "") + ("_pat" if Features.in_build("petting") else "")
+		elif not desktop and Labels.DEFAULTS.has(how + "_touch"):
 			how += "_touch"
 		card.add_child(StudioUI.note(Labels.text(how)))
+
+
+# The title of the Petting and treats card (or the Games card), naming only what the build has.
+static func _interactions_title(games: bool) -> String:
+	if games:
+		return "settings.games"
+	var petting := Features.in_build("petting")
+	var feeding := Features.in_build("feeding")
+	if petting and feeding:
+		return "settings.interact"
+	return "settings.petting" if petting else "settings.feeding" if feeding else "settings.moods"
 
 
 ## The Break reminders card: one buddy's reminder at a time, picked at the top.

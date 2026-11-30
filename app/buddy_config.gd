@@ -184,8 +184,14 @@ func apply(data: Dictionary, players_own: bool = false) -> void:
 			elif known != null and value is bool:
 				# One of the older switches ("achievements"...), named by its feature id instead.
 				set(known.config_key, value)
+			elif known != null and known.config_key != "" and value is String:
+				# The older switches cannot wait for an unlock: rather than give it away, leave it out.
+				set(known.config_key, false)
+				Log.error("\"features\": \"%s\" can only be true or false (only the features kept in \"features\" can wait for an unlock), so this build leaves it out" % id)
+			elif known == null:
+				Log.error("\"features\": \"%s\" is not a feature, so it was ignored" % id)
 			else:
-				Log.error("\"features\": \"%s\" is not a feature, or %s is not true, false or \"unlocker:value\", so it was ignored" % [id, value])
+				Log.error("\"features\": \"%s\": %s is not true, false or \"unlocker:value\", so it was ignored" % [id, value])
 
 
 ## These settings as a Dictionary, in the same form as the JSON files.
@@ -429,8 +435,13 @@ static func _string(d: Dictionary, key: String, fallback: String) -> String:
 
 
 ## A setting that says whether the build has a feature: from a file the player can write
-## ([param players_own]) it can only switch the feature off.
+## ([param players_own]) it can only switch the feature off. A string here (an unlock rule, which
+## only the features in the "features" object can have) leaves the feature out, so it is never
+## given away by mistake.
 static func _feature(d: Dictionary, key: String, current: bool, players_own: bool) -> bool:
+	if d.get(key) is String:
+		Log.error("\"%s\" can only be true or false (only the features kept in \"features\" can wait for an unlock), so it is switched off" % key)
+		return false
 	var wanted := _bool(d, key, current)
 	return (current and wanted) if players_own else wanted
 

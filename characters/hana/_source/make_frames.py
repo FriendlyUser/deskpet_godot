@@ -521,6 +521,81 @@ make_more_parts()
 LAYERS.clear()                              # (large, and not needed again)
 SHAPES.clear()
 
+# ------------------------------------------------------------------------------ fishing
+# When she fishes (the app draws the rod, its line, the float and the catch), the hand that
+# makes the peace sign is closed round the rod's handle: the two fingers it holds up are taken
+# off along her knuckles, and a line closes the hand there. The fingers hid the edge of her chin
+# (and the line along it came away with them), so her head has that line drawn in. For reeling
+# in, her eyes squeeze shut and her teeth are set.
+KNUCKLES = [(266, 737), (279, 730), (290, 727.5), (300, 726.5), (310, 724.5), (320, 723.5), (332, 723),
+            (342, 723.5), (356, 728)]                                                 # where the fist is cut, and closed
+FINGERS_UP = KNUCKLES + [(362, 640), (240, 640), (240, 737)]                        # what goes
+FINGERTIP = [(262, 668), (286, 668), (286, 700), (262, 700)]                        # a fingertip that was cut with her head
+BESIDE_UPPER = [(320, 700), (420, 700), (420, 722), (400, 724), (386, 730), (376, 739), (368, 749), (361, 763), (356, 775),
+                (352, 782), (347, 787), (343, 795), (339.5, 806), (339, 836), (343, 852), (320, 860)]   # beside her upper arm
+JAW = [(286, 655), (296, 664), (306, 670.5), (318, 678.5), (330, 687), (342, 695), (354, 702.5), (368, 709)]
+JAW_RIM = [(298.5, 660.3), (308.5, 666.8), (320.5, 674.8), (332.5, 683.3), (344.5, 691.3)]   # the light just inside it
+JAW_LINE = (70, 20, 12)                     # the dark red-brown line along her chin
+JAW_SHADE = (48, 30, 44)                    # and the darker shade outside it, towards the background
+JAW_LIGHT = (244, 186, 148)
+TEETH, TEETH_LINE = (250, 247, 242), (178, 138, 136)
+
+
+def local_mask(part, points):
+    """A polygon of the picture, as a mask of a part's own pixels."""
+    ox, oy = part.origin
+    return pa.mask_polygon(part.image.size, [(x - ox, y - oy) for x, y in points])
+
+
+def make_fishing_parts():
+    fore = PARTS["fore_l"]
+    data = pa.as_array(fore.image)
+    hand = data[..., 3].copy()                                     # the hand as it was, fingers and all
+    data[..., 3] *= 1.0 - local_mask(fore, FINGERS_UP)
+    line = pa.as_array(pa.Paint(fore.box).line(KNUCKLES, LINE, 5.0).part().image)
+    line[..., 3] *= hand                                           # (not out past the sides of the hand)
+    PARTS["fist_l"] = pa.Part(Image.alpha_composite(pa.as_image(data), pa.as_image(line)), fore.origin, ELBOW_L, "fist_l")
+
+    # Her upper arm without what was painted beside it, under her forearm (it shows when her
+    # elbow opens as she pulls on the rod): only the arm, to its line.
+    upper = PARTS["upper_l"]
+    data = pa.as_array(upper.image)
+    data[..., 3] *= 1.0 - local_mask(upper, BESIDE_UPPER)
+    PARTS["upper_fist"] = upper.with_image(pa.as_image(data))
+
+    head = PARTS["head"]
+    data = pa.as_array(head.image)
+    data[..., 3] *= 1.0 - local_mask(head, FINGERTIP)
+    out = [(x - 1.6, y + 2.4) for x, y in JAW]                    # a little further out from her face
+    jaw = pa.Paint((270, 640, 385, 725)).polygon(stroke(JAW_RIM, 6.0), JAW_LIGHT)
+    jaw.line(out, JAW_SHADE, 8.0).line(JAW, JAW_LINE, 4.5)
+    PARTS["head_jaw"] = head.with_image(pa.as_image(data)).over(jaw)
+
+
+def make_fishing_face():
+    face = {}
+    # Squeezed shut: a ">" and a "<" of lashes, their points towards her nose.
+    for side, eye, (outer_top, mid_top, point, mid_low, outer_low) in (
+            ("l", EYE_L, ((272, 506), (314, 519), (352, 533), (314, 548), (276, 562))),
+            ("r", EYE_R, ((594, 498), (548, 512), (500, 527), (546, 543), (590, 558)))):
+        lashes = [(art.ribbon(art.spline([outer_top, mid_top, point], closed=False, n=8), 11.0, taper=0.45, taper_end=0.0), LASH),
+                  (art.ribbon(art.spline([outer_low, mid_low, point], closed=False, n=8), 11.0, taper=0.45, taper_end=0.0), LASH),
+                  (art.oval(point[0], point[1], 5.5, 5.5), LASH)]
+        face[f"squeeze_{side}"] = face_piece(f"squeeze_{side}", eye, lashes)
+    # Set: her teeth clenched, in a mouth pressed wide.
+    face["mouth_set"] = face_piece("mouth_set", MOUTH, [
+        (art.spline([(398, 620), (436, 615), (474, 620), (479, 633), (474, 646), (436, 651), (398, 646), (393, 633)], n=6), LIP_LINE),
+        (art.spline([(404, 625), (436, 621), (468, 625), (472, 633), (468, 641), (436, 645), (404, 641), (400, 633)], n=6), TEETH),
+        (stroke([(403, 633), (436, 634), (469, 633)], 2.6, taper=0.1), TEETH_LINE),
+        (stroke([(422, 624), (422, 643)], 2.2, taper=0.0), TEETH_LINE),
+        (stroke([(450, 624), (450, 643)], 2.2, taper=0.0), TEETH_LINE)])
+    return face
+
+
+make_fishing_parts()
+FACE.update(make_fishing_face())
+FISTED = {"fore_l": "fist_l", "upper_l": "upper_fist", "head": "head_jaw"}  # the parts a pose with `fist` draws instead
+
 # -------------------------------------------------------------------------------- poses
 VIEW = (-560.0, -1200.0, 1080.0, 1300.0)    # left, top, width, height of the scene, in the picture's pixels, from her feet
 DENSITY = 0.32                              # frame pixels to one pixel of the picture
@@ -545,9 +620,10 @@ REST = dict(
     strand_l=0.0, strand_r=0.0,   # the hanging locks of hair: their ends pushed sideways (pixels)
     skirt=0.0,                # the hem of her skirt pushed sideways (pixels)
     flare=0.0,                # her skirt flared out (0 to 1: a twirl)
-    eyes="open",              # "open", "half", "shut", "glad", "wink" (her left eye glad), or a pair (left, right)
-    mouth="grin",             # "grin" (the picture's), "smile", "small", "o", "kiss", "cry"
+    eyes="open",              # "open", "half", "shut", "glad", "wink" (her left eye glad), "squeeze", or a pair (left, right)
+    mouth="grin",             # "grin" (the picture's), "smile", "small", "o", "kiss", "cry", "set" (teeth clenched)
     fore_back=False,          # the peace-sign hand drawn behind her head (when it is lowered behind her hair)
+    fist=False,               # that hand closed into a fist round a fishing rod (and her chin's edge drawn in)
     behind=(), before=(),     # things drawn behind her and in front of her: put(...) entries
     smear=(),                 # widths drawn and laid over each other, faint: the blur of a spin
 )
@@ -634,7 +710,7 @@ def draw(pose, density, smooth=2):
     if isinstance(eyes, str):
         eyes = {"wink": ("open", "glad")}.get(eyes, (eyes, eyes))
     for name in order:
-        part = PARTS[name]
+        part = PARTS[FISTED.get(name, name) if p["fist"] else name]
         if name == "body":
             part = skirted(part, p)
         elif name == "strand_l" and slack(p["strand_l"]):
@@ -972,6 +1048,70 @@ def falling(t):
                 flare=0.7 + 0.08 * math.sin(a + 1.0), strand_l=-16.0 + 3.0 * math.sin(a), strand_r=16.0 + 3.0 * math.sin(a + 1.0))
 
 
+# Fishing: the app draws the rod from the "grip" of each clip (see GRIPS), so her fist stays on
+# it in every frame, whatever the rest of her does.
+FIST = (312.0, 745.0)                       # the middle of her fist, as the picture has her hand
+GRIPS = {"fish_hold": FIST,                 # where her fist holds the rod while she waits: where the picture has it
+         "fish_reel": (342.0, 752.0)}       # and while she reels in, leaning back: closer in to her
+
+
+def holding(pose, at):
+    """The pose with the arm that makes the peace sign turned at the shoulder and the elbow so
+    that the middle of her fist is at `at` (the picture's pixels), however the rest of her has
+    moved; of the two ways the elbow could bend, the one nearer the picture's."""
+    m, _ = matrices({**pose, "arm_l": 0.0, "fore": 0.0})
+    tx, ty = pa.apply(np.linalg.inv(m["upper_l"]), at)           # where `at` is, as the picture has her arm
+    (sx, sy), (ex, ey), (hx, hy) = SHOULDER_L, ELBOW_L, FIST
+    upper, lower = math.hypot(ex - sx, ey - sy), math.hypot(hx - ex, hy - ey)
+    reach = math.hypot(tx - sx, ty - sy)
+    if not abs(upper - lower) < reach < upper + lower:
+        sys.exit(f"her fist cannot reach {at}")
+    bend = math.acos((upper * upper + reach * reach - lower * lower) / (2.0 * upper * reach))
+    best = None
+    for side in (1.0, -1.0):
+        a = math.atan2(ty - sy, tx - sx) + side * bend
+        elbow = (sx + upper * math.cos(a), sy + upper * math.sin(a))
+        arm = math.degrees(a - math.atan2(ey - sy, ex - sx))
+        fore = math.degrees(math.atan2(ty - elbow[1], tx - elbow[0]) - math.atan2(hy - ey, hx - ex)) - arm
+        arm, fore = (arm + 180.0) % 360.0 - 180.0, (fore + 180.0) % 360.0 - 180.0
+        if best is None or abs(arm) + abs(fore) < abs(best[0]) + abs(best[1]):
+            best = (arm, fore)
+    return {**pose, "arm_l": round(best[0], 3), "fore": round(best[1], 3)}
+
+
+def fish_hold(t):
+    """Fishing, waiting for a bite: she stands as in the picture, one foot kicked up behind her
+    and swinging slowly, with the rod (drawn by the app) in the hand that made the peace sign,
+    now a fist round its handle, and her other hand on her skirt. She breathes calmly and watches
+    the float, her head tipped a little towards the water and her eyes lowered; blinks; looks up
+    along the line for a moment, blinks, and looks back down."""
+    b = breathing(t, 4.0)
+    look = bump(t, 1.9, 0.3, 1.0, 0.4)                               # looks up along the line
+    sway = math.sin(2.0 * math.pi * t / 4.0)
+    pose = dict(fist=True, mouth="smile", breath=b, body=0.8 * sway, lean=0.4 * sway,
+                head=-4.0 + 3.5 * look + 1.0 * sway, head_x=-3.0 + 2.5 * look, head_y=4.0 - 2.5 * b - 3.0 * look,
+                leg_b=5.0 * math.sin(2.0 * math.pi * t / 2.0), arm_r=1.5 * math.sin(2.0 * math.pi * t / 4.0 + 0.6))
+    if look > 0.5:
+        pose["eyes"] = blink(t, (2.6,), 10)
+    else:
+        pose["eyes"] = "shut" if 1.0 <= t < 1.1 else "half"
+    return holding(pose, GRIPS["fish_hold"])
+
+
+def fish_reel(t):
+    """Fishing, reeling in a catch: up on both feet and braced, she leans back and pulls in
+    small, quick tugs, two to the loop, her eyes squeezed shut and her teeth set, the rod (drawn
+    by the app, bent) in her fist; her other arm swings back with each tug."""
+    u = (t / 0.4) % 1.0
+    tug = math.sin(math.pi * u ** 0.6)                               # quickly back, and slowly forward again
+    pose = dict(fist=True, legs="stand", eyes="squeeze", mouth="set", breath=0.5 + 0.5 * tug,
+                lean=5.0 + 3.5 * tug, body=3.0 + 2.5 * tug, head=2.0 + 2.5 * tug, head_x=-2.0, head_y=2.0 * tug,
+                squash=0.012 * tug, arm_r=-6.0 - 8.0 * tug,
+                leg_f=10.0, leg_b=-6.0,              # her front foot forward and the other back,
+                lift_f=-4.2, lift_b=0.8)             # moved so that, turned, both soles are on the floor
+    return holding(pose, GRIPS["fish_reel"])
+
+
 def prepare(poses, fps, loops):
     """Follow-through: the hanging locks of her hair and the hem of her skirt are on springs, so
     they start late, swing past and settle after whatever she does."""
@@ -1007,6 +1147,8 @@ CLIPS = {
     "dance_happy_hop": ("Happy Hop", happy_hop, 2.0, 20, 0.75),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
 }
 
 SHOWCASE = [
@@ -1092,8 +1234,10 @@ def main():
         save_parts(args[0] if args else "parts")
         return
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
+    # (Points are given from her feet, as VIEW is.)
+    points = {key: {"grip": (x - FEET[0], y - FEET[1])} for key, (x, y) in GRIPS.items()}
     manifest = art.build_pack(PACK, "Hana", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only,
-                              quality=QUALITY, facing="left")
+                              quality=QUALITY, facing="left", points=points)
     if not only or "idle" in only:
         # The walk is made for the speed the app moves her at, which goes by the height of the idle clip.
         idle_clip = manifest["clips"]["idle"]
