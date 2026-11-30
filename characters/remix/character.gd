@@ -29,6 +29,8 @@ const EQ_BARS := [Color("#ff5fd2"), Color("#ffe45c"), Color("#3cf2ff"), Color("#
 
 ## Thickness of the dark outline round every part.
 const OUTLINE_WIDTH := 0.013
+## How far above the middle of his head the top of his headphones' band is, where a hat sits.
+const HAT_ABOVE := 0.26
 
 
 func _init() -> void:
@@ -43,6 +45,9 @@ func _init() -> void:
 	# 0.042 x 0.12 x 2.3 = 0.0116 heights a second (see paint). Drawing Remix anew just often
 	# enough for that (3.5 times a second at 150 pixels tall) looks the same as 10 times a second.
 	ambient_speed = 0.0116
+	hat_width = 0.42  # (a little narrower than his head, between the ear cups)
+	hat_height = 0.95  # (the top of his headphones, standing: see hat_spot)
+	main_colour = SHELL.lerp(HOODIE, 0.5)  # (his shell and his hoodie: what a colour variant turns)
 
 
 ## Draws Remix for one frame, standing upright and facing right (see [method DrawnCharacter.paint]).
@@ -51,7 +56,7 @@ func paint(p: Painter, frame: CharacterFrame) -> void:
 	# The hips drop when crouching; the body sits on the hips.
 	var hip_y := 0.265 - 0.15 * limbs.crouch
 	var torso_bottom := hip_y - 0.03
-	var torso_top := hip_y + 0.25
+	var torso_top := _torso_top(limbs)  # (hip_y + 0.25)
 	# A flash on every beat while dancing, used by the headphone lights.
 	var pulse := frame.energy * exp(-Ease.frac(frame.beat) * 4.0)
 
@@ -125,10 +130,15 @@ func _draw_torso(p: Painter, bottom: float, top: float, frame: CharacterFrame) -
 		p.oval(PINK, ex, ey, 0.013, 0.013)
 
 
+## Where the top of his body is (his shoulders), in the painter's units: lower as he crouches.
+static func _torso_top(limbs: LimbPose) -> float:
+	return 0.265 - 0.15 * limbs.crouch + 0.25
+
+
 ## Where Remix's front (right) hand is, holding a fishing rod (see [method CharacterBase.grip]).
 func grip(frame: CharacterFrame) -> Vector2:
 	var limbs := frame.limbs
-	var torso_top := 0.265 - 0.15 * limbs.crouch + 0.25
+	var torso_top := _torso_top(limbs)
 	var arm := _arm(1, torso_top, limbs.arm_r, limbs.elbow_r)
 	# (The painter's y goes up; a grip's goes down.)
 	return Vector2(arm[3].x, -arm[3].y)
@@ -137,6 +147,18 @@ func grip(frame: CharacterFrame) -> Vector2:
 ## The white glove at the grip.
 func grip_colour(_frame: CharacterFrame) -> Color:
 	return WHITE
+
+
+## Where his hat sits (see [method CharacterBase.hat_spot]): on the top of his headphones' band,
+## turning with his head about his neck, as [method paint] turns it, and going down as he crouches.
+func hat_spot(frame: CharacterFrame) -> Vector4:
+	var limbs := frame.limbs
+	var torso_top := _torso_top(limbs)
+	# (The painter's y goes up; a hat spot's goes down.)
+	var pivot := Vector2(0.0, -(torso_top - 0.01))
+	var top := Vector2(0.0, -(torso_top + 0.175 + limbs.head_bob + HAT_ABOVE))
+	var at := pivot + (top - pivot).rotated(limbs.head_tilt * Ease.DEG)
+	return Vector4(at.x, at.y, hat_width, limbs.head_tilt)
 
 
 ## Where one arm's shoulder, elbow, wrist and hand are, in the painter's units: [param side] is -1

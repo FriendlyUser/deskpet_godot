@@ -9,12 +9,22 @@ extends CharacterBase
 ## time the mate does what it is for, with the idle picture standing in for the moment that
 ## takes, and is dropped again by [method release_unused] once it has not been shown for a while.
 
+## The narrowest and the widest a hat is drawn, in character heights, whatever the picture says.
+const HAT_WIDTHS := Vector2(0.18, 0.6)
 ## Which clip stands in when the one asked for was not supplied.
 const FALLBACKS := {
 	"fall": ["drag"],
 	"drag": ["fall"],
 	"sleep": ["sit"],
 }
+
+## Where a hat sits in the clips whose own pictures do not say it well ("hats" in character.json):
+## clip key -> false for no hat in that clip, a [Vector4] for one place in every frame (x forward of
+## the middle and y up from the feet, its width, in character heights, and its tilt in degrees,
+## forward), or a [HatSpots.Rule] that puts right the places found in its frames (or turns the hat
+## round with the buddy: see [method hat_turn]). Every other clip has its hat where the top of the
+## head is in each frame (see [method hat_spot]).
+var hats := {}
 
 var _clips: Dictionary = {}  # clip key (String) -> LazyClip
 var _idle: LazyClip
@@ -47,6 +57,18 @@ static func create(character_id: String, name: String, clips: Dictionary, height
 		return "The idle clip could not be read."
 	c._idle_height = maxf(1.0, idle.content_height)
 	c.aspect_ratio = clampf(idle.content_width / maxf(1.0, idle.content_height), 0.3, 2.5)
+	# A hat is as wide as the top of its head usually is when it stands about: the same in every
+	# frame, so it neither grows nor shrinks as the buddy moves.
+	var widths := PackedFloat32Array()
+	for spot in idle.hats:
+		if spot.is_finite():
+			widths.append(spot.z)
+	if not widths.is_empty():
+		widths.sort()
+		c.hat_width = clampf(widths[widths.size() >> 1] * idle.scale / c._idle_height, HAT_WIDTHS.x, HAT_WIDTHS.y)
+	var usual := HatSpots.usual(idle)
+	if usual.is_finite():
+		c.hat_height = clampf(-usual.y, 0.3, 1.2)
 
 	var dance_keys: Array[String] = []
 	for key: String in clips.keys():
@@ -285,8 +307,56 @@ func grip_colour(frame: CharacterFrame) -> Color:
 	return clip.grip_colour if clip != null and clip.has_grip() else Color.TRANSPARENT
 
 
+## Where a hat sits in the picture [param frame] shows (see [method CharacterBase.hat_spot]): on the
+## top of the head as it was found in that picture when the clip was loaded, as wide as
+## [member hat_width]; or where [member hats] says for its clip.
+func hat_spot(frame: CharacterFrame) -> Vector4:
+	var clip := _clip_for(frame.clip)
+	if clip == null:
+		return Vector4(NAN, NAN, NAN, NAN)
+	var given: Variant = hats.get(clip.key)
+	if given is Vector4:
+		var spot: Vector4 = given
+		return Vector4(spot.x * natural_facing, -spot.y, spot.z, spot.w * natural_facing)
+	if given is bool:
+		return Vector4(NAN, NAN, NAN, NAN)  # (false: no hat in this clip)
+	var i := clip.frame_index(frame.clip_time)
+	var rule := given as HatSpots.Rule
+	if rule != null:
+		i = rule.frame_for(i, clip.hats.size())
+	if i < 0 or i >= clip.hats.size() or not clip.hats[i].is_finite():
+		return Vector4(NAN, NAN, NAN, NAN)
+	var found := clip.hats[i]
+	var k := clip.scale / _idle_height
+	var spot := Vector4((found.x - clip.anchor_x) * k, (found.y - clip.anchor_y) * k, hat_width, 0.0)
+	if rule != null:
+		spot += Vector4(rule.shift.x * natural_facing, -rule.shift.y, 0.0, rule.tilt * natural_facing)
+		if rule.width > 0.0:
+			spot.z = rule.width
+	return spot
+
+
+## How wide a hat on its head is in [param frame], as a share of its width (see [method
+## CharacterBase.hat_turn]): 1, but where character.json says the buddy turns round ([member
+## HatSpots.Rule.turn], worked out as the clip is loaded: [member SpriteClip.hat_turns]).
+func hat_turn(frame: CharacterFrame) -> float:
+	var clip := _clip_for(frame.clip)
+	if clip == null or clip.hat_turns.is_empty():
+		return 1.0
+	var i := clip.frame_index(frame.clip_time)
+	return clip.hat_turns[i] if i >= 0 and i < clip.hat_turns.size() else 1.0
+
+
 ## Draws the character for one frame (see [method CharacterBase.draw_character]).
 func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
+	draw_picture(canvas.get_canvas_item(), xform, height, frame)
+
+
+## Draws the picture for one frame onto the canvas item [param item] of the [RenderingServer], as
+## [method draw_character] does onto a node's (which is this onto the node's own item; [MateView]
+## draws a picture in a colour variant onto an item of its own, through the variant's shader). The
+## item is left drawing with [param xform].
+func draw_picture(item: RID, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	var clip := _clip_for(frame.clip)
 	# Without an idle clip there is nothing to show. That only happens if its files have
 	# gone since the pack was opened, and it is in the log.
@@ -295,6 +365,8 @@ func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame
 
 	var texture := clip.frame_at(frame.clip_time)
 	var s := height / _idle_height * clip.scale
-	canvas.draw_set_transform_matrix(xform)
-	canvas.draw_texture_rect(texture,
-		Rect2(-clip.anchor_x * s, -clip.anchor_y * s, clip.frame_size.x * s, clip.frame_size.y * s), false)
+	# (The same as draw_set_transform_matrix and draw_texture_rect on the node, without their check
+	# that this is inside its _draw(), so a test can draw a picture without a screen.)
+	RenderingServer.canvas_item_add_set_transform(item, xform)
+	RenderingServer.canvas_item_add_texture_rect(item,
+		Rect2(-clip.anchor_x * s, -clip.anchor_y * s, clip.frame_size.x * s, clip.frame_size.y * s), texture.get_rid())

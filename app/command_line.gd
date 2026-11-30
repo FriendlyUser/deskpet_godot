@@ -18,6 +18,10 @@ Usage: BuddyStudioDesktop [options]
 
 Running the mates
   --character <id>            Start with this character (a folder name, such as kori or remix)
+  --hat <id>                  Put this hat on every mate for this run: party, crown, top_hat,
+                              cowboy, witch, bobble, chef, santa, flowers, bow, or none
+  --colour <id>               Show every mate in these colours for this run: rose, gold, mint,
+                              sky, lilac, midnight, snow, or own (its own colours)
   --characters <folder>       Also look for character folders here (searched first)
   --config <file>             Also read toolkit settings from this JSON file (see config/)
   --studio                    Open Buddy Studio (settings, and making and editing buddies)
@@ -69,12 +73,20 @@ const FEATURE_OPTIONS := {
 	"--fish": ["fishing"],
 	"--fish-soon": ["fishing"],
 	"--timer": ["timers"],
+	"--hat": ["hats"],
+	"--colour": ["colours"],
 	"--import-inbox": ["inbox"],
 }
 
 
 ## The character to start with, or "" for the saved one.
 var character := ""
+## The hat every mate wears for this run (--hat): one of [constant HatArt.HATS], "none", or "" for
+## each mate's own.
+var hat := ""
+## The colours every mate is shown in for this run (--colour): one of
+## [constant ColourVariants.VARIANTS], "own", or "" for each mate's own.
+var colour := ""
 ## An extra folder to look for characters in, or "".
 var characters_folder := ""
 ## An extra settings file, or "".
@@ -187,6 +199,14 @@ static func parse(args: PackedStringArray) -> CommandLine:
 		match word:
 			"--character":
 				o.character = next
+			"--hat":
+				o.hat = next.to_lower()
+				if next != "" and o.hat != "none" and not HatArt.HATS.has(o.hat):
+					o.problem = "--hat takes one of: %s or none (not \"%s\")" % [", ".join(HatArt.HATS), next]
+			"--colour", "--color":
+				o.colour = next.to_lower()
+				if next != "" and o.colour != "own" and not ColourVariants.VARIANTS.has(o.colour):
+					o.problem = "--colour takes one of: %s or own (not \"%s\")" % [", ".join(ColourVariants.VARIANTS), next]
 			"--characters":
 				o.characters_folder = next
 			"--config":

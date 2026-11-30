@@ -7,6 +7,12 @@
 | --- | --- |
 | `--studio` | opens Buddy Studio on its own, without a buddy |
 | `--character kori` | starts as this character, this time only |
+@if hats
+| `--hat crown` | puts this hat on every buddy, this time only (`none` for none) |
+@end
+@if colours
+| `--colour mint` | shows every buddy in these colours, this time only (`own` for its own) |
+@end
 | `--fresh` | ignores your saved settings this time, and saves none |
 | `--inside` | keeps the buddies inside the app's window, as on a phone |
 | `--dance` | starts with the dance party on |

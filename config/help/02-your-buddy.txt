@@ -70,6 +70,17 @@ Now and then your buddy climbs up onto one of your other windows: it walks over,
 Right-click your buddy > **Climb onto a window** sends it up the nearest window it can reach, and **Get down** brings it back to the floor. {app} only looks at where your windows are, about once a second, the way any program may: it never reads what is in them, and adds nothing to the other programs. (Windows, and Linux under X11. Switch it off with **Perch on other windows** in *Settings*.)
 
 @end
+@if hats colours
+## Hats and colours
+@if hats
+Right-click your buddy > **Hat** and pick one: a party hat, a crown, a top hat, a cowboy hat, a witch's hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a bow. It stays on its head whatever your buddy does, walking, dancing, sitting, napping or flying through the air, and turns round with it. **No hat** takes it off again.
+@end
+@if colours
+Right-click your buddy > **Colour** to see it in other colours: rose, gold, mint, sky, lilac, midnight or snow. All of its colours change together, so it still looks like itself, and people keep their own skin. **Its own colours** puts it back.
+@end
+Each buddy has its own, so two of the same buddy can look different. You can choose them on the **This mate** card of *Settings* too.
+
+@end
 @if moods
 ## Moods
 @if feeding

@@ -4,7 +4,24 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 
 | Card | What is on it |
 | --- | --- |
+@if hats colours
+@if hats
+@if colours
+| **This mate** | The buddy's character, size, hat and colours, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@if not colours
+| **This mate** | The buddy's character, size and hat, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@end
+@if not hats
+| **This mate** | The buddy's character, size and colours, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@end
+@if not hats
+@if not colours
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@end
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo, and **Smoothness**. |
 @if petting
 @if feeding

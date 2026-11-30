@@ -19,3 +19,5 @@ var energy := 0.0
 var trail := 0.0
 ## How tall the character is drawn, in pixels (the same as the height it is given to draw at).
 var height := 150.0
+## The colour variant it is drawn in ([ColourVariants]): "" for its own colours.
+var colour := ""

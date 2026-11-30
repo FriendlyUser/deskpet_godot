@@ -3,8 +3,9 @@ extends ScrollContainer
 ##
 ## It is the first tab of Buddy Studio on a computer, and the whole of the settings screen on a
 ## phone (see [Platform]). The cards:
-## [br]- [b]This mate[/b]: which character it is and how big, and a button that opens that
-##   character in the Studio's editor (only when a mate opened the page).
+## [br]- [b]This mate[/b]: which character it is and how big, the hat it wears ([HatArt]) and the
+##   colours it is shown in ([ColourVariants]) where the build has them, and a button that opens
+##   that character in the Studio's editor (only when a mate opened the page).
 ## [br]- [b]What the mates do[/b]: wandering, dancing and doing actions on their own, bumping into
 ##   each other and meeting up, gravity, sparkles, the tempo.
 ## [br]- [b]Petting and treats[/b]: a switch for each of petting, treats and moods, and how to
@@ -47,6 +48,8 @@ var _switches := {}  # setting name -> CheckButton
 var _characters: Array[CharacterLibrary.CharacterInfo] = []
 var _character: OptionButton
 var _size: OptionButton
+var _hat: OptionButton  # (null when the build has no hats)
+var _colour: OptionButton  # (null when the build has no colour variants)
 var _tempo: OptionButton
 var _fps: OptionButton
 var _ui_scale: OptionButton
@@ -120,6 +123,18 @@ func _build() -> void:
 			_size.add_item(Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}))
 		_size.item_selected.connect(_on_size_selected)
 		StudioUI.field(mate, Labels.text("settings.size"), _size, 150, 110)
+		if Features.in_build("hats"):
+			_hat = OptionButton.new()
+			for hat: String in [""] + HatArt.HATS:
+				_hat.add_item(HatArt.shown_name(hat))
+			_hat.item_selected.connect(_on_hat_selected)
+			StudioUI.field(mate, Labels.text("settings.hat"), _hat, 150, 110)
+		if Features.in_build("colours"):
+			_colour = OptionButton.new()
+			for colour: String in [""] + ColourVariants.VARIANTS:
+				_colour.add_item(ColourVariants.shown_name(colour))
+			_colour.item_selected.connect(_on_colour_selected)
+			StudioUI.field(mate, Labels.text("settings.colour"), _colour, 150, 110)
 		if not desktop:
 			mate.add_child(StudioUI.note(Labels.text("settings.touch_help")))
 		elif not _studio.compact:
@@ -430,6 +445,10 @@ func _show_settings() -> void:
 				_character.select(_character.item_count - 1)
 		_show_choice(_size, MateSettings.SIZES, mate.settings.scale,
 			Labels.text("menu.size_percent", {"percent": roundi(mate.settings.scale * 100.0)}))
+		if _hat != null:
+			_hat.select(([""] + HatArt.HATS).find(mate.settings.hat))
+		if _colour != null:
+			_colour.select(([""] + ColourVariants.VARIANTS).find(mate.settings.colour))
 	_loading = false
 	_show_saving()
 
@@ -744,6 +763,20 @@ func _on_size_selected(index: int) -> void:
 	var mate := _mate()
 	if not _loading and mate != null:
 		mate.set_scale(MateSettings.SIZES[index])
+		_show_saving()
+
+
+func _on_hat_selected(index: int) -> void:
+	var mate := _mate()
+	if not _loading and mate != null:
+		mate.set_hat(([""] + HatArt.HATS)[index])
+		_show_saving()
+
+
+func _on_colour_selected(index: int) -> void:
+	var mate := _mate()
+	if not _loading and mate != null:
+		mate.set_colour(([""] + ColourVariants.VARIANTS)[index])
 		_show_saving()
 
 

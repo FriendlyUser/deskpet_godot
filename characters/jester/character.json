@@ -19,6 +19,33 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_cartwheels": {
+      "hold": [
+        [
+          12,
+          22
+        ],
+        [
+          35,
+          47
+        ]
+      ]
+    },
+    "dance_banana_slip": {
+      "hold": [
+        [
+          25,
+          32
+        ]
+      ]
+    }
+  },
+  "skin": [
+    "#ffead2",
+    "#ffded2",
+    "#f6baae"
+  ],
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",

@@ -85,6 +85,8 @@ const DEFAULTS := {
 	"menu.check_characters": "Check characters...",
 	"menu.size": "Size",
 	"menu.size_percent": "{percent}%",
+	"menu.hat": "Hat",
+	"menu.colour": "Colour",
 	"menu.add_mate": "Add another mate",
 	"menu.remove_mate": "Remove this mate",
 	"menu.always_on_top": "Always on top",
@@ -113,6 +115,28 @@ const DEFAULTS := {
 	"menu.get_down": "Get down",
 	"menu.bed": "Go to bed",
 	"menu.trampoline": "Bounce on the trampoline",
+
+	# ---- Hats and colours (ui/hat_art.gd, ui/colour_variants.gd): "hat.<id>" for each hat, ----------
+	# ---- "colour.<id>" for each colour variant -----------------------------------------------------
+	"hat.none": "No hat",
+	"hat.party": "Party hat",
+	"hat.crown": "Crown",
+	"hat.top_hat": "Top hat",
+	"hat.cowboy": "Cowboy hat",
+	"hat.witch": "Witch's hat",
+	"hat.bobble": "Bobble hat",
+	"hat.chef": "Chef's hat",
+	"hat.santa": "Santa hat",
+	"hat.flowers": "Flower crown",
+	"hat.bow": "Bow",
+	"colour.own": "Its own colours",
+	"colour.rose": "Rose",
+	"colour.gold": "Gold",
+	"colour.mint": "Mint",
+	"colour.sky": "Sky",
+	"colour.lilac": "Lilac",
+	"colour.midnight": "Midnight",
+	"colour.snow": "Snow",
 
 	# ---- Break reminders (see app/break_reminders.gd). "break.message_<id>" is what the buddy -------
 	# ---- with that id says; any other buddy says "break.message". ---------------------------------
@@ -273,6 +297,8 @@ const DEFAULTS := {
 	"settings.mate": "This mate",
 	"settings.character": "Character",
 	"settings.size": "Size",
+	"settings.hat": "Hat",
+	"settings.colour": "Colour",
 	"settings.edit_character": "Edit this character...",
 	"settings.touch_help": "Tap the mate to poke it, double-tap to make it dance, drag it to carry it, and hold a finger on it for the menu.",
 	"settings.behaviour": "What the mates do",

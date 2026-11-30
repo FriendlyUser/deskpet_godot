@@ -19,6 +19,9 @@ extends SceneTree
 ## [br]- BENCH_SOAK (1: every 15 seconds switch every mate to another character and the dance
 ##   party on or off, and print the memory, to show it settles rather than grows): for "app".
 ## [br]- BENCH_FRAMES: how many frames the brain and drawing parts simulate (default 1200).
+## [br]- BENCH_HAT, BENCH_COLOUR: for "draw", every mate wears this hat ([constant HatArt.HATS]) and is
+##   shown in this colour variant ([constant ColourVariants.VARIANTS]); default none. (For "app", the
+##   app's own --hat and --colour do the same.)
 ##
 ## Times are wall-clock times on this machine; compare runs on the same machine.
 
@@ -159,7 +162,8 @@ static func _new_brain(clock: BeatClock, conductor: Conductor, settings: AppSett
 # ---- Drawing --------------------------------------------------------------------------------
 
 func _bench_draw() -> void:
-	print("\nDrawing: microseconds per frame in _draw (shadow, character, particles), %d frames" % _frames)
+	print("\nDrawing: microseconds per frame in _draw (shadow, character, hat, particles), %d frames%s" % [_frames,
+		", wearing %s, in %s" % [_env("BENCH_HAT", "no hat"), _env("BENCH_COLOUR", "its own colours")]])
 	print("  (headless, so this is the script's own work; the graphics driver's is not included)")
 	var library := CharacterLibrary.new()
 	library.workshop = []  # (no Steam here, and no Workshop buddies to ask it for)
@@ -176,6 +180,7 @@ func _bench_draw() -> void:
 		view.brain = brain
 		view.character_height = 150.0
 		view.use_character(character)
+		view.set_look(_env("BENCH_HAT", ""), _env("BENCH_COLOUR", ""))
 		root.add_child(view)
 		for i in range(_frames):
 			if i == _frames / 2:

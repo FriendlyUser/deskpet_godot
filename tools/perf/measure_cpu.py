@@ -95,6 +95,13 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
                    ["--timer", "25"]),
     "remix-timer": ("Remix (drawn in code) standing about with a 25-minute timer counting down",
                     {**STILL, "mates": [{"character": "remix"}]}, ["--timer", "25"]),
+    # (A hat and a colour variant: to compare with kori-still, remix-still and kori-dance.)
+    "kori-dressed": ("Kori standing about in a top hat, in mint (drawn through the colour shader)",
+                     {**STILL, "mates": [{"character": "kori", "hat": "top_hat", "colour": "mint"}]}, []),
+    "remix-dressed": ("Remix (drawn in code) standing about in a party hat, in gold",
+                      {**STILL, "mates": [{"character": "remix", "hat": "party", "colour": "gold"}]}, []),
+    "kori-dressed-dance": ("Kori dancing in a crown, in rose",
+                           {**STILL, "mates": [{"character": "kori", "hat": "crown", "colour": "rose"}]}, ["--dance"]),
 }
 DEFAULT_SCENARIOS = ["kori-still", "lark-still", "remix-still", "three-still", "kori-dance", "kori-nap", "kori-fish"]
 

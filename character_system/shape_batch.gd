@@ -226,12 +226,20 @@ static func _without_repeats(points: PackedVector2Array) -> PackedVector2Array:
 ## transform is set back to none first, and left like that. Call it from the canvas's
 ## [code]_draw()[/code].
 func draw_on(canvas: CanvasItem) -> void:
+	draw_on_item(canvas.get_canvas_item())
+
+
+## Like [method draw_on], onto the canvas item [param item] of the [RenderingServer] (one a node made
+## for itself to draw on, say: see [MateView]).
+func draw_on_item(item: RID) -> void:
 	if is_empty():
 		return
 	# (The same as canvas.draw_set_transform_matrix, without its check that this is inside
 	# _draw(), so a test can draw a character without a screen.)
-	RenderingServer.canvas_item_add_set_transform(canvas.get_canvas_item(), Transform2D.IDENTITY)
-	draw_here(canvas)
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D.IDENTITY)
+	RenderingServer.canvas_item_add_triangle_array(item, indices, vertices, colors)
+	sent += 1
+	clear()
 
 
 ## Like [method draw_on], but draws the batch with whatever transform the canvas is drawing

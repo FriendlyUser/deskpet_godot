@@ -114,6 +114,10 @@
     "bed": true,
     // "Bounce on the trampoline" in a mate's menu: it bounces on one a few times.
     "trampoline": true,
+    // "Hat" in a mate's menu (and on the Settings page): it wears one of ten hats, or none.
+    "hats": true,
+    // "Colour" in a mate's menu (and on the Settings page): it is shown in other colours.
+    "colours": true,
     // Each buddy can remind the player to take a break.
     "break_reminders": true,
     // "Timer" in a mate's menu: a timer counts down above it and it rings when the time is up, or

@@ -3,10 +3,18 @@ class_name HatArt
 ## toys ([ToyArt]), so they are as sharp at every size and need no pictures.
 ##
 ## A hat is built in pixels around the middle of its base, which sits on the top of the head at
-## (0, 0), with up as -y; [param width] is the head's width there, and the hat is sized from it. The
-## transform [param xform] then puts the hat on the head where it is in this frame, turned with it
-## (see [method MateView.hat_transform]); it never scales, so a hat's soft edge stays one pixel wide
-## however big the mate is.
+## (0, 0), with up as -y and the back of the head at +x; [param width] is how wide it is drawn there,
+## and the hat is sized from it.
+## The transform [param xform] then puts it on the head where the head is in this frame
+## ([method CharacterBase.hat_spot]): it is the body's own transform ([method
+## MateRenderer.character_transform]) times the spot's, so the hat leans, spins, squashes and turns
+## round with the buddy, and a hat that is not the same on both sides (the bow, the witch's tip, the
+## floppy Santa hat) is mirrored when the buddy turns to face the other way. Where a picture buddy
+## spins round like a coin, its hat narrows with it ([method CharacterBase.hat_turn]).
+##
+## A hat looks the same in every frame but for where it is, so each is worked out once for a width
+## and kept ([method add_kept]), as the toys' parts are: about 10 to 20 shapes, a few hundred
+## microseconds to work out and a few microseconds to copy.
 
 ## Every hat, in the order the menu offers them. "" is no hat.
 const HATS := ["party", "crown", "top_hat", "cowboy", "witch", "bobble", "chef", "santa", "flowers", "bow"]
@@ -14,6 +22,10 @@ const HATS := ["party", "crown", "top_hat", "cowboy", "witch", "bobble", "chef",
 ## How far down the head a hat comes, as a share of its width: it sits on the head, not on top of
 ## the hair's very tip.
 const SINK := 0.1
+## How many hats (each hat at each width it is drawn at) are kept at most (see [method add_kept]):
+## each buddy and size wears its hat at a width of its own, and this is plenty for a crowd of them.
+## Past that, the one kept longest is let go of first.
+const KEPT_HATS := 16
 
 const PARTY := Color("#ff6fb1")
 const PARTY_DOTS := [Color("#ffe066"), Color("#6fd8ff"), Color("#9cf07a")]
@@ -48,6 +60,10 @@ const BOW := Color("#ff5a8a")
 const BOW_DARK := Color("#d63c6c")
 const OUTLINE := Color(0.12, 0.1, 0.14, 0.55)
 
+# The hats kept by add_kept: Vector2i(place in HATS, width in whole pixels) -> ShapeBatch, oldest
+# first (a Dictionary keeps the order things went into it).
+static var _kept_hats := {}
+
 
 ## The menu's name for [param hat] ("" for none).
 static func shown_name(hat: String) -> String:
@@ -59,8 +75,49 @@ static func is_known(hat: String) -> bool:
 	return hat == "" or hat in HATS
 
 
+## Adds [param hat] to [param batch], about [param width] pixels wide at its base (to the whole
+## pixel), placed by [param xform] (see the class description): copied from the hat worked out for
+## that width the first time it was asked for, and kept (at most [constant KEPT_HATS] of them).
+## Exactly the shapes [method add] would add for that whole width. Nothing for "" or a hat it does
+## not know.
+static func add_kept(batch: ShapeBatch, hat: String, width: float, xform: Transform2D) -> void:
+	var which := HATS.find(hat)
+	var pixels := roundi(width)
+	if which < 0 or pixels <= 0:
+		return
+	var key := Vector2i(which, pixels)
+	var kept: ShapeBatch = _kept_hats.get(key)
+	if kept == null:
+		if _kept_hats.size() >= KEPT_HATS:
+			_kept_hats.erase(_kept_hats.keys()[0])  # (the one kept longest)
+		kept = ShapeBatch.new()
+		add(kept, hat, pixels, Transform2D.IDENTITY)
+		_kept_hats[key] = kept
+	batch.add_batch(kept, xform)
+
+
+## The transform that puts a hat on the head at [param spot] ([method CharacterBase.hat_spot]) of a
+## character [param h] pixels tall whose pictures face [param forward] (1 right, -1 left: its
+## [member CharacterBase.natural_facing]), in the character's own pixels (its feet at the origin,
+## before it is turned round): there, tilted as the spot says, sunk into it a little ([constant SINK]),
+## and turned so that its +x side (the Santa hat's flop, the witch hat's tip) is at the back of the
+## head; [param turn] of its width across, as the head turns round ([method
+## CharacterBase.hat_turn]). Times the character's own transform it is the [param xform] for
+## [method add].
+static func place(spot: Vector4, h: float, forward: int = 1, turn: float = 1.0) -> Transform2D:
+	return Transform2D(deg_to_rad(spot.w), Vector2(spot.x, spot.y) * h) * Transform2D(0.0, Vector2(0.0, SINK * spot.z * h)) \
+			* Transform2D(Vector2((-1.0 if forward >= 0 else 1.0) * turn, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
+
+
+## How far [param hat], [param width] wide, reaches above the top of the head it sits on (in the
+## same units as the width): what the mate's window needs above the head for it.
+static func reach_of(hat: String, width: float) -> float:
+	return maxf(0.0, height_of(hat) - SINK) * width if hat != "" else 0.0
+
+
 ## Adds [param hat] to [param batch], [param width] pixels wide at its base, placed by [param xform]
-## (see the class description). Nothing for "" or a hat it does not know.
+## (see the class description), worked out afresh (see [method add_kept]). Nothing for "" or a hat it
+## does not know.
 static func add(batch: ShapeBatch, hat: String, width: float, xform: Transform2D) -> void:
 	if width <= 0.0:
 		return
@@ -104,8 +161,8 @@ static func height_of(hat: String) -> float:
 	return 0.0
 
 
-# A cone of [param color] from a base [param w] wide at [param base_y] up to a tip at [param tip],
-# leaning to the side by [param lean].
+# A cone from a base [param w] wide at [param base_y] up to a tip at [param tip_y], leaning to the
+# side by [param lean].
 static func _cone(w: float, base_y: float, tip_y: float, lean: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(-0.5 * w, base_y), Vector2(0.5 * w, base_y), Vector2(lean, tip_y)])
 
@@ -128,24 +185,29 @@ static func _party(batch: ShapeBatch, w: float, line: float, xform: Transform2D)
 
 
 static func _crown(batch: ShapeBatch, w: float, line: float, xform: Transform2D) -> void:
-	var half := 0.42 * w
-	# Five points along the top, each a triangle, standing on the band.
+	var half := 0.47 * w
+	# One gold shape: the band, and five points along its top (it is star-shaped round its middle,
+	# so it is one fill and one outline), with a pearl on each point.
+	var crown := PackedVector2Array([Vector2(-half, 0.05 * w), Vector2(half, 0.05 * w)])
+	var tops := PackedVector2Array()
 	for i in range(5):
-		var x := lerpf(-half, half, i / 4.0)
-		var tall := 0.42 if i == 2 else (0.34 if i == 1 or i == 3 else 0.28)
-		var spike := PackedVector2Array([Vector2(x - 0.13 * w, -0.16 * w), Vector2(x + 0.13 * w, -0.16 * w), Vector2(x, -tall * w - 0.16 * w)])
-		batch.add_fill(spike, GOLD, xform)
-		batch.add_outline(spike, GOLD_DARK, line, xform)
-		batch.add_fill(Painter.ellipse_pixels(Vector2(x, -tall * w - 0.17 * w), 0.04 * w, 0.04 * w), GOLD_LIGHT, xform)
-	var band := Painter.round_rect_pixels(Vector2(0.0, -0.06 * w), 2.0 * half + 0.1 * w, 0.22 * w, 0.03 * w)
-	batch.add_fill(band, GOLD, xform)
-	batch.add_outline(band, GOLD_DARK, line, xform)
-	# Three jewels in the band.
-	var jewels := [RUBY, SAPPHIRE, EMERALD]
+		var x := lerpf(half - 0.05 * w, -half + 0.05 * w, i / 4.0)
+		var tall := 0.6 if i == 2 else (0.5 if i == 1 or i == 3 else 0.44)
+		if i > 0:
+			crown.append(Vector2(x + 0.106 * w, -0.2 * w))
+		crown.append(Vector2(x, -tall * w))
+		tops.append(Vector2(x, -tall * w - 0.02 * w))
+	crown.insert(2, Vector2(half, -0.26 * w))
+	crown.append(Vector2(-half, -0.26 * w))
+	batch.add_fill(crown, GOLD, xform)
+	batch.add_outline(crown, GOLD_DARK, line, xform)
+	for at in tops:
+		batch.add_fill(Painter.ellipse_pixels(at, 0.045 * w, 0.045 * w), GOLD_LIGHT, xform)
+	# Three jewels in the band, on a lighter stripe.
+	batch.add_fill(Painter.round_rect_pixels(Vector2(0.0, -0.07 * w), 2.0 * half - 0.06 * w, 0.06 * w, 0.03 * w), GOLD_LIGHT, xform)
+	var jewels := [SAPPHIRE, RUBY, EMERALD]
 	for i in range(3):
-		var at := Vector2((i - 1) * 0.3 * w, -0.06 * w)
-		batch.add_fill(Painter.ellipse_pixels(at, 0.06 * w, 0.06 * w), jewels[(i + 1) % 3], xform)
-		batch.add_fill(Painter.ellipse_pixels(at - Vector2(0.02, 0.02) * w, 0.02 * w, 0.02 * w), GOLD_LIGHT, xform)
+		batch.add_fill(Painter.ellipse_pixels(Vector2((i - 1) * 0.3 * w, -0.07 * w), 0.065 * w, 0.065 * w), jewels[i], xform)
 
 
 static func _top_hat(batch: ShapeBatch, w: float, line: float, xform: Transform2D) -> void:
@@ -243,18 +305,44 @@ static func _santa(batch: ShapeBatch, w: float, line: float, xform: Transform2D)
 
 
 static func _flowers(batch: ShapeBatch, w: float, xform: Transform2D) -> void:
-	# Seven small flowers along an arch over the head, with a few leaves between them.
-	for i in range(7):
-		var t := i / 6.0
-		var at := Vector2(lerpf(-0.48, 0.48, t), -0.06 - 0.1 * sin(t * PI)) * w
-		if i % 2 == 1:
-			batch.add_fill(Painter.ellipse_pixels(at + Vector2(0.0, 0.05 * w), 0.07 * w, 0.035 * w), LEAF, xform)
-		var petal_r := 0.055 * w
-		var colour: Color = PETALS[i % PETALS.size()]
-		for k in range(5):
-			var a := k * TAU / 5.0 + i
-			batch.add_fill(Painter.ellipse_pixels(at + Vector2.from_angle(a) * 0.06 * w, petal_r, petal_r), colour, xform)
-		batch.add_fill(Painter.ellipse_pixels(at, 0.04 * w, 0.04 * w), FLOWER_MIDDLE, xform)
+	# Five flowers along an arch over the head, the middle one biggest, with leaves between them.
+	# Each flower is one shape, its five petals round the edge of it, and a middle.
+	for i in range(4):
+		var t := (i + 0.5) / 4.0
+		var at := Vector2(lerpf(-0.42, 0.42, t), -0.02 - 0.12 * sin(t * PI)) * w
+		batch.add_fill(_leaf(at, 0.08 * w, 0.035 * w, (t - 0.5) * 1.2 + (PI if i < 2 else 0.0)), LEAF, xform)
+	for i in range(5):
+		var t := i / 4.0
+		var at := Vector2(lerpf(-0.46, 0.46, t), -0.06 - 0.12 * sin(t * PI)) * w
+		var r := (0.13 if i == 2 else 0.11) * w
+		batch.add_fill(_flower(at, r, i * 0.7), PETALS[i % PETALS.size()], xform)
+		batch.add_fill(Painter.ellipse_pixels(at, 0.32 * r, 0.32 * r), FLOWER_MIDDLE, xform)
+
+
+# A flower [param r] across from its middle [param at] to the tips of its five round petals, turned
+# by [param turn] (radians): one shape (it is star-shaped round its middle).
+static func _flower(at: Vector2, r: float, turn: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var count := clampi(roundi(r * 1.6), 25, 60)
+	for k in range(count):
+		var a := k * TAU / count
+		points.append(at + Vector2.from_angle(a + turn) * r * (0.6 + 0.4 * absf(cos(2.5 * a))))
+	return points
+
+
+# A leaf [param length] long and [param thick] wide, pointed at both ends, from [param at] out along
+# the angle [param turn] (radians).
+static func _leaf(at: Vector2, length: float, thick: float, turn: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var along := Vector2.from_angle(turn)
+	var across := Vector2(-along.y, along.x)
+	for k in range(13):
+		var t := k / 12.0
+		points.append(at + along * (t * length) + across * (sin(t * PI) * thick))
+	for k in range(1, 12):
+		var t := 1.0 - k / 12.0
+		points.append(at + along * (t * length) - across * (sin(t * PI) * thick))
+	return points
 
 
 static func _bow(batch: ShapeBatch, w: float, line: float, xform: Transform2D) -> void:

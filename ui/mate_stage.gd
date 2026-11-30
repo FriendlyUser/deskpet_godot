@@ -92,7 +92,7 @@ const TRAIL_MS := 600
 var app: BuddyDesktopApp
 ## The window this mate lives in.
 var window: Window
-## This mate's saved settings (character and size).
+## This mate's saved settings (character, size, hat and colours).
 var settings: MateSettings
 ## The brain that decides what the mate does.
 var brain: MateBrain
@@ -231,15 +231,33 @@ func _apply_character() -> void:
 	view.use_character(character)
 	_shown = null
 	brain.set_character(character)
+	apply_look()
 	_apply_layout()
 	app.note_character(character.id)
 
 
-## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip.
+## Puts the mate's hat on it and shows it in its colours ([member MateSettings.hat] and
+## [member MateSettings.colour]), as far as the build has hats and colour variants ([Features]):
+## asked when the settings are applied and when the menu opens, never while drawing (an unlock rule
+## can ask Steam). Returns true if the look changed (the window may then need another size).
+func apply_look() -> bool:
+	var hat := settings.hat if Features.in_build("hats") else ""
+	var colour := settings.colour if Features.in_build("colours") else ""
+	if hat == view.hat and colour == view.colour:
+		return false
+	var room := view.hat_room()
+	view.set_look(hat, colour)
+	if not is_equal_approx(room, view.hat_room()):
+		_apply_layout()
+	return true
+
+
+## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip, with room above
+## for its hat.
 func _apply_layout() -> void:
 	var h := clampf(character.preferred_height * settings.scale, 24.0, 1200.0) * _scaling
 	_stage_w = ceili(maxf(1.7 * h, (character.aspect_ratio + 1.0) * h))
-	_stage_h = ceili(1.95 * h)
+	_stage_h = ceili((1.95 + view.hat_room()) * h)
 	_feet_y = _stage_h - roundi(0.14 * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
 		window.size = Vector2i(_stage_w, _stage_h)
@@ -471,7 +489,7 @@ func _body_rect() -> Rect2:
 	var aspect := character.aspect_ratio
 	var half_w := (maxf(0.5 * aspect, 0.2 + 0.2 * aspect) + 0.16) * h
 	var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
-	var top := feet.y - (brain.body.y + 1.22) * h
+	var top := feet.y - (brain.body.y + 1.22 + view.hat_room()) * h  # (its hat too)
 	return Rect2(feet.x - half_w, top, 2.0 * half_w, feet.y + 0.1 * h - top)
 
 
@@ -952,6 +970,23 @@ func set_scale(scale: float) -> void:
 	settings.scale = scale
 	_apply_layout()
 	app.settings.save()
+
+
+## Puts [param hat] on this mate ([constant HatArt.HATS], "" for none) and remembers it.
+func set_hat(hat: String) -> void:
+	settings.hat = hat if HatArt.is_known(hat) else ""
+	apply_look()
+	app.settings.save()
+	Log.info("The mate's hat is now %s" % (settings.hat if settings.hat != "" else "none"))
+
+
+## Shows this mate in the colour variant [param colour] ([constant ColourVariants.VARIANTS], "" for
+## its own colours) and remembers it.
+func set_colour(colour: String) -> void:
+	settings.colour = colour if ColourVariants.is_known(colour) else ""
+	apply_look()
+	app.settings.save()
+	Log.info("The mate's colours are now %s" % (settings.colour if settings.colour != "" else "its own"))
 
 
 ## Makes this stage show the mate from [param other] instead of its own: its settings,

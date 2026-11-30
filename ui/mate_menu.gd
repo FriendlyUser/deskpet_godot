@@ -37,6 +37,8 @@ func open(from_tray: bool = false) -> void:
 		_popup.queue_free()
 	_actions.clear()
 	_next_id = 0
+	# (A hat or colours the build has just unlocked, or no longer has, show now: see Features.)
+	_stage.apply_look()
 	_popup = _new_menu()
 	if from_tray:
 		_add_item(_popup, Labels.text("menu.call_back"), _stage.app.call_mates_back)
@@ -232,6 +234,7 @@ func _build() -> void:
 	for scale: float in MateSettings.SIZES:
 		_add_radio(sizes, Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}),
 			absf(_stage.settings.scale - scale) < 0.01, func() -> void: _stage.set_scale(scale))
+	_add_looks(menu)
 
 	var add := _add_submenu(menu, Labels.text("menu.add_mate"))
 	for info in app.library.available():
@@ -397,6 +400,24 @@ func _add_toys(menu: PopupMenu) -> void:
 		_add_item(menu, Labels.text("menu.bed"), func() -> void: brain.go_to_bed())
 	if Features.on("trampoline", settings) and brain.state != MateBrain.State.BOUNCE:
 		_add_item(menu, Labels.text("menu.trampoline"), func() -> void: brain.bounce())
+
+
+## "Hat" and "Colour": the hats the mate can wear ([HatArt]) and the colours it can be shown in
+## ([ColourVariants]), each with "No hat" or "Its own colours" first, where the build has them.
+func _add_looks(menu: PopupMenu) -> void:
+	if Features.in_build("hats"):
+		var hats := _add_submenu(menu, Labels.text("menu.hat"))
+		for hat: String in [""] + HatArt.HATS:
+			_add_radio(hats, HatArt.shown_name(hat), _stage.settings.hat == hat, func() -> void: _stage.set_hat(hat))
+			if hat == "":
+				hats.add_separator()
+	if Features.in_build("colours"):
+		var colours := _add_submenu(menu, Labels.text("menu.colour"))
+		for colour: String in [""] + ColourVariants.VARIANTS:
+			_add_radio(colours, ColourVariants.shown_name(colour), _stage.settings.colour == colour,
+				func() -> void: _stage.set_colour(colour))
+			if colour == "":
+				colours.add_separator()
 
 
 ## Flips one of the on/off settings (by its name in [AppSettings]) and saves.

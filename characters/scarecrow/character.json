@@ -19,6 +19,16 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_hoedown": {
+      "turn": [
+        [
+          63,
+          67
+        ]
+      ]
+    }
+  },
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",
