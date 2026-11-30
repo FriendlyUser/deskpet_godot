@@ -2,9 +2,10 @@
 # Runs every command-line option of the app and checks its exit code, what it prints and the
 # files it makes: checking buddies, exporting (GIF, sheet, frames, scaled, over a colour), adding
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
-# AI prompts, labels, the options that must be refused, and starting the app five ways (two of
-# them with a game of hide and seek on). Each one must also leave nothing behind when Godot shuts
-# down (no "leaked at exit" or "still in use at exit" line) and hit no script error.
+# AI prompts, labels, the options that must be refused, starting the app seven ways (two of them
+# with a game of hide and seek on, two fishing), and Buddy Studio and two of its tools on their own.
+# Each one must also leave nothing behind when Godot shuts down (no "leaked at exit" or "still in
+# use at exit" line) and hit no script error.
 #
 #   tests/desktop/command_line_check.sh                # godot from the PATH
 #   GODOT=/path/to/godot tests/desktop/command_line_check.sh
@@ -147,6 +148,19 @@ for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "
 			if grep -q "Fishing: caught" "$OUT/start.log"; then ok "and lands a catch first: $args"
 			else bad "lands no catch before it quits: $args"; fi ;;
 	esac
+done
+# Buddy Studio and two of its tools on their own, as the README says they run (docs/EXTENDING.md
+# starts Buddy Studio this way): none of them has the app's Steam, so what they ask of Steam must
+# not be left behind either.
+for scene in res://tools/buddy_studio.tscn res://tools/character_preview.tscn res://tools/animation_editor.tscn; do
+	timeout 180 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after 180 --path . "$scene" > "$OUT/start.log" 2>&1
+	code=$?
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+		ok "opens on its own and quits cleanly: $scene"
+	else
+		bad "opens on its own and quits cleanly: $scene (exit $code)"
+		grep -E "SCRIPT ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+	fi
 done
 
 echo

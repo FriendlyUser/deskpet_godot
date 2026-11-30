@@ -54,11 +54,14 @@ const STICK_WIDTH := 0.042
 const STICK_SLANT := 0.32
 ## The parts of the toys that look the same in every frame once a toy is all there ([method _kept]).
 enum Layer { BED_BACK, BED_FRONT, TRAMPOLINE_BACK, TRAMPOLINE_FRONT }
-## For how many of the mates' heights those parts are kept at most; past that they are all let go
-## of, and made again as they are needed.
-const KEPT_HEIGHTS := 4
+## For how many of the mates' heights those parts are kept at most: each buddy and size makes a
+## height of its own, and this is enough for a crowd of different buddies with a toy out at once
+## (all four layers take about 120 KB at an everyday height). Past that, the height
+## kept longest is let go of first.
+const KEPT_HEIGHTS := 16
 
-# The parts kept by _kept: height in pixels -> an Array with a ShapeBatch (or null) for each Layer.
+# The parts kept by _kept: height in pixels -> an Array with a ShapeBatch (or null) for each Layer,
+# oldest first (a Dictionary keeps the order things went into it).
 static var _kept_layers := {}
 
 
@@ -113,14 +116,14 @@ static func add_in_front(batch: ShapeBatch, brain: MateBrain, at: Vector2, h: fl
 # in the toy's own pixels (its middle on the floor at 0, 0): made the first time it is asked for,
 # then kept. Once a toy is all there it looks the same in every frame but for where it stands, which
 # add_behind and add_in_front move it to as they copy it ([method ShapeBatch.add_batch]), and for
-# the trampoline's mat, made afresh. A bed is 40 shapes: about 0.7 ms a frame to work out, on a
-# 4-core computer, and a few hundredths of one to copy (about 0.2 ms in front of a buddy drawn in
-# code, whose shapes come before it in the batch). The copies are exactly the shapes worked out afresh.
+# the trampoline's mat, made afresh. A bed is 40 shapes: about 0.8 ms a frame to work out, on a
+# 4-core computer, and a few microseconds to copy (about 0.1 ms in front of a buddy drawn in code,
+# whose shapes come before it in the batch). The copies are exactly the shapes worked out afresh.
 static func _kept(layer: Layer, h: float) -> ShapeBatch:
 	var layers: Variant = _kept_layers.get(h)
 	if layers == null:
 		if _kept_layers.size() >= KEPT_HEIGHTS:
-			_kept_layers.clear()
+			_kept_layers.erase(_kept_layers.keys()[0])  # (the height kept longest)
 		layers = [null, null, null, null]
 		_kept_layers[h] = layers
 	var kept: ShapeBatch = (layers as Array)[layer]

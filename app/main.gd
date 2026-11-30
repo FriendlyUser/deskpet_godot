@@ -140,10 +140,6 @@ func _ready() -> void:
 		# A job for a script (adding buddies, exporting...): do it and quit, no mates.
 		var code := BatchCommands.run(options, library)
 		_finish_background_work()
-		# (Looking buddies up, as --list-characters and a buddy given by name rather than by its
-		# folder do, asks Steam for the Workshop ones: a switched-off Steam, as a job never starts
-		# it, made outside the tree, so it is freed here or Godot finds it left over at exit.)
-		SteamService.let_go()
 		get_tree().quit(code)
 		return
 	jobs = BackgroundJobs.new()

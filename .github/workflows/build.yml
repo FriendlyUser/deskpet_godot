@@ -109,8 +109,8 @@ jobs:
         run: godot --headless --import
 
       # Exits with 1 if any check fails, which fails the run (and so stops the builds). It also
-      # fails if anything is left behind when Godot shuts down. (Not on a "SCRIPT ERROR" line, as
-      # the tour does: a few checks cause one on purpose, and the tests count any other themselves.)
+      # fails if anything is left behind when Godot shuts down. (Unlike the tour's step, not on a
+      # "SCRIPT ERROR" line: a few checks cause one on purpose, and the tests count any other.)
       # (shell: bash runs it with pipefail, so tee does not hide the tests' exit code.)
       - name: Run the tests
         shell: bash

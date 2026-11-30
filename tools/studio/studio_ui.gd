@@ -525,9 +525,10 @@ class ScaleFollower:
 		return scale
 
 	# Adds [param follower] to the window it was made for, at the end of the frame [method attach]
-	# made it in. If that window has been freed by then (closed in the same frame, or freed at once
-	# with whatever held it), nothing else would free the follower, and Godot would find it left
-	# over when it shuts down: it is freed here instead.
+	# made it in. If that window has been freed by then (freed at once, on its own or with whatever
+	# held it: one closed with queue_free() is still there now, and takes the follower with it),
+	# nothing else would free the follower, and Godot would find it left over when it shuts down:
+	# it is freed here instead.
 	static func _join(follower: ScaleFollower, window_id: int) -> void:
 		var window := instance_from_id(window_id) as Window
 		if window != null:

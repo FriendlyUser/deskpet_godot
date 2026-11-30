@@ -222,14 +222,15 @@ func _process(_delta: float) -> bool:
 ## Nothing the checks made is left over when Godot shuts down (which it reports as leaked): the
 ## scale follower of a window freed in the frame it was shown in, which was to be added to the
 ## window at the end of that frame (see _test_settings_page_fixes), was freed then instead; and the
-## switched-off Steam the Studio asked for, a node outside the tree, is let go of here, as a job run
-## from the command line lets go of its own as it quits. One in the tree is left alone: it goes with
-## the tree.
+## switched-off Steam the Studio asked for, a node nothing holds, is let go of, here, as it would be
+## as the program ends (whatever started it: a job run from the command line, Buddy Studio on its
+## own...). One with a parent (the app's own) is left alone: it goes with its parent.
 func _leave_nothing_behind() -> void:
 	print("Nothing left over at exit")
 	_check(_brief_follower != 0 and not is_instance_valid(instance_from_id(_brief_follower)),
 		"a window freed in the frame it was shown in takes its scale follower with it")
 	var made := SteamService.current()
+	var at_the_end := root.tree_exiting.is_connected(SteamService.let_go)
 	var own := SteamService.new()
 	root.add_child(own)
 	SteamService.use(own)
@@ -237,8 +238,8 @@ func _leave_nothing_behind() -> void:
 	var own_kept := is_instance_valid(own) and SteamService.current() == own
 	SteamService.use(made)
 	SteamService.let_go()
-	_check(own_kept and not is_instance_valid(made),
-		"the switched-off Steam made for want of one set up is freed when let go of, and one in the tree is not")
+	_check(at_the_end and own_kept and not is_instance_valid(made),
+		"the switched-off Steam made for want of one set up is let go of as the program ends (%s), or sooner when asked, and one with a parent is not" % at_the_end)
 	own.free()
 
 
@@ -4003,6 +4004,12 @@ func _test_toys() -> void:
 						for each: ShapeBatch in [kept, fresh]:
 							each.add_fill(Painter.ellipse_pixels(at - Vector2(0.0, h * 0.5), 0.2 * h, 0.3 * h), Color.ORANGE)
 					ToyArt.add_in_front(kept, brain, at, h)
+					# (And drawn from the kept parts, not afresh: else the two would match anyway.)
+					var slots: Variant = ToyArt._kept_layers.get(h)
+					var back_layer: int = ToyArt.Layer.BED_BACK if kind == "bed" else ToyArt.Layer.TRAMPOLINE_BACK
+					var front_layer: int = ToyArt.Layer.BED_FRONT if kind == "bed" else ToyArt.Layer.TRAMPOLINE_FRONT
+					if slots == null or (slots as Array)[back_layer] == null or (slots as Array)[front_layer] == null:
+						differ.append("the %s, %d tall, was not drawn from kept parts" % [kind, h])
 					if kind == "bed":
 						ToyArt._bed_front(fresh, h, xform, 1.0)
 					else:
@@ -4012,10 +4019,16 @@ func _test_toys() -> void:
 						differ.append("%s at %s, %d tall%s" % [kind, at, h, " (with a shape between)" if between else ""])
 		brain.put_toys_away()
 		_run([brain], 1.0, now)
-	for h: float in [60.0, 70.0, 80.0, 90.0, 100.0, 110.0]:
-		ToyArt._kept(ToyArt.Layer.BED_BACK, h)
-	_check(differ.is_empty() and ToyArt._kept_layers.size() <= ToyArt.KEPT_HEIGHTS,
-		"a toy that is all there is drawn from parts kept for the mate's height, exactly as if worked out afresh, and for a few heights at most: %s" % [differ])
+	# More heights than are kept: the one kept longest goes first, and only that one.
+	var first := 1000.5  # (heights nothing else draws at)
+	for i in range(ToyArt.KEPT_HEIGHTS + 3):
+		ToyArt._kept(ToyArt.Layer.BED_BACK, first + i)
+	var kept_all := true
+	for i in range(3, ToyArt.KEPT_HEIGHTS + 3):
+		kept_all = kept_all and ToyArt._kept_layers.has(first + i)
+	_check(differ.is_empty() and ToyArt._kept_layers.size() == ToyArt.KEPT_HEIGHTS and kept_all
+		and not ToyArt._kept_layers.has(first + 2.0),
+		"a toy that is all there is drawn from parts kept for the mate's height, exactly as if worked out afresh, and they are kept for %d heights at most, the oldest let go of first: %s" % [ToyArt.KEPT_HEIGHTS, differ])
 	# They fit in the mate's window (MateStage: at least 1.7 heights wide, 1.95 tall, feet 0.14 up).
 	_check(MateBrain.BED_WIDTH / 2.0 + 0.08 <= 0.85 and MateBrain.TRAMPOLINE_WIDTH / 2.0 + 0.04 <= 0.85
 		and MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y + 0.14 + 1.0 <= 1.95 - 0.14,
