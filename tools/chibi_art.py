@@ -859,7 +859,7 @@ def save_sheet(path, frames, quality=None):
 
 
 def build_pack(pack, name, clips, render, view, base_density, standing_pose, target_height,
-               prepare=None, only=(), sheet=None, quality=None, facing="right"):
+               prepare=None, only=(), sheet=None, quality=None, facing="right", points=None):
     """Draws every clip of a character and writes its sheets, their .import files and
     character.json into the folder `pack`.
 
@@ -873,6 +873,9 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
              save_sheet), for painted pictures
     facing: which way the character looks in its frames, "right" or "left" (the app mirrors
             the frames when it walks the other way)
+    points: key -> {name: (x, y)}: points of a clip in units (from the feet, as `view`), saved
+            in character.json in the frames' own pixels, like the anchor. "grip" is where the
+            hands hold the fishing rod in fish_hold and fish_reel (see docs/MAKING_CHARACTERS.md)
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
@@ -906,6 +909,8 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
             entry["scale"] = round(1.0 / factor, 4)
         if menu:
             entry["name"] = menu
+        for point, (ux, uy) in ((points or {}).get(key) or {}).items():
+            entry[point] = [round(anchor[0] + ux * density, 1), round(anchor[1] + uy * density, 1)]
         manifest["clips"][key] = entry
         if key == "idle":
             # The app makes the idle clip, at its tallest, `height` pixels high; the character

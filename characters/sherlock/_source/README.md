@@ -50,6 +50,7 @@ same files.
 
 ```bash
 python3 make_frames.py dance_violin_solo walk  # rebuilds only the clips named (their old sheets go first)
+python3 make_frames.py fish_hold fish_reel     # only the two fishing clips
 python3 make_frames.py --sheet                 # also saves sheet.png, a few frames of every clip
 python3 make_frames.py --showcase              # draws docs/sherlock.png, his picture in the README
 python3 make_frames.py --parts parts.png       # the picture cut into its parts, to check the cut
@@ -111,8 +112,8 @@ big behind the glass. The two sparkles on the glass go with it, and can grow and
 **The face.** His eyes close by moving what is drawn: the upper lash line comes down to meet
 the lower lid, which gives a blink and, held, sleeping eyes; or it slides down as an arch
 while the eye under it fades, which gives happy eyes (`^ ^`). The irises slide to look about,
-the eyes can widen, the brows lift and knit. The mouth is the picture's smile, or one of two
-painted ones (an open grin and an "o").
+the eyes can widen, the brows lift and knit. The mouth is the picture's smile, or one of three
+painted ones (an open grin, an "o", and gritted teeth).
 
 **Painted in his style.** The violin and its bow, the notes, the "?" and the "!", the extra
 sparkles, the paw prints and the ginger kitten are painted by the script with the picture's
@@ -120,7 +121,8 @@ own line colour, soft shading and grain.
 
 ## The clips
 
-Every clip is drawn at 30 frames a second.
+Every clip is drawn at 30 frames a second, but for the two fishing clips, which hold each
+picture for three of those (`fish_hold`, 10 frames a second) or two (`fish_reel`, 15).
 
 | Clip | When the app shows it |
 | --- | --- |
@@ -134,13 +136,23 @@ Every clip is drawn at 30 frames a second.
 | `dance_on_the_case` | **On the Case**, 9.6 seconds: paw prints appear; he follows them through his glass, right to the kitten that made them. The kitten jumps up onto his hat; he carries it home; it hops down and scampers off, and he waves it goodbye. |
 | `drag` | Being carried: eyes wide, arms flailing, legs kicking, his hat bobbing. |
 | `fall` | Dropping through the air: arms up, eyes wide, his hat lifting off his head and his coat blown up. |
+| `fish_hold` | Fishing, waiting for a bite: he holds the rod out over the pond in his waving hand, his glass at his chest in the other, and watches the float, breathing slowly; once a loop he blinks. |
+| `fish_reel` | Fishing, reeling in a catch: leaning back, his eyes screwed up and his teeth gritted, he gives the rod a tug twice a loop; his head goes back with each, and his hat after it. |
 
 Clip dances get no motion from the app, so the hop in Elementary! and the walking in On the
 Case are drawn in. At the usual 120 BPM the eight-beat dances last four seconds.
 
+The app draws the fishing rod, its line and float, the pond and the catch itself, the same for
+every buddy, from the point each fishing clip gives as `"grip"` in `character.json`: in the
+frames' own pixels, like `"anchor"`. The middle of Sherlock's palm is on that point, to within
+a pixel, in every frame: his arm turns at the shoulder to keep it there while he breathes and
+leans.
+
 ## Smooth, and why
 
-- **Thirty frames a second**, every clip (the old pack was drawn at 10 to 25).
+- **Thirty frames a second**, every clip but the fishing ones (the old pack was drawn at 10 to
+  25). Waiting for a bite he hardly moves, so `fish_hold` shows 10 pictures a second and
+  `fish_reel` 15, for a third of the memory; their springs still run at 30.
 - **Nothing snaps.** Parts move by fractions of a pixel, eased in and out; the hem of his
   coat follows on a spring and settles.
 - **Loops close.** Each clip ends where it began, and the script checks the step from the last
@@ -164,23 +176,24 @@ as the one before is saved once and shown for longer, and between the things he 
 idle clip he stands quite still (the app adds the breathing), so its 240 moments are 166
 frames. With every clip loaded at once Sherlock takes about 200 MB; standing about, with only
 his idle clip, about 41 MB (the old pack: 140 MB and 15 MB, at half the frames a second or
-fewer, and standing stiller). His three own dances are saved at 60% to 70% of the size (the
-last number of their lines in `CLIPS`), and `character.json` gives each a `scale` that draws
-it back up to full size.
+fewer, and standing stiller); waiting for a bite while he fishes, about 6 MB. His three own
+dances are saved at 60% to 70% of the size, and his two fishing clips at 75% (the last number
+of their lines in `CLIPS`), and `character.json` gives each a `scale` that draws it back up to
+full size.
 
-On disk the pack is about 14 MB. A drawing with grain in it packs badly, because no two of its
+On disk the pack is about 15 MB. A drawing with grain in it packs badly, because no two of its
 pixels are quite alike; so before the frames are saved their colours are rounded to the
 nearest 4 of 255 (at most 2 away, which cannot be seen), and that halves the files.
 
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `sitting`, `asleep`,
-`dance`, `violin_solo`, `elementary`, `on_the_case`, `carried`, `falling`). It is given the
-time in seconds and returns a pose: only what differs from `BASE`, which lists every setting
-with a comment. The ones used most:
+`dance`, `violin_solo`, `elementary`, `on_the_case`, `carried`, `falling`, `fish_hold`,
+`fish_reel`). It is given the time in seconds and returns a pose: only what differs from
+`BASE`, which lists every setting with a comment. The ones used most:
 
 - `shut` (how far the eyes are closed, 0 to 1) and `eyes` (`"blink"` or `"smile"`), `look`,
-  `wide`, `brows`, `mouth` (`"smile"`, `"open"`, `"o"`) and `open`
+  `wide`, `brows`, `mouth` (`"smile"`, `"open"`, `"o"`, `"grit"`) and `open`
 - `arm_r`, `hand_r`: the waving arm about its shoulder and its hand about the wrist, in
   degrees. `arm_r` is 0 in the picture's wave and `REST` (32) with the arm held out
 - `glass_up` (0: at his chest, 1: raised), `glass_to` (where its middle goes; left out, to
@@ -195,6 +208,16 @@ Positions are in the picture's own pixels, y downwards; his soles are at `FLOOR`
 gives each clip its menu name, length and pixel factor. A clip must end as it began, because
 it loops. To add a dance, write another function and add a line to `CLIPS` whose key starts
 with `dance_`.
+
+`HOLD_GRIP` and `REEL_GRIP` are where his palm holds the fishing rod in the two fishing clips,
+and `POINTS` hands them to the app as each clip's `grip`. The clips set `arm_r` with `reach()`,
+which turns the arm at the shoulder to keep the palm on the grip whatever else the pose does.
+An arm turned at the shoulder does not stretch, so a grip must be about as far from his
+shoulder as his palm is: move a grip, and check that his hand is still on it in every frame.
+The two clips also set `held` (3 and 2), and `prepare` then shows each of their poses for that
+many thirtieths of a second. The build's check for jolts takes each change between held
+pictures for one, as the repeats in between count as no change at all; for these two clips,
+look at the steps between the pictures themselves.
 
 To change the cut, move the points in `cut_picture()` and look at `--parts` and `--outlines`
 (to read points off the picture: `python3 tools/paper_puppet.py grid reference.jpg piece.png 300,400,660,600`). To start another

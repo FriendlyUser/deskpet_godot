@@ -3,6 +3,7 @@
 
     python3 make_frames.py            # writes the clips and character.json into the pack
     python3 make_frames.py --sheet    # also saves sheet.png, every frame on one page
+    python3 make_frames.py fish_hold fish_reel    # only the clips named; the rest are left as they are
 
 Godot version: each clip is saved as a PNG sprite sheet (a grid of frames, read left to
 right, top to bottom), and how long each frame is shown goes into character.json as
@@ -18,7 +19,8 @@ puddle, and freezes back up again.
 
 Each clip is a small function of time that returns a pose. The arms are not posed by
 hand beyond that: a spring carries them, pushed about by how the shoulders move, so they
-lag behind a hop and flop when Kori lands.
+lag behind a hop and flop when Kori lands. A hand that holds something, the fishing rod,
+is put on it instead, and its arm lifted and bent to reach it.
 
 Needs numpy and pillow. This folder starts with "_", so the app does not load anything
 from it.
@@ -361,6 +363,7 @@ DEFAULT = dict(eyes=("open", "open"),                        # each: "open", "wi
                drips=(),                                     # each (which bottom corner, -1 or 1, how far through its fall, 0..1)
                puddle=0.0,                                   # how big the puddle under it is, 0..1
                fx=(),                                        # lights and flakes: ("spark", x, y, size, angle), ("flake", ...), ("puff", x, y, r)
+               hold=None,                                    # (which arm, -1 or 1, x, y): that hand holds on there, in units; see hold_on
                squash=0.0, lean=0.0, dx=0.0, dy=0.0)         # the whole mate; dy < 0 is up
 
 
@@ -631,6 +634,48 @@ def draw_arm(c, k, line):
     c.part([move(k.m, s + root) for s in arm_shapes(line)], LIMB)
 
 
+def hold_on(pose):
+    """The pose with the hand that holds the fishing rod put on it. `hold` is (which arm, -1
+    or 1, x, y), in units on the screen: that arm is lifted and bent as far as it takes to put
+    its hand there, so the hand stays on the rod however the body moves."""
+    side, x, y = pose["hold"]
+    k = Kori(pose)
+    length = ARM * (1 - 0.6 * pose["melt"])
+    goal = np.array([x, y], float)
+
+    def hand(lift, bend):
+        line, _ = arm_line(k, side, lift, bend, length)
+        root = melt_warp(line[:1], pose["melt"], k.top)[0] - line[0]
+        return move(k.m, line[-1:] + root)[0]
+
+    # A first guess, as if the arm were a bow lying flat on the picture: the closer the hand is
+    # to the shoulder, the more the arm bends.
+    to = move(np.linalg.inv(k.m), goal[None])[0] - shoulder(k, side)
+    chord = min(float(np.hypot(*to)) / length, 0.999)
+    lo, hi = 1e-6, math.pi                               # half the bend, in radians; sin(h) / h falls from 1 to 0
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if math.sin(mid) / mid > chord else (lo, mid)
+    bend = math.degrees(2 * lo)
+    lift = math.degrees(math.atan2(side * to[0], to[1])) - bend / 2
+    # Then Newton's method, on the arm as it is drawn.
+    for _ in range(30):
+        here = hand(lift, bend)
+        miss = here - goal
+        if np.hypot(*miss) < 1e-3:
+            break
+        e = 1e-3
+        slope = np.stack([(hand(lift + e, bend) - here) / e, (hand(lift, bend + e) - here) / e], 1)
+        step = np.linalg.solve(slope, -miss)
+        step *= min(1.0, 10.0 / max(float(np.abs(step).max()), 1e-9))
+        lift, bend = lift + step[0], bend + step[1]
+    assert np.hypot(*(hand(lift, bend) - goal)) < 0.05, f"the hand cannot reach ({x}, {y})"
+    a = 0 if side < 0 else 1
+    arms, bends = list(pose["arms"]), list(pose["bend"])
+    arms[a], bends[a] = round(lift, 2), round(bend, 2)
+    return dict(pose, arms=tuple(arms), bend=tuple(bends))
+
+
 def draw_legs(c, k):
     pose = k.pose
     if pose["seated"] or pose["melt"] > 0.6:
@@ -735,7 +780,9 @@ def render(pose):
         # It is only ever like that for a moment, mid-turn.
         reach = np.hypot(*(line[-1] - line[0])) / max(ARM * (1 - 0.6 * pose["melt"]), 1e-6)
         facing_us = rotate(np.array([side, 0.0, 0.0]), k.yaw)[2]
-        (front if depth > 0 and reach > 0.55 and facing_us < 0.5 else behind).append(line)
+        # A hand that holds the fishing rod is always in front: the app draws the rod over the mate.
+        holding = pose["hold"] is not None and pose["hold"][0] == side
+        (front if holding or (depth > 0 and reach > 0.55 and facing_us < 0.5) else behind).append(line)
     draw_legs(c, k)
     for line in behind:
         draw_arm(c, k, line)
@@ -784,6 +831,8 @@ def animate(clip, seconds, fps, calm, step=1 / 500):
     frames, every, ms, within = [], int(round(1 / fps / step)), round(1000 / fps), 1.2 if calm else 0.25
     for i in range(0, n, every):
         pose = {**poses[i], "arms": (round(float(lifts[i, 0]), 1), round(float(lifts[i, 1]), 1))}
+        if pose["hold"]:                                  # a hand that holds on does not swing: it is put where it holds
+            pose = hold_on(pose)
         if frames and same(frames[-1][0], pose, within):
             frames[-1] = (frames[-1][0], frames[-1][1] + ms)
         else:
@@ -1060,6 +1109,45 @@ def asleep(t):
                 lean=2.0, arms=(30.0, 30.0), drips=drip, look=(0.0, 3.0))
 
 
+# Fishing. The app draws the pond, the rod, its line and float, and whatever is caught, the same
+# for every mate. Kori holds the rod in its right hand, out at its side, as its arms are too short
+# to reach round in front of it. The hand is put on these points, in units, whatever the body
+# does, and character.json gives each clip its point as "grip", in the frames' own pixels.
+HOLD_GRIP = (125.0, -108.0)               # waiting for a bite
+REEL_GRIP = (114.0, -116.0)               # reeling in: a little higher and closer in
+# At 15 frames a second a frame is taken every 33 steps of the arm spring's 1/500 s, so reeling
+# in loops after twelve frames: 0.792 s of its time, shown as 12 frames of 67 ms.
+REEL_LOOP = 12 * 33 / 500
+
+
+def slow_blink(t, at):
+    """The eyes for a slow, sleepy blink that starts at `at`, for a clip shown ten frames a
+    second: half shut, shut, and half open again, a tenth of a second each."""
+    for until, lids in ((0.1, 0.55), (0.2, 1.0), (0.3, 0.5)):
+        if at <= t < at + until:
+            return (lids, lids)
+    return None
+
+
+def fish_hold(t):
+    """Fishing: stands holding the rod out over the water in its right hand and waits for a
+    bite, breathing slowly, blinking now and then, its eyes on the float. (The right arm is
+    put on the rod, so its lift here is only a starting point.)"""
+    breath = math.sin(2 * math.pi * t / 2.0)
+    eyes = slow_blink(t, 0.95) or blink(t, 2.88) or OPEN
+    return dict(eyes=eyes, look=(7.0, 5.0), squash=0.008 * breath, arms=(24.0 + 1.5 * breath, 40.0),
+                hold=(1, *HOLD_GRIP))
+
+
+def fish_reel(t):
+    """Reeling in a catch: leant back, eyes squeezed shut and mouth set, it tugs at the rod
+    twice in each loop, and its other arm goes up with every tug."""
+    u = (t / (REEL_LOOP / 2)) % 1.0
+    tug = math.sin(math.pi * u ** 0.7) ** 2               # a quick pull, let go more slowly
+    return dict(eyes=SQUINT, mouth="flat", look=(5.0, 3.0), lean=-4.0 - 0.9 * tug, squash=-0.007 * tug,
+                arms=(40.0 + 15 * tug, 40.0), hold=(1, *REEL_GRIP))
+
+
 CLIPS = {
     # key: file name (without the grid size and .png), name in the Dance move (or Actions) menu,
     # the clip, its length, frames a second, calm
@@ -1074,7 +1162,12 @@ CLIPS = {
     "action_skate_off": ("action_skate_off", "Skate Off", skate_off, 6.0, 15, False),
     "drag": ("drag", None, carried, 0.40, 25, False),
     "fall": ("fall", None, falling, 0.24, 25, False),
+    "fish_hold": ("fish_hold", None, fish_hold, 4.0, 10, True),
+    "fish_reel": ("fish_reel", None, fish_reel, REEL_LOOP, 15, False),
 }
+
+# Where the hand holds the fishing rod in each fishing clip, in units (see HOLD_GRIP).
+GRIPS = {"fish_hold": HOLD_GRIP, "fish_reel": REEL_GRIP}
 
 # The actions that take the mate somewhere, and where (see skate_off_travel).
 TRAVEL = {"action_skate_off": skate_off_travel}
@@ -1114,6 +1207,20 @@ def build(key):
     return [Image.fromarray(im[y0:y1, x0:x1], "RGBA") for im in images], [ms for _, ms in timeline], anchor
 
 
+# Saved smaller than the rest, at this size, and drawn back up to size by the app ("scale" in
+# character.json): the fishing clips are shown for a long while as a buddy waits for a bite, so
+# they are kept small in memory, as every other buddy's are.
+SAVED_AT = {"fish_hold": 0.75, "fish_reel": 0.75}
+
+
+def smaller(images, by):
+    """[images] made [by] times their size, in premultiplied colour (so the see-through edges keep
+    their colour), and how much smaller each way they came out."""
+    w, h = images[0].size
+    size = (max(1, round(w * by)), max(1, round(h * by)))
+    return [im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA") for im in images], (size[0] / w, size[1] / h)
+
+
 def save_import_files():
     """Writes a .import file next to every PNG in the pack telling Godot to keep the file as
     it is instead of turning it into a texture. The app reads the pictures itself, and in an
@@ -1123,24 +1230,35 @@ def save_import_files():
 
 
 def main():
-    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.)
-    manifest = {"name": "Kori", "height": 140, "facing": "right", "mouth": [-0.08, 0.35], "removeBackground": False,
-                "clips": {}}
+    previous = json.loads((PACK / "character.json").read_text()) if (PACK / "character.json").exists() else {}
+    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.
+    # It is set by hand in character.json and kept from it.)
+    manifest = {"name": "Kori", "height": 140, "facing": "right", "mouth": previous.get("mouth", [-0.08, 0.35]),
+                "removeBackground": False, "clips": {}}
     standing = render({})[..., 3].any(axis=1).sum()            # how tall the mate is standing still, in saved pixels
     rows, pixels = [], 0
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
-    old = json.loads((PACK / "character.json").read_text())["clips"] if (PACK / "character.json").exists() else {}
+    old = previous.get("clips", {})
     for key, (file, name, *_) in CLIPS.items():
         if only and key not in only:
             if key in old:
                 manifest["clips"][key] = old[key]
             continue
         images, durations, anchor = build(key)
+        by = (1.0, 1.0)
+        if key in SAVED_AT:
+            images, by = smaller(images, SAVED_AT[key])
         file, columns, grid_rows = save_clip(file, images)
         entry = {"file": file}
         if len(images) > 1:
             entry.update(columns=columns, rows=grid_rows, count=len(images), durations=durations)
-        entry["anchor"] = anchor
+        entry["anchor"] = [round(anchor[0] * by[0], 1), round(anchor[1] * by[1], 1)]
+        if key in SAVED_AT:
+            entry["scale"] = round(1.0 / SAVED_AT[key], 4)
+        if key in GRIPS:
+            # Where the hand holds the rod, in the frames' own pixels like the anchor: the app
+            # draws the rod from there.
+            entry["grip"] = [round((anchor[0] + GRIPS[key][0] * OUT) * by[0], 1), round((anchor[1] + GRIPS[key][1] * OUT) * by[1], 1)]
         if name:
             entry["name"] = name
         if key in TRAVEL:

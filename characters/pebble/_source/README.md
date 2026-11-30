@@ -81,9 +81,10 @@ is carried on under it, so that nothing shows through when it moves.
 The floor is at y = 1106 (`FEET`); that point of every frame is the anchor in
 `character.json`.
 
-**The face.** At rest the picture's face is not touched. For each eye there are four other
+**The face.** At rest the picture's face is not touched. For each eye there are five other
 states: half shut, shut (a curve that hangs down, with lashes), smiling (a curve that arches
-up) and screwed up tight. Each is a patch of the white of the face with the eye painted out,
+up), screwed up tight, and with its lid lowered a little across the top (a calm look down, for
+watching the float). Each is a patch of the white of the face with the eye painted out,
 from the white round it, and a line drawn on it in the colour of the picture's lashes. A blink
 goes half shut, shut, half shut; and whenever the eyes change between open and shut, one frame
 with the lids half way is put between. To open, the lower half of the beak drops, hinged at
@@ -122,6 +123,8 @@ three).
 | `dance_snow_day_10x12.webp` | **Snow Day**, ten seconds: snow starts to fall; Pebble looks up, hops twice to catch a flake in its beak, looks down its beak at a big one that lands there and sneezes it off, pats a heap of snow into a little snow penguin with a scarf of its own, cuddles up to it and pats its head, and waves goodbye as it goes in a puff of glittering snow. |
 | `drag_8x1.webp` | Being carried: eyes screwed shut, beak open ("eek!"), flippers flapping, feet paddling. |
 | `fall_6x1.webp` | Dropping through the air: flippers up and fluttering, beak open, feet dangling, the ends of the scarf blown out sideways and rippling, the tuft streaming up. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite. The app draws the rod, its line and float, the pond and the catch; Pebble holds the rod in its right flipper, which hangs at its side with its tip on the clip's `grip` in every frame. It breathes slowly, its head tipped towards the water and its lids a little lowered, watching the float; the tuft and the ends of the scarf stir in the breeze, and it blinks. |
+| `fish_reel_10x2.webp` | Reeling in a catch: leaning back, eyes screwed up and beak open with the effort, the left flipper out for balance and the right foot braced, it tugs twice a loop. The right flipper holds the rod at the clip's `grip` all the while, a little higher and nearer its middle than while it waits. |
 
 Clip dances get no motion from the app, so the hops are in the frames. At the usual 120 BPM the
 eight-beat dances last four seconds.
@@ -129,13 +132,14 @@ eight-beat dances last four seconds.
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
-at once Pebble takes about 133 MB; standing about, with only its idle clip, about 25 MB. Its
-three own dances are saved at 65% to 75% of the size (the last number of each line in `CLIPS`),
-and `character.json` gives each a `scale` that draws it back up to full size.
+at once Pebble takes about 140 MB; standing about, with only its idle clip, about 25 MB. Its
+three own dances and its two fishing clips are saved at 65% to 75% of the size (the last number
+of each line in `CLIPS`), and `character.json` gives each a `scale` that draws it back up to
+full size.
 
 The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
 see-through each pixel is exact. A painted picture does not pack well losslessly: the pack
-would be 20 MB on disk that way, and is about 8 MB like this, for a difference that cannot be
+would be 21 MB on disk that way, and is about 9 MB like this, for a difference that cannot be
 seen at the size it is shown.
 
 `TARGET_HEIGHT` is how tall Pebble standing still is on screen at 100%, in pixels (144, tuft
@@ -145,19 +149,24 @@ idle clip has hops in it.
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `sitting`, `asleep`,
-`dance`, `belly_slide`, `fish_snack`, `snow_day`, `carried`, `falling`). It is given the time
-in seconds and returns a pose: only what differs from `BASE`, which lists every setting with a
-comment. The ones used most:
+`dance`, `belly_slide`, `fish_snack`, `snow_day`, `carried`, `falling`, `fishing`, `reeling`).
+It is given the time in seconds and returns a pose: only what differs from `BASE`, which lists
+every setting with a comment. The ones used most:
 
 - `x`, `y`, `lean`, `squash`, `width`: the whole of it, in units and degrees (`width` -1 turns
   it round; passing through 0 is a card turn). `pivot` is what it leans about: its feet,
   unless given.
 - `breath`, `head`, `nod`: the body swollen with a breath; the head tipped about the neck, and
   sunk into the scarf.
-- `eyes` (`"open"`, `"half"`, `"closed"`, `"happy"`, `"squint"`, or a pair, left eye first) and
-  `beak` (open, 0 to 1).
+- `eyes` (`"open"`, `"half"`, `"closed"`, `"happy"`, `"squint"`, `"low"`, or a pair, left eye
+  first) and `beak` (open, 0 to 1).
 - `flipper_l`, `flipper_r`: degrees out and up from where they hang (negative: in, over the
   belly). `front_l` brings the left one in front of the scarf's ends, to hold something there.
+- `grip_r`: a point of the scene where the right flipper's hand (`HAND_R`, a little way up from
+  its tip) is held, whatever the rest of it does: `reach()` turns the flipper to point there and
+  slides its shoulder, under the scarf, by the little that is left over. The fishing clips hold
+  the rod so, at `HOLD_GRIP` and `REEL_GRIP`; `POINTS` saves those in `character.json` as each
+  clip's `grip`, and the app draws the rod from there.
 - `foot_l`, `foot_r`: each moved (across, down) and turned. `feet_follow` for when it is in
   the air or lying down; `feet_front` for sitting.
 - `tuft`, `tuft_long`, `scarf`, `tassels`, `scarf_turn`, `ripple`: added to what the springs

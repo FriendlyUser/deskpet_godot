@@ -125,8 +125,23 @@ func _draw_torso(p: Painter, bottom: float, top: float, frame: CharacterFrame) -
 		p.oval(PINK, ex, ey, 0.013, 0.013)
 
 
-## One arm in a hoodie sleeve with a round white glove. [param side] is -1 (left) or +1 (right).
-func _draw_arm(p: Painter, side: int, torso_top: float, angle: float, elbow: float) -> void:
+## Where Remix's front (right) hand is, holding a fishing rod (see [method CharacterBase.grip]).
+func grip(frame: CharacterFrame) -> Vector2:
+	var limbs := frame.limbs
+	var torso_top := 0.265 - 0.15 * limbs.crouch + 0.25
+	var arm := _arm(1, torso_top, limbs.arm_r, limbs.elbow_r)
+	# (The painter's y goes up; a grip's goes down.)
+	return Vector2(arm[3].x, -arm[3].y)
+
+
+## The white glove at the grip.
+func grip_colour(_frame: CharacterFrame) -> Color:
+	return WHITE
+
+
+## Where one arm's shoulder, elbow, wrist and hand are, in the painter's units: [param side] is -1
+## (left) or +1 (right).
+func _arm(side: int, torso_top: float, angle: float, elbow: float) -> Array[Vector2]:
 	# Raised arms fan out into a V and stretch a little so the hands clear the big head.
 	var shoulder := angle if angle <= 110.0 else 110.0 + (angle - 110.0) * 0.6
 	var stretch := 1.0 + 0.45 * Ease.span(shoulder, 95.0, 150.0)
@@ -134,15 +149,24 @@ func _draw_arm(p: Painter, side: int, torso_top: float, angle: float, elbow: flo
 	var fore := 0.14 * stretch
 	var a1 := shoulder * Ease.DEG
 	var a2 := (shoulder + elbow) * Ease.DEG
+	var s := Vector2(side * 0.16, torso_top - 0.055)
+	var e := s + Vector2(side * sin(a1) * upper, -cos(a1) * upper)
+	var w := e + Vector2(side * sin(a2) * fore, -cos(a2) * fore)
+	var hand := w + Vector2(side * sin(a2) * 0.03, -cos(a2) * 0.03)
+	return [s, e, w, hand]
 
-	var sx := side * 0.16
-	var sy := torso_top - 0.055
-	var ex := sx + side * sin(a1) * upper
-	var ey := sy - cos(a1) * upper
-	var wx := ex + side * sin(a2) * fore
-	var wy := ey - cos(a2) * fore
-	var hx := wx + side * sin(a2) * 0.03
-	var hy := wy - cos(a2) * 0.03
+
+## One arm in a hoodie sleeve with a round white glove. [param side] is -1 (left) or +1 (right).
+func _draw_arm(p: Painter, side: int, torso_top: float, angle: float, elbow: float) -> void:
+	var arm := _arm(side, torso_top, angle, elbow)
+	var sx := arm[0].x
+	var sy := arm[0].y
+	var ex := arm[1].x
+	var ey := arm[1].y
+	var wx := arm[2].x
+	var wy := arm[2].y
+	var hx := arm[3].x
+	var hy := arm[3].y
 
 	# Outline pass first so the two sleeve segments read as one shape.
 	p.line(OUTLINE, 0.074 + OUTLINE_WIDTH * 2.0, sx, sy, ex, ey)

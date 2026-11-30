@@ -11,7 +11,10 @@ Right-click > **Character > Check characters...** says what is wrong with it, fi
 - a mistake in its `character.json` (Buddy Studio's **Animations** tab rewrites it correctly).
 
 ## A new buddy does not show up
-Choose **Character > Reload characters**. A buddy must be in its own folder, with at least one picture in it. Something left in the inbox that could not be added is in the inbox's `_failed` folder, next to a note saying why.
+Choose **Character > Reload characters**. A buddy must be in its own folder, with at least one picture in it.
+@if inbox
+Something left in the inbox that could not be added is in the inbox's `_failed` folder, next to a note saying why.
+@end
 
 ## The buddy is too big, too small, or floats
 Change **Size** in the menu. If it floats above the floor or sinks into it, open the **Animations** tab, tick **Set the feet myself**, and click between its feet.

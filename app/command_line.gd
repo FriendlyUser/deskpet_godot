@@ -30,6 +30,8 @@ Running the mates
   --hide-and-seek             Start a game of hide and seek: the first two mates play
                               together, or a mate on its own hides from you
   --race                      Open the mates' race and start one with every mate
+  --fish                      Send the first mate fishing (its first bite takes a minute)
+      --fish-soon             ...with bites coming ten times as soon (for a quick look)
   --verbose                   Print details while running
   --help                      Show this text and quit
 
@@ -57,6 +59,17 @@ Automation (each does its job, prints a report and quits; exit code 0 = success)
   --write-labels <file>       Write every label to a JSON file, ready to edit
 """
 
+## The options in [constant HELP_TEXT] that belong to a feature ([Features]), each with the
+## features of which the build must have one for it to be listed.
+const FEATURE_OPTIONS := {
+	"--hide-and-seek": ["hide_and_seek", "hide_and_seek_mates"],
+	"--race": ["racing"],
+	"--fish": ["fishing"],
+	"--fish-soon": ["fishing"],
+	"--import-inbox": ["inbox"],
+}
+
+
 ## The character to start with, or "" for the saved one.
 var character := ""
 ## An extra folder to look for characters in, or "".
@@ -80,6 +93,12 @@ var nap := false
 var hide_and_seek := false
 ## Open the mates' race and start one (--race): see [RaceView].
 var race := false
+## Send the first mate fishing (--fish): see [Fishing]. Its first bite takes the longest wait, a
+## minute ([member Fishing.first_wait]). With --fish-soon, bites come ten times as soon (the first
+## too, at a time picked at random), and neither the trip nor what is caught counts towards an
+## achievement.
+var fish := false
+var fish_soon := false
 
 ## Paths to add as buddies (--add-character, repeatable).
 var add_characters := PackedStringArray()
@@ -119,6 +138,24 @@ var problem := ""
 
 ## The values --format takes.
 const FORMATS := ["gif", "sheet", "frames"]
+
+
+## [constant HELP_TEXT] as [param build] has it (the build in use, if left out): without the
+## options of the features it leaves out, which would do nothing, nor the lines describing them.
+static func help_text(build: BuddyConfig = null) -> String:
+	var lines := PackedStringArray()
+	var leaving_out := false
+	for line in HELP_TEXT.split("\n"):
+		var stripped := line.strip_edges()
+		if stripped.begins_with("-"):
+			var option := stripped.get_slice(" ", 0)
+			leaving_out = FEATURE_OPTIONS.has(option) and not (FEATURE_OPTIONS[option] as Array).any(
+				func(id: String) -> bool: return Features.in_build(id, build))
+		elif not line.begins_with("    "):
+			leaving_out = false  # (a heading, or a blank line)
+		if not leaving_out:
+			lines.append(line)
+	return "\n".join(lines)
 
 
 ## Reads the options the app was started with.
@@ -197,6 +234,11 @@ static func parse(args: PackedStringArray) -> CommandLine:
 						o.hide_and_seek = true
 					"--race":
 						o.race = true
+					"--fish":
+						o.fish = true
+					"--fish-soon":
+						o.fish = true
+						o.fish_soon = true
 					"--help", "-h":
 						o.help = true
 					"--update":

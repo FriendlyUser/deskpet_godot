@@ -102,6 +102,7 @@ BASE = dict(
     ball_b=None,                          # (colour, dx, dy): one on his far hand
     props=(),                             # draw(cv): things drawn with him, in his own units
     front=(), back=(),                    # things in front of and behind him, in the scene
+    ring=True,                            # the bells glint when they swing hard enough to ring
     gone=False,
 )
 
@@ -822,6 +823,15 @@ def draw_features(cv, p, hx, hy):
     mx, my = hx + 14 + fx, ey + 29
     if p["mouth"] == "flat":                           # (cross: a short line, a little turned down)
         cv.brush(spline([(mx - 6, my + 3.0), (mx + 3, my + 0.5), (mx + 12, my + 2.5)], closed=False, n=5), MOUTH, 2.6, 2.6, taper=0.2)
+    elif p["mouth"] == "grit":                         # (straining: his teeth clenched)
+        x, y = mx + 3, my + 2
+        shape = spline([(x - 11, y - 2.5), (x, y - 4.0), (x + 11, y - 3.0), (x + 12, y + 3.0), (x, y + 4.5), (x - 10.5, y + 3.5)], n=6)
+        m = cv.fill(shape, WHITE)
+        cv.within(m, [(x - 14, y - 6), (x + 14, y - 6), (x + 14, y - 2.2), (x - 14, y - 1.6)], mix(WHITE, WHITE_SHADE, 0.6))
+        cv.brush([(x - 10, y + 0.3), (x, y + 0.5), (x + 11, y + 0.1)], MOUTH, 1.5, 1.5, taper=0.2)
+        for k in (-5.5, 0.0, 5.5):
+            cv.brush([(x + k, y - 3.4), (x + k + 0.3, y + 3.8)], MOUTH, 1.1, 1.1, taper=0.0, alpha=0.5)
+        cv.stroke(shape, MOUTH, 2.4, closed=True)
     else:
         art.mouth(cv, mx + (0 if p["mouth"] == "smirk" else 3), my, p["mouth"], 30 if p["mouth"] in ("smile", "smirk") else 24, MOUTH)
     if p["mouth"] in ("smile", "smirk"):
@@ -1468,9 +1478,82 @@ def falling(t):
                 cap_n=52.0 + 6 * s, cap_f=-52.0 - 6 * s, cap_m=34.0 + 4 * s, brows=(1.0, 1.0), flare=1.0 + 0.12 * s, collar=4 * s)
 
 
+# ---- fishing
+# The app draws the rod, its line and float, the pond and the catch, the same for every buddy:
+# the rod's handle is in his hand at the grip of each clip (FISH_POINTS, saved in
+# character.json), and it is drawn over him. His near arm is too short to reach across him to
+# the rod, so he fishes with his far hand, the other on his hip, and his marotte hangs on his belt.
+HOLD_GRIP = (56.0, -116.0)                 # the middle of his far hand while he waits, in the scene
+REEL_GRIP = (50.0, -122.0)                 # and while he reels in: a little higher, and nearer to him
+FISH_POINTS = {"fish_hold": {"grip": HOLD_GRIP}, "fish_reel": {"grip": REEL_GRIP}}
+
+
+def from_scene(p, point):
+    """Where a point of the scene is in the units of his upper body (those of front_hand and
+    back_hand), for pose p: what render() does to him, undone."""
+    q = {**BASE, **p}
+    px, py = q["pivot"]
+    x, y = turn(point[0] - q["x"], point[1] - q["y"], -q["lean"], (px, py))
+    s = q["squash"]
+    return (px + (x - px) / (1 + 0.6 * s), py + (y - py) / (1 - s) - q["crouch"])
+
+
+def holding(p, side, point):
+    """Where to put a wrist of pose p (its front_hand or back_hand) so that the middle of that
+    hand is at `point` in the scene, however the rest of him moves."""
+    q = {**BASE, **p}
+    hx, hy = from_scene(q, point)
+    wx, wy = hx, hy
+    for _ in range(12):
+        q[side + "_hand"] = (wx, wy)
+        mx, my = arm_geo(q, side)[3]
+        wx, wy = wx + hx - mx, wy + hy - my
+    return (wx, wy)
+
+
+def slow_blink(t, times):
+    """A blink over three frames: half shut, shut, half shut."""
+    for b in times:
+        if b <= t < b + 0.1:
+            return "closed"
+        if b - 0.1 <= t < b or b + 0.1 <= t < b + 0.2:
+            return "half"
+    return None
+
+
+def fish_hold(t):
+    """Fishing, waiting for a bite: he stands as he always does, holding the rod out over the
+    water in his far hand, the other hand on his hip, and watches the float. He breathes
+    slowly, blinks now and then, and the points of his hood sway a little."""
+    breath = math.sin(2 * math.pi * t / 2.0)
+    sway = math.sin(2 * math.pi * t / 4.0)
+    p = dict(SWAP, front_hand=HIP_F, front_grip="fist", back_grip="hold", back_elbow=1.0,
+             eyes=slow_blink(t, (1.15, 3.15)) or "open", look=(0.75, 0.55), lid=0.12, face=(3.0, 1.5),
+             mouth="smirk", tilt=3.0 + 1.5 * sway, nod=1.5 + breath, squash=0.008 * breath,
+             cap_n=4.0 * math.sin(2 * math.pi * (t / 4.0 + 0.2)), cap_m=3.0 * sway, cap_f=-4.0 * math.sin(2 * math.pi * (t / 4.0 + 0.45)))
+    p["back_hand"] = holding(p, "back", HOLD_GRIP)
+    return p
+
+
+def fish_reel(t):
+    """Reeling in a catch: he leans back, braced, his eyes squeezed shut and his teeth set,
+    and hauls on the rod in small tugs, his other arm out behind him. (His bells do not glint:
+    on tugs this small and quick a glint would only be a speck.)"""
+    u = (t / 0.4) % 1.0
+    pull = smooth(u, 0.0, 0.3) * (1 - smooth(u, 0.3, 1.0))      # a quick tug, and easing off
+    p = dict(SWAP, lean=-5.0 - 2.5 * pull, crouch=5.0 + 2.0 * pull, tilt=-4.0 - 2.0 * pull, nod=1.0, ring=False,
+             eyes="squint", mouth="grit", frown=1.0, brows=(-0.3, -0.3),
+             back_grip="hold", back_elbow=1.0, front_grip="open", front_elbow=1.0,
+             front_hand=(-80.0 - 4 * pull, -122.0 - 6 * pull),
+             feet=((-30.0, 0.0), (22.0, 0.0)))
+    p["back_hand"] = holding(p, "back", REEL_GRIP)
+    return p
+
+
 def prepare(poses, fps, loops):
     """Follow-through: the points of the hood, the ruff and the hem of the tunic swing after
-    his movements, and the bells glint while they swing fast enough to ring."""
+    his movements, and the bells glint while they swing fast enough to ring (unless the pose
+    says ring=False)."""
     vx = art.motion(poses, "x", fps, loops)
     vy = art.motion(poses, "y", fps, loops)
     vl = art.motion(poses, "lean", fps, loops)
@@ -1494,7 +1577,7 @@ def prepare(poses, fps, loops):
     speeds = [abs(a) + abs(b) + abs(c) for a, b, c in zip(art.motion(out, "cap_n", fps, loops), art.motion(out, "cap_m", fps, loops),
                                                           art.motion(out, "cap_f", fps, loops))]
     for p, s in zip(out, speeds):
-        p["_jingle"] = clamp((s - 170.0) / 260.0)
+        p["_jingle"] = clamp((s - 170.0) / 260.0) if p.get("ring", True) else 0.0
     return out
 
 
@@ -1510,6 +1593,8 @@ CLIPS = {
     "dance_banana_slip": ("Banana Slip", banana_slip, 10.0, 12, 0.58),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
 }
 
 SHOWCASE = [
@@ -1562,7 +1647,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     art.build_pack(PACK, "Jester", CLIPS, render, VIEW, DENSITY, {}, 200, prepare=prepare, only=only,
-                   sheet=HERE / "sheet.png" if "--sheet" in args else None)
+                   sheet=HERE / "sheet.png" if "--sheet" in args else None, points=FISH_POINTS)
     # The app draws the idle clip HEIGHT pixels tall (the hood's points and a hop included), which
     # makes Jester standing still about 200 pixels: the size he has always been.
     manifest_path = PACK / "character.json"

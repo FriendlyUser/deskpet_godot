@@ -1593,6 +1593,59 @@ def meow_song(t):
     return p
 
 
+# -- Fishing. The app draws the rod, its line and float, the pond and the catch, the same for
+# every buddy, from the point where the clip's paw holds the rod ("grip" in character.json).
+# Mochi holds the rod in its right front paw (the one on the side it faces), held up and out
+# beside its head, the palm curled round the rod, so the rod goes up and away from its face.
+HOLD_UP, HOLD_CURL = 40.0, 0.6            # the paw held up this far out from upright (degrees), its palm this curled
+REEL_UP, REEL_CURL = 30.0, 0.8            # ... and while it reels in: drawn in nearer upright, gripping harder
+
+
+def holding(pose, key, up, curl, at):
+    """`pose` with its front paw `key` held up `up` degrees out from upright, its palm curled by
+    `curl`, and the middle of that palm at `at` (units), whatever the body does: the paw is moved
+    so that it stays on the rod."""
+    q = {**pose, "up_" + key: up, "beckon_" + key: curl, "arm_" + key: (0.0, 0.0, 0.0)}
+    m = rig(q)
+    back = np.linalg.inv(m["chest"])
+    want, now = pa.apply(back, at), pa.apply(back, palm_middle(m, key, up, curl))
+    q["arm_" + key] = (want[0] - now[0], want[1] - now[1], 0.0)
+    return q
+
+
+GRIP_HOLD = tuple(float(v) for v in palm_middle(rig({"up_r": HOLD_UP}), "r", HOLD_UP, HOLD_CURL))
+GRIP_REEL = tuple(float(v) for v in palm_middle(rig({"up_r": REEL_UP}), "r", REEL_UP, REEL_CURL))
+
+
+def fish_hold(t):
+    """Fishing: sitting by the water, the rod held up in its right front paw, waiting patiently
+    for a bite. It breathes slowly, its head tipped towards the float, blinks, flicks an ear, and
+    its tail comes out and sweeps lazily to and fro. Its paw never leaves the rod, which the app
+    draws there; with no rod (when it goes to pick up what it caught) the paw is just held up."""
+    w = 2 * math.pi * t / 4.0                                      # (four seconds, and round again)
+    p = dict(breath=0.5 - 0.5 * math.cos(2 * w), head=5.0 + 1.5 * math.sin(w), nod=2.0,
+             tail=tail_out(1.0, 10.0 + 9.0 * math.sin(w)), curl=14.0 * math.sin(w - 1.1))
+    p["ear_l"] = -9.0 * bump(t, 2.2, 0.1, 0.12, 0.2)               # an ear flicks
+    if 1.6 <= t < 2.1:                                             # a contented half-shut moment
+        p["eyes"] = "half"
+    e = blink(t, (0.6, 3.2))
+    if e:
+        p["eyes"] = e
+    return holding(p, "r", HOLD_UP, HOLD_CURL, GRIP_HOLD)
+
+
+def fish_reel(t):
+    """Reeling in a catch: leaning back with the effort, its eyes screwed shut, its ears back and
+    its mouth open a little, it pulls at the rod in small tugs, two to the loop, its other paw
+    braced and its tail going. Its paw never leaves the rod."""
+    u = (t / 0.4) % 1.0
+    tug = smooth(u, 0.0, 0.25) * (1 - smooth(u, 0.25, 1.0))      # a quick pull, and a slower give
+    p = dict(lean=-2.5 - 1.8 * tug, head=-3.0 - 2.5 * tug, squash=0.012 * tug, eyes="squint", mouth=0.25 + 0.2 * tug,
+             flat_l=0.35, flat_r=0.35, arm_l=(0.0, -6.0, -14.0),   # (its other front paw braced, a little up)
+             tail=tail_out(1.0, 4.0 + 10.0 * math.sin(2 * math.pi * t / 0.4)), curl=12.0 * math.sin(2 * math.pi * t / 0.4 - 1.0))
+    return holding(p, "r", REEL_UP, REEL_CURL, GRIP_REEL)
+
+
 CLIPS = {
     # key: name in the Dance move menu, the clip, its length, frames a second, pixels (1: full)
     "idle": (None, idle, 8.0, 10, 1.0),
@@ -1605,7 +1658,13 @@ CLIPS = {
     "dance_meow_song": ("Meow Song", meow_song, 4.0, 20, 0.75),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
 }
+# Where the paw holds the fishing rod in the fishing clips, in units from the feet (the app
+# draws the rod from there).
+POINTS = {"fish_hold": {"grip": (GRIP_HOLD[0] - FEET[0], GRIP_HOLD[1] - FEET[1])},
+          "fish_reel": {"grip": (GRIP_REEL[0] - FEET[0], GRIP_REEL[1] - FEET[1])}}
 
 SHOWCASE = [
     # The picture in the README (docs/mochi.png): name, clip, the moment shown (s), and the
@@ -1694,7 +1753,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     manifest = art.build_pack(PACK, "Mochi", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only,
-                              quality=QUALITY)
+                              quality=QUALITY, points=POINTS)
     # How fast the app will move it when it walks (see WALK_SPEED).
     sitting = int(render({}, DENSITY)[..., 3].any(axis=1).sum()) / DENSITY
     speed = 0.55 * manifest["height"] * sitting / TARGET_HEIGHT

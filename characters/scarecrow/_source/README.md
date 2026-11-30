@@ -109,6 +109,16 @@ face, the harvest moon, maple leaves, loose straw, dust, hearts and sparkles.
 | `dance_harvest_moon_10x12.webp` | **Harvest Moon**, ten seconds: the big orange moon rises and leaves start to swirl. He holds out his hands, a pumpkin pops into them and lights up with a friendly face; he waltzes with it, twirls, throws it up and catches it while his crow flies loops round him; then it bursts into leaves, he bows to the moon, and the moon goes down. |
 | `drag_8x1.webp` | Being carried: floppy as a rag, arms and legs dangling and swinging, straw falling out of his boots, his crow flapping and cawing. |
 | `fall_6x1.webp` | Dropping through the air: arms up, legs apart, his hat lifting off his head, his crow flapping to keep up. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: standing at the water with both mittens round the rod in front of his belly. He breathes slowly, watches the float with a little smile and blinks; his crow peers down at the water from the brim. |
+| `fish_reel_10x2.webp` | Fishing, reeling in a catch: braced, his hips forward and leaning back, his head thrown back, his button eyes squeezed shut and his mouth set, heaving on the rod in short tugs. His crow hops and flaps on the brim, and caws at the first heave. |
+
+The app draws the fishing rod, the line, the float, the pond and the catch itself, the same way
+for every buddy; the rod starts from the `grip` that each fishing clip gives in
+`character.json` (in the frames' own pixels, like the `anchor`). So in both clips his two
+mittens are on the grip in every frame, and the rest of him moves round them. The rod is drawn over him, 35 degrees above
+level while he waits and 60 degrees while he reels in. His head is so big that the steeper rod
+would pass over his face from a grip at his chest, so while he reels in he holds it low, braced
+at his rope belt, and leans back from it.
 
 Clip dances get no motion from the app, so the hops are drawn in. At the usual 120 BPM the
 eight-beat dances last four seconds. He is flat, like a card, so a turn about is drawn as a
@@ -119,14 +129,15 @@ card turns: he narrows to nothing and comes back facing the other way (`spin`).
 The app keeps every frame of a clip it is showing unpacked in memory. A frame that is the same
 as the one before is saved once and shown for longer (the ta-da at the end of Straw Storm is
 held like this: see `hold` in `prepare()`). His three own dances are saved at 58% to 62% of the
-size (the last number of each line in `CLIPS`), and `character.json` gives each a `scale` that
-draws it back up to full size. Burlap, plaid and straw are busy textures, which pack less
+size and the two fishing clips at 75% (the last number of each line in `CLIPS`), and
+`character.json` gives each a `scale` that draws it back up to full size. Burlap, plaid and straw are busy textures, which pack less
 tightly on disk than smooth colour.
 
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `sitting`, `asleep`,
-`dance`, `hoedown`, `straw_storm`, `harvest_moon`, `carried`, `falling`). It is given the time
+`dance`, `hoedown`, `straw_storm`, `harvest_moon`, `carried`, `falling`, `fish_hold`,
+`fish_reel`). It is given the time
 in seconds and returns a pose: only what differs from `BASE`, which lists every setting with a
 comment. The ones used most:
 
@@ -155,7 +166,12 @@ comment. The ones used most:
 
 Distances are in units: x = 0 runs up his middle and y = 0 is the floor, and negative y is up.
 `where()` and `hand_of()` say where a point of his hat or a mitten is in a pose (that is how
-his crow takes off from where it was sitting). `CLIPS` gives each clip its menu name, length,
+his crow takes off from where it was sitting). `own_point()` is `where()` the other way round,
+and `hands_on()` puts the middles of both mittens on a point of the scene however he leans,
+squashes or moves: the fishing clips use it to keep his hands on the rod's grip, which is
+`FISH_GRIP` while he waits and `REEL_GRIP` while he reels in (in units; the build saves them
+in `character.json` in the frames' pixels). `planted()` keeps his boots on the floor when he
+leans. `CLIPS` gives each clip its menu name, length,
 frames a second and pixel factor. The clip must end as it began, because it loops. To add a
 dance, write another function and add a line to `CLIPS` whose key starts with `dance_`. The
 colours are the constants at the top.

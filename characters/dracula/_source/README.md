@@ -103,7 +103,8 @@ with the picture's own line colour, soft shading and grain.
 
 ## The clips
 
-Every clip is drawn at 30 frames a second.
+Every clip is drawn at 30 frames a second, except the two fishing clips, which hold each picture
+for three or two of those thirtieths (10 and 15 frames a second).
 
 | Clip | When the app shows it |
 | --- | --- |
@@ -116,12 +117,25 @@ Every clip is drawn at 30 frames a second.
 | `dance_night_flight` | **Night Flight**, ten seconds: he spreads his cape and turns into a bat in a burst of smoke, flies loops under a crescent moon with his little bat close behind, swoops back down, and lands as himself with a bow. |
 | `drag` | Being carried: dangling, legs swinging, cape swaying, and not amused. |
 | `fall` | Dropping through the air: arms up, eyes wide, the cape blown up round him. |
+| `fish_hold` | Fishing, waiting for a bite: he holds the rod out over the pond in his right glove and waits, breathing slowly, his eyes on the float; now and then he blinks. |
+| `fish_reel` | Fishing, reeling in a catch: leaning back, his brows knit and his mouth set, he gives the rod a tug twice a turn, screwing up his eyes as he pulls, his free arm swinging out for balance. |
 
 Clip dances get no motion from the app. At the usual 120 BPM Bat Swarm lasts four seconds.
 
+The app draws the fishing rod, the line, the float, the pond and the catch. In both fishing
+clips the middle of his right palm stays on one point in every frame, the clip's `"grip"` in
+`character.json` (in the frame's pixels, like `"anchor"`), and the app draws the rod from there,
+with a fist over its handle. Waiting, his hand is held out a little lower than it rests in his
+idle clip (36% of his height up from the floor, and 0.29 of it in front of his middle); reeling,
+he leans back and it is higher and nearer him (44% up, 0.25 in front).
+
 ## Smooth, and why
 
-- **Thirty frames a second**, every clip (the old pack was drawn at 10 to 25).
+- **Thirty frames a second**, every clip but the fishing ones (the old pack was drawn at 10 to
+  25). Those two hold each picture for three or two thirtieths (10 and 15 frames a second),
+  which keeps them small: waiting, he hardly moves, and his tugs on the rod are small. A pose
+  is held after the cape's springs have run (`prepare`), so the follow-through is still there,
+  and every change still falls where the other clips' changes fall.
 - **Nothing snaps.** Parts move by fractions of a pixel, eased in and out; the cape follows on
   a spring and settles.
 - **Loops close.** Each clip ends where it began, and the script checks the step from the last
@@ -145,9 +159,10 @@ as the one before is saved once and shown for longer, and between the things he 
 idle clip he stands quite still (the app adds the breathing), so its 240 moments are 161
 frames. With every clip loaded at once Dracula takes about 206 MB; standing about, with only
 his idle clip, about 40 MB (the old pack: 140 MB and 37 MB, at half the frames a second or
-fewer). Bat Swarm and Night Flight are saved at 70% and 60% of the size (the last number of
-their lines in `CLIPS`), and `character.json` gives each a `scale` that draws it back up to
-full size.
+fewer). Bat Swarm and Night Flight are saved at 70% and 60% of the size, and the two fishing
+clips at 75% (the last number of their lines in `CLIPS`), and `character.json` gives each a
+`scale` that draws it back up to full size. The fishing clips take about 7 MB between them (5
+and 2), and are in memory only while he fishes.
 
 On disk the pack is about 8 MB. A drawing with grain in it packs badly, because no two of its
 pixels are quite alike; so before the frames are saved their colours are rounded to the
@@ -156,9 +171,9 @@ nearest 4 of 255 (at most 2 away, which cannot be seen), and that halves the fil
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `sitting`, `asleep`,
-`dance`, `bat_swarm`, `night_flight`, `carried`, `falling`). It is given the time in seconds
-and returns a pose: only what differs from `BASE`, which lists every setting with a comment.
-The ones used most:
+`dance`, `bat_swarm`, `night_flight`, `carried`, `falling`, `fish_hold`, `fish_reel`). It is
+given the time in seconds and returns a pose: only what differs from `BASE`, which lists every
+setting with a comment. The ones used most:
 
 - `shut` (how far the eyes are closed, 0 to 1) and `eyes` (`"blink"` or `"smile"`), `look`,
   `wide`, `brows`, `mouth` (`"smile"`, `"open"`, `"o"`, `"frown"`) and `open`
@@ -169,11 +184,14 @@ The ones used most:
 - `sway`, `flare`, `lift`, `ripple`: the cape (`prepare` adds the follow-through)
 - `gone`: 1 while he is not there (turned into bats, or a bat); between 0 and 1 he fades
 - `bats`, `puffs`, `stars`, `moon`: what else is in the scene
+- `held`: how many thirtieths of a second each picture is held (3 and 2 in the fishing clips)
 
 Positions are in the picture's own pixels, y downwards; his soles are at `FLOOR`. `CLIPS`
 gives each clip its menu name, length and pixel factor. A clip must end as it began, because
-it loops. To add a dance, write another function and add a line to `CLIPS` whose key starts
-with `dance_`.
+it loops. `POINTS` gives the fishing clips their grip (`HOLD_GRIP`, `REEL_GRIP`), where the
+middle of his right palm (`PALM`) holds the rod; `reach()` turns his arm at the shoulder in
+every frame, so the palm stays on the grip however he breathes or leans. To add a dance, write
+another function and add a line to `CLIPS` whose key starts with `dance_`.
 
 To change the cut, move the points in `cut_picture()` and look at `--parts` and `--outlines`
 (to read points off the picture: `python3 tools/paper_puppet.py grid reference.jpg piece.png 300,400,660,600`). To start another

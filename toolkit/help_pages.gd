@@ -121,6 +121,13 @@ static func about_page(values: Dictionary) -> Dictionary:
 		"## " + Labels.text("help.about_ai_heading"),
 		Labels.text("help.about_ai"),
 		"",
+	])
+	# (The pictures of a game the build leaves out are not in it to be told of.)
+	if Features.in_build("hide_and_seek") or Features.in_build("hide_and_seek_mates"):
+		lines.append_array([Labels.text("help.about_ai_bushes"), ""])
+	if Features.in_build("fishing"):
+		lines.append_array([Labels.text("help.about_ai_fishing"), ""])
+	lines.append_array([
 		Labels.text("help.about_ai_in_app" if BuddyConfig.current().allow_api_keys else "help.about_ai_none"),
 		"",
 		"## " + Labels.text("help.about_thanks_heading"),

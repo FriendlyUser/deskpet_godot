@@ -52,10 +52,10 @@ units tall from his soles to the top of his hair, and nearly half of that is his
   with the side of it shaved to stubble. Behind it are his pink ears and four steel bolts, each
   a shaft and a round head seen nearly edge on: one at each temple and one each side of his
   neck. It tips about his neck, and can come right off and turn over.
-- **Face.** Big green eyes (the kit's own, which blink, smile, widen and half-close), thick
-  arched eyebrows, a pink button nose, rosy cheeks with a few strokes across them, and a wide
-  smile with a dimple at each end, which can become a laugh, a grin, a small "o", a flat line
-  or a gritted zigzag.
+- **Face.** Big green eyes (the kit's own, which blink, smile, widen, half-close and screw
+  shut), thick arched eyebrows (which he draws down in the middle when he strains), a pink
+  button nose, rosy cheeks with a few strokes across them, and a wide smile with a dimple at
+  each end, which can become a laugh, a grin, a small "o", a flat line or a gritted zigzag.
 - **Scars.** One runs right across his forehead under his fringe, a dark line held shut with
   pale metal staples; one is sewn up his cheek and a small one by his temple, each a thin line
   with stitches across it. The same stitches hold his hands on at the wrists and run round
@@ -98,18 +98,28 @@ Each clip is a function of time that returns a pose, and `render()` draws a pose
 | `dance_lose_his_head` | **Lose His Head**, 4 s: a spark at the bolt in his neck and his head pops clean off, goes up and turns right over while the rest of him throws up its hands; he catches it on his neck with a thump, wobbles, and waves to show that all is well. |
 | `drag` | Being carried: wide eyes, a little "o", boots kicking and both arms waving. |
 | `fall` | Dropping through the air: arms up, eyes wide, his hair standing up. |
+| `fish_hold` | Fishing, waiting for a bite: standing as usual, the rod held out in front of him in the hand on our right, the other hand hanging at his side. He breathes slowly, blinks twice and watches the float. 4 s. |
+| `fish_reel` | Fishing, reeling in a catch: leaning back with his eyes screwed shut, his brows drawn down and his teeth gritted, he hauls on the rod in two small tugs, his other fist swinging back with each. 0.8 s. |
 
-His three own dances are saved at fewer pixels (the last number of each line of `CLIPS`) and
-drawn back up to size by the app, which keeps their memory down.
+The app draws the fishing rod, its line, the float, the pond and the catch itself, from the
+`grip` of each fishing clip in `character.json`: the point where his hand holds the rod, which
+it does in every frame. The script keeps those points in `GRIPS`. His arms are short and his
+shoulders wide, so only the hand on our right holds the rod: the other cannot reach across.
+
+His three own dances and the two fishing clips are saved at fewer pixels (the last number of
+each line of `CLIPS`) and drawn back up to size by the app, which keeps their memory down.
 
 ## Changing things
 
 A pose is a dict; anything left out takes its value from `BASE`, near the top of the script,
 where each setting is explained: where his wrists are (`left_hand`, `right_hand`), his boots
 (`feet`, `toes`, `pitch`), his head (`tilt`, `nod`, `head_off`, `head_turn`), his face (`eyes`,
-`look`, `lid`, `brows`, `mouth`), his hair on end (`hair`), the lightning's light (`flash`),
-and things drawn behind and in front of him (`back`, `front`). `arms()` places an arm by its
-angle from the shoulder and its reach, and `swing()` moves it from one place to another.
+`look`, `lid`, `brows`, `knit`, `mouth`), his hair on end (`hair`), the lightning's light
+(`flash`), and things drawn behind and in front of him (`back`, `front`). `arms()` places an
+arm by its angle from the shoulder and its reach, and `swing()` moves it from one place to
+another. `grasp()` puts the middle of a hand exactly on a point of the scene however he leans
+(that is how his hand stays on the fishing rod), and `lean_on()` leans him about a point under
+one of his boots and keeps both boots flat on the floor.
 
 To add a dance, write another function of time and add a line to `CLIPS`; any key starting with
 `dance_` appears under **Dance move**. To change his colours, change them at the top of the

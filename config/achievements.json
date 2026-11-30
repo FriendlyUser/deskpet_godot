@@ -19,7 +19,7 @@
 //    exports         GIFs and PNGs exported from Buddy Studio
 //    workshop_shares buddies shared on the Steam Workshop
 //    workshop_buddies buddies from the Steam Workshop shown on the desktop
-//    pets            times a mate was petted (each time it is stroked, or Pet in its menu)
+//    pets            pettings begun (a run of strokes, or Pet in its menu, counts once)
 //    treats          treats eaten
 //    treats_seen     different kinds of treat eaten (there are 3)
 //    full_ups        treats a full-up mate turned down
@@ -27,6 +27,10 @@
 //    seek_finds      buddies found in hide and seek, by the player
 //    seek_first_tries buddies found in hide and seek at the first bush clicked
 //    mate_seeks      times one mate found another in hide and seek
+//    fishing_trips   times a buddy went fishing (a pond appeared beside it)
+//    catches         things fished out of a pond (an old boot or a coin)
+//    boots           old boots fished out
+//    coins           coins fished out
 //
 //  "id" is also the achievement's API name in Steamworks: on Steam, enter every one there with
 //  the same id, name and description (docs/STEAM.md shows how). Its icons are made there too.
@@ -58,8 +62,8 @@
     {"id": "OLD_FRIENDS", "name": "Old Friends", "description": "Spend 24 hours together.", "stat": "minutes", "goal": 1440},
     {"id": "BUDDY_MAKER", "name": "Buddy Maker", "description": "Make or add a buddy of your own.", "stat": "buddies_made", "goal": 1},
     {"id": "SAY_CHEESE", "name": "Say Cheese", "description": "Export an animation as a GIF or PNG.", "stat": "exports", "goal": 1},
-    {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true},
-    {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true},
+    {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true, "feature": "steam_workshop"},
+    {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true, "feature": "steam_workshop"},
     // The long goals, for a buddy that stays on the desktop for weeks. (New achievements go at the
     // end: tools/steam/make_achievement_icons.gd picks each icon's look by its place in this list.)
     {"id": "THE_WHOLE_GANG", "name": "The Whole Gang", "description": "Meet 10 different characters.", "stat": "characters_seen", "goal": 10},
@@ -77,6 +81,11 @@
     {"id": "PEEKABOO", "name": "Peekaboo", "description": "Find your buddy in hide and seek.", "stat": "seek_finds", "goal": 1, "feature": "hide_and_seek"},
     {"id": "EAGLE_EYED", "name": "Eagle-Eyed", "description": "Find your buddy at the first bush 5 times.", "stat": "seek_first_tries", "goal": 5, "feature": "hide_and_seek"},
     {"id": "PLAYMATES", "name": "Playmates", "description": "Watch one mate find another in hide and seek.", "stat": "mate_seeks", "goal": 1, "feature": "hide_and_seek_mates"},
+    // Fishing: only in builds that have it.
+    {"id": "GONE_FISHING", "name": "Gone Fishing", "description": "Send a buddy fishing.", "stat": "fishing_trips", "goal": 1, "feature": "fishing"},
+    {"id": "OLD_BOOT", "name": "Old Boot", "description": "Fish an old boot out of the pond.", "stat": "boots", "goal": 1, "feature": "fishing"},
+    {"id": "LUCKY_COIN", "name": "Lucky Coin", "description": "Fish a coin out of the pond.", "stat": "coins", "goal": 1, "feature": "fishing"},
+    {"id": "PATIENT_ANGLER", "name": "Patient Angler", "description": "Catch 10 things while fishing.", "stat": "catches", "goal": 10, "feature": "fishing"},
   ],
 
   "stats": ["pokes", "dances", "throws", "minutes", "moves_seen", "own_dances", "characters_seen", "parties"],

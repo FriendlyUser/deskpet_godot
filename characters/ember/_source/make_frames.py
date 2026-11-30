@@ -20,8 +20,11 @@ a column.
 
 Each clip is a small function of time that returns a pose. The arms are not posed by hand
 beyond that: a spring carries them, pushed about by how the shoulders move, so they lag
-behind a hop and flop when Ember lands. The flame's flicker is made of waves that fit a
-whole number of times into each clip, so every clip loops without a jump.
+behind a hop and flop when Ember lands. The one exception is a hand holding the fishing
+rod: a fishing clip says where the rod's grip is, and the right arm bends to put its hand
+exactly there in every frame, because the app draws the rod from that point. The flame's
+flicker is made of waves that fit a whole number of times into each clip, so every clip
+loops without a jump.
 
 Needs numpy and pillow. This folder starts with "_", so the app does not load anything
 from it.
@@ -303,6 +306,8 @@ DEFAULT = dict(eyes=("open", "open"),                        # each: "open", "wi
                look=(0.0, 0.0),                              # the face moved right and down, in units
                mouth="smile",                                # "smile", "open", "grin", "o", "cat", "flat", "wobble"
                arms=(26.0, 26.0), bend=(0.0, 0.0),           # degrees each arm is lifted from hanging straight down
+               grip=None,                                    # where the right hand holds a fishing rod, in units:
+                                                             # that arm reaches there, whatever the rest does
                legs=((0.0, 0.0), (0.0, 0.0)),                # each leg: degrees swung outwards, units lifted
                seated=False,
                flame=1.0,                                    # how big the flame is: about 0.35 asleep, 2 roaring
@@ -514,16 +519,45 @@ def shoulder(pose, side):
     return cx + side * SHOULDER[0], cy + SHOULDER[1]
 
 
-def arm_shapes(side, lift, bend, start):
-    """The arm on one side (-1 left, 1 right): a stubby tube with a round hand."""
+def arm_line(side, lift, bend, start):
+    """The middle of the arm on one side, from the shoulder out, and which way it runs at each
+    point along it."""
     n = 12
     theta = np.radians(lift + bend * np.linspace(0, 1, n))
     heading = np.stack([side * np.sin(theta), np.cos(theta)], 1)
     steps = (heading[:-1] + heading[1:]) / 2 * ARM / (n - 1)
-    line = np.array(start, float) + np.concatenate([[(0.0, 0.0)], np.cumsum(steps, 0)])
+    return np.array(start, float) + np.concatenate([[(0.0, 0.0)], np.cumsum(steps, 0)]), heading
+
+
+def arm_shapes(side, lift, bend, start):
+    """The arm on one side (-1 left, 1 right): a stubby tube with a round hand."""
+    line, heading = arm_line(side, lift, bend, start)
     across = np.stack([heading[:, 1], -heading[:, 0]], 1) * side
     tube = np.concatenate([line + across * ARM_R, (line - across * ARM_R)[::-1]])
     return [tube, oval(*line[0], ARM_R), oval(*(line[-1] + heading[-1] * 3), HAND_R)]
+
+
+def hand_at(side, lift, bend, start):
+    """The middle of the hand of an arm posed so."""
+    line, heading = arm_line(side, lift, bend, start)
+    return line[-1] + heading[-1] * 3
+
+
+def reach(side, start, target):
+    """The lift and bend that put the middle of the hand of the arm starting at `start` on
+    `target` (both in the ball's own units). How far the hand is from the shoulder depends
+    only on how far the arm bends, curling the hand up like an elbow, and the lift swings
+    that round, so the bend is found first."""
+    v = np.asarray(target, float) - start
+    far = float(np.hypot(*v))
+    lo, hi = 0.0, 120.0
+    assert np.hypot(*hand_at(side, 0.0, hi, (0.0, 0.0))) <= far <= ARM + 3, f"the hand cannot reach {far:.1f} units"
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if np.hypot(*hand_at(side, 0.0, mid, (0.0, 0.0))) > far else (lo, mid)
+    bend = (lo + hi) / 2
+    h = hand_at(side, 0.0, bend, (0.0, 0.0))
+    return math.degrees(math.atan2(side * v[0], v[1]) - math.atan2(side * h[0], h[1])), bend
 
 
 def draw_legs(c, pose, m):
@@ -596,6 +630,9 @@ def render(pose):
     draw_flame(c, pose, m)
     draw_legs(c, pose, m)
     for side, lift, bend in ((-1, pose["arms"][0], pose["bend"][0]), (1, pose["arms"][1], pose["bend"][1])):
+        if side == 1 and pose["grip"] is not None:
+            # Holding the fishing rod: the hand goes exactly to the grip, however Ember moves.
+            lift, bend = reach(side, shoulder(pose, side), move(np.linalg.inv(m), [pose["grip"]])[0])
         c.part([move(m, s) for s in arm_shapes(side, lift, bend, shoulder(pose, side))], LIMB)
     draw_body(c, pose, m)
     draw_face(c, pose, m)
@@ -612,10 +649,15 @@ ARM_PUSH = 0.6                          # how hard the body's movement throws th
 WIND = 0.05                             # how far the flame's tips trail, in units per unit/second of the head's speed
 
 
-def animate(clip, seconds, fps, step=1 / 500):
+def animate(clip, seconds, fps, step=None):
     """Samples clip(t) through one turn of the loop, lets the arms swing and the flame trail
     behind the head, and returns the frames as (pose, milliseconds). The flame never keeps
-    still, so every frame is a frame of its own."""
+    still, so every frame is a frame of its own.
+
+    The clip is sampled about 500 times a second, a whole number of times to each frame (at 10,
+    20 or 25 frames a second, exactly 500)."""
+    if step is None:
+        step = 1 / (fps * max(1, round(500 / fps)))
     n = int(round(seconds / step))
     poses = [{**DEFAULT, **clip(i * step), "tick": i * step, "loop": seconds} for i in range(n)]
     lifts = np.array([p["arms"] for p in poses], np.float64)
@@ -645,8 +687,10 @@ def animate(clip, seconds, fps, step=1 / 500):
 
     every = int(round(1 / fps / step))
     assert abs(every * step - 1 / fps) < 1e-9, "the frame rate has to divide the sampling rate, or the loop drifts"
-    frames, ms = [], round(1000 / fps)
-    for i in range(0, n, every):
+    frames = []
+    for k, i in enumerate(range(0, n, every)):
+        # Whole milliseconds that add up to the loop's length: at 15 frames a second, 67, 66, 67...
+        ms = round(1000 * (k + 1) / fps) - round(1000 * k / fps)
         frames.append(({**poses[i], "arms": (round(float(lifts[i, 0]), 1), round(float(lifts[i, 1]), 1)),
                         "wind": round(float(wind[i]) + poses[i]["wind"], 1)}, ms))
     return frames
@@ -868,10 +912,35 @@ def asleep(t):
                 flame=0.36, glow=0.5, lean=2.0, arms=(30.0, 30.0), look=(0.0, 3.0), fx=tuple(smoke))
 
 
+# Where the right hand holds the fishing rod, in units. The app draws the rod, the line, the
+# float and the pond, and the rod's handle runs from here back across the lower ball.
+HOLD_GRIP = (114.0, -114.0)               # waiting for a bite: the arm held out at the shoulder
+REEL_GRIP = (101.0, -138.0)               # reeling in: a little higher and nearer
+
+
+def fishing(t):
+    """Waiting for a bite by the pond, the fishing rod held out over the water in its right hand:
+    breathes calmly, watches the float with a blink now and then, and lets an ember drift up."""
+    breath = math.sin(2 * math.pi * t / 2.0)
+    eyes = blink(t, 1.3) or blink(t, 3.1) or OPEN
+    return dict(eyes=eyes, look=(9.0, 4.0), mouth="smile", grip=HOLD_GRIP, squash=0.01 * breath,
+                flame=0.95 + 0.04 * breath, arms=(22 + 3 * breath, 80.0), fx=embers(t, 4.0, 2))
+
+
+def reeling(t):
+    """Reeling in a catch: leant back, eyes squeezed shut and mouth set, it tugs on the rod
+    twice a loop, its flame flaring with each pull."""
+    u = (t % 0.4) / 0.4
+    pull = ease(u, 0.0, 0.3) * (1 - ease(u, 0.45, 1.0))
+    return dict(eyes=SQUINT, look=(5.0, 2.0), mouth="flat", grip=REEL_GRIP, lean=-4.0 - 2.5 * pull,
+                squash=0.02 * pull, flame=1.1 + 0.15 * pull, wild=0.4 + 0.3 * pull, legs=((5.0, 0.0), (5.0, 0.0)),
+                arms=(45 + 25 * pull, 80.0))
+
+
 CLIPS = {
     # key: file name (without the grid size and the ending), name in the Dance move menu, the
-    # clip, its length, frames a second (one that divides 500, the rate the clips are sampled
-    # at, so a loop is exactly as long as it should be)
+    # clip, its length, frames a second (the length times the frames a second has to be a whole
+    # number, so a loop is exactly as long as it should be)
     "idle": ("idle", None, idle, 6.0, 10),
     "walk": ("walk", None, walk, 0.5, 20),
     "sit": ("sit", None, sitting, 5.0, 10),
@@ -882,6 +951,8 @@ CLIPS = {
     "dance_fireworks": ("dance_fireworks", "Fireworks", fireworks, 2.0, 20),
     "drag": ("drag", None, carried, 0.40, 20),
     "fall": ("fall", None, falling, 0.24, 25),
+    "fish_hold": ("fish_hold", None, fishing, 4.0, 10),
+    "fish_reel": ("fish_reel", None, reeling, 0.8, 15),
 }
 
 SHEET_COLUMNS = 10                      # frames across a sprite sheet; more frames start a new row
@@ -909,6 +980,20 @@ def save_clip(stem, images):
     return file, columns, rows
 
 
+# Saved smaller than the rest, at this size, and drawn back up to size by the app ("scale" in
+# character.json): the fishing clips are shown for a long while as a buddy waits for a bite, so
+# they are kept small in memory, as every other buddy's are.
+SAVED_AT = {"fish_hold": 0.75, "fish_reel": 0.75}
+
+
+def smaller(images, by):
+    """[images] made [by] times their size, in premultiplied colour (so the see-through edges keep
+    their colour), and how much smaller each way they came out."""
+    w, h = images[0].size
+    size = (max(1, round(w * by)), max(1, round(h * by)))
+    return [im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA") for im in images], (size[0] / w, size[1] / h)
+
+
 def save_import_files():
     """Writes a .import file next to every picture in the pack telling Godot to keep the file
     as it is instead of turning it into a texture. The app reads the pictures itself, and in an
@@ -918,8 +1003,9 @@ def save_import_files():
 
 
 def build(key):
-    """Renders one clip: its frames cropped to what they use, their timings, and where the
-    feet are in the cropped frames."""
+    """Renders one clip: its frames cropped to what they use, their timings, where the feet are
+    in the cropped frames, and the clip's points there: "grip", where the hand holds the
+    fishing rod, if it does."""
     _, _, clip, seconds, fps = CLIPS[key]
     timeline = animate(clip, seconds, fps)
     images = [render(pose) for pose, _ in timeline]
@@ -928,13 +1014,21 @@ def build(key):
     assert xs[0] > 0 and ys[0] > 0 and xs[-1] < W - 1 and ys[-1] < H - 1, f"{key} runs off the canvas"
     x0, y0, x1, y1 = max(xs[0] - 2, 0), max(ys[0] - 2, 0), xs[-1] + 3, ys[-1] + 3
     anchor = [round(-X0 * OUT - x0, 1), round(-Y0 * OUT - y0, 1)]
-    return [Image.fromarray(im[y0:y1, x0:x1], "RGBA") for im in images], [ms for _, ms in timeline], anchor
+    points = {}
+    grips = {pose["grip"] for pose, _ in timeline} - {None}
+    if grips:
+        assert len(grips) == 1, f"{key} moves its grip, but the app draws the rod in one place"
+        gx, gy = grips.pop()
+        points["grip"] = [float(round(anchor[0] + gx * OUT, 1)), float(round(anchor[1] + gy * OUT, 1))]
+    return [Image.fromarray(im[y0:y1, x0:x1], "RGBA") for im in images], [ms for _, ms in timeline], anchor, points
 
 
 def main():
-    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.)
-    manifest = {"name": "Ember", "height": 150, "facing": "right", "mouth": [0.0, 0.28], "removeBackground": False,
-                "clips": {}}
+    previous = json.loads((PACK / "character.json").read_text()) if (PACK / "character.json").exists() else {}
+    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.
+    # It is set by hand in character.json and kept from it.)
+    manifest = {"name": "Ember", "height": 150, "facing": "right", "mouth": previous.get("mouth", [0.0, 0.28]),
+                "removeBackground": False, "clips": {}}
     standing = render({})[..., 3].any(axis=1).sum()            # how tall the mate is standing still, in saved pixels
     rows, pixels = [], 0
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -944,12 +1038,20 @@ def main():
             if key in old["clips"]:
                 manifest["clips"][key] = old["clips"][key]
             continue
-        images, durations, anchor = build(key)
+        images, durations, anchor, points = build(key)
+        if key in SAVED_AT:
+            images, by = smaller(images, SAVED_AT[key])
+            anchor = [round(anchor[0] * by[0], 1), round(anchor[1] * by[1], 1)]
+            points = {k: [round(v[0] * by[0], 1), round(v[1] * by[1], 1)] for k, v in points.items()}
         file, columns, grid_rows = save_clip(file, images)
         entry = {"file": file, "columns": columns, "rows": grid_rows, "count": len(images), "durations": durations,
                  "anchor": anchor}
+        if key in SAVED_AT:
+            entry["scale"] = round(1.0 / SAVED_AT[key], 4)
         if name:
             entry["name"] = name
+        # The app draws the fishing rod from "grip", in the frames' own pixels like the anchor.
+        entry.update(points)
         manifest["clips"][key] = entry
         if key == "idle":
             # The app makes the idle clip, at its tallest, `height` pixels high. The flame
@@ -958,7 +1060,7 @@ def main():
         rows.append(images)
         pixels += len(images) * images[0].width * images[0].height
         print(f"{file}: {len(images)} frames of {images[0].width}x{images[0].height}, {sum(durations) / 1000:.2f}s, "
-              f"{(PACK / file).stat().st_size // 1024} KB")
+              f"{(PACK / file).stat().st_size // 1024} KB" + "".join(f", {k} {v}" for k, v in points.items()))
     print(f"these clips: {sum(len(r) for r in rows)} frames, {pixels * 4 / 2 ** 20:.0f} MB once the app has unpacked them")
 
     if only and "idle" not in only:

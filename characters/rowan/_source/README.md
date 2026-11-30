@@ -72,13 +72,14 @@ picture has them, the parts give the picture back: `--check` draws the first fra
 at the picture's size and counts the pixels inside the figure that differ from the picture by
 more than a rounding (none).
 
-**Painted pieces.** Three pairs of eyelids (half shut, shut, and shut in a smile; a wink is
-one of the last) and five mouths (`o`, `open`, `cry`, `small`, `smile`) are laid over the
-picture's face: the eye or the mouth is painted out in the skin round it and the new one drawn
-in the colour and weight of the picture's lashes. The hair that hangs over his eye stays in
-front. His back (the back of the hood, the cape hanging down it) is painted in the picture's
-colours for the turns of the Whirlwind, and the inside of the cape is drawn between its two
-halves whenever they are thrown apart.
+**Painted pieces.** Four pairs of eyelids (half shut, shut, shut in a smile, and squeezed shut
+in a point towards his nose, for a strain; a wink is one shut in a smile) and five mouths
+(`o`, `open`, `cry`, `small`, `smile`) are laid over the picture's face: the eye or the mouth
+is painted out in the skin round it and the new one drawn in the colour and weight of the
+picture's lashes. The hair that hangs over his eye stays in front. His back (the back of the
+hood, the cape hanging down it) is painted in the picture's colours for the turns of the
+Whirlwind, and the inside of the cape is drawn between its two halves whenever they are
+thrown apart.
 
 ## How a frame is drawn
 
@@ -116,6 +117,14 @@ point as a thin line in front), glints, sparks, streaks of wind, dust, the sleep
 | `dance_whirlwind` | **Whirlwind**: a crouch with the sword drawn back to his side while wind winds in round him; two turns with the blade held out, the cape thrown wide and a ring of wind behind the blade; then the sword thrust high in a burst of sparks. |
 | `dance_knights_salute` | **Knight's Salute**: the sword brought upright before his face, eyes shut, a glint running up the blade; swept down and out to his side as he bows with his other hand on his heart; and back up with a wink. |
 | `drag`, `fall` | Carried: he dangles, legs kicking, his free arm waving. Dropped: mouth wide, his arm flung out, legs apart, the cape and the point of his hood streaming upwards. |
+| `fish_hold` | Fishing, waiting for a bite (the app draws the rod, its line and float, the pond and the catch): he holds the rod out over the pond in his free hand, the other on the hilt of his sword, planted point-down at his side. He breathes slowly with his head bent towards the float, blinks, and for a moment leans in and lowers his eyes to look closer. |
+| `fish_reel` | Reeling in a catch: he leans back on the planted sword, eyes squeezed shut and teeth set, and hauls on the rod in two short tugs a loop. |
+
+In both fishing clips his free hand stays on the point where the app draws the rod, the clip's
+`grip` in `character.json` (`HOLD_GRIP` and `REEL_GRIP` in the script, written there through
+`POINTS`): `angling` turns his free forearm to keep the hand on it, and the sword arm and the
+sword to keep the point of the blade where it stands on the floor, whatever the rest of him
+does.
 
 ## Sizes
 

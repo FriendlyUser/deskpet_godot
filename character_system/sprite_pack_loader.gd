@@ -52,7 +52,7 @@ const ALIASES := {
 
 ## The clips the app uses for particular things. A name starting with "action" is one of the
 ## character's actions (see [ActionClip]); any other name becomes a dance.
-const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat"]
+const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat", "fish_hold", "fish_reel"]
 ## Clip keys that start with this are actions: played once through at their own speed.
 const ACTION_PREFIX := "action"
 
@@ -91,6 +91,9 @@ class ClipSource:
 	var scale := 1.0
 	var has_anchor := false
 	var anchor := Vector2.ZERO
+	## Where a hand holds a fishing rod, in the sheet frame's pixels like the anchor ("grip").
+	var has_grip := false
+	var grip := Vector2.ZERO
 	## Only the first frame is used, and held: an idle clip borrowed from another clip.
 	var still := false
 	## For an action that goes somewhere: where it takes the mate ("travel" in character.json).
@@ -146,6 +149,8 @@ class ClipSource:
 			d["scale"] = scale
 		if has_anchor:
 			d["anchor"] = [anchor.x, anchor.y]
+		if has_grip:
+			d["grip"] = [grip.x, grip.y]
 		if travel != null:
 			d["travel"] = travel.to_pairs()
 		return d
@@ -432,6 +437,11 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 			if anchor is Array and (anchor as Array).size() == 2 and _is_number(anchor[0]) and _is_number(anchor[1]):
 				src.has_anchor = true
 				src.anchor = Vector2(float(anchor[0]), float(anchor[1]))
+			var grip: Variant = c.get("grip")
+			if grip is Array and (grip as Array).size() == 2 and _is_number(grip[0]) and _is_number(grip[1]) \
+					and absf(float(grip[0])) <= MAX_SIDE and absf(float(grip[1])) <= MAX_SIDE:
+				src.has_grip = true
+				src.grip = Vector2(float(grip[0]), float(grip[1]))
 			var durations: Variant = c.get("durations")
 			if durations is Array:
 				for ms: Variant in durations:
@@ -959,6 +969,10 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 	clip.loop = src.loop
 	clip.anchor_x = anchor_x
 	clip.anchor_y = anchor_y
+	if src.has_grip:
+		clip.grip_x = (src.grip.x - crop.position.x) * shrink
+		clip.grip_y = (src.grip.y - crop.position.y) * shrink
+		clip.grip_colour = _colour_at(kept[0], Vector2(clip.grip_x, clip.grip_y)) if not kept.is_empty() else Color.TRANSPARENT
 	clip.content_width = content_w
 	clip.content_height = content_h
 	clip.scale = scale
@@ -1182,3 +1196,25 @@ static func natural_sort(names: PackedStringArray) -> PackedStringArray:
 
 static func _natural_less(a: String, b: String) -> bool:
 	return a.naturalnocasecmp_to(b) < 0
+
+
+## The colour of [param image] round [param at] (its pixels): the average of the solid pixels in a
+## small square there, or transparent when most of them are see-through (no hand there).
+static func _colour_at(image: Image, at: Vector2) -> Color:
+	var total := Color(0.0, 0.0, 0.0, 0.0)
+	var solid := 0
+	var looked := 0
+	var cx := roundi(at.x)
+	var cy := roundi(at.y)
+	for y in range(cy - 2, cy + 3):
+		for x in range(cx - 2, cx + 3):
+			if x < 0 or y < 0 or x >= image.get_width() or y >= image.get_height():
+				continue
+			looked += 1
+			var c := image.get_pixel(x, y)
+			if c.a >= 0.5:
+				total += Color(c.r, c.g, c.b, 1.0)
+				solid += 1
+	if looked == 0 or solid * 2 < looked:
+		return Color.TRANSPARENT
+	return Color(total.r / solid, total.g / solid, total.b / solid, 1.0)

@@ -1,13 +1,26 @@
+@if achievements
 # Achievements and Steam
+@end
+@if not achievements
+# Steam
+@end
 
+@if achievements
 ## Achievements
 Little goals you reach just by spending time with your buddies: give one a click, throw one across the screen, see every dance move, throw a dance party, make a buddy of your own, spend an hour together... When you unlock one, the buddy that earned it says so, in a burst of confetti.
 
 See them all, and how close you are to each, on the **Settings** page under **Achievements**. The biggest take a while: meet ten characters, see fifteen of their own dances, spend a week together.
 
+@end
 ## On Steam
+@if achievements
 In the Steam version your achievements are Steam achievements too: they show on your Steam profile, and ones you unlocked before are added on the first run. Your friends can see what your buddy is up to ("Dancing the Moonwalk with Kori").
+@end
+@if not achievements
+In the Steam version your friends can see what your buddy is up to ("Dancing the Moonwalk with Kori").
+@end
 
+@if steam_workshop
 ## The Steam Workshop
 The Workshop is where players share buddies.
 - **Getting buddies**: in Steam, open {app}'s Workshop (or **Settings > Find more on the Steam Workshop**) and press **Subscribe** on any buddy you like. Steam downloads it, and it shows up under **Character** like any other buddy. Unsubscribe to remove it. A Workshop buddy cannot be changed in place, as Steam keeps it up to date; use **Make an editable copy** in Buddy Studio to make your own version.
@@ -15,5 +28,18 @@ The Workshop is where players share buddies.
 
 Only buddies made of pictures can be shared, and only their pictures and `character.json` are sent. Nothing in a Workshop buddy is ever run as a program.
 
+@end
+@if achievements steam_workshop
 ## Not on Steam?
+@if achievements
+@if steam_workshop
 Achievements still work and are kept on this computer. The Workshop is only in the Steam version.
+@end
+@if not steam_workshop
+Achievements still work and are kept on this computer.
+@end
+@end
+@if not achievements
+The Workshop is only in the Steam version.
+@end
+@end

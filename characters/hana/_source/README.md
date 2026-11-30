@@ -111,14 +111,15 @@ a little further back (`BACK_STEP`) and a little darker.
 The floor is at y = 1111 (`FEET`), under the sole of the shoe she stands on; that point of every
 frame is the anchor in `character.json`.
 
-**The face.** At rest the picture's face is not touched. For each eye there are three other
+**The face.** At rest the picture's face is not touched. For each eye there are four other
 states: half shut (the lid's lashes come down across the eye, and the lower part of the eye is
-the picture's), shut (a curve that hangs down, with a flick of lashes at the outer corner) and
-glad (a curve that arches up: a happy squint). Each is the skin of her face carried on over the
-eye, with the lashes drawn on it in their dark brown. A blink goes half shut, shut, half shut;
-a wink is her left eye glad. The picture's mouth is a wide open smile; for the others
-(`"smile"`, `"small"`, `"o"`, `"kiss"`, `"cry"`) the mouth is painted out in her skin and a new
-one painted there.
+the picture's), shut (a curve that hangs down, with a flick of lashes at the outer corner), glad
+(a curve that arches up: a happy squint) and squeezed (a ">" or a "<" of lashes, its point
+towards her nose: straining). Each is the skin of her face carried on over the eye, with the
+lashes drawn on it in their dark brown. A blink goes half shut, shut, half shut; a wink is her
+left eye glad. The picture's mouth is a wide open smile; for the others (`"smile"`, `"small"`,
+`"o"`, `"kiss"`, `"cry"`, and `"set"`, her teeth clenched) the mouth is painted out in her skin
+and a new one painted there.
 
 **Soft parts.** The hanging locks of her hair bend, and the hem of her skirt swings sideways and
 flares out (`skirted`: below her waist each point is pushed more the further down it is; flared,
@@ -128,6 +129,18 @@ start late, swing past and settle after whatever she does.
 **Things.** The hearts, the music notes and the sparkles are painted from shapes with the drawing
 tools in `tools/chibi_art.py`, once each, with the picture's dark line, and put into frames as
 parts.
+
+**Fishing.** In the two fishing clips the app draws the rod, its line, the float and the catch,
+from the clip's `"grip"` in `character.json`: where her fist is. The hand that makes the peace
+sign is closed round the rod's handle: the two fingers it holds up are taken off along her
+knuckles, and a line closes the hand there (`fist_l`). Those fingers hid the edge of her chin, and
+the line along it came away with them, so her head has that line drawn in (`head_jaw`); and her
+upper arm is without what was painted beside it under the forearm (`upper_fist`), which would
+show as a thin flap when her elbow opens. A pose with `fist` draws these three parts instead of
+the usual ones. `holding` turns the arm at the shoulder and the elbow so that the middle of her
+fist (`FIST`) is on the clip's grip (`GRIPS`) whatever the rest of her does, so she can breathe,
+sway and lean back while her fist stays where the app draws the rod. From the top of the project,
+`python3 tools/fishing_preview.py characters/hana` draws the clips with the rod as the app will.
 
 **Checks worth repeating after a change to the cutting.** The first frame of the idle clip,
 drawn at the picture's full size, should be the picture: `--check` prints how many pixels inside
@@ -149,6 +162,8 @@ black ground (`--parts` saves her standing, walking, sitting and twirling on all
 | `dance_happy_hop_10x4.webp` | **Happy Hop**, four beats: four hops on the spot from one foot to the other, kicking the other up behind her, her skirt bouncing and music notes floating up. |
 | `drag_8x1.webp` | Being carried: she dangles, her feet paddling, her free arm waving, her skirt and her hair swinging, her mouth a surprised "o". |
 | `fall_6x1.webp` | Dropping through the air: her mouth wide open, her arms flung up, her legs apart, her skirt and her hair blown up round her. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite (the app draws the rod in her fist, its line, the float and the pond): standing as in the picture, one foot kicked up behind her and swinging slowly, the rod in the hand that made the peace sign, now a fist, and her other hand on her skirt. She breathes calmly and watches the float, her head tipped towards the water and her eyes lowered; blinks; looks up along the line for a moment, and back down. |
+| `fish_reel_10x2.webp` | Fishing, reeling in a catch (the app draws the rod bent): braced on both feet, she leans back and pulls in small, quick tugs, her eyes squeezed shut and her teeth set, her other arm swinging back with each tug. |
 
 Clip dances get no motion from the app, so the twirls and hops are in the frames. At the usual
 120 BPM the eight-beat dances last four seconds.
@@ -156,13 +171,13 @@ Clip dances get no motion from the app, so the twirls and hops are in the frames
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded at
-once Hana takes about 104 MB; standing about, with only her idle clip, about 17 MB. Her three own
-dances are saved at 75% of the size (the last number of each line in `CLIPS`), and
-`character.json` gives each a `scale` that draws it back up to full size.
+once Hana takes about 109 MB; standing about, with only her idle clip, about 17 MB. Her three own
+dances and her two fishing clips are saved at 75% of the size (the last number of each line in
+`CLIPS`), and `character.json` gives each a `scale` that draws it back up to full size.
 
 The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
 see-through each pixel is exact. A painted picture does not pack well losslessly; like this the
-pack is under 9 MB, for a difference that cannot be seen at the size it is shown.
+pack is about 9.5 MB, for a difference that cannot be seen at the size it is shown.
 
 `TARGET_HEIGHT` is how tall Hana standing still is on screen at 100%, in pixels (162, from the
 top of her bun to her shoe); `character.json`'s `height` is worked out from it (163), a little
@@ -172,9 +187,9 @@ about as tall as Lark (162).
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `sitting`, `asleep`,
-`peace_sign`, `twirl`, `blown_kiss`, `happy_hop`, `carried`, `falling`). It is given the time in
-seconds and returns a pose: only what differs from `REST`, which lists every setting with a
-comment. The ones used most:
+`peace_sign`, `twirl`, `blown_kiss`, `happy_hop`, `carried`, `falling`, `fish_hold`,
+`fish_reel`). It is given the time in seconds and returns a pose: only what differs from `REST`,
+which lists every setting with a comment. The ones used most:
 
 - `x`, `y`, `lean`, `squash`, `width`: the whole of her, in units and degrees (`width` -1 turns
   her round; passing through 0 is a card turn).
@@ -186,8 +201,11 @@ comment. The ones used most:
 - `legs` (`"kick"` as in the picture, or `"stand"`: both legs to stand on), `leg_f`, `leg_b`
   (turned; positive is forward, to the left), `lift_f`, `lift_b` and `step_x` (both moved across).
 - `strand_l`, `strand_r`, `skirt`, `flare`: added to what the springs give.
-- `eyes` (`"open"`, `"half"`, `"shut"`, `"glad"`, `"wink"`, or a pair, left eye first) and
-  `mouth` (`"grin"` as in the picture, `"smile"`, `"small"`, `"o"`, `"kiss"`, `"cry"`).
+- `eyes` (`"open"`, `"half"`, `"shut"`, `"glad"`, `"wink"`, `"squeeze"`, or a pair, left eye
+  first) and `mouth` (`"grin"` as in the picture, `"smile"`, `"small"`, `"o"`, `"kiss"`, `"cry"`,
+  `"set"`).
+- `fist`: her hand closed round a fishing rod (see Fishing, above); `holding(pose, at)` gives a
+  pose the arm that puts her fist at `at`.
 - `behind`, `before`: other things to draw, each made with `put(part, x, y, turn, size, how
   solid)`; `rising` makes one that floats up and fades.
 

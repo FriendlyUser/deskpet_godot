@@ -83,9 +83,15 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
                    {**STILL, "mates": [{"character": "kori"}, {"character": "remix"}, {"character": "ember"}]}, ["--race"]),
     "two-seek": ("Kori and Remix playing hide and seek together",
                  {**STILL, "mates": [{"character": "kori"}, {"character": "remix"}]}, ["--hide-and-seek"]),
+    # (With --fish the first bite takes a minute, so these measure a buddy waiting for a bite.)
+    "kori-fish": ("Kori fishing, waiting for a bite", {**STILL, "mates": [{"character": "kori"}]}, ["--fish"]),
+    "remix-fish": ("Remix (drawn in code) fishing, waiting for a bite", {**STILL, "mates": [{"character": "remix"}]},
+                   ["--fish"]),
+    "kori-fish-soon": ("Kori fishing with bites ten times as soon (reeling in, catches landing)",
+                       {**STILL, "mates": [{"character": "kori"}]}, ["--fish-soon"]),
     "kori-lively": ("Kori as installed (walks and dances on its own)", {"mates": [{"character": "kori"}]}, []),
 }
-DEFAULT_SCENARIOS = ["kori-still", "lark-still", "remix-still", "three-still", "kori-dance", "kori-nap"]
+DEFAULT_SCENARIOS = ["kori-still", "lark-still", "remix-still", "three-still", "kori-dance", "kori-nap", "kori-fish"]
 
 
 def user_dir_name(project: Path) -> str:
@@ -446,8 +452,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
     if args.list:
+        widest = max(len(name) for name in SCENARIOS)
         for name, (what, _settings, app_args) in SCENARIOS.items():
-            print(f"{name:13} {what}{'  (' + ' '.join(app_args) + ')' if app_args else ''}")
+            print(f"{name:{widest}} {what}{'  (' + ' '.join(app_args) + ')' if app_args else ''}")
         return 0
     names = args.scenarios or ([] if args.custom else DEFAULT_SCENARIOS)
     unknown = [n for n in names if n not in SCENARIOS]

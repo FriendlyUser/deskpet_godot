@@ -149,6 +149,8 @@ three).
 | `dance_meow_song_10x8.webp` | **Meow Song**, eight beats: it sways to the music and sings "me-ow!" three times, notes floating up beside its head, its paws keeping time on its tummy; then a big finish, both paws up, eyes screwed shut, "MEOW!", and stars. |
 | `drag_8x1.webp` | Being carried: it hangs there stretched, front paws up and paddling, hind paws kicking, ears laid back, its tail hanging down, eyes screwed shut, mewing. |
 | `fall_6x1.webp` | Dropping through the air: paws up and out, ears pricked up, mouth wide open, the end of the scarf blown up and the tail out. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: sitting, the rod held up in its right front paw, out beside its head so the rod goes up and away from its face, the palm curled round it. It breathes slowly, its head tipped towards the float, blinks, has a contented half-shut moment, flicks an ear, and sweeps its tail. The app draws the rod, the line, the float, the pond and the catch, from the clip's `grip`. |
+| `fish_reel_10x2.webp` | Fishing, reeling in a catch: leaning back with the effort, its eyes screwed shut, its ears back and its mouth open a little, it pulls at the rod in small tugs, two to the loop, its other paw braced and its tail going. |
 
 Clip dances get no motion from the app, so the pounce and the hops are in the frames. At the
 usual 120 BPM the eight-beat dances last four seconds, and Yarn Ball six.
@@ -156,9 +158,10 @@ usual 120 BPM the eight-beat dances last four seconds, and Yarn Ball six.
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
-at once Mochi takes about 124 MB; sitting about, with only its idle clip, about 21 MB. Its three
-own dances are saved at 70% to 75% of the size (the last number of each line in `CLIPS`), and
-`character.json` gives each a `scale` that draws it back up to full size.
+at once Mochi takes about 135 MB; sitting about, with only its idle clip, about 21 MB. Its three
+own dances are saved at 70% to 75% of the size (the last number of each line in `CLIPS`), and so
+are its two fishing clips (75%); `character.json` gives each a `scale` that draws it back up to
+full size.
 
 The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
 see-through each pixel is exact, which makes the pack under 8 MB on disk: a painted picture does
@@ -171,7 +174,7 @@ because the idle clip tips its head, and an ear goes higher.
 ## Changing things
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `grooming`, `asleep`,
-`paws_up`, `lucky_cat`, `yarn_ball`, `meow_song`, `carried`, `falling`). It is given the time in
+`paws_up`, `lucky_cat`, `yarn_ball`, `meow_song`, `carried`, `falling`, `fish_hold`, `fish_reel`). It is given the time in
 seconds and returns a pose: only what differs from `BASE`, which lists every setting with a
 comment. The ones used most:
 
@@ -200,6 +203,18 @@ comment. The ones used most:
 began, because it loops. `CLIPS` gives each clip its menu name, length, frames a second and
 pixel factor; to add a dance, write another function and add a line whose key starts with
 `dance_`.
+
+The fishing clips are the buddy's own part of the app's fishing: the app draws the rod, its
+line and float, the pond and the catch, the same for every buddy, from the point where the
+paw holds the rod. That point is `GRIP_HOLD` (waiting) and `GRIP_REEL` (reeling in), the middle
+of the right front paw's palm held up `HOLD_UP` or `REEL_UP` degrees out from upright, which
+`POINTS` hands to the build, and which it writes into `character.json` as each clip's `grip`,
+in the frame's pixels like the anchor. The paw has to stay on it in every frame, whatever the
+body does: `holding()` moves the held-up paw so that its palm is there, so moving either point
+or leaning the body keeps the paw on the rod. With no rod (when it goes to pick up its catch)
+`fish_hold` is simply a paw held up. From the root of the project,
+`python3 tools/fishing_preview.py characters/mochi` draws the clips with the rod, as the app
+will.
 
 To change the cutting, change the polygons near the top of the script, and look at the result
 with `--parts`. If the picture itself is replaced, every polygon and pivot has to be read off

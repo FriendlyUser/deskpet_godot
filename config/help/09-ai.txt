@@ -1,12 +1,23 @@
+@if api_keys
 # AI prompts and keys
+@end
+@if not api_keys
+# AI prompts
+@end
 
+@if api_keys
 You do not have to draw a buddy yourself: an AI image tool can make the pictures. {app} helps in two ways, and **neither uses AI unless you choose to**.
+@end
+@if not api_keys
+You do not have to draw a buddy yourself: an AI image tool can make the pictures, and {app} can write what to ask it for. **It never uses AI itself.**
+@end
 
 ## AI prompts (free, nothing is sent anywhere)
 Buddy Studio's **AI prompts** tab writes prompts to copy into any AI image tool you already use. Describe your buddy (name, looks, personality, art style, colours), pick what to make, and press **Write the prompt**. Each prompt gives the AI the exact grid, frame size and background {app} needs, and ends with the file name to save the picture as, such as `walk_8x1.png`.
 
 Start with **A character reference sheet**, and show that picture to the AI with every later prompt, so your buddy looks the same in every animation. Then add each picture with **Buddies > Add sprites to this buddy...**.
 
+@if api_keys
 ## Your own AI key (optional)
 If you have your own **Google Gemini** or **Anthropic Claude** key, paste it into the **AI keys** tab. Two buttons in the AI prompts tab can then do the copying for you:
 - **Write the description with my AI** turns a few words into a clear description of your buddy.
@@ -15,5 +26,7 @@ If you have your own **Google Gemini** or **Anthropic Claude** key, paste it int
 Pick the model for each in the AI keys tab. Saving your key fetches the latest models it can use (that is free), with the recommended ones first; **Refresh the list** fetches them again. Until then a built-in list is shown, and **Other (type its name)...** takes any model name.
 
 Both buttons ask before sending anything, because the AI company charges **your** account. Your key is kept only on this computer, encrypted, and is never put in a buddy, an export or a log. **Remove** deletes it. {app} itself never comes with a key.
+
+@end
 
 AI pictures rarely line up with a grid perfectly: check the frames in the **Animations** tab afterwards.
