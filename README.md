@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All sixteen buddies dancing](docs/buddies.gif)
+![All seventeen buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
@@ -95,7 +95,7 @@ everything needed to make, change, brand and ship buddies of your own:
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with sixteen buddies:
+It comes with seventeen buddies:
 
 ![Hana in seven poses](docs/hana.png)
 
@@ -139,6 +139,20 @@ waddles about on stubby legs and has three dances of its own: **Flare Up**, when
 roars up into a column in a burst of sparks; **Hot Potato**, hopping from foot to foot on a
 floor too hot to stand on; and **Fireworks**, when it sends a spark up out of its flame to
 burst in the sky. Pick it under **Character**, or start with `-- --character ember`.
+
+![Lightbulb in six poses](docs/lightbulb.png)
+
+**Lightbulb** is a little glass bulb on a silver screw base, with a coiled filament glowing inside
+it, drawn by a script like Ember (in `characters/lightbulb/_source`). It glows warm and steady
+with a faint hum, blinks, and now and then flickers off and on with a little zap and looks up at
+itself in surprise; it waddles about on stubby legs and naps dimmed down to a faint orange glow.
+Its glow pulses brighter on every beat of the built-in dance moves (**Glow Bop**), and it has three
+dances of its own: **Bright Idea**, thinking with its light turned low until a "!" pops up and it
+flares into a burst of rays; **Flicker**, a jerky robot dance with its light stuttering off and on
+in time and little sparks of electricity; and **Disco Glow**, spinning round while its light runs
+through the rainbow and throws spots of coloured light all round it. It fishes with the rod held
+out beside its base, its light flaring with each tug as it reels in. It is an original character.
+Pick it under **Character**, or start with `-- --character lightbulb`.
 
 ![Sherlock in eight poses](docs/sherlock.png)
 
@@ -629,6 +643,7 @@ characters/            the characters that come with the app
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
+  lightbulb/           the Lightbulb (the same)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (drawn by _source scripts)
   frankie/             Frankie the little monster (the same)
   pebble/, lark/, rowan/, biscuit/, mochi/, twiga/, kibo/, sherlock/, dracula/
@@ -850,8 +865,8 @@ Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures the aut
 AI image generator, and Twiga and Kibo from an AI-generated picture the author supplied, and Hana
 from another**: a script cuts each picture into parts and animates them, so what you see of those
 ten is AI-generated artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated
-reference pictures that are not in the app; they, Kori and Ember are drawn by scripts, out of
-shapes, and Remix by the app's own code. The bushes of hide and seek are cut out of an
+reference pictures that are not in the app; they, Kori, Ember and Lightbulb are drawn by
+scripts, out of shapes, and Remix by the app's own code. The bushes of hide and seek are cut out of an
 AI-generated picture the author supplied, and the pond, the old boot and the coin of fishing out
 of pictures the author supplied, counted here as AI-generated. No AI sound or video generator
 was used. The details, and how the app's own optional AI features work, are in
@@ -870,9 +885,9 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana and
-Mochi are original characters made for Buddy Studio Desktop, which is built with the Godot
-engine. Sherlock, Dracula and Frankie are chibi versions of three public-domain characters:
+Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo,
+Hana and Mochi are original characters made for Buddy Studio Desktop, which is built with the
+Godot engine. Sherlock, Dracula and Frankie are chibi versions of three public-domain characters:
 Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary Shelley's
 *Frankenstein*.
 
