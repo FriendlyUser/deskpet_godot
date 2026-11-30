@@ -2,6 +2,10 @@
   "name": "Hana",
   "height": 163,
   "facing": "left",
+  "mouth": [
+    0.0,
+    0.45
+  ],
   "faces": {
     "fish_hold": [
       0.07,

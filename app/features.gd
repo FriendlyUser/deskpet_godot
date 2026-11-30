@@ -58,6 +58,8 @@ const LIST := [
 		"Hide and seek: Play hide and seek in a mate's menu. It hides behind one of 3 to 6 bushes, and the player clicks the bush it is behind."],
 	["hide_and_seek_mates", "", "hide_and_seek_mates", "settings.hide_and_seek_mates",
 		"Hide and seek for two mates on one screen: one counts while the other hides, then it looks behind the bushes."],
+	["racing", "", "racing", "settings.racing",
+		"The mates' race: Race the mates in a mate's menu opens a window with an oval track, where the mates the player picks run a race."],
 	["fishing", "", "fishing", "settings.fishing",
 		"Fishing: Go fishing in a mate's menu. A pond appears beside it, and after a good while it reels in an old boot or a coin, which tumble onto the floor (a boot can be kicked, a coin picked up)."],
 	["achievements", "achievements", "", "", "Achievements, kept on this computer and, on Steam, on Steam too."],

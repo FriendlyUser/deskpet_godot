@@ -114,6 +114,8 @@
     "hide_and_seek": true,
     // "Play hide and seek with ..." in a mate's menu: two mates on one screen play together.
     "hide_and_seek_mates": true,
+    // "Race the mates..." in a mate's menu: the mates the player picks race round an oval track.
+    "racing": true,
     // "Go fishing" in a mate's menu: a pond appears beside it, and after a while it reels in an
     // old boot or a coin.
     "fishing": true,

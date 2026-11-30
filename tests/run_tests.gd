@@ -115,6 +115,7 @@ func _initialize() -> void:
 	_test_jester()
 	_test_frankie()
 	_test_biscuit()
+	_test_mochi()
 	_test_twiga()
 	_test_kibo()
 	_test_hana()
@@ -173,6 +174,7 @@ func _initialize() -> void:
 	_test_hide_and_seek_mates()
 	_test_hide_and_seek_app()
 	_test_hide_and_seek_switched_off()
+	_test_race()
 	_test_fishing()
 	_test_fishing_catches()
 	_test_fishing_catches_more()
@@ -200,6 +202,7 @@ func _process(_delta: float) -> bool:
 		_test_character_editing()
 		_test_settings_page_fixes()
 		_test_settings_options()
+		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
@@ -702,6 +705,41 @@ func _test_biscuit() -> void:
 	biscuit.close()
 
 
+func _test_mochi() -> void:
+	print("Mochi (a picture puppet made with tools/puppet_art.py, with a tail and paws held up that its picture does not have)")
+	var result: Variant = SpritePackLoader.load_pack("mochi", "res://characters/mochi")
+	_check(result is SpriteCharacter, "Mochi loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var mochi: SpriteCharacter = result
+	_check(mochi.load_now(true) and mochi.problem() == "", "every clip of Mochi decodes")
+	_check(mochi.display_name == "Mochi" and is_equal_approx(mochi.preferred_height, 143.0) and mochi.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
+	# It faces us in its picture; its pack says right, as the other buddies' do.
+	_check(mochi.natural_facing == 1, "its artwork counts as facing right")
+	var dance_names := _dance_names(mochi)
+	_check(dance_names == ["Paws Up", "Lucky Cat", "Meow Song", "Yarn Ball"], "dances in order: %s" % [dance_names])
+	var idle := mochi.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_lucky_cat": 0.75, "dance_yarn_ball": 0.7, "dance_meow_song": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(mochi.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(mochi.get_clip("dance_yarn_ball").seconds, 6.0) and is_equal_approx(mochi.get_clip("dance_lucky_cat").seconds, 4.0)
+		and is_equal_approx(mochi.get_clip("dance_meow_song").seconds, 4.0), "Yarn Ball lasts 6 s, Lucky Cat and Meow Song 4 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not mochi.has_clip(key):
+			_check(false, "Mochi has a %s clip" % key)
+	_check(_unshrunk(mochi), "no clip of Mochi is shrunk on loading")
+	_check(BreakReminders.message_for("mochi") == Labels.text("break.message_mochi")
+		and BreakReminders.message_for("mochi") != Labels.text("break.message"), "Mochi has a break reminder of its own")
+	# A treat is held at its mouth, the "w" under its nose in its picture.
+	_check(mochi.mouth.is_equal_approx(Vector2(0.0, 0.57)), "a treat is held at its mouth: %s" % mochi.mouth)
+	mochi.close()
+
+
 func _test_twiga() -> void:
 	print("Twiga (a picture puppet made with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("twiga", "res://characters/twiga")
@@ -804,6 +842,8 @@ func _test_hana() -> void:
 		if not hana.has_clip(key):
 			_check(false, "Hana has a %s clip" % key)
 	_check(_unshrunk(hana), "no clip of Hana is shrunk on loading")
+	# A treat is held at her open mouth, under her nose (the usual spot would put it on her nose).
+	_check(hana.mouth.is_equal_approx(Vector2(0.0, 0.45)), "a treat is held at her mouth: %s" % hana.mouth)
 	hana.close()
 
 
@@ -1525,7 +1565,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "hana", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1542,7 +1582,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "hana", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1877,10 +1917,10 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
-	# Twiga, Kibo and Hana, the newest buddies, have a message of their own too, and their plain
-	# dance can be their reminder.
+	# Twiga, Kibo, Hana and Mochi, the newest buddies, have a message of their own too, and their
+	# plain dance can be their reminder.
 	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"],
-			["hana", "break.message_hana", "Peace Sign"]]:
+			["hana", "break.message_hana", "Peace Sign"], ["mochi", "break.message_mochi", "Paws Up"]]:
 		var id: String = newer[0]
 		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
 		reminder.sit()
@@ -1898,7 +1938,7 @@ func _test_break_reminders() -> void:
 			bundled.append(info.id)
 			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
 				usual.append(info.id)
-	_check(bundled.size() >= 15 and usual.is_empty(),
+	_check(bundled.size() >= 16 and usual.is_empty(),
 		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
 
@@ -2061,7 +2101,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|fish)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -3520,7 +3560,7 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "fishing"]),
+	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]),
 		"and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
@@ -3528,7 +3568,7 @@ func _test_features() -> void:
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "fishing"]),
+		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
 	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
@@ -3614,6 +3654,7 @@ func _test_features() -> void:
 		"inbox": ["inbox folder", "import-inbox", "The inbox", "_failed"],
 		"dropped_files": ["Drop pictures", "from a file", "drag a picture", "drag the .zip", "Drag it onto your buddy"],
 		"api_keys": ["AI key"],
+		"racing": ["Race the mates", "--race", "oval race track"],
 		"fishing": ["Go fishing", "Stop fishing", "old boot", "--fish", "the coin of fishing"],
 	}
 	var everything := _help_text()
@@ -3854,6 +3895,14 @@ func _test_petting_and_treats() -> void:
 	_check(kori.mouth.is_equal_approx(Vector2(-0.08, 0.35)) and library.load_character("ember").mouth.is_equal_approx(Vector2(0.0, 0.28))
 		and library.load_character("remix").mouth.is_equal_approx(Vector2(0.0, 0.64)),
 		"each buddy says where its mouth is (Kori's is low on its cube, Ember's lower still)")
+	# Every picture buddy that comes with the app says where its mouth is (a drawn one, like Remix,
+	# says so in its own code), so no treat is held at the usual spot, on a nose or a chin.
+	var no_mouth := PackedStringArray()
+	for info in library.available():
+		var pack: String = info.folder.path_join("character.json")
+		if info.is_bundled() and FileAccess.file_exists(pack) and not BuddyConfig.read_json_object(pack).has("mouth"):
+			no_mouth.append(info.id)
+	_check(no_mouth.is_empty(), "every picture buddy that comes with the app says where its mouth is (not: %s)" % ", ".join(no_mouth))
 	var at_mouth := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
 	at_mouth.update(1.0 / 60.0)
 	at_mouth.feed("biscuit")
@@ -3931,7 +3980,7 @@ func _test_petting_and_treats() -> void:
 		ok = ok and each.state == MateBrain.State.IDLE and is_equal_approx(each.foot_y, 900.0) and is_finite(each.foot_x)
 		if not ok:
 			broken.append(info.id)
-	_check(library.available().size() >= 14 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
+	_check(library.available().size() >= 16 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
 
 	# A buddy may have its own clips for them.
 	_check(SpritePackLoader.normalise_key("react_pet")[0] == "react_pet" and SpritePackLoader.normalise_key("React Eat_4x1")
@@ -4316,7 +4365,7 @@ func _test_features_on_the_settings_page() -> void:
 	var pages := []
 	var original := BuddyConfig.current()
 	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"]),
-			_build_without(["hide_and_seek", "hide_and_seek_mates", "fishing"])]:
+			_build_without(["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"])]:
 		BuddyConfig.use(build)
 		var settings := AppSettings.new()
 		settings.persist = false
@@ -4357,12 +4406,13 @@ func _test_features_on_the_settings_page() -> void:
 	var no_games: PackedStringArray = pages[2][0]
 	var cards: Dictionary = pages[0][2]
 	var astray := PackedStringArray()
-	for key: String in ["settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.fishing"]:
+	for key: String in ["settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.racing", "settings.fishing"]:
 		if cards.get(Labels.text(key), "") != Labels.text("settings.games"):
 			astray.append("%s on %s" % [key, cards.get(Labels.text(key), "no card")])
 	var games_left := PackedStringArray()
-	for key: String in ["settings.games", "settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.fishing",
-			"settings.hide_and_seek_note", "settings.hide_and_seek_mates_note", "settings.fishing_note"]:
+	for key: String in ["settings.games", "settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.racing",
+			"settings.fishing", "settings.hide_and_seek_note", "settings.hide_and_seek_mates_note", "settings.racing_note",
+			"settings.fishing_note"]:
 		if not full.has(Labels.text(key)):
 			astray.append("%s missing" % key)
 		if no_games.has(Labels.text(key)):
@@ -4674,6 +4724,7 @@ func _test_redraws() -> void:
 	_check(o.dance and o.nap and o.character == "kori" and not o.is_batch(), "--dance and --nap start the mates dancing or asleep")
 	_check(CommandLine.parse(PackedStringArray(["--hide-and-seek"])).hide_and_seek and not o.hide_and_seek,
 		"--hide-and-seek starts a game of hide and seek")
+	_check(CommandLine.parse(PackedStringArray(["--race"])).race and not o.race, "--race starts a race")
 	var library := CharacterLibrary.new()
 	library.scan()
 
@@ -10246,7 +10297,7 @@ func _test_hide_and_seek() -> void:
 		game.stop()
 		if brain.playing or brain.hidden or game.running():
 			problems.append("%s: still playing after stop()" % info.id)
-	_check(ids.size() >= 14 and problems.is_empty(),
+	_check(ids.size() >= 16 and problems.is_empty(),
 		"every buddy that ships (%d) hides behind a bush, sneaks, and is found: %s" % [ids.size(), problems])
 
 	# One game, step by step.
@@ -10609,6 +10660,154 @@ func _test_hide_and_seek_switched_off() -> void:
 	two.window.free()
 	app.free()
 
+
+
+# ---- The mates' race ---------------------------------------------------------------------------
+
+func _test_race() -> void:
+	print("The mates' race")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	var kori := library.load_character("kori")
+	var one := _standing_brain(kori, settings, clock, conductor, 400.0, 1)
+	var two := _standing_brain(library.load_character("remix"), settings, clock, conductor, 800.0, 2)
+
+	# The track: the start line at the bottom middle, the lanes inside to outside, running right.
+	var start := MateRace.point_at(0.0, 0)
+	var outside := MateRace.point_at(0.0, MateRace.MOST - 1)
+	_check(absf(start.x) < 0.001 and start.y > 0.0 and outside.y > start.y and MateRace.heading_at(0.0) == 1
+		and MateRace.heading_at(0.5) == -1 and MateRace.point_at(1.25, 2).is_equal_approx(MateRace.point_at(0.25, 2)),
+		"the start line is at the bottom middle, the lanes go outwards, and the racers run right, round and back")
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var race := MateRace.new([["kori", "Kori", one], ["remix", "Remix", two], ["ember", "Ember", null]], 3, rng)
+	_check(race.racers.size() == 3 and race.racers[0].lane == 0 and race.racers[2].lane == MateRace.MOST - 1
+		and race.phase == MateRace.Phase.COUNTDOWN
+		and one.playing and two.playing, "three racers, a lane each, a countdown first, and the mates watch")
+	for _i in range(roundi(MateRace.COUNTDOWN_SECONDS * 30.0) - 3):
+		race.update(1.0 / 30.0)
+	_check(race.phase == MateRace.Phase.COUNTDOWN and race.leading_distance() == 0.0 and race.countdown() == 1,
+		"nobody moves until the countdown is over")
+	var finished := [false]
+	race.finished.connect(func() -> void: finished[0] = true)
+	var overtakes := 0
+	var leader := ""
+	var seconds := 0.0
+	while race.running() and seconds < 120.0:
+		race.update(1.0 / 30.0)
+		seconds += 1.0 / 30.0
+		var front := race.standings()[0].name
+		if race.phase == MateRace.Phase.RACING and front != leader:
+			overtakes += 1
+			leader = front
+	var places := []
+	var times_in_order := true
+	for i in range(race.results.size()):
+		places.append(race.results[i].place)
+		if i > 0 and race.results[i].time < race.results[i - 1].time:
+			times_in_order = false
+	_check(finished[0] and not race.running() and places == [1, 2, 3] and times_in_order,
+		"the race ends with every racer placed, in the order they crossed the line")
+	var lap_time := race.results[0].time / race.laps
+	_check(lap_time > MateRace.LAP_SECONDS * 0.7 and lap_time < MateRace.LAP_SECONDS * 1.3,
+		"a lap takes about %.0f seconds (the winner's took %.1f)" % [MateRace.LAP_SECONDS, lap_time])
+	_check(not one.playing and not two.playing, "afterwards the mates go back to doing as they please")
+	var winner := race.results[0].brain
+	_check(winner == null or winner.particles.items.size() > 5, "the winner, on the desktop, cheers")
+	var at := race.clock
+	race.update(1.0)
+	_check(race.clock == at, "once it is over, a race does nothing at all")
+
+	# Stopped half way (the window closed): everyone placed where they were, the mates let go.
+	var cut := MateRace.new([["kori", "Kori", one], ["remix", "Remix", two]])
+	for _i in range(30 * 8):
+		cut.update(1.0 / 30.0)
+	cut.stop()
+	_check(not cut.running() and cut.results.size() == 2 and not one.playing, "a race stopped half way ends at once")
+	var crowd: Array = []
+	for i in range(MateRace.MOST + 3):
+		crowd.append(["kori", "Kori %d" % i, null])
+	_check(MateRace.new(crowd).racers.size() == MateRace.MOST, "at most %d race at once" % MateRace.MOST)
+
+	# Every buddy that ships can run: with its walking clip, or, drawn in code, its walking pose.
+	var lame := PackedStringArray()
+	for info in library.available():
+		var character := library.load_character(info.id)
+		if not character.has_clip("walk") and not character.is_rigged:
+			lame.append(info.id)
+	_check(library.available().size() >= 16, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
+		library.available().size(), lame])
+
+	library.close_all()
+
+
+func _test_race_in_the_app() -> void:
+	print("The mates' race: in the app")
+	var original := BuddyConfig.current()
+	var app := _quiet_app()
+	var one := _stage_on_two_screens(app, 500.0)
+	var two := _stage_on_two_screens(app, 1100.0)
+	app.stages.append(one)
+	app.stages.append(two)
+	_check(_menu_texts(one).has(Labels.text("menu.race")), "a mate's menu offers Race the mates")
+
+	# The window's card: every mate ticked; pick one; start; run it to the end.
+	var view := RaceView.new()
+	view.setup(app)
+	root.add_child(view)
+	view.size = Vector2(1000, 620)
+	_check(view.picked_stages().size() == 2, "the card lists every mate on the desktop, ticked")
+	var none: Array[MateStage] = []
+	view.pick(none)
+	_check(not view.start_race() and view.race == null, "with nobody ticked, there is no race")
+	var just: Array[MateStage] = [two]
+	view.pick(just)
+	_check(view.start_race() and view.racing() and view.race.racers.size() == 1 and view.race.racers[0].brain == two.brain,
+		"Start the race starts one with the mates ticked")
+	_check(view.is_processing() and two.brain.playing, "while it runs the view moves it on each frame, and the mate watches")
+	var frames := 0
+	while view.racing() and frames < 30 * 60:
+		view._process(1.0 / 30.0)
+		frames += 1
+	_check(not view.racing() and not view.is_processing() and view.race.results.size() == 1,
+		"at the end it stops: nothing more is done from frame to frame")
+	_check(two.view.announcing(), "and the winner says so on the desktop")
+	view.show_picker()
+	_check(view.picked_stages() == just, "Race again brings the card back")
+	view.free()
+
+	# The app opens one window, and closing it stops the race.
+	app.open_race()
+	_check(app.race_view != null, "the menu item opens the race")
+	app.close_race()
+	_check(app.race_view == null, "and it closes")
+
+	# Switched off by the player, or left out of the build: no trace.
+	app.settings.racing = false
+	_check(not _menu_texts(one).has(Labels.text("menu.race")), "switched off by the player, the menu has no race")
+	app.open_race()
+	_check(app.race_view == null, "and none opens")
+	app.settings.racing = true
+	BuddyConfig.use(_build_without(["racing"]))
+	var help := ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	var switches := Features.player_switches().filter(func(f: Features.Feature) -> bool: return f.id == "racing")
+	_check(not _menu_texts(one).has(Labels.text("menu.race")) and not help.contains("Race the mates") and switches.is_empty(),
+		"a build without the race has no menu item, no help and no Settings switch for it")
+	BuddyConfig.use(original)
+	help = ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	_check(help.contains("Race the mates") and not help.contains("@if"), "with it, the help tells of it")
+	one.window.free()
+	two.window.free()
+	app.free()
 
 # ---- Fishing ---------------------------------------------------------------------------------
 

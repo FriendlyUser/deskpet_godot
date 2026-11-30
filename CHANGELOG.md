@@ -40,7 +40,7 @@
   there until the buddy moves. Click a boot to kick it about, and click a coin to pick it up (it
   sparkles and goes). Whatever lies still for 45 seconds fades away, and past 8 the oldest goes
   first.
-- **Every buddy can fish**, all 15 that ship. Each picture buddy has two new animations, made from
+- **Every buddy can fish**, all 16 that ship. Each picture buddy has two new animations, made from
   its own pictures by its `_source/make_frames.py` with the shared tools added before:
   **fish_hold** (rod in hand, breathing) and **fish_reel** (reeling in). Remix the DJ, drawn in
   code, holds the rod in its own drawn arm. The rod, the line and the float are drawn in code, in
@@ -125,6 +125,19 @@
   near a mate the app draws every frame, so that check failed now and then, when the mate came out
   of its bush under the pointer.
 
+- **With the mates' race and Mochi.** Fishing was made before the race and Mochi came in, and
+  is brought together with them: the race and fishing are both on the Settings page's Games card
+  and in a mate's menu (Race the mates..., then Go fishing or Stop fishing, then hide and seek);
+  `--race`, like `--fish`, is listed by `--help` only when the build has it; and the checks that
+  every feature's words leave the help with it, and that a build without the games has no Games
+  card, count the race too.
+- **Mochi fishes too**, with its own `fish_hold` and `fish_reel`: its right front paw held up and
+  out beside its head, the palm curled round the rod, so the rod goes up and away from its face;
+  waiting, it breathes, its head tipped towards the float, blinks and sweeps its tail; reeling
+  in, it leans back with its eyes screwed shut and its ears back, and tugs. The paw stays on the
+  rod in every frame whatever the body does (`holding()` in its script). Built from its picture
+  like the rest of it; the other ten clips are the same files as before.
+
 ### Checked
 - On Godot 4.8 RC 1: the 1380 headless checks (128 new: every picture buddy's
   fishing clips and grips, and the rod in its hand, mirrored when it turns, bent while it reels in
@@ -145,6 +158,12 @@
   inside a room, landing a catch and quitting cleanly) and the quit check (5 of 5 rounds). The
   fishing checks pass too with a player's own progress saved where the app keeps it, and leave it
   as it was.
+- Brought together with the race and Mochi, on Godot 4.8 RC 1: the 1425 headless checks (Mochi's
+  twelve clips and its grips among them), the desktop tour (105), the command-line check (55) and
+  the quit check (5 of 5 rounds, with sixteen buddies) pass; `--check-character mochi` says
+  "Everything looks good", with the hand on the rod in both fishing clips; and Mochi, started
+  with `--fish-soon` in the real app, casts, reels in and lands a boot and then coins, with no
+  script error.
 - An independent review in five parts (a fishing session from start to end, the physics of the
   boots and the coins, how it is drawn and its windows, the buddies' clips and the tools for them,
   and the whole as a player and a game maker see it) found 53 things, from bugs to wording. Each
@@ -163,6 +182,118 @@
   so only the app's own work: Kori standing 1.7% both times, and fishing 2.6%. What fishing costs
   is in the drawing, which a real graphics card does far more cheaply than this software.
 
+## Unreleased: Mochi
+
+### New
+- **Mochi**, a calico cat: a big round cream head with a brown patch over one ear and a tan
+  patch over the other, pointed ears with pink insides, huge glossy brown eyes, a little pink
+  nose and a "w" of a mouth, pink blushes, a lavender knitted scarf with its end hanging from a
+  knot, front paws on a round tummy, and hind paws held out in front of it with pink toe beans.
+  It sits and breathes, flicks an ear, kneads with its front paws, tips its head with an ear
+  cocked and gives a slow blink; now and then its tail swings out from behind it and swishes. It
+  waddles about with its tail up; washes when it rests (it licks a paw and wipes its face with
+  it); and naps sunk into its scarf. It holds both paws up through every built-in move (**Paws
+  Up**) and has three dances of its own: **Lucky Cat** (it beckons on every beat like the lucky
+  cats in shop windows, a gold coin in its other paw and more tumbling round it, winks, and holds
+  both paws up at the end) and **Meow Song** (it sways and sings "me-ow!", notes floating up, with
+  a big finish), four seconds each, and **Yarn Ball** (six seconds: a ball of the yarn its scarf
+  was knitted from rolls in, and it wiggles its bottom, pounces, bats the ball up, swats it away
+  and hops back, pleased). Its break reminder is its own: "Paws for a moment!". Pick it under
+  **Character**, or start with `-- --character mochi`.
+- It is a **picture puppet**, like Biscuit, Twiga, Kibo and Hana: made from one picture
+  supplied by the author (`characters/mochi/_source/reference.webp`, made with an AI image
+  generator) by `characters/mochi/_source/make_frames.py` with `tools/puppet_art.py`. The script
+  takes the picture off its white paper (the unbroken dark line round Mochi stops the flood; the
+  pockets of paper between the strands of the scarf's fringe go too), cuts it into parts (head,
+  ears, the scarf's band and its hanging end, body, front paws, hind paws), paints in what each
+  part covered, and moves, turns and bends the parts. Sitting still, Mochi is the picture:
+  inside the figure no pixel of the first idle frame differs from it by more than 1 of 255, and
+  its edge is the same to 0.002 (`make_frames.py --check`). What the picture does not have is
+  painted by the script: eyelids, an open mouth, a tail (behind Mochi in its picture, so it
+  swings out from behind the body and back), front paws held up high (a painted forearm, with the
+  sole of a hind paw, made smaller, for its palm), and its props. It takes about 124 MB with every
+  animation loaded (21 MB sitting about) and 7.4 MB on disk, and rebuilds to the same files.
+- **It plays, races and eats like the others.** With hide and seek, petting, treats and the
+  mates' race (below), Mochi hides behind the bushes and sneaks from one to the next, alone or
+  with a mate; runs round the race track on its waddle; and can be petted and given treats. Its
+  `character.json` says where its mouth is, `"mouth": [0, 0.57]` (the "w" under its nose in its
+  picture), so a treat is held there while it eats; its script keeps that when it rebuilds the
+  pack, and the pack still builds to the same files with today's tools. It meets up and dances
+  with the other mates, and its plain dance, Paws Up, can be its break reminder.
+
+### Changed
+- The README, the About page (in all three languages), the help, the guides and the AI
+  disclosure name Mochi: it is the tenth buddy made from an AI-generated picture, and its
+  picture is in the repository. `docs/MAKING_CHARACTERS.md` points to its script for a round
+  animal facing us, and for giving a puppet what its picture does not have.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all sixteen buddies, eight at a time: Mochi is
+  new in them, and beckons in Lucky Cat in the round of the buddies' own dances (Kibo moves to
+  the first eight, so that each row has eight). Still 81 s.
+
+### Fixed
+- **Hana takes a treat with her mouth**, not her nose: her `character.json` now says where her
+  mouth is, as every other picture buddy's does, and a new check sees that each one that comes
+  with the app says so.
+- **The desktop tour no longer fails now and then** on "the app draws 30 frames a second again"
+  after hide and seek. The pointer was left on a bush, and when the mate had been hiding there it
+  came out right under it, which rightly keeps the full frame rate. The tour now moves the pointer
+  away first, as it does before its first frame-rate check, and says what keeps the app busy if
+  the check fails.
+
+### Checked
+- On Godot 4.8 RC 1, with everything below merged in: the 1283 headless checks (1264 without
+  Mochi: 11 of them are Mochi's own, its mouth among them, 5 its turns in the simulated life,
+  and 1 its break reminder and Paws Up; 2 more are Hana's mouth; it also takes its turn in the
+  library, the every-buddy collisions, break reminders, petting and treats, hide and seek and
+  the race), the command-line
+  check, where `--check-character` says "Everything looks good" for it (51), the desktop tour
+  (91) and the quit check (3 of 3 rounds, with sixteen buddies). Built again with today's
+  `tools/puppet_art.py` and `tools/chibi_art.py`, its pack is the same file for file, and
+  `make_frames.py --check` gives the same numbers.
+- The app, with screenshots: Mochi, Hana, Twiga and Kori as mates meeting up and dancing for a
+  minute; Mochi hiding on its own and found with real clicks on the bushes, and playing hide and
+  seek with Hana, each finding the other; Mochi racing Hana, Twiga and Kori over three laps; and
+  Mochi petted with real strokes of the mouse, fed with a middle-click (the cupcake at its mouth)
+  and poked until dizzy, with no script error.
+
+## Unreleased: the mates' race
+
+### New
+- **A race.** Right-click a buddy > **Race the mates...** opens a window with an oval race track
+  seen from above, zoomed right out: two straights and two round ends, red and white kerbs, lane
+  lines and a chequered start line. A card lists every buddy on the desktop, each with a tick,
+  and the laps (1, 3 or 5). **Start the race**: a countdown, then they run round the track, each in
+  a lane of its own, the standings and the lap at the top. Each runs at a pace of its own, puts
+  on a spurt now and then, and may find a burst on the last lap, so the order changes as they go.
+  The finishers stop just past the line in their places, the results show who came where, and
+  the winner says so on the desktop. **Race again** brings the card back.
+- **The buddies run on foot**, each with its own walking animation, sped up (a buddy drawn in
+  code swings its arms and legs as it does walking on the desktop). Every buddy that ships can
+  race, with no new art. The buddies on the desktop stand and watch while their race is on.
+- **Light on the computer.** The track is drawn once, and again only when the window changes
+  size. Only the runners are drawn again, and only while the race is on, at most 30 times a
+  second; once it is over nothing is drawn and nothing is worked out from frame to frame.
+- **A feature of its own**, `racing`, with a switch on the Settings page's **Games** card: a
+  build without it has no menu item, no Settings row and no help for it.
+- **`--race`** on the command line opens the race and starts one with every buddy, and
+  `tools/perf/measure_cpu.py` has a `three-race` scenario.
+
+### Checked
+- On Godot 4.8 RC 1: the 1264 headless checks (26 new: the oval, its lanes and which way the
+  racers face; a whole race, its countdown, its order and its lap times; a race stopped half
+  way; at most six racers; every buddy that ships running with its walking clip or pose; the
+  card, picking and starting; nothing done from frame to frame once it is over; the menu item,
+  and a build or player without the race having no trace of it), and the desktop tour (91).
+- The app, with screenshots: Kori, Remix the DJ, Hana and Pebble racing three laps, the result,
+  and the card brought back with a real click on **Race again**.
+- How much CPU (`tools/perf/measure_cpu.py`, on a 4-core machine drawing in software, an upper
+  bound): three buddies racing, with the race's window open, 44.8% of one core against 25.2%
+  for the same three standing still in the same run. That is about what one dancing buddy costs
+  (23.6%), and nothing at all once the race is over. Drawing the track once into a picture took
+  it from 141% to 87%; 15 frames a second and a smaller window (640 by 400 to begin with) took it
+  to 45%. Without drawing (`--headless`), racing three cost 8.7% against 2.0% standing.
+
 ## Unreleased: hide and seek
 
 ### New
@@ -177,7 +308,7 @@
 - **Hide and seek for two mates.** With two buddies on one screen, **Play hide and seek with...**
   in a buddy's menu: it sits and counts with its eyes shut while the other hides, then walks
   from bush to bush, rustling each one, until it finds it. Both celebrate, and they swap.
-- **Every buddy can play**, all 14 that ship, picture packs and Remix, with no new character art:
+- **Every buddy can play**, every one that ships, picture packs and Remix, with no new character art:
   the hiding is done with the clips each buddy has, and the leaves that fly up are drawn in code.
 - **Bushes always in front.** On the desktop each bush has a small see-through window of its
   own, and a buddy walking behind a bush has that part of the bush drawn over it in its own

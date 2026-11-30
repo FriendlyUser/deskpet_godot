@@ -79,6 +79,8 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
     "kori-nap": ("Kori asleep", {**STILL, "mates": [{"character": "kori"}]}, ["--nap"]),
     "kori-seek": ("Kori hiding in hide and seek (waiting to be found)", {**STILL, "mates": [{"character": "kori"}]},
                   ["--hide-and-seek"]),
+    "three-race": ("Kori, Remix and Ember racing round the track (the race window open)",
+                   {**STILL, "mates": [{"character": "kori"}, {"character": "remix"}, {"character": "ember"}]}, ["--race"]),
     "two-seek": ("Kori and Remix playing hide and seek together",
                  {**STILL, "mates": [{"character": "kori"}, {"character": "remix"}]}, ["--hide-and-seek"]),
     # (With --fish the first bite takes a minute, so these measure a buddy waiting for a bite.)

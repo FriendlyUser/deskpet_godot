@@ -9,7 +9,8 @@ extends ScrollContainer
 ##   each other and meeting up, gravity, sparkles, the tempo.
 ## [br]- [b]Petting and treats[/b]: a switch for each of petting, treats and moods, and how to
 ##   use them. Only the ones the build has ([Features]); no card at all when it has none.
-## [br]- [b]Games[/b]: the same for hide and seek, alone and for two mates ([HideAndSeek]).
+## [br]- [b]Games[/b]: the same for hide and seek, alone and for two mates ([HideAndSeek]), and
+##   the mates' race ([RaceView]).
 ## [br]- [b]Break reminders[/b]: each buddy's own ([BreakReminders]): whether it reminds, how often,
 ##   what it says and what it does. Not there when the build leaves break reminders out.
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
@@ -27,8 +28,8 @@ extends ScrollContainer
 ## anywhere else (a mate's menu, or another copy of the app) shows on the page at once
 ## ([signal AppSettings.changed]).
 
-## The features on the Games card (the rest the player can switch off are on Petting and treats).
-const GAMES := ["hide_and_seek", "hide_and_seek_mates", "fishing"]
+## The features shown on the Games card rather than the Petting and treats card.
+const GAMES := ["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]
 
 var _studio: Node
 var _settings: AppSettings
@@ -237,7 +238,7 @@ func _build() -> void:
 ## The Petting and treats card: a switch for each of the features the player can switch off that
 ## this build has (see [method Features.player_switches]), each with a note on how it is used.
 ## Nothing at all when the build has none of them.
-## With [param games], the Games card instead: the same for hide and seek and fishing.
+## With [param games], the Games card instead: the same for the games ([constant GAMES]).
 func _build_interactions(column: Container, desktop: bool, games: bool = false) -> void:
 	var features: Array[Features.Feature] = []
 	for f in Features.player_switches():

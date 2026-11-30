@@ -257,12 +257,14 @@ func _add_last(menu: PopupMenu) -> void:
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 
-## The games: hide and seek ([HideAndSeek]) and fishing ([Fishing]). "Stop fishing" while this mate
-## fishes, game or no game. While a game is on, "Stop hide and seek" and nothing more; otherwise
-## "Go fishing" (if it does not fish), a game against the player, and one with another mate on the
-## same screen, each only when switched on.
+## The games: "Race the mates..." ([RaceView]); fishing ([Fishing]): "Stop fishing" while this mate
+## fishes, game or no game; and hide and seek ([HideAndSeek]). While a game of hide and seek is on,
+## "Stop hide and seek" and nothing more; otherwise "Go fishing" (if it does not fish), a game
+## against the player, and one with another mate on the same screen, each only when switched on.
 func _add_games(menu: PopupMenu) -> void:
 	var app := _stage.app
+	if Features.on("racing", app.settings):
+		_add_item(menu, Labels.text("menu.race"), app.open_race)
 	var fishing := app.fishing_of(_stage) != null
 	if fishing:
 		_add_item(menu, Labels.text("menu.fish_stop"), func() -> void: app.stop_fishing(_stage))

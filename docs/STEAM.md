@@ -60,10 +60,11 @@ Things a desktop pet needs that are not Steam features, also in the app:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app,
   its Chinese and Japanese translations included, was written with Claude, Anthropic's AI model;
-  nine buddies (Pebble, Lark, Rowan, Biscuit, Twiga, Kibo, Hana, Sherlock and Dracula) are made from
-  AI-generated pictures, cut into parts and animated by scripts, and three more (Scarecrow,
-  Jester and Frankie) follow AI-generated reference pictures that are not in the app. No AI sound
-  or video generator was used. That page also has the answers for Steam's content survey.
+  ten buddies (Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo, Hana, Sherlock and Dracula) are
+  made from AI-generated pictures, cut into parts and animated by scripts, and three more
+  (Scarecrow, Jester and Frankie) follow AI-generated reference pictures that are not in the app.
+  No AI sound or video generator was used. That page also has the answers for Steam's content
+  survey.
 
 ## Step 1: Steamworks and GodotSteam
 
@@ -287,10 +288,10 @@ days for each.
     Chinese and Japanese translations) and the scripts that make the bundled characters'
     pictures were written with Claude (Anthropic), directed by the developer; the commit history marks every such change. Say so in the survey
     and, if you like, in the store description.
-  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula are
-    made from pictures the developer generated with an AI image tool, and Twiga and Kibo from an
-    AI-generated picture the developer supplied, and Hana from another: a script cuts each
-    picture into parts and animates them (`characters/*/_source/make_frames.py`, which reads
+  - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and
+    Dracula are made from pictures the developer generated with an AI image tool, and Twiga and
+    Kibo from an AI-generated picture the developer supplied, and Hana from another: a script cuts
+    each picture into parts and animates them (`characters/*/_source/make_frames.py`, which reads
     the picture beside it as `reference.*`). Say that in the survey; it is the part players see. The designs
     of Scarecrow, Jester and Frankie follow AI-generated reference pictures that are not in the
     app, and the other buddies are drawn by scripts with no picture involved.

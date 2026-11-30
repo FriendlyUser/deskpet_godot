@@ -3,9 +3,9 @@ sheets and character.json the app reads.
 
 Used by the scripts that draw Scarecrow, Jester and Frankie
 (characters/<id>/_source/make_frames.py); its build_pack also writes the packs of Pebble, Lark,
-Rowan, Biscuit, Twiga, Kibo and Hana, which are made from pictures with tools/puppet_art.py.
-(Sherlock and Dracula are made from pictures with tools/paper_puppet.py, which builds their packs
-itself.)
+Rowan, Biscuit, Mochi, Twiga, Kibo and Hana, which are made from pictures with
+tools/puppet_art.py. (Sherlock and Dracula are made from pictures with tools/paper_puppet.py,
+which builds their packs itself.)
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 
     pip install numpy pillow

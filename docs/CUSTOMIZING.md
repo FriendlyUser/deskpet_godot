@@ -100,7 +100,7 @@ layers:
 1. **The build** (you): can the feature be in this build at all? Set it in
    `config/buddy_config.json`, in the `"features"` object.
 2. **The player**: petting, treats and moods each have a switch on the Settings page (the
-   **Petting and treats** card), and so do the two games of hide and seek and fishing (the
+   **Petting and treats** card), and so do the two games of hide and seek, the race and fishing (the
    **Games** card).
    A switch is only shown when the build has that feature.
 
@@ -120,6 +120,7 @@ writes in their own file.
 | `moods` | `true` | A mate is full up for a minute or so after three treats close together, and gets dizzy when poked again and again. A pat puts it right. | Moods |
 | `break_reminders` | `true` | Each buddy can remind the player to take a break: the menu item, the Settings card and the reminders. | (each buddy's own) |
 | `hide_and_seek` | `true` | **Play hide and seek** in a mate's menu: 3 to 6 bushes spring up and the mate hides behind one; the player clicks the bush it is behind. Also its help, the achievements `PEEKABOO` and `EAGLE_EYED`, and `--hide-and-seek` for one mate. | Hide and seek |
+| `racing` | `true` | **Race the mates...** in a mate's menu: a window with an oval track where the mates the player ticks run a race. Also its help and `--race`. | Mate race |
 | `hide_and_seek_mates` | `true` | **Play hide and seek with...** in a mate's menu, with two mates on one screen: one counts while the other hides. Also its help, the achievement `PLAYMATES`, and `--hide-and-seek` for two mates. | Hide and seek for two mates |
 | `fishing` | `true` | **Go fishing** in a mate's menu: a pond appears beside it, and after a good while it reels in an old boot or a coin, which tumble onto the floor (a click kicks a boot or picks up a coin). Also its help, the achievements `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and `PATIENT_ANGLER`, and `--fish`. | Fishing |
 

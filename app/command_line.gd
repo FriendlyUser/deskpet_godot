@@ -29,6 +29,7 @@ Running the mates
   --nap                       Start with every mate asleep (until it is clicked)
   --hide-and-seek             Start a game of hide and seek: the first two mates play
                               together, or a mate on its own hides from you
+  --race                      Open the mates' race and start one with every mate
   --fish                      Send the first mate fishing (its first bite takes a minute)
       --fish-soon             ...with bites coming ten times as soon (for a quick look)
   --verbose                   Print details while running
@@ -62,6 +63,7 @@ Automation (each does its job, prints a report and quits; exit code 0 = success)
 ## features of which the build must have one for it to be listed.
 const FEATURE_OPTIONS := {
 	"--hide-and-seek": ["hide_and_seek", "hide_and_seek_mates"],
+	"--race": ["racing"],
 	"--fish": ["fishing"],
 	"--fish-soon": ["fishing"],
 	"--import-inbox": ["inbox"],
@@ -89,6 +91,8 @@ var dance := false
 var nap := false
 ## Start a game of hide and seek (--hide-and-seek): see [HideAndSeek].
 var hide_and_seek := false
+## Open the mates' race and start one (--race): see [RaceView].
+var race := false
 ## Send the first mate fishing (--fish): see [Fishing]. Its first bite takes the longest wait, a
 ## minute ([member Fishing.first_wait]). With --fish-soon, bites come ten times as soon (the first
 ## too, at a time picked at random), and neither the trip nor what is caught counts towards an
@@ -228,6 +232,8 @@ static func parse(args: PackedStringArray) -> CommandLine:
 						o.nap = true
 					"--hide-and-seek":
 						o.hide_and_seek = true
+					"--race":
+						o.race = true
 					"--fish":
 						o.fish = true
 					"--fish-soon":

@@ -18,6 +18,10 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 ## Treats
 - **Give a treat**: pick a **Biscuit**, an **Apple** or a **Cupcake**. A middle-click gives one too.
 @end
+@if racing
+## The race
+- **Race the mates...**: opens a window with an oval race track. Tick which buddies race and how many laps, then **Start the race** and watch them run round it. The winner cheers on the desktop.
+@end
 @if hide_and_seek hide_and_seek_mates
 ## Hide and seek
 @if hide_and_seek
