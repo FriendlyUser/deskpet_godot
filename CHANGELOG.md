@@ -31,6 +31,13 @@
   swings out from behind the body and back), front paws held up high (a painted forearm, with the
   sole of a hind paw, made smaller, for its palm), and its props. It takes about 124 MB with every
   animation loaded (21 MB sitting about) and 7.4 MB on disk, and rebuilds to the same files.
+- **It plays, races and eats like the others.** With hide and seek, petting, treats and the
+  mates' race (below), Mochi hides behind the bushes and sneaks from one to the next, alone or
+  with a mate; runs round the race track on its waddle; and can be petted and given treats. Its
+  `character.json` says where its mouth is, `"mouth": [0, 0.57]` (the "w" under its nose in its
+  picture), so a treat is held there while it eats; its script keeps that when it rebuilds the
+  pack, and the pack still builds to the same files with today's tools. It meets up and dances
+  with the other mates, and its plain dance, Paws Up, can be its break reminder.
 
 ### Changed
 - The README, the About page (in all three languages), the help, the guides and the AI
@@ -42,10 +49,19 @@
   other seven, Mochi among them (still 81 s).
 
 ### Checked
-- On Godot 4.8 RC 1: the 1059 headless checks (10 of them Mochi's own, and its turns in the
-  library and the simulated-life checks), the command-line check, where `--check-character` says
-  "Everything looks good" for it (46), the desktop tour (71) and the quit check (3 of 3 rounds,
-  with thirteen buddies).
+- On Godot 4.8 RC 1, with everything below merged in: the 1281 headless checks (1264 without
+  Mochi: 11 of them are Mochi's own, its mouth among them, 5 its turns in the simulated life,
+  and 1 its break reminder and Paws Up; it also takes its turn in the library, the every-buddy
+  collisions, break reminders, petting and treats, hide and seek and the race), the command-line
+  check, where `--check-character` says "Everything looks good" for it (51), the desktop tour
+  (91) and the quit check (3 of 3 rounds, with sixteen buddies). Built again with today's
+  `tools/puppet_art.py` and `tools/chibi_art.py`, its pack is the same file for file, and
+  `make_frames.py --check` gives the same numbers.
+- The app, with screenshots: Mochi, Hana, Twiga and Kori as mates meeting up and dancing for a
+  minute; Mochi hiding on its own and found with real clicks on the bushes, and playing hide and
+  seek with Hana, each finding the other; Mochi racing Hana, Twiga and Kori over three laps; and
+  Mochi petted with real strokes of the mouse, fed with a middle-click (the cupcake at its mouth)
+  and poked until dizzy, with no script error.
 
 ## Unreleased: the mates' race
 

@@ -724,6 +724,8 @@ func _test_mochi() -> void:
 	_check(_unshrunk(mochi), "no clip of Mochi is shrunk on loading")
 	_check(BreakReminders.message_for("mochi") == Labels.text("break.message_mochi")
 		and BreakReminders.message_for("mochi") != Labels.text("break.message"), "Mochi has a break reminder of its own")
+	# A treat is held at its mouth, the "w" under its nose in its picture.
+	_check(mochi.mouth.is_equal_approx(Vector2(0.0, 0.57)), "a treat is held at its mouth: %s" % mochi.mouth)
 	mochi.close()
 
 
@@ -1902,10 +1904,10 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
-	# Twiga, Kibo and Hana, the newest buddies, have a message of their own too, and their plain
-	# dance can be their reminder.
+	# Twiga, Kibo, Hana and Mochi, the newest buddies, have a message of their own too, and their
+	# plain dance can be their reminder.
 	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"],
-			["hana", "break.message_hana", "Peace Sign"]]:
+			["hana", "break.message_hana", "Peace Sign"], ["mochi", "break.message_mochi", "Paws Up"]]:
 		var id: String = newer[0]
 		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
 		reminder.sit()
@@ -1923,7 +1925,7 @@ func _test_break_reminders() -> void:
 			bundled.append(info.id)
 			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
 				usual.append(info.id)
-	_check(bundled.size() >= 15 and usual.is_empty(),
+	_check(bundled.size() >= 16 and usual.is_empty(),
 		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
 
@@ -3854,7 +3856,7 @@ func _test_petting_and_treats() -> void:
 		ok = ok and each.state == MateBrain.State.IDLE and is_equal_approx(each.foot_y, 900.0) and is_finite(each.foot_x)
 		if not ok:
 			broken.append(info.id)
-	_check(library.available().size() >= 14 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
+	_check(library.available().size() >= 16 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
 
 	# A buddy may have its own clips for them.
 	_check(SpritePackLoader.normalise_key("react_pet")[0] == "react_pet" and SpritePackLoader.normalise_key("React Eat_4x1")
@@ -9932,7 +9934,7 @@ func _test_hide_and_seek() -> void:
 		game.stop()
 		if brain.playing or brain.hidden or game.running():
 			problems.append("%s: still playing after stop()" % info.id)
-	_check(ids.size() >= 14 and problems.is_empty(),
+	_check(ids.size() >= 16 and problems.is_empty(),
 		"every buddy that ships (%d) hides behind a bush, sneaks, and is found: %s" % [ids.size(), problems])
 
 	# One game, step by step.
@@ -10372,7 +10374,7 @@ func _test_race() -> void:
 		var character := library.load_character(info.id)
 		if not character.has_clip("walk") and not character.is_rigged:
 			lame.append(info.id)
-	_check(library.available().size() >= 15, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
+	_check(library.available().size() >= 16, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
 		library.available().size(), lame])
 
 	library.close_all()
