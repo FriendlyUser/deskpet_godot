@@ -186,6 +186,7 @@ func _build() -> void:
 	_fill_dances()
 	_add_item(menu, Labels.text("menu.sit"), brain.sit)
 	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
+	_add_toys(menu)
 	_add_games(menu)
 	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
 	_add_check(menu, Labels.text("menu.auto_dance"), settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
@@ -283,6 +284,23 @@ func _add_games(menu: PopupMenu) -> void:
 			_add_item(menu, Labels.text("menu.seek_mates", {"name": name}), func() -> void:
 				if is_instance_valid(partner) and partner.brain != null:
 					app.start_hide_and_seek(partner, _stage))
+
+
+## The toys, where the build and the player have them ([Features]): "Poke with a stick", "Go to bed"
+## and "Bounce on the trampoline" ([method MateBrain.poke_with_stick], [method MateBrain.go_to_bed],
+## [method MateBrain.bounce]). Not while it fishes or plays a game: its hands are full, or it is
+## busy hiding and seeking (it can still be poked with a stick, as with a click).
+func _add_toys(menu: PopupMenu) -> void:
+	var brain := _stage.brain
+	var settings := _stage.app.settings
+	if Features.on("stick", settings):
+		_add_item(menu, Labels.text("menu.stick"), func() -> void: brain.poke_with_stick())
+	if brain.playing:
+		return
+	if Features.on("bed", settings) and not brain.in_bed():
+		_add_item(menu, Labels.text("menu.bed"), func() -> void: brain.go_to_bed())
+	if Features.on("trampoline", settings) and brain.state != MateBrain.State.BOUNCE:
+		_add_item(menu, Labels.text("menu.trampoline"), func() -> void: brain.bounce())
 
 
 ## Flips one of the on/off settings (by its name in [AppSettings]) and saves.

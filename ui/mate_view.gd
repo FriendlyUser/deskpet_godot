@@ -94,13 +94,28 @@ func _draw() -> void:
 		_draw_particles(h)
 		return
 
-	# In the air the shadow stays on the floor and shrinks the higher the mate is.
+	# A bed or a trampoline under the mate: the parts behind it first (see ToyArt).
+	var toy := brain.toy
+	var toy_at := toy_point()
+	if toy != MateBrain.Toy.NONE:
+		ToyArt.add_behind(_shapes, brain, toy_at, h)
+
+	# In the air the shadow stays on the floor and shrinks the higher the mate is. On a trampoline
+	# it is on the mat; in bed there is none (the quilt is over it).
 	var airborne := brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL
 	var floor_y := brain.floor_y - origin.y if airborne else feet.y
 	var lift := maxf(0.0, (brain.floor_y - brain.foot_y) / brain.height) if airborne else brain.body.y
-	MateRenderer.draw_floor(self, Vector2(feet.x, floor_y), h, character.aspect_ratio, lift, brain.energy, brain.beat, _shapes)
+	if toy == MateBrain.Toy.TRAMPOLINE and brain.state == MateBrain.State.BOUNCE:
+		floor_y = toy_at.y - brain.toy_top() * h
+		lift = maxf(0.0, brain.body.y - brain.toy_top())
+	if not (toy == MateBrain.Toy.BED and brain.in_bed()):
+		MateRenderer.draw_floor(self, Vector2(feet.x, floor_y), h, character.aspect_ratio, lift, brain.energy, brain.beat, _shapes)
 
 	MateRenderer.draw_character(self, character, h, feet, brain.body, brain.facing, current_frame(), _shapes)
+	if toy != MateBrain.Toy.NONE:
+		ToyArt.add_in_front(_shapes, brain, toy_at, h)
+	if brain.stick_t >= 0.0:
+		ToyArt.add_stick(_shapes, brain, feet, h, MateCrowd.half_width(brain) * 1.05)
 
 	var covers := covering_bushes()
 	if not covers.is_empty():
@@ -123,6 +138,13 @@ func _draw_particles(h: float) -> void:
 	for p in brain.particles.items:
 		MateRenderer.draw_particle(self, p, Vector2(p.x, p.y) - origin, h, _shapes)
 	_shapes.draw_on(self)
+
+
+## Where the mate's toy stands (the middle of it, on the floor), in the window's pixels: on whole
+## pixels as the feet are (see [member whole_pixels]).
+func toy_point() -> Vector2:
+	var at := Vector2(brain.toy_x, brain.toy_y) - origin
+	return at.round() if whole_pixels else at
 
 
 ## The bushes of [member game] in front of the mate where it is now, left to right (none when
@@ -171,6 +193,11 @@ func picture() -> MatePicture:
 		# the pond's ripples are drawn in its own window).
 		picture.key.append(fishing.rod_serial)
 		picture.lively = picture.lively or fishing.lively()
+	if brain.toy != MateBrain.Toy.NONE or brain.stick_t >= 0.0:
+		# A toy: drawn again whenever it changes (it springs up, folds away, its mat gives, or the
+		# stick moves: then every frame).
+		picture.key.append(brain.toy)
+		picture.lively = picture.lively or brain.toy_busy()
 	if brain.hidden:
 		picture.key.append(1)
 	elif game != null:

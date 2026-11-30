@@ -16,7 +16,19 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 @end
 @if feeding
 ## Treats
-- **Give a treat**: pick a **Biscuit**, an **Apple** or a **Cupcake**. A middle-click gives one too.
+- **Give a treat**: pick a **Biscuit**, an **Apple**, a **Cupcake** or a **Carrot**. A middle-click gives one too.
+@end
+@if stick bed trampoline
+## Toys
+@if stick
+- **Poke with a stick**: a stick comes in from the side and pokes your buddy a few times.
+@end
+@if bed
+- **Go to bed**: a bed springs up, and your buddy sleeps in it until you click it.
+@end
+@if trampoline
+- **Bounce on the trampoline**: your buddy bounces on a trampoline for a while.
+@end
 @end
 @if racing
 ## The race

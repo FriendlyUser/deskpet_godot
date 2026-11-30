@@ -1168,6 +1168,13 @@ func apply_settings() -> void:
 		stop_hide_and_seek()  # (switched off on the Settings page)
 	if race_view != null and not Features.on("racing", settings):
 		close_race()
+	# A toy switched off on the Settings page goes: the mate gets out of bed, or off the trampoline.
+	for stage in stages:
+		var brain := stage.brain
+		if brain != null and ((brain.stick_t >= 0.0 and not Features.on("stick", settings))
+				or (brain.toy == MateBrain.Toy.BED and not Features.on("bed", settings))
+				or (brain.toy == MateBrain.Toy.TRAMPOLINE and not Features.on("trampoline", settings))):
+			brain.put_toys_away()
 	if not Fishing.switched_on(settings):
 		# (Switched off on the Settings page: the rods go, and what lies about fades away at once.)
 		for each in fishing:

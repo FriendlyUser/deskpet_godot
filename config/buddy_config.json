@@ -107,6 +107,12 @@
     "feeding": true,
     // A mate is full up for a while after three treats, and dizzy when poked again and again.
     "moods": true,
+    // "Poke with a stick" in a mate's menu: a stick comes in from the side and pokes it.
+    "stick": true,
+    // "Go to bed" in a mate's menu: a bed springs up under it, and it sleeps in it until clicked.
+    "bed": true,
+    // "Bounce on the trampoline" in a mate's menu: it bounces on one a few times.
+    "trampoline": true,
     // Each buddy can remind the player to take a break.
     "break_reminders": true,
     // "Play hide and seek" in a mate's menu: it hides behind one of 3 to 6 bushes, and the player

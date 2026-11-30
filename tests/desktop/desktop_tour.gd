@@ -1,9 +1,9 @@
 extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
-## right-click menu, a game of hide and seek, fishing, several mates, the dance party, sizes,
-## characters, Buddy Studio and every one of its tabs, and the frame rate dropping while the mates
-## are quiet.
+## right-click menu, a game of hide and seek, fishing, the toys, several mates, the dance party,
+## sizes, characters, Buddy Studio and every one of its tabs, and the frame rate dropping while the
+## mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -322,6 +322,41 @@ func _run() -> void:
 	for each in _app.catches:
 		each.fading = FishingCatch.FADE_SECONDS
 	_check(await _until(func() -> bool: return not _app.has_node("Fishing"), 3.0), "and once nothing lies about, its windows go")
+
+	# ---- Toys: a stick, a bed and a trampoline ----
+	await _wait(0.5)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
+	popup = menu.get("_popup")
+	items.clear()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	_check(Labels.text("menu.stick") in items and Labels.text("menu.bed") in items and Labels.text("menu.trampoline") in items,
+		"and offers the stick, the bed and the trampoline")
+	_check(await _close(menu), "and it closes")
+	var pokes := [0]
+	var count_pokes := func(what: String, _detail: String) -> void:
+		if what == "poke":
+			pokes[0] += 1
+	stage.brain.happened.connect(count_pokes)
+	_input(["move", 5, 5])
+	_check(stage.brain.poke_with_stick() and await _until(func() -> bool: return stage.brain.stick_t < 0.0, 5.0)
+		and pokes[0] == MateBrain.STICK_JABS.size(), "a stick comes and pokes the mate %d times" % pokes[0])
+	stage.brain.happened.disconnect(count_pokes)
+	_check(stage.brain.bounce() and await _until(func() -> bool: return Engine.max_fps == _frame_rate(2), 2.0),
+		"on the trampoline it bounces, and the app draws every frame (%d a second)" % Engine.max_fps)
+	_check(await _until(func() -> bool: return stage.brain.toy == MateBrain.Toy.NONE and stage.brain.state != MateBrain.State.BOUNCE, 20.0),
+		"after a few bounces it hops off, and the trampoline folds away")
+	_check(stage.brain.go_to_bed() and await _until(func() -> bool: return stage.brain.in_bed() and not stage.brain.toy_busy(), 3.0),
+		"Go to bed: a bed springs up, and the mate gets in")
+	_check(await _until(func() -> bool: return stage.activity() == 0 and Engine.max_fps == _frame_rate(0), 6.0),
+		"asleep in bed, the app rests as for any nap (%d frames a second; %s)" % [Engine.max_fps, _busy_with(stage)])
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y])
+	_check(await _until(func() -> bool: return not stage.brain.in_bed() and stage.brain.toy == MateBrain.Toy.NONE, 3.0),
+		"a click wakes it: it hops out, and the bed folds away")
+	_input(["move", 5, 5])
 
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y

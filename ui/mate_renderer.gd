@@ -153,7 +153,7 @@ static func _add_particle(batch: ShapeBatch, p: Particle, at: Vector2, h: float)
 				_faded(p.color.lightened(0.45), Ease.clamp01((1.0 - age) * 3.0)), place)
 
 
-## The treat colours: a biscuit, an apple and a cupcake, all drawn from simple shapes.
+## The treat colours: a biscuit, an apple, a cupcake and a carrot, all drawn from simple shapes.
 const BISCUIT := Color("#d9a35b")
 const BISCUIT_DARK := Color("#7a4a26")
 const APPLE := Color("#e8433f")
@@ -163,10 +163,13 @@ const LEAF := Color("#5ccf6a")
 const WRAPPER := Color("#3cc6d8")
 const FROSTING := Color("#fff2f6")
 const CHERRY := Color("#e0245e")
+const CARROT := Color("#f28c28")
+const CARROT_DARK := Color("#c8641a")
+const CARROT_TOP := Color("#43b45a")
 
 
 ## Adds a treat of [param s] pixels across, centred on [param at], to [param batch]: which one is
-## [member Particle.variant] (0 a biscuit, 1 an apple, 2 a cupcake).
+## [member Particle.variant] (0 a biscuit, 1 an apple, 2 a cupcake, 3 a carrot).
 static func _add_treat(batch: ShapeBatch, p: Particle, at: Vector2, s: float, alpha: float) -> void:
 	var place := Transform2D(p.rot, at)
 	match p.variant:
@@ -181,6 +184,25 @@ static func _add_treat(batch: ShapeBatch, p: Particle, at: Vector2, s: float, al
 			batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.12), s * 0.48, s * 0.2), _faded(FROSTING, alpha), place)
 			batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.3), s * 0.3, s * 0.16), _faded(FROSTING, alpha), place)
 			batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.48), s * 0.1, s * 0.1), _faded(CHERRY, alpha), place)
+		3:
+			# Held slanting, its point down and away, its leaves up.
+			var slant := Transform2D(p.rot + 0.6, at)
+			for turn: float in [-0.45, 0.0, 0.45]:
+				batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.18), s * 0.06, s * 0.18), _faded(CARROT_TOP, alpha),
+					slant * Transform2D(turn, Vector2(0.0, -s * 0.36)))
+			var root := PackedVector2Array()
+			for i in range(9):
+				var a := PI + i * PI / 8.0
+				root.append(Vector2(cos(a) * s * 0.2, -s * 0.3 + sin(a) * s * 0.1))
+			root.append(Vector2(s * 0.12, s * 0.15))
+			root.append(Vector2(s * 0.03, s * 0.5))
+			root.append(Vector2(-s * 0.03, s * 0.5))
+			root.append(Vector2(-s * 0.12, s * 0.15))
+			batch.add_fill(root, _faded(CARROT, alpha), slant)
+			for ridge: Vector2 in [Vector2(-0.12, -0.12), Vector2(0.1, 0.02), Vector2(-0.07, 0.18)]:
+				var from := ridge * s
+				batch.add_fill(Painter.capsule_pixels(from, from + Vector2(s * 0.09, 0.0), maxf(0.5, s * 0.018)),
+					_faded(CARROT_DARK, alpha), slant)
 		_:
 			batch.add_fill(Painter.ellipse_pixels(Vector2.ZERO, s * 0.5, s * 0.46), _faded(BISCUIT, alpha), place)
 			for spot: Vector2 in [Vector2(-0.2, -0.15), Vector2(0.16, -0.2), Vector2(0.05, 0.12), Vector2(-0.16, 0.2), Vector2(0.24, 0.1)]:

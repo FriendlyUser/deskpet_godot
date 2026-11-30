@@ -24,7 +24,10 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @end
 @end
 @end
-@if hide_and_seek hide_and_seek_mates fishing
+@if stick bed trampoline
+| **Toys** | A switch for each toy in your buddy's menu, and how to use it. |
+@end
+@if hide_and_seek hide_and_seek_mates racing fishing
 | **Games** | A switch for each game, and how to play it. |
 @end
 @if break_reminders

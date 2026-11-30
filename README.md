@@ -18,9 +18,14 @@ everything needed to make, change, brand and ship buddies of your own:
   with it. A buddy can have **actions** of its own besides dances (Kori skates off across the screen
   and back), and the floor they stand on can be raised above the taskbar.
 - **Petting, treats and pokes**: stroke a buddy to and fro with the pointer to pet it, give it a
-  biscuit, an apple or a cupcake to eat, or poke it and watch it lean away. Light moods (full up
-  after three treats, dizzy after too many pokes) can be switched off. It all works for every
-  buddy with no extra art: the treats, crumbs and hearts are drawn in code.
+  biscuit, an apple, a cupcake or a carrot to eat, or poke it and watch it lean away. Light moods
+  (full up after three treats, dizzy after too many pokes) can be switched off. It all works for
+  every buddy with no extra art: the treats, crumbs and hearts are drawn in code.
+- **Toys**: *Poke with a stick* (a stick comes in from the side and gives it a few pokes), *Go to
+  bed* (a bed springs up and the buddy sleeps in it, tucked in, until clicked) and *Bounce on the
+  trampoline* (it bounces higher and higher, with somersaults). Drawn in code too, in the buddy's
+  own window, so every buddy can use them, on the desktop and on a phone alike; each one can be
+  left out of a build or switched off.
 - **Hide and seek**: 3 to 6 bushes spring up along the floor, and your buddy hides behind one,
   then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
   Two buddies on one screen can play together too: one counts while the other hides. Every

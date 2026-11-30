@@ -629,15 +629,17 @@ func set_paused(on: bool) -> void:
 
 
 ## How busy the mate is, for the frame-rate governor ([method BuddyDesktopApp.choose_frame_rate]):
-## 2 when it moves (walking, dancing, carried, falling, sparkling, or pointed at), 1 when it
-## rests (standing, sitting, or fishing while it waits for a bite), 0 asleep (the slow "Z"s
-## floating up do not wake the governor), and -1 while paused.
+## 2 when it moves (walking, dancing, carried, falling, sparkling, bouncing on a trampoline, a toy
+## springing up or folding away, a stick poking it, or pointed at), 1 when it rests (standing,
+## sitting, or fishing while it waits for a bite), 0 asleep, in bed or not (the slow "Z"s floating
+## up do not wake the governor), and -1 while paused.
 func activity() -> int:
 	if paused:
 		return -1
 	if brain == null:
 		return 1
-	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02:
+	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02 \
+			or brain.toy_busy():
 		return 2
 	match brain.state:
 		MateBrain.State.SLEEP:
