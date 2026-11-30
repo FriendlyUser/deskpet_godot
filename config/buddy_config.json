@@ -116,6 +116,9 @@
     "trampoline": true,
     // Each buddy can remind the player to take a break.
     "break_reminders": true,
+    // "Timer" in a mate's menu: a timer counts down above it and it rings when the time is up, or
+    // a focus session (focus, then a break, again and again). Also the Settings page's Timers card.
+    "timers": true,
     // "Play hide and seek" in a mate's menu: it hides behind one of 3 to 6 bushes, and the player
     // finds it.
     "hide_and_seek": true,

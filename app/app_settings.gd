@@ -120,6 +120,10 @@ var language := ""
 ## Break reminders, each buddy its own: character id -> {"on", "minutes", "message", "act"}
 ## (see [BreakReminders]). A buddy that is not listed reminds no one.
 var break_reminders := {}
+## A focus session ([Timers]): how long each stretch of focus lasts, and each break after one, in
+## minutes (one of [constant Timers.FOCUS_MINUTES], and of [constant Timers.BREAK_MINUTES]).
+var focus_minutes := Timers.DEFAULT_FOCUS
+var focus_break_minutes := Timers.DEFAULT_BREAK
 ## How big Buddy Studio, menus and message boxes are (one of [constant UI_SCALES]; 0 = each
 ## screen's own scale).
 var ui_scale := 0.0
@@ -197,6 +201,12 @@ func apply(d: Dictionary) -> void:
 			var entry: Variant = BreakReminders.checked(d["break_reminders"][id])
 			if id is String and entry != null:
 				break_reminders[(id as String).to_lower()] = entry
+	var focus: Variant = d.get("focus_minutes")
+	if (focus is int or focus is float) and Timers.FOCUS_MINUTES.has(int(focus)):
+		focus_minutes = int(focus)
+	var rest: Variant = d.get("focus_break_minutes")
+	if (rest is int or rest is float) and Timers.BREAK_MINUTES.has(int(rest)):
+		focus_break_minutes = int(rest)
 	for switch: String in SWITCHES:
 		if d.get(switch) is bool:
 			set(switch, d[switch])
@@ -261,9 +271,9 @@ func floor_rise(scaling: float, room: float, mate_height: float) -> float:
 	return roundf(clampf(floor_height * scaling, 0.0, maxf(0.0, room - 1.1 * mate_height)))
 
 
-## Puts the tempo, every switch, the floor, the language, the moves and the break reminders back
-## to how a new copy of the app has them. The mates themselves (which characters, how big) are
-## kept. Call [method save] afterwards.
+## Puts the tempo, every switch, the floor, the language, the moves, the break reminders and the
+## lengths of a focus session back to how a new copy of the app has them. The mates themselves
+## (which characters, how big) are kept. Call [method save] afterwards.
 func reset_to_defaults() -> void:
 	var fresh := AppSettings.new()
 	bpm = fresh.bpm
@@ -275,6 +285,8 @@ func reset_to_defaults() -> void:
 		set(switch, fresh.get(switch))
 	disabled_moves = PackedStringArray()
 	break_reminders = {}
+	focus_minutes = fresh.focus_minutes
+	focus_break_minutes = fresh.focus_break_minutes
 
 
 ## These settings as a Dictionary, in the form they are saved in.
@@ -288,6 +300,8 @@ func to_dict() -> Dictionary:
 		data[switch] = get(switch)
 	data["disabled_moves"] = Array(disabled_moves)
 	data["break_reminders"] = break_reminders.duplicate(true)
+	data["focus_minutes"] = focus_minutes
+	data["focus_break_minutes"] = focus_break_minutes
 	return data
 
 

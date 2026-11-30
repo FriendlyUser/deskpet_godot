@@ -20,6 +20,9 @@
 @if fishing
 | `--fish` | sends the first buddy fishing (its first bite takes a minute); `--fish-soon` makes the bites come ten times as soon, for a quick look |
 @end
+@if timers
+| `--timer 25` | starts a timer of that many minutes (1 to 600) on the first buddy |
+@end
 | `--characters <folder>` | also looks for characters in this folder |
 | `--config <file>` | also reads settings from this file |
 | `--verbose` | prints details while running |
