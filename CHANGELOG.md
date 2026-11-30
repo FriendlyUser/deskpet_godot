@@ -1,5 +1,80 @@
 # Changelog
 
+## Unreleased: Mochi
+
+### New
+- **Mochi**, a calico cat: a big round cream head with a brown patch over one ear and a tan
+  patch over the other, pointed ears with pink insides, huge glossy brown eyes, a little pink
+  nose and a "w" of a mouth, pink blushes, a lavender knitted scarf with its end hanging from a
+  knot, front paws on a round tummy, and hind paws held out in front of it with pink toe beans.
+  It sits and breathes, flicks an ear, kneads with its front paws, tips its head with an ear
+  cocked and gives a slow blink; now and then its tail swings out from behind it and swishes. It
+  waddles about with its tail up; washes when it rests (it licks a paw and wipes its face with
+  it); and naps sunk into its scarf. It holds both paws up through every built-in move (**Paws
+  Up**) and has three dances of its own: **Lucky Cat** (it beckons on every beat like the lucky
+  cats in shop windows, a gold coin in its other paw and more tumbling round it, winks, and holds
+  both paws up at the end) and **Meow Song** (it sways and sings "me-ow!", notes floating up, with
+  a big finish), four seconds each, and **Yarn Ball** (six seconds: a ball of the yarn its scarf
+  was knitted from rolls in, and it wiggles its bottom, pounces, bats the ball up, swats it away
+  and hops back, pleased). Its break reminder is its own: "Paws for a moment!". Pick it under
+  **Character**, or start with `-- --character mochi`.
+- It is a **picture puppet**, like Biscuit, Twiga, Kibo and Hana: made from one picture
+  supplied by the author (`characters/mochi/_source/reference.webp`, made with an AI image
+  generator) by `characters/mochi/_source/make_frames.py` with `tools/puppet_art.py`. The script
+  takes the picture off its white paper (the unbroken dark line round Mochi stops the flood; the
+  pockets of paper between the strands of the scarf's fringe go too), cuts it into parts (head,
+  ears, the scarf's band and its hanging end, body, front paws, hind paws), paints in what each
+  part covered, and moves, turns and bends the parts. Sitting still, Mochi is the picture:
+  inside the figure no pixel of the first idle frame differs from it by more than 1 of 255, and
+  its edge is the same to 0.002 (`make_frames.py --check`). What the picture does not have is
+  painted by the script: eyelids, an open mouth, a tail (behind Mochi in its picture, so it
+  swings out from behind the body and back), front paws held up high (a painted forearm, with the
+  sole of a hind paw, made smaller, for its palm), and its props. It takes about 124 MB with every
+  animation loaded (21 MB sitting about) and 7.4 MB on disk, and rebuilds to the same files.
+- **It plays, races and eats like the others.** With hide and seek, petting, treats and the
+  mates' race (below), Mochi hides behind the bushes and sneaks from one to the next, alone or
+  with a mate; runs round the race track on its waddle; and can be petted and given treats. Its
+  `character.json` says where its mouth is, `"mouth": [0, 0.57]` (the "w" under its nose in its
+  picture), so a treat is held there while it eats; its script keeps that when it rebuilds the
+  pack, and the pack still builds to the same files with today's tools. It meets up and dances
+  with the other mates, and its plain dance, Paws Up, can be its break reminder.
+
+### Changed
+- The README, the About page (in all three languages), the help, the guides and the AI
+  disclosure name Mochi: it is the tenth buddy made from an AI-generated picture, and its
+  picture is in the repository. `docs/MAKING_CHARACTERS.md` points to its script for a round
+  animal facing us, and for giving a puppet what its picture does not have.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all sixteen buddies, eight at a time: Mochi is
+  new in them, and beckons in Lucky Cat in the round of the buddies' own dances (Kibo moves to
+  the first eight, so that each row has eight). Still 81 s.
+
+### Fixed
+- **Hana takes a treat with her mouth**, not her nose: her `character.json` now says where her
+  mouth is, as every other picture buddy's does, and a new check sees that each one that comes
+  with the app says so.
+- **The desktop tour no longer fails now and then** on "the app draws 30 frames a second again"
+  after hide and seek. The pointer was left on a bush, and when the mate had been hiding there it
+  came out right under it, which rightly keeps the full frame rate. The tour now moves the pointer
+  away first, as it does before its first frame-rate check, and says what keeps the app busy if
+  the check fails.
+
+### Checked
+- On Godot 4.8 RC 1, with everything below merged in: the 1283 headless checks (1264 without
+  Mochi: 11 of them are Mochi's own, its mouth among them, 5 its turns in the simulated life,
+  and 1 its break reminder and Paws Up; 2 more are Hana's mouth; it also takes its turn in the
+  library, the every-buddy collisions, break reminders, petting and treats, hide and seek and
+  the race), the command-line
+  check, where `--check-character` says "Everything looks good" for it (51), the desktop tour
+  (91) and the quit check (3 of 3 rounds, with sixteen buddies). Built again with today's
+  `tools/puppet_art.py` and `tools/chibi_art.py`, its pack is the same file for file, and
+  `make_frames.py --check` gives the same numbers.
+- The app, with screenshots: Mochi, Hana, Twiga and Kori as mates meeting up and dancing for a
+  minute; Mochi hiding on its own and found with real clicks on the bushes, and playing hide and
+  seek with Hana, each finding the other; Mochi racing Hana, Twiga and Kori over three laps; and
+  Mochi petted with real strokes of the mouse, fed with a middle-click (the cupcake at its mouth)
+  and poked until dizzy, with no script error.
+
 ## Unreleased: the mates' race
 
 ### New
@@ -51,7 +126,7 @@
 - **Hide and seek for two mates.** With two buddies on one screen, **Play hide and seek with...**
   in a buddy's menu: it sits and counts with its eyes shut while the other hides, then walks
   from bush to bush, rustling each one, until it finds it. Both celebrate, and they swap.
-- **Every buddy can play**, all 14 that ship, picture packs and Remix, with no new character art:
+- **Every buddy can play**, every one that ships, picture packs and Remix, with no new character art:
   the hiding is done with the clips each buddy has, and the leaves that fly up are drawn in code.
 - **Bushes always in front.** On the desktop each bush has a small see-through window of its
   own, and a buddy walking behind a bush has that part of the bush drawn over it in its own

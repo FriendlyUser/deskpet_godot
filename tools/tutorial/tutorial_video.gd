@@ -22,8 +22,8 @@ extends Control
 ## The script: [function to call, seconds, caption]. Captions may use {app}, {author}, {email}.
 const STEPS := [
 	["_title", 5.0, ""],
-	["_show_dancers", 6.0, "Fifteen buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective, Dracula the vampire, Frankie the little monster, Twiga the baby giraffe..."],
-	["_show_more_dancers", 6.0, "...Hana the anime girl, Pebble the penguin, Scarecrow and his crow, Jester the court jester, Lark the bard, Rowan the swordsman, Biscuit the corgi puppy and Kibo the baby gorilla."],
+	["_show_dancers", 6.0, "Sixteen buddies come with {app}: Remix the DJ, Kori the ice cube, Ember the fireball, Sherlock the detective, Dracula the vampire, Frankie the little monster, Twiga the baby giraffe, Kibo the baby gorilla..."],
+	["_show_more_dancers", 6.0, "...Hana the anime girl, Pebble the penguin, Scarecrow and his crow, Jester the court jester, Lark the bard, Rowan the swordsman, Biscuit the corgi puppy and Mochi the calico cat."],
 	["_more_dancing", 6.0, "On your desktop: click a buddy to say hello, double-click to dance, drag to carry it, right-click for the menu."],
 	["_studio_settings", 5.0, "Buddy Studio: right-click a buddy > Character > Buddy Studio... Settings is its first tab."],
 	["_studio_buddies", 5.0, "Buddies: every buddy, with its files checked. Make, import, copy, rename and delete them."],
@@ -56,9 +56,9 @@ var _characters: Array[CharacterBase] = []
 var _library: CharacterLibrary   # where the dancers come from (every animation loaded up front)
 var _conductor: Conductor
 
-## The buddies on the stage: the first seven, then the other eight.
-const FIRST_DANCERS := ["remix", "kori", "ember", "sherlock", "dracula", "frankie", "twiga"]
-const MORE_DANCERS := ["hana", "pebble", "scarecrow", "jester", "lark", "rowan", "biscuit", "kibo"]
+## The buddies on the stage: the first eight, then the other eight.
+const FIRST_DANCERS := ["remix", "kori", "ember", "sherlock", "dracula", "frankie", "twiga", "kibo"]
+const MORE_DANCERS := ["hana", "pebble", "scarecrow", "jester", "lark", "rowan", "biscuit", "mochi"]
 var _frame := CharacterFrame.new()
 
 
@@ -92,6 +92,8 @@ func _ready() -> void:
 	_caption_panel = PanelContainer.new()
 	_caption_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_caption_panel.offset_top = -86
+	# A caption that needs a third line makes the bar taller upwards, not off the bottom.
+	_caption_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.06, 0.12, 0.88)
 	style.content_margin_left = 28
@@ -165,7 +167,7 @@ func _show_dancers() -> void:
 	_library.scan()
 	_conductor = Conductor.new(_clock)
 	_place_dancers(FIRST_DANCERS)
-	_dance(["twirl", "", "", "", "", "", ""])  # Remix twirls; the others dance their own way, in step
+	_dance(["twirl", "", "", "", "", "", "", ""])  # Remix twirls; the others dance their own way, in step
 
 
 func _show_more_dancers() -> void:
@@ -176,7 +178,7 @@ func _show_more_dancers() -> void:
 func _more_dancing() -> void:
 	# Each one's own dance.
 	_dance(["dance_twirl", "dance_fish_snack", "dance_hoedown", "dance_juggling_act", "dance_jig", "dance_whirlwind",
-			"dance_good_dog", "dance_chest_drum"])
+			"dance_good_dog", "dance_lucky_cat"])
 
 
 ## Puts the buddies [param ids] on the stage, side by side, in place of the ones there.
@@ -196,7 +198,7 @@ func _place_dancers(ids: Array) -> void:
 		rng.seed = 11 + i
 		var brain := MateBrain.new(_clock, _conductor, settings, character, rng)
 		# Side by side across the stage (with a margin, for a tail or a cape at either end), as
-		# tall as leaves each of them room (150 pixels seven at a time, 131 eight at a time).
+		# tall as leaves each of them room (131 pixels eight at a time).
 		brain.height = minf(190.0, 1050.0 / ids.size())
 		brain.left_x = 0.0
 		brain.right_x = 1280.0

@@ -115,6 +115,7 @@ func _initialize() -> void:
 	_test_jester()
 	_test_frankie()
 	_test_biscuit()
+	_test_mochi()
 	_test_twiga()
 	_test_kibo()
 	_test_hana()
@@ -693,6 +694,41 @@ func _test_biscuit() -> void:
 	biscuit.close()
 
 
+func _test_mochi() -> void:
+	print("Mochi (a picture puppet made with tools/puppet_art.py, with a tail and paws held up that its picture does not have)")
+	var result: Variant = SpritePackLoader.load_pack("mochi", "res://characters/mochi")
+	_check(result is SpriteCharacter, "Mochi loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var mochi: SpriteCharacter = result
+	_check(mochi.load_now(true) and mochi.problem() == "", "every clip of Mochi decodes")
+	_check(mochi.display_name == "Mochi" and is_equal_approx(mochi.preferred_height, 143.0) and mochi.clip_names().size() == 10,
+		"name, height and ten clips")
+	# It faces us in its picture; its pack says right, as the other buddies' do.
+	_check(mochi.natural_facing == 1, "its artwork counts as facing right")
+	var dance_names := _dance_names(mochi)
+	_check(dance_names == ["Paws Up", "Lucky Cat", "Meow Song", "Yarn Ball"], "dances in order: %s" % [dance_names])
+	var idle := mochi.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# Its three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_lucky_cat": 0.75, "dance_yarn_ball": 0.7, "dance_meow_song": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(mochi.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances are drawn at full size")
+	_check(is_equal_approx(mochi.get_clip("dance_yarn_ball").seconds, 6.0) and is_equal_approx(mochi.get_clip("dance_lucky_cat").seconds, 4.0)
+		and is_equal_approx(mochi.get_clip("dance_meow_song").seconds, 4.0), "Yarn Ball lasts 6 s, Lucky Cat and Meow Song 4 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not mochi.has_clip(key):
+			_check(false, "Mochi has a %s clip" % key)
+	_check(_unshrunk(mochi), "no clip of Mochi is shrunk on loading")
+	_check(BreakReminders.message_for("mochi") == Labels.text("break.message_mochi")
+		and BreakReminders.message_for("mochi") != Labels.text("break.message"), "Mochi has a break reminder of its own")
+	# A treat is held at its mouth, the "w" under its nose in its picture.
+	_check(mochi.mouth.is_equal_approx(Vector2(0.0, 0.57)), "a treat is held at its mouth: %s" % mochi.mouth)
+	mochi.close()
+
+
 func _test_twiga() -> void:
 	print("Twiga (a picture puppet made with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("twiga", "res://characters/twiga")
@@ -795,6 +831,8 @@ func _test_hana() -> void:
 		if not hana.has_clip(key):
 			_check(false, "Hana has a %s clip" % key)
 	_check(_unshrunk(hana), "no clip of Hana is shrunk on loading")
+	# A treat is held at her open mouth, under her nose (the usual spot would put it on her nose).
+	_check(hana.mouth.is_equal_approx(Vector2(0.0, 0.45)), "a treat is held at her mouth: %s" % hana.mouth)
 	hana.close()
 
 
@@ -1516,7 +1554,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "hana", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1533,7 +1571,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "twiga", "kibo", "hana", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1868,10 +1906,10 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
-	# Twiga, Kibo and Hana, the newest buddies, have a message of their own too, and their plain
-	# dance can be their reminder.
+	# Twiga, Kibo, Hana and Mochi, the newest buddies, have a message of their own too, and their
+	# plain dance can be their reminder.
 	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"],
-			["hana", "break.message_hana", "Peace Sign"]]:
+			["hana", "break.message_hana", "Peace Sign"], ["mochi", "break.message_mochi", "Paws Up"]]:
 		var id: String = newer[0]
 		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
 		reminder.sit()
@@ -1889,7 +1927,7 @@ func _test_break_reminders() -> void:
 			bundled.append(info.id)
 			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
 				usual.append(info.id)
-	_check(bundled.size() >= 15 and usual.is_empty(),
+	_check(bundled.size() >= 16 and usual.is_empty(),
 		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
 
@@ -3749,6 +3787,14 @@ func _test_petting_and_treats() -> void:
 	_check(kori.mouth.is_equal_approx(Vector2(-0.08, 0.35)) and library.load_character("ember").mouth.is_equal_approx(Vector2(0.0, 0.28))
 		and library.load_character("remix").mouth.is_equal_approx(Vector2(0.0, 0.64)),
 		"each buddy says where its mouth is (Kori's is low on its cube, Ember's lower still)")
+	# Every picture buddy that comes with the app says where its mouth is (a drawn one, like Remix,
+	# says so in its own code), so no treat is held at the usual spot, on a nose or a chin.
+	var no_mouth := PackedStringArray()
+	for info in library.available():
+		var pack: String = info.folder.path_join("character.json")
+		if info.is_bundled() and FileAccess.file_exists(pack) and not BuddyConfig.read_json_object(pack).has("mouth"):
+			no_mouth.append(info.id)
+	_check(no_mouth.is_empty(), "every picture buddy that comes with the app says where its mouth is (not: %s)" % ", ".join(no_mouth))
 	var at_mouth := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
 	at_mouth.update(1.0 / 60.0)
 	at_mouth.feed("biscuit")
@@ -3820,7 +3866,7 @@ func _test_petting_and_treats() -> void:
 		ok = ok and each.state == MateBrain.State.IDLE and is_equal_approx(each.foot_y, 900.0) and is_finite(each.foot_x)
 		if not ok:
 			broken.append(info.id)
-	_check(library.available().size() >= 14 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
+	_check(library.available().size() >= 16 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
 
 	# A buddy may have its own clips for them.
 	_check(SpritePackLoader.normalise_key("react_pet")[0] == "react_pet" and SpritePackLoader.normalise_key("React Eat_4x1")
@@ -9898,7 +9944,7 @@ func _test_hide_and_seek() -> void:
 		game.stop()
 		if brain.playing or brain.hidden or game.running():
 			problems.append("%s: still playing after stop()" % info.id)
-	_check(ids.size() >= 14 and problems.is_empty(),
+	_check(ids.size() >= 16 and problems.is_empty(),
 		"every buddy that ships (%d) hides behind a bush, sneaks, and is found: %s" % [ids.size(), problems])
 
 	# One game, step by step.
@@ -10338,7 +10384,7 @@ func _test_race() -> void:
 		var character := library.load_character(info.id)
 		if not character.has_clip("walk") and not character.is_rigged:
 			lame.append(info.id)
-	_check(library.available().size() >= 15, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
+	_check(library.available().size() >= 16, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
 		library.available().size(), lame])
 
 	library.close_all()
