@@ -109,7 +109,7 @@
   "editor.unsaved": "尚未保存",
   "editor.unsaved_question": "{name} 有尚未保存的更改。要先保存吗？",
   "editor.unsaved_title": "更改尚未保存",
-  "help.about_ai": "{app} 的大部分代码、帮助和指南、简体中文和日文翻译，以及制作各个伙伴图片的脚本，都是由 Anthropic 的 AI 模型 Claude 在 {author} 的指导下于 Claude Code 中编写的。Pebble、Lark、Rowan、Biscuit、Mochi、Sherlock 和 Dracula 由 {author} 用 AI 图像生成工具制作的图片做成，Twiga 和 Kibo 由 {author} 提供的一张 AI 生成的图片做成，Hana 则由 {author} 提供的另一张做成：脚本把每张图片切成若干部分，像剪纸木偶一样让它们动起来。Scarecrow、Jester 和 Frankie 的外观参考了 AI 生成的参考图片，这些图片并不包含在应用中；它们以及 Kori、Ember 和 Lightbulb 由脚本用各种形状绘制而成，Remix 则由应用自身的代码绘制。没有使用任何 AI 声音或视频生成工具。",
+  "help.about_ai": "{app} 的大部分代码、帮助和指南、各语言的翻译（简体中文、繁体中文、日文、韩文、德文、西班牙文和法文），以及制作各个伙伴图片的脚本，都是由 Anthropic 的 AI 模型 Claude 在 {author} 的指导下于 Claude Code 中编写的。Pebble、Lark、Rowan、Biscuit、Mochi、Sherlock 和 Dracula 由 {author} 用 AI 图像生成工具制作的图片做成，Twiga 和 Kibo 由 {author} 提供的一张 AI 生成的图片做成，Hana 则由 {author} 提供的另一张做成：脚本把每张图片切成若干部分，像剪纸木偶一样让它们动起来。Scarecrow、Jester 和 Frankie 的外观参考了 AI 生成的参考图片，这些图片并不包含在应用中；它们以及 Kori、Ember 和 Lightbulb 由脚本用各种形状绘制而成，Remix 则由应用自身的代码绘制。没有使用任何 AI 声音或视频生成工具。",
   "help.about_ai_bushes": "捉迷藏里的草丛是从 {author} 提供的一张 AI 生成的图片中剪出来的。",
   "help.about_ai_fishing": "钓鱼时的池塘、旧靴子和硬币是从 {author} 提供的 AI 生成的图片中剪出来的。",
   "help.about_ai_heading": "借助 AI 制作",

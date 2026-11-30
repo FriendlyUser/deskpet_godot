@@ -109,7 +109,7 @@
   "editor.unsaved": "未保存",
   "editor.unsaved_question": "{name} には保存していない変更があります。先に保存しますか？",
   "editor.unsaved_title": "変更が保存されていません",
-  "help.about_ai": "{app} のコードの大部分、ヘルプとガイド、簡体字中国語と日本語への翻訳、そしてバディの画像を作るスクリプトは、Anthropic のAIモデルである Claude が、作業を指揮した {author} とともに Claude Code で書いたものです。Pebble、Lark、Rowan、Biscuit、Mochi、Sherlock、Dracula は {author} が画像生成AIで作った画像から、Twiga と Kibo は {author} が用意したAI生成の1枚の画像から、Hana は {author} が用意したもう1枚の画像から作られています。スクリプトが各画像をパーツに切り分け、切り絵人形のように動かしています。Scarecrow、Jester、Frankie はAIで生成した参考画像をもとにしていますが、その画像はアプリには含まれていません。これらと Kori、Ember、Lightbulb はスクリプトが図形を組み合わせて描き、Remix はアプリ自身のコードで描かれています。音声や動画を生成するAIは使っていません。",
+  "help.about_ai": "{app} のコードの大部分、ヘルプとガイド、各言語への翻訳（簡体字中国語、繁体字中国語、日本語、韓国語、ドイツ語、スペイン語、フランス語）、そしてバディの画像を作るスクリプトは、Anthropic のAIモデルである Claude が、作業を指揮した {author} とともに Claude Code で書いたものです。Pebble、Lark、Rowan、Biscuit、Mochi、Sherlock、Dracula は {author} が画像生成AIで作った画像から、Twiga と Kibo は {author} が用意したAI生成の1枚の画像から、Hana は {author} が用意したもう1枚の画像から作られています。スクリプトが各画像をパーツに切り分け、切り絵人形のように動かしています。Scarecrow、Jester、Frankie はAIで生成した参考画像をもとにしていますが、その画像はアプリには含まれていません。これらと Kori、Ember、Lightbulb はスクリプトが図形を組み合わせて描き、Remix はアプリ自身のコードで描かれています。音声や動画を生成するAIは使っていません。",
   "help.about_ai_bushes": "かくれんぼの草むらは、{author} が用意したAI生成の画像から切り抜いたものです。",
   "help.about_ai_fishing": "釣りの池、古いブーツ、コインは、{author} が用意したAI生成の画像から切り抜いたものです。",
   "help.about_ai_heading": "AIを使った制作",
