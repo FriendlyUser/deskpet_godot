@@ -62,17 +62,17 @@ So AI-generated art is in the app here as well: the pixels of that picture are i
 The leaves that fly up as a buddy ducks behind a bush, and everything else in the game, are drawn
 in code. The builds carry the three bushes, not the picture they come from.
 
-The **pond, the old boot and the coin in fishing** come from three pictures on black backgrounds
-that David Li supplied (`art/fishing/_source/reference_pond.webp`, `reference_boot.webp` and
-`reference_coin.webp`). Whether they were made with an AI image generator is for David Li to say
-here; until then, take them to be, like the bush. Claude wrote `art/fishing/_source/make_fishing.py`,
-which cuts each out of its background and makes the coin's turning frames from its face, so the
-pixels of those pictures are in the pond, the boot and the coin the game draws. The rod, the line,
-the float, the ripples and splashes, and each buddy's fishing clips are drawn by code (the clips by
-each buddy's own script, from the same parts as its other clips). The builds carry the cut-outs,
-not the pictures they come from. Two of the achievement icons for Steam, Old Boot's and Lucky
-Coin's (`steam/achievement_icons/OLD_BOOT.png` and `LUCKY_COIN.png`), show the cut-out boot and
-coin as well.
+The **pond, the old boot and the coin in fishing** come from AI-generated pictures too: three
+pictures on black backgrounds, which David Li supplied and said are AI-generated
+(`art/fishing/_source/reference_pond.webp`, `reference_boot.webp` and `reference_coin.webp`). Claude
+wrote `art/fishing/_source/make_fishing.py`, which cuts each out of its background and makes the
+coin's turning frames from its face. So AI-generated art is in the app here as well: the pixels of
+those pictures are in the pond, the boot and the coin the game draws. The rod, the line, the float,
+the ripples and splashes, and each buddy's fishing clips are drawn by code (the clips by each
+buddy's own script, from the same parts as its other clips). The builds carry the cut-outs, not the
+pictures they come from. Two of the achievement icons for Steam, Old Boot's and Lucky Coin's
+(`steam/achievement_icons/OLD_BOOT.png` and `LUCKY_COIN.png`), show the cut-out boot and coin as
+well.
 
 **What an AI image generator had a part in.** The *designs* of Scarecrow, Jester and Frankie.
 The look of each follows a reference picture that David Li made with an AI image generator.
@@ -113,14 +113,15 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > (made with an AI image generator): a script cuts each picture into parts and animates them, so
 > AI-generated art is shown in the app. The bushes of the hide-and-seek game are cut out of an
 > AI-generated picture of a bush the developer supplied, in the same way, and so are the pond, the
-> old boot and the coin of the fishing game, from pictures the developer supplied. The designs of three more (Scarecrow, Jester and
-> Frankie) are based on AI-generated reference pictures, which are not in the app; their
-> pictures, like those of the other bundled characters, are drawn by scripts or by the app's
-> code. The app's code, its in-app text (menus, help pages, achievement names and descriptions),
-> the Simplified Chinese and Japanese translations of that text (all but the help pages, not yet
-> checked by a native speaker) and those scripts were written with the help of Anthropic's
-> Claude, directed by the developer.
-> No AI audio or video generator was used.
+> old boot and the coin of the fishing game, from AI-generated pictures the developer supplied. Two
+> of the achievement icons, Old Boot's and Lucky Coin's, show the cut-out boot and coin as well. The
+> designs of three more (Scarecrow, Jester and Frankie) are based on AI-generated reference
+> pictures, which are not in the app; their pictures, like those of the other bundled characters,
+> are drawn by scripts or by the app's code. The app's code, its in-app text (menus, help pages,
+> achievement names and descriptions), the Simplified Chinese and Japanese translations of that text
+> (all but the help pages, not yet checked by a native speaker) and those scripts were written with
+> the help of Anthropic's Claude, directed by the developer. No AI audio or video generator was
+> used.
 >
 > **Live-generated content.** Optional, and off unless the player sets it up: a player can add
 > their own Google Gemini or Anthropic Claude API key to have descriptions written and (Gemini)
@@ -135,6 +136,6 @@ pre-generated answer.
 
 Reports of Valve's January 2026 update to the survey say that AI tools used only behind the
 scenes in development need not be declared, while content players see must be; check the survey's
-own wording when filling it in. By that reading the code alone would not need declaring, but the
-ten characters made from generated pictures and the in-app text would, and saying all of it
-plainly costs nothing.
+own wording when filling it in. By that reading the code alone would not need declaring, but what
+players see would: the ten characters, the bushes, the pond, the boot and the coin, all made from
+generated pictures, and the in-app text. Saying all of it plainly costs nothing.

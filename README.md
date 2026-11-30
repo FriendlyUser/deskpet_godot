@@ -379,8 +379,9 @@ Dracula are made from were made by the app's author with an AI image generator, 
 of Twiga and Kibo and of Hana that the author supplied are AI-generated too, so AI-generated art
 is in the app as those ten buddies. Scarecrow, Jester and Frankie each follow a reference
 picture made with an AI image generator, but are drawn from shapes by their scripts: no pixel of
-those three pictures is in the app or in this repository. See
-[docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
+those three pictures is in the app or in this repository. Outside the buddies, the bushes of hide
+and seek, and the pond, the old boot and the coin of fishing, are cut out of AI-generated pictures
+too. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
 ships just those two, and every buddy is also made as a zip of its own that adds it to a build
@@ -851,10 +852,9 @@ AI image generator, and Twiga and Kibo from an AI-generated picture the author s
 from another**: a script cuts each picture into parts and animates them, so what you see of those
 ten is AI-generated artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated
 reference pictures that are not in the app; they, Kori and Ember are drawn by scripts, out of
-shapes, and Remix by the app's own code. The bushes of hide and seek are cut out of an
-AI-generated picture the author supplied, and the pond, the old boot and the coin of fishing out
-of pictures the author supplied, counted here as AI-generated. No AI sound or video generator
-was used. The details, and how the app's own optional AI features work, are in
+shapes, and Remix by the app's own code. The bushes of hide and seek, and the pond, the old boot and
+the coin of fishing, are cut out of AI-generated pictures the author supplied. No AI sound or video
+generator was used. The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
 ## Open-source licenses
