@@ -63,6 +63,7 @@ Automation (each does its job, prints a report and quits; exit code 0 = success)
 ## features of which the build must have one for it to be listed.
 const FEATURE_OPTIONS := {
 	"--hide-and-seek": ["hide_and_seek", "hide_and_seek_mates"],
+	"--race": ["racing"],
 	"--fish": ["fishing"],
 	"--fish-soon": ["fishing"],
 	"--import-inbox": ["inbox"],

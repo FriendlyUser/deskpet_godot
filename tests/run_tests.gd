@@ -710,8 +710,8 @@ func _test_mochi() -> void:
 		return
 	var mochi: SpriteCharacter = result
 	_check(mochi.load_now(true) and mochi.problem() == "", "every clip of Mochi decodes")
-	_check(mochi.display_name == "Mochi" and is_equal_approx(mochi.preferred_height, 143.0) and mochi.clip_names().size() == 10,
-		"name, height and ten clips")
+	_check(mochi.display_name == "Mochi" and is_equal_approx(mochi.preferred_height, 143.0) and mochi.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
 	# It faces us in its picture; its pack says right, as the other buddies' do.
 	_check(mochi.natural_facing == 1, "its artwork counts as facing right")
 	var dance_names := _dance_names(mochi)
@@ -3651,6 +3651,7 @@ func _test_features() -> void:
 		"inbox": ["inbox folder", "import-inbox", "The inbox", "_failed"],
 		"dropped_files": ["Drop pictures", "from a file", "drag a picture", "drag the .zip", "Drag it onto your buddy"],
 		"api_keys": ["AI key"],
+		"racing": ["Race the mates", "--race", "oval race track"],
 		"fishing": ["Go fishing", "Stop fishing", "old boot", "--fish", "the coin of fishing"],
 	}
 	var everything := _help_text()
@@ -4361,7 +4362,7 @@ func _test_features_on_the_settings_page() -> void:
 	var pages := []
 	var original := BuddyConfig.current()
 	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"]),
-			_build_without(["hide_and_seek", "hide_and_seek_mates", "fishing"])]:
+			_build_without(["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"])]:
 		BuddyConfig.use(build)
 		var settings := AppSettings.new()
 		settings.persist = false
@@ -4402,12 +4403,13 @@ func _test_features_on_the_settings_page() -> void:
 	var no_games: PackedStringArray = pages[2][0]
 	var cards: Dictionary = pages[0][2]
 	var astray := PackedStringArray()
-	for key: String in ["settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.fishing"]:
+	for key: String in ["settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.racing", "settings.fishing"]:
 		if cards.get(Labels.text(key), "") != Labels.text("settings.games"):
 			astray.append("%s on %s" % [key, cards.get(Labels.text(key), "no card")])
 	var games_left := PackedStringArray()
-	for key: String in ["settings.games", "settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.fishing",
-			"settings.hide_and_seek_note", "settings.hide_and_seek_mates_note", "settings.fishing_note"]:
+	for key: String in ["settings.games", "settings.hide_and_seek", "settings.hide_and_seek_mates", "settings.racing",
+			"settings.fishing", "settings.hide_and_seek_note", "settings.hide_and_seek_mates_note", "settings.racing_note",
+			"settings.fishing_note"]:
 		if not full.has(Labels.text(key)):
 			astray.append("%s missing" % key)
 		if no_games.has(Labels.text(key)):

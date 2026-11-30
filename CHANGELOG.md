@@ -20,7 +20,7 @@
   there until the buddy moves. Click a boot to kick it about, and click a coin to pick it up (it
   sparkles and goes). Whatever lies still for 45 seconds fades away, and past 8 the oldest goes
   first.
-- **Every buddy can fish**, all 14 that ship. Each picture buddy has two new animations, made from
+- **Every buddy can fish**, all 16 that ship. Each picture buddy has two new animations, made from
   its own pictures by its `_source/make_frames.py` with the shared tools added before:
   **fish_hold** (rod in hand, breathing) and **fish_reel** (reeling in). Remix the DJ, drawn in
   code, holds the rod in its own drawn arm. The rod, the line and the float are drawn in code, in
@@ -81,6 +81,19 @@
   near a mate the app draws every frame, so that check failed now and then, when the mate came out
   of its bush under the pointer.
 
+- **With the mates' race and Mochi.** Fishing was made before the race and Mochi came in, and
+  is brought together with them: the race and fishing are both on the Settings page's Games card
+  and in a mate's menu (Race the mates..., then Go fishing or Stop fishing, then hide and seek);
+  `--race`, like `--fish`, is listed by `--help` only when the build has it; and the checks that
+  every feature's words leave the help with it, and that a build without the games has no Games
+  card, count the race too.
+- **Mochi fishes too**, with its own `fish_hold` and `fish_reel`: its right front paw held up and
+  out beside its head, the palm curled round the rod, so the rod goes up and away from its face;
+  waiting, it breathes, its head tipped towards the float, blinks and sweeps its tail; reeling
+  in, it leans back with its eyes screwed shut and its ears back, and tugs. The paw stays on the
+  rod in every frame whatever the body does (`holding()` in its script). Built from its picture
+  like the rest of it; the other ten clips are the same files as before.
+
 ### Checked
 - On Godot 4.8 RC 1: the 1380 headless checks (128 new: every picture buddy's
   fishing clips and grips, and the rod in its hand, mirrored when it turns, bent while it reels in
@@ -101,6 +114,12 @@
   inside a room, landing a catch and quitting cleanly) and the quit check (5 of 5 rounds). The
   fishing checks pass too with a player's own progress saved where the app keeps it, and leave it
   as it was.
+- Brought together with the race and Mochi, on Godot 4.8 RC 1: the 1425 headless checks (Mochi's
+  twelve clips and its grips among them), the desktop tour (105), the command-line check (55) and
+  the quit check (5 of 5 rounds, with sixteen buddies) pass; `--check-character mochi` says
+  "Everything looks good", with the hand on the rod in both fishing clips; and Mochi, started
+  with `--fish-soon` in the real app, casts, reels in and lands a boot and then coins, with no
+  script error.
 - An independent review in five parts (a fishing session from start to end, the physics of the
   boots and the coins, how it is drawn and its windows, the buddies' clips and the tools for them,
   and the whole as a player and a game maker see it) found 53 things, from bugs to wording. Each
