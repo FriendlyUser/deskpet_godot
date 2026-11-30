@@ -216,14 +216,15 @@ it a little higher and nearer her body, and leans back.
 Her head is right above her hooves, so the rod would cross her face if it were held too steeply.
 In `fish_hold` (she waits with it at 35 degrees above level) it would run over her right eye from
 about 67 degrees, and over her nose and mouth as well from about 77. In `fish_reel` (she reels
-with it at 60 to 64, leaning back) it would run over her right eye from about 84. Some moments of
-fishing raise the rod further: landing a catch (up to 88 degrees, in `fish_reel`), and in
-`fish_hold` watching the catch come to rest, standing at the pond when she could not get to it,
-taking the rod up again and starting a cast (70 to 80), and a cast's quick swing back (118). So
-the app holds it no steeper than keeps it clear of her face (`faces` in `character.json`): about
-64 degrees in `fish_hold` and 75 in `fish_reel`. A grip further forward would not help: to hold
-the rod out in front of her muzzle, her hooves would have to reach about 100 units further, more
-than the length of her front legs.
+with it at 60 to 64, leaning back) it would run over her right eye from about 84. The app asks for
+steeper angles at times: up to 88 degrees to land a catch (in `fish_reel`); 70 to 80 in `fish_hold`
+to watch the catch come to rest, to stand at the pond when she could not get to it, to take the rod
+up again and to start a cast; and 118 for a cast's quick swing back. But it never draws the rod
+steeper than the angle that keeps it clear of her face (`faces` in `character.json`): about 64
+degrees in `fish_hold` and 75 in `fish_reel`. So her rod does not swing back in a cast, and rises
+only a little as she lands a catch. A grip further forward would not help: to hold the rod out in
+front of her muzzle, her hooves would have to reach about 100 units further, more than the length of
+her front legs.
 
 **Putting the twig away.** Her front legs are short and cannot reach round her body, but her
 head is big and is drawn over everything else, so that is where the twig goes: she tucks it away

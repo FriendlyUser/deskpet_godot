@@ -22,7 +22,8 @@ behind the grip to ROD_LENGTH heights ahead of it, at ROD_HOLD_ANGLE degrees abo
 (fish_hold) or ROD_REEL_ANGLE degrees, bent towards the line (fish_reel). A height is how tall
 the buddy is in its idle clip. The rod is drawn over the buddy, and a fist in the colour of
 the picture at the grip over the rod's handle, so the hand there seems to hold it. Held up, the
-rod goes no steeper than keeps it clear of the face ("faces" in character.json: see steepest()).
+rod is never steeper than the angle that keeps it clear of the face ("faces" in character.json:
+see steepest()).
 """
 import argparse
 import json
@@ -98,9 +99,9 @@ def face_of(manifest, key):
 
 def steepest(grip, anchor, h, face, forward):
     """How steep the app lets the rod be, in degrees above level (FishingRod.steepest in
-    engine/fishing_rod.gd): no steeper than keeps it clear of the face, nor below ROD_HOLD_ANGLE;
-    inf when it never meets the face. The grip and anchor are in the frame's pixels, h pixels being
-    a height."""
+    engine/fishing_rod.gd): the steepest angle that keeps it clear of the face, but not below
+    ROD_HOLD_ANGLE; inf when it never meets the face. The grip and anchor are in the frame's
+    pixels, h pixels being a height."""
     to_f = face[0] - forward * (grip[0] - anchor[0]) / h       # (forward and up from the grip)
     to_u = face[1] - (anchor[1] - grip[1]) / h
     clear = face[2] + ROD_WIDTH[0] / 2                          # (the rod is that thick)
@@ -236,7 +237,7 @@ def main():
     ap.add_argument("--grip", help="x,y in the clip's frame pixels, instead of the clip's own grip")
     ap.add_argument("--reel", action="store_true", help="with --clip: draw the rod as when reeling")
     ap.add_argument("--angle", type=float, help="hold the rod this many degrees above level (as the app "
-                    "does, no steeper than keeps it clear of the face)")
+                    "does, but never steeper than the angle that keeps it clear of the face)")
     ap.add_argument("--no-marks", action="store_true")
     args = ap.parse_args()
 

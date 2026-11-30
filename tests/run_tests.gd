@@ -12039,7 +12039,7 @@ func _test_fishing_props() -> void:
 
 	# Sent fishing near the end of its idle clip, it finishes it, and puts its thing away from idle's
 	# first frame, where fish_stow starts, without a jump; further from the end, it starts at once.
-	for left: float in [1.5, 5.0]:
+	for left: float in [1.5, 5.0, 7.0]:
 		var late := _standing_brain(PropStandIn.new(), _quiet_settings(), clock, conductor, 900.0)
 		late.update(1.0 / 60.0)
 		late.face(1)
@@ -12048,7 +12048,7 @@ func _test_fishing_props() -> void:
 		g.begin(Fishing.plan(late))
 		var waited := 0.0
 		var idle_at := 0.0  # (where its idle clip was the frame before fish_stow came)
-		for i in range(60 * 4):
+		for i in range(60 * 7):
 			idle_at = fposmod(late.clip_time, PropStandIn.CLIPS["idle"])
 			_fish_for(g, 1.0 / 60.0, now)
 			if late.clip() == "fish_stow":

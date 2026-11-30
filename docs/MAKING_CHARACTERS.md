@@ -143,17 +143,17 @@ height ahead of it, 35 degrees above level towards the way the buddy faces (60 w
 the tip bent down), and a fist in the colour of the picture at the grip is drawn over its handle,
 so the hand seems to hold it. Keep the face clear of where the rod goes. The app also holds the
 rod up higher: 88 degrees as it lands a catch, 75 to 85 as it watches the catch come to rest,
-takes the rod up again or packs up, and 118 at the top of a cast. Then it goes no steeper than
-keeps it clear of the face, so say where the face is in each clip with `faces` in
-`character.json` (below); with hands under the chin, the rod stays lower. `fish_hold` is shown
-while it waits for a bite (every bundled buddy's is a 4-second loop at 10 frames a second:
-breathing, a blink or two, eyes on the float), and `fish_reel` while it reels in (a 0.8-second
-loop at 15 frames a second with two tugs, leaning back). `python3 tools/fishing_preview.py
-characters/<id>` draws a buddy's frames with the rod at its grip, the way the app will, with the
-face as a red circle; `--angle 88` shows the rod held up, and `--clip idle --grip x,y` tries a
-grip on any clip before the fishing clips exist. A buddy without
-them still fishes: it stands as when idle and props its rod on a forked stick in front of it. A
-character drawn in code says where its hand is with `grip()` (Remix's is an example).
+takes the rod up again or packs up, and 118 at the top of a cast. Then it never goes steeper than
+the angle that keeps it clear of the face, so say where the face is in each clip with `faces` in
+`character.json` (below); with hands under the chin, the rod stays lower. `fish_hold` is shown while
+it waits for a bite (every bundled buddy's is a 4-second loop at 10 frames a second: breathing, a
+blink or two, eyes on the float), and `fish_reel` while it reels in (a 0.8-second loop at 15 frames
+a second with two tugs, leaning back). `python3 tools/fishing_preview.py characters/<id>` draws a
+buddy's frames with the rod at its grip, the way the app will, with the face as a red circle;
+`--angle 88` shows the rod held up, and `--clip idle --grip x,y` tries a grip on any clip before the
+fishing clips exist. A buddy without them still fishes: it stands as when idle and props its rod on
+a forked stick in front of it. A character drawn in code says where its hand is with `grip()`
+(Remix's is an example).
 
 Once its catch has landed on the bank, the buddy puts its rod down (the app stops drawing it),
 walks over to the catch in its `walk` clip and picks it up: it stands in its `fish_hold` clip with
@@ -166,16 +166,16 @@ takes up its rod again.
 can put it away first, with three more clips. `fish_stow` is played once as it sets up: from the
 first frame of `idle` (the picture) to the first frame of `fish_hold`, putting the thing out of
 sight and bringing its hands to the grip. (Sent fishing, the buddy carries on with `idle` until
-`fish_stow` can be shown, and if `idle` comes round to its first frame within 3 seconds, it finishes
-it first, so as to go from one to the other without a jump. Further from it, it jumps, as at any
-change of clip.) Only once it has ended does the app draw the rod. `fish_unstow` is played once as
-it packs up, the other way: from the first frame of `fish_hold` (no rod drawn now) back to the first
-frame of `idle`, though it starts from whatever frame of `fish_hold` is showing then. The app goes
-from one clip to the next with no cross-fade, so the frames where they meet should match. (Stopped
-half way through `fish_stow`, the buddy finishes it, then plays `fish_unstow`.) `fish_walk` replaces
-`walk` while the thing is away, on the way to the catch and back: the same steps as `walk` (the
-buddy moves along at the same speed), with its hands free. `fish_hold` and `fish_reel` should then
-not show the thing at all. The app plays `fish_stow` and `fish_unstow` once through, as it does
+`fish_stow` can be shown, and if `idle` comes round to its first frame within 5.5 seconds, it
+finishes it first, so as to go from one to the other without a jump. Further from it, it jumps, as
+at any change of clip.) Only once it has ended does the app draw the rod. `fish_unstow` is played
+once as it packs up, the other way: from the first frame of `fish_hold` (no rod drawn now) back to
+the first frame of `idle`, though it starts from whatever frame of `fish_hold` is showing then. The
+app goes from one clip to the next with no cross-fade, so the frames where they meet should match.
+(Stopped half way through `fish_stow`, the buddy finishes it, then plays `fish_unstow`.) `fish_walk`
+replaces `walk` while the thing is away, on the way to the catch and back: the same steps as `walk`
+(the buddy moves along at the same speed), with its hands free. `fish_hold` and `fish_reel` should
+then not show the thing at all. The app plays `fish_stow` and `fish_unstow` once through, as it does
 actions, even without `"loop": false` in `character.json`, and holds the last frame until the next
 clip comes, so reach the end pose by the last frame. Give all three or none: **Check characters**
 says which one a buddy is missing. Twiga, Lark and Rowan are examples (their

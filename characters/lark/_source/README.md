@@ -150,11 +150,13 @@ In `fish_hold` and `fish_reel` the hands stay on the point where the app draws t
 clip's `grip` in `character.json` (`HOLD_GRIP` and `REEL_GRIP` in the script, written there
 through `POINTS`): a pose with a `grip` puts the strumming hand there whatever the body does,
 and the far arm folds to bring its hand in just behind it, its elbow out ahead.
-The app draws the rod over Lark: 35 degrees above level while Lark waits and 60 while Lark reels
-in. At times it is held steeper: up to 88 degrees to land a catch, 75 to 80 to watch it come to
-rest and to take the rod up again, and 118 for a cast's quick swing back. It goes no steeper than
-keeps it clear of Lark's face (`faces` in `character.json`): about 69 degrees in `fish_hold`, and
-60 in `fish_reel`, so it does not rise as Lark lands a catch.
+
+The app draws the rod over Lark: 35 degrees above level while Lark waits and 60 while Lark reels in.
+It asks for steeper angles at times: up to 88 degrees to land a catch, 75 to 80 to watch it come to
+rest and to take the rod up again, and 118 for a cast's quick swing back. But it never draws the rod
+steeper than the angle that keeps it clear of Lark's face (`faces` in `character.json`): about 69
+degrees in `fish_hold` and 60 in `fish_reel`. So Lark's rod does not swing back in a cast, nor rise
+as a catch is landed.
 
 **Putting the lute away.** A pose's `away` runs from 0 (the lute in the hands, as in the
 picture) to 1 (out of sight), and `lute_away` works out the rest. On the way the lute shrinks

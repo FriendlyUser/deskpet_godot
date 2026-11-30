@@ -143,12 +143,12 @@ rest of him does: it turns his forearm up from his hip, and lets it look up to a
 longer (`off_len`). The app draws the rod over him, 35 degrees above level while he waits and 60
 while he reels in. At times it is nearly upright: 70 to 88 degrees as he lands a catch, 75 while he
 watches it come to rest, and 80 as he takes the rod up again and as each cast begins. The grips are
-far enough out that the rod passes clear of his face at all of these. Held up, it goes no steeper
-than keeps it clear of his face (`faces` in `character.json`): about 83 degrees in `fish_hold`,
-which also stops a cast's swing back over his shoulder short of his face, and 94 in `fish_reel`.
-His sword hand cannot reach the rod out there: his arm would have to be about 1.7 times as long. A
-grip nearer his body would put the upright rod across his face. So his empty sword hand hangs at
-his side (`ARM_DOWN`), swaying a little as he breathes and swinging as he tugs.
+far enough out that the rod passes clear of his face at all of these. Held up, it is never drawn
+steeper than the angle that keeps it clear of his face (`faces` in `character.json`): about 83
+degrees in `fish_hold`, which also stops a cast's swing back over his shoulder short of his face,
+and 94 in `fish_reel`. His sword hand cannot reach the rod out there: his arm would have to be about
+1.7 times as long. A grip nearer his body would put the upright rod across his face. So his empty
+sword hand hangs at his side (`ARM_DOWN`), swaying a little as he breathes and swinging as he tugs.
 
 **Putting the sword away.** The sword is too long to hang at his side (it would reach below his
 feet), so it goes in a scabbard on his back, under the cape, its hilt behind his hood, where his
@@ -173,12 +173,13 @@ little softer in the fishing clips than in `idle`, as they are saved at 75% of t
 Sizes).
 
 So he changes clip without a jump only at those frames. Sent fishing, he lets `idle` come round to
-its first frame before `fish_stow` starts when that is no more than 3 seconds off (the app's
-`ROUND_WAIT`), from frame 30 of `idle` on: that takes in frames 30 to 43, where he levels the sword
-ahead of him and brings it back up, which would make the sword snap back up in one frame. Sent
-fishing earlier in `idle`, he goes into `fish_stow` at once and jumps: by a pixel or two from most
-frames, more from frames 14 to 22, where he glances aside. `fish_unstow` starts from whatever frame
-of `fish_hold` is showing: from frames 18 to 31, where he leans in, his head snaps back up.
+its first frame before `fish_stow` starts when that is no more than 5.5 seconds off (the app's
+`ROUND_WAIT`), from frame 5 of `idle` on. That takes in frames 14 to 22, where he glances aside, and
+29 to 44, where he levels the sword ahead of him and brings it back up: his head, or the sword,
+would snap back in one frame. Sent fishing in the first half second of `idle`, he goes into
+`fish_stow` at once, from frames 2 to 4 with a jump of a pixel or two. `fish_unstow` starts from
+whatever frame of `fish_hold` is showing: from frames 18 to 31, where he leans in, his head snaps
+back up.
 
 Both are played once (`ONCE` in the script; `character.json` says `"loop": false` for them), so
 their springs do not run on from the end round to the start. `fish_stow` holds its last pose for

@@ -8,8 +8,8 @@ class_name FishingRod
 ## [member angle] degrees above level, towards the way the buddy faces, and its tip bends down by
 ## [member bend] rod lengths while a fish (or a boot) pulls. It moves with the buddy's body (a hop,
 ## a lean). A fist in the colour of the hand there ([method CharacterBase.grip_colour]) is drawn
-## over the handle, so the hand seems to hold it. Held up high (landing a catch, casting), it goes
-## no steeper than keeps it clear of the buddy's face ([method steepest]).
+## over the handle, so the hand seems to hold it. Held up high (landing a catch, casting), it is
+## never drawn steeper than the angle that keeps it clear of the buddy's face ([method steepest]).
 ## [br][b]Propped.[/b] A buddy that does not say (one made from pictures without fishing clips)
 ## props its rod on a forked stick stuck in the ground in front of it, the butt on the floor.
 ##

@@ -46,11 +46,12 @@
   code, holds the rod in its own drawn arm. The rod, the line and the float are drawn in code, in
   the buddy's hand: each clip says where the hand is with a new, optional `grip` key in
   `character.json` (see `docs/MAKING_CHARACTERS.md`). Held up high (to land a catch, while it
-  watches the catch come to rest, as it takes the rod up again and casts), the rod goes no steeper
-  than keeps it clear of the buddy's face, so one with its hands under its chin (Biscuit, Hana,
-  Twiga...) holds it lower. A second optional key, `faces`, says where the face is in each fishing
-  clip; without it, the face is taken to be round the `mouth`. A buddy without these clips (one
-  made by a user) fishes too: it stands as usual, with its rod propped on a forked stick.
+  watches the catch come to rest, as it takes the rod up again and casts), the rod never goes
+  steeper than the angle that keeps it clear of the buddy's face, so one with its hands under its
+  chin (Biscuit, Hana, Twiga...) holds it lower. A second optional key, `faces`, says where the face
+  is in each fishing clip; without it, the face is taken to be round the `mouth`. A buddy without
+  these clips (one made by a user) fishes too: it stands as usual, with its rod propped on a forked
+  stick.
 - **Putting things away to fish.** Twiga, Lark and Rowan each hold something in their picture, and
   now put it away before they take up the rod, and take it out again when they stop, with three new
   animations each, made by their `_source/make_frames.py`. Twiga looks up and flicks her twig back
@@ -61,15 +62,15 @@
   the other at his side. Twiga and Rowan take theirs out again the same way, the other way round;
   Lark's lute grows back out of Lark's hands in a burst of sparks, and Lark strums it once. In
   between they walk to their catch and back with their hands free, and nothing of what they put away
-  shows while they fish. Sent fishing near the end of its idle animation (within 3 seconds), a buddy
-  finishes it first, so as to go into putting its thing away without a jump. For anyone making a
-  buddy: `fish_stow` (played once as it sets up, before the rod is drawn), `fish_unstow` (played
-  once as it packs up) and `fish_walk` (walking with the thing put away), described in
-  `docs/MAKING_CHARACTERS.md`. The app plays the first two once through even without `"loop":
-  false`. **Check characters** says which of the three a buddy is missing, and that a `fish_walk`
-  with no `fish_stow` is never shown. (Clips named `fish_stow`, `fish_unstow` or `fish_walk` were
-  dances before: they are not now.) `tools/chibi_art.py`'s `build_pack(once=...)` builds clips
-  played once.
+  shows while they fish. Sent fishing part way through its idle animation, a buddy finishes it first
+  if that takes 5.5 seconds or less, so as to go into putting its thing away without a jump. For
+  anyone making a buddy: `fish_stow` (played once as it sets up, before the rod is drawn),
+  `fish_unstow` (played once as it packs up) and `fish_walk` (walking with the thing put away),
+  described in `docs/MAKING_CHARACTERS.md`. The app plays the first two once through even without
+  `"loop": false`. **Check characters** says which of the three a buddy is missing, and that a
+  `fish_walk` with no `fish_stow` is never shown. (Clips named `fish_stow`, `fish_unstow` or
+  `fish_walk` were dances before: they are not now.) `tools/chibi_art.py`'s `build_pack(once=...)`
+  builds clips played once.
 - **On the desktop**, each pond has a see-through window of its own beside its buddy's window,
   never over it. The parts of the rod and the line that reach past the buddy's window are drawn in
   the pond's window, at exactly the same place, so they meet without a seam, whichever window the

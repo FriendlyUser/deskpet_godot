@@ -96,7 +96,7 @@ const READY_WAIT := 3.0
 ## till it comes round to its first frame, where fish_stow starts, so as not to jump from one to the
 ## other: if that is no more than this many seconds off (see _idle_come_round). Within this much of
 ## the first frame counts as there.
-const ROUND_WAIT := 3.0
+const ROUND_WAIT := 5.5
 const ROUND_SLACK := 0.2
 ## How many times it looks again for room when its walk to the pond is cut short, before it gives up.
 const MOST_REPLANS := 2
