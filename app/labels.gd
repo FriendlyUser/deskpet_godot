@@ -19,7 +19,9 @@ class_name Labels
 ## its [code]character.json[/code] instead (see docs/MAKING_CHARACTERS.md).
 ##
 ## [b]Languages.[/b] English is in [constant DEFAULTS]. Every other language is a file in
-## [constant TRANSLATIONS] named after its code ([code]zh_CN.json[/code], [code]ja.json[/code]):
+## [constant TRANSLATIONS] named after its code ([code]zh_CN.json[/code], [code]zh_TW.json[/code],
+## [code]ja.json[/code], [code]ko.json[/code], [code]de.json[/code], [code]es.json[/code],
+## [code]fr.json[/code]):
 ## the same [code]"key": "text"[/code] pairs, plus [code]"language.name"[/code], the language's
 ## name in itself, for the Settings page. [method use_language] picks one; a key the file does not
 ## have stays in English. A label that is renamed in the files above still wins over the
@@ -697,8 +699,9 @@ static func resolve(chosen: String) -> String:
 
 
 ## The language the app has that best fits the locale [param locale] ("ja_JP", "zh_Hans_CN",
-## "pt-BR"...), or English. Chinese for Taiwan, Hong Kong and Macau, written in traditional
-## characters, only gets a translation made for it.
+## "pt-BR"...), or English. Chinese written in traditional characters (Taiwan, Hong Kong, Macau,
+## or "Hant") gets the Traditional Chinese translation, zh_TW, and never the simplified one; any
+## other Chinese gets zh_CN.
 static func best_language(locale: String) -> String:
 	var parts := locale.replace("-", "_").split("_", false)
 	if parts.is_empty():
@@ -710,7 +713,8 @@ static func best_language(locale: String) -> String:
 		return whole
 	if lang == "zh":
 		var traditional := region in ["TW", "HK", "MO"] or parts.has("Hant")
-		return "zh_CN" if not traditional and has_language("zh_CN") else ENGLISH
+		var wanted := "zh_TW" if traditional else "zh_CN"
+		return wanted if has_language(wanted) else ENGLISH
 	if has_language(lang):
 		return lang
 	for entry: Array in languages():
