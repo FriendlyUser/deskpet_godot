@@ -39,7 +39,7 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @if not perching
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
 @end
-| **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
+| **Language** | English, Deutsch (German), Español (Spanish), Français (French), 日本語 (Japanese), 한국어 (Korean), 简体中文 (Simplified Chinese) or 繁體中文 (Traditional Chinese), or **Like the computer**. |
 @if dropped_files
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 @end
@@ -96,7 +96,7 @@ Pick a buddy at the top of the card, switch on **Remind me to take breaks**, and
 How far above the taskbar the buddies stand: at 0 (the usual) they stand on it; at 200 they stand 200 pixels up the screen, on nothing you can see, and land there when dropped. It is never so high that a buddy would not fit on the screen.
 
 ## Language
-The help pages, and the names of the buddies and of their own dances, stay in English. The translations were made with the help of an AI model.
+The help pages, and the names of the buddies and of their own dances, stay in English. The translations were made with the help of an AI model, and no native speaker has checked them yet: corrections are welcome. **Like the computer** follows your computer's language (or Steam's): Chinese written in traditional characters (Taiwan, Hong Kong, Macau) gets 繁體中文, any other Chinese 简体中文. Chinese, Japanese and Korean need a font for them on your computer.
 
 ## Smoothness
 How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120, 144 or 240 Hz screen.

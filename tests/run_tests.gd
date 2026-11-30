@@ -2341,15 +2341,38 @@ func _test_languages() -> void:
 	var codes := []
 	for entry: Array in Labels.languages():
 		codes.append(entry[0])
-	_check(codes == ["en", "ja", "zh_CN"] and Labels.languages()[1][1] == "日本語" and Labels.languages()[2][1] == "简体中文",
-		"English, Japanese and Chinese, each named in itself: %s" % [codes])
-	_check(Labels.best_language("ja_JP") == "ja" and Labels.best_language("zh_CN") == "zh_CN"
-		and Labels.best_language("zh_Hans_SG") == "zh_CN" and Labels.best_language("zh") == "zh_CN"
-		and Labels.best_language("zh_TW") == "en" and Labels.best_language("zh_Hant") == "en"
-		and Labels.best_language("fr_FR") == "en" and Labels.best_language("") == "en",
-		"the computer's language picks the translation that fits it (none for traditional characters)")
+	var names := []
+	for entry: Array in Labels.languages():
+		names.append(entry[1])
+	_check(codes == ["en", "de", "es", "fr", "ja", "ko", "zh_CN", "zh_TW"]
+		and names == ["English", "Deutsch", "Español", "Français", "日本語", "한국어", "简体中文", "繁體中文"],
+		"every language, each named in itself: %s" % [names])
+	var wanted := {
+		"ja_JP": "ja", "zh_CN": "zh_CN", "zh": "zh_CN", "zh_SG": "zh_CN", "zh_Hans_SG": "zh_CN", "zh_Hans_HK": "zh_CN",
+		"zh-Hans": "zh_CN", "zh_TW": "zh_TW", "zh_HK": "zh_TW", "zh_MO": "zh_TW", "zh_Hant": "zh_TW", "zh-Hant-TW": "zh_TW",
+		"zh_Hant_HK": "zh_TW", "zh_hant": "zh_TW", "ko_KR": "ko", "ko": "ko", "de_DE": "de", "de_AT": "de", "de_CH": "de",
+		"es_ES": "es", "es_MX": "es", "es_419": "es", "es-419": "es", "fr_FR": "fr", "fr_CA": "fr", "fr_BE": "fr",
+		"pt_BR": "en", "it_IT": "en", "": "en",
+	}
+	var picked_wrong := PackedStringArray()
+	for locale: String in wanted.keys():
+		if Labels.best_language(locale) != wanted[locale]:
+			picked_wrong.append("%s gave %s" % [locale, Labels.best_language(locale)])
+	_check(picked_wrong.is_empty(), "the computer's language picks the translation that fits it, Chinese by its script or region: %s" % [picked_wrong])
 	_check(Labels.steam_locale("schinese") == "zh_CN" and Labels.steam_locale("japanese") == "ja"
 		and Labels.steam_locale("klingon") == "", "Steam's language names")
+	var steam_wrong := PackedStringArray()
+	for steam_name: String in {"tchinese": "zh_TW", "koreana": "ko", "german": "de", "spanish": "es", "latam": "es",
+			"french": "fr", "schinese": "zh_CN", "japanese": "ja"}.keys():
+		var got := Labels.best_language(Labels.steam_locale(steam_name))
+		var expected: String = {"tchinese": "zh_TW", "koreana": "ko", "german": "de", "spanish": "es", "latam": "es",
+			"french": "fr", "schinese": "zh_CN", "japanese": "ja"}[steam_name]
+		if got != expected:
+			steam_wrong.append("%s gave %s" % [steam_name, got])
+	_check(steam_wrong.is_empty(), "and each of Steam's languages the app has gets its translation: %s" % [steam_wrong])
+	_check(Labels._parse_translation("// a note\n// another\n{\"a\": \"b\"}") is Dictionary
+		and Labels._parse_translation("// a note\n{\n  \"a\": \"b\", // after\n}") is Dictionary,
+		"a translation file is read quickly as plain JSON after its comments, and a hand-edited one with comments or a comma left over still reads")
 	_check(Labels.resolve("ja") == "ja" and Labels.resolve("xx") == Labels.resolve(""), "a choice the app has is used as it is")
 
 	Labels.use_language("ja")
@@ -2408,6 +2431,116 @@ func _test_languages() -> void:
 		_check(unknown.is_empty(), "%s: only keys the app knows: %s" % [entry[0], unknown])
 		_check(untranslated.is_empty(), "%s: every label is translated: missing %s" % [entry[0], untranslated])
 		_check(mismatched.is_empty(), "%s: the same placeholders, lines and \"...\" as the English: %s" % [entry[0], mismatched])
+		_check(_names_its_menu_items(table).is_empty(),
+			"%s: a note that names a menu item names it as the menu shows it: %s" % [entry[0], _names_its_menu_items(table)])
+		_check(_in_its_own_script(entry[0], table).is_empty(), "%s: written in its own script: %s" % [entry[0], _in_its_own_script(entry[0], table)])
+		Labels.use_language(entry[0])
+		_check(Labels.language() == entry[0] and Labels.text("menu.quit") == table["menu.quit"] and table["menu.quit"] != "Quit"
+			and TranslationServer.get_locale().begins_with(entry[0].split("_")[0]), "%s: chosen, the app shows it" % entry[0])
+		Labels.use_language("en")
+	var english_table := {}
+	for entry: Array in Labels.entries():
+		english_table[entry[0]] = entry[1]
+	_check(_names_its_menu_items(english_table).is_empty(), "and in English: %s" % [_names_its_menu_items(english_table)])
+
+	# Steam's rich presence: a file for every language, each with the same texts to fill in.
+	var steam_names := {"en": "english", "zh_CN": "schinese", "zh_TW": "tchinese", "ja": "japanese", "ko": "koreana",
+		"de": "german", "es": "spanish", "fr": "french"}
+	var tokens := RegEx.create_from_string("\"(#Status_[A-Za-z]+)\"\\s+\"([^\"]*)\"")
+	var english_vdf := FileAccess.get_file_as_string("res://steam/rich_presence/english.vdf")
+	var english_tokens := {}
+	for m in tokens.search_all(english_vdf):
+		english_tokens[m.get_string(1)] = m.get_string(2)
+	var vdf_problems := PackedStringArray()
+	var percent := RegEx.create_from_string("%[a-z]+%")
+	for code: String in steam_names.keys():
+		var vdf := FileAccess.get_file_as_string("res://steam/rich_presence/%s.vdf" % steam_names[code])
+		if vdf == "" or not vdf.contains("\"Language\"\t\"%s\"" % steam_names[code]):
+			vdf_problems.append("%s: no %s.vdf naming its language" % [code, steam_names[code]])
+			continue
+		var found := {}
+		for m in tokens.search_all(vdf):
+			found[m.get_string(1)] = m.get_string(2)
+		for token: String in english_tokens.keys():
+			var want_fill := []
+			for m in percent.search_all(english_tokens[token]):
+				want_fill.append(m.get_string())
+			var got_fill := []
+			for m in percent.search_all(str(found.get(token, ""))):
+				got_fill.append(m.get_string())
+			want_fill.sort()
+			got_fill.sort()
+			if not found.has(token) or want_fill != got_fill:
+				vdf_problems.append("%s: %s" % [steam_names[code], token])
+	_check(vdf_problems.is_empty() and english_tokens.size() == 6,
+		"every language has its Steam rich presence file, with every text and what it fills in: %s" % [vdf_problems])
+
+	# Room: in each language written in Latin letters (CI has no font for the others), the Settings
+	# page's captions fit their 110 pixels at the smallest size they shrink to, and the notes a mate
+	# shows above its head fit their three lines (at the size of a mate 150 pixels tall).
+	var font := ThemeDB.fallback_font
+	var tight := PackedStringArray()
+	for code: String in ["en", "de", "es", "fr"]:
+		var table := english_table if code == "en" else Labels.read_translation(code)
+		for key: String in ["settings.break_act", "settings.break_buddy", "settings.break_every", "settings.break_message",
+				"settings.character", "settings.floor_height", "settings.frame_rate", "settings.size", "settings.tempo", "settings.ui_scale"]:
+			if font.get_string_size(table[key], HORIZONTAL_ALIGNMENT_LEFT, -1, StudioUI.SMALLEST_TEXT_SIZE).x > 110.0:
+				tight.append("%s %s" % [code, key])
+		for key: String in table.keys():
+			if not (key.begins_with("break.message") or key.begins_with("fish.") or key == "race.winner"):
+				continue
+			var text := str(table[key]).replace("{name}", "Lightbulb").replace("{hider}", "Scarecrow")
+			var block := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, 229.0, 12)
+			if block.y > font.get_height(12) * MateView.NOTE_LINES + 1.0:
+				tight.append("%s %s (%d lines)" % [code, key, roundi(block.y / font.get_height(12))])
+	_check(tight.is_empty(), "the Settings captions and the notes above a mate fit, in English, German, Spanish and French: %s" % [tight])
+
+
+# The notes in [param table] that tell the player to choose a menu item by name and do not name it
+# as the menu item reads (without its "..." and anything from "{").
+static func _names_its_menu_items(table: Dictionary) -> PackedStringArray:
+	var pairs := [["settings.petting_note", "menu.pet"], ["settings.petting_note_touch", "menu.pet"],
+		["settings.feeding_note", "menu.treat"], ["settings.feeding_note_touch", "menu.treat"],
+		["settings.stick_note", "menu.stick"], ["settings.stick_note_touch", "menu.stick"],
+		["settings.bed_note", "menu.bed"], ["settings.bed_note_touch", "menu.bed"],
+		["settings.trampoline_note", "menu.trampoline"], ["settings.trampoline_note_touch", "menu.trampoline"],
+		["settings.hide_and_seek_note", "menu.seek_play"], ["settings.hide_and_seek_note_touch", "menu.seek_play"],
+		["settings.hide_and_seek_mates_note", "menu.seek_mates"], ["settings.racing_note", "menu.race"],
+		["settings.racing_note_touch", "menu.race"], ["settings.fishing_note", "menu.fish"],
+		["settings.fishing_note_touch", "menu.fish"], ["settings.auto_save_off", "settings.save_now"],
+		["studio.check_hint", "studio.check"], ["preview.report_hint", "preview.check"],
+		["editor.fps_per_frame", "editor.same_time"], ["editor.no_animations", "editor.add"],
+		["studio.ai_no_key", "studio.tab_keys"], ["help.about_ai_in_app", "studio.tab_keys"],
+		["help.about_licenses", "help.licenses_title"]]
+	var wrong := PackedStringArray()
+	for pair: Array in pairs:
+		if not table.has(pair[0]) or not table.has(pair[1]):
+			continue
+		var item := str(table[pair[1]]).get_slice("{", 0).strip_edges()
+		if item.ends_with("..."):
+			item = item.left(-3).strip_edges()
+		if item != "" and not str(table[pair[0]]).contains(item):
+			wrong.append("%s (%s)" % [pair[0], item])
+	return wrong
+
+
+# The texts in [param table] (the translation [param code]) written in another language's script:
+# Han, kana or Hangul in German, Spanish or French; kana, Hangul or simplified-only characters in
+# Traditional Chinese.
+static func _in_its_own_script(code: String, table: Dictionary) -> PackedStringArray:
+	var other := ""
+	if code in ["de", "es", "fr"]:
+		other = "[\\x{3040}-\\x{30ff}\\x{3400}-\\x{9fff}\\x{ac00}-\\x{d7af}]"
+	elif code == "zh_TW":
+		other = "[\\x{3040}-\\x{30ff}\\x{ac00}-\\x{d7af}个们这为时说设钮页键击动画开关门认进选从边还没让对话么样经过发现实显图标错误长帮删载档夹储]"
+	if other == "":
+		return PackedStringArray()
+	var pattern := RegEx.create_from_string(other)
+	var found := PackedStringArray()
+	for key: String in table.keys():
+		if pattern.search(str(table[key])) != null:
+			found.append(key)
+	return found
 
 
 func _test_taskbar() -> void:

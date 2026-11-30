@@ -204,6 +204,20 @@ When you add text to the UI in your own code, add its key to `Labels.DEFAULTS` a
 `Labels.text("your.key")`. The automatic tests fail if a script uses a key that is not listed,
 so a missing label is caught before it ships.
 
+### Languages
+
+Every language but English is a file in `config/translations/`, named after its code: `zh_CN`,
+`zh_TW`, `ja`, `ko`, `de`, `es` and `fr` come with the app. Each holds the same keys as
+`Labels.DEFAULTS`, plus one `move.<id>` per built-in dance move, the achievements' names and
+descriptions (`achievement.<ID>.name`, `.description`), and `"language.name"`, the language's name
+in itself, shown on the Settings page. A new language needs no code: add its file, and it is
+offered. The automatic tests check every file has every key, with the same `{placeholders}`,
+the same line breaks and the same closing `...` as the English, so a label added in code must be
+added to every file too. **Like the computer** picks the file that fits the computer's (or
+Steam's) language: Chinese by its script, or else its region (Taiwan, Hong Kong and Macau get
+`zh_TW`), and a regional variant of a language the app has (`es_MX`, `fr_CA`) gets that language.
+Steam's own language names are mapped in `Labels.steam_locale`.
+
 ## The help inside the app
 
 Right-click a mate > **Help...** (and Buddy Studio's **Help** tab) shows the pages in

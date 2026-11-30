@@ -82,7 +82,8 @@ The code follows a few rules everywhere. Keep to them and your additions will fi
 
 1. **Every word a player sees comes from `Labels`.** Write `Labels.text("menu.my_item")` and add
    the key with its English text to `Labels.DEFAULTS` in `app/labels.gd`. Then it can be renamed
-   or translated without code. The tests fail if a script uses a key that is not listed.
+   or translated without code. The tests fail if a script uses a key that is not listed, and until
+   every file in `config/translations/` has it too.
 2. **Nothing throws.** A function that can fail returns what was asked for or a `String` saying
    what went wrong in plain words (`if result is String: ...`), or returns `""` when all went well.
 3. **Slow work goes to the background.** In Buddy Studio use `studio.run_job(work, done)`: `work`

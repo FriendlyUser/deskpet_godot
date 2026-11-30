@@ -52,9 +52,9 @@ everything needed to make, change, brand and ship buddies of your own:
   them), about once a second. Windows, and Linux under X11.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
-- **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
-  computer's (or Steam's) language or the one chosen on the Settings page. The help pages stay in
-  English.
+- **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,
+  Spanish and French, for every menu, button, setting and note: following the computer's (or
+  Steam's) language, or the one chosen on the Settings page. The help pages stay in English.
 - **Buddy Studio**: one window to make buddies, import art, set up every animation by pointing
   and clicking, preview them, export GIFs and PNGs, write AI prompts, and rename every label.
 - **Drop-in art**: drag pictures, **animated GIFs**, folders or .zip files onto a mate and it
@@ -492,7 +492,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
-| **Language** | English, 简体中文, 日本語, or like the computer. |
+| **Language** | English, Deutsch, Español, Français, 日本語, 한국어, 简体中文, 繁體中文, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; off, changes last until you quit unless you press **Save now**), **Reset to defaults**, and where the settings file is, with **Open folder**. |
 
@@ -585,7 +585,8 @@ main.tscn              the scene Godot starts with; its script is app/main.gd
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
-  translations/        every text in Simplified Chinese (zh_CN.json) and Japanese (ja.json)
+  translations/        every text in another language: zh_CN.json, zh_TW.json, ja.json, ko.json,
+                       de.json, es.json and fr.json
   help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
   achievements.json    the achievements, and what unlocks each
@@ -847,8 +848,10 @@ older one by hand until then.
   the app has its one icon in the Dock.
 - The translations (`config/translations`) were made with an AI model and have not yet been
   checked by native speakers. The help pages, the buddies' names and their own dances' names are
-  in English. Chinese and Japanese text is drawn with the system's own fonts, which Godot falls
-  back to: a system with no Chinese or Japanese font (or the web build) shows boxes instead.
+  in English. Chinese, Japanese and Korean text is drawn with the system's own fonts, which Godot
+  falls back to: a system with no font for them (or the web build) shows boxes instead. Traditional
+  Chinese is written for Taiwan, and is also used for Hong Kong and Macau; Spanish is one file for
+  Spain and Latin America.
 - Time away from the computer counts as a break where the system says how long since the keyboard
   or mouse was used: Windows, and Linux under X11. On a Mac and under Wayland it cannot tell.
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
@@ -876,7 +879,7 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, the Simplified Chinese and Japanese translations, and the scripts that make the pictures
+help, the translations into seven languages, and the scripts that make the pictures
 of its buddies) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
 directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. **Pebble,
 Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures the author made with an

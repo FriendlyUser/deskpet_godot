@@ -8,7 +8,7 @@ folder (it has a `.gdignore`), so none of it ends up in a build. The whole story
 | --- | --- |
 | `upload.sh` | Uploads the Windows, Linux and macOS builds with SteamPipe (steamcmd). `--login` logs the build account in once (Steam Guard) and prints how to store it for the automatic build. The top of the file says how. No API key is involved. |
 | `app_build.vdf.template` | The SteamPipe build script `upload.sh` fills in. |
-| `rich_presence/english.vdf` | The texts friends see ("Dancing the Moonwalk with Kori"). Upload it in Steamworks > Community > Rich Presence. |
+| `rich_presence/*.vdf` | The texts friends see ("Dancing the Moonwalk with Kori"), one file per language (english, schinese, tchinese, japanese, koreana, german, spanish, french). Upload them in Steamworks > Community > Rich Presence. |
 | `achievement_icons/` | A 256 x 256 icon for every achievement, named by its API name. Made by `godot --headless -s tools/steam/make_achievement_icons.gd`. |
 
 `upload.sh` writes `build/` and `output/`, and expects the builds in `content/`. It uses the
