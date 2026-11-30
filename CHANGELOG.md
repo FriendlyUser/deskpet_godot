@@ -182,6 +182,36 @@
   bites ten times as soon, so reeling in and landing most of the time: 52.9%. Without a screen,
   so only the app's own work: Kori standing 1.7% both times, and fishing 2.6%. What fishing costs
   is in the drawing, which a real graphics card does far more cheaply than this software.
+- The buddy fetching its catch and putting things away, on Godot 4.8 RC 1, with the race and Mochi
+  brought in: the 1489 headless checks pass (71 new or made stricter). In them the buddy fetches a
+  catch once it has come to rest, without knocking it, and goes after one kicked along, one kicked
+  back up and one wedged; it turns back from one the player picks up first, and leaves one too far
+  off, or out of its reach on a pond. A mate asleep is in its way, or one on its spot, or another
+  buddy's pond; it is patted, given a treat or reminded to take a break on its way; and it is
+  stopped, picked up or taken for a game at each step. The checks also see that the catch is drawn
+  in the right window from the right frame, takes no clicks in the buddy's hands and has the hole
+  for clicks on Windows kept clear of it; that a pond in a room leaves a bank, where the catches are
+  fetched; that the put-away clips play once, in order, from the right frames, whatever stops them;
+  that the rod held up stays clear of every picture buddy's face; and that Check characters gives
+  its new tips. The desktop tour (112: 7 new, in which a mate fetches its catch in the real app, and
+  its window draws the catch in its hands while the catch's own window hides), the command-line
+  check (55) and the quit check (5 of 5 rounds) pass too, and Check characters says "Everything
+  looks good" for Twiga, Lark, Rowan and Mochi.
+- An independent review of the new code, in four parts (putting things away; fetching; how it is
+  drawn, and its windows; the checks and the docs), found 42 things. Two a player would have seen go
+  wrong: a pat as the buddy walked to its catch ended its fishing, and a buddy stopped with its rod
+  put down had it back in its hands for a moment as it packed up. Each was put right. A second
+  reviewer then checked every fix against the code, and found 16 more small things, put right as
+  well. Each new check was tried against its bug put back, and failed then; the few bugs that got
+  past the checks at first got checks of their own.
+- Twiga's, Lark's and Rowan's new clips were each looked at by two fresh reviewers, one against what
+  the app does with them and one by eye. What they found was put right, and a third reviewer looked
+  again. In the real app, in screenshots, each of the three puts its thing away, fishes, lands a
+  catch, fetches it and takes its thing out again, with the rod clear of its face.
+- CPU, measured as before, on main and on this branch: Kori standing about, 7.3% and 7.6% of one
+  core; Kori fishing, waiting for a bite, 14.3% and 15.2%; Remix fishing, 25.2% and 24.4%. With
+  bites ten times as soon, so landing and now fetching most of the time, it is less: 47.0% and
+  42.4%, as walking to a catch costs less than reeling one in.
 
 ## Unreleased: Mochi
 
