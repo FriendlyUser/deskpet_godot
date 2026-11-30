@@ -357,13 +357,20 @@ func _run() -> void:
 		_check(await _until(func() -> bool: return caught.picked >= 0.0, 2.0), "a click on the coin picks it up")
 	else:
 		_check(await _until(func() -> bool: return caught.pos.distance_to(was) > 0.2 * stage.brain.height, 2.0), "a click on the boot kicks it")
-	# (Each made to fade out at once, and again until it has gone: a boot still tumbling from the
-	# kick that knocks into the mate wakes up, and a catch woken up stops fading.)
-	var fade_all := func() -> bool:
-		for each in _app.catches:
+	# Whatever lies about is made to fade at once, once it lies still again, and again each frame
+	# after that: a catch that is knocked (a kicked boot bumping into the mate, say) starts its fade
+	# afresh, so as not to fade away while it moves.
+	var all_still := func() -> bool:
+		for each: FishingCatch in _app.catches:
+			if not each.asleep:
+				return false
+		return true
+	await _until(all_still, 8.0)
+	var faded_away := func() -> bool:
+		for each: FishingCatch in _app.catches:
 			each.fading = maxf(each.fading, FishingCatch.FADE_SECONDS)
 		return not _app.has_node("Fishing")
-	_check(await _until(fade_all, 3.0), "and once nothing lies about, its windows go")
+	_check(await _until(faded_away, 3.0), "and once nothing lies about, its windows go")
 
 	# ---- Toys: a stick, a bed and a trampoline ----
 	await _wait(0.5)
@@ -437,6 +444,16 @@ func _run() -> void:
 		var out_of_taskbar := func() -> bool:
 			return _app.stages.all(func(s: MateStage) -> bool: return DesktopInfo.in_taskbar(s.window) == 0)
 		_check(await _until(out_of_taskbar, 3.0), "no mate has a button in the taskbar")
+	# A mate in the middle of an action, a pat, a treat or a turn on the trampoline finishes it before
+	# it joins the party (see MateBrain.update): the party starts once none is, so that each has 3
+	# seconds to join in.
+	var free_to_join := func() -> bool:
+		for s: MateStage in _app.stages:
+			if s.brain.playing or s.brain.state in [MateBrain.State.ACT, MateBrain.State.PET, MateBrain.State.EAT, MateBrain.State.FALL,
+					MateBrain.State.BOUNCE]:
+				return false
+		return true
+	await _until(free_to_join, 15.0)
 	_app.set_party(true)
 	var all_dancing := func() -> bool:
 		return _app.stages.all(func(s: MateStage) -> bool: return s.brain.is_dancing())

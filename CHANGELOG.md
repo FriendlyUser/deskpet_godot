@@ -174,7 +174,9 @@
   and then a menu stayed open and took the next click. And it moves the pointer away before it
   checks that the app is back to its resting frame rate after hide and seek: while the pointer is
   near a mate the app draws every frame, so that check failed now and then, when the mate came out
-  of its bush under the pointer.
+  of its bush under the pointer. And it starts the dance party only once no mate is in the middle of
+  an action, which a mate finishes before it joins in: now and then one was, and the party check
+  failed.
 
 - **With the mates' race and Mochi.** Fishing was made before the race and Mochi came in, and
   is brought together with them: the race and fishing are both on the Settings page's Games card
