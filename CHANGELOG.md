@@ -49,11 +49,22 @@
   new in them, and beckons in Lucky Cat in the round of the buddies' own dances (Kibo moves to
   the first eight, so that each row has eight). Still 81 s.
 
+### Fixed
+- **Hana takes a treat with her mouth**, not her nose: her `character.json` now says where her
+  mouth is, as every other picture buddy's does, and a new check sees that each one that comes
+  with the app says so.
+- **The desktop tour no longer fails now and then** on "the app draws 30 frames a second again"
+  after hide and seek. The pointer was left on a bush, and when the mate had been hiding there it
+  came out right under it, which rightly keeps the full frame rate. The tour now moves the pointer
+  away first, as it does before its first frame-rate check, and says what keeps the app busy if
+  the check fails.
+
 ### Checked
-- On Godot 4.8 RC 1, with everything below merged in: the 1281 headless checks (1264 without
+- On Godot 4.8 RC 1, with everything below merged in: the 1283 headless checks (1264 without
   Mochi: 11 of them are Mochi's own, its mouth among them, 5 its turns in the simulated life,
-  and 1 its break reminder and Paws Up; it also takes its turn in the library, the every-buddy
-  collisions, break reminders, petting and treats, hide and seek and the race), the command-line
+  and 1 its break reminder and Paws Up; 2 more are Hana's mouth; it also takes its turn in the
+  library, the every-buddy collisions, break reminders, petting and treats, hide and seek and
+  the race), the command-line
   check, where `--check-character` says "Everything looks good" for it (51), the desktop tour
   (91) and the quit check (3 of 3 rounds, with sixteen buddies). Built again with today's
   `tools/puppet_art.py` and `tools/chibi_art.py`, its pack is the same file for file, and

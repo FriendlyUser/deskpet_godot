@@ -266,8 +266,11 @@ func _run() -> void:
 	await process_frame
 	_check(not _app.has_node("HideAndSeek") and not stage.brain.hidden and not stage.brain.playing,
 		"stopped, the bushes go and the mate comes out")
+	# (The pointer away: it was last on a bush, and if the mate was hiding there it comes out right
+	# under it, and a pointer near a mate rightly keeps the full frame rate.)
+	_input(["move", area.position.x + 5, area.position.y + 5])
 	_check(await _until(func() -> bool: return stage.activity() <= 1 and Engine.max_fps == resting, 10.0),
-		"and the app draws %d frames a second again (now %d)" % [resting, Engine.max_fps])
+		"and the app draws %d frames a second again (now %d; %s)" % [resting, Engine.max_fps, _busy_with(stage)])
 
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y

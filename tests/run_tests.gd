@@ -831,6 +831,8 @@ func _test_hana() -> void:
 		if not hana.has_clip(key):
 			_check(false, "Hana has a %s clip" % key)
 	_check(_unshrunk(hana), "no clip of Hana is shrunk on loading")
+	# A treat is held at her open mouth, under her nose (the usual spot would put it on her nose).
+	_check(hana.mouth.is_equal_approx(Vector2(0.0, 0.45)), "a treat is held at her mouth: %s" % hana.mouth)
 	hana.close()
 
 
@@ -3785,6 +3787,14 @@ func _test_petting_and_treats() -> void:
 	_check(kori.mouth.is_equal_approx(Vector2(-0.08, 0.35)) and library.load_character("ember").mouth.is_equal_approx(Vector2(0.0, 0.28))
 		and library.load_character("remix").mouth.is_equal_approx(Vector2(0.0, 0.64)),
 		"each buddy says where its mouth is (Kori's is low on its cube, Ember's lower still)")
+	# Every picture buddy that comes with the app says where its mouth is (a drawn one, like Remix,
+	# says so in its own code), so no treat is held at the usual spot, on a nose or a chin.
+	var no_mouth := PackedStringArray()
+	for info in library.available():
+		var pack: String = info.folder.path_join("character.json")
+		if info.is_bundled() and FileAccess.file_exists(pack) and not BuddyConfig.read_json_object(pack).has("mouth"):
+			no_mouth.append(info.id)
+	_check(no_mouth.is_empty(), "every picture buddy that comes with the app says where its mouth is (not: %s)" % ", ".join(no_mouth))
 	var at_mouth := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
 	at_mouth.update(1.0 / 60.0)
 	at_mouth.feed("biscuit")
