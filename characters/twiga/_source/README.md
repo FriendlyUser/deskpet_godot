@@ -50,7 +50,8 @@ the same files.
 
 ```bash
 python3 make_frames.py dance_leaf_twirl walk   # rebuilds only the clips named
-python3 make_frames.py fish_hold fish_reel     # ... such as the two fishing clips
+# ... such as her fishing clips:
+python3 make_frames.py fish_hold fish_reel fish_stow fish_unstow fish_walk
 python3 make_frames.py --showcase              # draws docs/twiga.png, her picture in the README
 python3 make_frames.py --showcase FILE         # ... or into FILE
 python3 make_frames.py --check                 # is Twiga sitting still the picture? (numbers)
@@ -152,11 +153,19 @@ shoulder and drawn out or in along its length, and the twig goes with them and t
 hooves are drawn over the twig and the twig over the legs, as in the picture. When she holds it
 up to her mouth (`twig_front`), the twig and her hooves are drawn in front of her face; it goes
 in front, and back again, only while the two are apart, so nothing jumps. To fish she puts it
-down in her lap (`lap`): there it lies along her thighs, flattened as a thing lying down is
-seen, with its stem painted in whole where her hooves and her left front leg had it
-(`twig_loose`); and with no twig in her hooves, her front legs and hooves are drawn without the
-bits of its stem they have (`arm_l_bare` and the others), which the twig covers when she holds
-it.
+away, out of sight behind her head (see the clips, below). For that the twig is cut once more on
+its own (`twig_loose`), with its stem painted in whole where her hooves and her left front leg
+had it, and her front legs and hooves are cut without the bits of its stem they have
+(`arm_l_bare` and the others), which the twig covers when she holds it. Wherever the twig on its
+own shows past her bare hooves, it is the picture's own twig, with a hard edge where it lies over
+her, and the bare hooves do not reach over it: so held in its place it looks just as in the
+picture, and she changes over to it while she sits still. Where her front legs were carried on
+under the twig, the bare ones take the colours of the leg beside them, so no thread of the twig's
+outline is left on them once it has gone. Past their dark outlines the bare hooves carry the
+belly's cream round them, and the little shadow they cast on it, and the bare left front leg the
+belly's cream along its top: resting on her belly, that is the belly itself. When she lifts her
+hooves high off her belly (to flick the twig away), it fades out (`off_belly`, `BELLY_RIMS`), as
+much of each pixel as it is pale, so no pale rim goes with them over her chest.
 
 **Things.** The leaves, the hearts, the music notes, the twinkle and the puffs of dust are
 painted from shapes with the drawing tools in `tools/chibi_art.py`, once each, in the picture's
@@ -184,8 +193,11 @@ with her legs folded on all three).
 | `dance_treetop_snack_10x8.webp` | **Treetop Snack**, eight beats: a leaf comes drifting down from high above, past the side of her face; she spots it, stretches her long neck up, and as it comes level with her mouth it swings in and she snaps it up; she munches it up, gulps, and is delighted: hearts, a bounce and a kick. |
 | `drag_8x1.webp` | Being carried: she hangs there, her hind legs dangling and paddling, her ears and tail drooping, a worried face, holding on to her twig. |
 | `fall_6x1.webp` | Dropping through the air: her ears flung up, her forelock blown back, her tail up behind her, her hind legs kicked up, her hooves up with her twig, and her mouth open wide in surprise. |
-| `fish_hold_10x4.webp` | Fishing, waiting for a bite: sitting as in the picture, her twig put down in her lap and the rod in her front hooves, she watches the float on the water, her head tipped forward a little. She breathes slowly, blinks twice, flicks an ear and swishes her tail. |
-| `fish_reel_10x2.webp` | Fishing, reeling in a catch: she leans back with her eyes screwed up, her brows down and her mouth set, and pulls in little tugs, two to a turn of the clip. |
+| `fish_stow_10x3.webp` | Played once as she sits down to fish: she tucks her twig away behind her head. She looks up, dips the twig and flicks it up past her chin; its leaves pop up over her forelock, between her ossicones, and stand there a moment, then sink down out of sight behind her head, and she winks. Then she lowers her head and brings her hooves to where the rod will be. It begins as the picture itself and ends as the first frame of `fish_hold`. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: sitting as in the picture, her twig put away and the rod in her front hooves, she watches the float on the water, her head tipped forward a little. She breathes slowly, blinks twice, flicks an ear and swishes her tail. The app also shows it with no rod while she picks up her catch, her hooves empty. |
+| `fish_reel_10x2.webp` | Fishing, reeling in a catch: she leans back with her eyes screwed up, her brows down and her mouth set, and pulls in little tugs, two to a turn of the clip. Her twig is put away. |
+| `fish_walk_10x2.webp` | Walking to her catch and back while her twig is put away: the same toddle as `walk`, with the same steps, her front hooves free, a little lower, and swinging with her steps. |
+| `fish_unstow_10x3.webp` | Played once when she has done fishing: she takes her twig out again, `fish_stow` played backwards. She winks and lifts her hooves up under her chin; the twig's leaves rise up over her forelock from behind her head, then the twig drops down behind her head into her hooves, and she brings it down to her chest. It begins as the first frame of `fish_hold` and ends as the picture itself. |
 
 Clip dances get no motion from the app, so the twirls and bounces are in the frames. At the
 usual 120 BPM the eight-beat dances last four seconds.
@@ -193,26 +205,64 @@ usual 120 BPM the eight-beat dances last four seconds.
 The app draws the fishing rod, its line and float, the pond and the catch itself, the same for
 every buddy: the rod runs from the clip's `"grip"` in `character.json` (where her hooves hold
 it, in the frames' own pixels, like the anchor) forward and up over her, with a fist in the
-colour of the picture there over its handle. So in both fishing clips her front hooves are on
-the grip in every frame, together, the left one just behind it and the right one just ahead
-(`on_rod` puts them there, whatever her body does). `FISH_HOLD` and `FISH_REEL` are the grips,
-in units; `POINTS` passes them to the build. She holds the rod at about a quarter of her height
-up from the floor, at the bottom of her chest: with her long neck that is where her front
+colour of the picture there over its handle. So in `fish_hold` and `fish_reel` her front hooves
+are on the grip in every frame, together, the left one just behind it and the right one just
+ahead (`on_rod` puts them there, whatever her body does). `FISH_HOLD` and `FISH_REEL` are the
+grips, in units; `POINTS` passes them to the build. She holds the rod at about a quarter of her
+height up from the floor, at the bottom of her chest: with her long neck that is where her front
 hooves reach without her folded right front leg being squashed flat. While she reels she grips
-it a little higher and nearer her body, and leans back so that the rod, steeper then, passes
-clear of her face.
+it a little higher and nearer her body, and leans back.
+
+Her head is right above her hooves, so the rod would cross her face if it were held too steeply.
+In `fish_hold` (she waits with it at 35 degrees above level) it would run over her right eye from
+about 67 degrees, and over her nose and mouth as well from about 77. In `fish_reel` (she reels
+with it at 60 to 64, leaning back) it would run over her right eye from about 84. Some moments of
+fishing raise the rod further: landing a catch (up to 88 degrees, in `fish_reel`), and in
+`fish_hold` watching the catch come to rest, standing at the pond when she could not get to it,
+taking the rod up again and starting a cast (70 to 80), and a cast's quick swing back (118). So
+the app holds it no steeper than keeps it clear of her face (`faces` in `character.json`): about
+64 degrees in `fish_hold` and 75 in `fish_reel`. A grip further forward would not help: to hold
+the rod out in front of her muzzle, her hooves would have to reach about 100 units further, more
+than the length of her front legs.
+
+**Putting the twig away.** Her front legs are short and cannot reach round her body, but her
+head is big and is drawn over everything else, so that is where the twig goes: she tucks it away
+behind her head. In `fish_stow` she looks up, her head tipped back and her brows up, dips the twig
+a little and flicks it up with both front hooves (`flick`), so that it sweeps back as it goes.
+Her hooves let go of it under her chin at the quickest of the flick (`LET_GO`), and it flies on
+up behind her head as fast as they flicked it, slowing to a stop with its top leaves standing up
+over her forelock, between her ossicones (`PEAK_AT`). Her head, ears and forelock are drawn over
+it, so it is plainly behind her head. Then it sinks down until her head hides it whole
+(`AWAY_AT`), and she winks. Her eyes stay open as she flicks it: shut happily, with the twig at
+her mouth (as she nibbles it in `sit`), she would seem to eat it. From the moment her hooves let
+go of it, it goes with her head (`twig_at`, a matrix from her head), so it stays hidden however
+she moves her head; once it is hidden it is not drawn at all, so no clip in which it is away can
+show any of it. `fish_unstow` is `fish_stow` played backwards, so the twig comes out from the
+same place: she winks, its leaves rise up over her forelock, and it drops down behind her head
+into her hooves, under her chin.
+
+The app changes from one clip to the next with no cross-fade, so they meet exactly: `fish_stow`
+begins as the picture itself (the first frame of `idle`) and ends as the first frame of
+`fish_hold`, and `fish_unstow` goes the other way. Both are played once (`ONCE` in the script;
+`character.json` says `"loop": false` for them), so their springs do not run on from the end round
+to the start, and each holds its last pose for its last frames, which the app holds until it
+changes clip. `fish_walk` is `walk` with her hooves free, the same steps at the same speed.
 
 ## Size and memory
 
-The app keeps every frame of a clip it is showing unpacked in memory. With every clip loaded
-at once Twiga takes about 106 MB (the two fishing clips about 5 MB of it); sitting about, with
-only her idle clip, about 15 MB. Her three own dances and her two fishing clips are saved at 75%
-of the size (the last number of each line in `CLIPS`), and `character.json` gives each a
-`scale` that draws it back up to full size.
+The app keeps every frame of a clip it is showing unpacked in memory: her idle clip all the
+time, and each other clip from when it is first shown until a while after it was last shown.
+With every clip loaded at once Twiga takes about 114 MB (her five fishing clips about 14 MB of
+it); sitting about, with only her idle clip, about 15 MB. While she waits for a bite she has
+`fish_hold` (about 4 MB) as well, and each of the other fishing clips only around the time it is
+shown: `fish_stow` and `fish_unstow` about 3 MB each, `fish_walk` about 2 MB and `fish_reel`
+about 1 MB. Her three own dances and her fishing clips but `fish_walk` are saved at 75% of the
+size (the last number of each line in `CLIPS`), and `character.json` gives each a `scale` that
+draws it back up to full size; `fish_walk` is saved at full size, as `walk` is.
 
 The sheets are saved as WebP with their colours a little lossy (`QUALITY`, 95 of 100) and how
 see-through each pixel is exact. A painted picture does not pack well losslessly; like this the
-pack is about 7 MB, for a difference that cannot be seen at the size it is shown.
+pack is about 8 MB, for a difference that cannot be seen at the size it is shown.
 
 `TARGET_HEIGHT` is how tall Twiga sitting still is on screen at 100%, in pixels (148, ossicones
 and all); `character.json`'s `height` is worked out from it (152), and comes out a little larger
@@ -225,7 +275,7 @@ for how tall she is up on her legs, not only sitting: sitting she is a little ta
 
 Each clip is a function near the end of `make_frames.py` (`idle`, `walk`, `resting`, `asleep`,
 `happy_hooves`, `leaf_twirl`, `neck_sway`, `treetop_snack`, `carried`, `falling`, `fish_hold`,
-`fish_reel`). It is given
+`fish_reel`, `fish_stow`, `fish_unstow`, `fish_walk`). It is given
 the time in seconds and returns a pose: only what differs from `BASE`, which lists every setting
 with a comment. The ones used most:
 
@@ -244,7 +294,10 @@ with a comment. The ones used most:
   down). `still` 1 stops the springs altogether.
 - `hands`: both front hooves moved across and down, and the twig turned, in units and degrees;
   `hoof_l`, `hoof_r` move one hoof on its own. `twig` 0 leaves the twig out, and `twig_front` 1
-  draws it (and her hooves) in front of her face. `lap` 1 lays the twig in her lap, put down.
+  draws it (and her hooves) in front of her face. With `twig` 0, `twig_at` draws the twig on its
+  own all the same, where a matrix from her head puts it (as she puts it away: see `fish_stow`),
+  and `off_belly` 1 fades out the rim of her belly's cream that her bare hooves carry, for when
+  she lifts them high.
 - `leg_near`, `leg_far`: the hind legs she sits on, moved and turned about their hips (`loose`
   1 draws the body without them behind them, for when they swing far);
   `step_near`, `step_far`: the legs she stands on, each hoof carried across and lifted.
@@ -254,9 +307,10 @@ with a comment. The ones used most:
 
 "Left" and "right" are as we look at the picture. Distances are in the picture's units: sitting,
 Twiga is 632 tall and 424 wide, tail and all, and the floor is at y = 661. The clip must end as
-it began, because it loops. `CLIPS` gives each clip its menu name, length, frames a second and
-pixel factor; to add a dance, write another function and add a line whose key starts with
-`dance_`.
+it began, because it loops (all but those in `ONCE`, which are played once: each must reach its
+last pose a frame or two before its end). `CLIPS` gives each clip its menu name, length, frames a
+second and pixel factor; to add a dance, write another function and add a line whose key starts
+with `dance_`.
 
 To change the cutting, change the polygons near the top of the script, and look at the result
 with `--parts`. If the picture itself is replaced, every polygon and pivot has to be read off

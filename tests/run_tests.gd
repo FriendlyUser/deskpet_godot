@@ -176,6 +176,9 @@ func _initialize() -> void:
 	_test_fishing()
 	_test_fishing_catches()
 	_test_fishing_catches_more()
+	_test_fishing_props()
+	_test_fishing_fetch()
+	_test_put_away_clips()
 	_test_fishing_app()
 	_test_fishing_in_a_room()
 	_test_fishing_with_others()
@@ -707,8 +710,8 @@ func _test_twiga() -> void:
 		return
 	var twiga: SpriteCharacter = result
 	_check(twiga.load_now(true) and twiga.problem() == "", "every clip of Twiga decodes")
-	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 12,
-		"name, height and twelve clips (two of them for fishing)")
+	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 15,
+		"name, height and fifteen clips (five of them for fishing, three of those for putting her twig away)")
 	# Her picture looks to the right, so the app mirrors her when she walks to the left.
 	_check(twiga.natural_facing == 1, "her artwork faces right")
 	var dance_names := _dance_names(twiga)
@@ -850,8 +853,8 @@ func _test_ember() -> void:
 func _test_bard_and_swordsman() -> void:
 	print("Lark and Rowan (picture puppets made with tools/puppet_art.py)")
 	var expected := {
-		"lark": ["Lark", 162.0, 12, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
-		"rowan": ["Rowan", 168.0, 11, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
+		"lark": ["Lark", 162.0, 15, ["Strum Along", "Ballad", "Grand Finale", "Jig"]],
+		"rowan": ["Rowan", 168.0, 14, ["Sword Swing", "Knight's Salute", "Whirlwind"]],
 	}
 	for id: String in expected:
 		var want: Array = expected[id]
@@ -2963,7 +2966,7 @@ func _test_importer() -> void:
 	packer.close()
 	var added_pack := BuddyImporter.import_zip(pack_zip, dest)
 	var installed: Variant = SpritePackLoader.load_pack("lark", dest.path_join(added_pack[0].id)) if added_pack.size() == 1 and added_pack[0].ok else null
-	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 12
+	_check(installed is SpriteCharacter and (installed as SpriteCharacter).clip_names().size() == 15
 		and (installed as SpriteCharacter).get_clip("idle").frames(true).frame_count() == 60,
 		"a character pack (a shipped character, zipped) installs with every animation: %s" % (added_pack[0].summary() if added_pack.size() == 1 else "nothing"))
 	if installed is SpriteCharacter:
@@ -10616,6 +10619,85 @@ func _fisher(library: CharacterLibrary, id: String, clock: BeatClock, conductor:
 	return brain
 
 
+## Held up as high as fishing ever holds it (up to the top of a cast), every picture buddy's rod
+## keeps clear of its face ("faces" in character.json), in every fishing clip, at the start of it
+## and half way through; a buddy whose hands are out to its side still lifts it to land a catch;
+## and FishingRod.steepest works the angle out the same either way round.
+func _check_rods_clear_of_faces(library: CharacterLibrary, clock: BeatClock, conductor: Conductor) -> void:
+	var unsaid := PackedStringArray()
+	var crossed := PackedStringArray()
+	var held_back := PackedStringArray()
+	var lifted := {}
+	for info in library.available():
+		var character := library.load_character(info.id)
+		if not character is SpriteCharacter:
+			continue
+		var brain := _standing_brain(character, _quiet_settings(), clock, conductor, 800.0)
+		var h := brain.height
+		var feet := Vector2(brain.foot_x, brain.foot_y)
+		for clip: String in [MateBrain.FISH_HOLD_CLIP, MateBrain.FISH_REEL_CLIP]:
+			if not (character as SpriteCharacter).faces.has(clip):
+				unsaid.append("%s %s" % [info.id, clip])
+			# (Where its character.json says the face is, not where the app takes it to be.)
+			var face: Vector3 = (character as SpriteCharacter).faces.get(clip, character.face_round(clip))
+			var seconds := character.clip_seconds(clip)
+			for t: float in [0.0, 0.5 * seconds]:
+				brain.set("_clip", clip)
+				brain.clip_time = t
+				brain.body = BodyPose.identity()
+				var flip := -1.0 if brain.facing * character.natural_facing < 0 else 1.0
+				var middle := feet + Vector2(flip * character.natural_facing * face.x, -face.y) * h
+				var worst := INF
+				var at := 0.0
+				for angle in range(30, 120, 2):
+					# Bent as far as fishing bends it at that angle: reeling in and landing a catch,
+					# up to upright; past it only in the whip of a cast (see Fishing._update_casting).
+					for bend: float in [0.0, 1.05 * FishingRod.REEL_BEND if angle <= 90 else 0.06]:
+						var rod := FishingRod.pose(brain, character, feet, h, float(angle), bend)
+						# From the hand on (the handle behind it points away from the face).
+						for i in range(4, rod.points.size() - 1):
+							var near := Geometry2D.get_closest_point_to_segment(middle, rod.points[i], rod.points[i + 1])
+							var gap := near.distance_to(middle) - face.z * h
+							if gap < worst:
+								worst = gap
+								at = angle
+				if worst < -0.5:
+					crossed.append("%s %s at %.1f s, %d degrees: %.1f px into it" % [info.id, clip, t, at, -worst])
+			# Its face never holds the rod back from where it is as it waits (35 degrees) or reels in
+			# (60): only from higher than that.
+			brain.set("_clip", clip)
+			brain.clip_time = 0.0
+			var everyday := FishingRod.REEL_ANGLE if clip == MateBrain.FISH_REEL_CLIP else FishingRod.HOLD_ANGLE
+			var usual := FishingRod.pose(brain, character, feet, h, everyday, 0.0)
+			var usual_along := usual.tip() - usual.points[4]
+			if absf(rad_to_deg(atan2(-usual_along.y, absf(usual_along.x))) - everyday) > 0.5:
+				held_back.append("%s %s" % [info.id, clip])
+			if clip == MateBrain.FISH_REEL_CLIP:
+				var rod := FishingRod.pose(brain, character, feet, h, 88.0, 0.0)
+				var along := rod.tip() - rod.points[4]
+				lifted[info.id] = rad_to_deg(atan2(-along.y, absf(along.x)))
+	_check(unsaid.is_empty() and lifted.size() >= 14,
+		"every buddy made of pictures (%d) says where its face is in its fishing clips (\"faces\"): %s" % [lifted.size(), unsaid])
+	_check(crossed.is_empty(), "held up as high as it goes (up to the top of a cast), no buddy's rod crosses its face: %s" % [crossed])
+	_check(held_back.is_empty(), "and no buddy's face holds its rod back as it waits for a bite or reels in: %s" % [held_back])
+	_check(lifted.get("kori", 0.0) > 87.0 and lifted.get("dracula", 0.0) > 87.0 and lifted.get("twiga", 90.0) < 80.0
+		and lifted.get("hana", 90.0) < 80.0,
+		"one whose hands are out to its side still lifts its rod to 88 degrees to land a catch (Kori %.0f, Dracula %.0f), one with them under its chin less (Twiga %.0f, Hana %.0f)"
+		% [lifted.get("kori", 0.0), lifted.get("dracula", 0.0), lifted.get("twiga", 0.0), lifted.get("hana", 0.0)])
+	# The rule itself: a face right above the hands lets the rod up to where it just misses it; one
+	# behind the buddy or below the rod never holds it back; the same either way round.
+	var above := FishingRod.steepest(Vector2(0.0, -0.3), Vector3(0.0, 0.65, 0.15), 1.0)
+	var just := 90.0 - rad_to_deg(asin((0.15 + FishingRod.WIDTH.x / 2.0) / 0.35))
+	var mirrored := FishingRod.steepest(Vector2(-0.18, -0.3), Vector3(0.06, 0.59, 0.21), -1.0)
+	var unmirrored := FishingRod.steepest(Vector2(0.18, -0.3), Vector3(0.06, 0.59, 0.21), 1.0)
+	_check(is_equal_approx(above, just) and is_inf(FishingRod.steepest(Vector2(0.4, -0.45), Vector3(-0.05, 0.43, 0.18), 1.0))
+		and is_inf(FishingRod.steepest(Vector2(0.2, -0.6), Vector3(0.3, 0.3, 0.1), 1.0))
+		and FishingRod.steepest(Vector2(0.0, -0.6), Vector3(0.0, 0.62, 0.15), 1.0) == FishingRod.HOLD_ANGLE
+		and FishingRod.steepest(Vector2(0.0, -0.3), Vector3(0.3, 0.55, 0.12), 1.0) == FishingRod.HOLD_ANGLE
+		and is_equal_approx(mirrored, unmirrored) and mirrored > FishingRod.HOLD_ANGLE and mirrored < 80.0,
+		"the rod goes up to where it just misses a face above the hands (%.1f degrees), never lower than it waits at, and is held back by none behind or below (%.1f either way round)" % [above, mirrored])
+
+
 ## Runs [param fishing] (and its brain) for [param seconds] at 60 frames a second; [param also]
 ## are more brains that move with it, and [param catches] what lies about.
 func _fish_for(fishing: Fishing, seconds: float, now: Array, also: Array = [], catches: Array[FishingCatch] = []) -> void:
@@ -10667,6 +10749,7 @@ func _test_fishing() -> void:
 			if dance.id == "dance_" + MateBrain.FISH_HOLD_CLIP or dance.id == "dance_" + MateBrain.FISH_REEL_CLIP:
 				problems.append("%s dances %s" % [info.id, dance.id])
 	_check(pictures >= 14 and problems.is_empty(), "every buddy made of pictures (%d) holds a rod in its own fishing clips: %s" % [pictures, problems])
+	_check_rods_clear_of_faces(library, clock, conductor)
 	_check(SpritePackLoader.normalise_key("fish_hold")[0] == "fish_hold" and SpritePackLoader.normalise_key("Fish Reel_10x2")
 		== ["fish_reel", 10, 2], "fish_hold and fish_reel are clips for fishing, not dances")
 
@@ -10680,7 +10763,8 @@ func _test_fishing() -> void:
 	sheet.save_png(packs.path_join("idle.png"))
 	sheet.save_png(packs.path_join("fish_hold.png"))
 	var manifest := FileAccess.open(packs.path_join("character.json"), FileAccess.WRITE)
-	manifest.store_string("{\"clips\": {\"fish_hold\": {\"file\": \"fish_hold.png\", \"anchor\": [20, 60], \"grip\": [30, 32]}, "
+	manifest.store_string("{\"faces\": {\"fish_reel\": [0.1, 0.6, 0.2], \"fish_hold\": [0, \"up\", 0.2], \"idle\": [0, 0.6, 0]}, "
+		+ "\"clips\": {\"fish_hold\": {\"file\": \"fish_hold.png\", \"anchor\": [20, 60], \"grip\": [30, 32]}, "
 		+ "\"fish_reel\": {\"file\": \"idle.png\", \"grip\": \"nonsense\"}}}")
 	manifest.close()
 	var made: Variant = SpritePackLoader.load_pack("grips", packs)
@@ -10694,11 +10778,18 @@ func _test_fishing() -> void:
 	source.has_grip = true
 	source.grip = Vector2(30, 32)
 	_check(source.to_manifest().get("grip") == [30.0, 32.0], "and it is kept when the pack is saved again (%s)" % [source.to_manifest()])
+	var faces: Dictionary = (made as SpriteCharacter).faces if made is SpriteCharacter else {}
+	_check(faces.keys() == ["fish_reel"] and (faces["fish_reel"] as Vector3).is_equal_approx(Vector3(0.1, 0.6, 0.2))
+		and (made as SpriteCharacter).face_round("fish_reel").is_equal_approx(Vector3(0.1, 0.6, 0.2))
+		and (made as SpriteCharacter).face_round("fish_hold").is_equal_approx(Vector3(0.0, 0.5 + CharacterBase.FACE_ABOVE_MOUTH, CharacterBase.FACE_RADIUS)),
+		"\"faces\" says where the face is in each fishing clip; one that is not three numbers, or has no size, is ignored, and the face is then taken to be round the mouth (%s)" % [faces])
 	if made is SpriteCharacter:
 		(made as SpriteCharacter).close()
 	var report := PackChecker.report_for_folder(packs)
 	_check(report.contains("hand on the rod at") and report.contains("fish_reel has no \"grip\"") and not report.contains("Everything looks good"),
 		"Check characters says where each fishing clip's hand is, and which has none (its rod is then propped on a stick)")
+	_check(report.contains("does not say where the face is in fish_hold") and not report.contains("where the face is in fish_reel"),
+		"and in which a hand on the rod has no face said for it (the rod held up may then cross it)")
 
 	# The rod: held at the grip, pointing the way the buddy faces, as long as the preview tool says.
 	var kori := library.load_character("kori") as SpriteCharacter
@@ -10805,7 +10896,8 @@ func _test_fishing() -> void:
 	_check(absf(into + waited - wait) <= 1.0 / 30.0, "and the bite comes when it was meant to: %.1f seconds into the wait" % (into + waited))
 	_check(per_second <= Fishing.WAITING_FPS + 0.5 and busy_frames == 0,
 		"while it waits, what is drawn changes only %.1f times a second, and the app may rest" % per_second)
-	_check(fishing.alert > 0.0 and fisher.reeling and fisher.fishing_busy, "a bite: a \"!\" over its head, and it starts to reel in")
+	_check(fishing.alert > 0.0 and fisher.reeling and fisher.fishing_busy and fisher.clip() == MateBrain.FISH_REEL_CLIP,
+		"a bite: a \"!\" over its head, and it starts to reel in, in its fish_reel clip from that very frame")
 	# (The rod goes on smoothly from the bite into reeling in: in the first frame of reeling in its
 	# tip moves no more than a couple of pixels.)
 	var tip_was := FishingRod.tip(fisher, fishing.rod_angle, fishing.rod_bend)
@@ -10830,10 +10922,72 @@ func _test_fishing() -> void:
 	var caught_events := events.filter(func(e: Array) -> bool: return e[0] == "catch")
 	_check(landed.size() == 1 and caught_events.size() == 1 and fishing.hooked < 0 and ["boot", "coin"].has(caught_events[0][1]),
 		"it comes off the hook onto the bank, and the catch is told: %s" % [caught_events])
-	_fish_for(fishing, Fishing.CHEER_SECONDS + 0.5, now, [], landed)
-	_check(fishing.phase == Fishing.Phase.CASTING or fishing.phase == Fishing.Phase.WAITING, "then it casts again")
-	_check(landed[0].asleep and landed[0].pos.y < fisher.floor_y and landed[0].pos.x > fisher.left_x and landed[0].pos.x < fisher.right_x,
-		"its catch has come to rest on the floor")
+	# Then it fetches it: it lets it come to rest, puts its rod down and goes up to it (without
+	# knocking it), bends down and lifts it into its hands, shakes its head at a boot or cheers at a
+	# coin with it there, and the catch vanishes. Back at its spot it takes up its rod, facing the
+	# pond again, and casts again.
+	var caught: FishingCatch = landed[0]
+	var stood := fisher.foot_x
+	var phases := {}
+	var set_off := false
+	var lay_still_first := false
+	var lay_at := Vector2.ZERO
+	var picked_from := Vector2.INF
+	var rod_while_down := false
+	var needless_draws := 0  # (the pond's window drawn again with nothing new in it, the rod down)
+	var taken_up_float := INF  # (how far the float hangs from under the rod's tip as it takes it up again)
+	var held_right := true
+	var reacted := false
+	var serial_was := fishing.serial
+	var down_was := false
+	var in_hands := true
+	var held_frames := 0
+	var walked := 0.0
+	for i in range(60 * 12):
+		_fish_for(fishing, 1.0 / 60.0, now, [], landed)
+		if fishing.phase == Fishing.Phase.TAKING_UP and not phases.has(Fishing.Phase.TAKING_UP):
+			taken_up_float = fishing.float_at.distance_to(fishing.hang_point())
+		phases[fishing.phase] = true
+		if fishing.rod_down() and not set_off:
+			set_off = true
+			lay_still_first = caught.asleep
+			lay_at = caught.pos
+		if fishing.phase == Fishing.Phase.PICKING_UP and picked_from == Vector2.INF:
+			picked_from = fishing.get("_pick_from")
+		if down_was and fishing.rod_down() and fishing.serial != serial_was and fishing.ripples.is_empty() and fishing.drops.is_empty():
+			needless_draws += 1
+		serial_was = fishing.serial
+		down_was = fishing.rod_down()
+		# (Its catch in its hands, or away from its spot, it has no rod; and a rod drawn is always
+		# in its hand, never propped on a stick, Kori having a grip in each of its clips for it.)
+		var rod_drawn := fishing.holding()
+		rod_while_down = rod_while_down or (rod_drawn and (fishing.carrying != null or absf(fisher.foot_x - stood) > 0.1 * fisher.height))
+		if rod_drawn and not FishingRod.pose(fisher, fisher.get_character(), Vector2(fisher.foot_x, fisher.foot_y), fisher.height, fishing.rod_angle, fishing.rod_bend).held:
+			rod_while_down = true
+		if fishing.phase == Fishing.Phase.CHEERING and fishing.carrying != null and caught.picked < 0.0:
+			held_frames += 1
+			in_hands = in_hands and caught.pos.distance_to(fishing.held_at()) < 1.0
+			# (Where Kori's hand is in its clip, mirrored the way it faces: the catch hangs just below.)
+			var grip := kori.grip(FishingRod.frame_of(fisher, fisher.height))
+			var hand := Vector2(fisher.foot_x, fisher.foot_y) + Vector2(grip.x * fisher.facing * kori.natural_facing, grip.y) * fisher.height
+			held_right = held_right and absf(caught.pos.x - hand.x) < 0.15 * fisher.height and caught.pos.y > hand.y - 0.1 * fisher.height \
+					and caught.pos.y < hand.y + 0.3 * fisher.height and caught.pos.y < fisher.floor_y - 0.15 * fisher.height
+			reacted = reacted or (float(fisher.get("_refuse_t")) < 0.8 if caught.kind == FishingCatch.Kind.BOOT else float(fisher.get("_poke_t")) < 0.9)
+		walked = maxf(walked, absf(fisher.foot_x - stood))
+		if fishing.phase == Fishing.Phase.WAITING:
+			break
+	_check(set_off and lay_still_first and picked_from.distance_to(lay_at) < 1.0 and phases.has(Fishing.Phase.FETCHING)
+		and phases.has(Fishing.Phase.PICKING_UP),
+		"then it fetches its catch: once that has come to rest it puts its rod down and goes up to it, without knocking it (%.0f px from its spot)" % walked)
+	_check(needless_draws == 0, "with its rod put down, the pond's window is drawn again only when the pond changes (%d times with nothing new)" % needless_draws)
+	_check(held_right and reacted, "it holds it up off the floor, hanging just below its hand (where its clip has it), and %s" % [
+			"cheers (a hop)" if caught.kind == FishingCatch.Kind.COIN else "shakes its head"])
+	_check(phases.has(Fishing.Phase.CHEERING) and held_frames > 30 and in_hands and caught.gone() and fishing.carrying == null and not rod_while_down,
+		"it lifts it into its hands, %s with it there, and the catch vanishes (its rod is not drawn meanwhile)" % [
+			"cheers" if caught.kind == FishingCatch.Kind.COIN else "shakes its head"])
+	_check(taken_up_float < 0.5, "the frame it takes up its rod again, the float hangs from its tip, in its hand (%.1f px off)" % taken_up_float)
+	_check(fishing.phase == Fishing.Phase.WAITING and phases.has(Fishing.Phase.TAKING_UP) and absf(fisher.foot_x - stood) <= 0.05 * fisher.height
+		and fisher.facing == fishing.side and fishing.holding(), "back at its spot, facing the pond, it takes up its rod and casts again")
 
 	# Only boots and coins, coins rarer.
 	var kinds := {}
@@ -11298,40 +11452,121 @@ func _test_fishing_app() -> void:
 		"while it fishes, the menu has Stop fishing, and no treats")
 	var resting := 0
 	var busy := 0
-	var caught := 0
-	for i in range(60 * 12):
-		stage._process(1.0 / 60.0)
-		app._process(1.0 / 60.0)
-		if session.phase == Fishing.Phase.WAITING:
-			resting += 1 if stage.activity() == 1 else 0
-		elif session.phase == Fishing.Phase.REELING:
-			busy += 1 if stage.activity() == 2 else 0
-	_check(resting > 0 and busy > 0, "waiting for a bite counts as resting for the frame rate, reeling in does not")
 	var ponds := 0
 	var pond_window: Window = null
-	for child in view.get_children():
-		if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas:
-			ponds += 1
-			pond_window = child
-	_check(ponds == 1 and not Rect2i(pond_window.position, pond_window.size).intersects(stage.screen_rect())
-		and Rect2(Vector2(pond_window.position), Vector2(pond_window.size)).encloses(session.pond),
-		"the pond has a window of its own, beside the mate's and not over it, holding the whole pond")
-	_check(app.catches.size() >= 1 and app.achievements.value("catches") == app.catches.size()
-		and app.achievements.value("boots") + app.achievements.value("coins") == app.catches.size()
+	var beside := false
+	var own_window := false  # a catch lying on the bank has a window of its own...
+	var hidden_in_hands := false  # ...which hides once it is in the buddy's hands (the buddy draws it)
+	var outside := 0.0  # (how far the catch in its hands ever reached out of the buddy's window)
+	var handed_over := ""  # (whether the mate's window was up to date in the frame the catch came into its hands)
+	var covered_while_held := false
+	var over_pond := ""
+	var hole_room := false
+	var clickable_in_hands := false
+	var shown_while_held := true
+	var back := false
+	for i in range(60 * 30):
+		stage._process(1.0 / 60.0)
+		var had := session.carrying
+		# (Here every frame runs in one frame of the engine's: as if the mate had just been drawn, so
+		# that only a redraw asked for after its own frame counts.)
+		stage.set("_queued_frame", -1)
+		stage.set("_shown", stage.view.picture())
+		app._process(1.0 / 60.0)
+		if had == null and session.carrying != null and handed_over == "":
+			var shown: MatePicture = stage.get("_shown")
+			# (To be drawn again this frame, as it is now: with the catch in its hands.)
+			handed_over = "up to date" if int(stage.get("_queued_frame")) == Engine.get_process_frames() and shown != null \
+					and shown.key == stage.view.picture().key else "a frame late"
+		if session.phase == Fishing.Phase.WAITING:
+			resting += 1 if stage.activity() == 1 else 0
+			if pond_window == null:
+				for child in view.get_children():
+					if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas:
+						ponds += 1
+						pond_window = child
+				beside = pond_window != null and not Rect2i(pond_window.position, pond_window.size).intersects(stage.screen_rect()) \
+						and Rect2(Vector2(pond_window.position), Vector2(pond_window.size)).encloses(session.pond)
+		elif session.phase == Fishing.Phase.REELING:
+			busy += 1 if stage.activity() == 2 else 0
+		var windows: Dictionary = view.get("_catches")
+		if session.phase == Fishing.Phase.FETCHING and not app.catches.is_empty() and windows.has(app.catches[0]):
+			own_window = own_window or (windows[app.catches[0]] as Window).visible
+		if session.carrying != null and session.carrying.picked < 0.0 and windows.has(session.carrying):
+			hidden_in_hands = not (windows[session.carrying] as Window).visible and stage.view.picture().lively
+			clickable_in_hands = clickable_in_hands or app.catch_at(session.carrying.pos) != null
+			if over_pond == "":
+				# (Held over the pond for a moment: the pond's window draws it too.)
+				var was_at := session.carrying.pos
+				session.carrying.pos = session.pond.get_center()
+				view.refresh()
+				var pond_canvas: Node = null
+				for child in view.get_children():
+					if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas:
+						pond_canvas = (child as Window).get_child(0)
+				var in_pond_boxes := (view.call("_pond_drawn", session) as Array).size() > 1
+				over_pond = "drawn there" if pond_canvas != null and int(pond_canvas.get("held")) == session.carrying.serial and in_pond_boxes else "hidden"
+				session.carrying.pos = was_at
+				view.refresh()
+				# (On Windows the hole for clicks keeps clear of it, with room for a frame's move.)
+				var boxes: Array = stage.call("_held_up_boxes")
+				var body := Rect2(session.carrying.pos - Vector2(stage.window.position), Vector2.ZERO)
+				for corner in session.carrying.corners_now():
+					body = body.expand(corner - Vector2(stage.window.position))
+				hole_room = not boxes.is_empty() and (boxes[0] as Rect2).encloses(body.grow(0.04 * stage.brain.height))
+				# (The hole the window really uses: clear of it beside it, and none over it.)
+				var beside_it: Rect2 = stage.call("_hole_for", body.position - Vector2(10.0, -0.5 * body.size.y), 1.0, false)
+				var over_it: Rect2 = stage.call("_hole_for", body.get_center(), 1.0, false)
+				hole_room = hole_room and not beside_it.intersects(body) and not over_it.has_area()
+			if not covered_while_held:
+				covered_while_held = true
+				view.set_covered([] as Array[Rect2i])  # (a full-screen game gone from another screen)
+				shown_while_held = (windows[session.carrying] as Window).visible
+			var held := session.carrying
+			var box := Rect2(held.pos - Vector2.ONE * held.reach(), Vector2.ONE * held.reach() * 2.0)
+			var drawn_in := Rect2(stage.screen_rect())
+			outside = maxf(outside, maxf(maxf(drawn_in.position.x - box.position.x, box.end.x - drawn_in.end.x),
+					maxf(drawn_in.position.y - box.position.y, box.end.y - drawn_in.end.y)))
+		if session.catches >= 1 and session.phase == Fishing.Phase.WAITING:
+			back = true
+			break
+	_check(resting > 0 and busy > 0, "waiting for a bite counts as resting for the frame rate, reeling in does not")
+	_check(ponds == 1 and beside, "the pond has a window of its own, beside the mate's and not over it, holding the whole pond")
+	_check(session.catches >= 1 and app.achievements.value("catches") == session.catches
+		and app.achievements.value("boots") + app.achievements.value("coins") == session.catches
 		and app.achievements.value("fishing_trips") == 1 and app.achievements.is_unlocked("GONE_FISHING"),
-		"the trip and what it catches count towards the achievements (%d caught)" % app.catches.size())
-	var windows := 0
-	for child in view.get_children():
-		if child is Window and (child as Window).get_child(0) is FishingView.CatchCanvas:
-			windows += 1
-	_check(windows == app.catches.size(), "each catch lying about has a window of its own")
-	# A click on a catch, as its window passes it on (the desktop tour clicks one for real).
-	var first: FishingCatch = app.catches[0]
+		"the trip and what it catches count towards the achievements (%d caught)" % session.catches)
+	_check(own_window and hidden_in_hands and covered_while_held and not shown_while_held,
+		"a catch lying on the bank has a window of its own, which hides once the buddy has it in its hands (the desktop tour checks that the buddy's window draws it), and stays hidden when a full-screen game comes or goes")
+	_check(outside <= 0.0, "and all the while it is in its hands, from the moment it is picked up, it is inside the buddy's window (%.0f px out)" % outside)
+	_check(handed_over == "up to date", "the buddy's window is asked to draw it again in the very frame its own window hides (%s)" % handed_over)
+	_check(not clickable_in_hands, "in the buddy's hands a catch takes no clicks: they are the buddy's")
+	_check(over_pond == "drawn there", "held over the pond, a catch is drawn by the pond's window too, at the same place, so the pond never hides it (%s)" % over_pond)
+	_check(hole_room, "and on Windows the hole for clicks keeps clear of a catch in a mate's hands, with room for where it moves next")
+	# On Windows the hole round the pointer that lets clicks through a mate's window stops it being
+	# drawn there too: it keeps clear of a catch the mate holds up, and there is none over it.
+	var held_box := Rect2(100.0, 100.0, 40.0, 40.0)
+	var beside_it := MateStage.hole_round(Vector2(90.0, 120.0), 44, [held_box])
+	var over_it := MateStage.hole_round(Vector2(120.0, 120.0), 44, [held_box])
+	var nothing_held := MateStage.hole_round(Vector2(90.0, 120.0), 44, [])
+	_check(beside_it.has_area() and not beside_it.intersects(held_box) and beside_it.has_point(Vector2(90.0, 120.0))
+		and not over_it.has_area() and nothing_held.size == Vector2(44.0, 44.0) and nothing_held.intersects(held_box),
+		"on Windows, the hole for clicks round the pointer keeps clear of a catch the mate holds up, and there is none over it")
+	_check(back and app.catches.is_empty() and (view.get("_catches") as Dictionary).is_empty(),
+		"once it has vanished and the buddy is back fishing, nothing of it is left: no catch and no window")
+	# A click on a catch lying about, as its window passes it on (the desktop tour clicks one for real).
+	var first := FishingCatch.make(FishingCatch.Kind.COIN, Vector2(stage.brain.foot_x - 3.0 * stage.brain.height, stage.brain.floor_y - 15.0),
+		Vector2.ZERO, stage.brain.height, stage.brain)
+	var kicked := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(stage.brain.foot_x - 4.0 * stage.brain.height, stage.brain.floor_y - 25.0),
+		Vector2.ZERO, stage.brain.height, stage.brain)
+	app.catches.append(first)
+	app.catches.append(kicked)
 	for i in range(120):
 		app._process(1.0 / 60.0)
-	var was_coin := first.kind == FishingCatch.Kind.COIN
 	app.click_catch(first, first.pos)
-	_check(first.picked >= 0.0 if was_coin else not first.asleep, "a click on a catch kicks a boot or picks up a coin")
+	app.click_catch(kicked, kicked.pos)
+	_check(first.picked >= 0.0 and not kicked.asleep and kicked.vel.length() > stage.brain.height,
+		"a click on a catch lying about kicks a boot or picks up a coin")
 	# A catch lying in front of the mate: a click there is on the catch, whichever window is on top.
 	var near := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(stage.brain.foot_x + 0.3 * stage.brain.height, stage.brain.floor_y - 20.0),
 		Vector2.ZERO, stage.brain.height, stage.brain)
@@ -11421,8 +11656,8 @@ func _test_fishing_in_a_room() -> void:
 		app._process(1.0 / 60.0)
 		var session := app.fishing_of(stage)
 		reeled = reeled or (session != null and session.phase == Fishing.Phase.REELING)
-		if not app.catches.is_empty() and app.catches[0].asleep:
-			break  # (its first catch has come to rest)
+		if not app.catches.is_empty() and (app.catches[0].asleep or app.catches[0].carried):
+			break  # (its first catch has come to rest, or the buddy has it already)
 	var windows := 0
 	for child in view.get_children():
 		if child is Window:
@@ -11436,9 +11671,9 @@ func _test_fishing_in_a_room() -> void:
 	if first != null:
 		for p in first.corners_now():
 			lowest = maxf(lowest, p.y)
-	_check(reeled and first != null and first.asleep and first.floor_y == stage.brain.floor_y and lowest <= stage.brain.floor_y + 1.0
-		and first.pos.x >= stage.brain.left_x and first.pos.x <= stage.brain.right_x,
-		"it reels in, and what it lands first comes to rest in the room, on its floor or held up by the buddy (%d caught, lowest at %.0f, the floor at %.0f)" % [
+	_check(reeled and first != null and (first.asleep or first.carried) and first.floor_y == stage.brain.floor_y
+		and lowest <= stage.brain.floor_y + 1.0 and first.pos.x >= stage.brain.left_x and first.pos.x <= stage.brain.right_x,
+		"it reels in, and what it lands first comes down in the room, on its floor or held up by the buddy, and stays there till the buddy picks it up (%d caught, lowest at %.0f, the floor at %.0f)" % [
 			app.catches.size(), lowest, stage.brain.floor_y])
 	# A boot lying behind the mate (the layer is drawn under the mates): a tap on the mate's body is
 	# the mate's, and one beside it, on the boot, is the boot's.
@@ -11480,6 +11715,47 @@ func _test_fishing_in_a_room() -> void:
 	stage._unhandled_input(off_coin)
 	_check(near_body and beside.picked >= 0.0 and taps[0] == 1,
 		"and a tap on a coin resting against its side picks the coin up, and does not poke the mate")
+	# Over a minute's fishing it fetches what it catches, from the bank in front of it (inside a
+	# room the pond leaves room for one), and never wades in. (Now and then one slides off the buddy
+	# and on out onto the water, out of its reach: that one it leaves lying.)
+	var session := app.fishing_of(stage)
+	var bank := 0.0  # (between the front of the buddy, where it fishes from, and its pond, in its heights)
+	if session != null:
+		var front: float = (session.get("_stood") as Vector2).x + session.side * MateCrowd.half_width(stage.brain)
+		bank = ((session.pond.position.x if session.side > 0 else session.pond.end.x) - front) * session.side / stage.brain.height
+	_check(bank >= 0.4, "inside a room its pond leaves a bank in front of it for its catch to land on (%.2f heights)" % bank)
+	var landed: Array[FishingCatch] = []
+	var landed_when := []  # (an Array, which the lambda below shares rather than copies)
+	var carried := {}
+	var waded := false
+	var clock_now := [0.0]
+	if session != null:
+		session.landed.connect(func(c: FishingCatch) -> void:
+			landed.append(c)
+			landed_when.append(clock_now[0]))
+		for i in range(60 * 60):
+			stage._process(1.0 / 60.0)
+			app._process(1.0 / 60.0)
+			clock_now[0] += 1.0 / 60.0
+			for c in landed:
+				if c.carried:
+					carried[c] = true
+			var x := stage.brain.foot_x
+			waded = waded or (session.rod_down() and x > session.pond.position.x and x < session.pond.end.x)
+	var due := 0  # (landed long enough ago to have been fetched)
+	var fetched := 0
+	var left := PackedStringArray()
+	var left_on_land := 0
+	for k in range(landed.size()):
+		if landed_when[k] <= clock_now[0] - 12.0:
+			due += 1
+			fetched += 1 if carried.has(landed[k]) else 0
+			if not carried.has(landed[k]):
+				var x := landed[k].pos.x
+				left.append("landed at %.1f s, lying at (%.0f, %.0f), asleep %s" % [landed_when[k], x, landed[k].pos.y, landed[k].asleep])
+				left_on_land += 0 if session != null and x > session.pond.position.x and x < session.pond.end.x else 1
+	_check(session != null and due >= 3 and fetched >= due - 1 and left_on_land == 0 and not waded,
+		"inside a room it fetches what it catches (%d of %d over a minute), from the bank in front of its pond, never wading in; any left lie out on the water %s" % [fetched, due, left])
 	Fishing.wait_scale = 1.0
 	app.stop_fishing(stage)
 	for i in range(60):
@@ -11493,6 +11769,860 @@ func _test_fishing_in_a_room() -> void:
 	app.room.free()
 	app.library.close_all()
 	app.free()
+
+## A buddy with something in its hands (Twiga's twig, Lark's lute, Rowan's sword): it puts it away
+## before it fishes and takes it out again after, with clips of its own, and walks and stands
+## without it in between. The clips are known for what they are, and played once.
+func _test_fishing_props() -> void:
+	print("Fishing: putting away what it holds")
+	var problems := PackedStringArray()
+	for key: String in ["fish_stow", "fish_unstow", "fish_walk"]:
+		if SpritePackLoader.normalise_key(key + "_10x2")[0] != key:
+			problems.append(key)
+	var picture := Image.create_empty(40, 60, false, Image.FORMAT_RGBA8)
+	picture.fill_rect(Rect2i(10, 10, 20, 50), Color.ORANGE)
+	var whole := SCRATCH.path_join("props_whole")
+	DirAccess.make_dir_recursive_absolute(whole)
+	for key: String in ["idle", "fish_hold", "fish_stow", "fish_unstow", "fish_walk"]:
+		picture.save_png(whole.path_join(key + ".png"))
+	var made: Variant = SpritePackLoader.load_pack("props_whole", whole)
+	var props := made as SpriteCharacter
+	if props == null:
+		problems.append("the pack: %s" % [made])
+	else:
+		for key: String in ["fish_stow", "fish_unstow", "fish_walk"]:
+			var clip := props.get_clip(key).frames(true) if props.has_clip(key) else null
+			if clip == null or clip.loop != (key == "fish_walk"):
+				problems.append("%s plays %s" % [key, "once" if clip != null and not clip.loop else "over and over" if clip != null else "not at all"])
+		if not props.dance_clips.is_empty():
+			problems.append("dances %s" % [props.dance_clips.map(func(d: DanceClip) -> String: return d.id)])
+		props.close()
+	_check(problems.is_empty(), "fish_stow, fish_unstow and fish_walk are clips for fishing, not dances, and the first two are played once: %s" % [problems])
+	var packs := SCRATCH.path_join("props")
+	DirAccess.make_dir_recursive_absolute(packs)
+	for key: String in ["idle", "fish_hold", "fish_stow", "fish_walk"]:
+		picture.save_png(packs.path_join(key + ".png"))
+	var report := PackChecker.report_for_folder(packs)
+	_check(report.contains("but no fish_unstow") and report.contains("but no fish_reel") == false and not report.contains("but no fish_walk")
+		and report.contains("plays once"), "Check characters says which of them a buddy that puts something away is missing")
+	var walking_only := SCRATCH.path_join("props_walk")
+	DirAccess.make_dir_recursive_absolute(walking_only)
+	for key: String in ["idle", "walk", "fish_walk"]:
+		picture.save_png(walking_only.path_join(key + ".png"))
+	_check(PackChecker.report_for_folder(walking_only).contains("fish_walk clip but no fish_stow"),
+		"and that a fish_walk clip with no fish_stow is never shown (nor is it a dance)")
+
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var prop := PropStandIn.new()
+	prop.coming = {"fish_stow": true}
+	var b := _standing_brain(prop, _quiet_settings(), clock, conductor, 600.0)
+	b.update(1.0 / 60.0)
+	b.face(1)
+	Fishing.wait_scale = 0.02
+	var f := Fishing.new(b, _seeded(70))
+	f.begin(Fishing.plan(b))
+	_fish_for(f, 0.5, now)
+	var stood_by := b.clip() == "idle" and b.clip_time > 0.4 and not f.holding() and not b.prop_away
+	prop.coming.erase("fish_stow")
+	_fish_for(f, 2.0 / 60.0, now)
+	var stowing := b.clip() == "fish_stow" and not f.holding()
+	var took := 0.0
+	while b.clip() == "fish_stow" and took < 3.0:
+		stowing = stowing and not f.holding()
+		_fish_for(f, 1.0 / 60.0, now)
+		took += 1.0 / 60.0
+	_check(stood_by and stowing, "it puts away what it holds with its fish_stow clip once that can be shown (till then it carries on with its idle clip), the rod not drawn meanwhile")
+	_check(absf(took - 1.2) < 0.1 and b.clip() == "fish_hold" and b.prop_away and f.holding(),
+		"and once it has (%.2f s, the clip's length), the rod is in its hands" % took)
+
+	# Sent fishing near the end of its idle clip, it finishes it, and puts its thing away from idle's
+	# first frame, where fish_stow starts, without a jump; further from the end, it starts at once.
+	for left: float in [1.5, 5.0]:
+		var late := _standing_brain(PropStandIn.new(), _quiet_settings(), clock, conductor, 900.0)
+		late.update(1.0 / 60.0)
+		late.face(1)
+		late.clip_time = PropStandIn.CLIPS["idle"] - left
+		var g := Fishing.new(late, _seeded(74))
+		g.begin(Fishing.plan(late))
+		var waited := 0.0
+		var idle_at := 0.0  # (where its idle clip was the frame before fish_stow came)
+		for i in range(60 * 4):
+			idle_at = fposmod(late.clip_time, PropStandIn.CLIPS["idle"])
+			_fish_for(g, 1.0 / 60.0, now)
+			if late.clip() == "fish_stow":
+				break
+			waited += 1.0 / 60.0
+		var soon := left <= Fishing.ROUND_WAIT
+		var from_first := idle_at < Fishing.ROUND_SLACK or idle_at > PropStandIn.CLIPS["idle"] - 1.0 / 30.0
+		_check(late.clip() == "fish_stow" and (absf(waited - left) < 0.1 and from_first if soon else waited < 0.1),
+			"sent fishing %.1f s from the end of its idle clip: %s (after %.2f s, idle at %.2f s)" % [left,
+				"it finishes it, and puts its thing away from idle's first frame, without a jump" if soon else "it puts its thing away at once", waited, idle_at])
+
+	# It walks to its catch, and back, in fish_walk, and stands in fish_hold meanwhile. (Its catch
+	# is put a little way off along the bank, for it to walk to.) Its rod is only ever drawn at the
+	# grip of a clip for it, from the frame it takes it up.
+	var walked_clips := {}
+	var stood_clips := {}
+	var caught: Array[FishingCatch] = []
+	f.landed.connect(func(one: FishingCatch) -> void: caught.append(one))
+	var moved_off := false
+	var state_was := -1
+	var rod_elsewhere := PackedStringArray()
+	for i in range(60 * 20):
+		_fish_for(f, 1.0 / 60.0, now, [], caught)
+		var settled := b.state == state_was  # (the clip catches up with a new state the frame after)
+		state_was = b.state
+		if f.holding() and b.clip() != "fish_hold" and b.clip() != "fish_reel" and not rod_elsewhere.has(b.clip()):
+			rod_elsewhere.append(b.clip())
+		if f.phase == Fishing.Phase.FETCHING and not f.rod_down() and not caught.is_empty() and not moved_off:
+			moved_off = true
+			caught[0].pos = Vector2(b.foot_x - f.side * 1.6 * b.height, b.floor_y - 0.5 * caught[0].size)
+			caught[0].vel = Vector2.ZERO
+			caught[0].spin = 0.0
+		if f.rod_down() and settled:
+			if b.state == MateBrain.State.WALK:
+				walked_clips[b.clip()] = true
+			elif b.state == MateBrain.State.IDLE or f.phase == Fishing.Phase.PICKING_UP:
+				stood_clips[b.clip()] = true
+		if f.catches >= 1 and f.phase == Fishing.Phase.WAITING:
+			break
+	Fishing.wait_scale = 1.0
+	_check(moved_off and f.catches >= 1 and walked_clips.keys() == ["fish_walk"] and not stood_clips.has("idle") and b.prop_away,
+		"with it put away, it fetches its catch walking in fish_walk and standing in fish_hold: %s, %s" % [walked_clips.keys(), stood_clips.keys()])
+	_check(rod_elsewhere.is_empty(), "and its rod is drawn only with the clips that hold it, from the frame it takes it up again: %s" % [rod_elsewhere])
+
+	# Stopped, it takes it out again with fish_unstow (the rod gone at once), then stands as before.
+	prop.coming = {"fish_unstow": true}
+	f.stop()
+	_fish_for(f, 0.3, now)
+	var held_on := b.clip() == "fish_hold" and not f.holding() and f.running()
+	prop.coming.clear()
+	_fish_for(f, 2.0 / 60.0, now)
+	var unstowing := b.clip() == "fish_unstow" and not b.prop_away
+	var out := 0.0
+	while f.running() and out < 3.0:
+		_fish_for(f, 1.0 / 60.0, now)
+		out += 1.0 / 60.0
+	_fish_for(f, 1.0 / 60.0, now)
+	_check(held_on and unstowing and absf(out - 1.0) < 0.1 and b.clip() == "idle" and b.state == MateBrain.State.IDLE and b.fish_step == "",
+		"stopped, it takes it out again with fish_unstow once that can be shown (%.2f s), the rod gone at once, then stands as before" % out)
+
+	# Stopped before its fish_stow could be shown: it stands as it was, with no rod, and never puts
+	# its thing away. Stopped half way through putting it away: it finishes, then takes it out again
+	# with fish_unstow. No rod either way.
+	for when: String in ["before", "half way through"]:
+		var early := PropStandIn.new()
+		early.coming = {"fish_stow": true} if when == "before" else {}
+		var e := _standing_brain(early, _quiet_settings(), clock, conductor, 600.0)
+		e.update(1.0 / 60.0)
+		e.face(1)
+		var h := Fishing.new(e, _seeded(72))
+		h.begin(Fishing.plan(e))
+		_fish_for(h, 0.3 if when == "before" else 0.6, now)
+		var step_then := e.fish_step
+		h.stop()
+		var seen := PackedStringArray()
+		var rod_frames := 0
+		for i in range(60 * 4):
+			_fish_for(h, 1.0 / 60.0, now)
+			if seen.is_empty() or seen[seen.size() - 1] != e.clip():
+				seen.append(e.clip())
+			rod_frames += 1 if h.holding() else 0
+			if not h.running():
+				break
+		_fish_for(h, 2.0 / 60.0, now)
+		if seen[seen.size() - 1] != e.clip():
+			seen.append(e.clip())
+		var wanted := ["idle"] if when == "before" else ["fish_stow", "fish_unstow", "idle"]
+		_check(Array(seen) == wanted and rod_frames == 0 and not e.prop_away and e.state == MateBrain.State.IDLE and step_then == ("idle" if when == "before" else "stow"),
+			"stopped %s putting away what it holds: %s, with no rod (%s)" % [when, "it stands as it was" if when == "before" else "it finishes, then takes it out again", seen])
+
+	# Carried off as it fishes: the rod goes, and it has its thing back at once (it shows it carried).
+	var c := _standing_brain(PropStandIn.new(), _quiet_settings(), clock, conductor, 900.0)
+	c.update(1.0 / 60.0)
+	c.face(1)
+	var g := Fishing.new(c, _seeded(71))
+	g.begin(Fishing.plan(c))
+	_fish_for(g, 2.5, now)
+	var was_away := c.prop_away
+	c.begin_drag()
+	_fish_for(g, 0.2, now)
+	var no_unstow := not c.prop_away and c.clip() != "fish_unstow"
+	c.end_drag()
+	_fish_for(g, 2.0, now)
+	_check(was_away and no_unstow and not g.running(), "carried off as it fishes, it has its thing back at once, with no fish_unstow")
+
+	# Changed into another buddy as it takes its thing out again (one with things to put away too):
+	# the new one has nothing put away, and stands as itself at once, its idle clip running, with no
+	# fish_unstow and no rod.
+	var d := _standing_brain(PropStandIn.new(), _quiet_settings(), clock, conductor, 1200.0)
+	d.update(1.0 / 60.0)
+	d.face(1)
+	var k := Fishing.new(d, _seeded(73))
+	k.begin(Fishing.plan(d))
+	_fish_for(k, 2.5, now)
+	var put_away := d.prop_away
+	k.stop()
+	_fish_for(k, 2.0 / 60.0, now)
+	var unstowing_then := d.clip() == "fish_unstow"
+	d.set_character(PropStandIn.new())
+	var clips_after := PackedStringArray()
+	var idle_ran := 0.0
+	var rod_after := 0
+	for i in range(60 * 2):
+		_fish_for(k, 1.0 / 60.0, now)
+		if clips_after.is_empty() or clips_after[clips_after.size() - 1] != d.clip():
+			clips_after.append(d.clip())
+		if k.running() and d.clip() == "idle":
+			idle_ran = maxf(idle_ran, d.clip_time)
+		rod_after += 1 if k.holding() else 0
+		if not k.running():
+			break
+	_check(put_away and unstowing_then and not clips_after.has("fish_unstow") and not clips_after.has("fish_hold")
+		and idle_ran > 0.2 and rod_after == 0 and not k.running() and not d.prop_away,
+		"changed into another buddy as it takes its thing out again: it stands as the new one at once, its idle clip running, with no fish_unstow and no rod (%s)" % [clips_after])
+
+
+## What a buddy does to fetch its catch when things get in the way: a boot kicked further off as it
+## goes, or back at it, a coin the player picks up first, a catch too far off or out on its pond, a
+## mate in its way there or back, a pat, a treat or a break reminder on the way, being stopped or
+## picked up as it goes or with its catch in its hands, and the app taking it for a game. (Each
+## catch is put down on the bank behind the buddy, away from its pond, so that it has a walk to
+## make: landed ones mostly lie between it and its pond, within its reach. See _just_landed.)
+func _test_fishing_fetch() -> void:
+	print("Fishing: fetching the catch")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	Fishing.wait_scale = 0.02
+
+	# A boot kicked further along the bank as it goes for it: it goes after it without stopping,
+	# and picks it up where it came to rest. Meanwhile the other mates leave its spot free.
+	var one := _just_landed(library, clock, conductor, now, 900.0, 80, FishingCatch.Kind.BOOT, 1.6)
+	var b: MateBrain = one[0]
+	var f: Fishing = one[1]
+	var boot: FishingCatch = one[2]
+	var away := -f.side  # (the way to its catch from where it fishes)
+	var kicked_from := NAN
+	var picked_at := Vector2.INF  # (where it stood, and where the boot lay, as it picked it up)
+	var tries := 0
+	var spot_kept := true
+	var fishing_all_along := true
+	for i in range(60 * 12):
+		_fish_for(f, 1.0 / 60.0, now, [], [boot] as Array[FishingCatch])
+		if f.rod_down() and b.state == MateBrain.State.WALK and is_nan(kicked_from):
+			kicked_from = boot.pos.x
+			boot.asleep = false
+			boot.vel = Vector2(away * 2.5, -2.0) * b.height
+		tries = maxi(tries, f.get("_retries"))
+		if f.phase == Fishing.Phase.FETCHING and f.rod_down():
+			var kept := b.reach()
+			spot_kept = spot_kept and kept.x <= 900.0 and kept.y >= 900.0
+			fishing_all_along = fishing_all_along and b.is_fishing()
+		if f.phase == Fishing.Phase.PICKING_UP and not picked_at.is_finite():
+			picked_at = Vector2(b.foot_x, (f.get("_pick_from") as Vector2).x)
+		if boot.gone():
+			break
+	var further := (picked_at.y - kicked_from) * away
+	_check(boot.gone() and further > 0.5 * b.height and tries == 0
+		and absf(picked_at.y - picked_at.x) <= MateCrowd.half_width(b) + boot.reach() + 0.15 * b.height,
+		"a boot kicked further along the bank as it goes for it: it goes after it without stopping, and picks it up where it came to rest (%.0f px further on, %d stops)" % [further, tries])
+	_check(spot_kept and fishing_all_along and is_nan(b.keep_free_to) == (f.phase == Fishing.Phase.WAITING),
+		"on its way it is still fishing (a pat or a treat finds it so), and the other mates leave its spot free for it to come back to")
+
+	# A boot kicked back at it as it comes up: it waits for it to come down, and picks it up off the
+	# floor, not out of the air.
+	one = _just_landed(library, clock, conductor, now, 900.0, 86, FishingCatch.Kind.BOOT, 1.6)
+	b = one[0]
+	f = one[1]
+	var flying: FishingCatch = one[2]
+	away = -f.side
+	var thrown := false
+	var lifted_from := INF
+	for i in range(60 * 12):
+		_fish_for(f, 1.0 / 60.0, now, [], [flying] as Array[FishingCatch])
+		if not thrown and f.rod_down() and b.state == MateBrain.State.WALK and absf(b.foot_x - flying.pos.x) < 0.9 * b.height:
+			thrown = true
+			flying.asleep = false
+			flying.vel = Vector2(-away * 1.2, -3.0) * b.height
+		if f.phase == Fishing.Phase.PICKING_UP and lifted_from == INF:
+			lifted_from = b.floor_y - (f.get("_pick_from") as Vector2).y
+		if flying.gone():
+			break
+	_check(thrown and flying.gone() and lifted_from < 0.25 * b.height,
+		"a boot kicked back at it as it comes up: it waits for it to come down, and picks it up off the floor (%.2f heights up)" % (lifted_from / b.height))
+
+	# A drawn buddy (Remix) stopped on its way to its catch packs up as itself: it does not raise its
+	# arm for a rod it has not got.
+	one = _just_landed(library, clock, conductor, now, 900.0, 89, FishingCatch.Kind.BOOT, 1.6, library.load_character("remix"))
+	b = one[0]
+	f = one[1]
+	var remix_catch: FishingCatch = one[2]
+	var walked_for := 0.0
+	for i in range(60 * 6):
+		_fish_for(f, 1.0 / 60.0, now, [], [remix_catch] as Array[FishingCatch])
+		walked_for = walked_for + 1.0 / 60.0 if b.state == MateBrain.State.WALK and f.rod_down() else 0.0
+		if walked_for >= 0.5:
+			break
+	var on_its_way := b.state == MateBrain.State.WALK
+	f.stop()
+	var highest_arm := -INF
+	for i in range(60 * 2):
+		_fish_for(f, 1.0 / 60.0, now, [], [remix_catch] as Array[FishingCatch])
+		if not f.running():
+			break
+		highest_arm = maxf(highest_arm, b.limbs.arm_r)
+	_check(on_its_way and highest_arm < 40.0 and not f.running(),
+		"a drawn buddy stopped on its way to its catch packs up as itself, with no arm raised for a rod it has not got (arm at %.0f degrees at most)" % highest_arm)
+
+	# A coin within its reach that jiggles there and never settles (wedged between a wall and its
+	# head, say): it picks it up after a moment, as it is, rather than wait for it to lie still.
+	one = _just_landed(library, clock, conductor, now, 900.0, 87, FishingCatch.Kind.COIN, 1.6)
+	b = one[0]
+	f = one[1]
+	var wedged: FishingCatch = one[2]
+	var wedged_at := Vector2(b.foot_x - f.side * (MateCrowd.half_width(b) + 0.5 * wedged.size), b.floor_y - 0.9 * b.height)
+	var waited := 0.0
+	for i in range(60 * 12):
+		wedged.pos = wedged_at + Vector2(0.0, 1.5 * sin(i * 1.3))  # (jiggling, never at rest)
+		wedged.vel = Vector2(0.0, 90.0 * cos(i * 1.3))
+		wedged.asleep = false
+		_fish_for(f, 1.0 / 60.0, now, [], [wedged] as Array[FishingCatch])
+		if f.phase == Fishing.Phase.PICKING_UP or not f.running() or f.phase == Fishing.Phase.RETURNING:
+			break
+		waited += 1.0 / 60.0
+	_check(f.phase == Fishing.Phase.PICKING_UP and waited < Fishing.STILL_SECONDS + 0.5,
+		"a coin within its reach that jiggles there and never settles (wedged between a wall and its head, say): it picks it up after a moment (%.1f s)" % waited)
+
+	# A coin the player picks up before it gets there: it turns back at once, goes back to its spot
+	# and fishes on.
+	one = _just_landed(library, clock, conductor, now, 900.0, 81, FishingCatch.Kind.COIN, 1.6)
+	b = one[0]
+	f = one[1]
+	var coin: FishingCatch = one[2]
+	away = -f.side
+	var picked := false
+	var held_it := false
+	var picked_x := NAN
+	var went_on := 0.0  # (how much further it went once the coin was picked up)
+	for i in range(60 * 12):
+		_fish_for(f, 1.0 / 60.0, now, [], [coin] as Array[FishingCatch])
+		if picked:
+			went_on = maxf(went_on, (b.foot_x - picked_x) * away)
+		elif f.rod_down() and b.state == MateBrain.State.WALK:
+			picked = coin.click(coin.pos)
+			picked_x = b.foot_x
+		held_it = held_it or f.carrying != null
+		if picked and f.phase == Fishing.Phase.WAITING:
+			break
+	_check(picked and not held_it and went_on <= 0.05 * b.height and f.phase == Fishing.Phase.WAITING
+		and absf(b.foot_x - 900.0) <= 0.05 * b.height,
+		"a coin the player picks up before it gets there: it turns back at once (%.1f px on), goes back to its spot and fishes on" % went_on)
+
+	# One further from where it fishes than it goes: it leaves it lying there, and fishes on.
+	one = _just_landed(library, clock, conductor, now, 900.0, 82, FishingCatch.Kind.BOOT, Fishing.FETCH_FURTHEST + 1.0)
+	b = one[0]
+	f = one[1]
+	var far: FishingCatch = one[2]
+	var left_spot := false
+	for i in range(60 * 6):
+		_fish_for(f, 1.0 / 60.0, now, [], [far] as Array[FishingCatch])
+		left_spot = left_spot or absf(b.foot_x - 900.0) > 0.05 * b.height
+		if f.phase == Fishing.Phase.WAITING:
+			break
+	_check(not left_spot and f.phase == Fishing.Phase.WAITING and not far.carried and not far.gone()
+		and far.pos.x > b.left_x and far.pos.x < b.right_x, "one further off than it goes (on its screen) it leaves lying there, and fishes on")
+
+	# One out on its pond: it goes as far as the bank, never into the water, and picks it up from
+	# there if it can reach it; one further out it leaves lying, and it goes back and fishes on.
+	for how: String in ["near the bank", "further out"]:
+		one = _just_landed(library, clock, conductor, now, 900.0, 87, FishingCatch.Kind.BOOT, 1.6)
+		b = one[0]
+		f = one[1]
+		var wet: FishingCatch = one[2]
+		var near_edge := f.pond.position.x if f.side > 0 else f.pond.end.x
+		wet.pos.x = near_edge + f.side * (0.12 if how == "near the bank" else 0.7) * f.pond.size.x
+		var deepest := -INF  # (how far the buddy's body ever went over the pond)
+		var got := false
+		for i in range(60 * 12):
+			_fish_for(f, 1.0 / 60.0, now, [], [wet] as Array[FishingCatch])
+			deepest = maxf(deepest, (b.foot_x + f.side * MateCrowd.half_width(b) - near_edge) * f.side)
+			got = got or f.carrying == wet
+			if f.phase == Fishing.Phase.WAITING and f.get("_caught") == null:
+				break
+		var wanted := how == "near the bank"
+		_check(got == wanted and deepest <= 1.0 and f.phase == Fishing.Phase.WAITING and absf(b.foot_x - 900.0) <= 0.05 * b.height,
+			"a catch on its pond %s: it %s from the bank, never wading in (%.0f px over), and fishes on" % [how, "picks it up" if wanted else "leaves it lying, out of its reach", deepest])
+
+	# A mate in its way (asleep there): it bumps into it, stops, and tries again a moment later, a
+	# couple of times, facing its catch all the while; then it goes back and fishes on, rather than
+	# walk into it for ever.
+	one = _just_landed(library, clock, conductor, now, 900.0, 83, FishingCatch.Kind.BOOT, 2.2)
+	b = one[0]
+	f = one[1]
+	var beyond: FishingCatch = one[2]
+	away = -f.side
+	var in_the_way := _fisher(library, "remix", clock, conductor, 900.0 + away * 1.1 * b.height)
+	in_the_way.sleep(60.0)
+	var crowd: Array[MateBrain] = [b, in_the_way]
+	var settled := false
+	var set_offs := 0
+	var walking_there := false
+	var stopped_at := NAN
+	var shortest_wait := INF
+	var turned_away := 0
+	for i in range(60 * 20):
+		now[0] += 1.0 / 60.0
+		for m in crowd:
+			m.update(1.0 / 60.0)
+		MateCrowd.step(crowd, 1.0 / 60.0)
+		f.update(1.0 / 60.0, crowd)
+		FishingCatch.step([beyond] as Array[FishingCatch], crowd, 1.0 / 60.0)
+		var going := f.phase == Fishing.Phase.FETCHING and b.state == MateBrain.State.WALK and b.walking_direction() == away
+		if going and not walking_there:
+			set_offs += 1
+			if not is_nan(stopped_at):
+				shortest_wait = minf(shortest_wait, now[0] - stopped_at)
+		elif walking_there and not going:
+			stopped_at = now[0]
+		walking_there = going
+		if f.phase == Fishing.Phase.FETCHING and set_offs >= 1 and not going and b.facing != away:
+			turned_away += 1  # (waiting to try again, it faces its catch)
+		if f.phase == Fishing.Phase.WAITING:
+			settled = true
+			break
+	_check(settled and set_offs == 1 + Fishing.MOST_RETRIES and shortest_wait >= Fishing.RETRY_PAUSE - 0.05
+		and turned_away == 0 and not beyond.gone() and absf(b.foot_x - 900.0) <= 0.05 * b.height,
+		"a mate asleep in its way: it stops, tries again a moment later (%d tries, %.2f s apart), facing its catch, then goes back and fishes on" % [set_offs, shortest_wait])
+
+	# A mate put down on its spot while it is away: it waits for the way back to clear, facing its
+	# spot, rather than walk into the mate again and again or give up fishing; once the mate has
+	# gone, it goes back and fishes on.
+	one = _just_landed(library, clock, conductor, now, 900.0, 88, FishingCatch.Kind.BOOT, 1.6)
+	b = one[0]
+	f = one[1]
+	var fetched: FishingCatch = one[2]
+	away = -f.side
+	var on_its_spot: MateBrain = null
+	var packed_up := false
+	var back_at := NAN
+	var walks_into := 0  # (times it sets off towards the mate while it is still there)
+	var was_walking := false
+	crowd = [b]
+	for i in range(60 * 20):
+		now[0] += 1.0 / 60.0
+		for m in crowd:
+			m.update(1.0 / 60.0)
+		MateCrowd.step(crowd, 1.0 / 60.0)
+		f.update(1.0 / 60.0, crowd)
+		FishingCatch.step([fetched] as Array[FishingCatch], crowd, 1.0 / 60.0)
+		if on_its_spot == null and f.phase == Fishing.Phase.CHEERING and f.carrying != null:
+			on_its_spot = _fisher(library, "remix", clock, conductor, 900.0 - away * 0.2 * b.height)
+			on_its_spot.sleep(60.0)
+			crowd.append(on_its_spot)
+			back_at = now[0] + 6.0
+		var walking := b.state == MateBrain.State.WALK
+		if walking and not was_walking and crowd.size() > 1 and f.phase == Fishing.Phase.RETURNING:
+			walks_into += 1
+		was_walking = walking
+		if on_its_spot != null and now[0] >= back_at and crowd.size() > 1:
+			crowd.erase(on_its_spot)  # (it is taken away again)
+		packed_up = packed_up or f.phase == Fishing.Phase.PACKING_UP
+		if f.phase == Fishing.Phase.WAITING and on_its_spot != null:
+			break
+	_check(on_its_spot != null and not packed_up and f.phase == Fishing.Phase.WAITING and absf(b.foot_x - 900.0) <= 0.08 * b.height
+		and walks_into == 0,
+		"a mate put down on its spot while it is away: it waits for the way back to clear, without walking into it (%d times), then goes back and fishes on" % walks_into)
+
+	# Its catch beyond another buddy's pond: it does not wade across that one either. It is turned
+	# back at its edge, as any mate walking that way is, and in the end goes back and fishes on.
+	var other_fisher := _fisher(library, "remix", clock, conductor, 450.0)
+	other_fisher.face(1)
+	var other_fishing := Fishing.new(other_fisher, _seeded(92))
+	other_fishing.begin(Fishing.plan(other_fisher))
+	for i in range(60 * 3):
+		_fish_for(other_fishing, 1.0 / 60.0, now)
+	other_fishing.set("_wait", 1.0e6)  # (no bite for it meanwhile)
+	one = _just_landed(library, clock, conductor, now, 1000.0, 93, FishingCatch.Kind.BOOT, 1.0)
+	b = one[0]
+	f = one[1]
+	var past_it: FishingCatch = one[2]
+	past_it.pos.x = other_fishing.pond.position.x - 0.3 * b.height  # (on the far side of the other pond)
+	crowd = [b, other_fisher]
+	var crossed := false
+	var gave_up := false
+	for i in range(60 * 20):
+		now[0] += 1.0 / 60.0
+		for m in crowd:
+			m.update(1.0 / 60.0)
+		MateCrowd.step(crowd, 1.0 / 60.0)
+		f.update(1.0 / 60.0, crowd)
+		other_fishing.update(1.0 / 60.0, crowd)
+		FishingCatch.step([past_it] as Array[FishingCatch], crowd, 1.0 / 60.0)
+		crossed = crossed or (b.foot_x > other_fishing.pond.position.x and b.foot_x < other_fishing.pond.end.x)
+		if f.phase == Fishing.Phase.WAITING:
+			gave_up = true
+			break
+	_check(other_fishing.side == 1 and f.side == 1 and not crossed and gave_up and not past_it.gone() and other_fishing.running(),
+		"its catch beyond another buddy's pond: it is turned back at that pond's edge too, and goes back and fishes on")
+	other_fishing.stop()
+
+	# A pat, a treat or a break reminder on its way to its catch: hearts and a hop, no treat (its
+	# catch comes first), and on it goes for its catch, still fishing.
+	one = _just_landed(library, clock, conductor, now, 900.0, 89, FishingCatch.Kind.BOOT, 2.0)
+	b = one[0]
+	f = one[1]
+	var still_wanted: FishingCatch = one[2]
+	var petted := false
+	var fed := true
+	for i in range(60 * 12):
+		_fish_for(f, 1.0 / 60.0, now, [], [still_wanted] as Array[FishingCatch])
+		if f.rod_down() and b.state == MateBrain.State.WALK and not petted:
+			petted = b.pet(true)
+			fed = b.feed()
+			b.remind(MateBrain.ACT_DANCE)
+		if still_wanted.gone():
+			break
+	_check(petted and not fed and still_wanted.gone() and f.running() and f.catches == 1,
+		"a pat, a treat or a break reminder on its way to its catch: hearts and a hop, no treat, and on it goes for its catch")
+
+	# Stopped from the menu on its way to its catch: it stops where it is, with no rod in its hands,
+	# and its catch lies where it was.
+	one = _just_landed(library, clock, conductor, now, 900.0, 90, FishingCatch.Kind.BOOT, 2.4)
+	b = one[0]
+	f = one[1]
+	var not_fetched: FishingCatch = one[2]
+	for i in range(60 * 6):
+		_fish_for(f, 1.0 / 60.0, now, [], [not_fetched] as Array[FishingCatch])
+		if f.rod_down() and b.state == MateBrain.State.WALK and absf(b.foot_x - 900.0) > 0.3 * b.height:
+			break
+	var stopped_x := b.foot_x
+	f.stop()
+	var rod_shown := 0
+	var idling := 0.0  # (how far into its idle clip it got as it packed up: it stands as itself)
+	for i in range(60 * 3):
+		_fish_for(f, 1.0 / 60.0, now, [], [not_fetched] as Array[FishingCatch])
+		rod_shown += 1 if f.holding() else 0
+		if f.running() and b.clip() == "idle":
+			idling = maxf(idling, b.clip_time)
+	_check(absf(b.foot_x - stopped_x) < 0.05 * b.height and rod_shown == 0 and idling > 0.3 and not f.running() and not not_fetched.carried
+		and not not_fetched.gone() and b.state == MateBrain.State.IDLE,
+		"stopped on its way to its catch, it stops where it is and stands as itself, with no rod in its hands, and the catch lies where it was (%.0f px on)" % (b.foot_x - stopped_x))
+
+	# Picked up as it goes for it: it stops fishing, and its catch lies where it was.
+	one = _just_landed(library, clock, conductor, now, 900.0, 84, FishingCatch.Kind.BOOT, 1.6)
+	b = one[0]
+	f = one[1]
+	var left_lying: FishingCatch = one[2]
+	for i in range(60 * 6):
+		_fish_for(f, 1.0 / 60.0, now, [], [left_lying] as Array[FishingCatch])
+		if f.rod_down() and b.state == MateBrain.State.WALK:
+			break
+	b.begin_drag()
+	_fish_for(f, 1.0, now, [], [left_lying] as Array[FishingCatch])
+	b.end_drag()
+	_fish_for(f, 2.0, now, [], [left_lying] as Array[FishingCatch])
+	_check(not f.running() and not left_lying.carried and not left_lying.gone(),
+		"picked up as it goes for its catch, it stops fishing, and the catch lies where it was")
+
+	# Bending down to its catch, it holds it up hanging from its hands, below its face. Stopped then
+	# (from the menu), it straightens up smoothly, with no rod in its hands, and the catch vanishes;
+	# picked up with its catch in its hands, or dropped by the app (for a game), the catch vanishes.
+	for how: String in ["stopped", "picked up", "dropped"]:
+		one = _just_landed(library, clock, conductor, now, 900.0, 85, FishingCatch.Kind.COIN, 1.6)
+		b = one[0]
+		f = one[1]
+		var in_hands: FishingCatch = one[2]
+		away = -f.side
+		var most_lean := 0.0
+		var below_hands := true
+		var cheered := false
+		for i in range(60 * 10):
+			_fish_for(f, 1.0 / 60.0, now, [], [in_hands] as Array[FishingCatch])
+			if f.phase == Fishing.Phase.PICKING_UP:
+				most_lean = maxf(most_lean, b.body.lean * away)
+				if how == "stopped" and f.get("_t") >= 0.4 * Fishing.PICK_SECONDS:
+					break
+			if f.phase == Fishing.Phase.CHEERING and f.carrying != null:
+				below_hands = below_hands and in_hands.pos.y > f.hands().y and in_hands.pos.distance_to(f.held_at()) < 1.0
+				cheered = cheered or float(b.get("_poke_t")) < 0.9
+				if f.get("_t") >= 0.3:
+					break
+		var holding_it := f.carrying == in_hands and in_hands.carried
+		if how == "stopped":
+			var bent := b.stoop
+			f.stop()
+			# (At once, not by the safety net a second later: see FishingCatch's _held_ago.)
+			var let_go_now := not in_hands.carried and in_hands.picked >= 0.0
+			var held_there := in_hands.pos
+			var rose_now := 0.0
+			var biggest_step := 0.0
+			var was := bent
+			var rod_shown_now := 0
+			for i in range(60):
+				_fish_for(f, 1.0 / 60.0, now, [], [in_hands] as Array[FishingCatch])
+				biggest_step = maxf(biggest_step, absf(b.stoop - was))
+				was = b.stoop
+				rod_shown_now += 1 if f.holding() else 0
+				if not in_hands.gone():
+					rose_now = maxf(rose_now, held_there.y - in_hands.pos.y)
+			_check(holding_it and let_go_now and rose_now < 1.0,
+				"stopped from the menu with its catch in its hands, it lets go of it at once, and it vanishes in its own window, where it was (%.1f px up)" % rose_now)
+			_check(bent > 0.5 and biggest_step < 0.15 and b.stoop == 0.0 and rod_shown_now == 0,
+				"stopped as it bends down to its catch, it straightens up smoothly (by %.2f a frame at most), with no rod in its hands" % biggest_step)
+		elif how == "picked up":
+			_check(most_lean >= 15.0 and below_hands and cheered,
+				"to pick its catch up it bends down towards it (leaning %.0f degrees), and holds it up hanging from its hands; a coin makes it cheer" % most_lean)
+			b.begin_drag()
+		else:
+			f.drop()
+			b.stop_fishing()
+		var let_go_at := in_hands.pos
+		_fish_for(f, 0.1, now, [], [in_hands] as Array[FishingCatch])
+		var where_left := "in its own window" if not in_hands.carried and in_hands.picked >= 0.0 else "in its hands" if in_hands.picked >= 0.0 else "not vanishing"
+		var rose := 0.0
+		for i in range(30):
+			_fish_for(f, 1.0 / 60.0, now, [], [in_hands] as Array[FishingCatch])
+			if not in_hands.gone():
+				rose = maxf(rose, let_go_at.y - in_hands.pos.y)
+		_check(where_left == "in its own window" and rose < 1.0,
+			"%s with its catch in its hands, it lets go of it, and it vanishes in its own window, where it was (%s, %.1f px up)" % [how, where_left, rose])
+		_fish_for(f, 0.9, now, [], [in_hands] as Array[FishingCatch])
+		if how == "picked up":
+			b.end_drag()
+		_check(holding_it and in_hands.gone() and f.carrying == null and not f.running() and not b.is_fishing(),
+			"%s with its catch in its hands, the catch vanishes" % how)
+
+	# A buddy with no clips for fishing (one a player made) holds its catch up in front of it, a little
+	# under half its height up.
+	var plain := SlowClipStandIn.new()
+	plain.ready = true
+	one = _just_landed(library, clock, conductor, now, 900.0, 94, FishingCatch.Kind.BOOT, 1.2, plain)
+	b = one[0]
+	f = one[1]
+	var plainly_held: FishingCatch = one[2]
+	var up := NAN
+	var ahead := NAN
+	for i in range(60 * 10):
+		_fish_for(f, 1.0 / 60.0, now, [], [plainly_held] as Array[FishingCatch])
+		if f.phase == Fishing.Phase.CHEERING and f.carrying != null and f.get("_t") > 0.3:
+			up = (b.foot_y - plainly_held.pos.y) / b.height
+			ahead = (plainly_held.pos.x - b.foot_x) * b.facing / b.height
+			break
+	_check(up > 0.25 and up < 0.5 and ahead > 0.15 and ahead < 0.45,
+		"a buddy with no clips for fishing holds its catch up in front of it, a little under half its height up (%.2f up, %.2f ahead, in its heights)" % [up, ahead])
+
+	# A boot lying on its side is turned upright as it is lifted, never through the floor.
+	one = _just_landed(library, clock, conductor, now, 900.0, 91, FishingCatch.Kind.BOOT, 1.6)
+	b = one[0]
+	f = one[1]
+	var on_its_side: FishingCatch = one[2]
+	on_its_side.angle = 2.17  # (turned well over, and facing the other way: as some come to rest)
+	on_its_side.flip = true
+	on_its_side.pos.y = 0.0
+	var lowest_then := -INF
+	for corner in on_its_side.corners_now():
+		lowest_then = maxf(lowest_then, corner.y)
+	on_its_side.pos.y = b.floor_y - lowest_then  # (resting on the floor)
+	var below_floor := -INF
+	var lifted := false
+	for i in range(60 * 10):
+		_fish_for(f, 1.0 / 60.0, now, [], [on_its_side] as Array[FishingCatch])
+		if f.phase == Fishing.Phase.PICKING_UP:
+			lifted = true
+			for corner in on_its_side.corners_now():
+				below_floor = maxf(below_floor, corner.y - on_its_side.floor_y)
+		if f.phase == Fishing.Phase.CHEERING:
+			break
+	_check(lifted and below_floor <= 0.5, "a boot lying turned over turns upright as it is lifted, never through the floor (%.1f px below it at most)" % below_floor)
+
+	# A catch left carried with nobody holding it (its buddy gone some other way) vanishes too.
+	var orphan := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(300.0, 800.0), Vector2.ZERO, 150.0, b)
+	orphan.carry()
+	var orphans: Array[FishingCatch] = [orphan]
+	var let_go_of := false
+	for i in range(60 * 3):
+		FishingCatch.step(orphans, [], 1.0 / 60.0)
+		let_go_of = let_go_of or (not orphan.carried and orphan.picked >= 0.0)
+	_check(orphans.is_empty() and let_go_of, "and one carried with nobody holding it any more is let go of, and vanishes by itself in its own window")
+	Fishing.wait_scale = 1.0
+	library.close_all()
+
+
+## The buddies that put away what they hold to fish (Twiga's twig, Lark's lute, Rowan's sword):
+## each has all three clips for it, played as the app expects them, and the frames where one of
+## them meets idle or fish_hold look alike, so that nothing jumps as the app goes from one to the
+## next. Then each of them in a session: it puts its thing away before the rod is drawn, and takes
+## it out again once it stops.
+func _test_put_away_clips() -> void:
+	print("Fishing: Twiga, Lark and Rowan put things away")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var putting_away := PackedStringArray()
+	var problems := PackedStringArray()
+	var odd_ones := PackedStringArray()
+	for info in library.available():
+		var character := library.load_character(info.id)
+		if not character is SpriteCharacter or not character.has_clip(MateBrain.FISH_STOW_CLIP):
+			continue
+		putting_away.append(info.id)
+		var buddy := character as SpriteCharacter
+		buddy.load_now(true)
+		var clips := {}
+		for key: String in ["idle", "walk", MateBrain.FISH_STOW_CLIP, MateBrain.FISH_UNSTOW_CLIP, MateBrain.FISH_WALK_CLIP, MateBrain.FISH_HOLD_CLIP]:
+			clips[key] = buddy.get_clip(key).frames(true) if buddy.has_clip(key) else null
+			if clips[key] == null:
+				problems.append("%s has no %s" % [info.id, key])
+		if clips.values().has(null):
+			continue
+		var idle: SpriteClip = clips["idle"]
+		var hold: SpriteClip = clips[MateBrain.FISH_HOLD_CLIP]
+		var stow: SpriteClip = clips[MateBrain.FISH_STOW_CLIP]
+		var unstow: SpriteClip = clips[MateBrain.FISH_UNSTOW_CLIP]
+		var walk: SpriteClip = clips["walk"]
+		var fish_walk: SpriteClip = clips[MateBrain.FISH_WALK_CLIP]
+		for key: String in [MateBrain.FISH_STOW_CLIP, MateBrain.FISH_UNSTOW_CLIP]:
+			var once: SpriteClip = clips[key]
+			if once.loop or once.has_grip() or once.duration() < 0.8 or once.duration() > 2.0:
+				problems.append("%s: %s loops %s, grip %s, %.2f s" % [info.id, key, once.loop, once.has_grip(), once.duration()])
+		if not fish_walk.loop or absf(fish_walk.duration() - walk.duration()) > 0.001 or fish_walk.frame_count() != walk.frame_count() \
+				or not is_equal_approx(fish_walk.scale, walk.scale):
+			problems.append("%s: fish_walk is not in step with walk" % info.id)
+		var last_stow := stow.frame_count() - 1
+		var last_unstow := unstow.frame_count() - 1
+		for meeting: Array in [["idle into fish_stow", idle, 0, stow, 0], ["fish_stow into fish_hold", stow, last_stow, hold, 0],
+				["fish_hold into fish_unstow", hold, 0, unstow, 0], ["fish_unstow into idle", unstow, last_unstow, idle, 0]]:
+			var a: SpriteClip = meeting[1]
+			var b: SpriteClip = meeting[3]
+			var differ := _frames_differ(a, meeting[2], b, meeting[4])
+			# (Frames of clips drawn at different sizes are resized to be lined up, which blurs edges.)
+			var most := Vector2(2.0, 6.0) if is_equal_approx(a.scale, b.scale) else Vector2(12.0, 18.0)
+			if differ.x > most.x or differ.y > most.y:
+				problems.append("%s: %s differ by %.1f in coverage and %.1f in colour (of 255)" % [info.id, meeting[0], differ.x, differ.y])
+		# (The check can tell them apart: with the thing put away, fish_hold is not the picture.)
+		var apart := _frames_differ(idle, 0, hold, 0)
+		if apart.x < 20.0:
+			odd_ones.append("%s (%.1f)" % [info.id, apart.x])
+	putting_away.sort()
+	_check(putting_away == PackedStringArray(["lark", "rowan", "twiga"]) and problems.is_empty() and odd_ones.is_empty(),
+		"Twiga, Lark and Rowan put away what they hold to fish: fish_stow and fish_unstow played once, fish_walk in step with walk, and where those meet idle and fish_hold the frames look alike: %s %s %s" % [putting_away, problems, odd_ones])
+
+	# Each of them fishing: what it holds is put away (fish_stow) before the rod is drawn, and taken
+	# out (fish_unstow) once it stops, before it stands as in its picture again.
+	var wrong := PackedStringArray()
+	for id in putting_away:
+		var b := _fisher(library, id, clock, conductor, 600.0)
+		var f := Fishing.new(b, _seeded(5))
+		f.begin(Fishing.plan(b))
+		var shown := PackedStringArray()
+		var rod_too_soon := false
+		for i in range(60 * 8):
+			_fish_for(f, 1.0 / 60.0, now)
+			if shown.is_empty() or shown[shown.size() - 1] != b.clip():
+				shown.append(b.clip())
+			rod_too_soon = rod_too_soon or (f.holding() and not b.prop_away)
+			if f.phase == Fishing.Phase.WAITING:
+				break
+		var put_away := b.prop_away and f.phase == Fishing.Phase.WAITING
+		f.stop()
+		for i in range(60 * 5):
+			_fish_for(f, 1.0 / 60.0, now)
+			if shown[shown.size() - 1] != b.clip():
+				shown.append(b.clip())
+			if not f.running():
+				break
+		for i in range(3):
+			_fish_for(f, 1.0 / 60.0, now)
+		if shown[shown.size() - 1] != b.clip():
+			shown.append(b.clip())
+		var stow_at := shown.find(MateBrain.FISH_STOW_CLIP)
+		var unstow_at := shown.find(MateBrain.FISH_UNSTOW_CLIP)
+		if not put_away or rod_too_soon or stow_at < 0 or shown.find(MateBrain.FISH_HOLD_CLIP, stow_at) < 0 or unstow_at < stow_at \
+				or shown[shown.size() - 1] != "idle" or b.prop_away or f.running():
+			wrong.append("%s: %s, put away %s, rod too soon %s" % [id, shown, put_away, rod_too_soon])
+	_check(putting_away.size() == 3 and wrong.is_empty(),
+		"and each of them puts it away before its rod is drawn, and takes it out again when it stops: %s" % [wrong])
+	library.close_all()
+
+
+# Draws frame [param i] of [param clip] as the app does, [param unit] times smaller than the idle
+# clip's pixels (each clip at its own scale), its anchor at [param origin], on a see-through
+# picture of [param size].
+func _drawn_frame(clip: SpriteClip, i: int, unit: float, origin: Vector2, size: Vector2i) -> Image:
+	var image: Image = ((clip.get("_images") as Array)[i] as Image).duplicate()
+	image.convert(Image.FORMAT_RGBA8)
+	var k := clip.scale / unit
+	var scaled := Vector2i((Vector2(image.get_size()) * k).round())
+	if scaled != image.get_size():
+		image.resize(scaled.x, scaled.y, Image.INTERPOLATE_BILINEAR)
+	var canvas := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var at := Vector2i((origin - Vector2(clip.anchor_x, clip.anchor_y) * k).round())
+	canvas.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), at)
+	return canvas
+
+
+# How different frame [param ai] of [param a] and frame [param bi] of [param b] look as the app
+# draws them, lined up by their anchors, each at its own scale (and both at the coarser one's size,
+# so that neither is enlarged): the mean difference in coverage, and in colour (premultiplied), from
+# 0 to 255, over the pixels either covers.
+func _frames_differ(a: SpriteClip, ai: int, b: SpriteClip, bi: int) -> Vector2:
+	var unit := maxf(a.scale, b.scale)
+	var size := Vector2i(2, 2) * maxi(maxi(a.frame_size.x, a.frame_size.y), maxi(b.frame_size.x, b.frame_size.y))
+	var origin := Vector2(size) * Vector2(0.5, 0.75)
+	var pa := _drawn_frame(a, ai, unit, origin, size)
+	var pb := _drawn_frame(b, bi, unit, origin, size)
+	var used := pa.get_used_rect().merge(pb.get_used_rect())
+	var da := pa.get_region(used).get_data()
+	var db := pb.get_region(used).get_data()
+	var coverage := 0.0
+	var colour := 0.0
+	var count := 0
+	for k in range(0, da.size(), 4):
+		var aa := da[k + 3]
+		var ab := db[k + 3]
+		if aa == 0 and ab == 0:
+			continue
+		count += 1
+		coverage += absi(aa - ab)
+		for c in range(3):
+			colour += absf(da[k + c] * aa - db[k + c] * ab) / 765.0
+	return Vector2(coverage, colour) / maxf(count, 1.0)
+
+
+# A buddy (Kori, or [param buddy]) fishing at [param x] that has just landed a catch, swapped for
+# one of [param kind] lying still on the bank [param along] of its heights from it, on the side away
+# from its pond: [its brain, its fishing, the catch].
+func _just_landed(library: CharacterLibrary, clock: BeatClock, conductor: Conductor, now: Array, x: float, seed: int,
+		kind: FishingCatch.Kind, along: float, buddy: CharacterBase = null) -> Array:
+	var b := _fisher(library, "kori", clock, conductor, x) if buddy == null \
+			else _standing_brain(buddy, _quiet_settings(), clock, conductor, x)
+	b.update(1.0 / 60.0)
+	b.face(1)
+	var f := Fishing.new(b, _seeded(seed))
+	var landed: Array[FishingCatch] = []
+	f.landed.connect(func(c: FishingCatch) -> void: landed.append(c))
+	f.begin(Fishing.plan(b))
+	for i in range(60 * 30):
+		_fish_for(f, 1.0 / 60.0, now, [], landed)
+		if f.phase == Fishing.Phase.FETCHING:
+			break
+	var mine := FishingCatch.make(kind, Vector2.ZERO, Vector2.ZERO, b.height, b, _seeded(seed + 1000))
+	mine.pos = Vector2(x - f.side * along * b.height, b.floor_y - (0.5 if kind == FishingCatch.Kind.COIN else 0.3) * mine.size)
+	mine.asleep = true
+	f.set("_caught", mine)
+	f.set("_kind", kind)
+	return [b, f, mine]
+
 
 ## Fishing among other mates, and in a world that changes: a second buddy fishing, mates walking or
 ## carried into a fisher, a game's players, a walk to the pond cut short, the screen or the buddy
@@ -11806,13 +12936,14 @@ func _test_fishing_app_more() -> void:
 	_check(not app.catches.is_empty() and app.achievements.is_unlocked(first_kind) and told.call(first_kind),
 		"the first catch's achievement is told above the fisher (%s)" % stage.view.get("_note_text"))
 	stage.remind_break("Break", "Stand up and stretch!", MateBrain.ACT_HOP, 20.0)
-	var had := app.catches.size()
-	for i in range(60 * 12):
+	var fisher_session := app.fishing_of(stage)
+	var had := fisher_session.catches
+	for i in range(60 * 20):
 		stage._process(1.0 / 60.0)
 		app._process(1.0 / 60.0)
-		if app.catches.size() > had:
+		if fisher_session.catches > had:
 			break
-	_check(app.catches.size() > had and stage.reminding() and stage.view.get("_note_title") == "Break",
+	_check(fisher_session.catches > had and stage.reminding() and stage.view.get("_note_title") == "Break",
 		"a catch during a break reminder leaves the reminder showing")
 
 	# Two achievements unlocked by one catch (the tenth, and the first coin) are told one after the
@@ -11847,11 +12978,19 @@ func _test_fishing_app_more() -> void:
 	app.stop_hide_and_seek()
 
 	# A full-screen game on its screen hides what lies about there, as it hides the mates; and the
-	# windows follow Always on top.
+	# windows follow Always on top. (Two catches the buddy does not fetch, lying well away from it.)
+	for k in range(2):
+		var lying_about := FishingCatch.make(FishingCatch.Kind.BOOT if k == 0 else FishingCatch.Kind.COIN,
+			Vector2(stage.brain.foot_x - (3.0 + k) * stage.brain.height, stage.brain.floor_y - 25.0), Vector2.ZERO,
+			stage.brain.height, stage.brain)
+		lying_about.asleep = true
+		app.catches.append(lying_about)
+	for i in range(3):
+		app._process(1.0 / 60.0)
 	var view: FishingView = app.get_node_or_null("Fishing")
 	var catch_windows: Array[Window] = []
 	for child in view.get_children():
-		if child is Window and (child as Window).get_child(0) is FishingView.CatchCanvas:
+		if child is Window and (child as Window).get_child(0) is FishingView.CatchCanvas and not child.is_queued_for_deletion():
 			catch_windows.append(child)
 	app.settings.pause_for_fullscreen = true
 	app.fullscreen = FullscreenWatch.new()
@@ -12062,6 +13201,26 @@ func _test_fishing_shown() -> void:
 	stage.window.free()
 	app.library.close_all()
 	app.free()
+
+
+## A buddy with something in its hands that it puts away to fish, as Twiga, Lark and Rowan do: it
+## has fish_stow, fish_unstow and fish_walk clips, each of which can be made to take a while to
+## read ([member coming]). Its hand holds the rod in fish_hold and fish_reel.
+class PropStandIn extends CharacterBase:
+	const CLIPS := {"idle": 8.0, "walk": 0.6, "fish_hold": 4.0, "fish_reel": 0.8, "fish_stow": 1.2,
+		"fish_unstow": 1.0, "fish_walk": 0.6}
+	var coming := {}
+	func _init() -> void:
+		id = "prop_stand_in"
+		display_name = "Prop stand-in"
+	func has_clip(clip: String) -> bool:
+		return CLIPS.has(clip)
+	func clip_seconds(clip: String) -> float:
+		return CLIPS.get(clip, 0.0)
+	func readiness(clip: String) -> Readiness:
+		return Readiness.COMING if coming.has(clip) else Readiness.READY
+	func grip(frame: CharacterFrame) -> Vector2:
+		return Vector2(0.25, -0.35) if frame.clip == "fish_hold" or frame.clip == "fish_reel" else Vector2(NAN, NAN)
 
 
 ## A buddy made of pictures whose clips take a while to be read (until [member ready]), for the

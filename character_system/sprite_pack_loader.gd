@@ -52,9 +52,12 @@ const ALIASES := {
 
 ## The clips the app uses for particular things. A name starting with "action" is one of the
 ## character's actions (see [ActionClip]); any other name becomes a dance.
-const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat", "fish_hold", "fish_reel"]
+const KNOWN_CLIPS := ["idle", "walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat", "fish_hold", "fish_reel",
+	"fish_stow", "fish_unstow", "fish_walk"]
 ## Clip keys that start with this are actions: played once through at their own speed.
 const ACTION_PREFIX := "action"
+## Clips that are played once through, like an action, unless character.json says they loop.
+const PLAYED_ONCE := ["fish_stow", "fish_unstow"]
 
 
 ## True if the clip key [param key] is one of the character's actions ("action_take_a_bow").
@@ -171,6 +174,9 @@ class PackOptions:
 	var normalize := false
 	## Where the mouth is ("mouth" in character.json; see [member CharacterBase.mouth]).
 	var mouth := CharacterBase.DEFAULT_MOUTH
+	## Where the face is in each fishing clip ("faces" in character.json; see
+	## [member CharacterBase.faces]).
+	var faces := {}
 	## False when some of the pack's pictures can only be read through Godot's importer
 	## (see [method read_image]); those are then decoded on the main thread.
 	var background_decoding := true
@@ -266,9 +272,10 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 	_discover(dir, sources, claimed)
 	if sources.is_empty():
 		return "No image files found in this folder."
-	# An action is played once through, unless character.json says it loops.
+	# An action, and putting away or taking out what it holds to fish, are played once through,
+	# unless character.json says they loop.
 	for src: ClipSource in sources.values():
-		if is_action(src.key) and not src.loop_given:
+		if (is_action(src.key) or PLAYED_ONCE.has(src.key)) and not src.loop_given:
 			src.loop = false
 	options.background_decoding = _readable_directly(dir, sources)
 
@@ -327,6 +334,7 @@ static func load_pack(character_id: String, dir: String) -> Variant:
 		options.background_decoding, travels)
 	if made is SpriteCharacter:
 		(made as SpriteCharacter).mouth = options.mouth
+		(made as SpriteCharacter).faces = options.faces
 	return made
 
 
@@ -371,6 +379,14 @@ static func _read_manifest(path: String, options: PackOptions, sources: Dictiona
 	var mouth: Variant = root.get("mouth")
 	if mouth is Array and (mouth as Array).size() == 2 and _is_number(mouth[0]) and _is_number(mouth[1]):
 		options.mouth = Vector2(clampf(float(mouth[0]), -1.0, 1.0), clampf(float(mouth[1]), 0.0, 1.5))
+	var faces: Variant = root.get("faces")
+	if faces is Dictionary:
+		for clip: Variant in faces:
+			var face: Variant = faces[clip]
+			if clip is String and face is Array and (face as Array).size() == 3 and _is_number(face[0]) \
+					and _is_number(face[1]) and _is_number(face[2]) and float(face[2]) > 0.0:
+				options.faces[clip] = Vector3(clampf(float(face[0]), -1.0, 1.0), clampf(float(face[1]), 0.0, 1.5),
+						clampf(float(face[2]), 0.01, 1.0))
 	if _is_number(root.get("fps")):
 		options.fps = float(root["fps"])
 	if _is_number(root.get("tolerance")):

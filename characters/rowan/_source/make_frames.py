@@ -2,6 +2,7 @@
 
     python3 make_frames.py                 # every clip and character.json
     python3 make_frames.py idle dance      # only the clips named
+    python3 make_frames.py fish_hold fish_reel fish_stow fish_unstow fish_walk   # the fishing clips
     python3 make_frames.py --showcase      # draws docs/rowan.png, the picture in the README
     python3 make_frames.py --check         # compares him standing still with the picture, and prints how far apart they are
 
@@ -10,8 +11,9 @@ generator). This script cuts that picture into parts (the head in its hood, the 
 fist, the forearm that holds it, the other forearm, the body, each leg, the cape in two
 halves and its back, the point of the hood, a lock of hair), paints in what each part covered,
 and moves, turns and bends the parts frame by frame, like a cut-out puppet. Standing still he
-is the picture itself. Eyelids, other mouths, his back, the cloth he polishes with and the
-effects (light on the blade, wind, sparks, a sleeper's bubble) are painted here.
+is the picture itself. Eyelids, other mouths, his back, the cloth he polishes with, his fist
+and his sword each on their own (to put the sword away to fish) and the effects (light on the
+blade, wind, sparks, a sleeper's bubble) are painted here.
 
 The kit is tools/puppet_art.py (masks, parts, matrices, bends) and tools/chibi_art.py (the
 springs, the shapes for effects, and the builder that writes the sheets and character.json).
@@ -231,6 +233,7 @@ cut_masks()
 GRIP = (314.0, 586.0)                       # the sword, in his fist
 SHOULDER = (480.0, 645.0)                   # the sword arm, under the shoulder plate
 ELBOW = (712.0, 780.0)                      # the other forearm, inside its cuff
+HAND = (688.0, 835.0)                       # the middle of its hand (on his hip in the picture)
 NECK = (592.0, 652.0)
 HIP_L, HIP_R = (502.0, 915.0), (655.0, 915.0)
 FEET = (585.0, 1146.0)
@@ -455,6 +458,54 @@ CAPE_FOLDS = [((722, 1012), (690, 730), (770, 1040)), ((604, 1016), (596, 720), 
 CAPE_GREY, CAPE_DARK = (81, 78, 84), (56, 51, 58)
 CLOTH = (236, 230, 220)
 
+# The grip of the sword runs through his fist. Its middle line, as the picture shows it below the
+# fist, passes HILT (level with GRIP) and runs along HILT_AX, from the guard towards the pommel.
+HILT, HILT_AX = (308.6, 586.0), (0.4165, 0.9091)
+P_FIST = [(262, 566), (272, 562), (291, 562), (299, 559), (301, 547), (306, 540), (318, 536), (340, 535), (366, 542),
+          (368, 600), (352, 610), (336, 615), (322, 618), (306, 624), (290, 628), (274, 623), (263, 611), (259, 590)]
+FINGER_LINES = ([(298, 581), (312, 580), (322, 575)], [(304, 608), (318, 604), (328, 598)])
+
+
+def on_hilt(along, across=0.0):
+    """A point of the sword's grip: `along` it from HILT towards the pommel, `across` it to the right."""
+    return (HILT[0] + HILT_AX[0] * along + HILT_AX[1] * across, HILT[1] + HILT_AX[1] * along - HILT_AX[0] * across)
+
+
+def hand_and_blade():
+    """His sword hand on its own and the sword on its own, for when he puts the sword away: the
+    fist without the grip that runs through it (painted over in the glove's grey, with the lines
+    between the fingers carried on and a line where it was cut from the grip), and the sword
+    with its grip carried on through where the fist was, wrapped as it is below the fist."""
+    sword = MASKS["sword"]
+    fist = poly(P_FIST) * sword
+    band = poly([on_hilt(-44, -14), on_hilt(-44, 14), on_hilt(80, 14), on_hilt(80, -14)]) * sword
+    hidden = band * fist                                # the grip, where the fist covers it
+    # The sword: under the fist, the grip as it is 38 pixels further down it (76 near the guard),
+    # without the scraps of the glove beside the grip below the fist.
+    ys, xs = np.mgrid[0:SIZE[1], 0:SIZE[0]]
+    along = (xs - HILT[0]) * HILT_AX[0] + (ys - HILT[1]) * HILT_AX[1]
+    layer = BASE.copy()
+    for shift, where in ((38.0, along > -6.0), (76.0, along <= -6.0)):
+        dx, dy = int(round(HILT_AX[0] * shift)), int(round(HILT_AX[1] * shift))
+        take = (hidden > 0.5) & where
+        layer[take] = BASE[np.clip(ys[take] + dy, 0, SIZE[1] - 1), np.clip(xs[take] + dx, 0, SIZE[0] - 1)]
+    beside = poly([on_hilt(16, 14.5), on_hilt(16, 60), on_hilt(76, 60), on_hilt(76, 14.5)])
+    blade = joined(np.clip(sword * (1 - fist) * (1 - beside) + hidden, 0, 1), (180, 300))
+    blade_part = pa.Part.cut(pa.as_image(layer), soften(blade), pivot=GRIP, name="blade")
+    # The fist: where the grip showed through it, the glove's grey (the fingertips stay as they are).
+    layer = BASE.copy()
+    skin = ((RED > 200) & (GREEN > 170)).astype(np.float32)
+    tips = pa.grow(skin * fist, 2)
+    gap = hidden * (1 - tips)
+    glove = fist * (1 - pa.grow(band, 1)) * (LUM > 48) * (1 - skin)
+    fill(layer, glove, pa.grow(gap, 1) * fist * (1 - tips), reach=(3, 6, 12, 24))
+    lines = pa.Paint((250, 520, 380, 660))
+    for points in FINGER_LINES:
+        lines.line(points, LINE, 3.0)
+    lay(layer, lines, clip=gap)
+    flat(layer, rim(fist, 3) * pa.grow(sword * (1 - fist) * pa.grow(band, 2), 2) * fist, LINE)
+    return pa.Part.cut(pa.as_image(layer), soften(fist), pivot=GRIP, name="fist"), blade_part
+
 
 def make_parts():
     for name, layer in LAYERS.items():
@@ -499,6 +550,9 @@ def make_parts():
     cloth.polygon(stroke([(722, 834), (730, 858), (720, 880)], 3.5), LINE, alpha=0.55)
     PARTS["cloth"] = cloth.part(pivot=ELBOW, name="cloth")
 
+    # His sword hand without the sword, and the sword without his hand (to put it away: see stowing).
+    PARTS["fist"], PARTS["blade"] = hand_and_blade()
+
 
 build_layers()
 make_parts()
@@ -512,6 +566,7 @@ VIEW = (-900.0, -1400.0, 1760.0, 1500.0)    # left, top, width, height of the sc
 DENSITY = 0.31                              # frame pixels to one pixel of the picture
 WAIST = (585.0, 905.0)
 ARM_AXIS = math.degrees(math.atan2(GRIP[1] - SHOULDER[1], GRIP[0] - SHOULDER[0]))   # which way the forearm points in the picture
+OFF_AXIS = math.degrees(math.atan2(HAND[1] - ELBOW[1], HAND[0] - ELBOW[0]))         # and the other forearm, to the middle of its hand
 BLADE = (-0.4358, -0.9000)                  # which way the blade points in the picture, from the grip
 BLADE_UP = 25.8                             # `sword` for a blade that stands upright; BLADE_UP + 90 points it ahead
 TIP_AT = 562.0                              # how far along it the point is
@@ -529,7 +584,12 @@ REST = dict(
     arm=0.0,                  # the sword arm turned about the shoulder, degrees clockwise (below 0 lowers it)
     reach=1.0,                # how long the forearm looks: 1 as drawn, less as it points at us, below 0 across him
     sword=0.0,                # the sword turned in his hand, degrees clockwise from where the picture has it
+    hand="sword",             # what that hand holds: "sword", or "none" (his empty fist: the sword is put away or thrown)
+    fist=0.0,                 # his empty fist turned in his hand, degrees clockwise
+    thrown=None,              # the sword in the air: (x, y, turned, behind): where its grip is (the picture's pixels),
+    #                           how far it is turned (as `sword`), and 1 if it is behind him (see stowing)
     off=0.0,                  # the other forearm turned about its elbow
+    off_len=1.0,              # and how long it looks (less as it points at us)
     leg_l=0.0, leg_r=0.0,     # each leg turned about its hip
     lift_l=0.0, lift_r=0.0,   # and lifted
     leg_len=1.0,              # how long his legs look (less as they point at us)
@@ -605,6 +665,8 @@ def matrices(pose):
     head = riding(NECK) @ pa.move(p["head_x"], p["head_y"]) @ pa.turn(p["head"], NECK)
     legs = whole @ pa.move(0.0, p["hips"])
     off = riding(ELBOW) @ pa.turn(p["off"], ELBOW)
+    if p["off_len"] != 1.0:
+        off = off @ axis_scale(p["off_len"], ELBOW, OFF_AXIS)
     cape = {"cape_l": pa.turn(p["flare_l"], PIVOTS["cape_l"]) @ pa.scale(1.0, p["cape_drop"], PIVOTS["cape_l"]),
             "cape_r": pa.turn(-p["flare_r"], PIVOTS["cape_r"]) @ pa.scale(1.0, p["cape_drop"], PIVOTS["cape_r"])}
     # The back of the cape is drawn up as far as its halves are (thrown out, or blown upwards).
@@ -625,7 +687,11 @@ def matrices(pose):
         "head": head, "tip": head, "strand": head, "hood_back": head,
         "forearm": riding(SHOULDER) @ swing,
         "sword": riding(SHOULDER) @ pa.move(hand[0] - GRIP[0], hand[1] - GRIP[1]) @ pa.turn(p["sword"], GRIP),
+        "fist": riding(SHOULDER) @ pa.move(hand[0] - GRIP[0], hand[1] - GRIP[1]) @ pa.turn(p["fist"], GRIP),
     }
+    if p["thrown"] is not None:                  # (the sword in the air goes by itself, not with him)
+        x, y, turned, _ = p["thrown"]
+        m["blade"] = pa.move(x - GRIP[0], y - GRIP[1]) @ pa.turn(turned, GRIP)
     return m, p
 
 
@@ -755,6 +821,10 @@ def draw(pose, density, smooth=2):
     if not back and p["flare_l"] + p["flare_r"] > 1.0:
         scene.draw(cape_lining(m, p))
     order = BACK_ORDER if back else tuple(n for n in ORDER if n not in p["over"]) + tuple(p["over"])
+    if p["hand"] != "sword":                     # the sword out of his hand: his empty fist in its place,
+        order = tuple("fist" if n == "sword" else n for n in order)
+        if p["thrown"] is not None:              # and the sword in the air, behind him or in front
+            order = ("blade",) + order if p["thrown"][3] else order + ("blade",)
     for name in order:
         part = PARTS[name]
         if name in ("cape_l", "cape_r") and (slack(p[name]) or slack(p["cape_y"])):
@@ -1194,14 +1264,15 @@ def falling(t):
 
 # Fishing. The app draws the rod, its line and float, the pond and the catch (the same for
 # every buddy) from the point where the rod is held, the "grip" of each clip: the rod runs on
-# ahead of it and up, and a little way back past it, and a fist is drawn on it there. His free
-# hand holds it out in front of him, from under its sleeve; the other rests on the hilt of his
-# sword, planted point-down on the floor at his side, well clear of the rod.
-HAND = (688.0, 835.0)                       # the middle of his free hand (on his hip in the picture)
-HOLD_GRIP = (774.7, 787.6)                  # where that hand holds the rod while he waits for a bite
+# ahead of it and up, and a little way back past it, and a fist is drawn on it there. First he
+# puts his sword away on his back (see stowing). Then his free hand holds the rod out in front of
+# him, from under its sleeve, well out to his side. It has to be that far out: the app raises the
+# rod nearly upright as he lands a catch and as he takes the rod up again (70 to 88 degrees above
+# level), and from there it still passes clear of his face. His sword hand cannot reach the rod
+# out there (his arm would have to be about 1.7 times as long), so it hangs empty at his side.
+HOLD_GRIP = (774.7, 787.6)                  # where his free hand holds the rod while he waits for a bite
 REEL_GRIP = (734.2, 762.5)                  # and while he reels in: higher, and nearer him
-PLANTED = (306.0, 1146.0)                   # where the point of the planted sword stands
-DOWN = BLADE_UP - 180.0                     # `sword` for a blade that points straight down
+ARM_DOWN, OFF_DOWN = -108.0, -24.0          # `arm` and `off` for his arms hanging at his sides
 
 
 def solve(pose, keys, error, steps=8):
@@ -1225,38 +1296,152 @@ def on_hand(pose):
 
 
 def angling(pose, grip):
-    """A pose with the sword planted where it stands, the sword arm and the sword turned to
-    keep its point there whatever the rest of him does, and his free hand on the rod at `grip`."""
-    pose = solve(dict(pose, sword=pose.get("sword", DOWN)), ("arm", "sword"),
-                 lambda p: np.subtract(on_blade(p, TIP_AT), PLANTED))
-    return solve(pose, ("off",), lambda p: np.subtract(on_hand(p), grip))
+    """A pose with the sword put away, his empty sword hand hanging at his side (unless the pose
+    says otherwise), and his free hand on the rod at `grip`: its forearm turned up from his hip,
+    and as long as it needs to look (up to a tenth longer or shorter, as he leans and tugs)."""
+    pose = dict(dict(arm=ARM_DOWN, reach=1.0), **pose)
+    pose.setdefault("fist", pose["arm"] + 10.0)
+    pose["hand"] = "none"
+    pose = solve(pose, ("off",), lambda p: np.subtract(on_hand(p), grip))     # (first the turn alone: the nearest way up)
+    return solve(pose, ("off", "off_len"), lambda p: np.subtract(on_hand(p), grip))
 
 
 def fishing(t):
-    """Fishing, waiting for a bite: he holds the rod out over the pond in his free hand, the
-    other on the hilt of his sword, planted point-down at his side. He breathes slowly, his head
-    bent a little towards the float, and blinks; for a moment he leans in and lowers his eyes to
-    look closer at it; the cape stirs."""
+    """Fishing, waiting for a bite: his sword put away, he holds the rod out over the pond in his
+    free hand, the other hanging at his side. He breathes slowly, his head bent a little towards
+    the float, and blinks; for a moment he leans in and lowers his eyes to look closer at it; the
+    cape stirs, and his hanging arm with it."""
     b = breathing(t, 4.0)
     slow = math.sin(2.0 * math.pi * t / 4.0)
     look = art.bump(t, 1.7, 0.4, 0.7, 0.5)                               # a closer look at the float
     pose = dict(breath=b, eyes=blink(t, (0.8, 3.5), 10), mouth="smile",
                 head=4.0 + 2.5 * look + 0.6 * slow, head_x=4.0 + 3.0 * look, head_y=-3.0 * b + 2.0 * look,
                 lean=0.8 * look, cape_l=6.0 * slow, cape_r=5.0 * slow, tip=4.0 * math.sin(4.0 * math.pi * t / 4.0),
-                strand=-3.0 * math.sin(4.0 * math.pi * t / 4.0))
+                strand=-3.0 * math.sin(4.0 * math.pi * t / 4.0), arm=ARM_DOWN + 1.5 * slow)
     if look > 0.5:
         pose["eyes"] = "half"
     return angling(pose, HOLD_GRIP)
 
 
 def reeling(t):
-    """Reeling in a catch: he leans back on his planted sword, eyes squeezed shut and teeth
-    set, and hauls on the rod in short tugs, his head and shoulders jerking back with each."""
-    u = (t / 0.4) % 1.0                                                  # two tugs a loop
-    tug = ease(u / 0.25) if u < 0.25 else 1.0 - ease((u - 0.25) / 0.75)
-    pose = dict(lean=-3.5 - 1.5 * tug, body=-2.0 - 2.0 * tug, crouch=10.0 + 6.0 * tug, head=2.0 - 4.5 * tug,
-                head_y=2.0 * tug, breath=0.6 + 0.4 * tug, eyes="squeeze", mouth="grin")
+    """Reeling in a catch: he leans back, eyes squeezed shut and teeth set, and hauls on the rod
+    in short tugs, his head and shoulders jerking back with each and his hanging arm swinging."""
+    def tugging(u):                                                      # (two tugs a loop)
+        u %= 1.0
+        return ease(u / 0.25) if u < 0.25 else 1.0 - ease((u - 0.25) / 0.75)
+    u = t / 0.4
+    tug, late = tugging(u), tugging(u - 0.12)                            # (the hanging arm swings a little after him)
+    pose = dict(lean=-4.0 - 1.0 * tug, body=-2.5 - 1.0 * tug, crouch=10.0 + 6.0 * tug, head=-6.0 - 4.0 * tug, head_x=-8.0,
+                head_y=3.0 * tug, breath=0.6 + 0.4 * tug, eyes="squeeze", mouth="grin", arm=ARM_DOWN + 3.0 - 6.0 * late)
     return angling(pose, REEL_GRIP)
+
+
+# Putting the sword away to fish (fish_stow), and taking it out again (fish_unstow). It is too
+# long to hang at his side (it would reach below his feet), so it goes in a scabbard on his back,
+# under the cape, its hilt behind his hood. He tosses it up with a flick of his wrist; it turns
+# over above his head and drops point first behind him into the scabbard, out of sight, and he
+# winks. Meanwhile his empty hand drops to his side, and his free hand comes up off his hip to
+# where the rod will be, as in the first frame of fish_hold. fish_unstow is fish_stow played
+# backwards: the sword springs up out of the scabbard over his head and drops into his raised
+# hand, which gives with it.
+STOW, STOW_FPS = 1.6, 20                    # how long each takes (seconds), and frames a second
+LET_GO, IN = 0.40, 1.00                     # when the sword leaves his hand, and when it drops into the scabbard
+TOP_Y = -40.0                               # how high its grip goes (his hood's top is at 110)
+SETTLED = 1.35                              # when he is still in the first pose of fish_hold, to the end
+SPIN_IN = 250.0                             # how fast the sword turns as it drops into the scabbard (degrees a second)
+SHEATHED = (520.0, 300.0, BLADE_UP + 180.0)  # its grip in the scabbard (out of sight), and how far it is turned: point down
+NUMBERS = ("x", "y", "lean", "crouch", "body", "breath", "head", "head_x", "head_y", "cape_l", "cape_r", "cape_y", "tip", "strand")
+_firsts = {}
+
+
+def first_pose(key):
+    """The first pose of a looping clip as it is drawn, with what the springs add."""
+    if key not in _firsts:
+        _, clip, seconds, fps, _ = CLIPS[key]
+        _firsts[key] = prepare([clip(i / fps) for i in range(int(round(seconds * fps)))], fps, True)[0]
+    return _firsts[key]
+
+
+def stow_body(t):
+    """Rowan as he puts his sword away (fish_stow), but for the sword once it has left his hand."""
+    start, end = first_pose("idle"), first_pose("fish_hold")
+    if t >= SETTLED:
+        return dict(end)
+    home = ease((t - 0.5) / (SETTLED - 0.5))                          # from his picture's pose to the first of fish_hold
+    p = {k: start.get(k, REST[k]) + (end.get(k, REST[k]) - start.get(k, REST[k])) * home for k in NUMBERS}
+    dip = art.bump(t, 0.02, 0.26, 0.0, 0.14)                          # he dips before the toss
+    watch = art.bump(t, 0.3, 0.2, 0.3, 0.25)                          # and watches the sword go up
+    land = art.bump(t, IN - 0.02, 0.06, 0.0, 0.16)                    # it lands in the scabbard on his back
+    p["crouch"] += 10.0 * dip + 8.0 * land
+    p["lean"] -= 1.5 * dip
+    p["head"] += 2.0 * dip - 7.0 * watch
+    p["head_y"] += -6.0 * watch + 3.0 * land
+    if t < LET_GO:                                                    # the toss: the sword dips back, then flicks up
+        p.update(arm=track(t, [(0.0, 0.0), (0.26, -16.0), (LET_GO, 24.0, "in")]), reach=1.0,
+                 sword=track(t, [(0.0, 0.0), (0.26, -14.0), (LET_GO, 22.0, "in")]))
+    else:                                                             # then his empty hand drops to his side
+        p.update(hand="none", arm=track(t, [(LET_GO, 24.0), (LET_GO + 0.08, 30.0, "out"), (1.25, end["arm"])]),
+                 reach=track(t, [(LET_GO + 0.08, 1.0), (1.25, end["reach"])]),
+                 fist=track(t, [(LET_GO, 22.0), (1.25, end["fist"])]))
+    p["off"] = track(t, [(0.55, 0.0), (1.3, end["off"])])            # and his free hand comes up off his hip to the rod
+    p["off_len"] = track(t, [(0.55, 1.0), (1.3, end["off_len"])])
+    p["eyes"] = "half" if 0.12 <= t < 0.3 else "wink" if IN <= t < IN + 0.22 else "open"
+    p["mouth"] = "grin" if t < IN else "smile"
+    return p
+
+
+def turned_in_hand(t):
+    """How far the sword in his hand is turned, all told (degrees), at a moment of the toss."""
+    m, _ = matrices(stow_body(t))
+    return math.degrees(math.atan2(m["sword"][1, 0], m["sword"][0, 0]))
+
+
+def flight(t):
+    """Where the sword is in the air (from LET_GO to IN): (x, y, turned) of its grip, as `thrown`
+    has it, and when it is highest. It leaves his hand where the toss has it, rises to TOP_Y and
+    drops into the scabbard at SHEATHED: across at an even speed, up and down as a thrown thing
+    goes. It turns as fast as the flick turned it as it leaves his hand, then slower: so it lies
+    level at the top (well above his hood) and is upright, point down, as it drops behind him."""
+    m, _ = matrices(stow_body(LET_GO - 1e-6))
+    x0, y0 = pa.apply(m["sword"], GRIP)
+    turned = turned_in_hand(LET_GO - 1e-6)
+    x1, y1, turned1 = SHEATHED
+    up, down = math.sqrt(y0 - TOP_Y), math.sqrt(y1 - TOP_Y)
+    top = (down * LET_GO + up * IN) / (up + down)                     # when it is highest (both ways under the same pull)
+    pull = (y0 - TOP_Y) / (top - LET_GO) ** 2
+    u = (t - LET_GO) / (IN - LET_GO)
+    start = (turned - turned_in_hand(LET_GO - 0.01)) / 0.01 * (IN - LET_GO)     # how fast it turns, at first and at the end
+    end = SPIN_IN * (IN - LET_GO)
+    turn = ((2 * u ** 3 - 3 * u ** 2 + 1) * turned + (u ** 3 - 2 * u ** 2 + u) * start + (3 * u ** 2 - 2 * u ** 3) * turned1
+            + (u ** 3 - u ** 2) * end)
+    return x0 + (x1 - x0) * u, TOP_Y + pull * (t - top) ** 2, turn, top
+
+
+def fish_stow(t):
+    """Putting the sword away to fish: a flick of his wrist tosses it up; it turns over above his
+    head and drops point first behind him into the scabbard on his back, and he winks. His empty
+    hand drops to his side, and his free hand comes up to where the rod will be."""
+    p = stow_body(t)
+    if LET_GO <= t < IN:
+        x, y, turned, top = flight(t)
+        p["thrown"] = (round(x, 2), round(y, 2), round(turned, 2), 1 if t >= top else 0)
+    return p
+
+
+def fish_unstow(t):
+    """Taking the sword out again when he has done: fish_stow played backwards (its last frame
+    is the first of fish_stow, his picture)."""
+    return fish_stow(max(0.0, round(STOW - 1.0 / STOW_FPS - t, 9)))
+
+
+def fish_walk(t):
+    """The walk with his sword put away (he walks to his catch and back so): the same steps,
+    his arms hanging free and swinging with them, each with the leg on the other side."""
+    pose = walk(t)
+    swing = math.cos(2.0 * math.pi * ((t / 0.5) % 1.0))
+    arm = ARM_DOWN + 12.0 * swing
+    pose.update(hand="none", arm=arm, reach=1.0, fist=arm + 10.0, off=OFF_DOWN - 10.0 * swing)
+    return pose
 
 
 def prepare(poses, fps, loops):
@@ -1295,8 +1480,14 @@ CLIPS = {
     "fall": (None, falling, 0.24, 25, 1.0),
     "fish_hold": (None, fishing, 4.0, 10, 0.75),
     "fish_reel": (None, reeling, 0.8, 15, 0.75),
+    "fish_stow": (None, fish_stow, STOW, STOW_FPS, 0.75),
+    "fish_unstow": (None, fish_unstow, STOW, STOW_FPS, 0.75),
+    "fish_walk": (None, fish_walk, 0.5, 20, 1.0),
 }
-# Points of a clip that the app draws things at, from his feet: where his hand holds the rod.
+# Clips the app plays once through, not over and over: their springs do not run on from the end
+# round to the start, and character.json says "loop": false for them.
+ONCE = ("fish_stow", "fish_unstow")
+# Points of a clip that the app draws things at, from his feet: where his free hand holds the rod.
 POINTS = {"fish_hold": {"grip": at(*HOLD_GRIP)}, "fish_reel": {"grip": at(*REEL_GRIP)}}
 
 SHOWCASE = [
@@ -1312,7 +1503,7 @@ SHOWCASE = [
 
 TARGET_HEIGHT = 167                       # how tall build_pack makes him standing still, sword and all, in pixels on screen at 100%:
 #                                           that puts his body, feet to the top of his hood, at 160 of them (--check prints it)
-QUALITY = 95                              # the sheets' colours are saved a little lossily (lossless, they come to 16 MB): see README.md
+QUALITY = 95                              # the sheets' colours are saved a little lossily (lossless, they come to about 20 MB): see README.md
 
 
 def check():
@@ -1360,7 +1551,7 @@ def main():
         return
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     manifest = art.build_pack(PACK, "Rowan", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only, quality=QUALITY,
-                              points=POINTS)
+                              points=POINTS, once=ONCE)
     if not only or "idle" in only:
         # The walk is made for the speed the app moves him at, which goes by the height of the idle clip.
         idle = manifest["clips"]["idle"]

@@ -2,6 +2,18 @@
   "name": "Hana",
   "height": 163,
   "facing": "left",
+  "faces": {
+    "fish_hold": [
+      0.07,
+      0.55,
+      0.16
+    ],
+    "fish_reel": [
+      0.02,
+      0.57,
+      0.16
+    ]
+  },
   "removeBackground": false,
   "clips": {
     "idle": {

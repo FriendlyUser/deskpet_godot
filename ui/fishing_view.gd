@@ -10,7 +10,9 @@ extends Node
 ## which one the system puts on top never matters. A pond's window takes no clicks: they go to
 ## whatever is behind it. Each catch lying about has a small window of its own, of one size, that
 ## goes where it goes; it takes clicks on the catch only, and none at all with "Let every click
-## through" on. (On Windows, where a window's clickable part is also all of it that is drawn, a
+## through" on. A catch in a buddy's hands, as it fetches it, is drawn by the buddy's own view
+## ([MateView]), in front of the buddy: its own window hides meanwhile. (Held over the pond, it is
+## drawn in the pond's window too, at the same place, as the rod is.) (On Windows, where a window's clickable part is also all of it that is drawn, a
 ## click goes through a small hole round the pointer, as for the mates, but only where nothing is
 ## drawn: over the pond, the rod and the float, or a catch, the window takes it.)
 ##
@@ -55,6 +57,7 @@ class PondCanvas:
 	var fishing: Fishing
 	var shown := -1
 	var rod := PackedInt32Array()  # where the rod was when last drawn (see FishingView._rod_look)
+	var held := -1  # the serial of the catch its buddy holds over the pond, when last drawn (-1: none)
 
 	func _draw() -> void:
 		var offset := Vector2(get_window().position)
@@ -65,6 +68,10 @@ class PondCanvas:
 			var feet := Vector2(fishing.brain.foot_x, fishing.brain.foot_y).round() - offset
 			var rod := FishingRod.pose(fishing.brain, stage.character, feet, h, fishing.rod_angle, fishing.rod_bend)
 			FishingArt.draw_gear(self, fishing, rod, offset)
+		if held >= 0 and fishing.carrying != null:
+			# (Over the pond, a catch its buddy holds is drawn here too, at exactly the same place as
+			# in the buddy's own window: whichever window is on top, the pond never hides it.)
+			FishingArt.draw_catch(self, fishing.carrying, offset)
 		view.draws += 1
 
 
@@ -100,7 +107,8 @@ class Layer:
 		for fishing in view.app.fishing:
 			FishingArt.draw_pond(self, fishing, Vector2.ZERO)
 		for caught in view.app.catches:
-			FishingArt.draw_catch(self, caught, Vector2.ZERO)
+			if not caught.carried:  # (one in a buddy's hands is drawn by the buddy, in front of it)
+				FishingArt.draw_catch(self, caught, Vector2.ZERO)
 		view.draws += 1
 
 	func _unhandled_input(event: InputEvent) -> void:
@@ -131,7 +139,8 @@ func refresh() -> void:
 		for fishing in app.fishing:
 			key.append(fishing.serial)
 		for caught in app.catches:
-			key.append(caught.serial)
+			if not caught.carried:  # (one in a buddy's hands is drawn by the buddy, not the layer)
+				key.append(caught.serial)
 		if key != _layer_key:
 			_layer_key = key
 			_layer.queue_redraw()
@@ -194,12 +203,21 @@ func _refresh_ponds() -> void:
 			canvas.shown = -1
 			_show_unless_covered(window)
 		var rod := _rod_look(fishing)
-		if (canvas.shown != fishing.serial or canvas.rod != rod) and window.visible:
+		var held := fishing.carrying.serial if _held_over_pond(fishing, frame) else -1
+		if (canvas.shown != fishing.serial or canvas.rod != rod or canvas.held != held) and window.visible:
 			canvas.shown = fishing.serial
 			canvas.rod = rod
+			canvas.held = held
 			_redraw(window)
 		if Platform.click_through_clips_drawing():
 			_let_clicks_through(window, _pond_drawn.bind(fishing))
+
+
+# True while the buddy of [param fishing] holds its catch where the pond's window, at
+# [param frame], is (see PondCanvas).
+func _held_over_pond(fishing: Fishing, frame: Rect2i) -> bool:
+	var held := fishing.carrying
+	return held != null and held.carried and held.picked < 0.0 and Rect2(frame).intersects(Rect2(catch_frame(held)))
 
 
 func _refresh_catches() -> void:
@@ -220,6 +238,11 @@ func _refresh_catches() -> void:
 			window.add_child(canvas)
 			_catches[caught] = window
 		var canvas: CatchCanvas = window.get_child(0)
+		if caught.carried:
+			# (In a buddy's hands: the buddy's own view draws it, in front of the buddy.)
+			if window.visible:
+				window.visible = false
+			continue
 		if Platform.click_through_clips_drawing():
 			_let_clicks_through(window, catch_drawn.bind(caught))
 		if canvas.shown == caught.serial and not reshape:
@@ -230,6 +253,8 @@ func _refresh_catches() -> void:
 		if window.position != frame.position:
 			window.position = frame.position
 			_show_unless_covered(window)
+		elif not window.visible:
+			_show_unless_covered(window)  # (let go of by its buddy: shown again where it is)
 		if not Platform.click_through_clips_drawing():
 			_set_clickable(window, canvas, frame, ghost, reshape)
 		if canvas.shown != caught.serial:
@@ -355,6 +380,8 @@ static func hole_beside(hole: Rect2, box: Rect2, pointer: Vector2) -> Rect2:
 # gone in a moment.)
 func _pond_drawn(fishing: Fishing) -> Array[Rect2]:
 	var boxes: Array[Rect2] = [fishing.pond]
+	if _held_over_pond(fishing, pond_frame(fishing)):
+		boxes.append_array(catch_drawn(fishing.carrying))
 	var b := fishing.brain
 	var stage := app.stage_of(b)
 	if stage == null or not fishing.holding():
@@ -402,10 +429,12 @@ static func catch_drawn(caught: FishingCatch) -> Array[Rect2]:
 	return boxes
 
 
-# Hides [param window] while a full-screen game covers it (see set_covered); shows it again, drawn
-# afresh, once it is clear.
+# Hides [param window] while a full-screen game covers it (see set_covered), or while the catch it
+# shows is in a buddy's hands; shows it again, drawn afresh, once it is clear.
 func _show_unless_covered(window: Window) -> void:
-	var hide := FullscreenWatch.in_the_way(Rect2i(window.position, window.size), _covered)
+	var canvas := window.get_child(0)
+	var hide := FullscreenWatch.in_the_way(Rect2i(window.position, window.size), _covered) \
+			or (canvas is CatchCanvas and (canvas as CatchCanvas).caught.carried)
 	if window.visible == hide:
 		window.visible = not hide
 		if not hide:

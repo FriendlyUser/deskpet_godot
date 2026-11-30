@@ -28,9 +28,12 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Fishing**: a pond appears on the floor beside your buddy, and it casts its line and waits, a
   good while, while the float bobs and something nibbles. At last a bite: it leans back and reels
   in, and lands an old boot or a coin on the bank, where it tumbles and bounces off whatever it
-  hits, buddies too. Click a boot to kick it about, or a coin to pick it up. Every buddy that
-  comes with the app fishes rod in hand, with animations of its own for it; one you make yourself
-  props its rod on a forked stick, unless you give it fishing clips too.
+  hits, buddies too. Then it puts its rod down and goes to get its catch: it holds it up, with a
+  cheer for a coin or a shake of the head at a boot, and the catch vanishes. Click a boot first
+  to kick it about, or a coin to pick it up yourself. Every buddy that comes with the app fishes
+  rod in hand, with animations of its own for it (Twiga, Lark and Rowan put away the twig, the
+  lute and the sword first); one you make yourself props its rod on a forked stick, unless you
+  give it fishing clips too.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the

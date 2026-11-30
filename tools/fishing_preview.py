@@ -8,9 +8,12 @@ the colour of the hand there, and the line running down to a float on a pond in 
     python3 tools/fishing_preview.py characters/kibo --clip idle --grip 60,140
                        # tries a grip (in the clip's own frame pixels) on any clip, before the
                        # fishing clips exist: handy for choosing where the hands go
+    python3 tools/fishing_preview.py characters/kibo --angle 88
+                       # the rod held up, as the app holds it to land a catch (88 degrees),
+                       # to watch it come to rest (75), to take it up again (80) or to cast (118)
 
-The first picture of each row is the idle clip, for comparison. A small cross marks the grip
-(--no-marks leaves it out). Needs numpy and pillow.
+The first picture of each row is the idle clip, for comparison. A small cross marks the grip and
+a red circle the face (--no-marks leaves them out). Needs numpy and pillow.
 
 How the app draws the rod (engine/fishing_rod.gd and ui/fishing_art.gd, which must stay the same
 as ROD below): the
@@ -18,7 +21,8 @@ grip is in the clip's frame pixels, like its "anchor"; the rod runs from ROD_BUT
 behind the grip to ROD_LENGTH heights ahead of it, at ROD_HOLD_ANGLE degrees above level
 (fish_hold) or ROD_REEL_ANGLE degrees, bent towards the line (fish_reel). A height is how tall
 the buddy is in its idle clip. The rod is drawn over the buddy, and a fist in the colour of
-the picture at the grip over the rod's handle, so the hand there seems to hold it.
+the picture at the grip over the rod's handle, so the hand there seems to hold it. Held up, the
+rod goes no steeper than keeps it clear of the face ("faces" in character.json: see steepest()).
 """
 import argparse
 import json
@@ -39,6 +43,11 @@ ROD_HOLD_ANGLE = 35.0    # while waiting for a bite
 ROD_REEL_ANGLE = 60.0    # while reeling in
 ROD_REEL_BEND = 0.22     # how far the tip bends down while reeling, in rod lengths
 FIST_R = 0.042           # the fist drawn over the handle at the grip
+# Where the face is taken to be when character.json does not say: this far above the "mouth", and
+# this big, in heights (CharacterBase.FACE_ABOVE_MOUTH and FACE_RADIUS in the app).
+FACE_ABOVE_MOUTH = 0.07
+FACE_RADIUS = 0.17
+DEFAULT_MOUTH = (0.0, 0.5)
 
 CORK = (205, 168, 110)
 CORK_LINE = (110, 78, 46)
@@ -74,6 +83,35 @@ def content_height(frames):
     alpha = np.max([np.asarray(f)[..., 3] for f in frames], axis=0) > 12
     rows = np.nonzero(alpha.any(axis=1))[0]
     return float(rows[-1] - rows[0] + 1) if len(rows) else float(frames[0].height)
+
+
+def face_of(manifest, key):
+    """Where the buddy's face is in clip `key`, as the app takes it: "faces" in character.json
+    (forward of the middle, up from the feet and how far it reaches, in heights), or round its
+    "mouth"."""
+    face = manifest.get("faces", {}).get(key)
+    if isinstance(face, list) and len(face) == 3 and face[2] > 0:
+        return tuple(float(v) for v in face)
+    mouth = manifest.get("mouth", DEFAULT_MOUTH)
+    return (float(mouth[0]), float(mouth[1]) + FACE_ABOVE_MOUTH, FACE_RADIUS)
+
+
+def steepest(grip, anchor, h, face, forward):
+    """How steep the app lets the rod be, in degrees above level (FishingRod.steepest in
+    engine/fishing_rod.gd): no steeper than keeps it clear of the face, nor below ROD_HOLD_ANGLE;
+    inf when it never meets the face. The grip and anchor are in the frame's pixels, h pixels being
+    a height."""
+    to_f = face[0] - forward * (grip[0] - anchor[0]) / h       # (forward and up from the grip)
+    to_u = face[1] - (anchor[1] - grip[1]) / h
+    clear = face[2] + ROD_WIDTH[0] / 2                          # (the rod is that thick)
+    reach = math.hypot(to_f, to_u)
+    if reach <= clear:
+        return ROD_HOLD_ANGLE
+    middle = math.degrees(math.atan2(to_u, to_f))
+    half = math.degrees(math.asin(clear / reach))
+    if middle + half <= ROD_HOLD_ANGLE or middle - half >= 180.0:
+        return math.inf
+    return max(middle - half, ROD_HOLD_ANGLE)
 
 
 def rod_points(grip, forward, angle, bend, h):
@@ -144,8 +182,14 @@ def draw_fist(draw, frame, grip, at, h, s):
     return True
 
 
-def scene(frame, anchor, grip, forward, h, reeling, marks):
-    """One frame on a backdrop with a pond in front, the rod, the fist, the line and the float."""
+def scene(frame, anchor, grip, forward, h, reeling, marks, face=None, angle=None):
+    """One frame on a backdrop with a pond in front, the rod, the fist, the line and the float.
+    The rod is at `angle` degrees (by default ROD_HOLD_ANGLE, or ROD_REEL_ANGLE while reeling), no
+    steeper than keeps it clear of `face` (see face_of), which marks circles."""
+    if angle is None:
+        angle = ROD_REEL_ANGLE if reeling else ROD_HOLD_ANGLE
+    if face is not None:
+        angle = min(angle, steepest(grip, anchor, h, face, forward))
     pad_x, pad_top = int(1.9 * h), int(0.9 * h)
     w = frame.width + 2 * pad_x
     hh = frame.height + pad_top + int(0.25 * h)
@@ -160,7 +204,7 @@ def scene(frame, anchor, grip, forward, h, reeling, marks):
     draw.line([0, feet[1] * SS, w * SS, feet[1] * SS], fill=(150, 156, 166), width=SS)
     big.alpha_composite(frame.resize((frame.width * SS, frame.height * SS), Image.LANCZOS), (ox * SS, oy * SS))
     g = (grip[0] + ox, grip[1] + oy)
-    tip = draw_rod(draw, g, forward, ROD_REEL_ANGLE if reeling else ROD_HOLD_ANGLE, ROD_REEL_BEND if reeling else 0.0, h, SS)
+    tip = draw_rod(draw, g, forward, angle, ROD_REEL_BEND if reeling else 0.0, h, SS)
     bob = (cx - forward * 0.25 * h, feet[1] - 0.03 * h)
     if reeling:
         draw.line([tip[0] * SS, tip[1] * SS, bob[0] * SS, bob[1] * SS], fill=LINE, width=SS)
@@ -172,6 +216,9 @@ def scene(frame, anchor, grip, forward, h, reeling, marks):
     draw.pieslice([(bob[0] - r) * SS, (bob[1] - r) * SS, (bob[0] + r) * SS, (bob[1] + r) * SS], 180, 360, fill=BOBBER_TOP)
     draw.pieslice([(bob[0] - r) * SS, (bob[1] - r) * SS, (bob[0] + r) * SS, (bob[1] + r) * SS], 0, 180, fill=BOBBER_BOTTOM)
     held = draw_fist(draw, frame, grip, g, h, SS)
+    if marks and face is not None:
+        fx, fy, fr = feet[0] + forward * face[0] * h, feet[1] - face[1] * h, face[2] * h
+        draw.ellipse([(fx - fr) * SS, (fy - fr) * SS, (fx + fr) * SS, (fy + fr) * SS], outline=(220, 0, 0), width=SS)
     if marks:
         k = 0.03 * h
         colour = (0, 160, 0) if held else (220, 0, 0)
@@ -188,6 +235,8 @@ def main():
     ap.add_argument("--clip", help="show only this clip (with --grip, any clip)")
     ap.add_argument("--grip", help="x,y in the clip's frame pixels, instead of the clip's own grip")
     ap.add_argument("--reel", action="store_true", help="with --clip: draw the rod as when reeling")
+    ap.add_argument("--angle", type=float, help="hold the rod this many degrees above level (as the app "
+                    "does, no steeper than keeps it clear of the face)")
     ap.add_argument("--no-marks", action="store_true")
     args = ap.parse_args()
 
@@ -213,19 +262,29 @@ def main():
             problems.append(f"{key} has no grip")
             continue
         reeling = key == "fish_reel" or args.reel
+        face = face_of(manifest, key)
         picks = [frames[min(len(frames) - 1, i * len(frames) // args.frames)] for i in range(args.frames)]
         # The idle frame for comparison, at this clip's size, with the grip where it is from the feet.
         idle_grip = [idle_anchor[i] / scale + (grip[i] - anchor[i]) for i in (0, 1)]
         cells = [scene(idle.resize((max(1, round(idle.width / scale)), max(1, round(idle.height / scale)))),
-                       [v / scale for v in idle_anchor], idle_grip, forward, h, reeling, not args.no_marks)[0]]
+                       [v / scale for v in idle_anchor], idle_grip, forward, h, reeling, not args.no_marks, face,
+                       args.angle)[0]]
         missed = 0
         for f in picks:
-            cell, held = scene(f, anchor, grip, forward, h, reeling, not args.no_marks)
+            cell, held = scene(f, anchor, grip, forward, h, reeling, not args.no_marks, face, args.angle)
             cells.append(cell)
             missed += 0 if held else 1
         if missed:
             problems.append(f"{key}: in {missed} of {len(picks)} frames there is no hand under the grip")
+        steep = steepest(grip, anchor, h, face, forward)
+        if steep < 88.0:
+            problems.append(f"{key}: held up, the rod goes no steeper than {steep:.0f} degrees, to keep clear of the "
+                            f"face (the app raises it to 88 to land a catch)")
         rows.append(cells)
+    unsaid = [key for key in keys if key not in manifest.get("faces", {})]
+    if unsaid:
+        problems.append(f"character.json's \"faces\" does not say where the face is in {' or '.join(unsaid)}: "
+                        "it is taken to be round the mouth (the red circle)")
     if not rows:
         raise SystemExit("; ".join(problems))
     cw = max(c.width for r in rows for c in r)

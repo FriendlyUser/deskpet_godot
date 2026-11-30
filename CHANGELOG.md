@@ -9,9 +9,29 @@
   something nibbles, but a real bite takes between 20 seconds and a minute to come. Then the float
   goes right under, a "!" pops up, and the buddy leans back and reels in, its rod bent, while its
   catch comes through the water to the bank. Out comes an old boot or a coin, flicked onto the
-  bank. A coin makes it cheer, and a boot makes it shake its head. Then it casts again, until
-  **Stop fishing** in the menu, or until something else takes it away (picked up, the dance
-  party...): the rod goes and the pond dries up.
+  bank, and the buddy goes to get it (below). It fishes on until **Stop fishing** in the menu, or
+  until something else takes it away (picked up, the dance party...): the rod goes and the pond
+  dries up.
+- **It fetches its catch.** Once the catch has come to rest on the bank (or after 2.5 seconds), the
+  buddy puts its rod down and walks over to it. It stops just short of it, so as not to knock it,
+  bends down and lifts it into its hands, where it hangs below them. A coin makes it cheer, and a
+  boot makes it shake its head, with the catch held up in front of it. Then the catch vanishes in a
+  sparkle, and the buddy walks back to its spot, faces the pond, takes up its rod and casts again.
+  If a boot is kicked along as it goes, it goes after it; if one is kicked up into the air, it waits
+  for it to come down. One that stays put within its reach without ever settling (wedged between a
+  wall and the buddy, say) it picks up as it is. If the player picks up a coin first, it turns back
+  at once. It never wades into its pond, nor another buddy's: a catch out on the water it picks up
+  from the bank if it can reach it. It leaves a catch lying if it cannot reach it from the bank, if
+  it lies further from where it fishes than 4 of the buddy's heights, or if it is on another screen.
+  Another mate in its way (one not fishing or playing): it stops, waits a moment, facing its catch,
+  and tries again, twice, then goes back to fish. On its way back it waits up to 10 seconds, facing
+  its spot, for a mate standing in its way to move, then stops fishing; meanwhile the other mates
+  keep off its spot. Inside a room it fetches its catches as on the desktop. All the while it is
+  still fishing: a pat gives hearts, a break reminder a hop, and it takes no treat. Stopped from the
+  menu on the way, it stops where it is, with no rod in its hands; picked up, it stops fishing.
+  Either way it leaves its catch where it lies, and one in its hands vanishes where it is, as it
+  would have. On the desktop the catch's own window hides while the buddy holds it, and from that
+  same frame the buddy's window draws it, in front of the buddy.
 - **A boot with some weight to it.** A catch lands on the bank as a small solid body: it tumbles,
   bounces and slides to a stop, slides off a buddy's head, and knocks into buddies (they feel the
   bump) and into other catches. A boot's weight is low in its heel, so it comes to rest on its
@@ -20,19 +40,43 @@
   there until the buddy moves. Click a boot to kick it about, and click a coin to pick it up (it
   sparkles and goes). Whatever lies still for 45 seconds fades away, and past 8 the oldest goes
   first.
-- **Every buddy can fish**, all 14 that ship. Each picture buddy has two new animations, made from
+- **Every buddy can fish**, all 15 that ship. Each picture buddy has two new animations, made from
   its own pictures by its `_source/make_frames.py` with the shared tools added before:
   **fish_hold** (rod in hand, breathing) and **fish_reel** (reeling in). Remix the DJ, drawn in
   code, holds the rod in its own drawn arm. The rod, the line and the float are drawn in code, in
   the buddy's hand: each clip says where the hand is with a new, optional `grip` key in
-  `character.json` (see `docs/MAKING_CHARACTERS.md`). A buddy without these clips (one made by a
-  user) fishes too: it stands as usual, with its rod propped on a forked stick.
+  `character.json` (see `docs/MAKING_CHARACTERS.md`). Held up high (to land a catch, while it
+  watches the catch come to rest, as it takes the rod up again and casts), the rod goes no steeper
+  than keeps it clear of the buddy's face, so one with its hands under its chin (Biscuit, Hana,
+  Twiga...) holds it lower. A second optional key, `faces`, says where the face is in each fishing
+  clip; without it, the face is taken to be round the `mouth`. A buddy without these clips (one
+  made by a user) fishes too: it stands as usual, with its rod propped on a forked stick.
+- **Putting things away to fish.** Twiga, Lark and Rowan each hold something in their picture, and
+  now put it away before they take up the rod, and take it out again when they stop, with three new
+  animations each, made by their `_source/make_frames.py`. Twiga looks up and flicks her twig back
+  past her chin: its leaves show for a moment between her ossicones, then sink out of sight behind
+  her head, and she winks. Lark plays a last strum, and the lute twists and shrinks into Lark's
+  hands in a burst of sparks and notes. Rowan flicks his sword up, spinning, over his hood, and it
+  drops into a scabbard on his back, under his cape; he then fishes with the rod in his free hand,
+  the other at his side. Twiga and Rowan take theirs out again the same way, the other way round;
+  Lark's lute grows back out of Lark's hands in a burst of sparks, and Lark strums it once. In
+  between they walk to their catch and back with their hands free, and nothing of what they put away
+  shows while they fish. Sent fishing near the end of its idle animation (within 3 seconds), a buddy
+  finishes it first, so as to go into putting its thing away without a jump. For anyone making a
+  buddy: `fish_stow` (played once as it sets up, before the rod is drawn), `fish_unstow` (played
+  once as it packs up) and `fish_walk` (walking with the thing put away), described in
+  `docs/MAKING_CHARACTERS.md`. The app plays the first two once through even without `"loop":
+  false`. **Check characters** says which of the three a buddy is missing, and that a `fish_walk`
+  with no `fish_stow` is never shown. (Clips named `fish_stow`, `fish_unstow` or `fish_walk` were
+  dances before: they are not now.) `tools/chibi_art.py`'s `build_pack(once=...)` builds clips
+  played once.
 - **On the desktop**, each pond has a see-through window of its own beside its buddy's window,
   never over it. The parts of the rod and the line that reach past the buddy's window are drawn in
   the pond's window, at exactly the same place, so they meet without a seam, whichever window the
   system puts on top. Clicks go through the pond's window to whatever is behind it. Each catch
   lying about has a small window of its own. On a phone, on the web and with `--inside`, the pond
-  and the catches are drawn in the room, under the buddies.
+  and the catches are drawn in the room, under the buddies, and the pond leaves a bank in front
+  of the buddy for its catch to land on, so that it can fetch it there.
 - **Light on the CPU.** While a buddy waits for a bite, what is drawn changes 8 times a second,
   and the app stays at its resting frame rate. Only casting, reeling in and a catch on the move
   make it draw faster. A catch at rest is not drawn again.

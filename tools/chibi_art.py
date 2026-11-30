@@ -859,7 +859,7 @@ def save_sheet(path, frames, quality=None):
 
 
 def build_pack(pack, name, clips, render, view, base_density, standing_pose, target_height,
-               prepare=None, only=(), sheet=None, quality=None, facing="right", points=None):
+               prepare=None, only=(), sheet=None, quality=None, facing="right", points=None, once=()):
     """Draws every clip of a character and writes its sheets, their .import files and
     character.json into the folder `pack`.
 
@@ -876,11 +876,17 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
     points: key -> {name: (x, y)}: points of a clip in units (from the feet, as `view`), saved
             in character.json in the frames' own pixels, like the anchor. "grip" is where the
             hands hold the fishing rod in fish_hold and fish_reel (see docs/MAKING_CHARACTERS.md)
+    once: keys of clips the app plays once through rather than over and over (fish_stow and
+          fish_unstow, say): their smoothing does not wrap round from the end to the start, and
+          character.json says "loop": false for them. Frames are still drawn at t = i / fps, so
+          the last is drawn at seconds - 1 / fps: such a clip must reach its end pose by then
+          (the app holds the last frame until it moves on)
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
-    # (Where the mouth is, for treats, is set by hand in character.json and kept from it.)
-    kept = {"mouth": old["mouth"]} if "mouth" in old else {}
+    # (Where the mouth is, for treats, and the face in each fishing clip, kept clear of the rod, are
+    # set by hand in character.json and kept from it.)
+    kept = {key: old[key] for key in ("mouth", "faces") if key in old}
     manifest = {"name": name, "height": old.get("height", target_height), "facing": facing, **kept,
                 "removeBackground": False, "clips": {}}
     left, top = view[0], view[1]
@@ -891,7 +897,7 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
                 manifest["clips"][key] = old["clips"][key]
             continue
         density = base_density * factor
-        frames, durations = build_clip(clip, seconds, fps, render, density, loops=True, prepare=prepare)
+        frames, durations = build_clip(clip, seconds, fps, render, density, loops=key not in once, prepare=prepare)
         anchor = (-left * density, -top * density)
         frames, anchor, edge = crop(frames, anchor)
         if edge:
@@ -909,6 +915,8 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
             entry["scale"] = round(1.0 / factor, 4)
         if menu:
             entry["name"] = menu
+        if key in once:
+            entry["loop"] = False
         for point, (ux, uy) in ((points or {}).get(key) or {}).items():
             entry[point] = [round(anchor[0] + ux * density, 1), round(anchor[1] + uy * density, 1)]
         manifest["clips"][key] = entry

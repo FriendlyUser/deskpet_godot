@@ -963,7 +963,7 @@ func click_catch(caught: FishingCatch, at: Vector2) -> void:
 ## null.
 func catch_at(at: Vector2) -> FishingCatch:
 	for i in range(catches.size() - 1, -1, -1):
-		if catches[i].picked < 0.0 and catches[i].hit(at):
+		if catches[i].picked < 0.0 and not catches[i].carried and catches[i].hit(at):
 			return catches[i]
 	return null
 
@@ -977,11 +977,17 @@ func _go_fishing(delta: float) -> void:
 	for session in fishing.duplicate():
 		var stage := stage_of(session.brain)
 		if stage == null:
-			fishing.erase(session)  # (its mate was taken away)
+			session.drop()  # (its mate was taken away, and what it held with it)
+			fishing.erase(session)
 			continue
 		if stage.paused:
 			session.stop()
+		var held: FishingCatch = session.carrying
 		session.update(delta, brains)
+		if session.carrying != held:
+			# Its catch has come into its hands (or gone from them): the mate's window shows that in
+			# this frame, as the catch's own window hides, though the mates' frames came before this.
+			stage.redraw_if_changed()
 		if not session.running():
 			fishing.erase(session)
 			if stage.view.fishing == session:
@@ -1000,6 +1006,7 @@ func _go_fishing(delta: float) -> void:
 func _drop_fishing(brain: MateBrain) -> void:
 	for session in fishing.duplicate():
 		if session.brain == brain:
+			session.drop()
 			fishing.erase(session)
 			var stage := stage_of(brain)
 			if stage != null and stage.view.fishing == session:

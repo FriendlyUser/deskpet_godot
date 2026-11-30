@@ -23,6 +23,10 @@ class_name FishingCatch
 ## [b]Clicks.[/b] A boot clicked is kicked away from where it was clicked; a coin clicked is
 ## picked up (it rises with a sparkle and fades).
 ##
+## [b]Fetched.[/b] The buddy that caught it comes to get it ([Fishing]): from when it picks it up,
+## the catch is [member carried], out of all this, and goes wherever the buddy holds it
+## ([method hold_at]), until it vanishes in a sparkle ([method vanish]).
+##
 ## [b]Where things are.[/b] In the mates' units (screen pixels on the desktop, the room's inside a
 ## room), with y going down; [member pos] is its middle and [member angle] its turn, clockwise on
 ## the screen, in radians.
@@ -112,10 +116,14 @@ var right_x := 1920.0
 var top_y := 0.0
 ## True while it lies still: nothing is worked out for it until it is knocked.
 var asleep := false
+## True while a buddy has it in its hands ([method carry]): nothing is worked out for it, it takes
+## no clicks, and it goes where it is held ([method hold_at]).
+var carried := false
 ## Seconds asleep; seconds since it came off the hook.
 var rested := 0.0
 var age := 0.0
-## Picked up (a coin), or fading out: seconds since that began (-1 while not).
+## Picked up (a coin), or vanishing from a buddy's hands, or fading out: seconds since that began
+## (-1 while not).
 var picked := -1.0
 var fading := -1.0
 ## Changes whenever it would be drawn differently.
@@ -134,6 +142,8 @@ var _leaning: MateBrain     # a still mate it leant on this frame, and the one i
 var _leant_on: MateBrain    # on, and where that one stood then (it wakes if that mate moves)
 var _leant_at := Vector2.ZERO
 var _beside := false        # against a still mate's side this frame (wedged there, it is held up)
+var _held_ago := 0.0        # carried: seconds since it was last held
+var _rises := true          # picked up, it rises as it vanishes (not one let go of by its buddy)
 
 
 ## A boot or a coin ([param what]), [param buddy_height] being the height of the buddy that caught
@@ -213,7 +223,7 @@ func corners_now() -> PackedVector2Array:
 ## A click on it at [param at]: a boot is kicked away from there, a coin is picked up. Returns
 ## true if it was a coin picked up.
 func click(at: Vector2) -> bool:
-	if picked >= 0.0:
+	if picked >= 0.0 or carried:
 		return false
 	if kind == Kind.COIN:
 		picked = 0.0
@@ -227,6 +237,47 @@ func click(at: Vector2) -> bool:
 	return false
 
 
+## Taken up by a buddy ([Fishing]): from now on it goes where it is held ([method hold_at]), out of
+## the physics, and takes no clicks.
+func carry() -> void:
+	carried = true
+	asleep = false
+	vel = Vector2.ZERO
+	spin = 0.0
+	turn_speed = 0.0
+	fading = -1.0
+	serial += 1
+
+
+## Puts it, carried, at [param at], turning it a little further upright (a boot) or face on (a
+## coin) each time.
+func hold_at(at: Vector2) -> void:
+	pos = at
+	_held_ago = 0.0
+	angle = lerp_angle(angle, 0.0, 0.25)
+	if kind == Kind.COIN:
+		turn = lerp_angle(turn, roundf(turn / PI) * PI, 0.25)
+	serial += 1
+
+
+## Let go of by its buddy, which no longer draws it (it has stopped fishing, or gone): it
+## vanishes where it is, in its own window again.
+func let_go() -> void:
+	carried = false
+	_rises = false
+	vanish()
+	serial += 1
+
+
+## Vanishes where it is, in a sparkle (as a coin picked up does, but without rising): gone in
+## [constant PICKED_SECONDS].
+func vanish() -> void:
+	if picked < 0.0:
+		picked = 0.0
+		asleep = false
+		serial += 1
+
+
 ## Moves every catch in [param catches] on by [param dt] seconds, bumping into one another and
 ## into the mates in [param brains] (those on the same floor). Takes away the ones that are gone,
 ## and, past [constant MOST], fades the oldest.
@@ -235,19 +286,20 @@ static func step(catches: Array[FishingCatch], brains: Array, dt: float) -> void
 	var lying := 0
 	for i in range(catches.size() - 1, -1, -1):
 		var c := catches[i]
-		if c.picked < 0.0 and c.fading < 0.0:
+		if c.picked < 0.0 and c.fading < 0.0 and not c.carried:
 			lying += 1
 			if lying > MOST:
 				c.fading = 0.0
 	for c in catches:
-		c._follow(brains)
+		if not c.carried:
+			c._follow(brains)
 		c._advance(dt)
 	if catches.size() > 1:
 		for i in range(catches.size()):
 			for k in range(i + 1, catches.size()):
 				catches[i]._meet(catches[k], dt)
 	for c in catches:
-		if c.picked < 0.0:
+		if c.picked < 0.0 and not c.carried:
 			for brain: Variant in brains:
 				if brain is MateBrain:
 					c._against_mate(brain)
@@ -268,8 +320,16 @@ func _advance(dt: float) -> void:
 	age += dt
 	if picked >= 0.0:
 		picked += dt
-		pos.y -= 1.6 * height * dt
+		if not carried and _rises:
+			pos.y -= 1.6 * height * dt  # (a coin picked up rises; one let go of, or in a buddy's hands, stays)
 		serial += 1
+		return
+	if carried:
+		# (Where it goes is the buddy's doing: see hold_at. One no longer held, its buddy gone
+		# meanwhile, vanishes.)
+		_held_ago += dt
+		if _held_ago > 1.0:
+			let_go()
 		return
 	if age >= LONGEST_SECONDS and fading < 0.0:
 		fading = 0.0
@@ -509,7 +569,7 @@ func _follow(brains: Array) -> void:
 ## asleep stays put, as if fixed, unless the knock is hard enough to wake it; one resting on it is
 ## held up by it (see [method _advance]).
 func _meet(other: FishingCatch, dt: float) -> void:
-	if picked >= 0.0 or other.picked >= 0.0 or (asleep and other.asleep):
+	if picked >= 0.0 or other.picked >= 0.0 or carried or other.carried or (asleep and other.asleep):
 		return
 	if absf(floor_y - other.floor_y) > 1.0:
 		return  # (on another screen's floor)

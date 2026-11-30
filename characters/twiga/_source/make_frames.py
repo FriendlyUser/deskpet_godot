@@ -3,7 +3,7 @@
 
     python3 make_frames.py                 # writes the sheets and character.json into the pack
     python3 make_frames.py idle walk       # only rebuilds the clips named
-    python3 make_frames.py fish_hold fish_reel   # only the fishing clips (the app draws the rod at their "grip")
+    python3 make_frames.py fish_hold fish_reel fish_stow fish_unstow fish_walk   # only the fishing clips
     python3 make_frames.py --showcase      # draws docs/twiga.png, her picture in the README (or --showcase FILE)
     python3 make_frames.py --check         # is Twiga sitting still the picture? (numbers)
     python3 make_frames.py --parts DIR     # saves every cut-out part and a few stills into DIR, to look at
@@ -791,7 +791,7 @@ def painted_mask(paint):
     return out
 
 
-# -- the twig put down (to fish): the front legs and hooves without the bits of its stem that they
+# -- the twig put away (to fish): the front legs and hooves without the bits of its stem that they
 # have, where it runs up between the hooves and on down under the left one (when she holds the
 # twig, it covers them); and the twig on its own, with its stem whole: painted in along its
 # length where the hooves and the left leg had it, from below the left hoof up to between them
@@ -804,6 +804,22 @@ brush(_p, [(356.5, 560.0), (380.5, 494.0)], STEM_COLOUR, 4.5, curved=False)
 _loose = _twig.copy()
 lay(_loose, _p)
 STEM_WHOLE = painted_mask(_p)
+# Wherever the twig on its own shows past her bare hooves, it is the picture's own twig, with the
+# bits of stem that the hooves and the left leg had; and it keeps a hard edge where it lies over
+# her (only against the paper is its edge soft): so held in its place it is just as in the
+# picture. Only under the hooves is its stem painted.
+_hidden = shrunk(HOOF_L | HOOF_R, 2) & ~grown(STEM_BITS, 2)     # (where the bare hooves cover it whole)
+_own = (TWIG | grown(STEM_BITS, 1)) & ~_hidden
+_loose[_own] = CLEAN[_own]
+LOOSE = np.where(_hidden, STEM_WHOLE, np.where(SOLID, _own.astype(np.float32), TWIG * ALPHA))
+# Without the twig, what the front legs were carried on under it, and the soft edge they have
+# against it, take the colours of the leg beside them: so no thread of the twig's outline is left
+# on them. (The knee under the leaves is painted already: see above.) The bare hooves, which are
+# drawn over the twig, do not reach over it at all: their edge against it is hard.
+_twiggy = (TWIG | STEM_BITS) & ~KNEE_TWIG
+_arms_bare = fill_from(_arms, ((ARM_L_ALL | ARM_R_ALL) & SOLID & ~grown(_twiggy, 1)) | KNEE_TWIG, grown(ARM_L_ALL | ARM_R_ALL, 2) & _twiggy,
+                       reach=(1, 2, 4, 8), even=0)
+_off_twig = ~((_twiggy & ~(HOOF_L_ALL | HOOF_R)) | STEM_BITS)
 
 # ---------------------------------------------------------------- the face
 # At rest the picture's face is not touched. What it can do besides is painted here, once: each
@@ -955,15 +971,53 @@ arm_r = cut(_arms, np.where(KNEE_END, 1.0, edge(ARM_R_ALL)), SHOULDER_R, "arm_r"
 hoof_l = cut(CLEAN, np.where(HOOF_L & _front & ~HOOF_RIM, 1.0, edge(HOOF_L_ALL)), SHOULDER_L, "hoof_l")
 hoof_r = cut(CLEAN, np.where(HOOF_R & _front & ~HOOF_RIM, 1.0, edge(HOOF_R)), SHOULDER_R, "hoof_r")
 twig = cut(_twig, np.where(KNEE_TWIG | (TWIG & _front), 1.0, edge(TWIG_ALL)), GRIP, "twig")
-# With the twig put down (she fishes), her front legs and hooves have no bit of its stem, and the
-# twig is on its own, its stem whole.
-arm_l_bare = cut(_arms, edge(ARM_L_ALL & ~STEM_BITS) * np.where(SOLID, ARM_L_FADE, 1.0), SHOULDER_L, "arm_l_bare")
-arm_r_bare = cut(_arms, np.where(KNEE_END, 1.0, edge(ARM_R_ALL & ~STEM_BITS)), SHOULDER_R, "arm_r_bare")
-hoof_l_bare = cut(CLEAN, np.where(HOOF_L & _front & ~HOOF_RIM & ~STEM_BITS, 1.0, edge(HOOF_L_ALL & ~STEM_BITS)), SHOULDER_L,
+# With the twig out of her hooves (she puts it away to fish), her front legs and hooves have no bit
+# of its stem, and the twig is on its own, its stem whole.
+arm_l_bare = cut(_arms_bare, edge(ARM_L_ALL & ~STEM_BITS) * np.where(SOLID, ARM_L_FADE, 1.0), SHOULDER_L, "arm_l_bare")
+arm_r_bare = cut(_arms_bare, np.where(KNEE_END, 1.0, edge(ARM_R_ALL & ~STEM_BITS)), SHOULDER_R, "arm_r_bare")
+hoof_l_bare = cut(CLEAN, np.where(HOOF_L & _front & ~HOOF_RIM & ~STEM_BITS, 1.0, edge(HOOF_L_ALL & ~STEM_BITS)) * _off_twig, SHOULDER_L,
                   "hoof_l_bare")
-hoof_r_bare = cut(CLEAN, np.where(HOOF_R & _front & ~HOOF_RIM & ~STEM_BITS, 1.0, edge(HOOF_R & ~STEM_BITS)), SHOULDER_R,
+hoof_r_bare = cut(CLEAN, np.where(HOOF_R & _front & ~HOOF_RIM & ~STEM_BITS, 1.0, edge(HOOF_R & ~STEM_BITS)) * _off_twig, SHOULDER_R,
                   "hoof_r_bare")
-twig_loose = cut(_loose, np.maximum(edge(TWIG), STEM_WHOLE), GRIP, "twig_loose")
+twig_loose = cut(_loose, LOOSE, GRIP, "twig_loose")
+# The bare hooves carry the belly's cream round them, and the little shadow they cast on it, past
+# their dark outlines, and the bare left front leg carries the belly's cream along its top: resting
+# on her belly that is the belly itself. Lifted high (as she flicks the twig away), it would be a
+# pale rim over her chest, so it fades out then (`off_belly`). These are where it may be; how much
+# of each pixel goes is how pale it is, so none of the dark outlines goes.
+# (The middle of the line along the top of her left front leg, read off the picture.)
+ARM_L_TOP = [(304.0, 461.0), (316.0, 471.0), (328.0, 480.0), (340.0, 487.0), (352.0, 493.0), (364.0, 499.0), (376.0, 505.0)]
+
+
+def _hoof_itself(at):
+    """A front hoof: what lies inside its dark outline, with the outline."""
+    return whole(flood(grown(oval_mask(at), 3) & (LUM < 160), [at[:2]]))
+
+
+BELLY_RIMS = {
+    "hoof_l_bare": grown(HOOF_L_ALL, 1) & ~_hoof_itself(HOOF_L_AT),
+    "hoof_r_bare": grown(HOOF_R, 1) & ~_hoof_itself(HOOF_R_AT),
+    "arm_l_bare": grown(ARM_L_ALL, 1) & (poly(beside(ARM_L_TOP, 1.0) + [(384.0, 430.0), (296.0, 430.0)]) > 0.5),
+}
+_rimless = {}
+
+
+def rimless(part, k):
+    """A bare front leg or hoof with the belly's rim along its edge (BELLY_RIMS) faded out by `k`,
+    0 to 1 (in eighths)."""
+    k = round(clamp(k) * 8) / 8
+    if k <= 0 or part.name not in BELLY_RIMS:
+        return part
+    if (part.name, k) not in _rimless:
+        a = np.asarray(part.image, dtype=np.float32).copy()
+        x0, y0 = int(part.origin[0]), int(part.origin[1])
+        h, w = a.shape[:2]
+        pale = np.clip((0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2] - 120.0) / 80.0, 0.0, 1.0)
+        a[..., 3] *= 1.0 - k * BELLY_RIMS[part.name][y0:y0 + h, x0:x0 + w] * pale
+        _rimless[(part.name, k)] = part.with_image(Image.fromarray(np.clip(np.rint(a), 0, 255).astype(np.uint8), "RGBA"))
+    return _rimless[(part.name, k)]
+
+
 leg_near = cut(CLEAN, edge(LEG_NEAR_ALL) * np.where(SOLID, LEG_NEAR_FADE, 1.0), HIP_NEAR, "leg_near")
 # When the legs she sits on swing far (being carried, falling), the near one fades in over the
 # body without it, which has the haunch's spots whole: so where it fades in, it has plain fur,
@@ -1108,10 +1162,6 @@ def necked(part, bend, stretch):
 # ---------------------------------------------------------------- one frame
 VIEW = (-760.0, -1120.0, 1500.0, 1200.0)  # left, top, width, height of the scene, in units from the feet
 DENSITY = 0.38                            # saved pixels per unit: the picture is about two and a half times the size of a frame
-# Where her twig lies when she puts it down in her lap (to fish): turned about its middle to lie
-# along her thighs, its leaves to the front, and flattened, as a thing lying down is seen. It
-# goes with her body.
-LAP = pa.move(425.0, 598.0) @ pa.scale(0.8, 0.55) @ pa.turn(72.0) @ pa.move(-417.0, -448.0)
 
 BASE = dict(
     x=0.0, y=0.0,                         # where she is, from her usual place (units; up is negative)
@@ -1136,7 +1186,8 @@ BASE = dict(
     brow_l=(0.0, 0.0, 0.0), brow_r=(0.0, 0.0, 0.0),  # each brow moved (across, down) and turned
     mouth="smile",                        # the picture's smile; or "o", "open", "yawn", "grin", "wobble"
     twig=1.0,                             # 0: no twig in her hooves
-    lap=0.0,                              # 1: her twig put down in her lap (with twig 0)
+    twig_at=None,                         # with twig 0: the twig on its own all the same, where this matrix from her head puts it (see fish_stow)
+    off_belly=0.0,                        # with twig 0: 1 when her front hooves are lifted high off her belly (see BELLY_RIMS)
     twig_front=0.0,                       # 1: the twig and her hooves drawn in front of her face (she holds it up to her mouth)
     still=0.0,                            # 1: nothing stirs on its springs (so that a clip can come round to the picture itself)
     behind=(), before=(),                 # other things to draw, behind her and in front (see things())
@@ -1230,18 +1281,18 @@ def render(pose, density=DENSITY):
     scene.draw(necked(torso_up if up else torso, p["bend"], p["stretch"] + 3.0 * p["breath"]), m["chest"])
     if sitting > 0:
         scene.draw(leg_near_loose if p["loose"] > 0.5 else leg_near, m["leg_near"], sitting)
-    if p["lap"] > 0:                      # (her twig put down in her lap)
-        scene.draw(twig_loose, m["body"] @ LAP, p["lap"])
     bare = p["twig"] <= 0                 # (no twig in her hooves: no bit of its stem on them either)
-    scene.draw(arm_l_bare if bare else arm_l, m["arm_l"])
+    scene.draw(rimless(arm_l_bare, p["off_belly"]) if bare else arm_l, m["arm_l"])
     scene.draw(arm_r_bare if bare else arm_r, m["arm_r"])
     front = p["twig_front"] > 0.5
 
     def held():
         if p["twig"] > 0:
             scene.draw(twig, m["twig"], p["twig"])
-        scene.draw(hoof_l_bare if bare else hoof_l, m["arm_l"])
-        scene.draw(hoof_r_bare if bare else hoof_r, m["arm_r"])
+        elif p["twig_at"] is not None:    # (the twig on its own, as she puts it away: see fish_stow)
+            scene.draw(twig_loose, m["neck"] @ p["twig_at"])
+        scene.draw(rimless(hoof_l_bare, p["off_belly"]) if bare else hoof_l, m["arm_l"])
+        scene.draw(rimless(hoof_r_bare, p["off_belly"]) if bare else hoof_r, m["arm_r"])
     if not front:
         held()
     # (The ears bend over in their outer part; where they come out from behind the head they stay put.)
@@ -1724,7 +1775,8 @@ def treetop_snack(t):
 # -- Fishing. The app draws the rod, the line, the float, the pond and the catch, the same for
 # every buddy: the rod from the grip (below, saved in character.json) up and forward over her,
 # and a fist in the colour of the picture there over its handle. So her front hooves stay on
-# the grip in every frame, and she puts her twig down in her lap.
+# the grip in every frame. Her twig is put away all the while, out of sight behind her head (see
+# fish_stow), so her hooves hold nothing but the rod.
 FISH_HOLD = (393.5, 495.5)                # where her hooves hold the rod while she waits for a bite (units)
 FISH_REEL = (381.0, 485.0)                # and while she reels in: a little higher, and nearer her body
 HOOVES_APART = (11.5, -1.5)               # each hoof's middle that far from the grip: the left one behind it, the right one ahead
@@ -1739,12 +1791,12 @@ def on_rod(p, grip):
 
 
 def fish_hold(t):
-    """Fishing, waiting for a bite: sitting as in her picture, her twig put down in her lap and
-    the rod in her front hooves, she watches the float on the water, her head tipped forward a
-    little; she breathes slowly, blinks, flicks an ear and swishes her tail."""
+    """Fishing, waiting for a bite: sitting as in her picture, her twig put away and the rod in
+    her front hooves, she watches the float on the water, her head tipped forward a little; she
+    breathes slowly, blinks, flicks an ear and swishes her tail."""
     w = 2 * math.pi * t / 4.0
     tail, curl = swish(t, 0.5, 0.6)
-    p = dict(twig=0.0, lap=1.0, breath=0.5 - 0.5 * math.cos(w), tail=tail, curl=curl, head=6.0 + 1.5 * math.sin(w - 1.0), bend=7.0,
+    p = dict(twig=0.0, breath=0.5 - 0.5 * math.cos(w), tail=tail, curl=curl, head=6.0 + 1.5 * math.sin(w - 1.0), bend=7.0,
              brow_l=(0.0, 1.5, 0.0), brow_r=(0.0, 1.5, 0.0))
     p["ear_r"] = 12.0 * bump(t, 2.0, 0.08, 0.08, 0.18) - 5.0 * bump(t, 2.25, 0.08, 0.05, 0.2)   # a flick of an ear
     e = blink(t, (0.9, 3.1))
@@ -1759,9 +1811,144 @@ def fish_reel(t):
     u = (t / 0.4) % 1.0
     tug = smooth(u, 0.0, 0.25) * (1 - smooth(u, 0.3, 1.0))      # a quick pull back, and a slower give
     tail, curl = swish(t, 1.25, 0.8)
-    return on_rod(dict(twig=0.0, lap=1.0, lean=-4.0 - 2.0 * tug, head=-4.0 - 3.0 * tug, bend=-8.0 - 4.0 * tug, breath=0.6 + 0.4 * tug,
+    return on_rod(dict(twig=0.0, lean=-4.0 - 2.0 * tug, head=-4.0 - 3.0 * tug, bend=-8.0 - 4.0 * tug, breath=0.6 + 0.4 * tug,
                        eyes="squint", mouth="wobble", brow_l=(0.0, 4.0, 10.0), brow_r=(0.0, 4.0, -10.0), ear_l=8.0, ear_r=8.0,
                        tail=tail, curl=curl), FISH_REEL)
+
+
+# Putting her twig away to fish (fish_stow), and taking it out again (fish_unstow). Her front legs
+# are short and cannot reach round her body, but her head is big, and drawn over everything else:
+# so she tucks the twig away behind her head. She looks up, dips the twig and flicks it up with
+# both front hooves, and lets go of it under her chin. It flies on up behind her head, and its
+# leaves pop up over her forelock, between her ossicones, and stand there a moment; then they sink
+# down behind her head, out of sight, and she winks. (Her eyes stay open as she flicks it: shut
+# happily, with the twig at her mouth, she would seem to eat it, as she nibbles it in her sit clip.)
+# From the moment her hooves let go of it, it goes with her head; once it is hidden it is not drawn
+# at all. Then she lowers her head and brings her hooves to where the rod will be, as in the first
+# frame of fish_hold. fish_unstow is the same played backwards: she winks, the leaves rise up over
+# her head, and the twig drops down from behind her head into her hooves, under her chin; she
+# brings it down to her chest, as in her picture.
+STOW, STOW_FPS = 1.5, 20                  # how long each takes (s), and frames a second
+DIP, FLICK = 18.0, 55.0                   # how far her hooves dip the twig before the flick, and then flick it up (units)
+LET_GO = 0.45                             # when her hooves let go of it, at the quickest of the flick (s)
+PEAK = 0.8                                # when it is highest, its leaves standing up over her forelock
+AWAY = 1.15                               # when it has sunk out of sight behind her head
+PEAK_AT = (-28.0, -385.0, -35.0)          # where it is highest, from its place in the picture as her head is (across, down, turned)
+AWAY_AT = (-30.0, -236.0, -34.0)          # and where it rests, her head hiding it whole
+_firsts = {}
+
+
+def first_pose(key):
+    """The first pose of a looping clip as it is drawn, with what the springs add (every setting)."""
+    if key not in _firsts:
+        _, clip, seconds, fps, _ = CLIPS[key]
+        _firsts[key] = {**BASE, **prepare([clip(i / fps) for i in range(int(round(seconds * fps)))], fps, True)[0]}
+    return _firsts[key]
+
+
+def towards(a, b, u):
+    """`a` moved `u` of the way to `b` (numbers, or tuples of them)."""
+    if isinstance(a, tuple):
+        return tuple(lerp(x, y, u) for x, y in zip(a, b))
+    return lerp(a, b, u)
+
+
+def flick(t):
+    """How far up her hooves are (units) as she puts the twig away: they dip a little, then flick
+    the twig up, quicker and quicker until she lets go of it under her chin; then they slow to a
+    stop, and come down again."""
+    start = LET_GO - 0.12                 # (the flick takes 0.12 s)
+    if t < start:
+        return -DIP * smooth(t, 0.1, start)
+    if t < LET_GO:
+        return -DIP + (FLICK + DIP) * ((t - start) / 0.12) ** 2
+    speed, slow = 2 * (FLICK + DIP) / 0.12, 0.06   # (units a second as she lets go; how long they take to stop)
+    if t < LET_GO + slow:
+        d = t - LET_GO
+        return FLICK + speed * d * (1 - d / (2 * slow))
+    return (FLICK + speed * slow / 2) * (1 - smooth(t, LET_GO + slow, 1.25))
+
+
+def stow_body(t):
+    """Twiga as she puts her twig away (fish_stow), but for where the twig is once she has let go of it."""
+    end = first_pose("fish_hold")
+    e = smooth(t, 0.85, 1.3)                                       # from her picture's pose to the first of fish_hold
+    p = {k: towards(BASE[k], end[k], e) for k in ("head", "bend", "stretch", "nod", "breath", "brow_l", "brow_r", "ear_l", "ear_r",
+                                                   "tuft", "tail", "curl", "hoof_l", "hoof_r")}
+    look = smooth(t, 0.1, 0.38) * (1 - smooth(t, 0.85, 1.25))   # she looks up, where it will go: her head tipped back, her brows up
+    p["head"] -= 9.0 * look
+    p["bend"] -= 4.0 * look
+    p["brow_l"] = (p["brow_l"][0], p["brow_l"][1] - 7.0 * look, p["brow_l"][2])
+    p["brow_r"] = (p["brow_r"][0], p["brow_r"][1] - 7.0 * look, p["brow_r"][2])
+    p["tuft"] += 8.0 * bump(t, 0.6, 0.12, 0.2, 0.25)              # (the twig pushes her forelock forward a little from behind)
+    up = flick(t)
+    p["hands"] = (0.1 * up, -up, -0.6 * up)                        # (dipped, the twig tips forward; flicked, it sweeps back)
+    p["off_belly"] = smooth(up, 20.0, 55.0)                       # (lifted high, her hooves take no rim of her belly with them)
+    if 1.0 <= t < 1.2:
+        p["eyes"] = ("happy", "open")     # a wink: there, it is put away
+    p["still"] = 1.0 - smooth(t, 0.0, 0.3) * (1 - smooth(t, 1.1, 1.35))   # (so that it begins and ends with nothing stirring)
+    return p
+
+
+def _placed(matrix):
+    """Where a matrix that moves and turns the twig puts it: (across, down, turned) of the grip."""
+    x, y = pa.apply(matrix, GRIP)
+    return x, y, math.degrees(math.atan2(matrix[1, 0], matrix[0, 0]))
+
+
+def _held(t):
+    """Where the twig is in her hooves as she puts it away, from her head (a matrix)."""
+    m = rig(stow_body(t))
+    return np.linalg.inv(m["neck"]) @ m["twig"]
+
+
+def _flown(t):
+    """Where the twig is once she has let go of it, from her head (a matrix). It flies on up as fast
+    as her hooves flicked it, and slows to a stop with its leaves standing up over her forelock (a
+    cubic that starts at that speed and ends still); then it sinks down behind her head."""
+    def at(where):
+        return GRIP[0] + where[0], GRIP[1] + where[1], where[2]
+    if t < PEAK:
+        start, before = _placed(_held(LET_GO)), _placed(_held(LET_GO - 0.001))
+        span = PEAK - LET_GO
+        u = (t - LET_GO) / span
+        ease, push = 3 * u * u - 2 * u ** 3, u - 2 * u * u + u ** 3
+        x, y, a = (s + (e - s) * ease + (s - b) / 0.001 * span * push for s, b, e in zip(start, before, at(PEAK_AT)))
+    else:
+        x, y, a = towards(at(PEAK_AT), at(AWAY_AT), smooth(t, PEAK, AWAY))
+    return pa.move(x - GRIP[0], y - GRIP[1]) @ pa.turn(a, GRIP)
+
+
+def fish_stow(t):
+    """Putting her twig away to fish: she looks up and flicks the twig up behind her head; its
+    leaves pop up over her forelock and then sink out of sight behind her head, and she winks; then
+    she lowers her head and brings her hooves to where the rod will be."""
+    p = stow_body(t)
+    if t <= 0.0:
+        return p                          # (the picture itself: the twig in her hooves, with the bits of its stem on them)
+    p["twig"] = 0.0                       # (from then on the twig on its own, and her bare hooves: held so, they look the same)
+    if t < LET_GO:
+        p["twig_at"] = _held(t)
+    elif t < AWAY:
+        p["twig_at"] = _flown(t)
+    return p
+
+
+def fish_unstow(t):
+    """Taking her twig out again when she has done: fish_stow played backwards (its last frame is
+    the first of fish_stow, the picture itself)."""
+    return fish_stow(max(0.0, round(STOW - 1.0 / STOW_FPS - t, 9)))
+
+
+def fish_walk(t):
+    """The walk with her twig put away (she fetches her catch so): the same toddle, her front
+    hooves free, a little lower than when they hold the twig, and swinging with her steps."""
+    w = 2 * math.pi * t / WALK_PERIOD
+    p = walk(t)
+    p["twig"] = 0.0
+    p["hands"] = (0.0, 10.0 + 3.0 * math.cos(2 * w), 0.0)
+    p["hoof_l"], p["hoof_r"] = (7.0 * math.sin(w), 0.0), (-7.0 * math.sin(w), 0.0)
+    return p
 
 
 CLIPS = {
@@ -1778,7 +1965,13 @@ CLIPS = {
     "fall": (None, falling, 0.24, 25, 1.0),
     "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
     "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
+    "fish_stow": (None, fish_stow, STOW, STOW_FPS, 0.75),
+    "fish_unstow": (None, fish_unstow, STOW, STOW_FPS, 0.75),
+    "fish_walk": (None, fish_walk, WALK_PERIOD, 25, 1.0),
 }
+# Clips the app plays once through, not over and over: their springs do not run on from the end
+# round to the start, and character.json says "loop": false for them.
+ONCE = ("fish_stow", "fish_unstow")
 # Points of clips that the app needs, in units from her feet (as VIEW): where her hooves hold the
 # fishing rod. build_pack saves each in character.json in the frames' own pixels.
 POINTS = {
@@ -1876,7 +2069,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     manifest = art.build_pack(PACK, "Twiga", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only,
-                              quality=QUALITY, facing="right", points=POINTS)
+                              quality=QUALITY, facing="right", points=POINTS, once=ONCE)
     # How fast the app will move her when she walks (see WALK_SPEED).
     sitting = int(render({}, DENSITY)[..., 3].any(axis=1).sum()) / DENSITY
     speed = 0.55 * manifest["height"] * sitting / TARGET_HEIGHT

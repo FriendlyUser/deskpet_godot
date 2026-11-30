@@ -28,7 +28,10 @@ class_name MateBrain
 ## when they are asked about.
 ##
 ## [b]Fishing.[/b] [method fish] has the mate stand at a pond, rod in hand ([constant State.FISH]),
-## showing its own "fish_hold" and "fish_reel" clips if it has them; [Fishing] does the rest.
+## showing its own "fish_hold" and "fish_reel" clips if it has them; [Fishing] does the rest. A
+## buddy with a prop in its hands (a sword, a lute) can put it away first and take it out again
+## after, with its own "fish_stow" and "fish_unstow" clips ([member fish_step]); while it is away
+## ([member prop_away]) it walks in its "fish_walk" clip and stands in "fish_hold".
 ##
 ## [b]Games.[/b] In a game of [HideAndSeek] the game sets [member playing]: the mate then makes no
 ## plans of its own, and the game walks it about. Behind a bush it is [member hidden]. Fishing
@@ -100,6 +103,11 @@ const EAT_CLIP := "react_eat"
 ## and reeling in (see docs/MAKING_CHARACTERS.md). Each says where its hands hold the rod.
 const FISH_HOLD_CLIP := "fish_hold"
 const FISH_REEL_CLIP := "fish_reel"
+## A buddy's own clips for putting away what it holds, to fish, if it has them: putting it away
+## and taking it out again (each played once), and walking with it away (to fetch a catch).
+const FISH_STOW_CLIP := "fish_stow"
+const FISH_UNSTOW_CLIP := "fish_unstow"
+const FISH_WALK_CLIP := "fish_walk"
 ## How long (seconds) a mate stays petted after the last stroke of the pointer...
 const PET_LINGER := 1.2
 ## ...and after Pet in its menu.
@@ -181,6 +189,26 @@ var fishing_busy := false
 ## While reeling in: how hard it tugs now, from 0 to 1, in step with its reeling clip (set by
 ## [Fishing]; a drawn buddy's arms pull to it).
 var reel_tug := 0.0
+## While fishing (set by [Fishing]): "idle" while it waits to put away what it holds (it carries on
+## with its idle clip, till fish_stow can be shown and, if that is soon, till idle comes round to
+## its first frame, which fish_stow starts from), "stow" while it puts it away (its fish_stow clip),
+## "unstow" while it takes it out again (fish_unstow), "stand" while it packs up as itself, with no
+## rod (its idle clip: see [method Fishing.stop]), and "" the rest of the time.
+var fish_step := ""
+## True while what it holds is put away to fish (from the end of fish_stow to fish_unstow): it then
+## walks in its fish_walk clip and stands in fish_hold, so that the thing stays out of sight.
+var prop_away := false
+## How far it bends to pick something up, from 0 to 1 (set by [Fishing]): it leans the way it
+## faces, a little lower.
+var stoop := 0.0
+## True from when it takes up its rod ([method fish]) until it is done fishing ([method
+## stop_fishing]), the walks to its catch and back included: a pat, a treat or a break reminder
+## then find it fishing (see [method is_fishing]), even as it walks.
+var fishing_trip := false
+## While it has gone to fetch its catch (set by [Fishing]): where it fishes from, in screen pixels,
+## which the other mates then leave free as they would the end of its walk (see [method reach]);
+## NAN the rest of the time.
+var keep_free_to := NAN
 ## How fast its feet went sideways in the last frame, in pixels a second, however they were moved
 ## (a walk, a slide, or a dance move or action that travels: [method velocity] leaves those out).
 var foot_speed := 0.0
@@ -662,9 +690,9 @@ func pet(from_menu: bool = false) -> bool:
 		happened.emit("pet", "")
 	var linger := PET_FROM_MENU if from_menu else PET_LINGER
 	_petted_until = time + linger
-	if state == State.SLEEP or state == State.EAT or state == State.FISH:
-		# Asleep, it sleeps on a little longer; eating, it finishes its treat; fishing, it fishes
-		# on. Hearts either way.
+	if state == State.SLEEP or state == State.EAT or is_fishing():
+		# Asleep, it sleeps on a little longer; eating, it finishes its treat; fishing (walking to
+		# its catch too), it fishes on. Hearts either way.
 		if state == State.SLEEP:
 			_state_duration = maxf(_state_duration, _state_time + 8.0)
 		if time - _pet_hearts_at >= PET_HEARTS_EVERY:
@@ -691,7 +719,7 @@ func is_petted() -> bool:
 ## a bush in hide and seek, eating already or fishing (its hands are full); and, with moods on,
 ## when it is full up ([method is_full]): then it shakes its head instead, and emits "full".
 func feed(treat: String = "") -> bool:
-	if state == State.DRAG or state == State.FALL or state == State.EAT or state == State.FISH or hidden:
+	if state == State.DRAG or state == State.FALL or state == State.EAT or is_fishing() or hidden:
 		return false
 	if not TREATS.has(treat):
 		treat = TREATS[_rng.randi_range(0, TREATS.size() - 1)]
@@ -755,8 +783,8 @@ func remind(act: String) -> void:
 	_emit(DanceMove.Fx.HEARTS)
 	if state == State.DRAG or state == State.FALL or _conductor.party_on:
 		return
-	if state == State.FISH:
-		_hop()  # (it keeps fishing: a hop catches the eye well enough)
+	if is_fishing():
+		_hop()  # (it keeps fishing, or fetching its catch: a hop catches the eye well enough)
 		return
 	if state == State.SLEEP or state == State.SIT:
 		wake()
@@ -840,9 +868,13 @@ func fish(side: int) -> bool:
 	face(side)
 	_character.prepare(FISH_HOLD_CLIP)
 	_character.prepare(FISH_REEL_CLIP)
+	if _character.has_clip(FISH_STOW_CLIP) and not prop_away:
+		_character.prepare(FISH_STOW_CLIP)
 	playing = true
+	fishing_trip = true
 	reeling = false
 	_set_state(State.FISH, INF, 0.3)
+	show_fish_clip()  # (the rod is drawn at its grip from this frame: see show_fish_clip)
 	return true
 
 
@@ -850,14 +882,32 @@ func fish(side: int) -> bool:
 func stop_fishing() -> void:
 	reeling = false
 	fishing_busy = false
+	fish_step = ""
+	prop_away = false
+	stoop = 0.0
+	fishing_trip = false
+	keep_free_to = NAN
 	playing = false
 	if state == State.FISH:
 		_set_state(State.IDLE, _random_idle(), 0.3)
 
 
-## True while it fishes ([method fish]).
+## True while it fishes ([method fish]), on its way to its catch and back too.
 func is_fishing() -> bool:
-	return state == State.FISH
+	return state == State.FISH or fishing_trip
+
+
+## Shows at once the clip its fishing now calls for ([member fish_step], [member reeling]), rather
+## than from its next frame. [Fishing] moves on after the brain's own frame (taking up its rod
+## again, putting away or taking out what it holds), and calls this then: the rod is drawn at the
+## grip of the clip shown, and the clip shown before (a walk, say) may have none.
+func show_fish_clip() -> void:
+	if state != State.FISH:
+		return
+	var next := _fish_clip()
+	if next != _clip:
+		_clip = next
+		clip_time = 0.0
 
 
 ## Starts the happy little hop a click gives, leaning away from [param side] (where it was poked:
@@ -922,7 +972,8 @@ func heading_for() -> float:
 
 ## The stretch of floor the feet are about to cover, as x (leftmost) and y (rightmost), in screen
 ## pixels: from where they are to the end of a walk, or the whole of the journey an action is
-## taking the mate on (see [ActionClip]), or just where they are. [MateCrowd] keeps the others out
+## taking the mate on (see [ActionClip]), or just where they are; and, for a buddy gone to fetch
+## its catch, as far as where it fishes ([member keep_free_to]). [MateCrowd] keeps the others out
 ## of it, as it does for a walk that has begun.
 func reach() -> Vector2:
 	var from := minf(foot_x, heading_for())
@@ -932,6 +983,9 @@ func reach() -> Vector2:
 		var b := _base_x + _action_side * _action.travel.max_heights * height
 		from = minf(from, minf(a, b))
 		to = maxf(to, maxf(a, b))
+	if is_finite(keep_free_to):
+		from = minf(from, keep_free_to)
+		to = maxf(to, keep_free_to)
 	return Vector2(from, to)
 
 
@@ -1177,6 +1231,12 @@ func update(dt: float) -> void:
 			target = _fish_frame(next_clip)
 	if target == null:
 		target = MoveFrame.neutral()
+	if prop_away:
+		# (What it holds is put away to fish: it walks and stands without it, in its own clips.)
+		if next_clip == "walk" and _character.has_clip(FISH_WALK_CLIP):
+			next_clip = FISH_WALK_CLIP
+		elif next_clip == "idle" and state == State.IDLE and _character.has_clip(FISH_HOLD_CLIP):
+			next_clip = FISH_HOLD_CLIP
 
 	if next_clip != _clip:
 		_clip = next_clip
@@ -1738,9 +1798,16 @@ func _eat_frame(dt: float) -> MoveFrame:
 	return f
 
 
-## The clip to show while fishing: fish_reel while reeling in and fish_hold otherwise, for a buddy
+## The clip to show while fishing: fish_stow or fish_unstow while it puts away or takes out what
+## it holds ([member fish_step]), fish_reel while reeling in and fish_hold otherwise, for a buddy
 ## that has them, or its idle clip.
 func _fish_clip() -> String:
+	if fish_step == "idle" or fish_step == "stand":
+		return "idle"
+	if fish_step == "stow" and _character.has_clip(FISH_STOW_CLIP):
+		return FISH_STOW_CLIP
+	if fish_step == "unstow" and _character.has_clip(FISH_UNSTOW_CLIP):
+		return FISH_UNSTOW_CLIP
 	if reeling and _character.has_clip(FISH_REEL_CLIP):
 		return FISH_REEL_CLIP
 	if _character.has_clip(FISH_HOLD_CLIP):
@@ -1751,27 +1818,41 @@ func _fish_clip() -> String:
 ## The pose while fishing. A buddy's own fishing clip moves as drawn (the rod is drawn at its
 ## clip's grip: see [FishingRod]). A drawn buddy that can be posed holds the rod out in its front
 ## hand, leaning back and pulling while it reels in; any other stands as usual, its rod propped.
+## Any of them bends to pick up a catch ([member stoop]).
 func _fish_frame(clip: String) -> MoveFrame:
 	if clip != "idle":
-		return MoveFrame.neutral()
+		var own := MoveFrame.neutral()
+		_fishing_body(own)
+		return own
 	var f := _idle_frame()
 	# (A drawn buddy that says where its hand is holds the rod in it; one that does not stands as
-	# usual, its rod propped on a stick: see FishingRod.)
-	if _character.is_rigged and _character.grip(FishingRod.frame_of(self, height)).is_finite():
+	# usual, its rod propped on a stick: see FishingRod. Packing up as itself, it has no rod.)
+	if _character.is_rigged and fish_step != "stand" and _character.grip(FishingRod.frame_of(self, height)).is_finite():
 		var tug := reel_tug * 2.0 - 1.0
 		if reeling:
 			f.limbs.arm_r = 84.0 + 4.0 * tug
 			f.limbs.elbow_r = 14.0
 			f.limbs.arm_l = 42.0 + 6.0 * tug
 			f.limbs.elbow_l = 20.0
-			f.body.lean -= 6.0 + 1.5 * tug
+			f.body.lean -= (6.0 + 1.5 * tug) * facing  # (back, away from the pond)
 			f.limbs.face = LimbPose.Face.WIDE
 		else:
 			f.limbs.arm_r = 64.0
 			f.limbs.elbow_r = 26.0
 			f.limbs.look_y = -0.35
 			f.limbs.face = LimbPose.Face.NORMAL
+	_fishing_body(f)
 	return f
+
+
+# The body while fishing: facing the way [method fish] turned it (a walk it was on as it began
+# would turn it back meanwhile), and bending to pick something up ([member stoop]): leaning the way
+# it faces, and a little lower.
+func _fishing_body(f: MoveFrame) -> void:
+	f.body.facing = facing
+	if stoop > 0.0:
+		f.body.lean += 22.0 * stoop * facing
+		f.body.squash(0.05 * stoop)
 
 
 ## Puts the treat where it is [param t] seconds into eating: dropping in from above the head, then
