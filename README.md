@@ -52,6 +52,13 @@ everything needed to make, change, brand and ship buddies of your own:
   them), about once a second. Windows, and Linux under X11.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
+- **Timers and focus sessions**: *Timer* in a buddy's menu counts 1 to 60 minutes down on a little
+  chip above its head, or the time for a pot of tea, a pan of pasta or a power nap (which it naps
+  through with you). When the time is up it dances, with confetti, and tells you, until you click
+  it. A *Focus session* works in stretches: 25 minutes of focus, say, then the buddy calls a
+  5-minute break in its own words, and after the break it calls you back for the next stretch,
+  which starts when you are ready (the lengths are on the Settings page). While it only counts
+  down, the buddy rests: its chip is drawn along with the buddy's own frames, never on every frame.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
   computer's (or Steam's) language or the one chosen on the Settings page. The help pages stay in
   English.
@@ -463,10 +470,10 @@ never does that, so none of the gestures can be taken for another. On a phone, *
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
 do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, **Climb onto a window** (or **Get down**),
-play hide and seek or **Go fishing**, choose the character and size, add more mates, open
-**Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
-bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
-and click-through on and off.
+play hide and seek or **Go fishing**, set a **Timer** or start a focus session, choose the
+character and size, add more mates, open **Settings** or **Buddy Studio**, and switch wandering,
+dancing and doing actions on its own, bumping into each other, meeting up to dance, gravity,
+effects, break reminders, always-on-top and click-through on and off.
 Everything is remembered between runs.
 
 ### Help inside the app
@@ -491,6 +498,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
 | **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
+| **Timers** | How long a focus session's stretches of focus and its breaks last (**Focus for** and **Then a break of**). |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
 | **Language** | English, 简体中文, 日本語, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -597,6 +605,7 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
   platform.gd          what this device can do (a computer, or a phone with fewer features)
   achievements.gd      the achievements: counts what happens, unlocks, saves
   break_reminders.gd   each buddy's break reminder: the timing, and having its mate remind
+  timers.gd            each mate's timer or focus session: the counting, and having it ring
   perches.gd           the other programs' windows, as ledges for the mates to perch on
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
   tray_icon.gd, autostart.gd
@@ -645,6 +654,7 @@ ui/                    the windows: one MateStage per mate, its MateView, the me
   fishing_view.gd, fishing_art.gd
                        the pond and the catches, each in a window of its own, and how they,
                        the rod, the line and the float are drawn
+  timer_chip.gd        the chip above a mate that counts its timer down
 art/                   pictures the app draws that are not a buddy's: the bushes, the pond, the
                        boot and the coin, each folder with the script that made them in _source
 characters/            the characters that come with the app

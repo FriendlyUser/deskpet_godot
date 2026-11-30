@@ -90,6 +90,18 @@ Buddies have simple moods. Poke one again and again and it gets dizzy, with star
 @end
 
 @end
+@if timers
+## Timers
+Right-click your buddy > **Timer** and pick how long, from 1 minute to an hour, or a timer for something: **Tea**, **Pasta** or a **Power nap** (your buddy naps too, and wakes up with the timer). A little chip above its head counts the time down, and the slice on its dial shrinks as the time goes. When the time is up your buddy dances, with confetti, and says so above its head: "Time's up!", or "Your tea is ready!". Click it to stop the timer, or choose **Ring again in 5 minutes** at the top of its menu. Until you do, it tells you again every minute, a few times, whenever you are at the computer, and its chip says *Time's up!*. While a timer counts, **Timer** shows the time left, **Add 5 minutes** and **Cancel the timer**.
+
+A **Focus session**, in the same menu, helps you work in stretches: 25 minutes of focus, say, then a 5-minute break, again and again (the lengths are on the **Timers** card in *Settings*). The chip counts the focus down in red. When a stretch of focus is over, your buddy celebrates and calls your break, in its own words, and the chip counts the break down in green. When the break is over it calls you back: click it when you are ready, and the next stretch of focus begins. If you are away from the computer when the break ends, it waits until you are back before it calls you. **End the focus session** in the menu stops it, and the bottom of the **Timer** menu says how many stretches of focus you finished today.
+@if break_reminders
+While a focus session runs, the break reminders wait: it has breaks of its own.
+@end
+
+A timer goes by the computer's clock, so time the computer spends asleep counts too, and a timer that ran out meanwhile goes off as it wakes up; a focus session takes that time as a break, and waits for you. A timer that runs out while your buddy steps aside for a full-screen game goes off when your buddy comes back. {app} plays no sound, so keep your buddy where you can see it. Timers stop when you quit {app}.
+
+@end
 ## On its own
 When you leave it be, your buddy wanders along the bottom of the screen, stops for a while, sits down, takes naps, and now and then breaks into a dance. Each of those can be switched off: see *The right-click menu* and *Settings*.
 

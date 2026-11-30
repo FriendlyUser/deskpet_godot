@@ -28,6 +28,13 @@ var fishing: Fishing
 ## The catch it held up in its hands when it was last drawn (see [member Fishing.carrying]), or
 ## null: what the desktop tour checks.
 var drawn_catch: FishingCatch
+## This mate's timer or focus session, or null ([Timers] sets it): its chip ([TimerChip]) is drawn
+## above the mate's head while no note shows there.
+var timer: Timers.Countdown
+
+## How long (milliseconds) the timer's chip may go on showing a time gone by, waiting for the mate
+## to be drawn anyway, before it is drawn for itself (see [member MatePicture.soon]).
+const CHIP_WAIT_MS := 900
 
 ## The most lines a note's text is broken into (see [method announce]).
 const NOTE_LINES := 3
@@ -42,6 +49,10 @@ var _note_text := ""
 var _note_left := 0.0
 var _note_age := 0.0
 var _note_box: StyleBoxFlat
+# The timer's chip last drawn ([member Timers.Countdown.serial]; -1 for none), and since when
+# (milliseconds) the chip has said something newer (-1 while it has not).
+var _chip_drawn := -1
+var _chip_behind_since := -1
 
 
 ## Shows a little note above the mate for [param seconds]: [param title] small and gold (such
@@ -92,6 +103,7 @@ func _draw() -> void:
 	var h := character_height
 	var feet := feet_in_window()
 	_shapes.clear()
+	_chip_drawn = -1  # (none, unless the timer's chip is drawn below)
 	if brain.hidden:
 		# Behind a bush in hide and seek: only the leaves it throws up are seen.
 		_draw_particles(h)
@@ -141,6 +153,9 @@ func _draw() -> void:
 		drawn_catch = fishing.carrying
 	_draw_particles(h)
 
+	if shows_timer():
+		TimerChip.draw(self, timer, feet - Vector2(0.0, (maxf(0.0, brain.body.y) + TimerChip.LIFT) * h), h)
+		_chip_drawn = timer.serial
 	if _note_left > 0.0:
 		_draw_note(feet, h)
 
@@ -212,6 +227,20 @@ func picture() -> MatePicture:
 		# stick moves: then every frame).
 		picture.key.append(brain.toy)
 		picture.lively = picture.lively or brain.toy_busy()
+	if shows_timer():
+		# A timer's chip says something new once a second at most. That is drawn along with the mate
+		# when it is drawn anyway (a breath, its own clip), or by itself once it has waited
+		# CHIP_WAIT_MS: never on every frame, so a mate that only counts down still rests. A chip
+		# that comes, or goes, is drawn at once.
+		picture.soon.append(timer.serial)
+		var now := Time.get_ticks_msec()
+		if timer.serial == _chip_drawn:
+			_chip_behind_since = -1
+		elif _chip_behind_since < 0:
+			_chip_behind_since = now
+		picture.late = _chip_drawn < 0 or (_chip_behind_since >= 0 and now - _chip_behind_since >= CHIP_WAIT_MS)
+	else:
+		picture.late = true
 	if brain.hidden:
 		picture.key.append(1)
 	elif game != null:
@@ -220,6 +249,14 @@ func picture() -> MatePicture:
 			picture.key.append(game.serial)
 			picture.lively = picture.lively or bush.moving()
 	return picture
+
+
+## True while this mate's timer chip is drawn: it has a timer ([member timer]), no note shows (a
+## note says more, where the chip would be), it is not hiding behind a bush, and no bite's alert
+## shows where the chip would be (see [method FishingArt.draw_alert]).
+func shows_timer() -> bool:
+	return timer != null and timer.brain == brain and _note_left <= 0.0 and not brain.hidden \
+			and (fishing == null or fishing.alert <= 0.0)
 
 
 ## Draws the note from announce() above the mate's head, inside the window, fading in and out.

@@ -140,6 +140,7 @@ func _initialize() -> void:
 	_test_floor()
 	_test_perching()
 	_test_break_reminders()
+	_test_timers()
 	_test_labels()
 	_test_languages()
 	_test_help()
@@ -2336,6 +2337,362 @@ func _test_break_reminders() -> void:
 	app.free()
 
 
+func _test_timers() -> void:
+	print("Timers and focus sessions")
+	# The lengths of a focus session, on the Settings page: made safe as they are read back, saved,
+	# and reset.
+	var lengths := AppSettings.new()
+	lengths.persist = false
+	_check(lengths.focus_minutes == Timers.DEFAULT_FOCUS and lengths.focus_break_minutes == Timers.DEFAULT_BREAK
+		and Timers.FOCUS_MINUTES.has(Timers.DEFAULT_FOCUS) and Timers.BREAK_MINUTES.has(Timers.DEFAULT_BREAK)
+		and Timers.DEFAULT_FOCUS == 25 and Timers.DEFAULT_BREAK == 5, "a focus session is 25 minutes of focus and 5-minute breaks to begin with")
+	lengths.apply({"focus_minutes": 50, "focus_break_minutes": 10.0})
+	var read := [lengths.focus_minutes, lengths.focus_break_minutes]
+	lengths.apply({"focus_minutes": 7, "focus_break_minutes": "five"})
+	lengths.apply({"focus_minutes": 61.0, "focus_break_minutes": null})
+	_check(read == [50, 10] and lengths.focus_minutes == 50 and lengths.focus_break_minutes == 10,
+		"the lengths are read back (10.0 too), and a length not offered, or not a number, is left alone: %s" % [read])
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("timer_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	lengths.persist = true
+	lengths.save(true)
+	var back := AppSettings.load_from_disk()
+	_check(back.focus_minutes == 50 and back.focus_break_minutes == 10 and back.to_dict().has("focus_break_minutes"),
+		"they are saved with the other settings and read back")
+	back.reset_to_defaults()
+	_check(back.focus_minutes == Timers.DEFAULT_FOCUS and back.focus_break_minutes == Timers.DEFAULT_BREAK, "and Reset to defaults puts them back")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+	_check(Timers.clock(0) == "0:00" and Timers.clock(59) == "0:59" and Timers.clock(61) == "1:01" and Timers.clock(1500) == "25:00"
+		and Timers.clock(5400) == "90:00" and Timers.clock(-3) == "0:00", "times as a clock shows them")
+	var unlabelled := PackedStringArray()
+	for preset: Array in Timers.PRESETS:
+		for key: String in ["menu.timer_%s" % preset[0], "timer.done_%s" % preset[0]]:
+			if not Labels.DEFAULTS.has(key):
+				unlabelled.append(key)
+	_check(unlabelled.is_empty() and Timers.MINUTES[0] == 1 and Timers.MINUTES.has(60),
+		"1 to 60 minutes, and every timer for something has its menu item and what it says: missing %s" % [unlabelled])
+
+	# A mate on the desktop, with somebody at the computer.
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var brain := stage.brain
+	var timers := app.mate_timers()
+	var breaks := app.break_reminders()
+	DesktopInfo.fake = {"input": 0.0}
+	_check(timers != null and app.timers == timers and timers.get_parent() == app and app.mate_timers() == timers,
+		"the app has its timers, once")
+	var note_text := func() -> String: return str(stage.view.get("_note_text"))
+	var note_title := func() -> String: return str(stage.view.get("_note_title"))
+	var says := Labels.text("break.title", {"name": stage.character.display_name})
+
+	# A plain timer, and its chip: part of the mate's picture, changing with the whole seconds shown.
+	var bare := stage.view.picture()
+	var countdown := timers.start(brain, 5)
+	_check(timers.of(brain) == countdown and stage.view.timer == countdown and countdown.chip == "5:00"
+		and countdown.phase == Timers.Phase.TIMER and not timers.ringing(brain) and not stage.view.announcing()
+		and bare.looks_different(stage.view.picture()), "a 5-minute timer starts on the mate, with no fuss: its chip says 5:00, drawn at once")
+	timers.tick(60.0)
+	stage.view.set("_chip_drawn", countdown.serial)  # (as if drawn: nothing is drawn without a screen)
+	var shown := stage.view.picture()
+	timers.tick(0.4)
+	var unchanged := not shown.looks_different(stage.view.picture())
+	timers.tick(0.6)
+	var waits := not shown.looks_different(stage.view.picture())
+	OS.delay_msec(MateView.CHIP_WAIT_MS + 30)
+	var late := stage.view.picture()
+	_check(unchanged and waits and countdown.chip == "3:59" and late.late and shown.looks_different(late) and not late.lively
+		and stage.view.shows_timer(), "the chip says something new with each whole second; that waits to be drawn along with the mate, and is drawn by itself after %d ms at most, never on every frame" % MateView.CHIP_WAIT_MS)
+	var sub := _submenu_texts(stage, Labels.text("menu.timer"))
+	timers.add_minutes(brain)
+	var added := _submenu_texts(stage, Labels.text("menu.timer"))
+	_check(sub == PackedStringArray(["3:59 left", "Add 5 minutes", "Cancel the timer"]) and added[0] == "8:59 left"
+		and is_equal_approx(countdown.left, 539.0), "while it counts, Timer has the time left, Add 5 minutes and Cancel the timer: %s" % [sub])
+	timers.stop(brain)
+	_check(timers.of(brain) == null and stage.view.timer == null and not stage.view.shows_timer(), "Cancel the timer: it goes, and its chip")
+	var texts := _menu_texts(stage)
+	var idle := _submenu_texts(stage, Labels.text("menu.timer"))
+	_check(texts.find("Timer") == texts.find("Remind me to take breaks") + 1 and idle == PackedStringArray(["1 minute",
+		"3 minutes", "5 minutes", "10 minutes", "15 minutes", "20 minutes", "25 minutes", "30 minutes", "45 minutes", "60 minutes",
+		"", "Tea (4 minutes)", "Pasta (10 minutes)", "Power nap (20 minutes)", "", "Focus session (25 + 5 minutes)"]),
+		"Timer comes after Remind me to take breaks, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
+
+	# Counting is resting: a minute with a timer costs no more drawing than one without, as the chip
+	# is drawn along with the mate's own frames.
+	for i in range(90):
+		stage.view._process(1.0 / 30.0)
+		stage._process(1.0 / 30.0)
+	var plain := _timer_minute(stage, timers)
+	timers.start(brain, 25)
+	var counting := _timer_minute(stage, timers)
+	print("        (a minute standing about: drawn %d times; with a timer counting down: %d, its chip changing %d times, %d drawings for the chip alone)"
+		% [plain["redraws"], counting["redraws"], counting["chips"], counting["for_chip"]])
+	_check(plain["busiest"] == 1 and counting["busiest"] == 1 and stage.activity() == 1
+		and BuddyDesktopApp.choose_frame_rate(60, false, stage.activity(), false) == 30,
+		"counting down, the mate still rests: the frame-rate governor sees activity %d, and draws 30 frames a second" % counting["busiest"])
+	_check(counting["chips"] <= 61 and counting["chips"] >= 59 and counting["for_chip"] <= 2 and plain["for_chip"] == 0,
+		"its chip says something new once a second (%d times in a minute), drawn along with the mate's own frames: %d of its %d drawings were for the chip alone"
+			% [counting["chips"], counting["for_chip"], counting["redraws"]])
+	stage.start_nap()
+	var asleep := _timer_minute(stage, timers)
+	_check(brain.state == MateBrain.State.SLEEP and asleep["busiest"] == 0
+		and BuddyDesktopApp.choose_frame_rate(60, false, stage.activity(), false) == 15,
+		"a mate asleep with a timer counting stays asleep, and the app rests as for any nap (activity %d)" % asleep["busiest"])
+	brain.wake()
+
+	# It rings: a dance, confetti and a note, and its menu starts with the answers.
+	timers.start(brain, 1)
+	for i in range(11):
+		timers.tick(5.0)
+	var waited := not timers.ringing(brain) and not stage.view.announcing() and timers.of(brain).chip == "0:05"
+	timers.tick(5.0)
+	var confetti := brain.particles.items.any(func(p: Particle) -> bool: return p.kind == Particle.Kind.CONFETTI)
+	_check(waited and timers.ringing(brain) and stage.ringing() and stage.reminding() and note_text.call() == "Time's up!"
+		and note_title.call() == says and brain.is_dancing() and confetti and not stage.view.shows_timer(),
+		"after a minute it rings: \"%s\", a little dance and confetti (the chip waits under the note)" % note_text.call())
+	texts = _menu_texts(stage)
+	_check(texts[0] == "Stop the timer" and texts[1] == "Ring again in 5 minutes" and texts[2] == ""
+		and not texts.has(Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}))
+		and _submenu_texts(stage, Labels.text("menu.timer"))[0] == "1 minute",
+		"its menu starts with Stop the timer and Ring again in 5 minutes, not a break reminder's: %s" % [texts.slice(0, 3)])
+	# Not stopped, it rings again now and then while somebody is at the computer, then keeps quiet.
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	var quiet_chip := stage.view.shows_timer() and timers.of(brain).chip == Labels.text("timer.done")
+	timers.tick(Timers.RING_EVERY - 1.0)
+	var not_yet := not stage.view.announcing()
+	timers.tick(1.0)
+	_check(quiet_chip and not_yet and stage.ringing() and timers.of(brain).rings == 2 and note_text.call() == "Time's up!",
+		"once its note has gone the chip says Time's up!, and a minute later it rings again")
+	DesktopInfo.fake = {"input": 400.0}
+	stage.view._process(Timers.NOTE_SECONDS)
+	timers.tick(Timers.RING_EVERY + 5.0)
+	var away_quiet := not stage.view.announcing() and timers.of(brain).rings == 2
+	DesktopInfo.fake = {"input": 0.0}
+	timers.tick(1.0)
+	_check(away_quiet and stage.view.announcing() and timers.of(brain).rings == 3,
+		"while nobody is at the computer it waits, and rings again as soon as somebody is back")
+	for i in range(Timers.MOST_RINGS + 2):
+		stage.view._process(Timers.NOTE_SECONDS)
+		timers.tick(Timers.RING_EVERY)
+	_check(timers.of(brain).rings == Timers.MOST_RINGS and not stage.view.announcing() and timers.ringing(brain)
+		and timers.of(brain).chip == "Time's up!", "after %d rings it keeps quiet, its chip still saying Time's up!" % Timers.MOST_RINGS)
+	timers.snooze(brain)
+	_check(not timers.ringing(brain) and timers.of(brain).chip == "5:00" and timers.of(brain).phase == Timers.Phase.TIMER,
+		"Ring again in 5 minutes: it counts 5 minutes down")
+	for i in range(60):
+		timers.tick(5.0)
+	stage.set("_pressed", true)
+	stage.call("_finish_press", true)
+	_check(timers.of(brain) == null and stage.view.timer == null and not timers.ringing(brain) and not stage.reminding(),
+		"a click on the mate stops the timer, and its note goes")
+	_run_stage(stage, 4.0)
+
+	# A timer for something says what is ready; a power nap has the mate nap too, until it rings.
+	timers.start(brain, 4, "tea")
+	for i in range(48):
+		timers.tick(5.0)
+	var tea: bool = note_text.call() == "Your tea is ready!"
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 2.0)
+	var napping := brain.state == MateBrain.State.SLEEP and stage.activity() == 0
+	for i in range(240):
+		timers.tick(5.0)
+	_check(tea and napping and brain.state != MateBrain.State.SLEEP and note_text.call() == "Nap's over! Rise and shine.",
+		"a tea timer says the tea is ready; on a power nap the mate naps too, and wakes up as it rings")
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+
+	# Stepping aside for a full-screen game, it rings once the mate is back; hiding in a game of hide
+	# and seek, the game ends so that it can be seen.
+	timers.start(brain, 1)
+	stage.paused = true
+	for i in range(14):
+		timers.tick(5.0)
+	var held := not timers.ringing(brain) and not stage.view.announcing() and timers.of(brain).left == 0.0
+	stage.paused = false
+	timers.tick(1.0)
+	_check(held and timers.ringing(brain) and stage.view.announcing(), "a timer due while its mate steps aside for a full-screen game rings once it is back")
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	timers.start(brain, 1)
+	app.hide_and_seek = HideAndSeek.new(HideAndSeek.Mode.PLAYER, brain)
+	brain.hide_away()
+	var hid := brain.hidden
+	for i in range(12):
+		timers.tick(5.0)
+	_check(hid and app.hide_and_seek == null and not brain.hidden and timers.ringing(brain) and stage.view.announcing(),
+		"one due while its mate hides in hide and seek ends the game, and the mate comes out to ring")
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+
+	# A focus session: focus, then the mate calls a break (in its buddy's own words), then it calls the
+	# player back, and the next stretch starts when they say so. Meanwhile the break reminders wait.
+	BreakReminders.change(app.settings, "kori", {"on": true, "minutes": 15})
+	breaks.restart("kori")
+	var focus := timers.start_focus(brain)
+	texts = _menu_texts(stage)
+	_check(focus.phase == Timers.Phase.FOCUS and focus.chip == "Focus 25:00" and note_text.call() == "Let's focus for 25 minutes!"
+		and timers.focusing() and not timers.ringing(brain) and stage.ringing() and texts[0] != "Stop the timer"
+		and texts[0] != "5 more minutes of focus" and not texts.has(Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES})),
+		"a focus session starts with 25 minutes of focus, and a word from the mate (its menu offering no answers): %s" % [texts.slice(0, 2)])
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	var reminded := false
+	for i in range(299):
+		timers.tick(5.0)
+		breaks.tick(5.0)
+		reminded = reminded or stage.view.announcing()
+	_check(not reminded and focus.chip == "Focus 0:05" and absf(breaks.seconds_left("kori") - 15 * 60.0) < 1.0,
+		"25 minutes of focus, and the break reminder (every 15 minutes) waits: it has not counted (%d s left)" % breaks.seconds_left("kori"))
+	timers.tick(5.0)
+	confetti = brain.particles.items.any(func(p: Particle) -> bool: return p.kind == Particle.Kind.CONFETTI)
+	_check(focus.phase == Timers.Phase.BREAK and note_title.call() == "Break time: 5 minutes"
+		and note_text.call() == BreakReminders.message_for("kori") and timers.focused_today() == 1 and timers.ringing(brain) and confetti
+		and focus.chip == "Break 5:00", "then the mate calls a 5-minute break, in Kori's own words, with confetti: \"%s\"" % note_text.call())
+	texts = _menu_texts(stage)
+	_check(texts[0] == "5 more minutes of focus" and texts[1] == "End the focus session",
+		"its menu starts with 5 more minutes of focus and End the focus session: %s" % [texts.slice(0, 2)])
+	timers.snooze(brain)
+	var more := focus.phase == Timers.Phase.FOCUS and focus.chip == "Focus 5:00"
+	for i in range(60):
+		timers.tick(5.0)
+	_check(more and focus.phase == Timers.Phase.BREAK and timers.focused_today() == 1,
+		"5 more minutes of focus, then the break, the stretch of focus not counted twice")
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	for i in range(59):
+		timers.tick(5.0)
+		breaks.tick(5.0)
+	var breaking := focus.phase == Timers.Phase.BREAK and focus.chip == "Break 0:05" and not timers.ringing(brain)
+	timers.tick(5.0)
+	_check(breaking and focus.phase == Timers.Phase.READY and note_text.call() == Labels.text("timer.break_over")
+		and focus.chip == "Ready?" and timers.ringing(brain) and not timers.focusing(),
+		"after the break it calls the player back: \"%s\"" % note_text.call())
+	texts = _menu_texts(stage)
+	var ready_sub := _submenu_texts(stage, Labels.text("menu.timer"))
+	breaks.tick(5.0)
+	_check(texts[0] == "Start the next focus session" and texts[1] == "End the focus session"
+		and ready_sub == PackedStringArray(["Start the next focus session", "End the focus session", "", "Focus sessions today: 1"])
+		and breaks.seconds_left("kori") < 15 * 60.0 - 1.0,
+		"it waits for the player, its menu starting with Start the next focus session, and the break reminders count again: %s" % [ready_sub])
+	stage.set("_pressed", true)
+	stage.call("_finish_press", true)
+	_check(focus.phase == Timers.Phase.FOCUS and is_equal_approx(focus.left, 25 * 60.0) and note_text.call() == "Let's focus for 25 minutes!"
+		and _submenu_texts(stage, Labels.text("menu.timer")) == PackedStringArray(["Focus: 25:00 left", "Take the break now",
+			"End the focus session", "", "Focus sessions today: 1"]), "a click on it starts the next stretch of focus")
+	timers.skip(brain)
+	_check(focus.phase == Timers.Phase.BREAK and timers.focused_today() == 1 and _submenu_texts(stage, Labels.text("menu.timer"))[1] == "Start focusing now",
+		"Take the break now: the break starts, and that stretch is not counted")
+	DesktopInfo.fake = {"input": 120.0}
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	for i in range(60):
+		timers.tick(5.0)
+	var waiting := focus.phase == Timers.Phase.READY and focus.calling and not stage.view.announcing()
+	DesktopInfo.fake = {"input": 0.0}
+	timers.tick(1.0)
+	_check(waiting and not focus.calling and note_text.call() == Labels.text("timer.break_over"),
+		"away from the computer when the break ends, it calls only once somebody is back")
+	timers.skip(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	timers.tick(5.0)
+	timers.tick(Timers.SLEPT_SECONDS + 60.0)
+	_check(focus.phase == Timers.Phase.READY and stage.view.announcing() and note_text.call() == Labels.text("timer.break_over"),
+		"the computer asleep during focus: that was a break, and the session waits for the player")
+
+	# One focus session at a time; a timer on another mate meanwhile; mates that go take theirs.
+	var other_window := Window.new()
+	var other := MateStage.new()
+	other.setup(app, other_window, MateSettings.new("ember"))
+	app.stages.append(other)
+	other._update_world()
+	other.brain.place(900.0, other.brain.floor_y)
+	other.brain.wake()
+	timers.start_focus(other.brain)
+	_check(timers.of(brain) == null and stage.view.timer == null and timers.of(other.brain).phase == Timers.Phase.FOCUS,
+		"one focus session at a time: starting one on another mate ends the first")
+	timers.start(brain, 3)
+	_check(timers.countdowns.size() == 2 and timers.focusing(), "a timer counts on one mate while another has the focus session")
+	app.stages.erase(other)
+	timers.tick(1.0)
+	_check(timers.countdowns.size() == 1 and timers.of(brain) != null and not timers.focusing(), "a mate that goes takes its countdown with it")
+
+	# A build without timers: no menu, no service, and what counted stops.
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["timers"]))
+	var without := _menu_texts(stage)
+	var none := app.mate_timers() == null and app.timers == null
+	BuddyConfig.use(original)
+	_check(none and stage.view.timer == null and not without.has("Timer") and not without.has("1 minute"),
+		"a build without timers has no Timer menu and no timers, and one counting stops")
+	_check(app.mate_timers() != null and _menu_texts(stage).has("Timer"), "and with them again, the menu has Timer")
+	DesktopInfo.fake = {}
+	app.timers.stop_all()
+	for each in [stage, other]:
+		each.character.close()
+		each.free()
+	window.free()
+	other_window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## Runs [param stage] for [param seconds] at 30 frames a second (its note counting down too).
+func _run_stage(stage: MateStage, seconds: float) -> void:
+	for i in range(roundi(seconds * 30.0)):
+		stage.view._process(1.0 / 30.0)
+		stage._process(1.0 / 30.0)
+
+
+## A minute of [param stage]'s mate at 30 frames a second, with [param timers] counting once a second
+## as the app's own timer does (out of step with the mate's own frames): how often the mate was
+## drawn ("redraws"), how many of those were for its timer's chip alone ("for_chip"), how busy it
+## was at most for the frame-rate governor ([method MateStage.activity]), and how often its chip
+## said something new ("chips").
+func _timer_minute(stage: MateStage, timers: Timers) -> Dictionary:
+	var drawn := stage.redraw_count
+	var busiest := -1
+	var changes := 0
+	var for_chip := 0
+	var last := -1
+	for frame in range(60 * 30):
+		if frame % 30 == 16:
+			timers.tick(1.0)
+		var before: MatePicture = stage.get("_shown")
+		var count := stage.redraw_count
+		stage.view._process(1.0 / 30.0)
+		stage._process(1.0 / 30.0)
+		if stage.redraw_count > count:
+			# (Nothing is drawn without a screen: the chip it would have drawn is noted as drawn.)
+			stage.view.set("_chip_drawn", stage.view.timer.serial if stage.view.shows_timer() else -1)
+			var now: MatePicture = stage.get("_shown")
+			if before != null and now != null:
+				# Drawn for the chip alone if, the chip apart, nothing would have looked different.
+				var chip_apart := MatePicture.new()
+				chip_apart.lively = now.lively
+				chip_apart.key = now.key
+				chip_apart.whole = now.whole
+				chip_apart.parts = now.parts
+				chip_apart.soon = before.soon
+				if not before.looks_different(chip_apart):
+					for_chip += 1
+		busiest = maxi(busiest, stage.activity())
+		var chip := stage.view.timer.serial if stage.view.shows_timer() else -1
+		if chip != last and chip >= 0:
+			changes += 1
+		last = chip
+	return {"redraws": stage.redraw_count - drawn, "for_chip": for_chip, "busiest": busiest, "chips": changes}
+
+
 func _test_languages() -> void:
 	print("Languages")
 	var codes := []
@@ -2451,7 +2808,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish|timer)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -2565,6 +2922,17 @@ func _test_command_line() -> void:
 		and bare.contains("--nap") and bare.contains("--export <id or folder>") and bare.contains("Automation"),
 		"nor, without the games and the inbox, their options, but every other: %s" % [bare.split("\n").size()])
 	_check(CommandLine.parse(PackedStringArray(["--inside"])).inside and not studio.inside, "--inside keeps the mates in the app's window")
+	var timed := CommandLine.parse(PackedStringArray(["--timer", "25", "--fresh"]))
+	var refused := PackedStringArray()
+	for wrong: Array in [["--timer"], ["--timer", "0"], ["--timer", "601"], ["--timer", "soon"], ["--timer", "-5"]]:
+		var o2 := CommandLine.parse(PackedStringArray(wrong))
+		if o2.problem == "" or o2.timer != 0:
+			refused.append(" ".join(wrong))
+	_check(timed.timer == 25 and timed.fresh and timed.problem == "" and not timed.is_batch() and refused.is_empty(),
+		"--timer 25 starts a timer on the first mate; no number, or one outside 1 to 600, is refused: %s" % [refused])
+	_check(CommandLine.HELP_TEXT.contains("--timer <minutes>") and not CommandLine.help_text(_build_without(["timers"])).contains("--timer")
+		and not CommandLine.help_text(_build_without(["timers"])).contains("rings when the time is up"),
+		"--help lists --timer, except in a build without timers")
 
 
 ## A test picture: a strip of see-through pixels on the left, then more colours than a GIF can hold.
@@ -3998,6 +4366,7 @@ func _test_features() -> void:
 		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up", "arrot"],
 		"moods": ["Moods", "dizzy", "full up"],
 		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
+		"timers": ["Focus session", "Cancel the timer", "Ring again in", "--timer", "Power nap"],
 		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
 		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
 		"achievements": ["chievement"],
@@ -4983,7 +5352,7 @@ func _test_features_on_the_settings_page() -> void:
 	print("Features on the Settings page")
 	var pages := []
 	var original := BuddyConfig.current()
-	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"]),
+	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders", "timers"]),
 			_build_without(["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]), _build_without(["stick", "bed", "trampoline"])]:
 		BuddyConfig.use(build)
 		var settings := AppSettings.new()
@@ -5011,7 +5380,8 @@ func _test_features_on_the_settings_page() -> void:
 	var full: PackedStringArray = pages[0][0]
 	var bare: PackedStringArray = pages[1][0]
 	var labels := ["settings.interact", "settings.petting", "settings.feeding", "settings.moods", "settings.petting_note",
-		"settings.feeding_note", "settings.breaks", "menu.break_reminder"]
+		"settings.feeding_note", "settings.breaks", "menu.break_reminder", "settings.timers", "settings.timer_focus",
+		"settings.timer_break", "settings.timer_note", "settings.timer_breaks_note"]
 	var missing := PackedStringArray()
 	var left := PackedStringArray()
 	for key: String in labels:
@@ -5019,7 +5389,7 @@ func _test_features_on_the_settings_page() -> void:
 			missing.append(key)
 		if bare.has(Labels.text(key)):
 			left.append(key)
-	_check(missing.is_empty() and pages[0][1], "the page has the Petting and treats card and the Break reminders card, and its switches work: missing %s" % [missing])
+	_check(missing.is_empty() and pages[0][1], "the page has the Petting and treats card, the Break reminders card and the Timers card, and its switches work: missing %s" % [missing])
 	_check(left.is_empty(), "a build without them has neither card, and no word of them: %s" % [left])
 	# The games have a card of their own, with every game's switch on it, and none without them.
 	var no_games: PackedStringArray = pages[2][0]

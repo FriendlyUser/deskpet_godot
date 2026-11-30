@@ -2,16 +2,16 @@ extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
 ## right-click menu, a game of hide and seek, fishing, the toys, several mates, the dance party,
-## sizes, characters, Buddy Studio and every one of its tabs, and the frame rate dropping while the
-## mates are quiet.
+## sizes, characters, a timer and a focus session, Buddy Studio and every one of its tabs, and the
+## frame rate dropping while the mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
 ## [codeblock]
 ## xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_tour.gd -- --fresh
 ## [/codeblock]
-## With SHOT_DIR set, it saves a screenshot of each Buddy Studio tab there. It quits with 0 when
-## every check passed and 1 otherwise.
+## With SHOT_DIR set, it saves a screenshot of each Buddy Studio tab there, and of a mate with a
+## timer, counting and ringing. It quits with 0 when every check passed and 1 otherwise.
 
 const INPUT := "res://tests/desktop/x11_input.py"
 
@@ -203,6 +203,121 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	await process_frame
 	_check(_app.perches != null and brain.ledges == _app.perches, "and switched on again, there is")
 	DesktopInfo.fake = {}
+
+
+## A timer and a focus session ([Timers]): Timer > 1 minute chosen in the real menu, its chip counting
+## down while the app rests, fast-forwarded to the ring (as the break reminder's section is), the
+## menu's answers and a real click that stops it; then a focus session's break call and call back,
+## and a click that starts the next stretch; and a timer that goes with its mate into the main
+## window when the main window's mate is removed. With SHOT_DIR set, the chip and the ring's note
+## are saved as pictures.
+func _timers(stage: MateStage, menu: MateMenu) -> void:
+	var timers := _app.mate_timers()
+	_check(timers != null, "the app has timers")
+	if timers == null:
+		return
+	var brain := stage.brain
+	DesktopInfo.fake = {"input": 0.0}  # (somebody is at the computer)
+	await _wait(0.3)
+	var at := _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
+	var popup: PopupMenu = menu.get("_popup")
+	var sub: PopupMenu = null
+	for i in range(popup.item_count):
+		if popup.get_item_text(i) == Labels.text("menu.timer"):
+			sub = popup.get_item_submenu_node(i)
+	var one := -1
+	if sub != null:
+		for i in range(sub.item_count):
+			if sub.get_item_text(i) == Labels.text("menu.timer_one_minute"):
+				one = i
+	_check(one >= 0, "and offers Timer > 1 minute")
+	if one >= 0:
+		sub.id_pressed.emit(sub.get_item_id(one))
+	await _close(menu)
+	_input(["move", 5, 5])
+	var countdown := timers.of(brain)
+	_check(countdown != null and stage.view.timer == countdown and countdown.chip in ["1:00", "0:59"],
+		"a 1-minute timer starts, with its chip above the mate (%s)" % (countdown.chip if countdown != null else "none"))
+	if countdown == null:
+		return
+	# The app's own one-second timer counts it down, while the app rests.
+	var started := countdown.left
+	_check(await _until(func() -> bool: return countdown.left <= started - 2.0, 4.0) and countdown.chip == Timers.clock(countdown.shown_seconds()),
+		"the chip counts down by itself, once a second (%s)" % countdown.chip)
+	# (Resting: standing about, or asleep if it took a nap meanwhile.)
+	var resting := func() -> bool:
+		var busy := stage.activity()
+		return busy >= 0 and busy <= 1 and Engine.max_fps == _frame_rate(busy)
+	_check(await _until(resting, 6.0) and stage.view.shows_timer(),
+		"while it only counts, the app rests: %d frames a second (%s)" % [Engine.max_fps, _busy_with(stage)])
+	var drawn := stage.redraw_count
+	var chips := countdown.serial
+	await _wait(3.0)
+	_check(countdown.serial - chips <= 4 and stage.activity() <= 1,
+		"in 3 seconds the chip changed %d times, and the mate was drawn %d times" % [countdown.serial - chips, stage.redraw_count - drawn])
+	if _shots != "":
+		await RenderingServer.frame_post_draw
+		stage.window.get_texture().get_image().save_png(_shots.path_join("timer_chip.png"))
+	# Fast-forward to the end.
+	while countdown.left > 6.0:
+		timers.tick(5.0)
+	_check(not timers.ringing(brain), "five seconds before the end, it has not rung yet (%s)" % countdown.chip)
+	for _i in range(2):
+		timers.tick(5.0)
+	_check(timers.ringing(brain) and stage.ringing() and stage.view.announcing(), "when the time is up, the mate rings, with a note above it")
+	menu.open()
+	popup = menu.get("_popup")
+	_check(popup.get_item_text(0) == Labels.text("menu.timer_stop")
+		and popup.get_item_text(1) == Labels.text("menu.timer_snooze", {"minutes": Timers.ADD_MINUTES}),
+		"its menu starts with Stop the timer and Ring again in 5 minutes")
+	popup.hide()
+	if _shots != "":
+		await _wait(1.0)
+		await RenderingServer.frame_post_draw
+		stage.window.get_texture().get_image().save_png(_shots.path_join("timer_ring.png"))
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 1])
+	_check(await _until(func() -> bool: return timers.of(brain) == null and not stage.reminding(), 2.0) and stage.view.timer == null,
+		"a click on the mate stops it")
+
+	# A focus session, fast-forwarded: the break call, then the call back, and a click to go on.
+	await _wait(0.5)
+	var focus := timers.start_focus(brain)
+	for _i in range(roundi(_app.settings.focus_minutes * 60.0 / 5.0)):
+		timers.tick(5.0)
+	_check(focus.phase == Timers.Phase.BREAK and stage.ringing() and stage.view.timer == focus,
+		"a focus session: after its stretch of focus the mate calls a break")
+	for _i in range(roundi(_app.settings.focus_break_minutes * 60.0 / 5.0)):
+		timers.tick(5.0)
+	menu.open()
+	popup = menu.get("_popup")
+	_check(focus.phase == Timers.Phase.READY and stage.ringing() and popup.get_item_text(0) == Labels.text("menu.timer_focus_next"),
+		"after the break it calls you back, and its menu starts with Start the next focus session")
+	popup.hide()
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 1])
+	_check(await _until(func() -> bool: return focus.phase == Timers.Phase.FOCUS, 2.0), "a click on the mate starts the next stretch of focus")
+	timers.stop(brain)
+
+	# The main window's mate removed: the last mate takes its place there, timer and all.
+	_app.add_mate("kori")
+	_check(await _until(func() -> bool: return _app.stages.size() == 2 and _app.stages[1].brain.state != MateBrain.State.FALL, 5.0),
+		"another mate arrives")
+	var last := _app.stages[1]
+	var kept := timers.start(last.brain, 10)
+	var last_brain := last.brain
+	_app.remove_mate(stage)
+	await _wait(0.3)
+	_check(_app.stages.size() == 1 and _app.stages[0] == stage and stage.brain == last_brain and stage.view.timer == kept
+		and timers.of(stage.brain) == kept and stage.view.shows_timer(),
+		"removing the main window's mate, the other takes its place there with its timer's chip")
+	timers.stop_all()
+	DesktopInfo.fake = {}
+	_input(["move", 5, 5])
 
 
 ## The middle of a mate's body, in screen pixels.
@@ -601,6 +716,9 @@ func _run() -> void:
 
 	# ---- Up on another program's window (a pretend one: DesktopInfo.fake) ----
 	await _perching(stage, menu)
+
+	# ---- A timer and a focus session ----
+	await _timers(stage, menu)
 
 	# ---- Buddy Studio, every tab ----
 	_app.open_studio("settings", stage)

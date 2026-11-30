@@ -20,6 +20,10 @@ class_name MatePicture
 ##   Each is kept as the number of pixels it moves the drawing by, and the mate is drawn again
 ##   once some part of it would be [constant TOLERANCE] pixels or more from where it is on screen.
 ##   Breathing then takes a few frames a second instead of every one, and nobody can tell.
+## [br]Besides, [b]things that can wait[/b] ([member soon]): a timer's chip above the mate, which
+## says something new once a second. A change there is drawn along with the next picture drawn
+## for anything else (a breath, a picture of the buddy's own clip), so it costs nothing more; only
+## once [member late] says it has waited long enough is it drawn for itself.
 
 ## How far (in pixels) any part of a resting mate may drift from where it was last drawn before
 ## it is drawn again. Half a pixel is less than the eye can see.
@@ -35,6 +39,10 @@ var whole := PackedFloat32Array()
 ## Measures that move one part only, in pixels (an arm, the head, the eyes). The part that
 ## moved most is what counts.
 var parts := PackedFloat32Array()
+## The things that change in steps but can wait to be drawn (see above); and true once a change
+## there has waited long enough, or must not wait (something there comes or goes).
+var soon := PackedInt64Array()
+var late := false
 
 
 ## The picture of [param brain]'s mate drawn as [param character], [param height] pixels tall,
@@ -78,6 +86,8 @@ static func take(brain: MateBrain, character: CharacterBase, height: float, feet
 ## True if [param next] would look different on screen from this picture (the one showing).
 func looks_different(next: MatePicture) -> bool:
 	if lively or next.lively or key != next.key:
+		return true
+	if next.late and soon != next.soon:
 		return true
 	return drift_to(next) >= TOLERANCE
 

@@ -32,6 +32,8 @@ Running the mates
   --race                      Open the mates' race and start one with every mate
   --fish                      Send the first mate fishing (its first bite takes a minute)
       --fish-soon             ...with bites coming ten times as soon (for a quick look)
+  --timer <minutes>           Start a timer on the first mate (1 to 600 minutes): it counts
+                              down above its head and rings when the time is up
   --verbose                   Print details while running
   --help                      Show this text and quit
 
@@ -66,6 +68,7 @@ const FEATURE_OPTIONS := {
 	"--race": ["racing"],
 	"--fish": ["fishing"],
 	"--fish-soon": ["fishing"],
+	"--timer": ["timers"],
 	"--import-inbox": ["inbox"],
 }
 
@@ -99,6 +102,8 @@ var race := false
 ## achievement.
 var fish := false
 var fish_soon := false
+## Start a timer of this many minutes on the first mate (--timer), or 0 for none: see [Timers].
+var timer := 0
 
 ## Paths to add as buddies (--add-character, repeatable).
 var add_characters := PackedStringArray()
@@ -215,6 +220,11 @@ static func parse(args: PackedStringArray) -> CommandLine:
 				o.ai_prompt = next
 			"--write-labels":
 				o.write_labels = next
+			"--timer":
+				o.timer = next.to_int() if next.is_valid_int() else 0
+				if next != "" and (o.timer < 1 or o.timer > Timers.MOST_MINUTES):
+					o.timer = 0
+					o.problem = "--timer takes a number of minutes from 1 to %d (not \"%s\")" % [Timers.MOST_MINUTES, next]
 			_:
 				takes_value = false
 				match word:

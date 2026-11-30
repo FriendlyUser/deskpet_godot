@@ -146,6 +146,8 @@ var _stroke := StrokeDetector.new()
 var _stroking := false
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
+# True while what shows there is a timer's ring or call instead (see ring).
+var _ringing := false
 # Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
 # is shown once the reminder has gone (see announce).
 var _waiting_notes: Array = []
@@ -854,6 +856,8 @@ func _finish_press(clicked: bool) -> void:
 			# A click says "seen it": the reminder note goes.
 			view.dismiss_note()
 			_reminder_until = 0
+		if app.timers != null:
+			app.timers.answer(brain)  # (a timer that rings stops; after a focus session's break, focus starts)
 
 
 func _on_mouse_exited() -> void:
@@ -895,13 +899,27 @@ func remind_break(title: String, text: String, act: String, seconds: float) -> v
 	view.announce(title, text, seconds)
 	# (Before the mate moves: anything that comes of its moving, an achievement's note, waits.)
 	_reminder_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+	_ringing = false
 	brain.remind(act)
 
 
-## True while a break reminder is showing above the mate (its menu then offers to remind again
-## in a few minutes).
+## A timer ringing, or a focus session calling ([Timers]): shown as a break reminder is (see
+## [method remind_break]), and like one it keeps other notes waiting and goes with a click; but its
+## menu offers the timer's answers, not a later reminder (see [method ringing]).
+func ring(title: String, text: String, act: String, seconds: float) -> void:
+	remind_break(title, text, act, seconds)
+	_ringing = true
+
+
+## True while a break reminder, or a timer's ring ([method ring]), is showing above the mate.
+## (Its menu then offers to remind again in a few minutes, or the timer's answers.)
 func reminding() -> bool:
 	return _reminder_until > Time.get_ticks_msec() and view.announcing()
+
+
+## True while what [method reminding] says is showing is a timer's ring or call ([method ring]).
+func ringing() -> bool:
+	return _ringing and reminding()
 
 
 ## Starts a random dance, or stops dancing (and the party) if already dancing.

@@ -71,6 +71,15 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Notes and sparkles**: the music notes, sparkles, hearts and confetti.
 @end
 
+@if timers
+## Timer
+- **1 minute** to **60 minutes**: a timer that counts down on a chip above your buddy, which goes off when the time is up (see *Using your buddy*).
+- **Tea**, **Pasta** and **Power nap**: a timer for something, which says what is ready when it goes off. Your buddy naps through a power nap too.
+- **Focus session**: stretches of focus, with a break after each, as long as the **Timers** card in *Settings* says.
+- While a timer counts: the time left, **Add 5 minutes** and **Cancel the timer**. In a focus session: the time left, **Take the break now** or **Start focusing now**, and **End the focus session**.
+- When a timer goes off, the menu starts with **Stop the timer** and **Ring again in 5 minutes**; when a focus session calls your break, with **5 more minutes of focus**; and once the break is over, with **Start the next focus session**.
+
+@end
 ## Character
 - The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.
 - **Buddy Studio...**: everything for making and changing buddies (see *Buddy Studio*).

@@ -141,7 +141,9 @@ func _build() -> void:
 	var config := BuddyConfig.current()
 	var breaks := app.break_reminders()  # (null while the build has none)
 
-	if _stage.reminding() and breaks != null:
+	if _add_timer_answers(menu):
+		menu.add_separator()  # (a timer rings, or a focus session calls: the answers come first)
+	elif _stage.reminding() and not _stage.ringing() and breaks != null:
 		# A break reminder is showing: "not now" comes first.
 		var id := _stage.character.id
 		_add_item(menu, Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}), func() -> void:
@@ -203,6 +205,7 @@ func _build() -> void:
 		var id := _stage.character.id
 		var on: bool = BreakReminders.settings_for(settings, id)["on"]
 		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
+	_add_timers(menu)
 	menu.add_separator()
 
 	var characters := _add_submenu(menu, Labels.text("menu.character"))
@@ -301,6 +304,82 @@ func _add_perching(menu: PopupMenu) -> void:
 	elif brain.can_climb() and not _stage.app.conductor.party_on:
 		# (Not in the dance party, which would have it back dancing before it got there.)
 		_add_item(menu, Labels.text("menu.climb"), func() -> void: brain.climb_onto())
+
+
+## The answers to a mate that rings ([Timers]), first in its menu: "Stop the timer" and "Ring again
+## in 5 minutes" for a timer; "5 more minutes of focus" and "End the focus session" while a focus
+## session calls a break; "Start the next focus session" and "End the focus session" once the break
+## is over. False, with nothing added, while it does not ring.
+func _add_timer_answers(menu: PopupMenu) -> bool:
+	var timers := _stage.app.mate_timers()  # (null while the build has none)
+	var brain := _stage.brain
+	if timers == null or not timers.ringing(brain):
+		return false
+	var more := {"minutes": Timers.ADD_MINUTES}
+	match timers.of(brain).phase:
+		Timers.Phase.TIMER:
+			_add_item(menu, Labels.text("menu.timer_stop"), func() -> void: timers.stop(brain))
+			_add_item(menu, Labels.text("menu.timer_snooze", more), func() -> void: timers.snooze(brain))
+		Timers.Phase.BREAK:
+			_add_item(menu, Labels.text("menu.timer_focus_more", more), func() -> void: timers.snooze(brain))
+			_add_item(menu, Labels.text("menu.timer_focus_end"), func() -> void: timers.stop(brain))
+		_:
+			_add_item(menu, Labels.text("menu.timer_focus_next"), func() -> void: timers.skip(brain))
+			_add_item(menu, Labels.text("menu.timer_focus_end"), func() -> void: timers.stop(brain))
+	return true
+
+
+## The Timer submenu, where the build has timers ([Timers]). With nothing counting (or a timer that
+## has rung): the lengths, the timers for something (tea, pasta, a power nap) and a focus session
+## of the lengths the Settings page has. While a timer counts: the time left, "Add 5 minutes" and
+## "Cancel the timer". In a focus session: where it is, the way on, and "End the focus session".
+## Then how many stretches of focus have run to the end today, if any.
+func _add_timers(menu: PopupMenu) -> void:
+	var timers := _stage.app.mate_timers()
+	if timers == null:
+		return
+	var brain := _stage.brain
+	var settings := _stage.app.settings
+	var sub := _add_submenu(menu, Labels.text("menu.timer"))
+	var countdown := timers.of(brain)
+	if countdown == null or (countdown.phase == Timers.Phase.TIMER and countdown.ringing):
+		for minutes: int in Timers.MINUTES:
+			var label := Labels.text("menu.timer_one_minute") if minutes == 1 else Labels.text("menu.timer_minutes", {"minutes": minutes})
+			_add_item(sub, label, func() -> void: timers.start(brain, minutes))
+		sub.add_separator()
+		for preset: Array in Timers.PRESETS:
+			var id: String = preset[0]
+			var length: int = preset[1]
+			_add_item(sub, Labels.text("menu.timer_%s" % id, {"minutes": length}), func() -> void: timers.start(brain, length, id))
+		sub.add_separator()
+		_add_item(sub, Labels.text("menu.timer_focus", {"focus": settings.focus_minutes, "rest": settings.focus_break_minutes}),
+			func() -> void: timers.start_focus(brain))
+	else:
+		var time := {"time": Timers.clock(countdown.shown_seconds())}
+		match countdown.phase:
+			Timers.Phase.TIMER:
+				_add_shown(sub, Labels.text("menu.timer_left", time))
+				_add_item(sub, Labels.text("menu.timer_add", {"minutes": Timers.ADD_MINUTES}), func() -> void: timers.add_minutes(brain))
+				_add_item(sub, Labels.text("menu.timer_cancel"), func() -> void: timers.stop(brain))
+			Timers.Phase.FOCUS:
+				_add_shown(sub, Labels.text("menu.timer_focus_left", time))
+				_add_item(sub, Labels.text("menu.timer_break_now"), func() -> void: timers.skip(brain))
+			Timers.Phase.BREAK:
+				_add_shown(sub, Labels.text("menu.timer_break_left", time))
+				_add_item(sub, Labels.text("menu.timer_focus_now"), func() -> void: timers.skip(brain))
+			Timers.Phase.READY:
+				_add_item(sub, Labels.text("menu.timer_focus_next"), func() -> void: timers.skip(brain))
+		if countdown.phase != Timers.Phase.TIMER:
+			_add_item(sub, Labels.text("menu.timer_focus_end"), func() -> void: timers.stop(brain))
+	if timers.focused_today() > 0:
+		sub.add_separator()
+		_add_shown(sub, Labels.text("menu.timer_focus_count", {"count": timers.focused_today()}))
+
+
+## Adds an item that only tells something ("12:34 left"): greyed out, and a click does nothing.
+func _add_shown(menu: PopupMenu, label: String) -> void:
+	menu.add_item(label, _take_id())
+	menu.set_item_disabled(menu.item_count - 1, true)
 
 
 ## The toys, where the build and the player have them ([Features]): "Poke with a stick", "Go to bed"

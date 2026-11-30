@@ -18,6 +18,7 @@ extends Node
 ## [br]- [MateStage]: one per mate; a window with a [MateBrain] (what it does) and a
 ##   [MateView] (how it is drawn). [MateCrowd] lets mates on the same screen bump into each other.
 ## [br]- [BreakReminders]: each buddy, now and then, reminds the user to take a break.
+## [br]- [Timers]: a timer or a focus session on a mate, counting down above it, ringing when it is up.
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -44,6 +45,9 @@ var meet_ups: MeetUps
 ## The break reminders (null until the mates are on the desktop, and while the build has none:
 ## see [method break_reminders]).
 var breaks: BreakReminders
+## The timers and focus sessions (null until the mates are on the desktop, and while the build has
+## none: see [method mate_timers]).
+var timers: Timers
 ## One stage per mate. The first one lives in the app's main window.
 var stages: Array[MateStage] = []
 ## The options the app was started with.
@@ -200,6 +204,8 @@ func _ready() -> void:
 	# Break reminders, unless the build leaves them out (see Features): then there is no menu item,
 	# Settings card or reminder, as everything else asks for them through this.
 	break_reminders()
+	# Timers and focus sessions, the same way.
+	mate_timers()
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -655,8 +661,8 @@ func _spawn_saved_mates() -> void:
 	start_as_asked()
 
 
-## Carries out --dance, --nap, --hide-and-seek, --race and --fish: for showing the mates off, and for measuring
-## what each costs.
+## Carries out --dance, --nap, --hide-and-seek, --race, --fish and --timer: for showing the mates off, and for
+## measuring what each costs.
 ## The first two count towards no achievement (Party Starter, Nap Time...): nobody started that
 ## party or caught that nap, it was asked for on the command line.
 func start_as_asked() -> void:
@@ -683,6 +689,8 @@ func start_as_asked() -> void:
 			Fishing.wait_scale = 0.1
 			_quick_bites = true
 		_fish_once_landed = stages[0]  # (see _process)
+	if options.timer > 0 and not stages.is_empty() and mate_timers() != null:
+		timers.start(stages[0].brain, options.timer)
 	achievements.enabled = counting
 
 
@@ -792,6 +800,8 @@ func remove_mate(stage: MateStage) -> void:
 	if hide_and_seek != null and hide_and_seek.has_player(stage.brain):
 		stop_hide_and_seek()
 	_drop_fishing(stage.brain)
+	if timers != null:
+		timers.drop(stage.brain)  # (before its stage takes over another mate's brain, below)
 	settings.mates.erase(stage.settings)
 	meet_ups.remove(stage.brain)
 	if room != null:
@@ -804,6 +814,7 @@ func remove_mate(stage: MateStage) -> void:
 		var last: MateStage = stages[stages.size() - 1]
 		stage.take_over_from(last)
 		stage.view.fishing = last.view.fishing  # (still fishing, it draws its rod in its new window)
+		stage.view.timer = last.view.timer  # (and its timer's chip)
 		stages.erase(last)
 		last.brain = null  # the main window's stage drives it now
 		last.window.queue_free()
@@ -1180,6 +1191,22 @@ func set_break_reminder(id: String, on: bool) -> void:
 	settings.save()
 	if breaks != null:
 		breaks.restart(id)
+
+
+## The timers and focus sessions ([Timers]), made or taken away to follow the build as
+## [method break_reminders] does, or null while the build has none. Taken away, every timer stops.
+func mate_timers() -> Timers:
+	var wanted := Features.in_build("timers")
+	if wanted and timers == null:
+		timers = Timers.new()
+		timers.name = "Timers"
+		timers.app = self
+		add_child(timers)
+	elif not wanted and timers != null:
+		timers.stop_all()  # (no chip is left on a mate)
+		timers.queue_free()
+		timers = null
+	return timers
 
 
 ## Passes on the settings that something other than [AppSettings] has to know about: the

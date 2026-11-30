@@ -15,6 +15,8 @@ extends ScrollContainer
 ##   mates' race ([RaceView]) and fishing ([Fishing]).
 ## [br]- [b]Break reminders[/b]: each buddy's own ([BreakReminders]): whether it reminds, how often,
 ##   what it says and what it does. Not there when the build leaves break reminders out.
+## [br]- [b]Timers[/b]: how long a focus session's stretches of focus and its breaks last
+##   ([Timers]), and how a timer is used. Not there when the build leaves timers out.
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
 ##   starting when the user logs in (computers only).
 ## [br]- [b]Language[/b]: the language the app is shown in ([Labels]).
@@ -62,6 +64,9 @@ var _break_every: OptionButton
 var _break_message: LineEdit
 var _break_act: OptionButton
 var _break_status: Label
+# The Timers card's choices: how long a stretch of focus is, and a break (null without the card).
+var _focus: OptionButton
+var _rest: OptionButton
 var _own_moves := {}  # buddy id -> its own dances and actions, as [id, name] pairs (see _own_moves_of)
 var _achievement_count: Label
 var _achievement_list: VBoxContainer
@@ -145,6 +150,9 @@ func _build() -> void:
 	var has_breaks := (app.break_reminders() != null) if app != null else Features.in_build("break_reminders")
 	if has_breaks:
 		_build_breaks(left)
+	# (Timers too.)
+	if (app.mate_timers() != null) if app != null else Features.in_build("timers"):
+		_build_timers(left, desktop)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
@@ -234,8 +242,7 @@ func _build() -> void:
 	var save_buttons := StudioUI.button_row(saving)
 	save_buttons.add_child(StudioUI.button(Labels.text("settings.save_now"), _save_now))
 	save_buttons.add_child(StudioUI.button(Labels.text("settings.reset"), func() -> void:
-		StudioUI.confirm(self, Labels.text("settings.reset"), Labels.text("settings.reset_confirm"
-				if Features.in_build("break_reminders") else "settings.reset_confirm_no_breaks"), _reset)))
+		StudioUI.confirm(self, Labels.text("settings.reset"), Labels.text(_reset_question()), _reset)))
 	saving.add_child(StudioUI.label(Labels.text("settings.saved_in"), true))
 	StudioUI.show_path(StudioUI.path_label(saving), ProjectSettings.globalize_path(AppSettings.file_path))
 	if Platform.can_open_folders():
@@ -333,6 +340,39 @@ func _build_breaks(column: Container) -> void:
 		breaks.add_child(StudioUI.note(Labels.text("settings.break_away_note", {"minutes": roundi(BreakReminders.AWAY_SECONDS / 60.0)})))
 
 
+## The Timers card: how long a focus session's stretches of focus last, and its breaks ([Timers]),
+## and how to start a timer ([param desktop]: with a mouse, else with a finger).
+func _build_timers(column: Container, desktop: bool) -> void:
+	var card := StudioUI.card(column, Labels.text("settings.timers"))
+	_focus = OptionButton.new()
+	for minutes: int in Timers.FOCUS_MINUTES:
+		_focus.add_item(Labels.text("settings.timer_minutes", {"minutes": minutes}))
+	_focus.item_selected.connect(func(index: int) -> void:
+		if not _loading and index >= 0 and index < Timers.FOCUS_MINUTES.size():
+			_settings.focus_minutes = Timers.FOCUS_MINUTES[index]
+			_changed("focus_minutes"))
+	StudioUI.field(card, Labels.text("settings.timer_focus"), _focus, 150, 110)
+	_rest = OptionButton.new()
+	for minutes: int in Timers.BREAK_MINUTES:
+		_rest.add_item(Labels.text("settings.timer_minutes", {"minutes": minutes}))
+	_rest.item_selected.connect(func(index: int) -> void:
+		if not _loading and index >= 0 and index < Timers.BREAK_MINUTES.size():
+			_settings.focus_break_minutes = Timers.BREAK_MINUTES[index]
+			_changed("focus_break_minutes"))
+	StudioUI.field(card, Labels.text("settings.timer_break"), _rest, 150, 110)
+	card.add_child(StudioUI.note(Labels.text("settings.timer_note" if desktop else "settings.timer_note_touch")))
+	if Features.in_build("break_reminders"):
+		card.add_child(StudioUI.note(Labels.text("settings.timer_breaks_note")))
+
+
+## The key of the question "Reset to defaults" asks: it names the break reminders and the lengths
+## of a focus session only where the build has them.
+static func _reset_question() -> String:
+	if Features.in_build("timers"):
+		return "settings.reset_confirm_timers" if Features.in_build("break_reminders") else "settings.reset_confirm_timers_no_breaks"
+	return "settings.reset_confirm" if Features.in_build("break_reminders") else "settings.reset_confirm_no_breaks"
+
+
 func _column(parent: Container) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -377,6 +417,9 @@ func _show_settings() -> void:
 		_floor.value = _settings.floor_height
 	_language.select(maxi(0, _language_codes.find(_settings.language)))
 	_refresh_breaks()
+	if _focus != null:
+		_focus.select(maxi(0, Timers.FOCUS_MINUTES.find(_settings.focus_minutes)))
+		_rest.select(maxi(0, Timers.BREAK_MINUTES.find(_settings.focus_break_minutes)))
 	var mate := _mate()
 	if _character != null and mate != null:
 		_characters = _studio.library.available().duplicate()
@@ -439,7 +482,9 @@ func _refresh_breaks() -> void:
 	var app := _app()
 	_break_status.visible = app != null and app.breaks != null and entry["on"]
 	if _break_status.visible:
-		if app.breaks.on_desktop(_break_id):
+		if app.timers != null and app.timers.focusing():
+			_break_status.text = Labels.text("settings.timer_breaks_wait")  # (see BreakReminders.tick)
+		elif app.breaks.on_desktop(_break_id):
 			_break_status.text = Labels.text("settings.break_next", {"minutes": maxi(1, ceili(app.breaks.seconds_left(_break_id) / 60.0))})
 		else:
 			_break_status.text = Labels.text("settings.break_waiting", {"name": name})
