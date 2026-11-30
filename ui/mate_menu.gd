@@ -295,9 +295,11 @@ func _add_perching(menu: PopupMenu) -> void:
 	var brain := _stage.brain
 	if _stage.app.perches == null or brain.ledges == null or brain.playing:
 		return
+	_stage.app.perches.refresh_now()  # (the windows as they are now, not up to a few seconds ago)
 	if brain.perched():
 		_add_item(menu, Labels.text("menu.get_down"), func() -> void: brain.get_down())
-	elif brain.can_climb():
+	elif brain.can_climb() and not _stage.app.conductor.party_on:
+		# (Not in the dance party, which would have it back dancing before it got there.)
 		_add_item(menu, Labels.text("menu.climb"), func() -> void: brain.climb_onto())
 
 

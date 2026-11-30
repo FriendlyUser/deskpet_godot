@@ -850,10 +850,10 @@ func poke(side: float = 0.0) -> void:
 ## and throws out hearts, for a little while after the last stroke. A sleeping mate sleeps on,
 ## contented, a little longer; one eating a treat finishes it; one fishing fishes on; a dizzy one
 ## gets over it. Nothing
-## happens while it is carried, in the air or behind a bush in hide and seek (false). Emits "pet"
-## when a petting begins, not at every stroke.
+## happens while it is carried, in the air, climbing up a window or behind a bush in hide and seek
+## (false). Emits "pet" when a petting begins, not at every stroke.
 func pet(from_menu: bool = false) -> bool:
-	if state == State.DRAG or state == State.FALL or hidden:
+	if state == State.DRAG or state == State.FALL or hidden or climbing_up():
 		return false
 	_dizzy_until = -INF
 	_poke_times.clear()
@@ -886,11 +886,12 @@ func is_petted() -> bool:
 
 ## Gives the mate a treat, one of [constant TREATS] ("" picks one at random). It stops what it is
 ## doing (waking up if asleep), watches the treat drop in, eats it in three bites with crumbs
-## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air, behind
-## a bush in hide and seek, eating already or fishing (its hands are full); and, with moods on,
+## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air,
+## climbing up a window, behind a bush in hide and seek, eating already or fishing (its hands are
+## full); and, with moods on,
 ## when it is full up ([method is_full]): then it shakes its head instead, and emits "full".
 func feed(treat: String = "") -> bool:
-	if state == State.DRAG or state == State.FALL or state == State.EAT or is_fishing() or hidden:
+	if state == State.DRAG or state == State.FALL or state == State.EAT or is_fishing() or hidden or climbing_up():
 		return false
 	if not TREATS.has(treat):
 		treat = TREATS[_rng.randi_range(0, TREATS.size() - 1)]
@@ -1131,8 +1132,8 @@ func remind(act: String) -> void:
 	_emit(DanceMove.Fx.HEARTS)
 	if state == State.DRAG or state == State.FALL or _conductor.party_on:
 		return
-	if is_fishing():
-		_hop()  # (it keeps fishing, or fetching its catch: a hop catches the eye well enough)
+	if is_fishing() or climbing_up():
+		_hop()  # (it keeps fishing, fetching its catch or climbing: a hop catches the eye well enough)
 		return
 	if state == State.SLEEP or state == State.SIT:
 		wake()
@@ -1307,6 +1308,12 @@ func perched() -> bool:
 ## The window the mate stands on ([method Perches.ledge_of]), or 0 on the floor.
 func ledge_id() -> int:
 	return _ledge_id
+
+
+## The window the mate is on its way up onto ([method climb_onto]): walking to it, crouching to leap
+## or climbing up it; 0 when it is not.
+func climb_target() -> int:
+	return _climb_to
 
 
 ## True while the mate is climbing up the side of a window or hopping over its top (not standing:
@@ -1628,9 +1635,24 @@ func _climb_plan(id: int) -> Dictionary:
 
 
 # At the foot of a window (where its climb plan said to go): starts up it, crouching to leap or
-# starting up its side.
+# starting up its side. Should the window have moved meanwhile, it walks to where it is now first
+# (or gives up, if it can no longer get onto it).
 func _begin_climb() -> void:
 	var to := _climb_to
+	var plan := _climb_plan(to)
+	if plan.is_empty():
+		_give_up_climb()
+		return
+	_climb_how = plan["how"]
+	_climb_side = plan["side"]
+	_climb_x = plan["x"]
+	_climb_over = plan["over"]
+	if absf(_climb_x - foot_x) > 0.25 * height:
+		_walk_target = _climb_x
+		_walk_phase = 0.0
+		_set_state(State.WALK, 0.0, 0.2)
+		_climb_to = to
+		return
 	facing = _climb_side
 	if _climb_how == "wall":
 		_climb_part = 1
@@ -1661,7 +1683,10 @@ func _climb_frame(dt: float) -> Array:
 		return [MoveFrame.neutral(), "idle"]
 	var r: Rect2i = rect
 	var side_x := float(r.position.x if _climb_side > 0 else r.end.x)
-	var over := Vector2(clampf(_climb_over.x, ledge.from_x + 0.1 * height, ledge.to_x - 0.1 * height), ledge.y)
+	# (Where its feet come out on top, half a height in from the end it climbs at, as the window is
+	# now: it may have moved since the climb was planned.)
+	var end := ledge.from_x if _climb_side > 0 else ledge.to_x
+	var over := Vector2(clampf(end + _climb_side * 0.5 * height, ledge.from_x + 0.1 * height, ledge.to_x - 0.1 * height), ledge.y)
 	match _climb_part:
 		0:
 			var u := Ease.clamp01(_state_time / CROUCH_SECONDS)

@@ -2115,6 +2115,34 @@ func _test_perching() -> void:
 		"up its side it goes, turned on its side, and over the top onto the title bar (%s, %s)" % [brain.foot_x, brain.foot_y])
 	_check(not brain.can_climb() and not brain.climb_onto(), "up on a window, it climbs no further")
 
+	# The window moves while it climbs: it climbs on up the window where it is now, and a reminder or a
+	# pat on the way does not pull it off the wall.
+	brain.get_down()
+	_perch_run(brain, perches, 8.0)
+	brain.place(1000.0, 900.0)
+	brain.update(1.0 / 60.0)
+	brain.climb_onto(8)
+	var on_the_wall := false
+	for _i in range(60 * 10):
+		_perch_now[0] += 1.0 / 60.0
+		perches.update(1.0 / 60.0, PackedInt64Array(), true)
+		brain.update(1.0 / 60.0)
+		if brain.climbing_up():
+			on_the_wall = true
+			break
+	brain.remind(MateBrain.ACT_HOP)
+	_check(on_the_wall and not brain.pet() and not brain.feed() and brain.climbing_up(),
+		"halfway up a window, a reminder is a hop, and a pat or a treat waits: it climbs on")
+	windows[1] = _window(8, Rect2i(1260, 300, 300, 600))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+	_perch_run(brain, perches, 8.0)
+	_check(brain.perched() and brain.ledge_id() == 8 and brain.foot_x >= 1260.0 and brain.foot_y == 300.0,
+		"the window moved while it climbed, and it climbed on up it, onto its title bar where it is now (%s)" % [brain.foot_x])
+	windows[1] = _window(8, Rect2i(1200, 300, 300, 600))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+
 	# No gravity, or a game: off the window.
 	settings.gravity = false
 	brain.update(1.0 / 60.0)

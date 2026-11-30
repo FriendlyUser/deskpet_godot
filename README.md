@@ -43,6 +43,13 @@ everything needed to make, change, brand and ship buddies of your own:
   rod in hand, with animations of its own for it (Twiga, Lark and Rowan put away the twig, the
   lute and the sword first); one you make yourself props its rod on a forked stick, unless you
   give it fishing clips too.
+- **Up on your windows**: now and then a buddy walks over to one of your other windows and climbs
+  up its side, or takes a run and a leap, and stands on its title bar. Up there it wanders along,
+  sits, dances and naps, rides along when you move the window, and hops down again after a while;
+  drop or throw a buddy onto a title bar and it lands there. Windows in front are respected, a
+  window that closes or is minimised leaves it to fall, and the menu has **Climb onto a window**
+  and **Get down**. The windows are only ever asked about (where they are, never what is in
+  them), about once a second. Windows, and Linux under X11.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
@@ -455,7 +462,8 @@ never does that, so none of the gestures can be taken for another. On a phone, *
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, play hide and seek or **Go fishing**, choose the character and size, add more mates, open
+do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, **Climb onto a window** (or **Get down**),
+play hide and seek or **Go fishing**, choose the character and size, add more mates, open
 **Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
 bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
 and click-through on and off.
@@ -483,7 +491,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
 | **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
-| **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
+| **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
 | **Language** | English, 简体中文, 日本語, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; off, changes last until you quit unless you press **Save now**), **Reset to defaults**, and where the settings file is, with **Open folder**. |
@@ -589,6 +597,7 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
   platform.gd          what this device can do (a computer, or a phone with fewer features)
   achievements.gd      the achievements: counts what happens, unlocks, saves
   break_reminders.gd   each buddy's break reminder: the timing, and having its mate remind
+  perches.gd           the other programs' windows, as ledges for the mates to perch on
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
   tray_icon.gd, autostart.gd
                        the icon by the clock, and "Start when I log in"
@@ -852,6 +861,12 @@ older one by hand until then.
 - The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
   X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
   the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.
+- Perching on other windows needs the same library and a window manager that follows the usual
+  standard (Windows, and Linux under X11; not Wayland, and not a Mac). The mates stand on the
+  window's outline as the system gives it: a program that draws its own title bar lower down than
+  that (some do, inside a frame of their own) has its mates standing a little above it. Windows
+  are looked at about once a second, so one that is raised over a mate's spot leaves it standing
+  for up to a second before it falls.
 - Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7 and
   4.8 themselves ask for "system" awareness). Godot does not resize its own windows when they cross to a
   screen with another scale; the app does that for the mates and Buddy Studio itself.

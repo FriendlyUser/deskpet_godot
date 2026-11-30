@@ -104,10 +104,11 @@ func _process(delta: float) -> void:
 		if brain == null or brain.ledges != self or not brain.uses_ledges():
 			continue
 		anyone = true
-		if brain.ledge_id() != 0:
-			standing_on.append(brain.ledge_id())
-		if brain.perched() or brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL \
-				or brain.state == MateBrain.State.CLIMB:
+		# (The window it is on, or on its way up onto, which is followed as closely.)
+		var id := brain.ledge_id() if brain.ledge_id() != 0 else brain.climb_target()
+		if id != 0 and not standing_on.has(id):
+			standing_on.append(id)
+		if id != 0 or brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL:
 			busy = true
 	if anyone:
 		update(delta, standing_on, busy)
@@ -126,9 +127,9 @@ func refresh_now() -> void:
 
 
 ## Asks for the windows again when it is time ([param busy]: a mate is on a window, climbing,
-## carried or in the air, so sooner), and looks at the ones mates stand on ([param standing_on]: the
-## window ids). Returns the windows that mates stand on and that moved or went since the last look:
-## id -> the window's Rect2i now, or null once it has gone (or can no longer be seen).
+## carried or in the air, so sooner), and looks at the ones mates stand on or are on their way up
+## onto ([param standing_on]: the window ids). Returns those of them that moved or went since the
+## last look: id -> the window's Rect2i now, or null once it has gone (or can no longer be seen).
 func update(dt: float, standing_on: PackedInt64Array, busy: bool = true) -> Dictionary:
 	var changed := {}
 	_poll_in -= dt
