@@ -2,6 +2,10 @@
   "name": "Lark",
   "height": 162,
   "facing": "right",
+  "mouth": [
+    -0.02,
+    0.56
+  ],
   "removeBackground": false,
   "clips": {
     "idle": {

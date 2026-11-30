@@ -19,6 +19,10 @@ var origin := Vector2.ZERO
 ## same inside its window from one frame to the next, and need not be drawn again for that.
 var whole_pixels := false
 
+## A game of hide and seek going on, or null. Its bushes are always in front of the mates: the
+## ones that cover this mate are drawn over it here too (see [HideAndSeekView]).
+var game: HideAndSeek
+
 ## The most lines a note's text is broken into (see [method announce]).
 const NOTE_LINES := 3
 
@@ -82,6 +86,10 @@ func _draw() -> void:
 	var h := character_height
 	var feet := feet_in_window()
 	_shapes.clear()
+	if brain.hidden:
+		# Behind a bush in hide and seek: only the leaves it throws up are seen.
+		_draw_particles(h)
+		return
 
 	# In the air the shadow stays on the floor and shrinks the higher the mate is.
 	var airborne := brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL
@@ -91,12 +99,36 @@ func _draw() -> void:
 
 	MateRenderer.draw_character(self, character, h, feet, brain.body, brain.facing, current_frame(), _shapes)
 
+	var covers := covering_bushes()
+	if not covers.is_empty():
+		_shapes.draw_on(self)
+		for bush in covers:
+			BushArt.draw(self, bush, bush.rect(game.floor_y), origin)
+	_draw_particles(h)
+
+	if _note_left > 0.0:
+		_draw_note(feet, h)
+
+
+func _draw_particles(h: float) -> void:
 	for p in brain.particles.items:
 		MateRenderer.draw_particle(self, p, Vector2(p.x, p.y) - origin, h, _shapes)
 	_shapes.draw_on(self)
 
-	if _note_left > 0.0:
-		_draw_note(feet, h)
+
+## The bushes of [member game] in front of the mate where it is now, left to right (none when
+## there is no game, or the mate is hidden).
+func covering_bushes() -> Array[HideAndSeek.Bush]:
+	var found: Array[HideAndSeek.Bush] = []
+	if game == null or not game.running() or brain.hidden:
+		return found
+	var h := brain.height
+	var reach := maxf(0.6, 0.6 * character.aspect_ratio + 0.2) * h
+	var body := Rect2(brain.foot_x - reach, brain.foot_y - (brain.body.y + 1.5) * h, 2.0 * reach, (brain.body.y + 1.6) * h)
+	for bush in game.bushes:
+		if BushArt.frame_for(bush.rect(game.floor_y)).intersects(body):
+			found.append(bush)
+	return found
 
 
 ## What the character needs to know to draw the brain's pose now. (The same object every time,
@@ -124,7 +156,15 @@ func feet_in_window() -> Vector2:
 func picture() -> MatePicture:
 	if brain == null or character == null:
 		return null
-	return MatePicture.take(brain, character, character_height, feet_in_window(), current_frame(), announcing())
+	var picture := MatePicture.take(brain, character, character_height, feet_in_window(), current_frame(), announcing())
+	if brain.hidden:
+		picture.key.append(1)
+	elif game != null:
+		# Behind bushes: drawn again whenever one of them moves, or the game changes.
+		for bush in covering_bushes():
+			picture.key.append(game.serial)
+			picture.lively = picture.lively or bush.moving()
+	return picture
 
 
 ## Draws the note from announce() above the mate's head, inside the window, fading in and out.

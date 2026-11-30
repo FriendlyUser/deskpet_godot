@@ -60,6 +60,12 @@ var achievements: Achievements
 var tray: TrayIcon
 ## Watches for full-screen games and videos (null where that cannot be seen).
 var fullscreen: FullscreenWatch
+## The game of hide and seek going on, or null ([HideAndSeek]; shown by a [HideAndSeekView]).
+var hide_and_seek: HideAndSeek
+## The mates' race ([RaceView]) while its window is open, or null.
+var race_view: RaceView
+var _race_holder: Node
+var _seek_view: HideAndSeekView
 
 var _release_timer: Timer
 var _minute_timer: Timer
@@ -172,10 +178,13 @@ func _ready() -> void:
 	# The party dances only the moves that are switched on.
 	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
 	meet_ups = MeetUps.new(clock, conductor)
-	breaks = BreakReminders.new()
-	breaks.name = "BreakReminders"
-	breaks.app = self
-	add_child(breaks)
+	# Break reminders, unless the build leaves them out (see Features): then there is no menu item,
+	# Settings card or reminder, as everything else asks for them through this.
+	if Features.in_build("break_reminders"):
+		breaks = BreakReminders.new()
+		breaks.name = "BreakReminders"
+		breaks.app = self
+		add_child(breaks)
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -307,6 +316,15 @@ func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
 			achievements.add("throws")
 		"nap":
 			achievements.add("naps")
+		"pet":
+			achievements.add("pets")
+		"treat":
+			achievements.add("treats")
+			achievements.saw("treats_seen", detail)
+		"full":
+			achievements.add("full_ups")
+		"dizzy":
+			achievements.add("dizzies")
 
 
 ## A mate is showing the character [param id].
@@ -379,8 +397,16 @@ func _update_frame_rate() -> void:
 	var busiest := -1
 	for stage in stages:
 		busiest = maxi(busiest, stage.activity())
+	if hide_and_seek != null and hide_and_seek.lively():
+		busiest = 2
+	if race_view != null and race_view.racing():
+		busiest = maxi(busiest, 1)  # (and at most RaceView.RACE_FPS frames a second: see below)
 	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
 	var rate := choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+	if race_view != null and race_view.racing() and busiest <= 1 and _studio == null:
+		# Only the race moves: the runners need no more than RACE_FPS (their walking clips run at
+		# about 10), and the race's window is big, so each frame costs more than a mate's.
+		rate = RaceView.RACE_FPS if rate == 0 else mini(rate, RaceView.RACE_FPS)
 	Engine.max_fps = rate
 	OS.low_processor_usage_mode_sleep_usec = rest_between_frames(rate, _fastest_refresh() if rate == 0 else 0.0)
 
@@ -566,8 +592,9 @@ func _spawn_saved_mates() -> void:
 	start_as_asked()
 
 
-## Carries out --dance and --nap: for showing the mates off, and for measuring what each costs.
-## Neither counts towards the achievements (Party Starter, Nap Time...): nobody started that
+## Carries out --dance, --nap, --hide-and-seek and --race: for showing the mates off, and for measuring
+## what each costs.
+## The first two count towards no achievement (Party Starter, Nap Time...): nobody started that
 ## party or caught that nap, it was asked for on the command line.
 func start_as_asked() -> void:
 	var counting := achievements.enabled
@@ -578,6 +605,16 @@ func start_as_asked() -> void:
 	if options.nap:
 		for stage in stages:
 			stage.start_nap()
+	if options.hide_and_seek and not stages.is_empty():
+		var partner := hide_and_seek_partner(stages[0])
+		if partner != null:
+			start_hide_and_seek(partner, stages[0])
+		else:
+			start_hide_and_seek(stages[0])
+	if options.race and not stages.is_empty():
+		open_race()
+		if race_view != null:
+			race_view.start_race.call_deferred()  # (once its window has been laid out)
 	achievements.enabled = counting
 
 
@@ -626,6 +663,8 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 
 func _process(delta: float) -> void:
 	bump_mates(delta)
+	if hide_and_seek != null:
+		_play_hide_and_seek(delta)
 
 
 ## Lets the mates that share a screen (or the room) bump into each other ([MateCrowd]). Called
@@ -667,6 +706,7 @@ func add_mate(id: String) -> void:
 ## Drops every mate back in at the bottom of the main screen: for mates that walked off a
 ## screen that was then unplugged, or got lost some other way (from the tray icon).
 func call_mates_back() -> void:
+	stop_hide_and_seek()  # (a mate behind a bush comes out first)
 	for i in range(stages.size()):
 		stages[i].place_on_screen((i + 1.0) / (stages.size() + 1.0))
 
@@ -675,6 +715,8 @@ func call_mates_back() -> void:
 func remove_mate(stage: MateStage) -> void:
 	if stages.size() <= 1:
 		return
+	if hide_and_seek != null and hide_and_seek.has_player(stage.brain):
+		stop_hide_and_seek()
 	settings.mates.erase(stage.settings)
 	meet_ups.remove(stage.brain)
 	if room != null:
@@ -696,6 +738,158 @@ func remove_mate(stage: MateStage) -> void:
 		# The Settings page was about the mate that went: it shows another one instead.
 		_studio.call("set_stage", stages[0])
 	settings.save()
+
+
+# ---- The race -----------------------------------------------------------------------------
+
+## Opens the mates' race ([RaceView]): a window of its own on the desktop, a layer over the room
+## inside one. Already open, it comes to the front.
+func open_race() -> void:
+	if not Features.on("racing", settings):
+		return
+	if race_view != null:
+		if _race_holder is Window:
+			StudioUI.bring_to_front(_race_holder as Window)
+		return
+	race_view = RaceView.new()
+	race_view.setup(self)
+	race_view.close_requested.connect(close_race)
+	if room != null:
+		var layer := CanvasLayer.new()
+		layer.layer = 9  # above the mates, below the Settings page
+		layer.add_child(race_view)
+		_race_holder = layer
+		add_child(layer)
+	else:
+		var window := Window.new()
+		window.title = Labels.text("race.title")
+		window.min_size = Vector2i(480, 320)
+		window.transparent = false
+		window.transparent_bg = false
+		window.always_on_top = false
+		window.unfocusable = false
+		window.add_child(race_view)
+		window.close_requested.connect(close_race)
+		_race_holder = window
+		add_child(window)
+		StudioUI.show_on_current_screen(window, Vector2i(640, 400))
+	Log.info("Race opened")
+
+
+## Closes the race, stopping a race that is on.
+func close_race() -> void:
+	if race_view != null:
+		race_view.stop_race()
+	if _race_holder != null:
+		_race_holder.queue_free()
+	race_view = null
+	_race_holder = null
+
+
+# ---- Hide and seek ---------------------------------------------------------------------
+
+## Starts a game of hide and seek ([HideAndSeek]): [param hiding]'s mate hides, and the player
+## seeks; or, given [param seeking], that mate seeks. A game already on stops first. Returns false
+## (and says why above the mate) when there is no room on the floor for the bushes.
+func start_hide_and_seek(hiding: MateStage, seeking: MateStage = null) -> bool:
+	stop_hide_and_seek()
+	var mode := HideAndSeek.Mode.MATES if seeking != null else HideAndSeek.Mode.PLAYER
+	if not HideAndSeek.switched_on(mode, settings) or hiding.brain == null or hiding.paused:
+		return false
+	var other := seeking.brain if seeking != null else null
+	if not HideAndSeek.fits(hiding.brain, other):
+		hiding.view.announce(Labels.text("seek.title"), Labels.text("seek.no_room"))
+		return false
+	hide_and_seek = HideAndSeek.new(mode, hiding.brain, other)
+	hide_and_seek.happened.connect(_on_seek_event)
+	_seek_view = HideAndSeekView.new()
+	_seek_view.name = "HideAndSeek"
+	add_child(_seek_view)
+	_seek_view.setup(self, hide_and_seek)
+	for stage in stages:
+		stage.view.game = hide_and_seek
+		stage.redraw()
+	Log.info("Hide and seek: %s hides among %d bushes" % [hiding.character.id, hide_and_seek.bushes.size()])
+	return true
+
+
+## Ends the game of hide and seek, if one is on: the hider comes out and the bushes go.
+func stop_hide_and_seek() -> void:
+	if hide_and_seek == null:
+		return
+	var game := hide_and_seek
+	hide_and_seek = null
+	game.stop()
+	if _seek_view != null:
+		_seek_view.close()
+		_seek_view.queue_free()
+		_seek_view = null
+	for stage in stages:
+		stage.view.game = null
+		stage.redraw()
+
+
+## The player clicked bush [param index] of the game on.
+func click_bush(index: int) -> void:
+	if hide_and_seek != null:
+		hide_and_seek.click_bush(index)
+
+
+## A click at [param at] (in the mates' units) where a hidden mate is: it goes to the bush there.
+func click_game_at(at: Vector2) -> void:
+	if hide_and_seek != null:
+		click_bush(hide_and_seek.bush_at(at))
+
+
+## The stage showing [param brain], or null.
+func stage_of(brain: MateBrain) -> MateStage:
+	for stage in stages:
+		if stage.brain == brain:
+			return stage
+	return null
+
+
+## Another mate [param stage]'s mate could play hide and seek with: the nearest one in the same
+## place (the same screen, or the room), not hidden for a full-screen game. Null if there is none.
+func hide_and_seek_partner(stage: MateStage) -> MateStage:
+	var best: MateStage = null
+	for other in stages:
+		if other == stage or other.paused or other.brain == null or stage.brain == null:
+			continue
+		if not MateCrowd.same_place(stage.brain, other.brain):
+			continue
+		if best == null or absf(other.brain.foot_x - stage.brain.foot_x) < absf(best.brain.foot_x - stage.brain.foot_x):
+			best = other
+	return best
+
+
+## Moves the game on, once every mate has moved: ends it if a mate in it went away or was hidden
+## for a full-screen game.
+func _play_hide_and_seek(delta: float) -> void:
+	for brain in [hide_and_seek.hider, hide_and_seek.seeker]:
+		if brain == null:
+			continue
+		var stage := stage_of(brain)
+		if stage == null or stage.paused:
+			stop_hide_and_seek()
+			return
+	hide_and_seek.update(delta)
+	if not hide_and_seek.running():
+		stop_hide_and_seek()
+		return
+	_seek_view.refresh()
+
+
+## Counts what happened in a game towards the achievements.
+func _on_seek_event(what: String, tries: int) -> void:
+	Log.info("Hide and seek: %s, after %d %s" % [what, tries, "bush" if tries == 1 else "bushes"])
+	match what:
+		"found":
+			achievements.add("seek_finds")
+			if tries == 1:
+				achievements.add("seek_first_tries")
+		"mates_found":
+			achievements.add("mate_seeks")
 
 
 ## Starts or stops the dance party.
@@ -741,6 +935,10 @@ func apply_settings() -> void:
 		var studio_window := _studio_window()
 		if studio_window != null:
 			StudioUI.ScaleFollower.rescale(studio_window)
+	if hide_and_seek != null and not HideAndSeek.switched_on(hide_and_seek.mode, settings):
+		stop_hide_and_seek()  # (switched off on the Settings page)
+	if race_view != null and not Features.on("racing", settings):
+		close_race()
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)

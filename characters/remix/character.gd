@@ -35,6 +35,7 @@ func _init() -> void:
 	display_name = "Remix the DJ"
 	aspect_ratio = 0.66
 	preferred_height = 150.0
+	mouth = Vector2(0.0, 0.64)  # (where a treat is eaten: the middle of the face, below the visor's eyes)
 	is_rigged = true
 	pixel_art = false
 	natural_facing = 1

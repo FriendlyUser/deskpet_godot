@@ -932,7 +932,9 @@ def build(key):
 
 
 def main():
-    manifest = {"name": "Ember", "height": 150, "facing": "right", "removeBackground": False, "clips": {}}
+    # (The mouth, in heights forward of the middle and up from the feet, is where a treat is eaten.)
+    manifest = {"name": "Ember", "height": 150, "facing": "right", "mouth": [0.0, 0.28], "removeBackground": False,
+                "clips": {}}
     standing = render({})[..., 3].any(axis=1).sum()            # how tall the mate is standing still, in saved pixels
     rows, pixels = [], 0
     only = [a for a in sys.argv[1:] if not a.startswith("--")]

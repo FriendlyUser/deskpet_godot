@@ -2,12 +2,13 @@
 # Runs every command-line option of the app and checks its exit code, what it prints and the
 # files it makes: checking buddies, exporting (GIF, sheet, frames, scaled, over a colour), adding
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
-# AI prompts, labels, the options that must be refused, and starting the app three ways.
+# AI prompts, labels, the options that must be refused, and starting the app five ways (two of
+# them with a game of hide and seek on).
 #
 #   tests/desktop/command_line_check.sh                # godot from the PATH
 #   GODOT=/path/to/godot tests/desktop/command_line_check.sh
 #
-# Linux only: the three starts need a display (it uses xvfb-run when there is none), and the
+# Linux only: the starts need a display (it uses xvfb-run when there is none), and the
 # exported files are checked with Python's Pillow (pip install pillow). Exits with 1 if anything
 # fails. Nothing outside a temporary folder is touched: HOME points into it for the run.
 set -u
@@ -51,7 +52,7 @@ echo "Command line"
 "$GODOT" --headless --import > /dev/null 2>&1
 run 0 "--help lists every option" "--export <id or folder>" -- --help
 run 0 "--list-characters lists the buddies" "pebble" -- --list-characters
-for c in kori ember sherlock dracula pebble scarecrow jester frankie biscuit mochi lark rowan; do
+for c in hana kori ember sherlock dracula pebble scarecrow jester frankie biscuit mochi twiga kibo lark rowan; do
 	run 0 "--check-character $c: everything looks good" "Everything looks good" -- --check-character "res://characters/$c"
 done
 run 1 "--check-character on a missing folder is a problem (exit 1)" "PROBLEM" -- --check-character /no/such/folder
@@ -115,7 +116,8 @@ python3 -c "import json, sys; json.load(open(sys.argv[1]))" "$OUT/labels.json" &
 run 2 "--config with a missing file is refused (exit 2)" "-" -- --config /no/such.json
 run 2 "--character without a value is refused (exit 2)" "-" -- --character
 
-for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio"; do
+for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "--fresh --hide-and-seek" \
+		"--fresh --inside --character pebble --hide-and-seek"; do
 	# shellcheck disable=SC2086
 	timeout 120 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after 180 --path . -- $args > "$OUT/start.log" 2>&1
 	code=$?

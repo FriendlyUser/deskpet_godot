@@ -77,6 +77,12 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
     "kori-dance": ("Kori dancing (the dance party)", {**STILL, "mates": [{"character": "kori"}]}, ["--dance"]),
     "remix-dance": ("Remix (drawn in code) dancing", {**STILL, "mates": [{"character": "remix"}]}, ["--dance"]),
     "kori-nap": ("Kori asleep", {**STILL, "mates": [{"character": "kori"}]}, ["--nap"]),
+    "kori-seek": ("Kori hiding in hide and seek (waiting to be found)", {**STILL, "mates": [{"character": "kori"}]},
+                  ["--hide-and-seek"]),
+    "three-race": ("Kori, Remix and Ember racing round the track (the race window open)",
+                   {**STILL, "mates": [{"character": "kori"}, {"character": "remix"}, {"character": "ember"}]}, ["--race"]),
+    "two-seek": ("Kori and Remix playing hide and seek together",
+                 {**STILL, "mates": [{"character": "kori"}, {"character": "remix"}]}, ["--hide-and-seek"]),
     "kori-lively": ("Kori as installed (walks and dances on its own)", {"mates": [{"character": "kori"}]}, []),
 }
 DEFAULT_SCENARIOS = ["kori-still", "lark-still", "remix-still", "three-still", "kori-dance", "kori-nap"]

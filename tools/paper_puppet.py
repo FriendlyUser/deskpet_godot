@@ -2,8 +2,8 @@
 sprite sheets and character.json the app reads.
 
 Used by the scripts that make Sherlock and Dracula (characters/<id>/_source/make_frames.py).
-Pebble, Lark, Rowan, Biscuit and Mochi are made the same way with another kit, tools/puppet_art.py, written at
-the same time; the two do the same job in different ways.
+Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo and Hana are made the same way with another
+kit, tools/puppet_art.py, written at the same time; the two do the same job in different ways.
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 
     pip install numpy pillow
@@ -1659,11 +1659,13 @@ def build_pack(pack, name, clips, render, view, feet, density, standing_pose, ta
     no picture from an earlier look can be left lying in the pack."""
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
+    # (Where the mouth is, for treats, is set by hand in character.json and kept from it.)
+    kept = {"mouth": old["mouth"]} if "mouth" in old else {}
     if not only:
         for stale in sorted(pack.glob("*.webp")) + sorted(pack.glob("*.webp.import")):
             stale.unlink()
         old = {"clips": {}}
-    manifest = {"name": name, "height": old.get("height", target_height), "facing": "right",
+    manifest = {"name": name, "height": old.get("height", target_height), "facing": "right", **kept,
                 "removeBackground": False, "clips": {}}
     left, top = view[0], view[1]
     rows_for_sheet, lines = [], []

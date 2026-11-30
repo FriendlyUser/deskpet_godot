@@ -48,8 +48,8 @@ func update(dt: float) -> void:
 		p.x += p.vx * dt
 		p.y += p.vy * dt
 		p.rot += p.vrot * dt
-		if p.kind == Particle.Kind.CONFETTI:
-			# Air resistance makes confetti flutter down instead of dropping like a stone.
+		if p.kind == Particle.Kind.CONFETTI or p.kind == Particle.Kind.LEAF:
+			# Air resistance makes confetti and leaves flutter down instead of dropping like a stone.
 			p.vx *= exp(-1.6 * dt)
 			p.vy *= exp(-1.2 * dt)
 

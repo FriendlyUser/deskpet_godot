@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All thirteen buddies dancing](docs/buddies.gif)
+![All sixteen buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
@@ -17,6 +17,18 @@ everything needed to make, change, brand and ship buddies of your own:
   another, and one that sees another a little way off walks over, says hello and dances in step
   with it. A buddy can have **actions** of its own besides dances (Kori skates off across the screen
   and back), and the floor they stand on can be raised above the taskbar.
+- **Petting, treats and pokes**: stroke a buddy to and fro with the pointer to pet it, give it a
+  biscuit, an apple or a cupcake to eat, or poke it and watch it lean away. Light moods (full up
+  after three treats, dizzy after too many pokes) can be switched off. It all works for every
+  buddy with no extra art: the treats, crumbs and hearts are drawn in code.
+- **Hide and seek**: 3 to 6 bushes spring up along the floor, and your buddy hides behind one,
+  then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
+  Two buddies on one screen can play together too: one counts while the other hides. Every
+  buddy can play, and each of the two games can be left out of a build or switched off.
+- **A race**: *Race the mates...* opens a window with an oval race track, seen from above. Tick
+  which buddies race and how many laps, and watch them run round it, each with its own walking
+  animation, until one crosses the line first. Light on the computer: the track is drawn once,
+  and only the runners are drawn again, 30 times a second, while the race is on.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
@@ -43,6 +55,10 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Customise every build**: every text is renamable (or translatable), and each build decides
   where its buddies live (user folder, next to the program, Documents, anywhere), all in
   commented JSON files, without touching code.
+- **Feature switches**: one list of features (`app/features.gd`) that a build can leave out
+  completely (no menu item, gesture, setting, help text or achievement left behind), from
+  `config/buddy_config.json` or from CI for a store build, and that players can switch off on the
+  Settings page. A feature can also wait for a Steam DLC.
 - **Ready for Steam**: achievements (which work without Steam too), Steam stats, rich presence,
   the **Steam Workshop** for sharing buddies, Steam Cloud, SteamPipe upload scripts and a Steam
   Deck mode, through GodotSteam (in `addons/godotsteam`). All optional: until a Steam App ID is
@@ -65,7 +81,25 @@ everything needed to make, change, brand and ship buddies of your own:
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with thirteen buddies:
+It comes with sixteen buddies:
+
+![Hana in seven poses](docs/hana.png)
+
+**Hana** is a cheerful chibi anime girl, and the buddy a new mate starts as: dark brown hair
+pulled up into a big messy bun with long locks hanging by her face, big glossy brown eyes with
+winged lashes, rosy cheeks, gold hoop earrings and a wide open smile, in a dark teal sundress with
+a lace bodice and a tiered skirt that flares out. She stands on one foot with the other kicked up
+behind her, making a peace sign beside her face. She breathes, blinks, swings her kicked-up foot,
+wags her peace sign with a wink and tips her head with a happy squint. She skips about on both
+feet with her skirt swinging; sits on the floor with her skirt spread round her to sway and hum a
+tune, music notes floating up; and naps there with her head tipped over on to her hand. She
+bounces and pumps her peace sign through every built-in dance move (**Peace Sign**) and has three
+dances of her own: **Twirl**, two spins on the spot with her skirt flaring out and sparkles all
+round, and a curtsy; **Blown Kiss**, a sway and a kiss blown to you with a wink, hearts floating
+up from her hand; and **Happy Hop**, four hops from foot to foot. Her picture looks to the left,
+so the app turns her round when she walks to the right. She is made from her picture by the
+script in `characters/hana/_source`. Pick her under **Character**, or start with
+`-- --character hana`.
 
 ![Remix in five poses](docs/remix.png)
 
@@ -79,7 +113,7 @@ whole body. It is also the buddy every other one falls back to if it cannot be l
 `characters/kori/_source`). It blinks, shivers, drips, waddles and sits on a little puddle, and
 has three dances of its own: **Ice Skate**, **Meltdown** and **Brr!**, and an action, **Skate
 Off**, in which it skates away across the screen on one foot at a time, spins round at the far
-end and skates back. Kori is the buddy a new mate starts as.
+end and skates back.
 
 ![Ember in six poses](docs/ember.png)
 
@@ -271,20 +305,67 @@ in and it wiggles its bottom, pounces, bats the ball about and swats it away; an
 swaying and singing "me-ow!", with a big finish. It is made from its picture by the script in
 `characters/mochi/_source`. Pick it under **Character**, or start with `-- --character mochi`.
 
-Pebble, Lark, Rowan, Biscuit and Mochi are **picture puppets** too. Each is made from one
-picture of the character (`reference.*` in its `_source` folder): the script beside it cuts the
-picture into parts (a head, arms, a cape, a sword, a lute, ears, a tail...), paints in what each
-part covered, and moves, turns and bends the parts frame by frame, with `tools/puppet_art.py` (a
-kit written at the same time as Sherlock and Dracula's, for the same job). At rest, each of them
-is its picture. Lark and Rowan fill the roles DeskDancer's Lyra and Sprig have there (neither
-can come over: Lyra is an artist's drawing, and Sprig is fan art), and share nothing with them
-but being a bard and a swordsman.
+![Twiga in eight poses](docs/twiga.png)
+
+**Twiga** is a baby giraffe ("twiga" is the Swahili word for giraffe): yellow with brown
+patches, two little ossicones topped with brown knobs, a fluffy orange-brown mane and forelock,
+pink-lined ears and a small pink flower by her left ossicone, big glossy dark eyes, rosy
+cheeks, a cream muzzle with a small smile, a cream belly, and a thin tail with a brown tuft. She
+sits upright like a toddler, her hind legs stretched out in front of her, holding a leafy green
+twig in both front hooves. She breathes, blinks and swishes her tail, flicks an ear, tips her
+head to sniff a leaf of her twig, wriggles her hind hooves and looks about with an ear cocked.
+She gets up on her hind legs to toddle about with her twig held to her chest; rests with her
+legs folded under her, holds the twig up to her mouth and nibbles its top leaf, munching
+happily, then yawns hugely; and sleeps there sitting up, her head bowed low, an ear twitching
+as she dreams. She waves her twig and kicks her hooves through every built-in dance move
+(**Happy Hooves**) and has three dances of her own, four seconds each: **Leaf Twirl**, up on her
+hind legs, she twirls round twice with her twig held high while leaves fly off it, and plops
+down again in a puff of dust; **Neck Sway**, her long neck swaying from side to side like a
+reed, her eyes shut happily and music notes floating up; and **Treetop Snack**, when a leaf
+drifts down past her face and she stretches her neck up to snap it out of the air, munches it
+and is delighted. She is made from her picture by the script in `characters/twiga/_source`.
+Pick her under **Character**, or start with `-- --character twiga`.
+
+![Kibo in eight poses](docs/kibo.png)
+
+**Kibo** is a baby gorilla: soft charcoal fur, a lighter grey face, chest, hands and feet, big
+round ears, big glossy brown eyes and a wide smile, and a green vine with little leaves tied
+round his left wrist like a bracelet. He sits facing you, his hands together in his lap and his
+feet together in front of him. He breathes, blinks and twitches an ear, looks to one side, pats
+his tummy, pleased, and tips his head the other way, curious, wriggling his toes. He gets up on
+his feet to toddle about sideways (he faces you, as Pebble does), his arms out for balance;
+lies on his tummy with his chin on his hands to look about, yawn hugely and rest his cheek; and
+naps curled up on his side with a little smile, an ear and a foot twitching as he dreams. He is
+picked up under his arms like a toddler, his legs dangling and kicking. He claps twice a beat
+through every built-in dance move (**Happy Claps**) and has three dances of his own: **Chest
+Drum** and **Jungle Shuffle**, four seconds each, and the eight-second **Vine Swing**. In Chest
+Drum he gets up to drum on his chest with his fists, hooting, then flings his arms up high with
+a hop, stars about him; in Jungle Shuffle he shuffles two steps to the left and two back,
+bounces at the knees, spins round and goes "ta-da!"; and in Vine Swing a vine comes down beside
+him, he takes hold with the hand that has the bracelet and swings out and back on it with
+leaves flying, then drops to sit in a puff of dust and claps. He is made from his picture by
+the script in `characters/kibo/_source`. Pick him under **Character**, or start with
+`-- --character kibo`.
+
+Twiga and Kibo come from one picture of the two of them side by side, which the app's author
+supplied: Twiga is its left half and Kibo its right. Hana comes from a picture of her the author
+supplied.
+
+Hana, Pebble, Lark, Rowan, Biscuit, Mochi, Twiga and Kibo are **picture puppets** too. Each is
+made from one picture of the character (`reference.*` in its `_source` folder): the script
+beside it cuts the picture into parts (a head, arms, a cape, a sword, a lute, ears, a tail, a
+twig, a skirt...), paints in what each part covered, and moves, turns and bends the parts frame
+by frame, with `tools/puppet_art.py` (a kit written at the same time as Sherlock and Dracula's,
+for the same job). At rest, each of them is its picture. Lark and Rowan fill the roles
+DeskDancer's Lyra and Sprig have there (neither can come over: Lyra is an artist's drawing, and
+Sprig is fan art), and share nothing with them but being a bard and a swordsman.
 
 **Where the looks come from.** The pictures Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and
-Dracula are made from were made by the app's author with an AI image generator, so AI-generated
-art is in the app as those seven buddies. Scarecrow, Jester and Frankie each follow a reference
-picture made the same way, but are drawn from shapes by their scripts: no pixel of those three
-pictures is in the app or in this repository. See
+Dracula are made from were made by the app's author with an AI image generator, and the pictures
+of Twiga and Kibo and of Hana that the author supplied are AI-generated too, so AI-generated art
+is in the app as those ten buddies. Scarecrow, Jester and Frankie each follow a reference
+picture made with an AI image generator, but are drawn from shapes by their scripts: no pixel of
+those three pictures is in the app or in this repository. See
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
 A build does not have to ship every buddy: `python3 tools/choose_characters.py kori lark`
@@ -320,7 +401,7 @@ made without it. See "Which buddies a build ships with" in
    at the top of the editor, open the menu at the right-hand end of its bar (three dots) and
    untick **Embed Game on Next Play**. If you forget, the project shows these steps instead
    of a mate.
-4. Press **F5** (Run Project). Kori drops in at the bottom of your screen.
+4. Press **F5** (Run Project). Hana drops in at the bottom of your screen.
 
 To open Buddy Studio without the mates, open `tools/buddy_studio.tscn` and press **F6** (Run
 Current Scene). The animation editor (`tools/animation_editor.tscn`) and the character preview
@@ -331,15 +412,21 @@ editor's game view.)
 
 | Do this | And the mate |
 | --- | --- |
-| Click it | hops and throws out hearts |
+| Click it | hops and throws out hearts, leaning away from where you clicked |
 | Double-click it | dances (double-click again to stop) |
 | Drag it | is carried; let go in mid-air and it falls, or throw it |
+| Stroke it to and fro with the pointer, no button held (or roll the wheel over it) | is petted: it leans into your hand, with hearts |
+| Middle-click it | gets a treat, and eats it |
 | Drop pictures, GIFs, a folder or a .zip on it | turns into a new buddy made from them |
 | Right-click it | opens the menu |
 
+Petting needs no button, and turns back and forth: a click, a drag or the pointer passing by
+never does that, so none of the gestures can be taken for another. On a phone, **Pet** and
+**Give a treat** are in the menu (hold a finger on the buddy).
+
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, sit or nap, choose the character and size, add more mates, open
+do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, choose the character and size, add more mates, open
 **Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
 bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
 and click-through on and off.
@@ -364,6 +451,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | --- | --- |
 | **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo. |
+| **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
 | **Language** | English, 简体中文, 日本語, or like the computer. |
@@ -510,16 +598,18 @@ toolkit/               making and changing buddies, with no windows in it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
   mate_room.gd         the room the mates share on a phone (and with --inside)
 characters/            the characters that come with the app
+  hana/                Hana the anime girl, the buddy a new mate starts as: a picture puppet
+                       made from the picture in its _source folder by the script beside it
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
   scarecrow/, jester/  Scarecrow and his crow, and Jester the court jester (drawn by _source scripts)
   frankie/             Frankie the little monster (the same)
-  pebble/, lark/, rowan/, biscuit/, mochi/, sherlock/, dracula/
+  pebble/, lark/, rowan/, biscuit/, mochi/, twiga/, kibo/, sherlock/, dracula/
                        Pebble the penguin, Lark the bard, Rowan the swordsman, Biscuit the corgi
-                       puppy, Mochi the calico cat, Sherlock the detective and Dracula the vampire:
-                       picture puppets, each made from the picture in its _source folder by the
-                       script beside it
+                       puppy, Mochi the calico cat, Twiga the baby giraffe, Kibo the baby gorilla,
+                       Sherlock the detective and Dracula the vampire: picture puppets, each made
+                       from the picture in its _source folder by the script beside it
   _templates/          starting points for your own characters (not shown in the menu)
 tools/                 for people making characters
   buddy_studio.tscn    Buddy Studio; its tabs are in tools/studio/
@@ -532,10 +622,9 @@ tools/                 for people making characters
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
   chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester, Frankie),
-                       and the builder of their packs and of Pebble's, Lark's, Rowan's, Biscuit's
-                       and Mochi's
+                       and the builder of their packs and of the packs of puppet_art.py's buddies
   puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan, Biscuit,
-                       Mochi)
+                       Mochi, Twiga, Kibo, Hana)
   paper_puppet.py      the same, with a pack builder of its own, at 30 frames a second (Sherlock, Dracula)
   choose_characters.py which buddies a build ships with
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
@@ -728,14 +817,15 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, and the scripts that make the pictures of its buddies) was written by **Claude**,
-Anthropic's AI model, in Claude Code, with David Li directing the work. Every such commit says
-so in a `Co-Authored-By: Claude ...` line. **Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and
-Dracula are made from pictures the author made with an AI image generator**: a script cuts each
-picture into parts and animates them, so what you see of those seven is AI-generated artwork,
-animated by code. Scarecrow, Jester and Frankie follow AI-generated reference pictures that are
-not in the app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's
-own code. No AI sound or video generator was used.
+help, the Simplified Chinese and Japanese translations, and the scripts that make the pictures
+of its buddies) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
+directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. **Pebble,
+Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures the author made with an
+AI image generator, and Twiga and Kibo from an AI-generated picture the author supplied, and Hana
+from another**: a script cuts each picture into parts and animates them, so what you see of those
+ten is AI-generated artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated
+reference pictures that are not in the app; they, Kori and Ember are drawn by scripts, out of
+shapes, and Remix by the app's own code. No AI sound or video generator was used.
 The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -752,10 +842,11 @@ licenses page, and next to the program in every desktop build. Regenerate the fi
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
-Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit and Mochi are original
-characters made for Buddy Studio Desktop, which is built with the Godot engine. Sherlock,
-Dracula and Frankie are chibi versions of three public-domain characters: Arthur Conan Doyle's
-detective, Bram Stoker's vampire and the creature of Mary Shelley's *Frankenstein*.
+Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana and
+Mochi are original characters made for Buddy Studio Desktop, which is built with the Godot
+engine. Sherlock, Dracula and Frankie are chibi versions of three public-domain characters:
+Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary Shelley's
+*Frankenstein*.
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.

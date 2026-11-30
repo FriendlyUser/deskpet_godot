@@ -3,8 +3,9 @@ sheets and character.json the app reads.
 
 Used by the scripts that draw Scarecrow, Jester and Frankie
 (characters/<id>/_source/make_frames.py); its build_pack also writes the packs of Pebble, Lark,
-Rowan, Biscuit and Mochi, which are made from pictures with tools/puppet_art.py. (Sherlock and Dracula are made
-from pictures with tools/paper_puppet.py, which builds their packs itself.)
+Rowan, Biscuit, Mochi, Twiga, Kibo and Hana, which are made from pictures with
+tools/puppet_art.py. (Sherlock and Dracula are made from pictures with tools/paper_puppet.py,
+which builds their packs itself.)
 It is not part of the app and is not exported; it needs Python 3, numpy and Pillow:
 
     pip install numpy pillow
@@ -875,7 +876,9 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
-    manifest = {"name": name, "height": old.get("height", target_height), "facing": facing,
+    # (Where the mouth is, for treats, is set by hand in character.json and kept from it.)
+    kept = {"mouth": old["mouth"]} if "mouth" in old else {}
+    manifest = {"name": name, "height": old.get("height", target_height), "facing": facing, **kept,
                 "removeBackground": False, "clips": {}}
     left, top = view[0], view[1]
     rows_for_sheet = []

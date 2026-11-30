@@ -33,6 +33,16 @@ class Definition:
 	var hidden := false
 	## True for one only Steam can give (the Workshop ones).
 	var steam_only := false
+	## The features ([Features]) it is about: a build that leaves any of them out neither gives
+	## nor shows it.
+	var features := PackedStringArray()
+
+	## True if this build has every feature the achievement is about.
+	func in_build() -> bool:
+		for id in features:
+			if not Features.in_build(id):
+				return false
+		return true
 
 	## The name to show, in the language in use: the translation's "achievement.<id>.name" (see
 	## [Labels]), or [member name] as the list has it.
@@ -113,6 +123,11 @@ func read_list(path: String) -> void:
 		d.goal = maxi(1, int(goal) if (goal is int or goal is float) else 1)
 		d.hidden = e.get("hidden") == true
 		d.steam_only = e.get("steam_only") == true
+		var needs: Variant = e.get("feature")
+		for id: Variant in (needs if needs is Array else [needs] if needs is String else []):
+			if Features.find(str(id)) == null:
+				Log.error("%s: %s asks for a feature there is none of: %s" % [path, d.id, id])
+			d.features.append(str(id))
 		definitions.append(d)
 	var stats: Variant = (data as Dictionary).get("stats")
 	for stat: Variant in (stats if stats is Array else []):
@@ -162,7 +177,7 @@ func _record(stat: String, new_value: int) -> void:
 		steam.set_stat(stat, new_value)
 	for d in definitions:
 		if d.stat == stat and new_value >= d.goal and not is_unlocked(d.id):
-			if d.steam_only and not on_steam():
+			if (d.steam_only and not on_steam()) or not d.in_build():
 				continue
 			_unlock(d)
 
@@ -184,11 +199,12 @@ func is_unlocked(id: String) -> bool:
 	return _unlocked.has(id)
 
 
-## The achievements this build can give, in order: without Steam, the Steam-only ones are left out.
+## The achievements this build can give, in order: without Steam, the Steam-only ones are left out,
+## and so are the ones about a feature the build leaves out ([method Definition.in_build]).
 func shown() -> Array[Definition]:
 	var list: Array[Definition] = []
 	for d in definitions:
-		if not d.steam_only or on_steam():
+		if (not d.steam_only or on_steam()) and d.in_build():
 			list.append(d)
 	return list
 
@@ -222,6 +238,8 @@ func sync_with_steam(service: SteamService) -> void:
 	if not on_steam() or not enabled:
 		return
 	for d in definitions:
+		if not d.in_build():
+			continue  # (one about a feature this build leaves out is left alone on Steam too)
 		if is_unlocked(d.id):
 			steam.unlock(d.id)
 		elif steam.has_achievement(d.id):
@@ -236,7 +254,7 @@ func sync_with_steam(service: SteamService) -> void:
 			steam.set_stat(stat, value(stat))
 	# Ones that only Steam could give may be due now.
 	for d in definitions:
-		if d.steam_only and not is_unlocked(d.id) and value(d.stat) >= d.goal:
+		if d.steam_only and d.in_build() and not is_unlocked(d.id) and value(d.stat) >= d.goal:
 			_unlock(d)
 	save()
 

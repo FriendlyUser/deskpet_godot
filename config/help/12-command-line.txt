@@ -11,6 +11,12 @@
 | `--inside` | keeps the buddies inside the app's window, as on a phone |
 | `--dance` | starts with the dance party on |
 | `--nap` | starts with every buddy asleep, until it is clicked |
+@if racing
+| `--race` | opens the race and starts one with every buddy |
+@end
+@if hide_and_seek hide_and_seek_mates
+| `--hide-and-seek` | starts a game of hide and seek: the first two buddies play together, or one on its own hides from you |
+@end
 | `--characters <folder>` | also looks for characters in this folder |
 | `--config <file>` | also reads settings from this file |
 | `--verbose` | prints details while running |

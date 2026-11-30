@@ -116,6 +116,9 @@ func _initialize() -> void:
 	_test_frankie()
 	_test_biscuit()
 	_test_mochi()
+	_test_twiga()
+	_test_kibo()
+	_test_hana()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -148,6 +151,9 @@ func _initialize() -> void:
 	_test_sound()
 	_test_godot_48()
 	_test_achievements()
+	_test_features()
+	_test_petting_and_treats()
+	_test_gestures()
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
@@ -164,6 +170,11 @@ func _initialize() -> void:
 	_test_mate_collisions()
 	_test_bumped_windows()
 	_test_dancing_mates()
+	_test_hide_and_seek()
+	_test_hide_and_seek_mates()
+	_test_hide_and_seek_app()
+	_test_hide_and_seek_switched_off()
+	_test_race()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -180,6 +191,8 @@ func _process(_delta: float) -> bool:
 		_test_character_editing()
 		_test_settings_page_fixes()
 		_test_settings_options()
+		_test_race_in_the_app()
+		_test_features_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
 	if _frames_run < 4:
@@ -712,6 +725,111 @@ func _test_mochi() -> void:
 	_check(BreakReminders.message_for("mochi") == Labels.text("break.message_mochi")
 		and BreakReminders.message_for("mochi") != Labels.text("break.message"), "Mochi has a break reminder of its own")
 	mochi.close()
+
+
+func _test_twiga() -> void:
+	print("Twiga (a picture puppet made with tools/puppet_art.py)")
+	var result: Variant = SpritePackLoader.load_pack("twiga", "res://characters/twiga")
+	_check(result is SpriteCharacter, "Twiga loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var twiga: SpriteCharacter = result
+	_check(twiga.load_now(true) and twiga.problem() == "", "every clip of Twiga decodes")
+	_check(twiga.display_name == "Twiga" and is_equal_approx(twiga.preferred_height, 152.0) and twiga.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Her picture looks to the right, so the app mirrors her when she walks to the left.
+	_check(twiga.natural_facing == 1, "her artwork faces right")
+	var dance_names := _dance_names(twiga)
+	_check(dance_names == ["Happy Hooves", "Leaf Twirl", "Neck Sway", "Treetop Snack"], "dances in order: %s" % [dance_names])
+	var idle := twiga.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	var sit := twiga.get_clip("sit").frames(true)
+	_check(sit.frame_count() == 72 and is_equal_approx(sit.duration(), 6.0), "resting (the sit clip) has 72 frames over 6 s")
+	# Her three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_leaf_twirl": 0.75, "dance_neck_sway": 0.75, "dance_treetop_snack": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(twiga.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "her own dances are drawn at full size")
+	var four_seconds := true
+	for key: String in scales:
+		four_seconds = four_seconds and is_equal_approx(twiga.get_clip(key).seconds, 4.0)
+	_check(four_seconds and is_equal_approx(twiga.get_clip("dance").seconds, 1.0), "her own dances last 4 s each, and Happy Hooves 1 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not twiga.has_clip(key):
+			_check(false, "Twiga has a %s clip" % key)
+	_check(_unshrunk(twiga), "no clip of Twiga is shrunk on loading")
+	twiga.close()
+
+
+func _test_kibo() -> void:
+	print("Kibo (a picture puppet made with tools/puppet_art.py, who faces us)")
+	var result: Variant = SpritePackLoader.load_pack("kibo", "res://characters/kibo")
+	_check(result is SpriteCharacter, "Kibo loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var kibo: SpriteCharacter = result
+	_check(kibo.load_now(true) and kibo.problem() == "", "every clip of Kibo decodes")
+	_check(kibo.display_name == "Kibo" and is_equal_approx(kibo.preferred_height, 146.0) and kibo.clip_names().size() == 10,
+		"name, height and ten clips")
+	# He faces us and walks sideways to the right, so the app mirrors him when he walks to the left.
+	_check(kibo.natural_facing == 1, "his artwork faces right")
+	var dance_names := _dance_names(kibo)
+	_check(dance_names == ["Happy Claps", "Chest Drum", "Jungle Shuffle", "Vine Swing"], "dances in order: %s" % [dance_names])
+	var idle := kibo.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 80 and is_equal_approx(idle.duration(), 8.0), "idle has 80 frames over 8 s")
+	# His three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_chest_drum": 0.75, "dance_jungle_shuffle": 0.75, "dance_vine_swing": 0.7}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(kibo.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "his own dances are drawn at full size")
+	var vine := kibo.get_clip("dance_vine_swing").frames(true)
+	_check(vine.frame_count() == 120 and is_equal_approx(vine.duration(), 8.0), "Vine Swing has 120 frames over 8 s")
+	_check(is_equal_approx(kibo.get_clip("dance_vine_swing").seconds, 8.0) and is_equal_approx(kibo.get_clip("dance_chest_drum").seconds, 4.0)
+			and is_equal_approx(kibo.get_clip("dance_jungle_shuffle").seconds, 4.0),
+		"Vine Swing lasts 8 s, and Chest Drum and Jungle Shuffle 4 s each")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not kibo.has_clip(key):
+			_check(false, "Kibo has a %s clip" % key)
+	_check(_unshrunk(kibo), "no clip of Kibo is shrunk on loading")
+	kibo.close()
+
+
+func _test_hana() -> void:
+	print("Hana (a picture puppet made with tools/puppet_art.py, the buddy a new mate starts as)")
+	var result: Variant = SpritePackLoader.load_pack("hana", "res://characters/hana")
+	_check(result is SpriteCharacter, "Hana loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var hana: SpriteCharacter = result
+	_check(hana.load_now(true) and hana.problem() == "", "every clip of Hana decodes")
+	_check(hana.display_name == "Hana" and is_equal_approx(hana.preferred_height, 163.0) and hana.clip_names().size() == 10,
+		"name, height and ten clips")
+	# Her picture looks to the left, so the app mirrors her when she walks to the right.
+	_check(hana.natural_facing == -1, "her artwork faces left")
+	_check(CharacterLibrary.DEFAULT_ID == "hana" and BuddyConfig.new().default_character == "hana",
+		"she is the buddy a new mate starts as")
+	var dance_names := _dance_names(hana)
+	_check(dance_names == ["Peace Sign", "Blown Kiss", "Happy Hop", "Twirl"], "dances in order: %s" % [dance_names])
+	var idle := hana.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
+	var sit := hana.get_clip("sit").frames(true)
+	_check(sit.frame_count() == 80 and is_equal_approx(sit.duration(), 8.0), "sitting has 80 frames over 8 s")
+	# Her three dances are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_twirl": 0.75, "dance_blown_kiss": 0.75, "dance_happy_hop": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(hana.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "her own dances are drawn at full size")
+	_check(is_equal_approx(hana.get_clip("dance_twirl").seconds, 4.0) and is_equal_approx(hana.get_clip("dance_blown_kiss").seconds, 4.0)
+			and is_equal_approx(hana.get_clip("dance_happy_hop").seconds, 2.0) and is_equal_approx(hana.get_clip("dance").seconds, 1.0),
+		"Twirl and Blown Kiss last 4 s each, Happy Hop 2 s and Peace Sign 1 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall"]:
+		if not hana.has_clip(key):
+			_check(false, "Hana has a %s clip" % key)
+	_check(_unshrunk(hana), "no clip of Hana is shrunk on loading")
+	hana.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1432,7 +1550,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1449,7 +1567,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -1784,7 +1902,73 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
+	# Twiga, Kibo and Hana, the newest buddies, have a message of their own too, and their plain
+	# dance can be their reminder.
+	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"],
+			["hana", "break.message_hana", "Peace Sign"]]:
+		var id: String = newer[0]
+		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
+		reminder.sit()
+		reminder.remind("dance")
+		_check(BreakReminders.message_for(id) == Labels.text(newer[1])
+			and BreakReminders.message_for(id) != Labels.text("break.message") and reminder.is_dancing()
+			and reminder.current_move_name() == newer[2],
+			"%s says its own thing, and its plain \"dance\" (%s) can be its reminder" % [id, newer[2]])
+	# So does every other buddy that comes with the app: a new one needs a "break.message_<id>"
+	# label of its own (and the languages check then wants it in every translation).
+	var bundled := PackedStringArray()
+	var usual := PackedStringArray()
+	for info: CharacterLibrary.CharacterInfo in library.available():
+		if info.is_bundled():
+			bundled.append(info.id)
+			if BreakReminders.message_for(info.id) == Labels.text("break.message"):
+				usual.append(info.id)
+	_check(bundled.size() >= 15 and usual.is_empty(),
+		"every buddy that comes with the app (%d) says its own thing; the usual message only: %s" % [bundled.size(), usual])
 	library.close_all()
+
+	# The dance a reminder starts can win an achievement (First Dance). The achievement's note
+	# waits until the reminder has gone, instead of taking its place before it is read.
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	app.achievements.read_list(Achievements.LIST_FILE)
+	app.achievements.unlocked.connect(app._on_achievement_unlocked)
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("twiga"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	var words := BreakReminders.message_for("twiga")
+	stage.remind_break("Twiga", words, BreakReminders.ACT_DANCE, BreakReminders.NOTE_SECONDS)
+	var shown := func() -> String: return str(stage.view.get("_note_text"))
+	var first_dance := ""
+	for d: Achievements.Definition in app.achievements.definitions:
+		if d.id == "FIRST_DANCE":
+			first_dance = d.shown_name()
+	_check(stage.brain.is_dancing() and app.achievements.is_unlocked("FIRST_DANCE") and shown.call() == words
+		and stage.reminding(), "a reminder's dance wins First Dance, and the reminder stays above the mate: \"%s\"" % shown.call())
+	stage.view._process(6.0)
+	stage._process(1.0 / 30.0)
+	_check(stage.reminding() and shown.call() == words, "still there 6 s later, when an achievement's note would be gone")
+	stage.view._process(BreakReminders.NOTE_SECONDS)
+	stage._process(1.0 / 30.0)
+	_check(first_dance != "" and shown.call() == first_dance and stage.view.announcing() and not stage.reminding(),
+		"once the reminder has gone, the achievement's note shows: \"%s\"" % shown.call())
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
 
 
 func _test_languages() -> void:
@@ -1902,7 +2086,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -1915,6 +2099,13 @@ func _test_labels() -> void:
 		if not known.has(key):
 			unknown.append(key)
 	_check(not shipped.is_empty() and unknown.is_empty(), "config/labels.json only has known keys: %s" % [unknown])
+	# A label in the shipped file that differs from its English default wins over every
+	# translation, so an old wording left there shows in English in every language.
+	var stale := PackedStringArray()
+	for key: String in shipped.keys():
+		if Labels.DEFAULTS.has(key) and str(shipped[key]) != Labels.DEFAULTS[key]:
+			stale.append(key)
+	_check(stale.is_empty(), "config/labels.json says what the English defaults say: %s" % [stale])
 
 
 ## Every .gd file under [param dir], skipping hidden folders.
@@ -2503,6 +2694,10 @@ func _test_studio() -> void:
 	var settings := AppSettings.new()
 	settings.persist = false
 	var changes := []
+	# With no mate to open it, the Studio starts on the buddy a new mate starts as (Hana). Here it
+	# is Kori instead, which has an action of its own as well as dances, for the Break reminders card.
+	var default_id := BuddyConfig.current().default_character
+	BuddyConfig.current().default_character = "kori"
 	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
 	studio.set("hosted", true)
 	studio.set("settings", settings)
@@ -2529,6 +2724,7 @@ func _test_studio() -> void:
 	_check(BreakReminders.settings_for(settings, "kori")["act"] == "dance" and act_menu.selected == 2,
 		"its own plain dance can be picked, and stays picked")
 	BreakReminders.change(settings, "kori", {"act": BreakReminders.ACT_HOP})
+	BuddyConfig.current().default_character = default_id
 	changes.clear()
 
 	# Animations: a new animation takes its sheet's grid from the file name, and can show it whole.
@@ -2990,6 +3186,10 @@ class FakeSteam:
 			return false
 		achieved[api_name] = true
 		return true
+	## DLC App IDs this pretend player owns and has installed.
+	var dlcs := {}
+	func isDLCInstalled(dlc_id: int) -> bool:
+		return dlcs.has(dlc_id)
 	func getAchievement(api_name: String) -> Dictionary:
 		return {"ret": true, "achieved": achieved.has(api_name)}
 	func storeStats() -> bool:
@@ -3060,14 +3260,15 @@ func _test_achievements() -> void:
 	DirAccess.remove_absolute(Achievements.save_path)
 	var a := Achievements.load_all()
 	var counters := ["pokes", "wake_ups", "dances", "moves_seen", "own_dances", "throws", "naps", "parties",
-		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies"]
+		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies",
+		"pets", "treats", "treats_seen", "full_ups", "dizzies", "seek_finds", "seek_first_tries", "mate_seeks"]
 	var ids := {}
 	var unknown := PackedStringArray()
 	for d in a.definitions:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 23 and ids.size() == 23, "23 achievements, each with an id of its own")
+	_check(a.definitions.size() == 32 and ids.size() == 32, "32 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
@@ -3107,7 +3308,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 21,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 30,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -3232,6 +3433,675 @@ static func _items_in(source: String, from: int) -> int:
 	return -1
 
 
+# ---- Features, petting and treats -----------------------------------------------------------
+
+## Builds [param stage]'s right-click menu without showing it, and returns the text of every item
+## in it and in its submenus.
+func _menu_texts(stage: MateStage) -> PackedStringArray:
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var texts := PackedStringArray()
+	var todo: Array[PopupMenu] = [popup]
+	while not todo.is_empty():
+		var each: PopupMenu = todo.pop_back()
+		for i in range(each.item_count):
+			texts.append(each.get_item_text(i))
+			var sub := each.get_item_submenu_node(i)
+			if sub != null:
+				todo.append(sub)
+	menu.forget()
+	popup.free()
+	return texts
+
+
+## A build with [param off] left out (feature ids).
+func _build_without(off: Array) -> BuddyConfig:
+	var config := BuddyConfig.new()
+	config.characters_search = PackedStringArray(["res://characters"])
+	var features := {}
+	for id: String in off:
+		features[id] = false
+	config.apply({"features": features})
+	return config
+
+
+func _test_features() -> void:
+	print("Features: what a build has, and what the player switched off")
+	# The list itself.
+	var ids := {}
+	var problems := PackedStringArray()
+	for f in Features.all():
+		if ids.has(f.id) or f.description == "":
+			problems.append(f.id)
+		ids[f.id] = true
+		if f.player_switch != "":
+			if not AppSettings.SWITCHES.has(f.player_switch) or not Labels.DEFAULTS.has(f.label_key) \
+					or not Labels.DEFAULTS.has("settings.%s_note" % f.id):
+				problems.append("%s (its switch, label or note)" % f.id)
+		if f.config_key != "" and not BuddyConfig.new().to_dict().has(f.config_key):
+			problems.append("%s (no %s in BuddyConfig)" % [f.id, f.config_key])
+	for treat: String in MateBrain.TREATS:
+		if not Labels.DEFAULTS.has("menu.treat_%s" % treat):
+			problems.append("menu.treat_%s" % treat)
+	_check(problems.is_empty() and Features.find("feeding") != null and Features.find("flying") == null,
+		"every feature has a name of its own, a description, and a switch, label and note where players can switch it: %s" % [problems])
+	var shipped: Dictionary = BuddyConfig.read_json_object(BuddyConfig.PROJECT_FILE).get("features", {})
+	var listed := shipped.keys()
+	listed.sort()
+	var wanted := Features.defaults().keys()
+	wanted.sort()
+	_check(listed == wanted and not shipped.values().has(false), "config/buddy_config.json lists every feature, each on: %s" % [listed])
+
+	# Out of the box: everything is in the build and on.
+	var plain := BuddyConfig.new()
+	var settings := AppSettings.new()
+	settings.persist = false
+	var all_on := true
+	for f in Features.all():
+		all_on = all_on and Features.in_build(f.id, plain) and Features.on(f.id, settings, plain)
+	_check(all_on and settings.petting and settings.feeding and settings.moods, "out of the box every feature is in the build, and on")
+	_check(not Features.in_build("flying", plain) and not Features.on("flying", settings, plain), "a feature there is none of is never on")
+
+	# The build's layer wins over the player's.
+	var no_treats := _build_without(["feeding"])
+	_check(not Features.in_build("feeding", no_treats) and not Features.on("feeding", settings, no_treats)
+		and Features.on("petting", settings, no_treats), "a build without treats has none, whatever the player says, and still has petting")
+	var shown := PackedStringArray()
+	for f in Features.player_switches(no_treats):
+		shown.append(f.id)
+	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]),
+		"and offers the player no switch for them: %s" % [shown])
+	# The player's layer, inside what the build allows.
+	settings.feeding = false
+	shown.clear()
+	for f in Features.player_switches(plain):
+		shown.append(f.id)
+	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
+		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing"]),
+		"the player can switch treats off, and the switch stays on the page to switch them on again")
+	settings.reset_to_defaults()
+	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
+		"the player's switches are saved with the other settings, and Reset to defaults puts them back")
+	settings.apply({"petting": false, "moods": "no"})
+	_check(not settings.petting and settings.moods, "and read back (a value of the wrong kind is left alone)")
+
+	# What a hand-written file can say.
+	var hand := BuddyConfig.new()
+	hand.apply({"features": {"moods": false, "flying": true, "petting": 5, "feeding": "nonsense",
+		"achievements": false, "break_reminders": " steam_dlc:42 "}})
+	_check(not Features.in_build("moods", hand) and Features.in_build("petting", hand) and Features.in_build("feeding", hand)
+		and not hand.features.has("flying") and hand.features["break_reminders"] == "steam_dlc:42",
+		"unknown features and values that are not true, false or \"unlocker:value\" are ignored")
+	_check(not hand.achievements and not Features.in_build("achievements", hand),
+		"an older switch can be named by its feature too (\"achievements\": false)")
+	var older := BuddyConfig.new()
+	older.apply({"allow_api_keys": false, "inbox_enabled": false})
+	_check(not Features.in_build("api_keys", older) and not Features.in_build("inbox", older) and Features.in_build("dropped_files", older),
+		"the older switches are features: \"allow_api_keys\" and \"inbox_enabled\" still say whether the build has them")
+	_check(BuddyConfig.new().to_dict()["features"] == Features.defaults(), "the build's features are among its settings")
+
+	# Features are the build's to give: a file the player can write takes them away, never gives them.
+	var store := BuddyConfig.new()
+	store.apply({"allow_api_keys": false, "features": {"feeding": false, "moods": "steam_dlc:7"}})
+	store.apply({"allow_api_keys": true, "achievements": false, "inbox_enabled": true,
+		"features": {"feeding": true, "moods": true, "petting": false, "break_reminders": "test_unlock:x"}}, true)
+	_check(not store.allow_api_keys and not Features.in_build("feeding", store) and store.features["moods"] == "steam_dlc:7"
+		and not Features.in_build("petting", store) and not store.achievements and store.inbox_enabled
+		and store.features["break_reminders"] == true,
+		"a file the player writes switches features off, but never on: not one the build leaves out, nor one waiting for an unlock")
+	var real_user_file := BuddyConfig.user_file
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	BuddyConfig.user_file = SCRATCH.path_join("features_user.json")
+	var extra := SCRATCH.path_join("features_extra.json")
+	BuddyConfig.write_json(BuddyConfig.user_file, {"allow_api_keys": false, "features": {"moods": false, "feeding": "steam_dlc:1"}})
+	BuddyConfig.write_json(extra, {"achievements": false, "features": {"petting": false}})
+	var layered := BuddyConfig.load_all(extra)
+	_check(not layered.allow_api_keys and not Features.in_build("moods", layered) and not Features.in_build("petting", layered)
+		and not layered.achievements and layered.features["feeding"] == true and Features.in_build("break_reminders", layered),
+		"the player's buddy_config.json and --config can leave features out, and cannot make one wait for an unlock")
+	BuddyConfig.user_file = real_user_file
+	BuddyConfig.load_all()  # (forgets the extra file again)
+	Labels.set_overrides({})
+	DirAccess.remove_absolute(SCRATCH.path_join("features_user.json"))
+	DirAccess.remove_absolute(extra)
+
+	# Unlocks: another switch for the build, from code.
+	var locked := BuddyConfig.new()
+	locked.apply({"features": {"feeding": "test_unlock:gold", "moods": "test_unlock:silver", "petting": "nobody:x"}})
+	_check(not Features.in_build("feeding", locked), "a feature waiting for an unlocker there is none of is left out")
+	Features.add_unlocker("test_unlock", func(value: String) -> bool: return value == "gold")
+	_check(Features.in_build("feeding", locked) and not Features.in_build("moods", locked) and not Features.in_build("petting", locked),
+		"an unlocker added from code says which are in the build")
+	Features.remove_unlocker("test_unlock")
+	_check(not Features.in_build("feeding", locked), "and once it is gone, they are left out again")
+	_check(not Features.in_build("feeding", _locked_by_dlc()), "\"steam_dlc:...\" without Steam leaves the feature out")
+
+	# The help: parts for features the build leaves out are taken away.
+	var text := "a\n@if feeding\nb\n@if moods\nc\n@end\n@end\n@if not feeding\nd\n@end\n@if feeding petting\ne\n@end\n@if flying\nf\n@end\ng"
+	_check(Features.filter_help(text, plain) == "a\nb\nc\ne\ng", "the help keeps the parts for features the build has: %s" % [Features.filter_help(text, plain).split("\n")])
+	_check(Features.filter_help(text, no_treats) == "a\nd\ne\ng", "and leaves out the rest: %s" % [Features.filter_help(text, no_treats).split("\n")])
+	_check(Features.filter_help(text, _build_without(["feeding", "petting"])) == "a\nd\ng", "\"@if a b\" is shown when the build has either")
+
+	var everything := ""
+	for page in HelpPages.pages():
+		everything += str(page["text"]) + "\n"
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["petting", "feeding", "moods", "break_reminders"]))
+	var bare := ""
+	for page in HelpPages.pages():
+		bare += str(page["text"]) + "\n"
+	BuddyConfig.use(original)
+	var traces := PackedStringArray()
+	for words: String in ["Give a treat", "[b]Pet[/b]", "Petting", "Moods", "Remind me to take breaks", "Break reminders", "biscuit", "dizzy"]:
+		if not everything.contains(words):
+			traces.append("missing " + words)
+		if bare.contains(words):
+			traces.append("left over " + words)
+	for marker: String in ["@if", "@end"]:
+		if everything.contains(marker):
+			traces.append("%s left in: ...%s..." % [marker, everything.substr(maxi(0, everything.find(marker) - 40), 80)])
+	_check(traces.is_empty(), "the help tells of petting, treats, moods and break reminders, and a build without them has no word of them: %s" % [traces])
+
+	# Achievements about a feature the build leaves out are neither shown nor given.
+	var a := Achievements.load_all()
+	a.persist = false
+	var treat_ids := ["SNACK_TIME", "A_BIT_OF_EVERYTHING", "NOT_ANOTHER_BITE"]
+	BuddyConfig.use(no_treats)
+	var left_out := true
+	for d in a.shown():
+		left_out = left_out and not treat_ids.has(d.id)
+	a.add("treats")
+	a.add("full_ups")
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 27,
+		"a build without treats shows no achievement for them, and gives none (%d shown)" % a.shown().size())
+	BuddyConfig.use(_build_without(["moods"]))
+	a.add("full_ups")
+	_check(not a.is_unlocked("NOT_ANOTHER_BITE"), "one about two features needs both")
+	BuddyConfig.use(original)
+	a.add("treats")
+	_check(a.is_unlocked("SNACK_TIME"), "with treats, a treat gives Snack Time")
+	var goals := {}
+	for d in a.definitions:
+		goals[d.id] = d
+	_check(goals["A_BIT_OF_EVERYTHING"].goal == MateBrain.TREATS.size() and goals["GENTLE_TOUCH"].features == PackedStringArray(["petting"])
+		and goals["NOT_ANOTHER_BITE"].features == PackedStringArray(["feeding", "moods"]),
+		"A Bit of Everything asks for every treat, and each new achievement names its features")
+
+
+## A build whose treats wait for a Steam DLC.
+func _locked_by_dlc() -> BuddyConfig:
+	var config := BuddyConfig.new()
+	config.apply({"features": {"feeding": "steam_dlc:1234"}})
+	return config
+
+
+func _test_petting_and_treats() -> void:
+	print("Petting, treats and pokes")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var kori := library.load_character("kori")
+	var settings := _quiet_settings()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var brain := _standing_brain(kori, settings, clock, conductor, 800.0)
+	var events: Array = []
+	brain.happened.connect(func(what: String, detail: String) -> void: events.append([what, detail]))
+	_run([brain], 0.5, now)
+
+	# Petting.
+	_check(brain.pet() and brain.state == MateBrain.State.PET and brain.is_petted() and events.count(["pet", ""]) == 1,
+		"a stroke pets the mate, and it says so")
+	_run([brain], 0.5, now)
+	brain.pet()
+	_run([brain], 0.5, now)
+	brain.pet()
+	var hearts := 0
+	for p in brain.particles.items:
+		hearts += 1 if p.kind == Particle.Kind.HEART else 0
+	_check(brain.state == MateBrain.State.PET and events.count(["pet", ""]) == 1 and hearts > 0,
+		"more strokes keep it petted, with hearts, and count as one petting")
+	_run([brain], MateBrain.PET_LINGER + 0.5, now)
+	_check(brain.state == MateBrain.State.IDLE and is_equal_approx(brain.foot_y, 900.0), "a moment after the last stroke it goes back to standing about")
+	brain.pet(true)
+	_run([brain], MateBrain.PET_LINGER + 0.3, now)
+	_check(brain.state == MateBrain.State.PET and events.count(["pet", ""]) == 2, "Pet in the menu lasts longer than a stroke")
+	_run([brain], 2.0, now)
+	brain.sleep()
+	events.clear()
+	_check(brain.pet() and brain.state == MateBrain.State.SLEEP and events == [["pet", ""]], "a sleeping mate is petted in its sleep, and sleeps on")
+	brain.wake()
+	brain.begin_drag()
+	_check(not brain.pet() and not brain.feed() and brain.state == MateBrain.State.DRAG, "a mate being carried cannot be petted or fed")
+	brain.end_drag()
+	_run([brain], 1.0, now)
+
+	# Treats.
+	events.clear()
+	_check(brain.feed("apple") and brain.state == MateBrain.State.EAT and brain.eating() == "apple" and events == [["treat", "apple"]],
+		"a treat is eaten, and the mate says which")
+	var treat: Particle = null
+	for p in brain.particles.items:
+		if p.kind == Particle.Kind.TREAT:
+			treat = p
+	_check(treat != null and treat.variant == 1 and treat.y < brain.foot_y - brain.height, "the apple appears above its head")
+	_check(not brain.feed("biscuit"), "one treat at a time")
+	_check(brain.pet() and brain.state == MateBrain.State.EAT and brain.eating() == "apple", "petted while it eats, it finishes its treat")
+	var crumbs := 0
+	var most_bites := 0
+	for i in range(roundi(MateBrain.EAT_SECONDS * 60.0) + 30):
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		for p in brain.particles.items:
+			crumbs += 1 if p.kind == Particle.Kind.CRUMB and p.age() < 0.05 else 0
+		if treat != null:
+			most_bites = maxi(most_bites, treat.bites)
+	var treat_left := false
+	for p in brain.particles.items:
+		treat_left = treat_left or p.kind == Particle.Kind.TREAT
+	_check(most_bites == 3 and crumbs > 0 and not treat_left and brain.state == MateBrain.State.IDLE,
+		"it eats it in three bites, with crumbs, and goes back to standing about (%d bites)" % most_bites)
+
+	# Moods: full up after three treats.
+	_check(is_equal_approx(brain.fullness(), 1.0) or brain.fullness() > 0.9, "one treat in, it is a little full (%.2f)" % brain.fullness())
+	for i in range(2):
+		brain.feed()
+		_run([brain], MateBrain.EAT_SECONDS + 0.2, now)
+	events.clear()
+	_check(brain.is_full() and not brain.feed("cupcake") and events == [["full", "cupcake"]] and brain.state != MateBrain.State.EAT,
+		"after three treats it is full up, shakes its head at another, and says so")
+	for i in range(roundi(MateBrain.DIGEST_SECONDS * 10.0 / 1.2)):
+		brain.update(0.1)
+	_check(not brain.is_full() and brain.feed("cupcake"), "a while later it has room for one more")
+	_run([brain], MateBrain.EAT_SECONDS + 0.2, now)
+
+	# Moods: dizzy after too many pokes.
+	events.clear()
+	for i in range(MateBrain.DIZZY_POKES):
+		brain.poke()
+		_run([brain], 0.2, now)
+	_check(brain.is_dizzy() and events.count(["dizzy", ""]) == 1 and brain.limbs.face == LimbPose.Face.DIZZY,
+		"poked again and again, it gets dizzy: %s" % [events])
+	brain.pet()
+	_check(not brain.is_dizzy(), "a pat puts that right")
+	_run([brain], 3.0, now)
+	brain.poke()
+	_run([brain], MateBrain.DIZZY_WINDOW + 1.0, now)
+	_check(not brain.is_dizzy(), "a poke now and then never makes it dizzy")
+
+	# Moods switched off by the player, or left out of the build.
+	settings.moods = false
+	var fed := 0
+	for i in range(5):
+		fed += 1 if brain.feed() else 0
+		_run([brain], MateBrain.EAT_SECONDS + 0.2, now)
+	for i in range(MateBrain.DIZZY_POKES * 2):
+		brain.poke()
+		_run([brain], 0.1, now)
+	_check(fed == 5 and not brain.is_full() and not brain.is_dizzy() and is_equal_approx(brain.fullness(), 0.0),
+		"with moods switched off it eats every treat and never gets dizzy")
+	settings.moods = true
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["moods"]))
+	fed = 0
+	for i in range(4):
+		fed += 1 if brain.feed() else 0
+		_run([brain], MateBrain.EAT_SECONDS + 0.2, now)
+	_check(fed == 4 and not brain.is_full(), "and so it does in a build without moods, whatever the player's switch says")
+	BuddyConfig.use(original)
+
+	# With effects off the treat is still there (it is what is eaten), but no crumbs or hearts.
+	settings.effects = false
+	settings.moods = false
+	brain.particles.clear()
+	brain.feed("biscuit")
+	var kinds := {}
+	for i in range(roundi(MateBrain.EAT_SECONDS * 60.0)):
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		for p in brain.particles.items:
+			kinds[p.kind] = true
+	_check(kinds.has(Particle.Kind.TREAT) and not kinds.has(Particle.Kind.CRUMB) and not kinds.has(Particle.Kind.HEART),
+		"with notes and sparkles off, the treat is still drawn, without crumbs or hearts")
+	settings.effects = true
+	settings.moods = true
+
+	# A poke leans away from where it landed.
+	var leans := []
+	for side: float in [1.0, -1.0]:
+		var poked := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0, 3)
+		_run([poked], 0.5, now)
+		poked.poke(side)
+		_run([poked], 0.1, now)
+		leans.append(poked.body.lean)
+	_check(leans[0] < -1.0 and leans[1] > 1.0, "a poke on its right makes it lean left, and on its left, right: %s" % [leans])
+
+	# The treat is held at the mouth, which a buddy's character.json can say.
+	_check(kori.mouth.is_equal_approx(Vector2(-0.08, 0.35)) and library.load_character("ember").mouth.is_equal_approx(Vector2(0.0, 0.28))
+		and library.load_character("remix").mouth.is_equal_approx(Vector2(0.0, 0.64)),
+		"each buddy says where its mouth is (Kori's is low on its cube, Ember's lower still)")
+	var at_mouth := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	at_mouth.update(1.0 / 60.0)
+	at_mouth.feed("biscuit")
+	_run([at_mouth], MateBrain.EAT_DROP + 0.1, now)
+	var held: Particle = null
+	for p in at_mouth.particles.items:
+		if p.kind == Particle.Kind.TREAT:
+			held = p
+	var want := Vector2(at_mouth.foot_x + at_mouth.facing * -0.08 * 150.0, 900.0 - 0.35 * 150.0)
+	_check(held != null and Vector2(held.x, held.y).distance_to(want) < 0.05 * 150.0,
+		"and the treat is eaten there (%s, wanted %s)" % [Vector2(held.x, held.y) if held != null else Vector2.INF, want])
+	var packs := SCRATCH.path_join("mouths")
+	var problems := PackedStringArray()
+	for case: Array in [["[0.1, 0.7]", Vector2(0.1, 0.7)], ["\"nonsense\"", CharacterBase.DEFAULT_MOUTH],
+			["[0.1]", CharacterBase.DEFAULT_MOUTH], ["[-9, 9]", Vector2(-1.0, 1.5)]]:
+		DirAccess.make_dir_recursive_absolute(packs)
+		var picture := Image.create_empty(20, 40, false, Image.FORMAT_RGBA8)
+		picture.fill(Color.ORANGE)
+		picture.save_png(packs.path_join("idle.png"))
+		var file := FileAccess.open(packs.path_join("character.json"), FileAccess.WRITE)
+		file.store_string("{\"mouth\": %s}" % case[0])
+		file.close()
+		var made: Variant = SpritePackLoader.load_pack("mouths", packs)
+		if not made is SpriteCharacter or not (made as SpriteCharacter).mouth.is_equal_approx(case[1]):
+			problems.append("%s gave %s" % [case[0], (made as SpriteCharacter).mouth if made is SpriteCharacter else made])
+		if made is SpriteCharacter:
+			(made as SpriteCharacter).close()
+	_check(problems.is_empty(), "\"mouth\" in character.json is read, kept in reach, and a value that is not two numbers is ignored: %s" % [problems])
+
+	# Dizzy, three stars go round its head, and go when it gets over it.
+	var stars := _standing_brain(kori, _quiet_settings(), clock, conductor, 800.0)
+	for i in range(MateBrain.DIZZY_POKES):
+		stars.poke()
+		_run([stars], 0.3, now)
+	var count_stars := func() -> int:
+		var n := 0
+		for p in stars.particles.items:
+			n += 1 if p.kind == Particle.Kind.STAR else 0
+		return n
+	var while_dizzy: int = count_stars.call()
+	_run([stars], MateBrain.DIZZY_SECONDS + 0.5, now)
+	_check(while_dizzy == 3 and not stars.is_dizzy() and count_stars.call() == 0,
+		"dizzy, three stars go round its head (%d), and they go when it gets over it" % while_dizzy)
+
+	# Interrupted: picked up while eating, the treat goes.
+	brain.feed("apple")
+	_run([brain], 0.5, now)
+	brain.begin_drag()
+	_run([brain], 0.1, now)
+	treat_left = false
+	for p in brain.particles.items:
+		treat_left = treat_left or p.kind == Particle.Kind.TREAT
+	_check(not treat_left and brain.eating() == "", "picked up in the middle of a treat, the treat goes")
+	brain.end_drag()
+
+	# Every buddy, drawn in code or made of pictures, can be petted and fed with no pictures of its own.
+	var broken := PackedStringArray()
+	for info in library.available():
+		var each := _standing_brain(library.load_character(info.id), _quiet_settings(), clock, conductor, 800.0)
+		_run([each], 0.3, now)
+		var ok := each.pet(true)
+		_run([each], 0.3, now)
+		ok = ok and each.state == MateBrain.State.PET and each.clip() == "idle"
+		_run([each], MateBrain.PET_FROM_MENU + 0.5, now)
+		ok = ok and each.state == MateBrain.State.IDLE and each.feed()
+		_run([each], 0.3, now)
+		ok = ok and each.state == MateBrain.State.EAT and each.clip() == "idle"
+		_run([each], MateBrain.EAT_SECONDS + 0.5, now)
+		ok = ok and each.state == MateBrain.State.IDLE and is_equal_approx(each.foot_y, 900.0) and is_finite(each.foot_x)
+		if not ok:
+			broken.append(info.id)
+	_check(library.available().size() >= 14 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
+
+	# A buddy may have its own clips for them.
+	_check(SpritePackLoader.normalise_key("react_pet")[0] == "react_pet" and SpritePackLoader.normalise_key("React Eat_4x1")
+		== ["react_eat", 4, 1], "react_pet and react_eat are clips for petting and eating, not dances")
+	var own := ReactingCharacter.new()
+	var reacting := _standing_brain(own, _quiet_settings(), clock, conductor, 800.0)
+	reacting.update(1.0 / 60.0)
+	reacting.pet()
+	reacting.update(1.0 / 60.0)
+	var pet_clip := reacting.clip()
+	_run([reacting], 3.0, now)
+	reacting.feed()
+	reacting.update(1.0 / 60.0)
+	_check(pet_clip == "react_pet" and reacting.clip() == "react_eat" and own.prepared.has("react_pet") and own.prepared.has("react_eat"),
+		"a buddy with its own react_pet and react_eat clips shows those (%s, %s)" % [pet_clip, reacting.clip()])
+
+	# The stroke of a hand, told from the pointer passing by.
+	var strokes := StrokeDetector.new()
+	var passing := 0
+	for i in range(40):
+		passing += 1 if strokes.motion(Vector2(i * 8.0, 300.0 + (i % 2)), 150.0, i * 16) else 0
+	var to_and_fro := []
+	strokes.reset()
+	var t := 1000
+	for turn in range(5):
+		for step in range(6):
+			var x := 400.0 + (step * 8.0 if turn % 2 == 0 else 40.0 - step * 8.0)
+			t += 16
+			if strokes.motion(Vector2(x, 300.0), 150.0, t):
+				to_and_fro.append(turn)
+	var trembling := 0
+	strokes.reset()
+	for i in range(60):
+		trembling += 1 if strokes.motion(Vector2(400.0 + (i % 2) * 6.0, 300.0), 150.0, 5000 + i * 16) else 0
+	var slow := 0
+	strokes.reset()
+	for i in range(10):
+		slow += 1 if strokes.motion(Vector2(400.0 + (i % 2) * 60.0, 300.0), 150.0, 9000 + i * 900) else 0
+	_check(passing == 0 and trembling == 0 and slow == 0, "passing over the mate, a trembling hand or very slow moves are not petting (%d, %d, %d)" % [passing, trembling, slow])
+	_check(to_and_fro == [3, 4], "stroking to and fro is: from the third turn on, every turn is a stroke (%s)" % [to_and_fro])
+	var notches := []
+	for i in range(5):
+		notches.append(strokes.wheel(20000 + i * 100))
+	_check(notches == [false, false, true, true, true] and not strokes.wheel(30000), "three turns of the wheel in a row pet it too; one alone does not")
+	library.close_all()
+
+
+## A character with clips of its own for petting and eating (and nothing else), for the checks.
+class ReactingCharacter extends CharacterBase:
+	var prepared := PackedStringArray()
+
+	func _init() -> void:
+		id = "reacting"
+		display_name = "Reacting"
+
+	func has_clip(clip: String) -> bool:
+		return clip == MateBrain.PET_CLIP or clip == MateBrain.EAT_CLIP
+
+	func prepare(clip: String) -> void:
+		prepared.append(clip)
+
+
+func _test_gestures() -> void:
+	print("Gestures: petting, treats and the old ones, side by side")
+	var app := _quiet_app()
+	app.achievements = Achievements.load_all()
+	app.achievements.persist = false
+	var stage := _stage_on_two_screens(app, 800.0)
+	var brain := stage.brain
+	var events: Array = []
+	brain.happened.connect(func(what: String, _detail: String) -> void: events.append(what))
+	var body := stage._body_rect()
+	var middle := body.get_center()
+
+	# Stroking it to and fro with no button held pets it.
+	var motion := func(at: Vector2) -> void:
+		var e := InputEventMouseMotion.new()
+		e.position = at
+		stage._unhandled_input(e)
+	var stroke := func() -> void:
+		for turn in range(5):
+			for step in range(6):
+				var dx := (step * 10.0) if turn % 2 == 0 else (50.0 - step * 10.0)
+				motion.call(middle + Vector2(dx - 25.0, 0.0))
+				OS.delay_msec(2)
+	stroke.call()
+	_check(brain.state == MateBrain.State.PET and events.has("pet"), "stroking the mate to and fro with the pointer pets it")
+	for i in range(150):
+		stage._process(1.0 / 60.0)
+	# The pointer coming from outside and passing over it once does not.
+	events.clear()
+	motion.call(body.position - Vector2(10.0, 10.0))
+	for i in range(30):
+		motion.call(Vector2(body.position.x + i * body.size.x / 30.0, middle.y))
+	_check(not events.has("pet") and brain.state != MateBrain.State.PET, "the pointer passing over it does not")
+	# Nor with petting switched off.
+	app.settings.petting = false
+	stroke.call()
+	_check(not events.has("pet"), "nor does stroking it, with petting switched off")
+	app.settings.petting = true
+	# The wheel.
+	var wheel := func() -> void:
+		for i in range(4):
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			e.pressed = true
+			e.position = middle
+			stage._unhandled_input(e)
+	wheel.call()
+	_check(events.has("pet"), "rolling the wheel over it pets it")
+	for i in range(200):
+		stage._process(1.0 / 60.0)
+
+	# A middle-click gives a treat; not where the build has none.
+	var middle_click := func() -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_MIDDLE
+		e.pressed = true
+		e.position = middle
+		stage._unhandled_input(e)
+	events.clear()
+	middle_click.call()
+	_check(brain.state == MateBrain.State.EAT and events.has("treat"), "a middle-click gives it a treat")
+	for i in range(200):
+		stage._process(1.0 / 60.0)
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["feeding", "petting"]))
+	events.clear()
+	middle_click.call()
+	stroke.call()
+	wheel.call()
+	_check(events.is_empty() and brain.state == MateBrain.State.IDLE, "in a build without petting and treats, neither gesture does anything: %s" % [events])
+	BuddyConfig.use(original)
+
+	# The old gestures are as they were: a click pokes, a double-click dances, a drag carries.
+	var press := func(down: bool) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = middle
+		stage._unhandled_input(e)
+	stage.pointer_at = Vector2(brain.foot_x, brain.foot_y - 60.0)
+	stage.buttons = MOUSE_BUTTON_MASK_LEFT
+	events.clear()
+	press.call(true)
+	stage._process(1.0 / 60.0)
+	press.call(false)
+	_check(events == ["poke"], "a click still pokes, and only pokes: %s" % [events])
+	press.call(true)
+	_check(brain.is_dancing(), "a double-click still dances")
+	press.call(false)
+	brain.stop_dance()
+	OS.delay_msec(MateStage.DOUBLE_CLICK_MS + 50)
+	for i in range(30):
+		stage._process(1.0 / 60.0)
+	press.call(true)
+	for i in range(5):
+		stage.pointer_at += Vector2(20.0, -10.0)
+		stage._process(1.0 / 60.0)
+	_check(brain.state == MateBrain.State.DRAG, "a drag still carries it")
+	stage.buttons = 0
+	press.call(false)
+	_check(brain.state == MateBrain.State.FALL or brain.state == MateBrain.State.IDLE, "and letting go drops it")
+	for i in range(120):
+		stage._process(1.0 / 60.0)
+
+	# The menu: Pet and Give a treat where the build and the player have them, and nothing otherwise.
+	var texts := _menu_texts(stage)
+	_check(texts.has("Pet") and texts.has("Give a treat") and texts.has("Biscuit") and texts.has("Apple") and texts.has("Cupcake")
+		and texts.has("Remind me to take breaks") == (app.breaks != null), "the menu has Pet, and Give a treat with three treats")
+	app.settings.petting = false
+	texts = _menu_texts(stage)
+	_check(not texts.has("Pet") and texts.has("Give a treat"), "the player can switch Pet out of the menu")
+	app.settings.petting = true
+	BuddyConfig.use(_build_without(["feeding", "petting", "moods"]))
+	texts = _menu_texts(stage)
+	BuddyConfig.use(original)
+	_check(not texts.has("Pet") and not texts.has("Give a treat") and not texts.has("Cupcake") and not texts.has("Apple") and texts.has("Sit down"),
+		"a build without them has no trace of them in the menu: %s" % [texts])
+	var fake_breaks := BreakReminders.new()
+	fake_breaks.app = app
+	app.breaks = fake_breaks
+	texts = _menu_texts(stage)
+	app.breaks = null
+	fake_breaks.free()
+	_check(texts.has("Remind me to take breaks") and not _menu_texts(stage).has("Remind me to take breaks"),
+		"Remind me to take breaks is there only while the app has break reminders, which a build can leave out")
+
+	# What they do counts towards the achievements (on top of what the gestures above earned).
+	var before := {}
+	for stat: String in ["pets", "treats", "full_ups", "dizzies"]:
+		before[stat] = app.achievements.value(stat)
+	app.achievements.saw("treats_seen", "biscuit")
+	var seen_before := app.achievements.value("treats_seen")
+	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["full", "apple"], ["dizzy", ""]]:
+		app.on_mate_event(what[0], what[1], brain)
+	_check(app.achievements.value("pets") == before["pets"] + 1 and app.achievements.value("treats") == before["treats"] + 3
+		and app.achievements.value("treats_seen") == 3 and seen_before <= 2
+		and app.achievements.value("full_ups") == before["full_ups"] + 1 and app.achievements.value("dizzies") == before["dizzies"] + 1
+		and app.achievements.is_unlocked("A_BIT_OF_EVERYTHING")
+		and app.achievements.is_unlocked("GENTLE_TOUCH") and app.achievements.is_unlocked("SNACK_TIME") and app.achievements.is_unlocked("SEEING_STARS"),
+		"petting, treats and moods count towards their achievements: %s" % [app.achievements.to_dict()])
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+
+func _test_features_on_the_settings_page() -> void:
+	print("Features on the Settings page")
+	var pages := []
+	var original := BuddyConfig.current()
+	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"])]:
+		BuddyConfig.use(build)
+		var settings := AppSettings.new()
+		settings.persist = false
+		var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+		studio.set("hosted", true)
+		studio.set("settings", settings)
+		root.add_child(studio)
+		var page: Control = studio.call("tab", "settings")
+		var words := PackedStringArray()
+		var petting: CheckButton = null
+		for control: Node in page.find_children("*", "Control", true, false):
+			if control is Label or control is Button:
+				words.append(control.get("text"))
+			if control is CheckButton and control.text == Labels.text("settings.petting"):
+				petting = control
+		if petting != null:
+			petting.button_pressed = false
+		pages.append([words, petting != null and not settings.petting])
+		studio.free()
+	BuddyConfig.use(original)
+	var full: PackedStringArray = pages[0][0]
+	var bare: PackedStringArray = pages[1][0]
+	var labels := ["settings.interact", "settings.petting", "settings.feeding", "settings.moods", "settings.petting_note",
+		"settings.feeding_note", "settings.breaks", "menu.break_reminder"]
+	var missing := PackedStringArray()
+	var left := PackedStringArray()
+	for key: String in labels:
+		if not full.has(Labels.text(key)):
+			missing.append(key)
+		if bare.has(Labels.text(key)):
+			left.append(key)
+	_check(missing.is_empty() and pages[0][1], "the page has the Petting and treats card and the Break reminders card, and its switches work: missing %s" % [missing])
+	_check(left.is_empty(), "a build without them has neither card, and no word of them: %s" % [left])
+
+
 func _test_steam() -> void:
 	print("Steam (with a stand-in for GodotSteam)")
 	var off := SteamService.new()
@@ -3247,6 +4117,12 @@ func _test_steam() -> void:
 		and FileAccess.get_file_as_string(BuddyConfig.PROJECT_FILE).contains("\"steam_app_id\": 0,")
 		and FileAccess.get_file_as_string(BuddyConfig.PROJECT_FILE).contains("\"allow_api_keys\": true,"),
 		"the project ships with no App ID, written the way the Steam build job looks for it")
+	var written_off := PackedStringArray()
+	for f in Features.all():
+		var key := f.config_key if f.config_key != "" else f.id
+		if not FileAccess.get_file_as_string(BuddyConfig.PROJECT_FILE).contains("\"%s\": true," % key):
+			written_off.append(key)
+	_check(written_off.is_empty(), "every feature is written \"<name>\": true, as STEAM_FEATURES_OFF looks for it: not %s" % [written_off])
 
 	var fake := FakeSteam.new()
 	var steam := SteamService.new()
@@ -3280,7 +4156,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 23 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(a.shown().size() == 32 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.
@@ -3335,6 +4211,20 @@ func _test_steam() -> void:
 	_check(not fake.log.has("create 480 0") and fake.log.has("update 999") and fake.log.has("submit New hat"),
 		"sharing it again updates the same item")
 	_check(steam.upload(mine, staged, " ", "", 0, "", "", PackedStringArray()) != "", "an item needs a title")
+
+	# A feature that waits for a Steam DLC is there only for a player who owns it.
+	var was := SteamService.current()
+	SteamService.use(steam)
+	var dlc_build := BuddyConfig.new()
+	dlc_build.apply({"features": {"feeding": "steam_dlc:1234", "moods": "steam_dlc:5678"}})
+	fake.dlcs = {1234: true}
+	_check(steam.owns_dlc(1234) and not steam.owns_dlc(5678) and not steam.owns_dlc(0),
+		"Steam is asked which DLC the player owns")
+	_check(Features.in_build("feeding", dlc_build) and not Features.in_build("moods", dlc_build)
+		and Features.in_build("petting", dlc_build), "a feature set to \"steam_dlc:<App ID>\" is in the build only with that DLC")
+	SteamService.use(off)
+	_check(not Features.in_build("feeding", dlc_build), "and never without Steam")
+	SteamService.use(was)
 	steam.free()
 	fake.free()
 	off.free()
@@ -3502,6 +4392,9 @@ func _test_redraws() -> void:
 	print("Performance: a mate is only drawn when it would look different")
 	var o := CommandLine.parse(PackedStringArray(["--dance", "--nap", "--character", "kori"]))
 	_check(o.dance and o.nap and o.character == "kori" and not o.is_batch(), "--dance and --nap start the mates dancing or asleep")
+	_check(CommandLine.parse(PackedStringArray(["--hide-and-seek"])).hide_and_seek and not o.hide_and_seek,
+		"--hide-and-seek starts a game of hide and seek")
+	_check(CommandLine.parse(PackedStringArray(["--race"])).race and not o.race, "--race starts a race")
 	var library := CharacterLibrary.new()
 	library.scan()
 
@@ -8958,3 +9851,592 @@ func _test_dancing_mates() -> void:
 		"hemmed in by others, a mate dancing by itself picks only moves that stay on the spot (%d moves, %d travelling), so it only nudges them as it sways (%.0f px at most)" % [danced["moves"], danced["travelling"], danced["pushed"]])
 	settings.auto_dance = false
 	library.close_all()
+
+
+# ---- Hide and seek -----------------------------------------------------------------------------
+
+## Runs [param game] and its brains for at most [param seconds] at 60 frames a second, until
+## [param until] (given the game) is true. Returns true if it came true.
+func _play(game: HideAndSeek, brains: Array, seconds: float, now: Array, until: Callable) -> bool:
+	for _i in range(roundi(seconds * 60.0)):
+		now[0] += 1.0 / 60.0
+		for brain: MateBrain in brains:
+			brain.update(1.0 / 60.0)
+		game.update(1.0 / 60.0)
+		if until.call(game):
+			return true
+	return false
+
+
+func _test_hide_and_seek() -> void:
+	print("Hide and seek: against the player")
+	var clock := BeatClock.new()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	_check(HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER) and HideAndSeek.switched_on(HideAndSeek.Mode.MATES),
+		"both games are switched on")
+
+	# The bush pictures: there, see-through round the bush, and as wide as the game thinks.
+	var art_problems := PackedStringArray()
+	for look in range(HideAndSeek.LOOKS):
+		var texture := BushArt.texture(look)
+		if texture == null:
+			art_problems.append("bush_%d.webp cannot be read" % (look + 1))
+			continue
+		var image := texture.get_image()
+		var aspect := float(image.get_width()) / image.get_height()
+		if absf(aspect - HideAndSeek.LOOK_ASPECT[look]) > 0.02:
+			art_problems.append("bush_%d is %.3f wide for its height, not %.3f" % [look + 1, aspect, HideAndSeek.LOOK_ASPECT[look]])
+		if image.get_pixel(0, 0).a > 0.05 or image.get_pixel(image.get_width() - 1, 0).a > 0.05 \
+				or image.get_pixel(int(image.get_width() * 0.5), int(image.get_height() * 0.7)).a < 0.95:
+			art_problems.append("bush_%d is not cut out" % (look + 1))
+	_check(art_problems.is_empty(), "the %d bush pictures are cut out, and as wide as the game draws them: %s" % [HideAndSeek.LOOKS, art_problems])
+
+	# Every buddy that ships can play: its bushes are wide enough to hide it, stand on the floor
+	# within its reach, and it hides behind one, sneaks about, and is found.
+	var ids := PackedStringArray()
+	var problems := PackedStringArray()
+	for info in library.available():
+		ids.append(info.id)
+		var character := library.load_character(info.id)
+		var brain := _standing_brain(character, settings, clock, conductor, 300.0, 11)
+		brain.right_x = 1920.0
+		var game := HideAndSeek.new(HideAndSeek.Mode.PLAYER, brain)
+		var count := game.bushes.size()
+		if count < HideAndSeek.FEWEST or count > HideAndSeek.MOST:
+			problems.append("%s: %d bushes" % [info.id, count])
+			continue
+		for bush in game.bushes:
+			if bush.width < MateCrowd.half_width(brain) * 2.0 or bush.x < brain.min_x() - 0.5 or bush.x > brain.max_x() + 0.5:
+				problems.append("%s: a bush %.0f wide at %.0f" % [info.id, bush.width, bush.x])
+		if not brain.playing:
+			problems.append("%s: not playing" % info.id)
+		var hid := _play(game, [brain], 30.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SEEKING)
+		if not hid or not brain.hidden or game.hidden_in < 0 or absf(brain.foot_x - game.bushes[game.hidden_in].x) > 1.0:
+			problems.append("%s: did not hide (phase %d)" % [info.id, game.phase])
+			continue
+		var wrong := (game.hidden_in + 1) % count
+		if game.click_bush(wrong) or not brain.hidden or game.tries != 1 or game.prompt_key != "seek.not_here":
+			problems.append("%s: a wrong bush found it" % info.id)
+		var bush := game.bushes[game.hidden_in]
+		if not game.click_bush(game.hidden_in) or brain.hidden or game.phase != HideAndSeek.Phase.FOUND:
+			problems.append("%s: the right bush did not find it" % info.id)
+		elif absf(brain.foot_x - bush.x) < HideAndSeek.clear_of(brain, bush) - 1.0 \
+				and brain.foot_x > brain.min_x() + 1.0 and brain.foot_x < brain.max_x() - 1.0:
+			problems.append("%s: came out still behind its bush" % info.id)
+		game.stop()
+		if brain.playing or brain.hidden or game.running():
+			problems.append("%s: still playing after stop()" % info.id)
+	_check(ids.size() >= 14 and problems.is_empty(),
+		"every buddy that ships (%d) hides behind a bush, sneaks, and is found: %s" % [ids.size(), problems])
+
+	# One game, step by step.
+	var kori := library.load_character("kori")
+	var hider := _standing_brain(kori, settings, clock, conductor, 800.0, 5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var game := HideAndSeek.new(HideAndSeek.Mode.PLAYER, hider, null, rng)
+	var happened: Array = []
+	game.happened.connect(func(what: String, tries: int) -> void: happened.append([what, tries]))
+	_check(game.phase == HideAndSeek.Phase.HIDING and hider.state == MateBrain.State.WALK and hider.walk_speed > 1.0
+		and game.prompt_key == "seek.hiding", "it runs off to a bush, in a hurry, and the prompt says so")
+	var lefts: Array[float] = []
+	for bush in game.bushes:
+		lefts.append(bush.x)
+	var in_order := true
+	for i in range(1, lefts.size()):
+		in_order = in_order and lefts[i] - lefts[i - 1] >= (game.bushes[i].width + game.bushes[i - 1].width) / 2.0
+	_check(in_order, "the bushes stand left to right without overlapping")
+	var looks := {}
+	var neighbours_differ := true
+	for i in range(game.bushes.size()):
+		looks[game.bushes[i].look] = true
+		if i > 0 and game.bushes[i].look == game.bushes[i - 1].look:
+			neighbours_differ = false
+	_check(neighbours_differ, "no two bushes side by side look the same")
+
+	# Behind the bush: hidden, not bumped into, and nobody comes over to it.
+	var other := _standing_brain(kori, settings, clock, conductor, 200.0, 6)
+	_check(not hider.open_to(other), "a mate in a game is not open to a visit")
+	_play(game, [hider], 20.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SNEAKING)
+	_check(hider.hidden and not hider.bumps_into_others() and game.prompt_key == "seek.watch",
+		"once behind a bush it is hidden, and nothing bumps into it")
+	_check(not hider.pet() and not hider.feed() and hider.hidden and hider.particles.items.filter(
+		func(p: Particle) -> bool: return p.kind == Particle.Kind.HEART).is_empty(),
+		"behind its bush it cannot be petted or fed: no hearts give it away")
+	# Sneaking: every bush rustles at once, and it may change bush, but only to the next one.
+	var spots := {}
+	var all_rustled := false
+	var jumps_ok := true
+	var last := game.hidden_in
+	while game.phase == HideAndSeek.Phase.SNEAKING:
+		now[0] += 1.0 / 60.0
+		hider.update(1.0 / 60.0)
+		game.update(1.0 / 60.0)
+		var rustling := 0
+		for bush in game.bushes:
+			if bush.rustle > 0.0:
+				rustling += 1
+		all_rustled = all_rustled or rustling == game.bushes.size()
+		if game.hidden_in != last:
+			jumps_ok = jumps_ok and absi(game.hidden_in - last) == 1
+			last = game.hidden_in
+		spots[game.hidden_in] = true
+	_check(all_rustled and jumps_ok and hider.hidden and absf(hider.foot_x - game.bushes[game.hidden_in].x) < 1.0,
+		"sneaking, every bush rustles at once, and it slips along only to the next bush")
+	_check(game.phase == HideAndSeek.Phase.SEEKING and game.prompt_key == "seek.find", "then the player is asked to find it")
+
+	# Clicks: on a bush (its dome), not on its empty corners.
+	var b := game.bushes[0]
+	var r := b.rect(game.floor_y)
+	_check(game.bush_at(Vector2(b.x, r.end.y - 2.0)) == 0 and game.bush_at(Vector2(r.position.x + 1.0, r.position.y + 1.0)) != 0
+		and game.bush_at(Vector2(-50.0, -50.0)) == -1, "a click is on a bush inside its dome of blades, not on its corners")
+
+	# A few wrong bushes, then a hint: the right bush rustles now and then by itself.
+	for i in range(game.bushes.size()):
+		if i != game.hidden_in and game.tries < HideAndSeek.HINT_AFTER:
+			game.click_bush(i)
+	var hinted := game.tries < HideAndSeek.HINT_AFTER  # (too few bushes to get there)
+	for _i in range(roundi((HideAndSeek.HINT_EVERY + 0.5) * 60.0)):
+		game.update(1.0 / 60.0)
+		hinted = hinted or game.bushes[game.hidden_in].rustle > 0.0
+	_check(hinted and game.phase == HideAndSeek.Phase.SEEKING, "after %d wrong bushes the right one gives a little rustle" % HideAndSeek.HINT_AFTER)
+	var tries_before := game.tries
+	_check(game.click_bush(game.hidden_in) and happened.size() == 1 and happened[0][0] == "found"
+		and happened[0][1] == tries_before + 1 and game.prompt_key == "seek.found" and game.rounds == 1,
+		"the right bush: found, in so many tries, and the prompt says so")
+	_check(not hider.hidden and hider.particles.items.size() > 10, "it pops out and celebrates")
+	_play(game, [hider], HideAndSeek.FOUND_SECONDS + 0.2, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.HIDING)
+	_check(game.phase == HideAndSeek.Phase.HIDING and game.tries == 0 and game.prompt_key == "seek.hiding",
+		"a moment later a new round starts")
+
+	# Gestures still work in a game: carried off on the way, it lands and sets off again.
+	hider.begin_drag()
+	hider.drag_to(hider.foot_x + 200.0, hider.foot_y - 300.0)
+	_run([hider], 0.3, now)
+	hider.end_drag()
+	_check(_play(game, [hider], 30.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SNEAKING),
+		"carried off on its way to a bush, it lands and hides all the same")
+	_check(game.click_bush(game.hidden_in) == false and game.phase == HideAndSeek.Phase.SNEAKING,
+		"clicks while it sneaks about only rustle")
+
+	# The dance party does not pull it out of a game, nor make it wander off.
+	conductor.pool = func() -> Array[DanceMove]: return settings.built_in_moves()
+	conductor.set_party(true)
+	_run([hider], 1.0, now)
+	_check(not hider.is_dancing() and hider.hidden, "the dance party leaves a mate in a game alone")
+	conductor.set_party(false)
+
+	# Nobody playing: after a while it comes out by itself and the game ends.
+	_play(game, [hider], 30.0, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.SEEKING)
+	var finished := [false]
+	game.finished.connect(func() -> void: finished[0] = true)
+	_play(game, [hider], HideAndSeek.GIVE_UP_SECONDS + 1.0, now, func(g: HideAndSeek) -> bool: return not g.running())
+	_check(finished[0] and not game.running() and not hider.playing and not hider.hidden and game.prompt_key == "",
+		"left alone for %d s, it comes out and the game ends" % HideAndSeek.GIVE_UP_SECONDS)
+
+	# Moved to another screen mid-game: the game ends.
+	var moved := HideAndSeek.new(HideAndSeek.Mode.PLAYER, hider)
+	hider.left_x = 1920.0
+	hider.right_x = 3840.0
+	moved.update(1.0 / 60.0)
+	_check(not moved.running() and not hider.playing, "a mate moved to another screen ends the game")
+	hider.left_x = 0.0
+	hider.right_x = 1600.0
+
+	# Too little floor (a narrow room) for three bushes: no game, nothing changed.
+	var cramped := _standing_brain(kori, settings, clock, conductor, 100.0, 9)
+	cramped.right_x = 2.0 * MateBrain.EDGE_MARGIN * cramped.height + MateCrowd.half_width(cramped) * 2.0
+	var none := HideAndSeek.new(HideAndSeek.Mode.PLAYER, cramped)
+	_check(not HideAndSeek.fits(cramped) and not none.running() and none.bushes.is_empty() and not cramped.playing,
+		"with no room for three bushes there is no game")
+	# A phone-sized room has room for three, smaller.
+	var phone := _standing_brain(kori, settings, clock, conductor, 100.0, 9)
+	phone.height = 110.0
+	phone.right_x = 412.0
+	var small := HideAndSeek.new(HideAndSeek.Mode.PLAYER, phone)
+	_check(small.running() and small.bushes.size() == 3, "a phone-sized room has three bushes (%d)" % small.bushes.size())
+	small.stop()
+	# Two mates in a phone-sized room: the bushes may be narrower than they are, but there are three.
+	var mate := _standing_brain(library.load_character("remix"), settings, clock, conductor, 300.0, 10)
+	mate.right_x = 412.0
+	phone.height = 150.0
+	mate.height = 150.0
+	var pair := HideAndSeek.new(HideAndSeek.Mode.MATES, phone, mate)
+	_check(pair.running() and pair.bushes.size() >= 3, "two mates in a phone-sized room have bushes too (%d)" % pair.bushes.size())
+	pair.stop()
+	library.close_all()
+
+
+func _test_hide_and_seek_mates() -> void:
+	print("Hide and seek: two mates")
+	var clock := BeatClock.new()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	var hider := _standing_brain(library.load_character("ember"), settings, clock, conductor, 500.0, 21)
+	var seeker := _standing_brain(library.load_character("remix"), settings, clock, conductor, 800.0, 22)
+	var meet_ups := MeetUps.new(clock, conductor)
+	meet_ups.add(hider)
+	meet_ups.add(seeker)
+	var game := HideAndSeek.new(HideAndSeek.Mode.MATES, hider, seeker)
+	var found := []
+	game.happened.connect(func(what: String, tries: int) -> void: found.append([what, tries]))
+	_check(game.running() and seeker.state == MateBrain.State.SIT and seeker.eyes_shut and game.prompt_key == "seek.counting",
+		"the seeker sits down to count, eyes shut, while the other runs off")
+	_play(game, [hider, seeker], 1.0, now, func(_g: HideAndSeek) -> bool: return false)
+	var shut := seeker.limbs.eye_open
+	_check(shut == 0.0 and seeker.state == MateBrain.State.SIT, "counting, its eyes stay shut")
+	var hidden := _play(game, [hider, seeker], 20.0, now, func(_g: HideAndSeek) -> bool: return hider.hidden)
+	_check(hidden and game.phase == HideAndSeek.Phase.SEEKING, "the hider hides behind a bush")
+	_check(seeker.eyes_shut or game._round_time >= HideAndSeek.COUNT_SECONDS, "and the seeker counts to the end, however soon it hid")
+	var looked := {}
+	var searched := _play(game, [hider, seeker], 60.0, now, func(g: HideAndSeek) -> bool:
+		for i in range(g.bushes.size()):
+			if g.bushes[i].rustle > 0.0:
+				looked[i] = true
+		return g.phase == HideAndSeek.Phase.FOUND)
+	_check(searched and found.size() == 1 and found[0][0] == "mates_found" and not hider.hidden and not looked.is_empty(),
+		"the seeker walks round the bushes, rustling each, until it finds the hider (%d looked at)" % looked.size())
+	_check(game.prompt_key == "seek.mate_found" and seeker.particles.items.size() > 5 and hider.particles.items.size() > 5,
+		"both celebrate")
+	_check(absf(seeker.foot_x - hider.foot_x) > MateCrowd.half_width(seeker) * 0.5,
+		"the hider pops out on the far side from the seeker")
+	_play(game, [hider, seeker], HideAndSeek.FOUND_SECONDS + 0.2, now, func(g: HideAndSeek) -> bool: return g.phase == HideAndSeek.Phase.HIDING)
+	_check(game.hider == seeker and game.seeker == hider and seeker.state == MateBrain.State.WALK and hider.eyes_shut,
+		"then they swap: the one who found hides, and the other counts")
+	_check(not game.click_bush(0) and game.tries == 0, "a player's click on a bush only rustles it")
+	game.stop()
+	_check(not hider.playing and not seeker.playing and not hider.eyes_shut and not seeker.eyes_shut and not seeker.hidden,
+		"stopped, they both go back to their own lives")
+	meet_ups.clear()
+	library.close_all()
+
+
+func _test_hide_and_seek_app() -> void:
+	print("Hide and seek: in the app")
+	var app := _quiet_app()
+	_check(app.hide_and_seek == null, "no game until one is asked for")
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	_check(app.hide_and_seek_partner(stage) == null, "on its own a mate has nobody to play with")
+	# A game that is not on costs nothing a frame: the app's frame has nothing more to do.
+	var before := stage.redraw_count
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(app.hide_and_seek == null and stage.view.game == null and stage.view.covering_bushes().is_empty(),
+		"while no game is on, the mates know nothing of one")
+
+	_check(app.start_hide_and_seek(stage), "the menu's option starts a game")
+	var game := app.hide_and_seek
+	var view: HideAndSeekView = app.get_node("HideAndSeek")
+	_check(game != null and game.running() and stage.view.game == game and view != null,
+		"the game, its view, and the mates know of it")
+	var windows := 0
+	for child in view.get_children():
+		if child is Window:
+			windows += 1
+	_check(windows == game.bushes.size() + 1, "a window for each bush, and one for the prompt (%d)" % windows)
+	var first := view.get_child(0) as Window
+	var rect := game.bushes[0].rect(game.floor_y)
+	_check(Rect2(first.position, first.size).encloses(Rect2(rect.position.floor(), rect.size)),
+		"a bush's window holds the whole bush")
+
+	# The mate walking behind a bush has that bush drawn over it in its own window.
+	var covered := false
+	var drawn_again := false
+	for i in range(60 * 20):
+		var shown := stage.redraw_count
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if not stage.view.covering_bushes().is_empty():
+			covered = true
+			drawn_again = drawn_again or stage.redraw_count > shown
+		if stage.brain.hidden:
+			break
+	_check(covered and drawn_again and stage.brain.hidden, "walking behind bushes it is drawn with them in front, then hides")
+	var hidden_picture := stage.view.picture()
+	_check(hidden_picture.key[hidden_picture.key.size() - 1] == 1, "hidden, it draws nothing but its leaves")
+
+	# A click on the hidden mate's own window is a click on the bush there.
+	while game.phase != HideAndSeek.Phase.SEEKING:
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 20.0)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	var pokes := app.achievements.value("pokes")
+	stage._unhandled_input(press)
+	_check(game.phase == HideAndSeek.Phase.FOUND and not stage.brain.hidden and app.achievements.value("pokes") == pokes
+		and app.achievements.value("seek_finds") == 1 and app.achievements.value("seek_first_tries") == 1,
+		"a click where it hides finds it (not a poke), and counts for the achievements")
+	# Gestures on the found mate are the usual ones.
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	stage.pointer_at = Vector2(stage.brain.foot_x, stage.brain.foot_y - 40.0)
+	stage._unhandled_input(press)
+	stage._unhandled_input(release)
+	_check(app.achievements.value("pokes") == pokes + 1, "once found, a click is a poke again")
+	# Hidden again, its menu (opened from a bush) has only what suits a mate nobody can see.
+	while not stage.brain.hidden:
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var hidden_menu := _menu_texts(stage)
+	_check(hidden_menu.has(Labels.text("menu.seek_stop")) and not hidden_menu.has(Labels.text("menu.dance"))
+		and not hidden_menu.has(Labels.text("menu.sit")) and hidden_menu.has(Labels.text("menu.quit")),
+		"the hidden mate's menu offers Stop hide and seek, not dancing or sitting")
+
+	app.stop_hide_and_seek()
+	_check(app.hide_and_seek == null and view.is_queued_for_deletion(), "stopped, the bushes and the prompt go")
+	_check(stage.view.game == null and not stage.brain.playing, "and the mate is its own again")
+
+	# Two mates on the same screen can play together; the menu offers it by name.
+	var two := _stage_on_two_screens(app, 1200.0)
+	app.stages.append(two)
+	_check(app.hide_and_seek_partner(stage) == two, "a mate on the same screen is a partner")
+	_check(app.start_hide_and_seek(two, stage) and app.hide_and_seek.mode == HideAndSeek.Mode.MATES
+		and app.hide_and_seek.seeker == stage.brain, "the menu's other option starts a game for the two")
+	app.remove_mate(two)
+	_check(app.hide_and_seek == null and not stage.brain.playing, "taking a mate away ends its game")
+	stage.window.free()
+	app.free()
+
+
+
+## Hide and seek left out of the build, or switched off by the player: no trace of it.
+func _test_hide_and_seek_switched_off() -> void:
+	print("Hide and seek: switched off")
+	var original := BuddyConfig.current()
+	var app := _quiet_app()
+	var one := _stage_on_two_screens(app, 500.0)
+	var two := _stage_on_two_screens(app, 1100.0)
+	app.stages.append(one)
+	app.stages.append(two)
+	var play := Labels.text("menu.seek_play")
+	var with := Labels.text("menu.seek_mates", {"name": two.character.display_name})
+	var texts := _menu_texts(one)
+	_check(texts.has(play) and texts.has(with), "out of the box the menu offers both games")
+	_check(Features.in_build("hide_and_seek") and Features.in_build("hide_and_seek_mates")
+		and HideAndSeek.feature(HideAndSeek.Mode.MATES) == "hide_and_seek_mates", "both are features of their own")
+
+	# The player switches one off on the Settings page: it goes from the menu and cannot start.
+	app.settings.hide_and_seek = false
+	texts = _menu_texts(one)
+	_check(not texts.has(play) and texts.has(with) and not app.start_hide_and_seek(one) and app.hide_and_seek == null,
+		"switched off by the player, the game against the player is not offered and does not start")
+	app.settings.hide_and_seek = true
+	_check(app.start_hide_and_seek(one), "switched back on, it starts")
+	app.settings.hide_and_seek = false
+	app.apply_settings()
+	_check(app.hide_and_seek == null and not one.brain.playing, "switched off in the middle of a game, the game ends")
+	app.settings.hide_and_seek = true
+
+	# A build without either: no menu item, no help, no achievement, no Settings row, no game.
+	var bare := _build_without(["hide_and_seek", "hide_and_seek_mates"])
+	BuddyConfig.use(bare)
+	texts = _menu_texts(one)
+	var traces := PackedStringArray()
+	for text in texts:
+		if text == play or text == with or text == Labels.text("menu.seek_stop"):
+			traces.append("menu: " + text)
+	if app.start_hide_and_seek(one) or app.start_hide_and_seek(two, one) or app.hide_and_seek != null:
+		traces.append("a game started")
+	var help := ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	if help.to_lower().contains("hide and seek") or help.contains("bush"):
+		traces.append("help")
+	var saved_at := Achievements.save_path
+	Achievements.save_path = SCRATCH.path_join("seek_achievements.json")  # (nothing saved there)
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	DirAccess.remove_absolute(Achievements.save_path)
+	var a := Achievements.load_all()
+	Achievements.save_path = saved_at
+	a.persist = false
+	for d in a.shown():
+		if ["PEEKABOO", "EAGLE_EYED", "PLAYMATES"].has(d.id):
+			traces.append("achievement " + d.id)
+	a.add("seek_finds")
+	a.add("mate_seeks")
+	if a.is_unlocked("PEEKABOO") or a.is_unlocked("PLAYMATES"):
+		traces.append("an achievement given")
+	if not Features.player_switches().filter(func(f: Features.Feature) -> bool: return f.id.begins_with("hide_and_seek")).is_empty():
+		traces.append("a Settings switch")
+	_check(traces.is_empty(), "a build without hide and seek has no trace of it: %s" % [traces])
+	BuddyConfig.use(original)
+
+	# With it, the help tells of it and the achievements name their features.
+	var told := ""
+	for page in HelpPages.pages():
+		told += str(page["text"]) + "\n"
+	var goals := {}
+	for d in Achievements.load_all().definitions:
+		goals[d.id] = d
+	_check(told.contains("Play hide and seek") and told.contains("Play hide and seek with...") and not told.contains("@if"),
+		"with it, the help tells how to play")
+	_check(goals["PEEKABOO"].features == PackedStringArray(["hide_and_seek"]) and goals["EAGLE_EYED"].features == PackedStringArray(["hide_and_seek"])
+		and goals["PLAYMATES"].features == PackedStringArray(["hide_and_seek_mates"]), "each achievement names its game")
+	one.window.free()
+	two.window.free()
+	app.free()
+
+
+
+# ---- The mates' race ---------------------------------------------------------------------------
+
+func _test_race() -> void:
+	print("The mates' race")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var settings := _quiet_settings()
+	var library := CharacterLibrary.new()
+	library.workshop = []
+	library.scan()
+	var kori := library.load_character("kori")
+	var one := _standing_brain(kori, settings, clock, conductor, 400.0, 1)
+	var two := _standing_brain(library.load_character("remix"), settings, clock, conductor, 800.0, 2)
+
+	# The track: the start line at the bottom middle, the lanes inside to outside, running right.
+	var start := MateRace.point_at(0.0, 0)
+	var outside := MateRace.point_at(0.0, MateRace.MOST - 1)
+	_check(absf(start.x) < 0.001 and start.y > 0.0 and outside.y > start.y and MateRace.heading_at(0.0) == 1
+		and MateRace.heading_at(0.5) == -1 and MateRace.point_at(1.25, 2).is_equal_approx(MateRace.point_at(0.25, 2)),
+		"the start line is at the bottom middle, the lanes go outwards, and the racers run right, round and back")
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var race := MateRace.new([["kori", "Kori", one], ["remix", "Remix", two], ["ember", "Ember", null]], 3, rng)
+	_check(race.racers.size() == 3 and race.racers[0].lane == 0 and race.racers[2].lane == MateRace.MOST - 1
+		and race.phase == MateRace.Phase.COUNTDOWN
+		and one.playing and two.playing, "three racers, a lane each, a countdown first, and the mates watch")
+	for _i in range(roundi(MateRace.COUNTDOWN_SECONDS * 30.0) - 3):
+		race.update(1.0 / 30.0)
+	_check(race.phase == MateRace.Phase.COUNTDOWN and race.leading_distance() == 0.0 and race.countdown() == 1,
+		"nobody moves until the countdown is over")
+	var finished := [false]
+	race.finished.connect(func() -> void: finished[0] = true)
+	var overtakes := 0
+	var leader := ""
+	var seconds := 0.0
+	while race.running() and seconds < 120.0:
+		race.update(1.0 / 30.0)
+		seconds += 1.0 / 30.0
+		var front := race.standings()[0].name
+		if race.phase == MateRace.Phase.RACING and front != leader:
+			overtakes += 1
+			leader = front
+	var places := []
+	var times_in_order := true
+	for i in range(race.results.size()):
+		places.append(race.results[i].place)
+		if i > 0 and race.results[i].time < race.results[i - 1].time:
+			times_in_order = false
+	_check(finished[0] and not race.running() and places == [1, 2, 3] and times_in_order,
+		"the race ends with every racer placed, in the order they crossed the line")
+	var lap_time := race.results[0].time / race.laps
+	_check(lap_time > MateRace.LAP_SECONDS * 0.7 and lap_time < MateRace.LAP_SECONDS * 1.3,
+		"a lap takes about %.0f seconds (the winner's took %.1f)" % [MateRace.LAP_SECONDS, lap_time])
+	_check(not one.playing and not two.playing, "afterwards the mates go back to doing as they please")
+	var winner := race.results[0].brain
+	_check(winner == null or winner.particles.items.size() > 5, "the winner, on the desktop, cheers")
+	var at := race.clock
+	race.update(1.0)
+	_check(race.clock == at, "once it is over, a race does nothing at all")
+
+	# Stopped half way (the window closed): everyone placed where they were, the mates let go.
+	var cut := MateRace.new([["kori", "Kori", one], ["remix", "Remix", two]])
+	for _i in range(30 * 8):
+		cut.update(1.0 / 30.0)
+	cut.stop()
+	_check(not cut.running() and cut.results.size() == 2 and not one.playing, "a race stopped half way ends at once")
+	var crowd: Array = []
+	for i in range(MateRace.MOST + 3):
+		crowd.append(["kori", "Kori %d" % i, null])
+	_check(MateRace.new(crowd).racers.size() == MateRace.MOST, "at most %d race at once" % MateRace.MOST)
+
+	# Every buddy that ships can run: with its walking clip, or, drawn in code, its walking pose.
+	var lame := PackedStringArray()
+	for info in library.available():
+		var character := library.load_character(info.id)
+		if not character.has_clip("walk") and not character.is_rigged:
+			lame.append(info.id)
+	_check(library.available().size() >= 15, "every buddy that ships (%d) runs the race; these waddle their picture, having no walking clip: %s" % [
+		library.available().size(), lame])
+
+	library.close_all()
+
+
+func _test_race_in_the_app() -> void:
+	print("The mates' race: in the app")
+	var original := BuddyConfig.current()
+	var app := _quiet_app()
+	var one := _stage_on_two_screens(app, 500.0)
+	var two := _stage_on_two_screens(app, 1100.0)
+	app.stages.append(one)
+	app.stages.append(two)
+	_check(_menu_texts(one).has(Labels.text("menu.race")), "a mate's menu offers Race the mates")
+
+	# The window's card: every mate ticked; pick one; start; run it to the end.
+	var view := RaceView.new()
+	view.setup(app)
+	root.add_child(view)
+	view.size = Vector2(1000, 620)
+	_check(view.picked_stages().size() == 2, "the card lists every mate on the desktop, ticked")
+	var none: Array[MateStage] = []
+	view.pick(none)
+	_check(not view.start_race() and view.race == null, "with nobody ticked, there is no race")
+	var just: Array[MateStage] = [two]
+	view.pick(just)
+	_check(view.start_race() and view.racing() and view.race.racers.size() == 1 and view.race.racers[0].brain == two.brain,
+		"Start the race starts one with the mates ticked")
+	_check(view.is_processing() and two.brain.playing, "while it runs the view moves it on each frame, and the mate watches")
+	var frames := 0
+	while view.racing() and frames < 30 * 60:
+		view._process(1.0 / 30.0)
+		frames += 1
+	_check(not view.racing() and not view.is_processing() and view.race.results.size() == 1,
+		"at the end it stops: nothing more is done from frame to frame")
+	_check(two.view.announcing(), "and the winner says so on the desktop")
+	view.show_picker()
+	_check(view.picked_stages() == just, "Race again brings the card back")
+	view.free()
+
+	# The app opens one window, and closing it stops the race.
+	app.open_race()
+	_check(app.race_view != null, "the menu item opens the race")
+	app.close_race()
+	_check(app.race_view == null, "and it closes")
+
+	# Switched off by the player, or left out of the build: no trace.
+	app.settings.racing = false
+	_check(not _menu_texts(one).has(Labels.text("menu.race")), "switched off by the player, the menu has no race")
+	app.open_race()
+	_check(app.race_view == null, "and none opens")
+	app.settings.racing = true
+	BuddyConfig.use(_build_without(["racing"]))
+	var help := ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	var switches := Features.player_switches().filter(func(f: Features.Feature) -> bool: return f.id == "racing")
+	_check(not _menu_texts(one).has(Labels.text("menu.race")) and not help.contains("Race the mates") and switches.is_empty(),
+		"a build without the race has no menu item, no help and no Settings switch for it")
+	BuddyConfig.use(original)
+	help = ""
+	for page in HelpPages.pages():
+		help += str(page["text"]) + "\n"
+	_check(help.contains("Race the mates") and not help.contains("@if"), "with it, the help tells of it")
+	one.window.free()
+	two.window.free()
+	app.free()

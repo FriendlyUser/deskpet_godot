@@ -7,8 +7,12 @@ extends ScrollContainer
 ##   character in the Studio's editor (only when a mate opened the page).
 ## [br]- [b]What the mates do[/b]: wandering, dancing and doing actions on their own, bumping into
 ##   each other and meeting up, gravity, sparkles, the tempo.
+## [br]- [b]Petting and treats[/b]: a switch for each of petting, treats and moods, and how to
+##   use them. Only the ones the build has ([Features]); no card at all when it has none.
+## [br]- [b]Games[/b]: the same for hide and seek, alone and for two mates ([HideAndSeek]), and
+##   the mates' race ([RaceView]).
 ## [br]- [b]Break reminders[/b]: each buddy's own ([BreakReminders]): whether it reminds, how often,
-##   what it says and what it does.
+##   what it says and what it does. Not there when the build leaves break reminders out.
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
 ##   starting when the user logs in (computers only).
 ## [br]- [b]Language[/b]: the language the app is shown in ([Labels]).
@@ -23,6 +27,9 @@ extends ScrollContainer
 ## changed with [signal BuddyStudio.settings_changed], and the app does the rest. A change made
 ## anywhere else (a mate's menu, or another copy of the app) shows on the page at once
 ## ([signal AppSettings.changed]).
+
+## The features shown on the Games card rather than the Petting and treats card.
+const GAMES := ["hide_and_seek", "hide_and_seek_mates", "racing"]
 
 var _studio: Node
 var _settings: AppSettings
@@ -124,7 +131,10 @@ func _build() -> void:
 	_fps.item_selected.connect(_on_fps_selected)
 	StudioUI.field(behaviour, Labels.text("settings.frame_rate"), _fps, 150, 110)
 
-	_build_breaks(left)
+	_build_interactions(left, desktop)
+	_build_interactions(left, desktop, true)
+	if Features.in_build("break_reminders"):
+		_build_breaks(left)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
@@ -219,6 +229,26 @@ func _build() -> void:
 			_say_problem(Platform.open_folder(AppSettings.file_path.get_base_dir()))))
 	_status = StudioUI.note("")
 	saving.add_child(_status)
+
+
+## The Petting and treats card: a switch for each of the features the player can switch off that
+## this build has (see [method Features.player_switches]), each with a note on how it is used.
+## Nothing at all when the build has none of them.
+## With [param games], the Games card instead: the same for the games ([constant GAMES]).
+func _build_interactions(column: Container, desktop: bool, games: bool = false) -> void:
+	var features: Array[Features.Feature] = []
+	for f in Features.player_switches():
+		if GAMES.has(f.id) == games:
+			features.append(f)
+	if features.is_empty():
+		return
+	var card := StudioUI.card(column, Labels.text("settings.games" if games else "settings.interact"))
+	for f in features:
+		_add_switch(card, f.player_switch, f.label_key)
+		var how := "settings.%s_note" % f.id
+		if not desktop and Labels.DEFAULTS.has(how + "_touch"):
+			how += "_touch"
+		card.add_child(StudioUI.note(Labels.text(how)))
 
 
 ## The Break reminders card: one buddy's reminder at a time, picked at the top.
@@ -326,6 +356,8 @@ func _on_settings_changed() -> void:
 
 ## Fills in the Break reminders card for the buddy [member _break_id].
 func _refresh_breaks() -> void:
+	if _break_buddy == null:
+		return  # (the build leaves break reminders out, so there is no card)
 	var was_loading := _loading
 	_loading = true
 	_break_ids.clear()

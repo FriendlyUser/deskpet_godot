@@ -269,6 +269,15 @@ func get_stat(api_name: String) -> int:
 	return int(_call(method, [api_name], 0))
 
 
+## True if the player owns the DLC with the App ID [param dlc_id] and has it installed (false
+## without Steam). Asked by [Features] for a feature set to "steam_dlc:<App ID>". Only asks: the
+## app sells nothing itself.
+func owns_dlc(dlc_id: int) -> bool:
+	if not running or dlc_id <= 0:
+		return false
+	return bool(_call("isDLCInstalled", [dlc_id], false))
+
+
 ## Shows Steam's progress popup for an achievement that is not unlocked yet ("47/100").
 func show_progress(api_name: String, progress: int, goal: int) -> void:
 	if running and _has("indicateAchievementProgress"):

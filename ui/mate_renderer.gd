@@ -136,6 +136,57 @@ static func _add_particle(batch: ShapeBatch, p: Particle, at: Vector2, h: float)
 			batch.add_outline(Painter.ellipse_pixels(at, rx, ry), _faded(p.color, 0.55 * (1.0 - age)),
 				maxf(1.0, h * 0.022 * (1.0 - age)))
 
+		Particle.Kind.TREAT:
+			_add_treat(batch, p, at, size * (1.0 - 0.22 * p.bites), Ease.clamp01((1.0 - age) * 12.0))
+
+		Particle.Kind.CRUMB:
+			var r := maxf(1.0, size * 0.5)
+			batch.add_fill(Painter.ellipse_pixels(at, r, r * 0.8), _faded(p.color, Ease.clamp01((1.0 - age) * 3.0)))
+
+		Particle.Kind.LEAF:
+			# A leaf: pointed at both ends, with a paler vein, tumbling as it falls.
+			var tumble := 0.35 + 0.65 * absf(sin(p.rot * 1.3 + p.wobble))
+			var place := Transform2D(p.rot, at)
+			var colour := _faded(p.color, Ease.clamp01((1.0 - age) * 3.0))
+			batch.add_fill(_leaf_points(size, tumble), colour, place)
+			batch.add_fill(Painter.capsule_pixels(Vector2(-size * 0.42, 0.0), Vector2(size * 0.42, 0.0), maxf(0.5, size * 0.04)),
+				_faded(p.color.lightened(0.45), Ease.clamp01((1.0 - age) * 3.0)), place)
+
+
+## The treat colours: a biscuit, an apple and a cupcake, all drawn from simple shapes.
+const BISCUIT := Color("#d9a35b")
+const BISCUIT_DARK := Color("#7a4a26")
+const APPLE := Color("#e8433f")
+const APPLE_SHINE := Color("#ff9a8f")
+const STEM := Color("#6b4423")
+const LEAF := Color("#5ccf6a")
+const WRAPPER := Color("#3cc6d8")
+const FROSTING := Color("#fff2f6")
+const CHERRY := Color("#e0245e")
+
+
+## Adds a treat of [param s] pixels across, centred on [param at], to [param batch]: which one is
+## [member Particle.variant] (0 a biscuit, 1 an apple, 2 a cupcake).
+static func _add_treat(batch: ShapeBatch, p: Particle, at: Vector2, s: float, alpha: float) -> void:
+	var place := Transform2D(p.rot, at)
+	match p.variant:
+		1:
+			batch.add_fill(Painter.ellipse_pixels(Vector2.ZERO, s * 0.5, s * 0.46), _faded(APPLE, alpha), place)
+			batch.add_fill(Painter.ellipse_pixels(Vector2(-s * 0.18, -s * 0.14), s * 0.1, s * 0.07), _faded(APPLE_SHINE, alpha), place)
+			batch.add_fill(Painter.capsule_pixels(Vector2(0.0, -s * 0.4), Vector2(s * 0.05, -s * 0.66), maxf(1.0, s * 0.05)), _faded(STEM, alpha), place)
+			batch.add_fill(Painter.ellipse_pixels(Vector2(s * 0.2, -s * 0.56), s * 0.15, s * 0.07), _faded(LEAF, alpha), place)
+		2:
+			batch.add_fill(PackedVector2Array([Vector2(-s * 0.42, -s * 0.05), Vector2(s * 0.42, -s * 0.05),
+				Vector2(s * 0.3, s * 0.45), Vector2(-s * 0.3, s * 0.45)]), _faded(WRAPPER, alpha), place)
+			batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.12), s * 0.48, s * 0.2), _faded(FROSTING, alpha), place)
+			batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.3), s * 0.3, s * 0.16), _faded(FROSTING, alpha), place)
+			batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -s * 0.48), s * 0.1, s * 0.1), _faded(CHERRY, alpha), place)
+		_:
+			batch.add_fill(Painter.ellipse_pixels(Vector2.ZERO, s * 0.5, s * 0.46), _faded(BISCUIT, alpha), place)
+			for spot: Vector2 in [Vector2(-0.2, -0.15), Vector2(0.16, -0.2), Vector2(0.05, 0.12), Vector2(-0.16, 0.2), Vector2(0.24, 0.1)]:
+				batch.add_fill(Painter.ellipse_pixels(spot * s, s * 0.06, s * 0.05), _faded(BISCUIT_DARK, alpha), place)
+
+
 
 ## [param colour] with its transparency multiplied by [param alpha].
 static func _faded(colour: Color, alpha: float) -> Color:
@@ -154,6 +205,19 @@ static func _star_points(s: float) -> PackedVector2Array:
 		Vector2(0.0, -s), Vector2(k, -k), Vector2(s, 0.0), Vector2(k, k),
 		Vector2(0.0, s), Vector2(-k, k), Vector2(-s, 0.0), Vector2(-k, -k),
 	])
+
+
+## A leaf [param s] pixels long, [param thin] (0 to 1) as wide as it can be: two arcs meeting
+## at a point at each end.
+static func _leaf_points(s: float, thin: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(9):
+		var t := i / 8.0
+		points.append(Vector2((t - 0.5) * s, -sin(t * PI) * 0.24 * s * thin))
+	for i in range(1, 8):
+		var t := 1.0 - i / 8.0
+		points.append(Vector2((t - 0.5) * s, sin(t * PI) * 0.24 * s * thin))
+	return points
 
 
 ## A heart about [param s] pixels across, made of two curves.

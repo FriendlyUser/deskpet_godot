@@ -53,7 +53,10 @@ also works. A photo with a busy background will not.
   that folder or change it. Which folders are searched can be set for a whole build in
   `config/buddy_config.json` (see [CUSTOMIZING.md](CUSTOMIZING.md)).
 - **In the Godot project:** put the folder in `res://characters` to ship it with the app (see
-  "Exporting" in the [README](../README.md) for one setting to change on its pictures).
+  "Exporting" in the [README](../README.md) for one setting to change on its pictures). A buddy
+  that comes with the app also has its own break reminder: add a `break.message_<folder name>`
+  label to `app/labels.gd` and to each file in `config/translations/` (the tests check that
+  every buddy in `res://characters` has one, in every language).
 - **Anywhere else**, while testing: start the app with `-- --characters <the folder holding it>`.
 
 A folder in the user's characters folder wins over one of the same name in the project, so
@@ -91,6 +94,8 @@ Name each file after what it is for. Everything is optional except some kind of 
 | `fall` | dropping through the air (if there is none, `drag` is used) |
 | `dance`, `dance_anything` | each one becomes its own entry under **Dance move** |
 | `action_anything` | each one becomes its own entry under **Actions** (see below) |
+| `react_pet` | being petted (if there is none, `idle` is used, rocking gently) |
+| `react_eat` | eating a treat (if there is none, `idle` is used, taking bites) |
 | any other name | also becomes a dance, so no animation goes to waste |
 
 Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
@@ -113,6 +118,14 @@ running (or skating, or flying) on the spot, in the middle of the picture, and s
 mate by that much while it plays, and plays it the other way round where the screen has no room
 for the journey. Kori's **Skate Off** is one (`action_skate_off`, drawn by
 `characters/kori/_source/make_frames.py`).
+
+**Petting and treats.** Every buddy can be petted and given treats with no extra pictures: it
+stands as in its idle picture, and the app adds the motion, the hearts, the treat and the crumbs.
+To draw your own, add `react_pet` (looped while it is petted, for a second or two after each
+stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The treat itself is
+always drawn by the app, held at the buddy's mouth (`mouth` in `character.json`, below), so
+leave room for it there rather than drawing one. Both are optional, and a build without
+petting or treats never shows them.
 
 An animation can be supplied in two ways:
 
@@ -185,6 +198,7 @@ and you may write `// comments` in it.
   "name": "My Character",
   "height": 150,
   "facing": "right",
+  "mouth": [0, 0.5],
   "pixelArt": false,
   "fps": 10,
   "removeBackground": "auto",
@@ -206,6 +220,7 @@ For the whole character:
 | `name` | Name shown in the menu. Defaults to the folder name. |
 | `height` | Height on screen in pixels at 100% size. Default 150. |
 | `facing` | Which way the artwork faces, `"right"` or `"left"`. It is mirrored when the mate walks the other way. |
+| `mouth` | Where the mouth is, as `[forward, up]` in character heights: forward of the middle, the way the artwork faces (a negative number is behind the middle), and up from the feet. A treat is held there while it is eaten. Default `[0, 0.5]`, about right for a chibi; Kori's is `[-0.08, 0.35]`, Ember's `[0, 0.28]`. The scripts that draw the bundled buddies keep it when they rebuild a pack. |
 | `pixelArt` | `true` keeps hard pixel edges when scaled up. |
 | `fps` | Frames per second for sheets and frame folders. Default 10. |
 | `removeBackground` | `"auto"` (default), `false` to never touch the pictures, or a colour such as `"#00ff00"` to remove that colour even from pictures that already have transparency. |
@@ -262,17 +277,18 @@ A clip given a pixel factor below 1 in `CLIPS` is saved at that fraction of the 
 a `scale` in `character.json` so the app draws it back up to size: that is how the
 ten-second dances keep their memory down.
 
-**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula each start from a
-single finished picture of the character (`reference.*` in the `_source` folder, though
-Sherlock's and Dracula's are not kept in the repository; theirs were made by the app's author
-with an AI image generator). The script cuts the picture into parts (a head, arms, legs, a cape,
+**From one picture, as a puppet.** Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo, Hana,
+Sherlock and Dracula each start from a single finished picture of the character (`reference.*`
+in the `_source` folder, though Sherlock's and Dracula's are not kept in the repository; theirs
+were made by the app's author with an AI image generator). Twiga's and Kibo's are the two halves
+of one picture of the pair. The script cuts the picture into parts (a head, arms, legs, a cape,
 whatever is held), paints in what each part covered, and moves, turns and bends the parts frame
 by frame like a cut-out puppet. Standing still, the buddy is the picture, line for line. Use
 this when you have one picture you love and want it to move without it being redrawn.
 
 There are two kits for it, written at the same time for different buddies; either can be
-copied. Pebble, Lark, Rowan, Biscuit and Mochi use `tools/puppet_art.py`, and `build_pack` from
-`tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
+copied. Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo and Hana use `tools/puppet_art.py`,
+and `build_pack` from `tools/chibi_art.py` writes their packs as above. Sherlock and Dracula use
 `tools/paper_puppet.py`, which also builds the pack itself, at 30 frames a second.
 
 With `tools/puppet_art.py`:
@@ -282,11 +298,16 @@ With `tools/puppet_art.py`:
    cut away.
 2. Copy the script of the buddy most like yours (Pebble: a round animal; Lark: a person holding
    something across the body; Rowan: a person with a cape and something held up; Biscuit: a
-   four-legged animal, sitting, that also gets up on its legs to walk and lies down). Every
-   number in it that is a place in the picture has to be read off your picture again: the
-   parts' shapes, the joints they turn about, and where the feet stand. Biscuit's script also
-   shows two harder cases: a picture on white paper of an animal with white fur, where the
-   places the two meet are marked by hand; and a picture that looks to the left (its pack says
+   four-legged animal, sitting, that also gets up on its legs to walk and lies down; Twiga: an
+   animal sitting up like a toddler with something held in its front hooves, that gets up on its
+   hind legs to walk, folds its legs under it to rest and has a long neck that bends; Kibo: an
+   animal that faces you, whose arms are its outline at the sides, with no line where they join
+   the body; Hana: a person in a flared skirt on a dark background, standing on one foot, with a
+   raised hand bent at the elbow and the legs to walk on made from the leg she stands on). Every
+   number in it that is a place in the picture has to be read off your picture again: the parts'
+   shapes, the joints they turn about, and where the feet stand. Biscuit's script also shows two
+   harder cases: a picture on white paper of an animal with white fur, where the places the two
+   meet are marked by hand; and a picture that looks to the left (its pack says
    `"facing": "left"`, and the app mirrors it to walk to the right). Mochi, a round cat facing
    us, shows how to give a puppet what its picture does not have: a tail painted from shapes and
    hidden behind the body until it swings out, ears that bend from their base because nothing

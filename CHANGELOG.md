@@ -18,7 +18,7 @@
   was knitted from rolls in, and it wiggles its bottom, pounces, bats the ball up, swats it away
   and hops back, pleased). Its break reminder is its own: "Paws for a moment!". Pick it under
   **Character**, or start with `-- --character mochi`.
-- It is a **picture puppet**, like Pebble, Lark, Rowan and Biscuit: made from one picture
+- It is a **picture puppet**, like Biscuit, Twiga, Kibo and Hana: made from one picture
   supplied by the author (`characters/mochi/_source/reference.webp`, made with an AI image
   generator) by `characters/mochi/_source/make_frames.py` with `tools/puppet_art.py`. The script
   takes the picture off its white paper (the unbroken dark line round Mochi stops the flood; the
@@ -34,7 +34,7 @@
 
 ### Changed
 - The README, the About page (in all three languages), the help, the guides and the AI
-  disclosure name Mochi: it is the seventh buddy made from an AI-generated picture, and its
+  disclosure name Mochi: it is the tenth buddy made from an AI-generated picture, and its
   picture is in the repository. `docs/MAKING_CHARACTERS.md` points to its script for a round
   animal facing us, and for giving a puppet what its picture does not have.
 - The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
@@ -46,6 +46,358 @@
   library and the simulated-life checks), the command-line check, where `--check-character` says
   "Everything looks good" for it (46), the desktop tour (71) and the quit check (3 of 3 rounds,
   with thirteen buddies).
+
+## Unreleased: the mates' race
+
+### New
+- **A race.** Right-click a buddy > **Race the mates...** opens a window with an oval race track
+  seen from above, zoomed right out: two straights and two round ends, red and white kerbs, lane
+  lines and a chequered start line. A card lists every buddy on the desktop, each with a tick,
+  and the laps (1, 3 or 5). **Start the race**: a countdown, then they run round the track, each in
+  a lane of its own, the standings and the lap at the top. Each runs at a pace of its own, puts
+  on a spurt now and then, and may find a burst on the last lap, so the order changes as they go.
+  The finishers stop just past the line in their places, the results show who came where, and
+  the winner says so on the desktop. **Race again** brings the card back.
+- **The buddies run on foot**, each with its own walking animation, sped up (a buddy drawn in
+  code swings its arms and legs as it does walking on the desktop). Every buddy that ships can
+  race, with no new art. The buddies on the desktop stand and watch while their race is on.
+- **Light on the computer.** The track is drawn once, and again only when the window changes
+  size. Only the runners are drawn again, and only while the race is on, at most 30 times a
+  second; once it is over nothing is drawn and nothing is worked out from frame to frame.
+- **A feature of its own**, `racing`, with a switch on the Settings page's **Games** card: a
+  build without it has no menu item, no Settings row and no help for it.
+- **`--race`** on the command line opens the race and starts one with every buddy, and
+  `tools/perf/measure_cpu.py` has a `three-race` scenario.
+
+### Checked
+- On Godot 4.8 RC 1: the 1264 headless checks (26 new: the oval, its lanes and which way the
+  racers face; a whole race, its countdown, its order and its lap times; a race stopped half
+  way; at most six racers; every buddy that ships running with its walking clip or pose; the
+  card, picking and starting; nothing done from frame to frame once it is over; the menu item,
+  and a build or player without the race having no trace of it), and the desktop tour (91).
+- The app, with screenshots: Kori, Remix the DJ, Hana and Pebble racing three laps, the result,
+  and the card brought back with a real click on **Race again**.
+- How much CPU (`tools/perf/measure_cpu.py`, on a 4-core machine drawing in software, an upper
+  bound): three buddies racing, with the race's window open, 44.8% of one core against 25.2%
+  for the same three standing still in the same run. That is about what one dancing buddy costs
+  (23.6%), and nothing at all once the race is over. Drawing the track once into a picture took
+  it from 141% to 87%; 15 frames a second and a smaller window (640 by 400 to begin with) took it
+  to 45%. Without drawing (`--headless`), racing three cost 8.7% against 2.0% standing.
+
+## Unreleased: hide and seek
+
+### New
+- **Hide and seek.** Right-click a buddy > **Play hide and seek**. Between 3 and 6 bushes spring
+  up along the floor, and the buddy runs off and hides behind one of them in plain view. Then,
+  a few times, every bush rustles at once, and each time the buddy may sneak along to the next
+  bush. A prompt above the bushes says what is going on ("Where is Kori? Click a bush."). Click
+  the bush it is behind: a wrong one just rustles, and after three wrong ones the right one gives
+  a little rustle now and then, as a hint. The right one, and out it pops with leaves and
+  confetti. A moment later it hides again. **Stop hide and seek** in the menu ends the game, and
+  so does a minute and a half with no click on a bush.
+- **Hide and seek for two mates.** With two buddies on one screen, **Play hide and seek with...**
+  in a buddy's menu: it sits and counts with its eyes shut while the other hides, then walks
+  from bush to bush, rustling each one, until it finds it. Both celebrate, and they swap.
+- **Every buddy can play**, all 14 that ship, picture packs and Remix, with no new character art:
+  the hiding is done with the clips each buddy has, and the leaves that fly up are drawn in code.
+- **Bushes always in front.** On the desktop each bush has a small see-through window of its
+  own, and a buddy walking behind a bush has that part of the bush drawn over it in its own
+  window as well, at exactly the same place. So it looks right whichever window the system puts
+  on top. On a phone, on the web and with `--inside`, the bushes are drawn in the room, under the
+  buddies, in the same way.
+- **The bushes** are cut out of a picture of a grass bush the owner supplied (an AI-generated
+  picture: see `docs/AI_DISCLOSURE.md`), by `art/bushes/_source/make_bushes.py`: the whole bush
+  and two smaller ones cropped from it and tinted a little. The game mirrors and sizes them, so
+  no two bushes side by side look the same.
+- **Two features** (`app/features.gd`), `hide_and_seek` and `hide_and_seek_mates`, each with a
+  switch on the Settings page's new **Games** card. A build that leaves one out has no trace of
+  it: no menu item, no Settings row, no help text and no achievement.
+- **Three achievements**: Peekaboo (find your buddy), Eagle-Eyed (find it at the first bush 5
+  times) and Playmates (watch one mate find another), in English, Simplified Chinese and
+  Japanese, with Steam icons.
+- **`--hide-and-seek`** on the command line starts a game: the first two mates play together,
+  or a mate on its own hides from you. `tools/perf/measure_cpu.py` has two new scenarios with it,
+  `kori-seek` and `two-seek`.
+
+### Changed
+- Two mates playing hide and seek pass each other rather than bumping; mates not in the game
+  still bump into them. A buddy behind a bush cannot be petted or fed (the hearts would give its
+  hiding place away), and its menu, opened from a bush, offers only Stop hide and seek, Settings,
+  Help, About and Quit.
+- The help (*Using your buddy*, *The right-click menu*, *The command line*), the README,
+  `docs/CUSTOMIZING.md`, `docs/STEAM.md` and `docs/AI_DISCLOSURE.md` tell of hide and seek. The
+  new labels are in Simplified Chinese and Japanese too, written with an AI model like the rest
+  of those translations.
+
+### Checked
+- On Godot 4.8 RC 1: the 1221 headless checks (60 new: all 14 buddies hide, sneak and are
+  found; the bushes, their places and their pictures; the prompts; sneaking only to the next
+  bush; the hint; the two-mates game counting to the end, searching and swapping; gestures,
+  the dance party and moving to another screen during a game; a phone-sized room; the bushes
+  drawn over a mate behind them, and a click where a hidden mate is going to its bush; and a
+  build without either game, or a player who switched one off, with no trace of it), the desktop
+  tour (89: 13 new, which play a game with real mouse clicks on the bushes, a wrong one and the
+  right one, and a right-click on a bush), the command-line check (49: the app started with
+  `--hide-and-seek` on the desktop and inside a room, starting and quitting cleanly) and the
+  quit check (5 of 5 rounds).
+- The app, with a look at screenshots of whole games under a compositor: Kori alone (with real
+  clicks), Kori and Remix the DJ together on the desktop, and both inside a phone-sized room.
+- How much CPU the app uses (`tools/perf/measure_cpu.py`, the best of three runs of 20 seconds,
+  on a 4-core machine drawing in software), before and after, with no game on: Kori standing
+  about 7.8% and 7.7% of one core, Remix 11.5% and 11.7%, three buddies 20.3% and 19.8%. That is
+  the same within the spread from run to run: a game that is not on costs nothing a frame.
+  Without drawing (`--headless`), Kori 1.8% and 1.7%, three buddies 2.6% and 2.7% (twice, in runs
+  taken turn about; one earlier run after gave 3.6%, with a peak of 16% for a second). During a
+  game: Kori hiding and waiting to be found 7.5% (1.7% without drawing), and Kori and Remix
+  playing together, always walking about, 31.1%.
+
+## Unreleased: petting, treats and feature switches
+
+### New
+- **Petting.** Stroke a buddy to and fro with the pointer, with no button held, and it stops
+  what it is doing, leans into your hand with its eyes half shut and throws out hearts, for a
+  moment after the last stroke. Rolling the mouse wheel over it does the same, and so does
+  **Pet** in its menu (the way on a phone). A buddy that is asleep sleeps on, a little longer and
+  very content. Petting needs no button and turns back and forth at least three times, which a
+  click, a double-click, a drag or the pointer passing by never does, so no gesture can be taken
+  for another (`engine/stroke_detector.gd`).
+- **Treats.** Right-click a buddy > **Give a treat** and pick a **Biscuit**, an **Apple** or a
+  **Cupcake**, or middle-click it for one of them. It looks up as the treat drops in, eats it in
+  three bites with crumbs flying, and hops for joy. The treats and crumbs are drawn in code, so
+  every buddy, picture or drawn, can eat them with no new art.
+- **A richer poke.** A clicked buddy leans away from where the click landed as it hops.
+- **Moods**, kept light: after three treats close together a buddy is full up and shakes its head
+  at another for a few minutes, and one poked five times in a few seconds gets dizzy, swaying with
+  stars going round its head. A pat puts that right. Nothing is saved, and nothing is worked out
+  from frame to frame: how full a buddy is comes from the time of its last treat.
+- **A buddy's own clips** for these, if its artist wants them: `react_pet` and `react_eat`
+  (`docs/MAKING_CHARACTERS.md`). None of the bundled buddies needs one.
+- **Where a buddy's mouth is**: `"mouth": [forward, up]` in `character.json`, in character
+  heights, is where a treat is held while it is eaten (`[0, 0.5]` when a buddy does not say).
+  Each bundled buddy has its own, read off its idle picture: from Ember's, low on its round body
+  (0.28 of its height), to Remix's, under its visor (0.64). The scripts that draw the bundled
+  buddies keep it when they rebuild a pack.
+- **Feature switches** (`app/features.gd`): one list of the features a build can leave out, and
+  the one place the menus, the mouse, the Settings page, the help and the achievements ask. Two
+  layers: the build's, in the new `"features"` object of `config/buddy_config.json` (`petting`,
+  `feeding`, `moods`, `break_reminders`; the older switches such as `achievements` and
+  `allow_api_keys` are features too), and the player's, on the Settings page. A feature the
+  build leaves out leaves no trace: no menu item, no gesture, no Settings row, no help text and
+  no achievement. For a store build, the Steam job in CI leaves out the features named in the
+  repository variable `STEAM_FEATURES_OFF` (`feeding,moods`, say), as it does the AI keys with
+  `STEAM_ALLOW_API_KEYS`; a name it does not know stops the build. A feature can also wait for an
+  unlock, `"steam_dlc:<DLC App ID>"` (only for players who own that DLC; the app only asks Steam
+  and sells nothing), or one added from code with `Features.add_unlocker`. Only the build's own
+  settings can say a feature is there: a player's `user://buddy_config.json` or a `--config` file
+  can switch one off, but never on.
+- **Break reminders can be left out of a build** (`"break_reminders": false`), as an example of
+  an older feature behind the same switches: the menu item, the Settings card, the reminders and
+  their help all go.
+- **A Petting and treats card** on the Settings page: **Petting**, **Treats** and **Moods**, each
+  with a line on how it is used, shown only for the ones the build has.
+- **Six achievements**: Gentle Touch, Well Loved, Snack Time, A Bit of Everything and, kept
+  secret until found, Not Another Bite and Seeing Stars, in English, Simplified Chinese and
+  Japanese, with Steam icons. An achievement can now name the features it is about
+  (`"feature"` in `config/achievements.json`): a build without them neither shows nor gives it.
+
+### Changed
+- **A player's own settings file can no longer switch on what the build switched off**: the
+  older switches `allow_api_keys`, `achievements`, `steam_workshop`, `inbox_enabled` and
+  `accept_dropped_files` in `user://buddy_config.json` or a `--config` file can now only switch
+  those off. Before, a player could write `"allow_api_keys": true` in their own file and get the
+  AI keys back in a Steam build made without them.
+- The help pages can hold text for one feature only, between `@if <feature>` and `@end` lines.
+  *Using your buddy*, *The right-click menu* and *Settings* tell of petting, treats, moods and
+  break reminders that way, so a build that leaves them out says nothing of them.
+- The README, `docs/CUSTOMIZING.md` (a new "Features" section), `docs/STEAM.md` (the new
+  achievements, and which to leave out of Steamworks with which feature) and
+  `docs/MAKING_CHARACTERS.md` say all of the above. The new labels are in Simplified Chinese and
+  Japanese too, written with an AI model like the rest of those translations.
+- The desktop tour pets a mate with real mouse strokes and the wheel, and gives it a treat with a
+  middle-click (`x11_input.py` has `stroke` and `wheel` for it).
+
+### Checked
+- On Godot 4.8 RC 1: the 1161 headless checks (80 new: the list of features and both of its
+  layers, the shipped file, hand-written values, a player's own file and `--config` taking
+  features away but never giving them, the unlocks with a stand-in for Steam and its
+  DLC, a build without petting, treats, moods and break reminders leaving no trace in the menu,
+  the gestures, the Settings page, the help and the achievements; petting, treats, pokes and
+  moods, each buddy's mouth, all 14 buddies petted and fed with no pictures of their own, and
+  the new gestures side by side with the old ones, which work as before), the desktop tour (76:
+  5 new, which pet a mate with real mouse strokes and the wheel, and give it a treat with a
+  middle-click), the command-line check (47), the quit check (3 of 3 rounds) and the
+  `STEAM_FEATURES_OFF` step of the Steam job, run on a copy of the settings.
+- The app, with real mouse input and a look at a screenshot of each moment: Kori, Remix, Ember,
+  Sherlock, Biscuit and Twiga poked on one side, petted, fed until full up and poked until dizzy,
+  with no script error; the menu with **Pet** and **Give a treat**, and the Settings page's new
+  card in English and Japanese.
+- How much CPU a buddy standing about uses (`tools/perf/measure_cpu.py`, the best of three runs
+  of 20 seconds each, on a 4-core machine drawing in software), before and after: Kori 7.4% and
+  7.7% of one core, Remix 11.6% and 11.6%, three buddies 18.0% and 19.0%, Kori asleep 8.2% and
+  8.3%. That is the same within the spread from one run to the next (two runs before the change
+  gave Kori 7.9% and 7.4%): nothing new is done from frame to frame while nothing happens.
+  Without drawing (`--headless`, the app's own work alone), in runs taken turn about: Kori
+  1.5% to 1.6% of one core before and 1.5% to 1.6% after, three buddies 2.7% and 2.7%, Remix
+  3.7% and 3.8%. (One run after the change gave Kori 2.5%, with a peak of 19% for a second: in
+  that scenario Kori may still sit down or skate off, which reads pictures; the runs either side
+  of it gave 1.6%.)
+
+## Unreleased: Hana
+
+### New
+- **Hana**, a cheerful chibi anime girl, and now **the buddy a new mate starts as**: dark brown
+  hair pulled up into a big messy bun with long locks hanging by her face, big glossy brown eyes
+  with winged lashes, rosy cheeks, gold hoop earrings and a wide open smile, in a dark teal
+  sundress with a lace bodice and a tiered skirt that flares out. She stands on one foot with the
+  other kicked up behind her, making a peace sign beside her face. She breathes, blinks, swings
+  her kicked-up foot, wags her peace sign with a wink and tips her head with a happy squint;
+  skips about on both feet with her skirt swinging; sits on the floor with her skirt spread round
+  her to sway and hum a tune, music notes floating up; and naps there with her head tipped over
+  on to her hand. She dangles with her feet paddling when carried, and flings her arms up when
+  dropped. She bounces and pumps her peace sign on every beat of the built-in moves (**Peace
+  Sign**) and has three dances of her own: **Twirl** (four seconds: two spins on the spot with
+  her skirt flaring out and sparkles all round, a curtsy, and a wink), **Blown Kiss** (four
+  seconds: a sway, a kiss blown to you with a wink, hearts floating up from her hand) and
+  **Happy Hop** (two seconds: four hops from foot to foot). Her picture looks to the left, so her
+  pack says `"facing": "left"`. Pick her under **Character**, or start with
+  `-- --character hana`.
+- She is a **picture puppet**, like Rowan: her picture, supplied by the author, is in
+  `characters/hana/_source/reference.webp`, and the `make_frames.py` beside it takes it off its
+  navy background (and the shadow under her feet), cuts it into parts (her head and hair, the
+  two locks that hang by her face, the peace-sign arm in two pieces, her other arm, her body in
+  its dress, and each leg), paints in what each part covered, and moves, turns and bends the
+  parts with `tools/puppet_art.py`. Standing still she is the picture: inside the figure no pixel
+  of the first idle frame differs from it by more than 1 of 255 (`make_frames.py --check`). What
+  the picture does not have is painted by the script: eyelids, other mouths, her neck under her
+  chin, round shoulders under her arms, her bodice behind them, the legs she walks on (the one she
+  stands on, carried on up under her skirt), and hearts, music notes and sparkles. With every
+  animation loaded she takes about 104 MB (17 MB standing about); on disk, 8.3 MB. She has a
+  break reminder message of her own ("Time for a twirl!"), in English, Simplified Chinese and
+  Japanese.
+
+### Changed
+- **A new mate starts as Hana**, not Kori: `default_character` in `config/buddy_config.json`
+  (and the fallback in the code) is `hana`. A build can still choose any other buddy there, and
+  mates that already exist keep the buddy they are.
+- The README, the About page (in all three languages), the help, the guides and the AI
+  disclosure name Hana. Her picture is counted as AI-generated, like the others the author
+  supplied, so nine buddies are now made from AI-generated pictures. The README has a picture of
+  her in seven poses (`docs/hana.png`, drawn by `make_frames.py --showcase`), and
+  `docs/MAKING_CHARACTERS.md` points to her script for a person in a flared skirt on a dark
+  background.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again with all fifteen buddies: seven, then eight, with Hana
+  twirling in the round of the buddies' own dances.
+- The checks: Hana's own (name, height, facing left, ten clips, her dances in order, sizes and
+  lengths, and that she is the buddy a new mate starts as), her break reminder, and Hana in the
+  lists of bundled buddies and in the command-line check. The desktop tour checks that a fresh
+  start begins with Hana, then turns the mate into Kori for the menu (Hana has no actions) and
+  Kori's Skate Off; the Settings page's Break reminders check picks Kori the same way.
+
+## Unreleased: Twiga and Kibo
+
+### New
+- **Twiga**, a baby giraffe ("twiga" is Swahili for giraffe): yellow with brown patches, two
+  little ossicones with brown knobs, a fluffy orange-brown mane and forelock, pink-lined ears
+  and a small pink flower by her left ossicone, big glossy dark eyes, rosy cheeks, a cream
+  muzzle with a small smile, a cream belly and a thin tail with a brown tuft. She sits upright
+  like a toddler with her hind legs out in front, holding a leafy twig in both front hooves.
+  She breathes, blinks, swishes her tail, flicks an ear, sniffs a leaf of her twig and wriggles
+  her hooves; gets up on her hind legs to toddle about, her twig held to her chest; rests with
+  her legs folded under her and nibbles the top leaf of her twig, munching happily, then yawns
+  and looks about; and sleeps there sitting up, her head bowed low. She dangles her legs and
+  hangs on to her twig when carried, and flings everything up when dropped. She waves her twig
+  and kicks her hooves on every beat of the built-in moves (**Happy Hooves**) and has three
+  dances of her own, four seconds each: **Leaf Twirl** (up on her hind legs, two twirls with her
+  twig held high while leaves fly off it, a little bow, and down she plops in a puff of dust),
+  **Neck Sway** (her long neck sways from side to side like a reed, her eyes shut happily, music
+  notes floating up) and **Treetop Snack** (a leaf drifts down past her face; she stretches her
+  neck up, snaps it out of the air, munches it, gulps and is delighted). Pick her under
+  **Character**, or start with `-- --character twiga`.
+- **Kibo**, a baby gorilla: soft charcoal fur, a lighter grey face, chest, hands and feet, big
+  round ears, big glossy brown eyes, a wide smile, and a green vine bracelet with little leaves
+  round his left wrist. He sits facing you with his hands in his lap. He breathes, blinks,
+  twitches an ear, looks to one side, pats his tummy and wriggles his toes; gets up on his feet
+  to toddle sideways with his arms out for balance; lies on his tummy with his chin on his hands
+  to look about, yawn and rest his cheek; and naps curled up on his side with a little smile. He
+  is picked up under his arms like a toddler, legs dangling and kicking, and flings his arms up
+  when dropped. He claps twice a beat through the built-in moves (**Happy Claps**) and has three
+  dances of his own: **Chest Drum** (up on his feet, he drums on his chest with his fists,
+  hooting, then flings his arms up high with a hop, stars about him, and sits back down, proud)
+  and **Jungle Shuffle** (two shuffling steps left and two back, a bounce at the knees, a spin
+  and a "ta-da!"), four seconds each, and **Vine Swing** (eight seconds: a vine comes down, he
+  takes hold with the hand that has the bracelet, swings out and back with leaves flying, drops
+  to sit in a puff of dust and claps). Pick him under **Character**, or start with
+  `-- --character kibo`.
+- Both are **picture puppets**, like Pebble, Lark, Rowan and Biscuit. They come from one picture
+  of the two side by side, supplied by the author, who told us it is AI-generated: Twiga is its
+  left half (`characters/twiga/_source/reference.webp`) and Kibo its right
+  (`characters/kibo/_source/reference.webp`). Each is made from its half by the
+  `make_frames.py` beside it, with `tools/puppet_art.py`: the script takes the picture off its
+  paper, cuts it into parts, paints in what each part covered, and moves, turns and bends the
+  parts. Sitting still, each is the picture: inside the figure no pixel of the first idle frame
+  differs from it by more than 3 of 255 for Twiga and 4 for Kibo (`make_frames.py --check`).
+  What the picture does not have is painted by the script: eyelids, an open mouth, Twiga's legs
+  to stand on and the fur where her legs were, the sides of Kibo's body behind his arms, and
+  their props (leaves, hearts, notes, stars, a vine, dust). With every animation loaded Twiga
+  takes about 103 MB (15 MB sitting about) and Kibo about 140 MB (16 MB); on disk they take
+  6.5 MB and 7.4 MB. Both rebuild to the same files.
+
+### Changed
+- The README, the About page, the help, the guides and the AI disclosure name Twiga and Kibo:
+  with Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula, eight buddies are now made from
+  AI-generated pictures (the disclosure's note for Steam's survey still said five; it says
+  eight now), and their picture is in the repository. The README has a picture of each in
+  eight poses (`docs/twiga.png`, `docs/kibo.png`), drawn by `make_frames.py --showcase`; Twiga's
+  script has that option now, and makes the same sheets as before. `docs/MAKING_CHARACTERS.md`
+  points to Twiga's script for an animal that sits up holding something and has a long neck,
+  and to Kibo's for one that faces you.
+- With the mates that meet up and the break reminders (below), Twiga and Kibo meet up and dance
+  with the other mates as any buddy does, and each has a break reminder message of its own
+  ("Reach for the treetops!" and "Swing into a break!"), in English, Simplified Chinese and
+  Japanese; either can remind you with any of its dances, its plain one too. The Chinese and
+  Japanese About pages name them as the English one does. Neither has an action.
+- The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
+  (`docs/buddies.gif`) are recorded again and show all fourteen buddies, seven at a time:
+  Twiga and Kibo are new in them, and Kibo drums on his chest in the round of the buddies' own
+  dances. The tour is recorded on the app with the changes below, so its Settings page has the
+  new switches, the break reminders and the language, and with the fixes below, so its About
+  page says the translations are AI-made.
+
+### Fixed
+- **Biscuit and Frankie have break reminder messages of their own** ("Woof!" and "It's
+  alive!"), in English, Simplified Chinese and Japanese. They were the only buddies that come
+  with the app to say just the usual "Time for a break!", though the break reminders (below)
+  promise each its own. A check now goes through every buddy that comes with the app, so a new
+  one cannot be missed.
+- **An achievement no longer hides a break reminder.** The dance a reminder starts can win an
+  achievement (First Dance, say), and the achievement's note took the reminder's place at once:
+  the message was never seen, and five seconds later **Remind me again in 5 minutes** had gone
+  from the menu as well. Now a note that comes while a reminder is showing waits until the
+  reminder has gone (after 20 seconds, or when the buddy is clicked).
+- **The Chinese and Japanese translations are said to be AI-made** in the AI disclosure
+  (`docs/AI_DISCLOSURE.md`, its suggested answer for Steam's content survey too), on the About
+  page, in all three languages, and in the README's "Made with AI"; the help and the README's
+  known limitations said so already. **The Steam guide** (`docs/STEAM.md`) still said the app
+  was in English and to upload only `english.vdf`: it now says to tick English, Simplified
+  Chinese and Japanese for the interface, to upload all three rich presence files, and where
+  the translated achievement names are for Steamworks.
+- **Reset to defaults asks the right question in every language.** The project's
+  `config/labels.json` still had the question's old English wording (before the floor, the
+  language and the break reminders), and a label there that differs from its default wins over
+  the translation, so Chinese and Japanese users saw the old English question. It now matches
+  the default, and a new check makes sure every label in that file does. The guide to making
+  characters says that a buddy shipped with the app needs a break reminder message of its own.
+
+### Checked
+- On Godot 4.8 RC 1, together with the mates that meet up, the actions, the floor, the break
+  reminders and the languages (below): the 1081 headless checks (22 of them Twiga's and Kibo's
+  own, and their turns in the library, the simulated-life and the every-buddy collision
+  checks; 5 for the fixes above), the command-line check, where `--check-character` says
+  "Everything looks good" for both (47), the desktop tour (71), the quit check (3 of 3 rounds,
+  with fourteen buddies), and the app with Twiga, Kibo, Biscuit and Kori as mates meeting up
+  and dancing together, for a minute on the desktop and half a minute in one window, and with
+  Frankie in Kori's place for 40 seconds more, with no script error.
 
 ## Unreleased: mates that notice each other, actions, the floor, break reminders, Chinese and Japanese
 
