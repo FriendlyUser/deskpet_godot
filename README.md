@@ -25,6 +25,12 @@ everything needed to make, change, brand and ship buddies of your own:
   then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
   Two buddies on one screen can play together too: one counts while the other hides. Every
   buddy can play, and each of the two games can be left out of a build or switched off.
+- **Fishing**: a pond appears on the floor beside your buddy, and it casts its line and waits, a
+  good while, while the float bobs and something nibbles. At last a bite: it leans back and reels
+  in, and lands an old boot or a coin on the bank, where it tumbles and bounces off whatever it
+  hits, buddies too. Click a boot to kick it about, or a coin to pick it up. Every buddy that
+  comes with the app fishes rod in hand, with animations of its own for it; one you make yourself
+  props its rod on a forked stick, unless you give it fishing clips too.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
@@ -403,7 +409,7 @@ never does that, so none of the gestures can be taken for another. On a phone, *
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, choose the character and size, add more mates, open
+do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, play hide and seek or **Go fishing**, choose the character and size, add more mates, open
 **Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
 bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
 and click-through on and off.
@@ -429,6 +435,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo. |
 | **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
+| **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
 | **Language** | English, 简体中文, 日本語, or like the computer. |
@@ -554,6 +561,10 @@ engine/                what the mates do, with no drawing in it
   particle.gd, particle_system.gd
                        notes, sparkles, hearts, confetti
   mate_brain.gd        the brain: walking, sitting, dancing, being carried, falling
+  hide_and_seek.gd     a game of hide and seek among the bushes
+  fishing.gd, fishing_catch.gd, fishing_rod.gd
+                       fishing at a pond, the boots and coins it lands (and their physics),
+                       and where the rod is
 character_system/      how characters are found, loaded and drawn
   character_base.gd    the base class of every character
   drawn_character.gd, painter.gd
@@ -574,6 +585,13 @@ toolkit/               making and changing buddies, with no windows in it
                        the user's own Gemini / Anthropic key, and the requests that use it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
   mate_room.gd         the room the mates share on a phone (and with --inside)
+  hide_and_seek_view.gd, bush_art.gd
+                       the bushes, each in a window of its own, and how they are drawn
+  fishing_view.gd, fishing_art.gd
+                       the pond and the catches, each in a window of its own, and how they,
+                       the rod, the line and the float are drawn
+art/                   pictures the app draws that are not a buddy's: the bushes, the pond, the
+                       boot and the coin, each folder with the script that made them in _source
 characters/            the characters that come with the app
   hana/                Hana the anime girl, the buddy a new mate starts as: a picture puppet
                        made from the picture in its _source folder by the script beside it
@@ -802,8 +820,10 @@ image generator, and Twiga and Kibo from an AI-generated picture the author supp
 from another**: a script cuts each picture into parts and animates them, so what you see of those
 nine is AI-generated artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated
 reference pictures that are not in the app; they, Kori and Ember are drawn by scripts, out of
-shapes, and Remix by the app's own code. No AI sound or video generator was used.
-The details, and how the app's own optional AI features work, are in
+shapes, and Remix by the app's own code. The bushes of hide and seek are cut out of an
+AI-generated picture the author supplied, and the pond, the old boot and the coin of fishing out
+of pictures the author supplied, counted here as AI-generated. No AI sound or video generator
+was used. The details, and how the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
 ## Open-source licenses

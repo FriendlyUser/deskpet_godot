@@ -12,7 +12,8 @@ the colour of the hand there, and the line running down to a float on a pond in 
 The first picture of each row is the idle clip, for comparison. A small cross marks the grip
 (--no-marks leaves it out). Needs numpy and pillow.
 
-How the app draws the rod (ui/fishing_art.gd, which must stay the same as ROD below): the
+How the app draws the rod (engine/fishing_rod.gd and ui/fishing_art.gd, which must stay the same
+as ROD below): the
 grip is in the clip's frame pixels, like its "anchor"; the rod runs from ROD_BUTT heights
 behind the grip to ROD_LENGTH heights ahead of it, at ROD_HOLD_ANGLE degrees above level
 (fish_hold) or ROD_REEL_ANGLE degrees, bent towards the line (fish_reel). A height is how tall
@@ -27,7 +28,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-# The rod, in the buddy's heights and degrees (the same numbers as ui/fishing_art.gd).
+# The rod, in the buddy's heights and degrees (the same numbers as engine/fishing_rod.gd).
 ROD_LENGTH = 1.0         # from the grip to the tip
 ROD_BUTT = 0.2           # from the grip back to the end of the handle
 ROD_HANDLE = 0.08        # how far the cork handle goes on past the grip
@@ -66,10 +67,13 @@ def load_frames(folder, key, entry):
             for i in range(count)]
 
 
-def content_height(frame):
-    alpha = np.asarray(frame)[..., 3] > 0
+def content_height(frames):
+    """How tall the buddy is in [frames], as the app measures it (SpriteCharacter's height): from
+    the highest row any of the frames draws in to the lowest, leaving out faint edges (alpha 12 or
+    less), in the frames' own pixels."""
+    alpha = np.max([np.asarray(f)[..., 3] for f in frames], axis=0) > 12
     rows = np.nonzero(alpha.any(axis=1))[0]
-    return float(rows[-1] - rows[0] + 1) if len(rows) else float(frame.height)
+    return float(rows[-1] - rows[0] + 1) if len(rows) else float(frames[0].height)
 
 
 def rod_points(grip, forward, angle, bend, h):
@@ -190,8 +194,10 @@ def main():
     manifest = json.loads((args.pack / "character.json").read_text())
     clips = manifest["clips"]
     forward = -1 if manifest.get("facing") == "left" else 1
-    idle = load_frames(args.pack, "idle", clips["idle"])[0]
-    idle_h = content_height(idle) * clips["idle"].get("scale", 1.0)
+    idle_frames = load_frames(args.pack, "idle", clips["idle"])
+    idle = idle_frames[0]
+    idle_h = content_height(idle_frames)
+    idle_anchor = clips["idle"].get("anchor", [idle.width / 2, idle.height])
     keys = [args.clip] if args.clip else [k for k in ("fish_hold", "fish_reel") if k in clips]
     if not keys:
         raise SystemExit(f"{args.pack} has no fish_hold or fish_reel clip yet (try --clip idle --grip x,y)")
@@ -208,9 +214,10 @@ def main():
             continue
         reeling = key == "fish_reel" or args.reel
         picks = [frames[min(len(frames) - 1, i * len(frames) // args.frames)] for i in range(args.frames)]
+        # The idle frame for comparison, at this clip's size, with the grip where it is from the feet.
+        idle_grip = [idle_anchor[i] / scale + (grip[i] - anchor[i]) for i in (0, 1)]
         cells = [scene(idle.resize((max(1, round(idle.width / scale)), max(1, round(idle.height / scale)))),
-                       [v / scale for v in clips["idle"].get("anchor", [idle.width / 2, idle.height])], grip, forward, h,
-                       reeling, not args.no_marks)[0]]
+                       [v / scale for v in idle_anchor], idle_grip, forward, h, reeling, not args.no_marks)[0]]
         missed = 0
         for f in picks:
             cell, held = scene(f, anchor, grip, forward, h, reeling, not args.no_marks)

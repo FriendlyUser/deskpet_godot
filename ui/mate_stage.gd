@@ -466,6 +466,16 @@ func _pointer() -> Vector2:
 	return Vector2(pointer_on_screen())
 
 
+## Where [param event] happened, in the units the brain works in (see [method _pointer]). For a
+## click on something that is not the mate (a bush, a catch): the pointer's last known place is
+## only looked up once a frame, so while the app rests at a few frames a second it can be well
+## behind where the click was.
+func _event_point(event: InputEventMouse) -> Vector2:
+	if inside:
+		return event.position
+	return Vector2(window.position) + event.position
+
+
 ## Where the pointer is on the screen ([method pointer_on_screen]; tests put it where they want).
 func _screen_pointer(max_age: float) -> Vector2i:
 	return pointer_on_screen(max_age)
@@ -620,8 +630,8 @@ func set_paused(on: bool) -> void:
 
 ## How busy the mate is, for the frame-rate governor ([method BuddyDesktopApp.choose_frame_rate]):
 ## 2 when it moves (walking, dancing, carried, falling, sparkling, or pointed at), 1 when it
-## rests (standing or sitting), 0 asleep (the slow "Z"s floating up do not wake the governor),
-## and -1 while paused.
+## rests (standing, sitting, or fishing while it waits for a bite), 0 asleep (the slow "Z"s
+## floating up do not wake the governor), and -1 while paused.
 func activity() -> int:
 	if paused:
 		return -1
@@ -634,6 +644,9 @@ func activity() -> int:
 			return 0
 		MateBrain.State.IDLE, MateBrain.State.SIT:
 			return 1
+		MateBrain.State.FISH:
+			# Waiting for a bite is resting; casting, a bite and reeling in are not.
+			return 2 if brain.fishing_busy else 1
 	return 2
 
 
@@ -664,9 +677,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Behind a bush in hide and seek: a click here is on the bush. (Inside a room the
 			# bushes take their own clicks.)
 			if not inside and button.pressed:
-				app.click_game_at(_pointer())
+				app.click_game_at(_event_point(button))
 				window.set_input_as_handled()
 			return
+		if button.button_index == MOUSE_BUTTON_LEFT and button.pressed and not _pressed:
+			# A boot or a coin fished out, lying in front of the mate: the click is on it, whichever
+			# window the system put on top. (Inside a room the catches are drawn behind the mates, so
+			# there a press on the mate's body, the box catches come to rest against, is the mate's.)
+			var caught := app.catch_at(_event_point(button))
+			if caught != null and not (inside and FishingCatch.mate_box(brain).has_point(_event_point(button))):
+				app.click_catch(caught, _event_point(button))
+				window.set_input_as_handled()
+				return
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			_stroke.reset()
 			if button.pressed:
@@ -806,6 +828,12 @@ func announce(title: String, text: String) -> void:
 	_reminder_until = 0  # (any reminder has gone, and this note is not one)
 	view.announce(title, text)
 	brain.celebrate()
+
+
+## Shows a note as [method announce] does, but only once the note showing now, and any waiting
+## before this one, have gone.
+func announce_after(title: String, text: String) -> void:
+	_waiting_notes.append([title, text])
 
 
 ## A break reminder ([BreakReminders]): the mate does [param act] to catch the eye (see

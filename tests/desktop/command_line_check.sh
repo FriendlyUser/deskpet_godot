@@ -10,7 +10,8 @@
 #
 # Linux only: the starts need a display (it uses xvfb-run when there is none), and the
 # exported files are checked with Python's Pillow (pip install pillow). Exits with 1 if anything
-# fails. Nothing outside a temporary folder is touched: HOME points into it for the run.
+# fails. Nothing outside a temporary folder is touched: HOME, and the XDG folders Godot keeps user
+# data in when they are set, point into it for the run.
 set -u
 cd "$(dirname "$0")/../.."
 if ! python3 -c "import PIL" 2> /dev/null; then
@@ -22,6 +23,7 @@ GODOT=${GODOT:-godot}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK/home"
+export XDG_DATA_HOME="$HOME/.local/share" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 mkdir -p "$HOME"
 OUT="$WORK/out"
 mkdir -p "$OUT"
@@ -117,9 +119,14 @@ run 2 "--config with a missing file is refused (exit 2)" "-" -- --config /no/suc
 run 2 "--character without a value is refused (exit 2)" "-" -- --character
 
 for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "--fresh --hide-and-seek" \
-		"--fresh --inside --character pebble --hide-and-seek"; do
+		"--fresh --inside --character pebble --hide-and-seek" "--fresh --fish-soon --verbose" \
+		"--fresh --inside --character pebble --fish-soon --verbose"; do
+	# Fishing runs go on long enough for a catch to land and lie about (and say so, with --verbose),
+	# so that what quits with it is a catch's window and its physics too.
+	frames=180
+	case "$args" in *--fish-soon*) frames=900 ;; esac
 	# shellcheck disable=SC2086
-	timeout 120 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after 180 --path . -- $args > "$OUT/start.log" 2>&1
+	timeout 180 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after $frames --path . -- $args > "$OUT/start.log" 2>&1
 	code=$?
 	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
 		ok "starts and quits cleanly: $args"
@@ -127,6 +134,11 @@ for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "
 		bad "starts and quits cleanly: $args (exit $code)"
 		grep -E "SCRIPT ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
 	fi
+	case "$args" in
+		*--fish-soon*)
+			if grep -q "Fishing: caught" "$OUT/start.log"; then ok "and lands a catch first: $args"
+			else bad "lands no catch before it quits: $args"; fi ;;
+	esac
 done
 
 echo

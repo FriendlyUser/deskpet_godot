@@ -63,7 +63,7 @@ glint. Asleep, the top point flops forward over his brow.
 eyes with a dark rim, two shines and a heavy upper lash, which blink, widen, half close, wink,
 go cross-eyed and spin (seeing stars); thick, confident brows; rosy cheeks; a small purple
 diamond painted under his near eye; and a mouth that smirks, smiles, grins, laughs, says "o",
-goes flat when he is cross, or wobbles.
+goes flat when he is cross, wobbles, or clenches its teeth when he strains.
 
 **Under it.** A white ruff of eight pointed petals lying over his shoulders, with a gold bead
 on every tip; a tunic of red and yellow diamonds whose jagged hem follows the diamonds, with a
@@ -76,8 +76,8 @@ up is in front of him.
 **His marotte.** A stick with a gold cap on its foot and, on top, a ball in red, yellow and
 teal gores with a gold band round its middle and a gold knob. He holds it in his near hand, as
 in his portrait; it can be thrown, spun on its stick, held in his other hand, or hung on his
-belt behind his far hip when he needs both hands (juggling, cartwheels). When it "talks" in the
-puppet show, little lines flicker round it.
+belt behind his far hip when his hands are busy (juggling, cartwheels, fishing). When it "talks"
+in the puppet show, little lines flicker round it.
 
 **The rest.** Juggling balls in violet, sky blue and apple green, a banana peel, dizzy stars,
 puffs of dust, confetti, musical notes and sparkles.
@@ -96,20 +96,28 @@ puffs of dust, confetti, musical notes and sparkles.
 | `dance_juggling_act_10x8.webp` | **Juggling Act**, eight beats: three balls in a cascade over his head; then one thrown high comes down and sits on top of his hood, and he looks up at it cross-eyed with his arms flung up, ta-da; a nod bounces it off, and he catches it. |
 | `drag_8x1.webp` | Being carried: legs kicking, arms waving, his marotte flailing, bells ringing, a nervous grin. |
 | `fall_6x1.webp` | Dropping through the air: arms up, eyes wide, the points of his hood streaming up and the hem of his tunic lifting. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: standing as usual, the rod held out over the water in his far hand, his other hand on his hip and his marotte hung on his belt. He watches the float, breathes slowly and blinks. |
+| `fish_reel_10x2.webp` | Reeling in a catch: leaning back, braced, his eyes squeezed shut and his teeth clenched, he hauls on the rod in small tugs, his other arm out behind him. |
 
 Clip dances get no motion from the app, so the hops are drawn in. At the usual 120 BPM
 Cartwheels and Juggling Act last four seconds.
+
+For fishing, the app draws the rod, its line and float, the pond and the catch, the same for
+every buddy, over him. `"grip"` in the entries of `fish_hold` and `fish_reel` in
+`character.json` is where the rod is held, in the frames' own pixels like the anchor; in the
+script it is `HOLD_GRIP` and `REEL_GRIP`, in units, and his hand is put there in every frame.
+His near arm is too short to reach across him to the rod, so he holds it in his far hand.
 
 ## Size and memory
 
 The app keeps every frame of a clip it is showing unpacked in memory. A frame that is the same
 as the one before is saved once and shown for longer, but the points of his hood are never quite
 still, so every frame is a frame of its own. With every clip loaded at once Jester takes about
-140 MB; standing about, with only his idle clip, about 30 MB. He is drawn at 0.86 saved pixels
+150 MB; standing about, with only his idle clip, about 30 MB. He is drawn at 0.86 saved pixels
 to a unit (`DENSITY`), about one and a half times the size he is shown at 100%. His own dances
-are saved smaller still (the last number of their lines in `CLIPS`: 65%, 62% and 58%), and
-`character.json` gives each a `scale` that draws it back up to full size. On disk the pack is
-about 6 MB.
+are saved smaller still (the last number of their lines in `CLIPS`: 65%, 62% and 58%), and so
+are his fishing clips (75%); `character.json` gives each a `scale` that draws it back up to
+full size. On disk the pack is about 6.5 MB.
 
 `"height"` in `character.json` (208, `HEIGHT` in the script) is how tall the app draws the idle
 clip, the swing of his hood's points and his little hop included; that makes Jester standing
@@ -118,7 +126,8 @@ still about 200 pixels tall at 100%.
 ## Changing things
 
 Each clip is a function in the second half of `make_frames.py` (`idle`, `walk`, `sitting`,
-`asleep`, `dance`, `juggling`, `cartwheels`, `banana_slip`, `carried`, `falling`). It is given
+`asleep`, `dance`, `juggling`, `cartwheels`, `banana_slip`, `carried`, `falling`, `fish_hold`,
+`fish_reel`). It is given
 the time in seconds and returns a pose: only what differs from `BASE`, which lists every
 setting. The ones used most:
 
@@ -128,7 +137,9 @@ setting. The ones used most:
   as if his head turned)
 - `front_hand`, `back_hand`: where his wrists are, in the units of his upper body (`None`
   puts his near hand in front of him and his far hand on his hip), with `front_grip`,
-  `back_grip`, and `front_elbow`, `back_elbow` (left alone, an elbow bends outwards)
+  `back_grip`, and `front_elbow`, `back_elbow` (left alone, an elbow bends outwards);
+  `holding(pose, side, point)` gives the wrist that puts a hand at a point of the scene however
+  the rest of him moves (his hand on the fishing rod)
 - `marotte`: which hand holds it (`hand`), how it leans (`angle`), and its `spin` and `talk`;
   `None` when it is out of his hands; `tucked` hangs it on his belt; `ball`, `ball_b`: a
   juggling ball on his near or far hand

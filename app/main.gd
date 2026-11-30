@@ -64,6 +64,11 @@ var fullscreen: FullscreenWatch
 ## The game of hide and seek going on, or null ([HideAndSeek]; shown by a [HideAndSeekView]).
 var hide_and_seek: HideAndSeek
 var _seek_view: HideAndSeekView
+## Every mate fishing ([Fishing]), and what has been fished out and lies about ([FishingCatch]),
+## both shown by a [FishingView] while there are any.
+var fishing: Array[Fishing] = []
+var catches: Array[FishingCatch] = []
+var _fishing_view: FishingView
 
 var _release_timer: Timer
 var _minute_timer: Timer
@@ -87,6 +92,15 @@ var _bumped_frame := -1
 # True while the dance party asked for on the command line (--dance) is on: nobody started it,
 # so what the mates dance in it is not counted towards the achievements.
 var _party_from_options := false
+# --fish: the mate to send fishing once it has landed (every mate drops in from above as the app
+# starts). And --fish-soon: bites come ten times as soon for the whole run, so nothing caught in it
+# counts towards the achievements.
+var _fish_once_landed: MateStage
+var _quick_bites := false
+# While one thing done counts towards several achievements at once ([method _count_together]), and
+# the stage that has told one unlocked by it: a second is told after the first, not in its place.
+var _counting_together := false
+var _told_together: MateStage
 # The fastest screen's refresh rate, once looked up (see _fastest_refresh); -1 until then.
 var _refresh := -1.0
 
@@ -104,7 +118,8 @@ func _ready() -> void:
 	Log.verbose = options.verbose or OS.is_stdout_verbose()
 	Platform.force_inside = options.inside
 	if options.help:
-		print(CommandLine.HELP_TEXT + "\n" + Credits.line())
+		# (Only the options for what the build has: --fish in a build without fishing does nothing.)
+		print(CommandLine.help_text(BuddyConfig.load_all(options.config_file)) + "\n" + Credits.line())
 		get_tree().quit()
 		return
 
@@ -339,9 +354,23 @@ func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
 	if stage == null and not stages.is_empty():
 		stage = stages[0]
 	if stage != null:
-		stage.announce(title, definition.shown_name())
+		if _counting_together and _told_together == stage:
+			stage.announce_after(title, definition.shown_name())
+		else:
+			stage.announce(title, definition.shown_name())
+			_told_together = stage if _counting_together else null
 	elif _studio != null:
 		_studio.call("say", "%s: %s" % [title, definition.shown_name()])
+
+
+## Counts one thing done towards each of [param stats]: should that unlock two achievements at once
+## (the tenth catch, and the first coin), each is told in turn.
+func _count_together(stats: PackedStringArray) -> void:
+	_counting_together = true
+	for stat in stats:
+		achievements.add(stat)
+	_counting_together = false
+	_told_together = null
 
 
 # ---- Ghost mode, full-screen games, and the frame rate ---------------------------------------
@@ -364,7 +393,17 @@ func _apply_fullscreen() -> void:
 	var covered: Array[Rect2i] = fullscreen.covered if fullscreen != null else []
 	for stage in stages:
 		stage.set_paused(settings.pause_for_fullscreen and FullscreenWatch.in_the_way(stage.screen_rect(), covered))
+	if _fishing_view != null:
+		_fishing_view.set_covered(_covered_by_games())  # (a boot or a coin lying there goes out of sight)
 	apply_taskbar()
+
+
+# Where a full-screen game or video is that the mates get out of the way of (none when they do not).
+func _covered_by_games() -> Array[Rect2i]:
+	var none: Array[Rect2i] = []
+	if fullscreen == null or not settings.pause_for_fullscreen:
+		return none
+	return fullscreen.covered
 
 
 ## Keeps every mate's window out of the taskbar, or puts them back in, as
@@ -393,6 +432,9 @@ func _update_frame_rate() -> void:
 		busiest = maxi(busiest, stage.activity())
 	if hide_and_seek != null and hide_and_seek.lively():
 		busiest = 2
+	for caught in catches:
+		if caught.moving():
+			busiest = 2
 	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
 	var rate := choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
 	Engine.max_fps = rate
@@ -580,7 +622,7 @@ func _spawn_saved_mates() -> void:
 	start_as_asked()
 
 
-## Carries out --dance, --nap and --hide-and-seek: for showing the mates off, and for measuring
+## Carries out --dance, --nap, --hide-and-seek and --fish: for showing the mates off, and for measuring
 ## what each costs.
 ## The first two count towards no achievement (Party Starter, Nap Time...): nobody started that
 ## party or caught that nap, it was asked for on the command line.
@@ -599,6 +641,11 @@ func start_as_asked() -> void:
 			start_hide_and_seek(partner, stages[0])
 		else:
 			start_hide_and_seek(stages[0])
+	if options.fish and not stages.is_empty():
+		if options.fish_soon:
+			Fishing.wait_scale = 0.1
+			_quick_bites = true
+		_fish_once_landed = stages[0]  # (see _process)
 	achievements.enabled = counting
 
 
@@ -647,8 +694,12 @@ func _spawn(mate: MateSettings, fraction: float = -1.0) -> MateStage:
 
 func _process(delta: float) -> void:
 	bump_mates(delta)
+	if _fish_once_landed != null:
+		_fish_when_landed()
 	if hide_and_seek != null:
 		_play_hide_and_seek(delta)
+	if not fishing.is_empty() or not catches.is_empty() or _fishing_view != null:
+		_go_fishing(delta)  # (and once all is gone, its windows go: see _drop_fishing)
 
 
 ## Lets the mates that share a screen (or the room) bump into each other ([MateCrowd]). Called
@@ -691,6 +742,8 @@ func add_mate(id: String) -> void:
 ## screen that was then unplugged, or got lost some other way (from the tray icon).
 func call_mates_back() -> void:
 	stop_hide_and_seek()  # (a mate behind a bush comes out first)
+	for each in fishing:
+		each.stop()
 	for i in range(stages.size()):
 		stages[i].place_on_screen((i + 1.0) / (stages.size() + 1.0))
 
@@ -701,6 +754,7 @@ func remove_mate(stage: MateStage) -> void:
 		return
 	if hide_and_seek != null and hide_and_seek.has_player(stage.brain):
 		stop_hide_and_seek()
+	_drop_fishing(stage.brain)
 	settings.mates.erase(stage.settings)
 	meet_ups.remove(stage.brain)
 	if room != null:
@@ -712,6 +766,7 @@ func remove_mate(stage: MateStage) -> void:
 		# instead, and that mate's own window goes.
 		var last: MateStage = stages[stages.size() - 1]
 		stage.take_over_from(last)
+		stage.view.fishing = last.view.fishing  # (still fishing, it draws its rod in its new window)
 		stages.erase(last)
 		last.brain = null  # the main window's stage drives it now
 		last.window.queue_free()
@@ -731,6 +786,10 @@ func remove_mate(stage: MateStage) -> void:
 ## (and says why above the mate) when there is no room on the floor for the bushes.
 func start_hide_and_seek(hiding: MateStage, seeking: MateStage = null) -> bool:
 	stop_hide_and_seek()
+	# (A mate fishing puts its rod away to play.)
+	for player in [hiding, seeking]:
+		if player != null:
+			_drop_fishing((player as MateStage).brain)
 	var mode := HideAndSeek.Mode.MATES if seeking != null else HideAndSeek.Mode.PLAYER
 	if not HideAndSeek.switched_on(mode, settings) or hiding.brain == null or hiding.paused:
 		return false
@@ -830,6 +889,163 @@ func _on_seek_event(what: String, tries: int) -> void:
 			achievements.add("mate_seeks")
 
 
+# ---- Fishing ---------------------------------------------------------------------------
+
+## Sends [param stage]'s mate fishing ([Fishing]): a pond appears beside it, on the side with room
+## and clear of anyone else fishing there (it walks over to where there is room, if it must).
+## Returns false (and says why above the mate) when there is no room for a pond anywhere on its
+## floor, or it is not on the floor (with gravity off); and false when fishing is switched off, or
+## the mate is hidden in a game, carried, or hidden for a full-screen game.
+func start_fishing(stage: MateStage) -> bool:
+	if not Fishing.switched_on(settings) or stage.brain == null or stage.paused or stage.brain.hidden:
+		return false
+	if hide_and_seek != null and hide_and_seek.has_player(stage.brain):
+		stop_hide_and_seek()
+	_drop_fishing(stage.brain)
+	if stage.brain.on_floor() and not Fishing.stands_on_floor(stage.brain):
+		stage.view.announce(Labels.text("fish.title"), Labels.text("fish.no_floor"))
+		return false
+	var taken := _fishing_taken(stage.brain)
+	var where := Fishing.plan(stage.brain, room != null, taken)
+	if where.is_empty():
+		stage.view.announce(Labels.text("fish.title"), Labels.text("fish.no_room"))
+		return false
+	var session := Fishing.new(stage.brain)
+	# (Listened to from the start: a buddy that fishes where it stands has its pond at once.)
+	session.happened.connect(_on_fish_event.bind(session))
+	session.landed.connect(func(caught: FishingCatch) -> void: catches.append(caught))
+	if not session.begin(where, taken):
+		return false
+	fishing.append(session)
+	stage.view.fishing = session
+	stage.redraw()
+	if _fishing_view == null:
+		_fishing_view = FishingView.new()
+		_fishing_view.name = "Fishing"
+		add_child(_fishing_view)
+		_fishing_view.setup(self)
+		_fishing_view.set_covered(_covered_by_games())
+	Log.info("Fishing: %s goes fishing" % stage.character.id)
+	return true
+
+
+# The floor others fishing beside [param brain] use already (see Fishing.plan).
+func _fishing_taken(brain: MateBrain) -> Array[Vector2]:
+	var taken: Array[Vector2] = []
+	for session in fishing:
+		if session.brain != brain and session.running() and MateCrowd.same_place(session.brain, brain) \
+				and absf(session.brain.floor_y - brain.floor_y) <= 1.0:
+			taken.append(session.span())
+	return taken
+
+
+## Has [param stage]'s mate put its rod away, if it is fishing (the pond dries up).
+func stop_fishing(stage: MateStage) -> void:
+	var session := fishing_of(stage)
+	if session != null:
+		session.stop()
+
+
+## [param stage]'s mate's fishing, or null when it is not fishing.
+func fishing_of(stage: MateStage) -> Fishing:
+	for session in fishing:
+		if stage != null and session.brain == stage.brain and session.running():
+			return session
+	return null
+
+
+## A click on [param caught] at [param at] (in the mates' units): a boot is kicked, a coin picked up.
+func click_catch(caught: FishingCatch, at: Vector2) -> void:
+	caught.click(at)
+
+
+## The catch lying at [param at] (in the mates' units), the one on top where several overlap, or
+## null.
+func catch_at(at: Vector2) -> FishingCatch:
+	for i in range(catches.size() - 1, -1, -1):
+		if catches[i].picked < 0.0 and catches[i].hit(at):
+			return catches[i]
+	return null
+
+
+## Moves the fishing and the catches on, once every mate has moved.
+func _go_fishing(delta: float) -> void:
+	var brains: Array = []
+	for stage in stages:
+		if stage.brain != null and not stage.paused:
+			brains.append(stage.brain)
+	for session in fishing.duplicate():
+		var stage := stage_of(session.brain)
+		if stage == null:
+			fishing.erase(session)  # (its mate was taken away)
+			continue
+		if stage.paused:
+			session.stop()
+		session.update(delta, brains)
+		if not session.running():
+			fishing.erase(session)
+			if stage.view.fishing == session:
+				stage.view.fishing = null
+			stage.redraw()
+	FishingCatch.step(catches, brains, delta)
+	if _fishing_view != null:
+		_fishing_view.refresh()
+		if fishing.is_empty() and catches.is_empty():
+			_fishing_view.close()
+			_fishing_view.queue_free()
+			_fishing_view = null
+
+
+## Ends [param brain]'s fishing at once, without packing up (it is going away, or off to play).
+func _drop_fishing(brain: MateBrain) -> void:
+	for session in fishing.duplicate():
+		if session.brain == brain:
+			fishing.erase(session)
+			var stage := stage_of(brain)
+			if stage != null and stage.view.fishing == session:
+				stage.view.fishing = null
+				stage.redraw()
+			brain.stop_fishing()
+
+
+## --fish: sends the first mate fishing once it has landed (see start_as_asked).
+func _fish_when_landed() -> void:
+	var stage := _fish_once_landed
+	if not stages.has(stage) or stage.brain == null:
+		_fish_once_landed = null  # (it went before it landed)
+	elif stage.brain.on_floor():
+		_fish_once_landed = null
+		if start_fishing(stage) and not _quick_bites:
+			fishing_of(stage).first_wait = Fishing.WAIT.y  # (see Fishing.first_wait)
+
+
+## Says what was caught, and counts it towards the achievements.
+func _on_fish_event(what: String, detail: String, session: Fishing) -> void:
+	if what == "no_room":
+		# (Its walk to the pond was cut short, and there was no room where it ended up.)
+		var at := stage_of(session.brain)
+		if at != null:
+			at.view.announce(Labels.text("fish.title"), Labels.text("fish.no_room"))
+		return
+	if what == "fish" and not _quick_bites:
+		# (Its pond has come: it has gone fishing. An achievement's note goes above it.)
+		_last_active = session.brain
+		achievements.add("fishing_trips")
+		return
+	if what != "catch":
+		return
+	Log.info("Fishing: caught %s" % ("a coin" if detail == "coin" else "an old boot"))
+	# What it caught, above the mate (unless a break reminder shows there: that matters more)...
+	var stage := stage_of(session.brain)
+	if stage != null and not stage.reminding():
+		stage.view.announce(Labels.text("fish.title"), Labels.text("fish.coin" if detail == "coin" else "fish.boot"), 2.5)
+	if _quick_bites:
+		return
+	# ...and then the achievements: the note of one unlocked takes its place, above this mate.
+	_last_active = session.brain
+	_count_together(PackedStringArray(["catches", "coins" if detail == "coin" else "boots"]))
+
+
 ## Starts or stops the dance party.
 func set_party(on: bool) -> void:
 	_party_from_options = false
@@ -891,12 +1107,20 @@ func apply_settings() -> void:
 			StudioUI.ScaleFollower.rescale(studio_window)
 	if hide_and_seek != null and not HideAndSeek.switched_on(hide_and_seek.mode, settings):
 		stop_hide_and_seek()  # (switched off on the Settings page)
+	if not Fishing.switched_on(settings):
+		# (Switched off on the Settings page: the rods go, and what lies about fades away at once.)
+		for each in fishing:
+			each.stop()
+		for c in catches:
+			c.age = maxf(c.age, FishingCatch.LONGEST_SECONDS)
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)
 			var on_top := settings.always_on_top and not stage.paused
 			if stage.window.always_on_top != on_top:
 				stage.window.always_on_top = on_top
+		if _fishing_view != null:
+			_fishing_view.set_on_top(settings.always_on_top)
 		if fullscreen != null:
 			_apply_fullscreen()
 		apply_taskbar()

@@ -4,6 +4,7 @@
     python3 make_frames.py                 # writes the sheets and character.json into the pack
     python3 make_frames.py --sheet         # also saves sheet.png, a few frames of every clip
     python3 make_frames.py idle walk       # only rebuilds the clips named
+    python3 make_frames.py fish_hold fish_reel     # only the fishing clips
     python3 make_frames.py --showcase      # draws docs/dracula.png, the picture in the README
     python3 make_frames.py --preview out.png idle 1.5 2.0 2.5     # moments of a clip, side by side
     python3 make_frames.py --parts parts.png                      # the picture cut into its parts
@@ -21,7 +22,8 @@ The tools for all of that are in tools/paper_puppet.py. His bats, the smoke and 
 not in the picture; they are painted here in its style.
 
 Each clip is a function of time that returns a pose; layers() turns a pose into the things
-to draw. The cape follows his movements on a spring.
+to draw. The cape follows his movements on a spring. In the two fishing clips he holds a rod
+that the app draws: his right palm stays on the clip's grip point (POINTS) in every frame.
 
 Needs numpy and pillow. This folder starts with "_", so the app does not load anything
 from it, and it is not part of the builds.
@@ -308,6 +310,7 @@ BASE = dict(
     puffs=(),                             # smoke: (x, y, size, how solid, which)
     stars=(),                             # sparkles: (x, y, size, how solid, turned, kind "star"/"twinkle", in front?)
     moon=None,                            # (x, y, how solid)
+    held=1,                               # how many thirtieths of a second each picture is held (3: 10 frames a second)
 )
 
 VIEW = (-210.0, -520.0, 1456.0, 1500.0)   # the part of the picture's space a frame can show
@@ -652,8 +655,62 @@ def falling(t, period=0.4):
                 ripple=9.0, ripple_at=t / period)
 
 
+# ---- Fishing: the app draws the rod, the line, the float, the pond and the catch. He holds the
+# rod in his right glove, at the clip's "grip" in character.json, and his palm stays there in
+# every frame: the rod is drawn from that point.
+PALM = (760.0, 550.0)                     # the middle of his right palm, in the picture, where he holds the rod
+HOLD_GRIP = (769.0, 625.0)                # where his palm is while he waits for a bite: his arm held out, a little lower than at rest
+REEL_GRIP = (737.5, 559.0)                # and while he reels in: leaning back, his arm raised, so higher and nearer him
+HEEL_L = 401.0                            # the outer end of his left sole, which he leans back on
+
+
+def palm(pose):
+    """Where the middle of his right palm is in a pose, in picture units."""
+    p = {**BASE, **pose}
+    B = body_matrix(p) @ matrix(move=(0.0, p["sit"] * SIT_DROP))
+    return art.apply(B @ matrix(rotate=p["arm_r"], about=SHOULDER_R) @ matrix(rotate=p["hand_r"], about=WRIST_R), PALM)
+
+
+def reach(pose, grip):
+    """The turn of his right arm that puts his palm on `grip`, with the rest of the pose as it
+    is (he breathes or leans, and his arm turns at the shoulder to keep his hand where it was)."""
+    p = {**BASE, **pose}
+    for _ in range(5):
+        sx, sy = art.apply(body_matrix(p) @ matrix(move=(0.0, p["sit"] * SIT_DROP)), SHOULDER_R)
+        hx, hy = palm(p)
+        p["arm_r"] += math.degrees(math.atan2(grip[1] - sy, grip[0] - sx) - math.atan2(hy - sy, hx - sx))
+    return p["arm_r"]
+
+
+def fish_hold(t):
+    """Fishing, waiting for a bite: he holds the rod out over the pond in his right hand and
+    waits, breathing slowly, his eyes on the float; now and then he blinks. Ten frames a second."""
+    breath = math.sin(2 * math.pi * t / 4.0)                  # one slow breath a loop, in and out
+    p = dict(held=3, arm_r=30.0, squash=-0.006 * breath, nod=-1.2 * breath, tilt=3.0 + 0.5 * breath, face=(3.0, 1.5),
+             look=(7.0, 5.0), shut=blink(t, (1.2, 3.3), 0.25), arm_l=2.0 + 1.5 * breath, ripple=2.0, ripple_at=t / 4.0)
+    p["arm_r"] = reach(p, HOLD_GRIP)
+    return p
+
+
+def fish_reel(t):
+    """Fishing, reeling in a catch: leaning back, his brows knit, his eyes narrowed on the catch
+    and his mouth set, he gives the rod a tug twice a turn, screwing up his eyes as he pulls and
+    swinging his free arm out to keep his balance. Fifteen frames a second."""
+    u = (t % 0.4) / 0.4
+    tug = smoother(u, 0.0, 0.35) if u < 0.35 else 1.0 - smoother(u, 0.35, 1.0)   # a quick pull, a slower give
+    lean = -4.0 - 1.6 * tug
+    heel = (CENTRE - HEEL_L) * math.sin(math.radians(-lean))  # how far leaning back would put his left heel through the floor
+    p = dict(held=2, arm_r=12.0, lean=lean, leg_l=(0.0, -heel, 0.0), squash=0.008 * tug, nod=2.0 * tug, tilt=-1.5 - 1.5 * tug,
+             face=(2.0, 0.0), look=(5.0, 2.5), shut=0.4 + 0.2 * tug, brows=(-5.0 - 1.0 * tug, 14.0 + 3.0 * tug), mouth="frown",
+             arm_l=10.0 + 12.0 * tug, hand_l=-6.0 * tug, flare=6.0 + 4.0 * tug, ripple=3.0, ripple_at=t / 0.8)
+    p["arm_r"] = reach(p, REEL_GRIP)
+    return p
+
+
 def prepare(poses, fps, loops):
-    """Follow-through: the cape trails behind his movements and settles after them."""
+    """Follow-through: the cape trails behind his movements and settles after them. A clip whose
+    poses are `held` for more than a thirtieth of a second then shows each of them for that
+    long, follow-through and all, so each picture is saved once (the fishing clips)."""
     lean = art.motion(poses, "lean", fps, loops)
     for p, v in zip(poses, lean):
         p["_lean"] = v
@@ -664,7 +721,7 @@ def prepare(poses, fps, loops):
     out = art.follow(poses, fps, loops, springs)
     for p in out:
         p.pop("_lean", None)
-    return out
+    return [dict(out[i - i % p["held"]]) if p.get("held", 1) > 1 else p for i, p in enumerate(out)]
 
 
 CLIPS = {
@@ -678,6 +735,14 @@ CLIPS = {
     "dance_night_flight": ("Night Flight", night_flight, 10.0, 0.6),
     "drag": (None, carried, 0.8, 1.0),
     "fall": (None, falling, 0.4, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 0.75),
+}
+POINTS = {
+    # Points of a clip that the app needs, in picture units: "grip" is where his hand holds the
+    # fishing rod (character.json gives it in the frames' own pixels, like the anchor).
+    "fish_hold": {"grip": HOLD_GRIP},
+    "fish_reel": {"grip": REEL_GRIP},
 }
 
 STANDING = dict(arm_r=REST)
@@ -720,7 +785,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     art.build_pack(PACK, "Dracula", CLIPS, render, VIEW, (CENTRE, FLOOR), DENSITY, STANDING, TARGET_HEIGHT, prepare=prepare,
-                   only=only, sheet=HERE / "sheet.png" if "--sheet" in args else None)
+                   only=only, sheet=HERE / "sheet.png" if "--sheet" in args else None, points=POINTS)
 
 
 if __name__ == "__main__":

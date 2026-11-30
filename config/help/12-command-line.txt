@@ -14,6 +14,9 @@
 @if hide_and_seek hide_and_seek_mates
 | `--hide-and-seek` | starts a game of hide and seek: the first two buddies play together, or one on its own hides from you |
 @end
+@if fishing
+| `--fish` | sends the first buddy fishing (its first bite takes a minute); `--fish-soon` makes the bites come ten times as soon, for a quick look |
+@end
 | `--characters <folder>` | also looks for characters in this folder |
 | `--config <file>` | also reads settings from this file |
 | `--verbose` | prints details while running |

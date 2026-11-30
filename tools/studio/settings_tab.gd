@@ -27,6 +27,9 @@ extends ScrollContainer
 ## anywhere else (a mate's menu, or another copy of the app) shows on the page at once
 ## ([signal AppSettings.changed]).
 
+## The features on the Games card (the rest the player can switch off are on Petting and treats).
+const GAMES := ["hide_and_seek", "hide_and_seek_mates", "fishing"]
+
 var _studio: Node
 var _settings: AppSettings
 var _loading := false  # true while the controls are being filled in, so that is not taken for a change
@@ -234,11 +237,11 @@ func _build() -> void:
 ## The Petting and treats card: a switch for each of the features the player can switch off that
 ## this build has (see [method Features.player_switches]), each with a note on how it is used.
 ## Nothing at all when the build has none of them.
-## With [param games], the Games card instead: the same for hide and seek.
+## With [param games], the Games card instead: the same for hide and seek and fishing.
 func _build_interactions(column: Container, desktop: bool, games: bool = false) -> void:
 	var features: Array[Features.Feature] = []
 	for f in Features.player_switches():
-		if f.id.begins_with("hide_and_seek") == games:
+		if GAMES.has(f.id) == games:
 			features.append(f)
 	if features.is_empty():
 		return

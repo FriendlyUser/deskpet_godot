@@ -1,8 +1,9 @@
 extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
-## right-click menu, a game of hide and seek, several mates, the dance party, sizes, characters,
-## Buddy Studio and every one of its tabs, and the frame rate dropping while the mates are quiet.
+## right-click menu, a game of hide and seek, fishing, several mates, the dance party, sizes,
+## characters, Buddy Studio and every one of its tabs, and the frame rate dropping while the mates
+## are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -61,6 +62,17 @@ func _input(args: Array) -> void:
 	var pipe: FileAccess = _helper.get("stdio")
 	pipe.store_line(" ".join(words))
 	pipe.flush()
+
+
+## Closes [param menu] once its items have been looked at, and true if it closed. (Not with Escape,
+## after the first time: the mates' windows never take the keyboard, so on an X server with no
+## window manager a key goes to whatever window is under the pointer, and a menu does not always
+## get it. A menu left open would take the next click, meant for something else.)
+func _close(menu: MateMenu) -> bool:
+	var popup: PopupMenu = menu.get("_popup")
+	if popup != null and is_instance_valid(popup):
+		popup.hide()
+	return await _until(func() -> bool: return not menu.is_open(), 2.0)
 
 
 ## Lets the input helper go.
@@ -226,8 +238,7 @@ func _run() -> void:
 	for i in range(popup.item_count):
 		items.append(popup.get_item_text(i))
 	_check(Labels.text("menu.seek_play") in items, "and offers Play hide and seek")
-	_input(["key", "Escape"])
-	await _until(func() -> bool: return not menu.is_open(), 2.0)
+	_check(await _close(menu), "and it closes")
 	_check(_app.start_hide_and_seek(stage), "a game of hide and seek starts")
 	var game := _app.hide_and_seek
 	var bush_windows: Array[Window] = []
@@ -259,15 +270,56 @@ func _run() -> void:
 		items.append(popup.get_item_text(i))
 	_check(Labels.text("menu.seek_stop") in items and not Labels.text("menu.dance") in items,
 		"with Stop hide and seek in it, and nothing that would give it away")
-	_input(["key", "Escape"])
-	await _until(func() -> bool: return not menu.is_open(), 2.0)
+	_check(await _close(menu), "and it closes")
 	_app.stop_hide_and_seek()
 	await process_frame
 	await process_frame
 	_check(not _app.has_node("HideAndSeek") and not stage.brain.hidden and not stage.brain.playing,
 		"stopped, the bushes go and the mate comes out")
+	_input(["move", 5, 5])  # (away from the mate: while the pointer is near one, the app draws every frame)
 	_check(await _until(func() -> bool: return stage.activity() <= 1 and Engine.max_fps == resting, 10.0),
 		"and the app draws %d frames a second again (now %d)" % [resting, Engine.max_fps])
+
+	# ---- Fishing ----
+	await _wait(0.5)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
+	popup = menu.get("_popup")
+	items.clear()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	_check(Labels.text("menu.fish") in items, "and offers Go fishing")
+	_check(await _close(menu), "and it closes")
+	_check(_app.start_fishing(stage), "the mate goes fishing")
+	var fishing: Fishing = _app.fishing_of(stage)
+	_check(await _until(func() -> bool: return fishing.phase == Fishing.Phase.WAITING, 6.0) and fishing.cast_out,
+		"a pond appears beside it, and it casts")
+	var pond_windows: Array[Window] = []
+	for child in _app.get_node("Fishing").get_children():
+		if child is Window:
+			pond_windows.append(child)
+	_check(pond_windows.size() == 1 and not Rect2i(pond_windows[0].position, pond_windows[0].size).intersects(stage.screen_rect())
+		and pond_windows[0].mouse_passthrough, "the pond has a window of its own beside the mate's, which every click goes through")
+	_input(["move", 5, 5])  # (away from the mate: while the pointer is near one, the app draws every frame)
+	_check(await _until(func() -> bool: return stage.activity() <= 1 and Engine.max_fps == resting, 6.0)
+		and fishing.phase == Fishing.Phase.WAITING, "while it waits for a bite, the app draws %d frames a second" % resting)
+	fishing.set("_wait", 0.0)  # (and then something bites at once, rather than in up to a minute)
+	_check(await _until(func() -> bool: return not _app.catches.is_empty(), 30.0), "something bites, and it lands its catch on the bank")
+	var caught: FishingCatch = _app.catches[0]
+	_check(await _until(func() -> bool: return caught.asleep, 8.0), "the %s comes to rest on the floor" % ("coin" if caught.kind == FishingCatch.Kind.COIN else "boot"))
+	var was := caught.pos
+	_input(["click", caught.pos.x, caught.pos.y])
+	if caught.kind == FishingCatch.Kind.COIN:
+		_check(await _until(func() -> bool: return caught.picked >= 0.0, 2.0), "a click on the coin picks it up")
+	else:
+		_check(await _until(func() -> bool: return caught.pos.distance_to(was) > 0.2 * stage.brain.height, 2.0), "a click on the boot kicks it")
+	_app.stop_fishing(stage)
+	_check(await _until(func() -> bool: return _app.fishing.is_empty(), 3.0) and stage.brain.state != MateBrain.State.FISH and not stage.brain.playing,
+		"Stop fishing: the rod goes and the pond dries up")
+	for each in _app.catches:
+		each.fading = FishingCatch.FADE_SECONDS
+	_check(await _until(func() -> bool: return not _app.has_node("Fishing"), 3.0), "and once nothing lies about, its windows go")
 
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y

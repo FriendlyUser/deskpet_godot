@@ -28,6 +28,11 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 @end
 - **Stop hide and seek**: while a game is on, the bushes go and your buddy comes out.
 @end
+@if fishing
+## Fishing
+- **Go fishing**: a pond appears beside your buddy, and it fishes there (see *Using your buddy*).
+- **Stop fishing**: while it fishes, it puts its rod away and the pond dries up.
+@end
 
 ## What it does on its own
 - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.

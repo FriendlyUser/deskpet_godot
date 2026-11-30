@@ -24,6 +24,9 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @end
 @end
 @end
+@if hide_and_seek hide_and_seek_mates fishing
+| **Games** | A switch for each game, and how to play it. |
+@end
 @if break_reminders
 | **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
 @end

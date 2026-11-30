@@ -13,6 +13,13 @@ var loop := true
 ## The point between the feet, in pixels of a frame.
 var anchor_x := 0.0
 var anchor_y := 0.0
+## Where the hand holds a fishing rod ("grip" in character.json), in pixels of a frame; NAN when
+## the clip does not say. The same in every frame of the clip.
+var grip_x := NAN
+var grip_y := NAN
+## The colour of the picture there (for the fist the app draws round the rod's handle), or
+## transparent when the picture has no hand there.
+var grip_colour := Color.TRANSPARENT
 ## Size of the drawn part of the character, in pixels of a frame.
 var content_width := 1.0
 var content_height := 1.0
@@ -22,6 +29,11 @@ var scale := 1.0
 var shrink := 1.0
 ## Width and height of every frame, in pixels.
 var frame_size := Vector2i(1, 1)
+
+
+## True if the clip says where a hand holds a fishing rod.
+func has_grip() -> bool:
+	return is_finite(grip_x) and is_finite(grip_y)
 ## How long decoding took, in milliseconds (for the log and the pack checker).
 var decode_ms := 0.0
 ## A number no other clip loaded while the app runs has, so a picture can be told apart from

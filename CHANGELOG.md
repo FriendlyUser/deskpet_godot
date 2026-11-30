@@ -1,5 +1,124 @@
 # Changelog
 
+## Unreleased: fishing
+
+### New
+- **Fishing.** Right-click a buddy > **Go fishing**. A pond appears on the floor beside it, on the
+  side with room (a buddy with no room on either side first walks to where there is), and it
+  casts its line. Fishing takes patience: the float bobs, ripples spread, and now and then
+  something nibbles, but a real bite takes between 20 seconds and a minute to come. Then the float
+  goes right under, a "!" pops up, and the buddy leans back and reels in, its rod bent, while its
+  catch comes through the water to the bank. Out comes an old boot or a coin, flicked onto the
+  bank. A coin makes it cheer, and a boot makes it shake its head. Then it casts again, until
+  **Stop fishing** in the menu, or until something else takes it away (picked up, the dance
+  party...): the rod goes and the pond dries up.
+- **A boot with some weight to it.** A catch lands on the bank as a small solid body: it tumbles,
+  bounces and slides to a stop, slides off a buddy's head, and knocks into buddies (they feel the
+  bump) and into other catches. A boot's weight is low in its heel, so it comes to rest on its
+  sole or on its side, not on its head. A coin spins as it flies, then rolls along on its edge
+  until it stops. One that falls into a gap between a buddy and the screen's edge stays wedged
+  there until the buddy moves. Click a boot to kick it about, and click a coin to pick it up (it
+  sparkles and goes). Whatever lies still for 45 seconds fades away, and past 8 the oldest goes
+  first.
+- **Every buddy can fish**, all 14 that ship. Each picture buddy has two new animations, made from
+  its own pictures by its `_source/make_frames.py` with the shared tools added before:
+  **fish_hold** (rod in hand, breathing) and **fish_reel** (reeling in). Remix the DJ, drawn in
+  code, holds the rod in its own drawn arm. The rod, the line and the float are drawn in code, in
+  the buddy's hand: each clip says where the hand is with a new, optional `grip` key in
+  `character.json` (see `docs/MAKING_CHARACTERS.md`). A buddy without these clips (one made by a
+  user) fishes too: it stands as usual, with its rod propped on a forked stick.
+- **On the desktop**, each pond has a see-through window of its own beside its buddy's window,
+  never over it. The parts of the rod and the line that reach past the buddy's window are drawn in
+  the pond's window, at exactly the same place, so they meet without a seam, whichever window the
+  system puts on top. Clicks go through the pond's window to whatever is behind it. Each catch
+  lying about has a small window of its own. On a phone, on the web and with `--inside`, the pond
+  and the catches are drawn in the room, under the buddies.
+- **Light on the CPU.** While a buddy waits for a bite, what is drawn changes 8 times a second,
+  and the app stays at its resting frame rate. Only casting, reeling in and a catch on the move
+  make it draw faster. A catch at rest is not drawn again.
+- **The pond, the boot and the coin** are cut out of three pictures the owner supplied, by
+  `art/fishing/_source/make_fishing.py`: the pond and the boot cleaned up and given soft edges, and
+  the coin turned into 16 frames of a coin spinning round. (Whether those pictures were made with
+  AI is for the owner to say in `docs/AI_DISCLOSURE.md`.)
+- **A feature**, `fishing` (`app/features.gd`), with a switch on the Settings page's **Games**
+  card. Switched off there, the rods go and the boots and coins lying about fade away at once. A
+  build that leaves it out has no trace of it: no menu item, no Settings row, no help text, no
+  achievement and no `--fish` in `--help`.
+- **Four achievements**: Gone Fishing (send a buddy fishing), Old Boot, Lucky Coin and Patient
+  Angler (catch 10 things), in English, Simplified Chinese and Japanese, with Steam icons made from
+  the boot and the coin. When one catch unlocks two at once (the tenth, and the first coin), they
+  are told one after the other.
+- **`--fish`** on the command line sends the first mate fishing, and **`--fish-soon`** does too,
+  with bites coming ten times as soon, for a quick look (nothing then counts towards an
+  achievement). With `--fish` the first bite takes a minute, so that a measurement of a buddy
+  waiting for a bite never takes in a reel-in. `tools/perf/measure_cpu.py` has three new
+  scenarios with them, `kori-fish`, `remix-fish` and `kori-fish-soon`, and measures `kori-fish`
+  by default, as CI does for the release build.
+
+### Changed
+- A buddy that is fishing keeps fishing when it is petted (hearts) or clicked (it hops), and takes
+  no treat (its hands are full). Picking it up, or the dance party, puts its rod away. It stands
+  its ground: other mates walking along the floor turn round at the edge of its pond, or at its
+  back. Mates in a game of hide and seek, and another buddy on its way to fish further along, walk
+  past it and across its pond, as players pass each other, so that nothing holds them up.
+- `--help` lists only the options of the features the build has: a build without hide and seek,
+  fishing or the inbox folder no longer lists `--hide-and-seek`, `--fish` or `--import-inbox`,
+  which do nothing there.
+- The About page's *Made with AI*, and the README's, also tell where the bushes of hide and seek
+  come from, and the pond, the boot and the coin, in a build that has them.
+- A click on a bush (hide and seek) or on a catch in front of a buddy now goes by where the click
+  was. It went by where the pointer was last seen, which is looked up once a frame, and at the
+  resting frame rate that can be some way off.
+- The help (*Using your buddy*, *The right-click menu*, *Settings*, *The command line*), the
+  README, `docs/CUSTOMIZING.md`, `docs/MAKING_CHARACTERS.md`, `docs/STEAM.md` and
+  `docs/AI_DISCLOSURE.md` tell of fishing. The new labels are in Simplified Chinese and Japanese
+  too, written with an AI model like the rest of those translations.
+- The desktop tour closes the right-click menus it opens, after the first, by itself rather than
+  with Escape, and checks that they closed. The mates' windows never take the keyboard, so on an
+  X server with no window manager the key went to whatever window was under the pointer, and now
+  and then a menu stayed open and took the next click. And it moves the pointer away before it
+  checks that the app is back to its resting frame rate after hide and seek: while the pointer is
+  near a mate the app draws every frame, so that check failed now and then, when the mate came out
+  of its bush under the pointer.
+
+### Checked
+- On Godot 4.8 RC 1: the 1380 headless checks (128 new: every picture buddy's
+  fishing clips and grips, and the rod in its hand, mirrored when it turns, bent while it reels in
+  without a jump, or propped on a stick for a buddy with no grip; where the pond goes, walking to a
+  place with room first, past another buddy fishing, and no pond where there is no room; a whole
+  session, from the cast through the long wait (the bite coming when it was meant to), the
+  nibbles, the bite and the reeling in to the catch on the bank; only boots and coins; what a
+  click, a pat, a treat, a break reminder, picking it up, a game of hide and seek or another mate
+  walking that way does to a buddy that fishes; boots and coins falling, bouncing, resting,
+  rolling, kept in and wedged by the screen's edge, knocking into a mate's head and pushed along by
+  a mate, never through the thinnest one, kicked, picked up and fading; the menu, the windows, the
+  frame rate, the clicks that go through them on Windows, the achievements and their notes, and a
+  click on a catch in front of a mate in the app; a phone-sized room; `--fish`, `--fish-soon` and
+  `--help`; and a player who switched fishing off, or a build without it, with no trace of it),
+  the desktop tour (105: 14 new, which go fishing in the real app, land a catch, and kick the boot
+  or pick up the coin with a real click; it passed 10 runs in a row after the two changes to it
+  above), the command-line check (54: 4 new, the app started with `--fish-soon` on the desktop and
+  inside a room, landing a catch and quitting cleanly) and the quit check (5 of 5 rounds). The
+  fishing checks pass too with a player's own progress saved where the app keeps it, and leave it
+  as it was.
+- An independent review in five parts (a fishing session from start to end, the physics of the
+  boots and the coins, how it is drawn and its windows, the buddies' clips and the tools for them,
+  and the whole as a player and a game maker see it) found 53 things, from bugs to wording. Each
+  was put right. A second reviewer then checked every fix against the code, and found a dozen
+  more small things, put right as well. Each new check was tried against its bug put back, and
+  failed then.
+- The app, with a look at screenshots of whole sessions, the windows put together as a compositor
+  would: Kori, Remix, Ember, Scarecrow, Hana, Biscuit (with its pond on the left), Sherlock and
+  Frankie, from the cast to a catch lying on the bank and a boot kicked.
+- CPU, measured with `tools/perf/measure_cpu.py` on this Linux machine (4 cores, drawing in
+  software with Mesa's llvmpipe under Xvfb; the best of 3 runs of 20 s), before and after: a
+  buddy standing about uses what it did (Kori 8.0% and 7.7% of one core, Remix 11.5% and 11.5%,
+  three buddies 18.3% and 18.9%). Fishing, while it waits for a bite: Kori 15.2% and Remix 25.2%
+  (Remix's pond window is drawn again as it breathes, to keep its rod whole at the seam). With
+  bites ten times as soon, so reeling in and landing most of the time: 52.9%. Without a screen,
+  so only the app's own work: Kori standing 1.7% both times, and fishing 2.6%. What fishing costs
+  is in the drawing, which a real graphics card does far more cheaply than this software.
+
 ## Unreleased: hide and seek
 
 ### New

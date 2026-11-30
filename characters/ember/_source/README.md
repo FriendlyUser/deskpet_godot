@@ -56,8 +56,10 @@ it moves.
 squeeze shut (`> <`), smile (`^ ^`) and swirl. The mouth can smile, open, grin, make a little
 "o", a `:3`, a flat line, or a wavy "ow ow ow". The arms are stubby tubes that hang from
 behind the ball. As with Domo and Kori, a clip says where they should be and a spring
-carries them there, pushed about by how Ember moves, so they lag and flop. The legs are two
-short stubs, and sitting, two round soles stick out in front instead.
+carries them there, pushed about by how Ember moves, so they lag and flop. Fishing is the one
+exception: the right hand holds the rod, so the clip says where the rod's grip is and the arm
+bends at the elbow to put the hand exactly there, however the rest of Ember moves. The legs
+are two short stubs, and sitting, two round soles stick out in front instead.
 
 **Sparks, embers, smoke.** Sparks are four-pointed stars, white-hot edged in orange; fireworks
 come in colours. Embers are little glowing dots that drift up off the flame and go out.
@@ -77,28 +79,42 @@ Smoke is a grey puff.
 | `dance_fireworks_10x4.webp` | **Fireworks**, four beats: it winds up with its arms back and flings them up, and a spark shoots out of its flame into the sky, where it bursts into a ring of coloured sparkles. Ember watches with an "ooh", then a smaller one goes up and it cheers. |
 | `drag_8x1.webp` | Being carried: eyes wide, a little "o", arms flailing, legs pedalling, the flame flickering wildly. |
 | `fall_6x1.webp` | Dropping through the air, arms up, the flame stretched out above. |
+| `fish_hold_10x4.webp` | Fishing, waiting for a bite: standing by the pond with the rod held out over the water in its right hand, breathing calmly and watching the float, with a blink now and then and an ember drifting up. |
+| `fish_reel_10x2.webp` | Reeling in a catch: leant back, eyes squeezed shut and mouth set, tugging on the rod twice a loop, its flame flaring with each pull. |
 
 Clip dances get no motion from the app, so the hops and bounces are drawn in. At the usual
 120 BPM, Flare Up and Fireworks loop in two seconds and Hot Potato in one.
 
+The app draws the fishing rod, its line and float, the pond and the catch itself, the same
+for every buddy, from the point each fishing clip gives as `"grip"` in `character.json`: in
+the frames' own pixels, like `"anchor"`. Ember's right hand is exactly there in every frame.
+
 The app keeps every frame of a clip it is showing unpacked in memory, and as the flame is
 always moving, every frame of Ember's is a frame of its own. `make_frames.py` prints the
-total when it finishes: about 136 MB for every clip at once, while standing about Ember holds
-only its idle clip, about 27 MB. The clips run at 10 frames a second when Ember is standing,
-sitting or napping, and at 20 when it is moving, and each is cropped to what it uses. On disk
-the pack is about 5 MB.
+total when it finishes: about 148 MB for every clip at once, while standing about Ember holds
+only its idle clip, about 27 MB, and waiting for a bite, about 9 MB: the two fishing clips are
+saved at three quarters of the size (`SAVED_AT`), and `character.json` gives each a `"scale"`
+of 1.3333, which draws it back up to size, as for the other buddies. The clips run at 10
+frames a second when Ember is standing, sitting, napping or fishing, at 15 while it reels in a
+catch, and at 20 when it is moving, and each is cropped to what it uses. On disk the pack is
+about 6 MB.
 
 ## Changing things
 
 Each clip is a short function near the end of `make_frames.py` (`idle`, `walk`, `sitting`,
-`asleep`, `happy_flames`, `flare_up`, `hot_potato`, `fireworks`, `carried`, `falling`). It is
-given the time in seconds and returns a pose. A pose can set:
+`asleep`, `happy_flames`, `flare_up`, `hot_potato`, `fireworks`, `carried`, `falling`,
+`fishing`, `reeling`). It is given the time in seconds and returns a pose. A pose can set:
 
 - `eyes`: a pair, each `"open"`, `"wide"`, `"happy"`, `"closed"`, `"squint"`, `"dizzy"`, or a
   number from 0 to 1 for how far shut; `look`: how far the face moves right and down
 - `mouth`: `"smile"`, `"open"`, `"grin"`, `"o"`, `"cat"`, `"flat"` or `"wobble"`
 - `arms`: degrees each arm is lifted from hanging straight down (90 is straight out to the
   side); the spring adds its own swing
+- `grip`: where the right hand holds the fishing rod, in units (`HOLD_GRIP` and `REEL_GRIP`).
+  That arm bends to put the hand exactly there whatever the rest of the pose does, so the
+  point has to be in its reach, 30 to 37 units from the shoulder (34 to 36 looks best). The
+  point is saved in `character.json` for the app to draw the rod from, so it must stay put
+  all through the clip
 - `legs`: for each leg, degrees swung outwards and how far it is lifted; `seated`: `True` to
   sit it down
 - `flame`: how big the flame is, 1 as usual, about 0.35 asleep and up to about 1.9;
@@ -113,8 +129,9 @@ given the time in seconds and returns a pose. A pose can set:
   `dy` for the whole mate (negative `dy` is up)
 
 Distances are in units: standing, Ember is about 330 tall with its flame. `CLIPS` lists each
-clip's length and how many frames a second to draw it at, which has to divide 500, the rate
-clips are sampled at, so that a loop is exactly as long as it should be. The clip must end as
+clip's length and how many frames a second to draw it at. A clip is sampled about 500 times a
+second, a whole number of times to each frame, and its length times its frames a second has
+to be a whole number, so that a loop is exactly as long as it should be. The clip must end as
 it began, because it loops. To add a dance, write another function and add a line to
 `CLIPS`; any key starting with `dance_` appears under **Dance move**. `SHEET_COLUMNS` sets how
 many frames go across a sprite sheet, and `SHEET_FORMAT` whether the sheets are WebP or PNG.

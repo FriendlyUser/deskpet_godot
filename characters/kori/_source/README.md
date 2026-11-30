@@ -57,9 +57,12 @@ side turns towards us the arm points at us and looks shorter. An arm is drawn in
 its side faces partly towards us and behind when it faces away; one on a side turned right
 round to us, which would lie across the cube like a sticker, goes behind for that moment.
 Like Domo's, the arms are not posed frame by frame: a clip says where they should be, and a
-spring carries them there, pushed about by how the cube moves. The legs are two short
-stubs under the front half of the cube, which swing and lift to walk. Sitting, two round
-soles stick out in front instead.
+spring carries them there, pushed about by how the cube moves. A hand that holds the fishing
+rod is the exception: it is put on the rod, and its arm is lifted and bent, frame by frame,
+as far as it takes to keep it there, so the hand stays still while the body breathes or
+tugs. That arm is always drawn in front, as the app draws the rod over Kori. The legs are
+two short stubs under the front half of the cube, which swing and lift to walk. Sitting,
+two round soles stick out in front instead.
 
 **Melting.** Every point of the cube goes through a warp before it is drawn: as it melts, the
 cube sinks towards the floor, spreads out more the lower down a point is, and its sides
@@ -84,20 +87,32 @@ cloud of frost.
 | `dance_brr_10x3.png` | **Brr!**, two beats: a shiver from top to toe, teeth chattering, then a big breath in and a sneeze that blows out a puff of frost and a flurry of snowflakes. |
 | `drag_10x1.png` | Being carried: eyes wide, a little "o", arms flailing, legs pedalling, a nervous drip. |
 | `fall_6x1.png` | Dropping through the air, arms up. |
+| `fish_hold_10x4.png` | Fishing, waiting for a bite: it stands holding the rod out over the pond in its right hand, breathes slowly, blinks now and then (once slowly), and keeps its eyes on the float. Four seconds, ten frames a second. |
+| `fish_reel_10x2.png` | Reeling in a catch: leant back, eyes squeezed shut (`> <`) and mouth set, it tugs at the rod twice a loop, its other arm going up with each tug. 0.8 seconds, fifteen frames a second. |
 
 Clip dances get no motion from the app, so the glides, hops and bounces are drawn in. At the
 usual 120 BPM, Ice Skate and Meltdown loop in two seconds and Brr! in one.
 
+**Fishing.** The app draws the pond, the rod, its line and float, and the catch, the same for
+every mate, from the point given as `"grip"` in each fishing clip's entry in `character.json`
+(in the frames' own pixels, like `"anchor"`). Kori's arms come out of the sides of a cube
+almost as wide as it is tall, and are too short to reach round in front of it, so it holds the
+rod in its right hand, out at its side: `HOLD_GRIP` and `REEL_GRIP` in `make_frames.py`, in
+units. Its hand is on that point in every frame, and the rod clears its face.
+
 The app keeps every frame of a clip it is showing unpacked in memory. `make_frames.py`
-prints the total when it finishes (about 130 MB for every clip at once; standing about, Kori
-holds only its idle clip, about 27 MB). A frame is held for as long as nothing has visibly
-moved, and each clip is cropped to what it uses. On disk the pack is about 4 MB.
+prints the total when it finishes (about 175 MB for every clip at once; standing about, Kori
+holds only its idle clip, about 27 MB, and waiting for a bite about 6 MB more). The two fishing
+clips are saved at three quarters of the size (`SAVED_AT`), and `character.json` gives each a
+`"scale"` of 1.3333, which draws it back up to size, as for the other buddies. A frame is held
+for as long as nothing has visibly moved, and each clip is cropped to what it uses. On disk the
+pack is about 7 MB.
 
 ## Changing things
 
 Each clip is a short function near the end of `make_frames.py` (`idle`, `walk`, `sitting`,
-`asleep`, `cool_moves`, `ice_skate`, `meltdown`, `brr`, `carried`, `falling`). It is given the
-time in seconds and returns a pose. A pose can set:
+`asleep`, `cool_moves`, `ice_skate`, `meltdown`, `brr`, `skate_off`, `carried`, `falling`,
+`fish_hold`, `fish_reel`). It is given the time in seconds and returns a pose. A pose can set:
 
 - `eyes`: a pair, each `"open"`, `"wide"`, `"happy"`, `"closed"`, `"squint"`, `"dizzy"`, or a
   number from 0 to 1 for how far shut; `look`: how far the face moves right and down
@@ -113,6 +128,8 @@ time in seconds and returns a pose. A pose can set:
   from 0 to 1)
 - `fx`: sparkles `("spark", x, y, size, angle)`, snowflakes `("flake", x, y, size, angle)` and
   puffs of frost `("puff", x, y, radius, opacity)`, in units
+- `hold`: (which arm, -1 or 1, x, y): that hand holds on at (x, y), in units, and its arm is
+  lifted and bent to keep it there, whatever `arms` says for it (the fishing clips)
 - `squash` (positive is shorter and wider), `lean` (degrees, positive tips right), and `dx`,
   `dy` for the whole mate (negative `dy` is up)
 

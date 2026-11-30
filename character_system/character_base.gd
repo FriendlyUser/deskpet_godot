@@ -85,6 +85,21 @@ func draw_character(_canvas: CanvasItem, _xform: Transform2D, _height: float, _f
 	pass
 
 
+## Where the hand is that holds a fishing rod in [param frame] (its clip and pose), in character
+## heights from the point between the feet, as the character is drawn before it is turned to face
+## the other way: x to the right, y down (a hand above the feet has a y below 0). NAN for a
+## character that does not say: it props its rod on a forked stick instead (see [FishingRod]).
+## A picture character says so with "grip" in its fish_hold and fish_reel clips.
+func grip(_frame: CharacterFrame) -> Vector2:
+	return Vector2(NAN, NAN)
+
+
+## The colour of the hand at [method grip], for the fist drawn round the rod's handle there;
+## transparent for no fist.
+func grip_colour(_frame: CharacterFrame) -> Color:
+	return Color.TRANSPARENT
+
+
 ## Lets go of pictures that have not been shown for [param unused_for] seconds, and returns
 ## how many bytes that freed. Only picture characters have anything to let go of.
 func release_unused(_unused_for: float) -> int:

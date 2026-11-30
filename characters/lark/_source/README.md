@@ -6,7 +6,8 @@ picture: it cuts the picture into parts, paints in what each part covered, and m
 bends the parts frame by frame like a cut-out puppet, with `tools/puppet_art.py`. Nothing of
 Lark is redrawn. Only what the picture cannot give is painted by the script, in colours taken
 from the picture: eyelids and lashes, other mouths, the face of the lute under the strumming
-hand, the seat of the trousers, and the music notes and sparks.
+hand, the seat of the trousers, the belly under the lute and the far arm (for fishing, when the
+lute is slung on the back), and the music notes and sparks.
 
 At rest Lark is the picture: the first frame of `idle` has every part where the picture has it.
 
@@ -17,8 +18,9 @@ importing the picture); it is here so the animations can be changed and rebuilt.
 
 ```bash
 pip install numpy pillow
-python3 make_frames.py               # every clip and character.json, about three and a half minutes
+python3 make_frames.py               # every clip and character.json, about four minutes
 python3 make_frames.py idle dance    # only the clips named
+python3 make_frames.py fish_hold fish_reel   # the fishing clips, under a minute
 python3 make_frames.py --showcase    # draws docs/lark.png, Lark's picture in the README
 ```
 
@@ -38,8 +40,9 @@ python3 make_frames.py --parts out.png          # every part by itself
 that the colours inside the figure differ by 0 and that nothing is drawn outside the picture.
 
 The sheets are saved with `QUALITY = 92` (their colours a little lossily; how see-through each
-pixel is stays exact), which makes the pack about 12 MB instead of 34. `None` saves them
-losslessly.
+pixel is stays exact), which makes the pack about 13 MB instead of 37. `None` saves them
+losslessly. The two fishing clips are saved at three quarters of the size (the last number of
+their lines in `CLIPS`), and `character.json` gives each a `scale` that draws them back up.
 
 ## Who Lark is
 
@@ -79,6 +82,9 @@ those pixels the part's own nearest colours, and these are painted on top:
 | The strumming arm inside its bracer | Skin |
 | The top of each leg, under the lute | Trouser, with an outline round the top |
 | The seat of the trousers (only when sitting) | A shape in the trousers' colours, outlined |
+| The body under the lute (only fishing, with the lute on the back) | The black top down to the waist, closing its V; the sash round the waist with its folds and its pale rope; the top of the trousers; the outlines of both sides (`belly`, `bare_trunk`) |
+| The cape behind the lute's neck and the far hand (only fishing) | Cloth up to its front edge, which runs on up behind the far arm with its gold hem (`bare_cape`) |
+| The far arm, raised to the rod (only fishing) | Its upper arm is the strumming arm's, armband and all, mirrored and a little darker; it and the far forearm get round elbows where the picture cuts them off (`far_upper_arm`, `far_forearm`, `rounded`) |
 
 **The parts, back to front, and where they turn.**
 
@@ -100,10 +106,11 @@ those pixels the part's own nearest colours, and these are painted on top:
 The hanging locs are not separate parts: `swinging_hair` bends the head's picture, more the
 lower a loc hangs and the further it is from the face, which does not move.
 
-**Faces.** At rest the face is the picture's. For a blink, closed or happy eyes, the eyes are
-covered with the skin beside them and a lash line is painted in the picture's line colour; for
-another mouth (`smile`, `o`, `sing`, `shout`) the grin is covered the same way and the new
-mouth painted small and simple (`eyes_paint`, `mouth_paint`).
+**Faces.** At rest the face is the picture's. For a blink, closed, happy or squeezed eyes
+(screwed shut, > <, for reeling in), the eyes are covered with the skin beside them and a lash
+line is painted in the picture's line colour; for another mouth (`smile`, `o`, `sing`, `shout`)
+the grin is covered the same way and the new mouth painted small and simple (`eyes_paint`,
+`mouth_paint`).
 
 **Follow-through.** Everything that hangs has a weight on a spring that chases the point it
 hangs from (`HANGING`, `prepare`): the locs, the two ends of the cape, the tassels, the
@@ -125,15 +132,24 @@ before they are recorded, so the loops close.
 | `dance_jig` | **Jig**: a hop and a kick on every beat, one foot and then the other, two strums a beat, a squash on landing. |
 | `dance_grand_finale` | **Grand Finale**: six quick strums sinking lower, a leap with one great strum in a burst of notes and sparks, a landing that squashes, a bow. |
 | `drag`, `fall` | Carried (legs dangling and kicking, a round mouth, everything swinging) and falling (legs flailing, mouth wide, the locs and the cape streaming up). |
+| `fish_hold` | Fishing, waiting for a bite (the app draws the rod, its line and float, the pond and the catch): the lute slung on the back, both hands together on the rod in front, leaning a little towards the water and looking down at it with a calm smile; slow breaths and two blinks. |
+| `fish_reel` | Reeling in a catch: leaning back from the hips, eyes squeezed shut and teeth set, tugging on the rod twice a loop. |
+
+In both fishing clips the hands stay on the point where the app draws the rod, the clip's
+`grip` in `character.json` (`HOLD_GRIP` and `REEL_GRIP` in the script, written there through
+`POINTS`): a pose with a `grip` puts the strumming hand there whatever the body does, and
+`holding_the_rod` folds the far arm to bring its hand in just behind it, its elbow out ahead.
+The lute is then slung on the back, and the parts painted for it (above) stand in for the
+trunk, the cape's far end and the far arm.
 
 ## Changing things
 
 Each clip is a short function near the end of `make_frames.py` that returns a pose for any
 moment: only what differs from `DEFAULT`, which lists everything a pose can set (the whole
 figure's `x`, `y`, `lean` and `squash`; `hips`, `sway`, `breath`; `head` and `nod`; `eyes` and
-`mouth`; `strum` and `slide` for the strumming hand; `foot_l` and `foot_r`; `sit`; what the
-hanging things add to their springs; and `fx`). Distances are in the picture's pixels: Lark is
-1,065 of them tall.
+`mouth`; `strum` and `slide` for the strumming hand, or `grip` for both hands on a fishing rod;
+`foot_l` and `foot_r`; `sit`; what the hanging things add to their springs; and `fx`).
+Distances are in the picture's pixels: Lark is 1,065 of them tall.
 
 - A clip's length, its frames a second and its name in the **Dance move** menu are in `CLIPS`.
   A key starting with `dance_` appears in that menu; the menu's order comes from the keys.

@@ -14,7 +14,8 @@ each ear, the lick of hair on top, the body, each front leg, each hind paw, the 
 tail), paints in what each part covered, and then every frame of every clip is those parts moved, turned and bent with the
 tools in tools/puppet_art.py. Sitting still, Biscuit is the picture. What the picture does not
 have is painted by the script in the picture's own colours: eyelids, a shut mouth, the hind
-legs it stands on to walk, and the things in its clips.
+legs it stands on to walk, what is behind its near front leg when it holds that up (to fish),
+and the things in its clips.
 
 Everything is measured in the picture's own pixels ("units"), from its top-left corner. Each
 clip is a function of time that returns a pose; prepare() adds what follows through on springs
@@ -691,11 +692,18 @@ def _lid(key, kind):
         above = poly([_eye_point(e, s, line(s) + 0.03) for s in (-1.6, *steps, 1.6)] + [_eye_point(e, 1.6, -1.6), _eye_point(e, -1.6, -1.6)])
         mask = wide & (above > 0.5)
         image = np.where(mask[..., None], image, _head)        # below the lid the eye is the picture's
+    elif kind == "low":                   # the lid lowered a little way, looking down: only the top of the eye is covered
+        def line(s):
+            return -0.60 - 0.08 * (1 - s * s)
+        arc(line, 13.0, taper=0.12, reach=1.0)
+        above = poly([_eye_point(e, s, line(s) + 0.03) for s in (-1.6, *steps, 1.6)] + [_eye_point(e, 1.6, -1.6), _eye_point(e, -1.6, -1.6)])
+        mask = wide & (above > 0.5)
+        image = np.where(mask[..., None], image, _head)
     lay(image, p)
     return cut(image, soften(grown(wide, 5), 3), NECK, f"{kind}_{key}")
 
 
-LIDS = {(kind, key): _lid(key, kind) for kind in ("half", "closed", "happy", "squint") for key in ("l", "r")}
+LIDS = {(kind, key): _lid(key, kind) for kind in ("half", "closed", "happy", "squint", "low") for key in ("l", "r")}
 
 # The brows: two dark marks over the eyes.
 BROWS = {"l": (378.0, 207.0), "r": (620.0, 225.0)}
@@ -763,6 +771,37 @@ _sock = edge(_whole_leg) * (_fade * _fade * (3 - 2 * _fade))                    
 hind_near = cut(_sock_image, _sock, SOLE_R, "hind_near")
 hind_far = pa.Part(leg_l.image, leg_l.origin, SOLE_L, "hind_far").tinted(multiply=(0.80, 0.74, 0.80))
 
+# The near front leg held up, as it holds the fishing rod. It is drawn in front of the chest,
+# and its top, which goes up under the fur there, fades out: the leg comes out of the fur.
+PAW_L = (402.0, 915.0)                    # the middle of the near front paw, where it holds the rod
+_shown = np.clip((YS - 805.0) / 55.0, 0.0, 1.0)           # (0 up under the fur, 1 below it)
+leg_l_up = cut(_legs, edge(LEG_L_ALL) * (_shown * _shown * (3 - 2 * _shown)), SHOULDER_L, "leg_l_up")
+# And what the picture hides behind that leg, painted in: the far thigh and the hind paw beside
+# it carried on to an outline of their own (HOLLOW_EDGE), and to the right of that the belly's
+# shade, up under the chest and down to the line where the belly would leave the floor. The
+# thigh and the hind paw are cut off along that outline, where the picture's own had their
+# ragged ends under the leg.
+HOLLOW_EDGE = [(331, 770), (333, 790), (336, 812), (338, 835), (340, 858), (341, 878), (339, 893), (334, 904), (326, 911),
+               (314, 914), (300, 916)]
+HOLLOW_LINE = [(341, 880), (356, 887), (400, 896), (470, 901), (540, 896)]
+_more = poly(shifted(HOLLOW_EDGE, 3.0, 0) + [(303, 960), (250, 960), (250, 740), (331, 740)]) > 0.5
+_more &= (LEG_L | THIGH_ALL | FOOT_L_ALL) & ~(THIGH | FOOT_L) & SOLID & (YS > 760)
+_hollow = fill_from(CLEAN, (THIGH | FOOT_L) & SOLID & ~grown(LEG_L, 1), _more, reach=(2, 4, 8, 16), even=2)
+_shade = (poly(HOLLOW_EDGE[:6] + HOLLOW_LINE[1:4] + [(492, 900), (492, 770)]) > 0.5) & SOLID
+_hollow[_shade] = _painted[_shade]
+_p = pa.Paint((280, 750, 560, 950))
+brush(_p, HOLLOW_EDGE, LINE, 7.0, taper_end=0.12)
+brush(_p, HOLLOW_LINE, LINE, 7.0)
+lay(_hollow, _p)
+_ink = np.asarray(_p.image.reduce(_p.k), dtype=np.float32)[..., 3] / 255.0     # (the part takes the whole of both lines)
+_lines = np.zeros((H, W), np.float32)
+_x0, _y0 = int(_p.box[0]), int(_p.box[1])
+_lines[_y0:_y0 + _ink.shape[0], _x0:_x0 + _ink.shape[1]] = _ink
+hollow = cut(_hollow, np.maximum(soften(_more | _shade), _lines), BODY_BASE, "hollow")
+_bare = 1.0 - poly(shifted(HOLLOW_EDGE, 2.0, 0) + [(302, 970), (560, 970), (560, 740), (331, 740)], soft=1.0)
+thigh_bare = cut(_thigh, edge(THIGH_ALL) * _bare, BODY_BASE, "thigh_bare")
+foot_l_bare = cut(_feet, edge(FOOT_L_ALL) * _bare, HEEL_L, "foot_l_bare")
+
 # ---------------------------------------------------------------- soft parts: the ears, the lick of hair, the tail
 _warped = {}
 
@@ -823,9 +862,11 @@ BASE = dict(
     tail=0.0, curl=0.0,                   # the tail turned about its root (degrees, clockwise: down), and its tip curled further
     leg_l=(0.0, 0.0, 0.0), leg_r=(0.0, 0.0, 0.0),    # each front leg: its paw carried across (units; left is negative) and lifted,
                                           # the leg leaning from its shoulder; and the whole leg turned about the shoulder (degrees)
+    paw=None,                             # the near front paw held up at this point (units), its leg reaching from the
+                                          # shoulder and drawn in front of the chest: holding the fishing rod
     foot_l=(0.0, 0.0, 0.0), foot_r=(0.0, 0.0, 0.0),  # each hind paw, sitting: moved (across, down) and turned about its heel
     hind_l=(0.0, 0.0, 0.0), hind_r=(0.0, 0.0, 0.0),  # each hind paw, standing (far one first): moved and turned about its sole
-    eyes="open",                          # or "half", "closed", "happy", "squint"; or a pair (left, right)
+    eyes="open",                          # or "half", "closed", "happy", "squint", "low"; or a pair (left, right)
     brow_l=(0.0, 0.0, 0.0), brow_r=(0.0, 0.0, 0.0),  # each brow moved (across, down) and turned
     mouth=1.0,                            # how far open: 1 as in the picture (panting), 0 shut, more than 1 wide
     still=0.0,                            # 1: nothing stirs on its springs (so that a clip can come round to the picture itself)
@@ -861,10 +902,20 @@ def rig(pose):
         dx, dy, a = p[key]
         return root @ pa.move(at[0] + dx - sole[0], at[1] + dy - sole[1]) @ pa.turn(a, sole) @ pa.scale(size, about=sole)
 
+    def held(at):
+        # The near paw held up at a point of the scene, whatever the body does: the leg turns
+        # about its shoulder, and stretches or shortens along its length, to reach it.
+        x, y = pa.apply(np.linalg.inv(root), at)
+        (sx, sy), (px, py) = SHOULDER_L, PAW_L
+        across, down = px - sx, py - sy
+        k = math.sqrt(max((x - sx) ** 2 + (y - sy) ** 2 - across * across, 1.0)) / down
+        a = math.degrees(math.atan2(y - sy, x - sx) - math.atan2(k * down, across))
+        return root @ pa.turn(a, SHOULDER_L) @ pa.scale(1.0, k, about=SHOULDER_L)
+
     return dict(
         stand=stand, root=root, chest=chest, neck=neck, rise=rise,
         tail=chest @ pa.move(0.0, -rise) @ pa.turn(p["tail"], TAIL_ROOT),
-        leg_l=front("leg_l", SHOULDER_L), leg_r=front("leg_r", SHOULDER_R),
+        leg_l=front("leg_l", SHOULDER_L) if p["paw"] is None else held(p["paw"]), leg_r=front("leg_r", SHOULDER_R),
         foot_l=limb("foot_l", HEEL_L), foot_r=limb("foot_r", HEEL_R),
         hind_far=hind("hind_l", HIND_FAR_AT, HIND_SIZE_FAR, SOLE_L), hind_near=hind("hind_r", HIND_NEAR_AT, HIND_SIZE_NEAR, SOLE_R),
     )
@@ -890,6 +941,7 @@ def render(pose, density=DENSITY):
         scene.draw(part, matrix, alpha)
     sitting = 1.0 - smooth(p["stand"], 0.0, 0.5)          # the paws it sits on go as it gets up, and its hind legs come
     standing = smooth(p["stand"], 0.5, 1.0)
+    up = p["paw"] is not None                             # the near front paw held up (fishing): see PAW_L
     # (The ears bend over in their outer half; where they come out from behind the head they stay put.)
     scene.draw(flopped(ear_l, EAR_L_ROOT, -p["ear_l"], 100.0, 250.0), m["neck"])
     scene.draw(flopped(ear_r, EAR_R_ROOT, p["ear_r"], 100.0, 250.0), m["neck"])
@@ -897,16 +949,21 @@ def render(pose, density=DENSITY):
     if standing > 0:
         scene.draw(hind_far, m["hind_far"], standing)
     if sitting > 0:
-        scene.draw(thigh, m["chest"], sitting)
-        scene.draw(foot_l, m["foot_l"], sitting)
+        scene.draw(thigh_bare if up else thigh, m["chest"], sitting)
+        scene.draw(foot_l_bare if up else foot_l, m["foot_l"], sitting)
     scene.draw(risen(belly, m["rise"]), m["chest"])
-    scene.draw(leg_l, m["leg_l"])
+    if up:
+        scene.draw(hollow, m["chest"])
+    else:
+        scene.draw(leg_l, m["leg_l"])
     scene.draw(leg_r, m["leg_r"])
     scene.draw(risen(torso_up if standing > 0 else torso, m["rise"]), m["chest"])
     if standing > 0:
         scene.draw(hind_near, m["hind_near"], standing)
     if sitting > 0:
         scene.draw(foot_r, m["foot_r"], sitting)
+    if up:
+        scene.draw(leg_l_up, m["leg_l"])
     scene.draw(head, m["neck"])
     eyes = p["eyes"] if isinstance(p["eyes"], tuple) else (p["eyes"], p["eyes"])
     for key, kind in zip(("l", "r"), eyes):
@@ -1508,6 +1565,39 @@ def good_dog(t):
     return p
 
 
+# -- Fishing. The app draws the rod, its line and float, the pond and the catch, the same for
+# every buddy, from the point where the clip's paw holds the rod ("grip" in character.json).
+GRIP_HOLD = (330.0, 685.0)                # where the near front paw holds the rod while it waits (units)
+GRIP_REEL = (342.0, 668.0)                # ... and while it reels in: a little higher, and drawn in
+
+
+def fish_hold(t):
+    """Fishing: sitting by the water, the rod held up in its near front paw, waiting patiently
+    for a bite. It breathes slowly, looks down at the float, blinks, flicks an ear, and its tail
+    sweeps lazily to and fro. Its paw never leaves the rod, which the app draws there."""
+    w = 2 * math.pi * t / 4.0                                      # (four seconds, and round again)
+    tail, curl = wag(t, 0.5, 0.5)
+    p = dict(paw=GRIP_HOLD, breath=0.5 - 0.5 * math.cos(2 * w), mouth=0.0, tail=tail, curl=curl, eyes="low",
+             head=-6.5 - 1.5 * math.sin(w), nod=10.0, brow_l=(0.0, 2.0, -5.0), brow_r=(0.0, 2.0, 5.0))
+    p["ear_r"] = -9.0 * bump(t, 2.2, 0.1, 0.12, 0.2)               # an ear flicks
+    e = blink(t, (0.9, 3.1))
+    if e:
+        p["eyes"] = e
+    return p
+
+
+def fish_reel(t):
+    """Reeling in a catch: leaning back, its eyes screwed shut, its brows down and its mouth
+    open a little with the effort, it pulls at the rod in small tugs, two to the loop, its tail
+    going. Its paw never leaves the rod."""
+    u = (t / 0.4) % 1.0
+    tug = smooth(u, 0.0, 0.25) * (1 - smooth(u, 0.25, 1.0))      # a quick pull, and a slower give
+    tail, curl = wag(t, 2.5, 0.9)
+    return dict(paw=(GRIP_REEL[0] + 4.0 * tug, GRIP_REEL[1] + 3.0 * tug), lean=3.0 + 1.6 * tug, head=4.0 + 2.5 * tug,
+                squash=0.012 * tug, eyes="squint", mouth=0.2 + 0.15 * tug, brow_l=(0.0, 8.0, 14.0), brow_r=(0.0, 8.0, -14.0),
+                tail=-4.0 + tail, curl=curl, leg_r=(-12.0, 0.0, 0.0))     # (its other front paw braced forward)
+
+
 CLIPS = {
     # key: name in the Dance move menu, the clip, its length, frames a second, pixels (1: full)
     "idle": (None, idle, 8.0, 10, 1.0),
@@ -1520,7 +1610,13 @@ CLIPS = {
     "dance_good_dog": ("Good Dog!", good_dog, 8.0, 15, 0.7),
     "drag": (None, carried, 0.4, 20, 1.0),
     "fall": (None, falling, 0.24, 25, 1.0),
+    "fish_hold": (None, fish_hold, 4.0, 10, 0.75),
+    "fish_reel": (None, fish_reel, 0.8, 15, 0.75),
 }
+# Where the paw holds the fishing rod in the fishing clips, in units from the feet (the app
+# draws the rod from there).
+POINTS = {"fish_hold": {"grip": (GRIP_HOLD[0] - FEET[0], GRIP_HOLD[1] - FEET[1])},
+          "fish_reel": {"grip": (GRIP_REEL[0] - FEET[0], GRIP_REEL[1] - FEET[1])}}
 
 SHOWCASE = [
     # The picture in the README (docs/biscuit.png): name, clip, the moment shown (s), and the
@@ -1544,7 +1640,8 @@ QUALITY = 95
 
 PARTS = dict(head=head, mouth=mouth, brow_l=brow_l, brow_r=brow_r, tuft=tuft, ear_l=ear_l, ear_r=ear_r, tail=tail, torso=torso,
              torso_up=torso_up, thigh=thigh, belly=belly, leg_l=leg_l, leg_r=leg_r, foot_l=foot_l, foot_r=foot_r, hind_near=hind_near,
-             hind_far=hind_far, treat=treat, bark=bark, **{f"eyes_{kind}_{key}": part for (kind, key), part in LIDS.items()})
+             hind_far=hind_far, leg_l_up=leg_l_up, hollow=hollow, thigh_bare=thigh_bare, foot_l_bare=foot_l_bare, treat=treat,
+             bark=bark, **{f"eyes_{kind}_{key}": part for (kind, key), part in LIDS.items()})
 
 
 def look(folder):
@@ -1607,7 +1704,7 @@ def main():
         return
     only = [a for a in args if not a.startswith("--")]
     manifest = art.build_pack(PACK, "Biscuit", CLIPS, render, VIEW, DENSITY, {}, TARGET_HEIGHT, prepare=prepare, only=only,
-                              quality=QUALITY, facing="left")
+                              quality=QUALITY, facing="left", points=POINTS)
     # How fast the app will move it when it walks (see WALK_SPEED).
     sitting = int(render({}, DENSITY)[..., 3].any(axis=1).sum()) / DENSITY
     speed = 0.55 * manifest["height"] * sitting / TARGET_HEIGHT

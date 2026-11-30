@@ -11,7 +11,7 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 32, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Achievements** | 36, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
 | **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified Chinese or Japanese. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `japanese.vdf`) |
@@ -127,8 +127,9 @@ afterwards: nothing takes effect until it is published.
 Make each achievement with **exactly** the id below as its API name. The names and descriptions
 are the ones the app shows; change them in `config/achievements.json` and here together.
 Ready-made 256 x 256 icons are in `steam/achievement_icons/` (made by
-`godot --headless -s tools/steam/make_achievement_icons.gd` from Kori and Ember's pictures; swap
-in drawn ones whenever you like). Steamworks can make the grey "unachieved" icon from each.
+`godot --headless -s tools/steam/make_achievement_icons.gd` from Kori and Ember's pictures, and
+Old Boot's and Lucky Coin's from the boot and the coin of fishing; swap in drawn ones whenever you
+like). Steamworks can make the grey "unachieved" icon from each.
 Steamworks also takes each name and description in other languages, for the Steam overlay and
 library: the Simplified Chinese and Japanese ones the app shows are in
 `config/translations/zh_CN.json` and `ja.json` (`achievement.<API name>.name` and
@@ -168,14 +169,20 @@ library: the Simplified Chinese and Japanese ones the app shows are in
 | `PEEKABOO` | Peekaboo | Find your buddy in hide and seek. | 1 buddy found | |
 | `EAGLE_EYED` | Eagle-Eyed | Find your buddy at the first bush 5 times. | 5 buddies found at the first bush | |
 | `PLAYMATES` | Playmates | Watch one mate find another in hide and seek. | 1 mate found by another | |
+| `GONE_FISHING` | Gone Fishing | Send a buddy fishing. | 1 trip | |
+| `OLD_BOOT` | Old Boot | Fish an old boot out of the pond. | 1 boot | |
+| `LUCKY_COIN` | Lucky Coin | Fish a coin out of the pond. | 1 coin | |
+| `PATIENT_ANGLER` | Patient Angler | Catch 10 things while fishing. | 10 catches | |
 
-The last six are about petting, treats and moods (see [CUSTOMIZING.md](CUSTOMIZING.md),
-"Features"). If your Steam build leaves one of those out (`STEAM_FEATURES_OFF`), leave its
-achievements out of Steamworks too: `GENTLE_TOUCH` and `WELL_LOVED` go with `petting`,
-`SNACK_TIME`, `A_BIT_OF_EVERYTHING` and `NOT_ANOTHER_BITE` with `feeding`, and `NOT_ANOTHER_BITE`
-and `SEEING_STARS` with `moods`. The app never gives them in such a build, but Steam would still
-list them. The same goes for the three after them, about hide and seek: `PEEKABOO` and
-`EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` with `hide_and_seek_mates`.
+The six from `GENTLE_TOUCH` to `SEEING_STARS` are about petting, treats and moods (see
+[CUSTOMIZING.md](CUSTOMIZING.md), "Features"). If your Steam build leaves one of those out
+(`STEAM_FEATURES_OFF`), leave its achievements out of Steamworks too: `GENTLE_TOUCH` and
+`WELL_LOVED` go with `petting`, `SNACK_TIME`, `A_BIT_OF_EVERYTHING` and `NOT_ANOTHER_BITE` with
+`feeding`, and `NOT_ANOTHER_BITE` and `SEEING_STARS` with `moods`. The app never gives them in
+such a build, but Steam would still list them. The same goes for the three after them, about hide
+and seek: `PEEKABOO` and `EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` with
+`hide_and_seek_mates`; and for the last four, `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and
+`PATIENT_ANGLER`, which go with `fishing`.
 
 Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
 `pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,

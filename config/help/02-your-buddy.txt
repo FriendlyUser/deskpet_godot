@@ -41,6 +41,13 @@ With two buddies on the same screen, right-click one > **Play hide and seek with
 To stop, right-click a buddy (or a bush) > **Stop hide and seek**. A game also ends by itself when nobody has clicked a bush for a minute and a half. On a phone, tap the bushes.
 
 @end
+@if fishing
+## Fishing
+Right-click your buddy > **Go fishing**. A pond appears on the floor beside it, and it casts its line. Fishing takes patience: the float bobs, and now and then something nibbles, but a real bite can take a minute. Then the float goes right under, your buddy leans back and reels in, and out comes an old boot, or a coin. It flicks its catch onto the bank, cheers for a coin or shakes its head at a boot, and casts again.
+
+A boot tumbles and bounces, and knocks into whatever it lands on, buddies too: click it to kick it about. Click a coin to pick it up. Whatever is left lying about fades away after a while. **Stop fishing** in the menu puts the rod away, and so does picking your buddy up. On a phone, tap a boot or a coin.
+
+@end
 @if moods
 ## Moods
 @if feeding

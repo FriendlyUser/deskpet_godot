@@ -66,6 +66,8 @@ const DEFAULTS := {
 	"menu.seek_play": "Play hide and seek",
 	"menu.seek_mates": "Play hide and seek with {name}",
 	"menu.seek_stop": "Stop hide and seek",
+	"menu.fish": "Go fishing",
+	"menu.fish_stop": "Stop fishing",
 	"menu.wander": "Wander around",
 	"menu.auto_dance": "Dance on its own",
 	"menu.gravity": "Fall to the floor when dropped",
@@ -136,6 +138,13 @@ const DEFAULTS := {
 	"seek.mate_found": "{name} found {hider}! Now they swap.",
 	"seek.no_room": "There is not enough room for the bushes here.",
 
+	# ---- Fishing (engine/fishing.gd): the notes above a mate that fishes --------------------------
+	"fish.title": "Fishing",
+	"fish.boot": "An old boot!",
+	"fish.coin": "A coin!",
+	"fish.no_room": "There is not enough room for a pond here.",
+	"fish.no_floor": "A pond needs the floor to lie on.",
+
 	# ---- Routines (named lists of moves, see engine/routine.gd) -----------------------------
 	"routine.disco_fever": "Disco Fever",
 	"routine.street": "Street",
@@ -170,6 +179,8 @@ const DEFAULTS := {
 	"help.about_thanks": "Remix, Kori, Ember, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo and Hana are original characters made for {app}. Sherlock, Dracula and Frankie are chibi versions of public-domain characters from the stories of Arthur Conan Doyle, Bram Stoker and Mary Shelley. {app} is built with the Godot engine.",
 	"help.about_ai_heading": "Made with AI",
 	"help.about_ai": "Most of {app}'s code, its help and guides, its Simplified Chinese and Japanese translations, and the scripts that make the pictures of its buddies were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Pebble, Lark, Rowan, Biscuit, Sherlock and Dracula are made from pictures {author} made with an AI image generator, and Twiga and Kibo from an AI-generated picture {author} supplied, and Hana from another: a script cuts each picture into parts and animates them like a cut-out puppet. Scarecrow, Jester and Frankie follow AI-generated reference pictures, which are not in the app; they, Kori and Ember are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound or video generator was used.",
+	"help.about_ai_bushes": "The bushes of hide and seek are cut out of an AI-generated picture {author} supplied.",
+	"help.about_ai_fishing": "The pond, the old boot and the coin of fishing are cut out of pictures {author} supplied, counted here as AI-generated.",
 	"help.about_ai_in_app": "{app} itself only uses AI if you add your own Google Gemini or Anthropic Claude key in Buddy Studio's AI keys tab, and then only when you press a button that says so.",
 	"help.about_ai_none": "This version of {app} has no AI features: it never contacts an AI service.",
 	"help.about_licenses": "The licenses of the Godot engine and the other open-source parts {app} is built from are on the \"Open-source licenses\" page.",
@@ -236,6 +247,9 @@ const DEFAULTS := {
 	"settings.hide_and_seek_note_touch": "Hold a finger on a mate and choose Play hide and seek. Then tap the bush it is behind.",
 	"settings.hide_and_seek_mates": "Hide and seek for two mates",
 	"settings.hide_and_seek_mates_note": "With two mates on one screen, choose Play hide and seek with... in a mate's menu: one counts while the other hides.",
+	"settings.fishing": "Fishing",
+	"settings.fishing_note": "Right-click a mate and choose Go fishing. A pond appears beside it, and after a good while something bites: an old boot or a coin, which it lands on the bank. Click a boot to kick it, or a coin to pick it up.",
+	"settings.fishing_note_touch": "Hold a finger on a mate and choose Go fishing. Tap a boot to kick it, or a coin to pick it up.",
 	"settings.break_away_note": "Time away from the computer ({minutes} minutes or more without the keyboard or mouse) counts as a break.",
 	"settings.tempo": "Tempo",
 	"settings.collide": "Mates bump into each other",
