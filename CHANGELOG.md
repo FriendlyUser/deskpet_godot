@@ -45,8 +45,9 @@
   picture is in the repository. `docs/MAKING_CHARACTERS.md` points to its script for a round
   animal facing us, and for giving a puppet what its picture does not have.
 - The video tour (`docs/tutorial.mp4`) and the dancing picture at the top of the README
-  (`docs/buddies.gif`) are recorded again and show all thirteen buddies: the first six, then the
-  other seven, Mochi among them (still 81 s).
+  (`docs/buddies.gif`) are recorded again and show all sixteen buddies, eight at a time: Mochi is
+  new in them, and beckons in Lucky Cat in the round of the buddies' own dances (Kibo moves to
+  the first eight, so that each row has eight). Still 81 s.
 
 ### Checked
 - On Godot 4.8 RC 1, with everything below merged in: the 1281 headless checks (1264 without

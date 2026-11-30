@@ -92,6 +92,8 @@ func _ready() -> void:
 	_caption_panel = PanelContainer.new()
 	_caption_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_caption_panel.offset_top = -86
+	# A caption that needs a third line makes the bar taller upwards, not off the bottom.
+	_caption_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.05, 0.06, 0.12, 0.88)
 	style.content_margin_left = 28
