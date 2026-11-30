@@ -202,21 +202,21 @@
   bites ten times as soon, so reeling in and landing most of the time: 52.9%. Without a screen,
   so only the app's own work: Kori standing 1.7% both times, and fishing 2.6%. What fishing costs
   is in the drawing, which a real graphics card does far more cheaply than this software.
-- The buddy fetching its catch and putting things away, on Godot 4.8 RC 1, with the race and Mochi
-  brought in: the 1489 headless checks pass (71 new or made stricter). In them the buddy fetches a
-  catch once it has come to rest, without knocking it, and goes after one kicked along, one kicked
-  back up and one wedged; it turns back from one the player picks up first, and leaves one too far
-  off, or out of its reach on a pond. A mate asleep is in its way, or one on its spot, or another
-  buddy's pond; it is patted, given a treat or reminded to take a break on its way; and it is
-  stopped, picked up or taken for a game at each step. The checks also see that the catch is drawn
-  in the right window from the right frame, takes no clicks in the buddy's hands and has the hole
-  for clicks on Windows kept clear of it; that a pond in a room leaves a bank, where the catches are
-  fetched; that the put-away clips play once, in order, from the right frames, whatever stops them;
-  that the rod held up stays clear of every picture buddy's face; and that Check characters gives
-  its new tips. The desktop tour (112: 7 new, in which a mate fetches its catch in the real app, and
-  its window draws the catch in its hands while the catch's own window hides), the command-line
-  check (55) and the quit check (5 of 5 rounds) pass too, and Check characters says "Everything
-  looks good" for Twiga, Lark, Rowan and Mochi.
+- The buddy fetching its catch and putting things away, on Godot 4.8 RC 1, with main brought in (the
+  race, Mochi, and the boot and the coin cut out cleanly): the 1489 headless checks pass (71 new or
+  made stricter). In them the buddy fetches a catch once it has come to rest, without knocking it,
+  and goes after one kicked along, one kicked back up and one wedged; it turns back from one the
+  player picks up first, and leaves one too far off, or out of its reach on a pond. A mate asleep is
+  in its way, or one on its spot, or another buddy's pond; it is patted, given a treat or reminded
+  to take a break on its way; and it is stopped, picked up or taken for a game at each step. The
+  checks also see that the catch is drawn in the right window from the right frame, takes no clicks
+  in the buddy's hands and has the hole for clicks on Windows kept clear of it; that a pond in a
+  room leaves a bank, where the catches are fetched; that the put-away clips play once, in order,
+  from the right frames, whatever stops them; that the rod held up stays clear of every picture
+  buddy's face; and that Check characters gives its new tips. The desktop tour (112: 7 new, in which
+  a mate fetches its catch in the real app, and its window draws the catch in its hands while the
+  catch's own window hides), the command-line check (55) and the quit check (5 of 5 rounds) pass
+  too, and Check characters says "Everything looks good" for Twiga, Lark, Rowan and Mochi.
 - An independent review of the new code, in four parts (putting things away; fetching; how it is
   drawn, and its windows; the checks and the docs), found 42 things. Two a player would have seen go
   wrong: a pat as the buddy walked to its catch ended its fishing, and a buddy stopped with its rod
