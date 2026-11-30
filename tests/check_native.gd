@@ -32,7 +32,8 @@ func _initialize() -> void:
 		var seen: Variant = watch.call("windows") if windows_calls else null
 		var nowhere: Variant = watch.call("window_rect", 0) if windows_calls else null
 		print("window calls: %s; windows seen: %s; window 0: %s" % [windows_calls, seen.size() if seen is Array else "-", nowhere])
-		ok = ok and windows_calls and seen is Array and nowhere is Dictionary and not bool((nowhere as Dictionary).get("shown", true))
+		# (Without a display to ask, as on Linux with no X11, the answer is {"ok": false}: not shown.)
+		ok = ok and windows_calls and seen is Array and nowhere is Dictionary and not bool((nowhere as Dictionary).get("shown", false))
 		# Each window listed has an id, an outline with an area and an owner; and where the first
 		# one is now (the cheaper call, for following it) is where the list says it is.
 		if seen is Array:

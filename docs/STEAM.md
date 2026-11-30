@@ -26,9 +26,14 @@ Things a desktop pet needs that are not Steam features, also in the app:
   (hidden and stopped) until it closes. The app asks which window is in front about once a
   second, through the DesktopWatch library (`addons/desktop_watch`, C++ source in
   `native/desktop_watch`): `GetForegroundWindow` and `GetWindowRect` on Windows, the window
-  manager's standard properties on Linux. **No hooks, no DLL injection, nothing read from the
-  game**: there is nothing for anti-cheat software to flag. A player running a game with strict
-  anti-cheat sees only an ordinary program asking the ordinary questions.
+  manager's standard properties on Linux. For the mates to perch on other windows' title bars it
+  also asks, the same way, where the windows a person can see are (`EnumWindows`, `IsZoomed`,
+  `GetWindowThreadProcessId` and `DwmGetWindowAttribute` on Windows; `_NET_CLIENT_LIST_STACKING`,
+  `_NET_FRAME_EXTENTS` and `_GTK_FRAME_EXTENTS` on Linux), and follows the one a mate stands on;
+  every call is listed in `native/desktop_watch/README.md`. **No hooks, no DLL injection, nothing
+  read from the game**, not even its window's title: there is nothing for anti-cheat software to
+  flag. A player running a game with strict anti-cheat sees only an ordinary program asking the
+  ordinary questions.
 - **Click-through that does not cut the mate off.** With "Click through empty space", only the
   mate takes clicks; the pointer is polled (`DisplayServer.mouse_get_position()`, no mouse
   hooks). On Windows, where Godot's click-through region also clips drawing, the window keeps

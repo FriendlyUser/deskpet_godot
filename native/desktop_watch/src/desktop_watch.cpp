@@ -538,6 +538,7 @@ bool open_xlib() {
 	x.root = DefaultRootWindow(x.display);
 	XErrorHandler previous = x.set_error_handler(ignore_x_error);
 	find_atoms();
+	x.sync(x.display, False);
 	x.set_error_handler(previous);
 	return true;
 }

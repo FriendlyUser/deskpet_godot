@@ -136,6 +136,33 @@ jobs:
             exit 1
           fi
 
+      # What DesktopWatch says about the other programs' windows (the ones the mates perch on),
+      # checked against real ones in a virtual screen with a window manager, openbox: xmessage
+      # windows raised, moved, minimised, sent to another desktop and to all of them, and one with
+      # no frame that keeps a shadow margin (tests/desktop/windows_check.gd). -noreset: Xvfb would
+      # otherwise clear the window manager's properties on the root window whenever its last
+      # client let go. It fails on a failed check, a script error or anything left behind at exit.
+      - name: Check the other programs' windows (X11)
+        shell: bash
+        run: |
+          for tool in xvfb-run openbox xdotool xmessage xprop xwininfo; do
+            if ! command -v "$tool" > /dev/null; then
+              sudo apt-get update -qq
+              # (xmessage, xprop and xwininfo are in x11-utils.)
+              sudo apt-get install -y -qq xvfb openbox xdotool x11-utils > /dev/null
+              break
+            fi
+          done
+          timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" sh -c '
+            openbox --sm-disable & wm=$!
+            until xprop -root _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -q "window id"; do sleep 0.1; done
+            godot --headless --path . -s tests/desktop/windows_check.gd; code=$?
+            kill $wm; exit $code' 2>&1 | tee windows.log
+          if grep -E "FAILED|SCRIPT ERROR|leaked at exit|still in use at exit" windows.log; then
+            echo "::error::The window check failed, hit a script error or left something behind (above)."
+            exit 1
+          fi
+
       # Quits right after heavy buddy switching, while animations are still being decoded: the
       # app must close by itself every time (it once could hang there for good).
       - name: Quit right after switching buddies
@@ -200,6 +227,27 @@ jobs:
           exported=$(nm -D --defined-only "$lib" | awk '{print $3}')
           echo "exports: $exported"
           [ "$exported" = "desktop_watch_library_init" ]
+
+      # The library committed for this platform (the one the app ships, not the one just built over
+      # it) must be the source's version, DESKTOP_WATCH_VERSION: a version raised in the source
+      # without the libraries rebuilt and committed shows here. (grep without -q reads to the end,
+      # so strings never meets a closed pipe, which pipefail would count as a failure.)
+      - name: Check the committed library is the source's version
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^#define DESKTOP_WATCH_VERSION "\(.*\)"$/\1/p' native/desktop_watch/src/desktop_watch.cpp)
+          echo "source: version $v"
+          [ -n "$v" ]
+          if [ "${{ matrix.platform }}" = linux ]; then
+            lib=addons/desktop_watch/bin/libdesktop_watch.linux.x86_64.so
+          else
+            lib=addons/desktop_watch/bin/desktop_watch.windows.x86_64.dll
+          fi
+          if ! git show "HEAD:$lib" | strings | grep -x -- "$v" > /dev/null; then
+            echo "::error::The committed $lib is not version $v: rebuild it from native/desktop_watch (see its README) and commit it."
+            exit 1
+          fi
+          echo "$lib (committed): version $v"
 
       - uses: actions/upload-artifact@v4
         with:
