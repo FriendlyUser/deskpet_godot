@@ -91,7 +91,7 @@ func _bench_load() -> void:
 	print("\nLoading (open = the idle clip; then every other clip, one at a time, on this thread)")
 	print("  %-10s %8s %8s %10s   %s" % ["character", "open ms", "all ms", "all MB", "slowest clip"])
 	var library := CharacterLibrary.new()
-	library.workshop = []  # (no Steam here: SteamService.current() would make a node nobody frees)
+	library.workshop = []  # (no Steam here, and no Workshop buddies to ask it for)
 	library.scan()
 	for id in _ids(library):
 		var info := library.find(id)
@@ -125,7 +125,7 @@ func _bench_load() -> void:
 func _bench_brain() -> void:
 	print("\nBrain: microseconds per update, %d frames at 60 a second (half wandering, half dancing)" % _frames)
 	var library := CharacterLibrary.new()
-	library.workshop = []  # (no Steam here: SteamService.current() would make a node nobody frees)
+	library.workshop = []  # (no Steam here, and no Workshop buddies to ask it for)
 	library.scan()
 	var clock := BeatClock.new()
 	var conductor := Conductor.new(clock)
@@ -162,7 +162,7 @@ func _bench_draw() -> void:
 	print("\nDrawing: microseconds per frame in _draw (shadow, character, particles), %d frames" % _frames)
 	print("  (headless, so this is the script's own work; the graphics driver's is not included)")
 	var library := CharacterLibrary.new()
-	library.workshop = []  # (no Steam here: SteamService.current() would make a node nobody frees)
+	library.workshop = []  # (no Steam here, and no Workshop buddies to ask it for)
 	library.clips_on_demand = false
 	library.scan()
 	var clock := BeatClock.new()

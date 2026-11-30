@@ -89,15 +89,35 @@ static var _current: SteamService = null
 
 
 ## The app's Steam (one that is switched off if the app has none, so callers never check for null).
+## A switched-off one made here is held by nothing, so it is let go of as the program ends ([method
+## let_go], when the scene tree's root leaves it), however the program was started: a job run from
+## the command line (looking a buddy up by name asks for Workshop buddies), Buddy Studio or one of
+## its tools on its own, or the tests. (Called on the main thread only, as everything that asks is.)
 static func current() -> SteamService:
 	if _current == null:
 		_current = SteamService.new()
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and not tree.root.tree_exiting.is_connected(let_go):
+			tree.root.tree_exiting.connect(let_go)
 	return _current
 
 
 ## Makes [param service] the one [method current] returns (the app does this as it starts).
 static func use(service: SteamService) -> void:
 	_current = service
+
+
+## Frees the switched-off Steam that [method current] made because none had been set up with
+## [method use]. That one is a node nothing holds, which nothing else would free, so Godot would
+## report it as leaked when it shuts down; [method current] has this done as the program ends, and
+## it can be called sooner. One that has a parent (the app's own) goes with it and is left alone.
+## Afterwards [method current] makes a new one if asked, never one freed here.
+static func let_go() -> void:
+	if not is_instance_valid(_current):
+		_current = null  # (none, or one freed elsewhere)
+	elif _current.get_parent() == null:
+		_current.free()
+		_current = null
 
 
 ## True when the GodotSteam add-on is in this build.

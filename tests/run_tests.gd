@@ -23,6 +23,9 @@ var _left_for_later_counted := false
 ## Set by a piece of background work posted just before the end: whether script errors were
 ## still counted when it finished (see _end_run).
 var _last_work_counted := false
+## The instance id of the scale follower of a window freed in the frame it was shown in (see
+## _test_settings_page_fixes and _leave_nothing_behind); 0 until then.
+var _brief_follower := 0
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
@@ -211,11 +214,33 @@ func _process(_delta: float) -> bool:
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
-	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
-	SteamService.current().free()
-	SteamService.use(null)
+	_leave_nothing_behind()
 	_end_run()
 	return true
+
+
+## Nothing the checks made is left over when Godot shuts down (which it reports as leaked): the
+## scale follower of a window freed in the frame it was shown in, which was to be added to the
+## window at the end of that frame (see _test_settings_page_fixes), was freed then instead; and the
+## switched-off Steam the Studio asked for, a node nothing holds, is let go of, here, as it would be
+## as the program ends (whatever started it: a job run from the command line, Buddy Studio on its
+## own...). One with a parent (the app's own) is left alone: it goes with its parent.
+func _leave_nothing_behind() -> void:
+	print("Nothing left over at exit")
+	_check(_brief_follower != 0 and not is_instance_valid(instance_from_id(_brief_follower)),
+		"a window freed in the frame it was shown in takes its scale follower with it")
+	var made := SteamService.current()
+	var at_the_end := root.tree_exiting.is_connected(SteamService.let_go)
+	var own := SteamService.new()
+	root.add_child(own)
+	SteamService.use(own)
+	SteamService.let_go()
+	var own_kept := is_instance_valid(own) and SteamService.current() == own
+	SteamService.use(made)
+	SteamService.let_go()
+	_check(at_the_end and own_kept and not is_instance_valid(made),
+		"the switched-off Steam made for want of one set up is let go of as the program ends (%s), or sooner when asked, and one with a parent is not" % at_the_end)
+	own.free()
 
 
 ## Leaves a call for the end of this frame, as the window checks do, so that the last checks can
@@ -3950,6 +3975,60 @@ func _test_toys() -> void:
 	ToyArt.add_stick(stick, brain, Vector2(150.0, 280.0), 150.0, 40.0)
 	_check(drawn["bed"][0] > 5 and drawn["bed"][1] > 5 and drawn["trampoline"][0] > 5 and drawn["trampoline"][1] > 3
 		and none.shapes == 0 and stick.shapes >= 4, "each toy is drawn behind the mate and in front of it, and the stick too: %s" % [drawn])
+	# All there, a toy is drawn from copies of its parts kept for the mate's height (ToyArt._kept),
+	# moved to where it stands: exactly the shapes worked out afresh, with something between its
+	# two layers (a buddy drawn in code) or not. The trampoline's mat is made afresh each frame.
+	var differ := PackedStringArray()
+	_run([brain], 3.0, now)  # (the stick above gone first: a poke would wake it out of bed)
+	for kind: String in ["bed", "trampoline"]:
+		if kind == "bed":
+			brain.go_to_bed()
+		else:
+			brain.bounce()
+		_run([brain], 0.5, now)
+		if not brain.toy_out() or brain.toy_shown < 1.0:
+			differ.append("the %s is not all there (%.2f shown)" % [kind, brain.toy_shown])
+		for h: float in [150.0, 97.5]:
+			for at: Vector2 in [Vector2(150.0, 280.0), Vector2(31.0, 412.5)]:
+				for between: bool in [false, true]:
+					var kept := ShapeBatch.new()
+					var fresh := ShapeBatch.new()
+					var xform := Transform2D(0.0, Vector2.ONE, 0.0, at)
+					ToyArt.add_behind(kept, brain, at, h)
+					if kind == "bed":
+						ToyArt._bed_back(fresh, h, xform, 1.0)
+					else:
+						ToyArt._trampoline_frame_back(fresh, h, xform, 1.0)
+						ToyArt._trampoline_mat(fresh, h, xform, 1.0, brain.toy_sag)
+					if between:
+						for each: ShapeBatch in [kept, fresh]:
+							each.add_fill(Painter.ellipse_pixels(at - Vector2(0.0, h * 0.5), 0.2 * h, 0.3 * h), Color.ORANGE)
+					ToyArt.add_in_front(kept, brain, at, h)
+					# (And drawn from the kept parts, not afresh: else the two would match anyway.)
+					var slots: Variant = ToyArt._kept_layers.get(h)
+					var back_layer: int = ToyArt.Layer.BED_BACK if kind == "bed" else ToyArt.Layer.TRAMPOLINE_BACK
+					var front_layer: int = ToyArt.Layer.BED_FRONT if kind == "bed" else ToyArt.Layer.TRAMPOLINE_FRONT
+					if slots == null or (slots as Array)[back_layer] == null or (slots as Array)[front_layer] == null:
+						differ.append("the %s, %d tall, was not drawn from kept parts" % [kind, h])
+					if kind == "bed":
+						ToyArt._bed_front(fresh, h, xform, 1.0)
+					else:
+						ToyArt._trampoline_front(fresh, h, xform, 1.0)
+					if kept.vertices != fresh.vertices or kept.colors != fresh.colors or kept.indices != fresh.indices \
+							or kept.shapes != fresh.shapes:
+						differ.append("%s at %s, %d tall%s" % [kind, at, h, " (with a shape between)" if between else ""])
+		brain.put_toys_away()
+		_run([brain], 1.0, now)
+	# More heights than are kept: the one kept longest goes first, and only that one.
+	var first := 1000.5  # (heights nothing else draws at)
+	for i in range(ToyArt.KEPT_HEIGHTS + 3):
+		ToyArt._kept(ToyArt.Layer.BED_BACK, first + i)
+	var kept_all := true
+	for i in range(3, ToyArt.KEPT_HEIGHTS + 3):
+		kept_all = kept_all and ToyArt._kept_layers.has(first + i)
+	_check(differ.is_empty() and ToyArt._kept_layers.size() == ToyArt.KEPT_HEIGHTS and kept_all
+		and not ToyArt._kept_layers.has(first + 2.0),
+		"a toy that is all there is drawn from parts kept for the mate's height, exactly as if worked out afresh, and they are kept for %d heights at most, the oldest let go of first: %s" % [ToyArt.KEPT_HEIGHTS, differ])
 	# They fit in the mate's window (MateStage: at least 1.7 heights wide, 1.95 tall, feet 0.14 up).
 	_check(MateBrain.BED_WIDTH / 2.0 + 0.08 <= 0.85 and MateBrain.TRAMPOLINE_WIDTH / 2.0 + 0.04 <= 0.85
 		and MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y + 0.14 + 1.0 <= 1.95 - 0.14,
@@ -8684,6 +8763,13 @@ func _test_settings_page_fixes() -> void:
 	_check(is_equal_approx(window.content_scale_factor, 1.0) and window.size == Vector2i(400, 300),
 		"and a smaller one smaller again: %s" % window.size)
 	window.queue_free()  # (not free(): its follower is only added to it at the end of the frame)
+	# A window freed at once (as the race's is in _test_race_in_the_app, freed with the app that holds
+	# it) never gets its follower, which is freed at the end of the frame instead (checked in
+	# _leave_nothing_behind).
+	var brief := Window.new()
+	StudioUI.ScaleFollower.attach(brief, 0)
+	_brief_follower = (brief.get_meta("scale_follower") as Node).get_instance_id()
+	brief.free()
 	Platform.interface_scale = 0.0
 	_check(StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 2.0, Vector2i(1920, 1040)) == Vector2i(1600, 1000)
 		and StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 1.5, Vector2i(1920, 1040)) == Vector2i(1200, 840),

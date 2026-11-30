@@ -518,11 +518,23 @@ class ScaleFollower:
 			follower.base_min = Vector2i(Vector2(window.min_size) / old)
 			window.set_meta("scale_follower", follower)
 			# (Deferred: the window may be the app's own, still being set up.)
-			window.add_child.call_deferred(follower, false, Node.INTERNAL_MODE_BACK)
+			_join.call_deferred(follower, window.get_instance_id())
 		follower._screen = screen
 		var scale := Platform.ui_scale_on(screen)
 		follower._apply(window, scale, screen)
 		return scale
+
+	# Adds [param follower] to the window it was made for, at the end of the frame [method attach]
+	# made it in. If that window has been freed by then (freed at once, on its own or with whatever
+	# held it: one closed with queue_free() is still there now, and takes the follower with it),
+	# nothing else would free the follower, and Godot would find it left over when it shuts down:
+	# it is freed here instead.
+	static func _join(follower: ScaleFollower, window_id: int) -> void:
+		var window := instance_from_id(window_id) as Window
+		if window != null:
+			window.add_child(follower, false, Node.INTERNAL_MODE_BACK)
+		else:
+			follower.free()
 
 	## Tells the follower of [param window] (if it has one) that the window was just given
 	## [param given] pixels for [param room] points of contents, as Buddy Studio's window is when

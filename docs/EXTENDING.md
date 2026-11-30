@@ -96,7 +96,8 @@ The code follows a few rules everywhere. Keep to them and your additions will fi
    put a `##` line above every function and variable that other code uses.
 7. **Never run code from a user's folder.** Buddies from players are pictures and JSON only.
 8. **Keep the tests passing**: `godot --headless -s tests/run_tests.gd`. Add a check when you add a
-   feature.
+   feature. Leave nothing behind when the app quits: a node nothing frees makes Godot print
+   "leaked at exit" as it shuts down, and the automatic build fails on that line.
 
 ## 3. Where to make a change
 
@@ -421,4 +422,7 @@ godot --path . res://tools/buddy_studio.tscn   Buddy Studio on its own
 `tests/run_tests.gd` is plain GDScript: each `_test_...()` function calls
 `_check(condition, "what it checks")`. Add one for what you built. Every push to GitHub runs the
 same tests, then builds every platform (`.github/workflows/build.yml`), so a mistake shows up
-before it reaches anyone.
+before it reaches anyone. As well as exit code 0, the automatic build wants no line saying
+something was "leaked at exit" or is "still in use at exit" once the tests end: such a line means
+something the code made was never freed. `--verbose` names its class; when that is just "Node",
+printing `Node.get_orphan_node_ids()` (with each one's script) just before the end shows which.

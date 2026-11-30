@@ -1,5 +1,117 @@
 # Changelog
 
+## Unreleased: the whole app checked again, and the toys drawn for less
+
+### Faster
+- **With a bed or a trampoline out, the app does about half as much of its own work.** Once a toy is
+  all there (full size, not fading in or out), the parts of it that do not change are made once for
+  the height the mate is drawn at, and kept: the whole bed (40 shapes), and 28 of the trampoline's
+  30, all but its mat and the ring on it, which give under each landing. Each frame copies them to
+  where the toy stands instead of working them out again (`ShapeBatch.add_batch`). The copies are
+  exactly the shapes worked out afresh, and a new check compares them. Each buddy and size has its
+  own height; up to 16 heights are kept at once, about 120 KB each, so even a crowd of different
+  buddies with toys out keeps them all, and past that the height kept longest goes first. Without
+  drawing (`--headless`, the app's own work), Kori asleep in bed took 3.2% of one core and now takes
+  1.5% (asleep with no bed: 1.3%), and bouncing on the trampoline took 8.6% and now takes 4.9%
+  (dancing: 5.3%). On the screen, drawn in software, it took 16.1% in bed and now takes 14.7%, and
+  36.9% bouncing and now 33.2%: what is left is the drawing itself, which a graphics card does for
+  far less.
+
+### Checked
+- Everything again, on Godot 4.8 RC 1, with the change above, the fixes below and main brought in
+  (the Lightbulb): the 1538 headless checks (3 new: 1 for the toys' kept parts, 2 for the fixes
+  below), the desktop tour (122), the command-line check (60, 4 new) and the quit check (3 of 3
+  rounds, with seventeen buddies) pass, and none of them prints "leaked at exit". Before main was
+  brought in, the app was also started 13 more ways than the command-line check starts it:
+  `--race`, `--dance`, `--nap` and `--fish`, then the first three and `--studio` inside a room,
+  Remix with `--dance`, and Remix, Lark, Rowan and Twiga with `--fish-soon`. Each quit with
+  nothing left behind and no error, and Remix, Lark, Rowan and Twiga each landed a catch.
+- The CPU and the memory below were measured before main was brought in, with sixteen buddies.
+- CPU, with `tools/perf/measure_cpu.py` on a 4-core machine drawing in software (Mesa's llvmpipe
+  under Xvfb), the best of 3 runs of 20 seconds, in % of one core, with what older entries measured
+  in brackets: Kori standing about 8.2% (7.3% to 8.0%), Lark 9.0%, Remix 11.4% (11.5% to 11.7%),
+  three buddies 19.7% (18.0% to 20.3%), Kori asleep 9.1% (8.2% to 8.3%), Kori dancing 28.6% (23.6%
+  for one dancing buddy when the race came in), Remix dancing 48.2%, Kori fishing 16.2% (14.3% to
+  15.2%), Remix fishing 24.2% (24.4% to 25.2%), Kori fishing with bites ten times as soon 41.1%
+  (42.4% since the buddy fetches its catch), Kori hiding 7.5% (7.5%), Kori and Remix playing hide
+  and seek 33.5% (31.1%), three racing 41.9% (44.8%), and Kori as installed, walking and dancing by
+  itself, 11.9%. Most are within about a tenth of the older figures, some above and some below. Kori
+  dancing is about a fifth above, so it was measured again on the code of the day the race came in,
+  on this machine, in runs taken turn about with today's: 28.2% and 29.7% then, against 28.8% and
+  30.9% now. The difference is the machine, not the code. Without drawing (best of 2): Kori standing
+  1.8%, dancing 5.3% and asleep 1.3%.
+- The toys had not been measured before. A script kept Kori at each one for 20 seconds (best of 3,
+  same machine): in bed 14.7% (16.1% before the change above), bouncing 33.2% (36.9%), and poked
+  with the stick over and over 25.5%, against 8.2% standing and 9.4% asleep with no bed in the same
+  script.
+- Memory, over ten minutes: three mates went through everything six times over (the dance party,
+  the trampoline, the bed, the stick, fishing, a race run to the end, hide and seek, a fourth mate
+  added and taken off again, a buddy switched to another and back again the next time, and Buddy
+  Studio opened and closed). Godot's own count of its memory went from 142 MB to 187 MB by the
+  third time round, then stayed between 145 and 151 MB for the last three, most likely as other
+  buddies' pictures were let go of. From the second time round its objects stayed between 2,828
+  and 2,970 (2,805 after the first), its nodes at 21 and its resources at 112, with no node left
+  outside the tree, and it quit with nothing left behind. The memory the system counts for it went
+  from 569 MB to 1,000 MB in the first time round, rose more slowly to 1,154 MB by the fifth, and
+  did not move in the sixth.
+- `tools/benchmark.gd`'s own soak (`BENCH_SOAK=1`) ran for nine minutes, with four mates each
+  switched to the next buddy every 15 seconds, so that each went round every buddy twice. Once
+  every buddy had been loaded (a buddy is kept once loaded, though its pictures are let go of),
+  its objects went up and down between 3,750 and 4,240 without climbing, its pictures' memory
+  between 200 and 400 MB, and its resources stayed at 96. The memory the system counts for it rose
+  from 762 MB at 15 seconds to 1,424 MB at seven minutes, then barely moved over the last two
+  minutes (to 1,433 MB), most likely because what is freed inside the app is not all handed back
+  to the system straight away.
+
+## Unreleased: nothing left behind at exit
+
+### Fixed
+- **Nothing is left behind when a job run from the command line quits, nor when Buddy Studio or one
+  of its tools, started on its own, is closed.** `--check-character` with a buddy's name rather than
+  its folder (`--check-character kori`), or with a folder that is not there, `--list-characters`,
+  and `--export` and `--ai-prompt` with a buddy's name all look buddies up, and that asks Steam for
+  the Workshop's buddies too. A job never starts Steam, so asking made a switched-off one: a node
+  that nothing held and nothing freed, so Godot ended each of these jobs with "1 ObjectDB instance
+  was leaked at exit". Buddy Studio, the character preview and the animation editor started on their
+  own (as `docs/EXTENDING.md` starts Buddy Studio: `godot --path . res://tools/buddy_studio.tscn`)
+  left the same behind, and so did `tools/showcase.gd`, and `--help` in a build that makes fishing,
+  the race or hide and seek wait for a Steam DLC. Now a switched-off Steam is let go of as the
+  program ends, however it was started (`SteamService.current()` sees to it, with
+  `SteamService.let_go()`). It had been like this for a long while. CI did not see it: its
+  command-line check ran all of these jobs except Kori by name, but did not look for the warning,
+  and it never started the tools on their own.
+- **A window freed in the same frame it was shown in leaves nothing behind.** The node that keeps
+  a window at its screen's scale (`StudioUI.ScaleFollower`) is only put on the window at the end
+  of the frame it is made in, as the app's own window may still be being set up then. A window
+  freed before that never got it, and nothing else freed it. The headless checks did just that
+  with the race's window: they open it, close it and free the app holding it straight away. That
+  is why they have ended with the same warning since the race came in. Now, if the window has
+  gone by the end of the frame, the follower is freed then instead.
+
+### Changed
+- **CI now fails the headless checks and the command-line check on anything left behind at exit**,
+  as it already did for the desktop tour and the quit check. The "Run the tests" step looks for
+  "leaked at exit" and "still in use at exit" in what the checks print. Unlike the tour's step, it
+  does not look for "SCRIPT ERROR": a few checks cause one on purpose, and the checks count any
+  other themselves. `tests/desktop/command_line_check.sh` now fails any option whose output has one
+  of those lines, as it already did when it started the app. It also checks a buddy given by name
+  (`--check-character kori`), and starts Buddy Studio, the character preview and the animation
+  editor on their own.
+
+### Checked
+- `--verbose` said only that a plain `Node` outside the tree was left behind. Listing the nodes
+  outside the tree as the headless checks ended showed which (a `ScaleFollower` with no window).
+  Following `--check-character kori` through the code, and listing those nodes in Buddy Studio and
+  its two tools started on their own, showed the switched-off Steam.
+- New checks: 2 in the headless checks (a window freed in the frame it was shown in takes its
+  follower with it; and a switched-off Steam is let go of as the program ends, or sooner when
+  asked, while one with a parent is not), and 4 in the command-line check (Kori by name, and the
+  three tools on their own). Every check passes, and none prints "leaked at exit": the counts are
+  in the entry above.
+- With the code as it was before, the new "Run the tests" step fails on the warning; the
+  command-line check fails 9 options (`--list-characters`, Kori by name, the missing folder, the
+  five exports and `--ai-prompt`); and each of the three tools on its own ends with the warning.
+
 ## Unreleased: the Lightbulb
 
 ### New

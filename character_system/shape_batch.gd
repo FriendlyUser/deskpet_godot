@@ -68,6 +68,26 @@ func add_outline(points: PackedVector2Array, color: Color, width: float,
 	_add_mesh(Painter.outline_mesh(points, color, width), xform)
 
 
+## Adds every shape in [param other] after the ones already in this batch, in the same order, its
+## corners moved by [param xform] (see the class description), and leaves [param other] as it is.
+## For shapes that look the same from one frame to the next: made once into a batch of their own
+## and kept, they are copied into each frame's batch instead of being worked out again (see
+## [ToyArt]). Copying is far quicker, and nothing copied at the start of an empty batch needs its
+## triangles counted on.
+func add_batch(other: ShapeBatch, xform: Transform2D = Transform2D.IDENTITY) -> void:
+	if other.is_empty():
+		return
+	var base := vertices.size()
+	vertices.append_array(other.vertices if xform == Transform2D.IDENTITY else xform * other.vertices)
+	colors.append_array(other.colors)
+	var start := indices.size()
+	indices.append_array(other.indices)
+	if base > 0:
+		for k in range(start, indices.size()):
+			indices[k] += base
+	shapes += other.shapes
+
+
 # Adds one shape's triangles ([indices, vertices, colours], or nothing) after the ones already
 # in the batch, its corners moved by [param xform].
 func _add_mesh(mesh: Array, xform: Transform2D) -> void:
