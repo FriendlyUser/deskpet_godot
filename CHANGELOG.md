@@ -131,10 +131,9 @@
 - **Light on the CPU.** While a buddy waits for a bite, what is drawn changes 8 times a second,
   and the app stays at its resting frame rate. Only casting, reeling in and a catch on the move
   make it draw faster. A catch at rest is not drawn again.
-- **The pond, the boot and the coin** are cut out of three pictures the owner supplied, by
-  `art/fishing/_source/make_fishing.py`: the pond and the boot cleaned up and given soft edges, and
-  the coin turned into 16 frames of a coin spinning round. (Whether those pictures were made with
-  AI is for the owner to say in `docs/AI_DISCLOSURE.md`.)
+- **The pond, the boot and the coin** are cut out of three AI-generated pictures the owner supplied
+  (see `docs/AI_DISCLOSURE.md`), by `art/fishing/_source/make_fishing.py`: the pond and the boot
+  cleaned up and given soft edges, and the coin turned into 16 frames of a coin spinning round.
 - **A feature**, `fishing` (`app/features.gd`), with a switch on the Settings page's **Games**
   card. Switched off there, the rods go and the boots and coins lying about fade away at once. A
   build that leaves it out has no trace of it: no menu item, no Settings row, no help text, no

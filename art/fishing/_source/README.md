@@ -1,8 +1,9 @@
 # How the pond, the boot and the coin were made
 
-Fishing (`engine/fishing.gd`, drawn by `ui/fishing_art.gd`) uses three pictures the project's
-owner supplied, each on a black background with no transparency, 1200 x 896:
-`reference_pond.webp`, `reference_boot.webp` and `reference_coin.webp` in this folder.
+Fishing (`engine/fishing.gd`, drawn by `ui/fishing_art.gd`) uses three pictures supplied by the
+project's owner, who said they are AI-generated (see `docs/AI_DISCLOSURE.md`), each on a black
+background with no transparency, 1200 x 896: `reference_pond.webp`, `reference_boot.webp` and
+`reference_coin.webp` in this folder.
 
 `make_fishing.py` cuts them out and makes the pictures the game uses, next to this folder:
 
