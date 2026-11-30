@@ -575,5 +575,9 @@
   "achievement.LUCKY_COIN.name": "幸運のコイン",
   "achievement.LUCKY_COIN.description": "池からコインを釣り上げる。",
   "achievement.PATIENT_ANGLER.name": "気長な釣り人",
-  "achievement.PATIENT_ANGLER.description": "釣りで10回何かを釣り上げる。"
+  "achievement.PATIENT_ANGLER.description": "釣りで10回何かを釣り上げる。",
+  "menu.climb": "ウィンドウに登る",
+  "menu.get_down": "降りる",
+  "settings.perching": "ほかのウィンドウに乗る",
+  "settings.perching_note": "ときどきメイトがほかのウィンドウのタイトルバーに登り、そこで座ったりお昼寝したりします。ウィンドウを動かすと、乗ったまま一緒に移動します。メイトをタイトルバーの上で放すと、そこに立ちます。{app} は約1秒に1回、ウィンドウの位置を確認するだけで、ほかのプログラムには一切手を加えません。"
 }

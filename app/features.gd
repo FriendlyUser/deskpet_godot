@@ -68,6 +68,8 @@ const LIST := [
 		"The mates' race: Race the mates in a mate's menu opens a window with an oval track, where the mates the player picks run a race."],
 	["fishing", "", "fishing", "settings.fishing",
 		"Fishing: Go fishing in a mate's menu. A pond appears beside it, and after a good while it reels in an old boot or a coin, which tumble onto the floor (a boot can be kicked, a coin picked up)."],
+	["perching", "", "perching", "settings.perching",
+		"Perching: the mates climb up onto other programs' windows now and then, walk, sit and nap on their title bars, and ride along when a window moves; a mate dropped on a title bar stands on it (Windows, and Linux under X11)."],
 	["achievements", "achievements", "", "", "Achievements, kept on this computer and, on Steam, on Steam too."],
 	["steam_workshop", "steam_workshop", "", "", "The Steam Workshop: subscribed buddies, and sharing from Buddy Studio."],
 	["inbox", "inbox_enabled", "", "", "The inbox folder that adds the buddies dropped in it."],

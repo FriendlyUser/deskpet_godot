@@ -107,6 +107,8 @@ const DEFAULTS := {
 	"menu.treat_cupcake": "Cupcake",
 	"menu.treat_carrot": "Carrot",
 	"menu.stick": "Poke with a stick",
+	"menu.climb": "Climb onto a window",
+	"menu.get_down": "Get down",
 	"menu.bed": "Go to bed",
 	"menu.trampoline": "Bounce on the trampoline",
 
@@ -320,6 +322,8 @@ const DEFAULTS := {
 	"settings.ghost_note": "Clicks go past the mates to what is underneath, and a mate fades while the pointer is near it. Use {app}'s icon by the clock to switch it off again.",
 	"settings.pause_for_fullscreen": "Hide during full-screen games and videos",
 	"settings.pause_note": "The mates on that screen step aside and rest until it closes. {app} only looks at which window is in front, about once a second: nothing is added to the game.",
+	"settings.perching": "Perch on other windows",
+	"settings.perching_note": "Now and then a mate climbs up onto another window's title bar, sits and naps there, and rides along when you move the window. Drop a mate on a title bar and it stands on it. {app} only looks at where the windows are, about once a second: nothing is added to the other programs.",
 	"settings.battery_saver": "Save power on battery",
 	"settings.ui_scale": "Interface size",
 	"settings.ui_scale_auto": "Like the screen",

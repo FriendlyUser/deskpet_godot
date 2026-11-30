@@ -186,6 +186,7 @@ func _build() -> void:
 	_fill_dances()
 	_add_item(menu, Labels.text("menu.sit"), brain.sit)
 	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
+	_add_perching(menu)
 	_add_toys(menu)
 	_add_games(menu)
 	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
@@ -273,7 +274,8 @@ func _add_games(menu: PopupMenu) -> void:
 		# (While a game is on, the way to end it, and nothing to start another.)
 		_add_item(menu, Labels.text("menu.seek_stop"), app.stop_hide_and_seek)
 		return
-	if not fishing and Fishing.switched_on(app.settings):
+	if not fishing and Fishing.switched_on(app.settings) and not _stage.brain.perched():
+		# (Not up on a window: the pond goes on the floor.)
 		_add_item(menu, Labels.text("menu.fish"), func() -> void: app.start_fishing(_stage))
 	if HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER, app.settings):
 		_add_item(menu, Labels.text("menu.seek_play"), func() -> void: app.start_hide_and_seek(_stage))
@@ -284,6 +286,19 @@ func _add_games(menu: PopupMenu) -> void:
 			_add_item(menu, Labels.text("menu.seek_mates", {"name": name}), func() -> void:
 				if is_instance_valid(partner) and partner.brain != null:
 					app.start_hide_and_seek(partner, _stage))
+
+
+## "Climb onto a window" on the floor, where there is a window it can get up onto, or "Get down" up
+## on one ([method MateBrain.climb_onto], [method MateBrain.get_down]); only while the mates perch
+## ([member BuddyDesktopApp.perches]).
+func _add_perching(menu: PopupMenu) -> void:
+	var brain := _stage.brain
+	if _stage.app.perches == null or brain.ledges == null or brain.playing:
+		return
+	if brain.perched():
+		_add_item(menu, Labels.text("menu.get_down"), func() -> void: brain.get_down())
+	elif brain.can_climb():
+		_add_item(menu, Labels.text("menu.climb"), func() -> void: brain.climb_onto())
 
 
 ## The toys, where the build and the player have them ([Features]): "Poke with a stick", "Go to bed"

@@ -53,6 +53,9 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 ## What it does on its own
 - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.
 - **Sit down** and **Take a nap**: right now.
+@if perching
+- **Climb onto a window** and **Get down**: up onto the title bar of one of your other windows, and back down to the floor (see *Using your buddy*; Windows, and Linux under X11).
+@end
 - **Wander around**: walks about by itself.
 - **Dance on its own**: breaks into a dance now and then.
 - **Do actions on its own**: does one of its actions now and then (for a buddy that has some).

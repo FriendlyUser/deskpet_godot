@@ -33,7 +33,12 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @if break_reminders
 | **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
 @end
+@if perching
+| **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Perch on other windows** (Windows and Linux), **Save power on battery**, **Interface size**, and **Start when I log in**. |
+@end
+@if not perching
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
+@end
 | **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
 @if dropped_files
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -99,6 +104,11 @@ How many times a second the buddies are drawn. **60 frames a second** (the usual
 ## Full-screen games and videos
 With **Hide during full-screen games and videos** on (the usual), a buddy steps aside while a full-screen game or video is in front on its screen, and comes back where it was when it closes. Buddies on other screens carry on. {app} only looks at which window is in front, about once a second, the way any program may: it adds nothing to the game and watches no keys, so anti-cheat software has nothing to object to. (Windows and Linux; on a Mac a full-screen app has a desktop of its own, where the buddies are not shown anyway.)
 
+@if perching
+## Perch on other windows
+With **Perch on other windows** on (the usual), the buddies climb up onto your other windows now and then and stand on their title bars, and a buddy you drop on a title bar stands on it (see *Using your buddy*). {app} only asks where the windows are, about once a second while a buddy is up on one or in the air and less often otherwise, the way any program may: it never reads what is in them, and nothing is added to the other programs. (Windows, and Linux under X11; not under Wayland, which keeps other programs' windows to itself.)
+
+@end
 ## Saving power
 {app} draws only as often as it needs: 60 times a second while a buddy moves (or what **Smoothness** says), 30 while they stand about, 15 while they all sleep, and 5 while they are all out of the way of a full-screen game. With **Save power on battery** on, it draws at most 30 times a second while a laptop runs on its battery.
 

@@ -96,7 +96,8 @@
 
   // FEATURES this build has (docs/CUSTOMIZING.md, "Features"). false = left out: no menu item,
   // no gesture, no Settings row, no help text and no achievement. Players can switch petting,
-  // treats, moods and the games off themselves on the Settings page, but only the ones the build has.
+  // treats, moods, the toys, the games and perching off themselves on the Settings page, but only
+  // the ones the build has.
   // Instead of true, a feature here can wait for an unlock: "steam_dlc:<DLC App ID>" is on only
   // for players who own that DLC on Steam. (The older switches above, such as "achievements" and
   // "allow_api_keys", are features too, and stay where they are. They take only true or false.)
@@ -125,5 +126,8 @@
     // "Go fishing" in a mate's menu: a pond appears beside it, and after a while it reels in an
     // old boot or a coin.
     "fishing": true,
+    // The mates climb up onto other programs' windows and sit on their title bars, riding along
+    // when a window moves (Windows, and Linux under X11).
+    "perching": true,
   },
 }

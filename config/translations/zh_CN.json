@@ -575,5 +575,9 @@
   "achievement.LUCKY_COIN.name": "幸运硬币",
   "achievement.LUCKY_COIN.description": "从池塘里钓出一枚硬币。",
   "achievement.PATIENT_ANGLER.name": "耐心的钓手",
-  "achievement.PATIENT_ANGLER.description": "钓鱼时钓到10样东西。"
+  "achievement.PATIENT_ANGLER.description": "钓鱼时钓到10样东西。",
+  "menu.climb": "爬到窗口上",
+  "menu.get_down": "下来",
+  "settings.perching": "停在其他窗口上",
+  "settings.perching_note": "伙伴时不时会爬到其他窗口的标题栏上，在那儿坐坐、打个盹；你移动窗口时，它会站在上面跟着一起走。把伙伴放到标题栏上，它就会站在那里。{app} 只会大约每秒查看一次各个窗口的位置：不会向其他程序添加任何东西。"
 }

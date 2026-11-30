@@ -120,6 +120,91 @@ func _busy_with(stage: MateStage) -> String:
 		stage.view.announcing(), stage.brain.energy]
 
 
+## Perching ([Perches]) with the real mouse, on a pretend window that DesktopInfo.fake lists: thrown
+## onto its title bar, riding along when it moves, getting down and climbing up from the menu,
+## falling off when it closes, and the feature switched off and on.
+func _perching(stage: MateStage, menu: MateMenu) -> void:
+	_check(_app.perches != null, "where the windows can be seen (X11 here), the mates can perch on them")
+	if _app.perches == null:
+		return
+	var brain := stage.brain
+	var h := brain.height
+	var top := roundi(brain.floor_y - 2.5 * h)
+	var pretend := func(rect: Rect2i) -> void:
+		DesktopInfo.fake = {"windows": [{"id": 7, "rect": rect, "own": false, "maximised": false}]}
+		_app.perches.refresh_now()
+	pretend.call(Rect2i(700, top, 700, roundi(brain.floor_y) - top + 20))
+	await _wait(0.3)
+	var at := _body_centre(stage)
+	_input(["drag", at.x, at.y, 1000, top - roundi(1.2 * h), 0.6])
+	_check(await _until(func() -> bool: return brain.state == MateBrain.State.DRAG, 2.0), "the mate is picked up")
+	var landed := func() -> bool:
+		return brain.perched() and brain.ledge_id() == 7 and absf(brain.foot_y - top) < 1.0 and brain.state != MateBrain.State.FALL
+	_check(await _until(landed, 5.0), "let go above a window, it lands on its title bar (feet at %d, title bar at %d)" % [brain.foot_y, top])
+	var feet_in_window := Vector2(brain.foot_x, brain.foot_y) - Vector2(stage.window.position)
+	_check(Rect2(Vector2.ZERO, Vector2(stage.window.size)).has_point(feet_in_window), "and its window is up there with it")
+	var x_before := brain.foot_x
+	pretend.call(Rect2i(760, top - 40, 700, roundi(brain.floor_y) - top + 60))
+	var rode := func() -> bool:
+		return brain.perched() and absf(brain.foot_y - (top - 40)) < 1.0 and absf(brain.foot_x - (x_before + 60.0)) < 1.0
+	_check(await _until(rode, 2.0), "the window moves, and it rides along (%d, %d)" % [brain.foot_x - x_before, brain.foot_y - top])
+	_check(await _until(func() -> bool: return Engine.max_fps == _frame_rate(2), 1.0),
+		"and while the window moves, the app draws every frame to keep up (%d a second)" % Engine.max_fps)
+	_input(["move", 5, 5])
+
+	# Get down, from the menu; then climb up again, from the menu.
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens up there")
+	var popup: PopupMenu = menu.get("_popup")
+	var get_down := -1
+	for i in range(popup.item_count):
+		if popup.get_item_text(i) == Labels.text("menu.get_down"):
+			get_down = i
+	_check(get_down >= 0, "and offers Get down")
+	if get_down >= 0:
+		popup.id_pressed.emit(popup.get_item_id(get_down))
+	await _close(menu)
+	var on_floor := func() -> bool:
+		return not brain.perched() and absf(brain.foot_y - brain.floor_y) < 1.0 and brain.state != MateBrain.State.FALL
+	_check(await _until(on_floor, 10.0), "it walks off an end of the title bar and hops down to the floor")
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens on the floor")
+	popup = menu.get("_popup")
+	var climb := -1
+	for i in range(popup.item_count):
+		if popup.get_item_text(i) == Labels.text("menu.climb"):
+			climb = i
+	_check(climb >= 0, "and offers Climb onto a window")
+	var climbed := [false]
+	var watch_climb := func() -> void:
+		if brain.state == MateBrain.State.CLIMB:
+			climbed[0] = true
+	process_frame.connect(watch_climb)
+	if climb >= 0:
+		popup.id_pressed.emit(popup.get_item_id(climb))
+	await _close(menu)
+	_input(["move", 5, 5])
+	_check(await _until(func() -> bool: return brain.perched() and brain.ledge_id() == 7, 20.0) and climbed[0],
+		"it walks over, climbs up the window's side and stands on its title bar (%d, %d)" % [brain.foot_x, brain.foot_y])
+	process_frame.disconnect(watch_climb)
+
+	# The window closes: down it comes. Switched off, there is no looking at the windows at all.
+	DesktopInfo.fake = {"windows": []}
+	_check(await _until(on_floor, 5.0), "when the window closes, it falls to the floor")
+	_app.settings.perching = false
+	_app.apply_settings()
+	_check(_app.perches == null and brain.ledges == null, "switched off, the windows are not looked at, and there is nothing to perch on")
+	_app.settings.perching = true
+	_app.apply_settings()
+	await process_frame
+	_check(_app.perches != null and brain.ledges == _app.perches, "and switched on again, there is")
+	DesktopInfo.fake = {}
+
+
 ## The middle of a mate's body, in screen pixels.
 func _body_centre(stage: MateStage) -> Vector2:
 	var rect := stage._body_rect()
@@ -513,6 +598,9 @@ func _run() -> void:
 	DesktopInfo.fake = {}
 	_app.set_break_reminder(buddy, false)
 	_check(_app.breaks.seconds_left(buddy) < 0.0, "and it can be switched off")
+
+	# ---- Up on another program's window (a pretend one: DesktopInfo.fake) ----
+	await _perching(stage, menu)
 
 	# ---- Buddy Studio, every tab ----
 	_app.open_studio("settings", stage)

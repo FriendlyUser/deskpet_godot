@@ -7,6 +7,7 @@ class_name MatePicture
 ##
 ## Three kinds of thing are compared:
 ## [br]- [b]Things that move all the time[/b] ([member lively]): dancing, being carried or falling,
+##   climbing up onto a window,
 ##   particles in the air, the dance floor's lights, a note above the mate. These are drawn on
 ##   every frame, exactly as smoothly as ever. (A walking mate's window moves along with it on
 ##   every frame, but inside the window only its walking clip changes: see
@@ -44,7 +45,8 @@ static func take(brain: MateBrain, character: CharacterBase, height: float, feet
 	var picture := MatePicture.new()
 	var state := brain.state
 	picture.lively = note or state == MateBrain.State.DANCE or state == MateBrain.State.DRAG \
-			or state == MateBrain.State.FALL or not brain.particles.items.is_empty() or brain.energy > 0.02
+			or state == MateBrain.State.FALL or state == MateBrain.State.CLIMB or not brain.particles.items.is_empty() \
+			or brain.energy > 0.02
 	var flip := brain.facing * character.natural_facing < 0
 	picture.key = PackedInt64Array([character.get_instance_id(), roundi(height * 100.0),
 		character.picture_key(frame), 1 if flip else 0, brain.limbs.face if character.is_rigged else 0])

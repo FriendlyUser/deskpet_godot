@@ -194,7 +194,8 @@ func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateS
 	_apply_character()
 
 
-## Picks a starting spot on the main screen and lets the mate drop in from above.
+## Picks a starting spot on the main screen and lets the mate drop in from above, to the floor
+## (past any other program's window: it may climb up onto one later, see [Perches]).
 ## [param fraction] is how far across the screen (0..1); a negative value picks at random.
 func place_on_screen(fraction: float = -1.0) -> void:
 	if not inside:
@@ -206,7 +207,7 @@ func place_on_screen(fraction: float = -1.0) -> void:
 	var area := _world()
 	var across := fraction if fraction >= 0.0 else 0.2 + 0.6 * _rng.randf()
 	brain.place(area.position.x + area.size.x * across, area.position.y + area.size.y * 0.4)
-	brain.drop()
+	brain.drop(0.0, 0.0, true)
 	_apply_position()
 
 
@@ -289,8 +290,10 @@ static func _read_screens(now: bool = false) -> void:
 		_usable_rects.append(DisplayServer.screen_get_usable_rect(i))
 
 
-## Tells the brain about the place the mate is in: its edges, and where the floor is.
+## Tells the brain about the place the mate is in: its edges, where the floor is, and the other
+## programs' windows it can perch on (none inside a room, or where they cannot be seen: see [Perches]).
 func _update_world() -> void:
+	brain.ledges = null if inside else app.perches
 	var area := _world()
 	brain.left_x = area.position.x
 	brain.right_x = area.end.x
@@ -684,6 +687,8 @@ func activity() -> int:
 	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02 \
 			or brain.toy_busy():
 		return 2
+	if brain.perched() and app.perches != null and app.perches.is_moving(brain.ledge_id()):
+		return 2  # (riding along on a window being moved: every frame, to keep up with it)
 	match brain.state:
 		MateBrain.State.SLEEP:
 			return 0
@@ -839,6 +844,8 @@ func _finish_press(clicked: bool) -> void:
 			# edge of the screen it was picked up on.
 			_check_screen()
 			_update_world()
+			if app.perches != null:
+				app.perches.refresh_now()  # (it lands on the windows where they are now)
 		brain.end_drag()
 	elif clicked:
 		# (Where it was poked, from its left edge to its right, -1 to 1: it leans away from that.)

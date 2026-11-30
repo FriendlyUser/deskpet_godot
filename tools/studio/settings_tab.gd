@@ -34,6 +34,8 @@ extends ScrollContainer
 const GAMES := ["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]
 ## ...and those on the Toys card.
 const TOYS := ["stick", "bed", "trampoline"]
+## The features whose switches are on the On the desktop card, where the system allows them.
+const DESKTOP := ["perching"]
 
 var _studio: Node
 var _settings: AppSettings
@@ -161,6 +163,9 @@ func _build() -> void:
 		if FullscreenWatch.supported():
 			_add_switch(window, "pause_for_fullscreen", "settings.pause_for_fullscreen")
 			window.add_child(StudioUI.note(Labels.text("settings.pause_note")))
+		if Features.in_build("perching") and Perches.supported():
+			_add_switch(window, "perching", "settings.perching")
+			window.add_child(StudioUI.note(Labels.text("settings.perching_note")))
 		_add_switch(window, "battery_saver", "settings.battery_saver")
 		_ui_scale = OptionButton.new()
 		for size: float in AppSettings.UI_SCALES:
@@ -264,12 +269,15 @@ func _build_interactions(column: Container, desktop: bool, group: String = "") -
 		card.add_child(StudioUI.note(Labels.text(how)))
 
 
-# Which card the switch of the feature [param id] is on: "games", "toys" or "" (Petting and treats).
+# Which card the switch of the feature [param id] is on: "games", "toys", "desktop" (On the desktop,
+# made by hand where the system allows it) or "" (Petting and treats).
 static func _group_of(id: String) -> String:
 	if GAMES.has(id):
 		return "games"
 	if TOYS.has(id):
 		return "toys"
+	if DESKTOP.has(id):
+		return "desktop"
 	return ""
 
 

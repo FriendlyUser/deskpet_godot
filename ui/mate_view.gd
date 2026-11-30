@@ -103,11 +103,13 @@ func _draw() -> void:
 	if toy != MateBrain.Toy.NONE:
 		ToyArt.add_behind(_shapes, brain, toy_at, h)
 
-	# In the air the shadow stays on the floor and shrinks the higher the mate is. On a trampoline
-	# it is on the mat; in bed there is none (the quilt is over it).
-	var airborne := brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL
-	var floor_y := brain.floor_y - origin.y if airborne else feet.y
-	var lift := maxf(0.0, (brain.floor_y - brain.foot_y) / brain.height) if airborne else brain.body.y
+	# In the air (or climbing up a window) the shadow stays on the floor, or on the window's top edge
+	# it would come down on, and shrinks the higher the mate is. On a trampoline it is on the mat; in
+	# bed there is none (the quilt is over it).
+	var airborne := brain.state == MateBrain.State.DRAG or brain.state == MateBrain.State.FALL or brain.climbing_up()
+	var ground := brain.ground_below() if airborne else 0.0
+	var floor_y := ground - origin.y if airborne else feet.y
+	var lift := maxf(0.0, (ground - brain.foot_y) / brain.height) if airborne else brain.body.y
 	if toy == MateBrain.Toy.TRAMPOLINE and brain.state == MateBrain.State.BOUNCE:
 		floor_y = toy_at.y - brain.toy_top() * h
 		lift = maxf(0.0, brain.body.y - brain.toy_top())

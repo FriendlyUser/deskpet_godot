@@ -11,15 +11,16 @@ class_name DesktopInfo
 ## (Wayland), the answers say "do not know" and the features that need them stay out of sight.
 ##
 ## The extension also keeps the mates' own windows out of the taskbar ([method set_in_taskbar]),
-## and says how long since the keyboard or mouse was last used ([method seconds_since_input]), for
-## the break reminders.
+## says how long since the keyboard or mouse was last used ([method seconds_since_input]), for
+## the break reminders, and where the other programs' windows are ([method windows]), for the
+## mates to perch on ([Perches]).
 ##
 ## Tests replace the answers with [member fake].
 
 ## Answers used instead of asking the system, for tests: keys "foreground" (Dictionary),
-## "power" (int), "scale" (float), "input" (float, seconds since the last key or mouse) and
+## "power" (int), "scale" (float), "input" (float, seconds since the last key or mouse),
 ## "taskbar" (a Dictionary that [method set_in_taskbar] fills in: the window's instance id ->
-## shown). Empty = ask the system.
+## shown) and "windows" (an Array like [method windows]'s). Empty = ask the system.
 static var fake: Dictionary = {}
 
 static var _watch: RefCounted = null
@@ -196,20 +197,31 @@ static func seconds_since_input() -> float:
 		return float(fake["input"])
 	if watch() == null or not watch().has_method("seconds_since_input") or DisplayServer.get_name() == "Wayland":
 		return -1.0
-	if OS.get_environment("WAYLAND_DISPLAY") != "" or OS.get_environment("XDG_SESSION_TYPE").to_lower() == "wayland":
+	if _wayland_session():
 		return -1.0
 	return float(watch().call("seconds_since_input"))
 
 
+# True in a Wayland session, also for an X11 program running there (through XWayland), which only
+# hears about its own input and only sees the other X11 programs' windows. (Not on Windows.)
+static func _wayland_session() -> bool:
+	if OS.get_name() == "Windows":
+		return false
+	return OS.get_environment("WAYLAND_DISPLAY") != "" or OS.get_environment("XDG_SESSION_TYPE").to_lower() == "wayland"
+
+
 ## True where the other programs' windows can be seen, for the mates to perch on: Windows, and
 ## Linux under X11 with a window manager that follows the standard (not Wayland, which keeps other
-## windows to itself; not a Mac, a phone or the web, which have no extension).
+## windows to itself, nor an X11 program under Wayland, which would only see the other X11 ones;
+## not a Mac, a phone or the web, which have no extension).
 static func can_see_windows() -> bool:
 	if fake.has("windows"):
 		return true
-	if watch() == null or not watch().has_method("windows") or DisplayServer.get_name() == "Wayland":
+	# (Not without a screen either, --headless, where the mates stand on a pretend one: the real
+	# windows of the computer's own display would have nothing to do with it.)
+	if watch() == null or not watch().has_method("windows") or DisplayServer.get_name() in ["Wayland", "headless"]:
 		return false
-	if OS.get_environment("WAYLAND_DISPLAY") != "" and OS.get_name() != "Windows":
+	if _wayland_session():
 		return false
 	return str(watch().call("backend")) in ["win32", "x11"]
 

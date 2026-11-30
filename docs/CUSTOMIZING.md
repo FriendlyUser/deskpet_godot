@@ -100,8 +100,9 @@ layers:
 1. **The build** (you): can the feature be in this build at all? Set it in
    `config/buddy_config.json`, in the `"features"` object.
 2. **The player**: petting, treats and moods each have a switch on the Settings page (the
-   **Petting and treats** card), and so do the two games of hide and seek, the race and fishing (the
-   **Games** card).
+   **Petting and treats** card), and so do the toys (the **Toys** card), the two games of hide and
+   seek, the race and fishing (the **Games** card), and perching (the **On the desktop** card, where
+   the other programs' windows can be seen).
    A switch is only shown when the build has that feature.
 
 A feature the build leaves out leaves no trace: no menu item, no gesture, no Settings row, no
@@ -126,6 +127,7 @@ writes in their own file.
 | `racing` | `true` | **Race the mates...** in a mate's menu: a window with an oval track where the mates the player ticks run a race. Also its help and `--race`. | Mate race |
 | `hide_and_seek_mates` | `true` | **Play hide and seek with...** in a mate's menu, with two mates on one screen: one counts while the other hides. Also its help, the achievement `PLAYMATES`, and `--hide-and-seek` for two mates. | Hide and seek for two mates |
 | `fishing` | `true` | **Go fishing** in a mate's menu: a pond appears beside it, and after a good while it reels in an old boot or a coin, which tumble onto the floor (a click kicks a boot or picks up a coin). Also its help, the achievements `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and `PATIENT_ANGLER`, and `--fish`. | Fishing |
+| `perching` | `true` | The mates climb up onto the other programs' windows now and then (up a window's side, or with a leap), walk, sit, dance and nap on their title bars, ride along when a window moves, and get down again; a mate dropped on a title bar stands on it. **Climb onto a window** and **Get down** in a mate's menu. Windows, and Linux under X11 only: elsewhere the windows cannot be seen, and there is no trace of it. | Perch on other windows |
 
 The older switches in the file are features too, and stay where they were: `achievements`,
 `steam_workshop`, `inbox_enabled` (the feature `inbox`), `accept_dropped_files` (`dropped_files`)

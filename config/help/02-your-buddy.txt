@@ -63,6 +63,13 @@ Right-click your buddy > **Go fishing**. A pond appears on the floor beside it, 
 A boot tumbles and bounces, and knocks into whatever it lands on, buddies too: click it to kick it about (your buddy goes after one it has just caught, unless it ends up out on its pond). Click a coin to pick it up yourself, before your buddy gets there. A catch your buddy cannot get to (too far off, out on its pond, or with another buddy in the way) is left lying, and whatever is left lying about fades away after a while. **Stop fishing** in the menu puts the rod away, and so does picking your buddy up. On a phone, tap a boot or a coin.
 
 @end
+@if perching
+## Up on your windows
+Now and then your buddy climbs up onto one of your other windows: it walks over, scrambles up the side or takes a run and a leap, and stands on the title bar. Up there it wanders along, sits, dances and naps, and when you move the window it rides along with it. After a while it hops down again. Drop a buddy onto a title bar, or throw it up there, and it lands on it; let go of it with its feet just inside a title bar and it stands on top. If the window closes, is minimised, or another window comes over the spot it stands on, down it falls.
+
+Right-click your buddy > **Climb onto a window** sends it up the nearest window it can reach, and **Get down** brings it back to the floor. {app} only looks at where your windows are, about once a second, the way any program may: it never reads what is in them, and adds nothing to the other programs. (Windows, and Linux under X11. Switch it off with **Perch on other windows** in *Settings*.)
+
+@end
 @if moods
 ## Moods
 @if feeding

@@ -30,7 +30,7 @@ static var file_path := "user://settings.json"
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
 	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing",
-	"stick", "bed", "trampoline"]
+	"stick", "bed", "trampoline", "perching"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -93,6 +93,10 @@ var fishing := true
 var stick := true
 var bed := true
 var trampoline := true
+## The mates perch on other programs' windows ([Perches]): they climb up onto them now and then, and
+## land on them when dropped. Only where the build has it and the windows can be seen: ask
+## [method Features.on] and [method Perches.supported], not this.
+var perching := true
 ## Mates on the same screen bump into each other, instead of walking through one another (see
 ## [MateCrowd]).
 var collide := true

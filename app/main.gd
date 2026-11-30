@@ -61,6 +61,9 @@ var achievements: Achievements
 var tray: TrayIcon
 ## Watches for full-screen games and videos (null where that cannot be seen).
 var fullscreen: FullscreenWatch
+## The other programs' windows the mates can perch on ([Perches]), or null: inside a room, where they
+## cannot be seen ([method Perches.supported]), or with perching switched off ([Features] "perching").
+var perches: Perches
 ## The game of hide and seek going on, or null ([HideAndSeek]; shown by a [HideAndSeekView]).
 var hide_and_seek: HideAndSeek
 ## The mates' race ([RaceView]) while its window is open, or null.
@@ -233,6 +236,7 @@ func _ready() -> void:
 			fullscreen.name = "FullscreenWatch"
 			fullscreen.changed.connect(func(_covered: Array[Rect2i]) -> void: _apply_fullscreen())
 			add_child(fullscreen)
+		apply_perching()
 	# The frame-rate governor: looked at four times a second.
 	_frame_rate_timer = Timer.new()
 	_frame_rate_timer.wait_time = 0.25
@@ -388,6 +392,21 @@ func ghost_mode() -> bool:
 func set_ghost(on: bool) -> void:
 	settings.ghost = on
 	settings.save()
+
+
+## Starts looking at the other programs' windows for the mates to perch on ([member perches]), or
+## stops, as the build, the player's switch and the system say. (Stopped, the mates up on a window
+## fall off it: their stages hand them no ledges.)
+func apply_perching() -> void:
+	var wanted := room == null and Features.on("perching", settings) and Perches.supported()
+	if wanted == (perches != null):
+		return
+	if wanted:
+		perches = Perches.new(func() -> Array: return stages.map(func(stage: MateStage) -> MateBrain: return stage.brain))
+		add_child(perches)
+	else:
+		perches.queue_free()
+		perches = null
 
 
 ## Hides and stops the mates that are in the way of a full-screen game or video, and brings back
@@ -1188,6 +1207,7 @@ func apply_settings() -> void:
 			each.stop()
 		for c in catches:
 			c.age = maxf(c.age, FishingCatch.LONGEST_SECONDS)
+	apply_perching()
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)
