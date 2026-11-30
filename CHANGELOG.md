@@ -115,7 +115,7 @@
 - **Hide and seek for two mates.** With two buddies on one screen, **Play hide and seek with...**
   in a buddy's menu: it sits and counts with its eyes shut while the other hides, then walks
   from bush to bush, rustling each one, until it finds it. Both celebrate, and they swap.
-- **Every buddy can play**, all 14 that ship, picture packs and Remix, with no new character art:
+- **Every buddy can play**, every one that ships, picture packs and Remix, with no new character art:
   the hiding is done with the clips each buddy has, and the leaves that fly up are drawn in code.
 - **Bushes always in front.** On the desktop each bush has a small see-through window of its
   own, and a buddy walking behind a bush has that part of the bush drawn over it in its own
