@@ -405,6 +405,11 @@ func apply_perching() -> void:
 		perches = Perches.new(func() -> Array: return stages.map(func(stage: MateStage) -> MateBrain: return stage.brain))
 		add_child(perches)
 	else:
+		# (At once, not on each stage's next frame: a stage paused for a full-screen game has none,
+		# and its brain must not keep hold of a Perches that is gone.)
+		for stage in stages:
+			if stage.brain != null and stage.brain.ledges == perches:
+				stage.brain.ledges = null
 		perches.queue_free()
 		perches = null
 
