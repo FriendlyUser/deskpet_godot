@@ -111,6 +111,7 @@ func _initialize() -> void:
 	_test_loader_helpers()
 	_test_kori()
 	_test_ember()
+	_test_lightbulb()
 	_test_sherlock()
 	_test_dracula()
 	_test_pebble()
@@ -912,6 +913,46 @@ func _test_ember() -> void:
 	ember.close()
 
 
+func _test_lightbulb() -> void:
+	print("Lightbulb (picture character drawn by its own script, like Ember)")
+	var result: Variant = SpritePackLoader.load_pack("lightbulb", "res://characters/lightbulb")
+	_check(result is SpriteCharacter, "Lightbulb loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var bulb: SpriteCharacter = result
+	_check(bulb.load_now(true) and bulb.problem() == "", "every clip of Lightbulb decodes")
+	_check(bulb.display_name == "Lightbulb" and is_equal_approx(bulb.preferred_height, 162.0) and bulb.clip_names().size() == 12,
+		"name, height and twelve clips (two of them for fishing)")
+	var dance_names := _dance_names(bulb)
+	_check(dance_names == ["Glow Bop", "Bright Idea", "Disco Glow", "Flicker"], "dances in order: %s" % [dance_names])
+	var idle := bulb.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 60 and is_equal_approx(idle.duration(), 6.0), "idle has 60 frames over 6 s")
+	# Its three dances and its fishing clips are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_bright_idea": 0.9, "dance_flicker": 0.9, "dance_disco_glow": 0.8, "fish_hold": 0.75, "fish_reel": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(bulb.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances and its fishing clips are drawn at full size")
+	_check(is_equal_approx(bulb.get_clip("dance_disco_glow").seconds, 4.0) and is_equal_approx(bulb.get_clip("dance_bright_idea").seconds, 2.0),
+		"Disco Glow lasts 4 s and Bright Idea 2 s")
+	_check(is_equal_approx(bulb.get_clip("fish_hold").seconds, 4.0) and is_equal_approx(bulb.get_clip("fish_reel").seconds, 0.8),
+		"it waits for a bite in a 4-second loop, and reels in two tugs to each 0.8 seconds")
+	_check(_unshrunk(bulb), "no clip of Lightbulb is shrunk on loading")
+	_check(bulb.mouth.is_equal_approx(Vector2(0.0, 0.48)), "a treat is held at its mouth: %s" % bulb.mouth)
+	# Holding the rod: the hand is out to the right of its base, at the same height while it waits
+	# and a little higher while it reels in.
+	var frame := CharacterFrame.new()
+	frame.clip = "fish_hold"
+	var hold := bulb.grip(frame)
+	frame.clip = "fish_reel"
+	var reel := bulb.grip(frame)
+	_check(hold.is_finite() and reel.is_finite() and hold.x > 0.15 and hold.y < -0.25 and hold.y > -0.35 and reel.y < hold.y,
+		"it holds the rod in its right hand, beside its base (%s waiting, %s reeling in)" % [hold, reel])
+	_check(BreakReminders.message_for("lightbulb") == Labels.text("break.message_lightbulb")
+		and BreakReminders.message_for("lightbulb") != Labels.text("break.message"), "Lightbulb has a break reminder of its own")
+	bulb.close()
+
+
 ## Lark the bard and Rowan the swordsman: each made from one picture, cut into parts and
 ## animated by characters/<id>/_source/make_frames.py with tools/puppet_art.py, and saved as WebP
 ## sprite sheets.
@@ -1590,7 +1631,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "lightbulb", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1607,7 +1648,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "lightbulb", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42

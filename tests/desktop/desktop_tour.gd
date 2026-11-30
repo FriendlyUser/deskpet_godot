@@ -427,7 +427,7 @@ func _run() -> void:
 	await process_frame
 	_check(stage.window.size.y > size_before.y * 1.4, "a bigger size makes a bigger window (%s to %s)" % [size_before, stage.window.size])
 	stage.set_scale(1.0)
-	for id: String in ["pebble", "scarecrow", "jester", "sherlock", "remix", "kori"]:
+	for id: String in ["pebble", "scarecrow", "jester", "lightbulb", "sherlock", "remix", "kori"]:
 		stage.set_character(id)
 		await _wait(0.3)
 		_check(stage.character.id == id and stage.view.character == stage.character, "it can become %s" % id)
