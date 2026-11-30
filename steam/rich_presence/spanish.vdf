@@ -1,0 +1,16 @@
+// What a player's friends see in Steam while the game runs ("rich presence"), in Spanish.
+// Upload it in Steamworks with english.vdf: App Admin > Community > Rich Presence.
+// Translated with an AI model and not yet checked by a native speaker.
+"lang"
+{
+	"Language"	"spanish"
+	"Tokens"
+	{
+		"#Status_Idle"	"Pasando el rato con %buddy%"
+		"#Status_Dancing"	"Bailando con %buddy%: %move%"
+		"#Status_Acting"	"Mirando a %buddy%: %action%"
+		"#Status_Napping"	"Dejando que %buddy% eche una siesta"
+		"#Status_Party"	"Dando una fiesta de baile (amiguitos: %mates%)"
+		"#Status_Studio"	"Creando amiguitos en Buddy Studio"
+	}
+}

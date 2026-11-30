@@ -743,7 +743,8 @@ static func read_translation(code: String) -> Dictionary:
 static func use_language(code: String) -> void:
 	_translation = read_translation(code) if has_language(code) else {}
 	_language = code if not _translation.is_empty() else ENGLISH
-	# Godot picks the fallback fonts (for Chinese and Japanese characters) by the locale, among
+	# Godot picks the fallback fonts (for Chinese, Japanese and Korean characters, and the shapes the
+	# Chinese characters take: simplified or traditional) by the locale, among
 	# other things.
 	TranslationServer.set_locale(_language)
 

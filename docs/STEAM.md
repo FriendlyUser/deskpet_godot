@@ -14,7 +14,7 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 | **Achievements** | 36, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
-| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified Chinese or Japanese. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `japanese.vdf`) |
+| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified or Traditional Chinese, Japanese, Korean, German, Spanish or French. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `tchinese.vdf`, `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf`, `french.vdf`) |
 | **Steam Cloud** | Settings, buddies and achievements follow the player between computers. Needs no code: set up Auto-Cloud (below). | Steamworks only |
 | **SteamPipe** (uploading builds) | A script for uploading by hand, and an optional job in the automatic build. | `steam/upload.sh`, `.github/workflows/build.yml` |
 | **Steam Deck** | In gaming mode the mates live in the app's own window, as on a phone. In desktop mode they walk about the desktop. | `app/platform.gd` |
@@ -64,7 +64,7 @@ Things a desktop pet needs that are not Steam features, also in the app:
   its own). Exports include `addons/*/license*`. To write the file by hand:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app,
-  its Chinese and Japanese translations included, was written with Claude, Anthropic's AI model;
+  its seven translations included, was written with Claude, Anthropic's AI model;
   ten buddies (Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo, Hana, Sherlock and Dracula) are
   made from AI-generated pictures, cut into parts and animated by scripts, and three more
   (Scarecrow, Jester and Frankie) follow AI-generated reference pictures that are not in the app.
@@ -138,8 +138,9 @@ Ready-made 256 x 256 icons are in `steam/achievement_icons/` (made by
 Old Boot's and Lucky Coin's from the boot and the coin of fishing; swap in drawn ones whenever you
 like). Steamworks can make the grey "unachieved" icon from each.
 Steamworks also takes each name and description in other languages, for the Steam overlay and
-library: the Simplified Chinese and Japanese ones the app shows are in
-`config/translations/zh_CN.json` and `ja.json` (`achievement.<API name>.name` and
+library: the ones the app shows are in `config/translations/` (`zh_CN.json` for Simplified
+Chinese, `zh_TW.json` Traditional Chinese, `ja.json` Japanese, `ko.json` Korean, `de.json`
+German, `es.json` Spanish and `fr.json` French; `achievement.<API name>.name` and
 `.description`).
 
 | API name | Name | Description | Unlocked when | Hidden |
@@ -207,9 +208,11 @@ nobody can earn `ADOPTED`.
 
 ### Rich presence (Community > Rich Presence)
 
-Upload `steam/rich_presence/english.vdf`, `schinese.vdf` (Simplified Chinese) and
-`japanese.vdf`, one file for each language. For another language, copy `english.vdf` and
-translate it, changing "english" in both places.
+Upload `steam/rich_presence/english.vdf`, `schinese.vdf` (Simplified Chinese), `tchinese.vdf`
+(Traditional Chinese), `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf` and
+`french.vdf`, one file for each language. (Steam's "latam", Spanish for Latin America, shows the
+app in Spanish too; upload `spanish.vdf` again as `latam` only if the store lists that language.)
+For another language, copy `english.vdf` and translate it, changing "english" in both places.
 
 ### Steam Cloud (Steam Cloud)
 
@@ -277,11 +280,11 @@ days for each.
   livelier cut makes a good store trailer.
 - **Description, tags, languages.** Tags that fit: Casual, Cute, Relaxing, Simulation, Idler,
   Level Editor (Buddy Studio). The app's interface (menus, Buddy Studio, the Settings page,
-  the achievements) is in English, Simplified Chinese and Japanese, so tick **Interface** for
-  those three in the store's language table; the help pages are in English only, and the app
-  has no sound. The Chinese and Japanese were translated with an AI model and still want a
-  native speaker's eye before launch. Another interface language needs no code, only one more
-  file in `config/translations/`.
+  the achievements) is in English, Simplified and Traditional Chinese, Japanese, Korean, German,
+  Spanish and French, so tick **Interface** for those eight in the store's language table; the
+  help pages are in English only, and the app has no sound. The translations were made with an
+  AI model and still want a native speaker's eye before launch. Another interface language needs
+  no code, only one more file in `config/translations/`.
 - **System requirements.** Windows 10 or newer (64-bit), macOS (Intel or Apple Silicon), Linux
   (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility" renderer).
   Check Godot 4.8's own minimums for macOS.
@@ -293,7 +296,7 @@ days for each.
   overlay. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) has the full story and suggested answers. In
   short:
   - **Pre-generated: yes.** Most of the code, the in-app text (help, menus, achievements, and the
-    Chinese and Japanese translations) and the scripts that make the bundled characters'
+    translations into seven languages) and the scripts that make the bundled characters'
     pictures were written with Claude (Anthropic), directed by the developer; the commit history marks every such change. Say so in the survey
     and, if you like, in the store description.
   - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and
