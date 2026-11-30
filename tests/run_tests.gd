@@ -2839,9 +2839,12 @@ func _test_languages() -> void:
 	var tight := PackedStringArray()
 	for code: String in ["en", "de", "es", "fr"]:
 		var table := english_table if code == "en" else Labels.read_translation(code)
+		if table.is_empty():
+			tight.append("%s: no translation" % code)
+			continue
 		for key: String in ["settings.break_act", "settings.break_buddy", "settings.break_every", "settings.break_message",
 				"settings.character", "settings.floor_height", "settings.frame_rate", "settings.size", "settings.tempo", "settings.ui_scale"]:
-			if font.get_string_size(table[key], HORIZONTAL_ALIGNMENT_LEFT, -1, StudioUI.SMALLEST_TEXT_SIZE).x > 110.0:
+			if font.get_string_size(str(table.get(key, "")), HORIZONTAL_ALIGNMENT_LEFT, -1, StudioUI.SMALLEST_TEXT_SIZE).x > 110.0:
 				tight.append("%s %s" % [code, key])
 		for key: String in table.keys():
 			if not (key.begins_with("break.message") or key.begins_with("fish.") or key == "race.winner"):
