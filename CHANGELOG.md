@@ -1,5 +1,132 @@
 # Changelog
 
+## Unreleased: nothing kept that is not needed, and more of Godot 4.8
+
+### Fixed
+- **Memory that was never given back while the app ran.** The brain of each mate taken away stayed
+  in memory until the app quit, with all it held: its buddy, and after **Reload characters** that
+  buddy's old pictures. So did each fishing trip once it was over, with the brain and the buddy of
+  the mate that fished. Each was kept by its own connection to the app. The brain's `happened`
+  signal was connected to `on_mate_event.bind(brain)`, and a bound argument holds what it is given,
+  so the brain held itself; a fishing trip did the same. Godot frees such a connection only with the
+  app, so nothing was ever reported as "leaked at exit". Both are now bound through a weak
+  reference. In the app, ten rounds of two mates added, one of them fishing, and both taken away
+  again used to leave all 20 brains and all 10 trips in memory, with Godot's count of objects
+  growing by about 23 a round. Now none is left, and the count stays level.
+- **The mate that last did something no longer keeps its brain.** The app remembers that mate, to
+  show an achievement's note above it. A mate taken away had often just done something, and its
+  brain then stayed until another mate did something. It is a weak reference now.
+- **A closed right-click menu is freed.** The menu is built afresh each time it opens, but the
+  closed one stayed until the next time: about 130 nodes a mate.
+- **A catch in a buddy's hands lets go of what it leant on.** A boot that had come to rest against a
+  mate held on to that mate's brain while it was carried. A carried catch never goes back into the
+  physics, so it needs none of that.
+- **The screen may sleep again.** Unless a project says otherwise, Godot keeps the screen on for as
+  long as it runs (`display/window/energy_saving/keep_screen_on`), and with it the computer awake
+  (on Windows it asks for that outright). So with buddies on the desktop all day, the screen never
+  turned off or locked by itself, and a laptop left alone never went to sleep. Now a computer's own
+  settings decide, as for any other program. A phone still keeps the room lit while it is in front,
+  as a game or a video does (`keep_screen_on.mobile`).
+- **Alt+Enter no longer makes a window full screen.** Godot 4.8 turns this shortcut on for the main
+  window by default (GH-39708). On the desktop that is a mate's window, which never takes the
+  keyboard. But in a room (`--inside`, and on a Steam Deck) and with `--studio` it is an ordinary
+  window, and Alt+Enter made it full screen (on the web, the browser too). It is off now
+  (`display/window/size/enable_toggle_fullscreen_shortcut`).
+- **Chinese in traditional characters on Android got the Simplified Chinese translation.** Android
+  writes the script after the region, with a '#' ("zh_TW_#Hant"), and that went unnoticed. On a Mac,
+  simplified characters with the region Hong Kong ("zh-Hans-HK") got English. Now the script decides
+  where there is one, and otherwise the region.
+
+### Faster
+- **Buddy Studio and the race window are drawn only when something in them changes**
+  (`ui/draw_when_changed.gd`), like the mates' windows. Godot draws every window again on each frame
+  it draws for any of them. So with Studio open, each new picture of a moving mate drew all of
+  Studio again too. Now the window is drawn again when one of its controls draws again, moves,
+  changes size, or is shown or hidden, and when it gets input, the focus or the pointer. It is also
+  drawn on every frame for half a second after it is shown or changes size (the system may show it,
+  or give it that size, a few frames later), and twice a second whatever happens. On Linux it is
+  done only where a compositor runs, as it must for see-through mates; without one, Godot draws the
+  windows as before. Measured with one mate in a virtual X server, drawn in software (Mesa's
+  llvmpipe, 4 cores, two runs each). The new drawing was switched on there as with a compositor: the
+  virtual X server has none, so there the app as it ships leaves the windows to Godot. In % of one
+  core: Studio open beside a resting mate took 98% to 101%, and now takes 27%. Beside a dancing mate
+  it took 256%, and the mate was drawn only 27 to 29 times a second; now it takes 46% to 48%, and
+  the mate is drawn 59 to 60 times a second. The race window open beside a dancing mate took 114% to
+  120%, and now takes 31% to 33%. With neither open, nothing changed (8.3% to 8.6% resting, 28% to
+  29% dancing). A graphics card draws for far less, so the saving there is smaller. But each frame
+  of Studio not drawn is also one the system does not have to put on the screen.
+- **Smaller drawing buffers.** Godot's 2D renderer keeps buffers for 16,384 drawn items each: three
+  to begin with (the graphics card may still be drawing the frames before), and more when windows
+  are drawn one after another, as the mates' are. A mate's window draws a few dozen items, so the
+  app now asks for 1,024 (`rendering/gl_compatibility/item_buffer_size`). Godot then counts 0.53 MB
+  of drawing buffers with one mate instead of 6.43 MB, and 1.56 MB instead of 7.06 MB with Studio
+  open. (That is in software; with a graphics card more buffers can be made as windows are drawn one
+  after another, so the saving can be larger.) Studio draws more than 1,024 on five of its nine tabs
+  (about 1,350 on the Settings page, 1,800 in the help). There the renderer moves on to a second
+  buffer, which it keeps for next time; nothing is left undrawn.
+
+### New, with what 4.8 adds
+- **The interface language follows the user's whole list.** With no language chosen and none from
+  Steam, the app goes through the languages the user reads, best first
+  (`OS.get_preferred_locales()`, new in Godot 4.8; Windows and macOS give the whole list, other
+  systems only the first). Someone who reads French first and Japanese second now gets Japanese
+  rather than English. The Settings page's "Like the computer" follows it.
+
+### Changed
+- `docs/STEAM.md` now gives the Mac build's system requirements: macOS 11 on an Intel Mac and macOS
+  13 on Apple Silicon. Godot's Mac export has asked for these since 4.7.1 (4.7.0 asked for 10.12 and
+  11), so 4.8 changes nothing here.
+- The README no longer says click-through may not work under Wayland. On a Wayland desktop the app
+  runs through XWayland, where it works. (Godot 4.8 added it for native Wayland too, GH-123907, but
+  there a window can neither place itself nor stay on top.)
+- The Godot 4.8 entry below said very fast mice on Windows were smooth thanks to 4.8 (GH-109639).
+  That fix came with 4.7.2; 4.8 adds smaller ones on top of it. The entry now says so.
+
+### Checked
+- On Godot 4.8 RC 1: the 1550 headless checks (12 new), the desktop tour (141, 19 new), the
+  command-line check (60) and the quit check (5 of 5 rounds) pass, and none prints "leaked at exit".
+- The new headless checks: a removed mate's brain, an ended fishing trip and a carried catch are let
+  go of; the three settings; the user's list of languages; and the Chinese scripts.
+- The tour now checks that a closed menu, a game of hide and seek, a fishing trip and the brains of
+  mates taken away are freed while the app runs. It checks that what the mate moved into the main
+  window does still counts towards the achievements. It counts the frames Studio's window and the
+  race's are drawn in while a mate dances: none of about 120 each, as the tour puts their
+  twice-a-second drawing off (the app as it ships draws them in about 4 of 120). And it checks that
+  what they show reaches the screen: as soon as they open, and each of Studio's tabs.
+- Two rounds of independent review, with a skeptic re-checking each finding. The first found that a
+  window drawn only once as it opened could reach the screen half drawn on X11, until its next
+  drawing; now it is drawn on every frame for half a second after it is shown or changes size. It
+  also found the mate that last did something and a carried catch keeping brains, Android's way of
+  writing Chinese scripts, and weak spots in the new checks. The second found that the tour's screen
+  checks looked before the window was drawn (now they catch a half-drawn window), and mistakes in
+  this entry.
+- Measured on a 4-core machine drawing in software; Windows and macOS not tried here.
+
+### Looked at, and not used (or not yet)
+- **V-Sync off.** Godot's OpenGL renderer swaps each window it drew, one after another. With V-Sync,
+  some drivers wait for the screen at each swap, so several mates drawn in one frame could each wait
+  their turn. The app paces itself, so it could do without V-Sync. But a virtual screen has no
+  V-Sync to measure, and it would change how one mate's movement lines up with the screen. Worth
+  trying on a real PC with several mates dancing.
+- **Drawing straight into each window** (`viewport_set_render_direct_to_screen`): about a quarter
+  less CPU where drawing is done in software, and one picture less in memory for each window. But it
+  is untried on Windows and macOS, and the checks read the windows' pictures, which it does not
+  allow.
+- **Loading a buddy in the background.** Switching buddy, adding a mate or reloading the buddies
+  freezes every mate for 0.2 to 0.8 s while the buddy's first animation is read. Worth doing, but a
+  larger change than this.
+- **Fewer mipmap levels:** up to two thirds less picture memory for the largest buddies on a 100%
+  screen (none on a 200% one). But the pictures would have to be read again when a mate grows.
+
+### Known, in Godot
+- **Linux (X11, and XWayland): Godot's event thread wakes about 1,000 times a second, even when
+  nothing happens**, since Godot 4.6 (GH-113537, a fix for slow input). In a virtual X server here,
+  that thread took between 2% and 4% of one core while a buddy napped, about as much as the app's
+  own main thread. A project cannot change it.
+- **Windows with Intel HD Graphics** (Gen 7 to 9.5, common in 2015 to 2018 laptops): since Godot 4.5
+  and 4.6 these draw through ANGLE (Direct3D 11) instead of OpenGL. Whether the see-through windows
+  stay see-through there has not been checked.
+
 ## Unreleased: the whole app checked again, and the toys drawn for less
 
 ### Faster
@@ -1446,9 +1573,10 @@ holds.)
 
 ### Free with 4.8 (nothing to change)
 - The brain and drawing speed-ups below.
-- Windows: very fast mice (1000 Hz and more) no longer cause stutter or CPU spikes while the
-  mouse moves over the mates (GH-109639; on unless
-  `input_devices/compatibility/windows/disable_raw_event_bulk_processing` is set).
+- Windows: very fast mice (1000 Hz and more) no longer cause stutter or CPU spikes while the mouse
+  moves over the mates (GH-109639; on unless
+  `input_devices/compatibility/windows/disable_raw_event_bulk_processing` is set). (Corrected later:
+  that fix came with 4.7.2 already; 4.8 adds smaller ones on top of it.)
 - macOS: the sound system sleeps when nothing plays (GH-117162). The app plays no sound at all,
   so on a Mac that is a saving all the time it runs. (Not measured here: no Mac to measure on.)
 

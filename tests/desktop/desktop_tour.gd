@@ -24,6 +24,12 @@ var _shots := ""
 
 func _initialize() -> void:
 	_shots = OS.get_environment("SHOT_DIR")
+	# (Xvfb has no compositor, where the app leaves Godot to draw Studio's and the race's windows on
+	# every frame: see DrawWhenChanged.worth_it. The tour checks how they are drawn with one. And
+	# their drawing twice a second, whatever happens, is put off, so that the checks show that what
+	# they look at never waits for it.)
+	DrawWhenChanged.even_without_compositor = true
+	DrawWhenChanged.anyway_every = 30.0
 	_run.call_deferred()
 
 
@@ -73,6 +79,56 @@ func _close(menu: MateMenu) -> bool:
 	if popup != null and is_instance_valid(popup):
 		popup.hide()
 	return await _until(func() -> bool: return not menu.is_open(), 2.0)
+
+
+## How much of [param window] the screen shows as the window last drew it, from 0 to 1: its
+## picture and the screen's pixels, compared on a grid of points (leaving out those under a mate's
+## window, which stays on top). 0 while the window's picture is not yet its size, or not drawn.
+func _on_screen(window: Window) -> float:
+	var drawn := window.get_texture().get_image()
+	var screen := DisplayServer.screen_get_image(window.current_screen)
+	if drawn == null or screen == null or drawn.get_size() != window.size:
+		return 0.0
+	# (Not drawn yet, its picture is all clear, and the screen there black: the same colour. Both
+	# windows are opaque once drawn.)
+	@warning_ignore("integer_division")
+	if drawn.get_pixelv(window.size / 2).a < 0.99:
+		return 0.0
+	var origin := window.position - DisplayServer.screen_get_position(window.current_screen)
+	var looked := 0
+	var same := 0
+	for gy in range(1, 12):
+		for gx in range(1, 16):
+			@warning_ignore("integer_division")
+			var at := Vector2i(window.size.x * gx / 16, window.size.y * gy / 12)
+			var on := origin + at
+			if not Rect2i(Vector2i.ZERO, screen.get_size()).has_point(on) or _app.stages.any(func(s: MateStage) -> bool:
+					return Rect2i(s.window.position, s.window.size).has_point(window.position + at)):
+				continue
+			looked += 1
+			var a := drawn.get_pixelv(at)
+			var b := screen.get_pixelv(on)
+			if absf(a.r - b.r) < 0.04 and absf(a.g - b.g) < 0.04 and absf(a.b - b.b) < 0.04:
+				same += 1
+	return float(same) / looked if looked > 0 else 0.0
+
+
+## Has the mates dance for two seconds (after a second for [param window] to settle), and counts
+## the frames drawn meanwhile and those [param window] was drawn in: [code][frames, its][/code].
+## (Counted just before each frame is drawn: a window left to Godot is drawn in every one.)
+func _drawn_while_dancing(window: Window) -> Array[int]:
+	await _wait(1.0)
+	var counts: Array[int] = [0, 0]
+	var count := func() -> void:
+		counts[0] += 1
+		if RenderingServer.viewport_get_update_mode(window.get_viewport_rid()) != RenderingServer.VIEWPORT_UPDATE_DISABLED:
+			counts[1] += 1
+	_app.set_party(true)
+	RenderingServer.frame_pre_draw.connect(count)
+	await _wait(2.0)
+	RenderingServer.frame_pre_draw.disconnect(count)
+	_app.set_party(false)
+	return counts
 
 
 ## Lets the input helper go.
@@ -214,8 +270,11 @@ func _run() -> void:
 		items.append(popup.get_item_text(i))
 	for wanted in ["menu.dance", "menu.actions", "menu.break_reminder", "menu.settings", "menu.help", "menu.quit"]:
 		_check(Labels.text(wanted) in items, "the menu has %s" % Labels.text(wanted))
+	var popup_id := popup.get_instance_id()
 	_input(["key", "Escape"])
 	_check(await _until(func() -> bool: return not menu.is_open(), 2.0), "Escape closes it")
+	_check(await _until(func() -> bool: return menu.get("_popup") == null and not is_instance_id_valid(popup_id), 2.0),
+		"and a closed menu is freed, to be built afresh next time")
 
 	# ---- An action that goes somewhere: Kori's Skate Off ----
 	var skate_from := stage.brain.foot_x
@@ -276,6 +335,11 @@ func _run() -> void:
 	await process_frame
 	_check(not _app.has_node("HideAndSeek") and not stage.brain.hidden and not stage.brain.playing,
 		"stopped, the bushes go and the mate comes out")
+	# (Let go of here too, as the game holds the mate's brain: see the check that the brains of mates
+	# taken away are freed.)
+	var game_ref: WeakRef = weakref(game)
+	game = null
+	_check(await _until(func() -> bool: return game_ref.get_ref() == null, 2.0), "and the game is freed")
 	# (The pointer away: it was last on a bush, and if the mate was hiding there it comes out right
 	# under it, and a pointer near a mate rightly keeps the full frame rate.)
 	_input(["move", area.position.x + 5, area.position.y + 5])
@@ -371,6 +435,13 @@ func _run() -> void:
 			each.fading = maxf(each.fading, FishingCatch.FADE_SECONDS)
 		return not _app.has_node("Fishing")
 	_check(await _until(faded_away, 3.0), "and once nothing lies about, its windows go")
+	var trip: WeakRef = weakref(fishing)
+	fishing = null
+	caught = null
+	shown_alone = Callable()  # (it holds the first catch)
+	catch_windows = {}
+	_check(await _until(func() -> bool: return trip.get_ref() == null, 2.0),
+		"and the fishing trip is freed (it once stayed, with its buddy, until the app quit)")
 
 	# ---- Toys: a stick, a bed and a trampoline ----
 	await _wait(0.5)
@@ -469,12 +540,19 @@ func _run() -> void:
 	_app.set_party(false)
 	_check(await _until(func() -> bool: return not _app.stages.any(func(s: MateStage) -> bool: return s.brain.is_dancing()), 3.0),
 		"and stopping the party stops them")
+	var gone_brains: Array[WeakRef] = [weakref(_app.stages[2].brain), weakref(_app.stages[0].brain)]
 	_app.remove_mate(_app.stages[2])
 	_app.remove_mate(_app.stages[0])  # the main window's mate: the last one takes its place
 	await _wait(0.3)
+	_check(await _until(func() -> bool: return gone_brains.all(func(r: WeakRef) -> bool: return r.get_ref() == null), 2.0),
+		"the brains of the mates taken away are freed (they once stayed until the app quit)")
 	_check(_app.stages.size() == 1 and _app.stages[0].window == root and _app.stages[0].character.id == "dracula",
 		"removing mates leaves one, in the main window")
 	stage = _app.stages[0]
+	var pokes_before := _app.achievements.value("pokes")
+	stage.brain.poke()
+	_check(_app.achievements.value("pokes") == pokes_before + 1,
+		"and what that mate does still counts towards the achievements")
 
 	# ---- Tempo and "always on top" ----
 	_app.set_tempo(90.0)
@@ -519,6 +597,18 @@ func _run() -> void:
 	var studio: Node = _app.get("_studio")
 	var holder: Window = _app.get("_studio_holder")
 	_check(studio != null and holder != null and await _until(func() -> bool: return holder.visible, 2.0), "Buddy Studio opens in a window")
+	# (Drawn only when it changes, it must still reach the screen whole, at its full size, as soon as
+	# it opens. See DrawWhenChanged.)
+	var studio_shown := func() -> bool: return _on_screen(holder) > 0.97
+	_check(await _until(studio_shown, 3.0), "and the screen shows all of it at once (%.0f%% of it)" % [100.0 * _on_screen(holder)])
+	# (Godot draws a window that is left to it on every frame it draws any window: Studio's is set
+	# back to "not drawn" after each time it is drawn. See DrawWhenChanged.)
+	var left_alone := func() -> bool:
+		return RenderingServer.viewport_get_update_mode(holder.get_viewport_rid()) == RenderingServer.VIEWPORT_UPDATE_DISABLED
+	_check(await _until(left_alone, 3.0), "Buddy Studio's window is left to DrawWhenChanged, not drawn by Godot on every frame")
+	var drawn_in := await _drawn_while_dancing(holder)
+	_check(drawn_in[0] >= 10 and drawn_in[1] * 3 < drawn_in[0],
+		"while a mate dances, Studio's window is drawn in %d of the %d frames drawn" % [drawn_in[1], drawn_in[0]])
 
 	# ---- Another language, from the Settings page ----
 	var page: Node = studio.call("tab", "settings")
@@ -535,16 +625,36 @@ func _run() -> void:
 	titled = studio.get("_tabs")
 	_check(_app.settings.language == "" and titled != null and titled.get_tab_title(0) == Labels.text("studio.tab_settings")
 		and Labels.language() == Labels.resolve(""), "and back to the computer's language")
+	var last_seen: Image = null
 	for tab: String in studio.get("TABS"):
 		studio.call("show_tab", tab)
 		await _wait(0.4)
 		var tabs: TabContainer = studio.get("_tabs")
 		var shown: Array = studio.get("_shown")
 		_check(shown[tabs.current_tab] == tab and studio.call("tab", tab) != null, "the %s tab opens" % tab)
+		# What the window shows, as it was last drawn: drawn only when something in it changes, it
+		# still shows each tab as it opens.
+		var seen := holder.get_texture().get_image()
+		_check((last_seen == null or seen.get_data() != last_seen.get_data()) and _on_screen(holder) > 0.97,
+			"and the window shows it, on the screen too")
+		last_seen = seen
 		if _shots != "":
-			holder.get_texture().get_image().save_png(_shots.path_join("studio_%s.png" % tab))
+			seen.save_png(_shots.path_join("studio_%s.png" % tab))
 	_check(await _until(func() -> bool: return Engine.max_fps == _app.settings.fps_limit(), 1.0),
 		"the frame rate is the full Smoothness while Buddy Studio is open (%d)" % Engine.max_fps)
+	# (Opened while a mate dances: a frame is drawn at once then, before the system has given the
+	# new window its size, which drawn only once left it half drawn on the screen.)
+	_app.set_party(true)
+	await _wait(1.0)
+	_app.open_race()
+	var race_window: Window = _app.get("_race_holder")
+	_check(await _until(func() -> bool: return _on_screen(race_window) > 0.97, 3.0),
+		"the race's window, opened while a mate dances, reaches the screen whole (%.0f%% of it)" % [100.0 * _on_screen(race_window)])
+	_app.set_party(false)
+	drawn_in = await _drawn_while_dancing(race_window)
+	_check(drawn_in[0] >= 10 and drawn_in[1] * 3 < drawn_in[0],
+		"and so is the race's, before a race (%d of %d)" % [drawn_in[1], drawn_in[0]])
+	_app.close_race()
 	_app.open_help(HelpPages.ABOUT_ID, stage)
 	await _wait(0.3)
 	_app.close_studio()

@@ -683,30 +683,56 @@ static func language() -> String:
 
 
 ## The language to use for the setting [param chosen] ([member AppSettings.language]): itself if
-## the app has it, else the one that best fits Steam's language (when the app is on Steam) or the
-## computer's ([method OS.get_locale]).
-static func resolve(chosen: String) -> String:
+## the app has it, else the one that best fits Steam's language (when the app is on Steam), else
+## the first of the user's languages that the app has ([method best_of]): [param theirs], best
+## first (the tests give one), else the system's.
+static func resolve(chosen: String, theirs: PackedStringArray = OS.get_preferred_locales()) -> String:
 	if chosen != "" and has_language(chosen):
 		return chosen
 	var from_steam := steam_locale(SteamService.current().game_language() if SteamService.current() != null else "")
-	return best_language(from_steam if from_steam != "" else OS.get_locale())
+	if from_steam != "":
+		return best_language(from_steam)
+	# (The system's list is new in Godot 4.8: Windows and macOS give every language the user reads,
+	# other systems just the one. An empty list: the system's one.)
+	return best_of(theirs if not theirs.is_empty() else PackedStringArray([OS.get_locale()]))
+
+
+## The language the app has for the first of [param locales] that it has one for (see
+## [method best_language]), or English if it has none. Someone who reads French first and
+## Japanese second gets Japanese, which the app has, rather than English.
+static func best_of(locales: PackedStringArray) -> String:
+	for locale: String in locales:
+		var found := best_language(locale)
+		if found != ENGLISH or locale.replace("-", "_").get_slice("_", 0).to_lower() == ENGLISH:
+			return found
+	return ENGLISH
 
 
 ## The language the app has that best fits the locale [param locale] ("ja_JP", "zh_Hans_CN",
-## "pt-BR"...), or English. Chinese for Taiwan, Hong Kong and Macau, written in traditional
-## characters, only gets a translation made for it.
+## "pt-BR"...), or English. Chinese written in traditional characters (said by the script, Hant,
+## or else by the region: Taiwan, Hong Kong or Macau) only gets a translation made for it;
+## "zh-Hans-HK" is simplified characters. Android writes the script last, after a '#'
+## ("zh_TW_#Hant").
 static func best_language(locale: String) -> String:
-	var parts := locale.replace("-", "_").split("_", false)
+	var parts := locale.replace("-", "_").replace("#", "").split("_", false)
 	if parts.is_empty():
 		return ENGLISH
 	var lang := parts[0].to_lower()
-	var region := parts[parts.size() - 1].to_upper() if parts.size() > 1 else ""
+	# The region: the last part that is not a script (four letters: "Hans", "Hant", "Latn"...).
+	var region := ""
+	for part: String in parts.slice(1):
+		if part.length() != 4 or part.is_valid_int():
+			region = part.to_upper()
 	var whole := lang + ("_" + region if region != "" else "")
+	if lang == "zh":
+		# The script, where there is one, says which characters; else the region does.
+		var traditional_region := region in ["TW", "HK", "MO"]
+		var traditional := parts.has("Hant") or (not parts.has("Hans") and traditional_region)
+		if traditional == traditional_region and has_language(whole):
+			return whole
+		return "zh_CN" if not traditional and has_language("zh_CN") else ENGLISH
 	if has_language(whole):
 		return whole
-	if lang == "zh":
-		var traditional := region in ["TW", "HK", "MO"] or parts.has("Hant")
-		return "zh_CN" if not traditional and has_language("zh_CN") else ENGLISH
 	if has_language(lang):
 		return lang
 	for entry: Array in languages():
