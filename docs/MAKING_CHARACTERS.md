@@ -311,9 +311,9 @@ The buddies that come with the app (all but Remix) are not made from picture fil
 Python script in each one's `_source` folder makes every frame, and writes the sheets, their
 `.import` files and `character.json`. There are two ways, and you can copy either.
 
-**Drawn from shapes.** Kori, Ember, Scarecrow, Jester and Frankie are drawn from nothing but
-shapes. (Scarecrow, Jester and Frankie follow an AI-generated reference picture for their look;
-the script still draws everything.) Scarecrow's, Jester's and Frankie's use
+**Drawn from shapes.** Kori, Ember, Lightbulb, Scarecrow, Jester and Frankie are drawn from
+nothing but shapes. (Scarecrow, Jester and Frankie follow an AI-generated reference picture for
+their look; the script still draws everything.) Scarecrow's, Jester's and Frankie's use
 `tools/chibi_art.py`, drawing tools for this kind of 2D chibi buddy (numpy and Pillow only):
 smooth shapes, cel shading and rim light, eyes, brows and mouths, arms that bend at the elbow,
 cloth that swings on springs, and `build_pack`, which draws each clip, saves frames that do not

@@ -18,7 +18,7 @@ and steered, and merged into the project by David Li:
 - the Simplified Chinese and Japanese translations of those texts (`config/translations/`; the
   help pages are not translated) and of what Steam friends see (`steam/rich_presence/`). No
   native speaker has checked them yet;
-- the Python scripts that make the pictures of Kori, Ember, Pebble, Sherlock, Dracula,
+- the Python scripts that make the pictures of Kori, Ember, Lightbulb, Pebble, Sherlock, Dracula,
   Scarecrow, Jester, Frankie, Lark, Rowan, Biscuit, Twiga, Kibo, Hana and Mochi
   (`characters/*/_source/make_frames.py`), the tools they use (`tools/chibi_art.py`, which
   draws from shapes and builds the sprite sheets, and `tools/puppet_art.py` and
@@ -80,11 +80,12 @@ Claude looked at each picture and wrote a script that draws a character of that 
 shapes. Those three reference pictures are not in the app or in this repository, and no pixel of
 them is in any frame.
 
-**What no AI image generator made.** The pictures of the other buddies. Kori, Ember, Scarecrow,
-Jester and Frankie are drawn by the Python scripts above (shapes, gradients and colours worked
-out in code; run them again and the same pictures come out), and Remix is drawn by the app's own
-code as it runs. Kori, Ember and Remix were also designed in code, with no picture as a starting
-point. No AI video, music or voice generator was used at all. The app has no sound.
+**What no AI image generator made.** The pictures of the other buddies. Kori, Ember, Lightbulb,
+Scarecrow, Jester and Frankie are drawn by the Python scripts above (shapes, gradients and
+colours worked out in code; run them again and the same pictures come out), and Remix is drawn by
+the app's own code as it runs. Kori, Ember, Lightbulb and Remix were also designed in code, with
+no picture as a starting point. No AI video, music or voice generator was used at all. The app has
+no sound.
 
 **Who is responsible.** David Li decides what goes in, and is responsible for the app and for
 answering for it (see Help > About). Report problems to the address there.

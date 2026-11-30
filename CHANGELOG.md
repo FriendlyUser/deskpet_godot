@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased: the Lightbulb
+
+### New
+- **The Lightbulb**, a new buddy: a little glass bulb on a silver screw base with a coiled
+  filament glowing inside, drawn entirely by its own script
+  (`characters/lightbulb/_source/make_frames.py`, which grew out of Ember's: the same glow, springs
+  and face). It glows with a faint hum, blinks, and now and then flickers off and on with a little
+  zap and looks up at itself in surprise; it waddles, sits, naps dimmed down to a faint orange
+  glow, and flickers nervously when it is carried. Its glow pulses on every beat of the built-in
+  moves (**Glow Bop**), and it has three dances of its own: **Bright Idea** (4 beats), **Flicker**
+  (4 beats) and **Disco Glow** (8 beats, running through the rainbow with spots of coloured light).
+  It is an original character, designed in code with no picture to start from. Pick it under
+  **Character**, or start with `-- --character lightbulb`.
+- It does everything the other buddies do today: it **fishes**, with two clips of its own
+  (`fish_hold`, waiting for a bite with the rod held out beside its base, and `fish_reel`, leaning
+  back and tugging, its light flaring with each pull), whose `grip` is where the app draws the
+  rod; its `mouth` says where a treat is held, and `faces` keeps the raised rod clear of its face.
+  It has a break reminder of its own, in every language ("Bright idea: switch off for a minute!").
+
+### How
+- The Lightbulb was drawn on an older branch and is brought up to date here: its script now has
+  Ember's way of putting the right hand exactly on the rod's grip, samples a 15-frames-a-second
+  clip evenly, and keeps `mouth` and `faces` from `character.json` when it rebuilds. Rebuilding
+  draws the ten clips it had before exactly as they were.
+- The About page, the getting-started help, the README, `docs/AI_DISCLOSURE.md` and
+  `docs/MAKING_CHARACTERS.md` name it; the tests, the desktop tour and the command-line check
+  cover it; and the video tour (`docs/tutorial.mp4`, `docs/buddies.gif`) shows seventeen
+  buddies, the Lightbulb dancing Disco Glow in the second group.
+
 ## Unreleased: toys, and a carrot
 
 ### New
