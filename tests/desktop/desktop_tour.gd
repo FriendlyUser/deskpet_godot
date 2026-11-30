@@ -357,9 +357,13 @@ func _run() -> void:
 		_check(await _until(func() -> bool: return caught.picked >= 0.0, 2.0), "a click on the coin picks it up")
 	else:
 		_check(await _until(func() -> bool: return caught.pos.distance_to(was) > 0.2 * stage.brain.height, 2.0), "a click on the boot kicks it")
-	for each in _app.catches:
-		each.fading = FishingCatch.FADE_SECONDS
-	_check(await _until(func() -> bool: return not _app.has_node("Fishing"), 3.0), "and once nothing lies about, its windows go")
+	# (Each made to fade out at once, and again until it has gone: a boot still tumbling from the
+	# kick that knocks into the mate wakes up, and a catch woken up stops fading.)
+	var fade_all := func() -> bool:
+		for each in _app.catches:
+			each.fading = maxf(each.fading, FishingCatch.FADE_SECONDS)
+		return not _app.has_node("Fishing")
+	_check(await _until(fade_all, 3.0), "and once nothing lies about, its windows go")
 
 	# ---- Toys: a stick, a bed and a trampoline ----
 	await _wait(0.5)
