@@ -116,8 +116,11 @@ writes in their own file.
 | Feature | Default | What it is | Player's switch |
 | --- | --- | --- | --- |
 | `petting` | `true` | Stroke a mate to and fro with the pointer (no button held), or roll the mouse wheel over it, or choose **Pet** in its menu. | Petting |
-| `feeding` | `true` | **Give a treat** in a mate's menu (a biscuit, an apple or a cupcake), or a middle-click. | Treats |
+| `feeding` | `true` | **Give a treat** in a mate's menu (a biscuit, an apple, a cupcake or a carrot), or a middle-click. | Treats |
 | `moods` | `true` | A mate is full up for a minute or so after three treats close together, and gets dizzy when poked again and again. A pat puts it right. | Moods |
+| `stick` | `true` | **Poke with a stick** in a mate's menu: a stick comes in from one side and pokes the mate a few times (each poke is like a click). | Poke with a stick |
+| `bed` | `true` | **Go to bed** in a mate's menu: a bed springs up under the mate, which sleeps in it, tucked in under a quilt, until it is clicked or picked up; then the bed folds away. | Bed |
+| `trampoline` | `true` | **Bounce on the trampoline** in a mate's menu: a trampoline springs up under the mate, which bounces on it a few times, higher and higher, with a somersault now and then (a click asks for a big one), then hops off. | Trampoline |
 | `break_reminders` | `true` | Each buddy can remind the player to take a break: the menu item, the Settings card and the reminders. | (each buddy's own) |
 | `hide_and_seek` | `true` | **Play hide and seek** in a mate's menu: 3 to 6 bushes spring up and the mate hides behind one; the player clicks the bush it is behind. Also its help, the achievements `PEEKABOO` and `EAGLE_EYED`, and `--hide-and-seek` for one mate. | Hide and seek |
 | `racing` | `true` | **Race the mates...** in a mate's menu: a window with an oval track where the mates the player ticks run a race. Also its help and `--race`. | Mate race |

@@ -74,7 +74,7 @@
     {"id": "GENTLE_TOUCH", "name": "Gentle Touch", "description": "Pet your buddy.", "stat": "pets", "goal": 1, "feature": "petting"},
     {"id": "WELL_LOVED", "name": "Well Loved", "description": "Pet your buddies 100 times.", "stat": "pets", "goal": 100, "feature": "petting"},
     {"id": "SNACK_TIME", "name": "Snack Time", "description": "Give your buddy a treat.", "stat": "treats", "goal": 1, "feature": "feeding"},
-    {"id": "A_BIT_OF_EVERYTHING", "name": "A Bit of Everything", "description": "Give your buddies every kind of treat.", "stat": "treats_seen", "goal": 3, "feature": "feeding"},
+    {"id": "A_BIT_OF_EVERYTHING", "name": "A Bit of Everything", "description": "Give your buddies every kind of treat.", "stat": "treats_seen", "goal": 4, "feature": "feeding"},
     {"id": "NOT_ANOTHER_BITE", "name": "Not Another Bite", "description": "Offer a treat to a buddy that is full up.", "stat": "full_ups", "goal": 1, "feature": ["feeding", "moods"], "hidden": true},
     {"id": "SEEING_STARS", "name": "Seeing Stars", "description": "Poke your buddy until it is dizzy.", "stat": "dizzies", "goal": 1, "feature": "moods", "hidden": true},
     // Hide and seek: only in builds that have it.

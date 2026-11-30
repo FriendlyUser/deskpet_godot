@@ -27,6 +27,15 @@ class_name MateBrain
 ## anything from frame to frame while nothing is happening: moods are worked out from the time
 ## when they are asked about.
 ##
+## [b]Toys.[/b] [method go_to_bed] puts a bed under the mate, which climbs in and sleeps there
+## ([constant State.SLEEP], sitting up under the blanket) until it is woken; [method bounce] puts a
+## trampoline under it, which it bounces on a few times ([constant State.BOUNCE]); and
+## [method poke_with_stick] has a stick come in from one side and poke it a few times (each one a
+## [method poke]). The toys are drawn by [ToyArt] in the mate's own window, under and around it, so
+## they need no window of their own and work inside a room too. Whatever takes the mate off its bed
+## or its trampoline (a click, a drag, a dance...) folds the toy away ([member toy_shown]). Each toy
+## is a feature a build can leave out ([Features] "stick", "bed" and "trampoline").
+##
 ## [b]Fishing.[/b] [method fish] has the mate stand at a pond, rod in hand ([constant State.FISH]),
 ## showing its own "fish_hold" and "fish_reel" clips if it has them; [Fishing] does the rest. A
 ## buddy with a prop in its hands (a sword, a lute) can put it away first and take it out again
@@ -45,14 +54,20 @@ class_name MateBrain
 ## [ActionClip]): played once through, off the beat, with no notes and no dance floor.
 ## [constant PET] is being petted ([method pet]) and [constant EAT] eating a treat ([method feed]).
 ## [constant FISH] is fishing at a pond, rod in hand ([method fish]; [Fishing] does the rest).
-enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL, PET, EAT, FISH }
+## [constant BOUNCE] is bouncing on a trampoline ([method bounce]).
+enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL, PET, EAT, FISH, BOUNCE }
+
+## The toys that can be put under a mate: none, a bed ([method go_to_bed]) or a trampoline
+## ([method bounce]).
+enum Toy { NONE, BED, TRAMPOLINE }
 
 ## Something worth knowing about happened, for achievements and the like ([Achievements]):
 ## "poke" (a click), "wake_up" (a click woke it), "dance" (a dance began), "move" (a move began;
 ## [param detail] is its settings key, see [method key_of]), "action" (an action began;
 ## [param detail] is its settings key, see [method action_key]), "throw" (let go while moving
 ## fast), "nap", "pet" (a petting began), "treat" (a treat was eaten; [param detail] is which, one
-## of [constant TREATS]), "full" (a treat was turned down, full up) and "dizzy" (poked until dizzy).
+## of [constant TREATS]), "full" (a treat was turned down, full up), "dizzy" (poked until dizzy),
+## "stick" (a stick came to poke it), "bed" (it went to bed) and "bounce" (it got on a trampoline).
 signal happened(what: String, detail: String)
 
 ## How fast the mouse must be moving when it lets go for that to count as a throw, in character
@@ -93,9 +108,9 @@ const ACT_HOP := "*hop"
 const ACT_DANCE := "*dance"
 
 ## The treats a mate can be given, drawn in code (see [method MateRenderer.draw_particle]).
-const TREATS := ["biscuit", "apple", "cupcake"]
+const TREATS := ["biscuit", "apple", "cupcake", "carrot"]
 ## The colour of each treat's crumbs.
-const CRUMBS := [Color("#d9a35b"), Color("#e8433f"), Color("#fff2f6")]
+const CRUMBS := [Color("#d9a35b"), Color("#e8433f"), Color("#fff2f6"), Color("#f28c28")]
 ## A buddy's own clips for petting and eating, if it has them (see docs/MAKING_CHARACTERS.md).
 const PET_CLIP := "react_pet"
 const EAT_CLIP := "react_eat"
@@ -130,6 +145,38 @@ const DIZZY_WINDOW := 5.0
 const DIZZY_SECONDS := 3.5
 ## How long (seconds) the dizzy sway takes to come and to go.
 const DIZZY_EASE := 0.3
+
+## Toys: how long (seconds) a bed or a trampoline takes to spring up, and to fold away again.
+const TOY_POP := 0.35
+## How far the mate's feet may be pushed from its toy (in heights) before it gets off it.
+const TOY_SLIP := 0.25
+## How long (seconds) climbing into bed, or onto a trampoline, takes, and how high the little jump
+## up goes above the bed or the mat (in heights).
+const CLIMB_SECONDS := 0.45
+const CLIMB_HOP := 0.22
+## The bed: how wide it is, and how high the mattress is (where the mate sits, under the
+## blanket), in heights; and how long (seconds) a sleep in it lasts, at least and at most.
+const BED_WIDTH := 1.25
+const BED_LIFT := 0.14
+const BED_SECONDS := Vector2(80.0, 140.0)
+## The trampoline: how wide it is, and how high its mat is, in heights.
+const TRAMPOLINE_WIDTH := 1.15
+const TRAMPOLINE_LIFT := 0.18
+## How many bounces a turn on the trampoline has, at least and at most, and how high each goes
+## above the mat (in heights; the first ones are lower). A poke in the middle of it makes the next
+## bounce the highest, with a somersault.
+const BOUNCES := Vector2i(7, 10)
+const BOUNCE_HEIGHT := Vector2(0.28, 0.42)
+## On the trampoline it falls this fast (heights per second squared): floatier than a real fall.
+const BOUNCE_GRAVITY := 10.0
+## How long (seconds) each landing on the mat lasts, and how far down the mat gives (in heights).
+const MAT_SECONDS := 0.17
+const MAT_GIVE := 0.07
+## The stick: how long (seconds) it is about, and when it pokes (seconds after it comes).
+const STICK_SECONDS := 2.6
+const STICK_JABS := [0.8, 1.3, 1.8]
+## How long (seconds) one jab of the stick takes, in and out again.
+const STICK_JAB := 0.26
 
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
@@ -213,6 +260,20 @@ var keep_free_to := NAN
 ## (a walk, a slide, or a dance move or action that travels: [method velocity] leaves those out).
 var foot_speed := 0.0
 
+## The toy under the mate ([enum Toy]): out while it is used, and while it folds away afterwards.
+var toy: Toy = Toy.NONE
+## Where the toy stands: the middle of it, on the floor under the mate's feet (screen pixels).
+var toy_x := 0.0
+var toy_y := 0.0
+## How much of the toy there is, from 0 (none: springing up, or folded away) to 1.
+var toy_shown := 0.0
+## How far a trampoline's mat is pressed down by a landing, from 0 to 1 (of [constant MAT_GIVE]).
+var toy_sag := 0.0
+## The stick ([method poke_with_stick]): seconds since it came, or a negative number while there is
+## none; and which side of the mate it pokes from (-1 its left, 1 its right).
+var stick_t := -1.0
+var stick_side := 1
+
 var _clock: BeatClock
 var _conductor: Conductor
 var _settings: AppSettings
@@ -278,6 +339,19 @@ var _dizzy_stars: Array[Particle] = []
 # How much of the dizzy sway shows, from 0 to 1: it eases in and out over DIZZY_EASE seconds.
 var _sway := 0.0
 var _refuse_t := 10.0
+# Toys: whether the toy is still wanted (false once the mate is off it: it folds away); on the
+# trampoline, the part of the turn it is in (see _bounce_frame), how long it has been in it, how
+# many landings are left, how fast it left the mat, how long it is in the air, which way it
+# somersaults (0: it does not), and whether a poke asked for a big one.
+var _toy_wanted := false
+var _bounce_part := 0
+var _bounce_t := 0.0
+var _bounces_left := 0
+var _bounce_v := 0.0
+var _bounce_air := 0.0
+var _flip := 0
+var _boost := false
+var _bounces_done := 0
 # A bump from another mate (see bump()): how long ago, which way it was pushed, and how hard.
 var _bump_t := 10.0
 var _bump_side := 0
@@ -573,8 +647,11 @@ func sit() -> void:
 
 
 ## Takes a nap of [param seconds], or of 25 to 55 seconds picked at random when that is 0.
-## (A click wakes the mate either way.)
+## (A click wakes the mate either way.) In bed, it sleeps on there, at least that long.
 func sleep(seconds: float = 0.0) -> void:
+	if in_bed():
+		_state_duration = maxf(_state_duration, _state_time + (seconds if seconds > 0.0 else 25.0))
+		return
 	_stop_own_session()
 	_zzz_in = 0.8
 	_set_state(State.SLEEP, seconds if seconds > 0.0 else 25.0 + _rng.randf() * 30.0, 0.5)
@@ -667,7 +744,9 @@ func poke(side: float = 0.0) -> void:
 			_dizzy_until = maxf(_dizzy_until, time + 1.0)
 	if not is_dizzy():
 		_emit(DanceMove.Fx.HEARTS)
-	if state == State.SLEEP:
+	if state == State.BOUNCE:
+		_boost = true  # (the next bounce is the big one)
+	elif state == State.SLEEP:
 		happened.emit("wake_up", "")
 		wake()
 	elif state == State.SIT:
@@ -773,6 +852,177 @@ func is_full() -> bool:
 ## True while the mate is dizzy from too many pokes (with moods on).
 func is_dizzy() -> bool:
 	return time < _dizzy_until
+
+
+# ---- Toys -----------------------------------------------------------------------------------
+
+## Puts a bed under the mate: it springs up where the mate stands, the mate hops in and goes to
+## sleep sitting up under the blanket, for a good long while ([constant BED_SECONDS]) unless it is
+## woken (a click, a treat, a dance...), when it hops out and the bed folds away. In bed already,
+## it sleeps on longer. Returns false, doing nothing, while it is carried, in the air, in a game or
+## fishing. Emits "bed".
+func go_to_bed() -> bool:
+	if not _can_have_toy():
+		return false
+	if in_bed():
+		_state_duration = maxf(_state_duration, _state_time + BED_SECONDS.x)
+		return true
+	_stop_own_session()
+	# (Off the trampoline first, if it is on one: that folds away.)
+	_set_state(State.SLEEP, _rng.randf_range(BED_SECONDS.x, BED_SECONDS.y), 0.2)
+	_take_out(Toy.BED)
+	_zzz_in = CLIMB_SECONDS + 0.6
+	happened.emit("bed", "")
+	return true
+
+
+## Puts a trampoline under the mate: it springs up where the mate stands, the mate hops on and
+## bounces a few times ([constant BOUNCES]), higher and higher, with a somersault now and then,
+## then hops off, and the trampoline folds away. A poke while it bounces makes the next bounce the
+## highest, with a somersault. Returns false, doing nothing, while it is carried, in the air, in a
+## game or fishing. Emits "bounce".
+func bounce() -> bool:
+	if not _can_have_toy():
+		return false
+	if state == State.BOUNCE:
+		_bounces_left = maxi(_bounces_left, BOUNCES.x)
+		return true
+	if state == State.SLEEP:
+		_awake = 0.0  # (up and about, as when woken by a click)
+	_stop_own_session()
+	# (Out of bed first, if it is in one: that folds away.)
+	_set_state(State.BOUNCE, 0.0, 0.15)
+	_take_out(Toy.TRAMPOLINE)
+	_bounce_part = 0
+	_bounce_t = 0.0
+	_bounces_left = _rng.randi_range(BOUNCES.x, BOUNCES.y)
+	_bounces_done = 0
+	_bounce_v = 0.0
+	_flip = 0
+	_boost = false
+	happened.emit("bounce", "")
+	return true
+
+
+## A stick comes in from one side of the mate (from [param side], -1 its left or 1 its right; 0
+## picks one) and pokes it in the side, once at each of [constant STICK_JABS], each a [method poke],
+## then goes. Asleep, the first poke wakes it; on a trampoline, it bounces higher. Returns false,
+## doing nothing, while a stick is already about, or while the mate is carried, in the air or
+## behind a bush in hide and seek. Emits "stick".
+func poke_with_stick(side: int = 0) -> bool:
+	if stick_t >= 0.0 or state == State.DRAG or state == State.FALL or hidden:
+		return false
+	stick_side = signi(side) if side != 0 else (1 if _rng.randf() < 0.5 else -1)
+	stick_t = 0.0
+	happened.emit("stick", "")
+	return true
+
+
+## True while the mate is in bed ([method go_to_bed]).
+func in_bed() -> bool:
+	return toy == Toy.BED and _toy_wanted and state == State.SLEEP
+
+
+## True while the mate has a toy out and is using it (not while it folds away).
+func toy_out() -> bool:
+	return toy != Toy.NONE and _toy_wanted
+
+
+## True while a toy moves: springing up or folding away, the mate climbing in or bouncing, or the
+## stick about. (The app then draws every frame: see [method MateStage.activity].)
+func toy_busy() -> bool:
+	if stick_t >= 0.0 or state == State.BOUNCE:
+		return true
+	if toy == Toy.NONE:
+		return false
+	return toy_shown < 1.0 or not _toy_wanted or (state == State.SLEEP and _state_time < CLIMB_SECONDS)
+
+
+## How high the top of the toy is where the mate stands on it (the mattress, or the mat as it gives
+## under it), in heights above the floor; 0 with no toy.
+func toy_top() -> float:
+	match toy:
+		Toy.BED:
+			return BED_LIFT * toy_shown
+		Toy.TRAMPOLINE:
+			return TRAMPOLINE_LIFT * toy_shown - MAT_GIVE * toy_sag
+	return 0.0
+
+
+## How wide the toy out is, in heights (0 with none).
+func toy_width() -> float:
+	match toy:
+		Toy.BED:
+			return BED_WIDTH
+		Toy.TRAMPOLINE:
+			return TRAMPOLINE_WIDTH
+	return 0.0
+
+
+## Folds the toy away now, if there is one (the mate gets off it first, if it is on it); and takes
+## the stick away. Used when a toy is switched off.
+func put_toys_away() -> void:
+	stick_t = -1.0
+	if not toy_out():
+		return
+	if state == State.SLEEP or state == State.BOUNCE:
+		_set_state(State.IDLE, _random_idle(), 0.3)
+		_hop()
+	_toy_wanted = false
+
+
+func _can_have_toy() -> bool:
+	return state != State.DRAG and state != State.FALL and state != State.FISH and not hidden and not playing
+
+
+# Puts [param kind] under the mate's feet, springing up from nothing (unless the same toy is still
+# folding away there, which then springs back).
+func _take_out(kind: Toy) -> void:
+	if toy != kind or absf(toy_x - foot_x) > 1.0:
+		toy_shown = 0.0
+	toy = kind
+	toy_x = foot_x
+	toy_y = foot_y
+	toy_sag = 0.0
+	_toy_wanted = true
+
+
+# Once a frame: the toy springs up or folds away, the stick comes, pokes and goes, and a mate
+# pushed off its toy (by another, or the screen getting smaller) gets off it.
+func _update_toys(dt: float) -> void:
+	if toy != Toy.NONE:
+		if _toy_wanted and absf(foot_x - toy_x) > TOY_SLIP * height and (state == State.SLEEP or state == State.BOUNCE):
+			_set_state(State.IDLE, _random_idle(), 0.3)
+		toy_shown = move_toward(toy_shown, 1.0 if _toy_wanted else 0.0, dt / TOY_POP)
+		if not _toy_wanted:
+			toy_sag = move_toward(toy_sag, 0.0, dt * 6.0)
+			if toy_shown <= 0.0:
+				toy = Toy.NONE
+	if stick_t >= 0.0:
+		var before := stick_t
+		stick_t += dt
+		for jab: float in STICK_JABS:
+			if before < jab + STICK_JAB * 0.35 and stick_t >= jab + STICK_JAB * 0.35:
+				# (The moment the stick is in furthest.)
+				poke(stick_side)
+		if stick_t >= STICK_SECONDS or state == State.DRAG or state == State.FALL or hidden:
+			stick_t = -1.0
+
+
+## How far in the stick is [param t] seconds after it came: 0 out at the side, 1 touching the mate,
+## more while it jabs; and how much of it shows (0 to 1).
+static func stick_reach(t: float) -> Vector2:
+	if t < 0.0:
+		return Vector2.ZERO
+	var come := Ease.out_cubic(Ease.clamp01(t / 0.45))
+	var go := Ease.clamp01((t - (STICK_SECONDS - 0.5)) / 0.5)
+	var reach := come * (1.0 - Ease.in_out(go))
+	for jab: float in STICK_JABS:
+		var u := (t - jab) / STICK_JAB
+		if u > 0.0 and u < 1.0:
+			# Quick in, slower out.
+			reach += 0.45 * (Ease.out_cubic(u / 0.35) if u < 0.35 else 1.0 - Ease.in_out((u - 0.35) / 0.65))
+	return Vector2(reach, Ease.clamp01(minf(t / 0.3, (STICK_SECONDS - t) / 0.35)))
 
 
 ## Catches the user's eye for a break reminder ([BreakReminders]): [param act] is [constant ACT_HOP]
@@ -934,12 +1184,12 @@ func bumps_into_others() -> bool:
 
 
 ## True while the mate is on the floor (or, with gravity off, standing in mid-air): standing,
-## walking, sitting, asleep, dancing, doing an action, being petted, eating or fishing. False while
-## it is carried or falling.
+## walking, sitting, asleep, dancing, doing an action, being petted, eating, fishing or bouncing on
+## a trampoline (which stands on the floor). False while it is carried or falling.
 func on_floor() -> bool:
 	return state == State.IDLE or state == State.WALK or state == State.SIT \
 			or state == State.SLEEP or state == State.DANCE or state == State.ACT \
-			or state == State.PET or state == State.EAT or state == State.FISH
+			or state == State.PET or state == State.EAT or state == State.FISH or state == State.BOUNCE
 
 
 ## True while dancing in the dance party, in step with every other mate.
@@ -1169,10 +1419,11 @@ func update(dt: float) -> void:
 		elif _settings.gravity and _base_y < floor_y - 1.0:
 			drop()
 
-		# A mate in the middle of an action, a pat or a treat finishes it before it joins in.
+		# A mate in the middle of an action, a pat, a treat or a turn on the trampoline finishes it
+		# before it joins in.
 		var party := _conductor.session
 		if _conductor.party_on and party != null and _session != party and state != State.FALL and state != State.ACT \
-				and state != State.PET and state != State.EAT and not playing:
+				and state != State.PET and state != State.EAT and state != State.BOUNCE and not playing:
 			_begin_session(party)
 	# Knocked by a thrown mate: sliding along the floor for a moment.
 	if _slide_v != 0.0:
@@ -1198,7 +1449,8 @@ func update(dt: float) -> void:
 				_set_state(State.IDLE, _random_idle(), 0.35)
 		State.SLEEP:
 			target = _sleep_frame(dt)
-			next_clip = "sleep"
+			# (Climbing into bed, it is not asleep yet.)
+			next_clip = "idle" if _climbing_in() else "sleep"
 			if _state_time >= _state_duration:
 				wake()
 		State.DANCE:
@@ -1229,6 +1481,8 @@ func update(dt: float) -> void:
 		State.FISH:
 			next_clip = _fish_clip()
 			target = _fish_frame(next_clip)
+		State.BOUNCE:
+			target = _bounce_frame(dt)
 	if target == null:
 		target = MoveFrame.neutral()
 	if prop_away:
@@ -1341,6 +1595,7 @@ func update(dt: float) -> void:
 			_last_note_beat = whole
 			_emit_note(1 if whole % 2 == 0 else -1)
 
+	_update_toys(dt)
 	particles.update(dt)
 
 
@@ -1387,6 +1642,11 @@ func _random_idle() -> float:
 
 func _set_state(new_state: State, duration: float, blend: float) -> void:
 	_start_blend(blend)
+	# Off the bed or the trampoline: the toy folds away. (A nap in bed is still in bed.)
+	if _toy_wanted and new_state != state and (state == State.SLEEP or state == State.BOUNCE):
+		_toy_wanted = false
+		if new_state != State.DRAG and new_state != State.FALL:
+			_hop()  # (a little jump down off it)
 	if state == State.EAT and _treat_p != null:
 		_treat_p.life = 0.0  # (interrupted, or eaten up: the treat goes)
 		_treat_p = null
@@ -1591,6 +1851,16 @@ func _sit_frame() -> MoveFrame:
 
 
 func _sleep_frame(dt: float) -> MoveFrame:
+	if _climbing_in():
+		# Hopping into bed, wide awake and pleased.
+		var climb := _idle_frame()
+		climb.body.y = _climb(BED_LIFT, _state_time)
+		climb.limbs.face = LimbPose.Face.HAPPY
+		climb.limbs.arm_l = 40.0
+		climb.limbs.arm_r = 40.0
+		return climb
+	if toy == Toy.BED and _toy_wanted and _state_time - dt < CLIMB_SECONDS:
+		_start_blend(0.5)  # (in: it settles down to sleep)
 	var f := MoveFrame.neutral()
 	var breath := sin(time * 1.1)
 	var fake := not _character.is_rigged and not _character.has_clip("sleep")
@@ -1608,6 +1878,10 @@ func _sleep_frame(dt: float) -> MoveFrame:
 	f.body.squash(0.02 * breath + (0.14 if fake else 0.0))
 	if fake:
 		f.body.lean = 7.0
+	var lift := 0.0
+	if toy == Toy.BED and _toy_wanted:
+		lift = BED_LIFT
+		f.body.y = lift
 
 	# A floating "Z" every second and a half.
 	_zzz_in -= dt
@@ -1616,7 +1890,7 @@ func _sleep_frame(dt: float) -> MoveFrame:
 		var p := Particle.new()
 		p.kind = Particle.Kind.ZZZ
 		p.x = foot_x + 0.22 * height
-		p.y = foot_y - 0.75 * height
+		p.y = foot_y - (0.75 + lift) * height
 		p.vx = 0.10 * height
 		p.vy = -0.22 * height
 		p.life = 2.4
@@ -1626,6 +1900,97 @@ func _sleep_frame(dt: float) -> MoveFrame:
 		p.wobble = _rng.randf() * TAU
 		particles.add(p)
 	return f
+
+
+## True while it hops into bed ([method go_to_bed]), before it settles down to sleep.
+func _climbing_in() -> bool:
+	return state == State.SLEEP and toy == Toy.BED and _toy_wanted and _state_time < CLIMB_SECONDS
+
+
+## How high the feet are [param t] seconds into a hop up onto a toy [param lift] high (in heights):
+## up over it, and down onto it.
+static func _climb(lift: float, t: float) -> float:
+	var u := Ease.clamp01(t / CLIMB_SECONDS)
+	return lift * u + CLIMB_HOP * 4.0 * u * (1.0 - u)
+
+
+## The pose on the trampoline ([method bounce]). A turn on it goes in parts: hopping on (0), on the
+## mat as it gives and throws the mate back up (1), in the air (2), and at the end hopping off (3).
+## Each landing presses the mat down ([member toy_sag]) as far as the mate fell from.
+func _bounce_frame(dt: float) -> MoveFrame:
+	var f := _idle_frame()
+	_bounce_t += dt
+	var lift := TRAMPOLINE_LIFT
+	match _bounce_part:
+		0:
+			f.body.y = _climb(lift, _bounce_t)
+			f.limbs.face = LimbPose.Face.HAPPY
+			if _bounce_t >= CLIMB_SECONDS:
+				_next_bounce_part(1)
+		1:
+			var u := Ease.clamp01(_bounce_t / MAT_SECONDS)
+			var fell := sqrt(2.0 * BOUNCE_GRAVITY * BOUNCE_HEIGHT.y)
+			toy_sag = sin(u * PI) * clampf(_bounce_v / fell, 0.45, 1.0)
+			f.body.y = lift - MAT_GIVE * toy_sag
+			f.body.squash(0.16 * toy_sag)
+			f.limbs.crouch = 0.6 * toy_sag
+			f.limbs.arm_l = 30.0
+			f.limbs.arm_r = 30.0
+			f.limbs.face = LimbPose.Face.HAPPY
+			if u >= 1.0:
+				toy_sag = 0.0
+				if _bounces_left <= 0:
+					_next_bounce_part(3)
+				else:
+					_take_off()
+		2:
+			var t := minf(_bounce_t, _bounce_air)
+			var v := _bounce_v - BOUNCE_GRAVITY * t
+			f.body.y = lift + maxf(0.0, _bounce_v * t - 0.5 * BOUNCE_GRAVITY * t * t)
+			var speed := absf(v) / maxf(_bounce_v, 0.001)
+			f.body.squash(-0.08 * speed)  # (stretched while it goes fast)
+			f.limbs.arm_l = 150.0 - 40.0 * (1.0 - speed)
+			f.limbs.arm_r = f.limbs.arm_l
+			f.limbs.leg_l = 10.0 * (1.0 - speed)
+			f.limbs.leg_r = f.limbs.leg_l
+			f.limbs.face = LimbPose.Face.WIDE if _flip != 0 and speed < 0.5 else LimbPose.Face.HAPPY
+			if _flip != 0:
+				f.body.spin = _flip * 360.0 * Ease.in_out(t / _bounce_air)
+			if _bounce_t >= _bounce_air:
+				_bounces_left -= 1
+				_bounces_done += 1
+				_flip = 0
+				_next_bounce_part(1)
+		3:
+			f.body.y = _climb(lift, CLIMB_SECONDS - _bounce_t)
+			if _bounce_t >= CLIMB_SECONDS:
+				_emit(DanceMove.Fx.HEARTS)
+				_toy_wanted = false  # (it has hopped off already: no second hop)
+				_set_state(State.IDLE, _random_idle(), 0.2)
+	return f
+
+
+func _next_bounce_part(part: int) -> void:
+	_bounce_part = part
+	_bounce_t = 0.0
+
+
+# Leaves the mat: picks how high this bounce goes (the first few lower, a poke's the highest), and
+# whether it somersaults.
+func _take_off() -> void:
+	var high := _rng.randf_range(BOUNCE_HEIGHT.x, BOUNCE_HEIGHT.y) * clampf((_bounces_done + 1) / 3.0, 0.45, 1.0)
+	_flip = 0
+	if _boost:
+		_boost = false
+		high = BOUNCE_HEIGHT.y
+		_flip = facing
+	elif _bounces_done >= 2 and high > 0.36 and _rng.randf() < 0.35:
+		_flip = facing
+	if _flip != 0:
+		_emit(DanceMove.Fx.SPARKLE)
+	_bounce_v = sqrt(2.0 * BOUNCE_GRAVITY * high)
+	_bounce_air = 2.0 * _bounce_v / BOUNCE_GRAVITY
+	_next_bounce_part(2)
 
 
 ## Returns [pose, clip name] for the move being danced right now. Once the dance is over, the

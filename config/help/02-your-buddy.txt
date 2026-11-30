@@ -25,8 +25,23 @@ Petting needs no button: move the pointer back and forth across your buddy a few
 @end
 @if feeding
 ## Treats
-Right-click your buddy > **Give a treat** and pick a biscuit, an apple or a cupcake (or middle-click it for one of them). It looks up as the treat drops in, eats it in three bites and hops for joy.
+Right-click your buddy > **Give a treat** and pick a biscuit, an apple, a cupcake or a carrot (or middle-click it for one of them). It looks up as the treat drops in, eats it in three bites and hops for joy.
 
+@end
+@if stick bed trampoline
+## Toys
+@if stick
+Right-click your buddy > **Poke with a stick**. A stick comes in from one side and gives it a few pokes in the ribs; it hops and leans away from each one, as when you click it.
+
+@end
+@if bed
+Right-click your buddy > **Go to bed**. A bed springs up right where it stands, and it hops in and falls asleep, tucked in under a patchwork quilt. It sleeps there a good long while: click it to wake it up, and it hops out and the bed folds away. Picking it up gets it out of bed too.
+
+@end
+@if trampoline
+Right-click your buddy > **Bounce on the trampoline**. A trampoline springs up under it, and it bounces, higher and higher, with a somersault now and then. Click it while it bounces and the next bounce is the biggest, with a somersault. After a few bounces it hops off, and the trampoline folds away.
+
+@end
 @end
 @if hide_and_seek hide_and_seek_mates
 ## Hide and seek

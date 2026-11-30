@@ -176,12 +176,15 @@ static func same_place(a: MateBrain, b: MateBrain) -> bool:
 
 ## Half the width of [param brain]'s body, in pixels: from its character's shape (the width of the
 ## part of the stage that takes clicks, less the margin round it) and its height. Never more than
-## its height.
+## its height. A mate in bed or on a trampoline takes up the toy's width: the others keep off it.
 static func half_width(brain: MateBrain) -> float:
 	var character := brain.get_character()
 	var aspect := character.aspect_ratio if character != null and is_finite(character.aspect_ratio) else 0.66
 	aspect = clampf(aspect, 0.3, 2.5)  # (as a picture buddy's is; a drawn one sets its own)
-	return maxf(0.5 * aspect, 0.2 + 0.2 * aspect) * BODY_WIDTH * maxf(brain.height, 1.0)
+	var body := maxf(0.5 * aspect, 0.2 + 0.2 * aspect) * BODY_WIDTH * maxf(brain.height, 1.0)
+	if brain.toy_out():
+		return maxf(body, 0.5 * brain.toy_width() * BODY_WIDTH * maxf(brain.height, 1.0))
+	return body
 
 
 ## How much a mate overlaps another sideways, in pixels (0 or less: they are apart).
@@ -836,17 +839,21 @@ static func _mass(brain: MateBrain) -> float:
 
 ## How readily [param brain] gives way when two mates are eased apart: not at all while carried by
 ## the mouse (or in the air), nor while it fishes (it stands its ground at its pond, and the other
-## gives way), [constant PARTY_GIVE] while dancing in the party, otherwise fully.
+## gives way) or is on a toy (a bed or a trampoline stays put), [constant PARTY_GIVE] while dancing
+## in the party, otherwise fully.
 static func _give(brain: MateBrain) -> float:
-	if not brain.on_floor() or brain.state == MateBrain.State.FISH:
+	if not brain.on_floor() or brain.state == MateBrain.State.FISH or brain.toy_out():
 		return 0.0
 	if brain.in_party():
 		return PARTY_GIVE
 	return 1.0
 
 
-## The bottom of [param brain]'s body: its feet, lifted by however high it is jumping.
+## The bottom of [param brain]'s body: its feet, lifted by however high it is jumping (but the floor
+## for a mate on a toy, which stands on the floor).
 static func _bottom(brain: MateBrain) -> float:
+	if brain.toy_out():
+		return brain.foot_y
 	return brain.foot_y - maxf(0.0, brain.body.y) * brain.height
 
 

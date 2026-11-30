@@ -9,8 +9,10 @@ extends ScrollContainer
 ##   each other and meeting up, gravity, sparkles, the tempo.
 ## [br]- [b]Petting and treats[/b]: a switch for each of petting, treats and moods, and how to
 ##   use them. Only the ones the build has ([Features]); no card at all when it has none.
-## [br]- [b]Games[/b]: the same for hide and seek, alone and for two mates ([HideAndSeek]), and
-##   the mates' race ([RaceView]).
+## [br]- [b]Toys[/b]: the same for the stick, the bed and the trampoline in a mate's menu
+##   ([method MateBrain.poke_with_stick], [method MateBrain.go_to_bed], [method MateBrain.bounce]).
+## [br]- [b]Games[/b]: the same for hide and seek, alone and for two mates ([HideAndSeek]), the
+##   mates' race ([RaceView]) and fishing ([Fishing]).
 ## [br]- [b]Break reminders[/b]: each buddy's own ([BreakReminders]): whether it reminds, how often,
 ##   what it says and what it does. Not there when the build leaves break reminders out.
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
@@ -28,8 +30,10 @@ extends ScrollContainer
 ## anywhere else (a mate's menu, or another copy of the app) shows on the page at once
 ## ([signal AppSettings.changed]).
 
-## The features shown on the Games card rather than the Petting and treats card.
+## The features shown on the Games card rather than the Petting and treats card...
 const GAMES := ["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]
+## ...and those on the Toys card.
+const TOYS := ["stick", "bed", "trampoline"]
 
 var _studio: Node
 var _settings: AppSettings
@@ -132,7 +136,8 @@ func _build() -> void:
 	StudioUI.field(behaviour, Labels.text("settings.frame_rate"), _fps, 150, 110)
 
 	_build_interactions(left, desktop)
-	_build_interactions(left, desktop, true)
+	_build_interactions(left, desktop, "toys")
+	_build_interactions(left, desktop, "games")
 	# (The app makes or drops its break reminders as the build says, a DLC bought meanwhile, say.)
 	var app := _app()
 	var has_breaks := (app.break_reminders() != null) if app != null else Features.in_build("break_reminders")
@@ -238,15 +243,16 @@ func _build() -> void:
 ## The Petting and treats card: a switch for each of the features the player can switch off that
 ## this build has (see [method Features.player_switches]), each with a note on how it is used.
 ## Nothing at all when the build has none of them.
-## With [param games], the Games card instead: the same for the games ([constant GAMES]).
-func _build_interactions(column: Container, desktop: bool, games: bool = false) -> void:
+## With [param group] "games", the Games card instead: the same for the games ([constant GAMES]);
+## with "toys", the Toys card ([constant TOYS]).
+func _build_interactions(column: Container, desktop: bool, group: String = "") -> void:
 	var features: Array[Features.Feature] = []
 	for f in Features.player_switches():
-		if GAMES.has(f.id) == games:
+		if _group_of(f.id) == group:
 			features.append(f)
 	if features.is_empty():
 		return
-	var card := StudioUI.card(column, Labels.text(_interactions_title(games)))
+	var card := StudioUI.card(column, Labels.text(_interactions_title(group)))
 	for f in features:
 		_add_switch(card, f.player_switch, f.label_key)
 		var how := "settings.%s_note" % f.id
@@ -258,10 +264,22 @@ func _build_interactions(column: Container, desktop: bool, games: bool = false) 
 		card.add_child(StudioUI.note(Labels.text(how)))
 
 
-# The title of the Petting and treats card (or the Games card), naming only what the build has.
-static func _interactions_title(games: bool) -> String:
-	if games:
+# Which card the switch of the feature [param id] is on: "games", "toys" or "" (Petting and treats).
+static func _group_of(id: String) -> String:
+	if GAMES.has(id):
+		return "games"
+	if TOYS.has(id):
+		return "toys"
+	return ""
+
+
+# The title of the Petting and treats card (or the Games card, or the Toys card), naming only what
+# the build has.
+static func _interactions_title(group: String) -> String:
+	if group == "games":
 		return "settings.games"
+	if group == "toys":
+		return "settings.toys"
 	var petting := Features.in_build("petting")
 	var feeding := Features.in_build("feeding")
 	if petting and feeding:

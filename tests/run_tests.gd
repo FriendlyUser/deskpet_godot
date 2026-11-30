@@ -153,6 +153,7 @@ func _initialize() -> void:
 	_test_achievements()
 	_test_features()
 	_test_petting_and_treats()
+	_test_toys()
 	_test_gestures()
 	_test_steam()
 	_test_autostart()
@@ -3560,15 +3561,16 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]),
-		"and offers the player no switch for them: %s" % [shown])
+	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "hide_and_seek", "hide_and_seek_mates",
+		"racing", "fishing"]), "and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
 	shown.clear()
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]),
+		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "hide_and_seek",
+			"hide_and_seek_mates", "racing", "fishing"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
 	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
@@ -3644,7 +3646,7 @@ func _test_features() -> void:
 	# every one) has none of that one's. A new feature needs its words here too.
 	var words_of := {
 		"petting": ["Stroke it", "[b]Pet[/b]", "Petting", "petted", "a pat puts"],
-		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up"],
+		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up", "arrot"],
 		"moods": ["Moods", "dizzy", "full up"],
 		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
 		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
@@ -3656,6 +3658,9 @@ func _test_features() -> void:
 		"api_keys": ["AI key"],
 		"racing": ["Race the mates", "--race", "oval race track"],
 		"fishing": ["Go fishing", "Stop fishing", "old boot", "--fish", "the coin of fishing"],
+		"stick": ["Poke with a stick", "pokes in the ribs"],
+		"bed": ["Go to bed", "patchwork quilt"],
+		"trampoline": ["Bounce on the trampoline", "somersault"],
 	}
 	var everything := _help_text()
 	var original := BuddyConfig.current()
@@ -3744,6 +3749,186 @@ func _locked_by_dlc() -> BuddyConfig:
 	var config := BuddyConfig.new()
 	config.apply({"features": {"feeding": "steam_dlc:1234"}})
 	return config
+
+
+func _test_toys() -> void:
+	print("Toys: a carrot, a stick, a bed and a trampoline")
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var settings := _quiet_settings()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var mochi := library.load_character("mochi")
+	var brain := _standing_brain(mochi, settings, clock, conductor, 800.0)
+	var events: Array = []
+	brain.happened.connect(func(what: String, detail: String) -> void: events.append([what, detail]))
+	_run([brain], 0.5, now)
+
+	# The carrot: a treat like the others.
+	_check(brain.feed("carrot") and brain.eating() == "carrot" and events == [["treat", "carrot"]], "a carrot is a treat")
+	var carrot: Particle = null
+	for each in brain.particles.items:
+		if each.kind == Particle.Kind.TREAT:
+			carrot = each
+	_check(carrot != null and carrot.variant == MateBrain.TREATS.find("carrot") and MateBrain.CRUMBS.size() == MateBrain.TREATS.size(),
+		"it is drawn as a carrot, with crumbs of its own colour")
+	var batch := ShapeBatch.new()
+	MateRenderer._add_particle(batch, carrot, Vector2(100.0, 100.0), 150.0)
+	_check(batch.shapes >= 6, "the carrot is drawn: its leaves, its root and its ridges (%d shapes)" % batch.shapes)
+	_run([brain], MateBrain.EAT_SECONDS + 1.0, now)
+
+	# The bed.
+	events.clear()
+	_check(brain.go_to_bed() and brain.in_bed() and brain.state == MateBrain.State.SLEEP and brain.toy == MateBrain.Toy.BED
+		and events == [["bed", ""]] and is_equal_approx(brain.toy_x, brain.foot_x), "Go to bed puts a bed under the mate, and it gets in")
+	var highest := 0.0
+	for i in range(roundi(MateBrain.CLIMB_SECONDS * 60.0)):
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		highest = maxf(highest, brain.body.y)
+	_run([brain], 1.0, now)
+	_check(highest > MateBrain.BED_LIFT + 0.1 and is_equal_approx(brain.toy_shown, 1.0) and absf(brain.body.y - MateBrain.BED_LIFT) < 0.01
+		and brain.clip() == "sleep", "it hops in, the bed springs up, and it sleeps on the mattress (%.2f up)" % brain.body.y)
+	_check(brain.in_bed() and not brain.toy_busy(), "asleep in bed, nothing moves: the app may rest")
+	_run([brain], 30.0, now)
+	_check(brain.in_bed(), "a sleep in bed is longer than a nap")
+	brain.sleep()
+	brain.pet()
+	_check(brain.in_bed() and brain.state == MateBrain.State.SLEEP, "petted, or sent for a nap, it sleeps on in bed")
+	events.clear()
+	brain.poke()
+	_run([brain], MateBrain.TOY_POP + 0.5, now)
+	_check(brain.state == MateBrain.State.IDLE and events.has(["wake_up", ""]) and brain.toy == MateBrain.Toy.NONE
+		and absf(brain.body.y) < 0.01, "a click wakes it: it hops out, and the bed folds away")
+	brain.go_to_bed()
+	_run([brain], 1.0, now)
+	brain.begin_drag()
+	brain.drag_to(brain.foot_x + 300.0, brain.foot_y - 200.0)
+	_run([brain], MateBrain.TOY_POP + 0.1, now)
+	brain.end_drag()
+	_check(brain.toy == MateBrain.Toy.NONE, "picked up, it is out of bed, and the bed goes")
+	_run([brain], 3.0, now)
+
+	# The trampoline.
+	events.clear()
+	_check(brain.bounce() and brain.state == MateBrain.State.BOUNCE and brain.toy == MateBrain.Toy.TRAMPOLINE and events == [["bounce", ""]],
+		"Bounce on the trampoline puts one under the mate, and it gets on")
+	var top := 0.0
+	var sagged := 0.0
+	var flips := 0
+	var spinning := false
+	var t := 0.0
+	var x := brain.foot_x
+	while brain.state == MateBrain.State.BOUNCE and t < 30.0:
+		now[0] += 1.0 / 60.0
+		t += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		top = maxf(top, brain.body.y)
+		sagged = maxf(sagged, brain.toy_sag)
+		if absf(brain.body.spin) > 1.0 and not spinning:
+			flips += 1
+		spinning = absf(brain.body.spin) > 1.0
+	var landings: int = brain.get("_bounces_done")
+	_check(t < 15.0 and landings >= MateBrain.BOUNCES.x and landings <= MateBrain.BOUNCES.y,
+		"it bounces %d times, then hops off (%.1f seconds)" % [landings, t])
+	_check(top > MateBrain.TRAMPOLINE_LIFT + 0.2 and top <= MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y + 0.01
+		and sagged > 0.4 and is_equal_approx(brain.foot_x, x), "high, but not out of its window (%.2f heights), the mat giving under it (%.2f), on the spot" % [top, sagged])
+	_run([brain], MateBrain.TOY_POP + 0.1, now)
+	_check(brain.state == MateBrain.State.IDLE and brain.toy == MateBrain.Toy.NONE and absf(brain.body.y) < 0.01,
+		"then the trampoline folds away")
+	# A poke while it bounces: the next bounce is the biggest, with a somersault.
+	brain.bounce()
+	while brain.get("_bounce_part") != 2:
+		_run([brain], 1.0 / 60.0, now)
+	brain.poke()
+	while brain.get("_bounce_part") == 2:
+		_run([brain], 1.0 / 60.0, now)
+	while brain.get("_bounce_part") != 2:
+		_run([brain], 1.0 / 60.0, now)
+	var air: float = brain.get("_bounce_air")
+	_check(brain.get("_flip") != 0 and is_equal_approx(air, 2.0 * sqrt(2.0 * MateBrain.BOUNCE_HEIGHT.y / MateBrain.BOUNCE_GRAVITY)),
+		"a poke on the trampoline asks for the big bounce, with a somersault")
+	_check(not brain.go_to_bed() or (brain.in_bed() and brain.toy == MateBrain.Toy.BED), "from the trampoline it can go straight to bed")
+	brain.put_toys_away()
+	_run([brain], 1.0, now)
+
+	# The stick: three pokes from one side, each one a click's poke.
+	events.clear()
+	_check(brain.poke_with_stick(1) and not brain.poke_with_stick(-1) and brain.stick_side == 1 and events == [["stick", ""]],
+		"a stick comes to poke it, one at a time")
+	var reach_most := 0.0
+	var leaned := 0.0
+	for i in range(roundi(MateBrain.STICK_SECONDS * 60.0) + 10):
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		reach_most = maxf(reach_most, MateBrain.stick_reach(brain.stick_t).x)
+		leaned = minf(leaned, brain.body.lean)
+	_check(events.count(["poke", ""]) == MateBrain.STICK_JABS.size() and brain.stick_t < 0.0 and reach_most > 1.3 and leaned < -3.0,
+		"it pokes it %d times from its right, and it leans away; then the stick goes" % events.count(["poke", ""]))
+	brain.sleep()
+	events.clear()
+	brain.poke_with_stick()
+	_run([brain], 1.5, now)
+	_check(events.has(["wake_up", ""]) and brain.state != MateBrain.State.SLEEP, "the stick wakes a sleeping mate")
+	_run([brain], 2.0, now)
+
+	# No toys while it is carried, in the air, hidden, fishing or in a game.
+	brain.begin_drag()
+	_check(not brain.go_to_bed() and not brain.bounce() and not brain.poke_with_stick() and brain.toy == MateBrain.Toy.NONE,
+		"no toys while it is carried")
+	brain.end_drag()
+	_run([brain], 2.0, now)
+	brain.playing = true
+	_check(not brain.go_to_bed() and not brain.bounce() and brain.poke_with_stick(), "nor a bed or a trampoline in a game (a stick, yes)")
+	brain.playing = false
+	_run([brain], 3.0, now)
+
+	# Drawing: each toy, behind the mate and in front of it; nothing with none.
+	var drawn := {}
+	for kind: String in ["bed", "trampoline"]:
+		if kind == "bed":
+			brain.go_to_bed()
+		else:
+			brain.bounce()
+		_run([brain], 0.5, now)
+		var behind := ShapeBatch.new()
+		var front := ShapeBatch.new()
+		ToyArt.add_behind(behind, brain, Vector2(150.0, 280.0), 150.0)
+		ToyArt.add_in_front(front, brain, Vector2(150.0, 280.0), 150.0)
+		drawn[kind] = [behind.shapes, front.shapes]
+		brain.put_toys_away()
+		_run([brain], 1.0, now)
+	var none := ShapeBatch.new()
+	ToyArt.add_behind(none, brain, Vector2(150.0, 280.0), 150.0)
+	ToyArt.add_in_front(none, brain, Vector2(150.0, 280.0), 150.0)
+	brain.poke_with_stick()
+	_run([brain], 1.0, now)
+	var stick := ShapeBatch.new()
+	ToyArt.add_stick(stick, brain, Vector2(150.0, 280.0), 150.0, 40.0)
+	_check(drawn["bed"][0] > 5 and drawn["bed"][1] > 5 and drawn["trampoline"][0] > 5 and drawn["trampoline"][1] > 3
+		and none.shapes == 0 and stick.shapes >= 4, "each toy is drawn behind the mate and in front of it, and the stick too: %s" % [drawn])
+	# They fit in the mate's window (MateStage: at least 1.7 heights wide, 1.95 tall, feet 0.14 up).
+	_check(MateBrain.BED_WIDTH / 2.0 + 0.08 <= 0.85 and MateBrain.TRAMPOLINE_WIDTH / 2.0 + 0.04 <= 0.85
+		and MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y + 0.14 + 1.0 <= 1.95 - 0.14,
+		"the bed and the trampoline fit in the mate's window, and so do the bounces with a click's hop on top")
+
+	# Other mates keep off a mate's toy, and the toy stays where it is.
+	_run([brain], MateBrain.STICK_SECONDS, now)  # (the stick gone first: it would wake it)
+	var other := _standing_brain(library.load_character("kori"), settings, clock, conductor, brain.foot_x + 60.0)
+	brain.go_to_bed()
+	var bed_x := brain.foot_x
+	var mates: Array[MateBrain] = [brain, other]
+	for i in range(240):
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		other.update(1.0 / 60.0)
+		MateCrowd.step(mates, 1.0 / 60.0)
+	_check(is_equal_approx(brain.foot_x, bed_x) and brain.in_bed()
+		and absf(other.foot_x - bed_x) >= MateCrowd.half_width(brain) + MateCrowd.half_width(other) - 2.0,
+		"a mate beside the bed is eased off it, and the one in bed stays put (%.0f apart)" % absf(other.foot_x - bed_x))
+	library.close_all()
 
 
 func _test_petting_and_treats() -> void:
@@ -4321,8 +4506,38 @@ func _test_gestures() -> void:
 
 	# The menu: Pet and Give a treat where the build and the player have them, and nothing otherwise.
 	var texts := _menu_texts(stage)
-	_check(texts.has("Pet") and _submenu_texts(stage, "Give a treat") == PackedStringArray(["Biscuit", "Apple", "Cupcake"])
-		and texts.has("Remind me to take breaks"), "the menu has Pet, and Give a treat with three treats: %s" % [_submenu_texts(stage, "Give a treat")])
+	_check(texts.has("Pet") and _submenu_texts(stage, "Give a treat") == PackedStringArray(["Biscuit", "Apple", "Cupcake", "Carrot"])
+		and texts.has("Remind me to take breaks"), "the menu has Pet, and Give a treat with four treats: %s" % [_submenu_texts(stage, "Give a treat")])
+	# The toys: each in the menu while the build and the player have it.
+	var toys := ["Poke with a stick", "Go to bed", "Bounce on the trampoline"]
+	var missing_toys := toys.filter(func(t: String) -> bool: return not texts.has(t))
+	app.settings.bed = false
+	var no_bed := _menu_texts(stage)
+	app.settings.bed = true
+	BuddyConfig.use(_build_without(["stick", "bed", "trampoline"]))
+	var no_toys := _menu_texts(stage)
+	BuddyConfig.use(original)
+	_check(missing_toys.is_empty() and not no_bed.has("Go to bed") and no_bed.has("Bounce on the trampoline")
+		and toys.all(func(t: String) -> bool: return not no_toys.has(t)) and no_toys.has("Take a nap"),
+		"the menu has the toys, a switched-off one is left out, and a build without them has none: %s" % [missing_toys])
+	brain.go_to_bed()
+	var in_bed := _menu_texts(stage)
+	brain.wake()
+	brain.bounce()
+	var bouncing := _menu_texts(stage)
+	brain.stop_dance()
+	brain.put_toys_away()
+	_check(not in_bed.has("Go to bed") and in_bed.has("Bounce on the trampoline") and not bouncing.has("Bounce on the trampoline")
+		and bouncing.has("Go to bed"), "in bed, Go to bed is not offered again; on the trampoline, nor is bouncing")
+	app.settings.trampoline = false
+	brain.bounce()
+	app.stages.append(stage)  # (for the moment: the app looks at its mates' toys)
+	app.apply_settings()
+	app.stages.erase(stage)
+	app.settings.trampoline = true
+	_check(not brain.toy_out() and brain.state != MateBrain.State.BOUNCE, "switching the trampoline off puts away one that is out")
+	for i in range(60):
+		stage._process(1.0 / 60.0)
 	app.settings.petting = false
 	texts = _menu_texts(stage)
 	_check(not texts.has("Pet") and texts.has("Give a treat"), "the player can switch Pet out of the menu")
@@ -4347,10 +4562,10 @@ func _test_gestures() -> void:
 		before[stat] = app.achievements.value(stat)
 	app.achievements.saw("treats_seen", "biscuit")
 	var seen_before := app.achievements.value("treats_seen")
-	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["full", "apple"], ["dizzy", ""]]:
+	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["treat", "carrot"], ["full", "apple"], ["dizzy", ""]]:
 		app.on_mate_event(what[0], what[1], brain)
-	_check(app.achievements.value("pets") == before["pets"] + 1 and app.achievements.value("treats") == before["treats"] + 3
-		and app.achievements.value("treats_seen") == 3 and seen_before <= 2
+	_check(app.achievements.value("pets") == before["pets"] + 1 and app.achievements.value("treats") == before["treats"] + 4
+		and app.achievements.value("treats_seen") == 4 and seen_before <= 2
 		and app.achievements.value("full_ups") == before["full_ups"] + 1 and app.achievements.value("dizzies") == before["dizzies"] + 1
 		and app.achievements.is_unlocked("A_BIT_OF_EVERYTHING")
 		and app.achievements.is_unlocked("GENTLE_TOUCH") and app.achievements.is_unlocked("SNACK_TIME") and app.achievements.is_unlocked("SEEING_STARS"),
@@ -4365,7 +4580,7 @@ func _test_features_on_the_settings_page() -> void:
 	var pages := []
 	var original := BuddyConfig.current()
 	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"]),
-			_build_without(["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"])]:
+			_build_without(["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]), _build_without(["stick", "bed", "trampoline"])]:
 		BuddyConfig.use(build)
 		var settings := AppSettings.new()
 		settings.persist = false
@@ -4420,6 +4635,22 @@ func _test_features_on_the_settings_page() -> void:
 	_check(astray.is_empty(), "the Games card has the switch and the note of each game: %s" % [astray])
 	_check(games_left.is_empty() and no_games.has(Labels.text("settings.interact")),
 		"a build without the games has no Games card, and still has the others: %s" % [games_left])
+	# The toys too, on a card of their own.
+	var no_toys: PackedStringArray = pages[3][0]
+	var toys_astray := PackedStringArray()
+	var toys_left := PackedStringArray()
+	for key: String in ["settings.stick", "settings.bed", "settings.trampoline"]:
+		if cards.get(Labels.text(key), "") != Labels.text("settings.toys"):
+			toys_astray.append("%s on %s" % [key, cards.get(Labels.text(key), "no card")])
+	for key: String in ["settings.toys", "settings.stick", "settings.bed", "settings.trampoline", "settings.stick_note",
+			"settings.bed_note", "settings.trampoline_note"]:
+		if not full.has(Labels.text(key)):
+			toys_astray.append("%s missing" % key)
+		if no_toys.has(Labels.text(key)):
+			toys_left.append(key)
+	_check(toys_astray.is_empty(), "the Toys card has the switch and the note of each toy: %s" % [toys_astray])
+	_check(toys_left.is_empty() and no_toys.has(Labels.text("settings.games")) and no_toys.has(Labels.text("settings.interact")),
+		"a build without the toys has no Toys card, and still has the others: %s" % [toys_left])
 
 
 ## The title of the Settings page's card that holds [param control], or "" if none does.

@@ -105,6 +105,10 @@ const DEFAULTS := {
 	"menu.treat_biscuit": "Biscuit",
 	"menu.treat_apple": "Apple",
 	"menu.treat_cupcake": "Cupcake",
+	"menu.treat_carrot": "Carrot",
+	"menu.stick": "Poke with a stick",
+	"menu.bed": "Go to bed",
+	"menu.trampoline": "Bounce on the trampoline",
 
 	# ---- Break reminders (see app/break_reminders.gd). "break.message_<id>" is what the buddy -------
 	# ---- with that id says; any other buddy says "break.message". ---------------------------------
@@ -256,6 +260,16 @@ const DEFAULTS := {
 	"settings.moods_note_pat": "A mate poked again and again gets dizzy. A pat puts it right.",
 	"settings.moods_note_full": "After three treats close together, a mate is full up for a minute or so. One poked again and again gets dizzy.",
 	"settings.moods_note_full_pat": "After three treats close together, a mate is full up for a minute or so. One poked again and again gets dizzy, and a pat puts it right.",
+	"settings.toys": "Toys",
+	"settings.stick": "Poke with a stick",
+	"settings.stick_note": "Right-click a mate and choose Poke with a stick. A stick comes in from one side and gives it a few pokes.",
+	"settings.stick_note_touch": "Hold a finger on a mate and choose Poke with a stick.",
+	"settings.bed": "Bed",
+	"settings.bed_note": "Right-click a mate and choose Go to bed. A bed springs up, and it sleeps in it, tucked in, until you click it.",
+	"settings.bed_note_touch": "Hold a finger on a mate and choose Go to bed. Tap it to wake it up.",
+	"settings.trampoline": "Trampoline",
+	"settings.trampoline_note": "Right-click a mate and choose Bounce on the trampoline. Click it while it bounces for a big one, with a somersault.",
+	"settings.trampoline_note_touch": "Hold a finger on a mate and choose Bounce on the trampoline. Tap it while it bounces for a big one.",
 	"settings.games": "Games",
 	"settings.hide_and_seek": "Hide and seek",
 	"settings.hide_and_seek_note": "Right-click a mate and choose Play hide and seek. It hides behind one of the bushes and sneaks about: keep track of it, then click the bush it is behind.",

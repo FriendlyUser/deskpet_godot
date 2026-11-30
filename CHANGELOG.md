@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased: toys, and a carrot
+
+### New
+- **A carrot.** **Give a treat** has a fourth treat, a carrot, held slanting at the mouth and
+  eaten in three crunchy bites with orange crumbs. A middle-click can give it too, and
+  *A Bit of Everything* now asks for all four treats.
+- **Poke with a stick.** In a buddy's menu: a stick (with a twig and a leaf) comes in from one
+  side and pokes it in the ribs three times. Each poke is a click's poke: the buddy hops and leans
+  away, a sleeping one wakes up, and with moods on enough pokes make it dizzy.
+- **Go to bed.** A bed springs up right where the buddy stands, with a wooden headboard, a pillow
+  and a patchwork quilt. The buddy hops in and sleeps sitting up under the quilt, a minute and a
+  half to two and a half minutes, unless it is woken: a click, a treat, a dance, or picking it up.
+  Then it hops out and the bed folds away. Petting it, it sleeps on, content.
+- **Bounce on the trampoline.** A trampoline springs up under the buddy, which hops on and bounces
+  7 to 10 times, higher and higher, the mat giving under each landing as far as it fell from, and
+  now and then a somersault. A click (or the stick) while it bounces makes the next bounce the
+  biggest, with a somersault. Then it hops off and the trampoline folds away.
+- Each toy is a feature of its own (`stick`, `bed`, `trampoline` in `config/buddy_config.json`), on
+  a new **Toys** card in *Settings* where each can be switched off; switching one off while it is
+  out puts it away. The help tells of each one only in a build that has it.
+
+### How
+- The toys are drawn in code (`ui/toy_art.gd`) in the buddy's own window, behind it and in front of
+  it (the quilt over its lap, the front of the trampoline's frame round its feet), so they need no
+  windows of their own, take no clicks and work inside a room (a phone) as on the desktop. The
+  buddy's window is already wide enough for them and tall enough for the bounces. Bouncing is a
+  state of the buddy's brain (`MateBrain.State.BOUNCE`); the bed is its sleep, raised onto the
+  mattress. While a toy springs up, folds away or bounces the app draws every frame; a buddy asleep
+  in bed rests like any sleeping buddy. Other buddies keep off a buddy's bed or trampoline.
+
 ## Unreleased: the boot and the coin, with no black left round them
 
 ### Fixed
