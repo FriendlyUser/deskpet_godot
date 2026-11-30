@@ -90,6 +90,11 @@ SCENARIOS: dict[str, tuple[str, dict, list[str]]] = {
     "kori-fish-soon": ("Kori fishing with bites ten times as soon (reeling in, catches landing)",
                        {**STILL, "mates": [{"character": "kori"}]}, ["--fish-soon"]),
     "kori-lively": ("Kori as installed (walks and dances on its own)", {"mates": [{"character": "kori"}]}, []),
+    # (A timer's chip changes once a second: this should cost no more than kori-still.)
+    "kori-timer": ("Kori standing about with a 25-minute timer counting down", {**STILL, "mates": [{"character": "kori"}]},
+                   ["--timer", "25"]),
+    "remix-timer": ("Remix (drawn in code) standing about with a 25-minute timer counting down",
+                    {**STILL, "mates": [{"character": "remix"}]}, ["--timer", "25"]),
 }
 DEFAULT_SCENARIOS = ["kori-still", "lark-still", "remix-still", "three-still", "kori-dance", "kori-nap", "kori-fish"]
 
