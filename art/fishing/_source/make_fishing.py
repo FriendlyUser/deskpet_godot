@@ -79,6 +79,43 @@ def fill_holes(mask):
     return ~outside[1:-1, 1:-1]
 
 
+def box_sum(a):
+    """Each pixel's sum over its 3 x 3 neighbourhood (the picture's edge counts as empty)."""
+    p = np.pad(a, [(1, 1), (1, 1)] + [(0, 0)] * (a.ndim - 2))
+    h, w = a.shape[:2]
+    return sum(p[y:y + h, x:x + w] for y in range(3) for x in range(3))
+
+
+def carried_out(rgb, known, steps=24):
+    """[rgb] with every pixel outside [known] given the colour of the known pixels nearest it,
+    carried out ring by ring for [steps] rings, and past that their average. Then no pixel at
+    the edge, nor any that cannot be seen at all, keeps the black of the background: an edge
+    softened into the black would ring the catch with a dark line, and so would the app's
+    smaller copies of the picture (its mipmaps), which mix in the colour of the pixels round it
+    even where they cannot be seen."""
+    colour = np.where(known[..., None], rgb, 0.0).astype(np.float32)
+    k = known.astype(np.float32)
+    for _ in range(steps):
+        if k.min() > 0.0:
+            break
+        weight = box_sum(k)
+        more = (k == 0.0) & (weight > 0.0)
+        colour[more] = (box_sum(colour * k[..., None])[more]) / weight[more][:, None]
+        k[more] = 1.0
+    if k.min() == 0.0:
+        colour[k == 0.0] = colour[k > 0.0].mean(axis=0)
+    return colour
+
+
+def bled(image):
+    """[image] with the colour of every pixel that cannot be seen (alpha 0) carried out from the
+    pixels that can: see carried_out(). How see-through each pixel is stays as it was."""
+    px = np.asarray(image.convert("RGBA"), dtype=np.float32)
+    rgb = carried_out(px[..., :3], px[..., 3] > 0.0)
+    rgb = np.where(px[..., 3:4] > 0.0, px[..., :3], rgb)
+    return Image.fromarray(np.dstack([rgb, px[..., 3]]).round().clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def largest_part(mask, step=4):
     """The biggest connected part of the shape. The parts are found on a copy [step] times
     smaller (a part joined there by a thread under [step] pixels wide counts as joined), and the
@@ -139,7 +176,11 @@ def cut_boot(picture):
     shape = grow(body, 1)
     soft = np.asarray(Image.fromarray(shape.astype(np.uint8) * 255).filter(ImageFilter.GaussianBlur(0.8)), np.float32) / 255.0
     a = np.where(shape, np.maximum(soft, 0.75), soft * 0.6)
-    image = Image.fromarray(np.dstack([rgb, a * 255.0]).round().astype(np.uint8), "RGBA")
+    # The edge's colour is the boot's own, carried out from just inside it: the pixels the edge is
+    # made of are partly (and the outermost ones wholly) the black background in the picture.
+    inside = shrink(body, 1)
+    rgb = np.where(inside[..., None], rgb, carried_out(rgb, inside))
+    image = Image.fromarray(np.dstack([rgb, a * 255.0]).round().clip(0, 255).astype(np.uint8), "RGBA")
     return image.crop(image.getbbox())
 
 
@@ -153,7 +194,10 @@ def coin_face(picture):
     yy, xx = np.mgrid[0:rgb.shape[0], 0:rgb.shape[1]]
     d = np.hypot(xx + 0.5 - cx, yy + 0.5 - cy)
     a = np.clip(radius - d + 0.5, 0.0, 1.0)
-    image = Image.fromarray(np.dstack([rgb, a * 255.0]).round().astype(np.uint8), "RGBA")
+    # (Its edge in the colour of its rim, carried out from just inside: see cut_boot.)
+    inside = d < radius - 1.5
+    rgb = np.where(inside[..., None], rgb, carried_out(rgb, inside))
+    image = Image.fromarray(np.dstack([rgb, a * 255.0]).round().clip(0, 255).astype(np.uint8), "RGBA")
     box = (int(math.floor(cx - radius - 1)), int(math.floor(cy - radius - 1)),
            int(math.ceil(cx + radius + 1)), int(math.ceil(cy + radius + 1)))
     return image.crop(box).resize((COIN_SIZE, COIN_SIZE), Image.LANCZOS)
@@ -266,7 +310,9 @@ def sized(image, width):
 
 def save(image, name):
     path = OUT / name
-    image.save(path, "WEBP", lossless=False, quality=90, alpha_quality=100, method=6)
+    # (exact: the colours of the pixels that cannot be seen are kept as bled() made them, not
+    # thrown away for a smaller file.)
+    bled(image).save(path, "WEBP", lossless=False, quality=90, alpha_quality=100, method=6, exact=True)
     (OUT / (name + ".import")).write_text("[remap]\n\nimporter=\"keep\"\n")
     print("%s: %d x %d, %d bytes" % (name, image.size[0], image.size[1], path.stat().st_size))
 
