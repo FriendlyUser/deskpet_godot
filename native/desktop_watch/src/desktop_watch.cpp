@@ -12,7 +12,7 @@
 
 using namespace godot;
 
-#define DESKTOP_WATCH_VERSION "1.1.0"
+#define DESKTOP_WATCH_VERSION "1.2.0"
 
 static bool per_monitor = false;
 
@@ -253,6 +253,100 @@ double DesktopWatch::seconds_since_input() {
 		return -1.0;
 	}
 	return double(DWORD(GetTickCount() - info.dwTime)) / 1000.0; // (DWORD arithmetic: fine across the 49-day wrap)
+}
+
+// ---- Other programs' windows, for the mates to perch on ------------------------------------
+
+// DwmGetWindowAttribute, looked up in dwmapi.dll the first time it is needed (it is there on every
+// Windows the app runs on), so the library needs no import library for it.
+typedef HRESULT(WINAPI *DwmGetWindowAttributeFunction)(HWND, DWORD, PVOID, DWORD);
+
+static DwmGetWindowAttributeFunction dwm_get_window_attribute() {
+	static DwmGetWindowAttributeFunction function = nullptr;
+	static bool tried = false;
+	if (!tried) {
+		tried = true;
+		HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+		if (dwm) {
+			function = (DwmGetWindowAttributeFunction)(void *)GetProcAddress(dwm, "DwmGetWindowAttribute");
+		}
+	}
+	return function;
+}
+
+// A window's outline as a person sees it: without the invisible borders Windows 10 and 11 keep
+// round a window for resizing it (DWMWA_EXTENDED_FRAME_BOUNDS), so its top is its title bar's.
+static RECT seen_rect(HWND window) {
+	RECT rect = { 0, 0, 0, 0 };
+	DwmGetWindowAttributeFunction get = dwm_get_window_attribute();
+	if (!get || get(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, &rect, sizeof(rect)) != S_OK) {
+		GetWindowRect(window, &rect);
+	}
+	return rect;
+}
+
+// True for a window a person can see on the desktop now: shown, not minimised, not hidden by
+// Windows because it is on another virtual desktop (cloaked), not a tool window (palettes, the
+// taskbar's helpers), and neither the desktop itself nor the taskbar.
+static bool seen_window(HWND window) {
+	if (!IsWindowVisible(window) || IsIconic(window) || is_desktop_window(window)) {
+		return false;
+	}
+	const LONG_PTR ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+	if ((ex_style & WS_EX_TOOLWINDOW) && !(ex_style & WS_EX_APPWINDOW)) {
+		return false;
+	}
+	DWORD cloaked = 0;
+	DwmGetWindowAttributeFunction get = dwm_get_window_attribute();
+	if (get && get(window, 14 /* DWMWA_CLOAKED */, &cloaked, sizeof(cloaked)) == S_OK && cloaked) {
+		return false;
+	}
+	wchar_t name[64] = { 0 };
+	GetClassNameW(window, name, 63);
+	if (std::wcscmp(name, L"Shell_TrayWnd") == 0 || std::wcscmp(name, L"Shell_SecondaryTrayWnd") == 0) {
+		return false;
+	}
+	const RECT rect = seen_rect(window);
+	return rect.right > rect.left && rect.bottom > rect.top;
+}
+
+struct SeenWindows {
+	Array *list;
+	POINT origin;
+};
+
+static BOOL CALLBACK add_seen_window(HWND window, LPARAM data) {
+	SeenWindows *seen = (SeenWindows *)data;
+	if (seen_window(window)) {
+		DWORD pid = 0;
+		GetWindowThreadProcessId(window, &pid);
+		Dictionary info;
+		info["id"] = (int64_t)(intptr_t)window;
+		info["rect"] = to_godot(seen_rect(window), seen->origin);
+		info["own"] = pid == GetCurrentProcessId();
+		info["maximised"] = IsZoomed(window) != FALSE;
+		seen->list->push_back(info);
+	}
+	return TRUE;
+}
+
+Array DesktopWatch::windows() {
+	Array list;
+	SeenWindows seen = { &list, screens_origin() };
+	EnumWindows(add_seen_window, (LPARAM)&seen); // front first, as Windows keeps them
+	return list;
+}
+
+Dictionary DesktopWatch::window_rect(int64_t id) {
+	Dictionary info;
+	info["ok"] = true;
+	HWND window = (HWND)(intptr_t)id;
+	const bool there = window && IsWindow(window);
+	info["shown"] = there && seen_window(window);
+	if (there) {
+		info["rect"] = to_godot(seen_rect(window), screens_origin());
+	}
+	return info;
 }
 
 #elif defined(__linux__) || defined(__FreeBSD__)
@@ -590,6 +684,145 @@ double DesktopWatch::seconds_since_input() {
 	return ok ? double(xss.info->idle) / 1000.0 : -1.0;
 }
 
+namespace {
+
+// The desktop (workspace) shown now, or -1 where the window manager does not say.
+long current_desktop() {
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	if (!read_items(x.root, "_NET_CURRENT_DESKTOP", XA_CARDINAL, items, count)) {
+		return -1;
+	}
+	const long desktop = (long)items[0];
+	x.free(items);
+	return desktop;
+}
+
+// True for a window a person can see now: showing, not minimised (_NET_WM_STATE_HIDDEN), on the
+// desktop shown now or on every one, and an ordinary window or a dialog (not a dock or panel, the
+// desktop, a menu, a tooltip or a notification).
+bool seen_window(::Window window, long desktop) {
+	XWindowAttributes attributes;
+	if (!x.get_window_attributes(x.display, window, &attributes) || attributes.map_state != IsViewable) {
+		return false;
+	}
+	if (has_atom(window, "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN")) {
+		return false;
+	}
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	if (desktop >= 0 && read_items(window, "_NET_WM_DESKTOP", XA_CARDINAL, items, count)) {
+		const unsigned long on = items[0];
+		x.free(items);
+		if (on != 0xFFFFFFFFul && (long)on != desktop) {
+			return false; // on another desktop (0xFFFFFFFF: on all of them)
+		}
+	}
+	if (read_items(window, "_NET_WM_WINDOW_TYPE", XA_ATOM, items, count)) {
+		const Atom normal = x.intern_atom(x.display, "_NET_WM_WINDOW_TYPE_NORMAL", False);
+		const Atom dialog = x.intern_atom(x.display, "_NET_WM_WINDOW_TYPE_DIALOG", False);
+		bool ordinary = false;
+		for (unsigned long i = 0; i < count; i++) {
+			ordinary = ordinary || items[i] == normal || items[i] == dialog;
+		}
+		x.free(items);
+		return ordinary;
+	}
+	return true; // a window with no type is an ordinary one, by the standard
+}
+
+// A window's outline on the screen, its frame and title bar (which the window manager draws,
+// _NET_FRAME_EXTENTS) included. False if it cannot be asked (it has gone).
+bool seen_rect(::Window window, Rect2i &rect) {
+	XWindowAttributes attributes;
+	int left = 0, top = 0;
+	::Window child;
+	if (!x.get_window_attributes(x.display, window, &attributes) ||
+			!x.translate_coordinates(x.display, window, x.root, 0, 0, &left, &top, &child)) {
+		return false;
+	}
+	long frame_left = 0, frame_right = 0, frame_top = 0, frame_bottom = 0;
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	if (read_items(window, "_NET_FRAME_EXTENTS", XA_CARDINAL, items, count)) {
+		if (count >= 4) {
+			frame_left = (long)items[0];
+			frame_right = (long)items[1];
+			frame_top = (long)items[2];
+			frame_bottom = (long)items[3];
+		}
+		x.free(items);
+	}
+	rect = Rect2i(left - frame_left, top - frame_top, attributes.width + frame_left + frame_right,
+			attributes.height + frame_top + frame_bottom);
+	return attributes.width > 0 && attributes.height > 0;
+}
+
+bool own_window(::Window window) {
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	bool own = false;
+	if (read_items(window, "_NET_WM_PID", XA_CARDINAL, items, count)) {
+		own = (pid_t)items[0] == getpid();
+		x.free(items);
+	}
+	return own;
+}
+
+} // namespace
+
+Array DesktopWatch::windows() {
+	Array list;
+	if (!open_xlib()) {
+		return list;
+	}
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	// Window managers that follow the standard keep their windows here, the one at the back first.
+	if (read_items(x.root, "_NET_CLIENT_LIST_STACKING", XA_WINDOW, items, count)) {
+		const long desktop = current_desktop();
+		for (unsigned long i = count; i-- > 0;) {
+			const ::Window window = (::Window)items[i];
+			Rect2i rect;
+			if (!seen_window(window, desktop) || !seen_rect(window, rect)) {
+				continue;
+			}
+			Dictionary info;
+			info["id"] = (int64_t)window;
+			info["rect"] = rect;
+			info["own"] = own_window(window);
+			info["maximised"] = has_atom(window, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_VERT") &&
+					has_atom(window, "_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_HORZ");
+			list.push_back(info);
+		}
+		x.free(items);
+	}
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	return list;
+}
+
+Dictionary DesktopWatch::window_rect(int64_t id) {
+	Dictionary info;
+	info["ok"] = false;
+	if (!open_xlib()) {
+		return info;
+	}
+	info["ok"] = true;
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	const ::Window window = (::Window)id;
+	Rect2i rect;
+	const bool there = id != 0 && seen_rect(window, rect);
+	info["shown"] = there && seen_window(window, current_desktop());
+	if (there) {
+		info["rect"] = rect;
+	}
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	return info;
+}
+
 #else
 // ============================================================================================
 //  Anywhere else: nothing can be asked.
@@ -630,6 +863,16 @@ bool DesktopWatch::set_in_taskbar(int64_t, bool) {
 double DesktopWatch::seconds_since_input() {
 	return -1.0;
 }
+
+Array DesktopWatch::windows() {
+	return Array();
+}
+
+Dictionary DesktopWatch::window_rect(int64_t) {
+	Dictionary info;
+	info["ok"] = false;
+	return info;
+}
 #endif
 
 bool DesktopWatch::per_monitor_dpi() {
@@ -651,4 +894,6 @@ void DesktopWatch::_bind_methods() {
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("in_taskbar", "window"), &DesktopWatch::in_taskbar);
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("set_in_taskbar", "window", "shown"), &DesktopWatch::set_in_taskbar);
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("seconds_since_input"), &DesktopWatch::seconds_since_input);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("windows"), &DesktopWatch::windows);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("window_rect", "id"), &DesktopWatch::window_rect);
 }

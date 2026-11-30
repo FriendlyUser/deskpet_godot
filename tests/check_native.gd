@@ -6,9 +6,9 @@ extends SceneTree
 ## [codeblock]
 ## godot --headless -s tests/check_native.gd
 ## [/codeblock]
-## Exits with 1 if either did not load, or on Windows DesktopWatch did not make the program
-## per-monitor DPI aware, or does not have its taskbar and idle-time calls (which refuse a window
-## that is not there). Steam itself is not started.
+## Exits with 1 if either did not load, or DesktopWatch does not have its taskbar, idle-time and
+## window calls (which refuse a window that is not there), or on Windows it did not make the
+## program per-monitor DPI aware. Steam itself is not started.
 
 
 func _initialize() -> void:
@@ -25,8 +25,18 @@ func _initialize() -> void:
 			watch.call("in_taskbar", 0) if calls else "-", watch.call("set_in_taskbar", 0, false) if calls else "-",
 			watch.call("seconds_since_input") if calls else "-"])
 		ok = ok and calls and int(watch.call("in_taskbar", 0)) == -1 and not bool(watch.call("set_in_taskbar", 0, false))
+		# The windows the mates perch on: a list (perhaps empty on a machine with no desktop), and
+		# where one of them is, which says a window that is not there is not shown.
+		var windows_calls := watch.has_method("windows") and watch.has_method("window_rect")
+		var seen: Variant = watch.call("windows") if windows_calls else null
+		var nowhere: Variant = watch.call("window_rect", 0) if windows_calls else null
+		print("window calls: %s; windows seen: %s; window 0: %s" % [windows_calls, seen.size() if seen is Array else "-", nowhere])
+		if seen is Array and not (seen as Array).is_empty():
+			var first: Dictionary = seen[0]
+			print("first window: %s; where it is now: %s" % [first, watch.call("window_rect", first.get("id", 0))])
+		ok = ok and windows_calls and seen is Array and nowhere is Dictionary and not bool((nowhere as Dictionary).get("shown", true))
 		if OS.get_name() == "Windows":
-			ok = watch.call("backend") == "win32" and bool(watch.call("per_monitor_dpi")) \
+			ok = ok and watch.call("backend") == "win32" and bool(watch.call("per_monitor_dpi")) \
 					and bool((watch.call("foreground_window") as Dictionary).get("ok", false))
 			print("Windows: per-monitor DPI %s, screen %d DPI %d" % [watch.call("per_monitor_dpi"), 0, DisplayServer.screen_get_dpi(0)])
 

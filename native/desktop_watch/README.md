@@ -9,6 +9,11 @@ A small C++ library that tells Buddy Studio Desktop what the rest of the desktop
 - **The desktop's interface scale** on X11 (`Xft.dpi`), where Godot only knows the screens' DPI.
 - **How long since the keyboard or mouse was last used**, anywhere on the desktop, for the break
   reminders (`seconds_since_input`; -1 where it cannot be told).
+- **Where the other programs' windows are**, so the mates can climb onto them and sit on their
+  title bars (`windows`: every window a person can see, the one in front first, its title bar and
+  frame included; `window_rect`: where one of them is now, cheaply, for following the window a
+  mate stands on). Minimised windows, windows on another virtual desktop, tool windows, docks and
+  panels, the desktop and the taskbar are left out.
 - **Keeping the app's own windows out of the taskbar** (`set_in_taskbar`, `in_taskbar`): on
   Windows a mate's window is made a "tool window" (out of Alt+Tab too) and its button is taken off
   the taskbar; on X11 the window manager is asked for `_NET_WM_STATE_SKIP_TASKBAR`. Only windows of
@@ -24,11 +29,12 @@ A small C++ library that tells Buddy Studio Desktop what the rest of the desktop
 ## What it does not do
 
 It only ever *asks*, with the ordinary read-only calls any program may make about the desktop,
-and the app asks about once a second (polling):
+and the app asks about once a second (polling), and a few times a second about the one window
+a mate stands on:
 
 | Windows | Linux (X11) |
 | --- | --- |
-| `GetForegroundWindow`, `GetWindowRect`, `GetWindowLongW`, `IsZoomed`, `MonitorFromWindow`, `GetMonitorInfoW`, `EnumDisplayMonitors`, `GetWindowThreadProcessId`, `SHQueryUserNotificationState`, `GetSystemPowerStatus`, `GetLastInputInfo` | `_NET_ACTIVE_WINDOW`, `_NET_WM_STATE`, `_NET_WM_PID`, `_NET_WM_WINDOW_TYPE`, `XGetWindowAttributes`, `XTranslateCoordinates`, `Xft.dpi`, `XScreenSaverQueryInfo` (libXss, opened with `dlopen` where it is installed) |
+| `GetForegroundWindow`, `GetWindowRect`, `GetWindowLongW`, `IsZoomed`, `MonitorFromWindow`, `GetMonitorInfoW`, `EnumDisplayMonitors`, `GetWindowThreadProcessId`, `SHQueryUserNotificationState`, `GetSystemPowerStatus`, `GetLastInputInfo`, `EnumWindows`, `IsWindow`, `IsWindowVisible`, `IsIconic`, `GetClassNameW`, `DwmGetWindowAttribute` (`DWMWA_EXTENDED_FRAME_BOUNDS`, `DWMWA_CLOAKED`; dwmapi.dll, looked up when first needed) | `_NET_ACTIVE_WINDOW`, `_NET_WM_STATE`, `_NET_WM_PID`, `_NET_WM_WINDOW_TYPE`, `_NET_CLIENT_LIST_STACKING`, `_NET_CURRENT_DESKTOP`, `_NET_WM_DESKTOP`, `_NET_FRAME_EXTENTS`, `XGetWindowAttributes`, `XTranslateCoordinates`, `Xft.dpi`, `XScreenSaverQueryInfo` (libXss, opened with `dlopen` where it is installed) |
 
 What it changes is the app's own windows only: on Windows `SetWindowLongPtrW`, `SetWindowPos` and
 `ITaskbarList::DeleteTab`/`AddTab` on a mate's window; on X11 a `_NET_WM_STATE` request for it (or,

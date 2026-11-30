@@ -199,3 +199,47 @@ static func seconds_since_input() -> float:
 	if OS.get_environment("WAYLAND_DISPLAY") != "" or OS.get_environment("XDG_SESSION_TYPE").to_lower() == "wayland":
 		return -1.0
 	return float(watch().call("seconds_since_input"))
+
+
+## True where the other programs' windows can be seen, for the mates to perch on: Windows, and
+## Linux under X11 with a window manager that follows the standard (not Wayland, which keeps other
+## windows to itself; not a Mac, a phone or the web, which have no extension).
+static func can_see_windows() -> bool:
+	if fake.has("windows"):
+		return true
+	if watch() == null or not watch().has_method("windows") or DisplayServer.get_name() == "Wayland":
+		return false
+	if OS.get_environment("WAYLAND_DISPLAY") != "" and OS.get_name() != "Windows":
+		return false
+	return str(watch().call("backend")) in ["win32", "x11"]
+
+
+## Every window a person can see on the desktop now, the one in front first: an Array of
+## {"id": int, "rect": Rect2i (in Godot's screen coordinates, title bar and frame included),
+## "own": bool (one of this app's), "maximised": bool}. Empty where that cannot be asked (see
+## [method can_see_windows]). Tests set [code]fake["windows"][/code] to an Array like it.
+static func windows() -> Array:
+	if fake.has("windows"):
+		return (fake["windows"] as Array).duplicate(true)
+	if not can_see_windows():
+		return []
+	var found: Variant = watch().call("windows")
+	return found if found is Array else []
+
+
+## Where the window [param id] (from [method windows]) is now: {"shown": bool, "rect": Rect2i}, with
+## shown false once it has gone or cannot be seen (minimised, moved to another desktop). Far cheaper
+## than [method windows], for following the window a mate stands on. Tests answer from
+## [code]fake["windows"][/code].
+static func window_rect(id: int) -> Dictionary:
+	if fake.has("windows"):
+		for each: Dictionary in fake["windows"]:
+			if int(each.get("id", 0)) == id:
+				return {"shown": true, "rect": each["rect"]}
+		return {"shown": false}
+	if not can_see_windows():
+		return {"shown": false}
+	var found: Variant = watch().call("window_rect", id)
+	if not found is Dictionary or not bool((found as Dictionary).get("ok", false)):
+		return {"shown": false}
+	return {"shown": bool(found.get("shown", false)), "rect": found.get("rect", Rect2i())}
