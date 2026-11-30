@@ -200,7 +200,7 @@ const DEFAULTS := {
 	"help.about_ai_heading": "Made with AI",
 	"help.about_ai": "Most of {app}'s code, its help and guides, its Simplified Chinese and Japanese translations, and the scripts that make the pictures of its buddies were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures {author} made with an AI image generator, and Twiga and Kibo from an AI-generated picture {author} supplied, and Hana from another: a script cuts each picture into parts and animates them like a cut-out puppet. Scarecrow, Jester and Frankie follow AI-generated reference pictures, which are not in the app; they, Kori, Ember and Lightbulb are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound or video generator was used.",
 	"help.about_ai_bushes": "The bushes of hide and seek are cut out of an AI-generated picture {author} supplied.",
-	"help.about_ai_fishing": "The pond, the old boot and the coin of fishing are cut out of pictures {author} supplied, counted here as AI-generated.",
+	"help.about_ai_fishing": "The pond, the old boot and the coin of fishing are cut out of AI-generated pictures {author} supplied.",
 	"help.about_ai_in_app": "{app} itself only uses AI if you add your own Google Gemini or Anthropic Claude key in Buddy Studio's AI keys tab, and then only when you press a button that says so.",
 	"help.about_ai_none": "This version of {app} has no AI features: it never contacts an AI service.",
 	"help.about_licenses": "The licenses of the Godot engine and the other open-source parts {app} is built from are on the \"Open-source licenses\" page.",
