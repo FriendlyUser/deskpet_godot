@@ -66,6 +66,7 @@ const DEFAULTS := {
 	"menu.seek_play": "Play hide and seek",
 	"menu.seek_mates": "Play hide and seek with {name}",
 	"menu.seek_stop": "Stop hide and seek",
+	"menu.race": "Race the mates...",
 	"menu.wander": "Wander around",
 	"menu.auto_dance": "Dance on its own",
 	"menu.gravity": "Fall to the floor when dropped",
@@ -135,6 +136,20 @@ const DEFAULTS := {
 	"seek.coming": "{name}: Ready or not, here I come!",
 	"seek.mate_found": "{name} found {hider}! Now they swap.",
 	"seek.no_room": "There is not enough room for the bushes here.",
+
+	# ---- The mates' race (ui/race_view.gd) ------------------------------------------------------
+	"race.title": "Mate race",
+	"race.pick": "Who races?",
+	"race.laps": "Laps",
+	"race.start": "Start the race",
+	"race.again": "Race again",
+	"race.close": "Close",
+	"race.need": "Tick at least one mate.",
+	"race.too_many": "At most {most} mates can race at once.",
+	"race.go": "Go!",
+	"race.lap": "Lap {lap} of {laps}",
+	"race.place": "{place}. {name}",
+	"race.winner": "{name} wins the race!",
 
 	# ---- Routines (named lists of moves, see engine/routine.gd) -----------------------------
 	"routine.disco_fever": "Disco Fever",
@@ -232,6 +247,9 @@ const DEFAULTS := {
 	"settings.hide_and_seek_note_touch": "Hold a finger on a mate and choose Play hide and seek. Then tap the bush it is behind.",
 	"settings.hide_and_seek_mates": "Hide and seek for two mates",
 	"settings.hide_and_seek_mates_note": "With two mates on one screen, choose Play hide and seek with... in a mate's menu: one counts while the other hides.",
+	"settings.racing": "Mate race",
+	"settings.racing_note": "Right-click a mate and choose Race the mates... Tick who races, then watch them run round the track.",
+	"settings.racing_note_touch": "Hold a finger on a mate and choose Race the mates... in its menu.",
 	"settings.break_away_note": "Time away from the computer ({minutes} minutes or more without the keyboard or mouse) counts as a break.",
 	"settings.tempo": "Tempo",
 	"settings.collide": "Mates bump into each other",

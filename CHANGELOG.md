@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased: the mates' race
+
+### New
+- **A race.** Right-click a buddy > **Race the mates...** opens a window with an oval race track
+  seen from above, zoomed right out: two straights and two round ends, red and white kerbs, lane
+  lines and a chequered start line. A card lists every buddy on the desktop, each with a tick,
+  and the laps (1, 3 or 5). **Start the race**: a countdown, then they run round the track, each in
+  a lane of its own, the standings and the lap at the top. Each runs at a pace of its own, puts
+  on a spurt now and then, and may find a burst on the last lap, so the order changes as they go.
+  The finishers stop just past the line in their places, the results show who came where, and
+  the winner says so on the desktop. **Race again** brings the card back.
+- **The buddies run on foot**, each with its own walking animation, sped up (a buddy drawn in
+  code swings its arms and legs as it does walking on the desktop). Every buddy that ships can
+  race, with no new art. The buddies on the desktop stand and watch while their race is on.
+- **Light on the computer.** The track is drawn once, and again only when the window changes
+  size. Only the runners are drawn again, and only while the race is on, at most 30 times a
+  second; once it is over nothing is drawn and nothing is worked out from frame to frame.
+- **A feature of its own**, `racing`, with a switch on the Settings page's **Games** card: a
+  build without it has no menu item, no Settings row and no help for it.
+- **`--race`** on the command line opens the race and starts one with every buddy, and
+  `tools/perf/measure_cpu.py` has a `three-race` scenario.
+
+### Checked
+- On Godot 4.8 RC 1: the 1264 headless checks (26 new: the oval, its lanes and which way the
+  racers face; a whole race, its countdown, its order and its lap times; a race stopped half
+  way; at most six racers; every buddy that ships running with its walking clip or pose; the
+  card, picking and starting; nothing done from frame to frame once it is over; the menu item,
+  and a build or player without the race having no trace of it), and the desktop tour (91).
+- The app, with screenshots: Kori, Remix the DJ, Hana and Pebble racing three laps, the result,
+  and the card brought back with a real click on **Race again**.
+- How much CPU (`tools/perf/measure_cpu.py`, on a 4-core machine drawing in software, an upper
+  bound): three buddies racing, with the race's window open, 44.8% of one core against 25.2%
+  for the same three standing still in the same run. That is about what one dancing buddy costs
+  (23.6%), and nothing at all once the race is over. Drawing the track once into a picture took
+  it from 141% to 87%; 15 frames a second and a smaller window (640 by 400 to begin with) took it
+  to 45%. Without drawing (`--headless`), racing three cost 8.7% against 2.0% standing.
+
 ## Unreleased: hide and seek
 
 ### New

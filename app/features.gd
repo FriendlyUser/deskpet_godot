@@ -57,6 +57,8 @@ const LIST := [
 		"Hide and seek: Play hide and seek in a mate's menu. It hides behind one of 3 to 6 bushes, and the player clicks the bush it is behind."],
 	["hide_and_seek_mates", "", "hide_and_seek_mates", "settings.hide_and_seek_mates",
 		"Hide and seek for two mates on one screen: one counts while the other hides, then it looks behind the bushes."],
+	["racing", "", "racing", "settings.racing",
+		"The mates' race: Race the mates in a mate's menu opens a window with an oval track, where the mates the player picks run a race."],
 	["achievements", "achievements", "", "", "Achievements, kept on this computer and, on Steam, on Steam too."],
 	["steam_workshop", "steam_workshop", "", "", "The Steam Workshop: subscribed buddies, and sharing from Buddy Studio."],
 	["inbox", "inbox_enabled", "", "", "The inbox folder that adds the buddies dropped in it."],

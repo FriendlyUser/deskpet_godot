@@ -255,10 +255,13 @@ func _add_last(menu: PopupMenu) -> void:
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 
-## Hide and seek ([HideAndSeek]): "Stop hide and seek" while a game is on; otherwise a game
-## against the player, and one with another mate on the same screen (each only when switched on).
+## The games: "Race the mates..." ([RaceView]); and hide and seek ([HideAndSeek]): "Stop hide and
+## seek" while a game is on, otherwise a game against the player, and one with another mate on the
+## same screen. Each only when switched on.
 func _add_games(menu: PopupMenu) -> void:
 	var app := _stage.app
+	if Features.on("racing", app.settings):
+		_add_item(menu, Labels.text("menu.race"), app.open_race)
 	if app.hide_and_seek != null:
 		_add_item(menu, Labels.text("menu.seek_stop"), app.stop_hide_and_seek)
 		return

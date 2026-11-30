@@ -29,6 +29,7 @@ Running the mates
   --nap                       Start with every mate asleep (until it is clicked)
   --hide-and-seek             Start a game of hide and seek: the first two mates play
                               together, or a mate on its own hides from you
+  --race                      Open the mates' race and start one with every mate
   --verbose                   Print details while running
   --help                      Show this text and quit
 
@@ -77,6 +78,8 @@ var dance := false
 var nap := false
 ## Start a game of hide and seek (--hide-and-seek): see [HideAndSeek].
 var hide_and_seek := false
+## Open the mates' race and start one (--race): see [RaceView].
+var race := false
 
 ## Paths to add as buddies (--add-character, repeatable).
 var add_characters := PackedStringArray()
@@ -192,6 +195,8 @@ static func parse(args: PackedStringArray) -> CommandLine:
 						o.nap = true
 					"--hide-and-seek":
 						o.hide_and_seek = true
+					"--race":
+						o.race = true
 					"--help", "-h":
 						o.help = true
 					"--update":

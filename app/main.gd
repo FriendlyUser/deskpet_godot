@@ -62,6 +62,9 @@ var tray: TrayIcon
 var fullscreen: FullscreenWatch
 ## The game of hide and seek going on, or null ([HideAndSeek]; shown by a [HideAndSeekView]).
 var hide_and_seek: HideAndSeek
+## The mates' race ([RaceView]) while its window is open, or null.
+var race_view: RaceView
+var _race_holder: Node
 var _seek_view: HideAndSeekView
 
 var _release_timer: Timer
@@ -396,8 +399,14 @@ func _update_frame_rate() -> void:
 		busiest = maxi(busiest, stage.activity())
 	if hide_and_seek != null and hide_and_seek.lively():
 		busiest = 2
+	if race_view != null and race_view.racing():
+		busiest = maxi(busiest, 1)  # (and at most RaceView.RACE_FPS frames a second: see below)
 	var on_battery := settings.battery_saver and DesktopInfo.power_source() == 1
 	var rate := choose_frame_rate(settings.fps_limit(), _studio != null or stages.is_empty(), busiest, on_battery)
+	if race_view != null and race_view.racing() and busiest <= 1 and _studio == null:
+		# Only the race moves: the runners need no more than RACE_FPS (their walking clips run at
+		# about 10), and the race's window is big, so each frame costs more than a mate's.
+		rate = RaceView.RACE_FPS if rate == 0 else mini(rate, RaceView.RACE_FPS)
 	Engine.max_fps = rate
 	OS.low_processor_usage_mode_sleep_usec = rest_between_frames(rate, _fastest_refresh() if rate == 0 else 0.0)
 
@@ -583,7 +592,7 @@ func _spawn_saved_mates() -> void:
 	start_as_asked()
 
 
-## Carries out --dance, --nap and --hide-and-seek: for showing the mates off, and for measuring
+## Carries out --dance, --nap, --hide-and-seek and --race: for showing the mates off, and for measuring
 ## what each costs.
 ## The first two count towards no achievement (Party Starter, Nap Time...): nobody started that
 ## party or caught that nap, it was asked for on the command line.
@@ -602,6 +611,10 @@ func start_as_asked() -> void:
 			start_hide_and_seek(partner, stages[0])
 		else:
 			start_hide_and_seek(stages[0])
+	if options.race and not stages.is_empty():
+		open_race()
+		if race_view != null:
+			race_view.start_race.call_deferred()  # (once its window has been laid out)
 	achievements.enabled = counting
 
 
@@ -725,6 +738,52 @@ func remove_mate(stage: MateStage) -> void:
 		# The Settings page was about the mate that went: it shows another one instead.
 		_studio.call("set_stage", stages[0])
 	settings.save()
+
+
+# ---- The race -----------------------------------------------------------------------------
+
+## Opens the mates' race ([RaceView]): a window of its own on the desktop, a layer over the room
+## inside one. Already open, it comes to the front.
+func open_race() -> void:
+	if not Features.on("racing", settings):
+		return
+	if race_view != null:
+		if _race_holder is Window:
+			StudioUI.bring_to_front(_race_holder as Window)
+		return
+	race_view = RaceView.new()
+	race_view.setup(self)
+	race_view.close_requested.connect(close_race)
+	if room != null:
+		var layer := CanvasLayer.new()
+		layer.layer = 9  # above the mates, below the Settings page
+		layer.add_child(race_view)
+		_race_holder = layer
+		add_child(layer)
+	else:
+		var window := Window.new()
+		window.title = Labels.text("race.title")
+		window.min_size = Vector2i(480, 320)
+		window.transparent = false
+		window.transparent_bg = false
+		window.always_on_top = false
+		window.unfocusable = false
+		window.add_child(race_view)
+		window.close_requested.connect(close_race)
+		_race_holder = window
+		add_child(window)
+		StudioUI.show_on_current_screen(window, Vector2i(640, 400))
+	Log.info("Race opened")
+
+
+## Closes the race, stopping a race that is on.
+func close_race() -> void:
+	if race_view != null:
+		race_view.stop_race()
+	if _race_holder != null:
+		_race_holder.queue_free()
+	race_view = null
+	_race_holder = null
 
 
 # ---- Hide and seek ---------------------------------------------------------------------
@@ -878,6 +937,8 @@ func apply_settings() -> void:
 			StudioUI.ScaleFollower.rescale(studio_window)
 	if hide_and_seek != null and not HideAndSeek.switched_on(hide_and_seek.mode, settings):
 		stop_hide_and_seek()  # (switched off on the Settings page)
+	if race_view != null and not Features.on("racing", settings):
+		close_race()
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)

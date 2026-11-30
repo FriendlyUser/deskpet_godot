@@ -25,6 +25,10 @@ everything needed to make, change, brand and ship buddies of your own:
   then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
   Two buddies on one screen can play together too: one counts while the other hides. Every
   buddy can play, and each of the two games can be left out of a build or switched off.
+- **A race**: *Race the mates...* opens a window with an oval race track, seen from above. Tick
+  which buddies race and how many laps, and watch them run round it, each with its own walking
+  animation, until one crosses the line first. Light on the computer: the track is drawn once,
+  and only the runners are drawn again, 30 times a second, while the race is on.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
