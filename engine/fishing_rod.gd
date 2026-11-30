@@ -8,7 +8,8 @@ class_name FishingRod
 ## [member angle] degrees above level, towards the way the buddy faces, and its tip bends down by
 ## [member bend] rod lengths while a fish (or a boot) pulls. It moves with the buddy's body (a hop,
 ## a lean). A fist in the colour of the hand there ([method CharacterBase.grip_colour]) is drawn
-## over the handle, so the hand seems to hold it.
+## over the handle, so the hand seems to hold it. Held up high (landing a catch, casting), it is
+## never drawn steeper than the angle that keeps it clear of the buddy's face ([method steepest]).
 ## [br][b]Propped.[/b] A buddy that does not say (one made from pictures without fishing clips)
 ## props its rod on a forked stick stuck in the ground in front of it, the butt on the floor.
 ##
@@ -74,6 +75,7 @@ static func pose(brain: MateBrain, character: CharacterBase, feet: Vector2, h: f
 	var local := PackedVector2Array()
 	if grip.is_finite():
 		rod.held = true
+		a = deg_to_rad(minf(angle, steepest(grip, character.face_round(frame.clip), character.natural_facing)))
 		var flip := -1.0 if brain.facing * character.natural_facing < 0 else 1.0
 		var xform := Transform2D(0.0, Vector2(feet.x, feet.y - brain.body.y * h)) \
 				* MateRenderer.body_transform(brain.body, h, flip)
@@ -97,6 +99,26 @@ static func pose(brain: MateBrain, character: CharacterBase, feet: Vector2, h: f
 		rod.stick_from = Vector2(rod.stick_to.x, feet.y)
 	rod.points = local
 	return rod
+
+
+## How steep a rod held at [param grip] may be, in degrees above level, to keep clear of the face:
+## [param grip] in character heights as [method CharacterBase.grip] gives it, [param face] as
+## [method CharacterBase.face_round] gives it, for a character whose picture faces [param forward]
+## (+1 right, -1 left). INF for a face below the rod as it waits for a bite; never below
+## [constant HOLD_ANGLE], the angle it waits at (a face behind the buddy gives one past upright).
+static func steepest(grip: Vector2, face: Vector3, forward: float) -> float:
+	if face.z <= 0.0:
+		return INF
+	var to := Vector2(face.x - forward * grip.x, face.y + grip.y)  # (forward, up)
+	var clear := face.z + WIDTH.x / 2.0  # (the rod is that thick)
+	var reach := to.length()
+	if reach <= clear:
+		return HOLD_ANGLE  # (the hands are at the face: as low as it fishes)
+	var middle := rad_to_deg(atan2(to.y, to.x))
+	var half := rad_to_deg(asin(clear / reach))
+	if middle + half <= HOLD_ANGLE:
+		return INF
+	return maxf(middle - half, HOLD_ANGLE)
 
 
 ## Where [param brain]'s rod tip is, in the mates' units (screen pixels on the desktop), at

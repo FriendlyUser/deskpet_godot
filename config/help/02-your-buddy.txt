@@ -58,9 +58,9 @@ To stop, right-click a buddy (or a bush) > **Stop hide and seek**. A game also e
 @end
 @if fishing
 ## Fishing
-Right-click your buddy > **Go fishing**. A pond appears on the floor beside it, and it casts its line. Fishing takes patience: the float bobs, and now and then something nibbles, but a real bite can take a minute. Then the float goes right under, your buddy leans back and reels in, and out comes an old boot, or a coin. It flicks its catch onto the bank, cheers for a coin or shakes its head at a boot, and casts again.
+Right-click your buddy > **Go fishing**. A pond appears on the floor beside it, and it casts its line. (A buddy that holds something, such as a sword or a lute, puts it away first.) Fishing takes patience: the float bobs, and now and then something nibbles, but a real bite can take a minute. Then the float goes right under, your buddy leans back and reels in, and out comes an old boot, or a coin. It flicks its catch onto the bank, puts its rod down and goes to get it. It picks it up, cheers for a coin or shakes its head at a boot, and the catch vanishes. Then it goes back to its spot and casts again.
 
-A boot tumbles and bounces, and knocks into whatever it lands on, buddies too: click it to kick it about. Click a coin to pick it up. Whatever is left lying about fades away after a while. **Stop fishing** in the menu puts the rod away, and so does picking your buddy up. On a phone, tap a boot or a coin.
+A boot tumbles and bounces, and knocks into whatever it lands on, buddies too: click it to kick it about (your buddy goes after one it has just caught, unless it ends up out on its pond). Click a coin to pick it up yourself, before your buddy gets there. A catch your buddy cannot get to (too far off, out on its pond, or with another buddy in the way) is left lying, and whatever is left lying about fades away after a while. **Stop fishing** in the menu puts the rod away, and so does picking your buddy up. On a phone, tap a boot or a coin.
 
 @end
 @if moods

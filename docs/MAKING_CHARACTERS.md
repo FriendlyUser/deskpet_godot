@@ -98,6 +98,9 @@ Name each file after what it is for. Everything is optional except some kind of 
 | `react_eat` | eating a treat (if there is none, `idle` is used, taking bites) |
 | `fish_hold` | fishing, holding the rod while it waits for a bite (a loop); its `grip` says where the hand is (see below) |
 | `fish_reel` | fishing, reeling in, leaning back and tugging (a short loop); with its own `grip` |
+| `fish_stow` | fishing, putting away what it holds (a sword, a lute) before it takes up the rod; played once |
+| `fish_unstow` | fishing, taking it out again as it puts the rod away; played once |
+| `fish_walk` | fishing, walking to its catch and back with the thing put away and its hands free (a loop, like `walk`) |
 | any other name | also becomes a dance, so no animation goes to waste |
 
 Other common names work too: `stand` and `standing` mean `idle`, `run` and `walking` mean
@@ -138,14 +141,45 @@ holds the rod, in the frame's pixels like `anchor`, the same in every frame (kee
 as the buddy breathes, leans and tugs). The rod runs from 0.2 heights behind the grip to a whole
 height ahead of it, 35 degrees above level towards the way the buddy faces (60 while reeling in,
 the tip bent down), and a fist in the colour of the picture at the grip is drawn over its handle,
-so the hand seems to hold it. Keep the face clear of where the rod goes. `fish_hold` is shown
-while it waits for a bite (every bundled buddy's is a 4-second loop at 10 frames a second:
-breathing, a blink or two, eyes on the float), and `fish_reel` while it reels in (a 0.8-second
-loop at 15 frames a second with two tugs, leaning back). `python3 tools/fishing_preview.py
-characters/<id>` draws a buddy's frames with the rod at its grip, the way the app will, and
-`--clip idle --grip x,y` tries a grip on any clip before the fishing clips exist. A buddy without
-them still fishes: it stands as when idle and props its rod on a forked stick in front of it. A
-character drawn in code says where its hand is with `grip()` (Remix's is an example).
+so the hand seems to hold it. Keep the face clear of where the rod goes. The app also holds the
+rod up higher: 88 degrees as it lands a catch, 75 to 85 as it watches the catch come to rest,
+takes the rod up again or packs up, and 118 at the top of a cast. Then it never goes steeper than
+the angle that keeps it clear of the face, so say where the face is in each clip with `faces` in
+`character.json` (below); with hands under the chin, the rod stays lower. `fish_hold` is shown while
+it waits for a bite (every bundled buddy's is a 4-second loop at 10 frames a second: breathing, a
+blink or two, eyes on the float), and `fish_reel` while it reels in (a 0.8-second loop at 15 frames
+a second with two tugs, leaning back). `python3 tools/fishing_preview.py characters/<id>` draws a
+buddy's frames with the rod at its grip, the way the app will, with the face as a red circle;
+`--angle 88` shows the rod held up, and `--clip idle --grip x,y` tries a grip on any clip before the
+fishing clips exist. A buddy without them still fishes: it stands as when idle and props its rod on
+a forked stick in front of it. A character drawn in code says where its hand is with `grip()`
+(Remix's is an example).
+
+Once its catch has landed on the bank, the buddy puts its rod down (the app stops drawing it),
+walks over to the catch in its `walk` clip and picks it up: it stands in its `fish_hold` clip with
+no rod in its hands, leaning a little towards the catch, which rises to hang just below the grip.
+So `fish_hold`'s hands should look right with nothing in them too. It holds it up for a moment
+(cheering for a coin, shaking its head at a boot), the catch vanishes, and it walks back and
+takes up its rod again.
+
+**Putting something away to fish.** A buddy whose picture holds something (a sword, a lute, a twig)
+can put it away first, with three more clips. `fish_stow` is played once as it sets up: from the
+first frame of `idle` (the picture) to the first frame of `fish_hold`, putting the thing out of
+sight and bringing its hands to the grip. (Sent fishing, the buddy carries on with `idle` until
+`fish_stow` can be shown, and if `idle` comes round to its first frame within 5.5 seconds, it
+finishes it first, so as to go from one to the other without a jump. Further from it, it jumps, as
+at any change of clip.) Only once it has ended does the app draw the rod. `fish_unstow` is played
+once as it packs up, the other way: from the first frame of `fish_hold` (no rod drawn now) back to
+the first frame of `idle`, though it starts from whatever frame of `fish_hold` is showing then. The
+app goes from one clip to the next with no cross-fade, so the frames where they meet should match.
+(Stopped half way through `fish_stow`, the buddy finishes it, then plays `fish_unstow`.) `fish_walk`
+replaces `walk` while the thing is away, on the way to the catch and back: the same steps as `walk`
+(the buddy moves along at the same speed), with its hands free. `fish_hold` and `fish_reel` should
+then not show the thing at all. The app plays `fish_stow` and `fish_unstow` once through, as it does
+actions, even without `"loop": false` in `character.json`, and holds the last frame until the next
+clip comes, so reach the end pose by the last frame. Give all three or none: **Check characters**
+says which one a buddy is missing. Twiga, Lark and Rowan are examples (their
+`_source/make_frames.py`).
 
 An animation can be supplied in two ways:
 
@@ -241,6 +275,7 @@ For the whole character:
 | `height` | Height on screen in pixels at 100% size. Default 150. |
 | `facing` | Which way the artwork faces, `"right"` or `"left"`. It is mirrored when the mate walks the other way. |
 | `mouth` | Where the mouth is, as `[forward, up]` in character heights: forward of the middle, the way the artwork faces (a negative number is behind the middle), and up from the feet. A treat is held there while it is eaten. Default `[0, 0.5]`, about right for a chibi; Kori's is `[-0.08, 0.35]`, Ember's `[0, 0.28]`. The scripts that draw the bundled buddies keep it when they rebuild a pack. |
+| `faces` | Where the face is in each fishing clip, so that the rod held up keeps clear of it: `{"fish_hold": [forward, up, size], "fish_reel": [...]}`, the middle of the face like `mouth`, and how far the face reaches from there, all in character heights. Take in the eyes and the mouth in every frame. For a clip it does not list, the face is taken to be 0.07 heights above the mouth and 0.17 in size. Twiga's are `{"fish_hold": [0.1, 0.65, 0.16], "fish_reel": [0, 0.67, 0.17]}`. The scripts that draw the bundled buddies keep it too. |
 | `pixelArt` | `true` keeps hard pixel edges when scaled up. |
 | `fps` | Frames per second for sheets and frame folders. Default 10. |
 | `removeBackground` | `"auto"` (default), `false` to never touch the pictures, or a colour such as `"#00ff00"` to remove that colour even from pictures that already have transparency. |

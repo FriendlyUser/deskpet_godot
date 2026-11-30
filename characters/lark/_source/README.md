@@ -6,8 +6,8 @@ picture: it cuts the picture into parts, paints in what each part covered, and m
 bends the parts frame by frame like a cut-out puppet, with `tools/puppet_art.py`. Nothing of
 Lark is redrawn. Only what the picture cannot give is painted by the script, in colours taken
 from the picture: eyelids and lashes, other mouths, the face of the lute under the strumming
-hand, the seat of the trousers, the belly under the lute and the far arm (for fishing, when the
-lute is slung on the back), and the music notes and sparks.
+hand, the seat of the trousers, the belly under the lute, both ends of the cape and the far arm
+(for fishing, when the lute is put away), and the music notes and sparks.
 
 At rest Lark is the picture: the first frame of `idle` has every part where the picture has it.
 
@@ -18,9 +18,9 @@ importing the picture); it is here so the animations can be changed and rebuilt.
 
 ```bash
 pip install numpy pillow
-python3 make_frames.py               # every clip and character.json, about four minutes
+python3 make_frames.py               # every clip and character.json, about five minutes
 python3 make_frames.py idle dance    # only the clips named
-python3 make_frames.py fish_hold fish_reel   # the fishing clips, under a minute
+python3 make_frames.py fish_hold fish_reel fish_stow fish_unstow fish_walk   # the fishing clips, about two minutes
 python3 make_frames.py --showcase    # draws docs/lark.png, Lark's picture in the README
 ```
 
@@ -40,9 +40,13 @@ python3 make_frames.py --parts out.png          # every part by itself
 that the colours inside the figure differ by 0 and that nothing is drawn outside the picture.
 
 The sheets are saved with `QUALITY = 92` (their colours a little lossily; how see-through each
-pixel is stays exact), which makes the pack about 13 MB instead of 37. `None` saves them
-losslessly. The two fishing clips are saved at three quarters of the size (the last number of
-their lines in `CLIPS`), and `character.json` gives each a `scale` that draws them back up.
+pixel is stays exact), which makes the pack about 15 MB instead of 42. `None` saves them
+losslessly. The fishing clips in which Lark stands still (`fish_stow`, `fish_hold`, `fish_reel`
+and `fish_unstow`) are saved at three quarters of the size (the last number of their lines in
+`CLIPS`), and `character.json` gives each a `scale` that draws them back up; `fish_walk` is
+saved at full size, like `walk`. The app keeps a clip it is showing unpacked in memory: the
+fishing clips take about 35 MB that way between them (`fish_hold` 10, `fish_reel` 3,
+`fish_stow` and `fish_unstow` 8 each, `fish_walk` 5).
 
 ## Who Lark is
 
@@ -82,9 +86,12 @@ those pixels the part's own nearest colours, and these are painted on top:
 | The strumming arm inside its bracer | Skin |
 | The top of each leg, under the lute | Trouser, with an outline round the top |
 | The seat of the trousers (only when sitting) | A shape in the trousers' colours, outlined |
-| The body under the lute (only fishing, with the lute on the back) | The black top down to the waist, closing its V; the sash round the waist with its folds and its pale rope; the top of the trousers; the outlines of both sides (`belly`, `bare_trunk`) |
-| The cape behind the lute's neck and the far hand (only fishing) | Cloth up to its front edge, which runs on up behind the far arm with its gold hem (`bare_cape`) |
-| The far arm, raised to the rod (only fishing) | Its upper arm is the strumming arm's, armband and all, mirrored and a little darker; it and the far forearm get round elbows where the picture cuts them off (`far_upper_arm`, `far_forearm`, `rounded`) |
+| The body under the lute (only with the lute put away) | The black top down to the waist, closing its V; the sash round the waist with its folds and its pale rope; the top of the trousers; the outlines of both sides. The near side is cut clean along its outline, and the picture's sliver of the top between the arm and the lute is painted over (`belly`, `bare_trunk`) |
+| The cape's far end, behind the lute's neck and the far hand (only with the lute put away) | Cloth up to its front edge, and the edge carried on up under the shoulder as the picture shows it below the far hand: a dark line, the gold band, the paler fold outside it and its outline (`bare_cape`) |
+| The cape's near end, behind the lute's bowl and the strumming arm (only with the lute put away) | Cloth from the corner the picture shows, up behind the near side of the body to under the arm, with an outline and a pale trim along its edge (`bare_cape_near`) |
+| The far arm, off the lute's neck (only with the lute put away) | Its upper arm is the strumming arm's, armband and all, mirrored and a little darker; it and the far forearm get round elbows, in the colour of the skin beside them, where the picture cuts them off (`far_upper_arm`, `far_forearm`, `rounded`) |
+| The far hand, hanging free (only with the lute put away) | Its fingers lie over the lute's neck in the picture, so they were cut with the lute: they are taken back from it, with their outline. An outline is painted along the glove's edge where the neck ran under it (`far_fingers`, `far_hand`) |
+| The strumming hand (only with the lute put away) | Nothing is painted, but the bits of the strings between and beyond its fingertips are taken away (`bare_hand`) |
 
 **The parts, back to front, and where they turn.**
 
@@ -94,10 +101,11 @@ those pixels the part's own nearest colours, and these are painted on top:
 | `head_back`: the hair that hangs behind the jaw and the shoulders | the head | the neck (455, 566) |
 | `skirt`: the panel behind the legs; `seat` when sitting | the chest | |
 | `leg_l`, `leg_r` | from the hip to wherever the foot is put | hips (418, 885) and (556, 885) |
+| the far upper arm (only with the lute put away), behind the trunk | from the far shoulder to the far elbow | the far shoulder (598, 638) |
 | `trunk`: the body with the scarf, the far arm's shoulder and the sash's knot | the chest | sways about the pelvis (488, 880) |
 | `sash_end`, `silver_bell`, `gem`, `bell` | the chest; swing on springs | where each hangs from |
-| `fret_fore`: the hand on the lute's neck, with its bracer | the chest, as the lute does | |
-| `lute` | the chest | |
+| `fret_fore`: the hand on the lute's neck, with its bracer | the chest, as the lute does; with the lute put away, from the far elbow to the far hand on the rod (or hanging free, behind the trunk, with its fingers back) | |
+| `lute` | the chest; put away, it shrinks into the hands with a twist | |
 | `strum_upper`, `strum_fore`: the strumming arm, and its forearm and hand | the hand is put on the strings and the arm follows | shoulder (338, 612), elbow (268, 705) |
 | `earring_l`, `earring_r` | the head; swing on springs | where each hangs from |
 | `head_front`: the face, the hair and the headband | the chest; tips and nods on its own | the neck (455, 566) |
@@ -132,27 +140,61 @@ before they are recorded, so the loops close.
 | `dance_jig` | **Jig**: a hop and a kick on every beat, one foot and then the other, two strums a beat, a squash on landing. |
 | `dance_grand_finale` | **Grand Finale**: six quick strums sinking lower, a leap with one great strum in a burst of notes and sparks, a landing that squashes, a bow. |
 | `drag`, `fall` | Carried (legs dangling and kicking, a round mouth, everything swinging) and falling (legs flailing, mouth wide, the locs and the cape streaming up). |
-| `fish_hold` | Fishing, waiting for a bite (the app draws the rod, its line and float, the pond and the catch): the lute slung on the back, both hands together on the rod in front, leaning a little towards the water and looking down at it with a calm smile; slow breaths and two blinks. |
-| `fish_reel` | Reeling in a catch: leaning back from the hips, eyes squeezed shut and teeth set, tugging on the rod twice a loop. |
+| `fish_stow` | Played once as fishing starts (1.5 seconds): from the picture, one last strum with notes, eyes happy; then the lute shrinks into the hands with a twist and is gone in a burst of sparks and notes. Lark leans towards the water, the hands where the rod will be, as the notes and sparks fade away, and ends as `fish_hold` begins. |
+| `fish_hold` | Fishing, waiting for a bite (the app draws the rod, its line and float, the pond and the catch): the lute put away, both hands together on the rod in front, leaning a little towards the water and looking down at it with a calm smile; slow breaths and two blinks. Also shown with no rod, as Lark picks up a catch. |
+| `fish_reel` | Reeling in a catch, the lute put away: leaning back from the hips, eyes squeezed shut and teeth set, tugging on the rod twice a loop. |
+| `fish_walk` | Walking to a catch and back again, the lute put away: the steps of `walk` (the same feet, at the same speed), the arms hanging free and swinging, nothing in the hands. The far fist shows beside the sash as it swings forwards. |
+| `fish_unstow` | Played once as fishing ends (1.5 seconds): from `fish_hold`'s first frame the hands come up from where the rod was (it is already put away), the lute grows out of them with a twist in a burst of sparks, and Lark strums it, with notes that fade away, and ends as the picture (`idle`'s first frame). |
 
-In both fishing clips the hands stay on the point where the app draws the rod, the clip's
-`grip` in `character.json` (`HOLD_GRIP` and `REEL_GRIP` in the script, written there through
-`POINTS`): a pose with a `grip` puts the strumming hand there whatever the body does, and
-`holding_the_rod` folds the far arm to bring its hand in just behind it, its elbow out ahead.
-The lute is then slung on the back, and the parts painted for it (above) stand in for the
-trunk, the cape's far end and the far arm.
+In `fish_hold` and `fish_reel` the hands stay on the point where the app draws the rod, the
+clip's `grip` in `character.json` (`HOLD_GRIP` and `REEL_GRIP` in the script, written there
+through `POINTS`): a pose with a `grip` puts the strumming hand there whatever the body does,
+and the far arm folds to bring its hand in just behind it, its elbow out ahead.
+
+The app draws the rod over Lark: 35 degrees above level while Lark waits and 60 while Lark reels in.
+It asks for steeper angles at times: up to 88 degrees to land a catch, 75 to 80 to watch it come to
+rest and to take the rod up again, and 118 for a cast's quick swing back. But it never draws the rod
+steeper than the angle that keeps it clear of Lark's face (`faces` in `character.json`): about 69
+degrees in `fish_hold` and 60 in `fish_reel`. So Lark's rod does not swing back in a cast, nor rise
+as a catch is landed.
+
+**Putting the lute away.** A pose's `away` runs from 0 (the lute in the hands, as in the
+picture) to 1 (out of sight), and `lute_away` works out the rest. On the way the lute shrinks
+with a twist towards the point between the hands (`HANDS_MEET`), which goes to the grip, and it
+fades as it gets small. The hands go with it, the strumming hand on the strings and the far
+hand on the neck; the far forearm turns from the neck to the rod, and the far upper arm follows
+its elbow out from behind the body. The burst of sparks (`sparkling`) covers the last of it.
+With the lute away and no grip, the arms hang free, swung by `swing` degrees (`fish_walk`).
+The far hand then has its fingers back (`far_hand`): it hangs behind the body, and its fist
+shows beside the sash as it swings forwards.
+From the moment the lute moves, the parts painted for it (above) stand in for the trunk, both
+ends of the cape, the far arm and the strumming hand. Under the lute in its place they are the
+picture; where they differ from it a little (the far elbow, the trunk's near side, the bits of
+string), they are blended in over the first fifth of the way (`blended`), while the lute still
+covers most of them.
+
+`fish_stow` and `fish_unstow` are played once (`ONCE`; `character.json` says `"loop": false`
+for them), and the app switches from one clip to the next with no cross-fade. So each starts
+and ends exactly as the clip beside it: `fish_stow` starts as the picture and ends as
+`fish_hold`'s first frame, and `fish_unstow` the other way round, each holding still for its
+last few frames. The notes and sparks fade out before those frames (`FADE`, `fading`), so that
+none are left in them and none blinks out. A clip played once starts and ends with what hangs
+at rest, but in `fish_hold`'s first frame it is still swinging a little from going round the
+loop; so these two swing it to match at that end (`as_held`).
 
 ## Changing things
 
 Each clip is a short function near the end of `make_frames.py` that returns a pose for any
 moment: only what differs from `DEFAULT`, which lists everything a pose can set (the whole
 figure's `x`, `y`, `lean` and `squash`; `hips`, `sway`, `breath`; `head` and `nod`; `eyes` and
-`mouth`; `strum` and `slide` for the strumming hand, or `grip` for both hands on a fishing rod;
-`foot_l` and `foot_r`; `sit`; what the hanging things add to their springs; and `fx`).
-Distances are in the picture's pixels: Lark is 1,065 of them tall.
+`mouth`; `strum` and `slide` for the strumming hand; `away` for the lute put away, and then
+`grip` for both hands on a fishing rod, or `swing` for the arms hanging free; `foot_l` and
+`foot_r`; `sit`; what the hanging things add to their springs; and `fx`). Distances are in the
+picture's pixels: Lark is 1,065 of them tall.
 
 - A clip's length, its frames a second and its name in the **Dance move** menu are in `CLIPS`.
   A key starting with `dance_` appears in that menu; the menu's order comes from the keys.
+  `ONCE` lists the clips played once through rather than over and over.
 - `STRUM` is how far the hand travels in a strum; `HANGING` how loosely each thing swings.
 - To change how a part is cut, change its shape in `ROUGH` and look at `--parts`. A new part
   needs a place in `ORDER` (top-most first), a line in `cut_parts`, and a line in `render`.
