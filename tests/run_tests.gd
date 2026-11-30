@@ -3933,6 +3933,48 @@ func _test_toys() -> void:
 	ToyArt.add_stick(stick, brain, Vector2(150.0, 280.0), 150.0, 40.0)
 	_check(drawn["bed"][0] > 5 and drawn["bed"][1] > 5 and drawn["trampoline"][0] > 5 and drawn["trampoline"][1] > 3
 		and none.shapes == 0 and stick.shapes >= 4, "each toy is drawn behind the mate and in front of it, and the stick too: %s" % [drawn])
+	# All there, a toy is drawn from copies of its parts kept for the mate's height (ToyArt._kept),
+	# moved to where it stands: exactly the shapes worked out afresh, with something between its
+	# two layers (a buddy drawn in code) or not. The trampoline's mat is made afresh each frame.
+	var differ := PackedStringArray()
+	_run([brain], 3.0, now)  # (the stick above gone first: a poke would wake it out of bed)
+	for kind: String in ["bed", "trampoline"]:
+		if kind == "bed":
+			brain.go_to_bed()
+		else:
+			brain.bounce()
+		_run([brain], 0.5, now)
+		if not brain.toy_out() or brain.toy_shown < 1.0:
+			differ.append("the %s is not all there (%.2f shown)" % [kind, brain.toy_shown])
+		for h: float in [150.0, 97.5]:
+			for at: Vector2 in [Vector2(150.0, 280.0), Vector2(31.0, 412.5)]:
+				for between: bool in [false, true]:
+					var kept := ShapeBatch.new()
+					var fresh := ShapeBatch.new()
+					var xform := Transform2D(0.0, Vector2.ONE, 0.0, at)
+					ToyArt.add_behind(kept, brain, at, h)
+					if kind == "bed":
+						ToyArt._bed_back(fresh, h, xform, 1.0)
+					else:
+						ToyArt._trampoline_frame_back(fresh, h, xform, 1.0)
+						ToyArt._trampoline_mat(fresh, h, xform, 1.0, brain.toy_sag)
+					if between:
+						for each: ShapeBatch in [kept, fresh]:
+							each.add_fill(Painter.ellipse_pixels(at - Vector2(0.0, h * 0.5), 0.2 * h, 0.3 * h), Color.ORANGE)
+					ToyArt.add_in_front(kept, brain, at, h)
+					if kind == "bed":
+						ToyArt._bed_front(fresh, h, xform, 1.0)
+					else:
+						ToyArt._trampoline_front(fresh, h, xform, 1.0)
+					if kept.vertices != fresh.vertices or kept.colors != fresh.colors or kept.indices != fresh.indices \
+							or kept.shapes != fresh.shapes:
+						differ.append("%s at %s, %d tall%s" % [kind, at, h, " (with a shape between)" if between else ""])
+		brain.put_toys_away()
+		_run([brain], 1.0, now)
+	for h: float in [60.0, 70.0, 80.0, 90.0, 100.0, 110.0]:
+		ToyArt._kept(ToyArt.Layer.BED_BACK, h)
+	_check(differ.is_empty() and ToyArt._kept_layers.size() <= ToyArt.KEPT_HEIGHTS,
+		"a toy that is all there is drawn from parts kept for the mate's height, exactly as if worked out afresh, and for a few heights at most: %s" % [differ])
 	# They fit in the mate's window (MateStage: at least 1.7 heights wide, 1.95 tall, feet 0.14 up).
 	_check(MateBrain.BED_WIDTH / 2.0 + 0.08 <= 0.85 and MateBrain.TRAMPOLINE_WIDTH / 2.0 + 0.04 <= 0.85
 		and MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y + 0.14 + 1.0 <= 1.95 - 0.14,

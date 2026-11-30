@@ -52,6 +52,14 @@ const QUILT_UP := 0.25
 const STICK_LENGTH := 0.55
 const STICK_WIDTH := 0.042
 const STICK_SLANT := 0.32
+## The parts of the toys that look the same in every frame once a toy is all there ([method _kept]).
+enum Layer { BED_BACK, BED_FRONT, TRAMPOLINE_BACK, TRAMPOLINE_FRONT }
+## For how many of the mates' heights those parts are kept at most; past that they are all let go
+## of, and made again as they are needed.
+const KEPT_HEIGHTS := 4
+
+# The parts kept by _kept: height in pixels -> an Array with a ShapeBatch (or null) for each Layer.
+static var _kept_layers := {}
 
 
 ## Adds the parts of [param brain]'s toy that are behind the mate to [param batch]. [param at] is
@@ -63,11 +71,20 @@ static func add_behind(batch: ShapeBatch, brain: MateBrain, at: Vector2, h: floa
 		return
 	var xform: Transform2D = look[0]
 	var alpha: float = look[1]
+	var whole := brain.toy_shown >= 1.0  # (all there: full size and not faded, as the kept parts are)
 	match brain.toy:
 		MateBrain.Toy.BED:
-			_bed_back(batch, h, xform, alpha)
+			if whole:
+				batch.add_batch(_kept(Layer.BED_BACK, h), xform)
+			else:
+				_bed_back(batch, h, xform, alpha)
 		MateBrain.Toy.TRAMPOLINE:
-			_trampoline_back(batch, h, xform, alpha, brain.toy_sag)
+			if whole:
+				batch.add_batch(_kept(Layer.TRAMPOLINE_BACK, h), xform)
+			else:
+				_trampoline_frame_back(batch, h, xform, alpha)
+			# (The mat gives under each landing, so it is made afresh in every frame.)
+			_trampoline_mat(batch, h, xform, alpha, brain.toy_sag)
 
 
 ## Adds the parts of [param brain]'s toy that are in front of the mate to [param batch] (see
@@ -78,11 +95,48 @@ static func add_in_front(batch: ShapeBatch, brain: MateBrain, at: Vector2, h: fl
 		return
 	var xform: Transform2D = look[0]
 	var alpha: float = look[1]
+	var whole := brain.toy_shown >= 1.0
 	match brain.toy:
 		MateBrain.Toy.BED:
-			_bed_front(batch, h, xform, alpha)
+			if whole:
+				batch.add_batch(_kept(Layer.BED_FRONT, h), xform)
+			else:
+				_bed_front(batch, h, xform, alpha)
 		MateBrain.Toy.TRAMPOLINE:
-			_trampoline_front(batch, h, xform, alpha)
+			if whole:
+				batch.add_batch(_kept(Layer.TRAMPOLINE_FRONT, h), xform)
+			else:
+				_trampoline_front(batch, h, xform, alpha)
+
+
+# One part of a toy that is all there (full size and not faded), for a mate [param h] pixels tall,
+# in the toy's own pixels (its middle on the floor at 0, 0): made the first time it is asked for,
+# then kept. Once a toy is all there it looks the same in every frame but for where it stands, which
+# add_behind and add_in_front move it to as they copy it ([method ShapeBatch.add_batch]), and for
+# the trampoline's mat, made afresh. A bed is 40 shapes: about 0.7 ms a frame to work out, on a
+# 4-core computer, and a few hundredths of one to copy (about 0.2 ms in front of a buddy drawn in
+# code, whose shapes come before it in the batch). The copies are exactly the shapes worked out afresh.
+static func _kept(layer: Layer, h: float) -> ShapeBatch:
+	var layers: Variant = _kept_layers.get(h)
+	if layers == null:
+		if _kept_layers.size() >= KEPT_HEIGHTS:
+			_kept_layers.clear()
+		layers = [null, null, null, null]
+		_kept_layers[h] = layers
+	var kept: ShapeBatch = (layers as Array)[layer]
+	if kept == null:
+		kept = ShapeBatch.new()
+		match layer:
+			Layer.BED_BACK:
+				_bed_back(kept, h, Transform2D.IDENTITY, 1.0)
+			Layer.BED_FRONT:
+				_bed_front(kept, h, Transform2D.IDENTITY, 1.0)
+			Layer.TRAMPOLINE_BACK:
+				_trampoline_frame_back(kept, h, Transform2D.IDENTITY, 1.0)
+			Layer.TRAMPOLINE_FRONT:
+				_trampoline_front(kept, h, Transform2D.IDENTITY, 1.0)
+		(layers as Array)[layer] = kept
+	return kept
 
 
 ## Adds the stick to [param batch], if there is one about: it comes in from one side of the mate
@@ -234,8 +288,9 @@ static func _post(batch: ShapeBatch, foot: Vector2, width: float, tall: float, h
 
 # ---- The trampoline ----------------------------------------------------------------------------
 
-# Its back legs, the back of its frame, its mat (pressed down by [param sag], 0 to 1) and springs.
-static func _trampoline_back(batch: ShapeBatch, h: float, xform: Transform2D, alpha: float, sag: float) -> void:
+# Its shadow, its back legs, the back of its frame and its springs: the parts behind the mate that
+# stay as they are while it bounces (the mat, which gives, is _trampoline_mat).
+static func _trampoline_frame_back(batch: ShapeBatch, h: float, xform: Transform2D, alpha: float) -> void:
 	var middle := Vector2(0.0, -RIM_Y * h)
 	batch.add_fill(Painter.ellipse_pixels(Vector2(0.0, -0.005 * h), 0.62 * h, 0.06 * h), _faded(Color.BLACK, 0.18 * alpha), xform)
 	for x: float in [-0.38, 0.38]:
@@ -244,6 +299,17 @@ static func _trampoline_back(batch: ShapeBatch, h: float, xform: Transform2D, al
 	# The back half of the frame.
 	batch.add_stroke(_rim(middle, h, PI, TAU), _faded(PAD_DARK, alpha), 0.062 * h, xform)
 	batch.add_stroke(_rim(middle - Vector2(0.0, 0.012 * h), h, PI * 1.08, PI * 1.92), _faded(PAD, alpha), 0.04 * h, xform)
+	# The springs, from the edge of the mat out to the frame.
+	for i in range(16):
+		var a := (i + 0.5) * TAU / 16.0
+		var inner := middle + Vector2(cos(a) * MAT_SIZE.x, sin(a) * MAT_SIZE.y) * h * 0.97
+		var outer := middle + Vector2(cos(a) * RIM.x, sin(a) * RIM.y) * h * 0.97
+		batch.add_stroke(PackedVector2Array([inner, outer]), _faded(SPRING, alpha), maxf(1.0, 0.012 * h), xform)
+
+
+# Its mat, pressed down by [param sag] (0 to 1), with the ring round its middle: over the springs.
+static func _trampoline_mat(batch: ShapeBatch, h: float, xform: Transform2D, alpha: float, sag: float) -> void:
+	var middle := Vector2(0.0, -RIM_Y * h)
 	# The mat: its middle gives under a landing.
 	var dip := MateBrain.MAT_GIVE * sag * h
 	var mat := PackedVector2Array()
@@ -253,12 +319,6 @@ static func _trampoline_back(batch: ShapeBatch, h: float, xform: Transform2D, al
 		var middling := 1.0 - (p.x / (MAT_SIZE.x * h)) * (p.x / (MAT_SIZE.x * h))
 		p.y += dip * middling * (1.0 if sin(a) > 0.0 else 0.45)
 		mat.append(middle + p)
-	# The springs, from the edge of the mat out to the frame.
-	for i in range(16):
-		var a := (i + 0.5) * TAU / 16.0
-		var inner := middle + Vector2(cos(a) * MAT_SIZE.x, sin(a) * MAT_SIZE.y) * h * 0.97
-		var outer := middle + Vector2(cos(a) * RIM.x, sin(a) * RIM.y) * h * 0.97
-		batch.add_stroke(PackedVector2Array([inner, outer]), _faded(SPRING, alpha), maxf(1.0, 0.012 * h), xform)
 	batch.add_fill(mat, _faded(MAT, alpha), xform)
 	var ring := PackedVector2Array()
 	for i in range(24):

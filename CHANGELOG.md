@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased: the whole app checked again, and the toys drawn for less
+
+### Faster
+- **A bed and a trampoline cost about half as much to draw.** Once a toy is all there (full size,
+  not fading in or out), the parts of it that stay as they are are made once for the mate's height
+  and kept: the whole bed, and the whole trampoline but for its mat, which gives under each
+  landing. Each frame copies them to where the toy stands instead of working out their 30 or 40
+  shapes again (`ShapeBatch.add_batch`). The copies are exactly the shapes worked out afresh, and a
+  new check compares them. They are kept for four heights at most. Without drawing (`--headless`,
+  the app's own work), Kori asleep in bed took 3.2% of one core and now 1.5% (asleep with no bed:
+  1.3%), and bouncing on the trampoline 8.6% and now 4.9% (dancing: 5.3%). On the screen, drawn in
+  software, it is 16.1% and now 14.7% in bed, and 36.9% and now 33.2% bouncing: the rest is the
+  drawing itself, which a graphics card does for far less.
+
+### Checked
+- Everything again, on Godot 4.8 RC 1, with the change above and the fixes below: the 1521
+  headless checks (1 new, the toys' kept parts), the desktop tour (121), the command-line check
+  (56) and the quit check (3 of 3 rounds) pass. The app was also started 13 more ways than the
+  command-line check starts it: `--race`, `--dance`, `--nap` and `--fish`, then the first three
+  and `--studio` inside a room, Remix with `--dance`, and Remix, Lark, Rowan and Twiga with
+  `--fish-soon`. Each quit with nothing left behind and no error, and each fishing buddy landed a
+  catch.
+- CPU, with `tools/perf/measure_cpu.py` on a 4-core machine drawing in software (Mesa's llvmpipe
+  under Xvfb), the best of 3 runs of 20 seconds, in % of one core, with what was measured before in
+  brackets: Kori standing about 8.2% (7.4% to 8.0%), Lark 9.0%, Remix 11.4% (11.4% to 11.7%),
+  three buddies 19.7% (18.0% to 20.3%), Kori asleep 9.1% (8.2% to 8.3%), Kori dancing 28.6%, Remix
+  dancing 48.2%, Kori fishing 16.2% (15.2%), Remix fishing 24.2% (25.2%), with bites ten times as
+  soon 41.1% (52.9%), Kori hiding 7.5% (7.5%), Kori and Remix playing hide and seek 33.5% (31.1%),
+  three racing 41.9% (44.8%), and Kori as installed, walking and dancing by itself, 11.9%. Some
+  are a little above what was measured before and some below, by about as much as one run differs
+  from the next. Without drawing: Kori standing 1.8%, dancing 5.3% and asleep 1.3%.
+- The toys had not been measured. A script kept Kori at each one for 20 seconds (best of 3, same
+  machine): in bed 16.1% (now 14.7%, as above), bouncing 36.9% (now 33.2%), and poked with the
+  stick over and over 25.5%, against 8.2% standing and 9.4% asleep with no bed.
+- Memory, over ten minutes: three mates went through everything six times over (the dance party,
+  the trampoline, the bed, the stick, fishing, a race run to the end, hide and seek, a fourth mate
+  added and taken off again, a buddy switched to another and back, and Buddy Studio opened and
+  closed). After the first time round, Godot's own count of its memory came back to 145 to 150 MB
+  each time (up to 187 MB while other buddies' pictures were held, until they were let go of). Its
+  objects stayed between 2,830 and 2,970, its nodes at 21 and its resources at 112, with no node
+  left outside the tree, and it quit with nothing left behind.
+- `tools/benchmark.gd`'s own soak (`BENCH_SOAK=1`) ran for nine minutes, with four mates each
+  switched to the next buddy every 15 seconds, so that each went round every buddy twice. Once
+  every buddy had been loaded (a buddy is kept once loaded, though its pictures are let go of),
+  its objects went up and down between 3,750 and 4,240 with no climb, its pictures' memory between
+  200 and 400 MB, and its resources stayed at 96. The memory the system counts for it rose with
+  each new peak of pictures, then barely moved over the last two minutes (1,424 to 1,433 MB): what
+  is freed inside the app is not all handed back to the system straight away.
+
 ## Unreleased: nothing left behind at exit
 
 ### Fixed
