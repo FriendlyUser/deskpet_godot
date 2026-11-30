@@ -4141,14 +4141,14 @@ func _test_achievements() -> void:
 	var counters := ["pokes", "wake_ups", "dances", "moves_seen", "own_dances", "throws", "naps", "parties",
 		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies",
 		"pets", "treats", "treats_seen", "full_ups", "dizzies", "seek_finds", "seek_first_tries", "mate_seeks",
-		"fishing_trips", "catches", "boots", "coins"]
+		"fishing_trips", "catches", "boots", "coins", "perches"]
 	var ids := {}
 	var unknown := PackedStringArray()
 	for d in a.definitions:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 36 and ids.size() == 36, "36 achievements, each with an id of its own")
+	_check(a.definitions.size() == 37 and ids.size() == 37, "37 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
@@ -4188,7 +4188,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 34,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 35,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -4561,7 +4561,7 @@ func _test_features() -> void:
 		left_out = left_out and not treat_ids.has(d.id)
 	a.add("treats")
 	a.add("full_ups")
-	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 31,
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 32,
 		"a build without treats shows no achievement for them, and gives none (%d shown)" % a.shown().size())
 	BuddyConfig.use(_build_without(["moods"]))
 	a.add("full_ups")
@@ -4576,7 +4576,7 @@ func _test_features() -> void:
 		"A_BIT_OF_EVERYTHING": ["feeding"], "NOT_ANOTHER_BITE": ["feeding", "moods"], "SEEING_STARS": ["moods"],
 		"PEEKABOO": ["hide_and_seek"], "EAGLE_EYED": ["hide_and_seek"], "PLAYMATES": ["hide_and_seek_mates"],
 		"SHARING_IS_CARING": ["steam_workshop"], "ADOPTED": ["steam_workshop"], "GONE_FISHING": ["fishing"],
-		"OLD_BOOT": ["fishing"], "LUCKY_COIN": ["fishing"], "PATIENT_ANGLER": ["fishing"]}
+		"OLD_BOOT": ["fishing"], "LUCKY_COIN": ["fishing"], "PATIENT_ANGLER": ["fishing"], "WINDOW_SEAT": ["perching"]}
 	var wrong := PackedStringArray()
 	for d in a.definitions:
 		if d.features != PackedStringArray(features_of.get(d.id, [])):
@@ -4588,7 +4588,7 @@ func _test_features() -> void:
 		BuddyConfig.use(_build_without([off]))
 		counts.append(a.shown().size())
 	BuddyConfig.use(original)
-	_check(counts == [32, 32], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+	_check(counts == [33, 33], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
 
 
 ## Every help page, titles too, as the build in use has it.
@@ -5471,7 +5471,9 @@ func _test_gestures() -> void:
 		before[stat] = app.achievements.value(stat)
 	app.achievements.saw("treats_seen", "biscuit")
 	var seen_before := app.achievements.value("treats_seen")
-	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["treat", "carrot"], ["full", "apple"], ["dizzy", ""]]:
+	var perches_before := app.achievements.value("perches")
+	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["treat", "carrot"], ["full", "apple"], ["dizzy", ""],
+			["perch", ""]]:
 		app.on_mate_event(what[0], what[1], brain)
 	_check(app.achievements.value("pets") == before["pets"] + 1 and app.achievements.value("treats") == before["treats"] + 4
 		and app.achievements.value("treats_seen") == 4 and seen_before <= 2
@@ -5479,6 +5481,8 @@ func _test_gestures() -> void:
 		and app.achievements.is_unlocked("A_BIT_OF_EVERYTHING")
 		and app.achievements.is_unlocked("GENTLE_TOUCH") and app.achievements.is_unlocked("SNACK_TIME") and app.achievements.is_unlocked("SEEING_STARS"),
 		"petting, treats and moods count towards their achievements: %s" % [app.achievements.to_dict()])
+	_check(app.achievements.value("perches") == perches_before + 1 and app.achievements.is_unlocked("WINDOW_SEAT"),
+		"and a mate up on a window gives Window Seat")
 	stage.window.free()
 	app.library.close_all()
 	app.free()
@@ -5627,7 +5631,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 36 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(a.shown().size() == 37 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.

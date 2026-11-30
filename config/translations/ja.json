@@ -617,6 +617,8 @@
   "achievement.LUCKY_COIN.description": "池からコインを釣り上げる。",
   "achievement.PATIENT_ANGLER.name": "気長な釣り人",
   "achievement.PATIENT_ANGLER.description": "釣りで10回何かを釣り上げる。",
+  "achievement.WINDOW_SEAT.name": "特等席",
+  "achievement.WINDOW_SEAT.description": "バディがほかのウィンドウの上に乗っているのを見る。",
   "menu.climb": "ウィンドウに登る",
   "menu.get_down": "降りる",
   "settings.perching": "ほかのウィンドウに乗る",

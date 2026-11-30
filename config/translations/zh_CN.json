@@ -617,6 +617,8 @@
   "achievement.LUCKY_COIN.description": "从池塘里钓出一枚硬币。",
   "achievement.PATIENT_ANGLER.name": "耐心的钓手",
   "achievement.PATIENT_ANGLER.description": "钓鱼时钓到10样东西。",
+  "achievement.WINDOW_SEAT.name": "窗边雅座",
+  "achievement.WINDOW_SEAT.description": "看到你的伙伴站在你的某个窗口上面。",
   "menu.climb": "爬到窗口上",
   "menu.get_down": "下来",
   "settings.perching": "停在其他窗口上",

@@ -347,6 +347,8 @@ func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
 			achievements.add("full_ups")
 		"dizzy":
 			achievements.add("dizzies")
+		"perch":
+			achievements.add("perches")
 
 
 ## A mate is showing the character [param id].

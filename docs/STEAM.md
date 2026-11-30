@@ -180,6 +180,7 @@ library: the Simplified Chinese and Japanese ones the app shows are in
 | `OLD_BOOT` | Old Boot | Fish an old boot out of the pond. | 1 boot | |
 | `LUCKY_COIN` | Lucky Coin | Fish a coin out of the pond. | 1 coin | |
 | `PATIENT_ANGLER` | Patient Angler | Catch 10 things while fishing. | 10 catches | |
+| `WINDOW_SEAT` | Window Seat | See your buddy up on top of one of your windows. | 1 buddy up on a window | |
 
 The six from `GENTLE_TOUCH` to `SEEING_STARS` are about petting, treats and moods (see
 [CUSTOMIZING.md](CUSTOMIZING.md), "Features"). If your Steam build leaves one of those out
@@ -188,8 +189,9 @@ The six from `GENTLE_TOUCH` to `SEEING_STARS` are about petting, treats and mood
 `feeding`, and `NOT_ANOTHER_BITE` and `SEEING_STARS` with `moods`. The app never gives them in
 such a build, but Steam would still list them. The same goes for the three after them, about hide
 and seek: `PEEKABOO` and `EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` with
-`hide_and_seek_mates`; and for the last four, `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and
-`PATIENT_ANGLER`, which go with `fishing`.
+`hide_and_seek_mates`; for the four after them, `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and
+`PATIENT_ANGLER`, which go with `fishing`; and for the last, `WINDOW_SEAT`, which goes with
+`perching`.
 
 Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
 `pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,
