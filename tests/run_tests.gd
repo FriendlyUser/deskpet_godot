@@ -23,6 +23,9 @@ var _left_for_later_counted := false
 ## Set by a piece of background work posted just before the end: whether script errors were
 ## still counted when it finished (see _end_run).
 var _last_work_counted := false
+## The instance id of the scale follower of a window freed in the frame it was shown in (see
+## _test_settings_page_fixes and _leave_nothing_behind); 0 until then.
+var _brief_follower := 0
 
 ## Scratch folder for the toolkit tests; deleted again at the end.
 const SCRATCH := "user://_tests"
@@ -210,11 +213,32 @@ func _process(_delta: float) -> bool:
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
-	# The switched-off Steam the Studio asked for is a node outside the tree: tidy it away.
-	SteamService.current().free()
-	SteamService.use(null)
+	_leave_nothing_behind()
 	_end_run()
 	return true
+
+
+## Nothing the checks made is left over when Godot shuts down (which it reports as leaked): the
+## scale follower of a window freed in the frame it was shown in, which was to be added to the
+## window at the end of that frame (see _test_settings_page_fixes), was freed then instead; and the
+## switched-off Steam the Studio asked for, a node outside the tree, is let go of here, as a job run
+## from the command line lets go of its own as it quits. One in the tree is left alone: it goes with
+## the tree.
+func _leave_nothing_behind() -> void:
+	print("Nothing left over at exit")
+	_check(_brief_follower != 0 and not is_instance_valid(instance_from_id(_brief_follower)),
+		"a window freed in the frame it was shown in takes its scale follower with it")
+	var made := SteamService.current()
+	var own := SteamService.new()
+	root.add_child(own)
+	SteamService.use(own)
+	SteamService.let_go()
+	var own_kept := is_instance_valid(own) and SteamService.current() == own
+	SteamService.use(made)
+	SteamService.let_go()
+	_check(own_kept and not is_instance_valid(made),
+		"the switched-off Steam made for want of one set up is freed when let go of, and one in the tree is not")
+	own.free()
 
 
 ## Leaves a call for the end of this frame, as the window checks do, so that the last checks can
@@ -8643,6 +8667,13 @@ func _test_settings_page_fixes() -> void:
 	_check(is_equal_approx(window.content_scale_factor, 1.0) and window.size == Vector2i(400, 300),
 		"and a smaller one smaller again: %s" % window.size)
 	window.queue_free()  # (not free(): its follower is only added to it at the end of the frame)
+	# A window freed at once (as the race's is in _test_race_in_the_app, freed with the app that holds
+	# it) never gets its follower, which is freed at the end of the frame instead (checked in
+	# _leave_nothing_behind).
+	var brief := Window.new()
+	StudioUI.ScaleFollower.attach(brief, 0)
+	_brief_follower = (brief.get_meta("scale_follower") as Node).get_instance_id()
+	brief.free()
 	Platform.interface_scale = 0.0
 	_check(StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 2.0, Vector2i(1920, 1040)) == Vector2i(1600, 1000)
 		and StudioUI.ScaleFollower.smallest_size(Vector2i(800, 560), 1.5, Vector2i(1920, 1040)) == Vector2i(1200, 840),

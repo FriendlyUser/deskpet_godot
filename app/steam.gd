@@ -100,6 +100,19 @@ static func use(service: SteamService) -> void:
 	_current = service
 
 
+## Frees the switched-off Steam that [method current] made because the app had set none up, as for
+## a job run from the command line, which quits without starting Steam but may still ask it for
+## Workshop buddies. That one is a node outside the scene tree, which nothing else frees, so Godot
+## would report it as leaked when it shuts down. One in the tree (the app's own) goes with the tree
+## and is left alone. Afterwards [method current] makes a new one if asked, never one freed here.
+static func let_go() -> void:
+	if not is_instance_valid(_current):
+		_current = null  # (none, or one freed elsewhere)
+	elif not _current.is_inside_tree():
+		_current.free()
+		_current = null
+
+
 ## True when the GodotSteam add-on is in this build.
 static func plugin_present() -> bool:
 	return Engine.has_singleton("Steam")

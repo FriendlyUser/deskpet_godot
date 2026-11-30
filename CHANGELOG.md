@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased: nothing left behind at exit
+
+### Fixed
+- **A job run from the command line leaves nothing behind when it quits.** `--check-character`
+  with a buddy's name rather than its folder (`--check-character kori`), or with a folder that is
+  not there, `--list-characters`, and `--export` and `--ai-prompt` with a buddy's name all look
+  buddies up, and that asks Steam for the Workshop's buddies too. A job never starts Steam, so
+  asking made a switched-off one: a node outside the scene tree, which nothing freed, so Godot
+  ended each of these jobs with "1 ObjectDB instance was leaked at exit". The job now frees it
+  before it quits (`SteamService.let_go()`). It had been like this for a long while. CI did not
+  see it, as its command-line check gave every buddy by its folder and did not look for the
+  warning.
+- **A window freed in the same frame it was shown in leaves nothing behind.** The node that keeps
+  a window at its screen's scale (`StudioUI.ScaleFollower`) is only put on the window at the end
+  of the frame it is made in, as the app's own window may still be being set up then. A window
+  freed before that never got it, and nothing else freed it. The headless checks did just that
+  with the race's window: they open it, close it and free the app holding it straight away. That
+  is why they have ended with the same warning since the race came in. Now, if the window has
+  gone by the end of the frame, the follower is freed then instead.
+
+### Changed
+- **CI now fails the headless checks and the command-line check on anything left behind at
+  exit**, as it already did for the desktop tour and the quit check. The "Run the tests" step
+  looks for "leaked at exit" and "still in use at exit" in what the checks print. It does not
+  look for "SCRIPT ERROR", as the tour does: a few checks cause one on purpose, and the checks
+  count any other themselves. `tests/desktop/command_line_check.sh` now fails any option whose
+  output has one of those lines, as it already did when it started the app, and it also checks
+  a buddy given by name (`--check-character kori`).
+
+### Checked
+- `--verbose` said only that a plain `Node` outside the tree was left behind. Listing the nodes
+  outside the tree as the headless checks ended showed which (a `ScaleFollower` with no window),
+  and following `--check-character kori` through the code showed the switched-off Steam.
+- On Godot 4.8 RC 1, the 1520 headless checks pass (2 new: a window freed in the frame it was
+  shown in takes its follower with it; and the switched-off Steam is freed when let go of, while
+  one in the tree is not). So do the desktop tour (121), the command-line check (56: 1 new, Kori
+  by name) and the quit check (3 of 3 rounds). None of them prints "leaked at exit".
+- With the code as it was before, the new "Run the tests" step fails on the warning, and the
+  command-line check fails 9 options: `--list-characters`, Kori by name, the missing folder, the
+  five exports and `--ai-prompt`.
+
 ## Unreleased: toys, and a carrot
 
 ### New

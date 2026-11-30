@@ -3,7 +3,8 @@
 # files it makes: checking buddies, exporting (GIF, sheet, frames, scaled, over a colour), adding
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
 # AI prompts, labels, the options that must be refused, and starting the app five ways (two of
-# them with a game of hide and seek on).
+# them with a game of hide and seek on). Each one must also leave nothing behind when Godot shuts
+# down (no "leaked at exit" or "still in use at exit" line) and hit no script error.
 #
 #   tests/desktop/command_line_check.sh                # godot from the PATH
 #   GODOT=/path/to/godot tests/desktop/command_line_check.sh
@@ -42,8 +43,12 @@ run() {
 	local log="$OUT/last.log"
 	timeout 180 "$GODOT" --headless --path . -- "$@" > "$log" 2>&1
 	local got=$?
-	if [ "$got" = "$want" ] && { [ "$pattern" = "-" ] || grep -qE -- "$pattern" "$log"; } && ! grep -q "SCRIPT ERROR" "$log"; then
+	local left="SCRIPT ERROR|leaked at exit|still in use at exit"
+	if [ "$got" = "$want" ] && { [ "$pattern" = "-" ] || grep -qE -- "$pattern" "$log"; } && ! grep -qE "$left" "$log"; then
 		ok "$what"
+	elif grep -qE "$left" "$log"; then
+		bad "$what (exit $got, wanted $want; it hit a script error or left something behind at exit)"
+		grep -E "$left" "$log" | head -3 | sed 's/^/        /'
 	else
 		bad "$what (exit $got, wanted $want)"
 		tail -5 "$log" | sed 's/^/        /'
@@ -57,6 +62,9 @@ run 0 "--list-characters lists the buddies" "pebble" -- --list-characters
 for c in hana kori ember sherlock dracula pebble scarecrow jester frankie biscuit mochi twiga kibo lark rowan; do
 	run 0 "--check-character $c: everything looks good" "Everything looks good" -- --check-character "res://characters/$c"
 done
+# (By name rather than by folder, the buddy is looked for among the Workshop ones too, which asks
+# Steam: a switched-off one, which must not be left behind when the job quits.)
+run 0 "--check-character kori, by name" "Everything looks good" -- --check-character kori
 run 1 "--check-character on a missing folder is a problem (exit 1)" "PROBLEM" -- --check-character /no/such/folder
 
 run 0 "--export a GIF" "-" -- --export pebble --clip dance --format gif --out "$OUT/gif"

@@ -108,9 +108,18 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
-      # Exits with 1 if any check fails, which fails the run (and so stops the builds).
+      # Exits with 1 if any check fails, which fails the run (and so stops the builds). It also
+      # fails if anything is left behind when Godot shuts down. (Not on a "SCRIPT ERROR" line, as
+      # the tour does: a few checks cause one on purpose, and the tests count any other themselves.)
+      # (shell: bash runs it with pipefail, so tee does not hide the tests' exit code.)
       - name: Run the tests
-        run: godot --headless -s tests/run_tests.gd
+        shell: bash
+        run: |
+          godot --headless -s tests/run_tests.gd 2>&1 | tee tests.log
+          if grep -E "leaked at exit|still in use at exit" tests.log; then
+            echo "::error::The tests left something behind when Godot shut down (above); run them with --verbose to see what."
+            exit 1
+          fi
 
       # The app for real, in a virtual screen, used with a real mouse: a click, a double-click,
       # a drag and a throw, the menu, sizes, characters, several mates, the dance party and every

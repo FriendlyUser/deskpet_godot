@@ -705,7 +705,8 @@ and unzipping buddies, the files a phone's file picker hands over, the inbox, th
 downloads leave nothing behind, and that the audio driver is "Dummy" exactly while nothing plays
 sound (so a sound added later is not silenced by it). The exit code is 0 when everything passes.
 (While they run, Godot prints a few errors about a damaged `idle.png`: that picture is broken on
-purpose.)
+purpose.) Godot must then shut down without a line saying something was "leaked at exit" or is
+"still in use at exit": the automatic build fails on one.
 
 Three more check the app from the outside, on Linux (all three run in the automatic build too):
 
@@ -720,10 +721,11 @@ The **desktop tour** starts the real app in a window and uses it with a real mou
 sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
 left in the inbox, and every tab of Buddy Studio. It fails if anything is left behind when the app
 quits, and it removes the buddies and files it added. The **command-line check** runs every
-option and checks its exit code, what it prints and the files it makes. The **quit check** has
-five mates switch buddy again and again, then quits while their new animations are still being
-decoded, five times over (`ROUNDS=10 LOAD=1` for ten, with every core kept busy): the app must
-close by itself each time, with none of its background work left as Godot shuts down.
+option and checks its exit code, what it prints and the files it makes, and that it leaves nothing
+behind when it quits. The **quit check** has five mates switch buddy again and again, then quits
+while their new animations are still being decoded, five times over (`ROUNDS=10 LOAD=1` for ten,
+with every core kept busy): the app must close by itself each time, with none of its background
+work left as Godot shuts down.
 
 **How fast it is.** `tools/benchmark.gd` measures how long each buddy takes to load, the brain and
 the drawing per frame, GIF writing and reading, and the whole app with several mates (frame time,
