@@ -5989,13 +5989,15 @@ func _test_hats_and_colours() -> void:
 	# a window, it points out to the side; upside down, in a cartwheel, at the floor; part way over, in
 	# a somersault off the trampoline, up. Every move each buddy has, danced by a real brain at the
 	# clock's tempo, as it is and poked; its actions; the trampoline, the bed, the stick, being petted,
-	# fed, bumped, carried and thrown; and the climb, for every hat on seven buddies (Twiga's head is
-	# higher as she walks on her hind legs, Pebble's as it dances, Biscuit's bobs up as he stands about
-	# and dashes to the side in his zoomies, Scarecrow's sits low). Without a hat, the window is as it
-	# was.
+	# fed, bumped, carried and thrown; somersaults poked a few frames into the flip; and the climb, for
+	# every hat on eight buddies (Twiga's head is higher as she walks on her hind legs, Pebble's as it
+	# dances, Biscuit's bobs up as he stands about and dashes to the side in his zoomies, Scarecrow's
+	# sits low, and Ember's flame lower than she is tall, so no hat needs room above her). Each hat is
+	# put on the mate bare-headed: one that needs no room above the mate gets a hat's window all the
+	# same. Without a hat, the window is as it was.
 	var spilt := PackedStringArray()
 	var as_ever := PackedStringArray()
-	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow"]:
+	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow", "ember"]:
 		stage.set_hat("")
 		stage.set_character(id)
 		var mate_h := stage.brain.height
@@ -6004,6 +6006,7 @@ func _test_hats_and_colours() -> void:
 			as_ever.append("%s %s" % [id, stage.window.size])
 		var poses := _hat_poses(stage.character, mate_h, settings, clock, conductor, now)
 		for hat: String in HatArt.HATS:
+			stage.set_hat("")
 			stage.set_hat(hat)
 			var out := _hat_outside(stage, poses)
 			if out != "":
@@ -6087,10 +6090,23 @@ func _test_hats_and_colours() -> void:
 	_check(bare_lands == ledge_y and hatted_lands == stage.brain.floor_y,
 		"a window's top 1.31 heights below the top of the screen is a ledge for a mate without a hat, not for one in a party hat (%s, %s)"
 			% [bare_lands, hatted_lands])
-	var ember := library.load_character("ember")
-	_check(ember.hat_height < 0.8 and ember.hat_height + HatArt.reach_of("crown", ember.hat_width) < 1.0,
-		"a crown on Ember's flame, which sits lower than Ember is tall, needs no taller window (%.2f + %.2f)"
-			% [ember.hat_height, HatArt.reach_of("crown", ember.hat_width)])
+	# A crown on Ember's flame, which sits lower than Ember is tall, needs no room above her own
+	# height. Put on her bare head, it still gives her a hat's window: room for it turned with her,
+	# high in a somersault and upside down in a cartwheel.
+	stage.set_hat("")
+	stage.set_character("ember")
+	var bare_ember := stage.window.size
+	stage.set_hat("crown")
+	var crowned := stage.window.size
+	stage.call("_apply_layout")
+	var ember := stage.character
+	_check(ember.hat_height < 0.8 and ember.hat_height + HatArt.reach_of("crown", ember.hat_width) < 1.0
+		and stage.view.hat_room() == 0.0 and crowned.y > bare_ember.y and stage.window.size == crowned,
+		"a crown on Ember's flame, which sits lower than Ember is tall (%.2f + %.2f), needs no room above her own height, yet put on her it gives her a hat's window: %s, against %s without"
+			% [ember.hat_height, HatArt.reach_of("crown", ember.hat_width), crowned, bare_ember])
+	stage.set_hat("")
+	stage.set_character("kori")
+	stage.set_hat("bow")
 	stage.set_colour("rose")
 	_check(stage.settings.colour == "rose" and stage.view.colour == "rose" and stage.view.has_layers(), "Colour > Rose shows it in rose")
 	var hats_offered := _submenu_texts(stage, Labels.text("menu.hat"))
@@ -6164,8 +6180,8 @@ func _test_hats_and_colours() -> void:
 ## strikes them at the tempo of [param clock] (which [param now] drives): every move it has (its own
 ## dances and the built-in ones), danced as they are and poked into hops, leans and dizziness; every
 ## action it has; turns on the trampoline poked into somersaults; the bed, the stick, petting, a treat
-## and a bump; being carried fast to and fro, and thrown; and climbing up a window's side (on its side
-## either way, with its walking clip).
+## and a bump; being carried fast to and fro, and thrown; somersaults poked again a few frames into
+## the flip; and climbing up a window's side (on its side either way, with its walking clip).
 func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock: BeatClock, conductor: Conductor,
 		now: Array) -> Array:
 	if character is SpriteCharacter:
@@ -6248,6 +6264,39 @@ func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock
 	for _i in range(60 * 4):
 		step.call(-1)
 	settle.call()
+	# Somersaults off the trampoline, one after another, each way round: each poked again a few frames
+	# into its flip, a frame later each time (from none to 33: it is in the air for about 35), on one
+	# side then the other. The poke's hop, stretch and lean on top of the turn take the hat further
+	# out to the side than the turn alone, and more so as the head bobs up, as Biscuit's does for a
+	# while every few seconds. (A poke on the trampoline makes the next bounce the big one, which turns
+	# over; the first is poked on the mat.) Kept while it turns.
+	for facing: int in [-1, 1]:
+		brain.facing = facing
+		if not brain.bounce():
+			continue
+		var flips := 0
+		var into := -1  # frames into the somersault it is turning now; -1 between them
+		for _i in range(60 * 90):
+			brain.bounce()  # (more bounces to come)
+			if int(brain.get("_flip")) == 0:
+				if into >= 0:
+					flips += 1
+					into = -1
+				if int(brain.get("_bounce_part")) == 1 and not bool(brain.get("_boost")):
+					brain.poke()
+				if flips == 52:
+					break
+				now[0] += 1.0 / 60.0
+				brain.update(1.0 / 60.0)
+				continue
+			into += 1
+			if into == 0:
+				doing[0] = "a somersault, poked %d frames into it" % (flips % 34)
+			if into == flips % 34:
+				brain.poke(-1.0 if flips % 2 == 0 else 1.0)
+			step.call(-1)
+		brain.put_toys_away()
+		settle.call()
 	view.free()
 	var climbing := CharacterFrame.new()
 	climbing.clip = "walk"
