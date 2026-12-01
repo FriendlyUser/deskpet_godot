@@ -8,7 +8,9 @@ class_name MateCrowd
 ##   closer than a small gap, are eased apart, a little each frame, so nobody jumps: never through
 ##   a screen edge and never off the floor. The bigger mate gives way less. Dancers in the dance party are only nudged, so the
 ##   choreography is kept.
-## [br]- A mate that walks into another turns round (or stops), and the other one wobbles.
+## [br]- A mate that walks into another turns round (or stops), and the other one wobbles. (One on
+##   its way up onto a window or down off one walks past the others on its floor instead: see
+##   [method passing].)
 ## [br]- A thrown or falling mate that hits another from the side bounces off it: the two share
 ##   out their sideways speed (the one that was hit slides back a little and wobbles) and the
 ##   flier hops up a little. One that comes down hard on another's head bounces off to the side
@@ -154,7 +156,7 @@ static func step(brains: Array[MateBrain], dt: float) -> void:
 			if absf(a.foot_x - b.foot_x) >= widths[i] + widths[j] + GAP * minf(a.height, b.height) \
 					and a.state != MateBrain.State.FALL and b.state != MateBrain.State.FALL:
 				continue
-			if same_place(a, b) and not playing_together(a, b):
+			if same_place(a, b) and not playing_together(a, b) and not passing(a, b):
 				_meet(a, b, dt, brains, not by_hand.is_empty() and (by_hand[i] != 0 or by_hand[j] != 0))
 	_share_out_floor(brains, widths)
 
@@ -165,6 +167,14 @@ static func step(brains: Array[MateBrain], dt: float) -> void:
 ## buddy fishing stands its ground: see [method _give].)
 static func playing_together(a: MateBrain, b: MateBrain) -> bool:
 	return a.playing and b.playing
+
+
+## True when two mates stand on the same floor (the screen's, or the same window's) and one of them
+## is on its way up onto a window or down off one ([method MateBrain.on_its_way]): it walks past the
+## other rather than bumping into it, so that it is not turned back, and gets where it was sent.
+## Neither is pushed aside. (A mate in the air, or carried by the mouse, still bumps into it.)
+static func passing(a: MateBrain, b: MateBrain) -> bool:
+	return (a.on_its_way() or b.on_its_way()) and a.on_floor() and b.on_floor() and a.ledge_id() == b.ledge_id()
 
 
 ## True when two mates are in the same place (the same screen, or the same room), going by the
