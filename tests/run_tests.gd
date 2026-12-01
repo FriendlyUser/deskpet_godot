@@ -1958,6 +1958,23 @@ func _perch_run(brain: MateBrain, perches: Perches, seconds: float) -> Dictionar
 	return seen
 
 
+## [method _perch_run] for several mates at once, until [param done] says so, for at most
+## [param seconds]. Returns true if it did.
+func _perch_run_mates(brains: Array[MateBrain], perches: Perches, seconds: float, done: Callable) -> bool:
+	for _i in range(roundi(seconds * 60.0)):
+		_perch_now[0] += 1.0 / 60.0
+		var standing := PackedInt64Array()
+		for brain in brains:
+			if brain.ledge_id() != 0 and not standing.has(brain.ledge_id()):
+				standing.append(brain.ledge_id())
+		perches.update(1.0 / 60.0, standing, true)
+		for brain in brains:
+			brain.update(1.0 / 60.0)
+		if done.call():
+			return true
+	return false
+
+
 ## One frame of [param app]'s mates, [param dt] seconds long, in the order the app runs them: its
 ## Perches first (see [member Node.process_priority]), then every stage.
 func _perch_app_frame(app: BuddyDesktopApp, dt: float) -> void:
@@ -2287,6 +2304,39 @@ func _test_perching() -> void:
 		"perching switched off on its way to a window, it gives up the climb and stands there (%s, at %d)" % [
 			MateBrain.State.keys()[brain.state], brain.foot_x])
 	brain.ledges = perches
+
+	# Sent up onto a window, or down off one (from its menu, say), with another mate sitting beside it
+	# and no get-together between them yet: it goes all the way, and does not stop on the way to say
+	# hello; nor does the other one call it over.
+	var meet_ups := MeetUps.new(clock, conductor)
+	var climber := _standing_brain(remix, settings, clock, conductor, 1000.0, 3)
+	var neighbour := _standing_brain(remix, settings, clock, conductor, 1000.0, 4)
+	var both: Array[MateBrain] = [climber, neighbour]
+	neighbour.place(1000.0 - float(climber.call("_meeting_gap", neighbour)), 900.0)
+	for each in both:
+		each.ledges = perches
+		meet_ups.add(each)
+		each.sit()
+	var climbed := climber.climb_onto(8) and _perch_run_mates(both, perches, 20.0, func() -> bool: return climber.perched())
+	_check(climbed and climber.ledge_id() == 8 and climber.get("_gathering") == null,
+		"sent up onto a window with another mate sitting beside it, it climbs all the way up (%s, on %d)" % [
+			MateBrain.State.keys()[climber.state], climber.ledge_id()])
+	for each in both:
+		each.place(700.0 + (0.0 if each == climber else float(climber.call("_meeting_gap", neighbour))), 300.0)
+		each.drop()
+	var both_up := _perch_run_mates(both, perches, 5.0, func() -> bool:
+		return climber.perched() and neighbour.perched() and climber.state != MateBrain.State.FALL \
+				and neighbour.state != MateBrain.State.FALL)
+	for each in both:
+		each.leave_gathering(false)
+		each.set("_mingle_rest", 0.0)
+		each.sit()
+	var got_down := climber.get_down() and _perch_run_mates(both, perches, 20.0, func() -> bool:
+		return not climber.perched() and climber.on_floor() and climber.state != MateBrain.State.FALL)
+	_check(both_up and got_down and climber.foot_y == 900.0 and neighbour.perched(),
+		"and sent down off one with another sitting beside it up there, it gets down (%s, on %d)" % [
+			MateBrain.State.keys()[climber.state], climber.ledge_id()])
+	meet_ups.clear()
 
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()

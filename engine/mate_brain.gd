@@ -2967,25 +2967,34 @@ func _meeting_gap(other: MateBrain) -> float:
 
 
 ## Whether [param asker] could get together with this mate now: in the same place (the same
-## screen, or the room) and on the same floor, and not busy.
+## screen, or the room) and on the same floor, and not busy (on its way up onto a window or down off
+## one, it is).
 func open_to(asker: MateBrain) -> bool:
-	if playing or not MateCrowd.same_place(self, asker) or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height) \
-			or _ledge_id != asker.ledge_id():
+	if playing or _on_its_way() or not MateCrowd.same_place(self, asker) \
+			or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height) or _ledge_id != asker.ledge_id():
 		return false
 	if _gathering != null:
 		return not _gathering.over(beat) and (state == State.IDLE or state == State.DANCE)
 	return _mingle_rest <= 0.0 and (state == State.IDLE or state == State.WALK or state == State.SIT)
 
 
+# True while the mate is on its way up onto a window ([method climb_onto]) or down off one
+# ([method get_down]): it goes all the way, as it was sent (from its menu, say), and does not stop on
+# the way to get together with another mate.
+func _on_its_way() -> bool:
+	return _climb_to != 0 or _step_off != 0
+
+
 ## Has this mate take notice of the others. One that is right beside it, it gets together with:
 ## they say hello and dance (see [Gathering]). One that is a little way off, it walks over to.
-## After a get-together it has had enough company for a while.
+## After a get-together it has had enough company for a while. On its way up onto a window or down
+## off one, it takes no notice of them.
 func _mingle(others: MeetUps) -> void:
 	if not _settings.mingle or _conductor.party_on:
 		# Not wanted; or the party is on, and everyone is dancing already.
 		leave_gathering(false)
 		return
-	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK):
+	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK) or _on_its_way():
 		return
 
 	var nearest: MateBrain = null
