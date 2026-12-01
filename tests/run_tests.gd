@@ -1957,6 +1957,15 @@ func _perch_run(brain: MateBrain, perches: Perches, seconds: float) -> Dictionar
 	return seen
 
 
+## One frame of [param app]'s mates, [param dt] seconds long, in the order the app runs them: its
+## Perches first (see [member Node.process_priority]), then every stage.
+func _perch_app_frame(app: BuddyDesktopApp, dt: float) -> void:
+	if app.perches != null:
+		app.perches._process(dt)
+	for stage in app.stages:
+		stage._process(dt)
+
+
 func _test_perching() -> void:
 	print("Perching on windows")
 	# The ledges: each window's top edge, less what the windows in front cover.
@@ -2180,6 +2189,104 @@ func _test_perching() -> void:
 	_check(times_up >= 2 and perched_for > 40.0 and perched_for < 0.6 * 12.0 * 60.0,
 		"left to itself, it climbs up onto the windows now and then (%d times, %d s of 12 minutes up there)" % [times_up, perched_for])
 
+	# Riding along, more closely: the windows as they were, and the mate sitting on one.
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+	brain.place(800.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	brain.sit()
+	_perch_run(brain, perches, Perches.MOVING_SECONDS + 0.2)
+	# A move first seen when every window is asked for is a move all the same.
+	windows[0] = _window(7, Rect2i(520, 500, 600, 300))
+	DesktopInfo.fake = {"windows": windows}
+	var x_was := brain.foot_x
+	var moving_before := perches.is_moving(7)
+	perches.refresh_soon()
+	_perch_run(brain, perches, 1.0 / 60.0)
+	_check(brain.perched() and not moving_before and perches.is_moving(7) and is_equal_approx(brain.foot_x, x_was + 20.0),
+		"a move first seen when every window is asked for has the window looked at every frame too (%s)" % [brain.foot_x - x_was])
+	_perch_run(brain, perches, Perches.MOVING_SECONDS + 0.2)
+	# Resized by its left side, the title bar under its feet stays where it was, and so does the mate.
+	var x_sat := brain.foot_x
+	for k in range(1, 21):
+		windows[0] = _window(7, Rect2i(520 + 10 * k, 500, 600 - 10 * k, 300))
+		DesktopInfo.fake = {"windows": windows}
+		_perch_run(brain, perches, 1.0 / 60.0)
+	_perch_run(brain, perches, 0.5)
+	var resized_by := brain.foot_x - x_sat
+	windows[0] = _window(7, Rect2i(750, 500, 400, 300))
+	DesktopInfo.fake = {"windows": windows}
+	_perch_run(brain, perches, 0.5)
+	_check(brain.perched() and absf(resized_by) < 0.5 and is_equal_approx(brain.foot_x, x_sat + 30.0),
+		"a window resized by its left side leaves it where it was (%+d px), and moved, carries it along (%+d px)" % [
+			resized_by, brain.foot_x - x_sat])
+	windows[0] = _window(7, Rect2i(500, 500, 600, 300))
+
+	# Its window is picked up by the title bar, which brings it to the front, and carried to where a
+	# window was in front of it: as the window begins to move, every window is asked for again, so the
+	# one that was in front no longer covers it, and the mate stays on.
+	var in_front := _window(9, Rect2i(700, 450, 400, 400))
+	DesktopInfo.fake = {"windows": [in_front, _window(7, Rect2i(200, 500, 800, 400))]}
+	perches.refresh_now()
+	brain.place(400.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	brain.sit()
+	var sat_on := brain.perched() and brain.ledge_id() == 7 and perches.ledges_of_window(7).size() == 1
+	perches.refresh_now()  # (so the windows are not asked for again for a second, as the move begins)
+	for k in range(1, 31):
+		DesktopInfo.fake = {"windows": [_window(7, Rect2i(200 + roundi(400.0 * k / 30.0), 500, 800, 400)), in_front]}
+		_perch_run(brain, perches, 1.0 / 60.0)
+	_perch_run(brain, perches, 1.0)
+	_check(sat_on and brain.perched() and brain.ledge_id() == 7 and brain.foot_x > 750.0,
+		"its window picked up and carried under where another was in front of it, it rides along (%s)" % [brain.foot_x])
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+
+	# Gravity switched off from the menu halfway up a window's side, or on the hop over its top: it
+	# stops there and stands upright, as any mate does without gravity; back on, down it comes.
+	for part: int in [1, 2]:
+		brain.place(1000.0, 900.0)
+		brain.update(1.0 / 60.0)
+		var set_off := brain.climb_onto(8)
+		for _i in range(60 * 15):
+			_perch_run(brain, perches, 1.0 / 60.0)
+			if brain.climbing_up() and int(brain.get("_climb_part")) == part and (part == 2 or brain.foot_y < 600.0):
+				break
+		var up_at := Vector2(brain.foot_x, brain.foot_y)
+		var on_the_way := brain.climbing_up() and up_at.y < 900.0
+		settings.set("gravity", false)
+		settings.save()
+		_perch_run(brain, perches, 3.0 / 60.0)
+		var stopped := brain.state != MateBrain.State.CLIMB
+		_perch_run(brain, perches, 0.5)
+		var standing := brain.on_floor() and absf(brain.body.spin) < 0.5 and brain.climb_target() == 0 and not brain.perched() \
+				and Vector2(brain.foot_x, brain.foot_y).distance_to(up_at) < 0.5
+		settings.gravity = true
+		seen = _perch_run(brain, perches, 3.0)
+		_check(set_off and on_the_way and stopped and standing and seen.has(MateBrain.State.FALL) and brain.foot_y == 900.0
+			and not brain.perched(), "gravity switched off %s, it stops there, upright; back on, it falls to the floor (%s, %s)" % [
+				"halfway up a window's side" if part == 1 else "on the hop over a window's top", up_at, MateBrain.State.keys()[brain.state]])
+
+	# Perching switched off while it walks over to a window to climb it (its stage hands it no ledges
+	# any more): it gives up the climb and stands there, with no script error.
+	var errors_before := _script_errors.count
+	brain.place(700.0, 900.0)
+	brain.update(1.0 / 60.0)
+	var walking := brain.climb_onto(8) and brain.state == MateBrain.State.WALK
+	_perch_run(brain, perches, 0.5)
+	brain.ledges = null
+	for _i in range(60 * 15):
+		_perch_run(brain, perches, 1.0 / 60.0)
+		if brain.state != MateBrain.State.WALK:
+			break
+	_check(walking and _script_errors.count == errors_before and brain.on_floor() and brain.state != MateBrain.State.WALK
+		and brain.state != MateBrain.State.CLIMB and brain.climb_target() == 0 and brain.foot_y == 900.0,
+		"perching switched off on its way to a window, it gives up the climb and stands there (%s, at %d)" % [
+			MateBrain.State.keys()[brain.state], brain.foot_x])
+	brain.ledges = perches
+
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()
 	DesktopInfo.fake = {"windows": []}
@@ -2205,6 +2312,47 @@ func _test_perching() -> void:
 		busy.update(1.0 / 60.0, PackedInt64Array(), true)
 	_check(idle.polls <= 3 and busy.polls >= 6, "the windows are asked for every %d s while nobody is up on one or in the air (%d times in 6 s), every %d s otherwise (%d)" % [
 		Perches.IDLE_POLL_SECONDS, idle.polls, Perches.POLL_SECONDS, busy.polls])
+
+	# Hidden for a full-screen game, a mate has no windows looked at for it. Back when the game has
+	# gone, it has them looked at again before its next frame, as the last ones seen had the game in
+	# front of them, and it is still up on its window.
+	var app := _quiet_app()
+	var under := _window(7, Rect2i(500, 600, 900, 400))
+	DesktopInfo.fake = {"windows": [under]}
+	app.apply_perching()
+	var stage := _stage_on_two_screens(app, 900.0)
+	app.stages.append(stage)
+	stage.brain.place(900.0, 300.0)
+	stage.brain.drop()
+	for _i in range(180):
+		_perch_app_frame(app, 1.0 / 60.0)
+	stage.brain.sit()
+	var up_before := stage.brain.perched() and stage.brain.ledge_id() == 7
+	DesktopInfo.fake = {"windows": [_window(99, Rect2i(0, 0, 1920, 1080)), under]}
+	app.perches.refresh_now()  # (the windows asked for just before the game is noticed)
+	app.settings.pause_for_fullscreen = true
+	app.fullscreen = FullscreenWatch.new()
+	app.fullscreen.covered = [Rect2i(0, 0, 1920, 1080)]
+	app._apply_fullscreen()
+	var polls := app.perches.polls
+	for _i in range(150):
+		_perch_app_frame(app, 0.2)  # (30 s, at 5 frames a second)
+	_check(up_before and stage.paused and app.perches.polls == polls,
+		"hidden for a full-screen game, a mate has no windows looked at for it (%d times in 30 s)" % [app.perches.polls - polls])
+	DesktopInfo.fake = {"windows": [under]}
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	for _i in range(60):
+		_perch_app_frame(app, 1.0 / 60.0)
+	_check(not stage.paused and stage.brain.perched() and stage.brain.ledge_id() == 7,
+		"back when the game has gone, it is still up on its window (%s, %s)" % [stage.brain.foot_x, stage.brain.foot_y])
+	app.fullscreen.free()
+	app.fullscreen = null
+	stage.character.close()
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
 	_check(not Perches.supported(true), "inside a room there is nothing to perch on")
 	DesktopInfo.fake = {}
 	_check(not DesktopInfo.can_see_windows() and DesktopInfo.windows().is_empty() and not DesktopInfo.window_rect(7)["shown"],

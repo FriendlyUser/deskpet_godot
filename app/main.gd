@@ -418,7 +418,9 @@ func apply_perching() -> void:
 	if wanted == (perches != null):
 		return
 	if wanted:
-		perches = Perches.new(func() -> Array: return stages.map(func(stage: MateStage) -> MateBrain: return stage.brain))
+		# (Not the mates hidden for a full-screen game: no window is looked at for them meanwhile.)
+		perches = Perches.new(func() -> Array: return stages.filter(func(stage: MateStage) -> bool: return not stage.paused).map(
+			func(stage: MateStage) -> MateBrain: return stage.brain))
 		add_child(perches)
 	else:
 		# (At once, not on each stage's next frame: a stage paused for a full-screen game has none,

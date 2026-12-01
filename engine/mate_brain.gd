@@ -448,7 +448,7 @@ var _visit_side := 1
 # looked at, and the height of its ledge; how long it has been up there, how long it means to stay,
 # and how long before it climbs up again by itself; how long a window in front has covered its feet.
 var _ledge_id := 0
-var _ledge_at := Vector2.ZERO
+var _ledge_at := Rect2i()
 var _ledge_y := 0.0
 var _perched_t := 0.0
 var _perch_for := INF
@@ -1480,7 +1480,7 @@ func _clamp_walk(x: float) -> float:
 func _perch_on(ledge: Perches.Ledge) -> void:
 	_ledge_id = ledge.id
 	var rect: Variant = ledges.rect_of(ledge.id) if ledges != null else null
-	_ledge_at = Vector2((rect as Rect2i).position) if rect is Rect2i else Vector2.ZERO
+	_ledge_at = (rect as Rect2i) if rect is Rect2i else Rect2i()
 	_ledge_y = ledge.y
 	_perched_t = 0.0
 	_covered_t = 0.0
@@ -1500,17 +1500,20 @@ func _let_go(vx: float = 0.0, vy: float = 0.0, through: bool = false) -> void:
 		drop(vx, vy, through)
 
 
-# Once a frame while it stands on a window: it rides along when the window moves, lets go when the
-# window has gone, can no longer be used, jumped further than LEDGE_JUMP, or a window in front has
-# covered the spot under its feet for COVER_GRACE; and, walking off an end, hops down.
+# Once a frame while it stands on a window: it rides along when the window moves (not when the
+# window is resized by one side), lets go when the window has gone, can no longer be used, jumped
+# further than LEDGE_JUMP, or a window in front has covered the spot under its feet for
+# COVER_GRACE; and, walking off an end, hops down.
 func _ride_ledge(dt: float) -> void:
 	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null else null
 	var rect: Variant = ledges.rect_of(_ledge_id) if ledge != null else null
 	if ledge == null or not rect is Rect2i or not _usable(ledge):
 		_let_go()
 		return
-	var at := Vector2((rect as Rect2i).position)
-	var moved := at - _ledge_at
+	var now: Rect2i = rect
+	var moved := Vector2(now.position - _ledge_at.position)
+	if now.end.x == _ledge_at.end.x:
+		moved.x = 0.0  # (resized by its left side: the title bar under its feet stays where it was)
 	if moved.length() > LEDGE_JUMP * height:
 		_let_go()
 		return
@@ -1524,7 +1527,7 @@ func _ride_ledge(dt: float) -> void:
 		if toy != Toy.NONE:
 			toy_x += moved.x
 			toy_y += moved.y
-		_ledge_at = at
+	_ledge_at = now
 	_ledge_y = ledge.y
 	_base_y = ledge.y
 	foot_y = ledge.y
@@ -1602,6 +1605,8 @@ func _choose_on_ledge(r: float) -> void:
 # floor), "over" (where its feet come out on top)}, for the nearest window it can get onto (or the
 # window [param id]); {} if there is none.
 func _climb_plan(id: int) -> Dictionary:
+	if ledges == null:
+		return {}  # (perching switched off, perhaps while it walked over to the window)
 	var best := {}
 	var best_far := INF
 	for ledge in ledges.ledges:
@@ -1664,13 +1669,13 @@ func _begin_climb() -> void:
 
 
 # Gives up getting onto the window (it has gone, or can no longer be used): on the floor it just
-# stands there; on the window's side it falls.
+# stands there; on the window's side it falls, or, with gravity off, stands upright where it is.
 func _give_up_climb() -> void:
 	_climb_to = 0
-	if _climb_part == 0:
-		_set_state(State.IDLE, _random_idle(), 0.2)
-	elif _settings.gravity:
+	if _climb_part > 0 and _settings.gravity:
 		drop()
+	else:
+		_set_state(State.IDLE, _random_idle(), 0.2)
 
 
 # The pose (and the clip to show) while getting onto a window: crouching and leaping (part 0), up
