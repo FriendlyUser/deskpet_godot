@@ -196,6 +196,7 @@ func _initialize() -> void:
 	_test_fishing_with_others()
 	_test_fishing_app_more()
 	_test_fishing_shown()
+	_test_nothing_kept_alive()
 
 
 ## The rest of the checks put windows together, which needs the scene tree to be running; it
@@ -2709,15 +2710,21 @@ func _test_languages() -> void:
 	var wanted := {
 		"ja_JP": "ja", "zh_CN": "zh_CN", "zh": "zh_CN", "zh_SG": "zh_CN", "zh_Hans_SG": "zh_CN", "zh_Hans_HK": "zh_CN",
 		"zh-Hans": "zh_CN", "zh_TW": "zh_TW", "zh_HK": "zh_TW", "zh_MO": "zh_TW", "zh_Hant": "zh_TW", "zh-Hant-TW": "zh_TW",
-		"zh_Hant_HK": "zh_TW", "zh_hant": "zh_TW", "ko_KR": "ko", "ko": "ko", "de_DE": "de", "de_AT": "de", "de_CH": "de",
-		"es_ES": "es", "es_MX": "es", "es_419": "es", "es-419": "es", "fr_FR": "fr", "fr_CA": "fr", "fr_BE": "fr",
-		"pt_BR": "en", "it_IT": "en", "": "en",
+		"zh_Hant_HK": "zh_TW", "zh_hant": "zh_TW", "zh_Hant_CN": "zh_TW", "ko_KR": "ko", "ko": "ko", "de_DE": "de", "de_AT": "de",
+		"de_CH": "de", "es_ES": "es", "es_MX": "es", "es_419": "es", "es-419": "es", "fr_FR": "fr", "fr_CA": "fr", "fr_BE": "fr",
+		"sr_Latn_RS": "en", "pt_BR": "en", "it_IT": "en", "": "en",
 	}
 	var picked_wrong := PackedStringArray()
 	for locale: String in wanted.keys():
 		if Labels.best_language(locale) != wanted[locale]:
 			picked_wrong.append("%s gave %s" % [locale, Labels.best_language(locale)])
 	_check(picked_wrong.is_empty(), "the computer's language picks the translation that fits it, Chinese by its script or region: %s" % [picked_wrong])
+	var android := {"zh_TW_#Hant": "zh_TW", "zh_HK_#Hant": "zh_TW", "zh_CN_#Hans": "zh_CN", "zh_SG_#Hans": "zh_CN"}
+	var android_wrong := PackedStringArray()
+	for locale: String in android.keys():
+		if Labels.best_language(locale) != android[locale]:
+			android_wrong.append("%s gave %s" % [locale, Labels.best_language(locale)])
+	_check(android_wrong.is_empty(), "the script decides where there is one, as Android writes it too (zh_TW_#Hant): %s" % [android_wrong])
 	_check(Labels.steam_locale("schinese") == "zh_CN" and Labels.steam_locale("japanese") == "ja"
 		and Labels.steam_locale("klingon") == "", "Steam's language names")
 	var steam_wrong := PackedStringArray()
@@ -2733,6 +2740,16 @@ func _test_languages() -> void:
 		and Labels._parse_translation("// a note\n{\n  \"a\": \"b\", // after\n}") is Dictionary,
 		"a translation file is read quickly as plain JSON after its comments, and a hand-edited one with comments or a comma left over still reads")
 	_check(Labels.resolve("ja") == "ja" and Labels.resolve("xx") == Labels.resolve(""), "a choice the app has is used as it is")
+	_check(Labels.best_of(PackedStringArray(["it_IT", "ja_JP"])) == "ja" and Labels.best_of(PackedStringArray(["it", "en_GB", "ja"])) == "en"
+		and Labels.best_of(PackedStringArray(["pt_BR", "zh-Hans-CN"])) == "zh_CN" and Labels.best_of(PackedStringArray(["nl", "sv_SE"])) == "en"
+		and Labels.best_of(PackedStringArray(["zh_HK", "ja"])) == "zh_TW" and Labels.best_of(PackedStringArray(["nl_BE", "fr_BE"])) == "fr"
+		and Labels.best_of(PackedStringArray(["", "ja"])) == "ja" and Labels.best_of(PackedStringArray()) == "en",
+		"of the user's languages, the first the app has (Italian then Japanese gives Japanese; English counts too)")
+	var from_list := Labels.resolve("", PackedStringArray(["it_IT", "ja_JP"]))
+	var english_first := Labels.resolve("", PackedStringArray(["it", "en_GB", "ja"]))
+	_check(from_list == "ja" and english_first == "en" and Labels.resolve("ja", PackedStringArray(["fr"])) == "ja"
+		and Labels.resolve("", PackedStringArray()) == Labels.best_language(OS.get_locale()),
+		"with no language chosen, the app goes by the user's list (%s, %s)" % [from_list, english_first])
 
 	Labels.use_language("ja")
 	var ja := Labels.read_translation("ja")
@@ -3960,6 +3977,18 @@ func _test_godot_48() -> void:
 	print("Godot 4.8")
 	_check(ProjectSettings.get_setting("input_devices/joypads/ignore_joypad_on_unfocused_application") == true,
 		"a controller does nothing to the app while another program has the focus (a game played with a gamepad)")
+	# On a computer, buddies run all day: Godot's default keeps the screen on, and on Windows the
+	# computer awake too, for as long as the app runs.
+	_check(ProjectSettings.get_setting("display/window/energy_saving/keep_screen_on") == false,
+		"the screen may still turn off, and the computer sleep, while the buddies run")
+	# (On a phone the room is only in front while someone looks at it, and the screen is kept on only
+	# then, as for a game or a video: Android's FLAG_KEEP_SCREEN_ON holds only while it is in front.)
+	_check(ProjectSettings.get_setting_with_override_and_custom_features("display/window/energy_saving/keep_screen_on",
+		PackedStringArray(["mobile"])) == true, "but a phone keeps the room lit while it is in front")
+	_check(ProjectSettings.get_setting("display/window/size/enable_toggle_fullscreen_shortcut") == false,
+		"Alt+Enter does not make the app's window full screen (on by default from Godot 4.8)")
+	_check(int(ProjectSettings.get_setting("rendering/gl_compatibility/item_buffer_size")) == 1024,
+		"the 2D drawing buffers are sized for small windows (1024 items, not 16384)")
 	var words := PackedStringArray(["dance", "dances", "shortcut", "export", "inbox", "wander"])
 	_check(StudioUI.closest("dnace", words)[0] == "dance" and StudioUI.closest("zzzz", words).is_empty(),
 		"the closest word to a typo is found, and nothing for gibberish")
@@ -12598,6 +12627,62 @@ func _test_race_in_the_app() -> void:
 	app.free()
 
 # ---- Fishing ---------------------------------------------------------------------------------
+
+## What the app lets go of is freed: a fishing session that has ended, and the brain of a mate
+## that was taken away. (Each was once bound to itself in its own connection to the app, which kept
+## it, and all it held, for as long as the app ran.) What a mate does still reaches the app.
+func _test_nothing_kept_alive() -> void:
+	print("Memory: what the app lets go of is freed")
+	var app := _quiet_app()
+	app.achievements = _fresh_achievements()
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	for x in [600.0, 1200.0]:
+		var each := _stage_on_two_screens(app, x)
+		app.stages.append(each)
+		app.meet_ups.add(each.brain)
+	var stage := app.stages[1]
+	var pokes := app.achievements.value("pokes")
+	stage.brain.poke()
+	_check(app.achievements.value("pokes") == pokes + 1, "what a mate does still counts towards the achievements")
+	Fishing.wait_scale = 0.02
+	_check(app.start_fishing(stage), "the mate goes fishing")
+	var session: WeakRef = weakref(app.fishing_of(stage))
+	for i in range(30):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	app.stop_fishing(stage)
+	for i in range(60 * 10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if app.fishing.is_empty() and app.catches.is_empty():
+			break
+	Fishing.wait_scale = 1.0
+	# (Outside the tree what is queued to be freed never is: the pond's window and its view go
+	# here, as they would at the end of the frame.)
+	var view := app.get_node_or_null("Fishing")
+	if view != null:
+		view.free()
+	_check(app.fishing.is_empty() and session.get_ref() == null, "a fishing session that has ended is freed")
+	var brain: WeakRef = weakref(stage.brain)
+	var window := stage.window
+	app.remove_mate(stage)
+	stage = null
+	window.free()
+	_check(app.stages.size() == 1 and brain.get_ref() == null, "the brain of a mate that was taken away is freed")
+	# A catch that leant on a mate, then picked up, lets go of that mate: carried, it is out of
+	# the physics for good (and its buddy can be taken away while it holds it).
+	var leant_on := app.stages[0].brain
+	var boot := FishingCatch.make(FishingCatch.Kind.BOOT, Vector2(600.0, 700.0), Vector2.ZERO, leant_on.height, leant_on)
+	boot.set("_leaning", leant_on)
+	boot.set("_leant_on", leant_on)
+	boot.carry()
+	_check(boot.get("_leaning") == null and boot.get("_leant_on") == null and boot.carried,
+		"a catch picked up lets go of the mate it leant on")
+	leant_on = null
+	app.stages[0].window.free()
+	app.library.close_all()
+	app.free()
+
 
 ## A brain of [param id] standing at [param x] on a floor at 900, on a screen 1600 wide.
 func _fisher(library: CharacterLibrary, id: String, clock: BeatClock, conductor: Conductor, x: float) -> MateBrain:

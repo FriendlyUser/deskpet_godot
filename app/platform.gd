@@ -69,12 +69,14 @@ static func ui_scale() -> float:
 ## How many pixels make one "point" on [param screen] of a computer: 1 at 100%, 1.5 at 150%
 ## (Windows' display scaling), 2 on a Retina Mac or a 200% Wayland screen. Each screen can
 ## have its own, so a mate or a window that moves to another screen asks again.
-## [br]- Windows: the screen's DPI / 96. (The DesktopWatch extension makes the app per-monitor
-##   DPI aware, so this is each screen's own; without it Windows reports the main screen's for
-##   all of them and stretches windows on the others.)
+## [br]- Windows: the screen's DPI / 96, which is also Godot's screen scale there since 4.8. (The
+##   DesktopWatch extension makes the app per-monitor DPI aware, so this is each screen's own;
+##   without it Windows reports the main screen's for all of them and stretches windows on the
+##   others.)
 ## [br]- macOS and Wayland: Godot's screen scale.
-## [br]- X11: the scale the desktop set for X11 programs (Xft.dpi, or GDK_SCALE), for every
-##   screen, as X11 has no scale per screen.
+## [br]- X11: the scale the desktop set for X11 programs (Xft.dpi, or GDK_SCALE), or Godot's
+##   screen scale if that is larger (since 4.8 it reads KDE's setting; elsewhere it is 1). The
+##   same for every screen, as X11 has no scale per screen.
 static func screen_scale(screen: int) -> float:
 	if is_mobile():
 		return ui_scale()

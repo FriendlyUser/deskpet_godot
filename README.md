@@ -102,8 +102,8 @@ everything needed to make, change, brand and ship buddies of your own:
   set, Steam is simply off. See [docs/STEAM.md](docs/STEAM.md) for the whole road to a Steam
   release.
 - **A good desktop citizen**: a tray icon, no buttons in the taskbar, "Start when I log in" (off
-  until switched on), a frame-rate limit so a pet that is on screen all day stays light, and the
-  open-source licenses in the help.
+  until switched on), a frame-rate limit so a pet that is on screen all day stays light, the screen
+  and the computer left to sleep as usual, and the open-source licenses in the help.
 - **Out of the way when it should be**: buddies step aside while a full-screen game or video is
   in front, let clicks through their empty space (or every click, in ghost mode), stay sharp on
   every screen of a mixed-DPI desktop, and draw only as often as they need to (less when
@@ -757,10 +757,11 @@ ever sent), saving settings (automatically and by hand), choosing where characte
 Buddy Studio and its Settings page (built without a screen), and adding, updating, replacing
 and unzipping buddies, the files a phone's file picker hands over, the inbox, that damaged
 downloads leave nothing behind, and that the audio driver is "Dummy" exactly while nothing plays
-sound (so a sound added later is not silenced by it). The exit code is 0 when everything passes.
-(While they run, Godot prints a few errors about a damaged `idle.png`: that picture is broken on
-purpose.) Godot must then shut down without a line saying something was "leaked at exit" or is
-"still in use at exit": the automatic build fails on one.
+sound (so a sound added later is not silenced by it). They also check that what the app is done with
+is freed while it runs: the brain of a mate taken away, and a fishing trip that is over. The exit
+code is 0 when everything passes. (While they run, Godot prints a few errors about a damaged
+`idle.png`: that picture is broken on purpose.) Godot must then shut down without a line saying
+something was "leaked at exit" or is "still in use at exit": the automatic build fails on one.
 
 Three more check the app from the outside, on Linux (all three run in the automatic build too):
 
@@ -773,13 +774,15 @@ tests/desktop/quit_check.sh
 The **desktop tour** starts the real app in a window and uses it with a real mouse (through
 `tests/desktop/x11_input.py`): a click, a double-click, a drag and a throw, the right-click menu,
 sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
-left in the inbox, and every tab of Buddy Studio. It fails if anything is left behind when the app
-quits, and it removes the buddies and files it added. The **command-line check** runs every
-option and checks its exit code, what it prints and the files it makes, and that it leaves nothing
-behind when it quits. The **quit check** has five mates switch buddy again and again, then quits
-while their new animations are still being decoded, five times over (`ROUNDS=10 LOAD=1` for ten,
-with every core kept busy): the app must close by itself each time, with none of its background
-work left as Godot shuts down.
+left in the inbox, and every tab of Buddy Studio, which is drawn only when something in it changes.
+It checks that a closed menu, a game of hide and seek and a fishing trip that are over, and the
+brains of mates taken away, are freed; it fails if anything is left behind when the app quits; and
+it removes the buddies and files it added. The **command-line check** runs every option and checks
+its exit code, what it prints and the files it makes, and that it leaves nothing behind when it
+quits. The **quit check** has five mates switch buddy again and again, then quits while their new
+animations are still being decoded, five times over (`ROUNDS=10 LOAD=1` for ten, with every core
+kept busy): the app must close by itself each time, with none of its background work left as Godot
+shuts down.
 
 **How fast it is.** `tools/benchmark.gd` measures how long each buddy takes to load, the brain and
 the drawing per frame, GIF writing and reading, and the whole app with several mates (frame time,
@@ -794,7 +797,10 @@ Drawing the windows is most of what the app costs while it sits on the desktop a
 looks at the mates only as often as what is on screen needs: the Smoothness cap (60 out of the
 box) while a mate moves, 30 while they rest, 15 while they sleep, 5 while they are out of the way
 of a full-screen game, and at most 30 on battery (`BuddyDesktopApp.choose_frame_rate`). A mate is
-drawn again, in its own window only, just when it would look different (`MatePicture`).
+drawn again, in its own window only, just when it would look different (`MatePicture`). Buddy
+Studio's window and the race's are drawn only when something in them changes too (`DrawWhenChanged`;
+on Linux only where a compositor runs, as it must for see-through mates): left to Godot, every
+window is drawn again whenever any one of them is.
 
 ## Exporting (making a program to hand out)
 
@@ -848,6 +854,7 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | Drag files onto a mate, the inbox folder | **Settings > Add a character from a file...** opens the phone's own file picker |
 | Buddy Studio's editors, export, AI and labels tabs | Not on a phone: make and edit characters on a computer |
 | Always on top, click through empty space | Not needed |
+| The screen sleeps and locks as the computer is set to | The screen stays on while the room is in front, as for a game or a video |
 
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
 characters and their settings.
@@ -888,7 +895,13 @@ older one by hand until then.
   the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
 - Click-through on Windows goes through a window region, which also clips drawing, so a small
   see-through square follows the pointer over a mate's empty space (and, in ghost mode, over the
-  mate). On Linux with Wayland, Godot may not support click-through at all.
+  mate). On a Wayland desktop the app runs through XWayland (Godot picks X11 first), where
+  click-through works as under X11. Godot 4.8 can let clicks through on native Wayland too, but
+  there a window can neither place itself nor stay on top, which the mates need.
+- On Linux under X11 (XWayland too), Godot 4.6 and later look for X11 events about 1,000 times a
+  second, in a thread of their own, even while nothing happens (GH-113537, a fix for slow input).
+  In a virtual X server here, that thread took between 2% and 4% of one core while a buddy napped,
+  about as much as the app's own main thread. A project cannot change it.
 - The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
   X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
   the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.

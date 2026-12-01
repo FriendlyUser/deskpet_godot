@@ -181,8 +181,10 @@ func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateS
 	character = app.library.load_character(settings.character)
 	brain = MateBrain.new(app.clock, app.conductor, app.settings, character, _rng)
 	# What the mate does counts towards achievements. (Bound to the app, which outlives every
-	# stage, because a brain can move to another stage: see take_over_from.)
-	brain.happened.connect(app.on_mate_event.bind(brain))
+	# stage, because a brain can move to another stage: see take_over_from. The brain is bound as a
+	# weak reference: the connection belongs to the brain, so binding the brain itself kept it, with
+	# all it holds, until the app quit, long after its mate was taken away.)
+	brain.happened.connect(app.on_brain_event.bind(weakref(brain)))
 	view = MateView.new()
 	view.brain = brain
 	add_child(view)

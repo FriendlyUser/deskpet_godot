@@ -44,8 +44,8 @@ func open(from_tray: bool = false) -> void:
 		_add_item(_popup, Labels.text("menu.call_back"), _stage.app.call_mates_back)
 		_popup.add_separator()
 	_build()
-	# Once the menu has closed, what its items would do is let go of (see forget).
-	_popup.popup_hide.connect(forget, CONNECT_DEFERRED)
+	# Once the menu has closed, it is let go of, with what its items would do (see _closed).
+	_popup.popup_hide.connect(_closed.bind(_popup), CONNECT_DEFERRED)
 	_stage.add_child(_popup)
 	_popup.reset_size()
 	# Inside a room the menu is drawn in the app's own window, so it goes by the window's
@@ -63,6 +63,23 @@ func forget() -> void:
 	_actions.clear()
 	_checklist_keys.clear()
 	_checklist_built_in.clear()
+
+
+## The menu [param popup] has closed (called just after, once an item chosen in it has been
+## carried out): what its items would do is let go of ([method forget]), and the menu and its
+## submenus are freed. The menu is built afresh each time it opens; kept, a closed one was some
+## 130 nodes per mate, doing nothing. A menu opened again since is a new one, and is left alone.
+## ([param popup] is untyped, as it may be a menu freed already.)
+func _closed(popup: Variant) -> void:
+	if not is_instance_valid(popup) or popup != _popup:
+		return
+	forget()
+	_popup.queue_free()
+	_popup = null
+	_moves_menu = null
+	_routines_menu = null
+	_actions_menu = null
+	_checklist = null
 
 
 ## True while the menu (or one of its submenus) is showing.

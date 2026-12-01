@@ -289,13 +289,15 @@ days for each.
 - **Description, tags, languages.** Tags that fit: Casual, Cute, Relaxing, Simulation, Idler,
   Level Editor (Buddy Studio). The app's interface (menus, Buddy Studio, the Settings page,
   the achievements) is in English, Simplified and Traditional Chinese, Japanese, Korean, German,
-  Spanish and French, so tick **Interface** for those eight in the store's language table; the
-  help pages are in English only, and the app has no sound. The translations were made with an
-  AI model and still want a native speaker's eye before launch. Another interface language needs
-  no code, only one more file in `config/translations/`.
-- **System requirements.** Windows 10 or newer (64-bit), macOS (Intel or Apple Silicon), Linux
-  (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility" renderer).
-  Check Godot 4.8's own minimums for macOS.
+  Spanish and French, so tick **Interface** for those eight in the store's language table (and
+  Spanish for Latin America, which gets the same Spanish); the help pages are in English only,
+  and the app has no sound. The translations were made with an AI model and still want a native
+  speaker's eye before launch. Another interface language needs no code, only one more file in
+  `config/translations/`.
+- **System requirements.** Windows 10 or newer (64-bit); macOS 11 (Big Sur) or newer on an Intel
+  Mac, macOS 13 (Ventura) or newer on Apple Silicon (what Godot's Mac export has asked for since
+  4.7.1); Linux (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility"
+  renderer).
 - **Content survey and age rating.** Fill in the content survey, and the free IARC
   questionnaire in Steamworks for age ratings.
 - **AI.** Valve asks every game whether it uses generative AI for anything players see,
