@@ -1959,8 +1959,10 @@ func _perch_run(brain: MateBrain, perches: Perches, seconds: float) -> Dictionar
 
 
 ## [method _perch_run] for several mates at once, until [param done] says so, for at most
-## [param seconds]. Returns true if it did.
-func _perch_run_mates(brains: Array[MateBrain], perches: Perches, seconds: float, done: Callable) -> bool:
+## [param seconds]. Returns true if it did. With [param bumping], the mates bump into each other
+## after every frame, as the app has them do ([method BuddyDesktopApp.bump_mates]).
+func _perch_run_mates(brains: Array[MateBrain], perches: Perches, seconds: float, done: Callable,
+		bumping: bool = false) -> bool:
 	for _i in range(roundi(seconds * 60.0)):
 		_perch_now[0] += 1.0 / 60.0
 		var standing := PackedInt64Array()
@@ -1970,6 +1972,8 @@ func _perch_run_mates(brains: Array[MateBrain], perches: Perches, seconds: float
 		perches.update(1.0 / 60.0, standing, true)
 		for brain in brains:
 			brain.update(1.0 / 60.0)
+		if bumping:
+			MateCrowd.step(brains, 1.0 / 60.0)
 		if done.call():
 			return true
 	return false
@@ -2337,6 +2341,85 @@ func _test_perching() -> void:
 		"and sent down off one with another sitting beside it up there, it gets down (%s, on %d)" % [
 			MateBrain.State.keys()[climber.state], climber.ledge_id()])
 	meet_ups.clear()
+
+	# The same with another mate beside it standing there, wanting company straight away; or sitting
+	# in its way (between it and the foot of the window, or the nearer end of its ledge), with the
+	# mates bumping into each other as in the app: it gets there, and no get-together stops it.
+	# (sent_past sends a mate up onto window 8 from 1000, whose foot is to the right, or down off
+	# window 7 from 700, whose nearer end is to the left, and says where it got to: "up on 8", "down",
+	# or what it was doing instead.)
+	var sent_past := func(up: bool, in_way: bool, standing: bool, bumping: bool) -> String:
+		var mates := MeetUps.new(clock, conductor)
+		var going := _standing_brain(remix, settings, clock, conductor, 1000.0 if up else 700.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1000.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		# (In the way: to the right of it on the floor, to the left of it on the window.)
+		var other_x := going.foot_x + (1.0 if up == in_way else -1.0) * float(going.call("_meeting_gap", other))
+		other.place(other_x, 900.0)
+		for each in pair:
+			each.ledges = perches
+			mates.add(each)
+		if not up:
+			going.place(going.foot_x, 300.0)
+			other.place(other_x, 300.0)
+			for each in pair:
+				each.drop()
+			_perch_run_mates(pair, perches, 5.0, func() -> bool:
+				return going.perched() and other.perched() and going.state != MateBrain.State.FALL \
+						and other.state != MateBrain.State.FALL)
+		for each in pair:
+			each.leave_gathering(false)
+			each.set("_mingle_rest", 0.0)
+			each.sit()
+		if standing:
+			other.wake()
+			other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var met := [false]
+		var arrived := func() -> bool:
+			met[0] = met[0] or going.gathering() != null
+			if up:
+				return going.perched()
+			return not going.perched() and going.on_floor() and going.state != MateBrain.State.FALL
+		var set_off: bool = going.climb_onto(8) if up else going.get_down()
+		var there := set_off and _perch_run_mates(pair, perches, 20.0, arrived, bumping)
+		mates.clear()
+		if there and not met[0] and (going.ledge_id() == 8 if up else going.foot_y == 900.0 and other.perched()):
+			return "up on 8" if up else "down"
+		return "%s at %d, on %d%s" % [MateBrain.State.keys()[going.state], going.foot_x, going.ledge_id(),
+			", at a get-together" if met[0] else ""]
+	var standing_up: String = sent_past.call(true, false, true, false)
+	var standing_down: String = sent_past.call(false, false, true, false)
+	_check(standing_up == "up on 8" and standing_down == "down",
+		"with another standing beside it that wants company straight away, it climbs all the way up (%s), and gets down (%s)" % [
+			standing_up, standing_down])
+	var past_up: String = sent_past.call(true, true, false, true)
+	_check(past_up == "up on 8",
+		"sent up onto a window with another sitting in its way, the mates bumping into each other, it walks past it and climbs up (%s)" % past_up)
+	var past_down: String = sent_past.call(false, true, false, true)
+	_check(past_down == "down",
+		"and sent down off one with another sitting in its way up there, it walks past it and gets down (%s)" % past_down)
+
+	# Turned back on its way down off a window (it walked into a mate carried by the mouse, say, or
+	# one in the air), it gives that up: it may no longer walk off the end, and is not on its way.
+	var turned_back := 0
+	var still_going := 0
+	for k in range(10):
+		var walker := _standing_brain(remix, settings, clock, conductor, 800.0, 20 + k)
+		walker.ledges = perches
+		walker.place(800.0, 300.0)
+		walker.drop()
+		_perch_run(walker, perches, 3.0)
+		var going_down := walker.get_down()
+		_perch_run(walker, perches, 0.5)
+		walker.walk_blocked(walker.walking_direction())
+		if going_down and walker.state == MateBrain.State.WALK:
+			turned_back += 1
+		var along := walker.walk_span()
+		if walker.on_its_way() or along.x < 500.0 or along.y > 1100.0:
+			still_going += 1
+	_check(turned_back > 0 and still_going == 0,
+		"turned back on its way down off a window, it is no longer on its way, nor may it walk off the end (%d of 10 turned back, %d still going)" % [
+			turned_back, still_going])
 
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()

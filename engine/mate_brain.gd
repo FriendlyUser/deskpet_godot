@@ -1899,12 +1899,14 @@ func bump(side: int, strength: float) -> void:
 
 
 ## The mate walked into another one on [param side] (+1: it is to the right): it turns round
-## and walks back the way it came, or, with no room behind it, stops. Nothing happens unless
-## it is walking that way.
+## and walks back the way it came, or, with no room behind it, stops. Either way it gives up
+## where it was going: over to another mate, or up onto a window or down off one. Nothing happens
+## unless it is walking that way.
 func walk_blocked(side: int) -> void:
 	if walking_direction() == 0 or walking_direction() != side:
 		return
 	_visiting = null  # (a mate going over to another gives up: otherwise it heads straight back)
+	_step_off = 0  # (and one walking off the end of its window stays up on it)
 	var span := walk_span()
 	var room := (_base_x - span.x) if side > 0 else (span.y - _base_x)
 	if room >= height and _rng.randf() < 0.75:
@@ -2970,7 +2972,7 @@ func _meeting_gap(other: MateBrain) -> float:
 ## screen, or the room) and on the same floor, and not busy (on its way up onto a window or down off
 ## one, it is).
 func open_to(asker: MateBrain) -> bool:
-	if playing or _on_its_way() or not MateCrowd.same_place(self, asker) \
+	if playing or on_its_way() or not MateCrowd.same_place(self, asker) \
 			or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height) or _ledge_id != asker.ledge_id():
 		return false
 	if _gathering != null:
@@ -2978,10 +2980,11 @@ func open_to(asker: MateBrain) -> bool:
 	return _mingle_rest <= 0.0 and (state == State.IDLE or state == State.WALK or state == State.SIT)
 
 
-# True while the mate is on its way up onto a window ([method climb_onto]) or down off one
-# ([method get_down]): it goes all the way, as it was sent (from its menu, say), and does not stop on
-# the way to get together with another mate.
-func _on_its_way() -> bool:
+## True while the mate is on its way up onto a window ([method climb_onto]) or down off one
+## ([method get_down]): it goes all the way, as it was sent (from its menu, say). It does not stop on
+## the way to get together with another mate, and it walks past the mates on its floor rather than
+## bumping into them (see [method MateCrowd.passing]).
+func on_its_way() -> bool:
 	return _climb_to != 0 or _step_off != 0
 
 
@@ -2994,7 +2997,7 @@ func _mingle(others: MeetUps) -> void:
 		# Not wanted; or the party is on, and everyone is dancing already.
 		leave_gathering(false)
 		return
-	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK) or _on_its_way():
+	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK) or on_its_way():
 		return
 
 	var nearest: MateBrain = null
