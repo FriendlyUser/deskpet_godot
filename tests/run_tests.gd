@@ -171,6 +171,7 @@ func _initialize() -> void:
 	_test_redraws()
 	_test_resting_stage()
 	_test_desktop_stage()
+	_test_aside_for_games()
 	_test_drawing_in_one_go()
 	_test_drawing_on_the_canvas()
 	_test_drawn_in_place()
@@ -2937,9 +2938,14 @@ func _test_timers() -> void:
 	_run_stage(stage, 4.0)
 
 	# The settings saved at the end of a stretch of focus are passed on, as after any change
-	# (AppSettings.changed: BuddyDesktopApp.apply_settings). A mate stepped aside for a full-screen game
-	# on the other screen stays aside. So does the main window's mate, whose window is moved off the
-	# screen where it cannot be minimised (see MateStage.set_paused).
+	# (AppSettings.changed: BuddyDesktopApp.apply_settings), and the app asks again which mates are in
+	# a full-screen game's way. A mate stepped aside for a game on the other screen stays aside, with its
+	# window off the screen, as the main window's is where it cannot be minimised.
+	# What this reaches: the app deciding by MateStage.screen_rect() while the window is off the screen.
+	# What it cannot: the main window. This app is not in the scene tree, so the stage has a window of
+	# its own, which set_paused hides, and its move off the screen is made here by hand, after
+	# set_paused: how and when set_paused moves the main window is not run. The desktop tour does that,
+	# with the app's real main window (_aside_for_games in tests/desktop/desktop_tour.gd).
 	var games := _quiet_app()
 	games.settings.changed.connect(games.apply_settings)  # (as BuddyDesktopApp._watch_settings has it)
 	var aside := _stage_on_two_screens(games, 600.0)
@@ -7945,6 +7951,80 @@ func _test_desktop_stage() -> void:
 			carried.window.free()
 	_check(landed == tries, "carried onto the next screen and let go, it lands there, on its floor (%d of %d)" % [landed, tries])
 	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+
+## Mates stepped aside for a full-screen game ([method MateStage.set_paused]): the app goes by where
+## each would be shown, from its brain and its size ([method MateStage.screen_rect]), not by its
+## window, which is out of sight meanwhile. Called back, or made smaller, while it is aside, a mate
+## comes back once it is clear of the game; one called back into the game's way steps aside at once;
+## and the window of one that stays aside is left where it is. (These mates have windows of their
+## own, which set_paused hides. The app's main window, which it moves off the screen where it cannot
+## be minimised, is in the desktop tour: _aside_for_games in tests/desktop/desktop_tour.gd.)
+func _test_aside_for_games() -> void:
+	print("Mates aside for a full-screen game")
+	var app := _quiet_app()
+	app.settings.changed.connect(app.apply_settings)  # (as BuddyDesktopApp._watch_settings has it)
+	app.settings.pause_for_fullscreen = true
+	app.fullscreen = FullscreenWatch.new()
+	var first := _stage_on_two_screens(app, 1500.0)
+	var second := _stage_on_two_screens(app, 400.0)
+	app.stages.append_array([first, second])
+	var left := Rect2i(0, 0, 960, 1080)
+	var right := Rect2i(960, 0, 960, 1080)
+
+	# A game on the right half of the left-hand screen, where the first mate is. Called back, the mates
+	# are dropped in a third and two thirds of the way across: the first clear of the game, the second
+	# in its way.
+	app.fullscreen.covered = [right]
+	app._apply_fullscreen()
+	var first_aside := first.paused and not second.paused
+	app.call_mates_back()
+	_check(first_aside and not first.paused and first.window.visible and not right.intersects(first.screen_rect()),
+		"called back while aside for a game, a mate dropped in clear of it comes back at once (at %d)" % first.brain.foot_x)
+	_check(second.paused and not second.window.visible,
+		"and one dropped into the game's way steps aside at once (at %d)" % second.brain.foot_x)
+
+	# A game on the left half instead, with the first mate standing there: it steps aside, and its window
+	# is moved off the screen, as the main window's is where it cannot be minimised (by hand: this one
+	# is hidden). Called back, it is dropped in further along (a third of the way across), still in the
+	# game's way: it stays aside, and its window is left where it is, to be put where the mate is as
+	# the mate comes back.
+	first.brain.place(300.0, first.brain.floor_y)
+	first.brain.wake()
+	for i in range(5):
+		first._process(1.0 / 60.0)
+	app.fullscreen.covered = [left]
+	app._apply_fullscreen()
+	first.window.position = Vector2i(-20000, -20000)
+	app.call_mates_back()
+	_check(first.paused and first.window.position == Vector2i(-20000, -20000) and is_equal_approx(first.brain.foot_x, 640.0)
+		and left.intersects(first.screen_rect()) and not second.paused,
+		"called back into the game's way, it stays aside, and its window is left off the screen (%s)" % first.window.position)
+
+	# Twice its size, standing where its window reaches 10 pixels into the game, it steps aside. Made its
+	# own size again meanwhile (Size in its menu: saved, and the settings passed on), it would be clear
+	# of the game, and it comes back.
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	first.set_scale(2.0)
+	first.brain.place(960.0 + first.window.size.x / 2.0 - 10.0, first.brain.floor_y)
+	first.brain.wake()
+	for i in range(5):
+		first._process(1.0 / 60.0)
+	var big := first.screen_rect()
+	app.fullscreen.covered = [left]
+	app._apply_fullscreen()
+	var big_aside := first.paused and left.intersects(big)
+	first.set_scale(1.0)
+	_check(big_aside and not first.paused and not left.intersects(first.screen_rect()),
+		"twice its size it steps aside (its window %s), and made its own size again it comes back (%s)" % [big, first.screen_rect()])
+
+	app.fullscreen.free()
+	app.fullscreen = null
+	for each: MateStage in [first, second]:
+		each.window.free()
+	app.library.close_all()
 	app.free()
 
 
