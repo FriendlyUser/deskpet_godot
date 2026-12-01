@@ -24,8 +24,9 @@ const HATS := ["party", "crown", "top_hat", "cowboy", "witch", "bobble", "chef",
 ## How far down the head a hat comes, as a share of its width: it sits on the head, not on top of
 ## the hair's very tip.
 const SINK := 0.1
-## How wide (pixels) a hat is drawn to measure how tall it is ([method height_of]): wide enough that
-## the smooth rim round each shape, a pixel wide at any size, hardly counts.
+## How wide (pixels) a hat is drawn to measure how tall and how wide it is ([method height_of],
+## [method side_of]): wide enough that the smooth rim round each shape, a pixel wide at any size,
+## hardly counts.
 const MEASURED_WIDTH := 1000.0
 
 const PARTY := Color("#ff6fb1")
@@ -65,9 +66,9 @@ const OUTLINE := Color(0.12, 0.1, 0.14, 0.55)
 ## tests).
 static var worked_out := 0
 
-# How tall each hat is (see height_of), worked out the first time it is asked for: hat -> its height
-# as a share of its width.
-static var _heights := {}
+# How big each hat is (see height_of and side_of), worked out the first time it is asked for: hat ->
+# Vector2(how far it reaches to its further side, how tall it is), as shares of its width.
+static var _sizes := {}
 
 
 ## A hat kept to be drawn again and again ([method add_kept]): its shapes, worked out for the hat and
@@ -165,18 +166,32 @@ static func add(batch: ShapeBatch, hat: String, width: float, xform: Transform2D
 ## worked out once for each hat, [constant MEASURED_WIDTH] pixels wide, and kept. 0 for "" or a hat
 ## it does not know.
 static func height_of(hat: String) -> float:
-	var known: Variant = _heights.get(hat)
+	return _size_of(hat).y
+
+
+## How far [param hat] reaches out to the side of the middle of its base, on whichever side it reaches
+## further, as a share of its width: from a third (the party hat) to nearly all of it (the cowboy hat's
+## brim), for making room for it in the mate's window (see [method MateView.hat_overhang]). Worked out
+## with [method height_of]. 0 for "" or a hat it does not know.
+static func side_of(hat: String) -> float:
+	return _size_of(hat).x
+
+
+# How far hat reaches to its further side and how tall it is, as shares of its width (see side_of and
+# height_of): from its shapes, MEASURED_WIDTH pixels wide, the first time it is asked for.
+static func _size_of(hat: String) -> Vector2:
+	var known: Variant = _sizes.get(hat)
 	if known != null:
 		return known
 	if not HATS.has(hat):
-		return 0.0
+		return Vector2.ZERO
 	var shapes := ShapeBatch.new()
 	add(shapes, hat, MEASURED_WIDTH, Transform2D.IDENTITY)
-	var top := 0.0
+	var size := Vector2.ZERO
 	for corner in shapes.vertices:
-		top = minf(top, corner.y)
-	_heights[hat] = -top / MEASURED_WIDTH
-	return _heights[hat]
+		size = Vector2(maxf(size.x, absf(corner.x)), maxf(size.y, -corner.y))
+	_sizes[hat] = size / MEASURED_WIDTH
+	return _sizes[hat]
 
 
 # A cone from a base [param w] wide at [param base_y] up to a tip at [param tip_y], leaning to the

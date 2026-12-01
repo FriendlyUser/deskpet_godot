@@ -48,9 +48,17 @@ const CHIP_WAIT_MS := 900
 const NOTE_LINES := 3
 ## How much further (in character heights) a hat may reach from the middle of the body than from
 ## where it usually sits (see [method hat_reach]): in some of a buddy's pictures its head is higher
-## than it usually is (Twiga's, up on her hind legs to walk, by 0.15), a wide hat (the bow) reaches
-## further out at its sides than at its top, and the body stretches as it flips.
-const HAT_SLACK := 0.2
+## than it usually is (Twiga's, up on her hind legs to walk, by 0.15; Biscuit's bobs up by 0.1 as he
+## stands about), a wide hat (the bow) reaches further out at its sides than at its top, and the body
+## stretches as it flips and leans when it is poked.
+const HAT_SLACK := 0.25
+## How high above the feet (in character heights) the middle of the body is while a hat turned with
+## it can still point straight up: in a somersault off the trampoline with a hop on top, up to 1.2
+## heights while the mate is turned less than a sixth of the way over. (Further over, the middle goes
+## a little higher, but the hat, whose far points are within an eighth of a turn of the way its head
+## points, no longer points straight up.) The hat then reaches [method hat_reach] above it: room the
+## window leaves (see [method MateStage._apply_layout]).
+const TURNED_MIDDLE := 1.2
 
 ## The hat the mate wears ([constant HatArt.HATS]; "" for none) and the colour variant it is shown
 ## in ([constant ColourVariants.VARIANTS]; "" for its own colours): see [method set_look].
@@ -156,12 +164,24 @@ func hat_room() -> float:
 ## How far the mate's hat may reach from the middle of its body, in character heights (0 with none):
 ## half a height up to the top of the mate, [method hat_room] above that, and [constant HAT_SLACK]
 ## more. The body turns round its middle ([method MateRenderer.body_transform]), so on its side
-## (climbing up a window) the hat points that far out to the side, and upside down (a cartwheel)
-## that far down: the room its window leaves round it (see [method MateStage._apply_layout]).
+## (climbing up a window) the hat points that far out to the side, upside down (a cartwheel) that far
+## down, and part way over (a somersault) that far up: the room its window leaves round it (see
+## [method MateStage._apply_layout]).
 func hat_reach() -> float:
 	if hat == "" or character == null:
 		return 0.0
 	return 0.5 + hat_room() + HAT_SLACK
+
+
+## How far the mate's hat sticks out past the sides of its head, in character heights (0 with none,
+## or with a hat no wider than the head): a brim, or a bow's loop. The window leaves that much more
+## room at each side than it does without a hat, for a head that comes near its side (Biscuit's, as
+## he dashes about in his zoomies, leaning out further when he is poked): see
+## [method MateStage._apply_layout].
+func hat_overhang() -> float:
+	if hat == "" or character == null:
+		return 0.0
+	return maxf(0.0, HatArt.side_of(hat) - 0.5) * character.hat_width
 
 
 ## The colour variant as it applies to the character now, or null for its own colours.

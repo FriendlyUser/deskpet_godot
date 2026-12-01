@@ -26,6 +26,11 @@ extends Node
 ##   fall through. Nothing is cut off anywhere else.
 ## [br]"Let every click through" (ghost mode, from the tray icon's menu) lets every click through,
 ## the mate too, and fades the mate while the pointer is near.
+## [br]With "Click through empty space" off, the whole window takes clicks, but for the room a tall
+## hat has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
+## swinging round in a cartwheel, and it lies over the taskbar (or over the window the mate perches
+## on), which keeps its clicks. On Windows a small hole follows the pointer there, as it does over
+## the empty part with the switch on.
 ##
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
@@ -247,9 +252,9 @@ func apply_look() -> bool:
 	var colour := settings.colour if Features.in_build("colours") else ""
 	if hat == view.hat and colour == view.colour:
 		return false
-	var room := view.hat_room()
+	var hat_was := view.hat
 	view.set_look(hat, colour)
-	if not is_equal_approx(room, view.hat_room()):
+	if hat != hat_was:
 		_apply_layout()
 	return true
 
@@ -261,11 +266,16 @@ func _apply_layout() -> void:
 	# A hat turns with the body, round the middle of it (see MateView.hat_reach). On its side, it
 	# points out sideways as far as it reaches. Upside down, in a cartwheel, it points down from the
 	# middle of the body, then 0.6 heights above the feet, and can reach further below them than the
-	# shadow does (0.14 heights).
+	# shadow does (0.14 heights). Part way over, in a somersault off the trampoline, it points up from
+	# the middle of the body, then up to MateView.TURNED_MIDDLE above the feet: higher than it reaches
+	# upright, its room above the mate's own height. (Without a hat the window reaches 1.81 heights
+	# above the feet.) And a brim sticks out past the sides of the head, wherever the head goes.
 	var reach := view.hat_reach()
 	var deeper := maxf(0.0, reach - 0.6 - 0.14)
-	_stage_w = ceili(maxf(maxf(1.7 * h, (character.aspect_ratio + 1.0) * h), 2.0 * reach * h))
-	_stage_h = ceili((1.95 + view.hat_room() + deeper) * h)
+	var higher := maxf(view.hat_room(), MateView.TURNED_MIDDLE + reach - 1.81) if reach > 0.0 else 0.0
+	var wide := maxf(1.7 * h, (character.aspect_ratio + 1.0) * h) + 2.0 * view.hat_overhang() * h
+	_stage_w = ceili(maxf(wide, 2.0 * reach * h))
+	_stage_h = ceili((1.95 + higher + deeper) * h)
 	_feet_y = _stage_h - roundi((0.14 + deeper) * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
 		window.size = Vector2i(_stage_w, _stage_h)
@@ -559,8 +569,19 @@ func _update_click_through(fade: bool = true) -> void:
 
 	var polygon := PackedVector2Array()
 	var pass_all := false
-	if _pressed or (not app.settings.click_through and not ghost):
+	if _pressed:
 		pass  # the whole window takes clicks
+	elif not app.settings.click_through and not ghost:
+		# So does the whole window, but for what lies below the mate's shadow: room only a tall hat
+		# reaches (see "Letting clicks through" at the top).
+		var shadow_end := _feet_y + roundi(0.14 * brain.height)
+		if shadow_end >= _stage_h:
+			pass  # (none: a mate without a hat)
+		elif not Platform.click_through_clips_drawing():
+			polygon = rect_polygon(Rect2i(0, 0, window.size.x, shadow_end))
+		elif inside_window and pointer.y >= shadow_end:
+			var below := _hole_for(pointer, points, false)
+			polygon = keyhole(window.size, Rect2i(Vector2i(below.position.round()), Vector2i(below.size.round())))
 	elif not Platform.click_through_clips_drawing():
 		if ghost:
 			pass_all = true
