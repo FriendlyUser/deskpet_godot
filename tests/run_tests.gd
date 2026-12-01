@@ -2592,11 +2592,13 @@ func _test_timers() -> void:
 		"Timer comes after Remind me to take breaks, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
 
 	# Counting is resting: a minute with a timer costs no more drawing than one without, as the chip
-	# is drawn along with the mate's own frames.
+	# is drawn along with the mate's own frames. (The mate is woken before the second minute: awake for
+	# two minutes, it might take a nap of its own, see MateBrain._choose_next.)
 	for i in range(90):
 		stage.view._process(1.0 / 30.0)
 		stage._process(1.0 / 30.0)
 	var plain := _timer_minute(stage, timers)
+	brain.wake()
 	timers.start(brain, 25)
 	var counting := _timer_minute(stage, timers)
 	print("        (a minute standing about: drawn %d times; with a timer counting down: %d, its chip changing %d times, %d drawings for the chip alone)"
