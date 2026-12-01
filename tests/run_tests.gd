@@ -1958,6 +1958,23 @@ func _perch_run(brain: MateBrain, perches: Perches, seconds: float) -> Dictionar
 	return seen
 
 
+## [method _perch_run] for several mates at once, until [param done] says so, for at most
+## [param seconds]. Returns true if it did.
+func _perch_run_mates(brains: Array[MateBrain], perches: Perches, seconds: float, done: Callable) -> bool:
+	for _i in range(roundi(seconds * 60.0)):
+		_perch_now[0] += 1.0 / 60.0
+		var standing := PackedInt64Array()
+		for brain in brains:
+			if brain.ledge_id() != 0 and not standing.has(brain.ledge_id()):
+				standing.append(brain.ledge_id())
+		perches.update(1.0 / 60.0, standing, true)
+		for brain in brains:
+			brain.update(1.0 / 60.0)
+		if done.call():
+			return true
+	return false
+
+
 ## One frame of [param app]'s mates, [param dt] seconds long, in the order the app runs them: its
 ## Perches first (see [member Node.process_priority]), then every stage.
 func _perch_app_frame(app: BuddyDesktopApp, dt: float) -> void:
@@ -2287,6 +2304,39 @@ func _test_perching() -> void:
 		"perching switched off on its way to a window, it gives up the climb and stands there (%s, at %d)" % [
 			MateBrain.State.keys()[brain.state], brain.foot_x])
 	brain.ledges = perches
+
+	# Sent up onto a window, or down off one (from its menu, say), with another mate sitting beside it
+	# and no get-together between them yet: it goes all the way, and does not stop on the way to say
+	# hello; nor does the other one call it over.
+	var meet_ups := MeetUps.new(clock, conductor)
+	var climber := _standing_brain(remix, settings, clock, conductor, 1000.0, 3)
+	var neighbour := _standing_brain(remix, settings, clock, conductor, 1000.0, 4)
+	var both: Array[MateBrain] = [climber, neighbour]
+	neighbour.place(1000.0 - float(climber.call("_meeting_gap", neighbour)), 900.0)
+	for each in both:
+		each.ledges = perches
+		meet_ups.add(each)
+		each.sit()
+	var climbed := climber.climb_onto(8) and _perch_run_mates(both, perches, 20.0, func() -> bool: return climber.perched())
+	_check(climbed and climber.ledge_id() == 8 and climber.get("_gathering") == null,
+		"sent up onto a window with another mate sitting beside it, it climbs all the way up (%s, on %d)" % [
+			MateBrain.State.keys()[climber.state], climber.ledge_id()])
+	for each in both:
+		each.place(700.0 + (0.0 if each == climber else float(climber.call("_meeting_gap", neighbour))), 300.0)
+		each.drop()
+	var both_up := _perch_run_mates(both, perches, 5.0, func() -> bool:
+		return climber.perched() and neighbour.perched() and climber.state != MateBrain.State.FALL \
+				and neighbour.state != MateBrain.State.FALL)
+	for each in both:
+		each.leave_gathering(false)
+		each.set("_mingle_rest", 0.0)
+		each.sit()
+	var got_down := climber.get_down() and _perch_run_mates(both, perches, 20.0, func() -> bool:
+		return not climber.perched() and climber.on_floor() and climber.state != MateBrain.State.FALL)
+	_check(both_up and got_down and climber.foot_y == 900.0 and neighbour.perched(),
+		"and sent down off one with another sitting beside it up there, it gets down (%s, on %d)" % [
+			MateBrain.State.keys()[climber.state], climber.ledge_id()])
+	meet_ups.clear()
 
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()
@@ -4835,6 +4885,18 @@ func _submenu_texts(stage: MateStage, name: String) -> PackedStringArray:
 	menu.forget()
 	popup.free()
 	return texts
+
+
+## The id of the item [param item] in the submenu called [param submenu] of the mate's menu
+## [param popup], as a click on it would give it to the menu; -1 if there is none.
+func _submenu_item_id(popup: PopupMenu, submenu: String, item: String) -> int:
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null and popup.get_item_text(i) == submenu:
+			for k in range(sub.item_count):
+				if sub.get_item_text(k) == item:
+					return sub.get_item_id(k)
+	return -1
 
 
 ## A build with [param off] left out (feature ids).
@@ -13376,8 +13438,9 @@ func _test_race_in_the_app() -> void:
 # ---- Fishing ---------------------------------------------------------------------------------
 
 ## What the app lets go of is freed: a fishing session that has ended, and the brain of a mate
-## that was taken away. (Each was once bound to itself in its own connection to the app, which kept
-## it, and all it held, for as long as the app ran.) What a mate does still reaches the app.
+## that was taken away, up on another program's window, in a hat and colours, with a timer chosen in
+## its menu. (Each was once bound to itself in its own connection to the app, which kept it, and all
+## it held, for as long as the app ran.) What a mate does still reaches the app.
 func _test_nothing_kept_alive() -> void:
 	print("Memory: what the app lets go of is freed")
 	var app := _quiet_app()
@@ -13410,12 +13473,38 @@ func _test_nothing_kept_alive() -> void:
 	if view != null:
 		view.free()
 	_check(app.fishing.is_empty() and session.get_ref() == null, "a fishing session that has ended is freed")
+	# Up on another program's window, in a hat and colours, with a timer chosen in its menu (built as
+	# open() builds it, and closed as the real one closes): none of that keeps the mate either.
+	app.mate_timers()
+	DesktopInfo.fake = {"windows": [_window(7, Rect2i(1000, 600, 600, 300))]}
+	app.apply_perching()
+	stage.brain.place(1200.0, 300.0)
+	stage.brain.drop()
+	for _i in range(180):
+		_perch_app_frame(app, 1.0 / 60.0)
+	stage.set_hat("party")
+	stage.set_colour("mint")
+	var menu: MateMenu = stage.get("_menu")
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var ten := _submenu_item_id(popup, Labels.text("menu.timer"), Labels.text("menu.timer_minutes", {"minutes": 10}))
+	if ten >= 0:
+		menu.call("_on_id_pressed", ten)
+	menu.call("_closed", popup)
+	popup.free()  # (queued to be freed by the menu: see above)
+	var countdown: WeakRef = weakref(app.timers.of(stage.brain))
+	_check(stage.brain.perched() and stage.view.hat == "party" and stage.view.colour == "mint" and countdown.get_ref() != null
+		and menu.get("_popup") == null, "a mate up on a window, in a hat and colours, with a timer chosen in its menu")
+	menu = null
 	var brain: WeakRef = weakref(stage.brain)
 	var window := stage.window
 	app.remove_mate(stage)
 	stage = null
 	window.free()
-	_check(app.stages.size() == 1 and brain.get_ref() == null, "the brain of a mate that was taken away is freed")
+	_check(app.stages.size() == 1 and brain.get_ref() == null and countdown.get_ref() == null,
+		"the brain of a mate that was taken away is freed, and its timer")
+	DesktopInfo.fake = {}
 	# A catch that leant on a mate, then picked up, lets go of that mate: carried, it is out of
 	# the physics for good (and its buddy can be taken away while it holds it).
 	var leant_on := app.stages[0].brain
