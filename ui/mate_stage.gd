@@ -262,7 +262,8 @@ func apply_look() -> bool:
 
 
 ## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip, with room for
-## its hat in every pose. Tells the brain how much room a window it perches on must leave above it.
+## its hat in every pose. Tells the brain how much room a window it perches on must leave above it,
+## and how far its own window reaches out to each side (a pond it fishes at keeps clear of that).
 func _apply_layout() -> void:
 	var h := clampf(character.preferred_height * settings.scale, 24.0, 1200.0) * _scaling
 	# Without a hat the window reaches 1.81 heights above the feet, room for a backflip, and 0.14
@@ -281,7 +282,8 @@ func _apply_layout() -> void:
 		higher = MateView.TURNED_MIDDLE + reach - 1.81
 		deeper = reach - 0.6 - 0.14
 	var wide := maxf(1.7 * h, (character.aspect_ratio + 1.0) * h) + 2.0 * view.hat_overhang() * h
-	_stage_w = ceili(maxf(wide, 2.0 * reach * h))
+	var across := maxf(wide, 2.0 * reach * h)
+	_stage_w = ceili(across)
 	_stage_h = ceili((1.95 + higher + deeper) * h)
 	_feet_y = _stage_h - roundi((0.14 + deeper) * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
@@ -289,6 +291,10 @@ func _apply_layout() -> void:
 		redraw()
 	brain.height = h
 	brain.headroom = MateBrain.LEDGE_HEADROOM + view.hat_room()
+	# (Only with a hat: with none, the pond keeps clear of a window of the usual width, exactly where
+	# it always has. And the width before it is rounded up to whole pixels: the pond's margin allows
+	# for that. See Fishing.pond_gap.)
+	brain.side_room = across / (2.0 * h) if reach > 0.0 else 0.0
 	view.character_height = h
 
 

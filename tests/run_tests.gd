@@ -196,6 +196,7 @@ func _initialize() -> void:
 	_test_fishing_with_others()
 	_test_fishing_app_more()
 	_test_fishing_shown()
+	_test_fishing_in_a_hat()
 	_test_nothing_kept_alive()
 
 
@@ -16118,6 +16119,272 @@ func _test_fishing_shown() -> void:
 	stage.window.free()
 	app.library.close_all()
 	app.free()
+
+
+## Fishing in a hat, on the desktop. A hat makes the mate's window wider (see
+## MateStage._apply_layout), and the pond keeps clear of the window it has: the rod and the line are
+## drawn whole, every part of them in the mate's window or in the pond's. A hat put on as it
+## fishes, or on its way to fish, never leaves its pond under its window.
+func _test_fishing_in_a_hat() -> void:
+	print("Fishing: in a hat")
+	var app := _quiet_app()
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	var stage := _stage_on_two_screens(app, 960.0)
+	app.stages.append(stage)
+	var kori := stage.character as SpriteCharacter
+	kori.load_now(true)  # (its fishing clips read, so that its rod is in its hand from the start)
+	Fishing.wait_scale = 0.02
+	var b := stage.brain
+	var h := b.height
+	var bare := maxf(0.85, 0.5 * (clampf(kori.aspect_ratio, 0.3, 2.5) + 1.0)) + 0.06  # (as it always was)
+
+	# Kori fishes with no hat, in a cowboy hat (a wide brim) and in a party hat (a tall one), each way
+	# round, through the cast, the wait, the bite, reeling in and landing its catch, to fetching it
+	# and casting again. (Each trip with the same wait, catch and throw every time.)
+	var cut := PackedStringArray()
+	var placed := PackedStringArray()
+	var banks := PackedStringArray()
+	var trips := 0
+	var least_seen := 1000000  # (the fewest frames of a trip in which the rod and both windows were there to look at)
+	for hat: String in ["", "cowboy", "party"]:
+		for side: int in [1, -1]:
+			var look := "%s facing %s" % [hat if hat != "" else "no hat", "right" if side > 0 else "left"]
+			stage.set_hat(hat)
+			b.place(960.0, b.floor_y)
+			b.wake()
+			for i in range(10):
+				stage._process(1.0 / 60.0)
+				app._process(1.0 / 60.0)
+			b.face(side)  # (turned just before it plans: standing about, it faces as its pose says)
+			if not app.start_fishing(stage):
+				placed.append("%s: did not go fishing" % look)
+				continue
+			var session := app.fishing_of(stage)
+			session.set("_rng", _seeded(40 + trips))
+			trips += 1
+			# Its pond: as far off as it always was with no hat; with one, further off, clear of the
+			# window it has.
+			var gap := float(session.get("_gap"))
+			if session.side != side or (hat == "" and gap != bare) or (hat != "" and gap <= bare) \
+					or Rect2(stage.screen_rect()).intersects(session.pond):
+				placed.append("%s: %.3f heights off (%.3f with no hat), window %s, pond %s" % [look, gap, bare, stage.screen_rect(), session.pond])
+			var worst := {}
+			var seen := 0
+			var lay := Vector2.INF
+			var back := false
+			for i in range(60 * 30):
+				stage._process(1.0 / 60.0)
+				app._process(1.0 / 60.0)
+				if session.holding():
+					var out := _rod_outside(app, stage, session)
+					seen += 1 if out >= 0.0 else 0
+					var phase: String = Fishing.Phase.keys()[session.phase]
+					if out > 0.0:
+						worst[phase] = maxf(out, float(worst.get(phase, 0.0)))
+				if session.carrying != null and lay == Vector2.INF:
+					lay = session.get("_pick_from")
+				if session.catches >= 1 and session.phase == Fishing.Phase.WAITING:
+					back = absf(b.foot_x - (session.get("_stood") as Vector2).x) <= 0.05 * h
+					break
+			least_seen = mini(least_seen, seen)
+			if not worst.is_empty():
+				cut.append("%s: %s" % [look, worst])
+			if hat != "":
+				# (Its catch, flicked out of the water towards it, lay on the bank, where it went to get it.)
+				var near := session.pond.position.x if session.side > 0 else session.pond.end.x
+				if lay == Vector2.INF or (near - lay.x) * session.side <= 0.0 or not back:
+					banks.append("%s: picked up at %s, pond from %.0f, back at its spot %s" % [look, lay, near, back])
+			app.stop_fishing(stage)
+			for i in range(60):
+				stage._process(1.0 / 60.0)
+				app._process(1.0 / 60.0)
+			for c in app.catches:
+				c.fading = FishingCatch.FADE_SECONDS
+			app._process(1.0 / 60.0)
+	_check(trips == 6 and placed.is_empty(),
+		"with no hat its pond is as far off as ever (%.3f heights); in a cowboy hat or a party hat it is further off, clear of the wider window, either way round: %s" % [bare, placed])
+	_check(trips == 6 and least_seen >= 300 and cut.is_empty(),
+		"with no hat, in a cowboy hat or in a party hat, either way round, every point of the rod and the line is drawn in the mate's window or the pond's, from the cast to the next (%d frames or more each time): %s" % [least_seen, cut])
+	_check(banks.is_empty(), "in a hat, its catch lands on the bank, out of the water, and it fetches it from there and goes back to its spot: %s" % [banks])
+
+	# The wider gap must fit beside it too: near the screen's edge, where a pond as far off as with no
+	# hat would fit in front of it, one clear of the party hat's window does not, and it fishes the
+	# other way.
+	stage.set_hat("")
+	var edge_x := b.right_x - (Fishing.pond_gap(b) + Fishing.POND_WIDTH + Fishing.POND_MARGIN + 0.1) * h
+	b.place(edge_x, b.floor_y)
+	b.face(1)
+	var bare_plan := Fishing.plan(b)
+	stage.set_hat("party")
+	var party_plan := Fishing.plan(b)
+	var party_room := b.side_room  # (how far its window reaches out to its sides in the party hat)
+	_check(bare_plan.get("side") == 1 and party_plan.get("side") == -1 and is_equal_approx(float(party_plan.get("x", 0.0)), edge_x)
+		and float(party_plan.get("gap", 0.0)) == Fishing.pond_gap(b) and Fishing.pond_gap(b) > bare,
+		"near the screen's edge, a pond that would fit in front of it with no hat does not in a party hat, and it fishes the other way (%s, %s)" % [bare_plan, party_plan])
+	# And another buddy fishing beside it keeps clear of all it takes up, its wider gap included,
+	# wherever it starts from, in a hat or not.
+	b.place(960.0, b.floor_y)
+	b.wake()
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	b.face(1)
+	app.start_fishing(stage)
+	var first := app.fishing_of(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var taken := first.span()
+	var clashes := PackedStringArray()
+	if taken.x > b.foot_x - MateCrowd.half_width(b) or taken.y < first.pond.end.x:
+		clashes.append("its own %s leaves out its back or its pond %s" % [taken, first.pond])
+	for room: float in [0.0, b.side_room]:
+		for x: float in [300.0, 700.0, 1300.0, 1700.0]:
+			for facing: int in [1, -1]:
+				var other := _fisher(app.library, "kori", app.clock, app.conductor, x)
+				other.left_x = b.left_x
+				other.right_x = b.right_x
+				other.side_room = room
+				other.face(facing)
+				var spans: Array[Vector2] = [taken]
+				var trip := Fishing.new(other, _seeded(60))
+				if not trip.begin(Fishing.plan(other, false, spans), spans):
+					clashes.append("from %d: no room" % x)
+					continue
+				var mine := trip.span()
+				if mine.y > taken.x and mine.x < taken.y:
+					clashes.append("from %d facing %d, %.2f to its sides: %s over %s" % [x, facing, room, mine, taken])
+				trip.drop()
+				other.stop_fishing()
+	_check(clashes.is_empty(), "another buddy fishing beside one in a party hat keeps clear of all it takes up, its wider gap included, from wherever it starts: %s" % [clashes])
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+
+	# A hat put on as it fishes: its window grows, and its pond, where it lies, would be under it. It
+	# packs up at once, as when its size changes, standing as itself with its rod put away (wound in,
+	# the rod would reach past its window for a moment, where nothing draws it), and nothing of the
+	# rod or the line is ever drawn outside the two windows. Sent fishing again, its pond keeps clear
+	# of its window. A hat taken off as it fishes leaves it fishing.
+	stage.set_hat("")
+	b.place(960.0, b.floor_y)
+	b.wake()
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	b.face(1)
+	app.start_fishing(stage)
+	var waiting := app.fishing_of(stage)
+	for i in range(60 * 3):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if waiting.phase == Fishing.Phase.WAITING:
+			break
+	var was_waiting := waiting.phase == Fishing.Phase.WAITING
+	stage.set_hat("bobble")
+	var packed_in := -1
+	var rod_shown := false
+	var out_of_both := 0.0
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if packed_in < 0 and (waiting.phase == Fishing.Phase.PACKING_UP or not waiting.running()):
+			packed_in = i + 1
+		if waiting.running() and waiting.holding():
+			rod_shown = true
+			out_of_both = maxf(out_of_both, _rod_outside(app, stage, waiting))
+	_check(was_waiting and packed_in == 1 and not waiting.running() and not rod_shown and out_of_both <= 0.0 and not b.is_fishing(),
+		"a hat put on as it fishes, which takes its window over its pond: it packs up at once (in %d frames), its rod put away rather than wound in (%.0f px of it in neither window)" % [packed_in, out_of_both])
+	app.start_fishing(stage)
+	var again := app.fishing_of(stage)
+	var now_clear := again != null and float(again.get("_gap")) == Fishing.pond_gap(b) and float(again.get("_gap")) > bare \
+			and not Rect2(stage.screen_rect()).intersects(again.pond)
+	for i in range(60 * 2):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	stage.set_hat("")
+	for i in range(30):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(now_clear and again.running() and again.phase != Fishing.Phase.PACKING_UP and again.holding(),
+		"sent fishing again, its pond keeps clear of its window in the hat; and taking the hat off leaves it fishing")
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+
+	# Its window grown on its way to fish (a party hat put on as it walks there, round another buddy
+	# fishing): it looks again for room from where it stands, and fishes clear of the window it has
+	# now, rather than set its pond down where it planned and pack up straight away.
+	var now := [0.0]
+	var clock := BeatClock.new()
+	clock.time_source = func() -> float: return now[0]
+	var walker := _fisher(app.library, "kori", clock, Conductor.new(clock), 230.0)
+	walker.face(1)
+	var others: Array[Vector2] = [Vector2(0.0, 700.0)]
+	var walk := Fishing.new(walker, _seeded(61))
+	var heard: Array = []
+	walk.happened.connect(func(what: String, _detail: String) -> void: heard.append(what))
+	var set_off := walk.begin(Fishing.plan(walker, false, others), others) and walk.phase == Fishing.Phase.WALKING
+	_fish_for(walk, 0.5, now)
+	walker.side_room = party_room
+	for i in range(60 * 20):
+		_fish_for(walk, 1.0 / 60.0, now)
+		if walk.phase >= Fishing.Phase.CASTING or not walk.running():
+			break
+	var walked_gap := float(walk.get("_gap"))
+	var pond_near := walk.pond.position.x if walk.side > 0 else walk.pond.end.x
+	_check(set_off and walk.running() and walk.phase >= Fishing.Phase.CASTING and walk.phase < Fishing.Phase.PACKING_UP
+		and walked_gap == Fishing.pond_gap(walker) and absf(pond_near - walker.foot_x) > party_room * walker.height
+		and heard.count("fish") == 1 and not heard.has("no_room"),
+		"a hat put on as it walks to its spot: it looks again from there and fishes with its pond clear of its wider window (%.2f heights off, %s)" % [walked_gap, heard])
+	walk.stop()
+	_fish_for(walk, 1.0, now)
+
+	Fishing.wait_scale = 1.0
+	stage.set_hat("")
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+
+## How far (in pixels) the point of [param session]'s rod and line furthest outside both
+## [param stage]'s window and the pond's window lies outside them, the line as FishingArt.draw_gear
+## draws it: 0 when every point is in one window or the other (to half a pixel), -1 when the pond
+## has no window.
+func _rod_outside(app: BuddyDesktopApp, stage: MateStage, session: Fishing) -> float:
+	var pond_window: Window = null
+	if app._fishing_view != null:
+		for child in app._fishing_view.get_children():
+			if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas and not child.is_queued_for_deletion():
+				pond_window = child
+	if pond_window == null:
+		return -1.0
+	var b := stage.brain
+	var rod := FishingRod.pose(b, stage.character, Vector2(b.foot_x, b.foot_y).round(), b.height, session.rod_angle, session.rod_bend)
+	var points := rod.points.duplicate()
+	if not rod.held:
+		points.append_array(PackedVector2Array([rod.stick_from, rod.stick_to]))
+	var tip := rod.tip()
+	var end := session.hook_at if session.hooked >= 0 else session.float_at
+	var sag := 0.0
+	if session.hooked < 0 and not session.taut and session.cast_out:
+		sag = minf(0.12 * b.height, 0.25 * tip.distance_to(end))  # (slack: it hangs in a curve)
+	for i in range(1, 17):
+		points.append(tip.lerp(end, i / 16.0) + Vector2(0.0, sag * sin(PI * i / 16.0)))
+	var windows: Array[Rect2] = [Rect2(stage.window.position, stage.window.size).grow(0.5),
+		Rect2(pond_window.position, pond_window.size).grow(0.5)]
+	var worst := 0.0
+	for p in points:
+		var nearest := INF
+		for w in windows:
+			nearest = minf(nearest, maxf(maxf(w.position.x - p.x, p.x - w.end.x), maxf(w.position.y - p.y, p.y - w.end.y)))
+		worst = maxf(worst, nearest)
+	return worst
 
 
 ## A buddy with something in its hands that it puts away to fish, as Twiga, Lark and Rowan do: it
