@@ -201,14 +201,7 @@ func _ready() -> void:
 		only.append(MateSettings.new(options.character))
 		settings.mates = only
 		settings.persist = false
-	if options.hat != "" or options.colour != "":
-		# A hat or colours to try on, for this run only (as --character is), where the build has them.
-		for mate in settings.mates:
-			if options.hat != "":
-				mate.hat = "" if options.hat == "none" else options.hat
-			if options.colour != "":
-				mate.colour = "" if options.colour == "own" else options.colour
-		settings.persist = false
+	try_on_look()
 	clock.set_bpm(settings.bpm)
 	conductor = Conductor.new(clock)
 	# The party dances only the moves that are switched on.
@@ -686,6 +679,22 @@ func _spawn_saved_mates() -> void:
 		var fraction := (i + 1.0) / (count + 1.0) if count > 1 else -1.0
 		_spawn(settings.mates[i], fraction)
 	start_as_asked()
+
+
+## Carries out --hat and --colour: a hat or colours to try on, on every mate, for this run only (as
+## --character is), so nothing changed in the run is saved. Only where the build has hats or colour
+## variants ([Features]): in a build without them, each of those options does nothing at all.
+func try_on_look() -> void:
+	var hat := options.hat if Features.in_build("hats") else ""
+	var colour := options.colour if Features.in_build("colours") else ""
+	if hat == "" and colour == "":
+		return
+	for mate in settings.mates:
+		if hat != "":
+			mate.hat = "" if hat == "none" else hat
+		if colour != "":
+			mate.colour = "" if colour == "own" else colour
+	settings.persist = false
 
 
 ## Carries out --dance, --nap, --hide-and-seek, --race, --fish and --timer: for showing the mates off, and for

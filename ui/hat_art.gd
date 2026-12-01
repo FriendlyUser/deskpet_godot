@@ -12,9 +12,11 @@ class_name HatArt
 ## floppy Santa hat) is mirrored when the buddy turns to face the other way. Where a picture buddy
 ## spins round like a coin, its hat narrows with it ([method CharacterBase.hat_turn]).
 ##
-## A hat looks the same in every frame but for where it is, so each is worked out once for a width
+## A hat looks the same in every frame but for where it is, so it is worked out once for a width
 ## and kept ([method add_kept]), as the toys' parts are: about 10 to 20 shapes, a few hundred
-## microseconds to work out and a few microseconds to copy.
+## microseconds to work out and a few microseconds to copy. Each mate's view keeps its own hat
+## ([HatArt.Kept]), and the race each racer's, so however many mates wear hats, none is worked out
+## again until it changes.
 
 ## Every hat, in the order the menu offers them. "" is no hat.
 const HATS := ["party", "crown", "top_hat", "cowboy", "witch", "bobble", "chef", "santa", "flowers", "bow"]
@@ -22,10 +24,9 @@ const HATS := ["party", "crown", "top_hat", "cowboy", "witch", "bobble", "chef",
 ## How far down the head a hat comes, as a share of its width: it sits on the head, not on top of
 ## the hair's very tip.
 const SINK := 0.1
-## How many hats (each hat at each width it is drawn at) are kept at most (see [method add_kept]):
-## each buddy and size wears its hat at a width of its own, and this is plenty for a crowd of them.
-## Past that, the one kept longest is let go of first.
-const KEPT_HATS := 16
+## How wide (pixels) a hat is drawn to measure how tall it is ([method height_of]): wide enough that
+## the smooth rim round each shape, a pixel wide at any size, hardly counts.
+const MEASURED_WIDTH := 1000.0
 
 const PARTY := Color("#ff6fb1")
 const PARTY_DOTS := [Color("#ffe066"), Color("#6fd8ff"), Color("#9cf07a")]
@@ -60,9 +61,24 @@ const BOW := Color("#ff5a8a")
 const BOW_DARK := Color("#d63c6c")
 const OUTLINE := Color(0.12, 0.1, 0.14, 0.55)
 
-# The hats kept by add_kept: Vector2i(place in HATS, width in whole pixels) -> ShapeBatch, oldest
-# first (a Dictionary keeps the order things went into it).
-static var _kept_hats := {}
+## How many times a hat has been worked out for [method add_kept] so far, in the whole app (handy for
+## tests).
+static var worked_out := 0
+
+# How tall each hat is (see height_of), worked out the first time it is asked for: hat -> its height
+# as a share of its width.
+static var _heights := {}
+
+
+## A hat kept to be drawn again and again ([method add_kept]): its shapes, worked out for the hat and
+## the width it was last asked for. Each [MateView] keeps one for its mate's hat, and the race one
+## for each racer's.
+class Kept:
+	## The hat (its place in [constant HATS]) and the width (whole pixels) [member shapes] are for;
+	## (-1, 0) before the first.
+	var key := Vector2i(-1, 0)
+	## The hat's shapes, round the middle of its base (see [method HatArt.add]).
+	var shapes := ShapeBatch.new()
 
 
 ## The menu's name for [param hat] ("" for none).
@@ -76,24 +92,22 @@ static func is_known(hat: String) -> bool:
 
 
 ## Adds [param hat] to [param batch], about [param width] pixels wide at its base (to the whole
-## pixel), placed by [param xform] (see the class description): copied from the hat worked out for
-## that width the first time it was asked for, and kept (at most [constant KEPT_HATS] of them).
-## Exactly the shapes [method add] would add for that whole width. Nothing for "" or a hat it does
-## not know.
-static func add_kept(batch: ShapeBatch, hat: String, width: float, xform: Transform2D) -> void:
+## pixel), placed by [param xform] (see the class description): copied from [param kept], which is
+## worked out again only when the hat or its width in whole pixels is not the one it was last asked
+## for. Exactly the shapes [method add] would add for that whole width. Nothing for "" or a hat it
+## does not know.
+static func add_kept(batch: ShapeBatch, hat: String, width: float, xform: Transform2D, kept: Kept) -> void:
 	var which := HATS.find(hat)
 	var pixels := roundi(width)
 	if which < 0 or pixels <= 0:
 		return
 	var key := Vector2i(which, pixels)
-	var kept: ShapeBatch = _kept_hats.get(key)
-	if kept == null:
-		if _kept_hats.size() >= KEPT_HATS:
-			_kept_hats.erase(_kept_hats.keys()[0])  # (the one kept longest)
-		kept = ShapeBatch.new()
-		add(kept, hat, pixels, Transform2D.IDENTITY)
-		_kept_hats[key] = kept
-	batch.add_batch(kept, xform)
+	if kept.key != key:
+		kept.shapes.clear()
+		add(kept.shapes, hat, pixels, Transform2D.IDENTITY)
+		kept.key = key
+		worked_out += 1
+	batch.add_batch(kept.shapes, xform)
 
 
 ## The transform that puts a hat on the head at [param spot] ([method CharacterBase.hat_spot]) of a
@@ -146,19 +160,23 @@ static func add(batch: ShapeBatch, hat: String, width: float, xform: Transform2D
 			_bow(batch, w, line, xform)
 
 
-## How tall [param hat] stands above the top of the head, as a share of its width (for making room
-## for it in the mate's window).
+## How tall [param hat] stands above the middle of its base, as a share of its width (for making room
+## for it in the mate's window: see [method reach_of]): the highest point of its shapes ([method add]),
+## worked out once for each hat, [constant MEASURED_WIDTH] pixels wide, and kept. 0 for "" or a hat
+## it does not know.
 static func height_of(hat: String) -> float:
-	match hat:
-		"party", "witch", "santa":
-			return 1.15
-		"top_hat", "chef":
-			return 0.9
-		"crown", "cowboy", "bobble":
-			return 0.6
-		"flowers", "bow":
-			return 0.35
-	return 0.0
+	var known: Variant = _heights.get(hat)
+	if known != null:
+		return known
+	if not HATS.has(hat):
+		return 0.0
+	var shapes := ShapeBatch.new()
+	add(shapes, hat, MEASURED_WIDTH, Transform2D.IDENTITY)
+	var top := 0.0
+	for corner in shapes.vertices:
+		top = minf(top, corner.y)
+	_heights[hat] = -top / MEASURED_WIDTH
+	return _heights[hat]
 
 
 # A cone from a base [param w] wide at [param base_y] up to a tip at [param tip_y], leaning to the

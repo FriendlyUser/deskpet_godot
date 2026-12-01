@@ -67,6 +67,7 @@ var _results: PanelContainer
 var _results_text: Label
 var _characters := {}  # character id -> CharacterBase
 var _hats := {}  # the brain of a mate that races -> the hat it wears ("" for none: see MateView.set_look)
+var _kept_hats := {}  # the brain of a mate that races -> its hat as last worked out (HatArt.Kept)
 var _frame := CharacterFrame.new()
 var _shapes := ShapeBatch.new()
 
@@ -274,10 +275,12 @@ func start_race() -> bool:
 	var entries: Array = []
 	_characters.clear()
 	_hats.clear()
+	_kept_hats.clear()
 	for stage in stages:
 		entries.append([stage.character.id, stage.character.display_name, stage.brain])
 		_characters[stage.character.id] = stage.character
 		_hats[stage.brain] = stage.view.hat
+		_kept_hats[stage.brain] = HatArt.Kept.new()
 		# The walking clip is read now, in the background, while the countdown runs.
 		stage.character.prepare("walk")
 	race = MateRace.new(entries, LAP_CHOICES[maxi(0, _laps.selected)])
@@ -435,7 +438,7 @@ func draw_racers(canvas: CanvasItem) -> void:
 		var spot := character.hat_spot(_frame) if hat != "" else Vector4(NAN, NAN, NAN, NAN)
 		if spot.is_finite():
 			HatArt.add_kept(_shapes, hat, spot.z * h, MateRenderer.character_transform(character, h, feet, body, heading)
-				* HatArt.place(spot, h, character.natural_facing, character.hat_turn(_frame)))
+				* HatArt.place(spot, h, character.natural_facing, character.hat_turn(_frame)), _kept_hats[racer.brain])
 		_shapes.draw_on(canvas)
 		var tag := ("%d. " % racer.place if racer.done() else "") + racer.name
 		var width := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x

@@ -997,12 +997,15 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 	var unit := idle_height / scale if src.key != "idle" and idle_height > 0.0 else content_h
 
 	var pixel_art := options.pixel_art
+	# Where a hat sits is not looked for at all in a build without hats (see Features): the clip then
+	# has no hat places, which is no hat anywhere in it (see SpriteCharacter.hat_spot).
+	var hatted := Features.in_build("hats")
 	# What character.json says about the clip's hats, if it says how to put them right. A clip whose
 	# buddy turns round in some frames, where its hat turns with it, also needs how wide the buddy is
 	# in each frame (see HatSpots.Rule.turn).
 	var given: Variant = options.hats.get(src.key)
 	var rule: HatSpots.Rule = given if given is HatSpots.Rule else null
-	var turns := rule != null and not rule.turn.is_empty()
+	var turns := hatted and rule != null and not rule.turn.is_empty()
 	var kept: Array[Image] = []
 	var places := PackedVector3Array()
 	var breadths := PackedFloat32Array()
@@ -1013,7 +1016,7 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 			if shrink < 1.0:
 				cell.resize(out_w, out_h, Image.INTERPOLATE_LANCZOS)
 			# Where a hat sits, from the picture as it is now (its smaller copies are not made yet).
-			var spots := HatSpots.find(cell, unit, options.hat_under)
+			var spots := HatSpots.find(cell, unit, options.hat_under) if hatted else PackedVector3Array()
 			var breadth := HatSpots.breadth(cell, unit) if turns else NAN
 			# Give the invisible pixels round the edge the colour of their visible neighbours, so
 			# smoothing when the picture is scaled does not leave a dark rim round the character.

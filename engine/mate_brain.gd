@@ -193,7 +193,8 @@ const STICK_JAB := 0.26
 ## PERCHING on other programs' windows (see [member ledges] and [Perches]). Sizes are in the mate's
 ## heights. A window's top edge is a ledge this mate can use when it is at least
 ## [constant LEDGE_LEAST_RISE] above the floor, leaves [constant LEDGE_HEADROOM] of room below the
-## top of the screen, and is at least [constant LEDGE_LEAST_WIDTH] wide on this screen.
+## top of the screen (more for a tall hat: see [member headroom]), and is at least
+## [constant LEDGE_LEAST_WIDTH] wide on this screen.
 const LEDGE_LEAST_RISE := 1.0
 const LEDGE_HEADROOM := 1.3
 const LEDGE_LEAST_WIDTH := 1.0
@@ -325,6 +326,10 @@ var stick_side := 1
 ## The other programs' windows this mate can perch on ([Perches]): handed over by the stage every
 ## frame, like the screen edges; null where perching is off or cannot be (inside a room).
 var ledges: Perches = null
+## How much room (in its heights) a window's top edge must leave below the top of the screen for this
+## mate to perch on it: [constant LEDGE_HEADROOM], and more for a tall hat (the stage sets it, see
+## [method MateStage._apply_layout]), so that the hat is not cut off at the top of the screen.
+var headroom := LEDGE_HEADROOM
 
 var _clock: BeatClock
 var _conductor: Conductor
@@ -1463,7 +1468,7 @@ func _may_climb() -> bool:
 func _usable(ledge: Perches.Ledge) -> bool:
 	if ledge == null or not uses_ledges():
 		return false
-	if ledge.y < top_y + LEDGE_HEADROOM * height or ledge.y > floor_y - LEDGE_LEAST_RISE * height:
+	if ledge.y < top_y + headroom * height or ledge.y > floor_y - LEDGE_LEAST_RISE * height:
 		return false
 	return minf(ledge.to_x, max_x()) - maxf(ledge.from_x, min_x()) >= LEDGE_LEAST_WIDTH * height
 
