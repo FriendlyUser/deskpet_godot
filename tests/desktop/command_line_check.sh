@@ -4,7 +4,8 @@
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
 # AI prompts, labels, the options that must be refused, starting the app ten ways (two of them
 # with a game of hide and seek on, two fishing, two with a timer counting down, one with every mate
-# in a hat and a colour), and Buddy Studio and two of its tools on their own.
+# in a hat and a colour), three more times quitting a few frames in, and Buddy Studio and two of
+# its tools on their own.
 # Each one must also leave nothing behind when Godot shuts down (no "leaked at exit" or "still in
 # use at exit" line) and hit no script error, nor a shader that does not compile ("SHADER ERROR").
 #
@@ -171,6 +172,18 @@ for scene in res://tools/buddy_studio.tscn res://tools/character_preview.tscn re
 		ok "opens on its own and quits cleanly: $scene"
 	else
 		bad "opens on its own and quits cleanly: $scene (exit $code)"
+		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+	fi
+done
+# Godot's own way out a few frames in (--quit-after skips the app's quit), while the first clips are
+# still being decoded: background work still waiting for a thread once hung Godot as it shut down.
+for frames in 10 20 40; do
+	timeout 120 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after $frames --path . -- --fresh --character pebble > "$OUT/start.log" 2>&1
+	code=$?
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+		ok "quits cleanly $frames frames in, with clips still being decoded"
+	else
+		bad "quits cleanly $frames frames in, with clips still being decoded (exit $code)"
 		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
 	fi
 done

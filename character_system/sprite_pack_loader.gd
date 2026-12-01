@@ -997,9 +997,10 @@ static func _build_clip(src: ClipSource, frames: Array[Image], durations: Packed
 	var unit := idle_height / scale if src.key != "idle" and idle_height > 0.0 else content_h
 
 	var pixel_art := options.pixel_art
-	# Where a hat sits is not looked for at all in a build without hats (see Features): the clip then
-	# has no hat places, which is no hat anywhere in it (see SpriteCharacter.hat_spot).
-	var hatted := Features.in_build("hats")
+	# Where a hat sits is not looked for at all in a build that leaves hats out (see Features): the
+	# clip then has no hat places, which is no hat anywhere in it (see SpriteCharacter.hat_spot). (Not
+	# Features.in_build: this can run on another thread, where no unlocker may be asked.)
+	var hatted := not Features.left_out("hats")
 	# What character.json says about the clip's hats, if it says how to put them right. A clip whose
 	# buddy turns round in some frames, where its hat turns with it, also needs how wide the buddy is
 	# in each frame (see HatSpots.Rule.turn).

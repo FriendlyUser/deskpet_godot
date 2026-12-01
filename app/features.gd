@@ -156,6 +156,21 @@ static func in_build(id: String, config: BuddyConfig = null) -> bool:
 	return unlocked(str(value))
 
 
+## True if this build leaves the feature [param id] out for good: switched off in it, or not a
+## feature at all. One that waits for an unlock is not left out, as it may be unlocked while the app
+## runs. Unlike [method in_build] it asks no unlocker (Steam, say), so it can be asked where none
+## may be: as a buddy's pictures are read on another thread ([SpritePackLoader]).
+static func left_out(id: String, config: BuddyConfig = null) -> bool:
+	var f := find(id)
+	if f == null:
+		return true
+	var settings := config if config != null else BuddyConfig.current()
+	if f.config_key != "":
+		return not bool(settings.get(f.config_key))
+	var value: Variant = settings.features.get(id, true)
+	return value is bool and not value
+
+
 ## True if the feature [param id] is in the build and the player has not switched it off in
 ## [param settings] (both layers). Without [param settings], only the build is asked.
 static func on(id: String, settings: AppSettings = null, config: BuddyConfig = null) -> bool:

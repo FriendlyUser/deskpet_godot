@@ -4928,6 +4928,17 @@ func _test_features() -> void:
 		and not Features.in_build("inbox", older_rules) and Features.in_build("dropped_files", older_rules),
 		"an older switch cannot wait for an unlock: given a rule, it is left out rather than given away")
 	Features.remove_unlocker("test_unlock")
+	# Left out for good, asked where no unlocker may be (a buddy's pictures read on another thread):
+	# a feature that waits for an unlock is not, and asking says nothing to the unlocker.
+	var asked := [0]
+	Features.add_unlocker("test_unlock", func(_value: String) -> bool:
+		asked[0] += 1
+		return false)
+	_check(not Features.left_out("feeding", locked) and asked[0] == 0 and Features.left_out("feeding", no_treats)
+		and not Features.left_out("feeding", plain) and Features.left_out("api_keys", older_rules)
+		and not Features.left_out("dropped_files", older_rules) and Features.left_out("flying", plain),
+		"a feature is left out for good only where the build says no, without asking any unlocker (asked %d times)" % asked[0])
+	Features.remove_unlocker("test_unlock")
 
 	# The help: parts for features the build leaves out are taken away.
 	var text := "a\n@if feeding\nb\n@if moods\nc\n@end\n@end\n@if not feeding\nd\n@end\n@if feeding petting\ne\n@end\n@if flying\nf\n@end\ng"
