@@ -13568,6 +13568,7 @@ func _test_nothing_kept_alive() -> void:
 	# Up on another program's window, in a hat and colours, with a timer chosen in its menu (built as
 	# open() builds it, and closed as the real one closes): none of that keeps the mate either.
 	app.mate_timers()
+	var fake_was := DesktopInfo.fake
 	DesktopInfo.fake = {"windows": [_window(7, Rect2i(1000, 600, 600, 300))]}
 	app.apply_perching()
 	stage.brain.place(1200.0, 300.0)
@@ -13596,7 +13597,7 @@ func _test_nothing_kept_alive() -> void:
 	window.free()
 	_check(app.stages.size() == 1 and brain.get_ref() == null and countdown.get_ref() == null,
 		"the brain of a mate that was taken away is freed, and its timer")
-	DesktopInfo.fake = {}
+	DesktopInfo.fake = fake_was
 	# A catch that leant on a mate, then picked up, lets go of that mate: carried, it is out of
 	# the physics for good (and its buddy can be taken away while it holds it).
 	var leant_on := app.stages[0].brain
