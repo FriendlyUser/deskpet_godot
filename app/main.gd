@@ -820,13 +820,17 @@ func add_mate(id: String) -> void:
 
 
 ## Drops every mate back in at the bottom of the main screen: for mates that walked off a
-## screen that was then unplugged, or got lost some other way (from the tray icon).
+## screen that was then unplugged, or got lost some other way (from the tray icon). Then asks again
+## which mates are in a full-screen game's way, where they are now: one dropped in there steps aside
+## at once, and one aside for a game that is dropped in clear of it comes back.
 func call_mates_back() -> void:
 	stop_hide_and_seek()  # (a mate behind a bush comes out first)
 	for each in fishing:
 		each.stop()
 	for i in range(stages.size()):
 		stages[i].place_on_screen((i + 1.0) / (stages.size() + 1.0))
+	if fullscreen != null:
+		_apply_fullscreen()
 
 
 ## Takes a mate off the desktop (there is always at least one left).

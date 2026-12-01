@@ -128,8 +128,6 @@ var _screen_check_in := 0.0
 # The usable part of the mate's screen, as last looked up (see _usable_area).
 var _area := Rect2i()
 var _last_pos := Vector2i(-1000000, -1000000)
-# Where the window was on the screen when the mate stepped aside (see screen_rect).
-var _aside_from := Rect2i()
 # What the window shows: the picture last drawn (null = draw it again on the next frame).
 var _shown: MatePicture = null
 # The frame the mate was last asked to be drawn on (see _redraw_if_changed and follow_brain).
@@ -348,17 +346,28 @@ func _update_world() -> void:
 				- app.settings.floor_rise(_scaling, area.size.y, brain.height)
 
 
-## Moves the window so the feet are where the brain says they are.
+## Moves the window so the feet are where the brain says they are ([method _window_rect]). Not
+## while the mate is aside for a full-screen game: its window stays out of sight, and is put where
+## the mate is as it comes back ([method set_paused]). (Moved meanwhile, the main window, where the
+## system does not minimise it, came onto the screen showing nothing and taking clicks.)
 func _apply_position() -> void:
 	if inside:
 		return  # the window stays put, and the mate is drawn where it is (view.origin is zero)
-	# The window moves by whole pixels, and the feet are drawn on the same whole pixel of it
-	# every time (view.whole_pixels), so a mate that walks along need not be drawn again.
-	var pos := Vector2i(roundi(brain.foot_x) - int(_stage_w / 2.0), roundi(brain.foot_y) - _feet_y)
+	if paused:
+		return
+	var pos := _window_rect().position
 	if pos != _last_pos:
 		window.position = pos
 		_last_pos = pos
 	view.origin = Vector2(pos)
+
+
+## Where the window goes for the feet to be where the brain says they are, in screen pixels: the
+## stage's size, the feet on [member _feet_y] of it and half way across. The window moves by whole
+## pixels, and the feet are drawn on the same whole pixel of it every time (view.whole_pixels), so
+## a mate that walks along need not be drawn again.
+func _window_rect() -> Rect2i:
+	return Rect2i(Vector2i(roundi(brain.foot_x) - int(_stage_w / 2.0), roundi(brain.foot_y) - _feet_y), Vector2i(_stage_w, _stage_h))
 
 
 ## How many pixels make one "point" on [param screen] (see [method Platform.screen_scale]).
@@ -697,14 +706,13 @@ static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
 	])
 
 
-## Hides the mate and stops it (true), or brings it back where it was (false). Used while a
-## full-screen game or video is in front on its screen. Brought back, it has the other programs'
-## windows looked at again before its next frame, for the mates to perch on ([Perches]).
+## Hides the mate and stops it (true), or brings it back (false): where it was, or where it was put
+## meanwhile (called back, say). Used while a full-screen game or video is in front on its screen.
+## Brought back, it has the other programs' windows looked at again before its next frame, for the
+## mates to perch on ([Perches]).
 func set_paused(on: bool) -> void:
 	if on == paused or inside:
 		return
-	if on:
-		_aside_from = screen_rect()  # (before the main window is moved off the screen, below)
 	paused = on
 	view.visible = not on
 	if window != app.get_window():
@@ -763,12 +771,17 @@ func screen() -> int:
 	return _screen
 
 
-## The mate's window, on the screen, in screen pixels. While the mate steps aside for a full-screen
-## game ([method set_paused]), where its window was before: the main window, which cannot be hidden,
-## may be moved off the screen meanwhile. (With every change to the settings the app asks again
-## which mates are in a game's way: see [method BuddyDesktopApp._apply_fullscreen].)
+## The mate's window, on the screen, in screen pixels. While the mate is aside for a full-screen game
+## ([method set_paused]), where its window will be when it comes back ([method _window_rect]), not
+## where it is: the main window, which cannot be hidden, may be moved off the screen meanwhile, and
+## while it is aside the mate may be called back or made another size, or another mate may take its
+## place in the main window ([method take_over_from]). (With every change to the settings, and when
+## the mates are called back, the app asks again which mates are in a game's way: see
+## [method BuddyDesktopApp._apply_fullscreen].)
 func screen_rect() -> Rect2i:
-	return _aside_from if paused else Rect2i(window.position, window.size)
+	if paused and brain != null:
+		return _window_rect()
+	return Rect2i(window.position, window.size)
 
 
 # ---- Mouse --------------------------------------------------------------------------

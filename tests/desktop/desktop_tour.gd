@@ -2,8 +2,9 @@ extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
 ## right-click menu, a game of hide and seek, fishing, the toys, a hat and a colour variant, several
-## mates, the dance party, sizes, characters, a timer and a focus session, Buddy Studio and every one
-## of its tabs, and the frame rate dropping while the mates are quiet.
+## mates, the dance party, sizes, characters, a timer and a focus session, mates stepping aside for a
+## full-screen game, Buddy Studio and every one of its tabs, and the frame rate dropping while the
+## mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -384,6 +385,118 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	timers.stop_all()
 	DesktopInfo.fake = {}
 	_input(["move", 5, 5])
+
+
+## A pretend full-screen game in front over [param area] (none for an empty one), with somebody at the
+## computer. The app is told at once, as its watch would tell it within a second.
+func _game_in_front(area: Rect2i) -> void:
+	var front := {"ok": true, "fullscreen": area.has_area()}
+	if area.has_area():
+		front["screen_rect"] = area
+	DesktopInfo.fake = {"foreground": front, "input": 0.0}
+	_app.fullscreen.check()
+
+
+## No game, and two mates standing on the floor: [param first] [param across] the screen from its left
+## side (0 to 1), and [param second] as far from its right side. Returns once their windows have
+## followed them.
+func _stand_apart(first: MateStage, second: MateStage, across: float) -> void:
+	_game_in_front(Rect2i())
+	var area := DisplayServer.screen_get_usable_rect(DisplayServer.get_primary_screen())
+	for each: Array in [[first, across], [second, 1.0 - across]]:
+		var brain: MateBrain = (each[0] as MateStage).brain
+		brain.stop_dance()
+		brain.place(area.position.x + area.size.x * float(each[1]), brain.floor_y)
+		brain.wake()
+	await _wait(0.3)
+
+
+## Stepping aside for a full-screen game (a pretend one: DesktopInfo.fake) in the app's main window,
+## which Godot cannot hide: here, with no window manager to minimise it, it is moved off the screen.
+## The app must go by where each mate would be shown, not by where its window is meanwhile: when a
+## stretch of focus ends on another mate (the settings are saved and passed on), when the mates are
+## called back, and when the main window's mate is removed, each while that mate is aside. Each case
+## starts with no game, and a mate on each half of the screen.
+func _aside_for_games(stage: MateStage) -> void:
+	_check(_app.fullscreen != null, "where the window in front can be asked about (X11 here), the app looks out for full-screen games")
+	if _app.fullscreen == null:
+		return
+	var acting := _app.settings.auto_actions
+	_app.settings.auto_actions = false  # (a mate that skates off of its own would leave its half of the screen)
+	_app.add_mate("ember")
+	_check(await _until(func() -> bool: return _app.stages.size() == 2 and _app.stages[1].brain.state != MateBrain.State.FALL, 5.0),
+		"another mate arrives")
+	var other: MateStage = _app.stages[1]
+	var primary := DisplayServer.get_primary_screen()
+	var screen := Rect2i(DisplayServer.screen_get_position(primary), DisplayServer.screen_get_size(primary))
+	@warning_ignore("integer_division")
+	var left := Rect2i(screen.position, Vector2i(screen.size.x / 2, screen.size.y))
+	var right := Rect2i(left.end.x, screen.position.y, screen.end.x - left.end.x, screen.size.y)
+	var window_of := func(each: MateStage) -> Rect2i: return Rect2i(each.window.position, each.window.size)
+	var off_screen := func(each: MateStage) -> bool: return not screen.intersects(window_of.call(each))
+
+	# A stretch of focus ends on the other mate: the settings are saved and passed on, and the app asks
+	# again which mates are in the game's way. The main window's mate, its window off the screen, must
+	# not be taken for clear of the game then.
+	await _stand_apart(stage, other, 0.2)
+	var was: Rect2i = window_of.call(stage)
+	_game_in_front(left)
+	_check(stage.paused and off_screen.call(stage) and not other.paused,
+		"a full-screen game on the left half: the main window's mate steps aside, its window moved off the screen (%s)" % window_of.call(stage))
+	var timers := _app.mate_timers()
+	var stretch := timers.start_focus(other.brain)
+	stretch.left = 1.0
+	timers.tick(2.0)
+	_check(stretch.phase == Timers.Phase.BREAK and stage.paused and not stage.view.visible and off_screen.call(stage),
+		"a stretch of focus ends on the mate on the right half: the main window's mate stays aside, its window off the screen (%s)"
+		% window_of.call(stage))
+	timers.stop(other.brain)
+	_game_in_front(Rect2i())
+	_check(not stage.paused and stage.view.visible and window_of.call(stage) == was,
+		"once the game has gone it is back exactly where it was: %s (was %s)" % [window_of.call(stage), was])
+
+	# The mates called back (the first item of the menu the tray icon opens) while the main window's mate
+	# is aside for a game on the right half. Dropped in a third of the way across, clear of the game, it
+	# comes back at once; the other, dropped in two thirds of the way across, into the game's way,
+	# steps aside at once. The app goes by where they are now.
+	await _stand_apart(stage, other, 0.8)
+	_game_in_front(right)
+	var aside: bool = stage.paused and off_screen.call(stage) and not other.paused
+	_app.call_mates_back()
+	_check(aside and not stage.paused and stage.view.visible and screen.encloses(window_of.call(stage))
+		and not right.intersects(window_of.call(stage)),
+		"called back while aside for a game, the main window's mate is dropped in clear of it, and comes back at once (%s)" % window_of.call(stage))
+	_check(other.paused and not other.window.visible,
+		"and the other mate, dropped into the game's way, steps aside at once (paused %s, its window shown %s)" % [other.paused, other.window.visible])
+	# Aside for a game on the left half, and called back into the game's way (dropped in a third of the
+	# way across, further along than it stood): it stays aside, and its window stays off the screen. (It
+	# once came onto the screen there, showing nothing and taking clicks.)
+	await _stand_apart(stage, other, 0.2)
+	_game_in_front(left)
+	aside = stage.paused and off_screen.call(stage) and not other.paused
+	var stood := stage.brain.foot_x
+	_app.call_mates_back()
+	_check(aside and stage.paused and off_screen.call(stage) and absf(stage.brain.foot_x - stood) > 100.0
+		and left.intersects(stage.screen_rect()) and not other.paused,
+		"called back into the game's way, it stays aside, and its window stays off the screen (%s; dropped in at %d, it stood at %d)"
+		% [window_of.call(stage), stage.brain.foot_x, stood])
+
+	# The main window's mate removed while it is aside ("Remove this mate", in the menu the tray icon
+	# opens, which is that mate's): the other mate moves into the main window where it is, and clear of
+	# the game it can be seen.
+	await _stand_apart(stage, other, 0.2)
+	_game_in_front(left)
+	aside = stage.paused and off_screen.call(stage) and not other.paused
+	var mover := other.brain
+	var there: Rect2i = window_of.call(other)
+	_app.remove_mate(stage)
+	_check(aside and _app.stages.size() == 1 and _app.stages[0] == stage and stage.brain == mover and not stage.paused
+		and stage.view.visible and window_of.call(stage) == there,
+		"the main window's mate removed while it is aside: the other mate moves in, clear of the game, and can be seen where it was (%s, was %s)"
+		% [window_of.call(stage), there])
+	_game_in_front(Rect2i())
+	DesktopInfo.fake = {}
+	_app.settings.auto_actions = acting
 
 
 ## Picks [param item] in the submenu called [param submenu] of the open [param menu], as a click on
@@ -938,6 +1051,9 @@ func _run() -> void:
 
 	# ---- A timer and a focus session ----
 	await _timers(stage, menu)
+
+	# ---- Stepping aside for a full-screen game (a pretend one: DesktopInfo.fake) ----
+	await _aside_for_games(stage)
 
 	# ---- Buddy Studio, every tab ----
 	_app.open_studio("settings", stage)
