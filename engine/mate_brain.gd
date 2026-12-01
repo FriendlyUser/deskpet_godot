@@ -1500,10 +1500,10 @@ func _let_go(vx: float = 0.0, vy: float = 0.0, through: bool = false) -> void:
 		drop(vx, vy, through)
 
 
-# Once a frame while it stands on a window: it rides along when the window moves (not when the
-# window is resized by one side), lets go when the window has gone, can no longer be used, jumped
-# further than LEDGE_JUMP, or a window in front has covered the spot under its feet for
-# COVER_GRACE; and, walking off an end, hops down.
+# Once a frame while it stands on a window: it rides along when the window moves (not sideways when
+# the window is resized by its left or right side), lets go when the window has gone, can no longer
+# be used, jumped further than LEDGE_JUMP, or a window in front has covered the spot under its feet
+# for COVER_GRACE; and, walking off an end, hops down.
 func _ride_ledge(dt: float) -> void:
 	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null else null
 	var rect: Variant = ledges.rect_of(_ledge_id) if ledge != null else null
