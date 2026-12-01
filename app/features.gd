@@ -12,6 +12,10 @@ class_name Features
 ##   Ask with [method on], which is true only when both layers say yes.
 ## [br]A feature that is not in the build leaves no trace: no menu item, no gesture, no Settings
 ## row, no help text (see [method filter_help]) and no achievement (see [Achievements]).
+## [br][b]The computer[/b] has a say too, for a feature that needs what only some systems have:
+## perching needs the other programs' windows, which can be seen only on Windows and on Linux under
+## X11 ([method works_here]). Where it cannot work, the help and the achievements say nothing of it
+## either, as if the build left it out, and its Settings switch is not shown.
 ##
 ## [b]Unlocks.[/b] Instead of true or false, a feature in the [code]"features"[/code] object can
 ## be given a string [code]"<unlocker>:<value>"[/code] (the older switches, with a
@@ -163,6 +167,16 @@ static func on(id: String, settings: AppSettings = null, config: BuddyConfig = n
 	return bool(settings.get(f.player_switch))
 
 
+## True if this computer can do the feature [param id] at all, whatever the build and the player
+## say. Perching needs the other programs' windows ([method DesktopInfo.can_see_windows]): not on a
+## Mac, under Wayland, on a phone, on the web, or without a screen. Every other feature works
+## wherever it is built in.
+static func works_here(id: String) -> bool:
+	if id == "perching":
+		return DesktopInfo.can_see_windows()
+	return true
+
+
 ## The features the player can switch on and off in this build, in order: the Settings page shows
 ## a switch for each.
 static func player_switches(config: BuddyConfig = null) -> Array[Feature]:
@@ -209,9 +223,10 @@ static func unlocked(rule: String) -> bool:
 
 # ---- Help ------------------------------------------------------------------------------------
 
-## The help page [param text] with the parts for features this build leaves out taken away. A part
-## is a run of lines between a line [code]@if <id>[/code] and a line [code]@end[/code]. With more
-## than one id ([code]@if petting feeding[/code]) it is shown when the build has any of them;
+## The help page [param text] with the parts for features this build leaves out (or this computer
+## cannot do, see [method works_here]) taken away. A part is a run of lines between a line
+## [code]@if <id>[/code] and a line [code]@end[/code]. With more than one id
+## ([code]@if petting feeding[/code]) it is shown when the build has any of them;
 ## [code]@if not <id>[/code] is shown only when the build leaves that one out. Parts can be inside
 ## one another. The @ lines themselves are always taken out. An unknown id counts as left out.
 static func filter_help(text: String, config: BuddyConfig = null) -> String:
@@ -223,10 +238,10 @@ static func filter_help(text: String, config: BuddyConfig = null) -> String:
 			var words := bare.substr(4).strip_edges().split(" ", false)
 			var shown := false
 			if words.size() == 2 and words[0] == "not":
-				shown = not in_build(words[1], config)
+				shown = not (in_build(words[1], config) and works_here(words[1]))
 			else:
 				for id in words:
-					shown = shown or in_build(id, config)
+					shown = shown or (in_build(id, config) and works_here(id))
 			showing.append(shown and (showing.is_empty() or showing[showing.size() - 1]))
 			continue
 		if bare == "@end":

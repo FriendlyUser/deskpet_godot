@@ -2833,6 +2833,17 @@ func _test_languages() -> void:
 				vdf_problems.append("%s: %s" % [steam_names[code], token])
 	_check(vdf_problems.is_empty() and english_tokens.size() == 6,
 		"every language has its Steam rich presence file, with every text and what it fills in: %s" % [vdf_problems])
+	# Spanish for Latin America ("latam" on Steam) has the Spanish texts in a file of its own: Steam
+	# takes a file's language from inside it.
+	var texts_of := func(path: String) -> Dictionary:
+		var out := {}
+		for m in tokens.search_all(FileAccess.get_file_as_string(path)):
+			out[m.get_string(1)] = m.get_string(2)
+		return out
+	var latam: Dictionary = texts_of.call("res://steam/rich_presence/latam.vdf")
+	_check(FileAccess.get_file_as_string("res://steam/rich_presence/latam.vdf").contains("\"Language\"\t\"latam\"")
+		and latam.size() == 6 and latam == texts_of.call("res://steam/rich_presence/spanish.vdf"),
+		"Latin American Spanish has its own rich presence file, with the Spanish texts")
 
 	# Room: in each language written in Latin letters (CI has no font for the others), the Settings
 	# page's captions fit their 110 pixels at the smallest size they shrink to, and the notes a mate
@@ -4193,7 +4204,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 35,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and _shown_on_a_desktop(a).size() == 35,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -4524,6 +4535,10 @@ func _test_features() -> void:
 		"hats": ["[b]Hat[/b]", "party hat", "[b]No hat[/b]", "--hat"],
 		"colours": ["[b]Colour[/b]", "[b]Its own colours[/b]", "--colour"],
 	}
+	# (As on a computer whose other windows can be seen: without one, as here, the help leaves
+	# perching out, as it is checked below.)
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"windows": []}
 	var everything := _help_text()
 	var original := BuddyConfig.current()
 	var traces := PackedStringArray()
@@ -4557,6 +4572,7 @@ func _test_features() -> void:
 	_check(no_seek.contains("--fish") and no_seek.contains("Go fishing"), "a build without hide and seek still tells of fishing, and of --fish")
 	_check(everything.contains("The bushes of hide and seek are cut out") and not no_seek.contains("The bushes of hide and seek"),
 		"About tells where the bushes come from, in a build with hide and seek, as it tells of the pond, the boot and the coin")
+	DesktopInfo.fake = seen_before
 
 	# Achievements about a feature the build leaves out are neither shown nor given.
 	var a := Achievements.load_all()
@@ -4568,8 +4584,8 @@ func _test_features() -> void:
 		left_out = left_out and not treat_ids.has(d.id)
 	a.add("treats")
 	a.add("full_ups")
-	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 32,
-		"a build without treats shows no achievement for them, and gives none (%d shown)" % a.shown().size())
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and _shown_on_a_desktop(a).size() == 32,
+		"a build without treats shows no achievement for them, and gives none (%d shown)" % _shown_on_a_desktop(a).size())
 	BuddyConfig.use(_build_without(["moods"]))
 	a.add("full_ups")
 	_check(not a.is_unlocked("NOT_ANOTHER_BITE"), "one about two features needs both")
@@ -4593,9 +4609,34 @@ func _test_features() -> void:
 	var counts := []
 	for off: String in ["petting", "moods"]:
 		BuddyConfig.use(_build_without([off]))
-		counts.append(a.shown().size())
+		counts.append(_shown_on_a_desktop(a).size())
 	BuddyConfig.use(original)
 	_check(counts == [33, 33], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+	# Where the other windows cannot be seen (a Mac, Wayland, a phone, the web, and here, without a
+	# screen) no mate can perch: Window Seat is not shown, so the count can be completed, unless it
+	# was had already (on another computer, through Steam); and the help says nothing of perching.
+	var seat_shown := func() -> bool: return a.shown().any(func(d: Achievements.Definition) -> bool: return d.id == "WINDOW_SEAT")
+	_check(not Features.works_here("perching") and not seat_shown.call() and _shown_on_a_desktop(a).size() == a.shown().size() + 1,
+		"where no mate can perch, Window Seat is not shown (%d shown)" % a.shown().size())
+	var no_windows := _help_text()
+	var told_of := PackedStringArray()
+	for words: String in ["Climb onto a window", "Perch on other windows", "Up on your windows", "title bar"]:
+		if no_windows.contains(words):
+			told_of.append(words)
+	_check(told_of.is_empty() and not no_windows.contains("@if") and no_windows.contains("Bounce on the trampoline"),
+		"nor does the help tell of perching there, though the build has it: %s" % [told_of])
+	a.add("perches")
+	_check(a.is_unlocked("WINDOW_SEAT") and seat_shown.call(), "one had already, through Steam, is shown")
+
+
+## [method Achievements.shown] as on a computer whose other windows can be seen, where a mate can
+## perch (without a screen, as here, none can, and Window Seat is left out).
+func _shown_on_a_desktop(a: Achievements) -> Array[Achievements.Definition]:
+	var was := DesktopInfo.fake
+	DesktopInfo.fake = {"windows": []}
+	var list := a.shown()
+	DesktopInfo.fake = was
+	return list
 
 
 ## Every help page, titles too, as the build in use has it.
@@ -6223,7 +6264,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 37 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(_shown_on_a_desktop(a).size() == 37 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.

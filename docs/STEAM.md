@@ -11,10 +11,10 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 36, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Achievements** | 37, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, perching on windows, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
-| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified or Traditional Chinese, Japanese, Korean, German, Spanish or French. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `tchinese.vdf`, `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf`, `french.vdf`) |
+| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified or Traditional Chinese, Japanese, Korean, German, Spanish or French. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `tchinese.vdf`, `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf`, `latam.vdf`, `french.vdf`) |
 | **Steam Cloud** | Settings, buddies and achievements follow the player between computers. Needs no code: set up Auto-Cloud (below). | Steamworks only |
 | **SteamPipe** (uploading builds) | A script for uploading by hand, and an optional job in the automatic build. | `steam/upload.sh`, `.github/workflows/build.yml` |
 | **Steam Deck** | In gaming mode the mates live in the app's own window, as on a phone. In desktop mode they walk about the desktop. | `app/platform.gd` |
@@ -194,6 +194,12 @@ and seek: `PEEKABOO` and `EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` w
 `PATIENT_ANGLER`, which go with `fishing`; and for the last, `WINDOW_SEAT`, which goes with
 `perching`.
 
+`WINDOW_SEAT` can only be had where the mates can climb onto other windows: on Windows, and on
+Linux under X11 (the Steam Deck in desktop mode included). On a Mac, or on Linux under Wayland,
+the app does not show it (unless it was had on another computer), but Steam lists it for every
+player of the game all the same. If you sell the game on macOS, you may prefer to leave it out of
+Steamworks, or say in its description that it needs Windows or Linux.
+
 Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
 `pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,
 `parties`. Then give each achievement that counts one of them a progress bar: choose the stat
@@ -210,9 +216,11 @@ nobody can earn `ADOPTED`.
 
 Upload `steam/rich_presence/english.vdf`, `schinese.vdf` (Simplified Chinese), `tchinese.vdf`
 (Traditional Chinese), `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf` and
-`french.vdf`, one file for each language. (Steam's "latam", Spanish for Latin America, shows the
-app in Spanish too; upload `spanish.vdf` again as `latam` only if the store lists that language.)
-For another language, copy `english.vdf` and translate it, changing "english" in both places.
+`french.vdf`, one file for each language. Steam takes each file's language from the "Language"
+line inside it, not from its name. `latam.vdf` is Spanish for Latin America (Steam's "latam"), with
+the same texts as `spanish.vdf`; upload it too if the store lists that language, as the app shows
+itself in Spanish there as well. For another language, copy `english.vdf` and translate it,
+changing "english" in both places.
 
 ### Steam Cloud (Steam Cloud)
 

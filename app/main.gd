@@ -116,6 +116,9 @@ var _refresh := -1.0
 
 
 func _ready() -> void:
+	# Godot's own ways out (--quit-after, a script's quit) skip quit_now(); the root window going
+	# is the last the app hears of them, and the background work must stop then too.
+	get_tree().root.tree_exiting.connect(_on_shutting_down)
 	options = CommandLine.parse_current()
 	if options.problem != "":
 		# A slip on the command line stops here, with a non-zero exit code for scripts,
@@ -1516,3 +1519,10 @@ func _finish_background_work() -> void:
 	library.call_off_all()
 	BackgroundWork.stop()
 	library.close_all()
+
+
+# Godot is shutting down without asking the app first (--quit-after does): the background work is
+# finished all the same, or a clip still waiting for a thread would hang Godot as it shuts down.
+func _on_shutting_down() -> void:
+	if not BackgroundWork.is_stopped():
+		_finish_background_work()
