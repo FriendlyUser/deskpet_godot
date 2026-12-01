@@ -2424,6 +2424,32 @@ func _test_perching() -> void:
 	_check(turned_back > 0 and still_going == 0,
 		"turned back on its way down off a window, it is no longer on its way, nor may it walk off the end (%d of 10 turned back, %d still going)" % [
 			turned_back, still_going])
+	# But one all but off the end already, past the part of the window it walks about on, goes on and
+	# hops down, rather than jumping back onto the window in one frame. (The left end of window 7 is at
+	# 500: each walker is 3 to 21 px past that part when it is turned back.)
+	var after_turned := 0.0
+	var hopped_down := 0
+	for k in range(4):
+		var walker := _standing_brain(remix, settings, clock, conductor, 650.0, 30 + k)
+		walker.ledges = perches
+		walker.place(650.0, 300.0)
+		walker.drop()
+		_perch_run(walker, perches, 3.0)
+		walker.get_down()
+		for _i in range(600):
+			_perch_run(walker, perches, 1.0 / 60.0)
+			if walker.foot_x < 500.0 + MateBrain.LEDGE_INSET * walker.height - 3.0 - 6.0 * k:
+				break
+		var was := walker.foot_x
+		walker.walk_blocked(walker.walking_direction())
+		_perch_run(walker, perches, 1.0 / 60.0)
+		after_turned = maxf(after_turned, absf(walker.foot_x - was))
+		_perch_run(walker, perches, 3.0)
+		if not walker.perched() and walker.foot_y == 900.0:
+			hopped_down += 1
+	_check(after_turned < 2.0 and hopped_down == 4,
+		"and one turned back when all but off the end goes on and hops down, rather than jumping back onto the window (%.1f px in the frame after at most, a step being 1.4; %d of 4 down)" % [
+			after_turned, hopped_down])
 
 	# But a mate thrown at one on its way, or carried into it by the mouse, still bumps into it, as
 	# before: only mates standing on the same floor pass each other. (bumped_by sends a mate up onto

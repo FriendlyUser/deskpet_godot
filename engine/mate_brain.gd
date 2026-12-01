@@ -1918,9 +1918,10 @@ func bump(side: int, strength: float) -> void:
 ## The mate walked into another one on [param side] (+1: it is to the right): it turns round
 ## and walks back the way it came, or, with no room behind it, stops. Either way it gives up
 ## where it was going: over to another mate, or up onto a window or down off one. Nothing happens
-## unless it is walking that way.
+## unless it is walking that way; nor to one walking off the end of its window that is all but off
+## it already: it goes on and hops down, rather than jumping back onto the window.
 func walk_blocked(side: int) -> void:
-	if walking_direction() == 0 or walking_direction() != side:
+	if walking_direction() == 0 or walking_direction() != side or _all_but_off(side):
 		return
 	_visiting = null  # (a mate going over to another gives up: otherwise it heads straight back)
 	_step_off = 0  # (and one walking off the end of its window stays up on it)
@@ -1932,6 +1933,17 @@ func walk_blocked(side: int) -> void:
 		_set_state(State.WALK, 0.0, 0.2)
 	else:
 		_set_state(State.IDLE, _random_idle(), 0.25)
+
+
+# True if it is walking off the end of its window on [param side] (+1: the right) and is past the
+# part of the window it walks about on (see walk_span): all but off it. Kept to that part again, its
+# feet would jump back onto it in one frame.
+func _all_but_off(side: int) -> bool:
+	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null and _step_off == side else null
+	if ledge == null:
+		return false
+	var end := ledge.to_x if side > 0 else ledge.from_x
+	return (end - foot_x) * side < LEDGE_INSET * height
 
 
 ## While falling or thrown: puts the feet at [param at] and sets the speed to [param speed]
