@@ -6,7 +6,7 @@
 # with a game of hide and seek on, two fishing, two with a timer counting down, one with every mate
 # in a hat and a colour), and Buddy Studio and two of its tools on their own.
 # Each one must also leave nothing behind when Godot shuts down (no "leaked at exit" or "still in
-# use at exit" line) and hit no script error.
+# use at exit" line) and hit no script error, nor a shader that does not compile ("SHADER ERROR").
 #
 #   tests/desktop/command_line_check.sh                # godot from the PATH
 #   GODOT=/path/to/godot tests/desktop/command_line_check.sh
@@ -45,11 +45,11 @@ run() {
 	local log="$OUT/last.log"
 	timeout 180 "$GODOT" --headless --path . -- "$@" > "$log" 2>&1
 	local got=$?
-	local left="SCRIPT ERROR|leaked at exit|still in use at exit"
+	local left="SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit"
 	if [ "$got" = "$want" ] && { [ "$pattern" = "-" ] || grep -qE -- "$pattern" "$log"; } && ! grep -qE "$left" "$log"; then
 		ok "$what"
 	elif grep -qE "$left" "$log"; then
-		bad "$what (exit $got, wanted $want; it hit a script error or left something behind at exit)"
+		bad "$what (exit $got, wanted $want; it hit a script or shader error or left something behind at exit)"
 		grep -E "$left" "$log" | head -3 | sed 's/^/        /'
 	else
 		bad "$what (exit $got, wanted $want)"
@@ -146,11 +146,11 @@ for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "
 	# shellcheck disable=SC2086
 	timeout 180 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after $frames --path . -- $args > "$OUT/start.log" 2>&1
 	code=$?
-	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
 		ok "starts and quits cleanly: $args"
 	else
 		bad "starts and quits cleanly: $args (exit $code)"
-		grep -E "SCRIPT ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
 	fi
 	case "$args" in
 		*--fish-soon*)
@@ -167,11 +167,11 @@ done
 for scene in res://tools/buddy_studio.tscn res://tools/character_preview.tscn res://tools/animation_editor.tscn; do
 	timeout 180 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after 180 --path . "$scene" > "$OUT/start.log" 2>&1
 	code=$?
-	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
 		ok "opens on its own and quits cleanly: $scene"
 	else
 		bad "opens on its own and quits cleanly: $scene (exit $code)"
-		grep -E "SCRIPT ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
 	fi
 done
 

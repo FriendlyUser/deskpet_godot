@@ -123,7 +123,8 @@ jobs:
 
       # The app for real, in a virtual screen, used with a real mouse: a click, a double-click,
       # a drag and a throw, the menu, sizes, characters, several mates, the dance party and every
-      # tab of Buddy Studio. It also fails if anything is left behind when the app quits.
+      # tab of Buddy Studio. It also fails if anything is left behind when the app quits, or on a
+      # script error or a shader that does not compile ("SHADER ERROR": Godot carries on past one).
       - name: Tour the desktop app
         shell: bash
         run: |
@@ -131,8 +132,8 @@ jobs:
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxtst6 python3-pil zip > /dev/null
           xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . \
             -s tests/desktop/desktop_tour.gd -- --fresh 2>&1 | tee tour.log
-          if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR" tour.log; then
-            echo "::error::The desktop tour left something behind or hit a script error (above)."
+          if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR|SHADER ERROR" tour.log; then
+            echo "::error::The desktop tour left something behind or hit a script or shader error (above)."
             exit 1
           fi
 
@@ -141,7 +142,8 @@ jobs:
       # windows raised, moved, minimised, sent to another desktop and to all of them, and one with
       # no frame that keeps a shadow margin (tests/desktop/windows_check.gd). -noreset: Xvfb would
       # otherwise clear the window manager's properties on the root window whenever its last
-      # client let go. It fails on a failed check, a script error or anything left behind at exit.
+      # client let go. It fails on a failed check, a script or shader error or anything left behind
+      # at exit.
       - name: Check the other programs' windows (X11)
         shell: bash
         run: |
@@ -158,8 +160,8 @@ jobs:
             until xprop -root _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -q "window id"; do sleep 0.1; done
             godot --headless --path . -s tests/desktop/windows_check.gd; code=$?
             kill $wm; exit $code' 2>&1 | tee windows.log
-          if grep -E "FAILED|SCRIPT ERROR|leaked at exit|still in use at exit" windows.log; then
-            echo "::error::The window check failed, hit a script error or left something behind (above)."
+          if grep -E "FAILED|SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" windows.log; then
+            echo "::error::The window check failed, hit a script or shader error or left something behind (above)."
             exit 1
           fi
 

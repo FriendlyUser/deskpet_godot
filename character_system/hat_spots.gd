@@ -60,7 +60,9 @@ const BREADTH_BAND := 0.25
 ## anything small floating above it; anything thinner than [param thin] sticking up is then taken off
 ## that outline (a morphological opening, along it); the head's top is the highest part left, and its
 ## middle the middle of what is near that top. The buddy's own piece is found on a grid twice as
-## coarse. It all takes about a third of a millisecond a frame, once, as the frame is loaded.
+## coarse. It all takes about half a millisecond a frame (from a third of one to nearly one, by how
+## big the buddy's pictures are), once, as the frame is loaded; a build without hats does not look
+## at all (see [SpritePackLoader]).
 static func find(cell: Image, unit: float, thin: float = THIN) -> PackedVector3Array:
 	var spots := PackedVector3Array([Vector3(NAN, NAN, NAN), Vector3(NAN, NAN, NAN)])
 	var w := cell.get_width()

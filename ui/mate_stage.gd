@@ -252,17 +252,24 @@ func apply_look() -> bool:
 	return true
 
 
-## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip, with room above
-## for its hat.
+## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip, with room for
+## its hat in every pose. Tells the brain how much room a window it perches on must leave above it.
 func _apply_layout() -> void:
 	var h := clampf(character.preferred_height * settings.scale, 24.0, 1200.0) * _scaling
-	_stage_w = ceili(maxf(1.7 * h, (character.aspect_ratio + 1.0) * h))
-	_stage_h = ceili((1.95 + view.hat_room()) * h)
-	_feet_y = _stage_h - roundi(0.14 * h)
+	# A hat turns with the body, round the middle of it (see MateView.hat_reach). On its side, it
+	# points out sideways as far as it reaches. Upside down, in a cartwheel, it points down from the
+	# middle of the body, then 0.6 heights above the feet, and can reach further below them than the
+	# shadow does (0.14 heights).
+	var reach := view.hat_reach()
+	var deeper := maxf(0.0, reach - 0.6 - 0.14)
+	_stage_w = ceili(maxf(maxf(1.7 * h, (character.aspect_ratio + 1.0) * h), 2.0 * reach * h))
+	_stage_h = ceili((1.95 + view.hat_room() + deeper) * h)
+	_feet_y = _stage_h - roundi((0.14 + deeper) * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
 		window.size = Vector2i(_stage_w, _stage_h)
 		redraw()
 	brain.height = h
+	brain.headroom = MateBrain.LEDGE_HEADROOM + view.hat_room()
 	view.character_height = h
 
 

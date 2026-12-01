@@ -46,6 +46,11 @@ const CHIP_WAIT_MS := 900
 
 ## The most lines a note's text is broken into (see [method announce]).
 const NOTE_LINES := 3
+## How much further (in character heights) a hat may reach from the middle of the body than from
+## where it usually sits (see [method hat_reach]): in some of a buddy's pictures its head is higher
+## than it usually is (Twiga's, up on her hind legs to walk, by 0.15), a wide hat (the bow) reaches
+## further out at its sides than at its top, and the body stretches as it flips.
+const HAT_SLACK := 0.2
 
 ## The hat the mate wears ([constant HatArt.HATS]; "" for none) and the colour variant it is shown
 ## in ([constant ColourVariants.VARIANTS]; "" for its own colours): see [method set_look].
@@ -55,6 +60,8 @@ var colour := ""
 var _frame := CharacterFrame.new()
 # The shapes of one drawing, collected so they are drawn together (see _draw).
 var _shapes := ShapeBatch.new()
+# The hat, as it was last worked out (see _add_hat).
+var _kept_hat := HatArt.Kept.new()
 
 # A note shown above the mate for a few seconds (see announce()).
 var _note_title := ""
@@ -134,6 +141,17 @@ func hat_room() -> float:
 	if hat == "" or character == null:
 		return 0.0
 	return maxf(0.0, character.hat_height + HatArt.reach_of(hat, character.hat_width) - 1.0)
+
+
+## How far the mate's hat may reach from the middle of its body, in character heights (0 with none):
+## half a height up to the top of the mate, [method hat_room] above that, and [constant HAT_SLACK]
+## more. The body turns round its middle ([method MateRenderer.body_transform]), so on its side
+## (climbing up a window) the hat points that far out to the side, and upside down (a cartwheel)
+## that far down: the room its window leaves round it (see [method MateStage._apply_layout]).
+func hat_reach() -> float:
+	if hat == "" or character == null:
+		return 0.0
+	return 0.5 + hat_room() + HAT_SLACK
 
 
 ## The colour variant as it applies to the character now, or null for its own colours.
@@ -290,7 +308,7 @@ func _add_hat(h: float, feet: Vector2, frame: CharacterFrame) -> void:
 		return
 	var xform := MateRenderer.character_transform(character, h, feet, brain.body, brain.facing) \
 			* HatArt.place(spot, h, character.natural_facing, character.hat_turn(frame))
-	HatArt.add_kept(_shapes, hat, spot.z * h, xform)
+	HatArt.add_kept(_shapes, hat, spot.z * h, xform, _kept_hat)
 
 
 func _draw_particles(h: float) -> void:

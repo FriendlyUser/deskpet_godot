@@ -115,8 +115,11 @@ static func report_for_folder(folder: String) -> String:
 
 ## Where a hat sits in [param clip] of [param character], for its line in the report: where it is
 ## usually (the middle one of its frames' places), in the frame's pixels, or that the pack says
-## where, or that it has none (see [member SpriteCharacter.hats]).
+## where, or that it has none (see [member SpriteCharacter.hats]). Nothing in a build without hats
+## ([Features]), which does not look for where one would sit.
 static func _hat_of(character: SpriteCharacter, clip: SpriteClip) -> String:
+	if not Features.in_build("hats"):
+		return ""
 	var given: Variant = character.hats.get(clip.key)
 	if given is bool:
 		return ", no hat"
