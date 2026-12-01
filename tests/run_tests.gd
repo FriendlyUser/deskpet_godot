@@ -2592,11 +2592,13 @@ func _test_timers() -> void:
 		"Timer comes after Remind me to take breaks, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
 
 	# Counting is resting: a minute with a timer costs no more drawing than one without, as the chip
-	# is drawn along with the mate's own frames.
+	# is drawn along with the mate's own frames. (The mate is woken before the second minute: awake for
+	# two minutes, it might take a nap of its own, see MateBrain._choose_next.)
 	for i in range(90):
 		stage.view._process(1.0 / 30.0)
 		stage._process(1.0 / 30.0)
 	var plain := _timer_minute(stage, timers)
+	brain.wake()
 	timers.start(brain, 25)
 	var counting := _timer_minute(stage, timers)
 	print("        (a minute standing about: drawn %d times; with a timer counting down: %d, its chip changing %d times, %d drawings for the chip alone)"
@@ -2882,6 +2884,42 @@ func _test_timers() -> void:
 	restarted.free()
 	timers.stop(brain)
 	_run_stage(stage, 4.0)
+
+	# The settings saved at the end of a stretch of focus are passed on, as after any change
+	# (AppSettings.changed: BuddyDesktopApp.apply_settings). A mate stepped aside for a full-screen game
+	# on the other screen stays aside. So does the main window's mate, whose window is moved off the
+	# screen where it cannot be minimised (see MateStage.set_paused).
+	var games := _quiet_app()
+	games.settings.changed.connect(games.apply_settings)  # (as BuddyDesktopApp._watch_settings has it)
+	var aside := _stage_on_two_screens(games, 600.0)
+	var focuser := _stage_on_two_screens(games, 2500.0)
+	games.stages.append_array([aside, focuser])
+	for i in range(60):
+		focuser._process(1.0 / 60.0)  # (it lands on the right-hand screen)
+	games.settings.pause_for_fullscreen = true
+	games.fullscreen = FullscreenWatch.new()
+	games.fullscreen.covered = [Rect2i(0, 0, 1920, 1080)]
+	games._apply_fullscreen()
+	var in_the_way := aside.screen_rect()
+	aside.window.size = Vector2i.ONE  # (as set_paused moves the main window off the screen)
+	aside.window.position = Vector2i(-20000, -20000)
+	var stretch := games.mate_timers().start_focus(focuser.brain)
+	stretch.left = 1.0
+	games.timers.tick(2.0)
+	_check(aside.paused and not focuser.paused and stretch.phase == Timers.Phase.BREAK and games.timers.focused_today() == 1
+		and aside.screen_rect() == in_the_way,
+		"a stretch of focus ends, and the settings are saved and passed on: a mate stepped aside for a full-screen game stays aside, its window off the screen as the main window's is")
+	games.fullscreen.covered = []
+	games._apply_fullscreen()
+	_check(not aside.paused and aside.screen_rect() == in_the_way and Rect2i(aside.window.position, aside.window.size) == in_the_way,
+		"and once the game has gone it is back where it was: %s" % aside.screen_rect())
+	games.timers.stop_all()
+	games.fullscreen.free()
+	games.fullscreen = null
+	for each: MateStage in [aside, focuser]:
+		each.window.free()
+	games.library.close_all()
+	games.free()
 
 	# The main window's mate removed (BuddyDesktopApp.remove_mate: the last mate moves into the main
 	# window, which cannot close): the note of a ring on the mate that went does not stay behind, and
