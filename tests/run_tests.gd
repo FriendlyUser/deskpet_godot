@@ -2421,6 +2421,49 @@ func _test_perching() -> void:
 		"turned back on its way down off a window, it is no longer on its way, nor may it walk off the end (%d of 10 turned back, %d still going)" % [
 			turned_back, still_going])
 
+	# But a mate thrown at one on its way, or carried into it by the mouse, still bumps into it, as
+	# before: only mates standing on the same floor pass each other. (bumped_by sends a mate up onto
+	# window 8 from 900, throws the other at it from the right or carries it into it, and says whether
+	# that one kept to its side or went through it.)
+	var bumped_by := func(carried: bool) -> String:
+		var going := _standing_brain(remix, settings, clock, conductor, 900.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1300.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		if carried:
+			pair.reverse()  # (carried, the other comes first in the list the mates are moved and bumped in, as either may in the app)
+		for each in pair:
+			each.ledges = perches
+		going.sit()
+		var not_yet := func() -> bool: return false
+		var set_off := going.climb_onto(8)
+		_perch_run_mates(pair, perches, 0.5, not_yet, true)
+		set_off = set_off and going.on_its_way()
+		var at := [going.foot_x + 160.0]
+		if carried:
+			other.begin_drag()
+			other.drag_to(at[0], 900.0)
+		else:
+			other.place(at[0], 860.0)
+			other.drop(-700.0, -60.0)
+		var through := [false]
+		var watch := func() -> bool:
+			if carried:
+				at[0] -= 150.0 / 60.0
+				other.drag_to(at[0], 900.0)
+			through[0] = through[0] or other.foot_x < going.foot_x
+			return false
+		_perch_run_mates(pair, perches, 3.0, watch, true)
+		other.end_drag()
+		if not set_off:
+			return "it did not set off"
+		return "%s, at %d; the one on its way %s at %d, on %d" % ["went through it" if through[0] else "kept to its side",
+			other.foot_x, MateBrain.State.keys()[going.state], going.foot_x, going.ledge_id()]
+	var thrown_at: String = bumped_by.call(false)
+	var carried_into: String = bumped_by.call(true)
+	_check(thrown_at.begins_with("kept") and carried_into.begins_with("kept"),
+		"a mate thrown at one on its way still bumps into it (%s), and one carried into it pushes it aside (%s)" % [
+			thrown_at, carried_into])
+
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()
 	DesktopInfo.fake = {"windows": []}
