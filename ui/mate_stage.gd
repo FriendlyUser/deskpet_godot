@@ -26,8 +26,8 @@ extends Node
 ##   fall through. Nothing is cut off anywhere else.
 ## [br]"Let every click through" (ghost mode, from the tray icon's menu) lets every click through,
 ## the mate too, and fades the mate while the pointer is near.
-## [br]With "Click through empty space" off, the whole window takes clicks, but for the room a tall
-## hat has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
+## [br]With "Click through empty space" off, the whole window takes clicks, but for the room a hat
+## has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
 ## swinging round in a cartwheel, and it lies over the taskbar (or over the window the mate perches
 ## on), which keeps its clicks. On Windows a small hole follows the pointer there, as it does over
 ## the empty part with the switch on, cut off at the end of the shadow: as the hole stops anything
@@ -595,8 +595,8 @@ func _update_click_through(fade: bool = true) -> void:
 	if _pressed:
 		pass  # the whole window takes clicks
 	elif not app.settings.click_through and not ghost:
-		# So does the whole window, but for what lies below the mate's shadow: room only a tall hat
-		# reaches (see "Letting clicks through" at the top).
+		# So does the whole window, but for what lies below the mate's shadow: room only a hat reaches
+		# (see "Letting clicks through" at the top).
 		var shadow_end := _feet_y + roundi(0.14 * brain.height)
 		if shadow_end >= _stage_h:
 			pass  # (none: a mate without a hat)
@@ -785,15 +785,19 @@ func screen() -> int:
 	return _screen
 
 
-## The mate's window, on the screen, in screen pixels. While the mate is aside for a full-screen game
-## ([method set_paused]), where its window will be when it comes back ([method _window_rect]), not
+## The mate's window, on the screen, in screen pixels: where it goes for the mate's feet to be where
+## the brain says ([method _window_rect]), which is where it is by the next frame at the latest. (Just
+## after the mate is made another size, or puts on a hat, or becomes another buddy, its window has its
+## new size but has yet to move to keep the feet where they were; the settings are saved then, and
+## the app asks at once which mates are in a full-screen game's way.) While the mate is aside for a
+## full-screen game ([method set_paused]), it is where its window will be when it comes back, not
 ## where it is: the main window, which cannot be hidden, may be moved off the screen meanwhile, and
 ## while it is aside the mate may be called back or made another size, or another mate may take its
-## place in the main window ([method take_over_from]). (With every change to the settings, and when
-## the mates are called back, the app asks again which mates are in a game's way: see
-## [method BuddyDesktopApp._apply_fullscreen].)
+## place in the main window ([method take_over_from]). Inside a room, the room's window. (With every
+## change to the settings, and when the mates are called back, the app asks again which mates are in
+## a game's way: see [method BuddyDesktopApp._apply_fullscreen].)
 func screen_rect() -> Rect2i:
-	if paused and brain != null:
+	if brain != null and not inside:
 		return _window_rect()
 	return Rect2i(window.position, window.size)
 

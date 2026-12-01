@@ -465,7 +465,8 @@ func _aside_for_games(stage: MateStage) -> void:
 	_app.call_mates_back()
 	_check(aside and not stage.paused and stage.view.visible and screen.encloses(window_of.call(stage))
 		and not right.intersects(window_of.call(stage)),
-		"called back while aside for a game, the main window's mate is dropped in clear of it, and comes back at once (%s)" % window_of.call(stage))
+		"called back while aside for a game, the main window's mate is dropped in clear of it, and comes back at once (%s; aside %s, shown %s)"
+		% [window_of.call(stage), stage.paused, stage.view.visible])
 	_check(other.paused and not other.window.visible,
 		"and the other mate, dropped into the game's way, steps aside at once (paused %s, its window shown %s)" % [other.paused, other.window.visible])
 	# Aside for a game on the left half, and called back into the game's way (dropped in a third of the
@@ -492,8 +493,8 @@ func _aside_for_games(stage: MateStage) -> void:
 	_app.remove_mate(stage)
 	_check(aside and _app.stages.size() == 1 and _app.stages[0] == stage and stage.brain == mover and not stage.paused
 		and stage.view.visible and window_of.call(stage) == there,
-		"the main window's mate removed while it is aside: the other mate moves in, clear of the game, and can be seen where it was (%s, was %s)"
-		% [window_of.call(stage), there])
+		"the main window's mate removed while it is aside: the other mate moves in, clear of the game, and can be seen where it was (%s, was %s; aside %s, shown %s)"
+		% [window_of.call(stage), there, stage.paused, stage.view.visible])
 	_game_in_front(Rect2i())
 	DesktopInfo.fake = {}
 	_app.settings.auto_actions = acting

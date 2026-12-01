@@ -8109,7 +8109,8 @@ func _test_aside_for_games() -> void:
 	var first_aside := first.paused and not second.paused
 	app.call_mates_back()
 	_check(first_aside and not first.paused and first.window.visible and not right.intersects(first.screen_rect()),
-		"called back while aside for a game, a mate dropped in clear of it comes back at once (at %d)" % first.brain.foot_x)
+		"called back while aside for a game, a mate dropped in clear of it comes back at once (at %d; aside %s, shown %s)"
+		% [first.brain.foot_x, first.paused, first.window.visible])
 	_check(second.paused and not second.window.visible,
 		"and one dropped into the game's way steps aside at once (at %d)" % second.brain.foot_x)
 
@@ -8146,7 +8147,37 @@ func _test_aside_for_games() -> void:
 	var big_aside := first.paused and left.intersects(big)
 	first.set_scale(1.0)
 	_check(big_aside and not first.paused and not left.intersects(first.screen_rect()),
-		"twice its size it steps aside (its window %s), and made its own size again it comes back (%s)" % [big, first.screen_rect()])
+		"twice its size it steps aside (its window %s), and made its own size again it comes back (%s; aside %s)"
+		% [big, first.screen_rect(), first.paused])
+
+	# Showing, just clear of the game, it is made twice its size (Size in its menu), and then given a hat
+	# with a brim: each time its window reaches into the game, and it steps aside at once. Its window
+	# has its new size by then, but moves to keep the feet where they were only on the next frame: the
+	# app goes by where it is going (MateStage.screen_rect), not where it was.
+	var grown := {}
+	for change: String in ["size", "hat"]:
+		first.set_scale(1.0)
+		first.set_hat("")
+		app.fullscreen.covered = []
+		app._apply_fullscreen()
+		first.brain.place(960.0 + first.window.size.x / 2.0 + 10.0, first.brain.floor_y)
+		first.brain.wake()
+		for i in range(5):
+			first._process(1.0 / 60.0)
+		app.fullscreen.covered = [left]
+		app._apply_fullscreen()
+		var clear := not first.paused
+		if change == "size":
+			first.set_scale(2.0)
+		else:
+			first.set_hat("cowboy")
+		grown[change] = "clear %s, then aside %s (its window going to %s)" % [clear, first.paused, first.screen_rect()]
+		_check(clear and first.paused and left.intersects(first.screen_rect()),
+			"standing just clear of a game, made %s into its way, a mate steps aside at once (%s)"
+			% ["twice its size" if change == "size" else "wider by a hat with a brim", grown[change]])
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	first.set_hat("")
 
 	app.fullscreen.free()
 	app.fullscreen = null
@@ -13670,6 +13701,16 @@ func _test_race() -> void:
 
 ## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
 ## drawing's corners and colours (see _test_race_in_the_app).
+## A race that keeps where it wrote each racer's name tag, in the order it drew the racers: the
+## start of the tag's line of text.
+class TagKeepingRace extends RaceView:
+	var tags: Array[Vector2] = []
+
+	func _draw_tag(canvas: CanvasItem, at: Vector2, tag: String, width: float, tag_size: int, font: Font) -> void:
+		tags.append(at)
+		super._draw_tag(canvas, at, tag, width, tag_size, font)
+
+
 class KeptBatch extends ShapeBatch:
 	## Each drawing: [its corners, their colours].
 	var drawings: Array = []
@@ -13743,14 +13784,14 @@ func _test_race_in_the_app() -> void:
 
 	# Each racer wears its mate's hat, and only its own: the shapes that hat is made of, as wide as the
 	# racer's head, upright on top of it wherever it is on the track, with the back of the hat (a
-	# witch's tip) behind it whichever way it runs. Three Koris, drawn from pictures, so that the shapes
+	# witch's tip) behind it whichever way it runs, and its name tag written above the hat. Three Koris, drawn from pictures, so that the shapes
 	# drawn with each racer are its hat alone: one in a witch's hat along the bottom, running right;
 	# one without a hat round the right-hand end; one in a crown along the top, running left.
 	var third := _stage_on_two_screens(app, 1500.0)
 	app.stages.append(third)
 	one.set_hat("witch")
 	third.set_hat("crown")
-	var track := RaceView.new()
+	var track := TagKeepingRace.new()
 	track.setup(app)
 	root.add_child(track)
 	track.size = Vector2(1000, 620)
@@ -13774,6 +13815,8 @@ func _test_race_in_the_app() -> void:
 	var astray := 0
 	for racer: MateRace.Racer in back_to_front:
 		var hat := app.stage_of(racer.brain).view.hat
+		# (Where its name tag was written: the tags are written in the order the racers are drawn.)
+		var tag_at: Vector2 = track.tags[back_to_front.find(racer)] if track.tags.size() == back_to_front.size() else Vector2.INF
 		if hat == "":
 			continue
 		worn.append(hat)
@@ -13810,15 +13853,24 @@ func _test_race_in_the_app() -> void:
 		var behind := signf(put.x.x) == -heading
 		var upright := put.y.y > 0.9
 		var kept: HatArt.Kept = (track.get("_kept_hats") as Dictionary)[racer.brain]
-		if not its_own or not behind or not upright or off > 0.1 or kept.key != Vector2i(HatArt.HATS.find(hat), pixels):
+		var hat_top := INF
+		for corner in corners:
+			hat_top = minf(hat_top, corner.y)
+		# Its name tag above its hat, or, where that would take it out of the top of the window (on the far
+		# straight, in a tall hat), against the top of the window.
+		var tag_size := clampi(roundi(racer_h * 0.22), 9, 16)
+		var tag_bottom := tag_at.y + RaceView.TAG_BELOW  # (the bottom of the tag's dark box)
+		var tag_placed := tag_bottom <= hat_top or is_equal_approx(tag_at.y, float(tag_size))
+		if not its_own or not behind or not upright or off > 0.1 or kept.key != Vector2i(HatArt.HATS.find(hat), pixels) \
+				or not tag_placed or tag_at.y - tag_size < 0.0:
 			astray += 1
-		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head"
+		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head, its name tag %.1f pixels above it (its line at %.1f)"
 			% [hat, "right" if heading > 0 else "left", "its own" if its_own else "another's", "upright" if upright else "not upright",
-				"behind it" if behind else "in front", kept.key.y, pixels, off])
+				"behind it" if behind else "in front", kept.key.y, pixels, off, hat_top - tag_bottom, tag_at.y])
 	track.free()
 	third.window.free()
 	_check(worn == PackedStringArray(["crown", "witch"]) and drawn.drawings.size() == worn.size() and astray == 0,
-		"each racer runs in its own hat, on its head, turned its way, and one without a hat runs in none (%d drawn for %s): %s"
+		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none (%d drawn for %s): %s"
 			% [drawn.drawings.size(), worn, hats_drawn])
 	one.window.free()
 	two.window.free()

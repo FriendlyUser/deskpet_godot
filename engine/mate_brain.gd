@@ -334,7 +334,7 @@ var ledges: Perches = null
 ## [method MateStage._apply_layout]), so that the hat is not cut off at the top of the screen.
 var headroom := LEDGE_HEADROOM
 ## How far its window reaches out on each side of its feet, in its heights, while it wears a hat,
-## which makes the window wider: more so for a hat with a brim or a tall one (the stage sets it, see
+## which most hats make wider: more so a hat with a brim or a tall one (the stage sets it, see
 ## [method MateStage._apply_layout]). A pond it fishes at keeps clear of it (see [method
 ## Fishing.pond_gap]). 0 with no hat, or with no stage to set it (a brain on its own, as in the
 ## checks): the pond then keeps clear of a window of the usual width.
