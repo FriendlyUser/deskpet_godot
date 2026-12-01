@@ -19,11 +19,15 @@ extends Node
 ## [b]Time.[/b] A timer counts the time on the computer's clock, as a kitchen timer does: time the
 ## computer was asleep counts too, and a timer that fell due meanwhile rings as it wakes up. A focus
 ## session takes the time asleep as a break ([constant SLEPT_SECONDS] or more between two counts):
-## it waits for the player. A ring or a call that falls due while its mate is stepping aside for a
-## full-screen game waits until the mate is back; one on a mate in a game of hide and seek ends the
-## game first, so that it can be seen. The call back after a break, and a ring that comes again,
-## wait for someone to be at the computer ([constant AWAY_SECONDS], see
-## [method DesktopInfo.seconds_since_input]; where that cannot be told, they come at once).
+## it waits for the player. On a phone or a tablet, and on the web, the app does not run at all
+## while it is out of sight ([member stops_out_of_sight]), so there such a wait is time that went by:
+## a stretch of focus that ended meanwhile is counted and its break called, with the time past its
+## end taken off the break, and if the break is over too the mate calls the player back. A ring or a
+## call that falls due while its mate is stepping aside for a full-screen game waits until the mate
+## is back; one on a mate in a game of hide and seek ends the game first, so that it can be seen.
+## The call back after a break, and a ring that comes again, wait for someone to be at the computer
+## ([constant AWAY_SECONDS], see [method DesktopInfo.seconds_since_input]; where that cannot be
+## told, they come at once).
 ##
 ## [b]Cheap.[/b] A mate that only counts down costs no more than one standing about: its chip says
 ## something new once a second at most, and that is drawn along with the mate when it is drawn
@@ -32,8 +36,9 @@ extends Node
 ## or asleep ([method MateStage.activity]). The one-second timer that counts runs only while
 ## something counts.
 ##
-## Timers are not saved: they end when the app quits. The app makes this node only while the build
-## has timers ([method BuddyDesktopApp.mate_timers]; [Features] "timers").
+## Timers are not saved: they end when the app quits. Only the day's count of stretches of focus is,
+## with the settings ([method focused_today]). The app makes this node only while the build has
+## timers ([method BuddyDesktopApp.mate_timers]; [Features] "timers").
 
 ## The lengths of timer offered in the menu, in minutes.
 const MINUTES := [1, 3, 5, 10, 15, 20, 25, 30, 45, 60]
@@ -67,7 +72,8 @@ const MOST_RINGS := 5
 ## again, and the call back after a break, wait until somebody is.
 const AWAY_SECONDS := 60.0
 ## This long or more between two counts (seconds), and the computer was asleep (a break, to a focus
-## session). Tests count in smaller steps: tick(5.0) again and again.
+## session; but see [member stops_out_of_sight]). Tests count in smaller steps: tick(5.0) again and
+## again.
 const SLEPT_SECONDS := BreakReminders.AWAY_SECONDS
 
 ## What a mate's countdown is doing: counting a timer down ([constant TIMER]), or in a focus
@@ -99,6 +105,10 @@ class Countdown:
 	var calling := false
 	## True once this stretch of focus has been counted for the day (see [method Timers.focused_today]).
 	var counted := false
+	## A power nap: the nap its mate took for it ([member MateBrain.nap_count] then), or -1. While
+	## the mate is still in that nap, Add 5 minutes has it sleep on, and Cancel wakes it; not once it
+	## is up, or asleep again since (put to bed, say).
+	var nap := -1
 	## What its chip says, and a number that changes whenever the chip does (what [MateView] goes
 	## by to draw it again, see [member MatePicture.soon]).
 	var chip := ""
@@ -115,13 +125,14 @@ class Countdown:
 var app: BuddyDesktopApp
 ## Every timer and focus session going on, at most one a mate.
 var countdowns: Array[Countdown] = []
+## True where the app does not run at all while it is out of sight ([method
+## Platform.stops_out_of_sight]): a long wait between two counts is then time that went by, not the
+## computer asleep (see [method tick]). Tests set it themselves.
+var stops_out_of_sight := Platform.stops_out_of_sight()
 
 var _timer: Timer
 # Gives every chip a number of its own (see Countdown.serial).
 static var _chips := 0
-# The stretches of focus run to the end today, and which day that is.
-var _day := ""
-var _focused := 0
 
 
 func _ready() -> void:
@@ -152,6 +163,7 @@ func start(brain: MateBrain, minutes: int, preset: String = "") -> Countdown:
 	_put(countdown)
 	if preset == NAP and brain.on_floor() and not brain.playing:
 		brain.sleep(countdown.total + 60.0)  # (its timer wakes it, see MateBrain.remind)
+		countdown.nap = brain.nap_count
 	Log.info("Timer: %d minutes%s" % [roundi(countdown.total / 60.0), " (%s)" % preset if preset != "" else ""])
 	return countdown
 
@@ -172,7 +184,8 @@ func start_focus(brain: MateBrain) -> Countdown:
 	return countdown
 
 
-## "Add 5 minutes": [param minutes] more for the timer counting on the mate with [param brain].
+## "Add 5 minutes": [param minutes] more for the timer counting on the mate with [param brain]. On a
+## power nap, the mate sleeps on until the timer wakes it (if it is still in that nap).
 func add_minutes(brain: MateBrain, minutes: int = ADD_MINUTES) -> void:
 	var countdown := of(brain)
 	if countdown == null or countdown.phase != Phase.TIMER or countdown.ringing:
@@ -180,11 +193,14 @@ func add_minutes(brain: MateBrain, minutes: int = ADD_MINUTES) -> void:
 	var more := minf(minutes * 60.0, MOST_MINUTES * 60.0 - countdown.left)
 	countdown.left += more
 	countdown.total = maxf(countdown.total + more, countdown.left)
+	if _napping(countdown):
+		brain.sleep_on(countdown.left + 60.0)
 	_show(countdown)
 
 
 ## Stops whatever the mate with [param brain] counts: "Cancel the timer", "Stop the timer" and "End
-## the focus session". The note of its ring goes too.
+## the focus session". The note of its ring goes too. A power nap cancelled before it rings wakes
+## the mate, if it is still in that nap.
 func stop(brain: MateBrain) -> void:
 	var countdown := of(brain)
 	if countdown == null:
@@ -192,6 +208,8 @@ func stop(brain: MateBrain) -> void:
 	var stage := _stage_of(brain)
 	if stage != null and stage.ringing():
 		stage.view.dismiss_note()
+	if not countdown.ringing and _napping(countdown):
+		brain.wake()
 	_forget(countdown)
 
 
@@ -274,9 +292,12 @@ func focusing() -> bool:
 	return false
 
 
-## How many stretches of focus have run to the end today (since the app started).
+## How many stretches of focus have run to the end today. The count is kept with the settings
+## ([member AppSettings.focused_count]), so a restart keeps it; a new day starts from 0.
 func focused_today() -> int:
-	return _focused if _day == Time.get_date_string_from_system() else 0
+	if app == null or app.settings.focused_day != Time.get_date_string_from_system():
+		return 0
+	return app.settings.focused_count
 
 
 ## Lets go of the countdown of the mate with [param brain], which is leaving the desktop.
@@ -294,7 +315,8 @@ func stop_all() -> void:
 
 ## Counts the time since the last count on every countdown, rings what is due and moves the focus
 ## sessions on. Called once a second while something counts; tests call it by hand, with
-## [param seconds] (in steps under [constant SLEPT_SECONDS], which would be the computer asleep).
+## [param seconds] (in steps under [constant SLEPT_SECONDS], which on a computer would be the
+## computer asleep).
 func tick(seconds: float = -1.0) -> void:
 	if app == null:
 		return
@@ -332,16 +354,19 @@ func _count(countdown: Countdown, stage: MateStage, step: float) -> void:
 				return
 		Phase.FOCUS, Phase.BREAK:
 			if step >= SLEPT_SECONDS:
-				# The computer was asleep: that was a break, and the session waits for the player.
-				Log.info("Focus session: the computer was asleep, so it waits for the player")
-				_wait_for_player(countdown, stage)
-				return
+				if not stops_out_of_sight:
+					# The computer was asleep: that was a break, and the session waits for the player.
+					Log.info("Focus session: the computer was asleep, so it waits for the player")
+					_wait_for_player(countdown, stage)
+					return
+				Log.info("Focus session: %d seconds went by out of sight" % roundi(step))
 			if countdown.ringing and not stage.ringing():
 				countdown.ringing = false  # (the call to take a break has gone)
 		Phase.READY:
 			if countdown.calling:
 				_call_back(countdown, stage)
 			return
+	var past := step - countdown.left  # (how far past its end this count went)
 	countdown.left = maxf(0.0, countdown.left - step)
 	if countdown.left > 0.0:
 		return
@@ -353,6 +378,11 @@ func _count(countdown: Countdown, stage: MateStage, step: float) -> void:
 		Phase.FOCUS:
 			if _can_ring(stage):
 				_take_break(countdown, stage)
+				# The time past the end of the focus was break already (all of it, on a phone back after
+				# a while out of sight): a break that is over too calls the player back.
+				countdown.left = maxf(0.0, countdown.left - past)
+				if countdown.left <= 0.0:
+					_wait_for_player(countdown, stage)
 		Phase.BREAK:
 			_wait_for_player(countdown, stage)
 
@@ -394,14 +424,16 @@ func _focus(countdown: Countdown, stage: MateStage) -> void:
 		stage.ring(_says(stage), Labels.text("timer.focus_start", {"minutes": minutes}), MateBrain.ACT_HOP, START_SECONDS)
 
 
-# A stretch of focus is over: it is counted (once, if it ran to the end), and the mate calls the
-# break, in its buddy's own words, with a little dance and confetti.
+# A stretch of focus is over: it is counted (once, if it ran to the end) and saved with the settings,
+# and the mate calls the break, in its buddy's own words, with a little dance and confetti.
 func _take_break(countdown: Countdown, stage: MateStage) -> void:
 	if not countdown.counted:
 		countdown.counted = true
+		var settings := app.settings
 		var today := Time.get_date_string_from_system()
-		_focused = (_focused if _day == today else 0) + 1
-		_day = today
+		settings.focused_count = (settings.focused_count if settings.focused_day == today else 0) + 1
+		settings.focused_day = today
+		settings.save()
 	var rest: int = app.settings.focus_break_minutes
 	countdown.phase = Phase.BREAK
 	countdown.total = rest * 60.0
@@ -412,7 +444,7 @@ func _take_break(countdown: Countdown, stage: MateStage) -> void:
 	stage.ring(Labels.text("timer.break_title", {"minutes": rest}), BreakReminders.message_for(id, own), MateBrain.ACT_DANCE,
 		NOTE_SECONDS)
 	countdown.brain.celebrate()
-	Log.info("Focus session: a break of %d minutes (%d today)" % [rest, _focused])
+	Log.info("Focus session: a break of %d minutes (%d today)" % [rest, focused_today()])
 
 
 # The break is over (or the computer was asleep): the session waits for the player, and the mate
@@ -435,6 +467,13 @@ func _call_back(countdown: Countdown, stage: MateStage) -> void:
 	stage.ring(_says(stage), Labels.text("timer.break_over_touch" if Platform.inside_window() else "timer.break_over"),
 		MateBrain.ACT_HOP, NOTE_SECONDS)
 	Log.info("Focus session: %s calls the player back" % stage.character.id)
+
+
+# True while the mate of [param countdown], a power nap, still sleeps in the nap it took for it (see
+# Countdown.nap).
+static func _napping(countdown: Countdown) -> bool:
+	var brain := countdown.brain
+	return countdown.nap >= 0 and brain.state == MateBrain.State.SLEEP and brain.nap_count == countdown.nap
 
 
 # True if [param stage]'s mate can be seen to ring now: not while it is stepping aside for a

@@ -99,6 +99,16 @@ func dismiss_note() -> void:
 		_note_left = 0.5
 
 
+## Shows the note [param other] shows, as far on as it is there, or none if it shows none: for a
+## mate that moves into this view's window (see [method MateStage.take_over_from]).
+func copy_note_from(other: MateView) -> void:
+	_note_title = other._note_title
+	_note_text = other._note_text
+	_note_left = maxf(0.0, other._note_left)
+	_note_age = other._note_age
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if _note_left > 0.0:
 		_note_left -= delta
@@ -264,7 +274,8 @@ func _draw() -> void:
 		var rod := FishingRod.pose(brain, character, feet, h, fishing.rod_angle, fishing.rod_bend, colour)
 		FishingArt.draw_gear(self, fishing, rod, origin)
 		if fishing.alert > 0.0:
-			FishingArt.draw_alert(self, feet - Vector2(0.0, (brain.body.y + 1.2) * h), h, clampf(fishing.alert * 3.0, 0.0, 1.0))
+			FishingArt.draw_alert(self, feet - Vector2(0.0, (brain.body.y + 1.2 + hat_room()) * h), h,
+				clampf(fishing.alert * 3.0, 0.0, 1.0))
 	drawn_catch = null
 	if fishing != null and fishing.carrying != null:
 		# Its catch in its hands, as it fetches it: in front of it.
@@ -274,7 +285,7 @@ func _draw() -> void:
 	_draw_particles(h)
 
 	if shows_timer():
-		TimerChip.draw(self, timer, feet - Vector2(0.0, (maxf(0.0, brain.body.y) + TimerChip.LIFT) * h), h)
+		TimerChip.draw(self, timer, chip_point(), h)
 		_chip_drawn = timer.serial
 	if _note_left > 0.0:
 		_draw_note(feet, h)
@@ -395,6 +406,13 @@ func picture() -> MatePicture:
 func shows_timer() -> bool:
 	return timer != null and timer.brain == brain and _note_left <= 0.0 and not brain.hidden \
 			and (fishing == null or fishing.alert <= 0.0)
+
+
+## Where the bottom middle of the timer's chip is drawn, in the window's pixels: [constant
+## TimerChip.LIFT] heights above the feet, and above the mate's hat ([method hat_room]); higher
+## while the mate is up in the air. ([method TimerChip.draw] keeps the chip inside the window.)
+func chip_point() -> Vector2:
+	return feet_in_window() - Vector2(0.0, (maxf(0.0, brain.body.y) + TimerChip.LIFT + hat_room()) * character_height)
 
 
 ## Draws the note from announce() above the mate's head, inside the window, fading in and out.

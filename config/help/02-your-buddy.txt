@@ -110,7 +110,7 @@ A **Focus session**, in the same menu, helps you work in stretches: 25 minutes o
 While a focus session runs, the break reminders wait: it has breaks of its own.
 @end
 
-A timer goes by the computer's clock, so time the computer spends asleep counts too, and a timer that ran out meanwhile goes off as it wakes up; a focus session takes that time as a break, and waits for you. A timer that runs out while your buddy steps aside for a full-screen game goes off when your buddy comes back. {app} plays no sound, so keep your buddy where you can see it. Timers stop when you quit {app}.
+A timer goes by the computer's clock, so time the computer spends asleep counts too, and a timer that ran out meanwhile goes off as it wakes up; a focus session takes that time as a break, and waits for you. On a phone or tablet, and in a web browser, {app} stops while you are in another app or tab, or the screen is off, but the time counts all the same: a stretch of focus that ended meanwhile counts, and when you come back your buddy calls your break, or calls you back if the break is over too. A timer that runs out while your buddy steps aside for a full-screen game goes off when your buddy comes back. {app} plays no sound, so keep your buddy where you can see it. Timers stop when you quit {app}.
 
 @end
 ## On its own

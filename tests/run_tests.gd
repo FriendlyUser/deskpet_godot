@@ -2364,6 +2364,20 @@ func _test_timers() -> void:
 		"they are saved with the other settings and read back")
 	back.reset_to_defaults()
 	_check(back.focus_minutes == Timers.DEFAULT_FOCUS and back.focus_break_minutes == Timers.DEFAULT_BREAK, "and Reset to defaults puts them back")
+	# The day's count of stretches of focus is kept with them (see Timers.focused_today), made safe as
+	# it is read back, and not reset.
+	lengths.focused_count = 3
+	lengths.focused_day = "2026-11-30"
+	lengths.save(true)
+	var counted := AppSettings.load_from_disk()
+	counted.reset_to_defaults()
+	var kept_count := [counted.focused_count, counted.focused_day]
+	counted.apply({"focused_count": "three", "focused_day": 20261130})
+	var odd_kept := [counted.focused_count, counted.focused_day]
+	counted.apply({"focused_count": -2, "focused_day": "the day after tomorrow"})
+	_check(kept_count == [3, "2026-11-30"] and odd_kept == kept_count and counted.focused_count == 0
+		and counted.focused_day == "2026-11-30" and AppSettings.new().focused_count == 0 and AppSettings.new().focused_day == "",
+		"the day's count of stretches of focus is saved with them and read back, not reset, and made safe: %s" % [kept_count])
 	DirAccess.remove_absolute(AppSettings.file_path)
 	AppSettings.file_path = real_file
 	_check(Timers.clock(0) == "0:00" and Timers.clock(59) == "0:59" and Timers.clock(61) == "1:01" and Timers.clock(1500) == "25:00"
@@ -2627,6 +2641,199 @@ func _test_timers() -> void:
 	timers.tick(1.0)
 	_check(timers.countdowns.size() == 1 and timers.of(brain) != null and not timers.focusing(), "a mate that goes takes its countdown with it")
 
+	# A power nap goes with its timer: Add 5 minutes has the mate sleep on (the same nap, not another
+	# one counted), until the timer wakes it as it rings; Cancel the timer wakes it, unless it has been
+	# put to bed, or to sleep again, since.
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	var naps := app.achievements.value("naps")
+	var nap := timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 1.0)
+	timers.add_minutes(brain)
+	var one_nap := app.achievements.value("naps") == naps + 1
+	var slept := 0
+	while brain.state == MateBrain.State.SLEEP and slept < 1600:
+		for i in range(10):
+			brain.update(0.1)  # (a second of the mate's own time: it takes a tenth at most at once)
+		timers.tick(1.0)
+		slept += 1
+	_check(one_nap and slept == 1500 and nap.ringing and nap.left == 0.0,
+		"Add 5 minutes on a power nap: the mate naps on, the same nap, and wakes as the timer rings after 25 minutes (it woke after %d s)" % slept)
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 2.0)
+	var dozed := brain.state == MateBrain.State.SLEEP
+	timers.stop(brain)
+	var woken := brain.state != MateBrain.State.SLEEP
+	_run_stage(stage, 2.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 1.0)
+	brain.go_to_bed()
+	_run_stage(stage, 1.0)
+	timers.stop(brain)
+	var stays_in_bed := brain.in_bed()
+	brain.wake()
+	_run_stage(stage, 2.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 1.0)
+	brain.wake()
+	brain.sleep(30.0)
+	timers.stop(brain)
+	var sleeps_on := brain.state == MateBrain.State.SLEEP
+	brain.wake()
+	_run_stage(stage, 2.0)
+	_check(dozed and woken and stays_in_bed and sleeps_on,
+		"Cancel the timer on a power nap wakes the mate; one put to bed since, or to sleep again, sleeps on")
+
+	# On a phone or the web the app does not run at all while it is out of sight, so a long wait
+	# between two counts is time that went by: a stretch of focus goes on through it, or is counted
+	# and its break called, a break over too calling the player back. On a computer that long a wait
+	# is the computer asleep: a break, and the session waits for the player.
+	DesktopInfo.fake = {"input": 0.0}
+	timers.stops_out_of_sight = true
+	var today := timers.focused_today()
+	var away := timers.start_focus(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	timers.tick(10.0 * 60.0)
+	var focusing_on := away.phase == Timers.Phase.FOCUS and away.chip == "Focus 15:00"
+	timers.stops_out_of_sight = false
+	timers.tick(10.0 * 60.0)
+	_check(focusing_on and away.phase == Timers.Phase.READY and timers.focused_today() == today,
+		"on a phone, 10 minutes out of sight in a stretch of focus are 10 minutes of it; on a computer, a wait that long is the computer asleep, a break")
+	timers.stops_out_of_sight = true
+	timers.skip(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	brain.particles.items.clear()
+	timers.tick(26.0 * 60.0)
+	confetti = brain.particles.items.any(func(p: Particle) -> bool: return p.kind == Particle.Kind.CONFETTI)
+	_check(away.phase == Timers.Phase.BREAK and away.chip == "Break 4:00" and timers.focused_today() == today + 1
+		and note_title.call() == "Break time: 5 minutes" and note_text.call() == BreakReminders.message_for("kori") and confetti,
+		"26 minutes out of sight in 25 minutes of focus: the stretch is counted and the break called, its first minute gone (%s)" % away.chip)
+	timers.skip(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	timers.tick(40.0 * 60.0)
+	_check(away.phase == Timers.Phase.READY and timers.focused_today() == today + 2 and note_text.call() == Labels.text("timer.break_over")
+		and timers.ringing(brain), "40 minutes out of sight: that stretch is counted too, and with its break over the mate calls the player back")
+	timers.stops_out_of_sight = false
+
+	# The day's count of stretches of focus is kept with the settings: a new Timers with the same
+	# settings (as after a restart) has it on the same day, and another day starts from 0.
+	var restarted := Timers.new()
+	restarted.app = app
+	var same_day := restarted.focused_today() == today + 2 and app.settings.focused_count == today + 2
+	app.settings.focused_day = "2001-01-01"
+	var next_day := restarted.focused_today() == 0
+	timers.skip(brain)
+	for i in range(300):
+		timers.tick(5.0)
+	_check(same_day and next_day and timers.focused_today() == 1 and restarted.focused_today() == 1
+		and app.settings.focused_day == Time.get_date_string_from_system(),
+		"a restart keeps the day's count of stretches of focus (%d), and on another day it starts again from 0" % (today + 2))
+	restarted.free()
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+
+	# The main window's mate removed (BuddyDesktopApp.remove_mate: the last mate moves into the main
+	# window, which cannot close): the note of a ring on the mate that went does not stay behind, and
+	# the mate that moves in brings its own along, ring, waiting notes and all.
+	var main := _timer_stage(app, "kori", 500.0)
+	var mover := _timer_stage(app, "ember", 700.0)
+	var ringer := _timer_stage(app, "hana", 900.0)
+	timers.start(main.brain, 1)
+	for i in range(12):
+		timers.tick(5.0)
+	main.announce("Achievement unlocked", "Waiting")
+	var main_rang := main.ringing() and main.view.announcing() and (main.get("_waiting_notes") as Array).size() == 1
+	var moved_in := mover.brain
+	_move_into_main_window(app, main, mover)
+	_check(main_rang and main.brain == moved_in and not main.view.announcing() and not main.ringing() and not main.reminding()
+		and (main.get("_waiting_notes") as Array).is_empty() and not timers.ringing(main.brain),
+		"the main window's mate removed while it rings: the mate that moves in shows no note of the ring that went")
+	timers.start(ringer.brain, 1)
+	for i in range(12):
+		timers.tick(5.0)
+	ringer.view._process(3.0)
+	ringer.announce("Achievement unlocked", "Waiting")
+	var left := float(ringer.view.get("_note_left"))
+	_move_into_main_window(app, main, ringer)
+	_check(main.ringing() and timers.ringing(main.brain) and str(main.view.get("_note_text")) == "Time's up!"
+		and str(main.view.get("_note_title")) == Labels.text("break.title", {"name": ringer.character.display_name})
+		and is_equal_approx(float(main.view.get("_note_left")), left) and is_equal_approx(float(main.view.get("_note_age")), 3.0)
+		and (main.get("_waiting_notes") as Array).size() == 1 and _menu_texts(main)[0] == "Stop the timer",
+		"a mate that rings brings its note into the main window, as far on as it was, with the notes waiting after it")
+	timers.stop(main.brain)
+	for each: MateStage in [main, mover, ringer]:
+		app.stages.erase(each)
+		each.window.free()
+		each.free()
+
+	# The timer's chip sits above the mate's hat, however tall the hat, and inside its window: worked
+	# out as TimerChip.draw does, against the hat's shapes as they are drawn, on a mate in a window of
+	# its own on the desktop.
+	var desk_app := _quiet_app()
+	var desk := _stage_on_two_screens(desk_app, 600.0)
+	desk_app.stages.append(desk)
+	var desk_timer := desk_app.mate_timers().start(desk.brain, 5)
+	var covered := PackedStringArray()
+	for hat: String in ["chef", "top_hat", "witch", "party", "santa"]:
+		desk.set_hat(hat)
+		for i in range(3):
+			desk._process(1.0 / 60.0)
+		var window_box := Rect2(Vector2.ZERO, Vector2(desk.window.size))
+		var chip := TimerChip.box(desk_timer, desk.view.chip_point(), desk.view.character_height, window_box.size)
+		var hat_box := _drawn_hat_box(desk.view)
+		if not desk.view.shows_timer() or hat_box.size.y <= 0.0 or chip.intersects(hat_box) or not window_box.encloses(chip):
+			covered.append("%s: chip %s, hat %s, window %s" % [hat, chip, hat_box, window_box.size])
+	_check(covered.is_empty(), "the chip is above the mate's hat, inside its window, in every tall hat: %s" % [covered])
+	desk.window.free()
+	desk_app.library.close_all()
+	desk_app.free()
+
+	# A chip is drawn from what is kept of it for its wording and size, moved to where it goes:
+	# exactly the shapes worked out afresh there. One kept chip does for every time with as many
+	# figures; at most KEPT_CHIPS are kept, the one kept longest let go of first.
+	var kinds: Array[Timers.Countdown] = []
+	for kind: Array in [[Timers.Phase.TIMER, "24:59", false], [Timers.Phase.TIMER, "Time's up!", true],
+			[Timers.Phase.FOCUS, "Focus 9:59", false], [Timers.Phase.BREAK, "Break 4:59", true], [Timers.Phase.READY, "Ready?", false]]:
+		var each := Timers.Countdown.new()
+		each.phase = kind[0]
+		each.chip = kind[1]
+		each.ringing = kind[2]
+		kinds.append(each)
+	var differ := PackedStringArray()
+	var room := Vector2(640.0, 480.0)
+	for each in kinds:
+		for h: float in [60.0, 150.0, 260.0]:
+			var size := TimerChip.text_size(h)
+			for at: Vector2 in [Vector2(320.0, 240.0), Vector2(1.0, 3.0), Vector2(700.0, 900.0), Vector2(200.5, 100.25)]:
+				var box := TimerChip.box(each, at, h, room)
+				var copy := ShapeBatch.new()
+				copy.add_batch(TimerChip.kept(each, size).shapes, Transform2D(0.0, box.position))
+				var fresh := TimerChip.work_out(each, size, box.position).shapes
+				var close := copy.vertices.size() == fresh.vertices.size() and Rect2(Vector2.ZERO, room).encloses(box)
+				for i in range(mini(copy.vertices.size(), fresh.vertices.size())):
+					close = close and copy.vertices[i].is_equal_approx(fresh.vertices[i])
+				if not close or copy.colors != fresh.colors or copy.indices != fresh.indices or copy.shapes != fresh.shapes:
+					differ.append("%s, %d tall, at %s" % [each.chip, h, at])
+	var later := Timers.Countdown.new()
+	later.chip = "13:07"
+	var once := TimerChip.kept(kinds[0], 13) == TimerChip.kept(later, 13) and TimerChip.kept(kinds[0], 13) != TimerChip.kept(kinds[0], 14) \
+		and TimerChip.kept(kinds[0], 13) != TimerChip.kept(kinds[2], 13)
+	var made := []
+	var odd: Array[Timers.Countdown] = []
+	for i in range(TimerChip.KEPT_CHIPS + 3):
+		var each := Timers.Countdown.new()
+		each.chip = "x".repeat(i + 1)
+		odd.append(each)
+		made.append(TimerChip.kept(each, 11))
+	var latest_kept := TimerChip._kept.size() == TimerChip.KEPT_CHIPS
+	for i in range(3, TimerChip.KEPT_CHIPS + 3):
+		latest_kept = latest_kept and TimerChip.kept(odd[i], 11) == made[i]
+	_check(differ.is_empty() and once and latest_kept and TimerChip.kept(odd[0], 11) != made[0],
+		"a chip is drawn from what is kept of it for its wording and size, exactly as if worked out afresh, and %d at most are kept, the oldest let go of first: %s"
+			% [TimerChip.KEPT_CHIPS, differ])
+
 	# A build without timers: no menu, no service, and what counted stops.
 	var original := BuddyConfig.current()
 	BuddyConfig.use(_build_without(["timers"]))
@@ -2693,6 +2900,46 @@ func _timer_minute(stage: MateStage, timers: Timers) -> Dictionary:
 			changes += 1
 		last = chip
 	return {"redraws": stage.redraw_count - drawn, "for_chip": for_chip, "busiest": busiest, "chips": changes}
+
+
+## A mate of [param id] in [param app]'s room, set up as [method _test_timers]' own mate is: in a
+## window of its own, awake, standing at [param x].
+func _timer_stage(app: BuddyDesktopApp, id: String, x: float) -> MateStage:
+	var stage := MateStage.new()
+	stage.setup(app, Window.new(), MateSettings.new(id))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(x, stage.brain.floor_y)
+	stage.brain.wake()
+	return stage
+
+
+## What [method BuddyDesktopApp.remove_mate] does when the mate in the main window goes (the main
+## window cannot close while the app runs): [param last] moves into [param main]'s window, its
+## timer's chip and all, and lets go of its own.
+func _move_into_main_window(app: BuddyDesktopApp, main: MateStage, last: MateStage) -> void:
+	if app.timers != null:
+		app.timers.drop(main.brain)
+	main.take_over_from(last)
+	main.view.fishing = last.view.fishing
+	main.view.timer = last.view.timer
+	app.stages.erase(last)
+	last.brain = null
+
+
+## The box round [param view]'s hat as it is drawn now (the shapes [method MateView._draw] adds for
+## it), in the window's pixels: empty with no hat.
+func _drawn_hat_box(view: MateView) -> Rect2:
+	var shapes: ShapeBatch = view.get("_shapes")
+	shapes.clear()
+	view.call("_add_hat", view.character_height, view.feet_in_window(), view.current_frame())
+	var box := Rect2()
+	if not shapes.vertices.is_empty():
+		box = Rect2(shapes.vertices[0], Vector2.ZERO)
+		for corner in shapes.vertices:
+			box = box.expand(corner)
+	shapes.clear()
+	return box
 
 
 func _test_languages() -> void:
