@@ -16123,8 +16123,9 @@ func _test_fishing_shown() -> void:
 
 ## Fishing in a hat, on the desktop. A hat makes the mate's window wider (see
 ## MateStage._apply_layout), and the pond keeps clear of the window it has: the rod and the line are
-## drawn whole, every part of them in the mate's window or in the pond's. A hat put on as it
-## fishes, or on its way to fish, never leaves its pond under its window.
+## drawn whole, every part of them in the mate's window or in the pond's. The "!" at a bite sits
+## above the hat. A hat put on as it fishes, or on its way to fish, never leaves its pond under its
+## window.
 func _test_fishing_in_a_hat() -> void:
 	print("Fishing: in a hat")
 	var app := _quiet_app()
@@ -16143,6 +16144,7 @@ func _test_fishing_in_a_hat() -> void:
 	# and casting again. (Each trip with the same wait, catch and throw every time.)
 	var cut := PackedStringArray()
 	var placed := PackedStringArray()
+	var alerts := PackedStringArray()
 	var banks := PackedStringArray()
 	var trips := 0
 	var least_seen := 1000000  # (the fewest frames of a trip in which the rod and both windows were there to look at)
@@ -16170,6 +16172,7 @@ func _test_fishing_in_a_hat() -> void:
 				placed.append("%s: %.3f heights off (%.3f with no hat), window %s, pond %s" % [look, gap, bare, stage.screen_rect(), session.pond])
 			var worst := {}
 			var seen := 0
+			var told := false
 			var lay := Vector2.INF
 			var back := false
 			for i in range(60 * 30):
@@ -16181,6 +16184,14 @@ func _test_fishing_in_a_hat() -> void:
 					var phase: String = Fishing.Phase.keys()[session.phase]
 					if out > 0.0:
 						worst[phase] = maxf(out, float(worst.get(phase, 0.0)))
+				if session.alert > 0.0 and not told and hat != "":
+					# (The "!" as FishingArt.draw_alert draws it: a bubble 0.22 heights tall, with its
+					# bottom middle at alert_point, against the hat as it is drawn in this frame.)
+					told = true
+					var at := stage.view.alert_point()
+					var hat_box := _drawn_hat_box(stage.view)
+					if hat_box.size.y <= 0.0 or at.y > hat_box.position.y or at.y - 2.0 * maxf(8.0, 0.11 * h) < 0.0:
+						alerts.append("%s: \"!\" from %.0f up to %.0f, hat from %.0f" % [look, at.y, at.y - 2.0 * maxf(8.0, 0.11 * h), hat_box.position.y])
 				if session.carrying != null and lay == Vector2.INF:
 					lay = session.get("_pick_from")
 				if session.catches >= 1 and session.phase == Fishing.Phase.WAITING:
@@ -16190,6 +16201,8 @@ func _test_fishing_in_a_hat() -> void:
 			if not worst.is_empty():
 				cut.append("%s: %s" % [look, worst])
 			if hat != "":
+				if not told:
+					alerts.append("%s: no bite" % look)
 				# (Its catch, flicked out of the water towards it, lay on the bank, where it went to get it.)
 				var near := session.pond.position.x if session.side > 0 else session.pond.end.x
 				if lay == Vector2.INF or (near - lay.x) * session.side <= 0.0 or not back:
@@ -16205,6 +16218,7 @@ func _test_fishing_in_a_hat() -> void:
 		"with no hat its pond is as far off as ever (%.3f heights); in a cowboy hat or a party hat it is further off, clear of the wider window, either way round: %s" % [bare, placed])
 	_check(trips == 6 and least_seen >= 300 and cut.is_empty(),
 		"with no hat, in a cowboy hat or in a party hat, either way round, every point of the rod and the line is drawn in the mate's window or the pond's, from the cast to the next (%d frames or more each time): %s" % [least_seen, cut])
+	_check(alerts.is_empty(), "the \"!\" at a bite sits above the hat, inside the mate's window: %s" % [alerts])
 	_check(banks.is_empty(), "in a hat, its catch lands on the bank, out of the water, and it fetches it from there and goes back to its spot: %s" % [banks])
 
 	# The wider gap must fit beside it too: near the screen's edge, where a pond as far off as with no
