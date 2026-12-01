@@ -49,6 +49,13 @@ static func can_open_folders() -> bool:
 	return not is_mobile() and not OS.has_feature("web")
 
 
+## True where the app does not run at all while it is out of sight, and carries on from where it was
+## when it is back: on phones and tablets (the screen off, or another app in front) and on the web
+## (another tab in front). A computer runs it on behind other windows, and stops it only to sleep.
+static func stops_out_of_sight() -> bool:
+	return is_mobile() or OS.has_feature("web")
+
+
 ## True where the user can be asked for a file to add (the system's own file picker). Phones
 ## have one too; it hands back a "content://" address, which [BuddyImporter] knows how to read.
 static func can_pick_files() -> bool:

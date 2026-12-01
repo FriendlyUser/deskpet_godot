@@ -1003,13 +1003,18 @@ func set_colour(colour: String) -> void:
 
 
 ## Makes this stage show the mate from [param other] instead of its own: its settings,
-## character and brain, exactly where it is. Used when the mate in the app's main window is
-## removed, because that window cannot be closed while the app runs.
+## character and brain, exactly where it is, and the note above it (a timer's ring, a break
+## reminder) with the notes waiting to be shown after it. Used when the mate in the app's main
+## window is removed, because that window cannot be closed while the app runs.
 func take_over_from(other: MateStage) -> void:
 	settings = other.settings
 	character = other.character
 	brain = other.brain
 	view.brain = brain
+	view.copy_note_from(other.view)
+	_reminder_until = other._reminder_until
+	_ringing = other._ringing
+	_waiting_notes = other._waiting_notes.duplicate()
 	_screen = other._screen
 	_scaling = other._scaling
 	_pressed = false

@@ -249,6 +249,9 @@ var foot_x := 0.0
 var foot_y := 0.0
 ## What the mate is doing.
 var state: State = State.IDLE
+## How many times the mate has dropped off ([method sleep], [method go_to_bed]): one nap is told
+## from the next by it (a power nap's timer wakes the mate only from its own, see [Timers]).
+var nap_count := 0
 ## The whole-body pose for this frame.
 var body := BodyPose.identity()
 ## The limb pose for this frame (only rigged characters use it).
@@ -742,7 +745,15 @@ func sleep(seconds: float = 0.0) -> void:
 	_stop_own_session()
 	_zzz_in = 0.8
 	_set_state(State.SLEEP, seconds if seconds > 0.0 else 25.0 + _rng.randf() * 30.0, 0.5)
+	nap_count += 1
 	happened.emit("nap", "")
+
+
+## Lets the mate sleep on in the nap it is taking, for at least [param seconds] more: the same nap
+## (unlike [method sleep], which starts another and emits "nap" again). Nothing if it is not asleep.
+func sleep_on(seconds: float) -> void:
+	if state == State.SLEEP:
+		_state_duration = maxf(_state_duration, _state_time + seconds)
 
 
 ## Walks over to [param x] (screen pixels), kept inside the screen edges (and on the window it is
@@ -970,6 +981,7 @@ func go_to_bed() -> bool:
 	_set_state(State.SLEEP, _rng.randf_range(BED_SECONDS.x, BED_SECONDS.y), 0.2)
 	_take_out(Toy.BED)
 	_zzz_in = CLIMB_SECONDS + 0.6
+	nap_count += 1
 	happened.emit("bed", "")
 	return true
 

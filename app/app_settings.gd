@@ -124,6 +124,11 @@ var break_reminders := {}
 ## minutes (one of [constant Timers.FOCUS_MINUTES], and of [constant Timers.BREAK_MINUTES]).
 var focus_minutes := Timers.DEFAULT_FOCUS
 var focus_break_minutes := Timers.DEFAULT_BREAK
+## How many stretches of focus ran to the end on the day [member focused_day] (a date as
+## "2026-12-01", or "" for none yet): kept so that a restart keeps the day's count (see
+## [method Timers.focused_today]).
+var focused_count := 0
+var focused_day := ""
 ## How big Buddy Studio, menus and message boxes are (one of [constant UI_SCALES]; 0 = each
 ## screen's own scale).
 var ui_scale := 0.0
@@ -207,6 +212,11 @@ func apply(d: Dictionary) -> void:
 	var rest: Variant = d.get("focus_break_minutes")
 	if (rest is int or rest is float) and Timers.BREAK_MINUTES.has(int(rest)):
 		focus_break_minutes = int(rest)
+	var focused: Variant = d.get("focused_count")
+	if (focused is int or focused is float) and is_finite(float(focused)):
+		focused_count = int(clampf(float(focused), 0.0, 1440.0))  # (at most one a minute)
+	if d.get("focused_day") is String and (d["focused_day"] as String).length() <= 10:
+		focused_day = d["focused_day"]
 	for switch: String in SWITCHES:
 		if d.get(switch) is bool:
 			set(switch, d[switch])
@@ -273,7 +283,8 @@ func floor_rise(scaling: float, room: float, mate_height: float) -> float:
 
 ## Puts the tempo, every switch, the floor, the language, the moves, the break reminders and the
 ## lengths of a focus session back to how a new copy of the app has them. The mates themselves
-## (which characters, how big) are kept. Call [method save] afterwards.
+## (which characters, how big) are kept, and so is the day's count of stretches of focus. Call
+## [method save] afterwards.
 func reset_to_defaults() -> void:
 	var fresh := AppSettings.new()
 	bpm = fresh.bpm
@@ -302,6 +313,8 @@ func to_dict() -> Dictionary:
 	data["break_reminders"] = break_reminders.duplicate(true)
 	data["focus_minutes"] = focus_minutes
 	data["focus_break_minutes"] = focus_break_minutes
+	data["focused_count"] = focused_count
+	data["focused_day"] = focused_day
 	return data
 
 
