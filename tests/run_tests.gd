@@ -6013,31 +6013,60 @@ func _test_hats_and_colours() -> void:
 		"every hat stays inside the window as the mate dances, cartwheels, flips, somersaults off the trampoline, is poked, carried and thrown, and climbs, while a mate without one has the window it always had: %s %s"
 			% [spilt, as_ever])
 	# With "Click through empty space" off, the whole window takes clicks, but for the room below the
-	# mate's shadow that only a tall hat reaches, swinging round in a cartwheel: the taskbar under it
-	# keeps its clicks (on Windows through a hole that follows the pointer there, and none over the
-	# mate). Without a hat, all of the window takes them, as ever.
+	# mate's shadow that only a hat reaches, swinging round in a cartwheel: the taskbar under it keeps
+	# its clicks. Off Windows that room is left out of the part that takes clicks. On Windows, where
+	# that part is all that is drawn too, a hole follows the pointer there instead: none while the
+	# pointer is over the mate or its shadow, and below the shadow one with the pointer in it, cut off
+	# at the shadow's end (or it would take a bite out of the shadow and the feet). Without a hat, all
+	# of the window takes clicks, as ever. Both ways, whatever system the tests run on, at sizes from
+	# half to three times, in tall hats and flat ones. (At half size a flat hat leaves a pixel or two
+	# below the shadow, and a hole is kept a pixel inside the window: one pixel has room for none.)
 	app.settings.click_through = false
-	stage.set_hat("witch")
-	stage.call("_apply_position")
-	var shadow_end := int(stage.get("_feet_y")) + roundi(0.14 * stage.brain.height)
-	var clickable := MateStage.rect_polygon(Rect2i(0, 0, stage.window.size.x, shadow_end))
-	var corner := Vector2(stage.window.position)
-	stage.pointer_at = corner + Vector2(0.5 * stage.window.size.x, 0.5 * (shadow_end + stage.window.size.y))
-	stage.call("_update_click_through", false)
-	var below_shadow := stage.window.mouse_passthrough_polygon
-	stage.pointer_at = corner + stage.view.feet_in_window() - Vector2(0.0, 0.5 * stage.brain.height)
-	stage.call("_update_click_through", false)
-	var over_mate := stage.window.mouse_passthrough_polygon
-	stage.set_hat("")
-	stage.call("_update_click_through", false)
-	var hatless := stage.window.mouse_passthrough_polygon
+	var clicks_wrong := PackedStringArray()
+	var holes := 0
+	for windows: bool in [false, true]:
+		Platform.clips_drawing_for_tests = windows
+		for id: String in ["kori", "remix", "pebble"]:
+			stage.set_hat("")
+			stage.set_character(id)
+			for size: float in [0.5, 1.0, 1.25, 3.0]:
+				stage.set_scale(size)
+				for hat: String in ["", "witch", "party", "flowers", "bow"]:
+					stage.set_hat(hat)
+					stage.call("_apply_position")
+					var size_px := stage.window.size
+					var shadow_end := int(stage.get("_feet_y")) + roundi(0.14 * stage.brain.height)
+					var feet := stage.view.feet_in_window()
+					var which := "%s x%.2f in %s, the %s way" % [id, size, hat if hat != "" else "no hat", "Windows" if windows else "other"]
+					if hat == "" and shadow_end != size_px.y:
+						clicks_wrong.append("%s: the shadow ends at %d of %d" % [which, shadow_end, size_px.y])
+					# The pointer over the mate, on the last row of its shadow, on the first row below it,
+					# and on the lowest row a hole can have.
+					for at: Vector2 in [feet - Vector2(0.0, 0.5 * stage.brain.height), Vector2(feet.x, shadow_end - 1),
+							Vector2(feet.x, shadow_end), Vector2(feet.x, maxi(shadow_end, size_px.y - 2))]:
+						if at.y >= size_px.y:
+							continue  # (nothing below the shadow: a mate without a hat)
+						stage.pointer_at = Vector2(stage.window.position) + at
+						stage.call("_update_click_through", false)
+						var polygon := stage.window.mouse_passthrough_polygon
+						var hole := Rect2(polygon[5], polygon[7] - polygon[5]) if polygon.size() == 11 else Rect2()
+						var fine := polygon.is_empty()
+						if shadow_end < size_px.y and not windows:
+							fine = polygon == MateStage.rect_polygon(Rect2i(0, 0, size_px.x, shadow_end))
+						elif at.y >= shadow_end and shadow_end <= size_px.y - 2:
+							fine = polygon.size() == 11 and hole.position.y >= shadow_end and hole.has_point(at)
+							holes += 1
+						if not fine:
+							clicks_wrong.append("%s, the pointer at y %d (the shadow ends at %d of %d): %s"
+								% [which, at.y, shadow_end, size_px.y, hole if polygon.size() == 11 else polygon])
+			stage.set_scale(1.0)
+	Platform.clips_drawing_for_tests = null
 	app.settings.click_through = true
-	var taskbar_kept := below_shadow == clickable and over_mate == below_shadow
-	if Platform.click_through_clips_drawing():
-		taskbar_kept = below_shadow.size() == 11 and over_mate.is_empty()
-	_check(taskbar_kept and hatless.is_empty(),
-		"with click-through off, a mate in a witch's hat lets clicks below its shadow through to the taskbar, where only the hat reaches; one without a hat takes them in all its window: %s, %s, %s"
-			% [below_shadow, over_mate, hatless])
+	stage.set_hat("")
+	stage.set_character("kori")
+	_check(clicks_wrong.is_empty() and holes > 0,
+		"with click-through off, a mate in a hat lets clicks below its shadow through to the taskbar, where only the hat reaches: off Windows all that room, on Windows a hole round the pointer that stays below the shadow (%d holes); one without a hat takes them in all its window: %s"
+			% [holes, clicks_wrong])
 	# A mate perches only on a window whose top leaves room for its hat below the top of the screen.
 	var faked := DesktopInfo.fake
 	var ledge_y := stage.brain.top_y + ceilf(1.31 * h)
