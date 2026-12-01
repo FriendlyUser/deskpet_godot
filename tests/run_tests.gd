@@ -2468,6 +2468,102 @@ func _test_perching() -> void:
 		"a mate thrown at one on its way still bumps into it (%s), and one carried into it pushes it aside (%s)" % [
 			thrown_at, carried_into])
 
+	# Sent up onto a window whose side does not reach the floor, with another mate standing or sitting
+	# where it leaps from, or just past it towards the window, and the mates bumping into each other:
+	# it leaps past the other onto the title bar, rather than being knocked straight up by it and back
+	# down. Should the window go once it has leapt, it still falls, past the other, and once down the
+	# two bump into each other again. (leapt_past sends a mate up onto window 7 from 250, with the
+	# other that many bodies past the spot it leaps from, and says where it got to: "up on 7", or
+	# "down past it" with the window gone, or what it was doing instead.)
+	var leapt_past := func(past: float, sitting: bool, window_goes: bool = false) -> String:
+		var mates := MeetUps.new(clock, conductor)
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		for each in pair:
+			each.ledges = perches
+			mates.add(each)
+			each.sit()
+		var set_off: bool = going.climb_onto(7) and going.get("_climb_how") == "leap"
+		# (The spot it leaps from is a height short of where it comes down; the window is to its right.)
+		other.place(float(going.get("_climb_x")) + past * 2.0 * MateCrowd.half_width(other), 900.0)
+		if not sitting:
+			other.wake()
+			other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var never := func() -> bool: return false
+		var there := false
+		if window_goes:
+			var leapt: bool = set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+				return going.state == MateBrain.State.FALL, true)
+			DesktopInfo.fake = {"windows": [_window(8, Rect2i(1200, 300, 300, 600))]}
+			perches.refresh_now()
+			there = leapt and _perch_run_mates(pair, perches, 5.0, func() -> bool:
+				return going.on_floor() and going.state != MateBrain.State.FALL, true)
+			var bumping_again := not MateCrowd.passing(going, other)
+			DesktopInfo.fake = {"windows": windows}
+			perches.refresh_now()
+			there = there and bumping_again and going.foot_y == 900.0 and going.foot_x > other.foot_x
+		else:
+			there = set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool: return going.perched(), true)
+			there = there and going.ledge_id() == 7 and going.foot_y == 500.0
+		_perch_run_mates(pair, perches, 1.0, never, true)
+		mates.clear()
+		var inside := MateCrowd.overlap(going, other) > 0.0 and absf(going.foot_y - other.foot_y) < MateCrowd.BODY_HEIGHT * going.height
+		if there and not inside:
+			return "down past it" if window_goes else "up on 7"
+		return "%s at %d,%d, on %d%s" % [MateBrain.State.keys()[going.state], going.foot_x, going.foot_y, going.ledge_id(),
+			", inside the other" if inside else ""]
+	var by_standing := PackedStringArray()
+	var by_sitting := PackedStringArray()
+	for past: float in [0.0, 0.5, 1.0]:
+		var stood: String = leapt_past.call(past, false)
+		var sat: String = leapt_past.call(past, true)
+		by_standing.append(stood)
+		by_sitting.append(sat)
+	_check(by_standing.count("up on 7") == 3,
+		"sent up onto a window whose side does not reach the floor, with another standing where it leaps from, half a body past it or a body past it, the mates bumping into each other, it leaps past it onto the title bar (%s)" % [
+			", ".join(by_standing)])
+	_check(by_sitting.count("up on 7") == 3, "and with another sitting there (%s)" % [", ".join(by_sitting)])
+	var window_gone: String = leapt_past.call(0.0, false, true)
+	_check(window_gone == "down past it",
+		"its window gone once it has leapt past the other, it still falls, past it, and once down the two bump into each other again (%s)" % window_gone)
+
+	# A mate leaping up onto a window still bumps into any mate in the air, and into those up on
+	# windows, as before: one thrown at it as it leaps, level with it, or one sitting on the title bar
+	# where it comes down. (leapt_into sends a mate up onto window 7 from 250, with nobody in its way
+	# on the floor, and says how far the two went into each other at most while the leaper was in the
+	# air, level with the other: 0 or less, they kept apart; -INF, they never met.)
+	var leapt_into := func(thrown: bool) -> float:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1400.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		var never := func() -> bool: return false
+		for each in pair:
+			each.ledges = perches
+		if not thrown:
+			other.place(575.0, 300.0)  # (where the leaper comes down: half a height in from the window's left end)
+			other.drop()
+			_perch_run_mates(pair, perches, 3.0, never, true)
+			other.sit()
+		going.sit()
+		var leapt := going.climb_onto(7) and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL, true)
+		if thrown:
+			other.place(going.foot_x + 160.0, going.foot_y)
+			other.drop(-700.0, going.velocity().y)
+		var deepest := [-INF]
+		var watch := func() -> bool:
+			if going.state == MateBrain.State.FALL and absf(going.foot_y - other.foot_y) < MateCrowd.BODY_HEIGHT * going.height:
+				deepest[0] = maxf(deepest[0], MateCrowd.overlap(going, other))
+			return false
+		_perch_run_mates(pair, perches, 3.0, watch, true)
+		return deepest[0] if leapt else NAN
+	var into_thrown: float = leapt_into.call(true)
+	var into_up_there: float = leapt_into.call(false)
+	_check(into_thrown > -INF and into_thrown <= 0.0 and into_up_there > -INF and into_up_there <= 0.0,
+		"but one leaping still bumps into a mate thrown at it (%.1f px into each other at most), and into one sitting up on the window where it comes down (%.1f px)" % [
+			into_thrown, into_up_there])
+
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()
 	DesktopInfo.fake = {"windows": []}

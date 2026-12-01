@@ -13,8 +13,9 @@ class_name MateCrowd
 ##   [method passing].)
 ## [br]- A thrown or falling mate that hits another from the side bounces off it: the two share
 ##   out their sideways speed (the one that was hit slides back a little and wobbles) and the
-##   flier hops up a little. One that comes down hard on another's head bounces off to the side
-##   that has room for it (room just wide enough for its body will do); one that comes down
+##   flier hops up a little. (One leaping up onto a window leaps past the mates on the screen's
+##   floor: see [method passing].) One that comes down hard on another's head bounces off to the
+##   side that has room for it (room just wide enough for its body will do); one that comes down
 ##   gently sits on the head and slides off that way. Thrown along, it goes on the way it is going
 ##   and flies on at its own speed where it can: thrown fast, it skims over the head, and over any
 ##   mates standing close beyond it, to a gap it fits into somewhere that way; slower, it slides
@@ -169,11 +170,19 @@ static func playing_together(a: MateBrain, b: MateBrain) -> bool:
 	return a.playing and b.playing
 
 
-## True when two mates stand on the same floor (the screen's, or the same window's) and one of them
-## is on its way up onto a window or down off one ([method MateBrain.on_its_way]): it walks past the
-## other rather than bumping into it, so that it is not turned back, and gets where it was sent.
-## Neither is pushed aside. (A mate in the air, or carried by the mouse, still bumps into it.)
+## True when two mates pass each other rather than bumping:
+## [br]- Both stand on the same floor (the screen's, or the same window's), and one of them is on its
+##   way up onto a window or down off one ([method MateBrain.on_its_way]): it walks past the other,
+##   so that it is not turned back, and gets where it was sent. Neither is pushed aside.
+## [br]- One is leaping up onto a window ([method MateBrain.leaping]), and the other is on the
+##   screen's floor, which it leapt from: so one standing where it leapt from, or just past it, does
+##   not knock it back down.
+## [br]Any other mate in the air, or carried by the mouse, still bumps into them, as a leaper does
+## into the mates up on windows.
 static func passing(a: MateBrain, b: MateBrain) -> bool:
+	if a.leaping() or b.leaping():
+		var other := b if a.leaping() else a
+		return other.on_floor() and other.ledge_id() == 0
 	return (a.on_its_way() or b.on_its_way()) and a.on_floor() and b.on_floor() and a.ledge_id() == b.ledge_id()
 
 

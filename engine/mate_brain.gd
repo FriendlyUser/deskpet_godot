@@ -481,6 +481,8 @@ var _climb_part := 0
 var _climb_side := 1
 var _climb_x := 0.0
 var _climb_over := Vector2.ZERO
+# In the air on a leap up onto a window, from the floor (see leaping()).
+var _leaping := false
 
 
 func _init(clock: BeatClock, conductor: Conductor, settings: AppSettings, character: CharacterBase,
@@ -1345,6 +1347,14 @@ func climbing_up() -> bool:
 	return state == State.CLIMB and _climb_part > 0
 
 
+## True while the mate is in the air on a leap up onto a window ([method climb_onto]), which always
+## starts from the screen's floor: from the moment it leaps until it comes down (on the window, or
+## back on the floor) or is caught. It leaps past the mates on that floor rather than bumping into
+## them (see [method MateCrowd.passing]).
+func leaping() -> bool:
+	return _leaping
+
+
 ## Where the feet may go along the floor it stands on, as x (leftmost) and y (rightmost), in screen
 ## pixels: the screen, clear of its edges, on the floor; on a window, the part of its top edge
 ## under the feet that can be seen, clear of its ends by [constant LEDGE_INSET].
@@ -1726,6 +1736,7 @@ func _climb_frame(dt: float) -> Array:
 				var speed := leap_speed(Vector2(foot_x, foot_y), over, height, top_y)
 				_climb_to = 0
 				drop(speed.x, speed.y)
+				_leaping = true  # (after the fall has begun: whatever comes next ends it)
 			return [f, "idle"]
 		1:
 			# Up the side of the window (which may move meanwhile), turned on its side.
@@ -2251,7 +2262,8 @@ func _set_state(new_state: State, duration: float, blend: float) -> void:
 		_visiting = null
 		_step_off = 0
 	# Carried or falling, it is off the window it stood on; doing anything but climbing, it gives up
-	# getting onto one; and once down, it falls onto the windows again.
+	# getting onto one; and once down, it falls onto the windows again. A leap ends with whatever it
+	# does next: coming down, being caught, or a fall of another kind.
 	if new_state == State.DRAG or new_state == State.FALL:
 		_ledge_id = 0
 	if new_state != State.CLIMB:
@@ -2259,6 +2271,7 @@ func _set_state(new_state: State, duration: float, blend: float) -> void:
 		_climb_part = 0
 	if new_state != State.FALL:
 		_through = false
+	_leaping = false
 	state = new_state
 	_state_time = 0.0
 	_state_duration = duration
