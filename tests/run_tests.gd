@@ -5861,9 +5861,10 @@ func _test_hats_and_colours() -> void:
 	var above_after: int = stage.get("_feet_y")
 	var h := stage.brain.height
 	var room := kori.hat_height + HatArt.reach_of("top_hat", kori.hat_width) - 1.0
-	_check(stage.settings.hat == "top_hat" and stage.view.hat == "top_hat" and tall_after > tall_before
-		and absf(above_after - above_before - room * h) <= 1.5 and is_equal_approx(stage.view.hat_room(), room),
-		"Hat > Top hat puts it on, and the window has as much more room above the feet as the hat reaches above the mate's own height (%d to %d pixels tall)"
+	var higher := MateView.TURNED_MIDDLE + stage.view.hat_reach() - 1.81
+	_check(stage.settings.hat == "top_hat" and stage.view.hat == "top_hat" and tall_after > tall_before and higher > room
+		and absf(above_after - above_before - higher * h) <= 1.5 and is_equal_approx(stage.view.hat_room(), room),
+		"Hat > Top hat puts it on, and the window has more room above the feet: as much as the hat reaches above the mate's own height, and more for it turned part way over high in a somersault (%d to %d pixels tall)"
 			% [tall_before, tall_after])
 	# Room for a hat on a backflip, or bouncing high on the trampoline, with a hop on top.
 	var cramped := PackedStringArray()
@@ -5875,13 +5876,17 @@ func _test_hats_and_colours() -> void:
 		if highest > above:
 			cramped.append(hat)
 	_check(cramped.is_empty(), "every hat fits in the window, high in a backflip or on the trampoline: %s" % [cramped])
-	# And in every pose that turns it with the body: on its side, climbing up a window, it points out
-	# to the side; upside down, in a cartwheel, at the floor. Every built-in move, danced by a real
-	# brain at the clock's tempo, and the climb, for every hat on six buddies (Twiga's head is higher
-	# as she walks on her hind legs, Pebble's as it dances). Without a hat, the window is as it was.
+	# And in every pose that turns, leans, lifts or stretches it with the body: on its side, climbing up
+	# a window, it points out to the side; upside down, in a cartwheel, at the floor; part way over, in
+	# a somersault off the trampoline, up. Every move each buddy has, danced by a real brain at the
+	# clock's tempo, as it is and poked; its actions; the trampoline, the bed, the stick, being petted,
+	# fed, bumped, carried and thrown; and the climb, for every hat on seven buddies (Twiga's head is
+	# higher as she walks on her hind legs, Pebble's as it dances, Biscuit's bobs up as he stands about
+	# and dashes to the side in his zoomies, Scarecrow's sits low). Without a hat, the window is as it
+	# was.
 	var spilt := PackedStringArray()
 	var as_ever := PackedStringArray()
-	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble"]:
+	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow"]:
 		stage.set_hat("")
 		stage.set_character(id)
 		var mate_h := stage.brain.height
@@ -5896,8 +5901,34 @@ func _test_hats_and_colours() -> void:
 				spilt.append("%s's %s, %s" % [id, hat, out])
 	stage.set_character("kori")
 	_check(spilt.is_empty() and as_ever.is_empty(),
-		"every hat stays inside the window as the mate cartwheels, flips and climbs, while a mate without one has the window it always had: %s %s"
+		"every hat stays inside the window as the mate dances, cartwheels, flips, somersaults off the trampoline, is poked, carried and thrown, and climbs, while a mate without one has the window it always had: %s %s"
 			% [spilt, as_ever])
+	# With "Click through empty space" off, the whole window takes clicks, but for the room below the
+	# mate's shadow that only a tall hat reaches, swinging round in a cartwheel: the taskbar under it
+	# keeps its clicks (on Windows through a hole that follows the pointer there, and none over the
+	# mate). Without a hat, all of the window takes them, as ever.
+	app.settings.click_through = false
+	stage.set_hat("witch")
+	stage.call("_apply_position")
+	var shadow_end := int(stage.get("_feet_y")) + roundi(0.14 * stage.brain.height)
+	var clickable := MateStage.rect_polygon(Rect2i(0, 0, stage.window.size.x, shadow_end))
+	var corner := Vector2(stage.window.position)
+	stage.pointer_at = corner + Vector2(0.5 * stage.window.size.x, 0.5 * (shadow_end + stage.window.size.y))
+	stage.call("_update_click_through", false)
+	var below_shadow := stage.window.mouse_passthrough_polygon
+	stage.pointer_at = corner + stage.view.feet_in_window() - Vector2(0.0, 0.5 * stage.brain.height)
+	stage.call("_update_click_through", false)
+	var over_mate := stage.window.mouse_passthrough_polygon
+	stage.set_hat("")
+	stage.call("_update_click_through", false)
+	var hatless := stage.window.mouse_passthrough_polygon
+	app.settings.click_through = true
+	var taskbar_kept := below_shadow == clickable and over_mate == below_shadow
+	if Platform.click_through_clips_drawing():
+		taskbar_kept = below_shadow.size() == 11 and over_mate.is_empty()
+	_check(taskbar_kept and hatless.is_empty(),
+		"with click-through off, a mate in a witch's hat lets clicks below its shadow through to the taskbar, where only the hat reaches; one without a hat takes them in all its window: %s, %s, %s"
+			% [below_shadow, over_mate, hatless])
 	# A mate perches only on a window whose top leaves room for its hat below the top of the screen.
 	var faked := DesktopInfo.fake
 	var ledge_y := stage.brain.top_y + ceilf(1.31 * h)
@@ -5990,33 +6021,95 @@ func _test_hats_and_colours() -> void:
 	library.close_all()
 
 
-## Every pose of [param character], [param h] pixels tall, in which its hat turns with its body, each
-## [body pose, facing, hat spot, hat turn]: every built-in move danced by a real brain at the tempo of
-## [param clock] (which [param now] drives), and climbing up a window's side (on its side either way,
-## with its walking clip).
+## Every pose of [param character], [param h] pixels tall, that its hat turns, leans, lifts or
+## stretches with, each [body pose, facing, hat spot, hat turn, what it is doing], as a real brain
+## strikes them at the tempo of [param clock] (which [param now] drives): every move it has (its own
+## dances and the built-in ones), danced as they are and poked into hops, leans and dizziness; every
+## action it has; turns on the trampoline poked into somersaults; the bed, the stick, petting, a treat
+## and a bump; being carried fast to and fro, and thrown; and climbing up a window's side (on its side
+## either way, with its walking clip).
 func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock: BeatClock, conductor: Conductor,
 		now: Array) -> Array:
-	var waited := 0
-	for clip: String in ["dance", "walk"]:
-		while character.readiness(clip) == CharacterBase.Readiness.COMING and waited < 30000:
-			OS.delay_msec(5)
-			waited += 5
+	if character is SpriteCharacter:
+		(character as SpriteCharacter).load_now(true)
 	var poses := []
+	var doing := ["a move"]  # (what it is doing, said of each pose: see _hat_outside)
 	var brain := _standing_brain(character, settings, clock, conductor, 800.0)
 	brain.height = h
 	var view := MateView.new()
 	view.brain = brain
 	view.use_character(character)
 	view.character_height = h
-	for move: DanceMove in Moves.all():
-		brain.start_dance([move] as Array[DanceMove])
-		for _i in range(60 * 30):
-			now[0] += 1.0 / 60.0
-			brain.update(1.0 / 60.0)
-			if brain.state != MateBrain.State.DANCE:
-				break
-			var frame := view.current_frame()
-			poses.append([brain.body.copy(), brain.facing, character.hat_spot(frame), character.hat_turn(frame)])
+	# A frame of it, as it moves on by itself: the pose is kept while the brain is in [param state]
+	# (any state for -1), and false comes back once it is not.
+	var step := func(state: int) -> bool:
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		if state >= 0 and brain.state != state:
+			return false
+		var frame := view.current_frame()
+		poses.append([brain.body.copy(), brain.facing, character.hat_spot(frame), character.hat_turn(frame), doing[0]])
+		return true
+	var settle := func() -> void:
+		for _i in range(90):
+			step.call(-1)
+		brain.place(800.0, brain.floor_y)
+	for move: DanceMove in brain.all_moves():
+		for poking: int in [0, 23]:
+			doing[0] = ("%s, poked" if poking > 0 else "%s") % move.id
+			brain.start_dance([move] as Array[DanceMove])
+			for i in range(60 * 30):
+				if poking > 0 and i % poking == 7:
+					brain.poke(0.8 if i % 2 == 0 else -0.8)
+				if not step.call(MateBrain.State.DANCE):
+					break
+			settle.call()
+	for action: ActionClip in brain.all_actions():
+		doing[0] = action.id
+		if brain.do_action(action.id):
+			for i in range(60 * 30):
+				if i % 29 == 5:
+					brain.poke()
+				if not step.call(MateBrain.State.ACT):
+					break
+		settle.call()
+	doing[0] = "the trampoline"
+	for every: int in [23, 11, 41]:
+		if brain.bounce():
+			for i in range(60 * 30):
+				if i % every == 3 and brain.state == MateBrain.State.BOUNCE:
+					brain.poke(0.9 if i % 2 == 0 else -0.9)
+				step.call(-1)
+				if brain.state != MateBrain.State.BOUNCE and brain.toy == MateBrain.Toy.NONE:
+					break
+		settle.call()
+	doing[0] = "the bed, the stick, petting, a treat and a bump"
+	if brain.go_to_bed():
+		for _i in range(60 * 3):
+			step.call(-1)
+		brain.wake()
+	settle.call()
+	for side: int in [1, -1]:
+		if brain.poke_with_stick(side):
+			for _i in range(60 * 3):
+				step.call(-1)
+	brain.pet(true)
+	for _i in range(60 * 2):
+		step.call(-1)
+	brain.feed()
+	for _i in range(60 * 3):
+		step.call(-1)
+	brain.bump(1, 1.0)
+	settle.call()
+	doing[0] = "carried and thrown"
+	brain.begin_drag()
+	for i in range(60 * 3):
+		brain.drag_to(800.0 + 4.0 * h * sin(i / 60.0 * 9.0), brain.floor_y - 2.0 * h)
+		step.call(-1)
+	brain.end_drag()
+	for _i in range(60 * 4):
+		step.call(-1)
+	settle.call()
 	view.free()
 	var climbing := CharacterFrame.new()
 	climbing.clip = "walk"
@@ -6026,7 +6119,8 @@ func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock
 			var body := BodyPose.new()
 			body.facing = side
 			body.spin = -90.0 * side
-			poses.append([body, side, character.hat_spot(climbing), character.hat_turn(climbing)])
+			poses.append([body, side, character.hat_spot(climbing), character.hat_turn(climbing), "climbing"])
+	character.release_unused(0.0)  # (every clip was read for this: none need stay)
 	return poses
 
 
@@ -6057,7 +6151,7 @@ func _hat_outside(stage: MateStage, poses: Array) -> String:
 			var out := maxf(maxf(room.position.x - corner.x, corner.x - room.end.x), maxf(room.position.y - corner.y, corner.y - room.end.y))
 			if out > worst:
 				worst = out
-				where = "%.0f pixels out, spun %.0f degrees" % [out, (pose[0] as BodyPose).spin]
+				where = "%.0f pixels out in %s, spun %.0f degrees" % [out, pose[4], (pose[0] as BodyPose).spin]
 	return where
 
 
