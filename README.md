@@ -887,9 +887,8 @@ older one by hand until then.
   falls back to: a system with no font for them shows boxes instead. The web build has none to fall
   back on, so it never picks those three by itself (it starts in English, or in another of the
   browser's languages that the app has); chosen on the Settings page, they show as boxes there.
-  Traditional
-  Chinese is written for Taiwan, and is also used for Hong Kong and Macau; Spanish is one file for
-  Spain and Latin America.
+  Traditional Chinese is written for Taiwan, and is also used for Hong Kong and Macau; Spanish is
+  one file for Spain and Latin America.
 - Time away from the computer counts as a break where the system says how long since the keyboard
   or mouse was used: Windows, and Linux under X11. On a Mac and under Wayland it cannot tell.
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
