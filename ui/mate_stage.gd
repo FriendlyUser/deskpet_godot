@@ -262,21 +262,28 @@ func apply_look() -> bool:
 
 
 ## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip, with room for
-## its hat in every pose. Tells the brain how much room a window it perches on must leave above it.
+## its hat in every pose. Tells the brain how much room a window it perches on must leave above it,
+## and how far its own window reaches out to each side (a pond it fishes at keeps clear of that).
 func _apply_layout() -> void:
 	var h := clampf(character.preferred_height * settings.scale, 24.0, 1200.0) * _scaling
-	# A hat turns with the body, round the middle of it (see MateView.hat_reach). On its side, it
-	# points out sideways as far as it reaches. Upside down, in a cartwheel, it points down from the
-	# middle of the body, then 0.6 heights above the feet, and can reach further below them than the
-	# shadow does (0.14 heights). Part way over, in a somersault off the trampoline, it points up from
-	# the middle of the body, then up to MateView.TURNED_MIDDLE above the feet: higher than it reaches
-	# upright, its room above the mate's own height. (Without a hat the window reaches 1.81 heights
-	# above the feet.) And a brim sticks out past the sides of the head, wherever the head goes.
+	# Without a hat the window reaches 1.81 heights above the feet, room for a backflip, and 0.14
+	# below them for the shadow: 1.95 in all. A hat turns with the body, round the middle of it (see
+	# MateView.hat_reach), so with one, whatever the hat, the window reaches further both ways. Part
+	# way over, in a somersault off the trampoline, the hat points up from the middle of the body at
+	# MateView.TURNED_MIDDLE above the feet: the window's top is its reach above that, higher than
+	# the hat ever reaches upright. Upside down, in a cartwheel, it points down from the middle of the
+	# body at 0.6 heights above the feet: the window's bottom is its reach below that, further below
+	# the feet than the shadow goes. On its side (climbing up a window) it points out sideways as far
+	# as it reaches; and a brim sticks out past the sides of the head, wherever the head goes.
 	var reach := view.hat_reach()
-	var deeper := maxf(0.0, reach - 0.6 - 0.14)
-	var higher := maxf(view.hat_room(), MateView.TURNED_MIDDLE + reach - 1.81) if reach > 0.0 else 0.0
+	var higher := 0.0  # (how much higher the window's top is than without a hat, and its bottom deeper)
+	var deeper := 0.0
+	if reach > 0.0:
+		higher = MateView.TURNED_MIDDLE + reach - 1.81
+		deeper = reach - 0.6 - 0.14
 	var wide := maxf(1.7 * h, (character.aspect_ratio + 1.0) * h) + 2.0 * view.hat_overhang() * h
-	_stage_w = ceili(maxf(wide, 2.0 * reach * h))
+	var across := maxf(wide, 2.0 * reach * h)
+	_stage_w = ceili(across)
 	_stage_h = ceili((1.95 + higher + deeper) * h)
 	_feet_y = _stage_h - roundi((0.14 + deeper) * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
@@ -284,6 +291,10 @@ func _apply_layout() -> void:
 		redraw()
 	brain.height = h
 	brain.headroom = MateBrain.LEDGE_HEADROOM + view.hat_room()
+	# (Only with a hat: with none, the pond keeps clear of a window of the usual width, exactly where
+	# it always has. And the width before it is rounded up to whole pixels: the pond's margin allows
+	# for that. See Fishing.pond_gap.)
+	brain.side_room = across / (2.0 * h) if reach > 0.0 else 0.0
 	view.character_height = h
 
 

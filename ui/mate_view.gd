@@ -312,8 +312,7 @@ func _draw() -> void:
 		var rod := FishingRod.pose(brain, character, feet, h, fishing.rod_angle, fishing.rod_bend, colour)
 		FishingArt.draw_gear(self, fishing, rod, origin)
 		if fishing.alert > 0.0:
-			FishingArt.draw_alert(self, feet - Vector2(0.0, (brain.body.y + 1.2 + hat_room()) * h), h,
-				clampf(fishing.alert * 3.0, 0.0, 1.0))
+			FishingArt.draw_alert(self, alert_point(), h, clampf(fishing.alert * 3.0, 0.0, 1.0))
 	drawn_catch = null
 	if fishing != null and fishing.carrying != null:
 		# Its catch in its hands, as it fetches it: in front of it.
@@ -451,6 +450,13 @@ func shows_timer() -> bool:
 ## while the mate is up in the air. ([method TimerChip.draw] keeps the chip inside the window.)
 func chip_point() -> Vector2:
 	return feet_in_window() - Vector2(0.0, (maxf(0.0, brain.body.y) + TimerChip.LIFT + hat_room()) * character_height)
+
+
+## Where the bottom middle of the "!" over the mate's head at a bite is drawn ([method
+## FishingArt.draw_alert]), in the window's pixels: 1.2 heights above the feet, and above the mate's
+## hat ([method hat_room]), going up and down with its body.
+func alert_point() -> Vector2:
+	return feet_in_window() - Vector2(0.0, (brain.body.y + 1.2 + hat_room()) * character_height)
 
 
 ## Draws the note from announce() above the mate's head, inside the window, fading in and out.
