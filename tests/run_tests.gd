@@ -2353,6 +2353,8 @@ func _test_perching() -> void:
 		var going := _standing_brain(remix, settings, clock, conductor, 1000.0 if up else 700.0, 3)
 		var other := _standing_brain(remix, settings, clock, conductor, 1000.0, 4)
 		var pair: Array[MateBrain] = [going, other]
+		if not up:
+			pair.reverse()  # (going down, it comes second in the list the mates are moved and bumped in, as either may in the app)
 		# (In the way: to the right of it on the floor, to the left of it on the window.)
 		var other_x := going.foot_x + (1.0 if up == in_way else -1.0) * float(going.call("_meeting_gap", other))
 		other.place(other_x, 900.0)
