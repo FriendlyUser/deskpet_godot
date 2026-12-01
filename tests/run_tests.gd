@@ -5610,6 +5610,26 @@ func _test_hats_and_colours() -> void:
 	_check(placeless and hatless_report.contains("idle") and not hatless_report.contains("hat at (")
 		and not hatless_report.contains(", no hat"),
 		"a build without hats does not look for where one would sit as it reads a buddy's pictures, and its --check-character says nothing of hats")
+	# Buddy Studio writes that report on another thread, where no unlocker may be asked (Steam's,
+	# say). In a build whose hats wait for an unlock, the hat's places were looked for, and the report
+	# says where they are without asking.
+	var asked_elsewhere := [0]
+	Features.add_unlocker("test_unlock", func(_value: String) -> bool:
+		if OS.get_thread_caller_id() != OS.get_main_thread_id():
+			asked_elsewhere[0] += 1
+		return false)
+	var locked_hats := BuddyConfig.new()
+	locked_hats.characters_search = PackedStringArray(["res://characters"])
+	locked_hats.apply({"features": {"hats": "test_unlock:hats"}})
+	BuddyConfig.use(locked_hats)
+	var studio_report := [""]
+	var reporting := BackgroundWork.post(func() -> void: studio_report[0] = PackChecker.report_for_folder(dir), "a report in the background")
+	WorkerThreadPool.wait_for_task_completion(reporting)
+	BuddyConfig.use(with_hats)
+	Features.remove_unlocker("test_unlock")
+	_check(asked_elsewhere[0] == 0 and str(studio_report[0]).contains("hat at ("),
+		"Buddy Studio's report, written on another thread, says where the hat sits in a build whose hats wait for an unlock, without asking the unlocker there (asked %d times)"
+			% asked_elsewhere[0])
 	for file in ["idle_6x1.png", "dance_toss_6x1.png", "walk_6x1.png", "sit_6x1.png", "dance_held_6x1.png", "dance_hidden_6x1.png",
 			"dance_spin_6x1.png", "character.json"]:
 		DirAccess.remove_absolute(dir.path_join(file))
