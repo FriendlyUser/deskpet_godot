@@ -123,6 +123,8 @@ var _screen_check_in := 0.0
 # The usable part of the mate's screen, as last looked up (see _usable_area).
 var _area := Rect2i()
 var _last_pos := Vector2i(-1000000, -1000000)
+# Where the window was on the screen when the mate stepped aside (see screen_rect).
+var _aside_from := Rect2i()
 # What the window shows: the picture last drawn (null = draw it again on the next frame).
 var _shown: MatePicture = null
 # The frame the mate was last asked to be drawn on (see _redraw_if_changed and follow_brain).
@@ -680,6 +682,8 @@ static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
 func set_paused(on: bool) -> void:
 	if on == paused or inside:
 		return
+	if on:
+		_aside_from = screen_rect()  # (before the main window is moved off the screen, below)
 	paused = on
 	view.visible = not on
 	if window != app.get_window():
@@ -738,9 +742,12 @@ func screen() -> int:
 	return _screen
 
 
-## The mate's window, on the screen, in screen pixels.
+## The mate's window, on the screen, in screen pixels. While the mate steps aside for a full-screen
+## game ([method set_paused]), where its window was before: the main window, which cannot be hidden,
+## may be moved off the screen meanwhile. (With every change to the settings the app asks again
+## which mates are in a game's way: see [method BuddyDesktopApp._apply_fullscreen].)
 func screen_rect() -> Rect2i:
-	return Rect2i(window.position, window.size)
+	return _aside_from if paused else Rect2i(window.position, window.size)
 
 
 # ---- Mouse --------------------------------------------------------------------------
