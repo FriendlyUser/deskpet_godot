@@ -649,6 +649,9 @@ static var _language := ENGLISH
 static var _translation: Dictionary = {}
 # The languages there are ([code, name] pairs), once looked for.
 static var _languages: Array = []
+## False in the web build, which cannot draw Chinese, Japanese or Korean characters: a browser lets
+## Godot use none of the system's fonts, and the app brings none of its own (the tests set it).
+static var draws_cjk := not OS.has_feature("web")
 
 
 ## The text for [param key], with any [code]{placeholders}[/code] filled in from [param values].
@@ -797,10 +800,14 @@ static func resolve(chosen: String, theirs: PackedStringArray = OS.get_preferred
 
 ## The language the app has for the first of [param locales] that it has one for (see
 ## [method best_language]), or English if it has none. Someone who reads Italian first and
-## Japanese second gets Japanese, which the app has, rather than English.
+## Japanese second gets Japanese, which the app has, rather than English. Where Chinese, Japanese
+## and Korean cannot be drawn ([member draws_cjk]), they are passed over: chosen on the Settings
+## page they show as boxes, but they are never picked for someone who has not asked for them.
 static func best_of(locales: PackedStringArray) -> String:
 	for locale: String in locales:
 		var found := best_language(locale)
+		if not draws_cjk and found.get_slice("_", 0) in ["zh", "ja", "ko"]:
+			continue
 		if found != ENGLISH or locale.replace("-", "_").get_slice("_", 0).to_lower() == ENGLISH:
 			return found
 	return ENGLISH

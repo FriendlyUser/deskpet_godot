@@ -3233,6 +3233,15 @@ func _test_languages() -> void:
 	_check(from_list == "ja" and english_first == "en" and Labels.resolve("ja", PackedStringArray(["fr"])) == "ja"
 		and Labels.resolve("", PackedStringArray()) == Labels.best_language(OS.get_locale()),
 		"with no language chosen, the app goes by the user's list (%s, %s)" % [from_list, english_first])
+	var draws_cjk_was := Labels.draws_cjk
+	Labels.draws_cjk = false
+	var on_the_web := [Labels.best_of(PackedStringArray(["ko_KR"])), Labels.best_of(PackedStringArray(["zh_TW", "de_DE"])),
+		Labels.best_of(PackedStringArray(["ja_JP", "zh_CN", "fr_FR"])), Labels.resolve("", PackedStringArray(["zh-Hant-HK"])),
+		Labels.resolve("ko", PackedStringArray(["ko_KR"])), Labels.best_of(PackedStringArray(["es_MX"]))]
+	Labels.draws_cjk = draws_cjk_was
+	_check(on_the_web == ["en", "de", "fr", "en", "ko", "es"] and draws_cjk_was != OS.has_feature("web")
+		and Labels.best_of(PackedStringArray(["ko_KR"])) == "ko",
+		"in the web build, which cannot draw them, Chinese, Japanese and Korean are never picked by themselves, only chosen: %s" % [on_the_web])
 
 	Labels.use_language("ja")
 	var ja := Labels.read_translation("ja")
