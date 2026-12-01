@@ -14,12 +14,16 @@ extends Node
 ## is carried or is in the air (a mate let go of over a window that has just moved should land on it
 ## where it is now), and every [constant IDLE_POLL_SECONDS] otherwise, which is only needed to pick a
 ## window to climb onto. Not at all while no mate can use the ledges (gravity off, every mate hidden
-## for a full-screen game). The window a mate stands on is followed more closely, with the far
-## cheaper [method DesktopInfo.window_rect]: [constant FOLLOW_SECONDS] apart while it keeps still,
-## and every frame for [constant MOVING_SECONDS] once it has moved, so a mate rides along smoothly on
-## a window being dragged about (and [method MateStage.activity] asks for every frame meanwhile).
-## Perches runs before every mate's own frame ([member Node.process_priority]), so the mates move
-## with their windows in the same frame.
+## for a full-screen game: see [member mates]). A mate back from hiding has them asked for again at
+## once ([method MateStage.set_paused]): the last ones seen may have had the game in front of them.
+## The window a mate stands on is followed more closely, with the far cheaper
+## [method DesktopInfo.window_rect]: [constant FOLLOW_SECONDS] apart while it keeps still, and every
+## frame for [constant MOVING_SECONDS] once it has moved (seen by that look or by asking for every
+## window), so a mate rides along smoothly on a window being dragged about (and
+## [method MateStage.activity] asks for every frame meanwhile). As it begins to move, every window is
+## asked for once more: a window picked up by its title bar comes to the front, and the windows that
+## were in front of it no longer are. Perches runs before every mate's own frame
+## ([member Node.process_priority]), so the mates move with their windows in the same frame.
 
 ## How often the list of windows is asked for again while a mate is on a window, climbing, carried or
 ## in the air, in seconds.
@@ -66,7 +70,8 @@ class Ledge:
 ## Every ledge now, highest first. Brought up to date by [method update].
 var ledges: Array[Ledge] = []
 ## The mates whose windows are looked at: a Callable that returns an Array of [MateBrain] (the app's
-## mates). Only those whose [member MateBrain.ledges] is this one count.
+## mates, less those hidden for a full-screen game). Only those whose [member MateBrain.ledges] is
+## this one count.
 var mates: Callable
 ## How many times the list of windows has been asked for (for tests, and the log).
 var polls := 0
@@ -119,7 +124,8 @@ func refresh_soon() -> void:
 	_poll_in = 0.0
 
 
-## Asks for the list of windows again now (a mate is being let go of over them).
+## Asks for the list of windows again now (a mate is being let go of over them, or is back from
+## hiding for a full-screen game).
 func refresh_now() -> void:
 	refresh(DesktopInfo.windows())
 	polls += 1
@@ -162,7 +168,14 @@ func update(dt: float, standing_on: PackedInt64Array, busy: bool = true) -> Dict
 				changed[id] = null
 				follow["moving"] = 0.0
 			elif now["rect"] != _rects.get(id):
-				_moved(id, now["rect"])
+				if float(follow["moving"]) > 0.0:
+					_moved(id, now["rect"])
+				else:
+					# (It has just begun to move. A window picked up by its title bar comes to the front,
+					# so the windows in front of it are asked for again, not taken from the last look.)
+					refresh(DesktopInfo.windows())
+					polls += 1
+					_poll_in = POLL_SECONDS
 				changed[id] = now["rect"]
 				follow["moving"] = MOVING_SECONDS
 		_followed[id] = follow
@@ -176,13 +189,19 @@ func is_moving(id: int) -> bool:
 
 
 ## Makes the ledges from [param windows] (see [method ledges_of]) and remembers where each window is.
+## A window a mate stands on that has moved since it was last looked at is moving (see
+## [method is_moving]), as if [method update] had seen it move.
 func refresh(windows: Array) -> void:
+	var before := _rects
 	_windows = windows
 	ledges = ledges_of(windows)
-	_rects.clear()
+	_rects = {}
 	for each: Variant in windows:
 		if each is Dictionary and (each as Dictionary).get("rect") is Rect2i and not bool(each.get("own", false)):
 			_rects[int(each.get("id", 0))] = each["rect"]
+	for id: int in _followed:
+		if before.has(id) and _rects.has(id) and _rects[id] != before[id]:
+			(_followed[id] as Dictionary)["moving"] = MOVING_SECONDS
 
 
 ## Where the window [param id] was last seen, or null.

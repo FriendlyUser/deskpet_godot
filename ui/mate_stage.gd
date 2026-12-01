@@ -668,13 +668,14 @@ static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
 
 
 ## Hides the mate and stops it (true), or brings it back where it was (false). Used while a
-## full-screen game or video is in front on its screen.
+## full-screen game or video is in front on its screen. Brought back, it has the other programs'
+## windows looked at again before its next frame, for the mates to perch on ([Perches]).
 func set_paused(on: bool) -> void:
 	if on == paused or inside:
 		return
 	paused = on
 	view.visible = not on
-	if window != get_tree().root:
+	if window != app.get_window():
 		window.visible = not on
 	elif on:
 		# Godot cannot hide the app's main window, so the mate living in it steps off the screen
@@ -693,6 +694,9 @@ func set_paused(on: bool) -> void:
 		_apply_layout()
 		_apply_position()
 		redraw()
+		if app.perches != null:
+			# (Before its next frame: the windows last seen may have had the game in front of them.)
+			app.perches.refresh_now()
 	Log.info("%s is %s (window mode %d)" % [name, "resting until the full-screen window closes" if on else "back", window.mode])
 
 

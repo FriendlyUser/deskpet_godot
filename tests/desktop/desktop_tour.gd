@@ -186,8 +186,10 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	var brain := stage.brain
 	var h := brain.height
 	var top := roundi(brain.floor_y - 2.5 * h)
-	var pretend := func(rect: Rect2i) -> void:
+	var listed := func(rect: Rect2i) -> void:
 		DesktopInfo.fake = {"windows": [{"id": 7, "rect": rect, "own": false, "maximised": false}]}
+	var pretend := func(rect: Rect2i) -> void:
+		listed.call(rect)
 		_app.perches.refresh_now()
 	pretend.call(Rect2i(700, top, 700, roundi(brain.floor_y) - top + 20))
 	await _wait(0.3)
@@ -199,14 +201,22 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	_check(await _until(landed, 5.0), "let go above a window, it lands on its title bar (feet at %d, title bar at %d)" % [brain.foot_y, top])
 	var feet_in_window := Vector2(brain.foot_x, brain.foot_y) - Vector2(stage.window.position)
 	_check(Rect2(Vector2.ZERO, Vector2(stage.window.size)).has_point(feet_in_window), "and its window is up there with it")
+	# The window moves, a step at a time as if dragged, and Perches sees that for itself, following the
+	# window the mate stands on. First the pointer goes, and the Window Seat note and confetti pass, so
+	# that nothing else has the app draw every frame.
+	_input(["move", 5, 5])
+	_check(await _until(func() -> bool: return stage.activity() < 2 and Engine.max_fps == _frame_rate(stage.activity()), 15.0),
+		"up there, resting, the app draws %d frames a second (%s)" % [Engine.max_fps, _busy_with(stage)])
 	var x_before := brain.foot_x
-	pretend.call(Rect2i(760, top - 40, 700, roundi(brain.floor_y) - top + 60))
+	for step in range(1, 7):
+		var up := roundi(40.0 * step / 6.0)
+		listed.call(Rect2i(700 + 10 * step, top - up, 700, roundi(brain.floor_y) - top + 20 + up))
+		await _wait(0.1)
 	var rode := func() -> bool:
 		return brain.perched() and absf(brain.foot_y - (top - 40)) < 1.0 and absf(brain.foot_x - (x_before + 60.0)) < 1.0
 	_check(await _until(rode, 2.0), "the window moves, and it rides along (%d, %d)" % [brain.foot_x - x_before, brain.foot_y - top])
-	_check(await _until(func() -> bool: return Engine.max_fps == _frame_rate(2), 1.0),
-		"and while the window moves, the app draws every frame to keep up (%d a second)" % Engine.max_fps)
-	_input(["move", 5, 5])
+	_check(await _until(func() -> bool: return _app.perches.is_moving(7) and Engine.max_fps == _frame_rate(2), 1.0),
+		"and while the window moves, the app draws every frame to keep up (%d a second; %s)" % [Engine.max_fps, _busy_with(stage)])
 
 	# Get down, from the menu; then climb up again, from the menu.
 	await _wait(0.3)
