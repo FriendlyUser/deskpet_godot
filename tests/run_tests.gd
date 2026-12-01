@@ -13459,6 +13459,19 @@ func _test_race() -> void:
 	library.close_all()
 
 
+## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
+## drawing's corners and colours (see _test_race_in_the_app).
+class KeptBatch extends ShapeBatch:
+	## Each drawing: [its corners, their colours].
+	var drawings: Array = []
+
+	## Keeps a copy, then draws it as ever.
+	func draw_on(canvas: CanvasItem) -> void:
+		if not is_empty():
+			drawings.append([vertices.duplicate(), colors.duplicate()])
+		super.draw_on(canvas)
+
+
 func _test_race_in_the_app() -> void:
 	print("The mates' race: in the app")
 	var original := BuddyConfig.current()
@@ -13518,6 +13531,86 @@ func _test_race_in_the_app() -> void:
 	for page in HelpPages.pages():
 		help += str(page["text"]) + "\n"
 	_check(help.contains("Race the mates") and not help.contains("@if"), "with it, the help tells of it")
+
+	# Each racer wears its mate's hat, and only its own: the shapes that hat is made of, as wide as the
+	# racer's head, upright on top of it wherever it is on the track, with the back of the hat (a
+	# witch's tip) behind it whichever way it runs. Three Koris, drawn from pictures, so that the shapes
+	# drawn with each racer are its hat alone: one in a witch's hat along the bottom, running right;
+	# one without a hat round the right-hand end; one in a crown along the top, running left.
+	var third := _stage_on_two_screens(app, 1500.0)
+	app.stages.append(third)
+	one.set_hat("witch")
+	third.set_hat("crown")
+	var track := RaceView.new()
+	track.setup(app)
+	root.add_child(track)
+	track.size = Vector2(1000, 620)
+	var drawn := KeptBatch.new()
+	track.set("_shapes", drawn)
+	track.start_race()
+	(one.character as SpriteCharacter).load_now(true)  # (its walking clip, else still being read)
+	while track.race.phase == MateRace.Phase.COUNTDOWN:
+		track._process(1.0 / 30.0)
+	for i in range(track.race.racers.size()):
+		track.race.racers[i].distance = [0.06, 0.3, 0.55][i]
+	var canvas := Node2D.new()
+	track.draw_racers(canvas)
+	canvas.free()
+	var racer_h := RaceView.RACER_HEIGHT * (track.to_window(Vector2.RIGHT) - track.to_window(Vector2.ZERO)).x
+	var back_to_front := track.race.racers.duplicate()
+	back_to_front.sort_custom(func(a: MateRace.Racer, b: MateRace.Racer) -> bool:
+		return MateRace.point_at(a.distance, a.lane).y < MateRace.point_at(b.distance, b.lane).y)
+	var worn := PackedStringArray()
+	var hats_drawn := PackedStringArray()
+	var astray := 0
+	for racer: MateRace.Racer in back_to_front:
+		var hat := app.stage_of(racer.brain).view.hat
+		if hat == "":
+			continue
+		worn.append(hat)
+		if worn.size() > drawn.drawings.size():
+			continue
+		var corners: PackedVector2Array = drawn.drawings[worn.size() - 1][0]
+		var colours: PackedColorArray = drawn.drawings[worn.size() - 1][1]
+		var kori := app.stage_of(racer.brain).character
+		var pixels := roundi(kori.hat_width * racer_h)
+		var own := ShapeBatch.new()
+		HatArt.add(own, hat, pixels, Transform2D.IDENTITY)
+		var its_own := colours == own.colors and corners.size() == own.vertices.size()
+		# How the hat was put where it is drawn, worked out from three of its corners (the furthest to
+		# its front, to its back and up, as it is made, with its back at +x): where the middle of its
+		# base went, against where a hat sits on Kori's head (the top of it, where it usually is, and
+		# sunk into it a little; give or take a tenth of a height, as the head bobs while it runs), and
+		# which way its back and its top point.
+		var front := 0
+		var back := 0
+		var top := 0
+		for i in range(own.vertices.size()):
+			front = i if own.vertices[i].x < own.vertices[front].x else front
+			back = i if own.vertices[i].x > own.vertices[back].x else back
+			top = i if own.vertices[i].y < own.vertices[top].y else top
+		var put := Transform2D()
+		if its_own:
+			put = Transform2D(corners[back] - corners[front], corners[top] - corners[front], corners[front]) \
+					* Transform2D(own.vertices[back] - own.vertices[front], own.vertices[top] - own.vertices[front],
+						own.vertices[front]).affine_inverse()
+		var seat := track.to_window(MateRace.point_at(racer.distance, racer.lane)) \
+				- Vector2(0.0, kori.hat_height * racer_h - HatArt.SINK * pixels)
+		var off := (put.origin - seat).length() / racer_h
+		var heading := MateRace.heading_at(racer.distance)
+		var behind := signf(put.x.x) == -heading
+		var upright := put.y.y > 0.9
+		var kept: HatArt.Kept = (track.get("_kept_hats") as Dictionary)[racer.brain]
+		if not its_own or not behind or not upright or off > 0.1 or kept.key != Vector2i(HatArt.HATS.find(hat), pixels):
+			astray += 1
+		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head"
+			% [hat, "right" if heading > 0 else "left", "its own" if its_own else "another's", "upright" if upright else "not upright",
+				"behind it" if behind else "in front", kept.key.y, pixels, off])
+	track.free()
+	third.window.free()
+	_check(worn == PackedStringArray(["crown", "witch"]) and drawn.drawings.size() == worn.size() and astray == 0,
+		"each racer runs in its own hat, on its head, turned its way, and one without a hat runs in none (%d drawn for %s): %s"
+			% [drawn.drawings.size(), worn, hats_drawn])
 	one.window.free()
 	two.window.free()
 	app.free()

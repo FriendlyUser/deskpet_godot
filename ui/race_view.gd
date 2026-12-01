@@ -443,8 +443,11 @@ func draw_racers(canvas: CanvasItem) -> void:
 		var tag := ("%d. " % racer.place if racer.done() else "") + racer.name
 		var width := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x
 		var at := feet + Vector2(-width / 2.0, -h * 1.08)
-		canvas.draw_rect(Rect2(at + Vector2(-3, -tag_size), Vector2(width + 6, tag_size + 4)), Color(0, 0, 0, 0.45))
-		canvas.draw_string(font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size, Color.WHITE)
+		# (The same as canvas.draw_rect and canvas.draw_string, without their check that this is inside
+		# _draw(), so a test can draw the racers without a screen, as it can each racer and its hat.)
+		RenderingServer.canvas_item_add_rect(canvas.get_canvas_item(), Rect2(at + Vector2(-3, -tag_size),
+			Vector2(width + 6, tag_size + 4)), Color(0, 0, 0, 0.45))
+		font.draw_string(canvas.get_canvas_item(), at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size, Color.WHITE)
 
 
 ## The pose of a racer now: its walking clip while it runs (a buddy drawn in code swings its
