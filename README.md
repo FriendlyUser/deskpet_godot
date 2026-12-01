@@ -885,8 +885,9 @@ older one by hand until then.
   checked by native speakers. The help pages, the buddies' names and their own dances' names are
   in English. Chinese, Japanese and Korean text is drawn with the system's own fonts, which Godot
   falls back to: a system with no font for them shows boxes instead. The web build has none to fall
-  back on, so it never picks those three by itself (it starts in English, or the browser's next
-  language); chosen on the Settings page, they show as boxes there. Traditional
+  back on, so it never picks those three by itself (it starts in English, or in another of the
+  browser's languages that the app has); chosen on the Settings page, they show as boxes there.
+  Traditional
   Chinese is written for Taiwan, and is also used for Hong Kong and Macau; Spanish is one file for
   Spain and Latin America.
 - Time away from the computer counts as a break where the system says how long since the keyboard
