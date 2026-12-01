@@ -30,7 +30,8 @@ extends Node
 ## hat has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
 ## swinging round in a cartwheel, and it lies over the taskbar (or over the window the mate perches
 ## on), which keeps its clicks. On Windows a small hole follows the pointer there, as it does over
-## the empty part with the switch on.
+## the empty part with the switch on, cut off at the end of the shadow: as the hole stops anything
+## being drawn in it, it would otherwise take a bite out of the shadow and the feet above.
 ##
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
@@ -593,7 +594,9 @@ func _update_click_through(fade: bool = true) -> void:
 		elif not Platform.click_through_clips_drawing():
 			polygon = rect_polygon(Rect2i(0, 0, window.size.x, shadow_end))
 		elif inside_window and pointer.y >= shadow_end:
-			var below := _hole_for(pointer, points, false)
+			# (Cut off at the end of the shadow, which the pointer is below, so the pointer is still in it.)
+			var below := _hole_for(pointer, points, false).intersection(
+					Rect2(0.0, shadow_end, window.size.x, window.size.y - shadow_end))
 			polygon = keyhole(window.size, Rect2i(Vector2i(below.position.round()), Vector2i(below.size.round())))
 	elif not Platform.click_through_clips_drawing():
 		if ghost:

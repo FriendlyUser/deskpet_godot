@@ -5990,13 +5990,15 @@ func _test_hats_and_colours() -> void:
 	# a window, it points out to the side; upside down, in a cartwheel, at the floor; part way over, in
 	# a somersault off the trampoline, up. Every move each buddy has, danced by a real brain at the
 	# clock's tempo, as it is and poked; its actions; the trampoline, the bed, the stick, being petted,
-	# fed, bumped, carried and thrown; and the climb, for every hat on seven buddies (Twiga's head is
-	# higher as she walks on her hind legs, Pebble's as it dances, Biscuit's bobs up as he stands about
-	# and dashes to the side in his zoomies, Scarecrow's sits low). Without a hat, the window is as it
-	# was.
+	# fed, bumped, carried and thrown; somersaults poked a few frames into the flip; and the climb, for
+	# every hat on eight buddies (Twiga's head is higher as she walks on her hind legs, Pebble's as it
+	# dances, Biscuit's bobs up as he stands about and dashes to the side in his zoomies, Scarecrow's
+	# sits low, and Ember's flame lower than she is tall, so no hat needs room above her). Each hat is
+	# put on the mate bare-headed: one that needs no room above the mate gets a hat's window all the
+	# same. Without a hat, the window is as it was.
 	var spilt := PackedStringArray()
 	var as_ever := PackedStringArray()
-	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow"]:
+	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow", "ember"]:
 		stage.set_hat("")
 		stage.set_character(id)
 		var mate_h := stage.brain.height
@@ -6005,6 +6007,7 @@ func _test_hats_and_colours() -> void:
 			as_ever.append("%s %s" % [id, stage.window.size])
 		var poses := _hat_poses(stage.character, mate_h, settings, clock, conductor, now)
 		for hat: String in HatArt.HATS:
+			stage.set_hat("")
 			stage.set_hat(hat)
 			var out := _hat_outside(stage, poses)
 			if out != "":
@@ -6014,31 +6017,60 @@ func _test_hats_and_colours() -> void:
 		"every hat stays inside the window as the mate dances, cartwheels, flips, somersaults off the trampoline, is poked, carried and thrown, and climbs, while a mate without one has the window it always had: %s %s"
 			% [spilt, as_ever])
 	# With "Click through empty space" off, the whole window takes clicks, but for the room below the
-	# mate's shadow that only a tall hat reaches, swinging round in a cartwheel: the taskbar under it
-	# keeps its clicks (on Windows through a hole that follows the pointer there, and none over the
-	# mate). Without a hat, all of the window takes them, as ever.
+	# mate's shadow that only a hat reaches, swinging round in a cartwheel: the taskbar under it keeps
+	# its clicks. Off Windows that room is left out of the part that takes clicks. On Windows, where
+	# that part is all that is drawn too, a hole follows the pointer there instead: none while the
+	# pointer is over the mate or its shadow, and below the shadow one with the pointer in it, cut off
+	# at the shadow's end (or it would take a bite out of the shadow and the feet). Without a hat, all
+	# of the window takes clicks, as ever. Both ways, whatever system the tests run on, at sizes from
+	# half to three times, in tall hats and flat ones. (At half size a flat hat leaves a pixel or two
+	# below the shadow, and a hole is kept a pixel inside the window: one pixel has room for none.)
 	app.settings.click_through = false
-	stage.set_hat("witch")
-	stage.call("_apply_position")
-	var shadow_end := int(stage.get("_feet_y")) + roundi(0.14 * stage.brain.height)
-	var clickable := MateStage.rect_polygon(Rect2i(0, 0, stage.window.size.x, shadow_end))
-	var corner := Vector2(stage.window.position)
-	stage.pointer_at = corner + Vector2(0.5 * stage.window.size.x, 0.5 * (shadow_end + stage.window.size.y))
-	stage.call("_update_click_through", false)
-	var below_shadow := stage.window.mouse_passthrough_polygon
-	stage.pointer_at = corner + stage.view.feet_in_window() - Vector2(0.0, 0.5 * stage.brain.height)
-	stage.call("_update_click_through", false)
-	var over_mate := stage.window.mouse_passthrough_polygon
-	stage.set_hat("")
-	stage.call("_update_click_through", false)
-	var hatless := stage.window.mouse_passthrough_polygon
+	var clicks_wrong := PackedStringArray()
+	var holes := 0
+	for windows: bool in [false, true]:
+		Platform.clips_drawing_for_tests = windows
+		for id: String in ["kori", "remix", "pebble"]:
+			stage.set_hat("")
+			stage.set_character(id)
+			for size: float in [0.5, 1.0, 1.25, 3.0]:
+				stage.set_scale(size)
+				for hat: String in ["", "witch", "party", "flowers", "bow"]:
+					stage.set_hat(hat)
+					stage.call("_apply_position")
+					var size_px := stage.window.size
+					var shadow_end := int(stage.get("_feet_y")) + roundi(0.14 * stage.brain.height)
+					var feet := stage.view.feet_in_window()
+					var which := "%s x%.2f in %s, the %s way" % [id, size, hat if hat != "" else "no hat", "Windows" if windows else "other"]
+					if hat == "" and shadow_end != size_px.y:
+						clicks_wrong.append("%s: the shadow ends at %d of %d" % [which, shadow_end, size_px.y])
+					# The pointer over the mate, on the last row of its shadow, on the first row below it,
+					# and on the lowest row a hole can have.
+					for at: Vector2 in [feet - Vector2(0.0, 0.5 * stage.brain.height), Vector2(feet.x, shadow_end - 1),
+							Vector2(feet.x, shadow_end), Vector2(feet.x, maxi(shadow_end, size_px.y - 2))]:
+						if at.y >= size_px.y:
+							continue  # (nothing below the shadow: a mate without a hat)
+						stage.pointer_at = Vector2(stage.window.position) + at
+						stage.call("_update_click_through", false)
+						var polygon := stage.window.mouse_passthrough_polygon
+						var hole := Rect2(polygon[5], polygon[7] - polygon[5]) if polygon.size() == 11 else Rect2()
+						var fine := polygon.is_empty()
+						if shadow_end < size_px.y and not windows:
+							fine = polygon == MateStage.rect_polygon(Rect2i(0, 0, size_px.x, shadow_end))
+						elif at.y >= shadow_end and shadow_end <= size_px.y - 2:
+							fine = polygon.size() == 11 and hole.position.y >= shadow_end and hole.has_point(at)
+							holes += 1
+						if not fine:
+							clicks_wrong.append("%s, the pointer at y %d (the shadow ends at %d of %d): %s"
+								% [which, at.y, shadow_end, size_px.y, hole if polygon.size() == 11 else polygon])
+			stage.set_scale(1.0)
+	Platform.clips_drawing_for_tests = null
 	app.settings.click_through = true
-	var taskbar_kept := below_shadow == clickable and over_mate == below_shadow
-	if Platform.click_through_clips_drawing():
-		taskbar_kept = below_shadow.size() == 11 and over_mate.is_empty()
-	_check(taskbar_kept and hatless.is_empty(),
-		"with click-through off, a mate in a witch's hat lets clicks below its shadow through to the taskbar, where only the hat reaches; one without a hat takes them in all its window: %s, %s, %s"
-			% [below_shadow, over_mate, hatless])
+	stage.set_hat("")
+	stage.set_character("kori")
+	_check(clicks_wrong.is_empty() and holes > 0,
+		"with click-through off, a mate in a hat lets clicks below its shadow through to the taskbar, where only the hat reaches: off Windows all that room, on Windows a hole round the pointer that stays below the shadow (%d holes); one without a hat takes them in all its window: %s"
+			% [holes, clicks_wrong])
 	# A mate perches only on a window whose top leaves room for its hat below the top of the screen.
 	var faked := DesktopInfo.fake
 	var ledge_y := stage.brain.top_y + ceilf(1.31 * h)
@@ -6059,10 +6091,23 @@ func _test_hats_and_colours() -> void:
 	_check(bare_lands == ledge_y and hatted_lands == stage.brain.floor_y,
 		"a window's top 1.31 heights below the top of the screen is a ledge for a mate without a hat, not for one in a party hat (%s, %s)"
 			% [bare_lands, hatted_lands])
-	var ember := library.load_character("ember")
-	_check(ember.hat_height < 0.8 and ember.hat_height + HatArt.reach_of("crown", ember.hat_width) < 1.0,
-		"a crown on Ember's flame, which sits lower than Ember is tall, needs no taller window (%.2f + %.2f)"
-			% [ember.hat_height, HatArt.reach_of("crown", ember.hat_width)])
+	# A crown on Ember's flame, which sits lower than Ember is tall, needs no room above her own
+	# height. Put on her bare head, it still gives her a hat's window: room for it turned with her,
+	# high in a somersault and upside down in a cartwheel.
+	stage.set_hat("")
+	stage.set_character("ember")
+	var bare_ember := stage.window.size
+	stage.set_hat("crown")
+	var crowned := stage.window.size
+	stage.call("_apply_layout")
+	var ember := stage.character
+	_check(ember.hat_height < 0.8 and ember.hat_height + HatArt.reach_of("crown", ember.hat_width) < 1.0
+		and stage.view.hat_room() == 0.0 and crowned.y > bare_ember.y and stage.window.size == crowned,
+		"a crown on Ember's flame, which sits lower than Ember is tall (%.2f + %.2f), needs no room above her own height, yet put on her it gives her a hat's window: %s, against %s without"
+			% [ember.hat_height, HatArt.reach_of("crown", ember.hat_width), crowned, bare_ember])
+	stage.set_hat("")
+	stage.set_character("kori")
+	stage.set_hat("bow")
 	stage.set_colour("rose")
 	_check(stage.settings.colour == "rose" and stage.view.colour == "rose" and stage.view.has_layers(), "Colour > Rose shows it in rose")
 	var hats_offered := _submenu_texts(stage, Labels.text("menu.hat"))
@@ -6136,8 +6181,8 @@ func _test_hats_and_colours() -> void:
 ## strikes them at the tempo of [param clock] (which [param now] drives): every move it has (its own
 ## dances and the built-in ones), danced as they are and poked into hops, leans and dizziness; every
 ## action it has; turns on the trampoline poked into somersaults; the bed, the stick, petting, a treat
-## and a bump; being carried fast to and fro, and thrown; and climbing up a window's side (on its side
-## either way, with its walking clip).
+## and a bump; being carried fast to and fro, and thrown; somersaults poked again a few frames into
+## the flip; and climbing up a window's side (on its side either way, with its walking clip).
 func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock: BeatClock, conductor: Conductor,
 		now: Array) -> Array:
 	if character is SpriteCharacter:
@@ -6220,6 +6265,39 @@ func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock
 	for _i in range(60 * 4):
 		step.call(-1)
 	settle.call()
+	# Somersaults off the trampoline, one after another, each way round: each poked again a few frames
+	# into its flip, a frame later each time (from none to 33: it is in the air for about 35), on one
+	# side then the other. The poke's hop, stretch and lean on top of the turn take the hat further
+	# out to the side than the turn alone, and more so as the head bobs up, as Biscuit's does for a
+	# while every few seconds. (A poke on the trampoline makes the next bounce the big one, which turns
+	# over; the first is poked on the mat.) Kept while it turns.
+	for facing: int in [-1, 1]:
+		brain.facing = facing
+		if not brain.bounce():
+			continue
+		var flips := 0
+		var into := -1  # frames into the somersault it is turning now; -1 between them
+		for _i in range(60 * 90):
+			brain.bounce()  # (more bounces to come)
+			if int(brain.get("_flip")) == 0:
+				if into >= 0:
+					flips += 1
+					into = -1
+				if int(brain.get("_bounce_part")) == 1 and not bool(brain.get("_boost")):
+					brain.poke()
+				if flips == 52:
+					break
+				now[0] += 1.0 / 60.0
+				brain.update(1.0 / 60.0)
+				continue
+			into += 1
+			if into == 0:
+				doing[0] = "a somersault, poked %d frames into it" % (flips % 34)
+			if into == flips % 34:
+				brain.poke(-1.0 if flips % 2 == 0 else 1.0)
+			step.call(-1)
+		brain.put_toys_away()
+		settle.call()
 	view.free()
 	var climbing := CharacterFrame.new()
 	climbing.clip = "walk"
@@ -13382,6 +13460,19 @@ func _test_race() -> void:
 	library.close_all()
 
 
+## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
+## drawing's corners and colours (see _test_race_in_the_app).
+class KeptBatch extends ShapeBatch:
+	## Each drawing: [its corners, their colours].
+	var drawings: Array = []
+
+	## Keeps a copy, then draws it as ever.
+	func draw_on(canvas: CanvasItem) -> void:
+		if not is_empty():
+			drawings.append([vertices.duplicate(), colors.duplicate()])
+		super.draw_on(canvas)
+
+
 func _test_race_in_the_app() -> void:
 	print("The mates' race: in the app")
 	var original := BuddyConfig.current()
@@ -13441,6 +13532,86 @@ func _test_race_in_the_app() -> void:
 	for page in HelpPages.pages():
 		help += str(page["text"]) + "\n"
 	_check(help.contains("Race the mates") and not help.contains("@if"), "with it, the help tells of it")
+
+	# Each racer wears its mate's hat, and only its own: the shapes that hat is made of, as wide as the
+	# racer's head, upright on top of it wherever it is on the track, with the back of the hat (a
+	# witch's tip) behind it whichever way it runs. Three Koris, drawn from pictures, so that the shapes
+	# drawn with each racer are its hat alone: one in a witch's hat along the bottom, running right;
+	# one without a hat round the right-hand end; one in a crown along the top, running left.
+	var third := _stage_on_two_screens(app, 1500.0)
+	app.stages.append(third)
+	one.set_hat("witch")
+	third.set_hat("crown")
+	var track := RaceView.new()
+	track.setup(app)
+	root.add_child(track)
+	track.size = Vector2(1000, 620)
+	var drawn := KeptBatch.new()
+	track.set("_shapes", drawn)
+	track.start_race()
+	(one.character as SpriteCharacter).load_now(true)  # (its walking clip, else still being read)
+	while track.race.phase == MateRace.Phase.COUNTDOWN:
+		track._process(1.0 / 30.0)
+	for i in range(track.race.racers.size()):
+		track.race.racers[i].distance = [0.06, 0.3, 0.55][i]
+	var canvas := Node2D.new()
+	track.draw_racers(canvas)
+	canvas.free()
+	var racer_h := RaceView.RACER_HEIGHT * (track.to_window(Vector2.RIGHT) - track.to_window(Vector2.ZERO)).x
+	var back_to_front := track.race.racers.duplicate()
+	back_to_front.sort_custom(func(a: MateRace.Racer, b: MateRace.Racer) -> bool:
+		return MateRace.point_at(a.distance, a.lane).y < MateRace.point_at(b.distance, b.lane).y)
+	var worn := PackedStringArray()
+	var hats_drawn := PackedStringArray()
+	var astray := 0
+	for racer: MateRace.Racer in back_to_front:
+		var hat := app.stage_of(racer.brain).view.hat
+		if hat == "":
+			continue
+		worn.append(hat)
+		if worn.size() > drawn.drawings.size():
+			continue
+		var corners: PackedVector2Array = drawn.drawings[worn.size() - 1][0]
+		var colours: PackedColorArray = drawn.drawings[worn.size() - 1][1]
+		var kori := app.stage_of(racer.brain).character
+		var pixels := roundi(kori.hat_width * racer_h)
+		var own := ShapeBatch.new()
+		HatArt.add(own, hat, pixels, Transform2D.IDENTITY)
+		var its_own := colours == own.colors and corners.size() == own.vertices.size()
+		# How the hat was put where it is drawn, worked out from three of its corners (the furthest to
+		# its front, to its back and up, as it is made, with its back at +x): where the middle of its
+		# base went, against where a hat sits on Kori's head (the top of it, where it usually is, and
+		# sunk into it a little; give or take a tenth of a height, as the head bobs while it runs), and
+		# which way its back and its top point.
+		var front := 0
+		var back := 0
+		var top := 0
+		for i in range(own.vertices.size()):
+			front = i if own.vertices[i].x < own.vertices[front].x else front
+			back = i if own.vertices[i].x > own.vertices[back].x else back
+			top = i if own.vertices[i].y < own.vertices[top].y else top
+		var put := Transform2D()
+		if its_own:
+			put = Transform2D(corners[back] - corners[front], corners[top] - corners[front], corners[front]) \
+					* Transform2D(own.vertices[back] - own.vertices[front], own.vertices[top] - own.vertices[front],
+						own.vertices[front]).affine_inverse()
+		var seat := track.to_window(MateRace.point_at(racer.distance, racer.lane)) \
+				- Vector2(0.0, kori.hat_height * racer_h - HatArt.SINK * pixels)
+		var off := (put.origin - seat).length() / racer_h
+		var heading := MateRace.heading_at(racer.distance)
+		var behind := signf(put.x.x) == -heading
+		var upright := put.y.y > 0.9
+		var kept: HatArt.Kept = (track.get("_kept_hats") as Dictionary)[racer.brain]
+		if not its_own or not behind or not upright or off > 0.1 or kept.key != Vector2i(HatArt.HATS.find(hat), pixels):
+			astray += 1
+		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head"
+			% [hat, "right" if heading > 0 else "left", "its own" if its_own else "another's", "upright" if upright else "not upright",
+				"behind it" if behind else "in front", kept.key.y, pixels, off])
+	track.free()
+	third.window.free()
+	_check(worn == PackedStringArray(["crown", "witch"]) and drawn.drawings.size() == worn.size() and astray == 0,
+		"each racer runs in its own hat, on its head, turned its way, and one without a hat runs in none (%d drawn for %s): %s"
+			% [drawn.drawings.size(), worn, hats_drawn])
 	one.window.free()
 	two.window.free()
 	app.free()
