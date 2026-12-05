@@ -2497,14 +2497,17 @@ func _test_perching() -> void:
 	# Sent up onto a window whose side does not reach the floor, with another mate standing or sitting
 	# where it leaps from, or just past it towards the window, and the mates bumping into each other:
 	# it leaps past the other onto the title bar, rather than being knocked straight up by it and back
-	# down. Should the window go once it has leapt, it still falls, past the other, and once down the
-	# two bump into each other again. (leapt_past sends a mate up onto window 7 from 250, with the
-	# other that many bodies past the spot it leaps from, and says where it got to: "up on 7", or
-	# "down past it" with the window gone, or what it was doing instead.)
-	var leapt_past := func(past: float, sitting: bool, window_goes: bool = false) -> String:
+	# down. So too past one three times its size a body past the spot, whose head is above the title
+	# bar where it comes down: it leaps past it until it lands, not only to the top of its leap. Should
+	# the window go once it has leapt, it still falls, past the other, and once down the two bump into
+	# each other again. (leapt_past sends a mate up onto window 7 from 250, with the other, 150 tall
+	# unless asked otherwise, that many of its bodies past the spot it leaps from, and says where it
+	# got to: "up on 7", or "down past it" with the window gone, or what it was doing instead.)
+	var leapt_past := func(past: float, sitting: bool, window_goes: bool = false, other_height: float = 150.0) -> String:
 		var mates := MeetUps.new(clock, conductor)
 		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
 		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		other.height = other_height
 		var pair: Array[MateBrain] = [going, other]
 		for each in pair:
 			each.ledges = perches
@@ -2550,9 +2553,91 @@ func _test_perching() -> void:
 		"sent up onto a window whose side does not reach the floor, with another standing where it leaps from, half a body past it or a body past it, the mates bumping into each other, it leaps past it onto the title bar (%s)" % [
 			", ".join(by_standing)])
 	_check(by_sitting.count("up on 7") == 3, "and with another sitting there (%s)" % [", ".join(by_sitting)])
+	var past_big: String = leapt_past.call(1.0, false, false, 450.0)
+	_check(past_big == "up on 7",
+		"and past one three times its size standing a body past the spot, its head above the title bar where it comes down (%s)" % past_big)
 	var window_gone: String = leapt_past.call(0.0, false, true)
 	_check(window_gone == "down past it",
 		"its window gone once it has leapt past the other, it still falls, past it, and once down the two bump into each other again (%s)" % window_gone)
+
+	# A leap that misses is over once the leaper falls past the height of the title bar it leapt for:
+	# it falls on as any mate does, so it comes down on the head of a mate on the floor, or beside it,
+	# not inside it. Its window gone once it has leapt, with another standing where it then comes down
+	# (two and a half bodies past the spot it leaps from); or knocked back by a mate sitting on the
+	# title bar where it comes down, with another standing half a body past the spot. (missed_into
+	# sends a mate up onto window 7 from 250, and says how far it was inside the one standing on the
+	# floor as it came down there: 0 or less, it was not.)
+	var missed_into := func(past: float, window_goes: bool) -> float:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var up_there := _standing_brain(remix, settings, clock, conductor, 1400.0, 5)
+		var mates: Array[MateBrain] = [going, other]
+		for each: MateBrain in [going, other, up_there]:
+			each.ledges = perches
+		if not window_goes:
+			var alone: Array[MateBrain] = [up_there]
+			up_there.place(575.0, 300.0)  # (where the leaper comes down: half a height in from the window's left end)
+			up_there.drop()
+			_perch_run_mates(alone, perches, 3.0, func() -> bool: return false)
+			up_there.sit()
+			mates.append(up_there)
+		going.sit()
+		var set_off := going.climb_onto(7)
+		other.place(float(going.get("_climb_x")) + past * 2.0 * MateCrowd.half_width(other), 900.0)
+		other.wake()
+		other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var leapt := set_off and _perch_run_mates(mates, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL, true)
+		if window_goes:
+			DesktopInfo.fake = {"windows": [_window(8, Rect2i(1200, 300, 300, 600))]}
+			perches.refresh_now()
+		var inside := [NAN]
+		var down_yet := func() -> bool:
+			if going.state == MateBrain.State.FALL:
+				return false
+			inside[0] = MateCrowd.overlap(going, other)
+			return true
+		var came_down := leapt and _perch_run_mates(mates, perches, 5.0, down_yet, true)
+		DesktopInfo.fake = {"windows": windows}
+		perches.refresh_now()
+		return inside[0] if came_down and going.foot_y == 900.0 else NAN
+	var gone_into: float = missed_into.call(2.5, true)
+	var knocked_into: float = missed_into.call(0.5, false)
+	_check(gone_into <= 0.0 and knocked_into <= 0.0,
+		"a leap that misses comes down beside the mates on the floor, not inside them: its window gone (%.1f px into the one standing where it came down), or knocked back by one sitting on the title bar where it comes down (%.1f px)" % [
+			gone_into, knocked_into])
+
+	# Caught by the mouse in mid-leap, above the title bar, the leap is over: carried, it bumps into the
+	# mates on the floor as any carried mate does, and put down among them it bumps into them again,
+	# rather than passing them for good. (caught_up sends a mate up onto window 7 from 250, with another
+	# standing at the spot it leaps from, catches it once it is above the title bar, carries it down
+	# beside the other and lets go, and says whether the crowd lets the two pass each other then.)
+	var caught_up := func() -> String:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		for each in pair:
+			each.ledges = perches
+		going.sit()
+		var set_off := going.climb_onto(7)
+		other.place(float(going.get("_climb_x")), 900.0)
+		other.wake()
+		other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var high := set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL and going.foot_y < 500.0, true)
+		if not high:
+			return "it did not leap"
+		going.begin_drag()
+		going.drag_to(going.foot_x, going.foot_y)
+		var while_carried := MateCrowd.passing(going, other)
+		going.drag_to(other.foot_x + MateCrowd.half_width(other), 900.0)
+		_perch_run_mates(pair, perches, 0.2, func() -> bool: return false, true)
+		going.end_drag()
+		return "passing while carried %s, once put down %s (%s on %d)" % [while_carried, MateCrowd.passing(going, other),
+			MateBrain.State.keys()[going.state], going.ledge_id()]
+	var caught: String = caught_up.call()
+	_check(caught.begins_with("passing while carried false, once put down false"),
+		"caught in mid-leap and carried, it bumps into a mate on the floor again, and put down beside it, it does too (%s)" % caught)
 
 	# A mate leaping up onto a window still bumps into any mate in the air, and into those up on
 	# windows, as before: one thrown at it as it leaps, level with it, or one sitting on the title bar

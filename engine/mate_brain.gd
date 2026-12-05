@@ -481,8 +481,10 @@ var _climb_part := 0
 var _climb_side := 1
 var _climb_x := 0.0
 var _climb_over := Vector2.ZERO
-# In the air on a leap up onto a window, from the floor (see leaping()).
+# In the air on a leap up onto a window, from the floor (see leaping()), and the height of the top
+# edge it leapt for.
 var _leaping := false
+var _leap_y := 0.0
 
 
 func _init(clock: BeatClock, conductor: Conductor, settings: AppSettings, character: CharacterBase,
@@ -1348,9 +1350,11 @@ func climbing_up() -> bool:
 
 
 ## True while the mate is in the air on a leap up onto a window ([method climb_onto]), which always
-## starts from the screen's floor: from the moment it leaps until it comes down (on the window, or
-## back on the floor) or is caught. It leaps past the mates on that floor rather than bumping into
-## them (see [method MateCrowd.passing]).
+## starts from the screen's floor: from the moment it leaps until it lands on the window or is caught.
+## It leaps past the mates on that floor rather than bumping into them (see
+## [method MateCrowd.passing]). One that misses (the window went or moved, or a mate knocked it back)
+## is no longer leaping once it falls past the height of the window's top edge: it falls as any mate
+## does, bumping into the mates on the floor rather than coming down inside them.
 func leaping() -> bool:
 	return _leaping
 
@@ -1737,6 +1741,7 @@ func _climb_frame(dt: float) -> Array:
 				_climb_to = 0
 				drop(speed.x, speed.y)
 				_leaping = true  # (after the fall has begun: whatever comes next ends it)
+				_leap_y = over.y
 			return [f, "idle"]
 		1:
 			# Up the side of the window (which may move meanwhile), turned on its side.
@@ -2950,6 +2955,10 @@ func _fall_frame(dt: float) -> MoveFrame:
 	if _base_y < top_y + height and _vy < 0.0:
 		_base_y = top_y + height
 		_vy = absf(_vy) * 0.3
+	# Falling past the height of the top edge it leapt for, the leap is over (see leaping()): it lands
+	# on that edge below, in this frame, or, having missed it, falls on as any mate does.
+	if _leaping and _vy > 0.0 and _base_y > _leap_y:
+		_leaping = false
 
 	var spin_target := clampf(_vx / height * 6.0, -35.0, 35.0)
 	_swing_v += ((spin_target - _swing) * 60.0 - _swing_v * 8.0) * dt
