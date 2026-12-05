@@ -60,7 +60,7 @@
 #  Actions > Variables). Pushes to main then publish the web build.
 #
 #  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
-#  such as rc1) below. It must match the version the project is made with (project.godot,
+#  such as rc2) below. It must match the version the project is made with (project.godot,
 #  "config/features"). Godot comes from github.com/godotengine/godot-builds, which has both.
 # ============================================================================================
 name: Build
@@ -79,7 +79,7 @@ on:
 
 env:
   GODOT_VERSION: "4.8"
-  GODOT_STATUS: "rc1"
+  GODOT_STATUS: "rc2"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:

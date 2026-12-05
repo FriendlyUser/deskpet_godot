@@ -445,7 +445,7 @@ made without it. See "Which buddies a build ships with" in
 
 1. Install [Godot 4.8](https://godotengine.org/download) (the standard version; the .NET
    version is not needed). The project is written for Godot 4.8, for now its release candidate
-   (4.8 RC 1, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc1)).
+   (4.8 RC 2, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc2)).
 2. In Godot's Project Manager choose **Import**, pick the `project.godot` file in this folder,
    and open the project. The first time, Godot spends a few seconds importing it.
 3. **Let the game out of the editor (once).** Godot normally shows a running game inside the

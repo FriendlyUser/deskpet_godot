@@ -1,6 +1,6 @@
 # Downloads the Godot editor (Linux, headless-capable) and, optionally, its export templates,
 # straight from the official builds on GitHub (godotengine/godot-builds, which has every stable
-# release and every pre-release, such as 4.8 RC 1), and caches both between runs.
+# release and every pre-release, such as 4.8 RC 2), and caches both between runs.
 # Used by .github/workflows/build.yml. Change the version in that file's "env" section.
 name: Set up Godot
 description: Downloads Godot and its export templates from the official release, with caching.
@@ -10,7 +10,7 @@ inputs:
     description: Godot version, such as 4.8 or 4.7.2
     required: true
   status:
-    description: Release status, such as stable or rc1
+    description: Release status, such as stable or rc2
     required: false
     default: stable
   templates:
