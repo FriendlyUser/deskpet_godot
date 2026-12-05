@@ -73,7 +73,10 @@ everything needed to make, change, brand and ship buddies of your own:
   address your calendar gives for subscribing to it). When something is due a buddy hops and
   holds up a note saying what it is, until you answer it: **Done**, **In 10 min**, **Open the
   link** or **Turn reminders off**. Right-click a buddy > **Reminders and calendar...** shows the
-  month, what is coming up, your reminders and your calendars. One switch (on the note, in the
+  month, what is coming up, your reminders and your calendars. Its **Who tells you** card picks
+  the buddy that says them (whichever is free, until you choose one) and what it does to catch
+  your eye (a happy hop, until you choose a little dance or one of the buddy's own dances and
+  actions), with **Try it now**. One switch (on the note, in the
   menu, in Settings) turns every reminder off. The month is laid out by
   [calendar-library](https://github.com/peterhoglund/calendar-library).
 - **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,

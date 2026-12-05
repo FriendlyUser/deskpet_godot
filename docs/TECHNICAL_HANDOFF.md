@@ -354,9 +354,22 @@ The feature id is `reminders` (in `Features` and `buddy_config.json`); the playe
 - **`Reminders`** (`app/reminders.gd`, a `Node`) asks the book once a second what is due and
   shows one note at a time. A note opens only when reminders are on, something is due, a mate is
   out (it waits while the mates step aside for a full-screen program) and no other note is open.
-  - With several mates out, `_free_stage()` prefers one that is not `_busy`: not announcing, not
+  - With several mates out, `teller_stage()` prefers one that is not `_busy`: not announcing, not
     hidden, not in a game of hide and seek and not in a power nap. With no other mate out, a game
     of hide and seek is ended so that the note can be seen.
+  - **Who says it, and how** is the player's choice, on the window's "Who tells you" card. Both
+    are kept in the book's `options`: `teller` (a buddy's id; `""`, the default, is whichever
+    mate is free) and `act` (`MateBrain.ACT_HOP`, the default; `ACT_DANCE`; or the id of one of
+    the buddy's own dances or actions). `teller_stage()` takes, in this order: the chosen buddy
+    if it is out and not busy; any mate that is not busy; the chosen buddy though busy; the first
+    mate out. So a reminder is never late for the sake of the choice. The act is done by
+    `MateBrain.remind()`, as a break reminder's is: a buddy without that move hops.
+  - A note that is up moves when another buddy is chosen, or when the mate holding it is changed
+    for another buddy (`_asked_teller`, `_stage_is`). It does not follow a mate that merely
+    becomes free: a note that hopped about would be worse than one held by the second choice.
+  - `teller_choices()`, `act_choices()` and `try_act()` are what the card shows and does. The
+    list of a buddy's own moves is `CharacterLibrary.own_moves_of()`, which the Settings page's
+    break card uses too; it reads a pack's files without loading a picture.
   - The note is placed clear of whatever is above the mate's head, a timer's chip included
     (`MateStage.body_and_above_on_screen()`, `MateView.above_head()`).
   - A note whose reminder or calendar was removed or switched off is put away
@@ -366,7 +379,8 @@ The feature id is `reminders` (in `Features` and `buddy_config.json`); the playe
   - Web calendars are fetched again every six hours (`REFRESH_SECONDS`).
 - **`ReminderPrompt`** (`ui/reminder_prompt.gd`) is the note: its own always-on-top, unfocusable
   window on the desktop, a layer in the room. **`RemindersView`** (`ui/reminders_view.gd`) is the
-  window with the month, "Coming up", the player's reminders, the calendars and the options.
+  window with the month, "Coming up", the player's reminders, the calendars, the options and
+  "Who tells you".
 - **`ReminderText`** (`app/reminder_text.gd`) puts dates into words through `Labels`.
 - **The Calendar library** (`addons/calendar_library`, by Peter Höglund, MIT) lays out the
   month. It is plain GDScript, not an editor plugin, so nothing in `project.godot` enables it.
@@ -487,7 +501,7 @@ godot --headless --path . -- --help       # every option
 
 | Check | Command | What it covers |
 | --- | --- | --- |
-| Headless suite | `godot --headless -s tests/run_tests.gd` | 1996 checks with Panda (1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
+| Headless suite | `godot --headless -s tests/run_tests.gd` | 2031 checks with the choice of who says a reminder (1996 with Panda, 1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
 | Desktop tour | `xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . -s tests/desktop/desktop_tour.gd -- --fresh` | The real app in a window, driven with real X11 mouse input (`tests/desktop/x11_input.py`). 213 checks with the reminders (196 at `04fbf94`). CI fails on `leaked at exit`, `still in use at exit`, `SCRIPT ERROR` or `SHADER ERROR`. Needs `xvfb`, `libgl1-mesa-dri`, `libxtst6`, `python3-pil`, `zip`. `SHOT_DIR=...` saves screenshots. |
 | Quit check | `ROUNDS=3 tests/desktop/quit_check.sh` (default 5; `LOAD=1` keeps every core busy) | Quits while clips are still decoding; the app must exit by itself. |
 | Command-line check | `tests/desktop/command_line_check.sh` | Every option: exit code, output, files made (76 checks at the last count). Needs Pillow. |
@@ -761,7 +775,7 @@ From the PR #38 "Notes for reviewers":
 
 Doc drift noticed while writing this:
 
-- The README says "More than 900 automatic checks"; the suite has 1996.
+- The README says "More than 900 automatic checks"; the suite has 2031.
 - The README's layout list is missing newer files (section 2.12).
 - The README's tour command lacks `--rendering-driver opengl3`.
 
@@ -791,7 +805,7 @@ Doc drift noticed while writing this:
 - **Always pass `--fresh`** to the tour and to manual runs used as evidence, so saved settings
   (mates, Smoothness, battery saver, language) do not change results.
 - **Budget time.**
-  - The suite (1996 checks), the tour (213 checks with real waits), the quit check (several app
+  - The suite (2031 checks), the tour (217 checks with real waits), the quit check (several app
     starts) and the command-line check (dozens of Godot starts) each take minutes.
   - CI gives the whole Tests job 20 minutes.
   - Run them in the background with output to a log, and grep the log.

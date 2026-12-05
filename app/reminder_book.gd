@@ -49,6 +49,8 @@ const FROM_WEB := "web"
 ## The choices offered for "how long before an event" and "remind me again in", in minutes.
 const LEADS := [0, 5, 10, 15, 30, 60]
 const SNOOZES := [5, 10, 15, 30, 60]
+## The longest a choice of buddy or of what it does can be (see [member options]), in characters.
+const MOST_CHOICE := 120
 ## The most reminders and calendars kept, and the longest name of one.
 const MOST_REMINDERS := 200
 const MOST_CALENDARS := 20
@@ -76,8 +78,12 @@ var reminders: Array[Dictionary] = []
 var calendars: Array[Dictionary] = []
 ## "lead": how many minutes before an event of a calendar it is said; "all_day": the time of day
 ## (minutes after midnight) an all-day event is said; "snooze": how many minutes "remind me
-## again" waits; "week_start": the first day of the week in the calendar (0 Sunday to 6 Saturday).
-var options := {"lead": 10, "all_day": 9 * 60, "snooze": 10, "week_start": 1}
+## again" waits; "week_start": the first day of the week in the calendar (0 Sunday to 6 Saturday);
+## "teller": the id of the buddy that says the reminders ("" for whichever buddy has nothing else
+## on, see [Reminders]); "act": what it does to catch the eye ([constant MateBrain.ACT_HOP],
+## [constant MateBrain.ACT_DANCE], or the id of one of its own dances or actions, see
+## [method MateBrain.remind]).
+var options := {"lead": 10, "all_day": 9 * 60, "snooze": 10, "week_start": 1, "teller": "", "act": MateBrain.ACT_HOP}
 ## What was answered with "done": the key of each (see [method occurrences]) -> when it was due.
 var handled := {}
 ## What was put off with "remind me again": key -> {"until" (in UTC), "what" (the occurrence
@@ -213,6 +219,16 @@ func set_options(wanted: Dictionary) -> void:
 		options["all_day"] = int(wanted["all_day"])
 	if _is_number(wanted.get("week_start")) and int(wanted["week_start"]) >= 0 and int(wanted["week_start"]) <= 6:
 		options["week_start"] = int(wanted["week_start"])
+	if _is_choice(wanted.get("teller")):
+		options["teller"] = (wanted["teller"] as String).to_lower()
+	if _is_choice(wanted.get("act")):
+		options["act"] = wanted["act"] if wanted["act"] != "" else MateBrain.ACT_HOP
+
+
+# True for what can be kept as the buddy that says the reminders, or as what it does: one line of
+# text, no longer than [constant MOST_CHOICE] (a buddy's id, or the id of one of its moves).
+static func _is_choice(value: Variant) -> bool:
+	return value is String and (value as String).length() <= MOST_CHOICE and value == _line(value, MOST_CHOICE)
 
 
 # ---- The user's own reminders -------------------------------------------------------------------

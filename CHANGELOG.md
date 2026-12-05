@@ -1,5 +1,85 @@
 # Changelog
 
+## Unreleased: You choose which buddy tells you a reminder, and what it does
+
+### New
+- **Who tells you.** The Reminders window has a new card. **Buddy** picks the buddy that says
+  your reminders: **Whichever buddy is free**, as before, or any buddy there is. **What it does**
+  picks how it catches your eye: **A happy hop**, as before, **A little dance**, or one of that
+  buddy's own dances and actions. **Try it now** shows you, and says which buddy showed it (the
+  page scrolls to that line, if it is below what the window shows).
+- **A reminder is never late for the sake of the choice.** The buddy you picked says it whenever
+  it is out and has nothing else on. If it is not out, or is napping, playing hide and seek or
+  holding another note, another buddy says it. A buddy that does not have the move you picked
+  hops instead, and the list says so: "Another buddy's own (a hop instead)".
+- **A note that is up follows the choice.** Pick another buddy while a note is up, and the note
+  goes to it. Change the buddy of the mate holding a note, and the note is held up under the
+  right name.
+- **Nothing changes until you choose.** A reminder is still said by whichever buddy is free, with
+  a hop.
+
+### How
+- **Two more options in the reminder book.** `teller` (a buddy's id, or nothing for whichever is
+  free) and `act` (a hop, a dance, or the id of a dance or action) are saved in `reminders.json`
+  with the others. A file from before has neither, and reads as any buddy and a hop. Only a short
+  single line of text is taken for either.
+- **`Reminders.teller_stage()`** takes the place of `_free_stage()`. It takes, in this order: the
+  chosen buddy if it is out and has nothing else on; any mate with nothing else on; the chosen
+  buddy all the same; the first mate out. The note does not follow a mate that merely becomes
+  free later: a note that hopped about would be worse than one held by the second choice.
+- **The move is done by `MateBrain.remind()`**, as a break reminder's is, when the note opens and
+  again when you are back from being away. There is no new animation.
+- **One list of a buddy's own moves.** It moved from the Settings page into
+  `CharacterLibrary.own_moves_of()`, so the break card and the new card read it the same way,
+  without loading a picture.
+- **Texts.** Seven new labels, in all eight languages. The card uses the break card's labels for
+  "Buddy", "What it does", "A happy hop", "A little dance" and "Try it now". The seven
+  translations were made with an AI model (Anthropic's Claude), and no native speaker has read
+  them yet.
+- The help (Settings, "Reminders and calendar"), the README and the technical handoff tell of
+  the card.
+
+### Checked
+- On Godot 4.8 RC 2: the 2031 headless checks, 35 more than before, none leaving anything behind
+  at exit; the desktop tour (217, four more) with `--fresh`; the quit check (3 rounds of 3); and
+  the command-line check (76).
+- The new checks: the two options are taken, saved and read back, and a file from before reads as
+  any buddy and a hop; the chosen buddy says a reminder though it is not the first one out;
+  another says it while the chosen one has something else on; the move chosen is done as the note
+  opens and again when you are back from being away; a note that is up moves when another buddy
+  is chosen, or when its mate is changed for another buddy; the window offers every buddy, and
+  that buddy's own dances and actions; a buddy that was removed, and a move another buddy has, are
+  shown for what they are; and "Try it now" says who showed it, or that no buddy is out. In the
+  tour a little dance is picked and "Try it now" is pressed with a real click.
+- **Each of these fails without its change.** With the chosen buddy ignored, "the buddy chosen
+  says it, though it is not the first one out" fails, and seven more. With the move always a hop,
+  "or dances, if that is chosen", "and again when the user is back from being away" and "and it
+  does the one chosen" fail, and in the tour "with a little dance picked, a click on "Try it now"
+  has the buddy dance, and says who showed it". With a note that never moves, "a note that is up
+  moves when another buddy is chosen" fails, and four more; with the same mate keeping its note
+  under the old name, "and the only mate out, changed for another buddy, holds the note up under
+  its new name". With the chosen buddy taken though it is busy, "while the chosen buddy has
+  something else on another says it, so that none is late" fails. With the two options not taken
+  by the book, 21 checks fail; with any text taken for them, "only a short line of text is taken
+  for either"; with an empty move kept, "no buddy is whichever is free, and nothing to do is a
+  hop"; with the buddy's id kept as typed, "the buddy that says the reminders, and what it does,
+  are the user's choice". With the window never filling its lists, "picking a buddy offers that
+  buddy's own dances and actions" fails, and four more; with a removed buddy left out of the list,
+  "a chosen buddy that was removed is still shown as the choice"; with another buddy's move left
+  out, "a buddy that does not have the move chosen hops instead, and the list says so"; with what
+  the last try said left up, "a move the buddy that says them does not have is shown for what it
+  is, and what was said about the last try is put away". Without the scroll, the tour's "and the
+  page has gone to that line, which was below what the window showed" fails.
+- **Two things the tour does before its real click, and why.** It puts the mate to one side: the
+  mate stood partly over the button, and a click on a mate is a click on the mate. And it clicks
+  the window's empty corner first. On an X server with no window manager, as the tour's is, a new
+  window has the keyboard only from its first click; Godot lets go of a button held down by that
+  same click, so the button never hears the click end. A bare window with one button does the
+  same, with none of the app in it. A window manager gives a window the keyboard as it opens, so
+  this does not happen on a desktop.
+- Looked at, not only counted: the Reminders window with the new card, before and after "Try it
+  now".
+
 ## Unreleased: Panda, a new buddy, and the one a new mate starts as
 
 ### New

@@ -4063,8 +4063,18 @@ func _test_reminder_book() -> void:
 	_check(book.due(IcsReader.at(2026, 12, 8, 9, 59)).size() == 1 and book.due(IcsReader.at(2026, 12, 8, 10, 0, 1)).is_empty(),
 		"an event nobody answered is still said while it goes on, or for an hour, and then let go")
 	book.set_options({"lead": 30, "snooze": 7, "all_day": 8 * 60, "week_start": 0})
-	_check(book.options == {"lead": 30, "all_day": 480, "snooze": 10, "week_start": 0} and book.due(IcsReader.at(2026, 12, 8, 8, 30)).size() == 1,
+	_check(book.options == {"lead": 30, "all_day": 480, "snooze": 10, "week_start": 0, "teller": "", "act": MateBrain.ACT_HOP}
+		and book.due(IcsReader.at(2026, 12, 8, 8, 30)).size() == 1,
 		"how long before is the user's choice (and only the choices offered are taken)")
+	# Who says a reminder, and what it does: any buddy with a hop, until the user chooses.
+	book.set_options({"teller": "Hana", "act": "dance_twirl"})
+	_check(book.options["teller"] == "hana" and book.options["act"] == "dance_twirl", "the buddy that says the reminders, and what it does, are the user's choice")
+	book.set_options({"teller": 7, "act": ["dance"]})
+	book.set_options({"teller": "a\nb", "act": " padded "})
+	book.set_options({"teller": "x".repeat(ReminderBook.MOST_CHOICE + 1), "act": "y".repeat(ReminderBook.MOST_CHOICE + 1)})
+	_check(book.options["teller"] == "hana" and book.options["act"] == "dance_twirl", "only a short line of text is taken for either")
+	book.set_options({"teller": "", "act": ""})
+	_check(book.options["teller"] == "" and book.options["act"] == MateBrain.ACT_HOP, "no buddy is whichever is free, and nothing to do is a hop")
 	book.set_options({"lead": 10, "all_day": 9 * 60, "week_start": 1})
 	var holiday_due := book.due(IcsReader.at(2026, 12, 24, 9, 0))
 	_check(book.due(IcsReader.at(2026, 12, 24, 8, 59)).is_empty() and holiday_due.size() == 1 and holiday_due[0]["all_day"]
@@ -4105,7 +4115,7 @@ func _test_reminder_book() -> void:
 	var kept_timer := str(kept.add_timer("Stretch", 30, true, saturday)["id"])
 	kept.add_date("Dentist", IcsReader.at(2027, 1, 14, 15, 30), "none", saturday, "https://example.com/dentist")
 	var kept_calendar := str(kept.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_WEB, "https://example.com/work.ics", saturday)["id"])
-	kept.set_options({"lead": 15, "week_start": 0})
+	kept.set_options({"lead": 15, "week_start": 0, "teller": "hana", "act": "dance_twirl"})
 	var lunch: Dictionary
 	for one in kept.occurrences(IcsReader.at(2026, 12, 8), IcsReader.at(2026, 12, 9)):
 		if one["title"] == "Lunch":
@@ -4118,6 +4128,8 @@ func _test_reminder_book() -> void:
 		and back.calendars.size() == 1 and back.calendars[0]["from"] == ReminderBook.FROM_WEB and back.calendars[0]["source"] == "https://example.com/work.ics"
 		and (back.calendars[0]["events"] as Array).size() == 9 and back.options["lead"] == 15 and back.options["week_start"] == 0
 		and back.snoozed.size() == 1 and back.snoozed.values()[0]["what"]["title"] == "Lunch", "and read back whole")
+	_check(back.options["teller"] == "hana" and back.options["act"] == "dance_twirl" and ReminderBook.new().options["teller"] == ""
+		and ReminderBook.new().options["act"] == MateBrain.ACT_HOP, "with who says the reminders, and how (a new book: any buddy, a hop)")
 	var next := str(back.add_timer("Another", 5, false, saturday)["id"])
 	_check(next != kept_timer and back.find(next)["title"] == "Another" and back.reminders.size() == 3, "a new reminder never takes an old one's place")
 	var unread := ReminderBook.load_from_disk(false)
@@ -4372,6 +4384,121 @@ func _test_reminders() -> void:
 	_check(keeper._stage == stage and app.hide_and_seek == null, "with no other mate out, the game ends so that it can be seen")
 	keeper.answer("done", noon + 1830)
 	app.stop_hide_and_seek()
+
+	# Who says it, and how, is the user's choice ("Who tells you" in the window).
+	app.stages.append(other)
+	_check(book.options["teller"] == "" and book.options["act"] == MateBrain.ACT_HOP and keeper.teller_stage() == stage,
+		"out of the box whichever mate is free says a reminder, with a hop")
+	book.set_options({"teller": "Kori"})
+	book.add_timer("Chosen", 1, false, noon + 1772)
+	keeper.tick(noon + 1832)
+	_check(keeper._stage == other and keeper.prompt.name_label.text == "Kori reminds you",
+		"the buddy chosen says it, though it is not the first one out: \"%s\"" % keeper.prompt.name_label.text)
+	keeper.answer("done", noon + 1832)
+	other.view.announce("Kori says", "Time for a stretch!", 5.0)
+	book.add_timer("Chosen is busy", 1, false, noon + 1774)
+	keeper.tick(noon + 1834)
+	_check(keeper._stage == stage, "while the chosen buddy has something else on another says it, so that none is late")
+	keeper.answer("done", noon + 1834)
+	stage.view.announce("Twiga says", "Time for a stretch!", 5.0)
+	book.add_timer("All busy", 1, false, noon + 1776)
+	keeper.tick(noon + 1836)
+	_check(keeper._stage == other, "with every mate busy, the chosen one says it all the same")
+	keeper.answer("done", noon + 1836)
+	stage.view._process(10.0)
+	other.view._process(10.0)
+	book.set_options({"teller": "hana"})
+	book.add_timer("Not out", 1, false, noon + 1778)
+	keeper.tick(noon + 1838)
+	_check(keeper._stage == stage and keeper.act_buddy() == "hana", "a chosen buddy that is not out leaves it to the first that is free")
+	# A note that is up goes to the buddy that says them now.
+	var moved: int = changes[0]
+	book.set_options({"teller": "kori"})
+	keeper.tick(noon + 1839)
+	_check(keeper._stage == other and keeper.showing["title"] == "Not out" and keeper.prompt.name_label.text == "Kori reminds you" and changes[0] == moved + 1,
+		"a note that is up moves when another buddy is chosen")
+	keeper.tick(noon + 1840)
+	_check(keeper._stage == other and changes[0] == moved + 1, "and stays there")
+	other.set_character("hana")
+	keeper.tick(noon + 1841)
+	_check(keeper._stage == stage and keeper.prompt.name_label.text == "Twiga reminds you" and changes[0] == moved + 2,
+		"when the mate holding it is changed for another buddy, the note goes to the one that says them now")
+	book.set_options({"teller": ""})
+	keeper.tick(noon + 1842)
+	_check(keeper._stage == stage and changes[0] == moved + 2 and keeper._asked_teller == "", "a choice that changes nothing leaves the note alone")
+	app.stages.erase(other)
+	stage.set_character("kori")
+	keeper.tick(noon + 1843)
+	_check(keeper._stage == stage and keeper.prompt.name_label.text == "Kori reminds you" and changes[0] == moved + 3,
+		"and the only mate out, changed for another buddy, holds the note up under its new name")
+	stage.set_character("twiga")
+	keeper.tick(noon + 1844)
+	_check(keeper.prompt.name_label.text == "Twiga reminds you", "and under the old one again")
+	keeper.answer("done", noon + 1844)
+	other.set_character("kori")
+	app.stages.append(other)
+	# What it does.
+	stage.brain.place(200.0, stage.brain.floor_y)
+	stage.brain.sit()
+	book.add_timer("A hop", 1, false, noon + 1786)
+	keeper.tick(noon + 1846)
+	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SIT and not stage.brain.is_dancing() and not stage.brain.is_acting(),
+		"out of the box it hops")
+	keeper.answer("done", noon + 1846)
+	book.set_options({"act": MateBrain.ACT_DANCE})
+	book.add_timer("A dance", 1, false, noon + 1788)
+	DesktopInfo.fake = {"input": BreakReminders.AWAY_SECONDS + 1.0}
+	keeper.tick(noon + 1848)
+	_check(keeper._stage == stage and stage.brain.is_dancing(), "or dances, if that is chosen")
+	stage.brain.stop_dance()
+	keeper.tick(noon + 1849)
+	_check(not stage.brain.is_dancing(), "once, as the note opens")
+	DesktopInfo.fake = {"input": 1.0}
+	keeper.tick(noon + 1850)
+	_check(stage.brain.is_dancing(), "and again when the user is back from being away")
+	DesktopInfo.fake = {}
+	stage.brain.stop_dance()
+	keeper.answer("done", noon + 1850)
+	var own_names := {}
+	for choice: Array in keeper.act_choices():
+		own_names[choice[0]] = choice[1]
+	_check(keeper.act_buddy() == "twiga" and own_names.keys().slice(0, 2) == [MateBrain.ACT_HOP, MateBrain.ACT_DANCE] and own_names.has("dance_leaf_twirl")
+		and not own_names.has("action_skate_off") and own_names.size() == 2 + app.library.own_moves_of("twiga").size(),
+		"the buddy's own dances and actions are offered too: %s" % [own_names.keys()])
+	book.set_options({"act": "dance_leaf_twirl"})
+	book.add_timer("Its own", 1, false, noon + 1792)
+	keeper.tick(noon + 1852)
+	_check(stage.brain.is_dancing() and stage.brain.current_move_name() == own_names.get("dance_leaf_twirl", "?"),
+		"and it does the one chosen: %s" % stage.brain.current_move_name())
+	stage.brain.stop_dance()
+	keeper.answer("done", noon + 1852)
+	book.set_options({"act": "action_skate_off"})
+	stage.brain.sit()
+	book.add_timer("Not its own", 1, false, noon + 1794)
+	keeper.tick(noon + 1854)
+	var last_choice: Array = keeper.act_choices().back()
+	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SIT and not stage.brain.is_dancing() and not stage.brain.is_acting()
+		and last_choice == ["action_skate_off", "Another buddy's own (a hop instead)"],
+		"a buddy that does not have the move chosen hops instead, and the list says so: %s" % [last_choice])
+	keeper.answer("done", noon + 1854)
+	book.set_options({"teller": "kori"})
+	var kori_acts := keeper.act_choices()
+	_check(keeper.act_buddy() == "kori" and kori_acts.back()[0] == "action_skate_off" and kori_acts.size() == 2 + app.library.own_moves_of("kori").size()
+		and keeper.try_act() == "Kori" and other.brain.is_acting(), "with a buddy chosen its own are offered, and \"Try it now\" shows the one chosen")
+	app.stages.erase(other)
+	_check(keeper.try_act() == "Twiga" and kori_acts == keeper.act_choices(), "(by another mate while the chosen one is not out: its list stays the chosen one's)")
+	app.stages.clear()
+	_check(keeper.try_act() == "" and keeper.teller_stage() == null, "with no mate out there is nobody to show it")
+	book.set_options({"teller": ""})
+	_check(keeper.act_buddy() == "" and keeper.act_choices().size() == 3, "nor a buddy to offer the dances of")
+	app.stages.append(stage)
+	var tellers := keeper.teller_choices()
+	_check(tellers[0] == ["", "Whichever buddy is free"] and tellers.has(["kori", "Kori"]) and tellers.has(["panda", "Panda"])
+		and tellers.size() == 1 + app.library.available().size(), "any buddy there is can be chosen to say them: %d" % tellers.size())
+	book.set_options({"teller": "long_gone"})
+	_check(keeper.teller_choices().back() == ["long_gone", "long_gone (not installed)"] and keeper.teller_choices().size() == tellers.size() + 1
+		and keeper.teller_stage() == stage, "a chosen buddy that was removed is still shown as the choice, and another says them meanwhile")
+	book.set_options({"teller": "", "act": MateBrain.ACT_HOP})
 	other.character.close()
 	other.free()
 	other_window.free()
@@ -4555,6 +4682,39 @@ func _test_reminders() -> void:
 	view.add_web("not an address")
 	_check(view.calendar_status.text == Labels.text("remind.problem_bad_address"), "or why it was not")
 	keeper.fetcher = Callable()
+	# "Who tells you": the buddy, what it does, and "Try it now".
+	var offered := PackedStringArray()
+	for i in range(view.teller_option.item_count):
+		offered.append(view.teller_option.get_item_text(i))
+	_check(view.teller_option.selected == 0 and offered[0] == "Whichever buddy is free" and offered.has("Kori") and offered.has("Panda")
+		and view.act_option.selected == 0 and view.act_option.get_item_text(0) == "A happy hop" and view.act_option.get_item_text(1) == "A little dance"
+		and view._act_ids.has("dance_leaf_twirl") and view.who_status.text == "",
+		"the window offers who tells you and what it does: whichever buddy is free and a hop, out of the box")
+	var kori_at := view._teller_ids.find("kori")
+	view.teller_option.select(kori_at)
+	view.teller_option.item_selected.emit(kori_at)
+	var skate_at := view._act_ids.find("action_skate_off")
+	_check(book.options["teller"] == "kori" and view.teller_option.selected == kori_at and skate_at >= 2 and not view._act_ids.has("dance_leaf_twirl"),
+		"picking a buddy offers that buddy's own dances and actions")
+	view.act_option.select(skate_at)
+	view.act_option.item_selected.emit(skate_at)
+	_check(book.options["act"] == "action_skate_off" and view.act_option.selected == skate_at, "and one of them can be picked")
+	stage.brain.sit()
+	view.try_who()
+	_check(view.who_status.text == "Twiga showed you." and stage.brain.state != MateBrain.State.SIT,
+		"\"Try it now\" says which buddy showed it: \"%s\"" % view.who_status.text)
+	view.teller_option.select(0)
+	view.teller_option.item_selected.emit(0)
+	_check(book.options["teller"] == "" and view.who_status.text == "" and view._act_ids[view.act_option.selected] == "action_skate_off"
+		and view.act_option.get_item_text(view.act_option.selected) == "Another buddy's own (a hop instead)" and view._act_ids.has("dance_leaf_twirl"),
+		"a move the buddy that says them does not have is shown for what it is, and what was said about the last try is put away")
+	app.stages.clear()
+	view.try_who()
+	_check(view.who_status.text == "No buddy is on the desktop to show you.", "with no buddy out, it says so")
+	app.stages.append(stage)
+	view.act_option.select(0)
+	view.act_option.item_selected.emit(0)
+	_check(book.options["act"] == MateBrain.ACT_HOP and not view._act_ids.has("action_skate_off") and view.act_option.selected == 0, "and a hop can be picked again")
 	root.remove_child(view)
 	view.free()
 

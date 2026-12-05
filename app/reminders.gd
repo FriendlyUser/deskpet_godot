@@ -24,6 +24,18 @@ extends Node
 ## A link is only ever opened when the user presses "Open the link", and only a web address
 ## (http or https): a calendar file from elsewhere cannot start a program.
 ##
+## [b]Who says it, and how.[/b] Out of the box whichever buddy has nothing else on says a
+## reminder, with a happy hop. The Reminders window's "Who tells you" card changes both, and the
+## [ReminderBook] keeps them ([member ReminderBook.options]):
+## [br]- "teller": the buddy that says them. It does whenever it is out and has nothing else on;
+##   failing that another buddy with nothing else on does, then the chosen one all the same, then
+##   the first buddy out ([method teller_stage]). A reminder is never late for the sake of the
+##   choice. A note that is up moves when the choice changes, or when the buddy holding it is
+##   changed for another;
+## [br]- "act": what it does as the note opens, and again when the user is back from being away
+##   ([method MateBrain.remind]): a hop, a short dance, or one of the buddy's own dances and
+##   actions. A buddy that does not have that one hops instead.
+##
 ## [b]Calendars from the web[/b] are fetched again every [constant REFRESH_SECONDS], and a
 ## calendar file that changed on disk is read again when the app starts.
 ##
@@ -40,7 +52,7 @@ const LOOK_SECONDS := 30
 ## it is tried again, in seconds.
 const REFRESH_SECONDS := 6 * 3600
 const RETRY_SECONDS := 30 * 60
-## What a mate does to catch the eye (see [method MateBrain.remind]).
+## What a mate does to catch the eye when nothing else was chosen (see [method MateBrain.remind]).
 const ACT := BreakReminders.ACT_HOP
 ## How far above the mate the note floats, in points.
 const GAP := 8.0
@@ -62,6 +74,9 @@ var opener := Callable()
 var _timer: Timer
 var _holder: Node  # the note's window (on the desktop) or layer (in a room)
 var _stage: MateStage  # the mate holding the note
+var _stage_is := ""  # the buddy it was when the note opened
+var _asked_teller := ""  # the buddy chosen to say the reminders when the note opened
+var _own_moves := {}  # buddy id -> its own dances and actions (see own_moves_of)
 var _due: Array[Dictionary] = []
 var _seen_version := -1
 var _look_at := 0
@@ -168,6 +183,18 @@ func tick(at_time: int = -1) -> void:
 			# The mate holding the note is gone, or has stepped aside for a full-screen game: the
 			# note is put away, and comes back with the next mate that is out.
 			_close_prompt()
+		elif _stage.character == null or _stage.character.id != _stage_is or _teller() != _asked_teller:
+			# The mate holding the note was changed for another buddy, or another buddy was chosen
+			# to say the reminders: the note goes to the one that says them now.
+			var holder := teller_stage()
+			if holder == null:
+				_close_prompt()
+			elif holder != _stage or holder.character.id != _stage_is:
+				_open_prompt(showing, holder, now)
+				return
+			else:
+				_asked_teller = _teller()
+				return
 		else:
 			_nudge_when_back()
 			return
@@ -178,23 +205,50 @@ func tick(at_time: int = -1) -> void:
 		_look_at = next if next >= 0 else now + LOOK_SECONDS
 	if _due.is_empty():
 		return
-	var stage := _free_stage()
+	var stage := teller_stage()
 	if stage != null:
 		_open_prompt(_due[0], stage, now)
 
 
-# The mate that says the next reminder: the first one out on the desktop with nothing else on (see
-# _busy), or failing that the first one out.
-func _free_stage() -> MateStage:
-	var busy: MateStage = null
+# The buddy chosen to say the reminders ("" for whichever has nothing else on).
+func _teller() -> String:
+	return str(book.options["teller"]).to_lower() if book != null else ""
+
+
+# What the buddy does to catch the eye.
+func _act() -> String:
+	var act := str(book.options["act"]) if book != null else ""
+	return act if act != "" else ACT
+
+
+## The mate that says the next reminder, or null when none is out on the desktop. In this order:
+## the first one that is the chosen buddy ([member ReminderBook.options], "teller") and has
+## nothing else on (see [method _busy]); the first one of any buddy with nothing else on; the
+## first one that is the chosen buddy, though it has something else on; the first one out. With
+## no buddy chosen that is the first one with nothing else on, or failing that the first one out.
+func teller_stage() -> MateStage:
+	if app == null:
+		return null
+	var teller := _teller()
+	var free: MateStage = null
+	var chosen: MateStage = null
+	var first: MateStage = null
 	for stage in app.stages:
 		if not is_instance_valid(stage) or stage.brain == null or stage.character == null or stage.paused:
 			continue
+		var is_chosen := teller != "" and stage.character.id.to_lower() == teller
 		if not _busy(stage):
-			return stage
-		if busy == null:
-			busy = stage
-	return busy
+			if is_chosen or teller == "":
+				return stage
+			if free == null:
+				free = stage
+		elif is_chosen and chosen == null:
+			chosen = stage
+		if first == null:
+			first = stage
+	if free != null:
+		return free
+	return chosen if chosen != null else first
 
 
 # True while [param stage]'s mate has something else on that a reminder would get in the way of, so
@@ -212,8 +266,77 @@ func _nudge_when_back() -> void:
 	var idle := DesktopInfo.seconds_since_input()
 	var away := idle >= BreakReminders.AWAY_SECONDS
 	if _was_away and not away and idle >= 0.0:
-		_stage.brain.remind(ACT)
+		_stage.brain.remind(_act())
 	_was_away = away
+
+
+# ---- Who says it, and how -----------------------------------------------------------------------
+
+## The buddies that can be chosen to say the reminders, as [code][id, name][/code] pairs: ""
+## (whichever buddy has nothing else on), then every buddy there is, then the one chosen if it
+## is not among them any more (a buddy that was removed: another says the reminders meanwhile).
+func teller_choices() -> Array:
+	var choices: Array = [["", Labels.text("remind.who_any")]]
+	var teller := _teller()
+	var found := teller == ""
+	if app != null:
+		for info in app.library.available():
+			choices.append([info.id, info.display_name])
+			found = found or info.id == teller
+	if not found:
+		choices.append([teller, Labels.text("remind.who_gone", {"name": teller})])
+	return choices
+
+
+## The buddy whose own dances and actions are offered: the one chosen to say the reminders, or
+## with none chosen the one that would say one now. "" when no buddy is chosen and none is out.
+func act_buddy() -> String:
+	var teller := _teller()
+	if teller != "":
+		return teller
+	var stage := teller_stage()
+	return stage.character.id.to_lower() if stage != null else ""
+
+
+## What the buddy can do to catch the eye, as [code][act, name][/code] pairs: a hop, a short
+## dance, the own dances and actions of [method act_buddy], and then what is chosen if it is none
+## of those (another buddy's own: this one hops instead).
+func act_choices() -> Array:
+	var choices: Array = [[MateBrain.ACT_HOP, Labels.text("settings.break_act_hop")], [MateBrain.ACT_DANCE, Labels.text("settings.break_act_dance")]]
+	var act := _act()
+	var found := act == MateBrain.ACT_HOP or act == MateBrain.ACT_DANCE
+	for own: Array in own_moves_of(act_buddy()):
+		choices.append(own)
+		found = found or own[0] == act
+	if not found:
+		choices.append([act, Labels.text("remind.who_act_other")])
+	return choices
+
+
+## The buddy [param id]'s own dances and actions (see [method CharacterLibrary.own_moves_of]),
+## remembered until [method forget_moves].
+func own_moves_of(id: String) -> Array:
+	if id == "" or app == null:
+		return []
+	if not _own_moves.has(id):
+		_own_moves[id] = app.library.own_moves_of(id)
+	return _own_moves[id]
+
+
+## Forgets what [method own_moves_of] remembered (the Reminders window does when it opens: the
+## characters may have changed).
+func forget_moves() -> void:
+	_own_moves.clear()
+
+
+## "Try it now": the buddy that says the reminders does what was chosen (the one holding a note,
+## while one is up). Gives its name, or "" when no buddy is out on the desktop to do it.
+func try_act() -> String:
+	var stage := _stage if not showing.is_empty() and is_instance_valid(_stage) and _stage.brain != null else teller_stage()
+	if stage == null:
+		return ""
+	stage.brain.remind(_act())
+	return stage.character.display_name
 
 
 # ---- The note -----------------------------------------------------------------------------------
@@ -226,6 +349,8 @@ func _open_prompt(what: Dictionary, stage: MateStage, now: int) -> void:
 		app.stop_hide_and_seek()
 	showing = what
 	_stage = stage
+	_stage_is = stage.character.id
+	_asked_teller = _teller()
 	prompt = ReminderPrompt.new()
 	prompt.fill(what, stage.character.display_name, now, _due.size() - 1, int(book.options["snooze"]))
 	prompt.answered.connect(answer)
@@ -254,7 +379,7 @@ func _open_prompt(what: Dictionary, stage: MateStage, now: int) -> void:
 	_was_away = DesktopInfo.seconds_since_input() >= BreakReminders.AWAY_SECONDS
 	_place_prompt()
 	set_process(true)
-	stage.brain.remind(ACT)
+	stage.brain.remind(_act())
 	# (What it says is the user's own business: only the kind goes in the log.)
 	Log.info("A reminder is showing (%s)" % what["kind"])
 	prompt_changed.emit()

@@ -208,6 +208,35 @@ func find(id: String) -> CharacterInfo:
 	return null
 
 
+## The buddy [param id]'s own dances and then its actions, as [code][clip key, menu name][/code]
+## pairs, in the order the buddy lists them (nothing for a buddy that is not there). A picture
+## buddy's are read from its files, as the animation editor reads them, without loading a single
+## picture: loading the buddy just for its list made the Settings page slow to open on a phone.
+## (One drawn in code has no pictures to load.) The files are read each time: remember the answer
+## where it is asked for often.
+func own_moves_of(id: String) -> Array:
+	var list: Array = []
+	var info := find(id)
+	if info != null and info.drawn:
+		var character := load_character(id)
+		for clip in character.dance_clips:
+			list.append([clip.id, clip.display_name])
+		for action in character.action_clips:
+			list.append([action.id, action.display_name])
+	elif info != null:
+		var described: Variant = SpritePackLoader.describe_pack(info.folder)
+		if described is Dictionary:
+			var sources: Dictionary = described["sources"]
+			var keys: Array = sources.keys()
+			keys.sort()
+			for kind in ["dance", SpritePackLoader.ACTION_PREFIX]:
+				for key: String in keys:
+					if key.begins_with(kind):
+						var src: SpritePackLoader.ClipSource = sources[key]
+						list.append([key, src.display_name if src.display_name != "" else SpritePackLoader.pretty_name(key)])
+	return list
+
+
 ## Loads a character, falling back to the built-in one if it is missing or broken.
 ## A picture character comes back ready to be shown, with its idle clip in memory.
 func load_character(id: String) -> CharacterBase:
