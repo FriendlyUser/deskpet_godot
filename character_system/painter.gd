@@ -44,6 +44,9 @@ var canvas: CanvasItem:
 var unit := 150.0
 ## The shapes drawn so far that are not on the canvas yet (see [method flush]).
 var shapes: ShapeBatch
+## The colour variant the character is painted in ([ColourVariants]), or null for its own colours:
+## every colour of every shape goes through it. (Not what is drawn on [member canvas] directly.)
+var recolour: ColourVariants.Look = null
 
 ## Width, in pixels, of the soft rim that smooths the edge of every shape.
 const FEATHER := ShapeBatch.FEATHER
@@ -175,7 +178,7 @@ func arc(color: Color, width: float, cx: float, cy: float, rx: float, ry: float,
 		ring.remove_at(segments)
 		outline_pixels(ring, color, width * unit)
 	else:
-		shapes.add_stroke(_arc_pixels(cx, cy, rx, ry, from_degrees, span, segments), color, width * unit, _xform)
+		shapes.add_stroke(_arc_pixels(cx, cy, rx, ry, from_degrees, span, segments), _shown(color), width * unit, _xform)
 
 
 ## The [param segments] + 1 points of an arc (see [method arc]) from [param from_degrees] round
@@ -210,13 +213,18 @@ func polygon(color: Color, points: PackedVector2Array) -> void:
 
 ## Fills a shape given in pixel space (see [method ShapeBatch.add_fill]).
 func fill_pixels(points: PackedVector2Array, color: Color) -> void:
-	shapes.add_fill(points, color, _xform)
+	shapes.add_fill(points, _shown(color), _xform)
 
 
 ## Outlines a shape given in pixel space, [param width] pixels thick (see
 ## [method ShapeBatch.add_outline]).
 func outline_pixels(points: PackedVector2Array, color: Color, width: float) -> void:
-	shapes.add_outline(points, color, width, _xform)
+	shapes.add_outline(points, _shown(color), width, _xform)
+
+
+## [param color] as it is painted: in the colour variant, if there is one ([member recolour]).
+func _shown(color: Color) -> Color:
+	return color if recolour == null else recolour.apply(color)
 
 
 ## Fills a shape given in pixel space on any canvas, straight away and on its own, with the

@@ -7,18 +7,27 @@ class_name MatePicture
 ##
 ## Three kinds of thing are compared:
 ## [br]- [b]Things that move all the time[/b] ([member lively]): dancing, being carried or falling,
+##   climbing up onto a window,
 ##   particles in the air, the dance floor's lights, a note above the mate. These are drawn on
 ##   every frame, exactly as smoothly as ever. (A walking mate's window moves along with it on
 ##   every frame, but inside the window only its walking clip changes: see
 ##   [member MateView.whole_pixels].)
 ## [br]- [b]Things that change in steps[/b] ([member key]): the character and its size, which picture
-##   of a picture character's clip is showing, which way it faces, the face it pulls, and the
-##   tick of a drawn character's own little animations ([method CharacterBase.picture_key]).
-##   Any change is drawn straight away.
+##   of a picture character's clip is showing, which way it faces, the face it pulls, the
+##   tick of a drawn character's own little animations ([method CharacterBase.picture_key]), and
+##   its hat and colours ([method MateView.set_look], added by [method MateView.picture]).
+##   Any change is drawn straight away. (A hat moves with what it sits on: with the pictures of a
+##   picture character, and with the head of a drawn one, which drifts as below; the tip of a tall
+##   hat may then lag a pixel or so behind a slowly tilting head, so a mate with a hat is never
+##   drawn more often than without.)
 ## [br]- [b]Things that drift[/b]: where the feet are in the window, breathing, a head tilt, the arms.
 ##   Each is kept as the number of pixels it moves the drawing by, and the mate is drawn again
 ##   once some part of it would be [constant TOLERANCE] pixels or more from where it is on screen.
 ##   Breathing then takes a few frames a second instead of every one, and nobody can tell.
+## [br]Besides, [b]things that can wait[/b] ([member soon]): a timer's chip above the mate, which
+## says something new once a second. A change there is drawn along with the next picture drawn
+## for anything else (a breath, a picture of the buddy's own clip), so it costs nothing more; only
+## once [member late] says it has waited long enough is it drawn for itself.
 
 ## How far (in pixels) any part of a resting mate may drift from where it was last drawn before
 ## it is drawn again. Half a pixel is less than the eye can see.
@@ -34,6 +43,10 @@ var whole := PackedFloat32Array()
 ## Measures that move one part only, in pixels (an arm, the head, the eyes). The part that
 ## moved most is what counts.
 var parts := PackedFloat32Array()
+## The things that change in steps but can wait to be drawn (see above); and true once a change
+## there has waited long enough, or must not wait (something there comes or goes).
+var soon := PackedInt64Array()
+var late := false
 
 
 ## The picture of [param brain]'s mate drawn as [param character], [param height] pixels tall,
@@ -44,7 +57,8 @@ static func take(brain: MateBrain, character: CharacterBase, height: float, feet
 	var picture := MatePicture.new()
 	var state := brain.state
 	picture.lively = note or state == MateBrain.State.DANCE or state == MateBrain.State.DRAG \
-			or state == MateBrain.State.FALL or not brain.particles.items.is_empty() or brain.energy > 0.02
+			or state == MateBrain.State.FALL or state == MateBrain.State.CLIMB or not brain.particles.items.is_empty() \
+			or brain.energy > 0.02
 	var flip := brain.facing * character.natural_facing < 0
 	picture.key = PackedInt64Array([character.get_instance_id(), roundi(height * 100.0),
 		character.picture_key(frame), 1 if flip else 0, brain.limbs.face if character.is_rigged else 0])
@@ -76,6 +90,8 @@ static func take(brain: MateBrain, character: CharacterBase, height: float, feet
 ## True if [param next] would look different on screen from this picture (the one showing).
 func looks_different(next: MatePicture) -> bool:
 	if lively or next.lively or key != next.key:
+		return true
+	if next.late and soon != next.soon:
 		return true
 	return drift_to(next) >= TOLERANCE
 

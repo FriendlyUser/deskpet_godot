@@ -37,6 +37,8 @@ func open(from_tray: bool = false) -> void:
 		_popup.queue_free()
 	_actions.clear()
 	_next_id = 0
+	# (A hat or colours the build has just unlocked, or no longer has, show now: see Features.)
+	_stage.apply_look()
 	_popup = _new_menu()
 	if from_tray:
 		_add_item(_popup, Labels.text("menu.call_back"), _stage.app.call_mates_back)
@@ -170,7 +172,9 @@ func _build() -> void:
 		_add_item(menu, Labels.text("menu.remind_snooze", {"minutes": int(keeper.book.options["snooze"])}),
 			func() -> void: keeper.answer("snooze"))
 		menu.add_separator()
-	if _stage.reminding() and breaks != null:
+	if _add_timer_answers(menu):
+		menu.add_separator()  # (a timer rings, or a focus session calls: the answers come first)
+	elif _stage.reminding() and not _stage.ringing() and breaks != null:
 		# A break reminder is showing: "not now" comes first.
 		var id := _stage.character.id
 		_add_item(menu, Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}), func() -> void:
@@ -215,6 +219,7 @@ func _build() -> void:
 	_fill_dances()
 	_add_item(menu, Labels.text("menu.sit"), brain.sit)
 	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
+	_add_perching(menu)
 	_add_toys(menu)
 	_add_games(menu)
 	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
@@ -231,6 +236,7 @@ func _build() -> void:
 		var id := _stage.character.id
 		var on: bool = BreakReminders.settings_for(settings, id)["on"]
 		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
+	_add_timers(menu)
 	if keeper != null:
 		# Reminders: the one switch for all of them, and the window with the calendar.
 		_add_check(menu, Labels.text("menu.reminders"), settings.reminders,
@@ -262,6 +268,7 @@ func _build() -> void:
 	for scale: float in MateSettings.SIZES:
 		_add_radio(sizes, Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}),
 			absf(_stage.settings.scale - scale) < 0.01, func() -> void: _stage.set_scale(scale))
+	_add_looks(menu)
 
 	var add := _add_submenu(menu, Labels.text("menu.add_mate"))
 	for info in app.library.available():
@@ -307,7 +314,8 @@ func _add_games(menu: PopupMenu) -> void:
 		# (While a game is on, the way to end it, and nothing to start another.)
 		_add_item(menu, Labels.text("menu.seek_stop"), app.stop_hide_and_seek)
 		return
-	if not fishing and Fishing.switched_on(app.settings):
+	if not fishing and Fishing.switched_on(app.settings) and not _stage.brain.perched():
+		# (Not up on a window: the pond goes on the floor.)
 		_add_item(menu, Labels.text("menu.fish"), func() -> void: app.start_fishing(_stage))
 	if HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER, app.settings):
 		_add_item(menu, Labels.text("menu.seek_play"), func() -> void: app.start_hide_and_seek(_stage))
@@ -318,6 +326,97 @@ func _add_games(menu: PopupMenu) -> void:
 			_add_item(menu, Labels.text("menu.seek_mates", {"name": name}), func() -> void:
 				if is_instance_valid(partner) and partner.brain != null:
 					app.start_hide_and_seek(partner, _stage))
+
+
+## "Climb onto a window" on the floor, where there is a window it can get up onto, or "Get down" up
+## on one ([method MateBrain.climb_onto], [method MateBrain.get_down]); only while the mates perch
+## ([member BuddyDesktopApp.perches]).
+func _add_perching(menu: PopupMenu) -> void:
+	var brain := _stage.brain
+	if _stage.app.perches == null or brain.ledges == null or brain.playing:
+		return
+	_stage.app.perches.refresh_now()  # (the windows as they are now, not up to a few seconds ago)
+	if brain.perched():
+		_add_item(menu, Labels.text("menu.get_down"), func() -> void: brain.get_down())
+	elif brain.can_climb() and not _stage.app.conductor.party_on:
+		# (Not in the dance party, which would have it back dancing before it got there.)
+		_add_item(menu, Labels.text("menu.climb"), func() -> void: brain.climb_onto())
+
+
+## The answers to a mate that rings ([Timers]), first in its menu: "Stop the timer" and "Ring again
+## in 5 minutes" for a timer; "5 more minutes of focus" and "End the focus session" while a focus
+## session calls a break; "Start the next focus session" and "End the focus session" once the break
+## is over. False, with nothing added, while it does not ring.
+func _add_timer_answers(menu: PopupMenu) -> bool:
+	var timers := _stage.app.mate_timers()  # (null while the build has none)
+	var brain := _stage.brain
+	if timers == null or not timers.ringing(brain):
+		return false
+	var more := {"minutes": Timers.ADD_MINUTES}
+	match timers.of(brain).phase:
+		Timers.Phase.TIMER:
+			_add_item(menu, Labels.text("menu.timer_stop"), func() -> void: timers.stop(brain))
+			_add_item(menu, Labels.text("menu.timer_snooze", more), func() -> void: timers.snooze(brain))
+		Timers.Phase.BREAK:
+			_add_item(menu, Labels.text("menu.timer_focus_more", more), func() -> void: timers.snooze(brain))
+			_add_item(menu, Labels.text("menu.timer_focus_end"), func() -> void: timers.stop(brain))
+		_:
+			_add_item(menu, Labels.text("menu.timer_focus_next"), func() -> void: timers.skip(brain))
+			_add_item(menu, Labels.text("menu.timer_focus_end"), func() -> void: timers.stop(brain))
+	return true
+
+
+## The Timer submenu, where the build has timers ([Timers]). With nothing counting (or a timer that
+## has rung): the lengths, the timers for something (tea, pasta, a power nap) and a focus session
+## of the lengths the Settings page has. While a timer counts: the time left, "Add 5 minutes" and
+## "Cancel the timer". In a focus session: where it is, the way on, and "End the focus session".
+## Then how many stretches of focus have run to the end today, if any.
+func _add_timers(menu: PopupMenu) -> void:
+	var timers := _stage.app.mate_timers()
+	if timers == null:
+		return
+	var brain := _stage.brain
+	var settings := _stage.app.settings
+	var sub := _add_submenu(menu, Labels.text("menu.timer"))
+	var countdown := timers.of(brain)
+	if countdown == null or (countdown.phase == Timers.Phase.TIMER and countdown.ringing):
+		for minutes: int in Timers.MINUTES:
+			var label := Labels.text("menu.timer_one_minute") if minutes == 1 else Labels.text("menu.timer_minutes", {"minutes": minutes})
+			_add_item(sub, label, func() -> void: timers.start(brain, minutes))
+		sub.add_separator()
+		for preset: Array in Timers.PRESETS:
+			var id: String = preset[0]
+			var length: int = preset[1]
+			_add_item(sub, Labels.text("menu.timer_%s" % id, {"minutes": length}), func() -> void: timers.start(brain, length, id))
+		sub.add_separator()
+		_add_item(sub, Labels.text("menu.timer_focus", {"focus": settings.focus_minutes, "rest": settings.focus_break_minutes}),
+			func() -> void: timers.start_focus(brain))
+	else:
+		var time := {"time": Timers.clock(countdown.shown_seconds())}
+		match countdown.phase:
+			Timers.Phase.TIMER:
+				_add_shown(sub, Labels.text("menu.timer_left", time))
+				_add_item(sub, Labels.text("menu.timer_add", {"minutes": Timers.ADD_MINUTES}), func() -> void: timers.add_minutes(brain))
+				_add_item(sub, Labels.text("menu.timer_cancel"), func() -> void: timers.stop(brain))
+			Timers.Phase.FOCUS:
+				_add_shown(sub, Labels.text("menu.timer_focus_left", time))
+				_add_item(sub, Labels.text("menu.timer_break_now"), func() -> void: timers.skip(brain))
+			Timers.Phase.BREAK:
+				_add_shown(sub, Labels.text("menu.timer_break_left", time))
+				_add_item(sub, Labels.text("menu.timer_focus_now"), func() -> void: timers.skip(brain))
+			Timers.Phase.READY:
+				_add_item(sub, Labels.text("menu.timer_focus_next"), func() -> void: timers.skip(brain))
+		if countdown.phase != Timers.Phase.TIMER:
+			_add_item(sub, Labels.text("menu.timer_focus_end"), func() -> void: timers.stop(brain))
+	if timers.focused_today() > 0:
+		sub.add_separator()
+		_add_shown(sub, Labels.text("menu.timer_focus_count", {"count": timers.focused_today()}))
+
+
+## Adds an item that only tells something ("12:34 left"): greyed out, and a click does nothing.
+func _add_shown(menu: PopupMenu, label: String) -> void:
+	menu.add_item(label, _take_id())
+	menu.set_item_disabled(menu.item_count - 1, true)
 
 
 ## The toys, where the build and the player have them ([Features]): "Poke with a stick", "Go to bed"
@@ -335,6 +434,24 @@ func _add_toys(menu: PopupMenu) -> void:
 		_add_item(menu, Labels.text("menu.bed"), func() -> void: brain.go_to_bed())
 	if Features.on("trampoline", settings) and brain.state != MateBrain.State.BOUNCE:
 		_add_item(menu, Labels.text("menu.trampoline"), func() -> void: brain.bounce())
+
+
+## "Hat" and "Colour": the hats the mate can wear ([HatArt]) and the colours it can be shown in
+## ([ColourVariants]), each with "No hat" or "Its own colours" first, where the build has them.
+func _add_looks(menu: PopupMenu) -> void:
+	if Features.in_build("hats"):
+		var hats := _add_submenu(menu, Labels.text("menu.hat"))
+		for hat: String in [""] + HatArt.HATS:
+			_add_radio(hats, HatArt.shown_name(hat), _stage.settings.hat == hat, func() -> void: _stage.set_hat(hat))
+			if hat == "":
+				hats.add_separator()
+	if Features.in_build("colours"):
+		var colours := _add_submenu(menu, Labels.text("menu.colour"))
+		for colour: String in [""] + ColourVariants.VARIANTS:
+			_add_radio(colours, ColourVariants.shown_name(colour), _stage.settings.colour == colour,
+				func() -> void: _stage.set_colour(colour))
+			if colour == "":
+				colours.add_separator()
 
 
 ## Flips one of the on/off settings (by its name in [AppSettings]) and saves.

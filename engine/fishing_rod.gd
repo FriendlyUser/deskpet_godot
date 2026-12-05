@@ -65,8 +65,10 @@ static var _frame := CharacterFrame.new()
 
 ## The rod of [param brain]'s buddy, [param character], drawn [param h] pixels tall with its feet
 ## at [param feet] (in the canvas's pixels: see [method MateView.feet_in_window]) at
-## [param angle] degrees above level, bent by [param bend].
-static func pose(brain: MateBrain, character: CharacterBase, feet: Vector2, h: float, angle: float, bend: float) -> Pose:
+## [param angle] degrees above level, bent by [param bend]. The fist round its handle is in the colour
+## variant [param variant] ("" for the buddy's own colours: see [ColourVariants]), as the hand is.
+static func pose(brain: MateBrain, character: CharacterBase, feet: Vector2, h: float, angle: float, bend: float,
+		variant: String = "") -> Pose:
 	var rod := Pose.new()
 	rod.width = WIDTH * h
 	var frame := frame_of(brain, h)
@@ -76,9 +78,7 @@ static func pose(brain: MateBrain, character: CharacterBase, feet: Vector2, h: f
 	if grip.is_finite():
 		rod.held = true
 		a = deg_to_rad(minf(angle, steepest(grip, character.face_round(frame.clip), character.natural_facing)))
-		var flip := -1.0 if brain.facing * character.natural_facing < 0 else 1.0
-		var xform := Transform2D(0.0, Vector2(feet.x, feet.y - brain.body.y * h)) \
-				* MateRenderer.body_transform(brain.body, h, flip)
+		var xform := MateRenderer.character_transform(character, h, feet, brain.body, brain.facing)
 		# In the picture's own pixels, before it is turned round: forward is the way it faces.
 		var d := Vector2(character.natural_facing * cos(a), -sin(a))
 		local = _curve(grip * h, d, h, bend)
@@ -87,7 +87,7 @@ static func pose(brain: MateBrain, character: CharacterBase, feet: Vector2, h: f
 		rod.grip = xform * (grip * h)
 		var colour := character.grip_colour(frame)
 		if colour.a > 0.0:
-			rod.fist = colour
+			rod.fist = ColourVariants.apply(colour, variant, character)
 			rod.fist_r = FIST_R * h
 	else:
 		var aspect := clampf(character.aspect_ratio if character != null else 0.66, 0.3, 2.5)

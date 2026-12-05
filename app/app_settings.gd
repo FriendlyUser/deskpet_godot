@@ -30,7 +30,7 @@ static var file_path := "user://settings.json"
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
 	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing",
-	"stick", "bed", "trampoline", "reminders"]
+	"stick", "bed", "trampoline", "perching", "reminders"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -93,6 +93,10 @@ var fishing := true
 var stick := true
 var bed := true
 var trampoline := true
+## The mates perch on other programs' windows ([Perches]): they climb up onto them now and then, and
+## land on them when dropped. Only where the build has it and the windows can be seen: ask
+## [method Features.on] and [method Perches.supported], not this.
+var perching := true
 ## Mates on the same screen bump into each other, instead of walking through one another (see
 ## [MateCrowd]).
 var collide := true
@@ -113,7 +117,7 @@ var hide_from_taskbar := true
 ## The language the app is shown in: a code such as "en", "zh_CN" or "ja" (see
 ## [method Labels.languages]), or "" to follow the computer's (or Steam's) language.
 var language := ""
-## Reminders: a mate holds up a note when one of the user's timers or dates is due, or an event
+## Reminders: a mate holds up a note when one of the user's own reminders is due, or an event
 ## of a calendar they added ([Reminders]; what there is to be reminded of is kept apart, in the
 ## [ReminderBook]). Off, nothing is said until it is on again. Only while the build has
 ## reminders too: ask [method Features.on], not this.
@@ -121,6 +125,15 @@ var reminders := true
 ## Break reminders, each buddy its own: character id -> {"on", "minutes", "message", "act"}
 ## (see [BreakReminders]). A buddy that is not listed reminds no one.
 var break_reminders := {}
+## A focus session ([Timers]): how long each stretch of focus lasts, and each break after one, in
+## minutes (one of [constant Timers.FOCUS_MINUTES], and of [constant Timers.BREAK_MINUTES]).
+var focus_minutes := Timers.DEFAULT_FOCUS
+var focus_break_minutes := Timers.DEFAULT_BREAK
+## How many stretches of focus ran to the end on the day [member focused_day] (a date as
+## "2026-12-01", or "" for none yet): kept so that a restart keeps the day's count (see
+## [method Timers.focused_today]).
+var focused_count := 0
+var focused_day := ""
 ## How big Buddy Studio, menus and message boxes are (one of [constant UI_SCALES]; 0 = each
 ## screen's own scale).
 var ui_scale := 0.0
@@ -198,6 +211,17 @@ func apply(d: Dictionary) -> void:
 			var entry: Variant = BreakReminders.checked(d["break_reminders"][id])
 			if id is String and entry != null:
 				break_reminders[(id as String).to_lower()] = entry
+	var focus: Variant = d.get("focus_minutes")
+	if (focus is int or focus is float) and Timers.FOCUS_MINUTES.has(int(focus)):
+		focus_minutes = int(focus)
+	var rest: Variant = d.get("focus_break_minutes")
+	if (rest is int or rest is float) and Timers.BREAK_MINUTES.has(int(rest)):
+		focus_break_minutes = int(rest)
+	var focused: Variant = d.get("focused_count")
+	if (focused is int or focused is float) and is_finite(float(focused)):
+		focused_count = int(clampf(float(focused), 0.0, 1440.0))  # (at most one a minute)
+	if d.get("focused_day") is String and (d["focused_day"] as String).length() <= 10:
+		focused_day = d["focused_day"]
 	for switch: String in SWITCHES:
 		if d.get(switch) is bool:
 			set(switch, d[switch])
@@ -262,9 +286,10 @@ func floor_rise(scaling: float, room: float, mate_height: float) -> float:
 	return roundf(clampf(floor_height * scaling, 0.0, maxf(0.0, room - 1.1 * mate_height)))
 
 
-## Puts the tempo, every switch, the floor, the language, the moves and the break reminders back
-## to how a new copy of the app has them. The mates themselves (which characters, how big) are
-## kept. Call [method save] afterwards.
+## Puts the tempo, every switch, the floor, the language, the moves, the break reminders and the
+## lengths of a focus session back to how a new copy of the app has them. The mates themselves
+## (which characters, how big) are kept, and so is the day's count of stretches of focus. Call
+## [method save] afterwards.
 func reset_to_defaults() -> void:
 	var fresh := AppSettings.new()
 	bpm = fresh.bpm
@@ -276,6 +301,8 @@ func reset_to_defaults() -> void:
 		set(switch, fresh.get(switch))
 	disabled_moves = PackedStringArray()
 	break_reminders = {}
+	focus_minutes = fresh.focus_minutes
+	focus_break_minutes = fresh.focus_break_minutes
 
 
 ## These settings as a Dictionary, in the form they are saved in.
@@ -289,6 +316,10 @@ func to_dict() -> Dictionary:
 		data[switch] = get(switch)
 	data["disabled_moves"] = Array(disabled_moves)
 	data["break_reminders"] = break_reminders.duplicate(true)
+	data["focus_minutes"] = focus_minutes
+	data["focus_break_minutes"] = focus_break_minutes
+	data["focused_count"] = focused_count
+	data["focused_day"] = focused_day
 	return data
 
 

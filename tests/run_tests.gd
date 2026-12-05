@@ -17,6 +17,8 @@ var _frames_run := 0
 var _fit_form: Control  # see _start_text_fit()
 ## Counts the script errors while the checks run (see the last check, in _end_run).
 var _script_errors := ScriptErrorCounter.new()
+# The time the perching checks' clock reads (see _perch_run).
+var _perch_now := [0.0]
 ## Set by a call the window checks' frame leaves for its end: whether script errors were still
 ## counted when it ran (see _watch_what_is_left).
 var _left_for_later_counted := false
@@ -136,7 +138,9 @@ func _initialize() -> void:
 	_test_actions()
 	_test_meet_ups()
 	_test_floor()
+	_test_perching()
 	_test_break_reminders()
+	_test_timers()
 	_test_calendar_files()
 	_test_reminder_book()
 	_test_labels()
@@ -160,6 +164,7 @@ func _initialize() -> void:
 	_test_features()
 	_test_petting_and_treats()
 	_test_toys()
+	_test_hats_and_colours()
 	_test_gestures()
 	_test_steam()
 	_test_autostart()
@@ -168,6 +173,7 @@ func _initialize() -> void:
 	_test_redraws()
 	_test_resting_stage()
 	_test_desktop_stage()
+	_test_aside_for_games()
 	_test_drawing_in_one_go()
 	_test_drawing_on_the_canvas()
 	_test_drawn_in_place()
@@ -193,6 +199,7 @@ func _initialize() -> void:
 	_test_fishing_with_others()
 	_test_fishing_app_more()
 	_test_fishing_shown()
+	_test_fishing_in_a_hat()
 	_test_nothing_kept_alive()
 
 
@@ -213,6 +220,7 @@ func _process(_delta: float) -> bool:
 		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
 		_test_reminders()
+		_test_looks_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
 	if _frames_run < 4:
@@ -1932,6 +1940,819 @@ func _test_floor() -> void:
 	library.close_all()
 
 
+# ---- Perching on other programs' windows ---------------------------------------------------
+
+## A window as [method DesktopInfo.windows] gives it, for DesktopInfo.fake.
+static func _window(id: int, rect: Rect2i, own: bool = false) -> Dictionary:
+	return {"id": id, "rect": rect, "own": own, "maximised": false}
+
+
+## Runs [param brain] for [param seconds] at 60 frames a second with [param perches] following the
+## window it stands on, as the app does (Perches first, then the mate), and the clock that
+## [member _perch_now] drives moving on in step. Returns the states it was in.
+func _perch_run(brain: MateBrain, perches: Perches, seconds: float) -> Dictionary:
+	var seen := {}
+	for _i in range(roundi(seconds * 60.0)):
+		_perch_now[0] += 1.0 / 60.0
+		var standing := PackedInt64Array()
+		if brain.ledge_id() != 0:
+			standing.append(brain.ledge_id())
+		perches.update(1.0 / 60.0, standing, true)
+		brain.update(1.0 / 60.0)
+		seen[brain.state] = true
+	return seen
+
+
+## [method _perch_run] for several mates at once, until [param done] says so, for at most
+## [param seconds]. Returns true if it did. With [param bumping], the mates bump into each other
+## after every frame, as the app has them do ([method BuddyDesktopApp.bump_mates]).
+func _perch_run_mates(brains: Array[MateBrain], perches: Perches, seconds: float, done: Callable,
+		bumping: bool = false) -> bool:
+	for _i in range(roundi(seconds * 60.0)):
+		_perch_now[0] += 1.0 / 60.0
+		var standing := PackedInt64Array()
+		for brain in brains:
+			if brain.ledge_id() != 0 and not standing.has(brain.ledge_id()):
+				standing.append(brain.ledge_id())
+		perches.update(1.0 / 60.0, standing, true)
+		for brain in brains:
+			brain.update(1.0 / 60.0)
+		if bumping:
+			MateCrowd.step(brains, 1.0 / 60.0)
+		if done.call():
+			return true
+	return false
+
+
+## One frame of [param app]'s mates, [param dt] seconds long, in the order the app runs them: its
+## Perches first (see [member Node.process_priority]), then every stage.
+func _perch_app_frame(app: BuddyDesktopApp, dt: float) -> void:
+	if app.perches != null:
+		app.perches._process(dt)
+	for stage in app.stages:
+		stage._process(dt)
+
+
+func _test_perching() -> void:
+	print("Perching on windows")
+	# The ledges: each window's top edge, less what the windows in front cover.
+	var one := Perches.ledges_of([_window(7, Rect2i(500, 500, 600, 300))])
+	_check(one.size() == 1 and one[0].id == 7 and one[0].y == 500.0 and one[0].from_x == 500.0 and one[0].to_x == 1100.0,
+		"a window's top edge is a ledge across its width: %s" % [one])
+	var cut := Perches.ledges_of([_window(9, Rect2i(700, 497, 100, 300)), _window(7, Rect2i(500, 500, 600, 300))])
+	var pieces := PackedStringArray()
+	for ledge in cut:
+		pieces.append("%d:%d-%d" % [ledge.id, ledge.from_x, ledge.to_x])
+	_check(pieces == PackedStringArray(["9:700-800", "7:500-700", "7:800-1100"]),
+		"a window in front (even one starting a little above the edge) cuts it in two, highest first: %s" % [pieces])
+	var below := Perches.ledges_of([_window(9, Rect2i(700, 520, 100, 300)), _window(7, Rect2i(500, 500, 600, 300))])
+	_check(below.size() == 2 and below[0].id == 7 and below[0].width() == 600.0, "one below the edge does not")
+	_check(Perches.ledges_of([_window(3, Rect2i(0, 100, 900, 900), true), _window(7, Rect2i(500, 500, 600, 300))]).size() == 1
+		and Perches.ledges_of([_window(4, Rect2i(10, 10, 0, 40)), {"id": 5}, "nonsense"]).is_empty(),
+		"the app's own windows are no ledges and hide none; an empty window or a broken entry gives nothing")
+
+	var clock := BeatClock.new()
+	_perch_now = [0.0]
+	clock.time_source = func() -> float: return _perch_now[0]
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var settings := _quiet_settings()
+	var remix := library.load_character("remix")
+	var windows: Array = [_window(7, Rect2i(500, 500, 600, 300)), _window(8, Rect2i(1200, 300, 300, 600))]
+	DesktopInfo.fake = {"windows": windows}
+	var perches := Perches.new()
+	perches.update(0.0, PackedInt64Array(), true)
+	_check(perches.ledges.size() == 2 and perches.polls == 1, "Perches asks for the windows straight away: %s" % [perches.ledges])
+
+	# Dropped above a window, a mate lands on its title bar, and stays on it.
+	var brain := _standing_brain(remix, settings, clock, conductor, 800.0)
+	brain.ledges = perches
+	brain.place(800.0, 300.0)
+	brain.drop()
+	var seen := _perch_run(brain, perches, 3.0)
+	_check(brain.perched() and brain.ledge_id() == 7 and brain.foot_y == 500.0 and brain.on_floor() and seen.has(MateBrain.State.FALL),
+		"dropped above a window, a mate lands on its title bar (%s, %s, on %d)" % [brain.foot_x, brain.foot_y, brain.ledge_id()])
+	_check(brain.ground_below() == 500.0, "where it would come down is that title bar")
+	var span := brain.walk_span()
+	_check(is_equal_approx(span.x, 500.0 + MateBrain.LEDGE_INSET * 150.0) and is_equal_approx(span.y, 1100.0 - MateBrain.LEDGE_INSET * 150.0),
+		"it walks only along the title bar, clear of its ends: %s" % [span])
+	brain.walk_to(1500.0)
+	_perch_run(brain, perches, 6.0)
+	_check(brain.perched() and is_equal_approx(brain.foot_x, span.y) and brain.foot_y == 500.0,
+		"sent past the end, it stops at the end: %s" % [brain.foot_x])
+	brain.walk_to(800.0)
+	_perch_run(brain, perches, 6.0)
+
+	# It rides along with the window, whichever way it moves.
+	windows[0] = _window(7, Rect2i(540, 470, 600, 300))
+	DesktopInfo.fake = {"windows": windows}
+	var x_before := brain.foot_x
+	_perch_run(brain, perches, 0.5)
+	_check(brain.perched() and is_equal_approx(brain.foot_x, x_before + 40.0) and brain.foot_y == 470.0 and perches.is_moving(7),
+		"when its window moves, it rides along with it (%s, %s)" % [brain.foot_x - x_before, brain.foot_y])
+	_perch_run(brain, perches, Perches.MOVING_SECONDS + 0.2)
+	_check(not perches.is_moving(7), "and once the window keeps still, it is looked at less often again")
+
+	# A window jumping far (snapped to a side, say) leaves it behind, falling.
+	windows[0] = _window(7, Rect2i(540, 120, 600, 300))
+	DesktopInfo.fake = {"windows": windows}
+	seen = _perch_run(brain, perches, 3.0)
+	_check(not brain.perched() and seen.has(MateBrain.State.FALL) and brain.foot_y == 900.0,
+		"a window that jumps away leaves it to fall to the floor (%s)" % [brain.foot_y])
+	windows[0] = _window(7, Rect2i(500, 500, 600, 300))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+
+	# Let go of with its feet just inside a title bar, it stands on top; deeper in, it falls through.
+	brain.begin_drag()
+	brain.drag_to(800.0, 520.0)
+	brain.update(1.0 / 60.0)
+	_check(brain.ground_below() == 500.0, "carried with its feet just inside a title bar, its shadow is on top of it")
+	brain.end_drag()
+	brain.update(1.0 / 60.0)
+	_check(brain.perched() and brain.ledge_id() == 7 and brain.foot_y == 500.0, "let go of there, it stands on top of the window")
+	brain.begin_drag()
+	brain.drag_to(800.0, 650.0)
+	brain.update(1.0 / 60.0)
+	brain.end_drag()
+	_perch_run(brain, perches, 3.0)
+	_check(not brain.perched() and brain.foot_y == 900.0, "let go of in the middle of a window, it falls past it to the floor")
+	brain.place(800.0, 300.0)
+	brain.drop(0.0, 0.0, true)
+	_perch_run(brain, perches, 3.0)
+	_check(not brain.perched() and brain.foot_y == 900.0, "dropped \"through\", it falls past the windows to the floor")
+
+	# A window in front that comes over the spot it stands on, or the window going, makes it fall.
+	brain.place(800.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	windows.push_front(_window(9, Rect2i(700, 450, 200, 300)))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+	_perch_run(brain, perches, MateBrain.COVER_GRACE * 0.5)
+	_check(brain.perched(), "a window coming over the spot it stands on gives it a moment")
+	seen = _perch_run(brain, perches, 3.0)
+	_check(not brain.perched() and seen.has(MateBrain.State.FALL) and brain.foot_y == 900.0,
+		"and then it falls (%s)" % [brain.foot_y])
+	windows.pop_front()
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+	brain.place(800.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	windows.remove_at(0)
+	DesktopInfo.fake = {"windows": windows}
+	var changed := {}
+	for _i in range(ceili(Perches.FOLLOW_SECONDS * 60.0) + 1):
+		changed.merge(perches.update(1.0 / 60.0, PackedInt64Array([7]), true))
+	_check(changed.has(7) and changed[7] == null and perches.ledges_of_window(7).is_empty(),
+		"a window that closes is seen to be gone within %s s, and forgotten: %s" % [Perches.FOLLOW_SECONDS, changed])
+	seen = _perch_run(brain, perches, 3.0)
+	_check(not brain.perched() and seen.has(MateBrain.State.FALL) and brain.foot_y == 900.0, "and the mate on it falls to the floor")
+	windows.push_front(_window(7, Rect2i(500, 500, 600, 300)))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+
+	# Getting down: it walks to the nearer end and hops off, onto the floor.
+	brain.place(600.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	_check(brain.get_down(), "asked to get down, it sets off")
+	seen = _perch_run(brain, perches, 8.0)
+	_check(not brain.perched() and brain.foot_y == 900.0 and brain.foot_x < 500.0 and seen.has(MateBrain.State.WALK),
+		"it walks off the nearer end of the title bar and hops down (%s, %s)" % [brain.foot_x, brain.foot_y])
+	_check(not brain.get_down(), "on the floor there is nothing to get down from")
+
+	# Climbing up: with a run and a leap onto a window whose side does not come down to the floor...
+	brain.place(250.0, 900.0)
+	brain.update(1.0 / 60.0)
+	_check(brain.can_climb() and brain.climb_onto(7), "on the floor, it can get up onto a window")
+	seen = _perch_run(brain, perches, 12.0)
+	_check(brain.perched() and brain.ledge_id() == 7 and brain.foot_y == 500.0 and seen.has(MateBrain.State.CLIMB)
+		and seen.has(MateBrain.State.FALL), "it leaps up onto one whose side does not reach the floor (%s, %s, on %d)" % [brain.foot_x, brain.foot_y, brain.ledge_id()])
+	var speed := MateBrain.leap_speed(Vector2(100.0, 900.0), Vector2(400.0, 500.0), 150.0, 0.0)
+	_check(speed.y < 0.0 and speed.x > 0.0, "a leap sets off up and towards the window: %s" % [speed])
+	brain.get_down()
+	_perch_run(brain, perches, 8.0)
+	# ...and up the side of one that comes down to the floor, turned on its side, and over the top.
+	brain.place(1000.0, 900.0)
+	brain.update(1.0 / 60.0)
+	_check(brain.climb_onto(8), "it can climb up a window whose side comes down to the floor")
+	var climbed_up := false
+	var turned := false
+	for _i in range(60 * 15):
+		_perch_now[0] += 1.0 / 60.0
+		perches.update(1.0 / 60.0, PackedInt64Array([brain.ledge_id()]) if brain.perched() else PackedInt64Array(), true)
+		brain.update(1.0 / 60.0)
+		if brain.climbing_up():
+			climbed_up = true
+			turned = turned or absf(brain.body.spin) > 60.0
+		if brain.perched():
+			break
+	_check(climbed_up and turned and brain.perched() and brain.ledge_id() == 8 and brain.foot_y == 300.0,
+		"up its side it goes, turned on its side, and over the top onto the title bar (%s, %s)" % [brain.foot_x, brain.foot_y])
+	_check(not brain.can_climb() and not brain.climb_onto(), "up on a window, it climbs no further")
+
+	# The window moves while it climbs: it climbs on up the window where it is now, and a reminder or a
+	# pat on the way does not pull it off the wall.
+	brain.get_down()
+	_perch_run(brain, perches, 8.0)
+	brain.place(1000.0, 900.0)
+	brain.update(1.0 / 60.0)
+	brain.climb_onto(8)
+	var on_the_wall := false
+	for _i in range(60 * 10):
+		_perch_now[0] += 1.0 / 60.0
+		perches.update(1.0 / 60.0, PackedInt64Array(), true)
+		brain.update(1.0 / 60.0)
+		if brain.climbing_up():
+			on_the_wall = true
+			break
+	brain.remind(MateBrain.ACT_HOP)
+	_check(on_the_wall and not brain.pet() and not brain.feed() and brain.climbing_up(),
+		"halfway up a window, a reminder is a hop, and a pat or a treat waits: it climbs on")
+	windows[1] = _window(8, Rect2i(1260, 300, 300, 600))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+	_perch_run(brain, perches, 8.0)
+	_check(brain.perched() and brain.ledge_id() == 8 and brain.foot_x >= 1260.0 and brain.foot_y == 300.0,
+		"the window moved while it climbed, and it climbed on up it, onto its title bar where it is now (%s)" % [brain.foot_x])
+	windows[1] = _window(8, Rect2i(1200, 300, 300, 600))
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+
+	# No gravity, or a game: off the window.
+	settings.gravity = false
+	brain.update(1.0 / 60.0)
+	_check(not brain.perched() and brain.state != MateBrain.State.FALL and brain.foot_y == 300.0,
+		"with gravity switched off, it is off the window but stays where it is")
+	settings.gravity = true
+	brain.place(800.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	brain.playing = true
+	_perch_run(brain, perches, 3.0)
+	_check(not brain.perched() and brain.foot_y == 900.0 and not brain.can_climb(), "in a game, it comes down to the floor, and stays there")
+	brain.playing = false
+
+	# On its own: now and then it climbs up onto a window, and after a while it gets down again.
+	var wandering := AppSettings.new()
+	wandering.persist = false
+	var free := _standing_brain(remix, wandering, clock, conductor, 300.0, 11)
+	free.ledges = perches
+	var perched_for := 0.0
+	var times_up := 0
+	var was_up := false
+	for _i in range(60 * 60 * 12):
+		_perch_now[0] += 1.0 / 60.0
+		perches.update(1.0 / 60.0, PackedInt64Array([free.ledge_id()]) if free.perched() else PackedInt64Array(), true)
+		free.update(1.0 / 60.0)
+		if free.perched():
+			perched_for += 1.0 / 60.0
+			if not was_up:
+				times_up += 1
+		was_up = free.perched()
+	_check(times_up >= 2 and perched_for > 40.0 and perched_for < 0.6 * 12.0 * 60.0,
+		"left to itself, it climbs up onto the windows now and then (%d times, %d s of 12 minutes up there)" % [times_up, perched_for])
+
+	# Riding along, more closely: the windows as they were, and the mate sitting on one.
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+	brain.place(800.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	brain.sit()
+	_perch_run(brain, perches, Perches.MOVING_SECONDS + 0.2)
+	# A move first seen when every window is asked for is a move all the same.
+	windows[0] = _window(7, Rect2i(520, 500, 600, 300))
+	DesktopInfo.fake = {"windows": windows}
+	var x_was := brain.foot_x
+	var moving_before := perches.is_moving(7)
+	perches.refresh_soon()
+	_perch_run(brain, perches, 1.0 / 60.0)
+	_check(brain.perched() and not moving_before and perches.is_moving(7) and is_equal_approx(brain.foot_x, x_was + 20.0),
+		"a move first seen when every window is asked for has the window looked at every frame too (%s)" % [brain.foot_x - x_was])
+	_perch_run(brain, perches, Perches.MOVING_SECONDS + 0.2)
+	# Resized by its left side, the title bar under its feet stays where it was, and so does the mate.
+	var x_sat := brain.foot_x
+	for k in range(1, 21):
+		windows[0] = _window(7, Rect2i(520 + 10 * k, 500, 600 - 10 * k, 300))
+		DesktopInfo.fake = {"windows": windows}
+		_perch_run(brain, perches, 1.0 / 60.0)
+	_perch_run(brain, perches, 0.5)
+	var resized_by := brain.foot_x - x_sat
+	windows[0] = _window(7, Rect2i(750, 500, 400, 300))
+	DesktopInfo.fake = {"windows": windows}
+	_perch_run(brain, perches, 0.5)
+	_check(brain.perched() and absf(resized_by) < 0.5 and is_equal_approx(brain.foot_x, x_sat + 30.0),
+		"a window resized by its left side leaves it where it was (%+d px), and moved, carries it along (%+d px)" % [
+			resized_by, brain.foot_x - x_sat])
+	windows[0] = _window(7, Rect2i(500, 500, 600, 300))
+
+	# Its window is picked up by the title bar, which brings it to the front, and carried to where a
+	# window was in front of it: as the window begins to move, every window is asked for again, so the
+	# one that was in front no longer covers it, and the mate stays on.
+	var in_front := _window(9, Rect2i(700, 450, 400, 400))
+	DesktopInfo.fake = {"windows": [in_front, _window(7, Rect2i(200, 500, 800, 400))]}
+	perches.refresh_now()
+	brain.place(400.0, 300.0)
+	brain.drop()
+	_perch_run(brain, perches, 3.0)
+	brain.sit()
+	var sat_on := brain.perched() and brain.ledge_id() == 7 and perches.ledges_of_window(7).size() == 1
+	perches.refresh_now()  # (so the windows are not asked for again for a second, as the move begins)
+	for k in range(1, 31):
+		DesktopInfo.fake = {"windows": [_window(7, Rect2i(200 + roundi(400.0 * k / 30.0), 500, 800, 400)), in_front]}
+		_perch_run(brain, perches, 1.0 / 60.0)
+	_perch_run(brain, perches, 1.0)
+	_check(sat_on and brain.perched() and brain.ledge_id() == 7 and brain.foot_x > 750.0,
+		"its window picked up and carried under where another was in front of it, it rides along (%s)" % [brain.foot_x])
+	DesktopInfo.fake = {"windows": windows}
+	perches.refresh_now()
+
+	# Gravity switched off from the menu halfway up a window's side, or on the hop over its top: it
+	# stops there and stands upright, as any mate does without gravity; back on, down it comes.
+	for part: int in [1, 2]:
+		brain.place(1000.0, 900.0)
+		brain.update(1.0 / 60.0)
+		var set_off := brain.climb_onto(8)
+		for _i in range(60 * 15):
+			_perch_run(brain, perches, 1.0 / 60.0)
+			if brain.climbing_up() and int(brain.get("_climb_part")) == part and (part == 2 or brain.foot_y < 600.0):
+				break
+		var up_at := Vector2(brain.foot_x, brain.foot_y)
+		var on_the_way := brain.climbing_up() and up_at.y < 900.0
+		settings.set("gravity", false)
+		settings.save()
+		_perch_run(brain, perches, 3.0 / 60.0)
+		var stopped := brain.state != MateBrain.State.CLIMB
+		_perch_run(brain, perches, 0.5)
+		var standing := brain.on_floor() and absf(brain.body.spin) < 0.5 and brain.climb_target() == 0 and not brain.perched() \
+				and Vector2(brain.foot_x, brain.foot_y).distance_to(up_at) < 0.5
+		settings.gravity = true
+		seen = _perch_run(brain, perches, 3.0)
+		_check(set_off and on_the_way and stopped and standing and seen.has(MateBrain.State.FALL) and brain.foot_y == 900.0
+			and not brain.perched(), "gravity switched off %s, it stops there, upright; back on, it falls to the floor (%s, %s)" % [
+				"halfway up a window's side" if part == 1 else "on the hop over a window's top", up_at, MateBrain.State.keys()[brain.state]])
+
+	# Perching switched off while it walks over to a window to climb it (its stage hands it no ledges
+	# any more): it gives up the climb and stands there, with no script error.
+	var errors_before := _script_errors.count
+	brain.place(700.0, 900.0)
+	brain.update(1.0 / 60.0)
+	var walking := brain.climb_onto(8) and brain.state == MateBrain.State.WALK
+	_perch_run(brain, perches, 0.5)
+	brain.ledges = null
+	for _i in range(60 * 15):
+		_perch_run(brain, perches, 1.0 / 60.0)
+		if brain.state != MateBrain.State.WALK:
+			break
+	_check(walking and _script_errors.count == errors_before and brain.on_floor() and brain.state != MateBrain.State.WALK
+		and brain.state != MateBrain.State.CLIMB and brain.climb_target() == 0 and brain.foot_y == 900.0,
+		"perching switched off on its way to a window, it gives up the climb and stands there (%s, at %d)" % [
+			MateBrain.State.keys()[brain.state], brain.foot_x])
+	brain.ledges = perches
+
+	# Sent up onto a window, or down off one (from its menu, say), with another mate sitting beside it
+	# and no get-together between them yet: it goes all the way, and does not stop on the way to say
+	# hello; nor does the other one call it over.
+	var meet_ups := MeetUps.new(clock, conductor)
+	var climber := _standing_brain(remix, settings, clock, conductor, 1000.0, 3)
+	var neighbour := _standing_brain(remix, settings, clock, conductor, 1000.0, 4)
+	var both: Array[MateBrain] = [climber, neighbour]
+	neighbour.place(1000.0 - float(climber.call("_meeting_gap", neighbour)), 900.0)
+	for each in both:
+		each.ledges = perches
+		meet_ups.add(each)
+		each.sit()
+	var climbed := climber.climb_onto(8) and _perch_run_mates(both, perches, 20.0, func() -> bool: return climber.perched())
+	_check(climbed and climber.ledge_id() == 8 and climber.get("_gathering") == null,
+		"sent up onto a window with another mate sitting beside it, it climbs all the way up (%s, on %d)" % [
+			MateBrain.State.keys()[climber.state], climber.ledge_id()])
+	for each in both:
+		each.place(700.0 + (0.0 if each == climber else float(climber.call("_meeting_gap", neighbour))), 300.0)
+		each.drop()
+	var both_up := _perch_run_mates(both, perches, 5.0, func() -> bool:
+		return climber.perched() and neighbour.perched() and climber.state != MateBrain.State.FALL \
+				and neighbour.state != MateBrain.State.FALL)
+	for each in both:
+		each.leave_gathering(false)
+		each.set("_mingle_rest", 0.0)
+		each.sit()
+	var got_down := climber.get_down() and _perch_run_mates(both, perches, 20.0, func() -> bool:
+		return not climber.perched() and climber.on_floor() and climber.state != MateBrain.State.FALL)
+	_check(both_up and got_down and climber.foot_y == 900.0 and neighbour.perched(),
+		"and sent down off one with another sitting beside it up there, it gets down (%s, on %d)" % [
+			MateBrain.State.keys()[climber.state], climber.ledge_id()])
+	meet_ups.clear()
+
+	# The same with another mate beside it standing there, wanting company straight away; or sitting
+	# in its way (between it and the foot of the window, or the nearer end of its ledge), with the
+	# mates bumping into each other as in the app: it gets there, and no get-together stops it.
+	# (sent_past sends a mate up onto window 8 from 1000, whose foot is to the right, or down off
+	# window 7 from 700, whose nearer end is to the left, and says where it got to: "up on 8", "down",
+	# or what it was doing instead.)
+	var sent_past := func(up: bool, in_way: bool, standing: bool, bumping: bool) -> String:
+		var mates := MeetUps.new(clock, conductor)
+		var going := _standing_brain(remix, settings, clock, conductor, 1000.0 if up else 700.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1000.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		if not up:
+			pair.reverse()  # (going down, it comes second in the list the mates are moved and bumped in, as either may in the app)
+		# (In the way: to the right of it on the floor, to the left of it on the window.)
+		var other_x := going.foot_x + (1.0 if up == in_way else -1.0) * float(going.call("_meeting_gap", other))
+		other.place(other_x, 900.0)
+		for each in pair:
+			each.ledges = perches
+			mates.add(each)
+		if not up:
+			going.place(going.foot_x, 300.0)
+			other.place(other_x, 300.0)
+			for each in pair:
+				each.drop()
+			_perch_run_mates(pair, perches, 5.0, func() -> bool:
+				return going.perched() and other.perched() and going.state != MateBrain.State.FALL \
+						and other.state != MateBrain.State.FALL)
+		for each in pair:
+			each.leave_gathering(false)
+			each.set("_mingle_rest", 0.0)
+			each.sit()
+		if standing:
+			other.wake()
+			other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var met := [false]
+		var arrived := func() -> bool:
+			met[0] = met[0] or going.gathering() != null
+			if up:
+				return going.perched()
+			return not going.perched() and going.on_floor() and going.state != MateBrain.State.FALL
+		var set_off: bool = going.climb_onto(8) if up else going.get_down()
+		var there := set_off and _perch_run_mates(pair, perches, 20.0, arrived, bumping)
+		mates.clear()
+		if there and not met[0] and (going.ledge_id() == 8 if up else going.foot_y == 900.0 and other.perched()):
+			return "up on 8" if up else "down"
+		return "%s at %d, on %d%s" % [MateBrain.State.keys()[going.state], going.foot_x, going.ledge_id(),
+			", at a get-together" if met[0] else ""]
+	var standing_up: String = sent_past.call(true, false, true, false)
+	var standing_down: String = sent_past.call(false, false, true, false)
+	_check(standing_up == "up on 8" and standing_down == "down",
+		"with another standing beside it that wants company straight away, it climbs all the way up (%s), and gets down (%s)" % [
+			standing_up, standing_down])
+	var past_up: String = sent_past.call(true, true, false, true)
+	_check(past_up == "up on 8",
+		"sent up onto a window with another sitting in its way, the mates bumping into each other, it walks past it and climbs up (%s)" % past_up)
+	var past_down: String = sent_past.call(false, true, false, true)
+	_check(past_down == "down",
+		"and sent down off one with another sitting in its way up there, it walks past it and gets down (%s)" % past_down)
+
+	# Turned back on its way down off a window (it walked into a mate carried by the mouse, say, or
+	# one in the air), it gives that up: it may no longer walk off the end, and is not on its way.
+	var turned_back := 0
+	var still_going := 0
+	for k in range(10):
+		var walker := _standing_brain(remix, settings, clock, conductor, 800.0, 20 + k)
+		walker.ledges = perches
+		walker.place(800.0, 300.0)
+		walker.drop()
+		_perch_run(walker, perches, 3.0)
+		var going_down := walker.get_down()
+		_perch_run(walker, perches, 0.5)
+		walker.walk_blocked(walker.walking_direction())
+		if going_down and walker.state == MateBrain.State.WALK:
+			turned_back += 1
+		var along := walker.walk_span()
+		if walker.on_its_way() or along.x < 500.0 or along.y > 1100.0:
+			still_going += 1
+	_check(turned_back > 0 and still_going == 0,
+		"turned back on its way down off a window, it is no longer on its way, nor may it walk off the end (%d of 10 turned back, %d still going)" % [
+			turned_back, still_going])
+	# But one all but off the end already, past the part of the window it walks about on, goes on and
+	# hops down, rather than jumping back onto the window in one frame. (The left end of window 7 is at
+	# 500: each walker is 3 to 21 px past that part when it is turned back.)
+	var after_turned := 0.0
+	var hopped_down := 0
+	for k in range(4):
+		var walker := _standing_brain(remix, settings, clock, conductor, 650.0, 30 + k)
+		walker.ledges = perches
+		walker.place(650.0, 300.0)
+		walker.drop()
+		_perch_run(walker, perches, 3.0)
+		walker.get_down()
+		for _i in range(600):
+			_perch_run(walker, perches, 1.0 / 60.0)
+			if walker.foot_x < 500.0 + MateBrain.LEDGE_INSET * walker.height - 3.0 - 6.0 * k:
+				break
+		var was := walker.foot_x
+		walker.walk_blocked(walker.walking_direction())
+		_perch_run(walker, perches, 1.0 / 60.0)
+		after_turned = maxf(after_turned, absf(walker.foot_x - was))
+		_perch_run(walker, perches, 3.0)
+		if not walker.perched() and walker.foot_y == 900.0:
+			hopped_down += 1
+	_check(after_turned < 2.0 and hopped_down == 4,
+		"and one turned back when all but off the end goes on and hops down, rather than jumping back onto the window (%.1f px in the frame after at most, a step being 1.4; %d of 4 down)" % [
+			after_turned, hopped_down])
+
+	# But a mate thrown at one on its way, or carried into it by the mouse, still bumps into it, as
+	# before: only mates standing on the same floor pass each other. (bumped_by sends a mate up onto
+	# window 8 from 900, throws the other at it from the right or carries it into it, and says whether
+	# that one kept to its side or went through it.)
+	var bumped_by := func(carried: bool) -> String:
+		var going := _standing_brain(remix, settings, clock, conductor, 900.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1300.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		if carried:
+			pair.reverse()  # (carried, the other comes first in the list the mates are moved and bumped in, as either may in the app)
+		for each in pair:
+			each.ledges = perches
+		going.sit()
+		var not_yet := func() -> bool: return false
+		var set_off := going.climb_onto(8)
+		_perch_run_mates(pair, perches, 0.5, not_yet, true)
+		set_off = set_off and going.on_its_way()
+		var at := [going.foot_x + 160.0]
+		if carried:
+			other.begin_drag()
+			other.drag_to(at[0], 900.0)
+		else:
+			other.place(at[0], 860.0)
+			other.drop(-700.0, -60.0)
+		var through := [false]
+		var watch := func() -> bool:
+			if carried:
+				at[0] -= 150.0 / 60.0
+				other.drag_to(at[0], 900.0)
+			through[0] = through[0] or other.foot_x < going.foot_x
+			return false
+		_perch_run_mates(pair, perches, 3.0, watch, true)
+		other.end_drag()
+		if not set_off:
+			return "it did not set off"
+		return "%s, at %d; the one on its way %s at %d, on %d" % ["went through it" if through[0] else "kept to its side",
+			other.foot_x, MateBrain.State.keys()[going.state], going.foot_x, going.ledge_id()]
+	var thrown_at: String = bumped_by.call(false)
+	var carried_into: String = bumped_by.call(true)
+	_check(thrown_at.begins_with("kept") and carried_into.begins_with("kept"),
+		"a mate thrown at one on its way still bumps into it (%s), and one carried into it pushes it aside (%s)" % [
+			thrown_at, carried_into])
+
+	# Sent up onto a window whose side does not reach the floor, with another mate standing or sitting
+	# where it leaps from, or just past it towards the window, and the mates bumping into each other:
+	# it leaps past the other onto the title bar, rather than being knocked straight up by it and back
+	# down. So too past one three times its size a body past the spot, whose head is above the title
+	# bar where it comes down: it leaps past it until it lands, not only to the top of its leap. Should
+	# the window go once it has leapt, it still falls, past the other, and once down the two bump into
+	# each other again. (leapt_past sends a mate up onto window 7 from 250, with the other, 150 tall
+	# unless asked otherwise, that many of its bodies past the spot it leaps from, and says where it
+	# got to: "up on 7", or "down past it" with the window gone, or what it was doing instead.)
+	var leapt_past := func(past: float, sitting: bool, window_goes: bool = false, other_height: float = 150.0) -> String:
+		var mates := MeetUps.new(clock, conductor)
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		other.height = other_height
+		var pair: Array[MateBrain] = [going, other]
+		for each in pair:
+			each.ledges = perches
+			mates.add(each)
+			each.sit()
+		var set_off: bool = going.climb_onto(7) and going.get("_climb_how") == "leap"
+		# (The spot it leaps from is a height short of where it comes down; the window is to its right.)
+		other.place(float(going.get("_climb_x")) + past * 2.0 * MateCrowd.half_width(other), 900.0)
+		if not sitting:
+			other.wake()
+			other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var never := func() -> bool: return false
+		var there := false
+		if window_goes:
+			var leapt: bool = set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+				return going.state == MateBrain.State.FALL, true)
+			DesktopInfo.fake = {"windows": [_window(8, Rect2i(1200, 300, 300, 600))]}
+			perches.refresh_now()
+			there = leapt and _perch_run_mates(pair, perches, 5.0, func() -> bool:
+				return going.on_floor() and going.state != MateBrain.State.FALL, true)
+			var bumping_again := not MateCrowd.passing(going, other)
+			DesktopInfo.fake = {"windows": windows}
+			perches.refresh_now()
+			there = there and bumping_again and going.foot_y == 900.0 and going.foot_x > other.foot_x
+		else:
+			there = set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool: return going.perched(), true)
+			there = there and going.ledge_id() == 7 and going.foot_y == 500.0
+		_perch_run_mates(pair, perches, 1.0, never, true)
+		mates.clear()
+		var inside := MateCrowd.overlap(going, other) > 0.0 and absf(going.foot_y - other.foot_y) < MateCrowd.BODY_HEIGHT * going.height
+		if there and not inside:
+			return "down past it" if window_goes else "up on 7"
+		return "%s at %d,%d, on %d%s" % [MateBrain.State.keys()[going.state], going.foot_x, going.foot_y, going.ledge_id(),
+			", inside the other" if inside else ""]
+	var by_standing := PackedStringArray()
+	var by_sitting := PackedStringArray()
+	for past: float in [0.0, 0.5, 1.0]:
+		var stood: String = leapt_past.call(past, false)
+		var sat: String = leapt_past.call(past, true)
+		by_standing.append(stood)
+		by_sitting.append(sat)
+	_check(by_standing.count("up on 7") == 3,
+		"sent up onto a window whose side does not reach the floor, with another standing where it leaps from, half a body past it or a body past it, the mates bumping into each other, it leaps past it onto the title bar (%s)" % [
+			", ".join(by_standing)])
+	_check(by_sitting.count("up on 7") == 3, "and with another sitting there (%s)" % [", ".join(by_sitting)])
+	var past_big: String = leapt_past.call(1.0, false, false, 450.0)
+	_check(past_big == "up on 7",
+		"and past one three times its size standing a body past the spot, its head above the title bar where it comes down (%s)" % past_big)
+	var window_gone: String = leapt_past.call(0.0, false, true)
+	_check(window_gone == "down past it",
+		"its window gone once it has leapt past the other, it still falls, past it, and once down the two bump into each other again (%s)" % window_gone)
+
+	# A leap that misses is over once the leaper falls past the height of the title bar it leapt for:
+	# it falls on as any mate does, so it comes down on the head of a mate on the floor, or beside it,
+	# not inside it. Its window gone once it has leapt, with another standing where it then comes down
+	# (two and a half bodies past the spot it leaps from); or knocked back by a mate sitting on the
+	# title bar where it comes down, with another standing half a body past the spot. (missed_into
+	# sends a mate up onto window 7 from 250, and says how far it was inside the one standing on the
+	# floor as it came down there: 0 or less, it was not.)
+	var missed_into := func(past: float, window_goes: bool) -> float:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var up_there := _standing_brain(remix, settings, clock, conductor, 1400.0, 5)
+		var mates: Array[MateBrain] = [going, other]
+		for each: MateBrain in [going, other, up_there]:
+			each.ledges = perches
+		if not window_goes:
+			var alone: Array[MateBrain] = [up_there]
+			up_there.place(575.0, 300.0)  # (where the leaper comes down: half a height in from the window's left end)
+			up_there.drop()
+			_perch_run_mates(alone, perches, 3.0, func() -> bool: return false)
+			up_there.sit()
+			mates.append(up_there)
+		going.sit()
+		var set_off := going.climb_onto(7)
+		other.place(float(going.get("_climb_x")) + past * 2.0 * MateCrowd.half_width(other), 900.0)
+		other.wake()
+		other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var leapt := set_off and _perch_run_mates(mates, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL, true)
+		if window_goes:
+			DesktopInfo.fake = {"windows": [_window(8, Rect2i(1200, 300, 300, 600))]}
+			perches.refresh_now()
+		var inside := [NAN]
+		var down_yet := func() -> bool:
+			if going.state == MateBrain.State.FALL:
+				return false
+			inside[0] = MateCrowd.overlap(going, other)
+			return true
+		var came_down := leapt and _perch_run_mates(mates, perches, 5.0, down_yet, true)
+		DesktopInfo.fake = {"windows": windows}
+		perches.refresh_now()
+		return inside[0] if came_down and going.foot_y == 900.0 else NAN
+	var gone_into: float = missed_into.call(2.5, true)
+	var knocked_into: float = missed_into.call(0.5, false)
+	_check(gone_into <= 0.0 and knocked_into <= 0.0,
+		"a leap that misses comes down beside the mates on the floor, not inside them: its window gone (%.1f px into the one standing where it came down), or knocked back by one sitting on the title bar where it comes down (%.1f px)" % [
+			gone_into, knocked_into])
+
+	# Caught by the mouse in mid-leap, above the title bar, the leap is over: carried, it bumps into the
+	# mates on the floor as any carried mate does, and put down among them it bumps into them again,
+	# rather than passing them for good. (caught_up sends a mate up onto window 7 from 250, with another
+	# standing at the spot it leaps from, catches it once it is above the title bar, carries it down
+	# beside the other and lets go, and says whether the crowd lets the two pass each other then.)
+	var caught_up := func() -> String:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		for each in pair:
+			each.ledges = perches
+		going.sit()
+		var set_off := going.climb_onto(7)
+		other.place(float(going.get("_climb_x")), 900.0)
+		other.wake()
+		other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var high := set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL and going.foot_y < 500.0, true)
+		if not high:
+			return "it did not leap"
+		going.begin_drag()
+		going.drag_to(going.foot_x, going.foot_y)
+		var while_carried := MateCrowd.passing(going, other)
+		going.drag_to(other.foot_x + MateCrowd.half_width(other), 900.0)
+		_perch_run_mates(pair, perches, 0.2, func() -> bool: return false, true)
+		going.end_drag()
+		return "passing while carried %s, once put down %s (%s on %d)" % [while_carried, MateCrowd.passing(going, other),
+			MateBrain.State.keys()[going.state], going.ledge_id()]
+	var caught: String = caught_up.call()
+	_check(caught.begins_with("passing while carried false, once put down false"),
+		"caught in mid-leap and carried, it bumps into a mate on the floor again, and put down beside it, it does too (%s)" % caught)
+
+	# A mate leaping up onto a window still bumps into any mate in the air, and into those up on
+	# windows, as before: one thrown at it as it leaps, level with it, or one sitting on the title bar
+	# where it comes down. (leapt_into sends a mate up onto window 7 from 250, with nobody in its way
+	# on the floor, and says how far the two went into each other at most while the leaper was in the
+	# air, level with the other: 0 or less, they kept apart; -INF, they never met.)
+	var leapt_into := func(thrown: bool) -> float:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1400.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		var never := func() -> bool: return false
+		for each in pair:
+			each.ledges = perches
+		if not thrown:
+			other.place(575.0, 300.0)  # (where the leaper comes down: half a height in from the window's left end)
+			other.drop()
+			_perch_run_mates(pair, perches, 3.0, never, true)
+			other.sit()
+		going.sit()
+		var leapt := going.climb_onto(7) and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL, true)
+		if thrown:
+			other.place(going.foot_x + 160.0, going.foot_y)
+			other.drop(-700.0, going.velocity().y)
+		var deepest := [-INF]
+		var watch := func() -> bool:
+			if going.state == MateBrain.State.FALL and absf(going.foot_y - other.foot_y) < MateCrowd.BODY_HEIGHT * going.height:
+				deepest[0] = maxf(deepest[0], MateCrowd.overlap(going, other))
+			return false
+		_perch_run_mates(pair, perches, 3.0, watch, true)
+		return deepest[0] if leapt else NAN
+	var into_thrown: float = leapt_into.call(true)
+	var into_up_there: float = leapt_into.call(false)
+	_check(into_thrown > -INF and into_thrown <= 0.0 and into_up_there > -INF and into_up_there <= 0.0,
+		"but one leaping still bumps into a mate thrown at it (%.1f px into each other at most), and into one sitting up on the window where it comes down (%.1f px)" % [
+			into_thrown, into_up_there])
+
+	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
+	var empty := Perches.new()
+	DesktopInfo.fake = {"windows": []}
+	empty.update(0.0, PackedInt64Array(), true)
+	var alone := _standing_brain(remix, wandering, clock, conductor, 700.0, 5)
+	var beside := _standing_brain(remix, wandering, clock, conductor, 700.0, 5)
+	beside.ledges = empty
+	var same := true
+	for _i in range(60 * 120):
+		_perch_now[0] += 1.0 / 60.0
+		empty.update(1.0 / 60.0, PackedInt64Array(), false)
+		alone.update(1.0 / 60.0)
+		beside.update(1.0 / 60.0)
+		same = same and alone.foot_x == beside.foot_x and alone.state == beside.state
+	_check(same, "with no windows to perch on, a mate does exactly what it did without perching")
+
+	# How often the windows are asked for: less while nobody needs them.
+	var idle := Perches.new()
+	for _i in range(60 * 6):
+		idle.update(1.0 / 60.0, PackedInt64Array(), false)
+	var busy := Perches.new()
+	for _i in range(60 * 6):
+		busy.update(1.0 / 60.0, PackedInt64Array(), true)
+	_check(idle.polls <= 3 and busy.polls >= 6, "the windows are asked for every %d s while nobody is up on one or in the air (%d times in 6 s), every %d s otherwise (%d)" % [
+		Perches.IDLE_POLL_SECONDS, idle.polls, Perches.POLL_SECONDS, busy.polls])
+
+	# Hidden for a full-screen game, a mate has no windows looked at for it. Back when the game has
+	# gone, it has them looked at again before its next frame, as the last ones seen had the game in
+	# front of them, and it is still up on its window.
+	var app := _quiet_app()
+	var under := _window(7, Rect2i(500, 600, 900, 400))
+	DesktopInfo.fake = {"windows": [under]}
+	app.apply_perching()
+	var stage := _stage_on_two_screens(app, 900.0)
+	app.stages.append(stage)
+	stage.brain.place(900.0, 300.0)
+	stage.brain.drop()
+	for _i in range(180):
+		_perch_app_frame(app, 1.0 / 60.0)
+	stage.brain.sit()
+	var up_before := stage.brain.perched() and stage.brain.ledge_id() == 7
+	DesktopInfo.fake = {"windows": [_window(99, Rect2i(0, 0, 1920, 1080)), under]}
+	app.perches.refresh_now()  # (the windows asked for just before the game is noticed)
+	app.settings.pause_for_fullscreen = true
+	app.fullscreen = FullscreenWatch.new()
+	app.fullscreen.covered = [Rect2i(0, 0, 1920, 1080)]
+	app._apply_fullscreen()
+	var polls := app.perches.polls
+	for _i in range(150):
+		_perch_app_frame(app, 0.2)  # (30 s, at 5 frames a second)
+	_check(up_before and stage.paused and app.perches.polls == polls,
+		"hidden for a full-screen game, a mate has no windows looked at for it (%d times in 30 s)" % [app.perches.polls - polls])
+	DesktopInfo.fake = {"windows": [under]}
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	for _i in range(60):
+		_perch_app_frame(app, 1.0 / 60.0)
+	_check(not stage.paused and stage.brain.perched() and stage.brain.ledge_id() == 7,
+		"back when the game has gone, it is still up on its window (%s, %s)" % [stage.brain.foot_x, stage.brain.foot_y])
+	app.fullscreen.free()
+	app.fullscreen = null
+	stage.character.close()
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+	_check(not Perches.supported(true), "inside a room there is nothing to perch on")
+	DesktopInfo.fake = {}
+	_check(not DesktopInfo.can_see_windows() and DesktopInfo.windows().is_empty() and not DesktopInfo.window_rect(7)["shown"],
+		"without a screen (these tests) the windows cannot be seen, and none are listed")
+	for each: Perches in [perches, empty, idle, busy]:
+		each.free()
+	library.close_all()
+
+
 func _test_break_reminders() -> void:
 	print("Break reminders")
 	var fresh := BreakReminders.defaults()
@@ -2055,6 +2876,652 @@ func _test_break_reminders() -> void:
 	app.room.free()
 	app.library.close_all()
 	app.free()
+
+
+func _test_timers() -> void:
+	print("Timers and focus sessions")
+	# The lengths of a focus session, on the Settings page: made safe as they are read back, saved,
+	# and reset.
+	var lengths := AppSettings.new()
+	lengths.persist = false
+	_check(lengths.focus_minutes == Timers.DEFAULT_FOCUS and lengths.focus_break_minutes == Timers.DEFAULT_BREAK
+		and Timers.FOCUS_MINUTES.has(Timers.DEFAULT_FOCUS) and Timers.BREAK_MINUTES.has(Timers.DEFAULT_BREAK)
+		and Timers.DEFAULT_FOCUS == 25 and Timers.DEFAULT_BREAK == 5, "a focus session is 25 minutes of focus and 5-minute breaks to begin with")
+	lengths.apply({"focus_minutes": 50, "focus_break_minutes": 10.0})
+	var read := [lengths.focus_minutes, lengths.focus_break_minutes]
+	lengths.apply({"focus_minutes": 7, "focus_break_minutes": "five"})
+	lengths.apply({"focus_minutes": 61.0, "focus_break_minutes": null})
+	_check(read == [50, 10] and lengths.focus_minutes == 50 and lengths.focus_break_minutes == 10,
+		"the lengths are read back (10.0 too), and a length not offered, or not a number, is left alone: %s" % [read])
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("timer_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	lengths.persist = true
+	lengths.save(true)
+	var back := AppSettings.load_from_disk()
+	_check(back.focus_minutes == 50 and back.focus_break_minutes == 10 and back.to_dict().has("focus_break_minutes"),
+		"they are saved with the other settings and read back")
+	back.reset_to_defaults()
+	_check(back.focus_minutes == Timers.DEFAULT_FOCUS and back.focus_break_minutes == Timers.DEFAULT_BREAK, "and Reset to defaults puts them back")
+	# The day's count of stretches of focus is kept with them (see Timers.focused_today), made safe as
+	# it is read back, and not reset.
+	lengths.focused_count = 3
+	lengths.focused_day = "2026-11-30"
+	lengths.save(true)
+	var counted := AppSettings.load_from_disk()
+	counted.reset_to_defaults()
+	var kept_count := [counted.focused_count, counted.focused_day]
+	counted.apply({"focused_count": "three", "focused_day": 20261130})
+	var odd_kept := [counted.focused_count, counted.focused_day]
+	counted.apply({"focused_count": -2, "focused_day": "the day after tomorrow"})
+	_check(kept_count == [3, "2026-11-30"] and odd_kept == kept_count and counted.focused_count == 0
+		and counted.focused_day == "2026-11-30" and AppSettings.new().focused_count == 0 and AppSettings.new().focused_day == "",
+		"the day's count of stretches of focus is saved with them and read back, not reset, and made safe: %s" % [kept_count])
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+	_check(Timers.clock(0) == "0:00" and Timers.clock(59) == "0:59" and Timers.clock(61) == "1:01" and Timers.clock(1500) == "25:00"
+		and Timers.clock(5400) == "90:00" and Timers.clock(-3) == "0:00", "times as a clock shows them")
+	var unlabelled := PackedStringArray()
+	for preset: Array in Timers.PRESETS:
+		for key: String in ["menu.timer_%s" % preset[0], "timer.done_%s" % preset[0]]:
+			if not Labels.DEFAULTS.has(key):
+				unlabelled.append(key)
+	_check(unlabelled.is_empty() and Timers.MINUTES[0] == 1 and Timers.MINUTES.has(60),
+		"1 to 60 minutes, and every timer for something has its menu item and what it says: missing %s" % [unlabelled])
+
+	# A mate on the desktop, with somebody at the computer.
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var brain := stage.brain
+	var timers := app.mate_timers()
+	var breaks := app.break_reminders()
+	DesktopInfo.fake = {"input": 0.0}
+	_check(timers != null and app.timers == timers and timers.get_parent() == app and app.mate_timers() == timers,
+		"the app has its timers, once")
+	var note_text := func() -> String: return str(stage.view.get("_note_text"))
+	var note_title := func() -> String: return str(stage.view.get("_note_title"))
+	var says := Labels.text("break.title", {"name": stage.character.display_name})
+
+	# A plain timer, and its chip: part of the mate's picture, changing with the whole seconds shown.
+	var bare := stage.view.picture()
+	var countdown := timers.start(brain, 5)
+	_check(timers.of(brain) == countdown and stage.view.timer == countdown and countdown.chip == "5:00"
+		and countdown.phase == Timers.Phase.TIMER and not timers.ringing(brain) and not stage.view.announcing()
+		and bare.looks_different(stage.view.picture()), "a 5-minute timer starts on the mate, with no fuss: its chip says 5:00, drawn at once")
+	timers.tick(60.0)
+	stage.view.set("_chip_drawn", countdown.serial)  # (as if drawn: nothing is drawn without a screen)
+	var shown := stage.view.picture()
+	timers.tick(0.4)
+	var unchanged := not shown.looks_different(stage.view.picture())
+	timers.tick(0.6)
+	var waits := not shown.looks_different(stage.view.picture())
+	OS.delay_msec(MateView.CHIP_WAIT_MS + 30)
+	var late := stage.view.picture()
+	_check(unchanged and waits and countdown.chip == "3:59" and late.late and shown.looks_different(late) and not late.lively
+		and stage.view.shows_timer(), "the chip says something new with each whole second; that waits to be drawn along with the mate, and is drawn by itself after %d ms at most, never on every frame" % MateView.CHIP_WAIT_MS)
+	var sub := _submenu_texts(stage, Labels.text("menu.timer"))
+	timers.add_minutes(brain)
+	var added := _submenu_texts(stage, Labels.text("menu.timer"))
+	_check(sub == PackedStringArray(["3:59 left", "Add 5 minutes", "Cancel the timer"]) and added[0] == "8:59 left"
+		and is_equal_approx(countdown.left, 539.0), "while it counts, Timer has the time left, Add 5 minutes and Cancel the timer: %s" % [sub])
+	timers.stop(brain)
+	_check(timers.of(brain) == null and stage.view.timer == null and not stage.view.shows_timer(), "Cancel the timer: it goes, and its chip")
+	var texts := _menu_texts(stage)
+	var idle := _submenu_texts(stage, Labels.text("menu.timer"))
+	_check(texts.find("Timer") == texts.find("Remind me to take breaks") + 1 and idle == PackedStringArray(["1 minute",
+		"3 minutes", "5 minutes", "10 minutes", "15 minutes", "20 minutes", "25 minutes", "30 minutes", "45 minutes", "60 minutes",
+		"", "Tea (4 minutes)", "Pasta (10 minutes)", "Power nap (20 minutes)", "", "Focus session (25 + 5 minutes)"]),
+		"Timer comes after Remind me to take breaks, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
+
+	# Counting is resting: a minute with a timer costs no more drawing than one without, as the chip
+	# is drawn along with the mate's own frames. (The mate is woken before the second minute: awake for
+	# two minutes, it might take a nap of its own, see MateBrain._choose_next.)
+	for i in range(90):
+		stage.view._process(1.0 / 30.0)
+		stage._process(1.0 / 30.0)
+	var plain := _timer_minute(stage, timers)
+	brain.wake()
+	timers.start(brain, 25)
+	var counting := _timer_minute(stage, timers)
+	print("        (a minute standing about: drawn %d times; with a timer counting down: %d, its chip changing %d times, %d drawings for the chip alone)"
+		% [plain["redraws"], counting["redraws"], counting["chips"], counting["for_chip"]])
+	_check(plain["busiest"] == 1 and counting["busiest"] == 1 and stage.activity() == 1
+		and BuddyDesktopApp.choose_frame_rate(60, false, stage.activity(), false) == 30,
+		"counting down, the mate still rests: the frame-rate governor sees activity %d, and draws 30 frames a second" % counting["busiest"])
+	_check(counting["chips"] <= 61 and counting["chips"] >= 59 and counting["for_chip"] <= 2 and plain["for_chip"] == 0,
+		"its chip says something new once a second (%d times in a minute), drawn along with the mate's own frames: %d of its %d drawings were for the chip alone"
+			% [counting["chips"], counting["for_chip"], counting["redraws"]])
+	stage.start_nap()
+	var asleep := _timer_minute(stage, timers)
+	_check(brain.state == MateBrain.State.SLEEP and asleep["busiest"] == 0
+		and BuddyDesktopApp.choose_frame_rate(60, false, stage.activity(), false) == 15,
+		"a mate asleep with a timer counting stays asleep, and the app rests as for any nap (activity %d)" % asleep["busiest"])
+	brain.wake()
+
+	# It rings: a dance, confetti and a note, and its menu starts with the answers.
+	timers.start(brain, 1)
+	for i in range(11):
+		timers.tick(5.0)
+	var waited := not timers.ringing(brain) and not stage.view.announcing() and timers.of(brain).chip == "0:05"
+	timers.tick(5.0)
+	var confetti := brain.particles.items.any(func(p: Particle) -> bool: return p.kind == Particle.Kind.CONFETTI)
+	_check(waited and timers.ringing(brain) and stage.ringing() and stage.reminding() and note_text.call() == "Time's up!"
+		and note_title.call() == says and brain.is_dancing() and confetti and not stage.view.shows_timer(),
+		"after a minute it rings: \"%s\", a little dance and confetti (the chip waits under the note)" % note_text.call())
+	texts = _menu_texts(stage)
+	_check(texts[0] == "Stop the timer" and texts[1] == "Ring again in 5 minutes" and texts[2] == ""
+		and not texts.has(Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES}))
+		and _submenu_texts(stage, Labels.text("menu.timer"))[0] == "1 minute",
+		"its menu starts with Stop the timer and Ring again in 5 minutes, not a break reminder's: %s" % [texts.slice(0, 3)])
+	# Not stopped, it rings again now and then while somebody is at the computer, then keeps quiet.
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	var quiet_chip := stage.view.shows_timer() and timers.of(brain).chip == Labels.text("timer.done")
+	timers.tick(Timers.RING_EVERY - 1.0)
+	var not_yet := not stage.view.announcing()
+	timers.tick(1.0)
+	_check(quiet_chip and not_yet and stage.ringing() and timers.of(brain).rings == 2 and note_text.call() == "Time's up!",
+		"once its note has gone the chip says Time's up!, and a minute later it rings again")
+	DesktopInfo.fake = {"input": 400.0}
+	stage.view._process(Timers.NOTE_SECONDS)
+	timers.tick(Timers.RING_EVERY + 5.0)
+	var away_quiet := not stage.view.announcing() and timers.of(brain).rings == 2
+	DesktopInfo.fake = {"input": 0.0}
+	timers.tick(1.0)
+	_check(away_quiet and stage.view.announcing() and timers.of(brain).rings == 3,
+		"while nobody is at the computer it waits, and rings again as soon as somebody is back")
+	for i in range(Timers.MOST_RINGS + 2):
+		stage.view._process(Timers.NOTE_SECONDS)
+		timers.tick(Timers.RING_EVERY)
+	_check(timers.of(brain).rings == Timers.MOST_RINGS and not stage.view.announcing() and timers.ringing(brain)
+		and timers.of(brain).chip == "Time's up!", "after %d rings it keeps quiet, its chip still saying Time's up!" % Timers.MOST_RINGS)
+	timers.snooze(brain)
+	_check(not timers.ringing(brain) and timers.of(brain).chip == "5:00" and timers.of(brain).phase == Timers.Phase.TIMER,
+		"Ring again in 5 minutes: it counts 5 minutes down")
+	for i in range(60):
+		timers.tick(5.0)
+	stage.set("_pressed", true)
+	stage.call("_finish_press", true)
+	_check(timers.of(brain) == null and stage.view.timer == null and not timers.ringing(brain) and not stage.reminding(),
+		"a click on the mate stops the timer, and its note goes")
+	_run_stage(stage, 4.0)
+
+	# A timer for something says what is ready; a power nap has the mate nap too, until it rings.
+	timers.start(brain, 4, "tea")
+	for i in range(48):
+		timers.tick(5.0)
+	var tea: bool = note_text.call() == "Your tea is ready!"
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 2.0)
+	var napping := brain.state == MateBrain.State.SLEEP and stage.activity() == 0
+	for i in range(240):
+		timers.tick(5.0)
+	_check(tea and napping and brain.state != MateBrain.State.SLEEP and note_text.call() == "Nap's over! Rise and shine.",
+		"a tea timer says the tea is ready; on a power nap the mate naps too, and wakes up as it rings")
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+
+	# Stepping aside for a full-screen game, it rings once the mate is back; hiding in a game of hide
+	# and seek, the game ends so that it can be seen.
+	timers.start(brain, 1)
+	stage.paused = true
+	for i in range(14):
+		timers.tick(5.0)
+	var held := not timers.ringing(brain) and not stage.view.announcing() and timers.of(brain).left == 0.0
+	stage.paused = false
+	timers.tick(1.0)
+	_check(held and timers.ringing(brain) and stage.view.announcing(), "a timer due while its mate steps aside for a full-screen game rings once it is back")
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	timers.start(brain, 1)
+	app.hide_and_seek = HideAndSeek.new(HideAndSeek.Mode.PLAYER, brain)
+	brain.hide_away()
+	var hid := brain.hidden
+	for i in range(12):
+		timers.tick(5.0)
+	_check(hid and app.hide_and_seek == null and not brain.hidden and timers.ringing(brain) and stage.view.announcing(),
+		"one due while its mate hides in hide and seek ends the game, and the mate comes out to ring")
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+
+	# A focus session: focus, then the mate calls a break (in its buddy's own words), then it calls the
+	# player back, and the next stretch starts when they say so. Meanwhile the break reminders wait.
+	BreakReminders.change(app.settings, "kori", {"on": true, "minutes": 15})
+	breaks.restart("kori")
+	var focus := timers.start_focus(brain)
+	texts = _menu_texts(stage)
+	_check(focus.phase == Timers.Phase.FOCUS and focus.chip == "Focus 25:00" and note_text.call() == "Let's focus for 25 minutes!"
+		and timers.focusing() and not timers.ringing(brain) and stage.ringing() and texts[0] != "Stop the timer"
+		and texts[0] != "5 more minutes of focus" and not texts.has(Labels.text("menu.break_snooze", {"minutes": BreakReminders.SNOOZE_MINUTES})),
+		"a focus session starts with 25 minutes of focus, and a word from the mate (its menu offering no answers): %s" % [texts.slice(0, 2)])
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	var reminded := false
+	for i in range(299):
+		timers.tick(5.0)
+		breaks.tick(5.0)
+		reminded = reminded or stage.view.announcing()
+	_check(not reminded and focus.chip == "Focus 0:05" and absf(breaks.seconds_left("kori") - 15 * 60.0) < 1.0,
+		"25 minutes of focus, and the break reminder (every 15 minutes) waits: it has not counted (%d s left)" % breaks.seconds_left("kori"))
+	timers.tick(5.0)
+	confetti = brain.particles.items.any(func(p: Particle) -> bool: return p.kind == Particle.Kind.CONFETTI)
+	_check(focus.phase == Timers.Phase.BREAK and note_title.call() == "Break time: 5 minutes"
+		and note_text.call() == BreakReminders.message_for("kori") and timers.focused_today() == 1 and timers.ringing(brain) and confetti
+		and focus.chip == "Break 5:00", "then the mate calls a 5-minute break, in Kori's own words, with confetti: \"%s\"" % note_text.call())
+	texts = _menu_texts(stage)
+	_check(texts[0] == "5 more minutes of focus" and texts[1] == "End the focus session",
+		"its menu starts with 5 more minutes of focus and End the focus session: %s" % [texts.slice(0, 2)])
+	timers.snooze(brain)
+	var more := focus.phase == Timers.Phase.FOCUS and focus.chip == "Focus 5:00"
+	for i in range(60):
+		timers.tick(5.0)
+	_check(more and focus.phase == Timers.Phase.BREAK and timers.focused_today() == 1,
+		"5 more minutes of focus, then the break, the stretch of focus not counted twice")
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	for i in range(59):
+		timers.tick(5.0)
+		breaks.tick(5.0)
+	var breaking := focus.phase == Timers.Phase.BREAK and focus.chip == "Break 0:05" and not timers.ringing(brain)
+	timers.tick(5.0)
+	_check(breaking and focus.phase == Timers.Phase.READY and note_text.call() == Labels.text("timer.break_over")
+		and focus.chip == "Ready?" and timers.ringing(brain) and not timers.focusing(),
+		"after the break it calls the player back: \"%s\"" % note_text.call())
+	texts = _menu_texts(stage)
+	var ready_sub := _submenu_texts(stage, Labels.text("menu.timer"))
+	breaks.tick(5.0)
+	_check(texts[0] == "Start the next focus session" and texts[1] == "End the focus session"
+		and ready_sub == PackedStringArray(["Start the next focus session", "End the focus session", "", "Focus sessions today: 1"])
+		and breaks.seconds_left("kori") < 15 * 60.0 - 1.0,
+		"it waits for the player, its menu starting with Start the next focus session, and the break reminders count again: %s" % [ready_sub])
+	stage.set("_pressed", true)
+	stage.call("_finish_press", true)
+	_check(focus.phase == Timers.Phase.FOCUS and is_equal_approx(focus.left, 25 * 60.0) and note_text.call() == "Let's focus for 25 minutes!"
+		and _submenu_texts(stage, Labels.text("menu.timer")) == PackedStringArray(["Focus: 25:00 left", "Take the break now",
+			"End the focus session", "", "Focus sessions today: 1"]), "a click on it starts the next stretch of focus")
+	timers.skip(brain)
+	_check(focus.phase == Timers.Phase.BREAK and timers.focused_today() == 1 and _submenu_texts(stage, Labels.text("menu.timer"))[1] == "Start focusing now",
+		"Take the break now: the break starts, and that stretch is not counted")
+	DesktopInfo.fake = {"input": 120.0}
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	for i in range(60):
+		timers.tick(5.0)
+	var waiting := focus.phase == Timers.Phase.READY and focus.calling and not stage.view.announcing()
+	DesktopInfo.fake = {"input": 0.0}
+	timers.tick(1.0)
+	_check(waiting and not focus.calling and note_text.call() == Labels.text("timer.break_over"),
+		"away from the computer when the break ends, it calls only once somebody is back")
+	timers.skip(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	timers.tick(5.0)
+	timers.tick(Timers.SLEPT_SECONDS + 60.0)
+	_check(focus.phase == Timers.Phase.READY and stage.view.announcing() and note_text.call() == Labels.text("timer.break_over"),
+		"the computer asleep during focus: that was a break, and the session waits for the player")
+
+	# One focus session at a time; a timer on another mate meanwhile; mates that go take theirs.
+	var other_window := Window.new()
+	var other := MateStage.new()
+	other.setup(app, other_window, MateSettings.new("ember"))
+	app.stages.append(other)
+	other._update_world()
+	other.brain.place(900.0, other.brain.floor_y)
+	other.brain.wake()
+	timers.start_focus(other.brain)
+	_check(timers.of(brain) == null and stage.view.timer == null and timers.of(other.brain).phase == Timers.Phase.FOCUS,
+		"one focus session at a time: starting one on another mate ends the first")
+	timers.start(brain, 3)
+	_check(timers.countdowns.size() == 2 and timers.focusing(), "a timer counts on one mate while another has the focus session")
+	app.stages.erase(other)
+	timers.tick(1.0)
+	_check(timers.countdowns.size() == 1 and timers.of(brain) != null and not timers.focusing(), "a mate that goes takes its countdown with it")
+
+	# A power nap goes with its timer: Add 5 minutes has the mate sleep on (the same nap, not another
+	# one counted), until the timer wakes it as it rings; Cancel the timer wakes it, unless it has been
+	# put to bed, or to sleep again, since.
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	var naps := app.achievements.value("naps")
+	var nap := timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 1.0)
+	timers.add_minutes(brain)
+	var one_nap := app.achievements.value("naps") == naps + 1
+	var slept := 0
+	while brain.state == MateBrain.State.SLEEP and slept < 1600:
+		for i in range(10):
+			brain.update(0.1)  # (a second of the mate's own time: it takes a tenth at most at once)
+		timers.tick(1.0)
+		slept += 1
+	_check(one_nap and slept == 1500 and nap.ringing and nap.left == 0.0,
+		"Add 5 minutes on a power nap: the mate naps on, the same nap, and wakes as the timer rings after 25 minutes (it woke after %d s)" % slept)
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 2.0)
+	var dozed := brain.state == MateBrain.State.SLEEP
+	timers.stop(brain)
+	var woken := brain.state != MateBrain.State.SLEEP
+	_run_stage(stage, 2.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 1.0)
+	brain.go_to_bed()
+	_run_stage(stage, 1.0)
+	timers.stop(brain)
+	var stays_in_bed := brain.in_bed()
+	brain.wake()
+	_run_stage(stage, 2.0)
+	timers.start(brain, 20, Timers.NAP)
+	_run_stage(stage, 1.0)
+	brain.wake()
+	brain.sleep(30.0)
+	timers.stop(brain)
+	var sleeps_on := brain.state == MateBrain.State.SLEEP
+	brain.wake()
+	_run_stage(stage, 2.0)
+	_check(dozed and woken and stays_in_bed and sleeps_on,
+		"Cancel the timer on a power nap wakes the mate; one put to bed since, or to sleep again, sleeps on")
+
+	# On a phone or the web the app does not run at all while it is out of sight, so a long wait
+	# between two counts is time that went by: a stretch of focus goes on through it, or is counted
+	# and its break called, a break over too calling the player back. On a computer that long a wait
+	# is the computer asleep: a break, and the session waits for the player.
+	DesktopInfo.fake = {"input": 0.0}
+	timers.stops_out_of_sight = true
+	var today := timers.focused_today()
+	var away := timers.start_focus(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	timers.tick(10.0 * 60.0)
+	var focusing_on := away.phase == Timers.Phase.FOCUS and away.chip == "Focus 15:00"
+	timers.stops_out_of_sight = false
+	timers.tick(10.0 * 60.0)
+	_check(focusing_on and away.phase == Timers.Phase.READY and timers.focused_today() == today,
+		"on a phone, 10 minutes out of sight in a stretch of focus are 10 minutes of it; on a computer, a wait that long is the computer asleep, a break")
+	timers.stops_out_of_sight = true
+	timers.skip(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	brain.particles.items.clear()
+	timers.tick(26.0 * 60.0)
+	confetti = brain.particles.items.any(func(p: Particle) -> bool: return p.kind == Particle.Kind.CONFETTI)
+	_check(away.phase == Timers.Phase.BREAK and away.chip == "Break 4:00" and timers.focused_today() == today + 1
+		and note_title.call() == "Break time: 5 minutes" and note_text.call() == BreakReminders.message_for("kori") and confetti,
+		"26 minutes out of sight in 25 minutes of focus: the stretch is counted and the break called, its first minute gone (%s)" % away.chip)
+	timers.skip(brain)
+	stage.view._process(Timers.START_SECONDS + 1.0)
+	timers.tick(40.0 * 60.0)
+	_check(away.phase == Timers.Phase.READY and timers.focused_today() == today + 2 and note_text.call() == Labels.text("timer.break_over")
+		and timers.ringing(brain), "40 minutes out of sight: that stretch is counted too, and with its break over the mate calls the player back")
+	timers.stops_out_of_sight = false
+
+	# The day's count of stretches of focus is kept with the settings: a new Timers with the same
+	# settings (as after a restart) has it on the same day, and another day starts from 0.
+	var restarted := Timers.new()
+	restarted.app = app
+	var same_day := restarted.focused_today() == today + 2 and app.settings.focused_count == today + 2
+	app.settings.focused_day = "2001-01-01"
+	var next_day := restarted.focused_today() == 0
+	timers.skip(brain)
+	for i in range(300):
+		timers.tick(5.0)
+	_check(same_day and next_day and timers.focused_today() == 1 and restarted.focused_today() == 1
+		and app.settings.focused_day == Time.get_date_string_from_system(),
+		"a restart keeps the day's count of stretches of focus (%d), and on another day it starts again from 0" % (today + 2))
+	restarted.free()
+	timers.stop(brain)
+	_run_stage(stage, 4.0)
+
+	# The settings saved at the end of a stretch of focus are passed on, as after any change
+	# (AppSettings.changed: BuddyDesktopApp.apply_settings), and the app asks again which mates are in
+	# a full-screen game's way. A mate stepped aside for a game on the other screen stays aside, with its
+	# window off the screen, as the main window's is where it cannot be minimised.
+	# What this reaches: the app deciding by MateStage.screen_rect() while the window is off the screen.
+	# What it cannot: the main window. This app is not in the scene tree, so the stage has a window of
+	# its own, which set_paused hides, and its move off the screen is made here by hand, after
+	# set_paused: how and when set_paused moves the main window is not run. The desktop tour does that,
+	# with the app's real main window (_aside_for_games in tests/desktop/desktop_tour.gd).
+	var games := _quiet_app()
+	games.settings.changed.connect(games.apply_settings)  # (as BuddyDesktopApp._watch_settings has it)
+	var aside := _stage_on_two_screens(games, 600.0)
+	var focuser := _stage_on_two_screens(games, 2500.0)
+	games.stages.append_array([aside, focuser])
+	for i in range(60):
+		focuser._process(1.0 / 60.0)  # (it lands on the right-hand screen)
+	games.settings.pause_for_fullscreen = true
+	games.fullscreen = FullscreenWatch.new()
+	games.fullscreen.covered = [Rect2i(0, 0, 1920, 1080)]
+	games._apply_fullscreen()
+	var in_the_way := aside.screen_rect()
+	aside.window.size = Vector2i.ONE  # (as set_paused moves the main window off the screen)
+	aside.window.position = Vector2i(-20000, -20000)
+	var stretch := games.mate_timers().start_focus(focuser.brain)
+	stretch.left = 1.0
+	games.timers.tick(2.0)
+	_check(aside.paused and not focuser.paused and stretch.phase == Timers.Phase.BREAK and games.timers.focused_today() == 1
+		and aside.screen_rect() == in_the_way,
+		"a stretch of focus ends, and the settings are saved and passed on: a mate stepped aside for a full-screen game stays aside, its window off the screen as the main window's is")
+	games.fullscreen.covered = []
+	games._apply_fullscreen()
+	_check(not aside.paused and aside.screen_rect() == in_the_way and Rect2i(aside.window.position, aside.window.size) == in_the_way,
+		"and once the game has gone it is back where it was: %s" % aside.screen_rect())
+	games.timers.stop_all()
+	games.fullscreen.free()
+	games.fullscreen = null
+	for each: MateStage in [aside, focuser]:
+		each.window.free()
+	games.library.close_all()
+	games.free()
+
+	# The main window's mate removed (BuddyDesktopApp.remove_mate: the last mate moves into the main
+	# window, which cannot close): the note of a ring on the mate that went does not stay behind, and
+	# the mate that moves in brings its own along, ring, waiting notes and all.
+	var main := _timer_stage(app, "kori", 500.0)
+	var mover := _timer_stage(app, "ember", 700.0)
+	var ringer := _timer_stage(app, "hana", 900.0)
+	timers.start(main.brain, 1)
+	for i in range(12):
+		timers.tick(5.0)
+	main.announce("Achievement unlocked", "Waiting")
+	var main_rang := main.ringing() and main.view.announcing() and (main.get("_waiting_notes") as Array).size() == 1
+	var moved_in := mover.brain
+	_move_into_main_window(app, main, mover)
+	_check(main_rang and main.brain == moved_in and not main.view.announcing() and not main.ringing() and not main.reminding()
+		and (main.get("_waiting_notes") as Array).is_empty() and not timers.ringing(main.brain),
+		"the main window's mate removed while it rings: the mate that moves in shows no note of the ring that went")
+	timers.start(ringer.brain, 1)
+	for i in range(12):
+		timers.tick(5.0)
+	ringer.view._process(3.0)
+	ringer.announce("Achievement unlocked", "Waiting")
+	var left := float(ringer.view.get("_note_left"))
+	_move_into_main_window(app, main, ringer)
+	_check(main.ringing() and timers.ringing(main.brain) and str(main.view.get("_note_text")) == "Time's up!"
+		and str(main.view.get("_note_title")) == Labels.text("break.title", {"name": ringer.character.display_name})
+		and is_equal_approx(float(main.view.get("_note_left")), left) and is_equal_approx(float(main.view.get("_note_age")), 3.0)
+		and (main.get("_waiting_notes") as Array).size() == 1 and _menu_texts(main)[0] == "Stop the timer",
+		"a mate that rings brings its note into the main window, as far on as it was, with the notes waiting after it")
+	timers.stop(main.brain)
+	for each: MateStage in [main, mover, ringer]:
+		app.stages.erase(each)
+		each.window.free()
+		each.free()
+
+	# The timer's chip sits above the mate's hat, however tall the hat, and inside its window: worked
+	# out as TimerChip.draw does, against the hat's shapes as they are drawn, on a mate in a window of
+	# its own on the desktop.
+	var desk_app := _quiet_app()
+	var desk := _stage_on_two_screens(desk_app, 600.0)
+	desk_app.stages.append(desk)
+	var desk_timer := desk_app.mate_timers().start(desk.brain, 5)
+	var covered := PackedStringArray()
+	for hat: String in ["chef", "top_hat", "witch", "party", "santa"]:
+		desk.set_hat(hat)
+		for i in range(3):
+			desk._process(1.0 / 60.0)
+		var window_box := Rect2(Vector2.ZERO, Vector2(desk.window.size))
+		var chip := TimerChip.box(desk_timer, desk.view.chip_point(), desk.view.character_height, window_box.size)
+		var hat_box := _drawn_hat_box(desk.view)
+		if not desk.view.shows_timer() or hat_box.size.y <= 0.0 or chip.intersects(hat_box) or not window_box.encloses(chip):
+			covered.append("%s: chip %s, hat %s, window %s" % [hat, chip, hat_box, window_box.size])
+	_check(covered.is_empty(), "the chip is above the mate's hat, inside its window, in every tall hat: %s" % [covered])
+	desk.window.free()
+	desk_app.library.close_all()
+	desk_app.free()
+
+	# A chip is drawn from what is kept of it for its wording and size, moved to where it goes:
+	# exactly the shapes worked out afresh there. One kept chip does for every time with as many
+	# figures; at most KEPT_CHIPS are kept, the one kept longest let go of first.
+	var kinds: Array[Timers.Countdown] = []
+	for kind: Array in [[Timers.Phase.TIMER, "24:59", false], [Timers.Phase.TIMER, "Time's up!", true],
+			[Timers.Phase.FOCUS, "Focus 9:59", false], [Timers.Phase.BREAK, "Break 4:59", true], [Timers.Phase.READY, "Ready?", false]]:
+		var each := Timers.Countdown.new()
+		each.phase = kind[0]
+		each.chip = kind[1]
+		each.ringing = kind[2]
+		kinds.append(each)
+	var differ := PackedStringArray()
+	var room := Vector2(640.0, 480.0)
+	for each in kinds:
+		for h: float in [60.0, 150.0, 260.0]:
+			var size := TimerChip.text_size(h)
+			for at: Vector2 in [Vector2(320.0, 240.0), Vector2(1.0, 3.0), Vector2(700.0, 900.0), Vector2(200.5, 100.25)]:
+				var box := TimerChip.box(each, at, h, room)
+				var copy := ShapeBatch.new()
+				copy.add_batch(TimerChip.kept(each, size).shapes, Transform2D(0.0, box.position))
+				var fresh := TimerChip.work_out(each, size, box.position).shapes
+				var close := copy.vertices.size() == fresh.vertices.size() and Rect2(Vector2.ZERO, room).encloses(box)
+				for i in range(mini(copy.vertices.size(), fresh.vertices.size())):
+					close = close and copy.vertices[i].is_equal_approx(fresh.vertices[i])
+				if not close or copy.colors != fresh.colors or copy.indices != fresh.indices or copy.shapes != fresh.shapes:
+					differ.append("%s, %d tall, at %s" % [each.chip, h, at])
+	var later := Timers.Countdown.new()
+	later.chip = "13:07"
+	var once := TimerChip.kept(kinds[0], 13) == TimerChip.kept(later, 13) and TimerChip.kept(kinds[0], 13) != TimerChip.kept(kinds[0], 14) \
+		and TimerChip.kept(kinds[0], 13) != TimerChip.kept(kinds[2], 13)
+	var made := []
+	var odd: Array[Timers.Countdown] = []
+	for i in range(TimerChip.KEPT_CHIPS + 3):
+		var each := Timers.Countdown.new()
+		each.chip = "x".repeat(i + 1)
+		odd.append(each)
+		made.append(TimerChip.kept(each, 11))
+	var latest_kept := TimerChip._kept.size() == TimerChip.KEPT_CHIPS
+	for i in range(3, TimerChip.KEPT_CHIPS + 3):
+		latest_kept = latest_kept and TimerChip.kept(odd[i], 11) == made[i]
+	_check(differ.is_empty() and once and latest_kept and TimerChip.kept(odd[0], 11) != made[0],
+		"a chip is drawn from what is kept of it for its wording and size, exactly as if worked out afresh, and %d at most are kept, the oldest let go of first: %s"
+			% [TimerChip.KEPT_CHIPS, differ])
+
+	# A build without timers: no menu, no service, and what counted stops.
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["timers"]))
+	var without := _menu_texts(stage)
+	var none := app.mate_timers() == null and app.timers == null
+	BuddyConfig.use(original)
+	_check(none and stage.view.timer == null and not without.has("Timer") and not without.has("1 minute"),
+		"a build without timers has no Timer menu and no timers, and one counting stops")
+	_check(app.mate_timers() != null and _menu_texts(stage).has("Timer"), "and with them again, the menu has Timer")
+	DesktopInfo.fake = {}
+	app.timers.stop_all()
+	for each in [stage, other]:
+		each.character.close()
+		each.free()
+	window.free()
+	other_window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## Runs [param stage] for [param seconds] at 30 frames a second (its note counting down too).
+func _run_stage(stage: MateStage, seconds: float) -> void:
+	for i in range(roundi(seconds * 30.0)):
+		stage.view._process(1.0 / 30.0)
+		stage._process(1.0 / 30.0)
+
+
+## A minute of [param stage]'s mate at 30 frames a second, with [param timers] counting once a second
+## as the app's own timer does (out of step with the mate's own frames): how often the mate was
+## drawn ("redraws"), how many of those were for its timer's chip alone ("for_chip"), how busy it
+## was at most for the frame-rate governor ([method MateStage.activity]), and how often its chip
+## said something new ("chips").
+func _timer_minute(stage: MateStage, timers: Timers) -> Dictionary:
+	var drawn := stage.redraw_count
+	var busiest := -1
+	var changes := 0
+	var for_chip := 0
+	var last := -1
+	for frame in range(60 * 30):
+		if frame % 30 == 16:
+			timers.tick(1.0)
+		var before: MatePicture = stage.get("_shown")
+		var count := stage.redraw_count
+		stage.view._process(1.0 / 30.0)
+		stage._process(1.0 / 30.0)
+		if stage.redraw_count > count:
+			# (Nothing is drawn without a screen: the chip it would have drawn is noted as drawn.)
+			stage.view.set("_chip_drawn", stage.view.timer.serial if stage.view.shows_timer() else -1)
+			var now: MatePicture = stage.get("_shown")
+			if before != null and now != null:
+				# Drawn for the chip alone if, the chip apart, nothing would have looked different.
+				var chip_apart := MatePicture.new()
+				chip_apart.lively = now.lively
+				chip_apart.key = now.key
+				chip_apart.whole = now.whole
+				chip_apart.parts = now.parts
+				chip_apart.soon = before.soon
+				if not before.looks_different(chip_apart):
+					for_chip += 1
+		busiest = maxi(busiest, stage.activity())
+		var chip := stage.view.timer.serial if stage.view.shows_timer() else -1
+		if chip != last and chip >= 0:
+			changes += 1
+		last = chip
+	return {"redraws": stage.redraw_count - drawn, "for_chip": for_chip, "busiest": busiest, "chips": changes}
+
+
+## A mate of [param id] in [param app]'s room, set up as [method _test_timers]' own mate is: in a
+## window of its own, awake, standing at [param x].
+func _timer_stage(app: BuddyDesktopApp, id: String, x: float) -> MateStage:
+	var stage := MateStage.new()
+	stage.setup(app, Window.new(), MateSettings.new(id))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(x, stage.brain.floor_y)
+	stage.brain.wake()
+	return stage
+
+
+## What [method BuddyDesktopApp.remove_mate] does when the mate in the main window goes (the main
+## window cannot close while the app runs): [param last] moves into [param main]'s window, its
+## timer's chip and all, and lets go of its own.
+func _move_into_main_window(app: BuddyDesktopApp, main: MateStage, last: MateStage) -> void:
+	if app.timers != null:
+		app.timers.drop(main.brain)
+	main.take_over_from(last)
+	main.view.fishing = last.view.fishing
+	main.view.timer = last.view.timer
+	app.stages.erase(last)
+	last.brain = null
+
+
+## The box round [param view]'s hat as it is drawn now (the shapes [method MateView._draw] adds for
+## it), in the window's pixels: empty with no hat.
+func _drawn_hat_box(view: MateView) -> Rect2:
+	var shapes: ShapeBatch = view.get("_shapes")
+	shapes.clear()
+	view.call("_add_hat", view.character_height, view.feet_in_window(), view.current_frame())
+	var box := Rect2()
+	if not shapes.vertices.is_empty():
+		box = Rect2(shapes.vertices[0], Vector2.ZERO)
+		for corner in shapes.vertices:
+			box = box.expand(corner)
+	shapes.clear()
+	return box
 
 
 # ---- Reminders and the calendar ---------------------------------------------------------------
@@ -2576,6 +4043,7 @@ func _test_reminder_book() -> void:
 	var file := FileAccess.open(ReminderBook.file_path, FileAccess.WRITE)
 	file.store_string("{ this is not json")
 	file.close()
+	print("  (Godot prints an error about the reminders file next: it is damaged on purpose.)")
 	var fresh := ReminderBook.load_from_disk()
 	_check(fresh.reminders.is_empty() and FileAccess.file_exists(ReminderBook.file_path + ".unreadable"), "a book that cannot be read is kept, not written over")
 	ReminderBook.file_path = real_file
@@ -2633,6 +4101,8 @@ func _test_reminders() -> void:
 	app.settings.wander = false
 	app.settings.auto_dance = false
 	app.settings.auto_actions = false
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
 	app.room = MateRoom.new()
 	var window := Window.new()
 	var stage := MateStage.new()
@@ -2660,7 +4130,7 @@ func _test_reminders() -> void:
 	keeper.tick(noon + 240)
 	var prompt := keeper.prompt
 	_check(prompt != null and keeper.showing["title"] == "Tea" and prompt.title_label.text == "Tea"
-		and prompt.name_label.text == "%s reminds you" % stage.character.display_name and prompt.when_label.text == "Your timer is up"
+		and prompt.name_label.text == "%s reminds you" % stage.character.display_name and prompt.when_label.text == "The time is up"
 		and prompt.open_button.visible and prompt.done_button.text == "Done" and prompt.snooze_button.text == "In 10 min"
 		and prompt.off_button.text == "Turn reminders off" and not prompt.more_label.visible and not prompt.place_label.visible
 		and changes[0] == 1 and prompt.answered.is_connected(keeper.answer),
@@ -2744,6 +4214,74 @@ func _test_reminders() -> void:
 	keeper.tick(noon + 1803)
 	_check(up and keeper.showing.is_empty() and keeper.prompt == null, "and so does one that is switched off")
 	book.remove(switched)
+
+	# What shows above the mate's head is not covered: its timer's chip, or a note.
+	window.size = Vector2i(1280, 720)
+	var bare := stage.body_on_screen()
+	_check(stage.body_and_above_on_screen() == bare, "with nothing above its head, a mate takes up its own room")
+	var counting := app.mate_timers().start(stage.brain, 5)
+	var chip := Rect2i(TimerChip.box(counting, stage.view.chip_point(), stage.view.character_height, Vector2(window.size)))
+	var with_chip := stage.body_and_above_on_screen()
+	_check(stage.view.shows_timer() and chip.has_area() and with_chip.encloses(chip) and with_chip.encloses(bare) and with_chip.position.y < bare.position.y,
+		"with a timer, its chip counts as part of it: chip %s in %s" % [chip, with_chip])
+	book.add_timer("Chip", 1, false, noon + 1745)
+	keeper.tick(noon + 1805)
+	var held := Rect2i(keeper._placed, Vector2i(keeper.prompt.get_combined_minimum_size().ceil())) if keeper.prompt != null else Rect2i()
+	_check(held.has_area() and not held.intersects(with_chip), "the note is held up clear of the timer's chip: note %s, chip %s" % [held, chip])
+	stage.view.announce("Twiga says", "Time for a stretch!", 5.0)
+	keeper._process(0.0)
+	var above := Rect2i(stage.view.above_head(Vector2(window.size)))
+	var with_note := stage.body_and_above_on_screen()
+	held = Rect2i(keeper._placed, held.size)
+	_check(not stage.view.shows_timer() and above.has_area() and above != chip and with_note.encloses(above) and not held.intersects(with_note),
+		"and clear of another note above its head: note %s, the other %s" % [held, above])
+	stage.view._process(10.0)  # (that note has gone)
+	keeper.answer("done", noon + 1805)
+	app.mate_timers().stop(stage.brain)
+
+	# With several mates out, one with nothing else on says it.
+	var other_window := Window.new()
+	var other := MateStage.new()
+	other.setup(app, other_window, MateSettings.new("kori"))
+	app.stages.append(other)
+	other._update_world()
+	other.brain.place(600.0, other.brain.floor_y)
+	stage.view.announce("Twiga says", "Time for a stretch!", 5.0)
+	book.add_timer("Free", 1, false, noon + 1750)
+	keeper.tick(noon + 1810)
+	_check(keeper._stage == other, "a mate with a note above its head already leaves a reminder to another mate")
+	keeper.answer("done", noon + 1810)
+	stage.view._process(10.0)
+	app.mate_timers().start(stage.brain, 20, Timers.NAP)
+	book.add_timer("Nap", 1, false, noon + 1755)
+	keeper.tick(noon + 1815)
+	_check(app.mate_timers().napping(stage.brain) and keeper._stage == other and stage.brain.state == MateBrain.State.SLEEP,
+		"a mate in a power nap sleeps on while another says it")
+	keeper.answer("done", noon + 1815)
+	app.stages.erase(other)
+	book.add_timer("Alone", 1, false, noon + 1760)
+	keeper.tick(noon + 1820)
+	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SLEEP and not app.mate_timers().napping(stage.brain),
+		"with no other mate out, the napping one wakes up to say it")
+	keeper.answer("done", noon + 1820)
+	app.mate_timers().stop(stage.brain)
+	app.stages.append(other)
+	var playing := app.start_hide_and_seek(stage)
+	book.add_timer("Game", 1, false, noon + 1765)
+	keeper.tick(noon + 1825)
+	_check(playing and keeper._stage == other and app.hide_and_seek != null and app.hide_and_seek.has_player(stage.brain),
+		"a mate in a game of hide and seek plays on while another says it")
+	keeper.answer("done", noon + 1825)
+	app.stages.erase(other)
+	book.add_timer("Seen", 1, false, noon + 1770)
+	keeper.tick(noon + 1830)
+	_check(keeper._stage == stage and app.hide_and_seek == null, "with no other mate out, the game ends so that it can be seen")
+	keeper.answer("done", noon + 1830)
+	app.stop_hide_and_seek()
+	other.character.close()
+	other.free()
+	other_window.free()
+	_check(keeper.showing.is_empty() and book.reminders.size() == 1 and app.stages == [stage], "and all is as it was")
 	# A timer that repeats does not ring the moment reminders are switched on again.
 	book.add_timer("Water", 30, true, noon + 1800)
 	app.settings.reminders = false
@@ -2897,7 +4435,7 @@ func _test_reminders() -> void:
 		"a date goes on the day picked in the calendar: %s" % view.date_label.text)
 	var picked := view.day_numbers.find(IcsReader.day_number(2031, 3, 14))
 	_check(view.day_buttons[picked].text == "14\n•" and view.day_buttons[picked].button_pressed and view.day_buttons[picked].tooltip_text == "On this day: 1"
-		and view.day_buttons[picked + 1].text == "15\n" and view.coming_title.text == "On Fri 14 March" and view.coming_list.item_count == 1
+		and view.day_buttons[picked + 1].text == "15\n" and view.coming_title.text == "Fri 14 March" and view.coming_list.item_count == 1
 		and view.coming_list.get_item_text(0) == "Fri 14 March 15:30   Docs" and view.everything_button.visible and not view.coming_note.visible,
 		"the day shows a dot, and what is on it: \"%s\"" % (view.coming_list.get_item_text(0) if view.coming_list.item_count > 0 else ""))
 	view.pick_day(IcsReader.day_number(2031, 4, 2))
@@ -2965,29 +4503,64 @@ func _test_languages() -> void:
 	var codes := []
 	for entry: Array in Labels.languages():
 		codes.append(entry[0])
-	_check(codes == ["en", "ja", "zh_CN"] and Labels.languages()[1][1] == "日本語" and Labels.languages()[2][1] == "简体中文",
-		"English, Japanese and Chinese, each named in itself: %s" % [codes])
-	_check(Labels.best_language("ja_JP") == "ja" and Labels.best_language("zh_CN") == "zh_CN"
-		and Labels.best_language("zh_Hans_SG") == "zh_CN" and Labels.best_language("zh") == "zh_CN"
-		and Labels.best_language("zh_TW") == "en" and Labels.best_language("zh_Hant") == "en"
-		and Labels.best_language("fr_FR") == "en" and Labels.best_language("") == "en",
-		"the computer's language picks the translation that fits it (none for traditional characters)")
-	_check(Labels.best_language("zh_TW_#Hant") == "en" and Labels.best_language("zh_HK_#Hant") == "en"
-		and Labels.best_language("zh_CN_#Hans") == "zh_CN" and Labels.best_language("zh-Hans-HK") == "zh_CN"
-		and Labels.best_language("zh_Hant_CN") == "en",
-		"the script decides where there is one, as Android writes it too (zh_TW_#Hant)")
+	var names := []
+	for entry: Array in Labels.languages():
+		names.append(entry[1])
+	_check(codes == ["en", "de", "es", "fr", "ja", "ko", "zh_CN", "zh_TW"]
+		and names == ["English", "Deutsch", "Español", "Français", "日本語", "한국어", "简体中文", "繁體中文"],
+		"every language, each named in itself: %s" % [names])
+	var wanted := {
+		"ja_JP": "ja", "zh_CN": "zh_CN", "zh": "zh_CN", "zh_SG": "zh_CN", "zh_Hans_SG": "zh_CN", "zh_Hans_HK": "zh_CN",
+		"zh-Hans": "zh_CN", "zh_TW": "zh_TW", "zh_HK": "zh_TW", "zh_MO": "zh_TW", "zh_Hant": "zh_TW", "zh-Hant-TW": "zh_TW",
+		"zh_Hant_HK": "zh_TW", "zh_hant": "zh_TW", "zh_Hant_CN": "zh_TW", "ko_KR": "ko", "ko": "ko", "de_DE": "de", "de_AT": "de",
+		"de_CH": "de", "es_ES": "es", "es_MX": "es", "es_419": "es", "es-419": "es", "fr_FR": "fr", "fr_CA": "fr", "fr_BE": "fr",
+		"sr_Latn_RS": "en", "pt_BR": "en", "it_IT": "en", "": "en",
+	}
+	var picked_wrong := PackedStringArray()
+	for locale: String in wanted.keys():
+		if Labels.best_language(locale) != wanted[locale]:
+			picked_wrong.append("%s gave %s" % [locale, Labels.best_language(locale)])
+	_check(picked_wrong.is_empty(), "the computer's language picks the translation that fits it, Chinese by its script or region: %s" % [picked_wrong])
+	var android := {"zh_TW_#Hant": "zh_TW", "zh_HK_#Hant": "zh_TW", "zh_CN_#Hans": "zh_CN", "zh_SG_#Hans": "zh_CN"}
+	var android_wrong := PackedStringArray()
+	for locale: String in android.keys():
+		if Labels.best_language(locale) != android[locale]:
+			android_wrong.append("%s gave %s" % [locale, Labels.best_language(locale)])
+	_check(android_wrong.is_empty(), "the script decides where there is one, as Android writes it too (zh_TW_#Hant): %s" % [android_wrong])
 	_check(Labels.steam_locale("schinese") == "zh_CN" and Labels.steam_locale("japanese") == "ja"
 		and Labels.steam_locale("klingon") == "", "Steam's language names")
+	var steam_wrong := PackedStringArray()
+	for steam_name: String in {"tchinese": "zh_TW", "koreana": "ko", "german": "de", "spanish": "es", "latam": "es",
+			"french": "fr", "schinese": "zh_CN", "japanese": "ja"}.keys():
+		var got := Labels.best_language(Labels.steam_locale(steam_name))
+		var expected: String = {"tchinese": "zh_TW", "koreana": "ko", "german": "de", "spanish": "es", "latam": "es",
+			"french": "fr", "schinese": "zh_CN", "japanese": "ja"}[steam_name]
+		if got != expected:
+			steam_wrong.append("%s gave %s" % [steam_name, got])
+	_check(steam_wrong.is_empty(), "and each of Steam's languages the app has gets its translation: %s" % [steam_wrong])
+	_check(Labels._parse_translation("// a note\n// another\n{\"a\": \"b\"}") is Dictionary
+		and Labels._parse_translation("// a note\n{\n  \"a\": \"b\", // after\n}") is Dictionary,
+		"a translation file is read quickly as plain JSON after its comments, and a hand-edited one with comments or a comma left over still reads")
 	_check(Labels.resolve("ja") == "ja" and Labels.resolve("xx") == Labels.resolve(""), "a choice the app has is used as it is")
-	_check(Labels.best_of(PackedStringArray(["fr_FR", "ja_JP"])) == "ja" and Labels.best_of(PackedStringArray(["fr", "en_GB", "ja"])) == "en"
-		and Labels.best_of(PackedStringArray(["zh_TW", "zh-Hans-CN"])) == "zh_CN" and Labels.best_of(PackedStringArray(["de", "nl_BE"])) == "en"
+	_check(Labels.best_of(PackedStringArray(["it_IT", "ja_JP"])) == "ja" and Labels.best_of(PackedStringArray(["it", "en_GB", "ja"])) == "en"
+		and Labels.best_of(PackedStringArray(["pt_BR", "zh-Hans-CN"])) == "zh_CN" and Labels.best_of(PackedStringArray(["nl", "sv_SE"])) == "en"
+		and Labels.best_of(PackedStringArray(["zh_HK", "ja"])) == "zh_TW" and Labels.best_of(PackedStringArray(["nl_BE", "fr_BE"])) == "fr"
 		and Labels.best_of(PackedStringArray(["", "ja"])) == "ja" and Labels.best_of(PackedStringArray()) == "en",
-		"of the user's languages, the first the app has (French then Japanese gives Japanese; English counts too)")
-	var from_list := Labels.resolve("", PackedStringArray(["fr_FR", "ja_JP"]))
-	var english_first := Labels.resolve("", PackedStringArray(["fr", "en_GB", "ja"]))
+		"of the user's languages, the first the app has (Italian then Japanese gives Japanese; English counts too)")
+	var from_list := Labels.resolve("", PackedStringArray(["it_IT", "ja_JP"]))
+	var english_first := Labels.resolve("", PackedStringArray(["it", "en_GB", "ja"]))
 	_check(from_list == "ja" and english_first == "en" and Labels.resolve("ja", PackedStringArray(["fr"])) == "ja"
 		and Labels.resolve("", PackedStringArray()) == Labels.best_language(OS.get_locale()),
 		"with no language chosen, the app goes by the user's list (%s, %s)" % [from_list, english_first])
+	var draws_cjk_was := Labels.draws_cjk
+	Labels.draws_cjk = false
+	var on_the_web := [Labels.best_of(PackedStringArray(["ko_KR"])), Labels.best_of(PackedStringArray(["zh_TW", "de_DE"])),
+		Labels.best_of(PackedStringArray(["ja_JP", "zh_CN", "fr_FR"])), Labels.resolve("", PackedStringArray(["zh-Hant-HK"])),
+		Labels.resolve("ko", PackedStringArray(["ko_KR"])), Labels.best_of(PackedStringArray(["es_MX"]))]
+	Labels.draws_cjk = draws_cjk_was
+	_check(on_the_web == ["en", "de", "fr", "en", "ko", "es"] and draws_cjk_was != OS.has_feature("web")
+		and Labels.best_of(PackedStringArray(["ko_KR"])) == "ko",
+		"in the web build, which cannot draw them, Chinese, Japanese and Korean are never picked by themselves, only chosen: %s" % [on_the_web])
 
 	Labels.use_language("ja")
 	var ja := Labels.read_translation("ja")
@@ -3045,6 +4618,133 @@ func _test_languages() -> void:
 		_check(unknown.is_empty(), "%s: only keys the app knows: %s" % [entry[0], unknown])
 		_check(untranslated.is_empty(), "%s: every label is translated: missing %s" % [entry[0], untranslated])
 		_check(mismatched.is_empty(), "%s: the same placeholders, lines and \"...\" as the English: %s" % [entry[0], mismatched])
+		_check(_names_its_menu_items(table).is_empty(),
+			"%s: a note that names a menu item names it as the menu shows it: %s" % [entry[0], _names_its_menu_items(table)])
+		_check(_in_its_own_script(entry[0], table).is_empty(), "%s: written in its own script: %s" % [entry[0], _in_its_own_script(entry[0], table)])
+		Labels.use_language(entry[0])
+		_check(Labels.language() == entry[0] and Labels.text("menu.quit") == table["menu.quit"] and table["menu.quit"] != "Quit"
+			and TranslationServer.get_locale().begins_with(entry[0].split("_")[0]), "%s: chosen, the app shows it" % entry[0])
+		Labels.use_language("en")
+	var english_table := {}
+	for entry: Array in Labels.entries():
+		english_table[entry[0]] = entry[1]
+	_check(_names_its_menu_items(english_table).is_empty(), "and in English: %s" % [_names_its_menu_items(english_table)])
+
+	# Steam's rich presence: a file for every language, each with the same texts to fill in.
+	var steam_names := {"en": "english", "zh_CN": "schinese", "zh_TW": "tchinese", "ja": "japanese", "ko": "koreana",
+		"de": "german", "es": "spanish", "fr": "french"}
+	var tokens := RegEx.create_from_string("\"(#Status_[A-Za-z]+)\"\\s+\"([^\"]*)\"")
+	var english_vdf := FileAccess.get_file_as_string("res://steam/rich_presence/english.vdf")
+	var english_tokens := {}
+	for m in tokens.search_all(english_vdf):
+		english_tokens[m.get_string(1)] = m.get_string(2)
+	var vdf_problems := PackedStringArray()
+	var percent := RegEx.create_from_string("%[a-z]+%")
+	for code: String in steam_names.keys():
+		var vdf := FileAccess.get_file_as_string("res://steam/rich_presence/%s.vdf" % steam_names[code])
+		if vdf == "" or not vdf.contains("\"Language\"\t\"%s\"" % steam_names[code]):
+			vdf_problems.append("%s: no %s.vdf naming its language" % [code, steam_names[code]])
+			continue
+		var found := {}
+		for m in tokens.search_all(vdf):
+			found[m.get_string(1)] = m.get_string(2)
+		for token: String in english_tokens.keys():
+			var want_fill := []
+			for m in percent.search_all(english_tokens[token]):
+				want_fill.append(m.get_string())
+			var got_fill := []
+			for m in percent.search_all(str(found.get(token, ""))):
+				got_fill.append(m.get_string())
+			want_fill.sort()
+			got_fill.sort()
+			if not found.has(token) or want_fill != got_fill:
+				vdf_problems.append("%s: %s" % [steam_names[code], token])
+	_check(vdf_problems.is_empty() and english_tokens.size() == 6,
+		"every language has its Steam rich presence file, with every text and what it fills in: %s" % [vdf_problems])
+	# Spanish for Latin America ("latam" on Steam) has the Spanish texts in a file of its own: Steam
+	# takes a file's language from inside it.
+	var texts_of := func(path: String) -> Dictionary:
+		var out := {}
+		for m in tokens.search_all(FileAccess.get_file_as_string(path)):
+			out[m.get_string(1)] = m.get_string(2)
+		return out
+	var latam: Dictionary = texts_of.call("res://steam/rich_presence/latam.vdf")
+	_check(FileAccess.get_file_as_string("res://steam/rich_presence/latam.vdf").contains("\"Language\"\t\"latam\"")
+		and latam.size() == 6 and latam == texts_of.call("res://steam/rich_presence/spanish.vdf"),
+		"Latin American Spanish has its own rich presence file, with the Spanish texts")
+
+	# Room: in each language written in Latin letters (CI has no font for the others), the Settings
+	# page's captions fit their 110 pixels at the smallest size they shrink to, and the notes a mate
+	# shows above its head fit their three lines (at the size of a mate 150 pixels tall).
+	var font := ThemeDB.fallback_font
+	var tight := PackedStringArray()
+	for code: String in ["en", "de", "es", "fr"]:
+		var table := english_table if code == "en" else Labels.read_translation(code)
+		if table.is_empty():
+			tight.append("%s: no translation" % code)
+			continue
+		for key: String in ["settings.break_act", "settings.break_buddy", "settings.break_every", "settings.break_message",
+				"settings.character", "settings.floor_height", "settings.frame_rate", "settings.size", "settings.tempo", "settings.ui_scale",
+				"settings.timer_focus", "settings.timer_break"]:
+			if font.get_string_size(str(table.get(key, "")), HORIZONTAL_ALIGNMENT_LEFT, -1, StudioUI.SMALLEST_TEXT_SIZE).x > 110.0:
+				tight.append("%s %s" % [code, key])
+		for key: String in table.keys():
+			if not (key.begins_with("break.message") or key.begins_with("fish.") or key == "race.winner" or key.begins_with("timer.done")
+					or key == "timer.focus_start" or key.begins_with("timer.break_over")):
+				continue
+			var text := str(table[key]).replace("{name}", "Lightbulb").replace("{hider}", "Scarecrow")
+			var block := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, 229.0, 12)
+			if block.y > font.get_height(12) * MateView.NOTE_LINES + 1.0:
+				tight.append("%s %s (%d lines)" % [code, key, roundi(block.y / font.get_height(12))])
+	_check(tight.is_empty(), "the Settings captions and the notes above a mate fit, in English, German, Spanish and French: %s" % [tight])
+
+
+# The notes in [param table] that tell the player to choose a menu item by name and do not name it
+# as the menu item reads (without its "..." and anything from "{").
+static func _names_its_menu_items(table: Dictionary) -> PackedStringArray:
+	var pairs := [["settings.petting_note", "menu.pet"], ["settings.petting_note_touch", "menu.pet"],
+		["settings.feeding_note", "menu.treat"], ["settings.feeding_note_touch", "menu.treat"],
+		["settings.stick_note", "menu.stick"], ["settings.stick_note_touch", "menu.stick"],
+		["settings.bed_note", "menu.bed"], ["settings.bed_note_touch", "menu.bed"],
+		["settings.trampoline_note", "menu.trampoline"], ["settings.trampoline_note_touch", "menu.trampoline"],
+		["settings.hide_and_seek_note", "menu.seek_play"], ["settings.hide_and_seek_note_touch", "menu.seek_play"],
+		["settings.hide_and_seek_mates_note", "menu.seek_mates"], ["settings.racing_note", "menu.race"],
+		["settings.racing_note_touch", "menu.race"], ["settings.fishing_note", "menu.fish"],
+		["settings.fishing_note_touch", "menu.fish"], ["settings.auto_save_off", "settings.save_now"],
+		["studio.check_hint", "studio.check"], ["preview.report_hint", "preview.check"],
+		["editor.fps_per_frame", "editor.same_time"], ["editor.no_animations", "editor.add"],
+		["studio.ai_no_key", "studio.tab_keys"], ["help.about_ai_in_app", "studio.tab_keys"],
+		["help.about_licenses", "help.licenses_title"], ["settings.timer_note", "menu.timer"],
+		["settings.timer_note_touch", "menu.timer"]]
+	var wrong := PackedStringArray()
+	for pair: Array in pairs:
+		if not table.has(pair[0]) or not table.has(pair[1]):
+			continue
+		var item := str(table[pair[1]]).get_slice("{", 0).strip_edges()
+		if item.ends_with("..."):
+			item = item.left(-3).strip_edges()
+		if item != "" and not str(table[pair[0]]).contains(item):
+			wrong.append("%s (%s)" % [pair[0], item])
+	return wrong
+
+
+# The texts in [param table] (the translation [param code]) written in another language's script:
+# Han, kana or Hangul in German, Spanish or French; kana, Hangul or simplified-only characters in
+# Traditional Chinese.
+static func _in_its_own_script(code: String, table: Dictionary) -> PackedStringArray:
+	var other := ""
+	if code in ["de", "es", "fr"]:
+		other = "[\\x{3040}-\\x{30ff}\\x{3400}-\\x{9fff}\\x{ac00}-\\x{d7af}]"
+	elif code == "zh_TW":
+		other = "[\\x{3040}-\\x{30ff}\\x{ac00}-\\x{d7af}个们这为时说设钮页键击动画开关门认进选从边还没让对话么样经过发现实显图标错误长帮删载档夹储]"
+	if other == "":
+		return PackedStringArray()
+	var pattern := RegEx.create_from_string(other)
+	var found := PackedStringArray()
+	for key: String in table.keys():
+		if pattern.search(str(table[key])) != null:
+			found.append(key)
+	return found
 
 
 func _test_taskbar() -> void:
@@ -3088,7 +4788,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish|timer|hat|colour)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -3202,6 +4902,17 @@ func _test_command_line() -> void:
 		and bare.contains("--nap") and bare.contains("--export <id or folder>") and bare.contains("Automation"),
 		"nor, without the games and the inbox, their options, but every other: %s" % [bare.split("\n").size()])
 	_check(CommandLine.parse(PackedStringArray(["--inside"])).inside and not studio.inside, "--inside keeps the mates in the app's window")
+	var timed := CommandLine.parse(PackedStringArray(["--timer", "25", "--fresh"]))
+	var refused := PackedStringArray()
+	for wrong: Array in [["--timer"], ["--timer", "0"], ["--timer", "601"], ["--timer", "soon"], ["--timer", "-5"]]:
+		var o2 := CommandLine.parse(PackedStringArray(wrong))
+		if o2.problem == "" or o2.timer != 0:
+			refused.append(" ".join(wrong))
+	_check(timed.timer == 25 and timed.fresh and timed.problem == "" and not timed.is_batch() and refused.is_empty(),
+		"--timer 25 starts a timer on the first mate; no number, or one outside 1 to 600, is refused: %s" % [refused])
+	_check(CommandLine.HELP_TEXT.contains("--timer <minutes>") and not CommandLine.help_text(_build_without(["timers"])).contains("--timer")
+		and not CommandLine.help_text(_build_without(["timers"])).contains("rings when the time is up"),
+		"--help lists --timer, except in a build without timers")
 
 
 ## A test picture: a strip of see-through pixels on the left, then more colours than a GIF can hold.
@@ -4286,14 +5997,14 @@ func _test_achievements() -> void:
 	var counters := ["pokes", "wake_ups", "dances", "moves_seen", "own_dances", "throws", "naps", "parties",
 		"most_mates", "characters_seen", "minutes", "buddies_made", "exports", "workshop_shares", "workshop_buddies",
 		"pets", "treats", "treats_seen", "full_ups", "dizzies", "seek_finds", "seek_first_tries", "mate_seeks",
-		"fishing_trips", "catches", "boots", "coins"]
+		"fishing_trips", "catches", "boots", "coins", "perches"]
 	var ids := {}
 	var unknown := PackedStringArray()
 	for d in a.definitions:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 36 and ids.size() == 36, "36 achievements, each with an id of its own")
+	_check(a.definitions.size() == 37 and ids.size() == 37, "37 achievements, each with an id of its own")
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
 	var full := -1
 	for d in a.definitions:
@@ -4333,7 +6044,7 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and a.shown().size() == 34,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and _shown_on_a_desktop(a).size() == 35,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
@@ -4504,6 +6215,18 @@ func _submenu_texts(stage: MateStage, name: String) -> PackedStringArray:
 	return texts
 
 
+## The id of the item [param item] in the submenu called [param submenu] of the mate's menu
+## [param popup], as a click on it would give it to the menu; -1 if there is none.
+func _submenu_item_id(popup: PopupMenu, submenu: String, item: String) -> int:
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null and popup.get_item_text(i) == submenu:
+			for k in range(sub.item_count):
+				if sub.get_item_text(k) == item:
+					return sub.get_item_id(k)
+	return -1
+
+
 ## A build with [param off] left out (feature ids).
 func _build_without(off: Array) -> BuddyConfig:
 	var config := BuddyConfig.new()
@@ -4560,7 +6283,7 @@ func _test_features() -> void:
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
 	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
-		"hide_and_seek_mates", "racing", "fishing"]), "and offers the player no switch for them: %s" % [shown])
+		"hide_and_seek_mates", "racing", "fishing", "perching"]), "and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
 	shown.clear()
@@ -4568,7 +6291,7 @@ func _test_features() -> void:
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
 		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
-			"hide_and_seek_mates", "racing", "fishing"]),
+			"hide_and_seek_mates", "racing", "fishing", "perching"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
 	_check(settings.feeding and settings.to_dict().get("feeding") == true and settings.to_dict().has("moods"),
@@ -4633,6 +6356,17 @@ func _test_features() -> void:
 		and not Features.in_build("inbox", older_rules) and Features.in_build("dropped_files", older_rules),
 		"an older switch cannot wait for an unlock: given a rule, it is left out rather than given away")
 	Features.remove_unlocker("test_unlock")
+	# Left out for good, asked where no unlocker may be (a buddy's pictures read on another thread):
+	# a feature that waits for an unlock is not, and asking says nothing to the unlocker.
+	var asked := [0]
+	Features.add_unlocker("test_unlock", func(_value: String) -> bool:
+		asked[0] += 1
+		return false)
+	_check(not Features.left_out("feeding", locked) and asked[0] == 0 and Features.left_out("feeding", no_treats)
+		and not Features.left_out("feeding", plain) and Features.left_out("api_keys", older_rules)
+		and not Features.left_out("dropped_files", older_rules) and Features.left_out("flying", plain),
+		"a feature is left out for good only where the build says no, without asking any unlocker (asked %d times)" % asked[0])
+	Features.remove_unlocker("test_unlock")
 
 	# The help: parts for features the build leaves out are taken away.
 	var text := "a\n@if feeding\nb\n@if moods\nc\n@end\n@end\n@if not feeding\nd\n@end\n@if feeding petting\ne\n@end\n@if flying\nf\n@end\ng"
@@ -4647,6 +6381,7 @@ func _test_features() -> void:
 		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up", "arrot"],
 		"moods": ["Moods", "dizzy", "full up"],
 		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
+		"timers": ["Focus session", "Cancel the timer", "Ring again in", "--timer", "Power nap"],
 		"reminders": ["Reminders and calendar", "calendar file", ".ics", "Turn reminders off", "reminders.json", "webcal"],
 		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
 		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
@@ -4660,7 +6395,14 @@ func _test_features() -> void:
 		"stick": ["Poke with a stick", "pokes in the ribs"],
 		"bed": ["Go to bed", "patchwork quilt"],
 		"trampoline": ["Bounce on the trampoline", "somersault"],
+		"perching": ["Climb onto a window", "Perch on other windows", "Up on your windows", "title bar"],
+		"hats": ["[b]Hat[/b]", "party hat", "[b]No hat[/b]", "--hat"],
+		"colours": ["[b]Colour[/b]", "[b]Its own colours[/b]", "--colour"],
 	}
+	# (As on a computer whose other windows can be seen: without one, as here, the help leaves
+	# perching out, as it is checked below.)
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"windows": []}
 	var everything := _help_text()
 	var original := BuddyConfig.current()
 	var traces := PackedStringArray()
@@ -4694,6 +6436,7 @@ func _test_features() -> void:
 	_check(no_seek.contains("--fish") and no_seek.contains("Go fishing"), "a build without hide and seek still tells of fishing, and of --fish")
 	_check(everything.contains("The bushes of hide and seek are cut out") and not no_seek.contains("The bushes of hide and seek"),
 		"About tells where the bushes come from, in a build with hide and seek, as it tells of the pond, the boot and the coin")
+	DesktopInfo.fake = seen_before
 
 	# Achievements about a feature the build leaves out are neither shown nor given.
 	var a := Achievements.load_all()
@@ -4705,8 +6448,8 @@ func _test_features() -> void:
 		left_out = left_out and not treat_ids.has(d.id)
 	a.add("treats")
 	a.add("full_ups")
-	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and a.shown().size() == 31,
-		"a build without treats shows no achievement for them, and gives none (%d shown)" % a.shown().size())
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and _shown_on_a_desktop(a).size() == 32,
+		"a build without treats shows no achievement for them, and gives none (%d shown)" % _shown_on_a_desktop(a).size())
 	BuddyConfig.use(_build_without(["moods"]))
 	a.add("full_ups")
 	_check(not a.is_unlocked("NOT_ANOTHER_BITE"), "one about two features needs both")
@@ -4720,7 +6463,7 @@ func _test_features() -> void:
 		"A_BIT_OF_EVERYTHING": ["feeding"], "NOT_ANOTHER_BITE": ["feeding", "moods"], "SEEING_STARS": ["moods"],
 		"PEEKABOO": ["hide_and_seek"], "EAGLE_EYED": ["hide_and_seek"], "PLAYMATES": ["hide_and_seek_mates"],
 		"SHARING_IS_CARING": ["steam_workshop"], "ADOPTED": ["steam_workshop"], "GONE_FISHING": ["fishing"],
-		"OLD_BOOT": ["fishing"], "LUCKY_COIN": ["fishing"], "PATIENT_ANGLER": ["fishing"]}
+		"OLD_BOOT": ["fishing"], "LUCKY_COIN": ["fishing"], "PATIENT_ANGLER": ["fishing"], "WINDOW_SEAT": ["perching"]}
 	var wrong := PackedStringArray()
 	for d in a.definitions:
 		if d.features != PackedStringArray(features_of.get(d.id, [])):
@@ -4730,9 +6473,34 @@ func _test_features() -> void:
 	var counts := []
 	for off: String in ["petting", "moods"]:
 		BuddyConfig.use(_build_without([off]))
-		counts.append(a.shown().size())
+		counts.append(_shown_on_a_desktop(a).size())
 	BuddyConfig.use(original)
-	_check(counts == [32, 32], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+	_check(counts == [33, 33], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+	# Where the other windows cannot be seen (a Mac, Wayland, a phone, the web, and here, without a
+	# screen) no mate can perch: Window Seat is not shown, so the count can be completed, unless it
+	# was had already (on another computer, through Steam); and the help says nothing of perching.
+	var seat_shown := func() -> bool: return a.shown().any(func(d: Achievements.Definition) -> bool: return d.id == "WINDOW_SEAT")
+	_check(not Features.works_here("perching") and not seat_shown.call() and _shown_on_a_desktop(a).size() == a.shown().size() + 1,
+		"where no mate can perch, Window Seat is not shown (%d shown)" % a.shown().size())
+	var no_windows := _help_text()
+	var told_of := PackedStringArray()
+	for words: String in ["Climb onto a window", "Perch on other windows", "Up on your windows", "title bar"]:
+		if no_windows.contains(words):
+			told_of.append(words)
+	_check(told_of.is_empty() and not no_windows.contains("@if") and no_windows.contains("Bounce on the trampoline"),
+		"nor does the help tell of perching there, though the build has it: %s" % [told_of])
+	a.add("perches")
+	_check(a.is_unlocked("WINDOW_SEAT") and seat_shown.call(), "one had already, through Steam, is shown")
+
+
+## [method Achievements.shown] as on a computer whose other windows can be seen, where a mate can
+## perch (without a screen, as here, none can, and Window Seat is left out).
+func _shown_on_a_desktop(a: Achievements) -> Array[Achievements.Definition]:
+	var was := DesktopInfo.fake
+	DesktopInfo.fake = {"windows": []}
+	var list := a.shown()
+	DesktopInfo.fake = was
+	return list
 
 
 ## Every help page, titles too, as the build in use has it.
@@ -4982,6 +6750,916 @@ func _test_toys() -> void:
 		and absf(other.foot_x - bed_x) >= MateCrowd.half_width(brain) + MateCrowd.half_width(other) - 2.0,
 		"a mate beside the bed is eased off it, and the one in bed stays put (%.0f apart)" % absf(other.foot_x - bed_x))
 	library.close_all()
+
+
+func _test_hats_and_colours() -> void:
+	print("Hats and colours")
+	# ---- The hats, drawn in code ---------------------------------------------------------------
+	var counts := {}
+	var unlabelled := PackedStringArray()
+	for hat: String in HatArt.HATS:
+		var batch := ShapeBatch.new()
+		HatArt.add(batch, hat, 60.0, Transform2D(0.0, Vector2(100.0, 100.0)))
+		counts[hat] = batch.shapes
+		if not Labels.DEFAULTS.has("hat." + hat) or HatArt.height_of(hat) <= 0.0 or HatArt.reach_of(hat, 0.4) <= 0.0:
+			unlabelled.append(hat)
+	var none := ShapeBatch.new()
+	HatArt.add(none, "", 60.0, Transform2D.IDENTITY)
+	HatArt.add(none, "fedora", 60.0, Transform2D.IDENTITY)
+	HatArt.add_kept(none, "", 60.0, Transform2D.IDENTITY, HatArt.Kept.new())
+	HatArt.add_kept(none, "fedora", 60.0, Transform2D.IDENTITY, HatArt.Kept.new())
+	var shapely := counts.values().all(func(n: int) -> bool: return n > 3 and n <= 20)
+	_check(shapely and none.shapes == 0 and unlabelled.is_empty() and Labels.DEFAULTS.has("hat.none") and HatArt.is_known("")
+		and not HatArt.is_known("fedora") and HatArt.reach_of("", 0.4) == 0.0,
+		"every hat is a handful of shapes (at most 20: %s), with a name and a height; no hat, or one it does not know, is none" % [counts])
+	# How tall a hat is comes from its shapes: on a head, at every size, it reaches as far above the
+	# head as the room kept for it, to the pixel (its smooth rim).
+	var heights := PackedStringArray()
+	for hat: String in HatArt.HATS:
+		for width: float in [30.0, 45.0, 60.0, 90.0, 150.0, 300.0]:
+			var on_head := ShapeBatch.new()
+			HatArt.add(on_head, hat, width, HatArt.place(Vector4(0.0, -0.9, width / 150.0, 0.0), 150.0))
+			var top := 0.0
+			for corner in on_head.vertices:
+				top = minf(top, corner.y)
+			var above := -0.9 * 150.0 - top
+			if absf(above - HatArt.reach_of(hat, width)) > ShapeBatch.FEATHER:
+				heights.append("%s %.0f wide: %.1f pixels above the head, %.1f kept" % [hat, width, above, HatArt.reach_of(hat, width)])
+	_check(heights.is_empty(), "every hat, at every size, reaches as far above the head as the room kept for it: %s" % [heights])
+	# A hat is worked out once for a width and kept; the copy is exactly the shapes worked out afresh,
+	# moved, with or without shapes before it in the batch. It is worked out again only for another
+	# hat, or another width.
+	var differ := PackedStringArray()
+	var keeper := HatArt.Kept.new()
+	var worked := HatArt.worked_out
+	for hat: String in ["flowers", "santa"]:
+		for width: float in [61.3, 33.0]:
+			for between: bool in [false, true]:
+				var xform := Transform2D(0.4, Vector2(1.2, 0.9), 0.1, Vector2(140.0, 77.0))
+				var kept := ShapeBatch.new()
+				var fresh := ShapeBatch.new()
+				if between:
+					for each: ShapeBatch in [kept, fresh]:
+						each.add_fill(Painter.ellipse_pixels(Vector2(20.0, 30.0), 10.0, 6.0), Color.ORANGE)
+				HatArt.add_kept(kept, hat, width, xform, keeper)
+				HatArt.add(fresh, hat, roundf(width), xform)
+				var close := kept.vertices.size() == fresh.vertices.size()
+				for i in range(mini(kept.vertices.size(), fresh.vertices.size())):
+					close = close and kept.vertices[i].is_equal_approx(fresh.vertices[i])
+				if not close or kept.colors != fresh.colors or kept.indices != fresh.indices or kept.shapes != fresh.shapes:
+					differ.append("%s %.1f%s" % [hat, width, " (after a shape)" if between else ""])
+	worked = HatArt.worked_out - worked
+	_check(differ.is_empty() and worked == 4 and counts["flowers"] <= 15,
+		"a hat is drawn from a copy kept for its width (the flower crown is %d shapes), exactly as if worked out afresh, and worked out again only for another hat or width (%d times for 4): %s"
+			% [counts["flowers"], worked, differ])
+	# Its back is at the back of the head: a hat is mirrored for pictures that face left.
+	var spot := Vector4(0.02, -0.9, 0.4, 5.0)
+	var right := HatArt.place(spot, 100.0, 1)
+	var left := HatArt.place(spot, 100.0, -1)
+	_check(right.origin.is_equal_approx(left.origin) and right.x.is_equal_approx(-left.x) and right.y.is_equal_approx(left.y)
+		and right.origin.is_equal_approx(Vector2(2.0, -90.0) + Vector2(0.0, HatArt.SINK * 40.0).rotated(deg_to_rad(5.0))),
+		"a hat sits on its spot, tilted as it is and a little sunk into the head, its back (a Santa hat's flop) behind the head whichever way the picture faces")
+	var narrowed := HatArt.place(spot, 100.0, 1, 0.25)
+	_check(narrowed.origin.is_equal_approx(right.origin) and narrowed.x.is_equal_approx(right.x * 0.25) and narrowed.y.is_equal_approx(right.y),
+		"a hat turned round with its buddy is narrower, not shorter")
+	# A head that moved on while nothing was found in the frames between is followed, not held where
+	# it was (a hundred pixels a height: it may go twelve a frame).
+	var lost := Vector3(NAN, NAN, NAN)
+	var moved := HatSpots.steady(PackedVector3Array([Vector3(50, 20, 30), Vector3(50, 20, 30), lost, lost, lost, lost,
+		Vector3(80, 20, 30), Vector3(80, 20, 30), Vector3(80, 20, 30), Vector3(80, 20, 30)]), 100.0, Vector2(50, 120), Vector2(NAN, NAN))
+	_check(is_equal_approx(moved[3].x, 80.0) and is_equal_approx(moved[4].x, 80.0) and not moved[1].is_finite(),
+		"a head that moved on in frames where nothing was found is followed: %s" % [moved])
+	# A head that drops further than that in one frame (a dive) is followed at once; something that
+	# appears higher up (a moon behind it) is not, for a while.
+	var high := Vector3(50, 20, 30)
+	var low := Vector3(52, 60, 30)
+	var dived := HatSpots.steady(PackedVector3Array([high, high, high, high, low, low, low, low, low, low, low, low]), 100.0,
+		Vector2(50, 120), Vector2(NAN, NAN))
+	var mooned := HatSpots.steady(PackedVector3Array([low, low, low, low, high, high, high, high, low, low, low, low]), 100.0,
+		Vector2(50, 120), Vector2(NAN, NAN))
+	_check(dived[2].is_equal_approx(low) and dived[3].is_equal_approx(low) and mooned[2].is_equal_approx(low),
+		"a head that drops further than a step at once is followed down, and the hat does not jump up to what appears above it: %s %s" % [dived, mooned])
+
+	# ---- The colour variants -----------------------------------------------------------------
+	var library := CharacterLibrary.new()
+	library.scan()
+	var kori := library.load_character("kori")
+	var remix := library.load_character("remix")
+	var hana := library.load_character("hana")
+	var no_labels := PackedStringArray()
+	for variant: String in ColourVariants.VARIANTS:
+		if not Labels.DEFAULTS.has("colour." + variant):
+			no_labels.append(variant)
+	var red := Color(0.85, 0.15, 0.2, 0.7)
+	_check(no_labels.is_empty() and Labels.DEFAULTS.has("colour.own") and ColourVariants.is_known("") and not ColourVariants.is_known("teal")
+		and ColourVariants.look("", kori) == null and ColourVariants.look("teal", kori) == null and ColourVariants.apply(red, "", kori) == red,
+		"every colour variant has a name; its own colours, or one it does not know, change nothing")
+	var wrong := PackedStringArray()
+	for variant: String in ColourVariants.VARIANTS:
+		var look := ColourVariants.look(variant, kori)
+		for colour: Color in [Color.BLACK, Color.WHITE]:
+			var shown := look.apply(colour)
+			if Vector3(shown.r - colour.r, shown.g - colour.g, shown.b - colour.b).length() > 0.12 and variant != "midnight" and variant != "snow":
+				wrong.append("%s turns %s into %s" % [variant, colour.to_html(false), shown.to_html(false)])
+		for colour: Color in [red, Color(0.2, 0.9, 0.3, 0.25), Color(0.5, 0.5, 0.5), kori.main_colour]:
+			var shown := look.apply(colour)
+			if not is_equal_approx(shown.a, colour.a) or shown.r < 0.0 or shown.g > 1.0 or shown.b > 1.0 or shown.r > 1.0:
+				wrong.append("%s spoils %s: %s" % [variant, colour, shown])
+		# The colour the buddy mostly is takes the variant's hue.
+		var own := ColourVariants.to_yiq(Vector3(kori.main_colour.r, kori.main_colour.g, kori.main_colour.b))
+		var shown := look.apply(kori.main_colour)
+		var turned := ColourVariants.to_yiq(Vector3(shown.r, shown.g, shown.b))
+		var target := deg_to_rad(float(ColourVariants.PARAMETERS[variant][0]))
+		if variant != "snow" and absf(angle_difference(atan2(turned.z, turned.y), target)) > deg_to_rad(12.0):
+			wrong.append("%s gives Kori's own colour (hue %.0f) the hue %.0f, not %.0f" % [variant, rad_to_deg(atan2(own.z, own.y)),
+				rad_to_deg(atan2(turned.z, turned.y)), rad_to_deg(target)])
+	_check(wrong.is_empty(), "each variant turns the buddy's own colour to its hue, keeps black outlines, white highlights and see-through parts, and stays in range: %s" % [wrong])
+	# A person keeps their skin; the rest of them changes.
+	var skin_kept := hana.skin.size() >= 1
+	for variant: String in ColourVariants.VARIANTS:
+		var look := ColourVariants.look(variant, hana)
+		for colour in hana.skin:
+			skin_kept = skin_kept and look.apply(colour).is_equal_approx(colour)
+		skin_kept = skin_kept and not look.apply(Color(0.15, 0.35, 0.4)).is_equal_approx(Color(0.15, 0.35, 0.4))
+	_check(skin_kept, "a person's skin (Hana's) is the same in every variant, and her clothes are not")
+	# The colour a picture is mostly: the commonest hue, apart from greys and skin.
+	var image := Image.create(60, 60, false, Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(0, 0, 60, 40), Color("#3fa040"))  # green, most of it
+	image.fill_rect(Rect2i(0, 40, 60, 12), Color("#d02020"))  # red, less of it
+	image.fill_rect(Rect2i(0, 52, 60, 8), Color("#808080"))  # grey
+	var greens := ColourVariants.main_colour_of(image, PackedColorArray())
+	var reds := ColourVariants.main_colour_of(image, PackedColorArray([Color("#3fa040")]))
+	var grey := Image.create(20, 20, false, Image.FORMAT_RGBA8)
+	grey.fill(Color(0.4, 0.4, 0.4))
+	_check(greens.g > greens.r and greens.g > greens.b and reds.r > reds.g and ColourVariants.main_colour_of(grey, PackedColorArray()).a == 0.0
+		and kori.main_colour.b > kori.main_colour.r and remix.main_colour.a > 0.0,
+		"a buddy's own colour is the commonest one in its idle picture (green), apart from its skin (then red); a grey one has none")
+	var made := ColourVariants.look("mint", kori).material()
+	var skinned := ColourVariants.look("mint", hana).material()
+	_check(made == ColourVariants.look("mint", kori).material() and made.shader == ColourVariants.shader(false)
+		and made.get_shader_parameter("curve") == ColourVariants.look("mint", kori).curve and made.get_shader_parameter("skin") == null
+		and skinned.shader == ColourVariants.shader(true) and not made.shader.code.contains("skin")
+		and (skinned.get_shader_parameter("skin") as PackedVector3Array).size() == ColourVariants.MOST_SKIN_COLOURS,
+		"a look is made once, with its material and the shader's settings; only a character with skin has the shader's sums for it")
+	# Both shaders compile. (One that does not lists none of its settings, and Godot only says so in
+	# its log and carries on without it: the material keeps its parameters all the same.)
+	var plain_settings := ColourVariants.shader(false).get_shader_uniform_list().size()
+	var skin_settings := ColourVariants.shader(true).get_shader_uniform_list().size()
+	_check(plain_settings == 3 and skin_settings == 4,
+		"the colour variants' shaders compile: %d settings, and %d with the skin's" % [plain_settings, skin_settings])
+
+	# ---- Where a hat sits on a picture buddy -------------------------------------------------
+	# A made-up buddy 120 by 160 pixels a frame: a round head on a body, with two thin ears, its head
+	# bobbing a little; in two frames a ball in the air over its head. And a dance in which its head
+	# flies up off its body and back (a little further each frame, as Frankie's does), and one in
+	# which it spins round like a coin (narrower in frames 1 to 3, edge on in frame 2).
+	var dir := SCRATCH.path_join("hat_pack")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var bobs := [0, 2, 4, 6, 4, 2]
+	var lifts := [0, 8, 16, 24, 16, 8]
+	var sheet := Image.create(720, 160, false, Image.FORMAT_RGBA8)
+	var tossed := Image.create(720, 160, false, Image.FORMAT_RGBA8)
+	for k in range(6):
+		for each: Image in [sheet, tossed]:
+			var x0 := k * 120
+			var up: int = lifts[k] if each == tossed else bobs[k]
+			each.fill_rect(Rect2i(x0 + 35, 80, 50, 75), Color("#5a8ad0"))
+			for y in range(160):
+				for x in range(120):
+					var head := Vector2(x - 60, y - 60 + up).length() <= 28.0
+					var ear := (absi(x - 41) <= 3 or absi(x - 79) <= 3) and y >= 12 - up and y <= 40 - up
+					var floating := each == sheet and (k == 1 or k == 2) and Vector2(x - 60, y - 8).length() <= 3.6
+					if head or ear or floating:
+						each.set_pixel(x0 + x, y, Color("#5a8ad0"))
+	var widths := [1.0, 0.6, 0.15, 0.6, 1.0, 1.0]
+	var spun := Image.create(720, 160, false, Image.FORMAT_RGBA8)
+	for k in range(6):
+		for y in range(160):
+			for x in range(120):
+				var u: float = (x - 60) / float(widths[k]) + 60.0
+				var body := u >= 35.0 and u < 85.0 and y >= 80 and y < 155
+				var head := Vector2(u - 60.0, y - 60).length() <= 28.0
+				var ear := (absf(u - 41.0) <= 3.0 or absf(u - 79.0) <= 3.0) and y >= 12 and y <= 40
+				if body or head or ear:
+					spun.set_pixel(k * 120 + x, y, Color("#5a8ad0"))
+	sheet.save_png(dir.path_join("idle_6x1.png"))
+	tossed.save_png(dir.path_join("dance_toss_6x1.png"))
+	spun.save_png(dir.path_join("dance_spin_6x1.png"))
+	for clip: String in ["walk", "sit", "dance_held", "dance_hidden"]:
+		sheet.save_png(dir.path_join(clip + "_6x1.png"))
+	var json := FileAccess.open(dir.path_join("character.json"), FileAccess.WRITE)
+	json.store_string(JSON.stringify({"name": "Hatty", "facing": "left", "skin": ["#ffd2b4", "nonsense"], "mainColour": "#336699",
+		"hats": {"walk": false, "sit": [0.1, 0.9, 0.3], "dance_held": {"hold": [[1, 2]], "shift": [0.05, 0.02]},
+			"dance_hidden": {"hide": [0, 0]}, "dance_spin": {"turn": [[1, 3]]}, "nap": "nonsense"}}))
+	json.close()
+	var loaded: Variant = SpritePackLoader.load_pack("hatty", dir)
+	_check(loaded is SpriteCharacter, "a made-up buddy with hats in its character.json loads")
+	if loaded is SpriteCharacter:
+		var hatty: SpriteCharacter = loaded
+		hatty.load_now(true)
+		var idle := hatty.get_clip("idle").frames(true)
+		var places := PackedStringArray()
+		var on_head := idle.hats.size() == 6
+		for i in range(idle.hats.size()):
+			var at := idle.hats[i]
+			places.append("(%.0f, %.0f, %.0f)" % [at.x - idle.anchor_x, at.y - idle.anchor_y, at.z])
+			# The head's top is 123 pixels above the feet (and its bob), in the middle; it is about 41
+			# pixels across a little below that.
+			on_head = on_head and absf(at.x - idle.anchor_x) <= 3.0 and absf(at.y - idle.anchor_y + 123.0 + bobs[i]) <= 3.0 \
+					and absf(at.z - 41.0) <= 8.0
+		_check(on_head, "the hat sits on the top of the head, between the ears, and not on the ball in the air: %s" % [places])
+		var toss := hatty.get_clip("dance_toss").frames(true)
+		var followed := toss.hats.size() == 6
+		places.clear()
+		for i in range(toss.hats.size()):
+			places.append("%.0f" % (toss.hats[i].y - toss.anchor_y))
+			followed = followed and absf(toss.hats[i].y - toss.anchor_y + 123.0 + lifts[i]) <= 3.0
+		_check(followed, "a head that flies off keeps its hat, frame by frame: %s" % [places])
+		var frame := CharacterFrame.new()
+		frame.clip = "walk"
+		var walk := hatty.hat_spot(frame)
+		frame.clip = "sit"
+		var sit := hatty.hat_spot(frame)
+		frame.clip = "idle"
+		var idle_spot := hatty.hat_spot(frame)
+		frame.clip = "dance_held"
+		var held := PackedVector4Array()
+		for i in range(6):
+			frame.clip_time = i * 0.1 + 0.05
+			held.append(hatty.hat_spot(frame))
+		frame.clip = "dance_hidden"
+		frame.clip_time = 0.05
+		var hidden := hatty.hat_spot(frame)
+		frame.clip_time = 0.15
+		var shown := hatty.hat_spot(frame)
+		# (Facing left: forward is to the left, -x; a shift up is a smaller y.)
+		_check(not walk.is_finite() and sit.is_equal_approx(Vector4(-0.1, -0.9, 0.3, 0.0)) and idle_spot.is_finite()
+			and is_equal_approx(idle_spot.z, hatty.hat_width) and hatty.hat_width > 0.2 and hatty.hat_width < 0.35,
+			"character.json can say there is no hat in a clip (walk), or where it is (sit, facing left); elsewhere it is where the picture says, as wide as the head: %s %s %.2f" % [sit, idle_spot, hatty.hat_width])
+		_check(held[1].is_equal_approx(held[0]) and held[2].is_equal_approx(held[0]) and not held[3].is_equal_approx(held[0])
+			and absf(held[0].x - idle_spot.x + 0.05) < 0.01 and absf(held[0].y - idle_spot.y + 0.02) < 0.01
+			and not hidden.is_finite() and shown.is_finite(),
+			"and hold the hat where it was for some frames, move it, or leave it off for some: %s, %s" % [held, hidden])
+		frame.clip = "dance_spin"
+		var turns := PackedFloat32Array()
+		var spun_at := PackedVector4Array()
+		for i in range(6):
+			frame.clip_time = i * 0.1 + 0.05
+			turns.append(hatty.hat_turn(frame))
+			spun_at.append(hatty.hat_spot(frame))
+		var turning: Variant = hatty.hats.get("dance_spin")
+		var straight := true
+		for i in range(1, 4):
+			straight = straight and spun_at[i].is_finite() and Vector2(spun_at[i].x - spun_at[0].x, spun_at[i].y - spun_at[0].y).length() < 0.02
+		_check(turning is HatSpots.Rule and str((turning as HatSpots.Rule).turn) == str([Vector2i(1, 3)]) and turns[0] == 1.0 and turns[4] == 1.0
+			and turns[5] == 1.0 and turns[2] <= 0.3 and turns[1] > 0.45 and turns[1] < 0.8 and turns[3] > 0.45 and turns[3] < 0.8,
+			"in frames where a buddy spins round like a coin (turn in character.json), its hat narrows with it: %s" % [turns])
+		frame.clip = "idle"
+		_check(straight and hatty.hat_turn(frame) == 1.0,
+			"...and goes straight on where the head is hard to find, seen edge on; elsewhere it is as wide as ever: %s" % [spun_at])
+		_check(hatty.skin == PackedColorArray([Color("#ffd2b4")]) and hatty.main_colour.is_equal_approx(Color("#336699"))
+			and hatty.hats.size() == 5, "character.json gives the skin colours and the main colour; what is not a colour or a hat place is left out")
+		var report := PackChecker.report_for_folder(dir)
+		_check(report.contains("idle") and report.contains("hat at (") and report.contains(", no hat"),
+			"--check-character says where the hat usually is in each animation, or that it has none")
+		hatty.close()
+	# A build without hats does not look for where one would sit as it loads a buddy's pictures: its
+	# clips, read then and later, have no places for one, and --check-character says nothing of hats.
+	var with_hats := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["hats"]))
+	var unhatted: Variant = SpritePackLoader.load_pack("hatty", dir)
+	var placeless := unhatted is SpriteCharacter
+	if unhatted is SpriteCharacter:
+		var hatless := unhatted as SpriteCharacter
+		placeless = hatless.get_clip("idle").frames(true).hats.is_empty() and hatless.get_clip("dance_toss").frames(true).hats.is_empty() \
+				and not hatless.hat_spot(CharacterFrame.new()).is_finite()
+		hatless.close()
+	var hatless_report := PackChecker.report_for_folder(dir)
+	BuddyConfig.use(with_hats)
+	_check(placeless and hatless_report.contains("idle") and not hatless_report.contains("hat at (")
+		and not hatless_report.contains(", no hat"),
+		"a build without hats does not look for where one would sit as it reads a buddy's pictures, and its --check-character says nothing of hats")
+	# Buddy Studio writes that report on another thread, where no unlocker may be asked (Steam's,
+	# say). In a build whose hats wait for an unlock, the hat's places were looked for, and the report
+	# says where they are without asking.
+	var asked_elsewhere := [0]
+	Features.add_unlocker("test_unlock", func(_value: String) -> bool:
+		if OS.get_thread_caller_id() != OS.get_main_thread_id():
+			asked_elsewhere[0] += 1
+		return false)
+	var locked_hats := BuddyConfig.new()
+	locked_hats.characters_search = PackedStringArray(["res://characters"])
+	locked_hats.apply({"features": {"hats": "test_unlock:hats"}})
+	BuddyConfig.use(locked_hats)
+	var studio_report := [""]
+	var reporting := BackgroundWork.post(func() -> void: studio_report[0] = PackChecker.report_for_folder(dir), "a report in the background")
+	WorkerThreadPool.wait_for_task_completion(reporting)
+	BuddyConfig.use(with_hats)
+	Features.remove_unlocker("test_unlock")
+	_check(asked_elsewhere[0] == 0 and str(studio_report[0]).contains("hat at ("),
+		"Buddy Studio's report, written on another thread, says where the hat sits in a build whose hats wait for an unlock, without asking the unlocker there (asked %d times)"
+			% asked_elsewhere[0])
+	for file in ["idle_6x1.png", "dance_toss_6x1.png", "walk_6x1.png", "sit_6x1.png", "dance_held_6x1.png", "dance_hidden_6x1.png",
+			"dance_spin_6x1.png", "character.json"]:
+		DirAccess.remove_absolute(dir.path_join(file))
+	DirAccess.remove_absolute(dir)
+	# The animation editor keeps all of it when it saves.
+	var rest: Dictionary = load("res://tools/animation_editor.gd").call("_rest_of", {"name": "x", "clips": {}, "hats": {"walk": false},
+		"hatWidth": 0.3, "hatUnder": 0.2, "skin": ["#ffffff"], "mainColour": "#123456"})
+	_check(rest.has("hats") and rest.has("hatWidth") and rest.has("hatUnder") and rest.has("skin") and rest.has("mainColour"),
+		"the animation editor keeps what character.json says about hats and colours")
+
+	# Every buddy that comes with the app wears its hat on its head in every idle frame. (It moves
+	# with the head, a fifth of a height at most from one frame to the next: Pebble squashes down
+	# that far before a hop.)
+	var astray := PackedStringArray()
+	for info in library.available():
+		var c := library.load_character(info.id)
+		if not c is SpriteCharacter:
+			continue
+		var clip := (c as SpriteCharacter).get_clip("idle").frames(true)
+		var frame := CharacterFrame.new()
+		var last := Vector4(NAN, NAN, NAN, NAN)
+		for i in range(clip.frame_count()):
+			frame.clip_time = ((clip.ends[i - 1] if i > 0 else 0.0) + clip.ends[i]) * 0.5
+			var at := c.hat_spot(frame)
+			if not at.is_finite() or absf(at.x) > 0.3 * c.aspect_ratio or at.y < -1.05 or at.y > -0.55 \
+					or (last.is_finite() and Vector2(at.x - last.x, at.y - last.y).length() > 0.2):
+				astray.append("%s %d: %s" % [info.id, i, at])
+				break
+			last = at
+		if c.hat_width < 0.15 or c.hat_width > 0.8:
+			astray.append("%s is %.2f wide" % [info.id, c.hat_width])
+	_check(astray.is_empty(), "every buddy's hat is on its head in every idle frame, near the middle and the top, never jumping, and as wide as a head: %s" % [astray])
+
+	# Remix's hat follows his head: down as he crouches, round his neck as his head tilts.
+	var frame := CharacterFrame.new()
+	var upright := remix.hat_spot(frame)
+	frame.limbs.crouch = 1.0
+	var crouched := remix.hat_spot(frame)
+	frame.limbs = LimbPose.rest()
+	frame.limbs.head_tilt = 20.0
+	var tilted := remix.hat_spot(frame)
+	_check(upright.is_finite() and is_equal_approx(crouched.y - upright.y, 0.15) and tilted.x > 0.05 and tilted.y > upright.y
+		and is_equal_approx(tilted.w, 20.0) and is_equal_approx(upright.z, remix.hat_width),
+		"Remix's hat sits on his headphones, lower as he crouches, and goes round with his head as it tilts: %s %s %s" % [upright, crouched, tilted])
+
+	# ---- Drawing -----------------------------------------------------------------------------
+	var clock := BeatClock.new()
+	var settings := _quiet_settings()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var conductor := Conductor.new(clock)
+	var brain := _standing_brain(remix, settings, clock, conductor, 800.0)
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(remix)
+	view.character_height = 150.0
+	view.origin = Vector2(672.0, 615.0)
+	_run([brain], 0.5, now)
+	var bare := view.picture()
+	view.set_look("party", "")
+	var hatted := view.picture()
+	view.set_look("party", "")
+	_check(bare.key.size() == hatted.key.size() and bare.looks_different(hatted) and not hatted.looks_different(view.picture()),
+		"a hat put on is drawn straight away, and the same look again is the same picture")
+	brain.poke()
+	_run([brain], 0.1, now)
+	var before := ShapeBatch.sent
+	view._draw()
+	var sent := ShapeBatch.sent - before
+	var party := ShapeBatch.new()
+	HatArt.add(party, "party", 1.0, Transform2D.IDENTITY)
+	_check(sent == 1 and not brain.particles.items.is_empty(), "Remix, his shadow, his hat and the hearts are still drawn in one piece (%d)" % sent)
+	# The same in a colour: as many shapes, with as many corners, in other colours; the hat's and the
+	# shadow's are their own.
+	var counted := CountingBatch.new()
+	(remix as DrawnCharacter).add_shapes(counted, view, Transform2D.IDENTITY, 150.0, view.current_frame())
+	view.set_look("party", "rose")
+	var rosy := CountingBatch.new()
+	(remix as DrawnCharacter).add_shapes(rosy, view, Transform2D.IDENTITY, 150.0, view.current_frame())
+	_check(rosy.asked == counted.asked and rosy.corners == counted.corners and rosy.colors != counted.colors
+		and not view.has_layers(), "Remix in rose is painted with as many shapes and corners, in other colours, and needs no layers of his own")
+	var hat_colours := ShapeBatch.new()
+	HatArt.add_kept(hat_colours, "party", roundf(remix.hat_width * 150.0), Transform2D.IDENTITY, HatArt.Kept.new())
+	view._shapes.clear()
+	view.call("_add_hat", 150.0, view.feet_in_window(), view.current_frame())
+	_check(view._shapes.colors == hat_colours.colors, "and his hat keeps its own colours")
+	view._shapes.clear()
+	view.set_look("", "")
+	view.free()
+
+	# A picture buddy's hat reaches above its head, and turns round with it.
+	var kori_brain := _standing_brain(kori, settings, clock, conductor, 800.0)
+	var kori_view := MateView.new()
+	kori_view.brain = kori_brain
+	kori_view.use_character(kori)
+	kori_view.character_height = 150.0
+	kori_view.origin = Vector2(672.0, 615.0)
+	_run([kori_brain], 0.2, now)
+	var reach := {}
+	for look: Array in [["", 1], ["witch", 1], ["witch", -1]]:
+		kori_view.set_look(look[0], "")
+		kori_brain.facing = look[1]
+		RenderingServer.canvas_item_clear(kori_view.get_canvas_item())
+		kori_view._draw()
+		reach[look] = RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item())
+	var head_top: float = reach[["", 1]].position.y
+	var witch: Rect2 = reach[["witch", 1]]
+	var turned: Rect2 = reach[["witch", -1]]
+	var tall := HatArt.reach_of("witch", kori.hat_width) * 150.0
+	_check(head_top - witch.position.y > 0.8 * tall and head_top - witch.position.y < 1.2 * tall + 10.0
+		and absf(witch.position.y - turned.position.y) < 1.0 and absf((witch.end.x - 800.0 + 672.0) + (turned.position.x - 800.0 + 672.0)) < 4.0,
+		"Kori's witch's hat reaches %.0f pixels above her head (%.0f tall), and turns round with her" % [head_top - witch.position.y, tall])
+	kori_brain.hidden = true
+	RenderingServer.canvas_item_clear(kori_view.get_canvas_item())
+	kori_view._draw()
+	_check(RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item()).size == Vector2.ZERO, "a mate hidden behind a bush shows no hat")
+	kori_brain.hidden = false
+	kori_brain.facing = 1
+
+	# In a colour variant her picture is drawn through the variant's shader on a layer of its own,
+	# with her shadow on another behind it; the hat and the rest are on the view as ever.
+	kori_view.set_look("", "mint")
+	var layers := kori_view.layers()
+	_check(kori_view.has_layers() and layers[0].is_valid() and layers[1].is_valid() and kori_view.look() == ColourVariants.look("mint", kori),
+		"Kori in mint is drawn on two layers of her own")
+	for item: RID in layers + [kori_view.get_canvas_item()]:
+		RenderingServer.canvas_item_clear(item)
+	kori_view._draw()
+	var picture := RenderingServer.debug_canvas_item_get_rect(layers[1])
+	var shadow := RenderingServer.debug_canvas_item_get_rect(layers[0])
+	var own := RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item())
+	var clip := (kori as SpriteCharacter)._clip_for("idle")
+	var s: float = 150.0 / float(kori.get("_idle_height")) * clip.scale
+	var expected := MateRenderer.character_transform(kori, 150.0, kori_view.feet_in_window(), kori_brain.body, 1) \
+			* Rect2(-clip.anchor_x * s, -clip.anchor_y * s, clip.frame_size.x * s, clip.frame_size.y * s)
+	_check(picture.is_equal_approx(expected) and shadow.has_area() and shadow.position.y > picture.position.y and own.size == Vector2.ZERO,
+		"her picture is on its layer where it would be on the view (%s, expected %s), her shadow behind it, and nothing else on the view" % [picture, expected])
+	kori_view.set_look("crown", "mint")
+	for item: RID in layers + [kori_view.get_canvas_item()]:
+		RenderingServer.canvas_item_clear(item)
+	kori_view._draw()
+	_check(RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item()).has_area() and kori_view.layers()[1] == layers[1],
+		"a hat on a mate in a colour is drawn on the view, over the layers, which stay")
+	kori_view.set_look("crown", "")
+	RenderingServer.canvas_item_clear(kori_view.get_canvas_item())
+	kori_view._draw()
+	_check(not kori_view.has_layers() and RenderingServer.debug_canvas_item_get_rect(kori_view.get_canvas_item()).has_area(),
+		"back in her own colours the layers go, and she is drawn on the view again")
+	kori_view.set_look("", "sky")
+	kori_view.use_character(remix)
+	_check(not kori_view.has_layers() and kori_view.look() == ColourVariants.look("sky", remix),
+		"a buddy drawn in code in a colour needs no layers either")
+	kori_view.use_character(kori)
+	kori_view.free()  # (its layers with it: a canvas item left over would be "leaked at exit")
+
+	# A resting mate wearing a hat, in a colour, is drawn as often as without them.
+	var redraws := []
+	for look: Array in [["", ""], ["top_hat", "lilac"]]:
+		for character: CharacterBase in [remix, kori]:
+			var resting := _standing_brain(character, settings, clock, conductor, 800.0)
+			var still := MateView.new()
+			still.brain = resting
+			still.use_character(character)
+			still.character_height = 150.0
+			still.origin = Vector2(672.0, 615.0)
+			still.whole_pixels = true
+			still.set_look(look[0], look[1])
+			var shown_now := still.picture()
+			var count := 0
+			for i in range(600):
+				now[0] = 1000.0 + i / 60.0
+				resting.update(1.0 / 60.0)
+				var next := still.picture()
+				if shown_now.looks_different(next):
+					count += 1
+					shown_now = next
+			redraws.append(count)
+			still.free()
+	_check(redraws[0] == redraws[2] and redraws[1] == redraws[3] and redraws[0] > 0,
+		"a mate standing about with a hat and in a colour is drawn again exactly as often as without (Remix %d and %d, Kori %d and %d times in 10 seconds)"
+			% [redraws[0], redraws[2], redraws[1], redraws[3]])
+	# Each mate keeps its own hat: twenty mates in hats of their own (every hat, at two sizes), drawn
+	# one after the other again and again, have each hat worked out once, not on every drawing.
+	var crowd: Array[MateView] = []
+	for i in range(20):
+		var wearer := MateView.new()
+		wearer.brain = _standing_brain(kori, settings, clock, conductor, 100.0 + 70.0 * i)
+		wearer.use_character(kori)
+		wearer.character_height = 120.0 if i < HatArt.HATS.size() else 150.0
+		wearer.set_look(HatArt.HATS[i % HatArt.HATS.size()], "")
+		crowd.append(wearer)
+	var crowd_worked := HatArt.worked_out
+	for _i in range(3):
+		for wearer in crowd:
+			RenderingServer.canvas_item_clear(wearer.get_canvas_item())
+			wearer._draw()
+	crowd_worked = HatArt.worked_out - crowd_worked
+	for wearer in crowd:
+		wearer.free()
+	_check(crowd_worked == 20, "twenty mates in hats of their own, drawn in turn three times over, have each hat worked out once (%d times)" % crowd_worked)
+
+	# ---- Saved with the mate --------------------------------------------------------------------
+	var mate := MateSettings.from_dict({"character": "kori", "hat": "crown", "colour": "mint"})
+	var odd := MateSettings.from_dict({"character": "kori", "hat": "fedora", "colour": 5})
+	var round_trip := MateSettings.from_dict(mate.to_dict())
+	_check(mate.hat == "crown" and mate.colour == "mint" and odd.hat == "" and odd.colour == "" and round_trip.hat == "crown"
+		and round_trip.colour == "mint" and MateSettings.new().hat == "" and MateSettings.new().colour == "",
+		"a mate's hat and colours are saved with it; one it does not know is none")
+	var real_file := AppSettings.file_path
+	AppSettings.file_path = SCRATCH.path_join("hat_settings.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	var saved := AppSettings.new()
+	saved.mates = [MateSettings.from_dict({"character": "kori", "hat": "santa", "colour": "gold"}), MateSettings.new("remix")]
+	saved.save(true)
+	var back := AppSettings.load_from_disk()
+	_check(back.mates.size() == 2 and back.mates[0].hat == "santa" and back.mates[0].colour == "gold" and back.mates[1].hat == "",
+		"and kept in the settings file, each mate its own")
+	DirAccess.remove_absolute(AppSettings.file_path)
+	AppSettings.file_path = real_file
+
+	# ---- A mate on the desktop -------------------------------------------------------------------
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	var tall_before: int = stage.get("_stage_h")
+	var above_before: int = stage.get("_feet_y")
+	stage.set_hat("top_hat")
+	var tall_after: int = stage.get("_stage_h")
+	var above_after: int = stage.get("_feet_y")
+	var h := stage.brain.height
+	var room := kori.hat_height + HatArt.reach_of("top_hat", kori.hat_width) - 1.0
+	var higher := MateView.TURNED_MIDDLE + stage.view.hat_reach() - 1.81
+	_check(stage.settings.hat == "top_hat" and stage.view.hat == "top_hat" and tall_after > tall_before and higher > room
+		and absf(above_after - above_before - higher * h) <= 1.5 and is_equal_approx(stage.view.hat_room(), room),
+		"Hat > Top hat puts it on, and the window has more room above the feet: as much as the hat reaches above the mate's own height, and more for it turned part way over high in a somersault (%d to %d pixels tall)"
+			% [tall_before, tall_after])
+	# Room for a hat on a backflip, or bouncing high on the trampoline, with a hop on top.
+	var cramped := PackedStringArray()
+	for hat: String in HatArt.HATS:
+		stage.set_hat(hat)
+		var above := float(stage.get("_feet_y"))
+		var highest := (maxf(0.6, MateBrain.TRAMPOLINE_LIFT + MateBrain.BOUNCE_HEIGHT.y) + maxf(1.0, kori.hat_height
+			+ HatArt.reach_of(hat, kori.hat_width))) * h
+		if highest > above:
+			cramped.append(hat)
+	_check(cramped.is_empty(), "every hat fits in the window, high in a backflip or on the trampoline: %s" % [cramped])
+	# And in every pose that turns, leans, lifts or stretches it with the body: on its side, climbing up
+	# a window, it points out to the side; upside down, in a cartwheel, at the floor; part way over, in
+	# a somersault off the trampoline, up. Every move each buddy has, danced by a real brain at the
+	# clock's tempo, as it is and poked; its actions; the trampoline, the bed, the stick, being petted,
+	# fed, bumped, carried and thrown; somersaults poked a few frames into the flip; and the climb, for
+	# every hat on eight buddies (Twiga's head is higher as she walks on her hind legs, Pebble's as it
+	# dances, Biscuit's bobs up as he stands about and dashes to the side in his zoomies, Scarecrow's
+	# sits low, and Ember's flame lower than she is tall, so no hat needs room above her). Each hat is
+	# put on the mate bare-headed: one that needs no room above the mate gets a hat's window all the
+	# same. Without a hat, the window is as it was.
+	var spilt := PackedStringArray()
+	var as_ever := PackedStringArray()
+	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow", "ember"]:
+		stage.set_hat("")
+		stage.set_character(id)
+		var mate_h := stage.brain.height
+		var bare_size := Vector2i(ceili(maxf(1.7 * mate_h, (stage.character.aspect_ratio + 1.0) * mate_h)), ceili(1.95 * mate_h))
+		if stage.window.size != bare_size or int(stage.get("_feet_y")) != bare_size.y - roundi(0.14 * mate_h):
+			as_ever.append("%s %s" % [id, stage.window.size])
+		var poses := _hat_poses(stage.character, mate_h, settings, clock, conductor, now)
+		for hat: String in HatArt.HATS:
+			stage.set_hat("")
+			stage.set_hat(hat)
+			var out := _hat_outside(stage, poses)
+			if out != "":
+				spilt.append("%s's %s, %s" % [id, hat, out])
+	stage.set_character("kori")
+	_check(spilt.is_empty() and as_ever.is_empty(),
+		"every hat stays inside the window as the mate dances, cartwheels, flips, somersaults off the trampoline, is poked, carried and thrown, and climbs, while a mate without one has the window it always had: %s %s"
+			% [spilt, as_ever])
+	# With "Click through empty space" off, the whole window takes clicks, but for the room below the
+	# mate's shadow that only a hat reaches, swinging round in a cartwheel: the taskbar under it keeps
+	# its clicks. Off Windows that room is left out of the part that takes clicks. On Windows, where
+	# that part is all that is drawn too, a hole follows the pointer there instead: none while the
+	# pointer is over the mate or its shadow, and below the shadow one with the pointer in it, cut off
+	# at the shadow's end (or it would take a bite out of the shadow and the feet). Without a hat, all
+	# of the window takes clicks, as ever. Both ways, whatever system the tests run on, at sizes from
+	# half to three times, in tall hats and flat ones. (At half size a flat hat leaves a pixel or two
+	# below the shadow, and a hole is kept a pixel inside the window: one pixel has room for none.)
+	app.settings.click_through = false
+	var clicks_wrong := PackedStringArray()
+	var holes := 0
+	for windows: bool in [false, true]:
+		Platform.clips_drawing_for_tests = windows
+		for id: String in ["kori", "remix", "pebble"]:
+			stage.set_hat("")
+			stage.set_character(id)
+			for size: float in [0.5, 1.0, 1.25, 3.0]:
+				stage.set_scale(size)
+				for hat: String in ["", "witch", "party", "flowers", "bow"]:
+					stage.set_hat(hat)
+					stage.call("_apply_position")
+					var size_px := stage.window.size
+					var shadow_end := int(stage.get("_feet_y")) + roundi(0.14 * stage.brain.height)
+					var feet := stage.view.feet_in_window()
+					var which := "%s x%.2f in %s, the %s way" % [id, size, hat if hat != "" else "no hat", "Windows" if windows else "other"]
+					if hat == "" and shadow_end != size_px.y:
+						clicks_wrong.append("%s: the shadow ends at %d of %d" % [which, shadow_end, size_px.y])
+					# The pointer over the mate, on the last row of its shadow, on the first row below it,
+					# and on the lowest row a hole can have.
+					for at: Vector2 in [feet - Vector2(0.0, 0.5 * stage.brain.height), Vector2(feet.x, shadow_end - 1),
+							Vector2(feet.x, shadow_end), Vector2(feet.x, maxi(shadow_end, size_px.y - 2))]:
+						if at.y >= size_px.y:
+							continue  # (nothing below the shadow: a mate without a hat)
+						stage.pointer_at = Vector2(stage.window.position) + at
+						stage.call("_update_click_through", false)
+						var polygon := stage.window.mouse_passthrough_polygon
+						var hole := Rect2(polygon[5], polygon[7] - polygon[5]) if polygon.size() == 11 else Rect2()
+						var fine := polygon.is_empty()
+						if shadow_end < size_px.y and not windows:
+							fine = polygon == MateStage.rect_polygon(Rect2i(0, 0, size_px.x, shadow_end))
+						elif at.y >= shadow_end and shadow_end <= size_px.y - 2:
+							fine = polygon.size() == 11 and hole.position.y >= shadow_end and hole.has_point(at)
+							holes += 1
+						if not fine:
+							clicks_wrong.append("%s, the pointer at y %d (the shadow ends at %d of %d): %s"
+								% [which, at.y, shadow_end, size_px.y, hole if polygon.size() == 11 else polygon])
+			stage.set_scale(1.0)
+	Platform.clips_drawing_for_tests = null
+	app.settings.click_through = true
+	stage.set_hat("")
+	stage.set_character("kori")
+	_check(clicks_wrong.is_empty() and holes > 0,
+		"with click-through off, a mate in a hat lets clicks below its shadow through to the taskbar, where only the hat reaches: off Windows all that room, on Windows a hole round the pointer that stays below the shadow (%d holes); one without a hat takes them in all its window: %s"
+			% [holes, clicks_wrong])
+	# A mate perches only on a window whose top leaves room for its hat below the top of the screen.
+	var faked := DesktopInfo.fake
+	var ledge_y := stage.brain.top_y + ceilf(1.31 * h)
+	DesktopInfo.fake = {"windows": [_window(7, Rect2i(roundi(stage.brain.foot_x) - 300, roundi(ledge_y), 600, 300))]}
+	var perches := Perches.new()
+	perches.update(0.0, PackedInt64Array(), true)
+	stage.brain.ledges = perches
+	stage.brain.place(stage.brain.foot_x, ledge_y - 0.5 * h)
+	stage.set_hat("")
+	var bare_lands := stage.brain.ground_below()
+	stage.set_hat("party")
+	var hatted_lands := stage.brain.ground_below()
+	stage.brain.ledges = null
+	stage.brain.place(stage.brain.foot_x, stage.brain.floor_y)
+	perches.free()
+	DesktopInfo.fake = faked
+	stage.set_hat("bow")
+	_check(bare_lands == ledge_y and hatted_lands == stage.brain.floor_y,
+		"a window's top 1.31 heights below the top of the screen is a ledge for a mate without a hat, not for one in a party hat (%s, %s)"
+			% [bare_lands, hatted_lands])
+	# A crown on Ember's flame, which sits lower than Ember is tall, needs no room above her own
+	# height. Put on her bare head, it still gives her a hat's window: room for it turned with her,
+	# high in a somersault and upside down in a cartwheel.
+	stage.set_hat("")
+	stage.set_character("ember")
+	var bare_ember := stage.window.size
+	stage.set_hat("crown")
+	var crowned := stage.window.size
+	stage.call("_apply_layout")
+	var ember := stage.character
+	_check(ember.hat_height < 0.8 and ember.hat_height + HatArt.reach_of("crown", ember.hat_width) < 1.0
+		and stage.view.hat_room() == 0.0 and crowned.y > bare_ember.y and stage.window.size == crowned,
+		"a crown on Ember's flame, which sits lower than Ember is tall (%.2f + %.2f), needs no room above her own height, yet put on her it gives her a hat's window: %s, against %s without"
+			% [ember.hat_height, HatArt.reach_of("crown", ember.hat_width), crowned, bare_ember])
+	stage.set_hat("")
+	stage.set_character("kori")
+	stage.set_hat("bow")
+	stage.set_colour("rose")
+	_check(stage.settings.colour == "rose" and stage.view.colour == "rose" and stage.view.has_layers(), "Colour > Rose shows it in rose")
+	var hats_offered := _submenu_texts(stage, Labels.text("menu.hat"))
+	var colours_offered := _submenu_texts(stage, Labels.text("menu.colour"))
+	var every_hat := [HatArt.shown_name("")]
+	for hat: String in HatArt.HATS:
+		every_hat.append(HatArt.shown_name(hat))
+	var every_colour := [ColourVariants.shown_name("")]
+	for variant: String in ColourVariants.VARIANTS:
+		every_colour.append(ColourVariants.shown_name(variant))
+	var offered := Array(hats_offered).filter(func(t: String) -> bool: return t != "")
+	var offered_colours := Array(colours_offered).filter(func(t: String) -> bool: return t != "")
+	_check(offered == every_hat and offered_colours == every_colour,
+		"the menu has Hat and Colour, next to Size, with No hat and Its own colours first: %s %s" % [hats_offered, colours_offered])
+	# A build without them: no menu items, and what is saved is not shown (but is kept).
+	var original := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["hats", "colours"]))
+	app.apply_settings()
+	var texts := _menu_texts(stage)
+	_check(not texts.has(Labels.text("menu.hat")) and not texts.has(Labels.text("menu.colour")) and stage.view.hat == ""
+		and stage.view.colour == "" and not stage.view.has_layers() and stage.settings.hat == "bow" and stage.settings.colour == "rose"
+		and int(stage.get("_stage_h")) == tall_before, "a build without hats and colours has neither in the menu, and shows none, though the mate keeps them")
+	BuddyConfig.use(_build_without(["colours"]))
+	app.apply_settings()
+	_check(stage.view.hat == "bow" and stage.view.colour == "" and _menu_texts(stage).has(Labels.text("menu.hat"))
+		and not _menu_texts(stage).has(Labels.text("menu.colour")), "with hats and no colours, the hat is back")
+	BuddyConfig.use(original)
+	app.apply_settings()
+	_check(stage.view.colour == "rose", "and with both, the colours too")
+	stage.set_hat("")
+	stage.set_colour("")
+	_check(int(stage.get("_stage_h")) == tall_before and not stage.view.has_layers(), "No hat and Its own colours put the mate back as it was")
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+	# ---- The command line ------------------------------------------------------------------------
+	var options := CommandLine.parse(PackedStringArray(["--hat", "Crown", "--colour", "mint"]))
+	var bad := CommandLine.parse(PackedStringArray(["--hat", "fedora"]))
+	var plain := CommandLine.parse(PackedStringArray(["--hat", "none", "--color", "own"]))
+	_check(options.hat == "crown" and options.colour == "mint" and options.problem == "" and bad.problem.contains("--hat")
+		and plain.hat == "none" and plain.colour == "own" and plain.problem == "",
+		"--hat and --colour (or --color) take a hat and a colour variant, or none and own; anything else is refused")
+	_check(CommandLine.help_text().contains("--hat") and not CommandLine.help_text(_build_without(["hats"])).contains("--hat")
+		and not CommandLine.help_text(_build_without(["colours"])).contains("--colour"),
+		"--help lists them only where the build has hats and colours")
+	# They put on what the build has, for this run only (nothing changed in it is saved); in a build
+	# without hats or colours, those do nothing at all, and what changes is saved as ever.
+	var trying := BuddyDesktopApp.new()
+	trying.options = options
+	var build_now := BuddyConfig.current()
+	var tried := []
+	for off: Array in [["hats", "colours"], ["colours"], []]:
+		var trier: MateSettings = trying.settings.mates[0]
+		trier.hat = ""
+		trier.colour = ""
+		trying.settings.persist = true
+		BuddyConfig.use(_build_without(off))
+		trying.try_on_look()
+		tried.append([trier.hat, trier.colour, trying.settings.persist])
+	BuddyConfig.use(build_now)
+	trying.settings.persist = false
+	trying.free()
+	_check(tried == [["", "", true], ["crown", "", false], ["crown", "mint", false]],
+		"--hat crown --colour mint puts on what the build has, for this run only, and in a build without either, does nothing: %s" % [tried])
+	library.close_all()
+
+
+## Every pose of [param character], [param h] pixels tall, that its hat turns, leans, lifts or
+## stretches with, each [body pose, facing, hat spot, hat turn, what it is doing], as a real brain
+## strikes them at the tempo of [param clock] (which [param now] drives): every move it has (its own
+## dances and the built-in ones), danced as they are and poked into hops, leans and dizziness; every
+## action it has; turns on the trampoline poked into somersaults; the bed, the stick, petting, a treat
+## and a bump; being carried fast to and fro, and thrown; somersaults poked again a few frames into
+## the flip; and climbing up a window's side (on its side either way, with its walking clip).
+func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock: BeatClock, conductor: Conductor,
+		now: Array) -> Array:
+	if character is SpriteCharacter:
+		(character as SpriteCharacter).load_now(true)
+	var poses := []
+	var doing := ["a move"]  # (what it is doing, said of each pose: see _hat_outside)
+	var brain := _standing_brain(character, settings, clock, conductor, 800.0)
+	brain.height = h
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(character)
+	view.character_height = h
+	# A frame of it, as it moves on by itself: the pose is kept while the brain is in [param state]
+	# (any state for -1), and false comes back once it is not.
+	var step := func(state: int) -> bool:
+		now[0] += 1.0 / 60.0
+		brain.update(1.0 / 60.0)
+		if state >= 0 and brain.state != state:
+			return false
+		var frame := view.current_frame()
+		poses.append([brain.body.copy(), brain.facing, character.hat_spot(frame), character.hat_turn(frame), doing[0]])
+		return true
+	var settle := func() -> void:
+		for _i in range(90):
+			step.call(-1)
+		brain.place(800.0, brain.floor_y)
+	for move: DanceMove in brain.all_moves():
+		for poking: int in [0, 23]:
+			doing[0] = ("%s, poked" if poking > 0 else "%s") % move.id
+			brain.start_dance([move] as Array[DanceMove])
+			for i in range(60 * 30):
+				if poking > 0 and i % poking == 7:
+					brain.poke(0.8 if i % 2 == 0 else -0.8)
+				if not step.call(MateBrain.State.DANCE):
+					break
+			settle.call()
+	for action: ActionClip in brain.all_actions():
+		doing[0] = action.id
+		if brain.do_action(action.id):
+			for i in range(60 * 30):
+				if i % 29 == 5:
+					brain.poke()
+				if not step.call(MateBrain.State.ACT):
+					break
+		settle.call()
+	doing[0] = "the trampoline"
+	for every: int in [23, 11, 41]:
+		if brain.bounce():
+			for i in range(60 * 30):
+				if i % every == 3 and brain.state == MateBrain.State.BOUNCE:
+					brain.poke(0.9 if i % 2 == 0 else -0.9)
+				step.call(-1)
+				if brain.state != MateBrain.State.BOUNCE and brain.toy == MateBrain.Toy.NONE:
+					break
+		settle.call()
+	doing[0] = "the bed, the stick, petting, a treat and a bump"
+	if brain.go_to_bed():
+		for _i in range(60 * 3):
+			step.call(-1)
+		brain.wake()
+	settle.call()
+	for side: int in [1, -1]:
+		if brain.poke_with_stick(side):
+			for _i in range(60 * 3):
+				step.call(-1)
+	brain.pet(true)
+	for _i in range(60 * 2):
+		step.call(-1)
+	brain.feed()
+	for _i in range(60 * 3):
+		step.call(-1)
+	brain.bump(1, 1.0)
+	settle.call()
+	doing[0] = "carried and thrown"
+	brain.begin_drag()
+	for i in range(60 * 3):
+		brain.drag_to(800.0 + 4.0 * h * sin(i / 60.0 * 9.0), brain.floor_y - 2.0 * h)
+		step.call(-1)
+	brain.end_drag()
+	for _i in range(60 * 4):
+		step.call(-1)
+	settle.call()
+	# Somersaults off the trampoline, one after another, each way round: each poked again a few frames
+	# into its flip, a frame later each time (from none to 33: it is in the air for about 35), on one
+	# side then the other. The poke's hop, stretch and lean on top of the turn take the hat further
+	# out to the side than the turn alone, and more so as the head bobs up, as Biscuit's does for a
+	# while every few seconds. (A poke on the trampoline makes the next bounce the big one, which turns
+	# over; the first is poked on the mat.) Kept while it turns.
+	for facing: int in [-1, 1]:
+		brain.facing = facing
+		if not brain.bounce():
+			continue
+		var flips := 0
+		var into := -1  # frames into the somersault it is turning now; -1 between them
+		for _i in range(60 * 90):
+			brain.bounce()  # (more bounces to come)
+			if int(brain.get("_flip")) == 0:
+				if into >= 0:
+					flips += 1
+					into = -1
+				if int(brain.get("_bounce_part")) == 1 and not bool(brain.get("_boost")):
+					brain.poke()
+				if flips == 52:
+					break
+				now[0] += 1.0 / 60.0
+				brain.update(1.0 / 60.0)
+				continue
+			into += 1
+			if into == 0:
+				doing[0] = "a somersault, poked %d frames into it" % (flips % 34)
+			if into == flips % 34:
+				brain.poke(-1.0 if flips % 2 == 0 else 1.0)
+			step.call(-1)
+		brain.put_toys_away()
+		settle.call()
+	view.free()
+	var climbing := CharacterFrame.new()
+	climbing.clip = "walk"
+	for side: int in [1, -1]:
+		for k in range(60):
+			climbing.clip_time = maxf(character.clip_seconds("walk"), 1.0) * k / 60.0
+			var body := BodyPose.new()
+			body.facing = side
+			body.spin = -90.0 * side
+			poses.append([body, side, character.hat_spot(climbing), character.hat_turn(climbing), "climbing"])
+	character.release_unused(0.0)  # (every clip was read for this: none need stay)
+	return poses
+
+
+## How far [param stage]'s hat goes out of its window, and in which pose, in the worst of [param poses]
+## (see [method _hat_poses]), drawn as the mate's view draws it; "" if it never goes further out than
+## its smooth rim.
+func _hat_outside(stage: MateStage, poses: Array) -> String:
+	stage.call("_apply_position")
+	var view := stage.view
+	var h := view.character_height
+	var feet := view.feet_in_window()
+	var room := Rect2(Vector2.ZERO, Vector2(stage.window.size)).grow(ShapeBatch.FEATHER)
+	var outlines := {}  # the hat's width in whole pixels -> the outline round all its shapes
+	var worst := 0.0
+	var where := ""
+	for pose: Array in poses:
+		var spot: Vector4 = pose[2]
+		if not spot.is_finite() or spot.z <= 0.0:
+			continue
+		var pixels := roundi(spot.z * h)
+		if not outlines.has(pixels):
+			var shapes := ShapeBatch.new()
+			HatArt.add(shapes, view.hat, pixels, Transform2D.IDENTITY)
+			outlines[pixels] = Geometry2D.convex_hull(shapes.vertices)
+		var xform := MateRenderer.character_transform(stage.character, h, feet, pose[0], pose[1]) \
+				* HatArt.place(spot, h, stage.character.natural_facing, pose[3])
+		for corner: Vector2 in xform * (outlines[pixels] as PackedVector2Array):
+			var out := maxf(maxf(room.position.x - corner.x, corner.x - room.end.x), maxf(room.position.y - corner.y, corner.y - room.end.y))
+			if out > worst:
+				worst = out
+				where = "%.0f pixels out in %s, spun %.0f degrees" % [out, pose[4], (pose[0] as BodyPose).spin]
+	return where
 
 
 func _test_petting_and_treats() -> void:
@@ -5615,7 +8293,9 @@ func _test_gestures() -> void:
 		before[stat] = app.achievements.value(stat)
 	app.achievements.saw("treats_seen", "biscuit")
 	var seen_before := app.achievements.value("treats_seen")
-	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["treat", "carrot"], ["full", "apple"], ["dizzy", ""]]:
+	var perches_before := app.achievements.value("perches")
+	for what: Array in [["pet", ""], ["treat", "apple"], ["treat", "apple"], ["treat", "cupcake"], ["treat", "carrot"], ["full", "apple"], ["dizzy", ""],
+			["perch", ""]]:
 		app.on_mate_event(what[0], what[1], brain)
 	_check(app.achievements.value("pets") == before["pets"] + 1 and app.achievements.value("treats") == before["treats"] + 4
 		and app.achievements.value("treats_seen") == 4 and seen_before <= 2
@@ -5623,6 +8303,8 @@ func _test_gestures() -> void:
 		and app.achievements.is_unlocked("A_BIT_OF_EVERYTHING")
 		and app.achievements.is_unlocked("GENTLE_TOUCH") and app.achievements.is_unlocked("SNACK_TIME") and app.achievements.is_unlocked("SEEING_STARS"),
 		"petting, treats and moods count towards their achievements: %s" % [app.achievements.to_dict()])
+	_check(app.achievements.value("perches") == perches_before + 1 and app.achievements.is_unlocked("WINDOW_SEAT"),
+		"and a mate up on a window gives Window Seat")
 	stage.window.free()
 	app.library.close_all()
 	app.free()
@@ -5632,7 +8314,7 @@ func _test_features_on_the_settings_page() -> void:
 	print("Features on the Settings page")
 	var pages := []
 	var original := BuddyConfig.current()
-	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders"]),
+	for build: BuddyConfig in [original, _build_without(["petting", "feeding", "moods", "break_reminders", "timers"]),
 			_build_without(["hide_and_seek", "hide_and_seek_mates", "racing", "fishing"]), _build_without(["stick", "bed", "trampoline"])]:
 		BuddyConfig.use(build)
 		var settings := AppSettings.new()
@@ -5660,7 +8342,8 @@ func _test_features_on_the_settings_page() -> void:
 	var full: PackedStringArray = pages[0][0]
 	var bare: PackedStringArray = pages[1][0]
 	var labels := ["settings.interact", "settings.petting", "settings.feeding", "settings.moods", "settings.petting_note",
-		"settings.feeding_note", "settings.breaks", "menu.break_reminder"]
+		"settings.feeding_note", "settings.breaks", "menu.break_reminder", "settings.timers", "settings.timer_focus",
+		"settings.timer_break", "settings.timer_note", "settings.timer_breaks_note"]
 	var missing := PackedStringArray()
 	var left := PackedStringArray()
 	for key: String in labels:
@@ -5668,7 +8351,7 @@ func _test_features_on_the_settings_page() -> void:
 			missing.append(key)
 		if bare.has(Labels.text(key)):
 			left.append(key)
-	_check(missing.is_empty() and pages[0][1], "the page has the Petting and treats card and the Break reminders card, and its switches work: missing %s" % [missing])
+	_check(missing.is_empty() and pages[0][1], "the page has the Petting and treats card, the Break reminders card and the Timers card, and its switches work: missing %s" % [missing])
 	_check(left.is_empty(), "a build without them has neither card, and no word of them: %s" % [left])
 	# The games have a card of their own, with every game's switch on it, and none without them.
 	var no_games: PackedStringArray = pages[2][0]
@@ -5704,6 +8387,62 @@ func _test_features_on_the_settings_page() -> void:
 	_check(toys_astray.is_empty(), "the Toys card has the switch and the note of each toy: %s" % [toys_astray])
 	_check(toys_left.is_empty() and no_toys.has(Labels.text("settings.games")) and no_toys.has(Labels.text("settings.interact")),
 		"a build without the toys has no Toys card, and still has the others: %s" % [toys_left])
+
+
+## The Settings page opened from a mate's menu: its hat and its colours are on the This mate card,
+## where the build has them, and picking one there dresses the mate; a change made in the mate's
+## menu shows there too.
+func _test_looks_on_the_settings_page() -> void:
+	print("Hats and colours on the Settings page")
+	var original := BuddyConfig.current()
+	for build: BuddyConfig in [original, _build_without(["hats", "colours"])]:
+		BuddyConfig.use(build)
+		var app := _quiet_app()
+		var stage := _stage_on_two_screens(app, 600.0)
+		app.stages.append(stage)
+		var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+		studio.set("hosted", true)
+		studio.set("settings", app.settings)
+		studio.set("stage", stage)
+		root.add_child(studio)
+		var page: Control = studio.call("tab", "settings")
+		var hat: OptionButton = page.get("_hat")
+		var colour: OptionButton = page.get("_colour")
+		if build == original:
+			_check(hat != null and colour != null and _card_title(hat) == Labels.text("settings.mate")
+				and _card_title(colour) == Labels.text("settings.mate") and hat.item_count == HatArt.HATS.size() + 1
+				and colour.item_count == ColourVariants.VARIANTS.size() + 1 and hat.selected == 0 and colour.selected == 0
+				and hat.get_item_text(0) == Labels.text("hat.none") and colour.get_item_text(0) == Labels.text("colour.own"),
+				"the This mate card has the mate's hat and colours, No hat and Its own colours to start with")
+			var crown := HatArt.HATS.find("crown") + 1
+			var lilac := ColourVariants.VARIANTS.find("lilac") + 1
+			hat.select(crown)
+			hat.item_selected.emit(crown)
+			colour.select(lilac)
+			colour.item_selected.emit(lilac)
+			_check(stage.settings.hat == "crown" and stage.view.hat == "crown" and stage.settings.colour == "lilac"
+				and stage.view.colour == "lilac", "picking a hat and colours there dresses the mate")
+			stage.set_hat("santa")
+			stage.set_colour("")
+			_check(hat.get_item_text(hat.selected) == Labels.text("hat.santa") and colour.selected == 0,
+				"and a hat put on in the mate's menu shows on the page")
+		else:
+			_check(hat == null and colour == null and not _texts_of(page).has(Labels.text("settings.hat"))
+				and not _texts_of(page).has(Labels.text("settings.colour")), "a build without hats and colours has neither row")
+		studio.free()
+		stage.window.free()
+		app.library.close_all()
+		app.free()
+	BuddyConfig.use(original)
+
+
+## The text of every label and button on [param page].
+func _texts_of(page: Control) -> PackedStringArray:
+	var words := PackedStringArray()
+	for control: Node in page.find_children("*", "Control", true, false):
+		if control is Label or control is Button:
+			words.append(control.get("text"))
+	return words
 
 
 ## The title of the Settings page's card that holds [param control], or "" if none does.
@@ -5770,7 +8509,7 @@ func _test_steam() -> void:
 	steam.store()  # (the app's next frame would)
 	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
 		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(a.shown().size() == 36 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(_shown_on_a_desktop(a).size() == 37 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.
@@ -6285,6 +9024,8 @@ func _picture_mistakes(character: CharacterBase, clock: BeatClock, settings: App
 		# Dancing lights everything up (drawn every frame); the beat only shows while dancing.
 		"energy": [func() -> void: brain.energy = 0.5, true],
 		"beat": [func() -> void: brain.beat += 0.5, false],
+		# Another colour variant is another picture (MateView.set_look).
+		"colour": [func() -> void: view.set_look("", "mint"), true],
 	}
 	for field: String in frame_changes:
 		var change: Array = frame_changes[field]
@@ -6298,6 +9039,7 @@ func _picture_mistakes(character: CharacterBase, clock: BeatClock, settings: App
 		brain.trail = 0.0
 		brain.energy = 0.0
 		brain.beat = 0.0
+		view.set_look("", "")
 
 	for listed: Array in [[BodyPose.new(), body_steps.keys() + ["x", "facing"]], [LimbPose.new(), limb_steps.keys()],
 			[CharacterFrame.new(), frame_changes.keys() + ["limbs"]]]:
@@ -6522,6 +9264,111 @@ func _test_desktop_stage() -> void:
 			carried.window.free()
 	_check(landed == tries, "carried onto the next screen and let go, it lands there, on its floor (%d of %d)" % [landed, tries])
 	app.library.close_all()  # (its buddies' background work is called off and waited for)
+	app.free()
+
+
+## Mates stepped aside for a full-screen game ([method MateStage.set_paused]): the app goes by where
+## each would be shown, from its brain and its size ([method MateStage.screen_rect]), not by its
+## window, which is out of sight meanwhile. Called back, or made smaller, while it is aside, a mate
+## comes back once it is clear of the game; one called back into the game's way steps aside at once;
+## and the window of one that stays aside is left where it is. (These mates have windows of their
+## own, which set_paused hides. The app's main window, which it moves off the screen where it cannot
+## be minimised, is in the desktop tour: _aside_for_games in tests/desktop/desktop_tour.gd.)
+func _test_aside_for_games() -> void:
+	print("Mates aside for a full-screen game")
+	var app := _quiet_app()
+	app.settings.changed.connect(app.apply_settings)  # (as BuddyDesktopApp._watch_settings has it)
+	app.settings.pause_for_fullscreen = true
+	app.fullscreen = FullscreenWatch.new()
+	var first := _stage_on_two_screens(app, 1500.0)
+	var second := _stage_on_two_screens(app, 400.0)
+	app.stages.append_array([first, second])
+	var left := Rect2i(0, 0, 960, 1080)
+	var right := Rect2i(960, 0, 960, 1080)
+
+	# A game on the right half of the left-hand screen, where the first mate is. Called back, the mates
+	# are dropped in a third and two thirds of the way across: the first clear of the game, the second
+	# in its way.
+	app.fullscreen.covered = [right]
+	app._apply_fullscreen()
+	var first_aside := first.paused and not second.paused
+	app.call_mates_back()
+	_check(first_aside and not first.paused and first.window.visible and not right.intersects(first.screen_rect()),
+		"called back while aside for a game, a mate dropped in clear of it comes back at once (at %d; aside %s, shown %s)"
+		% [first.brain.foot_x, first.paused, first.window.visible])
+	_check(second.paused and not second.window.visible,
+		"and one dropped into the game's way steps aside at once (at %d)" % second.brain.foot_x)
+
+	# A game on the left half instead, with the first mate standing there: it steps aside, and its window
+	# is moved off the screen, as the main window's is where it cannot be minimised (by hand: this one
+	# is hidden). Called back, it is dropped in further along (a third of the way across), still in the
+	# game's way: it stays aside, and its window is left where it is, to be put where the mate is as
+	# the mate comes back.
+	first.brain.place(300.0, first.brain.floor_y)
+	first.brain.wake()
+	for i in range(5):
+		first._process(1.0 / 60.0)
+	app.fullscreen.covered = [left]
+	app._apply_fullscreen()
+	first.window.position = Vector2i(-20000, -20000)
+	app.call_mates_back()
+	_check(first.paused and first.window.position == Vector2i(-20000, -20000) and is_equal_approx(first.brain.foot_x, 640.0)
+		and left.intersects(first.screen_rect()) and not second.paused,
+		"called back into the game's way, it stays aside, and its window is left off the screen (%s)" % first.window.position)
+
+	# Twice its size, standing where its window reaches 10 pixels into the game, it steps aside. Made its
+	# own size again meanwhile (Size in its menu: saved, and the settings passed on), it would be clear
+	# of the game, and it comes back.
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	first.set_scale(2.0)
+	first.brain.place(960.0 + first.window.size.x / 2.0 - 10.0, first.brain.floor_y)
+	first.brain.wake()
+	for i in range(5):
+		first._process(1.0 / 60.0)
+	var big := first.screen_rect()
+	app.fullscreen.covered = [left]
+	app._apply_fullscreen()
+	var big_aside := first.paused and left.intersects(big)
+	first.set_scale(1.0)
+	_check(big_aside and not first.paused and not left.intersects(first.screen_rect()),
+		"twice its size it steps aside (its window %s), and made its own size again it comes back (%s; aside %s)"
+		% [big, first.screen_rect(), first.paused])
+
+	# Showing, just clear of the game, it is made twice its size (Size in its menu), and then given a hat
+	# with a brim: each time its window reaches into the game, and it steps aside at once. Its window
+	# has its new size by then, but moves to keep the feet where they were only on the next frame: the
+	# app goes by where it is going (MateStage.screen_rect), not where it was.
+	var grown := {}
+	for change: String in ["size", "hat"]:
+		first.set_scale(1.0)
+		first.set_hat("")
+		app.fullscreen.covered = []
+		app._apply_fullscreen()
+		first.brain.place(960.0 + first.window.size.x / 2.0 + 10.0, first.brain.floor_y)
+		first.brain.wake()
+		for i in range(5):
+			first._process(1.0 / 60.0)
+		app.fullscreen.covered = [left]
+		app._apply_fullscreen()
+		var clear := not first.paused
+		if change == "size":
+			first.set_scale(2.0)
+		else:
+			first.set_hat("cowboy")
+		grown[change] = "clear %s, then aside %s (its window going to %s)" % [clear, first.paused, first.screen_rect()]
+		_check(clear and first.paused and left.intersects(first.screen_rect()),
+			"standing just clear of a game, made %s into its way, a mate steps aside at once (%s)"
+			% ["twice its size" if change == "size" else "wider by a hat with a brim", grown[change]])
+	app.fullscreen.covered = []
+	app._apply_fullscreen()
+	first.set_hat("")
+
+	app.fullscreen.free()
+	app.fullscreen = null
+	for each: MateStage in [first, second]:
+		each.window.free()
+	app.library.close_all()
 	app.free()
 
 
@@ -12037,6 +14884,35 @@ func _test_race() -> void:
 	library.close_all()
 
 
+## A race that keeps where it wrote each racer's name tag, in the order it drew the racers: the
+## start of the tag's line of text, its dark box, and, drawing its shapes with a [KeptBatch], how
+## many hats it had drawn by then.
+class TagKeepingRace extends RaceView:
+	var tags: Array[Vector2] = []
+	var boxes: Array[Rect2] = []
+	var hats_before: Array[int] = []
+
+	func _draw_tag(canvas: CanvasItem, at: Vector2, tag: String, width: float, tag_size: int, font: Font) -> void:
+		tags.append(at)
+		boxes.append(Rect2(at + Vector2(-3, -tag_size), Vector2(width + 6, tag_size + TAG_BELOW)))
+		var kept := _shapes as KeptBatch
+		hats_before.append(kept.drawings.size() if kept != null else -1)
+		super._draw_tag(canvas, at, tag, width, tag_size, font)
+
+
+## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
+## drawing's corners, colours and triangles (see _test_race_in_the_app).
+class KeptBatch extends ShapeBatch:
+	## Each drawing: [its corners, their colours, its triangles (three corners' places each)].
+	var drawings: Array = []
+
+	## Keeps a copy, then draws it as ever.
+	func draw_on(canvas: CanvasItem) -> void:
+		if not is_empty():
+			drawings.append([vertices.duplicate(), colors.duplicate(), indices.duplicate()])
+		super.draw_on(canvas)
+
+
 func _test_race_in_the_app() -> void:
 	print("The mates' race: in the app")
 	var original := BuddyConfig.current()
@@ -12096,6 +14972,169 @@ func _test_race_in_the_app() -> void:
 	for page in HelpPages.pages():
 		help += str(page["text"]) + "\n"
 	_check(help.contains("Race the mates") and not help.contains("@if"), "with it, the help tells of it")
+
+	# Each racer wears its mate's hat, and only its own: the shapes that hat is made of, as wide as the
+	# racer's head, upright on top of it wherever it is on the track, with the back of the hat (a
+	# witch's tip) behind it whichever way it runs, and its name tag where it always is, above its head.
+	# Three Koris, drawn from pictures, so that the shapes
+	# drawn with each racer are its hat alone: one in a witch's hat along the bottom, running right;
+	# one without a hat round the right-hand end; one in a crown along the top, running left.
+	var third := _stage_on_two_screens(app, 1500.0)
+	app.stages.append(third)
+	one.set_hat("witch")
+	third.set_hat("crown")
+	var track := TagKeepingRace.new()
+	track.setup(app)
+	root.add_child(track)
+	track.size = Vector2(1000, 620)
+	var drawn := KeptBatch.new()
+	track.set("_shapes", drawn)
+	track.start_race()
+	(one.character as SpriteCharacter).load_now(true)  # (its walking clip, else still being read)
+	while track.race.phase == MateRace.Phase.COUNTDOWN:
+		track._process(1.0 / 30.0)
+	for i in range(track.race.racers.size()):
+		track.race.racers[i].distance = [0.06, 0.3, 0.55][i]
+	var canvas := Node2D.new()
+	track.draw_racers(canvas)
+	canvas.free()
+	var racer_h := RaceView.RACER_HEIGHT * (track.to_window(Vector2.RIGHT) - track.to_window(Vector2.ZERO)).x
+	var back_to_front := track.race.racers.duplicate()
+	back_to_front.sort_custom(func(a: MateRace.Racer, b: MateRace.Racer) -> bool:
+		return MateRace.point_at(a.distance, a.lane).y < MateRace.point_at(b.distance, b.lane).y)
+	var worn := PackedStringArray()
+	var hats_drawn := PackedStringArray()
+	var astray := 0
+	var bare_tag := INF  # (how far the tag of the racer with no hat is from a little above its head)
+	for racer: MateRace.Racer in back_to_front:
+		var hat := app.stage_of(racer.brain).view.hat
+		# (Where its name tag was written: the tags are written in the order the racers are drawn.)
+		var tag_at: Vector2 = track.tags[back_to_front.find(racer)] if track.tags.size() == back_to_front.size() else Vector2.INF
+		if hat == "":
+			bare_tag = tag_at.y - (track.to_window(MateRace.point_at(racer.distance, racer.lane)).y - racer_h * 1.08)
+			continue
+		worn.append(hat)
+		if worn.size() > drawn.drawings.size():
+			continue
+		var corners: PackedVector2Array = drawn.drawings[worn.size() - 1][0]
+		var colours: PackedColorArray = drawn.drawings[worn.size() - 1][1]
+		var kori := app.stage_of(racer.brain).character
+		var pixels := roundi(kori.hat_width * racer_h)
+		var own := ShapeBatch.new()
+		HatArt.add(own, hat, pixels, Transform2D.IDENTITY)
+		var its_own := colours == own.colors and corners.size() == own.vertices.size()
+		# How the hat was put where it is drawn, worked out from three of its corners (the furthest to
+		# its front, to its back and up, as it is made, with its back at +x): where the middle of its
+		# base went, against where a hat sits on Kori's head (the top of it, where it usually is, and
+		# sunk into it a little; give or take a tenth of a height, as the head bobs while it runs), and
+		# which way its back and its top point.
+		var front := 0
+		var back := 0
+		var top := 0
+		for i in range(own.vertices.size()):
+			front = i if own.vertices[i].x < own.vertices[front].x else front
+			back = i if own.vertices[i].x > own.vertices[back].x else back
+			top = i if own.vertices[i].y < own.vertices[top].y else top
+		var put := Transform2D()
+		if its_own:
+			put = Transform2D(corners[back] - corners[front], corners[top] - corners[front], corners[front]) \
+					* Transform2D(own.vertices[back] - own.vertices[front], own.vertices[top] - own.vertices[front],
+						own.vertices[front]).affine_inverse()
+		var seat := track.to_window(MateRace.point_at(racer.distance, racer.lane)) \
+				- Vector2(0.0, kori.hat_height * racer_h - HatArt.SINK * pixels)
+		var off := (put.origin - seat).length() / racer_h
+		var heading := MateRace.heading_at(racer.distance)
+		var behind := signf(put.x.x) == -heading
+		var upright := put.y.y > 0.9
+		var kept: HatArt.Kept = (track.get("_kept_hats") as Dictionary)[racer.brain]
+		var hat_top := INF
+		for corner in corners:
+			hat_top = minf(hat_top, corner.y)
+		# Its name tag where it always is, a little above its head, whatever hat it wears.
+		var tag_bottom := tag_at.y + RaceView.TAG_BELOW  # (the bottom of the tag's dark box)
+		var head_line := track.to_window(MateRace.point_at(racer.distance, racer.lane)).y - racer_h * 1.08
+		var tag_placed := absf(tag_at.y - head_line) < 0.01
+		if not its_own or not behind or not upright or off > 0.1 or kept.key != Vector2i(HatArt.HATS.find(hat), pixels) \
+				or not tag_placed:
+			astray += 1
+		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head, its name tag %.1f pixels above the hat's top (its line at %.1f, %.1f above the head's)"
+			% [hat, "right" if heading > 0 else "left", "its own" if its_own else "another's", "upright" if upright else "not upright",
+				"behind it" if behind else "in front", kept.key.y, pixels, off, hat_top - tag_bottom, tag_at.y, head_line - tag_at.y])
+	# The three side by side on the far straight, in the race window's usual size and in a wide one:
+	# their name tags must be a lane apart, as they are, not one written over or into another. (Lifted
+	# above a hat where there was room, an inner lane's tag went up into an outer lane's line in the
+	# usual size; pressed against the top of the window, all three were on one line in the wide one.)
+	var hats_drawn_count := drawn.drawings.size()  # (before the drawings below)
+	var tag_lines := []
+	var own_lines := true
+	for window_size: Vector2 in [Vector2(640, 400), Vector2(1920, 700)]:
+		track.size = window_size
+		for racer: MateRace.Racer in track.race.racers:
+			racer.distance = 0.55
+		track.tags.clear()
+		canvas = Node2D.new()
+		track.draw_racers(canvas)
+		canvas.free()
+		var lane_gap := (track.to_window(MateRace.point_at(0.55, 1)) - track.to_window(MateRace.point_at(0.55, 0))).length()
+		var lines := PackedFloat32Array()
+		for at in track.tags:
+			lines.append(at.y)
+		lines.sort()
+		own_lines = own_lines and lines.size() == track.race.racers.size()
+		for i in range(1, lines.size()):
+			own_lines = own_lines and lines[i] - lines[i - 1] >= lane_gap - 0.01
+		tag_lines.append("%dx%d, lanes %.1f apart: %s" % [window_size.x, window_size.y, lane_gap, lines])
+
+	# At the start, one in a witch's hat a lane outside one with none (the lanes set here by hand, as
+	# four racers or more have them): the witch's hat, drawn after the other racer, reaches over part
+	# of its name tag. The tags are written once every racer and hat is drawn, so no hat hides a name.
+	track.size = Vector2(640, 400)
+	track.race.racers[0].lane = 3  # (in the witch's hat)
+	track.race.racers[1].lane = 2  # (with none: drawn first, the highest on the screen)
+	for racer: MateRace.Racer in track.race.racers:
+		racer.distance = 0.0
+	track.tags.clear()
+	track.boxes.clear()
+	track.hats_before.clear()
+	drawn.drawings.clear()
+	canvas = Node2D.new()
+	track.draw_racers(canvas)
+	canvas.free()
+	var reached := 0.0  # (the share of the name tag of the racer with none that the witch's hat reaches over)
+	var under := 0  # (hats drawn over a name tag they reach over)
+	for i in range(track.boxes.size()):
+		var box := track.boxes[i]
+		for d in range(drawn.drawings.size()):
+			var corners: PackedVector2Array = drawn.drawings[d][0]
+			var triangles: PackedInt32Array = drawn.drawings[d][2]
+			var reach := Rect2(corners[0], Vector2.ZERO)
+			for corner in corners:
+				reach = reach.expand(corner)
+			if not reach.intersects(box):
+				continue
+			var over := 0
+			var all := 0
+			for y in range(floori(box.position.y), ceili(box.end.y)):
+				for x in range(floori(box.position.x), ceili(box.end.x)):
+					all += 1
+					for t in range(0, triangles.size(), 3):
+						if Geometry2D.point_is_inside_triangle(Vector2(x + 0.5, y + 0.5), corners[triangles[t]], corners[triangles[t + 1]],
+								corners[triangles[t + 2]]):
+							over += 1
+							break
+			if i == 0 and (drawn.drawings[d][1] as PackedColorArray).has(HatArt.WITCH):
+				reached = float(over) / maxi(1, all)
+			under += 1 if over > 0 and d >= track.hats_before[i] else 0
+	var track_boxes := track.boxes.size()
+	track.free()
+	third.window.free()
+	_check(worn == PackedStringArray(["crown", "witch"]) and hats_drawn_count == worn.size() and astray == 0 and absf(bare_tag) < 0.01,
+		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none, its tag a little above its head too (%d drawn for %s; %.1f off): %s"
+			% [hats_drawn_count, worn, bare_tag, hats_drawn])
+	_check(own_lines, "racers side by side on the far straight have their name tags a lane apart, in the usual window and a wide one (%s)" % [tag_lines])
+	_check(reached > 0.1 and under == 0 and track_boxes == 3,
+		"at the start, though a witch's hat reaches over %d%% of the name tag of the racer a lane inside it, no hat is drawn over a racer's name (hats over names: %d)"
+		% [roundi(reached * 100.0), under])
 	one.window.free()
 	two.window.free()
 	app.free()
@@ -12103,8 +15142,9 @@ func _test_race_in_the_app() -> void:
 # ---- Fishing ---------------------------------------------------------------------------------
 
 ## What the app lets go of is freed: a fishing session that has ended, and the brain of a mate
-## that was taken away. (Each was once bound to itself in its own connection to the app, which kept
-## it, and all it held, for as long as the app ran.) What a mate does still reaches the app.
+## that was taken away, up on another program's window, in a hat and colours, with a timer chosen in
+## its menu. (Each was once bound to itself in its own connection to the app, which kept it, and all
+## it held, for as long as the app ran.) What a mate does still reaches the app.
 func _test_nothing_kept_alive() -> void:
 	print("Memory: what the app lets go of is freed")
 	var app := _quiet_app()
@@ -12137,12 +15177,39 @@ func _test_nothing_kept_alive() -> void:
 	if view != null:
 		view.free()
 	_check(app.fishing.is_empty() and session.get_ref() == null, "a fishing session that has ended is freed")
+	# Up on another program's window, in a hat and colours, with a timer chosen in its menu (built as
+	# open() builds it, and closed as the real one closes): none of that keeps the mate either.
+	app.mate_timers()
+	var fake_was := DesktopInfo.fake
+	DesktopInfo.fake = {"windows": [_window(7, Rect2i(1000, 600, 600, 300))]}
+	app.apply_perching()
+	stage.brain.place(1200.0, 300.0)
+	stage.brain.drop()
+	for _i in range(180):
+		_perch_app_frame(app, 1.0 / 60.0)
+	stage.set_hat("party")
+	stage.set_colour("mint")
+	var menu: MateMenu = stage.get("_menu")
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var ten := _submenu_item_id(popup, Labels.text("menu.timer"), Labels.text("menu.timer_minutes", {"minutes": 10}))
+	if ten >= 0:
+		menu.call("_on_id_pressed", ten)
+	menu.call("_closed", popup)
+	popup.free()  # (queued to be freed by the menu: see above)
+	var countdown: WeakRef = weakref(app.timers.of(stage.brain))
+	_check(stage.brain.perched() and stage.view.hat == "party" and stage.view.colour == "mint" and countdown.get_ref() != null
+		and menu.get("_popup") == null, "a mate up on a window, in a hat and colours, with a timer chosen in its menu")
+	menu = null
 	var brain: WeakRef = weakref(stage.brain)
 	var window := stage.window
 	app.remove_mate(stage)
 	stage = null
 	window.free()
-	_check(app.stages.size() == 1 and brain.get_ref() == null, "the brain of a mate that was taken away is freed")
+	_check(app.stages.size() == 1 and brain.get_ref() == null and countdown.get_ref() == null,
+		"the brain of a mate that was taken away is freed, and its timer")
+	DesktopInfo.fake = fake_was
 	# A catch that leant on a mate, then picked up, lets go of that mate: carried, it is out of
 	# the physics for good (and its buddy can be taken away while it holds it).
 	var leant_on := app.stages[0].brain
@@ -14747,6 +17814,286 @@ func _test_fishing_shown() -> void:
 	stage.window.free()
 	app.library.close_all()
 	app.free()
+
+
+## Fishing in a hat, on the desktop. A hat makes the mate's window wider (see
+## MateStage._apply_layout), and the pond keeps clear of the window it has: the rod and the line are
+## drawn whole, every part of them in the mate's window or in the pond's. The "!" at a bite sits
+## above the hat. A hat put on as it fishes, or on its way to fish, never leaves its pond under its
+## window.
+func _test_fishing_in_a_hat() -> void:
+	print("Fishing: in a hat")
+	var app := _quiet_app()
+	app.meet_ups = MeetUps.new(app.clock, app.conductor)
+	var stage := _stage_on_two_screens(app, 960.0)
+	app.stages.append(stage)
+	var kori := stage.character as SpriteCharacter
+	kori.load_now(true)  # (its fishing clips read, so that its rod is in its hand from the start)
+	Fishing.wait_scale = 0.02
+	var b := stage.brain
+	var h := b.height
+	var bare := maxf(0.85, 0.5 * (clampf(kori.aspect_ratio, 0.3, 2.5) + 1.0)) + 0.06  # (as it always was)
+
+	# Kori fishes with no hat, in a cowboy hat (a wide brim) and in a party hat (a tall one), each way
+	# round, through the cast, the wait, the bite, reeling in and landing its catch, to fetching it
+	# and casting again. (Each trip with the same wait, catch and throw every time.)
+	var cut := PackedStringArray()
+	var placed := PackedStringArray()
+	var alerts := PackedStringArray()
+	var banks := PackedStringArray()
+	var trips := 0
+	var least_seen := 1000000  # (the fewest frames of a trip in which the rod and both windows were there to look at)
+	for hat: String in ["", "cowboy", "party"]:
+		for side: int in [1, -1]:
+			var look := "%s facing %s" % [hat if hat != "" else "no hat", "right" if side > 0 else "left"]
+			stage.set_hat(hat)
+			b.place(960.0, b.floor_y)
+			b.wake()
+			for i in range(10):
+				stage._process(1.0 / 60.0)
+				app._process(1.0 / 60.0)
+			b.face(side)  # (turned just before it plans: standing about, it faces as its pose says)
+			if not app.start_fishing(stage):
+				placed.append("%s: did not go fishing" % look)
+				continue
+			var session := app.fishing_of(stage)
+			session.set("_rng", _seeded(40 + trips))
+			trips += 1
+			# Its pond: as far off as it always was with no hat; with one, further off, clear of the
+			# window it has.
+			var gap := float(session.get("_gap"))
+			if session.side != side or (hat == "" and gap != bare) or (hat != "" and gap <= bare) \
+					or Rect2(stage.screen_rect()).intersects(session.pond):
+				placed.append("%s: %.3f heights off (%.3f with no hat), window %s, pond %s" % [look, gap, bare, stage.screen_rect(), session.pond])
+			var worst := {}
+			var seen := 0
+			var told := false
+			var lay := Vector2.INF
+			var back := false
+			for i in range(60 * 30):
+				stage._process(1.0 / 60.0)
+				app._process(1.0 / 60.0)
+				if session.holding():
+					var out := _rod_outside(app, stage, session)
+					seen += 1 if out >= 0.0 else 0
+					var phase: String = Fishing.Phase.keys()[session.phase]
+					if out > 0.0:
+						worst[phase] = maxf(out, float(worst.get(phase, 0.0)))
+				if session.alert > 0.0 and not told and hat != "":
+					# (The "!" as FishingArt.draw_alert draws it: a bubble 0.22 heights tall, with its
+					# bottom middle at alert_point, against the hat as it is drawn in this frame.)
+					told = true
+					var at := stage.view.alert_point()
+					var hat_box := _drawn_hat_box(stage.view)
+					if hat_box.size.y <= 0.0 or at.y > hat_box.position.y or at.y - 2.0 * maxf(8.0, 0.11 * h) < 0.0:
+						alerts.append("%s: \"!\" from %.0f up to %.0f, hat from %.0f" % [look, at.y, at.y - 2.0 * maxf(8.0, 0.11 * h), hat_box.position.y])
+				if session.carrying != null and lay == Vector2.INF:
+					lay = session.get("_pick_from")
+				if session.catches >= 1 and session.phase == Fishing.Phase.WAITING:
+					back = absf(b.foot_x - (session.get("_stood") as Vector2).x) <= 0.05 * h
+					break
+			least_seen = mini(least_seen, seen)
+			if not worst.is_empty():
+				cut.append("%s: %s" % [look, worst])
+			if hat != "":
+				if not told:
+					alerts.append("%s: no bite" % look)
+				# (Its catch, flicked out of the water towards it, lay on the bank, where it went to get it.)
+				var near := session.pond.position.x if session.side > 0 else session.pond.end.x
+				if lay == Vector2.INF or (near - lay.x) * session.side <= 0.0 or not back:
+					banks.append("%s: picked up at %s, pond from %.0f, back at its spot %s" % [look, lay, near, back])
+			app.stop_fishing(stage)
+			for i in range(60):
+				stage._process(1.0 / 60.0)
+				app._process(1.0 / 60.0)
+			for c in app.catches:
+				c.fading = FishingCatch.FADE_SECONDS
+			app._process(1.0 / 60.0)
+	_check(trips == 6 and placed.is_empty(),
+		"with no hat its pond is as far off as ever (%.3f heights); in a cowboy hat or a party hat it is further off, clear of the wider window, either way round: %s" % [bare, placed])
+	_check(trips == 6 and least_seen >= 300 and cut.is_empty(),
+		"with no hat, in a cowboy hat or in a party hat, either way round, every point of the rod and the line is drawn in the mate's window or the pond's, from the cast to the next (%d frames or more each time): %s" % [least_seen, cut])
+	_check(alerts.is_empty(), "the \"!\" at a bite sits above the hat, inside the mate's window: %s" % [alerts])
+	_check(banks.is_empty(), "in a hat, its catch lands on the bank, out of the water, and it fetches it from there and goes back to its spot: %s" % [banks])
+
+	# The wider gap must fit beside it too: near the screen's edge, where a pond as far off as with no
+	# hat would fit in front of it, one clear of the party hat's window does not, and it fishes the
+	# other way.
+	stage.set_hat("")
+	var edge_x := b.right_x - (Fishing.pond_gap(b) + Fishing.POND_WIDTH + Fishing.POND_MARGIN + 0.1) * h
+	b.place(edge_x, b.floor_y)
+	b.face(1)
+	var bare_plan := Fishing.plan(b)
+	stage.set_hat("party")
+	var party_plan := Fishing.plan(b)
+	var party_room := b.side_room  # (how far its window reaches out to its sides in the party hat)
+	_check(bare_plan.get("side") == 1 and party_plan.get("side") == -1 and is_equal_approx(float(party_plan.get("x", 0.0)), edge_x)
+		and float(party_plan.get("gap", 0.0)) == Fishing.pond_gap(b) and Fishing.pond_gap(b) > bare,
+		"near the screen's edge, a pond that would fit in front of it with no hat does not in a party hat, and it fishes the other way (%s, %s)" % [bare_plan, party_plan])
+	# And another buddy fishing beside it keeps clear of all it takes up, its wider gap included,
+	# wherever it starts from, in a hat or not.
+	b.place(960.0, b.floor_y)
+	b.wake()
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	b.face(1)
+	app.start_fishing(stage)
+	var first := app.fishing_of(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	var taken := first.span()
+	var clashes := PackedStringArray()
+	if taken.x > b.foot_x - MateCrowd.half_width(b) or taken.y < first.pond.end.x:
+		clashes.append("its own %s leaves out its back or its pond %s" % [taken, first.pond])
+	for room: float in [0.0, b.side_room]:
+		for x: float in [300.0, 700.0, 1300.0, 1700.0]:
+			for facing: int in [1, -1]:
+				var other := _fisher(app.library, "kori", app.clock, app.conductor, x)
+				other.left_x = b.left_x
+				other.right_x = b.right_x
+				other.side_room = room
+				other.face(facing)
+				var spans: Array[Vector2] = [taken]
+				var trip := Fishing.new(other, _seeded(60))
+				if not trip.begin(Fishing.plan(other, false, spans), spans):
+					clashes.append("from %d: no room" % x)
+					continue
+				var mine := trip.span()
+				if mine.y > taken.x and mine.x < taken.y:
+					clashes.append("from %d facing %d, %.2f to its sides: %s over %s" % [x, facing, room, mine, taken])
+				trip.drop()
+				other.stop_fishing()
+	_check(clashes.is_empty(), "another buddy fishing beside one in a party hat keeps clear of all it takes up, its wider gap included, from wherever it starts: %s" % [clashes])
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+
+	# A hat put on as it fishes: its window grows, and its pond, where it lies, would be under it. It
+	# packs up at once, as when its size changes, standing as itself with its rod put away (wound in,
+	# the rod would reach past its window for a moment, where nothing draws it), and nothing of the
+	# rod or the line is ever drawn outside the two windows. Sent fishing again, its pond keeps clear
+	# of its window. A hat taken off as it fishes leaves it fishing.
+	stage.set_hat("")
+	b.place(960.0, b.floor_y)
+	b.wake()
+	for i in range(10):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	b.face(1)
+	app.start_fishing(stage)
+	var waiting := app.fishing_of(stage)
+	for i in range(60 * 3):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if waiting.phase == Fishing.Phase.WAITING:
+			break
+	var was_waiting := waiting.phase == Fishing.Phase.WAITING
+	stage.set_hat("bobble")
+	var packed_in := -1
+	var rod_shown := false
+	var out_of_both := 0.0
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+		if packed_in < 0 and (waiting.phase == Fishing.Phase.PACKING_UP or not waiting.running()):
+			packed_in = i + 1
+		if waiting.running() and waiting.holding():
+			rod_shown = true
+			out_of_both = maxf(out_of_both, _rod_outside(app, stage, waiting))
+	_check(was_waiting and packed_in == 1 and not waiting.running() and not rod_shown and out_of_both <= 0.0 and not b.is_fishing(),
+		"a hat put on as it fishes, which takes its window over its pond: it packs up at once (in %d frames), its rod put away rather than wound in (%.0f px of it in neither window)" % [packed_in, out_of_both])
+	app.start_fishing(stage)
+	var again := app.fishing_of(stage)
+	var now_clear := again != null and float(again.get("_gap")) == Fishing.pond_gap(b) and float(again.get("_gap")) > bare \
+			and not Rect2(stage.screen_rect()).intersects(again.pond)
+	for i in range(60 * 2):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	stage.set_hat("")
+	for i in range(30):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+	_check(now_clear and again.running() and again.phase != Fishing.Phase.PACKING_UP and again.holding(),
+		"sent fishing again, its pond keeps clear of its window in the hat; and taking the hat off leaves it fishing")
+	app.stop_fishing(stage)
+	for i in range(60):
+		stage._process(1.0 / 60.0)
+		app._process(1.0 / 60.0)
+
+	# Its window grown on its way to fish (a party hat put on as it walks there, round another buddy
+	# fishing): it looks again for room from where it stands, and fishes clear of the window it has
+	# now, rather than set its pond down where it planned and pack up straight away.
+	var now := [0.0]
+	var clock := BeatClock.new()
+	clock.time_source = func() -> float: return now[0]
+	var walker := _fisher(app.library, "kori", clock, Conductor.new(clock), 230.0)
+	walker.face(1)
+	var others: Array[Vector2] = [Vector2(0.0, 700.0)]
+	var walk := Fishing.new(walker, _seeded(61))
+	var heard: Array = []
+	walk.happened.connect(func(what: String, _detail: String) -> void: heard.append(what))
+	var set_off := walk.begin(Fishing.plan(walker, false, others), others) and walk.phase == Fishing.Phase.WALKING
+	_fish_for(walk, 0.5, now)
+	walker.side_room = party_room
+	for i in range(60 * 20):
+		_fish_for(walk, 1.0 / 60.0, now)
+		if walk.phase >= Fishing.Phase.CASTING or not walk.running():
+			break
+	var walked_gap := float(walk.get("_gap"))
+	var pond_near := walk.pond.position.x if walk.side > 0 else walk.pond.end.x
+	_check(set_off and walk.running() and walk.phase >= Fishing.Phase.CASTING and walk.phase < Fishing.Phase.PACKING_UP
+		and walked_gap == Fishing.pond_gap(walker) and absf(pond_near - walker.foot_x) > party_room * walker.height
+		and heard.count("fish") == 1 and not heard.has("no_room"),
+		"a hat put on as it walks to its spot: it looks again from there and fishes with its pond clear of its wider window (%.2f heights off, %s)" % [walked_gap, heard])
+	walk.stop()
+	_fish_for(walk, 1.0, now)
+
+	Fishing.wait_scale = 1.0
+	stage.set_hat("")
+	for c in app.catches:
+		c.fading = FishingCatch.FADE_SECONDS
+	app._process(1.0 / 60.0)
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+
+
+## How far (in pixels) the point of [param session]'s rod and line furthest outside both
+## [param stage]'s window and the pond's window lies outside them, the line as FishingArt.draw_gear
+## draws it: 0 when every point is in one window or the other (to half a pixel), -1 when the pond
+## has no window.
+func _rod_outside(app: BuddyDesktopApp, stage: MateStage, session: Fishing) -> float:
+	var pond_window: Window = null
+	if app._fishing_view != null:
+		for child in app._fishing_view.get_children():
+			if child is Window and (child as Window).get_child(0) is FishingView.PondCanvas and not child.is_queued_for_deletion():
+				pond_window = child
+	if pond_window == null:
+		return -1.0
+	var b := stage.brain
+	var rod := FishingRod.pose(b, stage.character, Vector2(b.foot_x, b.foot_y).round(), b.height, session.rod_angle, session.rod_bend)
+	var points := rod.points.duplicate()
+	if not rod.held:
+		points.append_array(PackedVector2Array([rod.stick_from, rod.stick_to]))
+	var tip := rod.tip()
+	var end := session.hook_at if session.hooked >= 0 else session.float_at
+	var sag := 0.0
+	if session.hooked < 0 and not session.taut and session.cast_out:
+		sag = minf(0.12 * b.height, 0.25 * tip.distance_to(end))  # (slack: it hangs in a curve)
+	for i in range(1, 17):
+		points.append(tip.lerp(end, i / 16.0) + Vector2(0.0, sag * sin(PI * i / 16.0)))
+	var windows: Array[Rect2] = [Rect2(stage.window.position, stage.window.size).grow(0.5),
+		Rect2(pond_window.position, pond_window.size).grow(0.5)]
+	var worst := 0.0
+	for p in points:
+		var nearest := INF
+		for w in windows:
+			nearest = minf(nearest, maxf(maxf(w.position.x - p.x, p.x - w.end.x), maxf(w.position.y - p.y, p.y - w.end.y)))
+		worst = maxf(worst, nearest)
+	return worst
 
 
 ## A buddy with something in its hands that it puts away to fish, as Twiga, Lark and Rowan do: it

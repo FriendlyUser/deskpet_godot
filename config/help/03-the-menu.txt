@@ -53,6 +53,9 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 ## What it does on its own
 - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.
 - **Sit down** and **Take a nap**: right now.
+@if perching
+- **Climb onto a window** and **Get down**: up onto the title bar of one of your other windows, and back down to the floor (see *Using your buddy*; Windows, and Linux under X11).
+@end
 - **Wander around**: walks about by itself.
 - **Dance on its own**: breaks into a dance now and then.
 - **Do actions on its own**: does one of its actions now and then (for a buddy that has some).
@@ -61,7 +64,7 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*). While a reminder is showing, the menu starts with **Remind me again in 5 minutes**.
 @end
 @if reminders
-- **Reminders**: the one switch for every reminder: your timers, your dates, and the events of the calendars you added (see *Settings*). Without the tick, no buddy says any of them until you tick it again. **Reminders and calendar...** opens the window where they are made. While a buddy holds up a reminder, the menu starts with its answers: **Done**, **Open the link** (when it has one), and one to hear of it again in a few minutes.
+- **Reminders**: the one switch for every reminder: the ones you made yourself, and the events of the calendars you added (see *Settings*). Without the tick, no buddy says any of them until you tick it again. **Reminders and calendar...** opens the window where they are made. While a buddy holds up a reminder, the menu starts with its answers: **Done**, **Open the link** (when it has one), and one to hear of it again in a few minutes.
 @end
 - **Fall to the floor when dropped**: without it, a buddy stays where you let go.
 @if feeding
@@ -71,6 +74,15 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Notes and sparkles**: the music notes, sparkles, hearts and confetti.
 @end
 
+@if timers
+## Timer
+- **1 minute** to **60 minutes**: a timer that counts down on a chip above your buddy, which goes off when the time is up (see *Using your buddy*).
+- **Tea**, **Pasta** and **Power nap**: a timer for something, which says what is ready when it goes off. Your buddy naps through a power nap too.
+- **Focus session**: stretches of focus, with a break after each, as long as the **Timers** card in *Settings* says.
+- While a timer counts: the time left, **Add 5 minutes** and **Cancel the timer**. In a focus session: the time left, **Take the break now** or **Start focusing now**, and **End the focus session**.
+- When a timer goes off, the menu starts with **Stop the timer** and **Ring again in 5 minutes**; when a focus session calls your break, with **5 more minutes of focus**; and once the break is over, with **Start the next focus session**.
+
+@end
 ## Character
 - The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.
 - **Buddy Studio...**: everything for making and changing buddies (see *Buddy Studio*).
@@ -88,6 +100,12 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 
 ## The rest
 - **Size**: from 50% to 300%.
+@if hats
+- **Hat**: a hat for this buddy to wear, or **No hat** (see *Using your buddy*).
+@end
+@if colours
+- **Colour**: this buddy in other colours, or **Its own colours** (see *Using your buddy*).
+@end
 - **Add another mate** / **Remove this mate**.
 - **Always on top**: stays above other windows.
 - **Click through empty space**: clicks on the empty space round a buddy reach the window underneath.

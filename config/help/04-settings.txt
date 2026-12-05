@@ -4,7 +4,24 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 
 | Card | What is on it |
 | --- | --- |
+@if hats colours
+@if hats
+@if colours
+| **This mate** | The buddy's character, size, hat and colours, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@if not colours
+| **This mate** | The buddy's character, size and hat, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@end
+@if not hats
+| **This mate** | The buddy's character, size and colours, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@end
+@if not hats
+@if not colours
 | **This mate** | The buddy's character and size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+@end
+@end
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo, and **Smoothness**. |
 @if petting
 @if feeding
@@ -33,11 +50,19 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @if break_reminders
 | **Break reminders** | Each buddy's own reminder to take a break: whether it reminds you, how often, what it says and what it does. |
 @end
-@if reminders
-| **Reminders and calendar** | The switch for every reminder, and **Reminders and calendar...**, which opens the window with your timers, your dates and your calendars. |
+@if timers
+| **Timers** | How long a focus session's stretches of focus and its breaks last, and how to start a timer. |
 @end
+@if reminders
+| **Reminders and calendar** | The switch for every reminder, and **Reminders and calendar...**, which opens the window with your reminders and your calendars. |
+@end
+@if perching
+| **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Perch on other windows** (Windows and Linux), **Save power on battery**, **Interface size**, and **Start when I log in**. |
+@end
+@if not perching
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
-| **Language** | English, 简体中文 (Simplified Chinese) or 日本語 (Japanese), or **Like the computer**. |
+@end
+| **Language** | English, Deutsch (German), Español (Spanish), Français (French), 日本語 (Japanese), 한국어 (Korean), 简体中文 (Simplified Chinese) or 繁體中文 (Traditional Chinese), or **Like the computer**. |
 @if dropped_files
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 @end
@@ -89,13 +114,23 @@ With **Moods** off, a buddy never gets dizzy.
 ## Break reminders
 Pick a buddy at the top of the card, switch on **Remind me to take breaks**, and choose how often. Every so often that buddy catches your eye (a hop, a little dance, or one of its own dances or actions: **What it does**) and shows its message above its head; leave **Message** empty for its usual one. Click the buddy to put the note away. Each buddy keeps its own reminder, counted while it is on the desktop, and time away from the computer (five minutes or more without the keyboard or mouse, where {app} can tell) counts as a break. **Try it now** shows it straight away.
 @end
+@if timers
+@if break_reminders
+
+@end
+## Timers
+**Focus for** and **Then a break of** are the lengths of a focus session (see *Using your buddy*): 15 to 60 minutes of focus, then a break of 3 to 15 minutes. A change counts from the next stretch. Timers themselves start from a buddy's menu: right-click it > **Timer**.
+@if break_reminders
+While a focus session runs, the break reminders wait, and the **Break reminders** card says so.
+@end
+@end
 @if reminders
 
 ## Reminders and calendar
-A buddy can remind you of anything at a set time: a timer you start, a date you set, or an event of your own calendar. When something is due, a buddy hops and holds up a note saying what it is. The note stays until you answer it: **Done**; **In 10 min**, and it comes back then; **Open the link**, when the reminder has one (that answers it too); or **Turn reminders off**. Things due together are shown one after the other.
+A buddy can remind you of anything at a set time: in so many minutes from now, on a day at a time, or before an event of your own calendar. When something is due, a buddy hops and holds up a note saying what it is. The note stays until you answer it: **Done**; **In 10 min**, and it comes back then; **Open the link**, when the reminder has one (that answers it too); or **Turn reminders off**. Things due together are shown one after the other.
 
 Right-click a buddy > **Reminders and calendar...** opens the window (so does the button on this card). In it:
-- **New reminder**: say what to be reminded of, and when. **Once, in so many minutes** and **Again and again, every so many minutes** are timers; one that repeats counts from when you answered it. **On a day, at a time** is a date: click the day in the calendar first, then set the time, and whether it repeats (every day, every weekday, every week, month or year). **Link to open** is a web address the note can open for you.
+- **New reminder**: say what to be reminded of, and when. **Once, in so many minutes** and **Again and again, every so many minutes** count the minutes from now; one that repeats counts again from when you answered it. **On a day, at a time** is a date: click the day in the calendar first, then set the time, and whether it repeats (every day, every weekday, every week, month or year). **Link to open** is a web address the note can open for you.
 - **Calendar**: a month at a time, with a dot on each day that has something on it. Click a day to see what is on it; click it again for everything.
 - **Coming up**: what happens in the next 30 days, soonest first.
 - **Your reminders**: each can be switched off by itself, or removed. To change one, remove it and add it again.
@@ -105,9 +140,17 @@ Right-click a buddy > **Reminders and calendar...** opens the window (so does th
 @end
 - **When to say it**: how long before a calendar event starts (10 minutes, unless you choose otherwise), at what time of day an event that lasts all day is said (9 in the morning), how long a note you put off stays away, and the day your weeks start on.
 
-A note opens only when all of this is so: reminders are switched on, something is due, and a buddy is out to say it. While the buddies step aside for a full-screen game or video, the note waits, and opens when they are back. Nothing that was due before you added a calendar is ever said, nor an event that started more than an hour ago and is over. A date of your own that happens once is said however late, the next time {app} is running. A link is opened only when you press **Open the link**, and only if it is a web address, so a calendar file from someone else cannot start a program.
+A note opens only when all of this is so: reminders are switched on, something is due, and a buddy is out to say it. With several buddies out, one with nothing else on says it, and not one that has a note above its head already. While the buddies step aside for a full-screen game or video, the note waits, and opens when they are back. Nothing that was due before you added a calendar is ever said, nor an event that started more than an hour ago and is over. A date of your own that happens once is said however late, the next time {app} is running. A link is opened only when you press **Open the link**, and only if it is a web address, so a calendar file from someone else cannot start a program.
 
 Switching them off takes one click: **Turn reminders off** on any note, the **Reminders** tick in a buddy's menu, or the switch on this card and in the window. Everything is kept, and nothing is said until you switch them on again.
+@if timers
+
+A reminder is for something with a name: a thing to do, a day, a calendar. To only count some minutes down, a buddy's own timer is quicker (right-click it > **Timer**), and shows the time left on a chip above its head. The two get on: a reminder's note is held up clear of that chip, a buddy napping through a timer is left asleep while another can say the reminder, and reminders are said during a focus session too.
+@end
+@if hide_and_seek
+
+A buddy hiding in a game of hide and seek is left to play while another buddy can say the reminder. With no other buddy out, the game ends, so that the note can be seen.
+@end
 
 What to know about calendar files: the alarms set inside one are not used ({app} has its own **When to say it**); an event that repeats in a way {app} does not know (every hour, say) is shown on its first date only, and the window tells you how many there were; times written for another time zone are worked out from the rules the file itself gives for that zone, and taken as this computer's time when it gives none (the window names those zones). Your reminders are kept on this computer in `reminders.json`, with a copy of each calendar beside it (see *Where your files are*). The address of a web calendar is kept there as you gave it, and anyone who has that address can read the calendar, so look after that file as you would the address.
 @end
@@ -116,7 +159,7 @@ What to know about calendar files: the alarms set inside one are not used ({app}
 How far above the taskbar the buddies stand: at 0 (the usual) they stand on it; at 200 they stand 200 pixels up the screen, on nothing you can see, and land there when dropped. It is never so high that a buddy would not fit on the screen.
 
 ## Language
-The help pages, and the names of the buddies and of their own dances, stay in English. The translations were made with the help of an AI model.
+The help pages, and the names of the buddies and of their own dances, stay in English. The translations were made with the help of an AI model, and no native speaker has checked them yet: corrections are welcome. **Like the computer** follows your computer's language (or Steam's): Chinese written in traditional characters (Taiwan, Hong Kong, Macau) gets 繁體中文, any other Chinese 简体中文. Chinese, Japanese and Korean need a font for them on your computer.
 
 ## Smoothness
 How many times a second the buddies are drawn. **60 frames a second** (the usual) looks smooth and keeps a buddy that is on screen all day light on your computer. **30** saves more power on a laptop; **As smooth as the screen** matches a fast 120, 144 or 240 Hz screen.
@@ -124,6 +167,11 @@ How many times a second the buddies are drawn. **60 frames a second** (the usual
 ## Full-screen games and videos
 With **Hide during full-screen games and videos** on (the usual), a buddy steps aside while a full-screen game or video is in front on its screen, and comes back where it was when it closes. Buddies on other screens carry on. {app} only looks at which window is in front, about once a second, the way any program may: it adds nothing to the game and watches no keys, so anti-cheat software has nothing to object to. (Windows and Linux; on a Mac a full-screen app has a desktop of its own, where the buddies are not shown anyway.)
 
+@if perching
+## Perch on other windows
+With **Perch on other windows** on (the usual), the buddies climb up onto your other windows now and then and stand on their title bars, and a buddy you drop on a title bar stands on it (see *Using your buddy*). {app} only asks where the windows are, about once a second while a buddy is up on one or in the air and less often otherwise, the way any program may: it never reads what is in them, and nothing is added to the other programs. (Windows, and Linux under X11; not under Wayland, which keeps other programs' windows to itself.)
+
+@end
 ## Saving power
 {app} draws only as often as it needs: 60 times a second while a buddy moves (or what **Smoothness** says), 30 while they stand about, 15 while they all sleep, and 5 while they are all out of the way of a full-screen game. With **Save power on battery** on, it draws at most 30 times a second while a laptop runs on its battery.
 

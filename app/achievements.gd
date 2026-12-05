@@ -44,6 +44,14 @@ class Definition:
 				return false
 		return true
 
+	## True if this computer can do every feature the achievement is about
+	## ([method Features.works_here]): Window Seat cannot be had on a Mac, say.
+	func works_here() -> bool:
+		for id in features:
+			if not Features.works_here(id):
+				return false
+		return true
+
 	## The name to show, in the language in use: the translation's "achievement.<id>.name" (see
 	## [Labels]), or [member name] as the list has it.
 	func shown_name() -> String:
@@ -200,11 +208,13 @@ func is_unlocked(id: String) -> bool:
 
 
 ## The achievements this build can give, in order: without Steam, the Steam-only ones are left out,
-## and so are the ones about a feature the build leaves out ([method Definition.in_build]).
+## and so are the ones about a feature the build leaves out ([method Definition.in_build]) or this
+## computer cannot do ([method Definition.works_here]), unless one of those was had already (on
+## another computer, through Steam).
 func shown() -> Array[Definition]:
 	var list: Array[Definition] = []
 	for d in definitions:
-		if (not d.steam_only or on_steam()) and d.in_build():
+		if (not d.steam_only or on_steam()) and d.in_build() and (d.works_here() or is_unlocked(d.id)):
 			list.append(d)
 	return list
 

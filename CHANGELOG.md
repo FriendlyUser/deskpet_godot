@@ -3,13 +3,13 @@
 ## Unreleased: reminders and a calendar
 
 ### New
-- **A buddy reminds you.** When a timer runs out, a date comes round or an event of your calendar
-  is about to start, a buddy hops and holds up a note beside it that says what it is, and when.
+- **A buddy reminds you.** When a reminder of yours is due, or an event of your calendar is about
+  to start, a buddy hops and holds up a note beside it that says what it is, and when.
   The note waits for an answer: **Done**; **In 10 min**, and it comes back then; **Open the link**,
   when the reminder has one; or **Turn reminders off**. If you were away from the computer, the
   buddy hops again when you are back. Things due together come one after the other, and the note
   says how many are waiting. While a note is up, the buddy's menu starts with the same answers.
-- **Timers and dates of your own.** Right-click a buddy > **Reminders and calendar...** opens a
+- **Reminders of your own.** Right-click a buddy > **Reminders and calendar...** opens a
   window with a month to click through, what is coming up in the next 30 days, and your reminders.
   A new one is **Once, in so many minutes**, **Again and again, every so many minutes** (a glass of
   water, a stretch), or **On a day, at a time**: once, or every day, every weekday, every week,
@@ -35,6 +35,13 @@
   or a calendar that is removed or switched off meanwhile is put away. A link is opened only by
   **Open the link**, and only if it is a web address, so a calendar file from someone else cannot
   start a program.
+- **Beside a buddy's Timer.** A reminder is for something with a name: a thing to do, a day, a
+  calendar. A buddy's **Timer** only counts minutes down, on the chip above its head. The two get
+  on. A reminder's note is held up clear of that chip, and of any other note above the buddy's
+  head. With several buddies out, one with nothing else on says the reminder: not one that is
+  already saying something, one hiding in a game of hide and seek, or one napping through a power
+  nap. With no other buddy out, the napping one wakes to say it, and a game of hide and seek ends
+  so that the note can be seen. Reminders are said during a focus session too.
 - A build can leave all of it out: `"reminders": false` under `features` in
   `config/buddy_config.json` (see `docs/CUSTOMIZING.md`). Nothing is then read, fetched or said,
   and the menu, Settings and the help do not mention it.
@@ -61,7 +68,13 @@
   (once a second, looking the book through only when it changed or something is due), has a buddy
   hold up the note, and fetches web calendars in the background. `ui/reminder_prompt.gd` is the
   note, `ui/reminders_view.gd` the window, and `app/reminder_text.gd` puts times and days into
-  words, in English, Japanese and Simplified Chinese like the rest of the app.
+  words.
+- Every text is in all eight languages. The seven translations of the 127 new labels were made
+  with the help of an AI model, like the rest of the app's translations, and no native speaker has
+  checked them yet.
+- A note is placed by `MateStage.body_and_above_on_screen()`: the buddy's own room together with
+  whatever is above its head (`MateView.above_head()`, the timer's chip or a note). The buddy that
+  says a reminder is picked by `Reminders._free_stage()`.
 
 ### Known
 - An alarm set inside a calendar file is not used: the app's own **When to say it** goes for every
@@ -74,30 +87,145 @@
   on another date, so for the computer's own clock changes the app goes by the zone rules of the
   calendar file where it has them.
 - To change a reminder, remove it and add it again.
+- The reminders' texts in the seven other languages are AI-made and unchecked, as said above.
 - The address of a web calendar is kept in `reminders.json` as it was given. Anyone who has such
   an address can read that calendar, so the file is to be looked after like the address.
 
 ### Checked
-- `tests/run_tests.gd`: 1713 checks pass, 163 of them in three new sections. They cover calendar
-  files (a file written to use every part of the format the reader knows, and files that are empty
-  or no calendar at all), each kind of repeat with its edge cases (the 31st in a month
-  without one, 29 February, the second Tuesday, the last Friday and the last working day of a
-  month, a count, an end date, a week that starts on Sunday), time zones with the skipped and the
-  repeated hour, the book (what is due and when, put off, answered, switched
-  off, saved, read back, a file of junk), the note and the window as the app shows them (each
-  answer, two things at once, a buddy that steps aside, a reminder removed while its note is up),
-  every label in all three languages, the feature switch, and the help pages. The vendored library
-  is checked for every month from 1900 to 2199 against the app's own calendar arithmetic, which is
+- On Godot 4.8 RC 2: the 1968 headless checks, 168 of them in three new sections, none
+  leaving anything behind at exit; the desktop tour (213), alone and with `--fresh`; the quit
+  check (3 rounds of 3); and the command-line check (75).
+- The new sections cover calendar files (a file written to use every part of the format the reader
+  knows, and files that are empty or no calendar at all), each kind of repeat with its edge cases
+  (the 31st in a month without one, 29 February, the second Tuesday, the last Friday and the last
+  working day of a month, a count, an end date, a week that starts on Sunday), time zones with the
+  skipped and the repeated hour, the book (what is due and when, put off, answered, switched off,
+  saved, read back, a file of junk), the note and the window as the app shows them (each answer,
+  two things at once, a buddy that steps aside, a reminder removed while its note is up), every
+  label in all eight languages, the feature switch, and the help pages. The vendored library is
+  checked for every month from 1900 to 2199 against the app's own calendar arithmetic, which is
   checked against Godot's.
+- **Each of these fails without its change.** With the note placed by the buddy's body alone, "the
+  note is held up clear of the timer's chip" and "and clear of another note above its head" fail.
+  With the first buddy out always chosen, the three checks of a buddy that is saying something,
+  napping or hiding fail. With a game of hide and seek left running, "with no other mate out, the
+  game ends so that it can be seen" fails. With a removed reminder still wanted, "a reminder that
+  is removed takes its note with it" and "and so does one that is switched off" fail. With the
+  library's `% 7` put back, the check of every month from 1900 to 2199 fails.
 - The reader's arithmetic was also compared, outside the suite, with python-dateutil and Python's
   `zoneinfo`: 5,000 repeating events drawn at random, and 15,672 local times in four zones (New
   York, London, Sydney, Kolkata), every change of their clocks from 2009 to 2059 among them. None
   differed.
-- The desktop tour (`tests/desktop/desktop_tour.gd`), on a screen: a timer runs out and its note
-  opens in a window of its own, clear of the buddy, whole on the screen, on top, and without taking
-  the keyboard; **In 10 min**, **Open the link** and **Turn reminders off** are clicked with the
-  mouse and each does what it says; and the Reminders window opens whole on the screen with the
-  month, what is coming up and the reminder just made, and closes again. 158 checks pass.
+- The desktop tour, on a screen: a reminder comes due and its note opens in a window of its own,
+  clear of the buddy, whole on the screen, on top, and without taking the keyboard; **In 10 min**,
+  **Open the link** and **Turn reminders off** are clicked with the mouse and each does what it
+  says; and the Reminders window opens whole on the screen with the month, what is coming up and
+  the reminder just made, and closes again.
+
+## Unreleased: a leap past another mate, and every racer's name in sight
+
+### Fixed
+- **A mate leaping up onto a window now gets past another mate where it leaps from.** Where a
+  window's side does not come down to the floor, a mate sent up onto it (from its menu, or of its
+  own accord) walks to a spot below the title bar, crouches and leaps. With another mate standing or
+  sitting there, or up to a body past it, the leap hit that mate's side, went straight up, came down
+  on its head and bounced off to the floor, and the mate never got up. A leaping mate now passes the
+  mates on the floor it leapt from until it comes down to the title bar's height, where it lands. A
+  mate thrown or carried still bumps into it, and a leap that misses (the window closed or moved on
+  the way, or a mate sitting where it comes down) falls as any mate does, beside the mates on the
+  floor, not into them.
+- **A mate getting down off a window that was bumped in its very last step** (by a mate carried or
+  thrown into it) jumped back onto the window in one frame, by up to a fifth of its height. Now it
+  goes on and hops down.
+- **In the race, a tall hat in front no longer hides a racer's name.** Each name tag was written
+  just after its own racer, so the racers drawn after it, in front, were drawn over it: at the
+  start, a top hat a lane outside a racer with none hid all of its name in a bigger race window, and
+  six witch's hats side by side hid up to 42% of a name in the usual one. The names are now written
+  after all the racers and their hats.
+
+### Checked
+- On Godot 4.8 RC 2: the 1795 headless checks (9 more) and the desktop tour (196). Each new check
+  fails without its fix: a leap past a mate standing, sitting, or three times its size where it
+  leaps from; a leap that misses coming down beside the mates on the floor; one caught in mid-leap
+  bumping into them again once it is put down; a mate turned back in its last step going on down;
+  and no hat drawn over a racer's name.
+
+## Unreleased: perching, hats and colours, timers, five more languages, and Godot 4.8 RC 2
+
+### New
+- **Perching: the mates climb onto other programs' windows and ride along on them.** A mate stands
+  on the top edge of another program's window. It lands there when it falls, or is let go of, just
+  inside a title bar. It walks, sits, dances and naps up there, and rides along when the window
+  moves. It falls off when the window goes, jumps away or is covered where it stands. Now and then
+  it climbs up by itself (up a window's side, or with a run and a leap) and gets down again after a
+  while. Its menu has **Climb onto a window** and **Get down**. With no windows about, a mate does
+  just what it did before. It needs the other programs' windows, which the app can see on Windows
+  and on Linux under X11 (`DesktopWatch` 1.2.0 lists them). Elsewhere (a Mac, Wayland, a phone, the
+  web) the switch on the desktop card, the help and the achievement leave it out.
+- **Window Seat**, a new achievement for a buddy's first time up on another window, with a counter
+  of perches. Steam now has 37 achievements.
+- **Hats and colours.** Each mate can wear one of ten hats drawn in code (a party hat, a crown, a top
+  hat, a cowboy hat, a witch's hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a
+  bow). It can also be shown in one of seven colour variants (rose, gold, mint, sky, lilac, midnight,
+  snow). Both are in its menu (**Hat** and **Colour**, next to **Size**) and on the Settings page's
+  This mate card, and are saved with it. On a picture buddy, the top of its head is found in every
+  frame as the pictures are read, so the hat stays on in every move, toy and trick. The hat leans,
+  spins and turns round with the mate, and the race shows each racer's hat. A colour variant turns
+  the buddy's main colour to the variant's and moves its other colours by as much, but leaves skin,
+  outlines and highlights alone. `character.json` can put a clip's hat right (`"hats"`,
+  `"hatWidth"`, `"hatUnder"`, `"skin"`, `"mainColour"`), and `--hat` and `--colour` try one for a
+  run.
+- **Timers and focus sessions.** **Timer**, next to **Remind me to take breaks** in a mate's menu,
+  starts a timer of 1 to 60 minutes, or one for tea (4 minutes), pasta (10) or a power nap (20,
+  which the mate naps through too). A chip above the mate's head counts it down. When the time is
+  up, the mate dances and says so, and rings again every minute (five times at most) until it is
+  clicked. A focus session is a stretch of focus, then a break, again and again: 25 and 5 minutes to
+  begin with, set on the Settings page's new Timers card. The break reminders wait while one runs.
+  The menu counts the day's finished stretches, and the count is saved. Also `--timer <minutes>`.
+- **Five new languages: Traditional Chinese, Korean, German, Spanish and French**, for every text the
+  app shows and for what Steam friends see (with a file of its own for Latin American Spanish). An
+  AI translated them, and a second pass read them through and corrected them. Native speakers have
+  not checked them yet, and the files say so. The About page names every translation the AI made.
+
+### Fixed
+- **Quitting a few frames after the start could hang Godot.** Godot's own ways out
+  (`--quit-after`, a script's quit) skipped the app's own, so clips still being read could hang
+  Godot as it shut down (3 times in 3 with `--quit-after 20`). The background work now finishes as
+  the main window goes, however the app ends.
+- **A mate stepped aside for a full-screen game came back over it** when a stretch of focus ended,
+  or the settings changed in any other way. Called back, or moved into the main window, it could
+  also stay hidden when it was clear of the game. Made bigger just clear of a game, it stayed over
+  the game until the settings next changed (that was so before this branch, too). The app now goes
+  by where each window is going.
+- **Chinese in traditional characters** now gets the Traditional Chinese translation, and Chinese
+  is chosen by its script before its region.
+- **The web build no longer picks Chinese, Japanese or Korean by itself.** A browser lets Godot use
+  none of the system's fonts, so those languages show as boxes there. They can still be chosen on
+  the Settings page.
+- Two Settings captions in Japanese were cut off. They have shorter words now.
+
+### Faster
+- **The translations are read by Godot's own JSON reader.** Finding the languages and reading the
+  one in use took 29 ms at each start (44 ms on a Japanese machine), and takes 2.1 ms (3.8 ms).
+- **A timer's chip costs no more drawing than the mate standing about.** It changes at most once a
+  second and is drawn with the mate's next picture. Measured with `tools/perf/measure_cpu.py`
+  (llvmpipe, best of 3 runs of 30 s): Kori 9.0% of a core still and 9.0% with a timer counting
+  down, Remix 11.6% and 11.9%. A mate in a hat and a colour is drawn exactly as often as one without.
+
+### Changed
+- **Made with Godot 4.8 RC 2** instead of RC 1. The automatic build uses it (`GODOT_STATUS`), and the
+  README links to it. RC 2 only fixes bugs, and the project needed no change for it.
+
+### Checked
+- On Godot 4.8 RC 2: the 1786 headless checks, none leaving anything behind at exit; the desktop
+  tour (196); the quit check (3 rounds of 3); and the command-line check (75). The check of the
+  other programs' windows needs a window manager under Xvfb, and runs in the automatic build.
+- **The race's name tags stay a little above each racer's head**, as before hats came, whatever hat
+  it wears. Written above the hat, a tag in an inner lane went up into the line of the tag beside
+  it in the race window's usual size; kept inside the window, the tags of racers side by side on
+  the far straight of a wide window were all written on one line. A new check draws three racers
+  side by side there, at 640x400 and at 1920x700, and wants their tags a lane apart. It fails with
+  either of the other two rules.
 
 ## Unreleased: nothing kept that is not needed, and more of Godot 4.8
 

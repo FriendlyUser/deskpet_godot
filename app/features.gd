@@ -12,6 +12,10 @@ class_name Features
 ##   Ask with [method on], which is true only when both layers say yes.
 ## [br]A feature that is not in the build leaves no trace: no menu item, no gesture, no Settings
 ## row, no help text (see [method filter_help]) and no achievement (see [Achievements]).
+## [br][b]The computer[/b] has a say too, for a feature that needs what only some systems have:
+## perching needs the other programs' windows, which can be seen only on Windows and on Linux under
+## X11 ([method works_here]). Where it cannot work, the help and the achievements say nothing of it
+## either, as if the build left it out, and its Settings switch is not shown.
 ##
 ## [b]Unlocks.[/b] Instead of true or false, a feature in the [code]"features"[/code] object can
 ## be given a string [code]"<unlocker>:<value>"[/code] (the older switches, with a
@@ -58,10 +62,16 @@ const LIST := [
 		"A bed: Go to bed in a mate's menu. A bed springs up under the mate, which sleeps in it, tucked in, until it is clicked."],
 	["trampoline", "", "trampoline", "settings.trampoline",
 		"A trampoline: Bounce on the trampoline in a mate's menu. One springs up under the mate, which bounces on it, with a somersault now and then."],
+	["hats", "", "", "",
+		"Hats: Hat in a mate's menu, and on the Settings page. Each mate can wear one of ten hats drawn in code (or none), on its head in every pose."],
+	["colours", "", "", "",
+		"Colour variants: Colour in a mate's menu, and on the Settings page. Each mate can be shown in one of seven colour variants (or its own colours); people keep their skin."],
 	["break_reminders", "", "", "",
 		"Break reminders: each buddy can remind the player to take a break (the menu item and the Settings card)."],
+	["timers", "", "", "",
+		"Timers: Timer in a mate's menu counts down above it and rings when the time is up; a focus session has stretches of focus and breaks (the menu, the Settings card and --timer)."],
 	["reminders", "", "reminders", "settings.reminders",
-		"Reminders and the calendar: timers, dates and calendar files (.ics); a mate holds up a note when one is due (the menu items, the Settings card and the Reminders window)."],
+		"Reminders and the calendar: reminders of the player's own (in so many minutes, or on a day at a time) and calendars (.ics files and web addresses); a mate holds up a note when one is due (the menu items, the Settings card and the Reminders window)."],
 	["hide_and_seek", "", "hide_and_seek", "settings.hide_and_seek",
 		"Hide and seek: Play hide and seek in a mate's menu. It hides behind one of 3 to 6 bushes, and the player clicks the bush it is behind."],
 	["hide_and_seek_mates", "", "hide_and_seek_mates", "settings.hide_and_seek_mates",
@@ -70,6 +80,8 @@ const LIST := [
 		"The mates' race: Race the mates in a mate's menu opens a window with an oval track, where the mates the player picks run a race."],
 	["fishing", "", "fishing", "settings.fishing",
 		"Fishing: Go fishing in a mate's menu. A pond appears beside it, and after a good while it reels in an old boot or a coin, which tumble onto the floor (a boot can be kicked, a coin picked up)."],
+	["perching", "", "perching", "settings.perching",
+		"Perching: the mates climb up onto other programs' windows now and then, walk, sit and nap on their title bars, and ride along when a window moves; a mate dropped on a title bar stands on it (Windows, and Linux under X11)."],
 	["achievements", "achievements", "", "", "Achievements, kept on this computer and, on Steam, on Steam too."],
 	["steam_workshop", "steam_workshop", "", "", "The Steam Workshop: subscribed buddies, and sharing from Buddy Studio."],
 	["inbox", "inbox_enabled", "", "", "The inbox folder that adds the buddies dropped in it."],
@@ -146,6 +158,21 @@ static func in_build(id: String, config: BuddyConfig = null) -> bool:
 	return unlocked(str(value))
 
 
+## True if this build leaves the feature [param id] out for good: switched off in it, or not a
+## feature at all. One that waits for an unlock is not left out, as it may be unlocked while the app
+## runs. Unlike [method in_build] it asks no unlocker (Steam, say), so it can be asked where none
+## may be: as a buddy's pictures are read on another thread ([SpritePackLoader]).
+static func left_out(id: String, config: BuddyConfig = null) -> bool:
+	var f := find(id)
+	if f == null:
+		return true
+	var settings := config if config != null else BuddyConfig.current()
+	if f.config_key != "":
+		return not bool(settings.get(f.config_key))
+	var value: Variant = settings.features.get(id, true)
+	return value is bool and not value
+
+
 ## True if the feature [param id] is in the build and the player has not switched it off in
 ## [param settings] (both layers). Without [param settings], only the build is asked.
 static func on(id: String, settings: AppSettings = null, config: BuddyConfig = null) -> bool:
@@ -155,6 +182,16 @@ static func on(id: String, settings: AppSettings = null, config: BuddyConfig = n
 	if f.player_switch == "" or settings == null:
 		return true
 	return bool(settings.get(f.player_switch))
+
+
+## True if this computer can do the feature [param id] at all, whatever the build and the player
+## say. Perching needs the other programs' windows ([method DesktopInfo.can_see_windows]): not on a
+## Mac, under Wayland, on a phone, on the web, or without a screen. Every other feature works
+## wherever it is built in.
+static func works_here(id: String) -> bool:
+	if id == "perching":
+		return DesktopInfo.can_see_windows()
+	return true
 
 
 ## The features the player can switch on and off in this build, in order: the Settings page shows
@@ -203,9 +240,10 @@ static func unlocked(rule: String) -> bool:
 
 # ---- Help ------------------------------------------------------------------------------------
 
-## The help page [param text] with the parts for features this build leaves out taken away. A part
-## is a run of lines between a line [code]@if <id>[/code] and a line [code]@end[/code]. With more
-## than one id ([code]@if petting feeding[/code]) it is shown when the build has any of them;
+## The help page [param text] with the parts for features this build leaves out (or this computer
+## cannot do, see [method works_here]) taken away. A part is a run of lines between a line
+## [code]@if <id>[/code] and a line [code]@end[/code]. With more than one id
+## ([code]@if petting feeding[/code]) it is shown when the build has any of them;
 ## [code]@if not <id>[/code] is shown only when the build leaves that one out. Parts can be inside
 ## one another. The @ lines themselves are always taken out. An unknown id counts as left out.
 static func filter_help(text: String, config: BuddyConfig = null) -> String:
@@ -217,10 +255,10 @@ static func filter_help(text: String, config: BuddyConfig = null) -> String:
 			var words := bare.substr(4).strip_edges().split(" ", false)
 			var shown := false
 			if words.size() == 2 and words[0] == "not":
-				shown = not in_build(words[1], config)
+				shown = not (in_build(words[1], config) and works_here(words[1]))
 			else:
 				for id in words:
-					shown = shown or in_build(id, config)
+					shown = shown or (in_build(id, config) and works_here(id))
 			showing.append(shown and (showing.is_empty() or showing[showing.size() - 1]))
 			continue
 		if bare == "@end":

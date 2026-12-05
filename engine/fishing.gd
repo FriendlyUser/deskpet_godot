@@ -18,7 +18,9 @@ class_name Fishing
 ##
 ## [b]Where things are.[/b] Like [MateBrain], in the mates' units: screen pixels on the desktop, the
 ## room's own inside a room. The pond lies on the buddy's floor, just clear of the buddy's own
-## window (see [method pond_gap]), so on the desktop each window shows its own part.
+## window (see [method pond_gap]), so on the desktop each window shows its own part. A hat that
+## makes the window wider puts the pond further off; one put on as the buddy fishes has it pack up,
+## as a change of size does (its pond does not move).
 ##
 ## [b]Taking part.[/b] The buddy's brain is in [constant MateBrain.State.FISH], with
 ## [member MateBrain.playing] set: it makes no plans of its own and joins no party. It shows its
@@ -239,15 +241,17 @@ static func switched_on(settings: AppSettings = null) -> bool:
 
 
 ## How far the pond's near edge is from the buddy's feet, in its heights: clear of the buddy's own
-## window on the desktop ([MateStage] makes it the wider of 1.7 heights and its width plus one),
-## so the pond and the buddy are each drawn in a window of their own. Inside a room ([param
-## inside]), where there are no windows to keep apart, [constant ROOM_BANK] in front of the buddy.
+## window on the desktop, so the pond and the buddy are each drawn in a window of their own. That
+## window is the wider of 1.7 heights and the buddy's width plus one ([MateStage] makes it so), and
+## wider still for a hat with a brim or a tall one ([member MateBrain.side_room]). Inside a room
+## ([param inside]), where there are no windows to keep apart, [constant ROOM_BANK] in front of the
+## buddy.
 static func pond_gap(brain: MateBrain, inside: bool = false) -> float:
 	var character := brain.get_character()
 	var aspect := clampf(character.aspect_ratio if character != null else 0.66, 0.3, 2.5)
 	if inside:
 		return MateCrowd.half_width(brain) / maxf(brain.height, 1.0) + ROOM_BANK
-	return maxf(0.85, 0.5 * (aspect + 1.0)) + 0.06
+	return maxf(maxf(0.85, 0.5 * (aspect + 1.0)), brain.side_room) + 0.06
 
 
 ## Where [param brain]'s buddy can fish: [code]{"side": 1 or -1, "x": where to stand, "gap": how far
@@ -399,9 +403,12 @@ func stop() -> void:
 	else:
 		brain.prop_away = false
 		# Nothing to take out (or no way to): if it had yet to put its thing away, had put its rod
-		# down for its catch, or is another buddy now, it stands as itself at once, with no rod.
-		# Otherwise it winds in its line and puts the rod away as the pond dries up.
-		brain.fish_step = "stand" if step != "" or _rod_was_down or not same else ""
+		# down for its catch, or is another buddy now, it stands as itself at once, with no rod. So it
+		# does if its window has grown (a hat put on, see _window_grown): the window may now reach
+		# over the pond, whose own window then frames the pond alone, and the rod, as it is wound in,
+		# would for a moment reach past the buddy's window, where nothing draws it. Otherwise it winds
+		# in its line and puts the rod away as the pond dries up.
+		brain.fish_step = "stand" if step != "" or _rod_was_down or not same or _window_grown() else ""
 
 
 ## Ends it at once, with nothing more to show: the app has taken the buddy for something else (a
@@ -555,10 +562,11 @@ func hang_point() -> Vector2:
 func _update_walking() -> void:
 	if brain.state == MateBrain.State.WALK:
 		return
-	if absf(brain.foot_x - _spot) <= maxf(2.0, 0.05 * brain.height) and brain.on_floor():
+	if absf(brain.foot_x - _spot) <= maxf(2.0, 0.05 * brain.height) and brain.on_floor() and not _window_grown():
 		_set_up()
 	elif brain.state == MateBrain.State.IDLE and _replans < MOST_REPLANS:
-		# Turned back on the way (another mate in it): it looks again, from where it stands now.
+		# Turned back on the way (another mate in it), or its window grown meanwhile (a hat put on): it
+		# looks again, from where it stands now.
 		_replans += 1
 		var where := plan(brain, _inside, _taken)
 		if not begin(where, _taken):
@@ -586,11 +594,19 @@ func _taken_away() -> bool:
 
 
 # True if its world has changed under it since it set up: its floor, its screen's edges (another
-# screen, a change of screens), its size or its character.
+# screen, a change of screens), its size or its character, or its window (see _window_grown).
 func _world_changed() -> bool:
 	return absf(brain.floor_y - _floor) > 1.0 or absf(brain.height - _height) > 0.5 or brain.get_character() != _character \
 			or absf(brain.left_x - _edges.x) > 1.0 or absf(brain.right_x - _edges.y) > 1.0 \
-			or absf(brain.top_y - _edges.z) > 1.0
+			or absf(brain.top_y - _edges.z) > 1.0 or _window_grown()
+
+
+# True if the buddy's window has grown since it planned where to fish (a hat put on, or a wider one)
+# and now wants its pond further away than it is: the pond would lie nearer the window than
+# pond_gap keeps it, or under the window, where the rod and the line are cut off at the window's
+# edge (see FishingView.pond_frame). (Half a pixel's grace.)
+func _window_grown() -> bool:
+	return (pond_gap(brain, _inside) - _gap) * brain.height > 0.5
 
 
 func _set_up() -> bool:

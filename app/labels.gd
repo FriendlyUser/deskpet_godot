@@ -19,7 +19,9 @@ class_name Labels
 ## its [code]character.json[/code] instead (see docs/MAKING_CHARACTERS.md).
 ##
 ## [b]Languages.[/b] English is in [constant DEFAULTS]. Every other language is a file in
-## [constant TRANSLATIONS] named after its code ([code]zh_CN.json[/code], [code]ja.json[/code]):
+## [constant TRANSLATIONS] named after its code ([code]zh_CN.json[/code], [code]zh_TW.json[/code],
+## [code]ja.json[/code], [code]ko.json[/code], [code]de.json[/code], [code]es.json[/code],
+## [code]fr.json[/code]):
 ## the same [code]"key": "text"[/code] pairs, plus [code]"language.name"[/code], the language's
 ## name in itself, for the Settings page. [method use_language] picks one; a key the file does not
 ## have stays in English. A label that is renamed in the files above still wins over the
@@ -83,6 +85,8 @@ const DEFAULTS := {
 	"menu.check_characters": "Check characters...",
 	"menu.size": "Size",
 	"menu.size_percent": "{percent}%",
+	"menu.hat": "Hat",
+	"menu.colour": "Colour",
 	"menu.add_mate": "Add another mate",
 	"menu.remove_mate": "Remove this mate",
 	"menu.always_on_top": "Always on top",
@@ -111,8 +115,32 @@ const DEFAULTS := {
 	"menu.treat_cupcake": "Cupcake",
 	"menu.treat_carrot": "Carrot",
 	"menu.stick": "Poke with a stick",
+	"menu.climb": "Climb onto a window",
+	"menu.get_down": "Get down",
 	"menu.bed": "Go to bed",
 	"menu.trampoline": "Bounce on the trampoline",
+
+	# ---- Hats and colours (ui/hat_art.gd, ui/colour_variants.gd): "hat.<id>" for each hat, ----------
+	# ---- "colour.<id>" for each colour variant -----------------------------------------------------
+	"hat.none": "No hat",
+	"hat.party": "Party hat",
+	"hat.crown": "Crown",
+	"hat.top_hat": "Top hat",
+	"hat.cowboy": "Cowboy hat",
+	"hat.witch": "Witch's hat",
+	"hat.bobble": "Bobble hat",
+	"hat.chef": "Chef's hat",
+	"hat.santa": "Santa hat",
+	"hat.flowers": "Flower crown",
+	"hat.bow": "Bow",
+	"colour.own": "Its own colours",
+	"colour.rose": "Rose",
+	"colour.gold": "Gold",
+	"colour.mint": "Mint",
+	"colour.sky": "Sky",
+	"colour.lilac": "Lilac",
+	"colour.midnight": "Midnight",
+	"colour.snow": "Snow",
 
 	# ---- Break reminders (see app/break_reminders.gd). "break.message_<id>" is what the buddy -------
 	# ---- with that id says; any other buddy says "break.message". ---------------------------------
@@ -135,6 +163,51 @@ const DEFAULTS := {
 	"break.message_lark": "Rest a verse: stand up, stretch, and look out of the window.",
 	"break.message_rowan": "Even a swordsman lowers his blade. Take a break and stretch!",
 	"break.message_mochi": "Paws for a moment! Stand up and have a long stretch, like a cat.",
+
+	# ---- Timers (app/timers.gd): a mate's Timer submenu, the chip above its head, its notes and the ---
+	# ---- Settings page's Timers card. "menu.timer_<id>" and "timer.done_<id>" are each timer for -----
+	# ---- something (Timers.PRESETS). A ring's note is headed "break.title". --------------------------
+	"menu.timer": "Timer",
+	"menu.timer_one_minute": "1 minute",
+	"menu.timer_minutes": "{minutes} minutes",
+	"menu.timer_tea": "Tea ({minutes} minutes)",
+	"menu.timer_pasta": "Pasta ({minutes} minutes)",
+	"menu.timer_nap": "Power nap ({minutes} minutes)",
+	"menu.timer_focus": "Focus session ({focus} + {rest} minutes)",
+	"menu.timer_left": "{time} left",
+	"menu.timer_add": "Add {minutes} minutes",
+	"menu.timer_cancel": "Cancel the timer",
+	"menu.timer_stop": "Stop the timer",
+	"menu.timer_snooze": "Ring again in {minutes} minutes",
+	"menu.timer_focus_left": "Focus: {time} left",
+	"menu.timer_break_left": "Break: {time} left",
+	"menu.timer_break_now": "Take the break now",
+	"menu.timer_focus_now": "Start focusing now",
+	"menu.timer_focus_next": "Start the next focus session",
+	"menu.timer_focus_more": "{minutes} more minutes of focus",
+	"menu.timer_focus_end": "End the focus session",
+	"menu.timer_focus_count": "Focus sessions today: {count}",
+	"timer.done": "Time's up!",
+	"timer.done_tea": "Your tea is ready!",
+	"timer.done_pasta": "The pasta is ready!",
+	"timer.done_nap": "Nap's over! Rise and shine.",
+	"timer.focus_start": "Let's focus for {minutes} minutes!",
+	"timer.break_title": "Break time: {minutes} minutes",
+	"timer.break_over": "Break's over! Click me when you're ready to focus again.",
+	"timer.break_over_touch": "Break's over! Tap me when you're ready to focus again.",
+	"timer.chip_focus": "Focus {time}",
+	"timer.chip_break": "Break {time}",
+	"timer.chip_ready": "Ready?",
+	"settings.timers": "Timers",
+	"settings.timer_focus": "Focus for",
+	"settings.timer_break": "Then a break of",
+	"settings.timer_minutes": "{minutes} minutes",
+	"settings.timer_note": "Right-click a mate and choose Timer. It counts down above its head, and when the time is up it dances and tells you, and again now and then until you click it. A focus session is a stretch of focus, then a break, again and again: after each break, click the mate when you are ready to go on. Timers stop when you quit.",
+	"settings.timer_note_touch": "Hold a finger on a mate and choose Timer. It counts down above its head and tells you when the time is up: tap it to stop it. In a focus session, tap it after each break when you are ready to go on. Timers stop when you quit.",
+	"settings.timer_breaks_note": "While a focus session counts, the break reminders wait: it has breaks of its own.",
+	"settings.timer_breaks_wait": "A focus session is on: the reminders wait until it is over.",
+	"settings.reset_confirm_timers": "Put the tempo, every switch, the moves, the floor, the language, the break reminders and the focus session lengths back to how they started?\n\nYour characters and mates are kept.",
+	"settings.reset_confirm_timers_no_breaks": "Put the tempo, every switch, the moves, the floor, the language and the focus session lengths back to how they started?\n\nYour characters and mates are kept.",
 
 	# ---- Reminders and the calendar (app/reminders.gd, ui/reminders_view.gd). "remind.date" and ---
 	# ---- the two after it are how a date is written: %a the day's name, %-d the day, %B the -------
@@ -186,7 +259,7 @@ const DEFAULTS := {
 	"remind.summary_once": "once, {next}",
 	"remind.summary_repeat": "{repeat} at {time}, from {from}",
 	"remind.prompt_title": "{name} reminds you",
-	"remind.prompt_timer": "Your timer is up",
+	"remind.prompt_timer": "The time is up",
 	"remind.prompt_when": "{when} ({soon})",
 	"remind.prompt_more": "Waiting after this one: {count}",
 	"remind.no_title": "(no name)",
@@ -201,9 +274,9 @@ const DEFAULTS := {
 	"remind.all_day_time": "An all-day event, at",
 	"remind.snooze_time": "\"Remind me again\" waits",
 	"remind.week_start": "Weeks start on",
-	"remind.options_note": "Your own timers and dates are said at their own time. A note stays up until you answer it, and waits while a full-screen game or video is in front.",
+	"remind.options_note": "Your own reminders are said at their own time. A note stays up until you answer it, and waits while a full-screen game or video is in front.",
 	"remind.coming_up": "Coming up",
-	"remind.on_day": "On {day}",
+	"remind.on_day": "{day}",
 	"remind.everything": "Everything coming up",
 	"remind.nothing_that_day": "Nothing on this day.",
 	"remind.nothing_coming": "Nothing is coming up in the next {days} days.",
@@ -327,7 +400,7 @@ const DEFAULTS := {
 	"help.about_thanks_heading": "Thanks",
 	"help.about_thanks": "Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana and Mochi are original characters made for {app}. Sherlock, Dracula and Frankie are chibi versions of public-domain characters from the stories of Arthur Conan Doyle, Bram Stoker and Mary Shelley. {app} is built with the Godot engine.",
 	"help.about_ai_heading": "Made with AI",
-	"help.about_ai": "Most of {app}'s code, its help and guides, its Simplified Chinese and Japanese translations, and the scripts that make the pictures of its buddies were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures {author} made with an AI image generator, and Twiga and Kibo from an AI-generated picture {author} supplied, and Hana from another: a script cuts each picture into parts and animates them like a cut-out puppet. Scarecrow, Jester and Frankie follow AI-generated reference pictures, which are not in the app; they, Kori, Ember and Lightbulb are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound or video generator was used.",
+	"help.about_ai": "Most of {app}'s code, its help and guides, its translations (Simplified and Traditional Chinese, Japanese, Korean, German, Spanish and French), and the scripts that make the pictures of its buddies were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures {author} made with an AI image generator, and Twiga and Kibo from an AI-generated picture {author} supplied, and Hana from another: a script cuts each picture into parts and animates them like a cut-out puppet. Scarecrow, Jester and Frankie follow AI-generated reference pictures, which are not in the app; they, Kori, Ember and Lightbulb are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound or video generator was used.",
 	"help.about_ai_bushes": "The bushes of hide and seek are cut out of an AI-generated picture {author} supplied.",
 	"help.about_ai_fishing": "The pond, the old boot and the coin of fishing are cut out of AI-generated pictures {author} supplied.",
 	"help.about_ai_in_app": "{app} itself only uses AI if you add your own Google Gemini or Anthropic Claude key in Buddy Studio's AI keys tab, and then only when you press a button that says so.",
@@ -353,6 +426,8 @@ const DEFAULTS := {
 	"settings.mate": "This mate",
 	"settings.character": "Character",
 	"settings.size": "Size",
+	"settings.hat": "Hat",
+	"settings.colour": "Colour",
 	"settings.edit_character": "Edit this character...",
 	"settings.touch_help": "Tap the mate to poke it, double-tap to make it dance, drag it to carry it, and hold a finger on it for the menu.",
 	"settings.behaviour": "What the mates do",
@@ -365,7 +440,7 @@ const DEFAULTS := {
 	"settings.language_note": "The help pages, and the names of the buddies and their own dances, are in English.",
 	"settings.language_reopen": "Show Buddy Studio in the new language now? It is made again, and anything not saved in its other tabs is lost. If not, it changes the next time Buddy Studio opens.",
 	"settings.reminders": "Reminders",
-	"settings.reminders_note": "A buddy hops and holds up a note when one of your timers or dates is due, or an event of a calendar you added. Switched off, nothing is said until you switch it on again.",
+	"settings.reminders_note": "A buddy hops and holds up a note when one of your reminders is due, or an event of a calendar you added. Switched off, nothing is said until you switch it on again.",
 	"settings.breaks": "Break reminders",
 	"settings.break_buddy": "Buddy",
 	"settings.break_every": "Every",
@@ -451,6 +526,8 @@ const DEFAULTS := {
 	"settings.ghost_note": "Clicks go past the mates to what is underneath, and a mate fades while the pointer is near it. Use {app}'s icon by the clock to switch it off again.",
 	"settings.pause_for_fullscreen": "Hide during full-screen games and videos",
 	"settings.pause_note": "The mates on that screen step aside and rest until it closes. {app} only looks at which window is in front, about once a second: nothing is added to the game.",
+	"settings.perching": "Perch on other windows",
+	"settings.perching_note": "Now and then a mate climbs up onto another window's title bar, sits and naps there, and rides along when you move the window. Drop a mate on a title bar and it stands on it. {app} only looks at where the windows are, about once a second: nothing is added to the other programs.",
 	"settings.battery_saver": "Save power on battery",
 	"settings.ui_scale": "Interface size",
 	"settings.ui_scale_auto": "Like the screen",
@@ -703,6 +780,9 @@ static var _language := ENGLISH
 static var _translation: Dictionary = {}
 # The languages there are ([code, name] pairs), once looked for.
 static var _languages: Array = []
+## False in the web build, which cannot draw Chinese, Japanese or Korean characters: a browser lets
+## Godot use none of the system's fonts, and the app brings none of its own (the tests set it).
+static var draws_cjk := not OS.has_feature("web")
 
 
 ## The text for [param key], with any [code]{placeholders}[/code] filled in from [param values].
@@ -755,6 +835,26 @@ static func base_text(key: String) -> String:
 ## Every language the app can be shown in, as [code][code, name][/code] pairs: English first, then
 ## one for each file in [constant TRANSLATIONS], by code. The name is the language's own
 ## ("日本語"), from the file's [code]"language.name"[/code].
+# What a translation file holds: read as plain JSON after the // comment lines at its top (as every
+# file the app ships is, and quickly, by Godot's own reader: every file is read at each start, to
+# list the languages), and only should that fail by the more forgiving reader, which also takes
+# comments and trailing commas anywhere (and is far slower).
+static func _parse_translation(text: String) -> Variant:
+	var start := 0
+	while start < text.length():
+		var line_end := text.find("\n", start)
+		if line_end < 0:
+			line_end = text.length()
+		var line := text.substr(start, line_end - start).strip_edges()
+		if line != "" and not line.begins_with("//"):
+			break
+		start = line_end + 1
+	var json := JSON.new()
+	if json.parse(text.substr(start)) == OK:
+		return json.data
+	return SpritePackLoader.parse_json(text)
+
+
 static func languages() -> Array:
 	if _languages.is_empty():
 		var found: Array = []
@@ -787,7 +887,7 @@ static func read_translation(code: String) -> Dictionary:
 	var path := TRANSLATIONS.path_join(code + ".json")
 	if not FileAccess.file_exists(path):
 		return {}
-	var data: Variant = SpritePackLoader.parse_json(FileAccess.get_file_as_string(path))
+	var data: Variant = _parse_translation(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:
 		Log.error("%s is not a JSON object, so it was ignored" % path)
 		return {}
@@ -803,7 +903,8 @@ static func read_translation(code: String) -> Dictionary:
 static func use_language(code: String) -> void:
 	_translation = read_translation(code) if has_language(code) else {}
 	_language = code if not _translation.is_empty() else ENGLISH
-	# Godot picks the fallback fonts (for Chinese and Japanese characters) by the locale, among
+	# Godot picks the fallback fonts (for Chinese, Japanese and Korean characters, and the shapes the
+	# Chinese characters take: simplified or traditional) by the locale, among
 	# other things.
 	TranslationServer.set_locale(_language)
 
@@ -829,21 +930,26 @@ static func resolve(chosen: String, theirs: PackedStringArray = OS.get_preferred
 
 
 ## The language the app has for the first of [param locales] that it has one for (see
-## [method best_language]), or English if it has none. Someone who reads French first and
-## Japanese second gets Japanese, which the app has, rather than English.
+## [method best_language]), or English if it has none. Someone who reads Italian first and
+## Japanese second gets Japanese, which the app has, rather than English. Where Chinese, Japanese
+## and Korean cannot be drawn ([member draws_cjk]), they are passed over: chosen on the Settings
+## page they show as boxes, but they are never picked for someone who has not asked for them.
 static func best_of(locales: PackedStringArray) -> String:
 	for locale: String in locales:
 		var found := best_language(locale)
+		if not draws_cjk and found.get_slice("_", 0) in ["zh", "ja", "ko"]:
+			continue
 		if found != ENGLISH or locale.replace("-", "_").get_slice("_", 0).to_lower() == ENGLISH:
 			return found
 	return ENGLISH
 
 
 ## The language the app has that best fits the locale [param locale] ("ja_JP", "zh_Hans_CN",
-## "pt-BR"...), or English. Chinese written in traditional characters (said by the script, Hant,
-## or else by the region: Taiwan, Hong Kong or Macau) only gets a translation made for it;
-## "zh-Hans-HK" is simplified characters. Android writes the script last, after a '#'
-## ("zh_TW_#Hant").
+## "pt-BR"...), or English. Chinese follows the locale's script (Hant or Hans) or, without one,
+## its region: Taiwan, Hong Kong and Macau get Traditional Chinese (zh_TW), everywhere else
+## Simplified (zh_CN), and neither is ever given the other's translation ("zh-Hans-HK" is
+## simplified characters); a translation made for the very place, in the same characters
+## (zh_HK, say), comes first. Android writes the script last, after a '#' ("zh_TW_#Hant").
 static func best_language(locale: String) -> String:
 	var parts := locale.replace("-", "_").replace("#", "").split("_", false)
 	if parts.is_empty():
@@ -851,17 +957,21 @@ static func best_language(locale: String) -> String:
 	var lang := parts[0].to_lower()
 	# The region: the last part that is not a script (four letters: "Hans", "Hant", "Latn"...).
 	var region := ""
+	var script := ""
 	for part: String in parts.slice(1):
 		if part.length() != 4 or part.is_valid_int():
 			region = part.to_upper()
+		else:
+			script = part.to_upper()
 	var whole := lang + ("_" + region if region != "" else "")
 	if lang == "zh":
 		# The script, where there is one, says which characters; else the region does.
 		var traditional_region := region in ["TW", "HK", "MO"]
-		var traditional := parts.has("Hant") or (not parts.has("Hans") and traditional_region)
-		if traditional == traditional_region and has_language(whole):
+		var traditional := script == "HANT" or (script != "HANS" and traditional_region)
+		if region != "" and traditional == traditional_region and has_language(whole):
 			return whole
-		return "zh_CN" if not traditional and has_language("zh_CN") else ENGLISH
+		var wanted := "zh_TW" if traditional else "zh_CN"
+		return wanted if has_language(wanted) else ENGLISH
 	if has_language(whole):
 		return whole
 	if has_language(lang):

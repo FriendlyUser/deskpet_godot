@@ -18,6 +18,10 @@ Usage: BuddyStudioDesktop [options]
 
 Running the mates
   --character <id>            Start with this character (a folder name, such as kori or remix)
+  --hat <id>                  Put this hat on every mate for this run: party, crown, top_hat,
+                              cowboy, witch, bobble, chef, santa, flowers, bow, or none
+  --colour <id>               Show every mate in these colours for this run: rose, gold, mint,
+                              sky, lilac, midnight, snow, or own (its own colours)
   --characters <folder>       Also look for character folders here (searched first)
   --config <file>             Also read toolkit settings from this JSON file (see config/)
   --studio                    Open Buddy Studio (settings, and making and editing buddies)
@@ -32,6 +36,8 @@ Running the mates
   --race                      Open the mates' race and start one with every mate
   --fish                      Send the first mate fishing (its first bite takes a minute)
       --fish-soon             ...with bites coming ten times as soon (for a quick look)
+  --timer <minutes>           Start a timer on the first mate (1 to 600 minutes): it counts
+                              down above its head and rings when the time is up
   --verbose                   Print details while running
   --help                      Show this text and quit
 
@@ -66,12 +72,21 @@ const FEATURE_OPTIONS := {
 	"--race": ["racing"],
 	"--fish": ["fishing"],
 	"--fish-soon": ["fishing"],
+	"--timer": ["timers"],
+	"--hat": ["hats"],
+	"--colour": ["colours"],
 	"--import-inbox": ["inbox"],
 }
 
 
 ## The character to start with, or "" for the saved one.
 var character := ""
+## The hat every mate wears for this run (--hat): one of [constant HatArt.HATS], "none", or "" for
+## each mate's own.
+var hat := ""
+## The colours every mate is shown in for this run (--colour): one of
+## [constant ColourVariants.VARIANTS], "own", or "" for each mate's own.
+var colour := ""
 ## An extra folder to look for characters in, or "".
 var characters_folder := ""
 ## An extra settings file, or "".
@@ -99,6 +114,8 @@ var race := false
 ## achievement.
 var fish := false
 var fish_soon := false
+## Start a timer of this many minutes on the first mate (--timer), or 0 for none: see [Timers].
+var timer := 0
 
 ## Paths to add as buddies (--add-character, repeatable).
 var add_characters := PackedStringArray()
@@ -182,6 +199,14 @@ static func parse(args: PackedStringArray) -> CommandLine:
 		match word:
 			"--character":
 				o.character = next
+			"--hat":
+				o.hat = next.to_lower()
+				if next != "" and o.hat != "none" and not HatArt.HATS.has(o.hat):
+					o.problem = "--hat takes one of: %s or none (not \"%s\")" % [", ".join(HatArt.HATS), next]
+			"--colour", "--color":
+				o.colour = next.to_lower()
+				if next != "" and o.colour != "own" and not ColourVariants.VARIANTS.has(o.colour):
+					o.problem = "--colour takes one of: %s or own (not \"%s\")" % [", ".join(ColourVariants.VARIANTS), next]
 			"--characters":
 				o.characters_folder = next
 			"--config":
@@ -215,6 +240,11 @@ static func parse(args: PackedStringArray) -> CommandLine:
 				o.ai_prompt = next
 			"--write-labels":
 				o.write_labels = next
+			"--timer":
+				o.timer = next.to_int() if next.is_valid_int() else 0
+				if next != "" and (o.timer < 1 or o.timer > Timers.MOST_MINUTES):
+					o.timer = 0
+					o.problem = "--timer takes a number of minutes from 1 to %d (not \"%s\")" % [Timers.MOST_MINUTES, next]
 			_:
 				takes_value = false
 				match word:

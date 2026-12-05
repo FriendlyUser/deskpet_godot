@@ -11,10 +11,10 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 36, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Achievements** | 37, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, perching on windows, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
 | **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
-| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified Chinese or Japanese. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `japanese.vdf`) |
+| **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified or Traditional Chinese, Japanese, Korean, German, Spanish or French. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `tchinese.vdf`, `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf`, `latam.vdf`, `french.vdf`) |
 | **Steam Cloud** | Settings, buddies and achievements follow the player between computers. Needs no code: set up Auto-Cloud (below). | Steamworks only |
 | **SteamPipe** (uploading builds) | A script for uploading by hand, and an optional job in the automatic build. | `steam/upload.sh`, `.github/workflows/build.yml` |
 | **Steam Deck** | In gaming mode the mates live in the app's own window, as on a phone. In desktop mode they walk about the desktop. | `app/platform.gd` |
@@ -26,9 +26,14 @@ Things a desktop pet needs that are not Steam features, also in the app:
   (hidden and stopped) until it closes. The app asks which window is in front about once a
   second, through the DesktopWatch library (`addons/desktop_watch`, C++ source in
   `native/desktop_watch`): `GetForegroundWindow` and `GetWindowRect` on Windows, the window
-  manager's standard properties on Linux. **No hooks, no DLL injection, nothing read from the
-  game**: there is nothing for anti-cheat software to flag. A player running a game with strict
-  anti-cheat sees only an ordinary program asking the ordinary questions.
+  manager's standard properties on Linux. For the mates to perch on other windows' title bars it
+  also asks, the same way, where the windows a person can see are (`EnumWindows`, `IsZoomed`,
+  `GetWindowThreadProcessId` and `DwmGetWindowAttribute` on Windows; `_NET_CLIENT_LIST_STACKING`,
+  `_NET_FRAME_EXTENTS` and `_GTK_FRAME_EXTENTS` on Linux), and follows the one a mate stands on;
+  every call is listed in `native/desktop_watch/README.md`. **No hooks, no DLL injection, nothing
+  read from the game**, not even its window's title: there is nothing for anti-cheat software to
+  flag. A player running a game with strict anti-cheat sees only an ordinary program asking the
+  ordinary questions.
 - **Click-through that does not cut the mate off.** With "Click through empty space", only the
   mate takes clicks; the pointer is polled (`DisplayServer.mouse_get_position()`, no mouse
   hooks). On Windows, where Godot's click-through region also clips drawing, the window keeps
@@ -59,7 +64,7 @@ Things a desktop pet needs that are not Steam features, also in the app:
   its own). Exports include `addons/*/license*`. To write the file by hand:
   `godot --headless -s tools/write_notices.gd`.
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app,
-  its Chinese and Japanese translations included, was written with Claude, Anthropic's AI model;
+  its seven translations included, was written with Claude, Anthropic's AI model;
   ten buddies (Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo, Hana, Sherlock and Dracula) are
   made from AI-generated pictures, cut into parts and animated by scripts, and three more
   (Scarecrow, Jester and Frankie) follow AI-generated reference pictures that are not in the app.
@@ -133,8 +138,9 @@ Ready-made 256 x 256 icons are in `steam/achievement_icons/` (made by
 Old Boot's and Lucky Coin's from the boot and the coin of fishing; swap in drawn ones whenever you
 like). Steamworks can make the grey "unachieved" icon from each.
 Steamworks also takes each name and description in other languages, for the Steam overlay and
-library: the Simplified Chinese and Japanese ones the app shows are in
-`config/translations/zh_CN.json` and `ja.json` (`achievement.<API name>.name` and
+library: the ones the app shows are in `config/translations/` (`zh_CN.json` for Simplified
+Chinese, `zh_TW.json` Traditional Chinese, `ja.json` Japanese, `ko.json` Korean, `de.json`
+German, `es.json` Spanish and `fr.json` French; `achievement.<API name>.name` and
 `.description`).
 
 | API name | Name | Description | Unlocked when | Hidden |
@@ -175,6 +181,7 @@ library: the Simplified Chinese and Japanese ones the app shows are in
 | `OLD_BOOT` | Old Boot | Fish an old boot out of the pond. | 1 boot | |
 | `LUCKY_COIN` | Lucky Coin | Fish a coin out of the pond. | 1 coin | |
 | `PATIENT_ANGLER` | Patient Angler | Catch 10 things while fishing. | 10 catches | |
+| `WINDOW_SEAT` | Window Seat | See your buddy up on top of one of your windows. | 1 buddy up on a window | |
 
 The six from `GENTLE_TOUCH` to `SEEING_STARS` are about petting, treats and moods (see
 [CUSTOMIZING.md](CUSTOMIZING.md), "Features"). If your Steam build leaves one of those out
@@ -183,8 +190,15 @@ The six from `GENTLE_TOUCH` to `SEEING_STARS` are about petting, treats and mood
 `feeding`, and `NOT_ANOTHER_BITE` and `SEEING_STARS` with `moods`. The app never gives them in
 such a build, but Steam would still list them. The same goes for the three after them, about hide
 and seek: `PEEKABOO` and `EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` with
-`hide_and_seek_mates`; and for the last four, `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and
-`PATIENT_ANGLER`, which go with `fishing`.
+`hide_and_seek_mates`; for the four after them, `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and
+`PATIENT_ANGLER`, which go with `fishing`; and for the last, `WINDOW_SEAT`, which goes with
+`perching`.
+
+`WINDOW_SEAT` can only be had where the mates can climb onto other windows: on Windows, and on
+Linux under X11 (the Steam Deck in desktop mode included). On a Mac, or on Linux under Wayland,
+the app does not show it (unless it was had on another computer), but Steam lists it for every
+player of the game all the same. If you sell the game on macOS, you may prefer to leave it out of
+Steamworks, or say in its description that it needs Windows or Linux.
 
 Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
 `pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,
@@ -200,9 +214,13 @@ nobody can earn `ADOPTED`.
 
 ### Rich presence (Community > Rich Presence)
 
-Upload `steam/rich_presence/english.vdf`, `schinese.vdf` (Simplified Chinese) and
-`japanese.vdf`, one file for each language. For another language, copy `english.vdf` and
-translate it, changing "english" in both places.
+Upload `steam/rich_presence/english.vdf`, `schinese.vdf` (Simplified Chinese), `tchinese.vdf`
+(Traditional Chinese), `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf` and
+`french.vdf`, one file for each language. Steam takes each file's language from the "Language"
+line inside it, not from its name. `latam.vdf` is Spanish for Latin America (Steam's "latam"), with
+the same texts as `spanish.vdf`; upload it too if the store lists that language, as the app shows
+itself in Spanish there as well. For another language, copy `english.vdf` and translate it,
+changing "english" in both places.
 
 ### Steam Cloud (Steam Cloud)
 
@@ -270,11 +288,12 @@ days for each.
   livelier cut makes a good store trailer.
 - **Description, tags, languages.** Tags that fit: Casual, Cute, Relaxing, Simulation, Idler,
   Level Editor (Buddy Studio). The app's interface (menus, Buddy Studio, the Settings page,
-  the achievements) is in English, Simplified Chinese and Japanese, so tick **Interface** for
-  those three in the store's language table; the help pages are in English only, and the app
-  has no sound. The Chinese and Japanese were translated with an AI model and still want a
-  native speaker's eye before launch. Another interface language needs no code, only one more
-  file in `config/translations/`.
+  the achievements) is in English, Simplified and Traditional Chinese, Japanese, Korean, German,
+  Spanish and French, so tick **Interface** for those eight in the store's language table (and
+  Spanish for Latin America, which gets the same Spanish); the help pages are in English only,
+  and the app has no sound. The translations were made with an AI model and still want a native
+  speaker's eye before launch. Another interface language needs no code, only one more file in
+  `config/translations/`.
 - **System requirements.** Windows 10 or newer (64-bit); macOS 11 (Big Sur) or newer on an Intel
   Mac, macOS 13 (Ventura) or newer on Apple Silicon (what Godot's Mac export has asked for since
   4.7.1); Linux (64-bit); any graphics that runs OpenGL 3.3 (the app uses Godot's "Compatibility"
@@ -287,7 +306,7 @@ days for each.
   overlay. [AI_DISCLOSURE.md](AI_DISCLOSURE.md) has the full story and suggested answers. In
   short:
   - **Pre-generated: yes.** Most of the code, the in-app text (help, menus, achievements, and the
-    Chinese and Japanese translations) and the scripts that make the bundled characters'
+    translations into seven languages) and the scripts that make the bundled characters'
     pictures were written with Claude (Anthropic), directed by the developer; the commit history marks every such change. Say so in the survey
     and, if you like, in the store description.
   - **AI-generated art is in the app.** Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and

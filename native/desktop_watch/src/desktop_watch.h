@@ -6,14 +6,24 @@
 // these, so this small GDExtension asks the operating system.
 //
 // It only ever ASKS, with the ordinary calls any program may make about the desktop:
-//   Windows: GetForegroundWindow, GetWindowRect, MonitorFromWindow, GetMonitorInfo,
-//            SHQueryUserNotificationState, GetSystemPowerStatus, GetLastInputInfo.
-//   Linux (X11): the window manager's standard properties (_NET_ACTIVE_WINDOW,
-//            _NET_WM_STATE_FULLSCREEN) and the Xft.dpi setting, read with Xlib, and the
-//            screen saver extension's idle time (libXss, where it is installed).
-// There are no hooks (no SetWindowsHookEx), nothing is injected into other programs, and no other
-// program's memory is read, so anti-cheat software has nothing to object to. The app polls it
-// about once a second.
+//   Windows: GetForegroundWindow, GetWindowRect, GetWindowLongW, IsZoomed, MonitorFromWindow,
+//            GetMonitorInfo, GetWindowThreadProcessId (whose window it is),
+//            SHQueryUserNotificationState, GetSystemPowerStatus, GetLastInputInfo, and, for the
+//            windows the mates perch on, EnumWindows, IsWindowVisible, IsIconic, GetClassNameW,
+//            GetWindowLongPtrW (the extended style: tool windows, click-through overlays) and
+//            DwmGetWindowAttribute (a window's outline, and whether it is on another desktop;
+//            from the dwmapi.dll Godot has loaded, or else one loaded from System32 only).
+//   Linux (X11): the window manager's standard properties (_NET_ACTIVE_WINDOW, _NET_WM_STATE,
+//            _NET_WM_WINDOW_TYPE, _NET_WM_PID, and for perching _NET_CLIENT_LIST_STACKING,
+//            _NET_FRAME_EXTENTS, _NET_WM_DESKTOP and _NET_CURRENT_DESKTOP), GTK's
+//            _GTK_FRAME_EXTENTS (the shadow round a window that draws its own title bar), the
+//            windows' positions and sizes, and the Xft.dpi setting, read with Xlib, and the screen
+//            saver extension's idle time (libXss, where it is installed).
+// There are no hooks (no SetWindowsHookEx or SetWinEventHook), no events are asked for about other
+// programs' windows, nothing is injected into other programs, and no other program's memory is
+// read, so anti-cheat software has nothing to object to. Window titles and program names are never
+// read either. The app polls it about once a second, and up to every frame about the one window a
+// mate stands on.
 //
 // What it changes is in this program only: on Windows it asks for per-monitor DPI awareness
 // (version 2) before Godot opens any window, so a buddy on a second screen with a different scale
@@ -23,6 +33,7 @@
 #pragma once
 
 #include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/string.hpp>
 
@@ -65,6 +76,17 @@ public:
 	// Seconds since the keyboard or mouse was last used, anywhere on the desktop (Windows:
 	// GetLastInputInfo; X11: the screen saver extension), or -1 where it cannot be told.
 	static double seconds_since_input();
+	// Every window a person can see on the desktop now, the one in front first: [{"id": int (an
+	// HWND on Windows, an X11 window id on Linux), "rect": Rect2i (in Godot's screen coordinates,
+	// its title bar and frame included), "own": bool (it is this program's), "maximised": bool}].
+	// Minimised windows, windows on another virtual desktop, tool windows, overlays that let every
+	// click through (Windows), docks and panels, the desktop and the taskbar are left out. Empty
+	// where this cannot be asked. For the mates to perch on (see app/perches.gd).
+	static Array windows();
+	// Where the window "id" (from windows()) is now: {"ok": bool (false where this cannot be
+	// asked), "shown": bool (it is still there, and can be seen), "rect": Rect2i (while it is
+	// there)}. Far cheaper than windows(), for following the window a mate stands on.
+	static Dictionary window_rect(int64_t id);
 	// The extension's version.
 	static String version();
 };

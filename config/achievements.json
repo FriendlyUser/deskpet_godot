@@ -31,6 +31,8 @@
 //    catches         things fished out of a pond (an old boot or a coin)
 //    boots           old boots fished out
 //    coins           coins fished out
+//    perches         times a buddy got up onto another program's window (climbed, leapt, or was
+//                    dropped or thrown there)
 //
 //  "id" is also the achievement's API name in Steamworks: on Steam, enter every one there with
 //  the same id, name and description (docs/STEAM.md shows how). Its icons are made there too.
@@ -86,6 +88,8 @@
     {"id": "OLD_BOOT", "name": "Old Boot", "description": "Fish an old boot out of the pond.", "stat": "boots", "goal": 1, "feature": "fishing"},
     {"id": "LUCKY_COIN", "name": "Lucky Coin", "description": "Fish a coin out of the pond.", "stat": "coins", "goal": 1, "feature": "fishing"},
     {"id": "PATIENT_ANGLER", "name": "Patient Angler", "description": "Catch 10 things while fishing.", "stat": "catches", "goal": 10, "feature": "fishing"},
+    // Perching on other programs' windows: only in builds that have it.
+    {"id": "WINDOW_SEAT", "name": "Window Seat", "description": "See your buddy up on top of one of your windows.", "stat": "perches", "goal": 1, "feature": "perching"},
   ],
 
   "stats": ["pokes", "dances", "throws", "minutes", "moves_seen", "own_dances", "characters_seen", "parties"],

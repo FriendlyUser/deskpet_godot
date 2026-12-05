@@ -63,6 +63,24 @@ Right-click your buddy > **Go fishing**. A pond appears on the floor beside it, 
 A boot tumbles and bounces, and knocks into whatever it lands on, buddies too: click it to kick it about (your buddy goes after one it has just caught, unless it ends up out on its pond). Click a coin to pick it up yourself, before your buddy gets there. A catch your buddy cannot get to (too far off, out on its pond, or with another buddy in the way) is left lying, and whatever is left lying about fades away after a while. **Stop fishing** in the menu puts the rod away, and so does picking your buddy up. On a phone, tap a boot or a coin.
 
 @end
+@if perching
+## Up on your windows
+Now and then your buddy climbs up onto one of your other windows: it walks over, scrambles up the side or takes a run and a leap, and stands on the title bar. Up there it wanders along, sits, dances and naps, and when you move the window it rides along with it. After a while it hops down again. Drop a buddy onto a title bar, or throw it up there, and it lands on it; let go of it with its feet just inside a title bar and it stands on top. If the window closes, is minimised, or another window comes over the spot it stands on, down it falls.
+
+Right-click your buddy > **Climb onto a window** sends it up the nearest window it can reach, and **Get down** brings it back to the floor. {app} only looks at where your windows are, about once a second, the way any program may: it never reads what is in them, and adds nothing to the other programs. (Windows, and Linux under X11. Switch it off with **Perch on other windows** in *Settings*.)
+
+@end
+@if hats colours
+## Hats and colours
+@if hats
+Right-click your buddy > **Hat** and pick one: a party hat, a crown, a top hat, a cowboy hat, a witch's hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a bow. It stays on its head whatever your buddy does, walking, dancing, sitting, napping or flying through the air, and turns round with it. **No hat** takes it off again.
+@end
+@if colours
+Right-click your buddy > **Colour** to see it in other colours: rose, gold, mint, sky, lilac, midnight or snow. All of its colours change together, so it still looks like itself, and people keep their own skin. **Its own colours** puts it back.
+@end
+Each buddy has its own, so two of the same buddy can look different. You can choose them on the **This mate** card of *Settings* too.
+
+@end
 @if moods
 ## Moods
 @if feeding
@@ -81,6 +99,18 @@ Buddies have simple moods. Poke one again and again and it gets dizzy, with star
 Buddies have simple moods. Poke one again and again and it gets dizzy, with stars going round its head for a few seconds. Switch **Moods** off in *Settings* if you would rather it never gets dizzy.
 @end
 @end
+
+@end
+@if timers
+## Timers
+Right-click your buddy > **Timer** and pick how long, from 1 minute to an hour, or a timer for something: **Tea**, **Pasta** or a **Power nap** (your buddy naps too, and wakes up with the timer). A little chip above its head counts the time down, and the slice on its dial shrinks as the time goes. When the time is up your buddy dances, with confetti, and says so above its head: "Time's up!", or "Your tea is ready!". Click it to stop the timer, or choose **Ring again in 5 minutes** at the top of its menu. Until you do, it tells you again every minute, a few times, whenever you are at the computer, and its chip says *Time's up!*. While a timer counts, **Timer** shows the time left, **Add 5 minutes** and **Cancel the timer**.
+
+A **Focus session**, in the same menu, helps you work in stretches: 25 minutes of focus, say, then a 5-minute break, again and again (the lengths are on the **Timers** card in *Settings*). The chip counts the focus down in red. When a stretch of focus is over, your buddy celebrates and calls your break, in its own words, and the chip counts the break down in green. When the break is over it calls you back: click it when you are ready, and the next stretch of focus begins. If you are away from the computer when the break ends, it waits until you are back before it calls you. **End the focus session** in the menu stops it, and the bottom of the **Timer** menu says how many stretches of focus you finished today.
+@if break_reminders
+While a focus session runs, the break reminders wait: it has breaks of its own.
+@end
+
+A timer goes by the computer's clock, so time the computer spends asleep counts too, and a timer that ran out meanwhile goes off as it wakes up; a focus session takes that time as a break, and waits for you. On a phone or tablet, and in a web browser, {app} stops while you are in another app or tab, or the screen is off, but the time counts all the same: a stretch of focus that ended meanwhile counts, and when you come back your buddy calls your break, or calls you back if the break is over too. A timer that runs out while your buddy steps aside for a full-screen game goes off when your buddy comes back. {app} plays no sound, so keep your buddy where you can see it. Timers stop when you quit {app}.
 
 @end
 ## On its own

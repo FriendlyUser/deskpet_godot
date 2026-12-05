@@ -66,7 +66,7 @@ class PondCanvas:
 		if fishing.holding() and stage != null:
 			var h := fishing.brain.height
 			var feet := Vector2(fishing.brain.foot_x, fishing.brain.foot_y).round() - offset
-			var rod := FishingRod.pose(fishing.brain, stage.character, feet, h, fishing.rod_angle, fishing.rod_bend)
+			var rod := FishingRod.pose(fishing.brain, stage.character, feet, h, fishing.rod_angle, fishing.rod_bend, stage.view.colour)
 			FishingArt.draw_gear(self, fishing, rod, offset)
 		if held >= 0 and fishing.carrying != null:
 			# (Over the pond, a catch its buddy holds is drawn here too, at exactly the same place as

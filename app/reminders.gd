@@ -15,7 +15,10 @@ extends Node
 ##   the note itself;
 ## [br]- something is due (see [method ReminderBook.due] for what is, and what is too old);
 ## [br]- a mate is out on the desktop to say it. While every mate is stepping aside for a
-##   full-screen game or video, the note waits, and opens when one is back;
+##   full-screen game or video, the note waits, and opens when one is back. With several out, one
+##   that has nothing else on says it: not one with a note above its head already, one hiding in
+##   a game of hide and seek, or one napping through a power nap ([Timers]). The note is held up
+##   clear of a timer's chip and of any other note ([method MateStage.body_and_above_on_screen]);
 ## [br]- no other note is open: the next one opens when this one is answered. (A note whose
 ##   reminder or calendar is removed or switched off meanwhile is put away.)
 ## A link is only ever opened when the user presses "Open the link", and only a web address
@@ -180,12 +183,28 @@ func tick(at_time: int = -1) -> void:
 		_open_prompt(_due[0], stage, now)
 
 
-# The mate that says the next reminder: the first one out on the desktop.
+# The mate that says the next reminder: the first one out on the desktop with nothing else on (see
+# _busy), or failing that the first one out.
 func _free_stage() -> MateStage:
+	var busy: MateStage = null
 	for stage in app.stages:
-		if is_instance_valid(stage) and stage.brain != null and stage.character != null and not stage.paused:
+		if not is_instance_valid(stage) or stage.brain == null or stage.character == null or stage.paused:
+			continue
+		if not _busy(stage):
 			return stage
-	return null
+		if busy == null:
+			busy = stage
+	return busy
+
+
+# True while [param stage]'s mate has something else on that a reminder would get in the way of, so
+# that another mate says it if there is one: a note above its head (a break reminder, a timer
+# ringing, an achievement), a game of hide and seek, or a power nap it has a timer for.
+func _busy(stage: MateStage) -> bool:
+	var brain := stage.brain
+	return stage.view.announcing() or brain.hidden \
+			or (app.hide_and_seek != null and app.hide_and_seek.has_player(brain)) \
+			or (app.timers != null and app.timers.napping(brain))
 
 
 # A user who was away when the note opened is shown it again, by a hop, when they are back.
@@ -201,6 +220,10 @@ func _nudge_when_back() -> void:
 
 func _open_prompt(what: Dictionary, stage: MateStage, now: int) -> void:
 	_close_prompt(false)
+	if app.hide_and_seek != null and app.hide_and_seek.has_player(stage.brain):
+		# The only mate out is in a game of hide and seek: the game ends, so that it can be seen to
+		# say it (a timer that rings does the same, see Timers).
+		app.stop_hide_and_seek()
 	showing = what
 	_stage = stage
 	prompt = ReminderPrompt.new()
@@ -254,12 +277,13 @@ func _process(_delta: float) -> void:
 	_place_prompt()
 
 
-# Keeps the note just above the mate holding it (beside it where there is no room above), inside
-# the screen the mate is on.
+# Keeps the note just above the mate holding it and anything that shows above its head (beside it
+# where there is no room above), inside the screen the mate is on.
 func _place_prompt() -> void:
 	if prompt == null or not is_instance_valid(_stage) or _stage.brain == null:
 		return
-	var body := _stage.body_on_screen()
+	# (Clear of the mate, and of what shows above its head: a note, or its timer's chip.)
+	var body := _stage.body_and_above_on_screen()
 	if _holder is Window:
 		var window := _holder as Window
 		var scale := Platform.ui_scale_on(_stage.screen())

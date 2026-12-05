@@ -100,8 +100,9 @@ layers:
 1. **The build** (you): can the feature be in this build at all? Set it in
    `config/buddy_config.json`, in the `"features"` object.
 2. **The player**: petting, treats and moods each have a switch on the Settings page (the
-   **Petting and treats** card), and so do the two games of hide and seek, the race and fishing (the
-   **Games** card).
+   **Petting and treats** card), and so do the toys (the **Toys** card), the two games of hide and
+   seek, the race and fishing (the **Games** card), and perching (the **On the desktop** card, where
+   the other programs' windows can be seen).
    A switch is only shown when the build has that feature.
 
 A feature the build leaves out leaves no trace: no menu item, no gesture, no Settings row, no
@@ -121,12 +122,16 @@ writes in their own file.
 | `stick` | `true` | **Poke with a stick** in a mate's menu: a stick comes in from one side and pokes the mate a few times (each poke is like a click). | Poke with a stick |
 | `bed` | `true` | **Go to bed** in a mate's menu: a bed springs up under the mate, which sleeps in it, tucked in under a quilt, until it is clicked or picked up; then the bed folds away. | Bed |
 | `trampoline` | `true` | **Bounce on the trampoline** in a mate's menu: a trampoline springs up under the mate, which bounces on it a few times, higher and higher, with a somersault now and then (a click asks for a big one), then hops off. | Trampoline |
+| `hats` | `true` | **Hat** in a mate's menu, and on the Settings page's **This mate** card: each mate can wear one of ten hats drawn in code (a party hat, a crown, a top hat...), on its head in every pose. Also `--hat`. In a build without it, a hat a mate was given is kept but not drawn. | (each mate's own: **No hat**) |
+| `colours` | `true` | **Colour** in a mate's menu, and on the Settings page's **This mate** card: each mate can be shown in one of seven colour variants (rose, gold, mint...). People keep their own skin. Also `--colour`. In a build without it, a mate's colours are kept but not shown. | (each mate's own: **Its own colours**) |
 | `break_reminders` | `true` | Each buddy can remind the player to take a break: the menu item, the Settings card and the reminders. | (each buddy's own) |
-| `reminders` | `true` | Timers, dates and calendars (.ics files and web addresses): a mate holds up a note when one is due. **Reminders** and **Reminders and calendar...** in a mate's menu, the window, the Settings card and its help. Left out, nothing is read, fetched or said. | Reminders |
+| `timers` | `true` | **Timer** in a mate's menu: a timer of 1 to 60 minutes (or tea, pasta or a power nap) that counts down on a chip above the mate, which dances and says so when the time is up; or a focus session, stretches of focus with a break after each, whose lengths are on the Settings page's **Timers** card. While a focus session runs, the break reminders wait. Also its help and `--timer`. Timers are not saved; only the count of stretches of focus finished today is. | (none: a timer only runs when asked for) |
+| `reminders` | `true` | Reminders of the player's own (in so many minutes, or on a day at a time) and calendars (.ics files and web addresses): a mate holds up a note when one is due. **Reminders** and **Reminders and calendar...** in a mate's menu, the window, the Settings card and its help. Left out, nothing is read, fetched or said. | Reminders |
 | `hide_and_seek` | `true` | **Play hide and seek** in a mate's menu: 3 to 6 bushes spring up and the mate hides behind one; the player clicks the bush it is behind. Also its help, the achievements `PEEKABOO` and `EAGLE_EYED`, and `--hide-and-seek` for one mate. | Hide and seek |
 | `racing` | `true` | **Race the mates...** in a mate's menu: a window with an oval track where the mates the player ticks run a race. Also its help and `--race`. | Mate race |
 | `hide_and_seek_mates` | `true` | **Play hide and seek with...** in a mate's menu, with two mates on one screen: one counts while the other hides. Also its help, the achievement `PLAYMATES`, and `--hide-and-seek` for two mates. | Hide and seek for two mates |
 | `fishing` | `true` | **Go fishing** in a mate's menu: a pond appears beside it, and after a good while it reels in an old boot or a coin, which tumble onto the floor (a click kicks a boot or picks up a coin). Also its help, the achievements `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and `PATIENT_ANGLER`, and `--fish`. | Fishing |
+| `perching` | `true` | The mates climb up onto the other programs' windows now and then (up a window's side, or with a leap), walk, sit, dance and nap on their title bars, ride along when a window moves, and get down again; a mate dropped on a title bar stands on it. **Climb onto a window** and **Get down** in a mate's menu. Also its help and the achievement `WINDOW_SEAT`. Windows, and Linux under X11 only: elsewhere the windows cannot be seen, and there is no trace of it (no menu item, Settings switch, help or achievement, unless `WINDOW_SEAT` was had on another computer). | Perch on other windows |
 
 The older switches in the file are features too, and stay where they were: `achievements`,
 `steam_workshop`, `inbox_enabled` (the feature `inbox`), `accept_dropped_files` (`dropped_files`)
@@ -202,6 +207,20 @@ and, ready to edit, in `config/labels.json`:
 When you add text to the UI in your own code, add its key to `Labels.DEFAULTS` and use
 `Labels.text("your.key")`. The automatic tests fail if a script uses a key that is not listed,
 so a missing label is caught before it ships.
+
+### Languages
+
+Every language but English is a file in `config/translations/`, named after its code: `zh_CN`,
+`zh_TW`, `ja`, `ko`, `de`, `es` and `fr` come with the app. Each holds the same keys as
+`Labels.DEFAULTS`, plus one `move.<id>` per built-in dance move, the achievements' names and
+descriptions (`achievement.<ID>.name`, `.description`), and `"language.name"`, the language's name
+in itself, shown on the Settings page. A new language needs no code: add its file, and it is
+offered. The automatic tests check every file has every key, with the same `{placeholders}`,
+the same line breaks and the same closing `...` as the English, so a label added in code must be
+added to every file too. **Like the computer** picks the file that fits the computer's (or
+Steam's) language: Chinese by its script, or else its region (Taiwan, Hong Kong and Macau get
+`zh_TW`), and a regional variant of a language the app has (`es_MX`, `fr_CA`) gets that language.
+Steam's own language names are mapped in `Labels.steam_locale`.
 
 ## The help inside the app
 

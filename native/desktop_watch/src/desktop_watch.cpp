@@ -12,7 +12,7 @@
 
 using namespace godot;
 
-#define DESKTOP_WATCH_VERSION "1.1.0"
+#define DESKTOP_WATCH_VERSION "1.2.0"
 
 static bool per_monitor = false;
 
@@ -255,15 +255,134 @@ double DesktopWatch::seconds_since_input() {
 	return double(DWORD(GetTickCount() - info.dwTime)) / 1000.0; // (DWORD arithmetic: fine across the 49-day wrap)
 }
 
+// ---- Other programs' windows, for the mates to perch on ------------------------------------
+
+// DwmGetWindowAttribute, looked up in dwmapi.dll the first time it is needed (it is there on every
+// Windows the app runs on), so the library needs no import library for it. Godot has loaded
+// dwmapi.dll already; if not, it is loaded from Windows' own folder (System32) and nowhere else, so
+// a dwmapi.dll lying next to the program or in the current folder is never picked up.
+typedef HRESULT(WINAPI *DwmGetWindowAttributeFunction)(HWND, DWORD, PVOID, DWORD);
+
+#ifndef LOAD_LIBRARY_SEARCH_SYSTEM32
+#define LOAD_LIBRARY_SEARCH_SYSTEM32 0x00000800
+#endif
+
+static DwmGetWindowAttributeFunction dwm_get_window_attribute() {
+	static DwmGetWindowAttributeFunction function = nullptr;
+	static bool tried = false;
+	if (!tried) {
+		tried = true;
+		HMODULE dwm = GetModuleHandleW(L"dwmapi.dll");
+		if (!dwm) {
+			dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+		}
+		if (dwm) {
+			function = (DwmGetWindowAttributeFunction)(void *)GetProcAddress(dwm, "DwmGetWindowAttribute");
+		}
+	}
+	return function;
+}
+
+// A window's outline as a person sees it: without the invisible borders Windows 10 and 11 keep
+// round a window for resizing it (DWMWA_EXTENDED_FRAME_BOUNDS), so its top is its title bar's.
+// Those bounds are always in the screen's real pixels, which are Godot's too only when this program
+// is per-monitor DPI aware. Otherwise Windows scales the positions it gives the program, Godot's and
+// GetWindowRect's alike, and GetWindowRect (invisible borders and all) is the one that matches.
+static RECT seen_rect(HWND window) {
+	RECT rect = { 0, 0, 0, 0 };
+	DwmGetWindowAttributeFunction get = per_monitor ? dwm_get_window_attribute() : nullptr;
+	if (!get || get(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, &rect, sizeof(rect)) != S_OK) {
+		GetWindowRect(window, &rect);
+	}
+	return rect;
+}
+
+// True for a window a person can see on the desktop now: shown, not minimised, not hidden by
+// Windows because it is on another virtual desktop (cloaked), not a tool window (palettes, the
+// taskbar's helpers), not an overlay that lets every click through, and neither the desktop itself
+// nor the taskbar.
+static bool seen_window(HWND window) {
+	if (!IsWindowVisible(window) || IsIconic(window) || is_desktop_window(window)) {
+		return false;
+	}
+	const LONG_PTR ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+	if ((ex_style & WS_EX_TOOLWINDOW) && !(ex_style & WS_EX_APPWINDOW)) {
+		return false;
+	}
+	// Layered and transparent to the mouse: a click-through overlay (a game's frame counter, a
+	// screen dimmer, a recording frame), drawn over other windows but nothing to stand on.
+	if ((ex_style & WS_EX_LAYERED) && (ex_style & WS_EX_TRANSPARENT)) {
+		return false;
+	}
+	DWORD cloaked = 0;
+	DwmGetWindowAttributeFunction get = dwm_get_window_attribute();
+	if (get && get(window, 14 /* DWMWA_CLOAKED */, &cloaked, sizeof(cloaked)) == S_OK && cloaked) {
+		return false;
+	}
+	wchar_t name[64] = { 0 };
+	GetClassNameW(window, name, 63);
+	if (std::wcscmp(name, L"Shell_TrayWnd") == 0 || std::wcscmp(name, L"Shell_SecondaryTrayWnd") == 0) {
+		return false;
+	}
+	const RECT rect = seen_rect(window);
+	return rect.right > rect.left && rect.bottom > rect.top;
+}
+
+struct SeenWindows {
+	Array *list;
+	POINT origin;
+};
+
+static BOOL CALLBACK add_seen_window(HWND window, LPARAM data) {
+	SeenWindows *seen = (SeenWindows *)data;
+	if (seen_window(window)) {
+		DWORD pid = 0;
+		GetWindowThreadProcessId(window, &pid);
+		Dictionary info;
+		info["id"] = (int64_t)(intptr_t)window;
+		info["rect"] = to_godot(seen_rect(window), seen->origin);
+		info["own"] = pid == GetCurrentProcessId();
+		info["maximised"] = IsZoomed(window) != FALSE;
+		seen->list->push_back(info);
+	}
+	return TRUE;
+}
+
+Array DesktopWatch::windows() {
+	Array list;
+	SeenWindows seen = { &list, screens_origin() };
+	EnumWindows(add_seen_window, (LPARAM)&seen); // front first, as Windows keeps them
+	return list;
+}
+
+Dictionary DesktopWatch::window_rect(int64_t id) {
+	Dictionary info;
+	info["ok"] = true;
+	HWND window = (HWND)(intptr_t)id;
+	const bool there = window && IsWindow(window);
+	info["shown"] = there && seen_window(window);
+	if (there) {
+		info["rect"] = to_godot(seen_rect(window), screens_origin());
+	}
+	return info;
+}
+
 #elif defined(__linux__) || defined(__FreeBSD__)
 // ============================================================================================
 //  Linux and FreeBSD, under X11 (also XWayland). Xlib is opened when first needed, so the
 //  extension loads even where there is no X11 at all (it then answers "ok": false).
+//
+//  Each question to the X server is a round trip to it, tens of microseconds, so they are kept
+//  few: the property names are looked up once, each window's attributes and _NET_WM_STATE are
+//  asked once per call, and what never changes in a window's life is kept between calls.
 // ============================================================================================
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <dlfcn.h>
 #include <unistd.h>
+
+#include <unordered_map>
+#include <vector>
 
 void desktop_watch_choose_dpi_awareness() {
 }
@@ -275,7 +394,7 @@ struct Xlib {
 	void *handle = nullptr;
 	Display *display = nullptr;
 	Display *(*open_display)(const char *) = nullptr;
-	Atom (*intern_atom)(Display *, const char *, Bool) = nullptr;
+	Status (*intern_atoms)(Display *, char **, int, Bool, Atom *) = nullptr;
 	int (*get_window_property)(Display *, ::Window, Atom, long, long, Bool, Atom, Atom *, int *, unsigned long *,
 			unsigned long *, unsigned char **) = nullptr;
 	int (*free)(void *) = nullptr;
@@ -291,6 +410,71 @@ struct Xlib {
 };
 
 Xlib x;
+
+// The names (atoms) of the properties asked about, and of their values: looked up once, when Xlib
+// is opened, in one round trip for them all.
+struct Atoms {
+	Atom active_window = None;
+	Atom client_list_stacking = None;
+	Atom current_desktop = None;
+	Atom supporting_wm_check = None;
+	Atom wm_desktop = None;
+	Atom wm_pid = None;
+	Atom wm_window_type = None;
+	Atom type_normal = None;
+	Atom type_dialog = None;
+	Atom type_desktop = None;
+	Atom wm_state = None;
+	Atom state_hidden = None;
+	Atom state_fullscreen = None;
+	Atom state_maximized_vert = None;
+	Atom state_maximized_horz = None;
+	Atom state_skip_taskbar = None;
+	Atom state_skip_pager = None;
+	Atom frame_extents = None;
+	Atom gtk_frame_extents = None;
+};
+
+Atoms atoms;
+
+void find_atoms() {
+	struct Named {
+		Atom *atom;
+		const char *name;
+	};
+	const Named named[] = {
+		{ &atoms.active_window, "_NET_ACTIVE_WINDOW" },
+		{ &atoms.client_list_stacking, "_NET_CLIENT_LIST_STACKING" },
+		{ &atoms.current_desktop, "_NET_CURRENT_DESKTOP" },
+		{ &atoms.supporting_wm_check, "_NET_SUPPORTING_WM_CHECK" },
+		{ &atoms.wm_desktop, "_NET_WM_DESKTOP" },
+		{ &atoms.wm_pid, "_NET_WM_PID" },
+		{ &atoms.wm_window_type, "_NET_WM_WINDOW_TYPE" },
+		{ &atoms.type_normal, "_NET_WM_WINDOW_TYPE_NORMAL" },
+		{ &atoms.type_dialog, "_NET_WM_WINDOW_TYPE_DIALOG" },
+		{ &atoms.type_desktop, "_NET_WM_WINDOW_TYPE_DESKTOP" },
+		{ &atoms.wm_state, "_NET_WM_STATE" },
+		{ &atoms.state_hidden, "_NET_WM_STATE_HIDDEN" },
+		{ &atoms.state_fullscreen, "_NET_WM_STATE_FULLSCREEN" },
+		{ &atoms.state_maximized_vert, "_NET_WM_STATE_MAXIMIZED_VERT" },
+		{ &atoms.state_maximized_horz, "_NET_WM_STATE_MAXIMIZED_HORZ" },
+		{ &atoms.state_skip_taskbar, "_NET_WM_STATE_SKIP_TASKBAR" },
+		{ &atoms.state_skip_pager, "_NET_WM_STATE_SKIP_PAGER" },
+		{ &atoms.frame_extents, "_NET_FRAME_EXTENTS" },
+		{ &atoms.gtk_frame_extents, "_GTK_FRAME_EXTENTS" },
+	};
+	const int count = sizeof(named) / sizeof(named[0]);
+	char *names[count];
+	Atom found[count];
+	for (int i = 0; i < count; i++) {
+		names[i] = (char *)named[i].name;
+		found[i] = None;
+	}
+	x.intern_atoms(x.display, names, count, False, found);
+	for (int i = 0; i < count; i++) {
+		*named[i].atom = found[i];
+	}
+}
 
 // The X11 screen saver extension (libXss), which knows how long since the keyboard or mouse was
 // last used. Its one structure is written out here, so its headers are not needed to build.
@@ -336,7 +520,7 @@ bool open_xlib() {
 	if (!x.handle) {
 		return false;
 	}
-	bool ok = find(x.open_display, "XOpenDisplay") && find(x.intern_atom, "XInternAtom") &&
+	bool ok = find(x.open_display, "XOpenDisplay") && find(x.intern_atoms, "XInternAtoms") &&
 			find(x.get_window_property, "XGetWindowProperty") && find(x.free, "XFree") &&
 			find(x.get_window_attributes, "XGetWindowAttributes") &&
 			find(x.translate_coordinates, "XTranslateCoordinates") &&
@@ -352,19 +536,26 @@ bool open_xlib() {
 		return false;
 	}
 	x.root = DefaultRootWindow(x.display);
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	find_atoms();
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
 	return true;
 }
 
-// The 32-bit items of a property (windows, atoms, cardinals), or none.
-bool read_items(::Window window, const char *property, Atom type, unsigned long *&items, unsigned long &count) {
+// All the 32-bit items of a property (windows, atoms, cardinals; up to 1024), or none. The caller
+// frees them (x.free). Xlib hands such items back as longs, and on a 64-bit system sign-extends
+// them: a CARDINAL of 0xFFFFFFFF ("on all desktops") would come back as 0xFFFFFFFFFFFFFFFF. So
+// each is cut back to its 32 bits here (and in read_values).
+bool read_items(::Window window, Atom property, Atom type, unsigned long *&items, unsigned long &count) {
 	Atom actual_type;
 	int format = 0;
 	unsigned long after = 0;
 	unsigned char *data = nullptr;
 	count = 0;
 	items = nullptr;
-	int status = x.get_window_property(x.display, window, x.intern_atom(x.display, property, False), 0, 1024, False,
-			type, &actual_type, &format, &count, &after, &data);
+	int status = x.get_window_property(x.display, window, property, 0, 1024, False, type, &actual_type, &format,
+			&count, &after, &data);
 	if (status != Success || !data || format != 32 || count == 0) {
 		if (data) {
 			x.free(data);
@@ -372,24 +563,56 @@ bool read_items(::Window window, const char *property, Atom type, unsigned long 
 		count = 0;
 		return false;
 	}
-	items = (unsigned long *)data; // Xlib hands 32-bit items back as longs
+	items = (unsigned long *)data;
+	for (unsigned long i = 0; i < count; i++) {
+		items[i] &= 0xFFFFFFFFul;
+	}
 	return true;
 }
 
-bool has_atom(::Window window, const char *property, const char *wanted) {
-	unsigned long *items = nullptr;
+// The first "most" 32-bit items of a property, copied into "values": how many there were (0 for
+// none, or a window that has gone).
+unsigned long read_values(::Window window, Atom property, Atom type, unsigned long *values, unsigned long most) {
+	Atom actual_type;
+	int format = 0;
 	unsigned long count = 0;
-	if (!read_items(window, property, XA_ATOM, items, count)) {
+	unsigned long after = 0;
+	unsigned char *data = nullptr;
+	if (x.get_window_property(x.display, window, property, 0, (long)most, False, type, &actual_type, &format,
+				&count, &after, &data) != Success ||
+			!data || format != 32) {
+		count = 0;
+	}
+	const unsigned long *items = (const unsigned long *)data;
+	count = count < most ? count : most;
+	for (unsigned long i = 0; i < count; i++) {
+		values[i] = items[i] & 0xFFFFFFFFul;
+	}
+	if (data) {
+		x.free(data);
+	}
+	return count;
+}
+
+// The atoms of a list property (a window's _NET_WM_STATE or _NET_WM_WINDOW_TYPE), read once to
+// be looked through as often as needed. (A window has a handful; the first 32 are kept.)
+struct AtomList {
+	unsigned long items[32];
+	unsigned long count = 0;
+
+	AtomList(::Window window, Atom property) {
+		count = read_values(window, property, XA_ATOM, items, 32);
+	}
+
+	bool has(Atom atom) const {
+		for (unsigned long i = 0; i < count; i++) {
+			if (items[i] == atom) {
+				return true;
+			}
+		}
 		return false;
 	}
-	Atom atom = x.intern_atom(x.display, wanted, False);
-	bool found = false;
-	for (unsigned long i = 0; i < count; i++) {
-		found = found || items[i] == atom;
-	}
-	x.free(items);
-	return found;
-}
+};
 
 } // namespace
 
@@ -400,30 +623,30 @@ Dictionary DesktopWatch::foreground_window() {
 		return info;
 	}
 	XErrorHandler previous = x.set_error_handler(ignore_x_error);
-	unsigned long *items = nullptr;
-	unsigned long count = 0;
+	unsigned long window = 0;
 	// Window managers that follow the standard (all the common ones) keep the window in front here.
-	if (read_items(x.root, "_NET_ACTIVE_WINDOW", XA_WINDOW, items, count)) {
-		::Window window = (::Window)items[0];
-		x.free(items);
+	const bool told = read_values(x.root, atoms.active_window, XA_WINDOW, &window, 1) == 1;
+	bool own = false, desktop = false, fullscreen = false;
+	Rect2i rect;
+	if (told && window != 0) {
+		unsigned long pid = 0;
+		own = read_values(window, atoms.wm_pid, XA_CARDINAL, &pid, 1) == 1 && pid == (unsigned long)getpid();
+		desktop = AtomList(window, atoms.wm_window_type).has(atoms.type_desktop);
+		fullscreen = AtomList(window, atoms.wm_state).has(atoms.state_fullscreen);
+		XWindowAttributes attributes;
+		int left = 0, top = 0;
+		::Window child;
+		if (x.get_window_attributes(x.display, window, &attributes) &&
+				x.translate_coordinates(x.display, window, x.root, 0, 0, &left, &top, &child)) {
+			rect = Rect2i(left, top, attributes.width, attributes.height);
+		}
+	}
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	if (told) {
 		info["ok"] = true;
 		info["window"] = window != 0;
 		if (window != 0) {
-			bool own = false;
-			if (read_items(window, "_NET_WM_PID", XA_CARDINAL, items, count)) {
-				own = (pid_t)items[0] == getpid();
-				x.free(items);
-			}
-			const bool desktop = has_atom(window, "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP");
-			const bool fullscreen = has_atom(window, "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN");
-			XWindowAttributes attributes;
-			int left = 0, top = 0;
-			::Window child;
-			Rect2i rect;
-			if (x.get_window_attributes(x.display, window, &attributes) &&
-					x.translate_coordinates(x.display, window, x.root, 0, 0, &left, &top, &child)) {
-				rect = Rect2i(left, top, attributes.width, attributes.height);
-			}
 			info["own"] = own;
 			info["desktop"] = desktop;
 			info["fullscreen"] = fullscreen && !own && !desktop;
@@ -431,8 +654,6 @@ Dictionary DesktopWatch::foreground_window() {
 			info["screen_rect"] = rect; // a full-screen window is its screen
 		}
 	}
-	x.sync(x.display, False);
-	x.set_error_handler(previous);
 	return info;
 }
 
@@ -469,13 +690,8 @@ namespace {
 
 // True when a window manager that follows the standard is running (it says so on the root window).
 bool window_manager_running() {
-	unsigned long *items = nullptr;
-	unsigned long count = 0;
-	if (!read_items(x.root, "_NET_SUPPORTING_WM_CHECK", XA_WINDOW, items, count)) {
-		return false;
-	}
-	x.free(items);
-	return true;
+	unsigned long check = 0;
+	return read_values(x.root, atoms.supporting_wm_check, XA_WINDOW, &check, 1) == 1;
 }
 
 } // namespace
@@ -491,7 +707,7 @@ int DesktopWatch::in_taskbar(int64_t window) {
 		// A window the window manager does not look after (override-redirect: Godot makes its
 		// windows that take no focus so) never has a taskbar button.
 		answer = attributes.override_redirect ||
-						has_atom((::Window)window, "_NET_WM_STATE", "_NET_WM_STATE_SKIP_TASKBAR")
+						AtomList((::Window)window, atoms.wm_state).has(atoms.state_skip_taskbar)
 				? 0
 				: 1;
 	}
@@ -513,9 +729,6 @@ bool DesktopWatch::set_in_taskbar(int64_t window, bool shown) {
 	}
 	XErrorHandler previous = x.set_error_handler(ignore_x_error);
 	const ::Window target = (::Window)window;
-	const Atom state = x.intern_atom(x.display, "_NET_WM_STATE", False);
-	const Atom skip_taskbar = x.intern_atom(x.display, "_NET_WM_STATE_SKIP_TASKBAR", False);
-	const Atom skip_pager = x.intern_atom(x.display, "_NET_WM_STATE_SKIP_PAGER", False);
 	XWindowAttributes attributes;
 	if (!x.get_window_attributes(x.display, target, &attributes) || attributes.override_redirect) {
 		// Gone, or a window no window manager looks after: it has no button to put back.
@@ -530,22 +743,22 @@ bool DesktopWatch::set_in_taskbar(int64_t window, bool shown) {
 		std::memset(&event, 0, sizeof(event));
 		event.xclient.type = ClientMessage;
 		event.xclient.window = target;
-		event.xclient.message_type = state;
+		event.xclient.message_type = atoms.wm_state;
 		event.xclient.format = 32;
 		event.xclient.data.l[0] = shown ? 0 : 1; // _NET_WM_STATE_REMOVE, _NET_WM_STATE_ADD
-		event.xclient.data.l[1] = (long)skip_taskbar;
-		event.xclient.data.l[2] = (long)skip_pager;
+		event.xclient.data.l[1] = (long)atoms.state_skip_taskbar;
+		event.xclient.data.l[2] = (long)atoms.state_skip_pager;
 		event.xclient.data.l[3] = 1; // asked for by an ordinary program
 		x.send_event(x.display, x.root, False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
 	} else {
 		// Not showing, or no window manager to ask: the property is the window's own to set.
 		unsigned long *items = nullptr;
 		unsigned long count = 0;
-		read_items(target, "_NET_WM_STATE", XA_ATOM, items, count);
+		read_items(target, atoms.wm_state, XA_ATOM, items, count);
 		long kept[64];
 		int n = 0;
 		for (unsigned long i = 0; i < count && n < 62; i++) {
-			if (items[i] != skip_taskbar && items[i] != skip_pager) {
+			if (items[i] != atoms.state_skip_taskbar && items[i] != atoms.state_skip_pager) {
 				kept[n++] = (long)items[i];
 			}
 		}
@@ -553,10 +766,11 @@ bool DesktopWatch::set_in_taskbar(int64_t window, bool shown) {
 			x.free(items);
 		}
 		if (!shown) {
-			kept[n++] = (long)skip_taskbar;
-			kept[n++] = (long)skip_pager;
+			kept[n++] = (long)atoms.state_skip_taskbar;
+			kept[n++] = (long)atoms.state_skip_pager;
 		}
-		x.change_property(x.display, target, state, XA_ATOM, 32, PropModeReplace, (const unsigned char *)kept, n);
+		x.change_property(x.display, target, atoms.wm_state, XA_ATOM, 32, PropModeReplace, (const unsigned char *)kept,
+				n);
 	}
 	x.sync(x.display, False);
 	x.set_error_handler(previous);
@@ -588,6 +802,178 @@ double DesktopWatch::seconds_since_input() {
 	const Status ok = xss.query_info(x.display, x.root, xss.info);
 	x.set_error_handler(previous);
 	return ok ? double(xss.info->idle) / 1000.0 : -1.0;
+}
+
+namespace {
+
+// What never changes in a window's life, kept from one call of windows() to the next so that it is
+// asked once: whether it is an ordinary window or a dialog (_NET_WM_WINDOW_TYPE; not a dock or
+// panel, the desktop, a menu, a tooltip or a notification), and whether it is this program's
+// (_NET_WM_PID). Only the windows in the window manager's latest list are kept.
+struct Known {
+	signed char ordinary = -1; // -1: not asked yet
+	signed char own = -1;
+};
+
+std::unordered_map<::Window, Known> known;
+
+// A window a person can see, as windows() found it.
+struct SeenWindow {
+	::Window id = 0;
+	Rect2i rect;
+	bool own = false;
+	bool maximised = false;
+};
+
+// The desktop (workspace) shown now, or -1 where the window manager does not say.
+long current_desktop() {
+	unsigned long desktop = 0;
+	return read_values(x.root, atoms.current_desktop, XA_CARDINAL, &desktop, 1) == 1 ? (long)desktop : -1;
+}
+
+// A window's outline on the screen, from its attributes: its frame and title bar, which the window
+// manager draws (_NET_FRAME_EXTENTS), included. A window without a frame may draw its own title bar
+// (GTK's client-side decorations, most GNOME programs), with an invisible margin round it for its
+// shadow (_GTK_FRAME_EXTENTS), which is left out. False if it cannot be asked (it has gone).
+bool seen_rect(::Window window, const XWindowAttributes &attributes, Rect2i &rect) {
+	int left = 0, top = 0;
+	::Window child;
+	if (!x.translate_coordinates(x.display, window, x.root, 0, 0, &left, &top, &child)) {
+		return false;
+	}
+	// Left, right, top and bottom: added round the window for a frame, taken off it for a shadow.
+	unsigned long extents[4] = { 0, 0, 0, 0 };
+	long grow[4] = { 0, 0, 0, 0 };
+	if (read_values(window, atoms.frame_extents, XA_CARDINAL, extents, 4) == 4) {
+		for (int i = 0; i < 4; i++) {
+			grow[i] = (long)extents[i];
+		}
+	}
+	if (grow[0] == 0 && grow[1] == 0 && grow[2] == 0 && grow[3] == 0 &&
+			read_values(window, atoms.gtk_frame_extents, XA_CARDINAL, extents, 4) == 4) {
+		for (int i = 0; i < 4; i++) {
+			grow[i] = -(long)extents[i];
+		}
+	}
+	rect = Rect2i(left - grow[0], top - grow[2], attributes.width + grow[0] + grow[1],
+			attributes.height + grow[2] + grow[3]);
+	return rect.size.x > 0 && rect.size.y > 0;
+}
+
+// True for a window a person can see now (described into "seen"): showing, an ordinary window or a
+// dialog, not minimised (_NET_WM_STATE_HIDDEN), and on the desktop shown now or on all of them.
+// "what" is what earlier calls found out about it, and is added to. The questions that can leave a
+// window out most cheaply come first: a dock, a panel or the desktop is known from earlier calls
+// (nothing to ask), and a window that is not showing (minimised, or on another desktop, with most
+// window managers) is left out on its attributes, the first round trip.
+bool seen_window(::Window window, long desktop, Known &what, SeenWindow &seen) {
+	if (what.ordinary == 0) {
+		return false;
+	}
+	XWindowAttributes attributes;
+	if (!x.get_window_attributes(x.display, window, &attributes) || attributes.map_state != IsViewable) {
+		return false;
+	}
+	if (what.ordinary < 0) {
+		const AtomList type(window, atoms.wm_window_type);
+		// (A window with no type is an ordinary one, by the standard.)
+		what.ordinary = type.count == 0 || type.has(atoms.type_normal) || type.has(atoms.type_dialog);
+		if (!what.ordinary) {
+			return false;
+		}
+	}
+	const AtomList state(window, atoms.wm_state);
+	if (state.has(atoms.state_hidden)) {
+		return false;
+	}
+	unsigned long on = 0;
+	if (desktop >= 0 && read_values(window, atoms.wm_desktop, XA_CARDINAL, &on, 1) == 1 && on != 0xFFFFFFFFul &&
+			on != (unsigned long)desktop) {
+		return false; // on another desktop (0xFFFFFFFF: on all of them)
+	}
+	if (!seen_rect(window, attributes, seen.rect)) {
+		return false;
+	}
+	if (what.own < 0) {
+		unsigned long pid = 0;
+		what.own = read_values(window, atoms.wm_pid, XA_CARDINAL, &pid, 1) == 1 && pid == (unsigned long)getpid();
+	}
+	seen.id = window;
+	seen.own = what.own == 1;
+	seen.maximised = state.has(atoms.state_maximized_vert) && state.has(atoms.state_maximized_horz);
+	return true;
+}
+
+// Every window a person can see now, the one in front first.
+void find_seen_windows(std::vector<SeenWindow> &list) {
+	std::unordered_map<::Window, Known> still;
+	unsigned long *items = nullptr;
+	unsigned long count = 0;
+	// Window managers that follow the standard keep their windows here, the one at the back first.
+	if (read_items(x.root, atoms.client_list_stacking, XA_WINDOW, items, count)) {
+		const long desktop = current_desktop();
+		for (unsigned long i = count; i-- > 0;) {
+			const ::Window window = (::Window)items[i];
+			const auto found = known.find(window);
+			Known what = found != known.end() ? found->second : Known();
+			SeenWindow seen;
+			if (seen_window(window, desktop, what, seen)) {
+				list.push_back(seen);
+			}
+			still[window] = what;
+		}
+		x.free(items);
+	}
+	known.swap(still);
+}
+
+} // namespace
+
+Array DesktopWatch::windows() {
+	Array list;
+	if (!open_xlib()) {
+		return list;
+	}
+	std::vector<SeenWindow> seen;
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	find_seen_windows(seen);
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	for (const SeenWindow &window : seen) {
+		Dictionary info;
+		info["id"] = (int64_t)window.id;
+		info["rect"] = window.rect;
+		info["own"] = window.own;
+		info["maximised"] = window.maximised;
+		list.push_back(info);
+	}
+	return list;
+}
+
+Dictionary DesktopWatch::window_rect(int64_t id) {
+	Dictionary info;
+	info["ok"] = false;
+	if (!open_xlib()) {
+		return info;
+	}
+	const ::Window window = (::Window)id;
+	XErrorHandler previous = x.set_error_handler(ignore_x_error);
+	XWindowAttributes attributes;
+	Rect2i rect;
+	const bool there = id != 0 && x.get_window_attributes(x.display, window, &attributes) &&
+			seen_rect(window, attributes, rect);
+	// Still showing, and not minimised. (A window on another desktop is taken off the screen by the
+	// window manager, which its attributes show; its type and its desktop are for windows() to ask.)
+	const bool shown = there && attributes.map_state == IsViewable &&
+			!AtomList(window, atoms.wm_state).has(atoms.state_hidden);
+	x.sync(x.display, False);
+	x.set_error_handler(previous);
+	info["ok"] = true;
+	info["shown"] = shown;
+	if (there) {
+		info["rect"] = rect;
+	}
+	return info;
 }
 
 #else
@@ -630,6 +1016,16 @@ bool DesktopWatch::set_in_taskbar(int64_t, bool) {
 double DesktopWatch::seconds_since_input() {
 	return -1.0;
 }
+
+Array DesktopWatch::windows() {
+	return Array();
+}
+
+Dictionary DesktopWatch::window_rect(int64_t) {
+	Dictionary info;
+	info["ok"] = false;
+	return info;
+}
 #endif
 
 bool DesktopWatch::per_monitor_dpi() {
@@ -651,4 +1047,6 @@ void DesktopWatch::_bind_methods() {
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("in_taskbar", "window"), &DesktopWatch::in_taskbar);
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("set_in_taskbar", "window", "shown"), &DesktopWatch::set_in_taskbar);
 	ClassDB::bind_static_method("DesktopWatch", D_METHOD("seconds_since_input"), &DesktopWatch::seconds_since_input);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("windows"), &DesktopWatch::windows);
+	ClassDB::bind_static_method("DesktopWatch", D_METHOD("window_rect", "id"), &DesktopWatch::window_rect);
 }

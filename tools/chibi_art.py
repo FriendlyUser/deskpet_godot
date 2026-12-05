@@ -884,9 +884,10 @@ def build_pack(pack, name, clips, render, view, base_density, standing_pose, tar
     """
     manifest_path = pack / "character.json"
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"clips": {}}
-    # (Where the mouth is, for treats, and the face in each fishing clip, kept clear of the rod, are
-    # set by hand in character.json and kept from it.)
-    kept = {key: old[key] for key in ("mouth", "faces") if key in old}
+    # (Where the mouth is, for treats, the face in each fishing clip, kept clear of the rod, and what
+    # puts right the hats, the skin and the main colour of the colour variants are set by hand in
+    # character.json and kept from it.)
+    kept = {key: old[key] for key in ("mouth", "faces", "hats", "hatWidth", "hatUnder", "skin", "mainColour") if key in old}
     manifest = {"name": name, "height": old.get("height", target_height), "facing": facing, **kept,
                 "removeBackground": False, "clips": {}}
     left, top = view[0], view[1]
