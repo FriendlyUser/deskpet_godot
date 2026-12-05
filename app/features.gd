@@ -60,6 +60,8 @@ const LIST := [
 		"A trampoline: Bounce on the trampoline in a mate's menu. One springs up under the mate, which bounces on it, with a somersault now and then."],
 	["break_reminders", "", "", "",
 		"Break reminders: each buddy can remind the player to take a break (the menu item and the Settings card)."],
+	["reminders", "", "reminders", "settings.reminders",
+		"Reminders and the calendar: timers, dates and calendar files (.ics); a mate holds up a note when one is due (the menu items, the Settings card and the Reminders window)."],
 	["hide_and_seek", "", "hide_and_seek", "settings.hide_and_seek",
 		"Hide and seek: Play hide and seek in a mate's menu. It hides behind one of 3 to 6 bushes, and the player clicks the bush it is behind."],
 	["hide_and_seek_mates", "", "hide_and_seek_mates", "settings.hide_and_seek_mates",

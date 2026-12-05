@@ -60,6 +60,9 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 @if break_reminders
 - **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*). While a reminder is showing, the menu starts with **Remind me again in 5 minutes**.
 @end
+@if reminders
+- **Reminders**: the one switch for every reminder: your timers, your dates, and the events of the calendars you added (see *Settings*). Without the tick, no buddy says any of them until you tick it again. **Reminders and calendar...** opens the window where they are made. While a buddy holds up a reminder, the menu starts with its answers: **Done**, **Open the link** (when it has one), and one to hear of it again in a few minutes.
+@end
 - **Fall to the floor when dropped**: without it, a buddy stays where you let go.
 @if feeding
 - **Notes and sparkles**: the music notes, sparkles, hearts, crumbs and confetti.

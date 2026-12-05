@@ -30,7 +30,7 @@ static var file_path := "user://settings.json"
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
 	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing",
-	"stick", "bed", "trampoline"]
+	"stick", "bed", "trampoline", "reminders"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -113,6 +113,11 @@ var hide_from_taskbar := true
 ## The language the app is shown in: a code such as "en", "zh_CN" or "ja" (see
 ## [method Labels.languages]), or "" to follow the computer's (or Steam's) language.
 var language := ""
+## Reminders: a mate holds up a note when one of the user's timers or dates is due, or an event
+## of a calendar they added ([Reminders]; what there is to be reminded of is kept apart, in the
+## [ReminderBook]). Off, nothing is said until it is on again. Only while the build has
+## reminders too: ask [method Features.on], not this.
+var reminders := true
 ## Break reminders, each buddy its own: character id -> {"on", "minutes", "message", "act"}
 ## (see [BreakReminders]). A buddy that is not listed reminds no one.
 var break_reminders := {}

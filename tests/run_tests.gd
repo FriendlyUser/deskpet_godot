@@ -137,6 +137,8 @@ func _initialize() -> void:
 	_test_meet_ups()
 	_test_floor()
 	_test_break_reminders()
+	_test_calendar_files()
+	_test_reminder_book()
 	_test_labels()
 	_test_languages()
 	_test_help()
@@ -210,6 +212,7 @@ func _process(_delta: float) -> bool:
 		_test_settings_options()
 		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
+		_test_reminders()
 		_start_text_fit()
 		_watch_what_is_left()
 	if _frames_run < 4:
@@ -2054,6 +2057,909 @@ func _test_break_reminders() -> void:
 	app.free()
 
 
+# ---- Reminders and the calendar ---------------------------------------------------------------
+
+## A calendar file for the checks: New York and London with their rules, and a little of everything.
+const CALENDAR_FILE := """BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Checks//EN
+X-WR-CALNAME:Work\\, mostly
+X-WR-TIMEZONE:America/New_York
+BEGIN:VTIMEZONE
+TZID:America/New_York
+BEGIN:DAYLIGHT
+TZOFFSETFROM:-0500
+TZOFFSETTO:-0400
+DTSTART:20070311T020000
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU
+END:DAYLIGHT
+BEGIN:STANDARD
+TZOFFSETFROM:-0400
+TZOFFSETTO:-0500
+DTSTART:20071104T020000
+RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VTIMEZONE
+TZID:Europe/London
+BEGIN:DAYLIGHT
+TZOFFSETFROM:+0000
+TZOFFSETTO:+0100
+DTSTART:19960331T010000
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU
+END:DAYLIGHT
+BEGIN:STANDARD
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0000
+DTSTART:19961027T020000
+RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:standup@example.com
+SUMMARY:Stand-up with a name so long that the file folds it over two l
+ ines\\; really
+DTSTART;TZID=America/New_York:20261207T093000
+DTEND;TZID=America/New_York:20261207T094500
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=6
+EXDATE;TZID=America/New_York:20261211T093000
+LOCATION:Room 4
+DESCRIPTION:Bring notes.\\nJoin: https://meet.example.com/standup.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:An alarm's own words
+TRIGGER:-PT15M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:standup@example.com
+RECURRENCE-ID;TZID=America/New_York:20261209T093000
+SUMMARY:Stand-up (moved)
+DTSTART;TZID=America/New_York:20261209T110000
+DURATION:PT30M
+END:VEVENT
+BEGIN:VEVENT
+UID:holiday@example.com
+SUMMARY:Holiday
+DTSTART;VALUE=DATE:20261224
+DTEND;VALUE=DATE:20261227
+END:VEVENT
+BEGIN:VEVENT
+UID:london@example.com
+SUMMARY:Call London
+DTSTART;TZID=Europe/London:20261208T140000
+DTEND;TZID=Europe/London:20261208T150000
+URL:https://example.com/call
+END:VEVENT
+BEGIN:VEVENT
+UID:utc-winter@example.com
+SUMMARY:Launch
+DTSTART:20261210T150000Z
+DTEND:20261210T160000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:utc-summer@example.com
+SUMMARY:Summer launch
+DTSTART:20270710T150000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:floating@example.com
+SUMMARY:Lunch
+DTSTART:20261208T123000
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelled@example.com
+SUMMARY:Called off
+STATUS:CANCELLED
+DTSTART:20261208T100000
+END:VEVENT
+BEGIN:VEVENT
+UID:hourly@example.com
+SUMMARY:Every hour
+DTSTART:20261208T080000
+RRULE:FREQ=HOURLY
+END:VEVENT
+BEGIN:VEVENT
+UID:elsewhere@example.com
+SUMMARY:Somewhere
+DTSTART;TZID=Mars/Olympus:20261209T070000
+END:VEVENT
+BEGIN:VEVENT
+UID:nostart@example.com
+SUMMARY:No start
+END:VEVENT
+END:VCALENDAR
+"""
+
+
+## An event that starts at [param start] and repeats as [param rule] says (the words of an RRULE).
+func _repeating(start: int, rule: String) -> Dictionary:
+	return {"start": start, "rule": IcsReader.read_rule(rule), "skip": [], "extra": []}
+
+
+func _test_calendar_files() -> void:
+	print("Calendar files (.ics)")
+	# Days and dates, checked against Godot's own and against the Calendar library.
+	var library := Calendar.new()
+	var wrong := 0
+	for day in range(-40000, 60000, 37):
+		var date := IcsReader.date_of_day(day)
+		var godot := Time.get_datetime_dict_from_unix_time(day * IcsReader.DAY)
+		if date.x != godot["year"] or date.y != godot["month"] or date.z != godot["day"] or IcsReader.day_number(date.x, date.y, date.z) != day \
+				or IcsReader.weekday_of_day(day) != godot["weekday"] or IcsReader.weekday_of_day(day) != library.get_weekday(date.x, date.y, date.z) \
+				or IcsReader.days_in_month(date.x, date.y) != library.get_days_in_month(date.x, date.y):
+			wrong += 1
+	_check(wrong == 0, "days, dates and weekdays agree with Godot's and the Calendar library's, before 1970 too (%d differ)" % wrong)
+	# The month as the Reminders window lays it out: six weeks that start on the right day and
+	# hold the whole month, for every month of three centuries.
+	wrong = 0
+	for first: int in [Time.WEEKDAY_MONDAY, Time.WEEKDAY_SUNDAY, Time.WEEKDAY_SATURDAY]:
+		library.set_first_weekday(first)
+		for year in range(1900, 2200):
+			for month in range(1, 13):
+				var weeks := library.get_calendar_month(year, month, true, true)
+				var days: Array[int] = []
+				for week: Array in weeks:
+					for date: Calendar.Date in week:
+						days.append(IcsReader.day_number(date.year, date.month, date.day))
+				var one := IcsReader.day_number(year, month, 1)
+				var good := days.size() == 42 and IcsReader.weekday_of_day(days[0]) == first and days.find(one) >= 0 and days.find(one) < 7 \
+						and days.has(one + IcsReader.days_in_month(year, month) - 1)
+				for i in range(1, days.size()):
+					good = good and days[i] == days[i - 1] + 1
+				if not good:
+					wrong += 1
+	_check(wrong == 0, "the Calendar library lays out every month from 1900 to 2199 as six whole weeks from the first day of the week (%d wrong)" % wrong)
+	var parts := IcsReader.parts(IcsReader.at(2026, 12, 5, 19, 4, 9))
+	_check(parts == {"year": 2026, "month": 12, "day": 5, "hour": 19, "minute": 4, "second": 9, "weekday": 6}
+		and IcsReader.parts(-1)["year"] == 1969 and IcsReader.parts(-1)["hour"] == 23 and IcsReader.floor_div(-1, 7) == -1
+		and IcsReader.day_start(IcsReader.at(2026, 12, 5, 19, 4)) == IcsReader.at(2026, 12, 5),
+		"a time is taken apart, the second before 1970 too: %s" % [parts])
+	_check(IcsReader.is_real(2028, 2, 29) and not IcsReader.is_real(2027, 2, 29) and not IcsReader.is_real(2027, 13, 1)
+		and not IcsReader.is_real(2027, 4, 31) and not IcsReader.is_real(2027, 1, 1, 24), "only real dates and times are taken")
+
+	# The little pieces a file is made of.
+	_check(IcsReader.unfold("A:one\r\n two\r\n\tthree\r\nB:x\n\n") == PackedStringArray(["A:onetwothree", "B:x"]),
+		"lines folded over several lines are put back together")
+	var line := IcsReader.split_line("dtstart;TZID=\"Odd:Zone;x\";VALUE=DATE-TIME:20270101T090000")
+	_check(line["name"] == "DTSTART" and line["params"] == {"TZID": "Odd:Zone;x", "VALUE": "DATE-TIME"} and line["value"] == "20270101T090000"
+		and IcsReader.split_line("no colon here").is_empty() and IcsReader.split_line(":x").is_empty(),
+		"a line is its name, its parameters (quoted ones whole) and its value: %s" % [line])
+	_check(IcsReader.clean_text("  a\\, b\\; c\\\\d\\nline two \\N3 ", 100) == "a, b; c\\d\nline two \n3"
+		and IcsReader.clean_text("x".repeat(500), 20).length() == 20, "text is as it was typed, and kept short")
+	_check(IcsReader.web_link("Join at https://meet.example.com/a?b=1. Thanks") == "https://meet.example.com/a?b=1"
+		and IcsReader.web_link("see (HTTP://Example.com/x), ok") == "HTTP://Example.com/x"
+		and IcsReader.web_link("file:///etc/passwd") == "" and IcsReader.web_link("javascript:alert(1)") == ""
+		and IcsReader.web_link("C:\\Windows\\calc.exe") == "" and IcsReader.web_link("https://") == ""
+		and IcsReader.web_link("ftp://example.com/x") == "" and IcsReader.web_link("") == "",
+		"only a web address (http or https) is ever taken for a link")
+	_check(IcsReader.read_time("20270315") == {"time": IcsReader.at(2027, 3, 15), "date": true, "utc": false}
+		and IcsReader.read_time("20270315T093000") == {"time": IcsReader.at(2027, 3, 15, 9, 30), "date": false, "utc": false}
+		and IcsReader.read_time("20270315t093000z")["utc"] and IcsReader.read_time("20270230").is_empty()
+		and IcsReader.read_time("20270315T250000").is_empty() and IcsReader.read_time("2027-03-15").is_empty()
+		and IcsReader.read_time("").is_empty() and IcsReader.read_time("+0270315").is_empty(), "dates and times are read; nonsense is not")
+	_check(IcsReader.read_duration("PT1H30M") == 5400 and IcsReader.read_duration("P2D") == 2 * 86400 and IcsReader.read_duration("P1W") == 7 * 86400
+		and IcsReader.read_duration("-PT15M") == -900 and IcsReader.read_duration("P1DT2H3M4S") == 86400 + 7384
+		and IcsReader.read_duration("PT") == null and IcsReader.read_duration("1H") == null and IcsReader.read_duration("P1H") == null,
+		"lengths of time are read")
+	_check(IcsReader.read_offset("+0100") == 3600 and IcsReader.read_offset("-0800") == -28800 and IcsReader.read_offset("+053000") == 19800
+		and IcsReader.read_offset("0100") == null and IcsReader.read_offset("+1") == null, "offsets from UTC are read")
+
+	# How things repeat. (Every case below was worked out by hand on a calendar.)
+	var monday := IcsReader.at(2026, 12, 7, 9, 30)
+	var far := IcsReader.at(2100, 1, 1)
+	var weekly := IcsReader.starts(_repeating(monday, "FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=6"), 0, far)
+	_check(weekly == [monday, IcsReader.at(2026, 12, 9, 9, 30), IcsReader.at(2026, 12, 11, 9, 30), IcsReader.at(2026, 12, 14, 9, 30),
+		IcsReader.at(2026, 12, 16, 9, 30), IcsReader.at(2026, 12, 18, 9, 30)], "every Monday, Wednesday and Friday, six times")
+	_check(IcsReader.starts(_repeating(monday, "FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=6"), IcsReader.at(2026, 12, 10), IcsReader.at(2026, 12, 15))
+		== [IcsReader.at(2026, 12, 11, 9, 30), IcsReader.at(2026, 12, 14, 9, 30)], "only those between two times are given")
+	_check(IcsReader.last_start(_repeating(monday, "FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=6")) == IcsReader.at(2026, 12, 18, 9, 30)
+		and IcsReader.last_start(_repeating(monday, "FREQ=DAILY")) == IcsReader.FOR_EVER
+		and IcsReader.last_start(_repeating(monday, "FREQ=DAILY;UNTIL=20261210T093000")) == IcsReader.at(2026, 12, 10, 9, 30)
+		and IcsReader.last_start({"start": monday, "rule": {}, "extra": []}) == monday, "when a row of dates ends, if it does")
+	_check(IcsReader.starts(_repeating(monday, "FREQ=DAILY;UNTIL=20261209T093000"), 0, far).size() == 3
+		and IcsReader.starts(_repeating(monday, "FREQ=DAILY;UNTIL=20261209"), 0, far).size() == 3
+		and IcsReader.starts(_repeating(monday, "FREQ=DAILY;UNTIL=20261209T092959"), 0, far).size() == 2, "\"until\" counts the last day in")
+	_check(IcsReader.starts(_repeating(monday, "FREQ=DAILY;INTERVAL=3"), IcsReader.at(2027, 12, 1), IcsReader.at(2027, 12, 8))
+		== [IcsReader.at(2027, 12, 2, 9, 30), IcsReader.at(2027, 12, 5, 9, 30)], "every third day, a year on")
+	var friday := IcsReader.at(2026, 12, 25, 18, 0)
+	_check(IcsReader.starts(_repeating(friday, "FREQ=MONTHLY;BYDAY=-1FR"), 0, IcsReader.at(2027, 4, 1))
+		== [friday, IcsReader.at(2027, 1, 29, 18, 0), IcsReader.at(2027, 2, 26, 18, 0), IcsReader.at(2027, 3, 26, 18, 0)], "the last Friday of every month")
+	_check(IcsReader.starts(_repeating(IcsReader.at(2026, 12, 8, 8, 0), "FREQ=MONTHLY;BYDAY=2TU"), 0, IcsReader.at(2027, 3, 1))
+		== [IcsReader.at(2026, 12, 8, 8, 0), IcsReader.at(2027, 1, 12, 8, 0), IcsReader.at(2027, 2, 9, 8, 0)], "the second Tuesday of every month")
+	_check(IcsReader.starts(_repeating(IcsReader.at(2027, 1, 31, 7, 0), "FREQ=MONTHLY"), 0, IcsReader.at(2027, 6, 1))
+		== [IcsReader.at(2027, 1, 31, 7, 0), IcsReader.at(2027, 3, 31, 7, 0), IcsReader.at(2027, 5, 31, 7, 0)],
+		"the 31st of every month passes over the months that have none")
+	_check(IcsReader.starts(_repeating(IcsReader.at(2027, 1, 31, 7, 0), "FREQ=MONTHLY;BYMONTHDAY=-1"), 0, IcsReader.at(2027, 4, 1))
+		== [IcsReader.at(2027, 1, 31, 7, 0), IcsReader.at(2027, 2, 28, 7, 0), IcsReader.at(2027, 3, 31, 7, 0)], "the last day of every month")
+	_check(IcsReader.starts(_repeating(IcsReader.at(2026, 12, 31, 17, 0), "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1"), 0, IcsReader.at(2027, 3, 1))
+		== [IcsReader.at(2026, 12, 31, 17, 0), IcsReader.at(2027, 1, 29, 17, 0), IcsReader.at(2027, 2, 26, 17, 0)], "the last working day of every month")
+	_check(IcsReader.starts(_repeating(IcsReader.at(2024, 2, 29, 12, 0), "FREQ=YEARLY"), 0, IcsReader.at(2033, 1, 1))
+		== [IcsReader.at(2024, 2, 29, 12, 0), IcsReader.at(2028, 2, 29, 12, 0), IcsReader.at(2032, 2, 29, 12, 0)], "a 29th of February comes only in leap years")
+	_check(IcsReader.starts(_repeating(IcsReader.at(1968, 5, 12), "FREQ=YEARLY"), IcsReader.at(2026, 1, 1), IcsReader.at(2028, 1, 1))
+		== [IcsReader.at(2026, 5, 12), IcsReader.at(2027, 5, 12)], "a birthday from before 1970")
+	_check(IcsReader.starts(_repeating(IcsReader.at(2026, 11, 26, 16, 0), "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH"), 0, IcsReader.at(2029, 1, 1))
+		== [IcsReader.at(2026, 11, 26, 16, 0), IcsReader.at(2027, 11, 25, 16, 0), IcsReader.at(2028, 11, 23, 16, 0)], "the fourth Thursday of November")
+	# Every other week, on Tuesday and Sunday: which Sunday goes with which Tuesday depends on
+	# the day the week starts.
+	var tuesday := IcsReader.at(2026, 12, 8, 10, 0)
+	_check(IcsReader.starts(_repeating(tuesday, "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=MO;COUNT=4"), 0, far)
+		== [tuesday, IcsReader.at(2026, 12, 13, 10, 0), IcsReader.at(2026, 12, 22, 10, 0), IcsReader.at(2026, 12, 27, 10, 0)]
+		and IcsReader.starts(_repeating(tuesday, "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU;COUNT=4"), 0, far)
+		== [tuesday, IcsReader.at(2026, 12, 20, 10, 0), IcsReader.at(2026, 12, 22, 10, 0), IcsReader.at(2027, 1, 3, 10, 0)],
+		"every other week goes by the day the week starts on")
+	_check(IcsReader.starts(_repeating(tuesday, "FREQ=WEEKLY;BYDAY=MO;COUNT=3"), 0, far)
+		== [tuesday, IcsReader.at(2026, 12, 14, 10, 0), IcsReader.at(2026, 12, 21, 10, 0)], "the first date counts, even one the rule would not land on")
+	var with_lists := _repeating(monday, "FREQ=DAILY;COUNT=4")
+	with_lists["skip"] = [IcsReader.at(2026, 12, 8, 9, 30)]
+	with_lists["extra"] = [IcsReader.at(2026, 12, 20, 9, 30), IcsReader.at(2026, 12, 9, 9, 30)]
+	_check(IcsReader.starts(with_lists, 0, far) == [monday, IcsReader.at(2026, 12, 9, 9, 30), IcsReader.at(2026, 12, 10, 9, 30), IcsReader.at(2026, 12, 20, 9, 30)],
+		"dates left out are left out, and dates added are added once")
+	var unknown := PackedStringArray()
+	for words: String in ["FREQ=HOURLY", "FREQ=WEEKLY;BYDAY=2MO", "FREQ=YEARLY;BYWEEKNO=20", "FREQ=DAILY;BYHOUR=9,17", "INTERVAL=2", "FREQ=DAILY;INTERVAL=0",
+			"FREQ=DAILY;COUNT=x", "FREQ=MONTHLY;BYDAY=XX", "FREQ=DAILY;UNTIL=soon", "FREQ=YEARLY;BYYEARDAY=100"]:
+		if IcsReader.read_rule(words)["known"]:
+			unknown.append(words)
+	_check(unknown.is_empty() and IcsReader.read_rule("freq=weekly;byday=mo")["known"], "a rule that asks for more than the app can follow is not guessed at: %s" % [unknown])
+
+	# A whole file.
+	var read := IcsReader.read(CALENDAR_FILE)
+	var by_uid := {}
+	for event: Dictionary in read["events"]:
+		by_uid[str(event["uid"]) + ("/moved" if str(event["title"]).contains("moved") else "")] = event
+	_check(read["problem"] == "" and read["name"] == "Work, mostly" and read["zone_name"] == "America/New_York" and (read["events"] as Array).size() == 9
+		and read["unknown_repeats"] == 1 and read["unknown_zones"] == ["Mars/Olympus"] and read["left_out"] == 1 and not by_uid.has("cancelled@example.com"),
+		"a calendar file is read: %d events, and what could not be used is counted" % (read["events"] as Array).size())
+	var standup: Dictionary = by_uid["standup@example.com"]
+	_check(standup["title"] == "Stand-up with a name so long that the file folds it over two lines; really" and standup["place"] == "Room 4"
+		and standup["notes"] == "Bring notes.\nJoin: https://meet.example.com/standup." and standup["link"] == "https://meet.example.com/standup"
+		and standup["zone"] == "America/New_York" and standup["seconds"] == 900 and not standup["all_day"],
+		"an event's name, place, notes and link (the alarm inside it is not taken for the event): \"%s\"" % standup["title"])
+	_check(IcsReader.starts(standup, 0, far) == [monday, IcsReader.at(2026, 12, 14, 9, 30), IcsReader.at(2026, 12, 16, 9, 30), IcsReader.at(2026, 12, 18, 9, 30)],
+		"its dates, without the one left out and the one that was moved")
+	var moved: Dictionary = by_uid["standup@example.com/moved"]
+	_check(moved["start"] == IcsReader.at(2026, 12, 9, 11, 0) and moved["seconds"] == 1800 and (moved["rule"] as Dictionary).is_empty(), "the moved one is there once, at its new time")
+	var holiday: Dictionary = by_uid["holiday@example.com"]
+	_check(holiday["all_day"] and holiday["start"] == IcsReader.at(2026, 12, 24) and holiday["seconds"] == 3 * 86400 and holiday["zone"] == "", "a whole-day event, three days long")
+	_check(by_uid["london@example.com"]["link"] == "https://example.com/call" and by_uid["london@example.com"]["zone"] == "Europe/London"
+		and by_uid["utc-winter@example.com"]["zone"] == "utc" and by_uid["floating@example.com"]["zone"] == ""
+		and by_uid["elsewhere@example.com"]["zone"] == "" and (by_uid["hourly@example.com"]["rule"] as Dictionary).is_empty(),
+		"each event knows whose clock its time is on")
+	_check(IcsReader.read("")["problem"] == "empty" and IcsReader.read("Dear diary,\ntoday...")["problem"] == "not_a_calendar"
+		and IcsReader.read("BEGIN:VCALENDAR\nEND:VCALENDAR")["problem"] == "" and (IcsReader.read("BEGIN:VCALENDAR\nEND:VCALENDAR")["events"] as Array).is_empty(),
+		"a file that is empty, or no calendar, says so")
+	var broken := IcsReader.read("BEGIN:VCALENDAR\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Cut off\nDTSTART:20270101T100000\n")
+	_check(broken["problem"] == "" and (broken["events"] as Array).is_empty(), "a file cut off in the middle of an event gives the events that are whole")
+
+	# Time zones: the clocks in New York go forward on 14 March 2027 and back on 7 November.
+	var new_york: Array = read["zones"]["America/New_York"]
+	var london: Array = read["zones"]["Europe/London"]
+	_check(IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 3, 14, 1, 59)) == -5 * 3600 and IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 3, 14, 3, 0)) == -4 * 3600
+		and IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 11, 7, 1, 30)) == -4 * 3600 and IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 11, 7, 2, 0)) == -5 * 3600
+		and IcsReader.offset_at_utc(new_york, IcsReader.at(2027, 3, 14, 6, 59)) == -5 * 3600 and IcsReader.offset_at_utc(new_york, IcsReader.at(2027, 3, 14, 7, 0)) == -4 * 3600
+		and IcsReader.offset_at_utc(new_york, IcsReader.at(2027, 11, 7, 5, 59)) == -4 * 3600 and IcsReader.offset_at_utc(new_york, IcsReader.at(2027, 11, 7, 6, 0)) == -5 * 3600
+		and IcsReader.offset_at_utc(new_york, IcsReader.at(2000, 1, 1)) == -5 * 3600 and IcsReader.offset_at_utc([], 0) == 0,
+		"a zone's rules say how far it is from UTC, to the minute the clocks change")
+	# 02:30 on the night the clocks go forward never comes: it is read as the clocks stood before
+	# (the moment that is 03:30 after the change). 01:30 on the night they go back comes twice:
+	# the first of the two is meant.
+	_check(IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 3, 14, 2, 0)) == -5 * 3600 and IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 3, 14, 2, 30)) == -5 * 3600
+		and IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 3, 14, 2, 59, 59)) == -5 * 3600 and IcsReader.offset_at_wall(new_york, IcsReader.at(2027, 11, 7, 1, 59, 59)) == -4 * 3600
+		and IcsReader.offset_at_wall(london, IcsReader.at(2027, 3, 28, 1, 30)) == 0 and IcsReader.offset_at_wall(london, IcsReader.at(2027, 3, 28, 2, 0)) == 3600,
+		"the hour the clocks skip is read as they stood before, and the hour that comes twice as its first time")
+	_check(IcsReader.offset_at_utc(london, IcsReader.at(2027, 3, 28, 0, 59)) == 0 and IcsReader.offset_at_utc(london, IcsReader.at(2027, 3, 28, 1, 0)) == 3600
+		and IcsReader.offset_at_utc(london, IcsReader.at(2027, 10, 31, 0, 59)) == 3600 and IcsReader.offset_at_utc(london, IcsReader.at(2027, 10, 31, 1, 0)) == 0, "London's too")
+	# On a computer in New York (five hours behind UTC in December)...
+	var december := IcsReader.at(2026, 12, 5, 17, 0)  # (UTC)
+	var settled := IcsReader.settle(read, december, -5 * 3600)
+	_check((settled["local"] as Dictionary).has("America/New_York") and not (settled["local"] as Dictionary).has("Europe/London") and settled["home"] == new_york,
+		"the zone that keeps this computer's time is found")
+	var zones: Dictionary = read["zones"]
+	_check(IcsReader.local_time(monday, "America/New_York", zones, settled) == monday
+		and IcsReader.local_time(IcsReader.at(2026, 12, 8, 14, 0), "Europe/London", zones, settled) == IcsReader.at(2026, 12, 8, 9, 0)
+		and IcsReader.local_time(IcsReader.at(2026, 12, 10, 15, 0), "utc", zones, settled) == IcsReader.at(2026, 12, 10, 10, 0)
+		and IcsReader.local_time(IcsReader.at(2027, 7, 10, 15, 0), "utc", zones, settled) == IcsReader.at(2027, 7, 10, 11, 0)
+		and IcsReader.local_time(IcsReader.at(2027, 7, 10, 14, 0), "Europe/London", zones, settled) == IcsReader.at(2027, 7, 10, 9, 0)
+		and IcsReader.local_time(IcsReader.at(2027, 3, 20, 14, 0), "Europe/London", zones, settled) == IcsReader.at(2027, 3, 20, 10, 0)
+		and IcsReader.local_time(IcsReader.at(2026, 12, 8, 12, 30), "", zones, settled) == IcsReader.at(2026, 12, 8, 12, 30),
+		"times are brought to this computer's clock, summer time and the weeks between the two changes too")
+	# ...and on one in Tokyo, which no zone of the file matches: nine hours ahead, every day.
+	var tokyo := IcsReader.settle(read, december, 9 * 3600)
+	_check((tokyo["local"] as Dictionary).is_empty() and (tokyo["home"] as Array).is_empty()
+		and IcsReader.local_time(monday, "America/New_York", zones, tokyo) == IcsReader.at(2026, 12, 7, 23, 30)
+		and IcsReader.local_time(IcsReader.at(2027, 7, 10, 15, 0), "utc", zones, tokyo) == IcsReader.at(2027, 7, 11, 0, 0),
+		"with no such zone in the file, the computer's own distance from UTC is used")
+	# "Until" written in UTC is brought to the event's own clock: 14:30 UTC is 09:30 in New York.
+	var until := IcsReader.read("BEGIN:VCALENDAR\n" + CALENDAR_FILE.substr(CALENDAR_FILE.find("BEGIN:VTIMEZONE"), CALENDAR_FILE.find("BEGIN:VEVENT") - CALENDAR_FILE.find("BEGIN:VTIMEZONE"))
+		+ "BEGIN:VEVENT\nUID:u\nDTSTART;TZID=America/New_York:20261207T093000\nRRULE:FREQ=DAILY;UNTIL=20261209T143000Z\nEND:VEVENT\n"
+		+ "BEGIN:VEVENT\nUID:v\nDTSTART;TZID=America/New_York:20261207T093000\nRRULE:FREQ=DAILY;UNTIL=20261209T142959Z\nEND:VEVENT\nEND:VCALENDAR")
+	_check(IcsReader.starts(until["events"][0], 0, far).size() == 3 and IcsReader.starts(until["events"][1], 0, far).size() == 2, "\"until\" in UTC ends the row at the right date")
+
+
+## A book for the checks: nothing saved, and a clock that is UTC (so "now" is both).
+func _scratch_book() -> ReminderBook:
+	var book := ReminderBook.new()
+	book.persist = false
+	return book
+
+
+## The keys of what is due at [param when], as "title@HH:MM" of their starts.
+func _due_names(book: ReminderBook, when: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for one in book.due(when):
+		out.append("%s@%s" % [one["title"], ReminderText.clock(int(one["start"]))])
+	return out
+
+
+func _test_reminder_book() -> void:
+	print("The reminder book")
+	var saturday := IcsReader.at(2026, 12, 5, 12, 0)  # (a Saturday)
+	var book := _scratch_book()
+	# What cannot be a reminder.
+	_check(book.add_timer("  ", 5, false, saturday)["problem"] == "no_title" and book.add_timer("Tea", 0, false, saturday)["problem"] == "bad_minutes"
+		and book.add_timer("Tea", ReminderBook.MOST_MINUTES + 1, false, saturday)["problem"] == "bad_minutes"
+		and book.add_date("", saturday + 60, "none", saturday)["problem"] == "no_title"
+		and book.add_date("Gone", saturday, "none", saturday)["problem"] == "in_the_past" and book.reminders.is_empty(),
+		"a reminder needs a name, a sensible number of minutes, and, if it happens once, a time still to come")
+	_check(ReminderBook.checked("no") == null and ReminderBook.checked({"id": "r1", "kind": "timer", "title": "x", "minutes": "5", "due": 1}) == null
+		and ReminderBook.checked({"id": "../x", "kind": "timer", "title": "x", "minutes": 5, "due": 1}) == null
+		and ReminderBook.checked({"id": "r1", "kind": "song", "title": "x"}) == null
+		and ReminderBook.checked({"id": "r1", "kind": "date", "title": " A\nB ", "at": 5.0, "repeat": "hourly", "link": "file:///x"})
+			== {"id": "r1", "kind": "date", "title": "A B", "on": true, "link": "", "at": 5, "repeat": "none", "made": 5},
+		"what is read back from the file is made safe")
+
+	# A timer that rings once.
+	var tea := str(book.add_timer("Tea", 4, false, saturday, "https://example.com/tea")["id"])
+	_check(book.due(saturday + 239).is_empty() and _due_names(book, saturday + 240) == PackedStringArray(["Tea@12:04"])
+		and book.due(saturday + 240)[0]["link"] == "https://example.com/tea" and book.next_due(saturday, 600) == saturday + 240
+		and book.next_due(saturday, 60) == -1, "a timer rings when its minutes are up, and not a second before")
+	_check(book.upcoming(saturday, 30).size() == 1 and book.upcoming(saturday, 30)[0]["kind"] == "timer", "and shows in what is coming up until then")
+	book.snooze(book.due(saturday + 240)[0], saturday + 240, 5)
+	_check(book.due(saturday + 539).is_empty() and book.due(saturday + 540).size() == 1, "put off, it rings again that much later")
+	book.done(book.due(saturday + 540)[0], saturday + 540)
+	_check(book.find(tea).is_empty() and book.due(saturday + 9999).is_empty(), "answered, a timer that rings once is finished and gone")
+
+	# A timer that goes round and round counts from when it was answered.
+	var water := str(book.add_timer("Water", 45, true, saturday)["id"])
+	_check(book.due(saturday + 45 * 60).size() == 1, "a timer that repeats rings after its minutes")
+	book.done(book.due(saturday + 50 * 60)[0], saturday + 50 * 60)
+	_check(not book.find(water).is_empty() and book.due(saturday + 94 * 60).is_empty() and book.due(saturday + 95 * 60).size() == 1,
+		"and again that long after it was answered")
+	_check(book.wake(saturday + 10 * 3600) and book.due(saturday + 10 * 3600).is_empty() and book.due(saturday + 10 * 3600 + 45 * 60).size() == 1
+		and not book.wake(saturday + 10 * 3600), "after a long sleep it starts counting afresh instead of ringing at once")
+	# Timers count time that really goes by: when the clocks are put back an hour, the hour on
+	# the wall comes twice, and the timer still takes its 45 minutes.
+	book.clock_bias = 3600
+	var summer := saturday + 20 * 3600
+	book.set_on(water, false, summer)
+	book.set_on(water, true, summer)
+	book.clock_bias = 0
+	_check(book.due(summer - 3600 + 44 * 60).is_empty() and book.due(summer - 3600 + 45 * 60).size() == 1,
+		"a timer takes its minutes even across a change of the clocks")
+	book.remove(water)
+	_check(book.reminders.is_empty() and not book.remove(water), "a reminder can be removed")
+
+	# A date that happens once is said however late.
+	var call_mum := str(book.add_date("Call mum", IcsReader.at(2026, 12, 5, 18, 0), "none", saturday)["id"])
+	_check(book.due(IcsReader.at(2026, 12, 5, 17, 59, 59)).is_empty() and _due_names(book, IcsReader.at(2026, 12, 5, 18, 0)) == PackedStringArray(["Call mum@18:00"])
+		and _due_names(book, IcsReader.at(2026, 12, 7, 8, 0)) == PackedStringArray(["Call mum@18:00"]), "a date that happens once is said at its time, or the next time the app can")
+	book.snooze(book.due(IcsReader.at(2026, 12, 7, 8, 0))[0], IcsReader.at(2026, 12, 7, 8, 0))
+	_check(book.due(IcsReader.at(2026, 12, 7, 8, 9)).is_empty() and book.due(IcsReader.at(2026, 12, 7, 8, 10)).size() == 1
+		and book.next_due(IcsReader.at(2026, 12, 7, 8, 0), 3600) == IcsReader.at(2026, 12, 7, 8, 10), "put off, it comes back after the book's ten minutes")
+	book.done(book.due(IcsReader.at(2026, 12, 7, 8, 10))[0], IcsReader.at(2026, 12, 7, 8, 10))
+	_check(book.find(call_mum).is_empty() and book.snoozed.is_empty(), "and answered, it is finished")
+
+	# A date that repeats.
+	var pills := str(book.add_date("Pills", IcsReader.at(2026, 12, 5, 9, 0), "daily", saturday)["id"])
+	_check(book.due(saturday).is_empty() and book.due(IcsReader.at(2026, 12, 6, 8, 59)).is_empty()
+		and _due_names(book, IcsReader.at(2026, 12, 6, 9, 0)) == PackedStringArray(["Pills@09:00"])
+		and book.due(IcsReader.at(2026, 12, 6, 9, 59)).size() == 1 and book.due(IcsReader.at(2026, 12, 6, 10, 0, 1)).is_empty(),
+		"a date that repeats is not said for a time before it was made, and not more than an hour late")
+	var sunday_pills := book.due(IcsReader.at(2026, 12, 6, 9, 0))[0]
+	book.done(sunday_pills, IcsReader.at(2026, 12, 6, 9, 1))
+	_check(book.due(IcsReader.at(2026, 12, 6, 9, 30)).is_empty() and book.due(IcsReader.at(2026, 12, 7, 9, 0)).size() == 1 and not book.find(pills).is_empty(),
+		"answered, it is quiet until the next day")
+	book.snooze(book.due(IcsReader.at(2026, 12, 7, 9, 0))[0], IcsReader.at(2026, 12, 7, 9, 0), 60)
+	_check(book.due(IcsReader.at(2026, 12, 7, 9, 59)).is_empty() and book.due(IcsReader.at(2026, 12, 7, 10, 0)).size() == 1
+		and book.due(IcsReader.at(2026, 12, 7, 12, 0)).size() == 1, "put off for an hour, it still comes back, and waits to be answered")
+	book.set_on(pills, false, IcsReader.at(2026, 12, 7, 12, 0))
+	_check(book.due(IcsReader.at(2026, 12, 8, 9, 0)).is_empty() and book.snoozed.is_empty() and book.upcoming(IcsReader.at(2026, 12, 8, 0, 0)).is_empty(),
+		"switched off, a reminder says nothing and shows nowhere")
+	book.set_on(pills, true, IcsReader.at(2026, 12, 8, 9, 30))
+	_check(book.due(IcsReader.at(2026, 12, 8, 9, 31)).is_empty() and book.due(IcsReader.at(2026, 12, 9, 9, 0)).size() == 1, "switched on again, it does not say what went by meanwhile")
+	book.remove(pills)
+	book.add_date("Timesheet", IcsReader.at(2026, 12, 4, 16, 0), "weekdays", saturday)
+	var days := PackedStringArray()
+	for one in book.occurrences(IcsReader.at(2026, 12, 5), IcsReader.at(2026, 12, 13)):
+		days.append(str(IcsReader.parts(int(one["start"]))["day"]))
+	_check(days == PackedStringArray(["7", "8", "9", "10", "11"]), "every weekday means Monday to Friday: %s" % [days])
+	_check(ReminderBook.as_event({"id": "r9", "title": "x", "at": 0, "repeat": "monthly", "link": ""})["rule"]["freq"] == "monthly"
+		and (ReminderBook.as_event({"id": "r9", "title": "x", "at": 0, "repeat": "none", "link": ""})["rule"] as Dictionary).is_empty(), "each way of repeating is a rule")
+
+	# A calendar. The computer is in New York; it is Saturday 5 December 2026, noon.
+	book = _scratch_book()
+	book.clock_bias = -5 * 3600
+	var added := book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "/somewhere/work.ics", saturday)
+	var calendar := book.find_calendar(added["id"])
+	book.settle(calendar, saturday + 5 * 3600, -5 * 3600)
+	_check(added["problem"] == "" and added["events"] == 9 and calendar["name"] == "Work, mostly" and calendar["since"] == saturday
+		and book.calendar_text(added["id"]) == CALENDAR_FILE, "a calendar file is added, under its own name")
+	var week := book.occurrences(IcsReader.at(2026, 12, 7), IcsReader.at(2026, 12, 14))
+	var seen := PackedStringArray()
+	for one in week:
+		seen.append("%s %s %s" % [IcsReader.parts(int(one["start"]))["day"], ReminderText.clock(int(one["start"])), str(one["title"]).left(9)])
+	_check(seen == PackedStringArray(["7 09:30 Stand-up ", "8 08:00 Every hou", "8 09:00 Call Lond", "8 12:30 Lunch", "9 07:00 Somewhere", "9 11:00 Stand-up ",
+		"10 10:00 Launch"]), "what happens in a week, in order, each at this computer's time: %s" % [seen])
+	var call := week[2]
+	_check(call["end"] == IcsReader.at(2026, 12, 8, 10, 0) and call["due"] == IcsReader.at(2026, 12, 8, 8, 50) and call["link"] == "https://example.com/call"
+		and call["calendar"] == "Work, mostly" and call["kind"] == "event" and not call["repeats"] and week[0]["repeats"],
+		"an event is said ten minutes before it starts")
+	_check(book.due(IcsReader.at(2026, 12, 8, 8, 49, 59)).size() == 1 and _due_names(book, IcsReader.at(2026, 12, 8, 8, 49, 59))[0].begins_with("Every hour")
+		and _due_names(book, IcsReader.at(2026, 12, 8, 8, 50)).has("Call London@09:00"), "and is due from then")
+	book.done(book.due(IcsReader.at(2026, 12, 8, 8, 0))[0], IcsReader.at(2026, 12, 8, 8, 0))
+	var call_due := book.due(IcsReader.at(2026, 12, 8, 8, 50))
+	_check(call_due.size() == 1 and call_due[0]["title"] == "Call London", "one event at a time, as each is answered")
+	_check(book.due(IcsReader.at(2026, 12, 8, 9, 59)).size() == 1 and book.due(IcsReader.at(2026, 12, 8, 10, 0, 1)).is_empty(),
+		"an event nobody answered is still said while it goes on, or for an hour, and then let go")
+	book.set_options({"lead": 30, "snooze": 7, "all_day": 8 * 60, "week_start": 0})
+	_check(book.options == {"lead": 30, "all_day": 480, "snooze": 10, "week_start": 0} and book.due(IcsReader.at(2026, 12, 8, 8, 30)).size() == 1,
+		"how long before is the user's choice (and only the choices offered are taken)")
+	book.set_options({"lead": 10, "all_day": 9 * 60, "week_start": 1})
+	var holiday_due := book.due(IcsReader.at(2026, 12, 24, 9, 0))
+	_check(book.due(IcsReader.at(2026, 12, 24, 8, 59)).is_empty() and holiday_due.size() == 1 and holiday_due[0]["all_day"]
+		and holiday_due[0]["end"] == IcsReader.at(2026, 12, 27) and book.due(IcsReader.at(2026, 12, 24, 23, 59)).size() == 1
+		and book.due(IcsReader.at(2026, 12, 25, 0, 0)).is_empty(), "an all-day event is said at nine on its first day, and only that day")
+	var counts := book.counts_by_day(IcsReader.day_number(2026, 12, 21), IcsReader.day_number(2026, 12, 28))
+	_check(counts == {IcsReader.day_number(2026, 12, 24): 1, IcsReader.day_number(2026, 12, 25): 1, IcsReader.day_number(2026, 12, 26): 1},
+		"an event of several days counts on each of them, and not on the day after: %s" % [counts])
+	_check(book.upcoming(IcsReader.at(2026, 12, 8, 9, 30), 1).size() == 3 and book.upcoming(IcsReader.at(2026, 12, 8, 9, 30), 1)[0]["title"] == "Call London"
+		and book.upcoming(IcsReader.at(2026, 12, 8, 10, 0), 1)[0]["title"] == "Lunch", "what is going on now is still \"coming up\"; what is over is not")
+	# Nothing from before the calendar was added is ever rung.
+	var late := _scratch_book()
+	late.clock_bias = -5 * 3600
+	var late_id := str(late.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", IcsReader.at(2026, 12, 8, 9, 10))["id"])
+	late.settle(late.find_calendar(late_id), IcsReader.at(2026, 12, 8, 14, 10), -5 * 3600)
+	_check(late.due(IcsReader.at(2026, 12, 8, 9, 10)).is_empty() and _due_names(late, IcsReader.at(2026, 12, 8, 12, 20)) == PackedStringArray(["Lunch@12:30"]),
+		"a calendar says nothing that was due before it was added")
+	late.set_calendar_on(late_id, false, IcsReader.at(2026, 12, 8, 12, 0))
+	_check(late.due(IcsReader.at(2026, 12, 8, 12, 20)).is_empty() and late.occurrences(0, IcsReader.at(2030, 1, 1)).is_empty(), "nor anything while it is switched off")
+	# Read again: what was answered stays answered, and a file that is no calendar changes nothing.
+	var again := book.read_again(added["id"], CALENDAR_FILE.replace("SUMMARY:Lunch", "SUMMARY:Long lunch"), IcsReader.at(2026, 12, 8, 9, 0))
+	book.settle(calendar, saturday + 5 * 3600, -5 * 3600)
+	_check(again["problem"] == "" and _due_names(book, IcsReader.at(2026, 12, 8, 12, 20)) == PackedStringArray(["Long lunch@12:30"])
+		and book.read_again(added["id"], "nonsense", saturday)["problem"] == "not_a_calendar" and (calendar["events"] as Array).size() == 9
+		and book.read_again("c99", CALENDAR_FILE, saturday)["problem"] == "no_calendar", "a calendar can be read again")
+	_check(book.add_calendar("BEGIN:VCALENDAR\nEND:VCALENDAR", "x", ReminderBook.FROM_FILE, "", saturday)["problem"] == "no_events"
+		and book.add_calendar("", "x", ReminderBook.FROM_FILE, "", saturday)["problem"] == "empty" and book.calendars.size() == 1,
+		"a file with nothing in it is not added")
+
+	# Saved and read back.
+	var real_file := ReminderBook.file_path
+	var real_folder := ReminderBook.calendars_folder
+	ReminderBook.file_path = SCRATCH.path_join("reminders/reminders.json")
+	ReminderBook.calendars_folder = SCRATCH.path_join("reminders/calendars")
+	DirAccess.make_dir_recursive_absolute(SCRATCH.path_join("reminders"))
+	var kept := ReminderBook.new()
+	kept.persist = true
+	var kept_timer := str(kept.add_timer("Stretch", 30, true, saturday)["id"])
+	kept.add_date("Dentist", IcsReader.at(2027, 1, 14, 15, 30), "none", saturday, "https://example.com/dentist")
+	var kept_calendar := str(kept.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_WEB, "https://example.com/work.ics", saturday)["id"])
+	kept.set_options({"lead": 15, "week_start": 0})
+	var lunch: Dictionary
+	for one in kept.occurrences(IcsReader.at(2026, 12, 8), IcsReader.at(2026, 12, 9)):
+		if one["title"] == "Lunch":
+			lunch = one
+	kept.snooze(lunch, IcsReader.at(2026, 12, 8, 12, 15))
+	_check(kept.save() == "" and FileAccess.file_exists(ReminderBook.file_path) and FileAccess.get_file_as_string(ReminderBook.calendar_file(kept_calendar)) == CALENDAR_FILE,
+		"the book is saved, and each calendar's file kept beside it")
+	var back := ReminderBook.load_from_disk()
+	_check(back.reminders.size() == 2 and back.find(kept_timer)["minutes"] == 30 and back.reminders[1]["link"] == "https://example.com/dentist"
+		and back.calendars.size() == 1 and back.calendars[0]["from"] == ReminderBook.FROM_WEB and back.calendars[0]["source"] == "https://example.com/work.ics"
+		and (back.calendars[0]["events"] as Array).size() == 9 and back.options["lead"] == 15 and back.options["week_start"] == 0
+		and back.snoozed.size() == 1 and back.snoozed.values()[0]["what"]["title"] == "Lunch", "and read back whole")
+	var next := str(back.add_timer("Another", 5, false, saturday)["id"])
+	_check(next != kept_timer and back.find(next)["title"] == "Another" and back.reminders.size() == 3, "a new reminder never takes an old one's place")
+	var unread := ReminderBook.load_from_disk(false)
+	_check(unread.calendars.size() == 1 and (unread.calendars[0]["events"] as Array).is_empty()
+		and unread.take_read(unread.calendars[0], IcsReader.read(unread.calendar_text(kept_calendar))) == "" and (unread.calendars[0]["events"] as Array).size() == 9,
+		"the calendars can be read after the book itself (the app does that in the background)")
+	back.remove_calendar(kept_calendar)
+	_check(not FileAccess.file_exists(ReminderBook.calendar_file(kept_calendar)) and back.calendars.is_empty() and back.snoozed.is_empty(),
+		"a calendar that is removed takes its file, and what was put off for it, with it")
+	var junk := ReminderBook.new()
+	junk.apply({"next_id": "x", "options": {"lead": 7, "snooze": "soon"}, "reminders": [5, {"id": "r1"}, {"id": "r3", "kind": "timer", "title": "ok", "minutes": 5, "due": 9},
+		{"id": "r3", "kind": "timer", "title": "twin", "minutes": 5, "due": 9}], "calendars": [{"id": "c7", "name": 5, "on": "yes"}, {"id": "zz"}, "c8"],
+		"handled": {"a": "b", "c@1": 5}, "snoozed": {"k": {"until": 5}, "j": 7}})
+	_check(junk.reminders.size() == 1 and junk.calendars.size() == 1 and junk.calendars[0]["name"] == "" and junk.calendars[0]["on"] and junk.handled == {"c@1": 5}
+		and junk.snoozed.is_empty() and junk.options["lead"] == 10 and str(junk.add_timer("new", 1, false, 0)["id"]) == "r8",
+		"a file written by hand is taken as far as it makes sense")
+	var file := FileAccess.open(ReminderBook.file_path, FileAccess.WRITE)
+	file.store_string("{ this is not json")
+	file.close()
+	var fresh := ReminderBook.load_from_disk()
+	_check(fresh.reminders.is_empty() and FileAccess.file_exists(ReminderBook.file_path + ".unreadable"), "a book that cannot be read is kept, not written over")
+	ReminderBook.file_path = real_file
+	ReminderBook.calendars_folder = real_folder
+
+	# Putting it into words.
+	var now := IcsReader.at(2026, 12, 5, 12, 0)
+	_check(ReminderText.day(now, now) == "Today" and ReminderText.day(now + 86400, now) == "Tomorrow" and ReminderText.day(now - 86400, now) == "Yesterday"
+		and ReminderText.day(IcsReader.at(2026, 12, 14, 9, 0), now) == "Mon 14 December" and ReminderText.day(IcsReader.at(2027, 1, 14, 9, 0), now) == "Thu 14 January 2027"
+		and ReminderText.month(2026, 12) == "December 2026" and ReminderText.clock(IcsReader.at(2026, 12, 5, 9, 5)) == "09:05", "days, dates and times in words")
+	_check(ReminderText.how_soon(now + 20, now) == "now" and ReminderText.how_soon(now + 600, now) == "in 10 min" and ReminderText.how_soon(now - 1500, now) == "25 min ago"
+		and ReminderText.how_soon(now + 7200, now) == "in 2 h" and ReminderText.how_soon(now + 7500, now) == "in 2 h 5 min" and ReminderText.how_soon(now + 3 * 86400, now) == "",
+		"how soon, in words")
+	_check(ReminderText.when({"start": now + 1800, "end": now + 5400, "all_day": false}, now) == "Today 12:30 - 13:30"
+		and ReminderText.when({"start": now + 1800, "end": now + 1800, "all_day": false}, now) == "Today 12:30"
+		and ReminderText.when({"start": IcsReader.at(2026, 12, 6), "end": IcsReader.at(2026, 12, 7), "all_day": true}, now) == "Tomorrow, all day"
+		and ReminderText.when({"start": IcsReader.at(2026, 12, 24), "end": IcsReader.at(2026, 12, 27), "all_day": true}, now) == "Thu 24 December to Sat 26 December, all day"
+		and ReminderText.when({"start": IcsReader.at(2026, 12, 5, 23, 0), "end": IcsReader.at(2026, 12, 6, 1, 0), "all_day": false}, now) == "Today 23:00 - Tomorrow 01:00",
+		"when something happens, in words")
+	Labels.use_language("ja")
+	var japanese := ReminderText.day(IcsReader.at(2026, 12, 14, 9, 0), now)
+	Labels.use_language("en")
+	_check(japanese == "12月14日（月）" and ReminderText.day(IcsReader.at(2026, 12, 14, 9, 0), now) == "Mon 14 December", "and in the language the app is shown in: %s" % japanese)
+	ReminderText.forget()
+
+
+func _test_reminders() -> void:
+	print("Reminders: a mate holds up a note")
+	# Where the note goes.
+	var screen := Rect2i(0, 0, 1920, 1080)
+	var note := Vector2i(300, 160)
+	_check(Reminders.place_for(Rect2i(800, 600, 120, 200), note, screen, 8) == Vector2i(710, 432), "the note is centred above the mate, a little clear of it")
+	_check(Reminders.place_for(Rect2i(10, 600, 120, 200), note, screen, 8) == Vector2i(0, 432)
+		and Reminders.place_for(Rect2i(1850, 600, 120, 200), note, screen, 8) == Vector2i(1620, 432), "and stays whole on the screen at its edges")
+	_check(Reminders.place_for(Rect2i(400, 40, 120, 200), note, screen, 8) == Vector2i(528, 40)
+		and Reminders.place_for(Rect2i(1700, 40, 120, 200), note, screen, 8) == Vector2i(1392, 40), "with no room above, it goes beside the mate, on the roomier side")
+	_check(Reminders.place_for(Rect2i(2000, 1300, 120, 200), note, Rect2i(1920, 0, 200, 100), 8) == Vector2i(1920, 0), "even a screen smaller than the note gets its top left corner")
+	_check(Reminders.web_address("  webcal://example.com/a.ics ") == "https://example.com/a.ics" and Reminders.web_address("https://example.com/a.ics") == "https://example.com/a.ics"
+		and Reminders.web_address("WEBCALS://example.com/a") == "https://example.com/a" and Reminders.web_address("example.com/a.ics") == ""
+		and Reminders.web_address("file:///home/me/a.ics") == "" and Reminders.web_address("https://example.com/a b") == "" and Reminders.web_address("") == "",
+		"a calendar's web address is http, https or webcal, and nothing else")
+	# The buttons of a note say what was pressed.
+	var pressed := PackedStringArray()
+	var loose := ReminderPrompt.new()
+	loose.answered.connect(func(what: String) -> void: pressed.append(what))
+	for button: Button in [loose.open_button, loose.done_button, loose.snooze_button, loose.off_button]:
+		button.pressed.emit()
+	_check(pressed == PackedStringArray(["open", "done", "snooze", "off"]) and loose.done_button.focus_mode == Control.FOCUS_NONE, "a note has four answers: %s" % [pressed])
+	loose.free()
+
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("twiga"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	var keeper := app.reminders()
+	var book := keeper.book
+	var changes := [0]
+	keeper.prompt_changed.connect(func() -> void: changes[0] += 1)
+	var opened := PackedStringArray()
+	keeper.opener = func(link: String) -> void: opened.append(link)
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	_check(app.settings.reminders and keeper != null and keeper == app.reminders() and keeper.is_on() and not book.persist and book.reminders.is_empty(),
+		"reminders are on in a new app, and a guest's are not saved")
+	keeper.tick(noon)
+	_check(keeper.showing.is_empty() and keeper.prompt == null and keeper.waiting() == 0 and changes[0] == 0, "with nothing due, there is no note")
+
+	# A timer runs out.
+	book.add_timer("Tea", 4, false, noon, "https://example.com/tea")
+	stage.brain.sit()
+	keeper.tick(noon + 239)
+	_check(keeper.showing.is_empty() and stage.brain.state == MateBrain.State.SIT, "nor a second before a timer is up")
+	keeper.tick(noon + 240)
+	var prompt := keeper.prompt
+	_check(prompt != null and keeper.showing["title"] == "Tea" and prompt.title_label.text == "Tea"
+		and prompt.name_label.text == "%s reminds you" % stage.character.display_name and prompt.when_label.text == "Your timer is up"
+		and prompt.open_button.visible and prompt.done_button.text == "Done" and prompt.snooze_button.text == "In 10 min"
+		and prompt.off_button.text == "Turn reminders off" and not prompt.more_label.visible and not prompt.place_label.visible
+		and changes[0] == 1 and prompt.answered.is_connected(keeper.answer),
+		"when it is, a mate holds up a note: \"%s\", \"%s\"" % [prompt.name_label.text if prompt != null else "", prompt.title_label.text if prompt != null else ""])
+	_check(stage.brain.state != MateBrain.State.SIT, "and hops up to catch the eye")
+	var body := Rect2(stage.body_on_screen())
+	var at := Rect2(prompt.position, prompt.get_combined_minimum_size())
+	_check(not at.intersects(body) and Rect2(0, 0, 1280, 720).encloses(at) and prompt.get_parent() is CanvasLayer,
+		"the note is clear of the mate and whole in the room: note %s, mate %s" % [at, body])
+	var texts := _menu_texts(stage)
+	_check(texts.find("Done: Tea") == 0 and texts.find("Open the link") == 1 and texts.find("Remind me again in 10 min") == 2
+		and texts.has("Reminders") and texts.has("Reminders and calendar..."), "the mate's menu has the same answers, first: %s" % [texts.slice(0, 3)])
+	keeper.tick(noon + 300)
+	_check(keeper.prompt == prompt and changes[0] == 1, "the note stays until it is answered")
+	keeper.answer("open", noon + 300)
+	_check(opened == PackedStringArray(["https://example.com/tea"]) and keeper.showing.is_empty() and keeper.prompt == null and book.reminders.is_empty()
+		and changes[0] == 2, "\"Open the link\" opens it, and that is its answer")
+	_check(not keeper.open_link("file:///etc/passwd") and not keeper.open_link("javascript:alert(1)") and not keeper.open_link("calc.exe")
+		and not keeper.open_link("see https://example.com") and not keeper.open_link("") and opened.size() == 1 and keeper.open_link(" https://example.com/x ")
+		and opened[1] == "https://example.com/x", "nothing but a web address is ever opened")
+	texts = _menu_texts(stage)
+	_check(not texts[0].begins_with("Done:") and not texts.has("Open the link"), "answered, the answers leave the menu")
+
+	# Two things at once: one after the other.
+	book.add_date("Call mum", noon + 600, "none", noon + 300)
+	book.add_date("Pills", noon + 600, "daily", noon + 300)
+	keeper.tick(noon + 600)
+	_check(keeper.waiting() == 2 and keeper.showing["title"] == "Call mum" and keeper.prompt.more_label.visible
+		and keeper.prompt.more_label.text == "Waiting after this one: 1" and not keeper.prompt.open_button.visible
+		and keeper.prompt.when_label.text == "Today 12:10 (now)", "two things due at once wait their turn: \"%s\"" % keeper.prompt.when_label.text)
+	keeper.answer("snooze", noon + 600)
+	_check(keeper.showing["title"] == "Pills" and not keeper.prompt.more_label.visible and keeper.waiting() == 1, "put off, the note makes way for the next")
+	keeper.answer("done", noon + 660)
+	_check(keeper.showing.is_empty() and book.reminders.size() == 2, "and answered, there is none")
+	keeper.tick(noon + 600 + 599)
+	_check(keeper.showing.is_empty(), "what was put off stays away for its ten minutes")
+	keeper.tick(noon + 1200)
+	_check(not keeper.showing.is_empty() and keeper.showing["title"] == "Call mum" and keeper.prompt.when_label.text == "Today 12:10 (10 min ago)",
+		"and then comes back: \"%s\"" % (keeper.prompt.when_label.text if keeper.prompt != null else ""))
+
+	# While the mate steps aside for a full-screen game, the note waits.
+	stage.paused = true
+	keeper.tick(noon + 1260)
+	_check(keeper.showing.is_empty() and keeper.prompt == null and keeper.waiting() == 1, "while every mate has stepped aside, the note is put away")
+	keeper.tick(noon + 1320)
+	_check(keeper.showing.is_empty(), "and stays away")
+	stage.paused = false
+	keeper.tick(noon + 1380)
+	_check(not keeper.showing.is_empty() and keeper.showing["title"] == "Call mum", "it comes back with the mate")
+
+	# Switched off: from the note...
+	keeper.answer("off", noon + 1400)
+	_check(not app.settings.reminders and not keeper.is_on() and keeper.showing.is_empty() and keeper.prompt == null and keeper.waiting() == 0,
+		"\"Turn reminders off\" on the note switches every reminder off")
+	keeper.tick(noon + 1500)
+	texts = _menu_texts(stage)
+	_check(keeper.showing.is_empty() and not texts[0].begins_with("Done:") and texts.has("Reminders") and texts.has("Reminders and calendar..."),
+		"switched off, no note opens; the switch stays in the menu")
+	app.settings.reminders = true
+	keeper.tick(noon + 1600)
+	_check(not keeper.showing.is_empty() and keeper.showing["title"] == "Call mum", "switched on again, what was not answered is said")
+	# ...or from anywhere else (the menu and the Settings page change the setting).
+	app.settings.reminders = false
+	keeper.tick(noon + 1700)
+	_check(keeper.showing.is_empty() and keeper.prompt == null, "or the switch in the menu and the Settings page")
+	app.settings.reminders = true
+	keeper.tick(noon + 1800)
+	keeper.answer("done", noon + 1800)
+	_check(keeper.showing.is_empty() and book.reminders.size() == 1, "a date that happens once is finished when it is answered")
+	# A reminder that is removed, or switched off, while its note is up takes the note with it.
+	var gone := str(book.add_timer("Gone", 1, false, noon + 1740)["id"])
+	keeper.tick(noon + 1800)
+	var up: bool = not keeper.showing.is_empty() and keeper.showing["title"] == "Gone"
+	book.remove(gone)
+	keeper.tick(noon + 1801)
+	_check(up and keeper.showing.is_empty() and keeper.prompt == null and keeper.waiting() == 0, "a reminder that is removed takes its note with it")
+	var switched := str(book.add_timer("Switched off", 1, false, noon + 1740)["id"])
+	keeper.tick(noon + 1802)
+	up = not keeper.showing.is_empty() and keeper.showing["title"] == "Switched off"
+	book.set_on(switched, false, noon + 1802)
+	keeper.tick(noon + 1803)
+	_check(up and keeper.showing.is_empty() and keeper.prompt == null, "and so does one that is switched off")
+	book.remove(switched)
+	# A timer that repeats does not ring the moment reminders are switched on again.
+	book.add_timer("Water", 30, true, noon + 1800)
+	app.settings.reminders = false
+	keeper.tick(noon + 1900)
+	app.settings.reminders = true
+	keeper.tick(noon + 9000)
+	_check(keeper.showing.is_empty(), "a timer that repeats starts afresh when reminders come back on")
+	keeper.tick(noon + 9000 + 1800)
+	_check(not keeper.showing.is_empty() and keeper.showing["title"] == "Water" and keeper.showing["kind"] == "timer", "and rings after its minutes")
+	keeper.answer("done", noon + 9000 + 1800)
+
+	# With no mate out at all, a reminder waits for one.
+	app.stages.clear()
+	keeper.tick(noon + 9000 + 3600)
+	_check(keeper.showing.is_empty() and keeper.waiting() == 1, "with no mate out, a reminder waits")
+	app.stages.append(stage)
+	keeper.tick(noon + 9000 + 3601)
+	_check(not keeper.showing.is_empty(), "for the first that is")
+	# The mate holding the note is closed: the note goes too, and the next mate out holds it.
+	app.stages.clear()
+	keeper.tick(noon + 9000 + 3602)
+	_check(keeper.showing.is_empty() and keeper.prompt == null, "the note goes with the mate that held it")
+	app.stages.append(stage)
+	keeper.tick(noon + 9000 + 3603)
+	keeper.answer("done", noon + 9000 + 3603)
+	for reminder in book.reminders.duplicate():
+		book.remove(reminder["id"])
+
+	# Calendars: a file...
+	DirAccess.make_dir_recursive_absolute(SCRATCH.path_join("reminders"))
+	var path := SCRATCH.path_join("reminders/team.ics")
+	var team := "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:Review\nDTSTART:20310304T100000\nDTEND:20310304T110000\nLOCATION:Room 2\nURL:https://example.com/review\nEND:VEVENT\nEND:VCALENDAR\n"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(team)
+	file.close()
+	var tuesday := IcsReader.at(2031, 3, 4, 9, 0)
+	var added := keeper.add_file(path, tuesday)
+	_check(added["problem"] == "" and added["events"] == 1 and book.calendars.size() == 1 and book.calendars[0]["name"] == "team"
+		and book.calendars[0]["from"] == ReminderBook.FROM_FILE and int(book.calendars[0]["stamp"]) == int(FileAccess.get_modified_time(path)),
+		"a calendar file is added, under the file's name when it has none of its own")
+	_check(keeper.add_file(SCRATCH.path_join("reminders/none.ics"), tuesday)["problem"] == "no_file", "a file that is not there says so")
+	keeper.tick(tuesday + 49 * 60)
+	_check(keeper.showing.is_empty(), "an event is not said before its ten minutes")
+	keeper.tick(tuesday + 50 * 60)
+	_check(not keeper.showing.is_empty() and keeper.showing["kind"] == "event" and keeper.prompt.title_label.text == "Review"
+		and keeper.prompt.when_label.text == "Today 10:00 - 11:00 (in 10 min)" and keeper.prompt.place_label.visible
+		and keeper.prompt.place_label.text == "Room 2 · team" and keeper.prompt.open_button.visible,
+		"an event of a calendar is said ten minutes before: \"%s\", \"%s\"" % [keeper.prompt.when_label.text if keeper.prompt != null else "",
+		keeper.prompt.place_label.text if keeper.prompt != null else ""])
+	keeper.answer("done", tuesday + 50 * 60)
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(team.replace("SUMMARY:Review", "SUMMARY:Big review").replace("T100000", "T140000").replace("T110000", "T150000"))
+	file.close()
+	var read := [{}]
+	keeper.read_again(book.calendars[0]["id"], func(result: Dictionary) -> void: read[0] = result, tuesday + 3600)
+	_check(read[0]["problem"] == "" and book.upcoming(tuesday + 3600)[0]["title"] == "Big review"
+		and book.upcoming(tuesday + 3600)[0]["start"] == IcsReader.at(2031, 3, 4, 14, 0), "a calendar file that changed is read again")
+	DirAccess.remove_absolute(path)
+	keeper.read_again(book.calendars[0]["id"], func(result: Dictionary) -> void: read[0] = result, tuesday + 3600)
+	_check(read[0]["problem"] == "no_file" and (book.calendars[0]["events"] as Array).size() == 1, "and kept as it was when the file has gone")
+	book.remove_calendar(book.calendars[0]["id"])
+
+	# ...and one from the web, fetched again every few hours.
+	var asked := PackedStringArray()
+	var served := [team]
+	keeper.fetcher = func(address: String, done: Callable) -> void:
+		asked.append(address)
+		if served[0] == "":
+			done.call("not_fetched", "")
+		else:
+			done.call("", served[0])
+	var result := [{}]
+	keeper.add_web("webcal://example.com/team.ics", func(got: Dictionary) -> void: result[0] = got, tuesday)
+	_check(asked == PackedStringArray(["https://example.com/team.ics"]) and result[0]["problem"] == "" and book.calendars.size() == 1
+		and book.calendars[0]["from"] == ReminderBook.FROM_WEB and book.calendars[0]["source"] == "https://example.com/team.ics",
+		"a calendar is fetched from its web address")
+	keeper.add_web("ftp://example.com/team.ics", func(got: Dictionary) -> void: result[0] = got, tuesday)
+	_check(result[0]["problem"] == "bad_address" and asked.size() == 1, "an address that is no web address is not asked for")
+	keeper.tick(tuesday + Reminders.REFRESH_SECONDS - 60)
+	_check(asked.size() == 1, "it is not fetched again too soon")
+	served[0] = team.replace("SUMMARY:Review", "SUMMARY:Review (new room)")
+	keeper.tick(tuesday + Reminders.REFRESH_SECONDS)
+	_check(asked.size() == 2 and book.occurrences(0, IcsReader.FOR_EVER - 1)[0]["title"] == "Review (new room)", "but again after six hours")
+	served[0] = ""
+	keeper.tick(tuesday + 2 * Reminders.REFRESH_SECONDS)
+	keeper.tick(tuesday + 2 * Reminders.REFRESH_SECONDS + 60)
+	_check(asked.size() == 3 and (book.calendars[0]["events"] as Array).size() == 1, "a fetch that fails keeps what there was, and is not tried again at once")
+	keeper.tick(tuesday + 2 * Reminders.REFRESH_SECONDS + Reminders.RETRY_SECONDS)
+	_check(asked.size() == 4, "but half an hour later")
+	keeper.add_web("https://example.com/other.ics", func(got: Dictionary) -> void: result[0] = got, tuesday)
+	_check(result[0]["problem"] == "not_fetched" and book.calendars.size() == 1, "an address that gives nothing adds nothing")
+	served[0] = "<html>Sign in</html>"
+	keeper.add_web("https://example.com/other.ics", func(got: Dictionary) -> void: result[0] = got, tuesday)
+	_check(result[0]["problem"] == "not_a_calendar" and book.calendars.size() == 1, "nor one that gives a web page instead of a calendar")
+	keeper.fetcher = Callable()
+	book.remove_calendar(book.calendars[0]["id"])
+	if not keeper.showing.is_empty():
+		keeper.answer("done", tuesday + 3 * Reminders.REFRESH_SECONDS)
+
+	# The window: the calendar, what is coming up, and the form.
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = noon
+	root.add_child(view)
+	var headers := PackedStringArray()
+	for label in view.day_headers:
+		headers.append(label.text)
+	var library := Calendar.new()
+	_check(view.month_label.text == "March 2031" and headers == PackedStringArray(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+		and view.day_buttons.size() == 42 and view.day_numbers[0] == IcsReader.day_number(2031, 2, 24) and view.day_numbers[41] == IcsReader.day_number(2031, 4, 6)
+		and library.get_weekday(2031, 3, 3) == 1 and view.day_numbers[7] == IcsReader.day_number(2031, 3, 3) and view.master_switch.button_pressed,
+		"the window shows this month, six weeks from Monday: %s, %s" % [view.month_label.text, headers])
+	_check(view.coming_list.item_count == 0 and view.coming_note.visible and view.coming_note.text == "Nothing is coming up in the next 30 days."
+		and not view.everything_button.visible, "with nothing coming up, it says so")
+	view.week_option.select(1)
+	view.week_option.item_selected.emit(1)
+	headers = PackedStringArray()
+	for label in view.day_headers:
+		headers.append(label.text)
+	_check(headers[0] == "Sun" and headers[6] == "Sat" and view.day_numbers[0] == IcsReader.day_number(2031, 2, 23) and view.week_option.selected == 1,
+		"the week can start on Sunday")
+	view.week_option.select(2)
+	view.week_option.item_selected.emit(2)
+	_check(book.options["week_start"] == 1 and view.day_headers[0].text == "Mon", "or on Monday again")
+	view.show_month(2031, 13)
+	_check(view.shown_year == 2032 and view.shown_month == 1 and view.month_label.text == "January 2032", "the month after December is next January")
+	view.show_month(2032, 0)
+	_check(view.shown_year == 2031 and view.shown_month == 12, "and the one before January last December")
+	view.show_month(2031, 3)
+	# The form: a timer...
+	view.title_edit.text = "Stretch"
+	view.kind_option.select(1)
+	view.minutes_spin.value = 45
+	_check(view.add_from_form() == "" and book.reminders.size() == 1 and book.reminders[0]["repeat"] and book.reminders[0]["minutes"] == 45
+		and view.title_edit.text == "" and view.form_status.text == "Added." and view.own_list.item_count == 1
+		and view.own_list.get_item_text(0) == "Stretch   every 45 min (next: Today 12:45)",
+		"the form adds a timer that repeats: \"%s\"" % (view.own_list.get_item_text(0) if view.own_list.item_count > 0 else ""))
+	_check(view.add_from_form() == "no_title" and view.form_status.text == "Say what to remind you of first." and book.reminders.size() == 1, "a reminder with no name is not added, and the form says why")
+	view.title_edit.text = "Docs"
+	view.link_edit.text = "example.com/docs"
+	_check(view.add_from_form() == "bad_link" and view.form_status.text.contains("https://") and book.reminders.size() == 1, "nor one whose link is no web address")
+	# ...and a date, on the day picked in the calendar.
+	view.pick_day(IcsReader.day_number(2031, 3, 14))
+	view.kind_option.select(2)
+	view.hour_spin.value = 15
+	view.minute_spin.value = 30
+	view.repeat_option.select(0)
+	view.link_edit.text = "https://example.com/docs"
+	_check(view.date_label.text == "Fri 14 March 2031" and view.add_from_form() == "" and book.reminders.size() == 2
+		and book.reminders[1]["at"] == IcsReader.at(2031, 3, 14, 15, 30) and book.reminders[1]["link"] == "https://example.com/docs",
+		"a date goes on the day picked in the calendar: %s" % view.date_label.text)
+	var picked := view.day_numbers.find(IcsReader.day_number(2031, 3, 14))
+	_check(view.day_buttons[picked].text == "14\n•" and view.day_buttons[picked].button_pressed and view.day_buttons[picked].tooltip_text == "On this day: 1"
+		and view.day_buttons[picked + 1].text == "15\n" and view.coming_title.text == "On Fri 14 March" and view.coming_list.item_count == 1
+		and view.coming_list.get_item_text(0) == "Fri 14 March 15:30   Docs" and view.everything_button.visible and not view.coming_note.visible,
+		"the day shows a dot, and what is on it: \"%s\"" % (view.coming_list.get_item_text(0) if view.coming_list.item_count > 0 else ""))
+	view.pick_day(IcsReader.day_number(2031, 4, 2))
+	_check(view.shown_month == 4 and view.coming_list.item_count == 0 and view.coming_note.text == "Nothing on this day.", "a day of next month turns the page")
+	view.pick_day(-1)
+	view.show_month(2031, 3)
+	_check(view.coming_title.text == "Coming up" and view.coming_list.item_count == 2 and view.coming_list.get_item_text(0).begins_with("Today 12:45   Stretch")
+		and view.coming_list.get_item_text(1) == "Fri 14 March 15:30   Docs", "with no day picked, what is coming up in the next 30 days")
+	view.hour_spin.value = 11
+	view.title_edit.text = "Too late"
+	_check(view.add_from_form() == "in_the_past" and book.reminders.size() == 2, "a date already gone by is not added")
+	# The switch in the window is the same switch.
+	view.master_switch.button_pressed = false
+	_check(not app.settings.reminders, "the window's switch switches every reminder off")
+	view.master_switch.button_pressed = true
+	_check(app.settings.reminders, "and on")
+	keeper.fetcher = func(_address: String, done: Callable) -> void: done.call("", CALENDAR_FILE)
+	view.add_web("https://example.com/work.ics")
+	_check(view.calendar_list.item_count == 1 and view.calendar_list.get_item_text(0) == "Work, mostly   (from the web, events: 9)"
+		and view.calendar_status.text.begins_with("The calendar was read. Events: 9.") and view.calendar_status.text.contains("Mars/Olympus")
+		and view.calendar_list.get_item_tooltip(0) == "from the web",
+		"a calendar is added from the window, which says what it could not use: \"%s\"" % view.calendar_list.get_item_text(0) if view.calendar_list.item_count > 0 else "")
+	view.add_web("not an address")
+	_check(view.calendar_status.text == Labels.text("remind.problem_bad_address"), "or why it was not")
+	keeper.fetcher = Callable()
+	root.remove_child(view)
+	view.free()
+
+	# The Settings page has the switch too.
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", app.settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	var switch: CheckButton = (page.get("_switches") as Dictionary).get("reminders")
+	_check(switch != null and switch.text == Labels.text("settings.reminders") and switch.button_pressed, "the Settings page has the switch for every reminder")
+	if switch != null:
+		switch.button_pressed = false
+	_check(not app.settings.reminders and not keeper.is_on(), "which switches them off")
+	app.settings.reminders = true
+	studio.free()
+
+	# A build without reminders has none of it.
+	var usual := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["reminders"]))
+	texts = _menu_texts(stage)
+	_check(app.reminders() == null and app.remind == null and not texts.has("Reminders") and not texts.has("Reminders and calendar..."),
+		"a build without reminders has no reminders, and nothing about them in the menu")
+	app.open_reminders()
+	_check(app.reminders_view == null, "nor the window")
+	BuddyConfig.use(usual)
+	_check(app.reminders() != null and app.reminders().book.reminders.is_empty(), "and a build with them makes them again")
+
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
 func _test_languages() -> void:
 	print("Languages")
 	var codes := []
@@ -2182,7 +3088,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|seek|race|fish)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -3653,15 +4559,15 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "hide_and_seek", "hide_and_seek_mates",
-		"racing", "fishing"]), "and offers the player no switch for them: %s" % [shown])
+	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
+		"hide_and_seek_mates", "racing", "fishing"]), "and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
 	shown.clear()
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "hide_and_seek",
+		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
 			"hide_and_seek_mates", "racing", "fishing"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
@@ -3741,6 +4647,7 @@ func _test_features() -> void:
 		"feeding": ["a treat", "Treats", "crumbs", "iddle-click", "biscuit", "Cupcake", "full up", "arrot"],
 		"moods": ["Moods", "dizzy", "full up"],
 		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
+		"reminders": ["Reminders and calendar", "calendar file", ".ics", "Turn reminders off", "reminders.json", "webcal"],
 		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
 		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
 		"achievements": ["chievement"],

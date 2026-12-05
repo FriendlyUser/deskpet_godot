@@ -115,6 +115,7 @@
     "trampoline": true,
     // Each buddy can remind the player to take a break.
     "break_reminders": true,
+    "reminders": true,
     // "Play hide and seek" in a mate's menu: it hides behind one of 3 to 6 bushes, and the player
     // finds it.
     "hide_and_seek": true,

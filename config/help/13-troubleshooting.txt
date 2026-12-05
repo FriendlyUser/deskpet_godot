@@ -34,5 +34,10 @@ The program is not signed with a certificate, so Windows SmartScreen or macOS Ga
 ## A buddy walked off the screen
 That happens when a screen it was on is unplugged. Click {app}'s icon by the clock (the tray, or the menu bar on a Mac) and choose **Call the mates back**.
 
+@if reminders
+## A reminder did not show
+Check that **Reminders** is ticked in a buddy's menu, and that the reminder, or its calendar, is not marked "(off)" in **Reminders and calendar...** A note waits while a full-screen game or video is in front. {app} has to be running, too: what a calendar had on while it was closed is not said afterwards, unless it is still going on or started less than an hour ago. If the times of a calendar are an hour or more out, its file did not say which time zone they are in: the window names those zones when the calendar is added.
+
+@end
 ## Still stuck?
 The log, `buddy-studio-desktop.log` in `{user_folder}`, says what went wrong. Write to {author} at [{email}](mailto:{email}) and include it.

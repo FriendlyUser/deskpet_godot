@@ -45,6 +45,13 @@ everything needed to make, change, brand and ship buddies of your own:
   give it fishing clips too.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
+- **Reminders and a calendar**: start a timer, set a date, or add your own calendar (a calendar
+  file, `.ics`, or the web address your calendar gives for subscribing to it), and when something
+  is due a buddy hops and holds up a note saying what it is, until you answer it: **Done**,
+  **In 10 min**, **Open the link** or **Turn reminders off**. Right-click a buddy >
+  **Reminders and calendar...** shows the month, what is coming up, your reminders and your
+  calendars. One switch (on the note, in the menu, in Settings) turns every reminder off. The
+  month is laid out by [calendar-library](https://github.com/peterhoglund/calendar-library).
 - **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
   computer's (or Steam's) language or the one chosen on the Settings page. The help pages stay in
   English.
@@ -483,6 +490,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
 | **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
+| **Reminders and calendar** | The switch for every reminder (timers, dates and calendar events), and **Reminders and calendar...**, which opens the window they are made in. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
 | **Language** | English, 简体中文, 日本語, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -589,6 +597,12 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
   platform.gd          what this device can do (a computer, or a phone with fewer features)
   achievements.gd      the achievements: counts what happens, unlocks, saves
   break_reminders.gd   each buddy's break reminder: the timing, and having its mate remind
+  reminders.gd         reminders: a mate holds up a note when a timer, a date or a calendar
+                       event is due, and waits for an answer
+  reminder_book.gd     what there is to be reminded of (timers, dates, calendars), what is due
+                       and what is coming up; saved in reminders.json
+  ics_reader.gd        reads calendar files (.ics): events, how they repeat, time zones
+  reminder_text.gd     dates and times in words, in the app's language
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
   tray_icon.gd, autostart.gd
                        the icon by the clock, and "Start when I log in"
@@ -633,9 +647,15 @@ ui/                    the windows: one MateStage per mate, its MateView, the me
   mate_room.gd         the room the mates share on a phone (and with --inside)
   hide_and_seek_view.gd, bush_art.gd
                        the bushes, each in a window of its own, and how they are drawn
+  reminder_prompt.gd, reminders_view.gd
+                       the note a mate holds up, and the Reminders window (the month, what is
+                       coming up, the user's reminders and calendars)
   fishing_view.gd, fishing_art.gd
                        the pond and the catches, each in a window of its own, and how they,
                        the rod, the line and the float are drawn
+addons/calendar_library/
+                       lays out the month of the Reminders window (MIT, by peterhoglund; see
+                       its README for the one change made to it)
 art/                   pictures the app draws that are not a buddy's: the bushes, the pond, the
                        boot and the coin, each folder with the script that made them in _source
 characters/            the characters that come with the app
@@ -891,8 +911,10 @@ features work, are in
 ## Open-source licenses
 
 Buddy Studio Desktop is built with the Godot engine (MIT license) and the libraries inside it,
-and, for DesktopWatch, godot-cpp (MIT) and on Windows the MinGW-w64 and GCC runtimes. All their
-notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), on the app's Help > Open-source
+and, for DesktopWatch, godot-cpp (MIT) and on Windows the MinGW-w64 and GCC runtimes. The month of
+the Reminders window is laid out by peterhoglund's
+[calendar-library](https://github.com/peterhoglund/calendar-library) (MIT), in
+`addons/calendar_library`. All their notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), on the app's Help > Open-source
 licenses page, and next to the program in every desktop build. Regenerate the file with
 `godot --headless -s tools/write_notices.gd` after changing Godot or adding an add-on.
 
