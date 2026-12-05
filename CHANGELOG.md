@@ -1,5 +1,82 @@
 # Changelog
 
+## Unreleased: perching, hats and colours, timers, five more languages, and Godot 4.8 RC 2
+
+### New
+- **Perching: the mates climb onto other programs' windows and ride along on them.** A mate stands
+  on the top edge of another program's window. It lands there when it falls, or is let go of, just
+  inside a title bar. It walks, sits, dances and naps up there, and rides along when the window
+  moves. It falls off when the window goes, jumps away or is covered where it stands. Now and then
+  it climbs up by itself (up a window's side, or with a run and a leap) and gets down again after a
+  while. Its menu has **Climb onto a window** and **Get down**. With no windows about, a mate does
+  just what it did before. It needs the other programs' windows, which the app can see on Windows
+  and on Linux under X11 (`DesktopWatch` 1.2.0 lists them). Elsewhere (a Mac, Wayland, a phone, the
+  web) the switch on the desktop card, the help and the achievement leave it out.
+- **Window Seat**, a new achievement for a buddy's first time up on another window, with a counter
+  of perches. Steam now has 37 achievements.
+- **Hats and colours.** Each mate can wear one of ten hats drawn in code (a party hat, a crown, a top
+  hat, a cowboy hat, a witch's hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a
+  bow). It can also be shown in one of seven colour variants (rose, gold, mint, sky, lilac, midnight,
+  snow). Both are in its menu (**Hat** and **Colour**, next to **Size**) and on the Settings page's
+  This mate card, and are saved with it. On a picture buddy, the top of its head is found in every
+  frame as the pictures are read, so the hat stays on in every move, toy and trick. The hat leans,
+  spins and turns round with the mate, and the race shows each racer's hat. A colour variant turns
+  the buddy's main colour to the variant's and moves its other colours by as much, but leaves skin,
+  outlines and highlights alone. `character.json` can put a clip's hat right (`"hats"`,
+  `"hatWidth"`, `"hatUnder"`, `"skin"`, `"mainColour"`), and `--hat` and `--colour` try one for a
+  run.
+- **Timers and focus sessions.** **Timer**, next to **Remind me to take breaks** in a mate's menu,
+  starts a timer of 1 to 60 minutes, or one for tea (4 minutes), pasta (10) or a power nap (20,
+  which the mate naps through too). A chip above the mate's head counts it down. When the time is
+  up, the mate dances and says so, and rings again every minute (five times at most) until it is
+  clicked. A focus session is a stretch of focus, then a break, again and again: 25 and 5 minutes to
+  begin with, set on the Settings page's new Timers card. The break reminders wait while one runs.
+  The menu counts the day's finished stretches, and the count is saved. Also `--timer <minutes>`.
+- **Five new languages: Traditional Chinese, Korean, German, Spanish and French**, for every text the
+  app shows and for what Steam friends see (with a file of its own for Latin American Spanish). An
+  AI translated them, and a second pass read them through and corrected them. Native speakers have
+  not checked them yet, and the files say so. The About page names every translation the AI made.
+
+### Fixed
+- **Quitting a few frames after the start could hang Godot.** Godot's own ways out
+  (`--quit-after`, a script's quit) skipped the app's own, so clips still being read could hang
+  Godot as it shut down (3 times in 3 with `--quit-after 20`). The background work now finishes as
+  the main window goes, however the app ends.
+- **A mate stepped aside for a full-screen game came back over it** when a stretch of focus ended,
+  or the settings changed in any other way. Called back, or moved into the main window, it could
+  also stay hidden when it was clear of the game. Made bigger just clear of a game, it stayed over
+  the game until the settings next changed (that was so before this branch, too). The app now goes
+  by where each window is going.
+- **Chinese in traditional characters** now gets the Traditional Chinese translation, and Chinese
+  is chosen by its script before its region.
+- **The web build no longer picks Chinese, Japanese or Korean by itself.** A browser lets Godot use
+  none of the system's fonts, so those languages show as boxes there. They can still be chosen on
+  the Settings page.
+- Two Settings captions in Japanese were cut off. They have shorter words now.
+
+### Faster
+- **The translations are read by Godot's own JSON reader.** Finding the languages and reading the
+  one in use took 29 ms at each start (44 ms on a Japanese machine), and takes 2.1 ms (3.8 ms).
+- **A timer's chip costs no more drawing than the mate standing about.** It changes at most once a
+  second and is drawn with the mate's next picture. Measured with `tools/perf/measure_cpu.py`
+  (llvmpipe, best of 3 runs of 30 s): Kori 9.0% of a core still and 9.0% with a timer counting
+  down, Remix 11.6% and 11.9%. A mate in a hat and a colour is drawn exactly as often as one without.
+
+### Changed
+- **Made with Godot 4.8 RC 2** instead of RC 1. The automatic build uses it (`GODOT_STATUS`), and the
+  README links to it. RC 2 only fixes bugs, and the project needed no change for it.
+
+### Checked
+- On Godot 4.8 RC 2: the 1786 headless checks, none leaving anything behind at exit; the desktop
+  tour (196); the quit check (3 rounds of 3); and the command-line check (75). The check of the
+  other programs' windows needs a window manager under Xvfb, and runs in the automatic build.
+- **The race's name tags stay a little above each racer's head**, as before hats came, whatever hat
+  it wears. Written above the hat, a tag in an inner lane went up into the line of the tag beside
+  it in the race window's usual size; kept inside the window, the tags of racers side by side on
+  the far straight of a wide window were all written on one line. A new check draws three racers
+  side by side there, at 640x400 and at 1920x700, and wants their tags a lane apart. It fails with
+  either of the other two rules.
+
 ## Unreleased: nothing kept that is not needed, and more of Godot 4.8
 
 ### Fixed
