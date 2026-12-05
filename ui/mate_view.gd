@@ -461,10 +461,54 @@ func alert_point() -> Vector2:
 	return feet_in_window() - Vector2(0.0, (brain.body.y + 1.2 + hat_room()) * character_height)
 
 
+## The box round what shows above the mate's head, in the window's pixels, in a window
+## [param room] in size: its note while one shows, or else its timer's chip ([method
+## shows_timer]). It has no size while there is neither. ([Reminders] holds its own note up clear
+## of it: see [method MateStage.body_and_above_on_screen].)
+func above_head(room: Vector2) -> Rect2:
+	if brain == null or character == null:
+		return Rect2()
+	if _note_left > 0.0:
+		return _lay_out_note(feet_in_window(), character_height, room)[0]
+	if shows_timer():
+		return TimerChip.box(timer, chip_point(), character_height, room)
+	return Rect2()
+
+
 ## Draws the note from announce() above the mate's head, inside the window, fading in and out.
 func _draw_note(feet: Vector2, h: float) -> void:
 	var font := ThemeDB.fallback_font
-	var room := get_viewport_rect().size
+	var laid_out := _lay_out_note(feet, h, get_viewport_rect().size)
+	var box: Rect2 = laid_out[0]
+	var title_size: int = laid_out[1]
+	var text_size: int = laid_out[2]
+	var lines: int = laid_out[3]
+	var alpha := clampf(minf(_note_age * 4.0, _note_left * 2.0), 0.0, 1.0)
+	if _note_box == null:
+		_note_box = StyleBoxFlat.new()
+		_note_box.set_corner_radius_all(8)
+		_note_box.set_border_width_all(2)
+	_note_box.bg_color = Color(0.106, 0.114, 0.227, 0.94 * alpha)
+	_note_box.border_color = Color(1.0, 0.82, 0.4, alpha)
+	draw_style_box(_note_box, box)
+	var x := box.position.x + 9.0
+	var inner := box.size.x - 18.0
+	draw_string(font, Vector2(x, box.position.y + 6.0 + title_size), _note_title, HORIZONTAL_ALIGNMENT_CENTER,
+			inner, title_size, Color(1.0, 0.82, 0.4, alpha))
+	if lines == 1:
+		draw_string(font, Vector2(x, box.position.y + 8.0 + title_size + text_size), _note_text, HORIZONTAL_ALIGNMENT_CENTER,
+				inner, text_size, Color(1, 1, 1, alpha))
+	else:
+		draw_multiline_string(font, Vector2(x, box.position.y + 8.0 + title_size + font.get_ascent(text_size)), _note_text,
+				HORIZONTAL_ALIGNMENT_CENTER, inner, text_size, NOTE_LINES, Color(1, 1, 1, alpha))
+
+
+# Where the note goes and how big it is written, for a mate [param h] pixels tall with its feet at
+# [param feet], in a window [param room] in size: [its box, the size of its title, the size of its
+# text, how many lines the text takes]. (Worked out apart from the drawing, so that what is held up
+# beside the mate can keep clear of it: see above_head.)
+func _lay_out_note(feet: Vector2, h: float, room: Vector2) -> Array:
+	var font := ThemeDB.fallback_font
 	var widest := minf(room.x - 8.0, maxf(3.0 * h, 220.0))
 	var title_size := clampi(roundi(h * 0.075), 10, 16)
 	var text_size := clampi(roundi(h * 0.1), 12, 20)
@@ -485,21 +529,4 @@ func _draw_note(feet: Vector2, h: float) -> void:
 	var size := Vector2(minf(maxf(title_w, text_w) + 18.0, widest), title_size + text_h + 16.0)
 	var top := feet.y - (brain.body.y + 1.3 + hat_room()) * h - size.y
 	var box := Rect2(Vector2(clampf(feet.x - size.x / 2.0, 4.0, maxf(4.0, room.x - size.x - 4.0)), maxf(4.0, top)), size)
-	var alpha := clampf(minf(_note_age * 4.0, _note_left * 2.0), 0.0, 1.0)
-	if _note_box == null:
-		_note_box = StyleBoxFlat.new()
-		_note_box.set_corner_radius_all(8)
-		_note_box.set_border_width_all(2)
-	_note_box.bg_color = Color(0.106, 0.114, 0.227, 0.94 * alpha)
-	_note_box.border_color = Color(1.0, 0.82, 0.4, alpha)
-	draw_style_box(_note_box, box)
-	var x := box.position.x + 9.0
-	var inner := box.size.x - 18.0
-	draw_string(font, Vector2(x, box.position.y + 6.0 + title_size), _note_title, HORIZONTAL_ALIGNMENT_CENTER,
-			inner, title_size, Color(1.0, 0.82, 0.4, alpha))
-	if lines == 1:
-		draw_string(font, Vector2(x, box.position.y + 8.0 + title_size + text_size), _note_text, HORIZONTAL_ALIGNMENT_CENTER,
-				inner, text_size, Color(1, 1, 1, alpha))
-	else:
-		draw_multiline_string(font, Vector2(x, box.position.y + 8.0 + title_size + font.get_ascent(text_size)), _note_text,
-				HORIZONTAL_ALIGNMENT_CENTER, inner, text_size, NOTE_LINES, Color(1, 1, 1, alpha))
+	return [box, title_size, text_size, lines]

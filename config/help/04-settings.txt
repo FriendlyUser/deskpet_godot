@@ -53,6 +53,9 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @if timers
 | **Timers** | How long a focus session's stretches of focus and its breaks last, and how to start a timer. |
 @end
+@if reminders
+| **Reminders and calendar** | The switch for every reminder, and **Reminders and calendar...**, which opens the window with your reminders and your calendars. |
+@end
 @if perching
 | **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Perch on other windows** (Windows and Linux), **Save power on battery**, **Interface size**, and **Start when I log in**. |
 @end
@@ -120,6 +123,36 @@ Pick a buddy at the top of the card, switch on **Remind me to take breaks**, and
 @if break_reminders
 While a focus session runs, the break reminders wait, and the **Break reminders** card says so.
 @end
+@end
+@if reminders
+
+## Reminders and calendar
+A buddy can remind you of anything at a set time: in so many minutes from now, on a day at a time, or before an event of your own calendar. When something is due, a buddy hops and holds up a note saying what it is. The note stays until you answer it: **Done**; **In 10 min**, and it comes back then; **Open the link**, when the reminder has one (that answers it too); or **Turn reminders off**. Things due together are shown one after the other.
+
+Right-click a buddy > **Reminders and calendar...** opens the window (so does the button on this card). In it:
+- **New reminder**: say what to be reminded of, and when. **Once, in so many minutes** and **Again and again, every so many minutes** count the minutes from now; one that repeats counts again from when you answered it. **On a day, at a time** is a date: click the day in the calendar first, then set the time, and whether it repeats (every day, every weekday, every week, month or year). **Link to open** is a web address the note can open for you.
+- **Calendar**: a month at a time, with a dot on each day that has something on it. Click a day to see what is on it; click it again for everything.
+- **Coming up**: what happens in the next 30 days, soonest first.
+- **Your reminders**: each can be switched off by itself, or removed. To change one, remove it and add it again.
+- **Calendars**: **Add a calendar file...** takes a calendar file (.ics), which every calendar app can save or export. **Add from a web address...** takes the address your calendar gives for subscribing to it (https:// or webcal://), and fetches it again every six hours. A calendar's events show in the calendar and in **Coming up**, and a buddy reminds you of each one. A file you save again in the same place is read again the next time {app} starts, or when you press **Read again**. Each calendar can be switched off by itself, or removed; {app} only ever reads a calendar, and never changes it.
+@if dropped_files
+- Dropping a calendar file on a buddy adds it too.
+@end
+- **When to say it**: how long before a calendar event starts (10 minutes, unless you choose otherwise), at what time of day an event that lasts all day is said (9 in the morning), how long a note you put off stays away, and the day your weeks start on.
+
+A note opens only when all of this is so: reminders are switched on, something is due, and a buddy is out to say it. With several buddies out, one with nothing else on says it, and not one that has a note above its head already. While the buddies step aside for a full-screen game or video, the note waits, and opens when they are back. Nothing that was due before you added a calendar is ever said, nor an event that started more than an hour ago and is over. A date of your own that happens once is said however late, the next time {app} is running. A link is opened only when you press **Open the link**, and only if it is a web address, so a calendar file from someone else cannot start a program.
+
+Switching them off takes one click: **Turn reminders off** on any note, the **Reminders** tick in a buddy's menu, or the switch on this card and in the window. Everything is kept, and nothing is said until you switch them on again.
+@if timers
+
+A reminder is for something with a name: a thing to do, a day, a calendar. To only count some minutes down, a buddy's own timer is quicker (right-click it > **Timer**), and shows the time left on a chip above its head. The two get on: a reminder's note is held up clear of that chip, a buddy napping through a timer is left asleep while another can say the reminder, and reminders are said during a focus session too.
+@end
+@if hide_and_seek
+
+A buddy hiding in a game of hide and seek is left to play while another buddy can say the reminder. With no other buddy out, the game ends, so that the note can be seen.
+@end
+
+What to know about calendar files: the alarms set inside one are not used ({app} has its own **When to say it**); an event that repeats in a way {app} does not know (every hour, say) is shown on its first date only, and the window tells you how many there were; times written for another time zone are worked out from the rules the file itself gives for that zone, and taken as this computer's time when it gives none (the window names those zones). Your reminders are kept on this computer in `reminders.json`, with a copy of each calendar beside it (see *Where your files are*). The address of a web calendar is kept there as you gave it, and anyone who has that address can read the calendar, so look after that file as you would the address.
 @end
 
 ## Floor height

@@ -160,6 +160,18 @@ func _build() -> void:
 	var config := BuddyConfig.current()
 	var breaks := app.break_reminders()  # (null while the build has none)
 
+	var keeper := app.reminders()  # (null while the build has none)
+	if keeper != null and keeper.is_on() and not keeper.showing.is_empty():
+		# A reminder is waiting for an answer: the answers come first, here too (the note a mate
+		# holds up has the same buttons).
+		var about := keeper.showing
+		var title := str(about["title"]) if str(about["title"]) != "" else Labels.text("remind.no_title")
+		_add_item(menu, Labels.text("menu.remind_done", {"title": title.left(40)}), func() -> void: keeper.answer("done"))
+		if str(about["link"]) != "":
+			_add_item(menu, Labels.text("remind.open"), func() -> void: keeper.answer("open"))
+		_add_item(menu, Labels.text("menu.remind_snooze", {"minutes": int(keeper.book.options["snooze"])}),
+			func() -> void: keeper.answer("snooze"))
+		menu.add_separator()
 	if _add_timer_answers(menu):
 		menu.add_separator()  # (a timer rings, or a focus session calls: the answers come first)
 	elif _stage.reminding() and not _stage.ringing() and breaks != null:
@@ -225,6 +237,11 @@ func _build() -> void:
 		var on: bool = BreakReminders.settings_for(settings, id)["on"]
 		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
 	_add_timers(menu)
+	if keeper != null:
+		# Reminders: the one switch for all of them, and the window with the calendar.
+		_add_check(menu, Labels.text("menu.reminders"), settings.reminders,
+			func() -> void: app.set_reminders(not settings.reminders))
+		_add_item(menu, Labels.text("menu.reminders_open"), app.open_reminders)
 	menu.add_separator()
 
 	var characters := _add_submenu(menu, Labels.text("menu.character"))

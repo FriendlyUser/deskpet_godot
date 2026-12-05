@@ -266,6 +266,13 @@ func answer(brain: MateBrain) -> void:
 			skip(brain)
 
 
+## True while [param brain]'s mate sleeps through the power nap it has a timer for. ([Reminders]
+## leaves such a mate asleep while another can hold its note up.)
+func napping(brain: MateBrain) -> bool:
+	var countdown := of(brain)
+	return countdown != null and _napping(countdown)
+
+
 ## True while the mate with [param brain] waits for an answer: a timer that rang and was not
 ## stopped, a focus session's call to take a break while it shows, and the wait for the player
 ## after a break. (Its menu then starts with the answers.)

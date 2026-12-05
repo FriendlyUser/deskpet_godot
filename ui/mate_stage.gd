@@ -535,6 +535,26 @@ func _body_rect() -> Rect2:
 	return Rect2(feet.x - half_w, top, 2.0 * half_w, feet.y + 0.1 * h - top)
 
 
+## The rectangle around the character where it is seen: in screen pixels on the desktop, in the
+## window's own inside a room. ([Reminders] holds its note up above it.)
+func body_on_screen() -> Rect2i:
+	var body := _body_rect()
+	body.position += view.origin  # (zero inside a room)
+	return Rect2i(body)
+
+
+## [method body_on_screen] together with what shows above the mate's head, a note or its timer's
+## chip ([method MateView.above_head]). [Reminders] holds its own note up clear of all of it, so
+## that it covers neither.
+func body_and_above_on_screen() -> Rect2i:
+	var body := _body_rect()
+	var above := view.above_head(Vector2(window.size) if window != null else view.get_viewport_rect().size)
+	if above.has_area():
+		body = body.merge(above)
+	body.position += view.origin  # (zero inside a room)
+	return Rect2i(body)
+
+
 ## Where the pointer (or finger) is, in the units the brain works in: screen pixels on the
 ## desktop, the window's own inside a room.
 func _pointer() -> Vector2:

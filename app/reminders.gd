@@ -1,0 +1,489 @@
+class_name Reminders
+extends Node
+## REMINDERS: when a timer runs out or a date comes up, a mate hops, holds up a note saying
+## what it is, and waits for an answer.
+##
+## What there is to be reminded of is kept in the [ReminderBook] ([member book]): the user's own
+## timers and dates, and the events of the calendars (.ics files) they added. This node looks at
+## it once a second ([method tick]) and shows what is due, one thing at a time, in a
+## [ReminderPrompt] above a mate. The note stays until it is answered ([method answer]): done,
+## again in a few minutes, open the link, or switch reminders off.
+##
+## [b]When a note opens.[/b] Only when all of this holds:
+## [br]- reminders are switched on ([member AppSettings.reminders], and the build has them: see
+##   [Features]). They are switched off from a mate's menu, the Settings page, the calendar, or
+##   the note itself;
+## [br]- something is due (see [method ReminderBook.due] for what is, and what is too old);
+## [br]- a mate is out on the desktop to say it. While every mate is stepping aside for a
+##   full-screen game or video, the note waits, and opens when one is back. With several out, one
+##   that has nothing else on says it: not one with a note above its head already, one hiding in
+##   a game of hide and seek, or one napping through a power nap ([Timers]). The note is held up
+##   clear of a timer's chip and of any other note ([method MateStage.body_and_above_on_screen]);
+## [br]- no other note is open: the next one opens when this one is answered. (A note whose
+##   reminder or calendar is removed or switched off meanwhile is put away.)
+## A link is only ever opened when the user presses "Open the link", and only a web address
+## (http or https): a calendar file from elsewhere cannot start a program.
+##
+## [b]Calendars from the web[/b] are fetched again every [constant REFRESH_SECONDS], and a
+## calendar file that changed on disk is read again when the app starts.
+##
+## The app makes one of these, unless the build leaves reminders out
+## ([method BuddyDesktopApp.reminders]).
+
+## The note opened or closed, or what is waiting changed.
+signal prompt_changed
+
+## How often, at the least, the book is asked what is due, in seconds. (It is asked at once when
+## the book changes, and at the moment the next thing is known to be due.)
+const LOOK_SECONDS := 30
+## How often a calendar from the web is fetched again, and how long after a fetch that failed
+## it is tried again, in seconds.
+const REFRESH_SECONDS := 6 * 3600
+const RETRY_SECONDS := 30 * 60
+## What a mate does to catch the eye (see [method MateBrain.remind]).
+const ACT := BreakReminders.ACT_HOP
+## How far above the mate the note floats, in points.
+const GAP := 8.0
+
+## The app whose mates say the reminders.
+var app: BuddyDesktopApp
+## What there is to be reminded of. (Tests give it one of their own before [method tick].)
+var book: ReminderBook
+## What the note that is open is about (one of [method ReminderBook.due]); empty when none is.
+var showing := {}
+## The note that is open, or null.
+var prompt: ReminderPrompt
+## For tests: called instead of fetching from the web, with the address and a Callable to call
+## back with (problem, text).
+var fetcher := Callable()
+## For tests: called with the link instead of opening it in the browser.
+var opener := Callable()
+
+var _timer: Timer
+var _holder: Node  # the note's window (on the desktop) or layer (in a room)
+var _stage: MateStage  # the mate holding the note
+var _due: Array[Dictionary] = []
+var _seen_version := -1
+var _look_at := 0
+var _was_on := false
+var _was_away := false
+var _fetching := {}  # calendar id -> true while its address is being fetched
+var _tried := {}  # calendar id -> when it was last fetched or tried (UTC)
+var _placed := Vector2i(-1000000, -1000000)
+
+
+func _ready() -> void:
+	open_book()
+	_timer = Timer.new()
+	_timer.wait_time = 1.0
+	_timer.timeout.connect(tick)
+	add_child(_timer)
+	_timer.start()
+	set_process(false)
+
+
+func _exit_tree() -> void:
+	_close_prompt()
+
+
+## Reads the saved book (unless one was given), and its calendars in the background.
+func open_book() -> void:
+	if book != null:
+		return
+	if app == null or not app.settings.persist:
+		book = ReminderBook.new()
+		book.persist = false
+		book.clock_bias = ReminderBook.bias()
+		return
+	book = ReminderBook.load_from_disk(false)
+	for calendar in book.calendars:
+		var id: String = calendar["id"]
+		var text := book.calendar_text(id)
+		var done := func(read: Variant) -> void:
+			var mine := book.find_calendar(id)
+			if not mine.is_empty() and read is Dictionary:
+				book.take_read(mine, read)
+				_read_changed_file(mine)
+		if app.jobs != null:
+			app.jobs.run(func() -> Dictionary: return IcsReader.read(text), done, "reading a calendar")
+		else:
+			done.call(IcsReader.read(text))
+
+
+# A calendar file that changed since it was read (the user saved it again from their calendar
+# app) is read again.
+func _read_changed_file(calendar: Dictionary) -> void:
+	if calendar["from"] != ReminderBook.FROM_FILE or not FileAccess.file_exists(calendar["source"]):
+		return
+	if int(FileAccess.get_modified_time(calendar["source"])) != int(calendar["stamp"]):
+		read_again(calendar["id"])
+
+
+## True while reminders are switched on (and the build has them).
+func is_on() -> bool:
+	return app != null and Features.on("reminders", app.settings)
+
+
+## Switches every reminder on or off, and remembers it.
+func set_on(on: bool) -> void:
+	if app == null or app.settings.reminders == on:
+		return
+	app.settings.reminders = on
+	app.settings.save()
+	tick()
+
+
+## How many things are due and not answered yet (the one on the note among them).
+func waiting() -> int:
+	return _due.size()
+
+
+## Looks at what is due at [param at_time] (now, when left out), and shows it. Called once a
+## second; tests call it by hand.
+func tick(at_time: int = -1) -> void:
+	if app == null or book == null:
+		return
+	if at_time < 0:
+		book.clock_bias = ReminderBook.bias()
+	var now := at_time if at_time >= 0 else ReminderBook.now()
+	var on := is_on()
+	if on != _was_on:
+		_was_on = on
+		if on:
+			# (Just started, or switched on again: a new start for the timers that repeat.)
+			book.wake(now)
+			_seen_version = -1
+		else:
+			_due = []
+			_close_prompt()
+	if not on:
+		return
+	_fetch_what_is_old(now - book.clock_bias)
+	if not showing.is_empty():
+		if not book.wanted(showing):
+			# What the note is about was removed or switched off meanwhile: nothing to answer.
+			_close_prompt()
+			_seen_version = -1
+		elif not is_instance_valid(_stage) or not app.stages.has(_stage) or _stage.paused or _stage.brain == null:
+			# The mate holding the note is gone, or has stepped aside for a full-screen game: the
+			# note is put away, and comes back with the next mate that is out.
+			_close_prompt()
+		else:
+			_nudge_when_back()
+			return
+	if book.version != _seen_version or now >= _look_at:
+		_seen_version = book.version
+		_due = book.due(now)
+		var next := book.next_due(now, LOOK_SECONDS)
+		_look_at = next if next >= 0 else now + LOOK_SECONDS
+	if _due.is_empty():
+		return
+	var stage := _free_stage()
+	if stage != null:
+		_open_prompt(_due[0], stage, now)
+
+
+# The mate that says the next reminder: the first one out on the desktop with nothing else on (see
+# _busy), or failing that the first one out.
+func _free_stage() -> MateStage:
+	var busy: MateStage = null
+	for stage in app.stages:
+		if not is_instance_valid(stage) or stage.brain == null or stage.character == null or stage.paused:
+			continue
+		if not _busy(stage):
+			return stage
+		if busy == null:
+			busy = stage
+	return busy
+
+
+# True while [param stage]'s mate has something else on that a reminder would get in the way of, so
+# that another mate says it if there is one: a note above its head (a break reminder, a timer
+# ringing, an achievement), a game of hide and seek, or a power nap it has a timer for.
+func _busy(stage: MateStage) -> bool:
+	var brain := stage.brain
+	return stage.view.announcing() or brain.hidden \
+			or (app.hide_and_seek != null and app.hide_and_seek.has_player(brain)) \
+			or (app.timers != null and app.timers.napping(brain))
+
+
+# A user who was away when the note opened is shown it again, by a hop, when they are back.
+func _nudge_when_back() -> void:
+	var idle := DesktopInfo.seconds_since_input()
+	var away := idle >= BreakReminders.AWAY_SECONDS
+	if _was_away and not away and idle >= 0.0:
+		_stage.brain.remind(ACT)
+	_was_away = away
+
+
+# ---- The note -----------------------------------------------------------------------------------
+
+func _open_prompt(what: Dictionary, stage: MateStage, now: int) -> void:
+	_close_prompt(false)
+	if app.hide_and_seek != null and app.hide_and_seek.has_player(stage.brain):
+		# The only mate out is in a game of hide and seek: the game ends, so that it can be seen to
+		# say it (a timer that rings does the same, see Timers).
+		app.stop_hide_and_seek()
+	showing = what
+	_stage = stage
+	prompt = ReminderPrompt.new()
+	prompt.fill(what, stage.character.display_name, now, _due.size() - 1, int(book.options["snooze"]))
+	prompt.answered.connect(answer)
+	if app.room != null or stage.inside:
+		var layer := CanvasLayer.new()
+		layer.layer = 8  # above the mates, below the race and the Settings page
+		layer.add_child(prompt)
+		_holder = layer
+		add_child(layer)
+	else:
+		var window := Window.new()
+		window.title = Labels.app_name()
+		window.transparent = true
+		window.transparent_bg = true
+		window.borderless = true
+		window.unresizable = true
+		window.unfocusable = true  # (it never takes the keyboard from what the user is typing in)
+		window.always_on_top = true
+		window.size = Vector2i(8, 8)
+		window.add_child(prompt)
+		_holder = window
+		add_child(window)
+		if DesktopInfo.can_hide_from_taskbar() and app.settings.hide_from_taskbar:
+			DesktopInfo.set_in_taskbar(window, false)
+	_placed = Vector2i(-1000000, -1000000)
+	_was_away = DesktopInfo.seconds_since_input() >= BreakReminders.AWAY_SECONDS
+	_place_prompt()
+	set_process(true)
+	stage.brain.remind(ACT)
+	# (What it says is the user's own business: only the kind goes in the log.)
+	Log.info("A reminder is showing (%s)" % what["kind"])
+	prompt_changed.emit()
+
+
+func _close_prompt(tell: bool = true) -> void:
+	var was_open := not showing.is_empty()
+	showing = {}
+	_stage = null
+	prompt = null
+	if _holder != null and is_instance_valid(_holder):
+		_holder.queue_free()
+	_holder = null
+	set_process(false)
+	if was_open and tell:
+		prompt_changed.emit()
+
+
+func _process(_delta: float) -> void:
+	_place_prompt()
+
+
+# Keeps the note just above the mate holding it and anything that shows above its head (beside it
+# where there is no room above), inside the screen the mate is on.
+func _place_prompt() -> void:
+	if prompt == null or not is_instance_valid(_stage) or _stage.brain == null:
+		return
+	# (Clear of the mate, and of what shows above its head: a note, or its timer's chip.)
+	var body := _stage.body_and_above_on_screen()
+	if _holder is Window:
+		var window := _holder as Window
+		var scale := Platform.ui_scale_on(_stage.screen())
+		var size := Vector2i((prompt.get_combined_minimum_size() * scale).ceil())
+		if not is_equal_approx(window.content_scale_factor, scale):
+			window.content_scale_factor = scale
+		if window.size != size:
+			window.size = size
+			prompt.position = Vector2.ZERO
+			prompt.size = Vector2(size) / scale
+		var at := place_for(body, size, DisplayServer.screen_get_usable_rect(_stage.screen()), roundi(GAP * scale))
+		if at != _placed:
+			_placed = at
+			window.position = at
+	else:
+		var size := Vector2i(prompt.get_combined_minimum_size().ceil())
+		var room := Rect2i(Vector2i.ZERO, Vector2i(_stage.get_viewport_rect().size)) if _stage.is_inside_tree() \
+				else Rect2i(0, 0, 1280, 720)
+		var at := place_for(body, size, room, roundi(GAP))
+		if at != _placed:
+			_placed = at
+			prompt.position = Vector2(at)
+
+
+## Where a note of [param size] goes for a mate whose body is [param body], on a screen whose
+## usable part is [param area] (all in the same pixels): centred above the mate, [param gap]
+## clear of it; beside it (on the roomier side) when there is no room above; and always whole
+## on the screen.
+static func place_for(body: Rect2i, size: Vector2i, area: Rect2i, gap: int) -> Vector2i:
+	@warning_ignore("integer_division")
+	var at := Vector2i(body.position.x + (body.size.x - size.x) / 2, body.position.y - gap - size.y)
+	if at.y < area.position.y:
+		var room_right := area.end.x - body.end.x
+		var room_left := body.position.x - area.position.x
+		at.x = body.end.x + gap if room_right >= room_left else body.position.x - gap - size.x
+		at.y = body.position.y
+	at.x = clampi(at.x, area.position.x, maxi(area.position.x, area.end.x - size.x))
+	at.y = clampi(at.y, area.position.y, maxi(area.position.y, area.end.y - size.y))
+	return at
+
+
+## The user's answer to the note that is open: "done", "snooze", "open" (opens the link, and is
+## done) or "off" (switches every reminder off; this one comes back when they are on again).
+## [param at_time] is now, when left out.
+func answer(what: String, at_time: int = -1) -> void:
+	if showing.is_empty() or book == null:
+		return
+	var now := at_time if at_time >= 0 else ReminderBook.now()
+	var about := showing
+	_close_prompt(false)
+	match what:
+		"open":
+			open_link(str(about["link"]))
+			book.done(about, now)
+		"done":
+			book.done(about, now)
+		"snooze":
+			book.snooze(about, now)
+		"off":
+			set_on(false)
+	_due = []
+	_seen_version = -1
+	Log.info("A reminder was answered: %s" % what)
+	prompt_changed.emit()
+	if what != "off":
+		tick(at_time)  # (the next one that is waiting, straight away)
+
+
+## Opens a web address in the browser. Anything that is not one (http or https) is not opened.
+## Returns true if it was handed to the system.
+func open_link(link: String) -> bool:
+	var safe := IcsReader.web_link(link)
+	if safe == "" or safe != link.strip_edges():
+		return false
+	if opener.is_valid():
+		opener.call(safe)
+		return true
+	return OS.shell_open(safe) == OK
+
+
+# ---- Calendars ----------------------------------------------------------------------------------
+
+## Adds the calendar file at [param path] to the book. Returns {"problem", "id", "events"} (see
+## [method ReminderBook.add_calendar]; "problem" can also be "no_file").
+func add_file(path: String, at_time: int = -1) -> Dictionary:
+	if book == null or not FileAccess.file_exists(path):
+		return {"problem": "no_file", "id": "", "events": 0}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {"problem": "no_file", "id": "", "events": 0}
+	if file.get_length() > ReminderBook.MOST_FILE_BYTES:
+		return {"problem": "too_big", "id": "", "events": 0}
+	var text := file.get_as_text()
+	file.close()
+	var now := at_time if at_time >= 0 else ReminderBook.now()
+	var result := book.add_calendar(text, path.get_file().get_basename(), ReminderBook.FROM_FILE, path, now)
+	if result["problem"] == "":
+		book.find_calendar(result["id"])["stamp"] = int(FileAccess.get_modified_time(path))
+		book.save()
+	return result
+
+
+## A web address a calendar can be fetched from, made from what the user typed ("webcal://" is
+## what calendar apps call "https://"), or "" if it is not one.
+static func web_address(typed: String) -> String:
+	var text := typed.strip_edges()
+	if text.to_lower().begins_with("webcal://"):
+		text = "https://" + text.substr(9)
+	elif text.to_lower().begins_with("webcals://"):
+		text = "https://" + text.substr(10)
+	return text if text != "" and IcsReader.web_link(text) == text else ""
+
+
+## Fetches the calendar at the web address [param typed] and adds it to the book. [param done]
+## is called with {"problem", "id", "events"}; "problem" can also be "bad_address" or
+## "not_fetched".
+func add_web(typed: String, done: Callable, at_time: int = -1) -> void:
+	var address := web_address(typed)
+	if book == null or address == "":
+		done.call({"problem": "bad_address", "id": "", "events": 0})
+		return
+	_fetch(address, func(problem: String, text: String) -> void:
+		if problem != "":
+			done.call({"problem": problem, "id": "", "events": 0})
+			return
+		var now := at_time if at_time >= 0 else ReminderBook.now()
+		var result := book.add_calendar(text, Labels.text("remind.web_calendar"), ReminderBook.FROM_WEB, address, now)
+		if result["problem"] == "":
+			_tried[result["id"]] = now - book.clock_bias
+		done.call(result))
+
+
+## Reads the calendar [param id] again from where it came from: its file, or its web address.
+## [param done] (when given) is called with {"problem", "id", "events"}; "problem" can also be
+## "no_file" or "not_fetched".
+func read_again(id: String, done: Callable = Callable(), at_time: int = -1) -> void:
+	var calendar := book.find_calendar(id) if book != null else {}
+	if calendar.is_empty():
+		if done.is_valid():
+			done.call({"problem": "no_calendar", "id": id, "events": 0})
+		return
+	var now := at_time if at_time >= 0 else ReminderBook.now()
+	if calendar["from"] == ReminderBook.FROM_FILE:
+		var result := {"problem": "no_file", "id": id, "events": (calendar["events"] as Array).size()}
+		if FileAccess.file_exists(calendar["source"]):
+			var stamp := int(FileAccess.get_modified_time(calendar["source"]))
+			result = book.read_again(id, FileAccess.get_file_as_string(calendar["source"]), now)
+			if result["problem"] == "":
+				calendar["stamp"] = stamp
+				book.save()
+		if done.is_valid():
+			done.call(result)
+		return
+	if _fetching.has(id):
+		return
+	_fetching[id] = true
+	_tried[id] = now - book.clock_bias
+	_fetch(str(calendar["source"]), func(problem: String, text: String) -> void:
+		_fetching.erase(id)
+		var result := {"problem": problem, "id": id, "events": 0}
+		if problem == "" and not book.find_calendar(id).is_empty():
+			result = book.read_again(id, text, now)
+		if result["problem"] != "":
+			Log.info("A calendar could not be read again (%s)" % result["problem"])
+		if done.is_valid():
+			done.call(result))
+
+
+# Fetches the calendars from the web that were last read long enough ago, one at a time.
+func _fetch_what_is_old(utc: int) -> void:
+	if not _fetching.is_empty():
+		return
+	for calendar in book.calendars:
+		if calendar["from"] != ReminderBook.FROM_WEB or not calendar["on"]:
+			continue
+		var id: String = calendar["id"]
+		if utc - int(calendar["read"]) >= REFRESH_SECONDS and utc - int(_tried.get(id, -REFRESH_SECONDS)) >= RETRY_SECONDS:
+			read_again(id, Callable(), utc + book.clock_bias)
+			return
+
+
+# Fetches the text at a web address, and calls [param done] with (problem, text): problem is ""
+# or "not_fetched".
+func _fetch(address: String, done: Callable) -> void:
+	if fetcher.is_valid():
+		fetcher.call(address, done)
+		return
+	if not is_inside_tree():
+		done.call("not_fetched", "")
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 30.0
+	http.body_size_limit = ReminderBook.MOST_FILE_BYTES
+	add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+		http.queue_free()
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			done.call("not_fetched", "")
+		else:
+			done.call("", body.get_string_from_utf8()))
+	if http.request(address) != OK:
+		http.queue_free()
+		done.call("not_fetched", "")

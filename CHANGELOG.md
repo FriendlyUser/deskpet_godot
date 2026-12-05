@@ -1,5 +1,127 @@
 # Changelog
 
+## Unreleased: reminders and a calendar
+
+### New
+- **A buddy reminds you.** When a reminder of yours is due, or an event of your calendar is about
+  to start, a buddy hops and holds up a note beside it that says what it is, and when.
+  The note waits for an answer: **Done**; **In 10 min**, and it comes back then; **Open the link**,
+  when the reminder has one; or **Turn reminders off**. If you were away from the computer, the
+  buddy hops again when you are back. Things due together come one after the other, and the note
+  says how many are waiting. While a note is up, the buddy's menu starts with the same answers.
+- **Reminders of your own.** Right-click a buddy > **Reminders and calendar...** opens a
+  window with a month to click through, what is coming up in the next 30 days, and your reminders.
+  A new one is **Once, in so many minutes**, **Again and again, every so many minutes** (a glass of
+  water, a stretch), or **On a day, at a time**: once, or every day, every weekday, every week,
+  month or year. Any of them can carry a web link for the note to open.
+- **Your own calendar.** **Add a calendar file...** takes an `.ics` file, which every calendar app
+  can save or export; **Add from a web address...** takes the address a calendar gives for
+  subscribing to it (`https://` or `webcal://`) and fetches it again every six hours; and a
+  calendar file dropped on a buddy is added too. Its events show in the month (a dot on each day
+  that has one) and under **Coming up**, and a buddy says each one before it starts: 10 minutes
+  before, unless you choose otherwise, and an all-day event at 9 in the morning. Events that repeat
+  are followed (every day, week, month or year, on given weekdays, "the last Friday of the month",
+  with their exceptions, their extra dates and the ones that were moved or cancelled), and so are
+  time zones, from the rules the file itself gives. The app only reads a calendar, and never
+  changes it.
+- **Easy to turn off.** One switch stops all of it, and it is in four places: **Turn reminders
+  off** on every note, the **Reminders** tick in a buddy's menu, the **Reminders and calendar** card
+  in Settings, and the top of the window. Everything is kept, and nothing is said or fetched until
+  it is switched on again. Each reminder and each calendar also has a switch of its own.
+- **A note opens only when there is reason to.** Reminders have to be on, something has to be due,
+  and a buddy has to be out to say it. While the buddies step aside for a full-screen game or
+  video, the note waits and opens when they are back. Nothing from before a calendar was added is
+  ever said, nor an event that started more than an hour ago and is over. A note about a reminder
+  or a calendar that is removed or switched off meanwhile is put away. A link is opened only by
+  **Open the link**, and only if it is a web address, so a calendar file from someone else cannot
+  start a program.
+- **Beside a buddy's Timer.** A reminder is for something with a name: a thing to do, a day, a
+  calendar. A buddy's **Timer** only counts minutes down, on the chip above its head. The two get
+  on. A reminder's note is held up clear of that chip, and of any other note above the buddy's
+  head. With several buddies out, one with nothing else on says the reminder: not one that is
+  already saying something, one hiding in a game of hide and seek, or one napping through a power
+  nap. With no other buddy out, the napping one wakes to say it, and a game of hide and seek ends
+  so that the note can be seen. Reminders are said during a focus session too.
+- A build can leave all of it out: `"reminders": false` under `features` in
+  `config/buddy_config.json` (see `docs/CUSTOMIZING.md`). Nothing is then read, fetched or said,
+  and the menu, Settings and the help do not mention it.
+
+### How
+- The month of the window is laid out by peterhoglund's
+  [calendar-library](https://github.com/peterhoglund/calendar-library) (MIT), taken into
+  `addons/calendar_library` with its licence, and named in `THIRD_PARTY_NOTICES.txt`. **One thing
+  in it is fixed here:** the three places that work out a weekday ended with `% 7`, which in
+  GDScript keeps the sign of a negative number, so in the first fifteen years of each century (2000
+  to 2014 among them) the weekday came out below zero and those months were laid out wrong. They
+  end with `posmod(..., 7)` now. The library lays out months and names days; it reads no calendar
+  files and keeps no time, so the rest is the app's own:
+- `app/ics_reader.gd` reads calendar files (RFC 5545): folded lines, quoted parameters, escaped
+  text, events with a start and an end or a length, all-day events, `RRULE` (daily, weekly, monthly
+  and yearly, with `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` with and without a number, `BYMONTHDAY`,
+  `BYMONTH`, `BYSETPOS` and `WKST`), `EXDATE`, `RDATE`, `RECURRENCE-ID`, `STATUS:CANCELLED`, and
+  the `VTIMEZONE` rules a file brings for its zones. An hour the clock skips is read as the time
+  before the skip, and an hour it shows twice as the first of the two, as the standard says.
+- `app/reminder_book.gd` holds the reminders and calendars, works out what is due and what is
+  coming up, and saves them in `reminders.json`, with a copy of each calendar in a `calendars`
+  folder beside it, written whole or not at all. A file that cannot be read is kept as
+  `reminders.json.unreadable` and the app starts with none. `app/reminders.gd` watches the clock
+  (once a second, looking the book through only when it changed or something is due), has a buddy
+  hold up the note, and fetches web calendars in the background. `ui/reminder_prompt.gd` is the
+  note, `ui/reminders_view.gd` the window, and `app/reminder_text.gd` puts times and days into
+  words.
+- Every text is in all eight languages. The seven translations of the 127 new labels were made
+  with the help of an AI model, like the rest of the app's translations, and no native speaker has
+  checked them yet.
+- A note is placed by `MateStage.body_and_above_on_screen()`: the buddy's own room together with
+  whatever is above its head (`MateView.above_head()`, the timer's chip or a note). The buddy that
+  says a reminder is picked by `Reminders._free_stage()`.
+
+### Known
+- An alarm set inside a calendar file is not used: the app's own **When to say it** goes for every
+  event.
+- An event that repeats in a way the app does not know (every so many hours, minutes or seconds,
+  by week number or day of the year) is shown on its first date only, and the window says how many
+  such events a calendar had.
+- A time written for a zone the file gives no rules for is taken as this computer's time, and the
+  window names those zones. Godot can tell the app how far this computer is from UTC now, and not
+  on another date, so for the computer's own clock changes the app goes by the zone rules of the
+  calendar file where it has them.
+- To change a reminder, remove it and add it again.
+- The reminders' texts in the seven other languages are AI-made and unchecked, as said above.
+- The address of a web calendar is kept in `reminders.json` as it was given. Anyone who has such
+  an address can read that calendar, so the file is to be looked after like the address.
+
+### Checked
+- On Godot 4.8 RC 2: the 1968 headless checks, 168 of them in three new sections, none
+  leaving anything behind at exit; the desktop tour (213), alone and with `--fresh`; the quit
+  check (3 rounds of 3); and the command-line check (75).
+- The new sections cover calendar files (a file written to use every part of the format the reader
+  knows, and files that are empty or no calendar at all), each kind of repeat with its edge cases
+  (the 31st in a month without one, 29 February, the second Tuesday, the last Friday and the last
+  working day of a month, a count, an end date, a week that starts on Sunday), time zones with the
+  skipped and the repeated hour, the book (what is due and when, put off, answered, switched off,
+  saved, read back, a file of junk), the note and the window as the app shows them (each answer,
+  two things at once, a buddy that steps aside, a reminder removed while its note is up), every
+  label in all eight languages, the feature switch, and the help pages. The vendored library is
+  checked for every month from 1900 to 2199 against the app's own calendar arithmetic, which is
+  checked against Godot's.
+- **Each of these fails without its change.** With the note placed by the buddy's body alone, "the
+  note is held up clear of the timer's chip" and "and clear of another note above its head" fail.
+  With the first buddy out always chosen, the three checks of a buddy that is saying something,
+  napping or hiding fail. With a game of hide and seek left running, "with no other mate out, the
+  game ends so that it can be seen" fails. With a removed reminder still wanted, "a reminder that
+  is removed takes its note with it" and "and so does one that is switched off" fail. With the
+  library's `% 7` put back, the check of every month from 1900 to 2199 fails.
+- The reader's arithmetic was also compared, outside the suite, with python-dateutil and Python's
+  `zoneinfo`: 5,000 repeating events drawn at random, and 15,672 local times in four zones (New
+  York, London, Sydney, Kolkata), every change of their clocks from 2009 to 2059 among them. None
+  differed.
+- The desktop tour, on a screen: a reminder comes due and its note opens in a window of its own,
+  clear of the buddy, whole on the screen, on top, and without taking the keyboard; **In 10 min**,
+  **Open the link** and **Turn reminders off** are clicked with the mouse and each does what it
+  says; and the Reminders window opens whole on the screen with the month, what is coming up and
+  the reminder just made, and closes again.
+
 ## Unreleased: a leap past another mate, and every racer's name in sight
 
 ### Fixed

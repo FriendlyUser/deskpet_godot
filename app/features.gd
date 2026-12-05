@@ -70,6 +70,8 @@ const LIST := [
 		"Break reminders: each buddy can remind the player to take a break (the menu item and the Settings card)."],
 	["timers", "", "", "",
 		"Timers: Timer in a mate's menu counts down above it and rings when the time is up; a focus session has stretches of focus and breaks (the menu, the Settings card and --timer)."],
+	["reminders", "", "reminders", "settings.reminders",
+		"Reminders and the calendar: reminders of the player's own (in so many minutes, or on a day at a time) and calendars (.ics files and web addresses); a mate holds up a note when one is due (the menu items, the Settings card and the Reminders window)."],
 	["hide_and_seek", "", "hide_and_seek", "settings.hide_and_seek",
 		"Hide and seek: Play hide and seek in a mate's menu. It hides behind one of 3 to 6 bushes, and the player clicks the bush it is behind."],
 	["hide_and_seek_mates", "", "hide_and_seek_mates", "settings.hide_and_seek_mates",

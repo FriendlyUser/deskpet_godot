@@ -22,6 +22,9 @@ These are the real folders on this computer:
 @if achievements
 - `achievements.json`: your achievements and how far you have got towards the others.
 @end
+@if reminders
+- `reminders.json` and the `calendars` folder: your timers and dates, and a copy of each calendar file (.ics) you added. They never leave this computer.
+@end
 @if steam_workshop
 - `workshop_uploads.json`: which of your buddies you shared on the Steam Workshop (Steam only).
 @end

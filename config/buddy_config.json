@@ -123,6 +123,10 @@
     // "Timer" in a mate's menu: a timer counts down above it and it rings when the time is up, or
     // a focus session (focus, then a break, again and again). Also the Settings page's Timers card.
     "timers": true,
+    // Reminders and the calendar: reminders of the player's own (in so many minutes, or on a day
+    // at a time) and calendars (.ics files or web addresses); a mate holds up a note when one is
+    // due. Also the Reminders window, the menu items and the Settings card.
+    "reminders": true,
     // "Play hide and seek" in a mate's menu: it hides behind one of 3 to 6 bushes, and the player
     // finds it.
     "hide_and_seek": true,

@@ -19,6 +19,8 @@ extends Node
 ##   [MateView] (how it is drawn). [MateCrowd] lets mates on the same screen bump into each other.
 ## [br]- [BreakReminders]: each buddy, now and then, reminds the user to take a break.
 ## [br]- [Timers]: a timer or a focus session on a mate, counting down above it, ringing when it is up.
+## [br]- [Reminders]: the user's own timers and dates, and the calendars they added: a mate holds
+##   up a note when one is due ([ReminderPrompt]); [RemindersView] is the window with the calendar.
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -48,6 +50,12 @@ var breaks: BreakReminders
 ## The timers and focus sessions (null until the mates are on the desktop, and while the build has
 ## none: see [method mate_timers]).
 var timers: Timers
+## The user's reminders and calendars, and the mate that says them (null in a build without
+## them: see [method reminders]).
+var remind: Reminders
+## The Reminders window ([RemindersView]) while it is open, and the window or layer it is in.
+var reminders_view: RemindersView
+var _reminders_holder: Node
 ## One stage per mate. The first one lives in the app's main window.
 var stages: Array[MateStage] = []
 ## The options the app was started with.
@@ -212,6 +220,8 @@ func _ready() -> void:
 	break_reminders()
 	# Timers and focus sessions, the same way.
 	mate_timers()
+	# Reminders and the calendar, the same way.
+	reminders()
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -616,6 +626,8 @@ func _notification(what: int) -> void:
 			# the Settings page, then the app.
 			if _close_menus_and_messages():
 				pass
+			elif reminders_view != null:
+				close_reminders()
 			elif _studio != null:
 				close_studio()
 			else:
@@ -1261,6 +1273,77 @@ func mate_timers() -> Timers:
 	return timers
 
 
+## The reminders ([Reminders]), made or taken away to follow the build (see [Features]), or null
+## while the build has none. Asked each time a mate's menu or the Settings page is built, as
+## [method break_reminders] is.
+func reminders() -> Reminders:
+	var wanted := Features.in_build("reminders")
+	if wanted and remind == null:
+		remind = Reminders.new()
+		remind.name = "Reminders"
+		remind.app = self
+		add_child(remind)
+		if not remind.is_inside_tree():
+			remind.open_book()  # (the app is not on the scene: the tests' own)
+	elif not wanted and remind != null:
+		close_reminders()
+		remind.queue_free()
+		remind = null
+	return remind
+
+
+## Switches every reminder on or off (a mate's menu, the Settings page, the note a mate holds up).
+func set_reminders(on: bool) -> void:
+	settings.reminders = on
+	settings.save()
+
+
+## Opens the Reminders window ([RemindersView]): the calendar, what is coming up, the user's own
+## reminders and their calendars. A window of its own on the desktop, a layer over the room
+## inside one. Already open, it comes to the front.
+func open_reminders() -> void:
+	if reminders() == null:
+		return
+	if reminders_view != null:
+		if _reminders_holder is Window:
+			StudioUI.bring_to_front(_reminders_holder as Window)
+		return
+	reminders_view = RemindersView.new()
+	reminders_view.setup(self)
+	reminders_view.close_requested.connect(close_reminders)
+	if room != null:
+		var layer := CanvasLayer.new()
+		layer.layer = 9  # above the mates, below the Settings page
+		layer.add_child(reminders_view)
+		_reminders_holder = layer
+		add_child(layer)
+	else:
+		var window := Window.new()
+		window.title = Labels.text("remind.title")
+		window.min_size = Vector2i(400, 420)
+		window.transparent = false
+		window.transparent_bg = false
+		window.always_on_top = false
+		window.unfocusable = false
+		window.add_child(reminders_view)
+		window.close_requested.connect(close_reminders)
+		_reminders_holder = window
+		add_child(window)
+		StudioUI.show_on_current_screen(window, Vector2i(860, 760))
+		# Drawn only when something in it changes, not on every frame a mate is drawn.
+		DrawWhenChanged.attach(window)
+	Log.info("Reminders opened")
+
+
+## Closes the Reminders window, if it is open.
+func close_reminders() -> void:
+	if _reminders_holder != null:
+		_reminders_holder.queue_free()
+		Log.info("Reminders closed")
+	reminders_view = null
+	_reminders_holder = null
+
+
 ## Passes on the settings that something other than [AppSettings] has to know about: the
 ## tempo to the clock, the frame rate and the interface size, "always on top" and the taskbar to
 ## the windows, and the language to [Labels]. (The rest are read from [member settings] as they
@@ -1278,6 +1361,8 @@ func apply_settings() -> void:
 		stop_hide_and_seek()  # (switched off on the Settings page)
 	if race_view != null and not Features.on("racing", settings):
 		close_race()
+	if remind != null:
+		remind.tick()  # (switched off: the note a mate holds up goes at once)
 	# A toy switched off on the Settings page goes: the mate gets out of bed, or off the trampoline.
 	for stage in stages:
 		var brain := stage.brain
@@ -1390,7 +1475,20 @@ func check_inbox() -> void:
 ## Adds [param files] (pictures, GIFs, folders, .zip files) as buddies in the background, then
 ## switches [param stage]'s mate to the first one added. Problems are shown in a message box.
 func import_files(files: PackedStringArray, stage: MateStage) -> void:
-	if not BuddyConfig.current().accept_dropped_files or files.is_empty():
+	if not BuddyConfig.current().accept_dropped_files:
+		return
+	# A calendar file (.ics) dropped on a mate is added to the reminders, not made into a buddy.
+	var calendars := PackedStringArray()
+	var others := PackedStringArray()
+	for file in files:
+		if file.get_extension().to_lower() in ["ics", "ical", "icalendar"] and reminders() != null:
+			calendars.append(file)
+		else:
+			others.append(file)
+	if not calendars.is_empty():
+		add_calendar_files(calendars, stage)
+	files = others
+	if files.is_empty():
 		return
 	var dest := CharacterLibrary.save_folder()
 	jobs.run(func() -> Array: return BuddyImporter.import_paths(files, dest, BuddyImporter.Mode.NEW),
@@ -1421,6 +1519,28 @@ func _show_import_results(results: Array, stage: MateStage) -> void:
 		if not added.is_empty():
 			text = Labels.text("app.import_done", {"names": ", ".join(added)}) + "\n\n" + text
 		StudioUI.tell(stage, Labels.text("app.import_title"), text)
+
+
+## Adds calendar files (.ics) to the reminders, and has [param stage]'s mate say how it went.
+func add_calendar_files(files: PackedStringArray, stage: MateStage) -> void:
+	var keeper := reminders()
+	if keeper == null:
+		return
+	var added := 0
+	var events := 0
+	var problem := ""
+	for file in files:
+		var result := keeper.add_file(file)
+		if result["problem"] == "":
+			added += 1
+			events += int(result["events"])
+		else:
+			problem = result["problem"]
+	if is_instance_valid(stage) and stage.brain != null:
+		if added > 0:
+			stage.announce(Labels.text("remind.title"), Labels.text("remind.calendar_read", {"count": events}))
+		else:
+			stage.announce(Labels.text("remind.title"), Labels.text("remind.problem_%s" % problem))
 
 
 ## Asks for pictures, GIFs or .zip files to add as a buddy (Character > Add a buddy from a file...).
@@ -1544,6 +1664,7 @@ func quit_now() -> void:
 		steam.shut_down()
 	if tray != null:
 		tray.queue_free()
+	ReminderText.forget()
 	# Imports still running are left to finish, so no buddy is left half-written.
 	if jobs != null:
 		jobs.finish_all()

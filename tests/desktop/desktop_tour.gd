@@ -1047,6 +1047,87 @@ func _run() -> void:
 	_app.set_break_reminder(buddy, false)
 	_check(_app.breaks.seconds_left(buddy) < 0.0, "and it can be switched off")
 
+	# ---- A reminder: the note a mate holds up, and the Reminders window ----
+	var keeper := _app.reminders()
+	var links := PackedStringArray()
+	keeper.opener = func(link: String) -> void: links.append(link)
+	_check(keeper != null and keeper.is_on() and keeper.showing.is_empty() and keeper.book.reminders.is_empty(), "reminders are on, with none to say yet")
+	# (A timer of one minute, started a minute ago: up now.)
+	keeper.book.add_timer("Tour reminder", 1, false, ReminderBook.now() - 60, "https://example.com/tour")
+	keeper.tick()
+	var note := keeper.get("_holder") as Window
+	_check(not keeper.showing.is_empty() and note != null and await _until(func() -> bool: return note.visible and note.size.x > 100, 3.0),
+		"a timer that is up opens a note, in a window of its own")
+	await _wait(0.6)
+	var mate_body := stage.body_on_screen()
+	var note_at := Rect2i(note.position, note.size)
+	_check(not note_at.intersects(mate_body) and DisplayServer.screen_get_usable_rect(stage.screen()).encloses(note_at)
+		and note.always_on_top and note.unfocusable and note.borderless,
+		"the note is clear of the mate, whole on the screen, on top, and never takes the keyboard (note %s, mate %s)" % [note_at, mate_body])
+	var pictured := DisplayServer.screen_get_image(note.current_screen)
+	if _shots != "" and pictured != null:
+		pictured.save_png(_shots.path_join("reminder_note.png"))
+	var words := keeper.prompt.title_label
+	_check(words.text == "Tour reminder" and words.get_global_rect().size.x > 20.0 and keeper.prompt.open_button.visible,
+		"it says what it is about, and offers its link")
+	menu.open()
+	popup = menu.get("_popup")
+	_check(popup.get_item_text(0) == Labels.text("menu.remind_done", {"title": "Tour reminder"}) and popup.get_item_text(1) == Labels.text("remind.open"),
+		"the mate's menu starts with the same answers")
+	_check(await _close(menu), "and closes")
+	# "In 10 min", with a real click.
+	var press := func(button: Button) -> void:
+		var holder := keeper.get("_holder") as Window  # (the note that is open now)
+		var centre := Vector2(holder.position) + button.get_global_rect().get_center() * holder.content_scale_factor
+		_input(["click", centre.x, centre.y, 1])
+	press.call(keeper.prompt.snooze_button)
+	# (A timer that is put off counts again from now: nothing is kept apart for it.)
+	_check(await _until(func() -> bool: return keeper.showing.is_empty(), 3.0) and keeper.book.reminders.size() == 1
+		and absi(int(keeper.book.reminders[0]["due"]) - (ReminderBook.utc_now() + 10 * 60)) <= 5 and keeper.book.due(ReminderBook.now()).is_empty(),
+		"a click on \"In 10 min\" puts the note away for now")
+	await _wait(0.3)
+	keeper.tick(ReminderBook.now() + 10 * 60 + 1)
+	note = keeper.get("_holder") as Window
+	_check(not keeper.showing.is_empty() and note != null and await _until(func() -> bool: return note.visible and note.size.x > 100, 3.0),
+		"ten minutes later it is back")
+	await _wait(0.6)
+	press.call(keeper.prompt.open_button)
+	_check(await _until(func() -> bool: return keeper.showing.is_empty(), 3.0) and links == PackedStringArray(["https://example.com/tour"])
+		and keeper.book.reminders.is_empty(), "a click on \"Open the link\" opens it, and the reminder is done")
+	# "Turn reminders off" on the note switches every reminder off; the menu switches them on.
+	keeper.book.add_timer("Another", 1, false, ReminderBook.now() - 60)
+	keeper.tick()
+	note = keeper.get("_holder") as Window
+	_check(note != null and await _until(func() -> bool: return note.visible and note.size.x > 100, 3.0), "the next reminder opens a note of its own")
+	await _wait(0.6)
+	press.call(keeper.prompt.off_button)
+	_check(await _until(func() -> bool: return not _app.settings.reminders, 3.0) and keeper.showing.is_empty() and not keeper.is_on(),
+		"a click on \"Turn reminders off\" switches every reminder off")
+	await _wait(1.5)
+	_check(keeper.showing.is_empty() and keeper.get("_holder") == null, "and nothing is said while they are off")
+	_app.set_reminders(true)
+	_check(await _until(func() -> bool: return not keeper.showing.is_empty(), 3.0), "switched on again, what was not answered is said")
+	keeper.answer("done")
+	_check(keeper.showing.is_empty() and keeper.book.reminders.is_empty(), "and answered")
+	# The window with the calendar.
+	keeper.book.add_date("Tour date", ReminderBook.now() + 3 * 3600, "daily", ReminderBook.now())
+	_app.open_reminders()
+	var reminders_window := _app.get("_reminders_holder") as Window
+	_check(reminders_window != null and _app.reminders_view != null
+		and await _until(func() -> bool: return reminders_window.visible and _on_screen(reminders_window) > 0.9, 5.0),
+		"the Reminders window opens, and reaches the screen whole")
+	var view := _app.reminders_view
+	_check(view.day_buttons.size() == 42 and view.coming_list.item_count >= 1 and view.own_list.item_count == 1
+		and view.month_label.text == ReminderText.month(view.shown_year, view.shown_month) and view.master_switch.button_pressed,
+		"with this month, what is coming up, and the reminder just made: %s" % view.month_label.text)
+	if _shots != "":
+		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_window.png"))
+	_app.close_reminders()
+	reminders_window = null  # (it is freed as it closes: nothing here holds on to it)
+	_check(await _until(func() -> bool: return _app.get("_reminders_holder") == null, 3.0) and _app.reminders_view == null, "and closes")
+	for reminder in keeper.book.reminders.duplicate():
+		keeper.book.remove(reminder["id"])
+	keeper.opener = Callable()
 	# ---- Up on another program's window (a pretend one: DesktopInfo.fake) ----
 	await _perching(stage, menu)
 

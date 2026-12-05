@@ -18,6 +18,9 @@ extends ScrollContainer
 ##   what it says and what it does. Not there when the build leaves break reminders out.
 ## [br]- [b]Timers[/b]: how long a focus session's stretches of focus and its breaks last
 ##   ([Timers]), and how a timer is used. Not there when the build leaves timers out.
+## [br]- [b]Reminders and calendar[/b]: the one switch for every reminder ([Reminders]), and a
+##   button that opens the window with the calendar ([RemindersView]). Not there when the build
+##   leaves reminders out.
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
 ##   starting when the user logs in (computers only).
 ## [br]- [b]Language[/b]: the language the app is shown in ([Labels]).
@@ -168,6 +171,8 @@ func _build() -> void:
 	# (Timers too.)
 	if (app.mate_timers() != null) if app != null else Features.in_build("timers"):
 		_build_timers(left, desktop)
+	if (app.reminders() != null) if app != null else Features.in_build("reminders"):
+		_build_reminders(left)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
@@ -298,6 +303,8 @@ static func _group_of(id: String) -> String:
 		return "games"
 	if TOYS.has(id):
 		return "toys"
+	if id == "reminders":
+		return "reminders"  # (a card of its own: see _build_reminders)
 	if DESKTOP.has(id):
 		return "desktop"
 	return ""
@@ -315,6 +322,18 @@ static func _interactions_title(group: String) -> String:
 	if petting and feeding:
 		return "settings.interact"
 	return "settings.petting" if petting else "settings.feeding" if feeding else "settings.moods"
+
+
+## The Reminders and calendar card: the switch for every reminder, and the way to the window
+## where they are made and the calendar is ([method BuddyDesktopApp.open_reminders]; only in the
+## copy of the app that shows the mates, as they are the ones that say the reminders).
+func _build_reminders(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.title"))
+	_add_switch(card, "reminders", "settings.reminders")
+	card.add_child(StudioUI.note(Labels.text("settings.reminders_note")))
+	var app := _app()
+	if app != null and app.remind != null:
+		StudioUI.button_row(card).add_child(StudioUI.button(Labels.text("menu.reminders_open"), app.open_reminders))
 
 
 ## The Break reminders card: one buddy's reminder at a time, picked at the top.

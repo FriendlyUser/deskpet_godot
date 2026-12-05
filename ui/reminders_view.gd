@@ -1,0 +1,573 @@
+class_name RemindersView
+extends Control
+## THE REMINDERS WINDOW: a calendar, what is coming up, the user's own reminders, and the
+## calendars they added. Opened from a mate's menu ("Reminders and calendar...") or the Settings
+## page; a window of its own on the desktop, a layer over the room inside one
+## ([method BuddyDesktopApp.open_reminders]).
+##
+## [br]- [b]Reminders[/b]: the one switch that turns every reminder on or off.
+## [br]- [b]The calendar[/b]: one month, a dot on each day something happens. Its weeks, and the
+##   names of its days and months, come from the Calendar library (addons/calendar_library, see
+##   [method ReminderText.calendar]). Clicking a day shows that day; clicking it again, or
+##   "Everything coming up", goes back to the list of what is next.
+## [br]- [b]Coming up[/b]: the next 30 days (or the day picked), earliest first.
+## [br]- [b]Your reminders[/b]: the timers and dates the user made, with a form to add one:
+##   once in so many minutes, every so many minutes, or on a date (the day picked in the
+##   calendar) at a time, once or repeating; and, if wanted, a web address to open.
+## [br]- [b]Calendars[/b]: the calendar files (.ics) added, from a file or a web address; each can
+##   be read again, switched off, or removed.
+## [br]- [b]When to say it[/b]: how long before an event, when on the day for an all-day event,
+##   how long "remind me again" waits, and which day the calendar's weeks start on.
+##
+## Everything is kept by the [ReminderBook] of the app's [Reminders], and shows here as soon as
+## it changes.
+
+## The user closed the window.
+signal close_requested
+
+## How many days ahead "Coming up" looks, and how many things it lists at most.
+const DAYS_AHEAD := 30
+const MOST_LISTED := 60
+## The kinds of reminder the form can make, in the order of its list.
+const FORM_KINDS := ["once", "every", "date"]
+## The days a week can start on that are offered (Saturday, Sunday, Monday).
+const WEEK_STARTS := [6, 0, 1]
+
+var app: BuddyDesktopApp
+var keeper: Reminders
+var book: ReminderBook
+## For tests: the time taken for "now" (the computer's own when below zero).
+var now_override := -1
+## The month the calendar shows.
+var shown_year := 2000
+var shown_month := 1
+## The day picked in the calendar (a day number, see [method IcsReader.day_number]), or -1.
+var picked_day := -1
+
+var master_switch: CheckButton
+var month_label: Label
+var day_headers: Array[Label] = []
+var day_buttons: Array[Button] = []
+var day_numbers: Array[int] = []  # the day each of day_buttons stands for
+var coming_title: Label
+var coming_list: ItemList
+var coming_note: Label
+var everything_button: Button
+var own_list: ItemList
+var title_edit: LineEdit
+var kind_option: OptionButton
+var minutes_spin: SpinBox
+var date_label: Label
+var hour_spin: SpinBox
+var minute_spin: SpinBox
+var repeat_option: OptionButton
+var link_edit: LineEdit
+var add_button: Button
+var form_status: Label
+var calendar_list: ItemList
+var calendar_status: Label
+var lead_option: OptionButton
+var all_day_option: OptionButton
+var snooze_option: OptionButton
+var week_option: OptionButton
+
+var _loading := false
+var _minutes_row: Control
+var _date_rows: Array[Control] = []
+var _own_ids := PackedStringArray()
+var _calendar_ids := PackedStringArray()
+var _timer: Timer
+var _shown_day := -1
+
+
+## Call before adding the view to the scene: [param owner_app] is the app, whose reminders it shows.
+func setup(owner_app: BuddyDesktopApp) -> void:
+	app = owner_app
+	keeper = app.reminders() if app != null else null
+	book = keeper.book if keeper != null else null
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = StudioUI.make_theme(Platform.is_mobile())
+	_build()
+	var today := IcsReader.parts(_now())
+	shown_year = today["year"]
+	shown_month = today["month"]
+	if book != null:
+		book.changed.connect(refresh)
+	if app != null:
+		app.settings.changed.connect(_show_switch)
+	# What is "coming up" moves on by itself: looked at again twice a minute.
+	_timer = Timer.new()
+	_timer.wait_time = 30.0
+	_timer.timeout.connect(refresh)
+	add_child(_timer)
+	_timer.start()
+	refresh()
+
+
+func _now() -> int:
+	return now_override if now_override >= 0 else ReminderBook.now()
+
+
+# ---- The parts of the window --------------------------------------------------------------------
+
+func _build() -> void:
+	var back := ColorRect.new()
+	back.color = StudioUI.BACKGROUND
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 12)
+	scroll.add_child(margin)
+	var columns := HFlowContainer.new()
+	columns.add_theme_constant_override("h_separation", 12)
+	columns.add_theme_constant_override("v_separation", 12)
+	margin.add_child(columns)
+	var left := _column(columns, 340.0)
+	var right := _column(columns, 420.0)
+
+	var main := StudioUI.card(left, Labels.text("remind.title"))
+	master_switch = StudioUI.switch(Labels.text("settings.reminders"), func(on: bool) -> void:
+		if not _loading and keeper != null:
+			keeper.set_on(on))
+	main.add_child(master_switch)
+	main.add_child(StudioUI.note(Labels.text("settings.reminders_note")))
+	StudioUI.button_row(main).add_child(StudioUI.button(Labels.text("remind.close"), func() -> void: close_requested.emit()))
+
+	_build_calendar(left)
+	_build_options(left)
+	_build_coming(right)
+	_build_own(right)
+	_build_calendars(right)
+
+
+func _column(parent: Container, width: float) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.custom_minimum_size = Vector2(width, 0)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 12)
+	parent.add_child(column)
+	return column
+
+
+func _build_calendar(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.calendar"))
+	var top := HBoxContainer.new()
+	card.add_child(top)
+	top.add_child(StudioUI.button("<", func() -> void: show_month(shown_year, shown_month - 1)))
+	month_label = StudioUI.label("")
+	month_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	month_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top.add_child(month_label)
+	top.add_child(StudioUI.button(">", func() -> void: show_month(shown_year, shown_month + 1)))
+	top.add_child(StudioUI.button(Labels.text("remind.today"), func() -> void:
+		var today := IcsReader.parts(_now())
+		picked_day = -1
+		show_month(today["year"], today["month"])))
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+	card.add_child(grid)
+	for i in range(7):
+		var header := StudioUI.label("")
+		header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_theme_color_override("font_color", StudioUI.MUTED)
+		header.add_theme_font_size_override("font_size", 12)
+		day_headers.append(header)
+		grid.add_child(header)
+	for i in range(42):
+		var button := Button.new()
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(40, 40)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 13)
+		button.pressed.connect(_on_day_pressed.bind(i))
+		day_buttons.append(button)
+		day_numbers.append(0)
+		grid.add_child(button)
+	card.add_child(StudioUI.note(Labels.text("remind.calendar_note")))
+
+
+func _build_options(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.options"))
+	lead_option = OptionButton.new()
+	for minutes: int in ReminderBook.LEADS:
+		lead_option.add_item(Labels.text("remind.lead_at_start") if minutes == 0
+				else Labels.text("remind.lead_before", {"length": Labels.text("remind.minutes", {"minutes": minutes})}))
+	lead_option.item_selected.connect(func(index: int) -> void: _set_option("lead", ReminderBook.LEADS[index]))
+	StudioUI.field(card, Labels.text("remind.lead"), lead_option, 150, 150)
+	all_day_option = OptionButton.new()
+	for hour in range(24):
+		all_day_option.add_item("%02d:00" % hour)
+	all_day_option.item_selected.connect(func(index: int) -> void: _set_option("all_day", index * 60))
+	StudioUI.field(card, Labels.text("remind.all_day_time"), all_day_option, 150, 150)
+	snooze_option = OptionButton.new()
+	for minutes: int in ReminderBook.SNOOZES:
+		snooze_option.add_item(Labels.text("remind.minutes", {"minutes": minutes}))
+	snooze_option.item_selected.connect(func(index: int) -> void: _set_option("snooze", ReminderBook.SNOOZES[index]))
+	StudioUI.field(card, Labels.text("remind.snooze_time"), snooze_option, 150, 150)
+	week_option = OptionButton.new()
+	for day: int in WEEK_STARTS:
+		week_option.add_item(Labels.text("remind.day_%d" % day))
+	week_option.item_selected.connect(func(index: int) -> void: _set_option("week_start", WEEK_STARTS[index]))
+	StudioUI.field(card, Labels.text("remind.week_start"), week_option, 150, 150)
+	card.add_child(StudioUI.note(Labels.text("remind.options_note")))
+
+
+func _build_coming(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.coming_up"))
+	coming_title = card.get_child(0) as Label
+	coming_list = ItemList.new()
+	coming_list.custom_minimum_size = Vector2(0, 190)
+	coming_list.select_mode = ItemList.SELECT_SINGLE
+	coming_list.auto_height = false
+	coming_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.add_child(coming_list)
+	coming_note = StudioUI.note("")
+	card.add_child(coming_note)
+	everything_button = StudioUI.button(Labels.text("remind.everything"), func() -> void: pick_day(-1))
+	StudioUI.button_row(card).add_child(everything_button)
+
+
+func _build_own(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.own"))
+	own_list = ItemList.new()
+	own_list.custom_minimum_size = Vector2(0, 110)
+	own_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.add_child(own_list)
+	var buttons := StudioUI.button_row(card)
+	buttons.add_child(StudioUI.button(Labels.text("remind.on_off"), func() -> void:
+		var id := _picked_own()
+		if id != "":
+			book.set_on(id, not book.find(id)["on"], _now())))
+	buttons.add_child(StudioUI.button(Labels.text("remind.remove"), func() -> void:
+		if _picked_own() != "":
+			book.remove(_picked_own())))
+
+	card.add_child(StudioUI.heading(Labels.text("remind.new")))
+	title_edit = StudioUI.line_edit("", Labels.text("remind.new_title_hint"))
+	title_edit.max_length = ReminderBook.MOST_TITLE
+	title_edit.text_submitted.connect(func(_text: String) -> void: add_from_form())
+	StudioUI.field(card, Labels.text("remind.new_title"), title_edit, 200, 130)
+	kind_option = OptionButton.new()
+	for kind: String in FORM_KINDS:
+		kind_option.add_item(Labels.text("remind.kind_%s" % kind))
+	kind_option.item_selected.connect(func(_index: int) -> void: _show_form_rows())
+	StudioUI.field(card, Labels.text("remind.new_kind"), kind_option, 200, 130)
+	minutes_spin = StudioUI.spin(1, ReminderBook.MOST_MINUTES, 1, 25)
+	_minutes_row = StudioUI.field(card, Labels.text("remind.new_minutes"), minutes_spin, 200, 130)
+	date_label = StudioUI.label("")
+	_date_rows.append(StudioUI.field(card, Labels.text("remind.new_day"), date_label, 200, 130))
+	var time_row := HBoxContainer.new()
+	hour_spin = StudioUI.spin(0, 23, 1, 9)
+	minute_spin = StudioUI.spin(0, 59, 1, 0)
+	time_row.add_child(hour_spin)
+	time_row.add_child(StudioUI.label(":"))
+	time_row.add_child(minute_spin)
+	_date_rows.append(StudioUI.field(card, Labels.text("remind.new_time"), time_row, 200, 130))
+	repeat_option = OptionButton.new()
+	for repeat: String in ReminderBook.REPEATS:
+		repeat_option.add_item(ReminderText.repeat_name(repeat))
+	_date_rows.append(StudioUI.field(card, Labels.text("remind.new_repeat"), repeat_option, 200, 130))
+	link_edit = StudioUI.line_edit("", "https://")
+	link_edit.max_length = 2000
+	StudioUI.field(card, Labels.text("remind.new_link"), link_edit, 200, 130)
+	add_button = StudioUI.button(Labels.text("remind.add"), func() -> void: add_from_form())
+	StudioUI.button_row(card).add_child(add_button)
+	form_status = StudioUI.note("")
+	card.add_child(form_status)
+	_show_form_rows()
+
+
+func _build_calendars(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.calendars"))
+	card.add_child(StudioUI.note(Labels.text("remind.calendars_note")))
+	if BuddyConfig.current().accept_dropped_files and not Platform.is_mobile():
+		card.add_child(StudioUI.note(Labels.text("remind.calendars_drop")))
+	calendar_list = ItemList.new()
+	calendar_list.custom_minimum_size = Vector2(0, 90)
+	calendar_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.add_child(calendar_list)
+	var buttons := StudioUI.button_row(card)
+	if Platform.can_pick_files():
+		buttons.add_child(StudioUI.button(Labels.text("remind.add_file"), func() -> void:
+			StudioUI.pick(self, Labels.text("remind.add_file_title"), FileDialog.FILE_MODE_OPEN_FILE,
+				PackedStringArray(["*.ics, *.ical, *.ifb, *.icalendar ; %s ; text/calendar" % Labels.text("remind.file_kind")]),
+				func(paths: PackedStringArray) -> void:
+					if not paths.is_empty():
+						add_file(paths[0]))))
+	buttons.add_child(StudioUI.button(Labels.text("remind.add_web"), func() -> void:
+		StudioUI.ask_text(self, Labels.text("remind.add_web_title"), Labels.text("remind.add_web_caption"), "https://",
+			add_web)))
+	buttons.add_child(StudioUI.button(Labels.text("remind.read_again"), func() -> void:
+		var id := _picked_calendar()
+		if id != "" and keeper != null:
+			calendar_status.text = Labels.text("remind.reading")
+			keeper.read_again(id, _say_calendar_result)))
+	buttons.add_child(StudioUI.button(Labels.text("remind.on_off"), func() -> void:
+		var id := _picked_calendar()
+		if id != "":
+			book.set_calendar_on(id, not book.find_calendar(id)["on"], _now())))
+	buttons.add_child(StudioUI.button(Labels.text("remind.remove"), func() -> void:
+		if _picked_calendar() != "":
+			book.remove_calendar(_picked_calendar())))
+	calendar_status = StudioUI.note("")
+	card.add_child(calendar_status)
+
+
+# ---- Showing what is in the book ----------------------------------------------------------------
+
+## Shows everything again: the switch, the month, what is coming up, the reminders, the
+## calendars and the options.
+func refresh() -> void:
+	if book == null or not is_inside_tree():
+		return
+	_loading = true
+	_show_switch()
+	lead_option.select(maxi(0, ReminderBook.LEADS.find(int(book.options["lead"]))))
+	@warning_ignore("integer_division")
+	all_day_option.select(clampi(int(book.options["all_day"]) / 60, 0, 23))
+	snooze_option.select(maxi(0, ReminderBook.SNOOZES.find(int(book.options["snooze"]))))
+	week_option.select(maxi(0, WEEK_STARTS.find(int(book.options["week_start"]))))
+	_loading = false
+	_show_month()
+	_show_coming()
+	_show_own()
+	_show_calendars()
+	_show_form_day()
+
+
+func _show_switch() -> void:
+	if master_switch == null or app == null:
+		return
+	var was := _loading
+	_loading = true
+	master_switch.button_pressed = app.settings.reminders
+	_loading = was
+
+
+## Shows the month [param month] of [param year] in the calendar (a month before January or after
+## December is the year's before or after).
+func show_month(year: int, month: int) -> void:
+	var index := year * 12 + (month - 1)
+	shown_year = clampi(IcsReader.floor_div(index, 12), 1, 9998)
+	shown_month = posmod(index, 12) + 1
+	refresh()
+
+
+func _show_month() -> void:
+	var calendar := ReminderText.calendar(int(book.options["week_start"]))
+	month_label.text = ReminderText.month(shown_year, shown_month)
+	var names := calendar.get_weekdays_formatted(Calendar.WeekdayFormat.WEEKDAY_FORMAT_ABBR)
+	for i in range(7):
+		day_headers[i].text = names[i]
+	# Six weeks, with the days of the months before and after that share them.
+	var weeks := calendar.get_calendar_month(shown_year, shown_month, true, true)
+	var index := 0
+	for week: Array in weeks:
+		for date: Calendar.Date in week:
+			if index < 42:
+				day_numbers[index] = IcsReader.day_number(date.year, date.month, date.day)
+				index += 1
+	var counts := book.counts_by_day(day_numbers[0], day_numbers[41])
+	var today := IcsReader.floor_div(_now(), IcsReader.DAY)
+	for i in range(42):
+		var button := day_buttons[i]
+		var date := IcsReader.date_of_day(day_numbers[i])
+		var count := int(counts.get(day_numbers[i], 0))
+		button.text = "%d\n%s" % [date.z, "•".repeat(mini(count, 3))]
+		button.tooltip_text = Labels.text("remind.day_count", {"count": count}) if count > 0 else ""
+		button.set_pressed_no_signal(day_numbers[i] == picked_day)
+		button.modulate.a = 1.0 if date.y == shown_month else 0.45
+		if day_numbers[i] == today:
+			button.add_theme_color_override("font_color", StudioUI.ACCENT)
+		else:
+			button.remove_theme_color_override("font_color")
+
+
+func _on_day_pressed(index: int) -> void:
+	pick_day(-1 if day_numbers[index] == picked_day else day_numbers[index])
+
+
+## Picks the day [param day] (a day number) in the calendar: "Coming up" shows that day, and a
+## new date is put on it. -1 picks none: "Coming up" shows what is next again.
+func pick_day(day: int) -> void:
+	picked_day = day
+	if day >= 0:
+		var date := IcsReader.date_of_day(day)
+		if date.x != shown_year or date.y != shown_month:
+			shown_year = date.x
+			shown_month = date.y
+	refresh()
+
+
+func _show_coming() -> void:
+	var now := _now()
+	var list: Array[Dictionary] = []
+	if picked_day >= 0:
+		coming_title.text = Labels.text("remind.on_day", {"day": ReminderText.day(picked_day * IcsReader.DAY, now)})
+		list = book.occurrences(picked_day * IcsReader.DAY, (picked_day + 1) * IcsReader.DAY, MOST_LISTED)
+	else:
+		coming_title.text = Labels.text("remind.coming_up")
+		list = book.upcoming(now, DAYS_AHEAD, MOST_LISTED)
+	coming_list.clear()
+	for what in list:
+		var line := "%s   %s" % [ReminderText.when(what, now), str(what["title"]) if str(what["title"]) != "" else Labels.text("remind.no_title")]
+		if str(what["calendar"]) != "":
+			line += "   (%s)" % what["calendar"]
+		coming_list.add_item(line)
+		var tip := PackedStringArray([str(what["title"])])
+		for more: String in [str(what["place"]), str(what["notes"]), str(what["link"])]:
+			if more != "":
+				tip.append(more)
+		coming_list.set_item_tooltip(coming_list.item_count - 1, "\n".join(tip))
+	coming_note.text = "" if not list.is_empty() else (Labels.text("remind.nothing_that_day") if picked_day >= 0
+			else Labels.text("remind.nothing_coming", {"days": DAYS_AHEAD}))
+	coming_note.visible = list.is_empty()
+	everything_button.visible = picked_day >= 0
+
+
+func _show_own() -> void:
+	var picked := _picked_own()
+	var now := _now()
+	own_list.clear()
+	_own_ids = PackedStringArray()
+	for reminder in book.reminders:
+		var line := "%s   %s" % [reminder["title"], ReminderText.summary(reminder, now, book.clock_bias)]
+		if not reminder["on"]:
+			line = Labels.text("remind.switched_off", {"what": line})
+		own_list.add_item(line)
+		own_list.set_item_tooltip(own_list.item_count - 1, str(reminder["link"]))
+		_own_ids.append(reminder["id"])
+	if _own_ids.has(picked):
+		own_list.select(_own_ids.find(picked))
+
+
+func _show_calendars() -> void:
+	var picked := _picked_calendar()
+	calendar_list.clear()
+	_calendar_ids = PackedStringArray()
+	for calendar in book.calendars:
+		var name: String = calendar["name"] if calendar["name"] != "" else Labels.text("remind.unnamed_calendar")
+		var line := Labels.text("remind.calendar_line", {"name": name, "count": (calendar["events"] as Array).size(),
+			"from": Labels.text("remind.from_web" if calendar["from"] == ReminderBook.FROM_WEB else "remind.from_file")})
+		if not calendar["on"]:
+			line = Labels.text("remind.switched_off", {"what": line})
+		calendar_list.add_item(line)
+		# (A web address is the key to the calendar: it is not shown.)
+		calendar_list.set_item_tooltip(calendar_list.item_count - 1,
+			str(calendar["source"]) if calendar["from"] == ReminderBook.FROM_FILE else Labels.text("remind.from_web"))
+		_calendar_ids.append(calendar["id"])
+	if _calendar_ids.has(picked):
+		calendar_list.select(_calendar_ids.find(picked))
+
+
+func _picked_own() -> String:
+	var picked := own_list.get_selected_items()
+	return _own_ids[picked[0]] if not picked.is_empty() and picked[0] < _own_ids.size() else ""
+
+
+func _picked_calendar() -> String:
+	var picked := calendar_list.get_selected_items()
+	return _calendar_ids[picked[0]] if not picked.is_empty() and picked[0] < _calendar_ids.size() else ""
+
+
+func _set_option(option: String, value: int) -> void:
+	if _loading or book == null:
+		return
+	book.set_options({option: value})
+	book.save()
+
+
+# ---- The form for a new reminder ----------------------------------------------------------------
+
+func _show_form_rows() -> void:
+	var kind: String = FORM_KINDS[clampi(kind_option.selected, 0, FORM_KINDS.size() - 1)]
+	_minutes_row.visible = kind != "date"
+	for row in _date_rows:
+		row.visible = kind == "date"
+
+
+# The day a new date is put on: the one picked in the calendar, or today.
+func _form_day() -> int:
+	return picked_day if picked_day >= 0 else IcsReader.floor_div(_now(), IcsReader.DAY)
+
+
+func _show_form_day() -> void:
+	var day := _form_day()
+	if day == _shown_day and date_label.text != "":
+		return
+	_shown_day = day
+	date_label.text = ReminderText.date(day * IcsReader.DAY, true)
+
+
+## Adds the reminder the form describes. Returns "" or what is wrong with it (one of the
+## problems of [method ReminderBook.add_timer] and [method ReminderBook.add_date], or
+## "bad_link"), which the form also says.
+func add_from_form() -> String:
+	if book == null:
+		return "no_book"
+	var kind: String = FORM_KINDS[clampi(kind_option.selected, 0, FORM_KINDS.size() - 1)]
+	var now := _now()
+	var link := link_edit.text.strip_edges()
+	if link == "https://" or link == "http://":
+		link = ""
+	var result := {"problem": "bad_link", "id": ""}
+	if link == "" or IcsReader.web_link(link) == link:
+		if kind == "date":
+			var date := IcsReader.date_of_day(_form_day())
+			var when := IcsReader.at(date.x, date.y, date.z, int(hour_spin.value), int(minute_spin.value))
+			result = book.add_date(title_edit.text, when, ReminderBook.REPEATS[clampi(repeat_option.selected, 0, 5)], now, link)
+		else:
+			result = book.add_timer(title_edit.text, int(minutes_spin.value), kind == "every", now, link)
+	if result["problem"] != "":
+		form_status.text = Labels.text("remind.problem_%s" % result["problem"])
+		return result["problem"]
+	title_edit.text = ""
+	link_edit.text = ""
+	form_status.text = Labels.text("remind.added")
+	return ""
+
+
+# ---- Calendars ----------------------------------------------------------------------------------
+
+## Adds the calendar file at [param path], and says how it went.
+func add_file(path: String) -> void:
+	if keeper != null:
+		_say_calendar_result(keeper.add_file(path, _now()))
+
+
+## Fetches and adds the calendar at the web address [param address], and says how it went.
+func add_web(address: String) -> void:
+	if keeper == null:
+		return
+	calendar_status.text = Labels.text("remind.reading")
+	keeper.add_web(address, _say_calendar_result, _now())
+
+
+func _say_calendar_result(result: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	if result["problem"] != "":
+		calendar_status.text = Labels.text("remind.problem_%s" % result["problem"])
+		return
+	var calendar := book.find_calendar(result["id"])
+	var lines := PackedStringArray([Labels.text("remind.calendar_read", {"count": int(result["events"])})])
+	if not calendar.is_empty():
+		if int(calendar["unknown_repeats"]) > 0:
+			lines.append(Labels.text("remind.unknown_repeats", {"count": int(calendar["unknown_repeats"])}))
+		if not (calendar["unknown_zones"] as Array).is_empty():
+			lines.append(Labels.text("remind.unknown_zones", {"zones": ", ".join(PackedStringArray(calendar["unknown_zones"]))}))
+		if int(calendar["left_out"]) > 0:
+			lines.append(Labels.text("remind.left_out", {"count": int(calendar["left_out"])}))
+	calendar_status.text = "\n".join(lines)

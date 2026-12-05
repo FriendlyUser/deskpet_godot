@@ -20,8 +20,8 @@ and bumps into and meets up with other mates. On top of that:
 - **Games and toys**: hide and seek, a race, fishing, petting and treats, a stick, a bed, a
   trampoline.
 - **Looks**: ten hats and seven colour variants, all drawn in code.
-- **Desktop life**: timers and focus sessions, break reminders, and perching on other programs'
-  title bars.
+- **Desktop life**: timers and focus sessions, break reminders, reminders of the player's own with
+  calendar files (.ics), and perching on other programs' title bars.
 - **Buddy Studio**: an ordinary window with the Settings page and the tools for making and editing
   buddies (import, animation editor, preview, GIF/PNG export, AI prompts, the user's own AI keys,
   label renaming, help).
@@ -78,7 +78,7 @@ Keep to this when adding code.
   7. With `--studio`, open Buddy Studio alone. Inside the editor's embedded game view, show help
      instead (`Engine.is_embedded_in_editor()`).
   8. Scan characters (`CharacterLibrary.scan()`). Set up `BeatClock`, `Conductor` (dance party),
-     `MeetUps`, `BreakReminders`, `Timers`.
+     `MeetUps`, `BreakReminders`, `Timers`, `Reminders`.
   9. Either `_set_up_main_window()` (desktop) or `_set_up_room()` (room).
   10. Start timers: release unused clips every 10 s, the inbox, the frame-rate governor every
       0.25 s, the taskbar every 2 s, Steam presence every 10 s.
@@ -273,8 +273,9 @@ config/                        build config: buddy_config.json, labels.json, tra
 app/                           BuddyDesktopApp (main.gd), AppSettings, MateSettings, BuddyConfig,
                                Labels, Features, Platform, DesktopInfo, FullscreenWatch, Perches,
                                BackgroundWork/BackgroundJobs/Parallel, CommandLine/BatchCommands,
-                               Achievements, SteamService, Timers, BreakReminders, TrayIcon,
-                               Autostart, UserFiles, Log, Credits
+                               Achievements, SteamService, Timers, BreakReminders, Reminders,
+                               ReminderBook, IcsReader, ReminderText, TrayIcon, Autostart,
+                               UserFiles, Log, Credits
 engine/                        MateBrain, MateCrowd, MeetUps, Gathering, BeatClock, Conductor,
                                DanceSession, DanceMove + moves/ (15), Routine, poses, particles,
                                HideAndSeek, MateRace, Fishing/FishingCatch/FishingRod,
@@ -285,7 +286,8 @@ toolkit/                       BuddyImporter, GifDecoder/GifEncoder, FrameExport
                                AiKeys/AiClient (user's own key only), HelpPages
 ui/                            MateStage, MateView, MateRenderer, MatePicture, MateMenu, MateRoom,
                                DrawWhenChanged, RaceView, HideAndSeekView, FishingView, TimerChip,
-                               HatArt, ToyArt, BushArt, FishingArt, ColourVariants
+                               ReminderPrompt, RemindersView, HatArt, ToyArt, BushArt, FishingArt,
+                               ColourVariants
 tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation_editor,
                                character_preview, new_character.gd, benchmark.gd, showcase.gd,
                                write_notices.gd, choose_characters.py, chibi_art.py,
@@ -295,7 +297,8 @@ characters/                    17 shipped buddies + _templates/ (each picture bu
                                with the script that draws it; remix/ is character.gd)
 art/                           bushes and fishing pictures (+ _source)
 native/desktop_watch/          C++ GDExtension source, SConstruct, get_godot_cpp.sh
-addons/                        desktop_watch (built), godotsteam (built)
+addons/                        desktop_watch (built), godotsteam (built), calendar_library
+                               (GDScript, MIT, with one fix: see its README)
 steam/                         SteamPipe template, upload.sh, rich presence, achievement icons
 tests/                         run_tests.gd (headless), check_native.gd, desktop/ (tour,
                                quit and command-line checks, windows check, x11_input.py),
@@ -310,6 +313,68 @@ canvas/, .ohmygame/, ohmygame.json
 The README's own layout list (README "How the project is laid out") is older than some files.
 It omits, for example, `app/features.gd`, `app/desktop_info.gd`, `app/background_work.gd`,
 `engine/mate_crowd.gd` and `ui/draw_when_changed.gd`.
+
+### 2.13 Reminders and the calendar
+
+Three things in the app remind, and they are kept apart:
+
+| What | Class | It is for |
+| --- | --- | --- |
+| Break reminders | `BreakReminders` | "Stand up" after so long at the computer. A speech bubble. |
+| Timer | `Timers`, `TimerChip` | One mate counts minutes down, with a chip above its head. |
+| Reminders | `Reminders`, `ReminderBook` | A named thing, a date or a calendar event. A note with buttons. |
+
+The feature id is `reminders` (in `Features` and `buddy_config.json`); the player's switch is
+`AppSettings.reminders`.
+
+- **`IcsReader`** (`app/ics_reader.gd`) reads calendar files (RFC 5545) and works out when
+  events happen. It has no state and asks the system nothing.
+  - A time is "wall-clock seconds": 1970-01-01 00:00 is 0 and every day has 86400. The zone is
+    kept beside it.
+  - It reads SUMMARY, DESCRIPTION, LOCATION, URL, DTSTART, DTEND or DURATION, RRULE, RDATE,
+    EXDATE, RECURRENCE-ID and STATUS. It does not read alarms (VALARM).
+  - Repeats: daily to yearly with INTERVAL, COUNT, UNTIL, BYDAY (with "2nd Tuesday" and "last
+    Friday"), BYMONTHDAY, BYMONTH, BYSETPOS and WKST. An event with any other rule is kept on its
+    first date only and counted in `unknown_repeats`.
+  - **Time zones.** Godot can give the local UTC offset for now only, not for another date. So a
+    time with a TZID is worked out from the VTIMEZONE in the same file. A time ending in Z is
+    UTC. A zone the file does not describe is taken as this computer's time, and is named to the
+    player.
+- **`ReminderBook`** (`app/reminder_book.gd`, a `RefCounted`) holds the player's own reminders
+  and the calendars, and answers `occurrences(from, to)`, `due(now)`, `done()` and `snooze()`.
+  - Every question is given "now", so tests can ask about any moment.
+  - A date is kept as the clock shows it. A timer and a snooze are kept in UTC; `clock_bias` is
+    the distance between the two.
+  - Saved in `user://reminders.json`, with a copy of each calendar in `user://calendars/`. A web
+    calendar's address is stored there in plain text.
+  - **What is never said**: an event from before its calendar was added (`since`), anything
+    answered, and a repeating date or a calendar event more than an hour late (`LATE_SECONDS`)
+    and over. A date set to happen once is said however late. A repeating timer whose time passed
+    while the app was closed or reminders were off starts afresh (`wake`).
+- **`Reminders`** (`app/reminders.gd`, a `Node`) asks the book once a second what is due and
+  shows one note at a time. A note opens only when reminders are on, something is due, a mate is
+  out (it waits while the mates step aside for a full-screen program) and no other note is open.
+  - With several mates out, `_free_stage()` prefers one that is not `_busy`: not announcing, not
+    hidden, not in a game of hide and seek and not in a power nap. With no other mate out, a game
+    of hide and seek is ended so that the note can be seen.
+  - The note is placed clear of whatever is above the mate's head, a timer's chip included
+    (`MateStage.body_and_above_on_screen()`, `MateView.above_head()`).
+  - A note whose reminder or calendar was removed or switched off is put away
+    (`ReminderBook.wanted()`).
+  - A link opens only when the player presses "Open the link", and only if it is `http` or
+    `https`.
+  - Web calendars are fetched again every six hours (`REFRESH_SECONDS`).
+- **`ReminderPrompt`** (`ui/reminder_prompt.gd`) is the note: its own always-on-top, unfocusable
+  window on the desktop, a layer in the room. **`RemindersView`** (`ui/reminders_view.gd`) is the
+  window with the month, "Coming up", the player's reminders, the calendars and the options.
+- **`ReminderText`** (`app/reminder_text.gd`) puts dates into words through `Labels`.
+- **The Calendar library** (`addons/calendar_library`, by Peter Höglund, MIT) lays out the
+  month. It is plain GDScript, not an editor plugin, so nothing in `project.godot` enables it.
+  The copy has one fix: weekdays use `posmod(..., 7)`, because `% 7` went negative for the first
+  years of each century. Its README says so; keep that note if the library is updated.
+- **Checks.** `_test_calendar_files`, `_test_reminder_book` and `_test_reminders` in
+  `tests/run_tests.gd`, and an inline block in the tour (a real note above a mate, answered with
+  the mouse). Calendar files for the checks are written by the tests themselves.
 
 ---
 
@@ -418,8 +483,8 @@ godot --headless --path . -- --help       # every option
 
 | Check | Command | What it covers |
 | --- | --- | --- |
-| Headless suite | `godot --headless -s tests/run_tests.gd` | 1795 checks at `04fbf94`, in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
-| Desktop tour | `xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . -s tests/desktop/desktop_tour.gd -- --fresh` | The real app in a window, driven with real X11 mouse input (`tests/desktop/x11_input.py`). 196 checks. CI fails on `leaked at exit`, `still in use at exit`, `SCRIPT ERROR` or `SHADER ERROR`. Needs `xvfb`, `libgl1-mesa-dri`, `libxtst6`, `python3-pil`, `zip`. `SHOT_DIR=...` saves screenshots. |
+| Headless suite | `godot --headless -s tests/run_tests.gd` | 1968 checks with the reminders (1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
+| Desktop tour | `xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . -s tests/desktop/desktop_tour.gd -- --fresh` | The real app in a window, driven with real X11 mouse input (`tests/desktop/x11_input.py`). 213 checks with the reminders (196 at `04fbf94`). CI fails on `leaked at exit`, `still in use at exit`, `SCRIPT ERROR` or `SHADER ERROR`. Needs `xvfb`, `libgl1-mesa-dri`, `libxtst6`, `python3-pil`, `zip`. `SHOT_DIR=...` saves screenshots. |
 | Quit check | `ROUNDS=3 tests/desktop/quit_check.sh` (default 5; `LOAD=1` keeps every core busy) | Quits while clips are still decoding; the app must exit by itself. |
 | Command-line check | `tests/desktop/command_line_check.sh` | Every option: exit code, output, files made (75 checks at the last count). Needs Pillow. |
 | X11 windows check | see below | DesktopWatch's `windows()` and `window_rect()` against real windows under openbox. Needs `openbox`, `xdotool`, `x11-utils` (xmessage, xprop, xwininfo), `python3`. |
@@ -659,6 +724,12 @@ From README "Known limitations":
 - Drawn characters only from `res://`. GIF and animated WebP are not read by Godot itself.
 - Per-monitor DPI on Windows is set by DesktopWatch; the app resizes its own windows across
   screens.
+- Reminders (section 2.13):
+  - a calendar's own alarms are not used;
+  - a repeat rule the reader does not know shows on its first date only;
+  - a time zone the file does not describe is taken as this computer's;
+  - to change a reminder, the player removes it and adds it again;
+  - a web calendar's address is stored in plain text in `reminders.json`.
 
 From the CHANGELOG "Known" sections:
 
@@ -686,7 +757,7 @@ From the PR #38 "Notes for reviewers":
 
 Doc drift noticed while writing this:
 
-- The README says "More than 900 automatic checks"; the suite has 1795.
+- The README says "More than 900 automatic checks"; the suite has 1968.
 - The README's layout list is missing newer files (section 2.12).
 - The README's tour command lacks `--rendering-driver opengl3`.
 
@@ -716,7 +787,7 @@ Doc drift noticed while writing this:
 - **Always pass `--fresh`** to the tour and to manual runs used as evidence, so saved settings
   (mates, Smoothness, battery saver, language) do not change results.
 - **Budget time.**
-  - The suite (1795 checks), the tour (196 checks with real waits), the quit check (several app
+  - The suite (1968 checks), the tour (213 checks with real waits), the quit check (several app
     starts) and the command-line check (dozens of Godot starts) each take minutes.
   - CI gives the whole Tests job 20 minutes.
   - Run them in the background with output to a log, and grep the log.
