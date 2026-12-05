@@ -1,0 +1,16 @@
+// What a player's friends see in Steam while the game runs ("rich presence"), in Traditional Chinese.
+// Upload it in Steamworks with english.vdf: App Admin > Community > Rich Presence.
+// Translated with an AI model and not yet checked by a native speaker.
+"lang"
+{
+	"Language"	"tchinese"
+	"Tokens"
+	{
+		"#Status_Idle"	"正在和 %buddy% 一起閒晃"
+		"#Status_Dancing"	"正在和 %buddy% 一起跳「%move%」"
+		"#Status_Acting"	"正在看 %buddy%：%action%"
+		"#Status_Napping"	"正在讓 %buddy% 打個盹"
+		"#Status_Party"	"正在和 %mates% 個夥伴開跳舞派對"
+		"#Status_Studio"	"正在 Buddy Studio 中製作夥伴"
+	}
+}

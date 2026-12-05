@@ -19,6 +19,16 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_jungle_shuffle": {
+      "turn": [
+        [
+          62,
+          66
+        ]
+      ]
+    }
+  },
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",

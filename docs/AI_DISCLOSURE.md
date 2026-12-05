@@ -15,9 +15,12 @@ and steered, and merged into the project by David Li:
 - the automatic tests (`tests/run_tests.gd`) and the automatic builds (`.github/`);
 - the guides in `docs/`, the README, the changelog, the in-app help (`config/help/`), and the
   texts the app shows (menus, labels, achievement names and descriptions);
-- the Simplified Chinese and Japanese translations of those texts (`config/translations/`; the
-  help pages are not translated) and of what Steam friends see (`steam/rich_presence/`). No
-  native speaker has checked them yet;
+- the translations of those texts into Simplified and Traditional Chinese, Japanese, Korean,
+  German, Spanish and French (`config/translations/`; the help pages are not translated) and of
+  what Steam friends see (`steam/rich_presence/`). Each was written by an AI translator working
+  from the English, then read through and corrected by a second AI pass, and checked by script
+  (every text present, the same placeholders and lines, the menu names the notes refer to, and
+  lengths that fit). No native speaker has checked them yet;
 - the Python scripts that make the pictures of Kori, Ember, Lightbulb, Pebble, Sherlock, Dracula,
   Scarecrow, Jester, Frankie, Lark, Rowan, Biscuit, Twiga, Kibo, Hana and Mochi
   (`characters/*/_source/make_frames.py`), the tools they use (`tools/chibi_art.py`, which
@@ -119,8 +122,9 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > designs of three more (Scarecrow, Jester and Frankie) are based on AI-generated reference
 > pictures, which are not in the app; their pictures, like those of the other bundled characters,
 > are drawn by scripts or by the app's code. The app's code, its in-app text (menus, help pages,
-> achievement names and descriptions), the Simplified Chinese and Japanese translations of that text
-> (all but the help pages, not yet checked by a native speaker) and those scripts were written with
+> achievement names and descriptions), its translations of that text into Simplified and Traditional
+> Chinese, Japanese, Korean, German, Spanish and French (all but the help pages, not yet checked
+> by a native speaker) and those scripts were written with
 > the help of Anthropic's Claude, directed by the developer. No AI audio or video generator was
 > used.
 >

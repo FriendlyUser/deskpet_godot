@@ -42,6 +42,21 @@ var faces := {}
 ## mouth, and this big, in character heights (the face of most chibis, near enough).
 const FACE_ABOVE_MOUTH := 0.07
 const FACE_RADIUS := 0.17
+## How wide a hat on its head is drawn, in character heights: about as wide as the top of its head
+## (see [method hat_spot]). The same in every frame, so a hat keeps its size as the buddy moves.
+var hat_width := 0.4
+## How high the top of its head usually is, where a hat sits, in character heights from the feet:
+## the room its window leaves above it is for the part of a hat that reaches higher than its own
+## height (see [method MateView.hat_room]).
+var hat_height := 1.0
+## The colour it is mostly, apart from any skin: what a colour variant turns into its own colour
+## (see [ColourVariants]). A picture character's is worked out from its idle picture as it is opened;
+## transparent when it has no colour of its own to speak of (all greys).
+var main_colour := Color.TRANSPARENT
+## The colours of its skin, if it has any: a colour variant leaves those (and the colours near them,
+## its shading) as they are, so a person never turns green ([ColourVariants]). "skin" in a picture
+## character's character.json.
+var skin := PackedColorArray()
 ## The character's own dances, listed first in the "Dance move" menu.
 var dance_clips: Array[DanceClip] = []
 ## The character's own actions (clips whose names start with "action"), listed in the
@@ -113,6 +128,23 @@ func grip(_frame: CharacterFrame) -> Vector2:
 ## transparent for no fist.
 func grip_colour(_frame: CharacterFrame) -> Color:
 	return Color.TRANSPARENT
+
+
+## Where a hat sits on its head in [param frame] ([HatArt]), measured like [method grip]: x and y
+## are the middle of the top of the head, in character heights from the point between the feet, as
+## the character is drawn before it is turned to face the other way (x to the right, y down: a head
+## above the feet has a y below 0). z is how wide the hat is drawn there, in heights (normally
+## [member hat_width]), and w how far it tilts, in degrees clockwise. An x of NAN means no hat in
+## this frame (the buddy is curled up, say). This default puts it on top of a body 1 height tall.
+func hat_spot(_frame: CharacterFrame) -> Vector4:
+	return Vector4(0.0, -1.0, hat_width, 0.0)
+
+
+## How wide a hat on its head is in [param frame], as a share of the width [method hat_spot] gives:
+## less than 1 where the buddy turns round on the spot, as a card would, so that its hat turns with
+## it. 1 for a character that does not say otherwise.
+func hat_turn(_frame: CharacterFrame) -> float:
+	return 1.0
 
 
 ## Where its face is in [param clip] ([member faces]), or round its mouth if it does not say: x

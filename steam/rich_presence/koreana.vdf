@@ -1,0 +1,16 @@
+// What a player's friends see in Steam while the game runs ("rich presence"), in Korean.
+// Upload it in Steamworks with english.vdf: App Admin > Community > Rich Presence.
+// Translated with an AI model and not yet checked by a native speaker.
+"lang"
+{
+	"Language"	"koreana"
+	"Tokens"
+	{
+		"#Status_Idle"	"%buddy%하고 노는 중"
+		"#Status_Dancing"	"%buddy%하고 ‘%move%’ 추는 중"
+		"#Status_Acting"	"%buddy% 구경하는 중: %action%"
+		"#Status_Napping"	"%buddy%의 낮잠을 지켜보는 중"
+		"#Status_Party"	"댄스 파티 여는 중(버디 %mates%명)"
+		"#Status_Studio"	"Buddy Studio에서 버디 만드는 중"
+	}
+}

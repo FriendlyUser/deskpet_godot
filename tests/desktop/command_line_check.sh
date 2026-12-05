@@ -2,10 +2,12 @@
 # Runs every command-line option of the app and checks its exit code, what it prints and the
 # files it makes: checking buddies, exporting (GIF, sheet, frames, scaled, over a colour), adding
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
-# AI prompts, labels, the options that must be refused, starting the app seven ways (two of them
-# with a game of hide and seek on, two fishing), and Buddy Studio and two of its tools on their own.
+# AI prompts, labels, the options that must be refused, starting the app ten ways (two of them
+# with a game of hide and seek on, two fishing, two with a timer counting down, one with every mate
+# in a hat and a colour), three more times quitting a few frames in, and Buddy Studio and two of
+# its tools on their own.
 # Each one must also leave nothing behind when Godot shuts down (no "leaked at exit" or "still in
-# use at exit" line) and hit no script error.
+# use at exit" line) and hit no script error, nor a shader that does not compile ("SHADER ERROR").
 #
 #   tests/desktop/command_line_check.sh                # godot from the PATH
 #   GODOT=/path/to/godot tests/desktop/command_line_check.sh
@@ -44,11 +46,11 @@ run() {
 	local log="$OUT/last.log"
 	timeout 180 "$GODOT" --headless --path . -- "$@" > "$log" 2>&1
 	local got=$?
-	local left="SCRIPT ERROR|leaked at exit|still in use at exit"
+	local left="SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit"
 	if [ "$got" = "$want" ] && { [ "$pattern" = "-" ] || grep -qE -- "$pattern" "$log"; } && ! grep -qE "$left" "$log"; then
 		ok "$what"
 	elif grep -qE "$left" "$log"; then
-		bad "$what (exit $got, wanted $want; it hit a script error or left something behind at exit)"
+		bad "$what (exit $got, wanted $want; it hit a script or shader error or left something behind at exit)"
 		grep -E "$left" "$log" | head -3 | sed 's/^/        /'
 	else
 		bad "$what (exit $got, wanted $want)"
@@ -66,6 +68,10 @@ done
 # (By name rather than by folder, the buddy is looked for among the Workshop ones too, which asks
 # Steam: a switched-off one, which must not be left behind when the job quits.)
 run 0 "--check-character kori, by name" "Everything looks good" -- --check-character kori
+run 0 "--check-character says where the hat sits in each animation" "hat at \(" -- --check-character kori
+run 0 "--help lists --hat and --colour" "--colour <id>" -- --help
+run 2 "--hat with a hat there is not is refused (exit 2)" "-" -- --hat fedora
+run 2 "--colour with a colour there is not is refused (exit 2)" "-" -- --colour plaid
 run 1 "--check-character on a missing folder is a problem (exit 1)" "PROBLEM" -- --check-character /no/such/folder
 
 run 0 "--export a GIF" "-" -- --export pebble --clip dance --format gif --out "$OUT/gif"
@@ -126,10 +132,14 @@ run 0 "--write-labels writes them to a file" "-" -- --write-labels "$OUT/labels.
 python3 -c "import json, sys; json.load(open(sys.argv[1]))" "$OUT/labels.json" && ok "the labels file is JSON" || bad "the labels file is not JSON"
 run 2 "--config with a missing file is refused (exit 2)" "-" -- --config /no/such.json
 run 2 "--character without a value is refused (exit 2)" "-" -- --character
+run 2 "--timer without a number of minutes is refused (exit 2)" "--timer takes|needs a value" -- --timer
+run 2 "--timer 0 is refused (exit 2)" "--timer takes a number of minutes from 1 to 600" -- --timer 0
+run 0 "--help lists --timer" "--timer <minutes>" -- --help
 
 for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "--fresh --hide-and-seek" \
 		"--fresh --inside --character pebble --hide-and-seek" "--fresh --fish-soon --verbose" \
-		"--fresh --inside --character pebble --fish-soon --verbose"; do
+		"--fresh --inside --character pebble --fish-soon --verbose" "--fresh --timer 25 --verbose" \
+		"--fresh --inside --character pebble --timer 1 --verbose" "--fresh --character kori --hat crown --colour mint"; do
 	# Fishing runs go on long enough for a catch to land and lie about (and say so, with --verbose),
 	# so that what quits with it is a catch's window and its physics too.
 	frames=180
@@ -137,16 +147,19 @@ for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "
 	# shellcheck disable=SC2086
 	timeout 180 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after $frames --path . -- $args > "$OUT/start.log" 2>&1
 	code=$?
-	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
 		ok "starts and quits cleanly: $args"
 	else
 		bad "starts and quits cleanly: $args (exit $code)"
-		grep -E "SCRIPT ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
 	fi
 	case "$args" in
 		*--fish-soon*)
 			if grep -q "Fishing: caught" "$OUT/start.log"; then ok "and lands a catch first: $args"
 			else bad "lands no catch before it quits: $args"; fi ;;
+		*--timer*)
+			if grep -q "Timer: " "$OUT/start.log"; then ok "and quits with a timer counting down: $args"
+			else bad "starts no timer: $args"; fi ;;
 	esac
 done
 # Buddy Studio and two of its tools on their own, as the README says they run (docs/EXTENDING.md
@@ -155,11 +168,23 @@ done
 for scene in res://tools/buddy_studio.tscn res://tools/character_preview.tscn res://tools/animation_editor.tscn; do
 	timeout 180 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after 180 --path . "$scene" > "$OUT/start.log" 2>&1
 	code=$?
-	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
 		ok "opens on its own and quits cleanly: $scene"
 	else
 		bad "opens on its own and quits cleanly: $scene (exit $code)"
-		grep -E "SCRIPT ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
+	fi
+done
+# Godot's own way out a few frames in (--quit-after skips the app's quit), while the first clips are
+# still being decoded: background work still waiting for a thread once hung Godot as it shut down.
+for frames in 10 20 40; do
+	timeout 120 "${DISPLAY_RUN[@]}" "$GODOT" --rendering-driver opengl3 --quit-after $frames --path . -- --fresh --character pebble > "$OUT/start.log" 2>&1
+	code=$?
+	if [ "$code" = 0 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/start.log"; then
+		ok "quits cleanly $frames frames in, with clips still being decoded"
+	else
+		bad "quits cleanly $frames frames in, with clips still being decoded (exit $code)"
+		grep -E "SCRIPT ERROR|SHADER ERROR|leaked|still in use" "$OUT/start.log" | head -3 | sed 's/^/        /'
 	fi
 done
 

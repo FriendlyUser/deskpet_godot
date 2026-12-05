@@ -26,6 +26,15 @@ everything needed to make, change, brand and ship buddies of your own:
   trampoline* (it bounces higher and higher, with somersaults). Drawn in code too, in the buddy's
   own window, so every buddy can use them, on the desktop and on a phone alike; each one can be
   left out of a build or switched off.
+- **Hats**: give each mate a hat to wear (a party hat, a crown, a top hat, a cowboy hat, a witch's
+  hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a bow). It sits on the top of its
+  head in every picture of every animation, found in the pictures as they are loaded (a juggled
+  ball, a moon rising behind it or a sword held up do not fool it), and it leans, spins, squashes
+  and turns round with it. Drawn in code, so it needs no art.
+- **Colour variants**: show each mate in another colour: rose, gold, mint, sky, lilac, midnight or
+  snow. All of its colours turn together, like a palette swap, so it still looks like itself, and
+  people keep their own skin. A picture buddy is recoloured on the graphics card; nothing else in
+  its window is.
 - **Hide and seek**: 3 to 6 bushes spring up along the floor, and your buddy hides behind one,
   then sneaks from bush to bush while they all rustle. Keep track of it and click the right bush.
   Two buddies on one screen can play together too: one counts while the other hides. Every
@@ -43,11 +52,25 @@ everything needed to make, change, brand and ship buddies of your own:
   rod in hand, with animations of its own for it (Twiga, Lark and Rowan put away the twig, the
   lute and the sword first); one you make yourself props its rod on a forked stick, unless you
   give it fishing clips too.
+- **Up on your windows**: now and then a buddy walks over to one of your other windows and climbs
+  up its side, or takes a run and a leap, and stands on its title bar. Up there it wanders along,
+  sits, dances and naps, rides along when you move the window, and hops down again after a while;
+  drop or throw a buddy onto a title bar and it lands there. Windows in front are respected, a
+  window that closes or is minimised leaves it to fall, and the menu has **Climb onto a window**
+  and **Get down**. The windows are only ever asked about (where they are, never what is in
+  them), about once a second. Windows, and Linux under X11.
 - **Break reminders**: each buddy can remind you to get up and stretch, every so often, in its own
   words and with its own dance or action; time away from the computer counts as a break.
-- **English, Simplified Chinese and Japanese**: every menu, button and setting, following the
-  computer's (or Steam's) language or the one chosen on the Settings page. The help pages stay in
-  English.
+- **Timers and focus sessions**: *Timer* in a buddy's menu counts 1 to 60 minutes down on a little
+  chip above its head, or the time for a pot of tea, a pan of pasta or a power nap (which it naps
+  through with you). When the time is up it dances, with confetti, and tells you, until you click
+  it. A *Focus session* works in stretches: 25 minutes of focus, say, then the buddy calls a
+  5-minute break in its own words, and after the break it calls you back for the next stretch,
+  which starts when you are ready (the lengths are on the Settings page). While it only counts
+  down, the buddy rests: its chip is drawn along with the buddy's own frames, never on every frame.
+- **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,
+  Spanish and French, for every menu, button, setting and note: following the computer's (or
+  Steam's) language, or the one chosen on the Settings page. The help pages stay in English.
 - **Buddy Studio**: one window to make buddies, import art, set up every animation by pointing
   and clicking, preview them, export GIFs and PNGs, write AI prompts, and rename every label.
 - **Drop-in art**: drag pictures, **animated GIFs**, folders or .zip files onto a mate and it
@@ -422,7 +445,7 @@ made without it. See "Which buddies a build ships with" in
 
 1. Install [Godot 4.8](https://godotengine.org/download) (the standard version; the .NET
    version is not needed). The project is written for Godot 4.8, for now its release candidate
-   (4.8 RC 1, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc1)).
+   (4.8 RC 2, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc2)).
 2. In Godot's Project Manager choose **Import**, pick the `project.godot` file in this folder,
    and open the project. The first time, Godot spends a few seconds importing it.
 3. **Let the game out of the editor (once).** Godot normally shows a running game inside the
@@ -455,10 +478,11 @@ never does that, so none of the gestures can be taken for another. On a phone, *
 
 The menu has everything else: pick a dance move or a routine, switch moves on and off
 (**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, play hide and seek or **Go fishing**, choose the character and size, add more mates, open
-**Settings** or **Buddy Studio**, and switch wandering, dancing and doing actions on its own,
-bumping into each other, meeting up to dance, gravity, effects, break reminders, always-on-top
-and click-through on and off.
+do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, **Climb onto a window** (or **Get down**),
+play hide and seek or **Go fishing**, set a **Timer** or start a focus session, choose the
+character and size, a **Hat** and a **Colour**, add more mates, open **Settings** or **Buddy Studio**,
+and switch wandering, dancing and doing actions on its own, bumping into each other, meeting up to
+dance, gravity, effects, break reminders, always-on-top and click-through on and off.
 Everything is remembered between runs.
 
 ### Help inside the app
@@ -478,13 +502,15 @@ Right-click a mate and choose **Settings...** It is one page:
 
 | Card | What is on it |
 | --- | --- |
-| **This mate** | Its character and its size, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
+| **This mate** | Its character, its size, its **Hat** and its **Colour**, and **Edit this character...**, which opens it in Buddy Studio's Animations tab. |
 | **What the mates do** | Wander around, dance and do actions on its own, fall when dropped, notes and sparkles, **Mates bump into each other**, meet up and dance together, the tempo. |
 | **Petting and treats** | **Petting**, **Treats** and **Moods** on or off, and how to use each. |
-| **Games** | **Hide and seek**, **Hide and seek for two mates** and **Fishing** on or off, and how to play each. |
+| **Toys** | **Poke with a stick**, **Bed** and **Trampoline** on or off, and how to use each. |
+| **Games** | **Hide and seek**, **Hide and seek for two mates**, the **Mate race** and **Fishing** on or off, and how to play each. |
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
-| **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar. |
-| **Language** | English, 简体中文, 日本語, or like the computer. |
+| **Timers** | How long a focus session's stretches of focus and its breaks last (**Focus for** and **Then a break of**). |
+| **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
+| **Language** | English, Deutsch, Español, Français, 日本語, 한국어, 简体中文, 繁體中文, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
 | **Saving** | **Save changes as I make them** (on to begin with; off, changes last until you quit unless you press **Save now**), **Reset to defaults**, and where the settings file is, with **Open folder**. |
 
@@ -542,6 +568,8 @@ Put Buddy Studio Desktop's options after a lone `--` when starting it with the `
 
 ```
 godot --path . -- --character remix      start as Remix (does not change the saved settings)
+godot --path . -- --hat crown            every mate in a crown, this time (none: no hat)
+godot --path . -- --colour mint          every mate in mint, this time (own: its own colours)
 godot --path . -- --fresh                ignore the saved settings this time
 godot --path . -- --characters <folder>  also look for characters in <folder>
 godot --path . -- --config <file>        also read toolkit settings from <file>
@@ -577,7 +605,8 @@ main.tscn              the scene Godot starts with; its script is app/main.gd
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
-  translations/        every text in Simplified Chinese (zh_CN.json) and Japanese (ja.json)
+  translations/        every text in another language: zh_CN.json, zh_TW.json, ja.json, ko.json,
+                       de.json, es.json and fr.json
   help/                the pages of the help inside the app (one .txt file per page)
   ai_prompts.json      changes to how AI prompts are worded
   achievements.json    the achievements, and what unlocks each
@@ -589,6 +618,8 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
   platform.gd          what this device can do (a computer, or a phone with fewer features)
   achievements.gd      the achievements: counts what happens, unlocks, saves
   break_reminders.gd   each buddy's break reminder: the timing, and having its mate remind
+  timers.gd            each mate's timer or focus session: the counting, and having it ring
+  perches.gd           the other programs' windows, as ledges for the mates to perch on
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
   tray_icon.gd, autostart.gd
                        the icon by the clock, and "Start when I log in"
@@ -617,6 +648,8 @@ character_system/      how characters are found, loaded and drawn
                        characters drawn in code, and the shapes they draw with
   sprite_pack_loader.gd, sprite_character.gd, lazy_clip.gd, sprite_clip.gd
                        characters made of pictures
+  hat_spots.gd         where a hat sits on a picture buddy's head, found in each picture as
+                       it is loaded
   action_clip.gd, clip_travel.gd
                        a character's own actions, and where one takes the mate
   character_library.gd finds every character; falls back to Remix if one is broken
@@ -631,11 +664,16 @@ toolkit/               making and changing buddies, with no windows in it
                        the user's own Gemini / Anthropic key, and the requests that use it
 ui/                    the windows: one MateStage per mate, its MateView, the menu, drawing
   mate_room.gd         the room the mates share on a phone (and with --inside)
+  toy_art.gd           the toys: the stick, the bed and the trampoline, drawn in code
+  hat_art.gd           the hats a mate can wear, drawn in code
+  colour_variants.gd   the colour variants: how each colour turns, and the shader that turns a
+                       picture buddy's
   hide_and_seek_view.gd, bush_art.gd
                        the bushes, each in a window of its own, and how they are drawn
   fishing_view.gd, fishing_art.gd
                        the pond and the catches, each in a window of its own, and how they,
                        the rod, the line and the float are drawn
+  timer_chip.gd        the chip above a mate that counts its timer down
 art/                   pictures the app draws that are not a buddy's: the bushes, the pond, the
                        boot and the coin, each folder with the script that made them in _source
 characters/            the characters that come with the app
@@ -845,8 +883,12 @@ older one by hand until then.
   the app has its one icon in the Dock.
 - The translations (`config/translations`) were made with an AI model and have not yet been
   checked by native speakers. The help pages, the buddies' names and their own dances' names are
-  in English. Chinese and Japanese text is drawn with the system's own fonts, which Godot falls
-  back to: a system with no Chinese or Japanese font (or the web build) shows boxes instead.
+  in English. Chinese, Japanese and Korean text is drawn with the system's own fonts, which Godot
+  falls back to: a system with no font for them shows boxes instead. The web build has none to fall
+  back on, so it never picks those three by itself (it starts in English, or in another of the
+  browser's languages that the app has); chosen on the Settings page, they show as boxes there.
+  Traditional Chinese is written for Taiwan, and is also used for Hong Kong and Macau; Spanish is
+  one file for Spain and Latin America.
 - Time away from the computer counts as a break where the system says how long since the keyboard
   or mouse was used: Windows, and Linux under X11. On a Mac and under Wayland it cannot tell.
 - Shapes drawn in code (Remix, the shadow, the sparkles) smooth their own edges instead of
@@ -865,6 +907,12 @@ older one by hand until then.
 - The full-screen pause needs the DesktopWatch library: it works on Windows and on Linux under
   X11 (not native Wayland, which keeps the window in front to itself). There is no macOS build of
   the library; on a Mac a full-screen app has a Space of its own, where the mates are not shown.
+- Perching on other windows needs the same library and a window manager that follows the usual
+  standard (Windows, and Linux under X11; not Wayland, and not a Mac). The mates stand on the
+  window's outline as the system gives it: a program that draws its own title bar lower down than
+  that (some do, inside a frame of their own) has its mates standing a little above it. Windows
+  are looked at about once a second, so one that is raised over a mate's spot leaves it standing
+  for up to a second before it falls.
 - Per-monitor DPI awareness on Windows is set by DesktopWatch while Godot starts (Godot 4.7 and
   4.8 themselves ask for "system" awareness). Godot does not resize its own windows when they cross to a
   screen with another scale; the app does that for the mates and Buddy Studio itself.
@@ -874,7 +922,7 @@ older one by hand until then.
 ## Made with AI
 
 Most of this project (its code, the C++ DesktopWatch library, the tests, the guides and in-app
-help, the Simplified Chinese and Japanese translations, and the scripts that make the pictures
+help, the translations into seven languages, and the scripts that make the pictures
 of its buddies) was written by **Claude**, Anthropic's AI model, in Claude Code, with David Li
 directing the work. Every such commit says so in a `Co-Authored-By: Claude ...` line. **Pebble,
 Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures the author made with an

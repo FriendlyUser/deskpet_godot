@@ -16,6 +16,8 @@ extends Node
 ## [method DesktopInfo.seconds_since_input]), or the computer was asleep, every buddy starts
 ## counting again. A reminder that falls due while its buddy is stepping aside for a full-screen
 ## game waits until the buddy is back. With several mates showing the same buddy, one reminds.
+## While a focus session counts its focus or its break ([method Timers.focusing]), every buddy's
+## reminder waits, and counts from the start once it is over: the session has breaks of its own.
 
 ## The intervals offered, in minutes.
 const MINUTES := [15, 20, 25, 30, 45, 60, 90, 120]
@@ -114,6 +116,9 @@ func tick(seconds: float = -1.0) -> void:
 		return
 	step = clampf(step, 0.0, 5.0)
 	if app == null:
+		return
+	if app.timers != null and app.timers.focusing():
+		_elapsed.clear()  # (a focus session calls the breaks: the reminders start again after it)
 		return
 	for id in _buddies_on_desktop():
 		var entry := settings_for(app.settings, id)

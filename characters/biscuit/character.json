@@ -19,6 +19,28 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_zoomies": {
+      "turn": [
+        [
+          27,
+          29
+        ],
+        [
+          51,
+          53
+        ]
+      ]
+    },
+    "dance_good_dog": {
+      "turn": [
+        [
+          35,
+          40
+        ]
+      ]
+    }
+  },
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",

@@ -23,6 +23,10 @@ static var force_inside := false
 ## The interface size the user chose on the Settings page (1 = 100%), or 0 to follow each
 ## screen's own scale. The app keeps this in step with [member AppSettings.ui_scale].
 static var interface_scale := 0.0
+## For the tests only, which set it and put it back: true or false makes
+## [method click_through_clips_drawing] answer that on any system, so that both ways of letting
+## clicks through can be tried anywhere. Null (as the app always leaves it) asks the system.
+static var clips_drawing_for_tests: Variant = null
 
 
 ## True on phones and tablets (Android and iOS).
@@ -47,6 +51,13 @@ static func in_gaming_mode() -> bool:
 ## True where a folder can be shown in the system's file manager.
 static func can_open_folders() -> bool:
 	return not is_mobile() and not OS.has_feature("web")
+
+
+## True where the app does not run at all while it is out of sight, and carries on from where it was
+## when it is back: on phones and tablets (the screen off, or another app in front) and on the web
+## (another tab in front). A computer runs it on behind other windows, and stops it only to sleep.
+static func stops_out_of_sight() -> bool:
+	return is_mobile() or OS.has_feature("web")
 
 
 ## True where the user can be asked for a file to add (the system's own file picker). Phones
@@ -106,6 +117,8 @@ static func ui_scale_on(screen: int) -> float:
 ## (Windows, where Godot does it with a window region). On Linux (X11) and macOS only clicks are
 ## affected, so the clickable part can simply be the mate.
 static func click_through_clips_drawing() -> bool:
+	if clips_drawing_for_tests != null:
+		return clips_drawing_for_tests
 	return OS.get_name() == "Windows"
 
 

@@ -1,0 +1,18 @@
+// What a player's friends see in Steam while the game runs ("rich presence"), in Spanish for Latin
+// America ("latam" in Steamworks): the same texts as spanish.vdf, in a file of its own, as Steam
+// takes a file's language from the "Language" line inside it.
+// Upload it in Steamworks with english.vdf: App Admin > Community > Rich Presence.
+// Translated with an AI model and not yet checked by a native speaker.
+"lang"
+{
+	"Language"	"latam"
+	"Tokens"
+	{
+		"#Status_Idle"	"Pasando el rato con %buddy%"
+		"#Status_Dancing"	"Bailando con %buddy%: %move%"
+		"#Status_Acting"	"Mirando a %buddy%: %action%"
+		"#Status_Napping"	"Dejando que %buddy% eche una siesta"
+		"#Status_Party"	"Dando una fiesta de baile (amiguitos: %mates%)"
+		"#Status_Studio"	"Creando amiguitos en Buddy Studio"
+	}
+}

@@ -12,8 +12,9 @@ extends Control
 ## and a chequered start line, all drawn in code; nothing else, and no cars, as the mates run on
 ## foot) is drawn once, and again only when the window changes size. The racers are drawn small, each
 ## with its own walking clip (or, for a buddy drawn in code, its walking pose), and only while
-## the race runs; once it is over nothing moves and nothing is drawn. The standings and the lap
-## are labels, changed only when they change. While a race runs (and nothing else moves) the app
+## the race runs; once it is over nothing moves and nothing is drawn. Each wears its mate's hat
+## ([HatArt]), with its name tag above its head; a colour variant is shown on the desktop only. The
+## standings and the lap are labels, changed only when they change. While a race runs (and nothing else moves) the app
 ## draws [constant RACE_FPS] frames a second: a picture buddy's own walking clip runs at about 10. (The track is a picture drawn once: see [TrackLayer].)
 
 ## The player closed the race.
@@ -33,6 +34,8 @@ const KERB := 0.022
 const DASHES := 120
 ## How tall a racer is drawn, in the track's box.
 const RACER_HEIGHT := 0.2
+## How far a racer's name tag's dark box reaches below its line of text, in pixels.
+const TAG_BELOW := 4.0
 ## The track's box: x from -BOX_X to BOX_X, y from BOX_TOP to BOX_BOTTOM.
 const BOX_X := 1.12
 const BOX_TOP := -0.56
@@ -65,6 +68,8 @@ var _countdown: Label
 var _results: PanelContainer
 var _results_text: Label
 var _characters := {}  # character id -> CharacterBase
+var _hats := {}  # the brain of a mate that races -> the hat it wears ("" for none: see MateView.set_look)
+var _kept_hats := {}  # the brain of a mate that races -> its hat as last worked out (HatArt.Kept)
 var _frame := CharacterFrame.new()
 var _shapes := ShapeBatch.new()
 
@@ -271,9 +276,13 @@ func start_race() -> bool:
 	stop_race()
 	var entries: Array = []
 	_characters.clear()
+	_hats.clear()
+	_kept_hats.clear()
 	for stage in stages:
 		entries.append([stage.character.id, stage.character.display_name, stage.brain])
 		_characters[stage.character.id] = stage.character
+		_hats[stage.brain] = stage.view.hat
+		_kept_hats[stage.brain] = HatArt.Kept.new()
 		# The walking clip is read now, in the background, while the countdown runs.
 		stage.character.prepare("walk")
 	race = MateRace.new(entries, LAP_CHOICES[maxi(0, _laps.selected)])
@@ -425,13 +434,33 @@ func draw_racers(canvas: CanvasItem) -> void:
 		var moving := race.phase == MateRace.Phase.RACING and not racer.done()
 		var body := BodyPose.identity()
 		_fill_frame(character, racer, moving, body, h)
-		MateRenderer.draw_character(canvas, character, h, feet, body, MateRace.heading_at(racer.distance), _frame, _shapes)
+		var heading := MateRace.heading_at(racer.distance)
+		MateRenderer.draw_character(canvas, character, h, feet, body, heading, _frame, _shapes)
+		var hat: String = _hats.get(racer.brain, "")
+		var spot := character.hat_spot(_frame) if hat != "" else Vector4(NAN, NAN, NAN, NAN)
+		if spot.is_finite():
+			HatArt.add_kept(_shapes, hat, spot.z * h, MateRenderer.character_transform(character, h, feet, body, heading)
+				* HatArt.place(spot, h, character.natural_facing, character.hat_turn(_frame)), _kept_hats[racer.brain])
+		# Its name tag goes a little above its head, wherever its hat reaches: the tip of a tall hat may
+		# go under the tag's box, which lets it show through. (Lifted above the hat, a tag in an inner
+		# lane went up into the line of the tag of a racer beside it, in an outer lane with no room
+		# above; pressed against the top of the window, the tags of racers side by side on the far
+		# straight were all written on one line. A lane apart, as the racers are, they never meet.)
+		var tag_line := feet.y - h * 1.08
 		_shapes.draw_on(canvas)
 		var tag := ("%d. " % racer.place if racer.done() else "") + racer.name
 		var width := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x
-		var at := feet + Vector2(-width / 2.0, -h * 1.08)
-		canvas.draw_rect(Rect2(at + Vector2(-3, -tag_size), Vector2(width + 6, tag_size + 4)), Color(0, 0, 0, 0.45))
-		canvas.draw_string(font, at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size, Color.WHITE)
+		_draw_tag(canvas, Vector2(feet.x - width / 2.0, tag_line), tag, width, tag_size, font)
+
+
+# Writes a racer's name tag, [param tag] ([param width] pixels long in [param font] at
+# [param tag_size]), on a dark box, with its line of text starting [param at].
+func _draw_tag(canvas: CanvasItem, at: Vector2, tag: String, width: float, tag_size: int, font: Font) -> void:
+	# (The same as canvas.draw_rect and canvas.draw_string, without their check that this is inside
+	# _draw(), so a test can draw the racers without a screen, as it can each racer and its hat.)
+	RenderingServer.canvas_item_add_rect(canvas.get_canvas_item(), Rect2(at + Vector2(-3, -tag_size),
+		Vector2(width + 6, tag_size + TAG_BELOW)), Color(0, 0, 0, 0.45))
+	font.draw_string(canvas.get_canvas_item(), at, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size, Color.WHITE)
 
 
 ## The pose of a racer now: its walking clip while it runs (a buddy drawn in code swings its

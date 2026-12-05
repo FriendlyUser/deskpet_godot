@@ -19,6 +19,56 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance": {
+      "hold": [
+        [
+          9,
+          9
+        ]
+      ]
+    },
+    "fish_stow": {
+      "hold": [
+        [
+          9,
+          17
+        ]
+      ]
+    },
+    "fish_unstow": {
+      "hold": [
+        [
+          10,
+          18
+        ]
+      ]
+    },
+    "dance_whirlwind": {
+      "turn": [
+        [
+          15,
+          15
+        ],
+        [
+          18,
+          18
+        ],
+        [
+          20,
+          20
+        ],
+        [
+          23,
+          23
+        ]
+      ]
+    }
+  },
+  "skin": [
+    "#ffead2",
+    "#f6d8c0"
+  ],
   "clips": {
     "idle": {
       "file": "idle_10x6.webp",

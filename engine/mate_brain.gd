@@ -49,13 +49,25 @@ class_name MateBrain
 ## [b]The floor.[/b] [member floor_y] is the level the mate stands on. With
 ## [member AppSettings.keep_on_floor] on, nothing takes it below: carried down past the floor it
 ## slides along it, and no dance or action puts its feet under it.
+##
+## [b]Perching.[/b] Where the app can see the other programs' windows, the stage hands the brain
+## their top edges as [member ledges] ([Perches]; the brain still knows nothing about windows, only
+## those lines). A mate that comes down on one, or is let go of with its feet just inside a title
+## bar, stands on it ([method perched]) and walks, sits, dances and naps there, kept to the part of
+## it that can be seen ([method walk_span]); it rides along when the window moves, and falls off
+## when the window goes, is covered where it stands, or jumps away. Now and then it climbs up onto
+## one by itself, up its side or with a leap ([constant State.CLIMB], [method climb_onto]), and
+## after a while it gets down again, hopping off an end ([method get_down]). With no ledges it
+## does exactly what it did before, drawing no random numbers for any of it.
 
 ## What the mate is doing. [constant ACT] is one of the character's own actions (see
 ## [ActionClip]): played once through, off the beat, with no notes and no dance floor.
 ## [constant PET] is being petted ([method pet]) and [constant EAT] eating a treat ([method feed]).
 ## [constant FISH] is fishing at a pond, rod in hand ([method fish]; [Fishing] does the rest).
 ## [constant BOUNCE] is bouncing on a trampoline ([method bounce]).
-enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL, PET, EAT, FISH, BOUNCE }
+## [constant CLIMB] is getting up onto another program's window ([method climb_onto]): crouching to
+## leap, or climbing up its side.
+enum State { IDLE, WALK, SIT, SLEEP, DANCE, ACT, DRAG, FALL, PET, EAT, FISH, BOUNCE, CLIMB }
 
 ## The toys that can be put under a mate: none, a bed ([method go_to_bed]) or a trampoline
 ## ([method bounce]).
@@ -178,6 +190,44 @@ const STICK_JABS := [0.8, 1.3, 1.8]
 ## How long (seconds) one jab of the stick takes, in and out again.
 const STICK_JAB := 0.26
 
+## PERCHING on other programs' windows (see [member ledges] and [Perches]). Sizes are in the mate's
+## heights. A window's top edge is a ledge this mate can use when it is at least
+## [constant LEDGE_LEAST_RISE] above the floor, leaves [constant LEDGE_HEADROOM] of room below the
+## top of the screen (more for a tall hat: see [member headroom]), and is at least
+## [constant LEDGE_LEAST_WIDTH] wide on this screen.
+const LEDGE_LEAST_RISE := 1.0
+const LEDGE_HEADROOM := 1.3
+const LEDGE_LEAST_WIDTH := 1.0
+## How far from the ends of a ledge the feet stay while it walks about on it.
+const LEDGE_INSET := 0.15
+## How far past the end of a ledge the feet go before a mate walking off it hops down.
+const LEDGE_GRIP := 0.08
+## Let go by the mouse with its feet this far down into a title bar, a mate stands on it.
+const LEDGE_CATCH := 0.25
+## A window that moves further than this between two looks is let go of (it falls).
+const LEDGE_JUMP := 1.5
+## How long (seconds) a window in front may cover the spot under the feet before it falls.
+const COVER_GRACE := 0.4
+## How far up a mate leaps onto a window, at most; how far above the higher end the leap goes.
+const LEAP_MOST := 3.0
+const LEAP_CLEAR := 0.35
+## How long (seconds) it crouches before it leaps.
+const CROUCH_SECONDS := 0.3
+## How fast it climbs up a window's side (heights per second), and how close to the floor the
+## side must come down for it to climb it.
+const CLIMB_SPEED := 0.75
+const CLIMB_REACH := 0.6
+## How long (seconds) the hop over the top of a window's side takes.
+const CLIMB_OVER_SECONDS := 0.35
+## How hard it hops off the end of a ledge, upwards (heights per second).
+const STEP_OFF_HOP := 1.6
+## How long (seconds) it stays on a window at most, and the least and most it waits after getting
+## down before it climbs up again by itself.
+const PERCH_SECONDS := Vector2(40.0, 240.0)
+const CLIMB_REST := Vector2(60.0, 180.0)
+## The share of its choices, when it would go for a walk, that it climbs onto a window instead.
+const CLIMB_SHARE := 0.07
+
 # ---- The world, in screen pixels. The stage refreshes these before every update. ----
 
 ## Character height in pixels.
@@ -199,6 +249,9 @@ var foot_x := 0.0
 var foot_y := 0.0
 ## What the mate is doing.
 var state: State = State.IDLE
+## How many times the mate has dropped off ([method sleep], [method go_to_bed]): one nap is told
+## from the next by it (a power nap's timer wakes the mate only from its own, see [Timers]).
+var nap_count := 0
 ## The whole-body pose for this frame.
 var body := BodyPose.identity()
 ## The limb pose for this frame (only rigged characters use it).
@@ -273,6 +326,19 @@ var toy_sag := 0.0
 ## none; and which side of the mate it pokes from (-1 its left, 1 its right).
 var stick_t := -1.0
 var stick_side := 1
+## The other programs' windows this mate can perch on ([Perches]): handed over by the stage every
+## frame, like the screen edges; null where perching is off or cannot be (inside a room).
+var ledges: Perches = null
+## How much room (in its heights) a window's top edge must leave below the top of the screen for this
+## mate to perch on it: [constant LEDGE_HEADROOM], and more for a tall hat (the stage sets it, see
+## [method MateStage._apply_layout]), so that the hat is not cut off at the top of the screen.
+var headroom := LEDGE_HEADROOM
+## How far its window reaches out on each side of its feet, in its heights, while it wears a hat,
+## which most hats make wider: more so a hat with a brim or a tall one (the stage sets it, see
+## [method MateStage._apply_layout]). A pond it fishes at keeps clear of it (see [method
+## Fishing.pond_gap]). 0 with no hat, or with no stage to set it (a brain on its own, as in the
+## checks): the pond then keeps clear of a window of the usual width.
+var side_room := 0.0
 
 var _clock: BeatClock
 var _conductor: Conductor
@@ -392,6 +458,30 @@ var _gathering: Gathering = null
 var _visiting: WeakRef = null
 var _visit_side := 1
 
+# Perching (see ledges): the window it stands on (0 on the floor), where that window was when last
+# looked at, and the height of its ledge; how long it has been up there, how long it means to stay,
+# and how long before it climbs up again by itself; how long a window in front has covered its feet.
+var _ledge_id := 0
+var _ledge_at := Rect2i()
+var _ledge_y := 0.0
+var _perched_t := 0.0
+var _perch_for := INF
+var _perch_rest := 0.0
+var _covered_t := 0.0
+# Walking off the end of its ledge (the side, +1 or -1), to hop down; 0 otherwise.
+var _step_off := 0
+# Falling through the windows to the floor (a new mate dropping in), not onto them.
+var _through := false
+# Getting up onto a window (State.CLIMB): which one, how ("wall" up its side, "leap"), the part of it
+# (0 crouch or walk to the wall, 1 up the side, 2 over the top), the side of the window it is on
+# (+1: on its left, facing right), where its feet go up, and where they come out on top.
+var _climb_to := 0
+var _climb_how := ""
+var _climb_part := 0
+var _climb_side := 1
+var _climb_x := 0.0
+var _climb_over := Vector2.ZERO
+
 
 func _init(clock: BeatClock, conductor: Conductor, settings: AppSettings, character: CharacterBase,
 		rng: RandomNumberGenerator = null) -> void:
@@ -465,8 +555,10 @@ func gathering() -> Gathering:
 	return _gathering
 
 
-## Puts the feet at this screen position, without any animation.
+## Puts the feet at this screen position, without any animation. (Off any window it stood on: if
+## that is in mid-air, it falls from there.)
 func place(x: float, y: float) -> void:
+	_ledge_id = 0
 	_base_x = x
 	foot_x = x
 	_prev_foot_x = x
@@ -474,13 +566,17 @@ func place(x: float, y: float) -> void:
 	foot_y = y
 
 
-## Lets go of the mate in mid-air so it falls to the floor, with an optional push (pixels per
-## second; a push that is not a number is left out).
-func drop(vx: float = 0.0, vy: float = 0.0) -> void:
+## Lets go of the mate in mid-air so it falls, with an optional push (pixels per second; a push
+## that is not a number is left out). It comes down on the floor, or on the top edge of another
+## program's window that it meets on the way down (see [member ledges]); with [param through] true,
+## it falls past the windows to the floor.
+func drop(vx: float = 0.0, vy: float = 0.0, through: bool = false) -> void:
 	_vx = vx if is_finite(vx) else 0.0
 	_vy = vy if is_finite(vy) else 0.0
 	_own_vx = _vx
 	_skim_t = 0.0
+	_ledge_id = 0
+	_through = through
 	# A new mate drops in before its first frame is drawn, so this is early notice.
 	_character.prepare("fall")
 	_set_state(State.FALL, 0.0, 0.1)
@@ -655,13 +751,22 @@ func sleep(seconds: float = 0.0) -> void:
 	_stop_own_session()
 	_zzz_in = 0.8
 	_set_state(State.SLEEP, seconds if seconds > 0.0 else 25.0 + _rng.randf() * 30.0, 0.5)
+	nap_count += 1
 	happened.emit("nap", "")
 
 
-## Walks over to [param x] (screen pixels), kept inside the screen edges.
+## Lets the mate sleep on in the nap it is taking, for at least [param seconds] more: the same nap
+## (unlike [method sleep], which starts another and emits "nap" again). Nothing if it is not asleep.
+func sleep_on(seconds: float) -> void:
+	if state == State.SLEEP:
+		_state_duration = maxf(_state_duration, _state_time + seconds)
+
+
+## Walks over to [param x] (screen pixels), kept inside the screen edges (and on the window it is
+## on: see [method walk_span]).
 func walk_to(x: float) -> void:
 	_stop_own_session()
-	_walk_target = _clamp_x(x)
+	_walk_target = _clamp_walk(x)
 	_wandering = false
 	_walk_phase = 0.0
 	_set_state(State.WALK, 0.0, 0.2)
@@ -708,7 +813,16 @@ func end_drag() -> void:
 	if Vector2(vx, vy).length() >= THROW_SPEED * height:
 		happened.emit("throw", "")
 
-	if not _settings.gravity or _base_y >= floor_y - 1.0:
+	# Let go of gently with its feet just inside another program's title bar, it stands on top of it.
+	var caught := _ledge_caught() if Vector2(vx, vy).length() < THROW_SPEED * height else null
+	if caught != null:
+		_base_y = caught.y
+		foot_y = caught.y
+		_impact = 0.35
+		_land_t = 0.0
+		_set_state(State.IDLE, _random_idle(), 0.2)
+		_perch_on(caught)
+	elif not _settings.gravity or _base_y >= floor_y - 1.0:
 		if _base_y > floor_y:
 			_base_y = floor_y
 		_impact = 0.35
@@ -758,10 +872,10 @@ func poke(side: float = 0.0) -> void:
 ## and throws out hearts, for a little while after the last stroke. A sleeping mate sleeps on,
 ## contented, a little longer; one eating a treat finishes it; one fishing fishes on; a dizzy one
 ## gets over it. Nothing
-## happens while it is carried, in the air or behind a bush in hide and seek (false). Emits "pet"
-## when a petting begins, not at every stroke.
+## happens while it is carried, in the air, climbing up a window or behind a bush in hide and seek
+## (false). Emits "pet" when a petting begins, not at every stroke.
 func pet(from_menu: bool = false) -> bool:
-	if state == State.DRAG or state == State.FALL or hidden:
+	if state == State.DRAG or state == State.FALL or hidden or climbing_up():
 		return false
 	_dizzy_until = -INF
 	_poke_times.clear()
@@ -794,11 +908,12 @@ func is_petted() -> bool:
 
 ## Gives the mate a treat, one of [constant TREATS] ("" picks one at random). It stops what it is
 ## doing (waking up if asleep), watches the treat drop in, eats it in three bites with crumbs
-## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air, behind
-## a bush in hide and seek, eating already or fishing (its hands are full); and, with moods on,
+## flying, and hops for joy. Returns false, doing nothing, while it is carried, in the air,
+## climbing up a window, behind a bush in hide and seek, eating already or fishing (its hands are
+## full); and, with moods on,
 ## when it is full up ([method is_full]): then it shakes its head instead, and emits "full".
 func feed(treat: String = "") -> bool:
-	if state == State.DRAG or state == State.FALL or state == State.EAT or is_fishing() or hidden:
+	if state == State.DRAG or state == State.FALL or state == State.EAT or is_fishing() or hidden or climbing_up():
 		return false
 	if not TREATS.has(treat):
 		treat = TREATS[_rng.randi_range(0, TREATS.size() - 1)]
@@ -872,6 +987,7 @@ func go_to_bed() -> bool:
 	_set_state(State.SLEEP, _rng.randf_range(BED_SECONDS.x, BED_SECONDS.y), 0.2)
 	_take_out(Toy.BED)
 	_zzz_in = CLIMB_SECONDS + 0.6
+	nap_count += 1
 	happened.emit("bed", "")
 	return true
 
@@ -972,7 +1088,13 @@ func put_toys_away() -> void:
 
 
 func _can_have_toy() -> bool:
-	return state != State.DRAG and state != State.FALL and state != State.FISH and not hidden and not playing
+	if state == State.DRAG or state == State.FALL or state == State.FISH or state == State.CLIMB or hidden or playing:
+		return false
+	if _ledge_id == 0:
+		return true
+	# (Up on a window, only where the toy fits on its title bar.)
+	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null else null
+	return ledge != null and ledge.holds(foot_x, 0.5 * maxf(BED_WIDTH, TRAMPOLINE_WIDTH) * height)
 
 
 # Puts [param kind] under the mate's feet, springing up from nothing (unless the same toy is still
@@ -1033,8 +1155,8 @@ func remind(act: String) -> void:
 	_emit(DanceMove.Fx.HEARTS)
 	if state == State.DRAG or state == State.FALL or _conductor.party_on:
 		return
-	if is_fishing():
-		_hop()  # (it keeps fishing, or fetching its catch: a hop catches the eye well enough)
+	if is_fishing() or climbing_up():
+		_hop()  # (it keeps fishing, fetching its catch or climbing: a hop catches the eye well enough)
 		return
 	if state == State.SLEEP or state == State.SIT:
 		wake()
@@ -1189,12 +1311,467 @@ func bumps_into_others() -> bool:
 func on_floor() -> bool:
 	return state == State.IDLE or state == State.WALK or state == State.SIT \
 			or state == State.SLEEP or state == State.DANCE or state == State.ACT \
-			or state == State.PET or state == State.EAT or state == State.FISH or state == State.BOUNCE
+			or state == State.PET or state == State.EAT or state == State.FISH or state == State.BOUNCE \
+			or (state == State.CLIMB and _climb_part == 0)
 
 
 ## True while dancing in the dance party, in step with every other mate.
 func in_party() -> bool:
 	return state == State.DANCE and _session != null and _session == _conductor.session
+
+
+# ---- Perching on other programs' windows (see ledges and Perches) -------------------------
+
+## True while the mate is up on another program's window (standing, walking, sitting... on its
+## title bar). Its floor there is that window's top edge; [member floor_y] is still the screen's.
+func perched() -> bool:
+	return _ledge_id != 0
+
+
+## The window the mate stands on ([method Perches.ledge_of]), or 0 on the floor.
+func ledge_id() -> int:
+	return _ledge_id
+
+
+## The window the mate is on its way up onto ([method climb_onto]): walking to it, crouching to leap
+## or climbing up it; 0 when it is not.
+func climb_target() -> int:
+	return _climb_to
+
+
+## True while the mate is climbing up the side of a window or hopping over its top (not standing:
+## treated like being in the air).
+func climbing_up() -> bool:
+	return state == State.CLIMB and _climb_part > 0
+
+
+## Where the feet may go along the floor it stands on, as x (leftmost) and y (rightmost), in screen
+## pixels: the screen, clear of its edges, on the floor; on a window, the part of its top edge
+## under the feet that can be seen, clear of its ends by [constant LEDGE_INSET].
+func walk_span() -> Vector2:
+	var lo := min_x()
+	var hi := max_x()
+	if _ledge_id == 0 or ledges == null:
+		return Vector2(lo, hi)
+	var ledge := ledges.ledge_of(_ledge_id, foot_x)
+	if ledge == null or not ledge.holds(foot_x, -LEDGE_GRIP * height):
+		return Vector2(lo, hi)  # (about to fall: see _ride_ledge)
+	var from := maxf(ledge.from_x + LEDGE_INSET * height, lo)
+	var to := minf(ledge.to_x - LEDGE_INSET * height, hi)
+	# (Walking off an end to hop down, it may go past that end.)
+	if _step_off < 0:
+		from = lo
+	elif _step_off > 0:
+		to = hi
+	if to < from:
+		var middle := clampf((from + to) / 2.0, lo, hi)
+		return Vector2(middle, middle)
+	return Vector2(from, to)
+
+
+## Where the mate would come down if it fell now, in screen pixels: the top edge of the window
+## under its feet, or the floor. (Its shadow is drawn there while it is in the air.)
+func ground_below() -> float:
+	if _ledge_id != 0:
+		return _ledge_y
+	if state == State.DRAG:
+		var caught := _ledge_caught()  # (let go of now, it would stand on that one)
+		if caught != null:
+			return caught.y
+	if ledges != null and not _through:
+		for ledge in ledges.ledges:  # (highest first)
+			if ledge.y >= foot_y - 0.5 and ledge.holds(foot_x) and _usable(ledge):
+				return ledge.y
+	return floor_y
+
+
+## True while this mate can stand on other programs' windows at all: it has [member ledges], gravity
+## is on, and it is not in a game or behind a bush.
+func uses_ledges() -> bool:
+	return ledges != null and _settings.gravity and not playing and not hidden
+
+
+## True if [method climb_onto] would get it up onto a window now.
+func can_climb() -> bool:
+	return _may_climb() and not _climb_plan(0).is_empty()
+
+
+## Gets up onto another program's window by itself: walks over to it and climbs up its side or,
+## where its side does not come down to the floor, leaps up onto it (from at most
+## [constant LEAP_MOST] below). [param id] picks the window (0: the nearest it can get onto). Returns
+## false, doing nothing, when there is none, or while it cannot (carried, in the air, playing,
+## behind a bush, fishing, with a toy out, on a window already, or with gravity off). Emits "climb".
+func climb_onto(id: int = 0) -> bool:
+	if not _may_climb():
+		return false
+	var plan := _climb_plan(id)
+	if plan.is_empty():
+		return false
+	_stop_own_session()
+	_climb_how = plan["how"]
+	_climb_side = plan["side"]
+	_climb_x = plan["x"]
+	_climb_over = plan["over"]
+	var target: int = plan["id"]
+	if absf(_climb_x - foot_x) < 0.05 * height:
+		_climb_to = target
+		_begin_climb()
+	else:
+		_walk_target = _climb_x
+		_wandering = false
+		_walk_phase = 0.0
+		_set_state(State.WALK, 0.0, 0.2)
+		_climb_to = target  # (after the walk has begun: any other state forgets it)
+	happened.emit("climb", "")
+	return true
+
+
+## Gets down off the window it is on: walks to the nearer end of its ledge with the screen's floor
+## beyond it and hops off; with no such end (a ledge as wide as the screen), it hops down in front of
+## the window. False if it is not on a window, or busy. Emits "get_down".
+func get_down() -> bool:
+	if _ledge_id == 0 or not on_floor() or state == State.CLIMB:
+		return false
+	_perch_rest = CLIMB_REST.x + _rng.randf() * (CLIMB_REST.y - CLIMB_REST.x)
+	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null else null
+	happened.emit("get_down", "")
+	if ledge == null:
+		_let_go()
+		return true
+	_stop_own_session()
+	var left_ok := ledge.from_x - 0.5 * height >= min_x()
+	var right_ok := ledge.to_x + 0.5 * height <= max_x()
+	var side := 0
+	if left_ok and right_ok:
+		side = -1 if foot_x - ledge.from_x <= ledge.to_x - foot_x else 1
+	elif left_ok:
+		side = -1
+	elif right_ok:
+		side = 1
+	if side == 0:
+		_let_go(facing * 0.5 * height, -STEP_OFF_HOP * height, true)
+		return true
+	_walk_target = (ledge.from_x if side < 0 else ledge.to_x) + side * 0.5 * height
+	_wandering = false
+	_walk_phase = 0.0
+	_set_state(State.WALK, 0.0, 0.2)
+	_step_off = side  # (after the walk has begun: any other state forgets it)
+	return true
+
+
+## The speed (pixels per second) a leap from [param from] sets off with to come down at [param to]
+## (screen pixels), rising [constant LEAP_CLEAR] heights above the higher of the two (but staying a
+## height below [param top], the top of the screen), as [method _fall_frame] moves a mate: gravity of
+## [constant GRAVITY_ACCEL] heights per second squared, and the air slowing it sideways
+## ([constant AIR_DRAG]). [param h] is its height in pixels.
+static func leap_speed(from: Vector2, to: Vector2, h: float, top: float) -> Vector2:
+	var g := GRAVITY_ACCEL * h
+	var apex := maxf(minf(from.y, to.y) - LEAP_CLEAR * h, top + h)
+	var up := maxf(from.y - apex, 0.0)
+	var down := maxf(to.y - apex, 0.0)
+	var vy := -sqrt(2.0 * g * up)
+	var t := sqrt(2.0 * up / g) + sqrt(2.0 * down / g)
+	var vx := (to.x - from.x) * AIR_DRAG / (1.0 - exp(-AIR_DRAG * t)) if t > 0.0 else 0.0
+	return Vector2(vx, vy)
+
+
+# True if it is free to set off for a window now (see climb_onto).
+func _may_climb() -> bool:
+	return uses_ledges() and _ledge_id == 0 and on_floor() and state != State.FISH and state != State.CLIMB \
+			and not toy_out()
+
+
+# True if this mate can use [param ledge] now: with gravity on, not playing or hidden, high enough
+# above the floor, with room above it, and wide enough on this screen.
+func _usable(ledge: Perches.Ledge) -> bool:
+	if ledge == null or not uses_ledges():
+		return false
+	if ledge.y < top_y + headroom * height or ledge.y > floor_y - LEDGE_LEAST_RISE * height:
+		return false
+	return minf(ledge.to_x, max_x()) - maxf(ledge.from_x, min_x()) >= LEDGE_LEAST_WIDTH * height
+
+
+# [param x] kept inside walk_span().
+func _clamp_walk(x: float) -> float:
+	if _ledge_id == 0:
+		return _clamp_x(x)
+	var span := walk_span()
+	return clampf(x, span.x, span.y)
+
+
+# Starts standing on [param ledge] (landed on it, or got up onto it).
+func _perch_on(ledge: Perches.Ledge) -> void:
+	_ledge_id = ledge.id
+	var rect: Variant = ledges.rect_of(ledge.id) if ledges != null else null
+	_ledge_at = (rect as Rect2i) if rect is Rect2i else Rect2i()
+	_ledge_y = ledge.y
+	_perched_t = 0.0
+	_covered_t = 0.0
+	_step_off = 0
+	_perch_for = PERCH_SECONDS.x + _rng.randf() * (PERCH_SECONDS.y - PERCH_SECONDS.x)
+	happened.emit("perch", "")
+
+
+# Lets go of the window it stands on: it falls (with a push of [param vx], [param vy] pixels per
+# second, through the windows below to the floor when [param through] is true), or, with gravity
+# off, stays where it is.
+func _let_go(vx: float = 0.0, vy: float = 0.0, through: bool = false) -> void:
+	_ledge_id = 0
+	_step_off = 0
+	_covered_t = 0.0
+	if _settings.gravity:
+		drop(vx, vy, through)
+
+
+# Once a frame while it stands on a window: it rides along when the window moves (not sideways when
+# the window is resized by its left or right side), lets go when the window has gone, can no longer
+# be used, jumped further than LEDGE_JUMP, or a window in front has covered the spot under its feet
+# for COVER_GRACE; and, walking off an end, hops down.
+func _ride_ledge(dt: float) -> void:
+	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null else null
+	var rect: Variant = ledges.rect_of(_ledge_id) if ledge != null else null
+	if ledge == null or not rect is Rect2i or not _usable(ledge):
+		_let_go()
+		return
+	var now: Rect2i = rect
+	var moved := Vector2(now.position - _ledge_at.position)
+	if now.end.x == _ledge_at.end.x:
+		moved.x = 0.0  # (resized by its left side: the title bar under its feet stays where it was)
+	if moved.length() > LEDGE_JUMP * height:
+		_let_go()
+		return
+	if moved != Vector2.ZERO:
+		# Carried along with the window. (A window that keeps still changes nothing, so a mate
+		# resting on it is not drawn again.)
+		_base_x += moved.x
+		foot_x += moved.x
+		_prev_foot_x += moved.x
+		_walk_target += moved.x
+		if toy != Toy.NONE:
+			toy_x += moved.x
+			toy_y += moved.y
+	_ledge_at = now
+	_ledge_y = ledge.y
+	_base_y = ledge.y
+	foot_y = ledge.y
+	if _step_off != 0:
+		var past := (foot_x - ledge.to_x) if _step_off > 0 else (ledge.from_x - foot_x)
+		if past >= LEDGE_GRIP * height:
+			var side := _step_off
+			_let_go(side * WALK_SPEED * walk_speed * height, -STEP_OFF_HOP * height)
+		return
+	if not ledge.holds(foot_x, -LEDGE_GRIP * height):
+		_covered_t += dt
+		if _covered_t > COVER_GRACE:
+			_let_go()
+			return
+	else:
+		_covered_t = 0.0
+	_perched_t += dt
+
+
+# The highest window top edge this mate could stand on that the path from [param from] to
+# [param to] (its feet, this frame) crosses on the way down, and where: [ledge, x]; or [] if none.
+func _ledge_crossed(from: Vector2, to: Vector2) -> Array:
+	if ledges == null or to.y <= from.y:
+		return []
+	for ledge in ledges.ledges:  # (highest first)
+		if from.y > ledge.y + 1.0 or to.y < ledge.y or not _usable(ledge):
+			continue
+		var t := clampf((ledge.y - from.y) / (to.y - from.y), 0.0, 1.0)
+		var x := lerpf(from.x, to.x, t)
+		if ledge.holds(x, 0.1 * height):
+			return [ledge, x]
+	return []
+
+
+# A window's top edge that a mate let go of by the mouse at its feet now would stand on: within
+# LEDGE_CATCH below its feet (they are just inside the title bar) and holding them. Null if none.
+func _ledge_caught() -> Perches.Ledge:
+	if ledges == null or _through:
+		return null
+	for ledge in ledges.ledges:
+		if _base_y >= ledge.y - 1.0 and _base_y <= ledge.y + LEDGE_CATCH * height and ledge.holds(_base_x, 0.1 * height) \
+				and _usable(ledge):
+			return ledge
+	return null
+
+
+# Whether it climbs onto a window by itself now (from _choose_next): never when there are none, or
+# so soon after getting down. Takes nothing from the random numbers unless there are windows.
+func _try_climb() -> bool:
+	if ledges == null or ledges.ledges.is_empty() or _perch_rest > 0.0:
+		return false
+	return climb_onto()
+
+
+# What a mate on a window does next: wanders along it, dances on the spot, sits, naps or stands;
+# and after a while it gets down again (see PERCH_SECONDS).
+func _choose_on_ledge(r: float) -> void:
+	if (_perched_t >= _perch_for or (r < 0.1 and _perched_t > PERCH_SECONDS.x)) and get_down():
+		return
+	if _settings.wander and r < 0.3 and _try_start_walk():
+		return
+	if _settings.auto_dance and r < 0.4:
+		start_random_dance(1, false)
+		return
+	if r < 0.75:
+		sit()
+	elif r < 0.85 and _awake > 120.0:
+		sleep()
+	else:
+		_set_state(State.IDLE, _random_idle(), 0.0)
+
+
+# How to get up onto a window: {"id", "how": "wall" (up its side, which comes down to the floor) or
+# "leap", "side" (+1: from the window's left, facing right), "x" (where it sets off from, on the
+# floor), "over" (where its feet come out on top)}, for the nearest window it can get onto (or the
+# window [param id]); {} if there is none.
+func _climb_plan(id: int) -> Dictionary:
+	if ledges == null:
+		return {}  # (perching switched off, perhaps while it walked over to the window)
+	var best := {}
+	var best_far := INF
+	for ledge in ledges.ledges:
+		if (id != 0 and ledge.id != id) or not _usable(ledge):
+			continue
+		var rect: Variant = ledges.rect_of(ledge.id)
+		if not rect is Rect2i:
+			continue
+		var r: Rect2i = rect
+		for side: int in [1, -1]:
+			var end := ledge.from_x if side > 0 else ledge.to_x
+			var over := Vector2(end + side * 0.5 * height, ledge.y)
+			if not ledge.holds(over.x, 0.1 * height) or over.x < min_x() or over.x > max_x():
+				continue
+			var plan := {}
+			# (Only up a side that is the window's own: not where a window in front cuts its edge.)
+			var own_side := absf(end - float(r.position.x if side > 0 else r.end.x)) < 1.0
+			var wall_x := end - side * 0.5 * height  # (turned on its side, the feet are drawn half a height out)
+			if own_side and float(r.end.y) >= floor_y - CLIMB_REACH * height and wall_x >= min_x() and wall_x <= max_x():
+				plan = {"id": ledge.id, "how": "wall", "side": side, "x": wall_x, "over": over}
+			elif floor_y - ledge.y <= LEAP_MOST * height:
+				plan = {"id": ledge.id, "how": "leap", "side": side, "x": clampf(over.x - side * height, min_x(), max_x()),
+					"over": over}
+			else:
+				continue
+			var far := absf(float(plan["x"]) - foot_x)
+			if far < best_far:
+				best_far = far
+				best = plan
+	return best
+
+
+# At the foot of a window (where its climb plan said to go): starts up it, crouching to leap or
+# starting up its side. Should the window have moved meanwhile, it walks to where it is now first
+# (or gives up, if it can no longer get onto it).
+func _begin_climb() -> void:
+	var to := _climb_to
+	var plan := _climb_plan(to)
+	if plan.is_empty():
+		_give_up_climb()
+		return
+	_climb_how = plan["how"]
+	_climb_side = plan["side"]
+	_climb_x = plan["x"]
+	_climb_over = plan["over"]
+	if absf(_climb_x - foot_x) > 0.25 * height:
+		_walk_target = _climb_x
+		_walk_phase = 0.0
+		_set_state(State.WALK, 0.0, 0.2)
+		_climb_to = to
+		return
+	facing = _climb_side
+	if _climb_how == "wall":
+		_climb_part = 1
+		_set_state(State.CLIMB, 0.0, 0.25)
+	else:
+		_climb_part = 0
+		_set_state(State.CLIMB, CROUCH_SECONDS, 0.12)
+	_climb_to = to
+
+
+# Gives up getting onto the window (it has gone, or can no longer be used): on the floor it just
+# stands there; on the window's side it falls, or, with gravity off, stands upright where it is.
+func _give_up_climb() -> void:
+	_climb_to = 0
+	if _climb_part > 0 and _settings.gravity:
+		drop()
+	else:
+		_set_state(State.IDLE, _random_idle(), 0.2)
+
+
+# The pose (and the clip to show) while getting onto a window: crouching and leaping (part 0), up
+# its side turned on its side and walking up it (part 1), and over the top onto the ledge (part 2).
+func _climb_frame(dt: float) -> Array:
+	var ledge: Perches.Ledge = ledges.ledge_of(_climb_to, _climb_over.x) if ledges != null and _climb_to != 0 else null
+	var rect: Variant = ledges.rect_of(_climb_to) if ledge != null else null
+	if ledge == null or not rect is Rect2i or not _usable(ledge):
+		_give_up_climb()
+		return [MoveFrame.neutral(), "idle"]
+	var r: Rect2i = rect
+	var side_x := float(r.position.x if _climb_side > 0 else r.end.x)
+	# (Where its feet come out on top, half a height in from the end it climbs at, as the window is
+	# now: it may have moved since the climb was planned.)
+	var end := ledge.from_x if _climb_side > 0 else ledge.to_x
+	var over := Vector2(clampf(end + _climb_side * 0.5 * height, ledge.from_x + 0.1 * height, ledge.to_x - 0.1 * height), ledge.y)
+	match _climb_part:
+		0:
+			var u := Ease.clamp01(_state_time / CROUCH_SECONDS)
+			var f := _idle_frame()
+			f.body.facing = _climb_side
+			f.body.squash(0.16 * u)
+			f.limbs.crouch = 0.6 * u
+			if _state_time >= CROUCH_SECONDS:
+				var speed := leap_speed(Vector2(foot_x, foot_y), over, height, top_y)
+				_climb_to = 0
+				drop(speed.x, speed.y)
+			return [f, "idle"]
+		1:
+			# Up the side of the window (which may move meanwhile), turned on its side.
+			_climb_x = side_x - _climb_side * 0.5 * height
+			_base_x = _climb_x
+			_base_y -= CLIMB_SPEED * walk_speed * height * dt
+			_walk_phase += dt * 1.9
+			var f := MoveFrame.neutral()
+			f.body.facing = _climb_side
+			f.body.spin = -90.0 * _climb_side
+			if _character.is_rigged:
+				var s := sin(_walk_phase * TAU)
+				f.limbs.leg_l = 3.0 + 10.0 * maxf(0.0, s)
+				f.limbs.lift_l = 0.5 * maxf(0.0, s)
+				f.limbs.leg_r = 3.0 + 10.0 * maxf(0.0, -s)
+				f.limbs.lift_r = 0.5 * maxf(0.0, -s)
+				f.limbs.arm_l = 120.0 + 30.0 * s
+				f.limbs.arm_r = 120.0 - 30.0 * s
+			if _base_y - 0.5 * height <= ledge.y:
+				# The middle of it is up at the top: over it goes.
+				_base_y = ledge.y + 0.5 * height
+				_climb_part = 2
+				_set_state(State.CLIMB, CLIMB_OVER_SECONDS, 0.25)
+			return [f, "walk"]
+		_:
+			# Over the top, landing on its feet on the ledge.
+			var t := Ease.clamp01(_state_time / CLIMB_OVER_SECONDS)
+			var from := Vector2(side_x - _climb_side * 0.5 * height, ledge.y + 0.5 * height)
+			_base_x = lerpf(from.x, over.x, Ease.in_out(t))
+			_base_y = lerpf(from.y, over.y, t) - 0.25 * height * Ease.arc(t)
+			var f := _idle_frame()
+			f.body.facing = _climb_side
+			if t >= 1.0:
+				var id := _climb_to
+				_base_x = over.x
+				_base_y = over.y
+				foot_x = over.x
+				foot_y = over.y
+				_climb_to = 0
+				_set_state(State.IDLE, _random_idle(), 0.15)
+				_impact = 0.3
+				_land_t = 0.0
+				var landed := ledges.ledge_of(id, over.x)
+				if landed != null:
+					_perch_on(landed)
+			return [f, "idle"]
 
 
 ## The furthest left the feet may go, in screen pixels (clear of the screen edge).
@@ -1263,8 +1840,9 @@ func set_free_span(from_x: float, to_x: float) -> void:
 ## [method set_free_span]), or the whole screen when the mate is on its own or the mates do not
 ## bump into each other. With mates on both sides close by, x can be more than y.
 func free_span() -> Vector2:
-	var lo := min_x()
-	var hi := max_x()
+	var span := walk_span()
+	var lo := span.x
+	var hi := span.y
 	if _free_age < FREE_SPAN_LIFE and _settings.collide:
 		return Vector2(maxf(lo, _free_from), minf(hi, _free_to))
 	return Vector2(lo, hi)
@@ -1291,11 +1869,12 @@ func shove(dx: float) -> float:
 		return 0.0
 	var to := foot_x + dx
 	# (A mate already past an edge, because the screen shrank, is not pushed further out; the
-	# next update brings it back in.)
+	# next update brings it back in. Up on a window, the ends of its title bar are the edges.)
+	var span := walk_span()
 	if dx > 0.0:
-		to = minf(to, maxf(max_x(), foot_x))
+		to = minf(to, maxf(span.y, foot_x))
 	else:
-		to = maxf(to, minf(min_x(), foot_x))
+		to = maxf(to, minf(span.x, foot_x))
 	var moved := to - foot_x
 	_base_x += moved
 	foot_x = to
@@ -1326,13 +1905,16 @@ func bump(side: int, strength: float) -> void:
 
 
 ## The mate walked into another one on [param side] (+1: it is to the right): it turns round
-## and walks back the way it came, or, with no room behind it, stops. Nothing happens unless
-## it is walking that way.
+## and walks back the way it came, or, with no room behind it, stops. Either way it gives up
+## where it was going: over to another mate, or up onto a window or down off one. Nothing happens
+## unless it is walking that way.
 func walk_blocked(side: int) -> void:
 	if walking_direction() == 0 or walking_direction() != side:
 		return
 	_visiting = null  # (a mate going over to another gives up: otherwise it heads straight back)
-	var room := (_base_x - min_x()) if side > 0 else (max_x() - _base_x)
+	_step_off = 0  # (and one walking off the end of its window stays up on it)
+	var span := walk_span()
+	var room := (_base_x - span.x) if side > 0 else (span.y - _base_x)
 	if room >= height and _rng.randf() < 0.75:
 		_walk_target = _base_x - side * minf(room, (0.8 + _rng.randf() * 1.6) * height)
 		_walk_phase = 0.0
@@ -1403,6 +1985,8 @@ func update(dt: float) -> void:
 	_awake += dt
 	_free_age += dt
 	beat = _clock.beat()
+	if _perch_rest > 0.0:
+		_perch_rest -= dt
 
 	if _mingle_rest > 0.0:
 		_mingle_rest -= dt
@@ -1413,8 +1997,11 @@ func update(dt: float) -> void:
 		leave_gathering(false)
 
 	if on_floor():
-		# The floor can move: gravity toggled, taskbar resized, or dropped on another monitor.
-		if _base_y > floor_y:
+		# The floor can move: gravity toggled, taskbar resized, or dropped on another monitor. Up
+		# on another program's window, the window can move, or go.
+		if _ledge_id != 0:
+			_ride_ledge(dt)
+		elif _base_y > floor_y:
 			_base_y = floor_y
 		elif _settings.gravity and _base_y < floor_y - 1.0:
 			drop()
@@ -1483,6 +2070,10 @@ func update(dt: float) -> void:
 			target = _fish_frame(next_clip)
 		State.BOUNCE:
 			target = _bounce_frame(dt)
+		State.CLIMB:
+			var climbed := _climb_frame(dt)
+			target = climbed[0]
+			next_clip = climbed[1]
 	if target == null:
 		target = MoveFrame.neutral()
 	if prop_away:
@@ -1567,7 +2158,7 @@ func update(dt: float) -> void:
 
 	var x := _base_x + frame.body.x * height
 	if state != State.DRAG:
-		x = _clamp_x(x)
+		x = _clamp_walk(x)
 	foot_x = x
 	foot_y = _base_y
 	if dizzy:
@@ -1658,6 +2249,16 @@ func _set_state(new_state: State, duration: float, blend: float) -> void:
 		leave_gathering(true)
 	if new_state != State.WALK:
 		_visiting = null
+		_step_off = 0
+	# Carried or falling, it is off the window it stood on; doing anything but climbing, it gives up
+	# getting onto one; and once down, it falls onto the windows again.
+	if new_state == State.DRAG or new_state == State.FALL:
+		_ledge_id = 0
+	if new_state != State.CLIMB:
+		_climb_to = 0
+		_climb_part = 0
+	if new_state != State.FALL:
+		_through = false
 	state = new_state
 	_state_time = 0.0
 	_state_duration = duration
@@ -1695,6 +2296,12 @@ func _begin_session(session: DanceSession) -> void:
 ## Picks what to do next once idling has gone on long enough.
 func _choose_next() -> void:
 	var r := _rng.randf()
+	if _ledge_id != 0:
+		_choose_on_ledge(r)
+		return
+	# Now and then it climbs up onto another program's window, where there are any (see ledges).
+	if _settings.wander and r >= 0.86 and r < 0.86 + CLIMB_SHARE and _try_climb():
+		return
 	# Sometimes the walk it would have gone on is over to another mate.
 	if _settings.wander and r < 0.16 and _try_visit():
 		return
@@ -1721,8 +2328,9 @@ func _choose_next() -> void:
 ## cut its walk short; and when the others leave it no such spot (see [method _look_round]), it
 ## turns round instead, which counts as its move (true).
 func _try_start_walk() -> bool:
-	var lo := min_x()
-	var hi := max_x()
+	var span := walk_span()
+	var lo := span.x
+	var hi := span.y
 	if hi - lo < height:
 		return false
 	var free := free_span()
@@ -1754,7 +2362,7 @@ func _try_start_walk() -> bool:
 ## ([method free_span]), so that it does not dance into the others and shove them along.
 func _room_to_travel() -> bool:
 	var free := free_span()
-	if free == Vector2(min_x(), max_x()):
+	if free == walk_span() and _ledge_id == 0:
 		return true
 	return maxf(free.y - foot_x, foot_x - free.x) >= TRAVEL_ROOM * height
 
@@ -1792,7 +2400,7 @@ func _walk_frame(dt: float) -> MoveFrame:
 	# Walking over to another mate, it heads for wherever that one is now.
 	var friend: MateBrain = _visiting.get_ref() if _visiting != null else null
 	if friend != null and friend.open_to(self):
-		_walk_target = _clamp_x(friend.foot_x + _visit_side * _meeting_gap(friend))
+		_walk_target = _clamp_walk(friend.foot_x + _visit_side * _meeting_gap(friend))
 	else:
 		_visiting = null
 	var dx := _walk_target - _base_x
@@ -1801,7 +2409,10 @@ func _walk_frame(dt: float) -> MoveFrame:
 	if absf(dx) <= step:
 		# Arrived.
 		_base_x = _walk_target
-		foot_x = _clamp_x(_base_x)
+		foot_x = _clamp_walk(_base_x)
+		if _climb_to != 0:
+			_begin_climb()  # (at the foot of the window it is getting onto)
+			return _idle_frame()
 		_set_state(State.IDLE, _random_idle(), 0.25)
 		return _idle_frame()
 
@@ -2037,7 +2648,7 @@ func _dance_frame() -> Array:
 ## the shared way, unless a screen edge is in the way.)
 func _pick_direction(s: DanceSession) -> int:
 	var shared := s == _conductor.session or (_gathering != null and s == _gathering.session)
-	var free := Vector2(min_x(), max_x()) if shared else free_span()
+	var free := walk_span() if shared else free_span()
 	var room_right := free.y - foot_x
 	var room_left := foot_x - free.x
 	var preferred: int
@@ -2291,6 +2902,7 @@ func _drag_frame(dt: float) -> MoveFrame:
 ## Moves a falling or thrown mate on by [param dt] seconds: gravity, the air slowing it sideways,
 ## bouncing off the screen edges and landing on the floor. Returns its pose.
 func _fall_frame(dt: float) -> MoveFrame:
+	var was := Vector2(_base_x, _base_y)
 	_vy += GRAVITY_ACCEL * height * dt
 	var slowing := exp(-AIR_DRAG * dt)
 	_vx *= slowing
@@ -2327,8 +2939,16 @@ func _fall_frame(dt: float) -> MoveFrame:
 	f.limbs.leg_r = 10.0 + 10.0 * sin(time * 14.0 + 3.0)
 	f.limbs.face = LimbPose.Face.WIDE
 
-	if _base_y >= floor_y:
-		_base_y = floor_y
+	# Coming down on the top edge of another program's window, it lands on it, as on the floor.
+	var on: Perches.Ledge = null
+	if _vy > 0.0 and not _through and ledges != null and not ledges.ledges.is_empty():
+		var crossed := _ledge_crossed(was, Vector2(_base_x, _base_y))
+		if not crossed.is_empty():
+			on = crossed[0]
+			_base_x = crossed[1]
+	var ground := on.y if on != null else floor_y
+	if _base_y >= ground:
+		_base_y = ground
 		if _vy > 5.5 * height:
 			# A hard landing gets one bounce.
 			_vy = -_vy * 0.36
@@ -2342,6 +2962,8 @@ func _fall_frame(dt: float) -> MoveFrame:
 			_vy = 0.0
 			_emit(DanceMove.Fx.STOMP)
 			_set_state(State.IDLE, 1.2 + _rng.randf() * 2.0, 0.18)
+			if on != null:
+				_perch_on(on)
 	return f
 
 
@@ -2353,24 +2975,35 @@ func _meeting_gap(other: MateBrain) -> float:
 
 
 ## Whether [param asker] could get together with this mate now: in the same place (the same
-## screen, or the room) and on the same floor, and not busy.
+## screen, or the room) and on the same floor, and not busy (on its way up onto a window or down off
+## one, it is).
 func open_to(asker: MateBrain) -> bool:
-	if playing or not MateCrowd.same_place(self, asker) or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height):
+	if playing or on_its_way() or not MateCrowd.same_place(self, asker) \
+			or absf(foot_y - asker.foot_y) > 0.4 * minf(height, asker.height) or _ledge_id != asker.ledge_id():
 		return false
 	if _gathering != null:
 		return not _gathering.over(beat) and (state == State.IDLE or state == State.DANCE)
 	return _mingle_rest <= 0.0 and (state == State.IDLE or state == State.WALK or state == State.SIT)
 
 
+## True while the mate is on its way up onto a window ([method climb_onto]) or down off one
+## ([method get_down]): it goes all the way, as it was sent (from its menu, say). It does not stop on
+## the way to get together with another mate, and it walks past the mates on its floor rather than
+## bumping into them (see [method MateCrowd.passing]).
+func on_its_way() -> bool:
+	return _climb_to != 0 or _step_off != 0
+
+
 ## Has this mate take notice of the others. One that is right beside it, it gets together with:
 ## they say hello and dance (see [Gathering]). One that is a little way off, it walks over to.
-## After a get-together it has had enough company for a while.
+## After a get-together it has had enough company for a while. On its way up onto a window or down
+## off one, it takes no notice of them.
 func _mingle(others: MeetUps) -> void:
 	if not _settings.mingle or _conductor.party_on:
 		# Not wanted; or the party is on, and everyone is dancing already.
 		leave_gathering(false)
 		return
-	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK):
+	if _gathering != null or _mingle_rest > 0.0 or (state != State.IDLE and state != State.WALK) or on_its_way():
 		return
 
 	var nearest: MateBrain = null
@@ -2412,7 +3045,7 @@ func _try_visit() -> bool:
 ## was sent on, not one it chose: the other mates do not cut it short, see [method set_free_span].)
 func _visit(other: MateBrain) -> void:
 	var side := 1 if foot_x >= other.foot_x else -1
-	var target := _clamp_x(other.foot_x + side * _meeting_gap(other))
+	var target := _clamp_walk(other.foot_x + side * _meeting_gap(other))
 	if absf(target - _base_x) < 0.1 * height:
 		return  # as near as it can get
 	_walk_target = target

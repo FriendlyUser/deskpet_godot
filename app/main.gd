@@ -18,6 +18,7 @@ extends Node
 ## [br]- [MateStage]: one per mate; a window with a [MateBrain] (what it does) and a
 ##   [MateView] (how it is drawn). [MateCrowd] lets mates on the same screen bump into each other.
 ## [br]- [BreakReminders]: each buddy, now and then, reminds the user to take a break.
+## [br]- [Timers]: a timer or a focus session on a mate, counting down above it, ringing when it is up.
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -44,6 +45,9 @@ var meet_ups: MeetUps
 ## The break reminders (null until the mates are on the desktop, and while the build has none:
 ## see [method break_reminders]).
 var breaks: BreakReminders
+## The timers and focus sessions (null until the mates are on the desktop, and while the build has
+## none: see [method mate_timers]).
+var timers: Timers
 ## One stage per mate. The first one lives in the app's main window.
 var stages: Array[MateStage] = []
 ## The options the app was started with.
@@ -61,6 +65,9 @@ var achievements: Achievements
 var tray: TrayIcon
 ## Watches for full-screen games and videos (null where that cannot be seen).
 var fullscreen: FullscreenWatch
+## The other programs' windows the mates can perch on ([Perches]), or null: inside a room, where they
+## cannot be seen ([method Perches.supported]), or with perching switched off ([Features] "perching").
+var perches: Perches
 ## The game of hide and seek going on, or null ([HideAndSeek]; shown by a [HideAndSeekView]).
 var hide_and_seek: HideAndSeek
 ## The mates' race ([RaceView]) while its window is open, or null.
@@ -110,6 +117,9 @@ var _refresh := -1.0
 
 
 func _ready() -> void:
+	# Godot's own ways out (--quit-after, a script's quit) skip quit_now(); the root window going
+	# is the last the app hears of them, and the background work must stop then too.
+	get_tree().root.tree_exiting.connect(_on_shutting_down)
 	options = CommandLine.parse_current()
 	if options.problem != "":
 		# A slip on the command line stops here, with a non-zero exit code for scripts,
@@ -191,6 +201,7 @@ func _ready() -> void:
 		only.append(MateSettings.new(options.character))
 		settings.mates = only
 		settings.persist = false
+	try_on_look()
 	clock.set_bpm(settings.bpm)
 	conductor = Conductor.new(clock)
 	# The party dances only the moves that are switched on.
@@ -199,6 +210,8 @@ func _ready() -> void:
 	# Break reminders, unless the build leaves them out (see Features): then there is no menu item,
 	# Settings card or reminder, as everything else asks for them through this.
 	break_reminders()
+	# Timers and focus sessions, the same way.
+	mate_timers()
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -235,6 +248,7 @@ func _ready() -> void:
 			fullscreen.name = "FullscreenWatch"
 			fullscreen.changed.connect(func(_covered: Array[Rect2i]) -> void: _apply_fullscreen())
 			add_child(fullscreen)
+		apply_perching()
 	# The frame-rate governor: looked at four times a second.
 	_frame_rate_timer = Timer.new()
 	_frame_rate_timer.wait_time = 0.25
@@ -348,6 +362,8 @@ func on_mate_event(what: String, detail: String, brain: MateBrain) -> void:
 			achievements.add("full_ups")
 		"dizzy":
 			achievements.add("dizzies")
+		"perch":
+			achievements.add("perches")
 
 
 ## A mate is showing the character [param id].
@@ -400,6 +416,28 @@ func ghost_mode() -> bool:
 func set_ghost(on: bool) -> void:
 	settings.ghost = on
 	settings.save()
+
+
+## Starts looking at the other programs' windows for the mates to perch on ([member perches]), or
+## stops, as the build, the player's switch and the system say. (Stopped, the mates up on a window
+## fall off it: their stages hand them no ledges.)
+func apply_perching() -> void:
+	var wanted := room == null and Features.on("perching", settings) and Perches.supported()
+	if wanted == (perches != null):
+		return
+	if wanted:
+		# (Not the mates hidden for a full-screen game: no window is looked at for them meanwhile.)
+		perches = Perches.new(func() -> Array: return stages.filter(func(stage: MateStage) -> bool: return not stage.paused).map(
+			func(stage: MateStage) -> MateBrain: return stage.brain))
+		add_child(perches)
+	else:
+		# (At once, not on each stage's next frame: a stage paused for a full-screen game has none,
+		# and its brain must not keep hold of a Perches that is gone.)
+		for stage in stages:
+			if stage.brain != null and stage.brain.ledges == perches:
+				stage.brain.ledges = null
+		perches.queue_free()
+		perches = null
 
 
 ## Hides and stops the mates that are in the way of a full-screen game or video, and brings back
@@ -643,8 +681,24 @@ func _spawn_saved_mates() -> void:
 	start_as_asked()
 
 
-## Carries out --dance, --nap, --hide-and-seek, --race and --fish: for showing the mates off, and for measuring
-## what each costs.
+## Carries out --hat and --colour: a hat or colours to try on, on every mate, for this run only (as
+## --character is), so nothing changed in the run is saved. Only where the build has hats or colour
+## variants ([Features]): in a build without them, each of those options does nothing at all.
+func try_on_look() -> void:
+	var hat := options.hat if Features.in_build("hats") else ""
+	var colour := options.colour if Features.in_build("colours") else ""
+	if hat == "" and colour == "":
+		return
+	for mate in settings.mates:
+		if hat != "":
+			mate.hat = "" if hat == "none" else hat
+		if colour != "":
+			mate.colour = "" if colour == "own" else colour
+	settings.persist = false
+
+
+## Carries out --dance, --nap, --hide-and-seek, --race, --fish and --timer: for showing the mates off, and for
+## measuring what each costs.
 ## The first two count towards no achievement (Party Starter, Nap Time...): nobody started that
 ## party or caught that nap, it was asked for on the command line.
 func start_as_asked() -> void:
@@ -671,6 +725,8 @@ func start_as_asked() -> void:
 			Fishing.wait_scale = 0.1
 			_quick_bites = true
 		_fish_once_landed = stages[0]  # (see _process)
+	if options.timer > 0 and not stages.is_empty() and mate_timers() != null:
+		timers.start(stages[0].brain, options.timer)
 	achievements.enabled = counting
 
 
@@ -764,13 +820,17 @@ func add_mate(id: String) -> void:
 
 
 ## Drops every mate back in at the bottom of the main screen: for mates that walked off a
-## screen that was then unplugged, or got lost some other way (from the tray icon).
+## screen that was then unplugged, or got lost some other way (from the tray icon). Then asks again
+## which mates are in a full-screen game's way, where they are now: one dropped in there steps aside
+## at once, and one aside for a game that is dropped in clear of it comes back.
 func call_mates_back() -> void:
 	stop_hide_and_seek()  # (a mate behind a bush comes out first)
 	for each in fishing:
 		each.stop()
 	for i in range(stages.size()):
 		stages[i].place_on_screen((i + 1.0) / (stages.size() + 1.0))
+	if fullscreen != null:
+		_apply_fullscreen()
 
 
 ## Takes a mate off the desktop (there is always at least one left).
@@ -780,6 +840,8 @@ func remove_mate(stage: MateStage) -> void:
 	if hide_and_seek != null and hide_and_seek.has_player(stage.brain):
 		stop_hide_and_seek()
 	_drop_fishing(stage.brain)
+	if timers != null:
+		timers.drop(stage.brain)  # (before its stage takes over another mate's brain, below)
 	settings.mates.erase(stage.settings)
 	meet_ups.remove(stage.brain)
 	if room != null:
@@ -792,6 +854,7 @@ func remove_mate(stage: MateStage) -> void:
 		var last: MateStage = stages[stages.size() - 1]
 		stage.take_over_from(last)
 		stage.view.fishing = last.view.fishing  # (still fishing, it draws its rod in its new window)
+		stage.view.timer = last.view.timer  # (and its timer's chip)
 		stages.erase(last)
 		last.brain = null  # the main window's stage drives it now
 		last.window.queue_free()
@@ -1182,6 +1245,22 @@ func set_break_reminder(id: String, on: bool) -> void:
 		breaks.restart(id)
 
 
+## The timers and focus sessions ([Timers]), made or taken away to follow the build as
+## [method break_reminders] does, or null while the build has none. Taken away, every timer stops.
+func mate_timers() -> Timers:
+	var wanted := Features.in_build("timers")
+	if wanted and timers == null:
+		timers = Timers.new()
+		timers.name = "Timers"
+		timers.app = self
+		add_child(timers)
+	elif not wanted and timers != null:
+		timers.stop_all()  # (no chip is left on a mate)
+		timers.queue_free()
+		timers = null
+	return timers
+
+
 ## Passes on the settings that something other than [AppSettings] has to know about: the
 ## tempo to the clock, the frame rate and the interface size, "always on top" and the taskbar to
 ## the windows, and the language to [Labels]. (The rest are read from [member settings] as they
@@ -1212,6 +1291,9 @@ func apply_settings() -> void:
 			each.stop()
 		for c in catches:
 			c.age = maxf(c.age, FishingCatch.LONGEST_SECONDS)
+	apply_perching()
+	for stage in stages:
+		stage.apply_look()  # (the hats and colours, as far as the build has them now)
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)
@@ -1478,3 +1560,10 @@ func _finish_background_work() -> void:
 	library.call_off_all()
 	BackgroundWork.stop()
 	library.close_all()
+
+
+# Godot is shutting down without asking the app first (--quit-after does): the background work is
+# finished all the same, or a clip still waiting for a thread would hang Godot as it shuts down.
+func _on_shutting_down() -> void:
+	if not BackgroundWork.is_stopped():
+		_finish_background_work()

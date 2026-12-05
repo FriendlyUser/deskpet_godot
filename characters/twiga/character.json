@@ -19,6 +19,28 @@
     ]
   },
   "removeBackground": false,
+  "hats": {
+    "dance_leaf_twirl": {
+      "turn": [
+        [
+          20,
+          25
+        ],
+        [
+          28,
+          31
+        ],
+        [
+          33,
+          36
+        ],
+        [
+          39,
+          45
+        ]
+      ]
+    }
+  },
   "clips": {
     "idle": {
       "file": "idle_10x8.webp",

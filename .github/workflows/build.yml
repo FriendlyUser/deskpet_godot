@@ -60,7 +60,7 @@
 #  Actions > Variables). Pushes to main then publish the web build.
 #
 #  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
-#  such as rc1) below. It must match the version the project is made with (project.godot,
+#  such as rc2) below. It must match the version the project is made with (project.godot,
 #  "config/features"). Godot comes from github.com/godotengine/godot-builds, which has both.
 # ============================================================================================
 name: Build
@@ -79,7 +79,7 @@ on:
 
 env:
   GODOT_VERSION: "4.8"
-  GODOT_STATUS: "rc1"
+  GODOT_STATUS: "rc2"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:
@@ -123,7 +123,8 @@ jobs:
 
       # The app for real, in a virtual screen, used with a real mouse: a click, a double-click,
       # a drag and a throw, the menu, sizes, characters, several mates, the dance party and every
-      # tab of Buddy Studio. It also fails if anything is left behind when the app quits.
+      # tab of Buddy Studio. It also fails if anything is left behind when the app quits, or on a
+      # script error or a shader that does not compile ("SHADER ERROR": Godot carries on past one).
       - name: Tour the desktop app
         shell: bash
         run: |
@@ -131,8 +132,36 @@ jobs:
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxtst6 python3-pil zip > /dev/null
           xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . \
             -s tests/desktop/desktop_tour.gd -- --fresh 2>&1 | tee tour.log
-          if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR" tour.log; then
-            echo "::error::The desktop tour left something behind or hit a script error (above)."
+          if grep -E "leaked at exit|still in use at exit|SCRIPT ERROR|SHADER ERROR" tour.log; then
+            echo "::error::The desktop tour left something behind or hit a script or shader error (above)."
+            exit 1
+          fi
+
+      # What DesktopWatch says about the other programs' windows (the ones the mates perch on),
+      # checked against real ones in a virtual screen with a window manager, openbox: xmessage
+      # windows raised, moved, minimised, sent to another desktop and to all of them, and one with
+      # no frame that keeps a shadow margin (tests/desktop/windows_check.gd). -noreset: Xvfb would
+      # otherwise clear the window manager's properties on the root window whenever its last
+      # client let go. It fails on a failed check, a script or shader error or anything left behind
+      # at exit.
+      - name: Check the other programs' windows (X11)
+        shell: bash
+        run: |
+          for tool in xvfb-run openbox xdotool xmessage xprop xwininfo; do
+            if ! command -v "$tool" > /dev/null; then
+              sudo apt-get update -qq
+              # (xmessage, xprop and xwininfo are in x11-utils.)
+              sudo apt-get install -y -qq xvfb openbox xdotool x11-utils > /dev/null
+              break
+            fi
+          done
+          timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" sh -c '
+            openbox --sm-disable & wm=$!
+            until xprop -root _NET_SUPPORTING_WM_CHECK 2> /dev/null | grep -q "window id"; do sleep 0.1; done
+            godot --headless --path . -s tests/desktop/windows_check.gd; code=$?
+            kill $wm; exit $code' 2>&1 | tee windows.log
+          if grep -E "FAILED|SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" windows.log; then
+            echo "::error::The window check failed, hit a script or shader error or left something behind (above)."
             exit 1
           fi
 
@@ -200,6 +229,27 @@ jobs:
           exported=$(nm -D --defined-only "$lib" | awk '{print $3}')
           echo "exports: $exported"
           [ "$exported" = "desktop_watch_library_init" ]
+
+      # The library committed for this platform (the one the app ships, not the one just built over
+      # it) must be the source's version, DESKTOP_WATCH_VERSION: a version raised in the source
+      # without the libraries rebuilt and committed shows here. (grep without -q reads to the end,
+      # so strings never meets a closed pipe, which pipefail would count as a failure.)
+      - name: Check the committed library is the source's version
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^#define DESKTOP_WATCH_VERSION "\(.*\)"$/\1/p' native/desktop_watch/src/desktop_watch.cpp)
+          echo "source: version $v"
+          [ -n "$v" ]
+          if [ "${{ matrix.platform }}" = linux ]; then
+            lib=addons/desktop_watch/bin/libdesktop_watch.linux.x86_64.so
+          else
+            lib=addons/desktop_watch/bin/desktop_watch.windows.x86_64.dll
+          fi
+          if ! git show "HEAD:$lib" | strings | grep -x -- "$v" > /dev/null; then
+            echo "::error::The committed $lib is not version $v: rebuild it from native/desktop_watch (see its README) and commit it."
+            exit 1
+          fi
+          echo "$lib (committed): version $v"
 
       - uses: actions/upload-artifact@v4
         with:

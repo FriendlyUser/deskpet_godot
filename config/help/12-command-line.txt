@@ -7,6 +7,12 @@
 | --- | --- |
 | `--studio` | opens Buddy Studio on its own, without a buddy |
 | `--character kori` | starts as this character, this time only |
+@if hats
+| `--hat crown` | puts this hat on every buddy, this time only (`none` for none) |
+@end
+@if colours
+| `--colour mint` | shows every buddy in these colours, this time only (`own` for its own) |
+@end
 | `--fresh` | ignores your saved settings this time, and saves none |
 | `--inside` | keeps the buddies inside the app's window, as on a phone |
 | `--dance` | starts with the dance party on |
@@ -19,6 +25,9 @@
 @end
 @if fishing
 | `--fish` | sends the first buddy fishing (its first bite takes a minute); `--fish-soon` makes the bites come ten times as soon, for a quick look |
+@end
+@if timers
+| `--timer 25` | starts a timer of that many minutes (1 to 600) on the first buddy |
 @end
 | `--characters <folder>` | also looks for characters in this folder |
 | `--config <file>` | also reads settings from this file |

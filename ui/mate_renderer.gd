@@ -33,14 +33,22 @@ static func body_transform(b: BodyPose, h: float, flip: float) -> Transform2D:
 	return m
 
 
+## The transform [param character] is drawn with, [param h] pixels tall with its feet at
+## [param feet] (in the canvas's pixels), in the pose [param body], facing [param facing]: from the
+## character's own space (its feet at the origin, as it is drawn before it is turned round, in
+## pixels) to the canvas. Whatever goes with the body (its hat, the rod in its hand) uses the same,
+## so it leans, spins, squashes and turns round with it.
+static func character_transform(character: CharacterBase, h: float, feet: Vector2, body: BodyPose, facing: int) -> Transform2D:
+	var flip := -1.0 if facing * character.natural_facing < 0 else 1.0
+	return Transform2D(0.0, Vector2(feet.x, feet.y - body.y * h)) * body_transform(body, h, flip)
+
+
 ## Draws [param character] [param h] pixels tall with its feet at [param feet]. A character
 ## drawn in code adds its shapes to [param shapes], when given; anything else is drawn straight
 ## away, on top of what is in [param shapes] (which is drawn first).
 static func draw_character(canvas: CanvasItem, character: CharacterBase, h: float, feet: Vector2,
 		body: BodyPose, facing: int, frame: CharacterFrame, shapes: ShapeBatch = null) -> void:
-	var flip := -1.0 if facing * character.natural_facing < 0 else 1.0
-	var place := Transform2D(0.0, Vector2(feet.x, feet.y - body.y * h))
-	var xform := place * body_transform(body, h, flip)
+	var xform := character_transform(character, h, feet, body, facing)
 	if shapes != null and character is DrawnCharacter:
 		(character as DrawnCharacter).add_shapes(shapes, canvas, xform, h, frame)
 	else:

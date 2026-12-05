@@ -53,9 +53,11 @@ func paint(_p: Painter, _frame: CharacterFrame) -> void:
 
 
 ## Draws the character for one frame (see [method CharacterBase.draw_character]): all its
-## shapes in one go, once [method paint] is done.
+## shapes in one go, once [method paint] is done, in the colour variant [code]frame.colour[/code]
+## says, if any.
 func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
 	var painter := Painter.new(canvas, xform, height)
+	painter.recolour = ColourVariants.look(frame.colour, self) if frame.colour != "" else null
 	paint(painter, frame)
 	painter.flush()
 
@@ -66,4 +68,6 @@ func draw_character(canvas: CanvasItem, xform: Transform2D, height: float, frame
 ## draw on the painter's canvas itself, what is in [param shapes] so far is drawn there first
 ## (see [member Painter.canvas]).
 func add_shapes(shapes: ShapeBatch, canvas: CanvasItem, xform: Transform2D, height: float, frame: CharacterFrame) -> void:
-	paint(Painter.new(canvas, xform, height, shapes), frame)
+	var painter := Painter.new(canvas, xform, height, shapes)
+	painter.recolour = ColourVariants.look(frame.colour, self) if frame.colour != "" else null
+	paint(painter, frame)

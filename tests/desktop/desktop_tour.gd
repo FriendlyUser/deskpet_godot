@@ -1,8 +1,9 @@
 extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
-## right-click menu, a game of hide and seek, fishing, the toys, several mates, the dance party,
-## sizes, characters, Buddy Studio and every one of its tabs, and the frame rate dropping while the
+## right-click menu, a game of hide and seek, fishing, the toys, a hat and a colour variant, several
+## mates, the dance party, sizes, characters, a timer and a focus session, mates stepping aside for a
+## full-screen game, Buddy Studio and every one of its tabs, and the frame rate dropping while the
 ## mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
@@ -10,8 +11,8 @@ extends SceneTree
 ## [codeblock]
 ## xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_tour.gd -- --fresh
 ## [/codeblock]
-## With SHOT_DIR set, it saves a screenshot of each Buddy Studio tab there. It quits with 0 when
-## every check passed and 1 otherwise.
+## With SHOT_DIR set, it saves a screenshot of each Buddy Studio tab there, and of a mate with a
+## timer, counting and ringing. It quits with 0 when every check passed and 1 otherwise.
 
 const INPUT := "res://tests/desktop/x11_input.py"
 
@@ -174,6 +175,457 @@ func _busy_with(stage: MateStage) -> String:
 	return "activity %d, %s, pointer near %s, %d particles, note %s, energy %.2f" % [stage.activity(),
 		MateBrain.State.keys()[stage.brain.state], stage.get("_pointer_near"), stage.brain.particles.items.size(),
 		stage.view.announcing(), stage.brain.energy]
+
+
+## Perching ([Perches]) with the real mouse, on a pretend window that DesktopInfo.fake lists: thrown
+## onto its title bar, riding along when it moves, getting down and climbing up from the menu,
+## falling off when it closes, and the feature switched off and on.
+func _perching(stage: MateStage, menu: MateMenu) -> void:
+	_check(_app.perches != null, "where the windows can be seen (X11 here), the mates can perch on them")
+	if _app.perches == null:
+		return
+	var brain := stage.brain
+	var h := brain.height
+	var top := roundi(brain.floor_y - 2.5 * h)
+	var listed := func(rect: Rect2i) -> void:
+		DesktopInfo.fake = {"windows": [{"id": 7, "rect": rect, "own": false, "maximised": false}]}
+	var pretend := func(rect: Rect2i) -> void:
+		listed.call(rect)
+		_app.perches.refresh_now()
+	pretend.call(Rect2i(700, top, 700, roundi(brain.floor_y) - top + 20))
+	await _wait(0.3)
+	var at := _body_centre(stage)
+	_input(["drag", at.x, at.y, 1000, top - roundi(1.2 * h), 0.6])
+	_check(await _until(func() -> bool: return brain.state == MateBrain.State.DRAG, 2.0), "the mate is picked up")
+	var landed := func() -> bool:
+		return brain.perched() and brain.ledge_id() == 7 and absf(brain.foot_y - top) < 1.0 and brain.state != MateBrain.State.FALL
+	_check(await _until(landed, 5.0), "let go above a window, it lands on its title bar (feet at %d, title bar at %d)" % [brain.foot_y, top])
+	var feet_in_window := Vector2(brain.foot_x, brain.foot_y) - Vector2(stage.window.position)
+	_check(Rect2(Vector2.ZERO, Vector2(stage.window.size)).has_point(feet_in_window), "and its window is up there with it")
+	# The window moves, a step at a time as if dragged, and Perches sees that for itself, following the
+	# window the mate stands on. First the pointer goes, and the Window Seat note and confetti pass, so
+	# that nothing else has the app draw every frame.
+	_input(["move", 5, 5])
+	_check(await _until(func() -> bool: return stage.activity() < 2 and Engine.max_fps == _frame_rate(stage.activity()), 15.0),
+		"up there, resting, the app draws %d frames a second (%s)" % [Engine.max_fps, _busy_with(stage)])
+	var x_before := brain.foot_x
+	for step in range(1, 7):
+		var up := roundi(40.0 * step / 6.0)
+		listed.call(Rect2i(700 + 10 * step, top - up, 700, roundi(brain.floor_y) - top + 20 + up))
+		await _wait(0.1)
+	var rode := func() -> bool:
+		return brain.perched() and absf(brain.foot_y - (top - 40)) < 1.0 and absf(brain.foot_x - (x_before + 60.0)) < 1.0
+	_check(await _until(rode, 2.0), "the window moves, and it rides along (%d, %d)" % [brain.foot_x - x_before, brain.foot_y - top])
+	_check(await _until(func() -> bool: return _app.perches.is_moving(7) and Engine.max_fps == _frame_rate(2), 1.0),
+		"and while the window moves, the app draws every frame to keep up (%d a second; %s)" % [Engine.max_fps, _busy_with(stage)])
+
+	# Get down, from the menu; then climb up again, from the menu.
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens up there")
+	var popup: PopupMenu = menu.get("_popup")
+	var get_down := -1
+	for i in range(popup.item_count):
+		if popup.get_item_text(i) == Labels.text("menu.get_down"):
+			get_down = i
+	_check(get_down >= 0, "and offers Get down")
+	if get_down >= 0:
+		popup.id_pressed.emit(popup.get_item_id(get_down))
+	await _close(menu)
+	var on_floor := func() -> bool:
+		return not brain.perched() and absf(brain.foot_y - brain.floor_y) < 1.0 and brain.state != MateBrain.State.FALL
+	_check(await _until(on_floor, 10.0), "it walks off an end of the title bar and hops down to the floor")
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens on the floor")
+	popup = menu.get("_popup")
+	var climb := -1
+	for i in range(popup.item_count):
+		if popup.get_item_text(i) == Labels.text("menu.climb"):
+			climb = i
+	_check(climb >= 0, "and offers Climb onto a window")
+	var climbed := [false]
+	var watch_climb := func() -> void:
+		if brain.state == MateBrain.State.CLIMB:
+			climbed[0] = true
+	process_frame.connect(watch_climb)
+	if climb >= 0:
+		popup.id_pressed.emit(popup.get_item_id(climb))
+	await _close(menu)
+	_input(["move", 5, 5])
+	_check(await _until(func() -> bool: return brain.perched() and brain.ledge_id() == 7, 20.0) and climbed[0],
+		"it walks over, climbs up the window's side and stands on its title bar (%d, %d)" % [brain.foot_x, brain.foot_y])
+	process_frame.disconnect(watch_climb)
+
+	# The window closes: down it comes. Switched off, there is no looking at the windows at all.
+	DesktopInfo.fake = {"windows": []}
+	_check(await _until(on_floor, 5.0), "when the window closes, it falls to the floor")
+	_app.settings.perching = false
+	_app.apply_settings()
+	_check(_app.perches == null and brain.ledges == null, "switched off, the windows are not looked at, and there is nothing to perch on")
+	_app.settings.perching = true
+	_app.apply_settings()
+	await process_frame
+	_check(_app.perches != null and brain.ledges == _app.perches, "and switched on again, there is")
+	DesktopInfo.fake = {}
+
+
+## A timer and a focus session ([Timers]): Timer > 1 minute chosen in the real menu, its chip counting
+## down while the app rests, fast-forwarded to the ring (as the break reminder's section is), the
+## menu's answers and a real click that stops it; then a focus session's break call and call back,
+## and a click that starts the next stretch; and a timer that goes with its mate into the main
+## window when the main window's mate is removed. With SHOT_DIR set, the chip and the ring's note
+## are saved as pictures.
+func _timers(stage: MateStage, menu: MateMenu) -> void:
+	var timers := _app.mate_timers()
+	_check(timers != null, "the app has timers")
+	if timers == null:
+		return
+	var brain := stage.brain
+	DesktopInfo.fake = {"input": 0.0}  # (somebody is at the computer)
+	await _wait(0.3)
+	var at := _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
+	var popup: PopupMenu = menu.get("_popup")
+	var sub: PopupMenu = null
+	for i in range(popup.item_count):
+		if popup.get_item_text(i) == Labels.text("menu.timer"):
+			sub = popup.get_item_submenu_node(i)
+	var one := -1
+	if sub != null:
+		for i in range(sub.item_count):
+			if sub.get_item_text(i) == Labels.text("menu.timer_one_minute"):
+				one = i
+	_check(one >= 0, "and offers Timer > 1 minute")
+	if one >= 0:
+		sub.id_pressed.emit(sub.get_item_id(one))
+	await _close(menu)
+	_input(["move", 5, 5])
+	var countdown := timers.of(brain)
+	_check(countdown != null and stage.view.timer == countdown and countdown.chip in ["1:00", "0:59"],
+		"a 1-minute timer starts, with its chip above the mate (%s)" % (countdown.chip if countdown != null else "none"))
+	if countdown == null:
+		return
+	# The app's own one-second timer counts it down, while the app rests.
+	var started := countdown.left
+	_check(await _until(func() -> bool: return countdown.left <= started - 2.0, 4.0) and countdown.chip == Timers.clock(countdown.shown_seconds()),
+		"the chip counts down by itself, once a second (%s)" % countdown.chip)
+	# (Resting: standing about, or asleep if it took a nap meanwhile.)
+	var resting := func() -> bool:
+		var busy := stage.activity()
+		return busy >= 0 and busy <= 1 and Engine.max_fps == _frame_rate(busy)
+	_check(await _until(resting, 6.0) and stage.view.shows_timer(),
+		"while it only counts, the app rests: %d frames a second (%s)" % [Engine.max_fps, _busy_with(stage)])
+	var drawn := stage.redraw_count
+	var chips := countdown.serial
+	await _wait(3.0)
+	_check(countdown.serial - chips <= 4 and stage.activity() <= 1,
+		"in 3 seconds the chip changed %d times, and the mate was drawn %d times" % [countdown.serial - chips, stage.redraw_count - drawn])
+	if _shots != "":
+		await RenderingServer.frame_post_draw
+		stage.window.get_texture().get_image().save_png(_shots.path_join("timer_chip.png"))
+	# Fast-forward to the end.
+	while countdown.left > 6.0:
+		timers.tick(5.0)
+	_check(not timers.ringing(brain), "five seconds before the end, it has not rung yet (%s)" % countdown.chip)
+	for _i in range(2):
+		timers.tick(5.0)
+	_check(timers.ringing(brain) and stage.ringing() and stage.view.announcing(), "when the time is up, the mate rings, with a note above it")
+	menu.open()
+	popup = menu.get("_popup")
+	_check(popup.get_item_text(0) == Labels.text("menu.timer_stop")
+		and popup.get_item_text(1) == Labels.text("menu.timer_snooze", {"minutes": Timers.ADD_MINUTES}),
+		"its menu starts with Stop the timer and Ring again in 5 minutes")
+	popup.hide()
+	if _shots != "":
+		await _wait(1.0)
+		await RenderingServer.frame_post_draw
+		stage.window.get_texture().get_image().save_png(_shots.path_join("timer_ring.png"))
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 1])
+	_check(await _until(func() -> bool: return timers.of(brain) == null and not stage.reminding(), 2.0) and stage.view.timer == null,
+		"a click on the mate stops it")
+
+	# A focus session, fast-forwarded: the break call, then the call back, and a click to go on.
+	await _wait(0.5)
+	var focus := timers.start_focus(brain)
+	for _i in range(roundi(_app.settings.focus_minutes * 60.0 / 5.0)):
+		timers.tick(5.0)
+	_check(focus.phase == Timers.Phase.BREAK and stage.ringing() and stage.view.timer == focus,
+		"a focus session: after its stretch of focus the mate calls a break")
+	for _i in range(roundi(_app.settings.focus_break_minutes * 60.0 / 5.0)):
+		timers.tick(5.0)
+	menu.open()
+	popup = menu.get("_popup")
+	_check(focus.phase == Timers.Phase.READY and stage.ringing() and popup.get_item_text(0) == Labels.text("menu.timer_focus_next"),
+		"after the break it calls you back, and its menu starts with Start the next focus session")
+	popup.hide()
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 1])
+	_check(await _until(func() -> bool: return focus.phase == Timers.Phase.FOCUS, 2.0), "a click on the mate starts the next stretch of focus")
+	timers.stop(brain)
+
+	# The main window's mate removed: the last mate takes its place there, timer and all.
+	_app.add_mate("kori")
+	_check(await _until(func() -> bool: return _app.stages.size() == 2 and _app.stages[1].brain.state != MateBrain.State.FALL, 5.0),
+		"another mate arrives")
+	var last := _app.stages[1]
+	var kept := timers.start(last.brain, 10)
+	var last_brain := last.brain
+	_app.remove_mate(stage)
+	await _wait(0.3)
+	_check(_app.stages.size() == 1 and _app.stages[0] == stage and stage.brain == last_brain and stage.view.timer == kept
+		and timers.of(stage.brain) == kept and stage.view.shows_timer(),
+		"removing the main window's mate, the other takes its place there with its timer's chip")
+	timers.stop_all()
+	DesktopInfo.fake = {}
+	_input(["move", 5, 5])
+
+
+## A pretend full-screen game in front over [param area] (none for an empty one), with somebody at the
+## computer. The app is told at once, as its watch would tell it within a second.
+func _game_in_front(area: Rect2i) -> void:
+	var front := {"ok": true, "fullscreen": area.has_area()}
+	if area.has_area():
+		front["screen_rect"] = area
+	DesktopInfo.fake = {"foreground": front, "input": 0.0}
+	_app.fullscreen.check()
+
+
+## No game, and two mates standing on the floor: [param first] [param across] the screen from its left
+## side (0 to 1), and [param second] as far from its right side. Returns once their windows have
+## followed them.
+func _stand_apart(first: MateStage, second: MateStage, across: float) -> void:
+	_game_in_front(Rect2i())
+	var area := DisplayServer.screen_get_usable_rect(DisplayServer.get_primary_screen())
+	for each: Array in [[first, across], [second, 1.0 - across]]:
+		var brain: MateBrain = (each[0] as MateStage).brain
+		brain.stop_dance()
+		brain.place(area.position.x + area.size.x * float(each[1]), brain.floor_y)
+		brain.wake()
+	await _wait(0.3)
+
+
+## Stepping aside for a full-screen game (a pretend one: DesktopInfo.fake) in the app's main window,
+## which Godot cannot hide: here, with no window manager to minimise it, it is moved off the screen.
+## The app must go by where each mate would be shown, not by where its window is meanwhile: when a
+## stretch of focus ends on another mate (the settings are saved and passed on), when the mates are
+## called back, and when the main window's mate is removed, each while that mate is aside. Each case
+## starts with no game, and a mate on each half of the screen.
+func _aside_for_games(stage: MateStage) -> void:
+	_check(_app.fullscreen != null, "where the window in front can be asked about (X11 here), the app looks out for full-screen games")
+	if _app.fullscreen == null:
+		return
+	var acting := _app.settings.auto_actions
+	_app.settings.auto_actions = false  # (a mate that skates off of its own would leave its half of the screen)
+	_app.add_mate("ember")
+	_check(await _until(func() -> bool: return _app.stages.size() == 2 and _app.stages[1].brain.state != MateBrain.State.FALL, 5.0),
+		"another mate arrives")
+	var other: MateStage = _app.stages[1]
+	var primary := DisplayServer.get_primary_screen()
+	var screen := Rect2i(DisplayServer.screen_get_position(primary), DisplayServer.screen_get_size(primary))
+	@warning_ignore("integer_division")
+	var left := Rect2i(screen.position, Vector2i(screen.size.x / 2, screen.size.y))
+	var right := Rect2i(left.end.x, screen.position.y, screen.end.x - left.end.x, screen.size.y)
+	var window_of := func(each: MateStage) -> Rect2i: return Rect2i(each.window.position, each.window.size)
+	var off_screen := func(each: MateStage) -> bool: return not screen.intersects(window_of.call(each))
+
+	# A stretch of focus ends on the other mate: the settings are saved and passed on, and the app asks
+	# again which mates are in the game's way. The main window's mate, its window off the screen, must
+	# not be taken for clear of the game then.
+	await _stand_apart(stage, other, 0.2)
+	var was: Rect2i = window_of.call(stage)
+	_game_in_front(left)
+	_check(stage.paused and off_screen.call(stage) and not other.paused,
+		"a full-screen game on the left half: the main window's mate steps aside, its window moved off the screen (%s)" % window_of.call(stage))
+	var timers := _app.mate_timers()
+	var stretch := timers.start_focus(other.brain)
+	stretch.left = 1.0
+	timers.tick(2.0)
+	_check(stretch.phase == Timers.Phase.BREAK and stage.paused and not stage.view.visible and off_screen.call(stage),
+		"a stretch of focus ends on the mate on the right half: the main window's mate stays aside, its window off the screen (%s)"
+		% window_of.call(stage))
+	timers.stop(other.brain)
+	_game_in_front(Rect2i())
+	_check(not stage.paused and stage.view.visible and window_of.call(stage) == was,
+		"once the game has gone it is back exactly where it was: %s (was %s)" % [window_of.call(stage), was])
+
+	# The mates called back (the first item of the menu the tray icon opens) while the main window's mate
+	# is aside for a game on the right half. Dropped in a third of the way across, clear of the game, it
+	# comes back at once; the other, dropped in two thirds of the way across, into the game's way,
+	# steps aside at once. The app goes by where they are now.
+	await _stand_apart(stage, other, 0.8)
+	_game_in_front(right)
+	var aside: bool = stage.paused and off_screen.call(stage) and not other.paused
+	_app.call_mates_back()
+	_check(aside and not stage.paused and stage.view.visible and screen.encloses(window_of.call(stage))
+		and not right.intersects(window_of.call(stage)),
+		"called back while aside for a game, the main window's mate is dropped in clear of it, and comes back at once (%s; aside %s, shown %s)"
+		% [window_of.call(stage), stage.paused, stage.view.visible])
+	_check(other.paused and not other.window.visible,
+		"and the other mate, dropped into the game's way, steps aside at once (paused %s, its window shown %s)" % [other.paused, other.window.visible])
+	# Aside for a game on the left half, and called back into the game's way (dropped in a third of the
+	# way across, further along than it stood): it stays aside, and its window stays off the screen. (It
+	# once came onto the screen there, showing nothing and taking clicks.)
+	await _stand_apart(stage, other, 0.2)
+	_game_in_front(left)
+	aside = stage.paused and off_screen.call(stage) and not other.paused
+	var stood := stage.brain.foot_x
+	_app.call_mates_back()
+	_check(aside and stage.paused and off_screen.call(stage) and absf(stage.brain.foot_x - stood) > 100.0
+		and left.intersects(stage.screen_rect()) and not other.paused,
+		"called back into the game's way, it stays aside, and its window stays off the screen (%s; dropped in at %d, it stood at %d)"
+		% [window_of.call(stage), stage.brain.foot_x, stood])
+
+	# The main window's mate removed while it is aside ("Remove this mate", in the menu the tray icon
+	# opens, which is that mate's): the other mate moves into the main window where it is, and clear of
+	# the game it can be seen.
+	await _stand_apart(stage, other, 0.2)
+	_game_in_front(left)
+	aside = stage.paused and off_screen.call(stage) and not other.paused
+	var mover := other.brain
+	var there: Rect2i = window_of.call(other)
+	_app.remove_mate(stage)
+	_check(aside and _app.stages.size() == 1 and _app.stages[0] == stage and stage.brain == mover and not stage.paused
+		and stage.view.visible and window_of.call(stage) == there,
+		"the main window's mate removed while it is aside: the other mate moves in, clear of the game, and can be seen where it was (%s, was %s; aside %s, shown %s)"
+		% [window_of.call(stage), there, stage.paused, stage.view.visible])
+	_game_in_front(Rect2i())
+	DesktopInfo.fake = {}
+	_app.settings.auto_actions = acting
+
+
+## Picks [param item] in the submenu called [param submenu] of the open [param menu], as a click on
+## it would; true if there was such an item.
+func _choose(menu: MateMenu, submenu: String, item: String) -> bool:
+	var popup: PopupMenu = menu.get("_popup")
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null and popup.get_item_text(i) == submenu:
+			for k in range(sub.item_count):
+				if sub.get_item_text(k) == item:
+					sub.id_pressed.emit(sub.get_item_id(k))
+					return true
+	return false
+
+
+## True if [param item] is ticked in the submenu called [param submenu] of the open [param menu].
+func _ticked(menu: MateMenu, submenu: String, item: String) -> bool:
+	var popup: PopupMenu = menu.get("_popup")
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null and popup.get_item_text(i) == submenu:
+			for k in range(sub.item_count):
+				if sub.get_item_text(k) == item:
+					return sub.is_item_checked(k)
+	return false
+
+
+## The last frame drawn in [param stage]'s window, and where its hat sits on its head in it: the
+## middle of the top of the head, in the window's pixels, and how wide the hat is, in pixels.
+func _picture_and_hat(stage: MateStage) -> Array:
+	await RenderingServer.frame_post_draw
+	var image := stage.window.get_texture().get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	var view := stage.view
+	var h := view.character_height
+	var spot := stage.character.hat_spot(view.current_frame())
+	var xform := MateRenderer.character_transform(stage.character, h, view.feet_in_window(), stage.brain.body, stage.brain.facing)
+	return [image, xform * (Vector2(spot.x, spot.y) * h), spot.z * h]
+
+
+## How many of the pixels of [param image] in [param box] are drawn (more than faintly), and how
+## many of those [param kind] says yes to.
+func _pixels(image: Image, box: Rect2i, kind: Callable) -> Vector2i:
+	var drawn := 0
+	var matching := 0
+	box = box.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var c := image.get_pixel(x, y)
+			if c.a > 0.5:
+				drawn += 1
+				matching += 1 if kind.call(c) else 0
+	return Vector2i(drawn, matching)
+
+
+## A hat and a colour variant, chosen from the menu: the hat is drawn on the mate's head, in a
+## window grown to fit it, and the mate in the colours chosen, while the hat keeps its own; and the
+## app rests as ever.
+func _hats_and_colours(stage: MateStage, menu: MateMenu, resting: int) -> void:
+	await _wait(0.3)
+	var at := _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
+	var popup: PopupMenu = menu.get("_popup")
+	var items := PackedStringArray()
+	for i in range(popup.item_count):
+		items.append(popup.get_item_text(i))
+	_check(Labels.text("menu.hat") in items and Labels.text("menu.colour") in items, "and offers Hat and Colour")
+	var tall := stage.window.size.y
+	_check(_choose(menu, Labels.text("menu.hat"), Labels.text("hat.party")), "Hat > Party hat")
+	await _close(menu)
+	_input(["move", 5, 5])
+	_check(stage.settings.hat == "party" and await _until(func() -> bool: return stage.window.size.y > tall, 1.0),
+		"puts a party hat on the mate, and its window grows to fit it (%d to %d pixels tall)" % [tall, stage.window.size.y])
+	# The cone of the hat, just above the head: pink, in the last frame drawn.
+	var seen: Array = await _picture_and_hat(stage)
+	var top: Vector2 = seen[1]
+	var w: float = seen[2]
+	var cone := Rect2i(Vector2i(roundi(top.x - 0.08 * w), roundi(top.y - 0.6 * w)), Vector2i(roundi(0.16 * w), roundi(0.4 * w)))
+	var pink := _pixels(seen[0], cone, func(c: Color) -> bool: return c.r > 0.75 and c.b > 0.45 and c.g < 0.65)
+	_check(pink.x >= cone.get_area() * 0.8 and pink.y >= pink.x * 0.6,
+		"and it is there, on its head: %d of the %d pixels just above it are the hat's pink" % [pink.y, pink.x])
+	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 10.0),
+		"wearing a hat, standing quietly, the app rests as ever (%d frames a second; %s)" % [Engine.max_fps, _busy_with(stage)])
+
+	# A colour, and a crown: the mate in mint, the crown in its own gold.
+	await _wait(0.3)
+	at = _body_centre(stage)
+	_input(["click", at.x, at.y, 3])
+	_check(await _until(func() -> bool: return menu.is_open(), 2.0) and _ticked(menu, Labels.text("menu.hat"), Labels.text("hat.party")),
+		"the menu ticks the hat it wears")
+	seen = await _picture_and_hat(stage)
+	var feet := stage.view.feet_in_window()
+	var h := stage.view.character_height
+	var body := Rect2i(Vector2i(roundi(feet.x - 0.2 * h), roundi(feet.y - 0.8 * h)), Vector2i(roundi(0.4 * h), roundi(0.2 * h)))
+	# (Blue: more blue than green, as well as than red. Mint has more blue than red too.)
+	var blue := _pixels(seen[0], body, func(c: Color) -> bool: return c.b > c.r + 0.05 and c.b > c.g + 0.02)
+	_check(_choose(menu, Labels.text("menu.colour"), Labels.text("colour.mint")), "Colour > Mint")
+	await _close(menu)
+	_input(["move", 5, 5])
+	stage.set_hat("crown")
+	_check(stage.settings.colour == "mint" and stage.view.has_layers(), "shows the mate in mint, its picture drawn through the variant's shader")
+	seen = await _picture_and_hat(stage)
+	feet = stage.view.feet_in_window()
+	body = Rect2i(Vector2i(roundi(feet.x - 0.2 * h), roundi(feet.y - 0.8 * h)), Vector2i(roundi(0.4 * h), roundi(0.2 * h)))
+	var green := _pixels(seen[0], body, func(c: Color) -> bool: return c.g > c.r + 0.03 and c.g > c.b)
+	var still_blue := _pixels(seen[0], body, func(c: Color) -> bool: return c.b > c.r + 0.05 and c.b > c.g + 0.02)
+	top = seen[1]
+	w = seen[2]
+	var band := Rect2i(Vector2i(roundi(top.x - 0.3 * w), roundi(top.y - 0.2 * w)), Vector2i(roundi(0.6 * w), roundi(0.12 * w)))
+	var gold := _pixels(seen[0], band, func(c: Color) -> bool: return c.r > c.b + 0.2 and c.g > c.b + 0.1)
+	_check(blue.x > 0 and blue.y >= blue.x * 0.6 and green.x > 0 and green.y >= green.x * 0.4 and still_blue.y < blue.y / 2,
+		"Kori, pale blue (%d of %d pixels), is mint green now (%d of %d; %d still blue)" % [blue.y, blue.x, green.y, green.x, still_blue.y])
+	_check(gold.x > 0 and gold.y >= gold.x * 0.5, "and her crown keeps its gold (%d of %d pixels)" % [gold.y, gold.x])
+	_check(await _until(func() -> bool: return stage.activity() == 1 and Engine.max_fps == resting, 10.0),
+		"with a hat and in a colour, standing quietly, the app rests as ever (%d frames a second; %s)" % [Engine.max_fps, _busy_with(stage)])
+
+	# Off again: the window as it was, nothing above the head, its own colours.
+	stage.set_hat("")
+	stage.set_colour("")
+	_check(await _until(func() -> bool: return stage.window.size.y == tall, 1.0) and not stage.view.has_layers(),
+		"No hat and Its own colours: the window is as it was, and the shader's layers go")
+	seen = await _picture_and_hat(stage)
+	top = seen[1]
+	var empty := _pixels(seen[0], Rect2i(Vector2i(roundi(top.x - 0.08 * w), roundi(top.y - 0.6 * w)), Vector2i(roundi(0.16 * w), roundi(0.4 * w))),
+		func(_c: Color) -> bool: return true)
+	_check(empty.x == 0, "and nothing is drawn above its head (%d pixels)" % empty.x)
 
 
 ## The middle of a mate's body, in screen pixels.
@@ -478,6 +930,9 @@ func _run() -> void:
 		"a click wakes it: it hops out, and the bed folds away")
 	_input(["move", 5, 5])
 
+	# ---- A hat and a colour, from the menu ----
+	await _hats_and_colours(stage, menu, resting)
+
 	# ---- The floor, raised from the Settings page ----
 	var floor_before := stage.brain.floor_y
 	_app.settings.floor_height = 200.0
@@ -591,6 +1046,15 @@ func _run() -> void:
 	DesktopInfo.fake = {}
 	_app.set_break_reminder(buddy, false)
 	_check(_app.breaks.seconds_left(buddy) < 0.0, "and it can be switched off")
+
+	# ---- Up on another program's window (a pretend one: DesktopInfo.fake) ----
+	await _perching(stage, menu)
+
+	# ---- A timer and a focus session ----
+	await _timers(stage, menu)
+
+	# ---- Stepping aside for a full-screen game (a pretend one: DesktopInfo.fake) ----
+	await _aside_for_games(stage)
 
 	# ---- Buddy Studio, every tab ----
 	_app.open_studio("settings", stage)

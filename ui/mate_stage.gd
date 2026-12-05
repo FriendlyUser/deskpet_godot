@@ -26,6 +26,12 @@ extends Node
 ##   fall through. Nothing is cut off anywhere else.
 ## [br]"Let every click through" (ghost mode, from the tray icon's menu) lets every click through,
 ## the mate too, and fades the mate while the pointer is near.
+## [br]With "Click through empty space" off, the whole window takes clicks, but for the room a hat
+## has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
+## swinging round in a cartwheel, and it lies over the taskbar (or over the window the mate perches
+## on), which keeps its clicks. On Windows a small hole follows the pointer there, as it does over
+## the empty part with the switch on, cut off at the end of the shadow: as the hole stops anything
+## being drawn in it, it would otherwise take a bite out of the shadow and the feet above.
 ##
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
@@ -92,7 +98,7 @@ const TRAIL_MS := 600
 var app: BuddyDesktopApp
 ## The window this mate lives in.
 var window: Window
-## This mate's saved settings (character and size).
+## This mate's saved settings (character, size, hat and colours).
 var settings: MateSettings
 ## The brain that decides what the mate does.
 var brain: MateBrain
@@ -146,6 +152,8 @@ var _stroke := StrokeDetector.new()
 var _stroking := false
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
+# True while what shows there is a timer's ring or call instead (see ring).
+var _ringing := false
 # Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
 # is shown once the reminder has gone (see announce).
 var _waiting_notes: Array = []
@@ -196,7 +204,8 @@ func setup(owner_app: BuddyDesktopApp, host_window: Window, mate_settings: MateS
 	_apply_character()
 
 
-## Picks a starting spot on the main screen and lets the mate drop in from above.
+## Picks a starting spot on the main screen and lets the mate drop in from above, to the floor
+## (past any other program's window: it may climb up onto one later, see [Perches]).
 ## [param fraction] is how far across the screen (0..1); a negative value picks at random.
 func place_on_screen(fraction: float = -1.0) -> void:
 	if not inside:
@@ -208,7 +217,7 @@ func place_on_screen(fraction: float = -1.0) -> void:
 	var area := _world()
 	var across := fraction if fraction >= 0.0 else 0.2 + 0.6 * _rng.randf()
 	brain.place(area.position.x + area.size.x * across, area.position.y + area.size.y * 0.4)
-	brain.drop()
+	brain.drop(0.0, 0.0, true)
 	_apply_position()
 
 
@@ -230,20 +239,61 @@ func _apply_character() -> void:
 	view.use_character(character)
 	_shown = null
 	brain.set_character(character)
+	apply_look()
 	_apply_layout()
 	app.note_character(character.id)
 
 
-## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip.
+## Puts the mate's hat on it and shows it in its colours ([member MateSettings.hat] and
+## [member MateSettings.colour]), as far as the build has hats and colour variants ([Features]):
+## asked when the settings are applied and when the menu opens, never while drawing (an unlock rule
+## can ask Steam). Returns true if the look changed (the window may then need another size).
+func apply_look() -> bool:
+	var hat := settings.hat if Features.in_build("hats") else ""
+	var colour := settings.colour if Features.in_build("colours") else ""
+	if hat == view.hat and colour == view.colour:
+		return false
+	var hat_was := view.hat
+	view.set_look(hat, colour)
+	if hat != hat_was:
+		_apply_layout()
+	return true
+
+
+## Sizes the stage: wide enough for arms and side steps, tall enough for a backflip, with room for
+## its hat in every pose. Tells the brain how much room a window it perches on must leave above it,
+## and how far its own window reaches out to each side (a pond it fishes at keeps clear of that).
 func _apply_layout() -> void:
 	var h := clampf(character.preferred_height * settings.scale, 24.0, 1200.0) * _scaling
-	_stage_w = ceili(maxf(1.7 * h, (character.aspect_ratio + 1.0) * h))
-	_stage_h = ceili(1.95 * h)
-	_feet_y = _stage_h - roundi(0.14 * h)
+	# Without a hat the window reaches 1.81 heights above the feet, room for a backflip, and 0.14
+	# below them for the shadow: 1.95 in all. A hat turns with the body, round the middle of it (see
+	# MateView.hat_reach), so with one, whatever the hat, the window reaches further both ways. Part
+	# way over, in a somersault off the trampoline, the hat points up from the middle of the body at
+	# MateView.TURNED_MIDDLE above the feet: the window's top is its reach above that, higher than
+	# the hat ever reaches upright. Upside down, in a cartwheel, it points down from the middle of the
+	# body at 0.6 heights above the feet: the window's bottom is its reach below that, further below
+	# the feet than the shadow goes. On its side (climbing up a window) it points out sideways as far
+	# as it reaches; and a brim sticks out past the sides of the head, wherever the head goes.
+	var reach := view.hat_reach()
+	var higher := 0.0  # (how much higher the window's top is than without a hat, and its bottom deeper)
+	var deeper := 0.0
+	if reach > 0.0:
+		higher = MateView.TURNED_MIDDLE + reach - 1.81
+		deeper = reach - 0.6 - 0.14
+	var wide := maxf(1.7 * h, (character.aspect_ratio + 1.0) * h) + 2.0 * view.hat_overhang() * h
+	var across := maxf(wide, 2.0 * reach * h)
+	_stage_w = ceili(across)
+	_stage_h = ceili((1.95 + higher + deeper) * h)
+	_feet_y = _stage_h - roundi((0.14 + deeper) * h)
 	if not inside and window.size != Vector2i(_stage_w, _stage_h):
 		window.size = Vector2i(_stage_w, _stage_h)
 		redraw()
 	brain.height = h
+	brain.headroom = MateBrain.LEDGE_HEADROOM + view.hat_room()
+	# (Only with a hat: with none, the pond keeps clear of a window of the usual width, exactly where
+	# it always has. And the width before it is rounded up to whole pixels: the pond's margin allows
+	# for that. See Fishing.pond_gap.)
+	brain.side_room = across / (2.0 * h) if reach > 0.0 else 0.0
 	view.character_height = h
 
 
@@ -291,8 +341,10 @@ static func _read_screens(now: bool = false) -> void:
 		_usable_rects.append(DisplayServer.screen_get_usable_rect(i))
 
 
-## Tells the brain about the place the mate is in: its edges, and where the floor is.
+## Tells the brain about the place the mate is in: its edges, where the floor is, and the other
+## programs' windows it can perch on (none inside a room, or where they cannot be seen: see [Perches]).
 func _update_world() -> void:
+	brain.ledges = null if inside else app.perches
 	var area := _world()
 	brain.left_x = area.position.x
 	brain.right_x = area.end.x
@@ -306,17 +358,28 @@ func _update_world() -> void:
 				- app.settings.floor_rise(_scaling, area.size.y, brain.height)
 
 
-## Moves the window so the feet are where the brain says they are.
+## Moves the window so the feet are where the brain says they are ([method _window_rect]). Not
+## while the mate is aside for a full-screen game: its window stays out of sight, and is put where
+## the mate is as it comes back ([method set_paused]). (Moved meanwhile, the main window, where the
+## system does not minimise it, came onto the screen showing nothing and taking clicks.)
 func _apply_position() -> void:
 	if inside:
 		return  # the window stays put, and the mate is drawn where it is (view.origin is zero)
-	# The window moves by whole pixels, and the feet are drawn on the same whole pixel of it
-	# every time (view.whole_pixels), so a mate that walks along need not be drawn again.
-	var pos := Vector2i(roundi(brain.foot_x) - int(_stage_w / 2.0), roundi(brain.foot_y) - _feet_y)
+	if paused:
+		return
+	var pos := _window_rect().position
 	if pos != _last_pos:
 		window.position = pos
 		_last_pos = pos
 	view.origin = Vector2(pos)
+
+
+## Where the window goes for the feet to be where the brain says they are, in screen pixels: the
+## stage's size, the feet on [member _feet_y] of it and half way across. The window moves by whole
+## pixels, and the feet are drawn on the same whole pixel of it every time (view.whole_pixels), so
+## a mate that walks along need not be drawn again.
+func _window_rect() -> Rect2i:
+	return Rect2i(Vector2i(roundi(brain.foot_x) - int(_stage_w / 2.0), roundi(brain.foot_y) - _feet_y), Vector2i(_stage_w, _stage_h))
 
 
 ## How many pixels make one "point" on [param screen] (see [method Platform.screen_scale]).
@@ -468,7 +531,7 @@ func _body_rect() -> Rect2:
 	var aspect := character.aspect_ratio
 	var half_w := (maxf(0.5 * aspect, 0.2 + 0.2 * aspect) + 0.16) * h
 	var feet := Vector2(brain.foot_x, brain.foot_y) - view.origin
-	var top := feet.y - (brain.body.y + 1.22) * h
+	var top := feet.y - (brain.body.y + 1.22 + view.hat_room()) * h  # (its hat too)
 	return Rect2(feet.x - half_w, top, 2.0 * half_w, feet.y + 0.1 * h - top)
 
 
@@ -529,8 +592,21 @@ func _update_click_through(fade: bool = true) -> void:
 
 	var polygon := PackedVector2Array()
 	var pass_all := false
-	if _pressed or (not app.settings.click_through and not ghost):
+	if _pressed:
 		pass  # the whole window takes clicks
+	elif not app.settings.click_through and not ghost:
+		# So does the whole window, but for what lies below the mate's shadow: room only a hat reaches
+		# (see "Letting clicks through" at the top).
+		var shadow_end := _feet_y + roundi(0.14 * brain.height)
+		if shadow_end >= _stage_h:
+			pass  # (none: a mate without a hat)
+		elif not Platform.click_through_clips_drawing():
+			polygon = rect_polygon(Rect2i(0, 0, window.size.x, shadow_end))
+		elif inside_window and pointer.y >= shadow_end:
+			# (Cut off at the end of the shadow, which the pointer is below, so the pointer is still in it.)
+			var below := _hole_for(pointer, points, false).intersection(
+					Rect2(0.0, shadow_end, window.size.x, window.size.y - shadow_end))
+			polygon = keyhole(window.size, Rect2i(Vector2i(below.position.round()), Vector2i(below.size.round())))
 	elif not Platform.click_through_clips_drawing():
 		if ghost:
 			pass_all = true
@@ -644,14 +720,16 @@ static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
 	])
 
 
-## Hides the mate and stops it (true), or brings it back where it was (false). Used while a
-## full-screen game or video is in front on its screen.
+## Hides the mate and stops it (true), or brings it back (false): where it was, or where it was put
+## meanwhile (called back, say). Used while a full-screen game or video is in front on its screen.
+## Brought back, it has the other programs' windows looked at again before its next frame, for the
+## mates to perch on ([Perches]).
 func set_paused(on: bool) -> void:
 	if on == paused or inside:
 		return
 	paused = on
 	view.visible = not on
-	if window != get_tree().root:
+	if window != app.get_window():
 		window.visible = not on
 	elif on:
 		# Godot cannot hide the app's main window, so the mate living in it steps off the screen
@@ -670,6 +748,9 @@ func set_paused(on: bool) -> void:
 		_apply_layout()
 		_apply_position()
 		redraw()
+		if app.perches != null:
+			# (Before its next frame: the windows last seen may have had the game in front of them.)
+			app.perches.refresh_now()
 	Log.info("%s is %s (window mode %d)" % [name, "resting until the full-screen window closes" if on else "back", window.mode])
 
 
@@ -686,6 +767,8 @@ func activity() -> int:
 	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02 \
 			or brain.toy_busy():
 		return 2
+	if brain.perched() and app.perches != null and app.perches.is_moving(brain.ledge_id()):
+		return 2  # (riding along on a window being moved: every frame, to keep up with it)
 	match brain.state:
 		MateBrain.State.SLEEP:
 			return 0
@@ -702,8 +785,20 @@ func screen() -> int:
 	return _screen
 
 
-## The mate's window, on the screen, in screen pixels.
+## The mate's window, on the screen, in screen pixels: where it goes for the mate's feet to be where
+## the brain says ([method _window_rect]), which is where it is by the next frame at the latest. (Just
+## after the mate is made another size, or puts on a hat, or becomes another buddy, its window has its
+## new size but has yet to move to keep the feet where they were; the settings are saved then, and
+## the app asks at once which mates are in a full-screen game's way.) While the mate is aside for a
+## full-screen game ([method set_paused]), it is where its window will be when it comes back, not
+## where it is: the main window, which cannot be hidden, may be moved off the screen meanwhile, and
+## while it is aside the mate may be called back or made another size, or another mate may take its
+## place in the main window ([method take_over_from]). Inside a room, the room's window. (With every
+## change to the settings, and when the mates are called back, the app asks again which mates are in
+## a game's way: see [method BuddyDesktopApp._apply_fullscreen].)
 func screen_rect() -> Rect2i:
+	if brain != null and not inside:
+		return _window_rect()
 	return Rect2i(window.position, window.size)
 
 
@@ -841,6 +936,8 @@ func _finish_press(clicked: bool) -> void:
 			# edge of the screen it was picked up on.
 			_check_screen()
 			_update_world()
+			if app.perches != null:
+				app.perches.refresh_now()  # (it lands on the windows where they are now)
 		brain.end_drag()
 	elif clicked:
 		# (Where it was poked, from its left edge to its right, -1 to 1: it leans away from that.)
@@ -849,6 +946,8 @@ func _finish_press(clicked: bool) -> void:
 			# A click says "seen it": the reminder note goes.
 			view.dismiss_note()
 			_reminder_until = 0
+		if app.timers != null:
+			app.timers.answer(brain)  # (a timer that rings stops; after a focus session's break, focus starts)
 
 
 func _on_mouse_exited() -> void:
@@ -890,13 +989,27 @@ func remind_break(title: String, text: String, act: String, seconds: float) -> v
 	view.announce(title, text, seconds)
 	# (Before the mate moves: anything that comes of its moving, an achievement's note, waits.)
 	_reminder_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+	_ringing = false
 	brain.remind(act)
 
 
-## True while a break reminder is showing above the mate (its menu then offers to remind again
-## in a few minutes).
+## A timer ringing, or a focus session calling ([Timers]): shown as a break reminder is (see
+## [method remind_break]), and like one it keeps other notes waiting and goes with a click; but its
+## menu offers the timer's answers, not a later reminder (see [method ringing]).
+func ring(title: String, text: String, act: String, seconds: float) -> void:
+	remind_break(title, text, act, seconds)
+	_ringing = true
+
+
+## True while a break reminder, or a timer's ring ([method ring]), is showing above the mate.
+## (Its menu then offers to remind again in a few minutes, or the timer's answers.)
 func reminding() -> bool:
 	return _reminder_until > Time.get_ticks_msec() and view.announcing()
+
+
+## True while what [method reminding] says is showing is a timer's ring or call ([method ring]).
+func ringing() -> bool:
+	return _ringing and reminding()
 
 
 ## Starts a random dance, or stops dancing (and the party) if already dancing.
@@ -931,14 +1044,36 @@ func set_scale(scale: float) -> void:
 	app.settings.save()
 
 
+## Puts [param hat] on this mate ([constant HatArt.HATS], "" for none) and remembers it.
+func set_hat(hat: String) -> void:
+	settings.hat = hat if HatArt.is_known(hat) else ""
+	apply_look()
+	app.settings.save()
+	Log.info("The mate's hat is now %s" % (settings.hat if settings.hat != "" else "none"))
+
+
+## Shows this mate in the colour variant [param colour] ([constant ColourVariants.VARIANTS], "" for
+## its own colours) and remembers it.
+func set_colour(colour: String) -> void:
+	settings.colour = colour if ColourVariants.is_known(colour) else ""
+	apply_look()
+	app.settings.save()
+	Log.info("The mate's colours are now %s" % (settings.colour if settings.colour != "" else "its own"))
+
+
 ## Makes this stage show the mate from [param other] instead of its own: its settings,
-## character and brain, exactly where it is. Used when the mate in the app's main window is
-## removed, because that window cannot be closed while the app runs.
+## character and brain, exactly where it is, and the note above it (a timer's ring, a break
+## reminder) with the notes waiting to be shown after it. Used when the mate in the app's main
+## window is removed, because that window cannot be closed while the app runs.
 func take_over_from(other: MateStage) -> void:
 	settings = other.settings
 	character = other.character
 	brain = other.brain
 	view.brain = brain
+	view.copy_note_from(other.view)
+	_reminder_until = other._reminder_until
+	_ringing = other._ringing
+	_waiting_notes = other._waiting_notes.duplicate()
 	_screen = other._screen
 	_scaling = other._scaling
 	_pressed = false
