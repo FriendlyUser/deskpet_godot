@@ -50,8 +50,9 @@ const NOTE_LINES := 3
 ## where it usually sits (see [method hat_reach]): in some of a buddy's pictures its head is higher
 ## than it usually is (Twiga's, up on her hind legs to walk, by 0.15; Biscuit's bobs up by 0.1 as he
 ## stands about), a wide hat (the bow) reaches further out at its sides than at its top, and the body
-## stretches as it flips and leans when it is poked. (At least 0.24: with any hat, the window then
-## reaches below the shadow, as [method MateStage._apply_layout] takes it to.)
+## stretches as it flips and leans when it is poked. (More than 0.24: with any hat, the window then
+## reaches below the shadow, as [method MateStage._apply_layout] takes it to. At 0.24, a hat that
+## reaches no higher than the head would leave the window ending at the shadow.)
 const HAT_SLACK := 0.25
 ## How high above the feet (in character heights) the middle of the body is while a hat turned with
 ## it can still point straight up: in a somersault off the trampoline with a hop on top, up to 1.2

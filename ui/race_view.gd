@@ -13,7 +13,7 @@ extends Control
 ## foot) is drawn once, and again only when the window changes size. The racers are drawn small, each
 ## with its own walking clip (or, for a buddy drawn in code, its walking pose), and only while
 ## the race runs; once it is over nothing moves and nothing is drawn. Each wears its mate's hat
-## ([HatArt]), with its name tag above it; a colour variant is shown on the desktop only. The
+## ([HatArt]), with its name tag above its head; a colour variant is shown on the desktop only. The
 ## standings and the lap are labels, changed only when they change. While a race runs (and nothing else moves) the app
 ## draws [constant RACE_FPS] frames a second: a picture buddy's own walking clip runs at about 10. (The track is a picture drawn once: see [TrackLayer].)
 
@@ -438,17 +438,15 @@ func draw_racers(canvas: CanvasItem) -> void:
 		MateRenderer.draw_character(canvas, character, h, feet, body, heading, _frame, _shapes)
 		var hat: String = _hats.get(racer.brain, "")
 		var spot := character.hat_spot(_frame) if hat != "" else Vector4(NAN, NAN, NAN, NAN)
-		# Its name tag goes a little above its head, or above its hat as it is drawn now, if that is
-		# higher (the tag's box reaches TAG_BELOW pixels below its line of text, and keeps 2 more clear),
-		# but never out of the top of the window: on the far straight it may cover the tip of a tall hat.
-		var tag_line := feet.y - h * 1.08
 		if spot.is_finite():
-			var first := _shapes.vertices.size()
 			HatArt.add_kept(_shapes, hat, spot.z * h, MateRenderer.character_transform(character, h, feet, body, heading)
 				* HatArt.place(spot, h, character.natural_facing, character.hat_turn(_frame)), _kept_hats[racer.brain])
-			for i in range(first, _shapes.vertices.size()):
-				tag_line = minf(tag_line, _shapes.vertices[i].y - TAG_BELOW - 2.0)
-		tag_line = maxf(tag_line, float(tag_size))
+		# Its name tag goes a little above its head, wherever its hat reaches: the tip of a tall hat may
+		# go under the tag's box, which lets it show through. (Lifted above the hat, a tag in an inner
+		# lane went up into the line of the tag of a racer beside it, in an outer lane with no room
+		# above; pressed against the top of the window, the tags of racers side by side on the far
+		# straight were all written on one line. A lane apart, as the racers are, they never meet.)
+		var tag_line := feet.y - h * 1.08
 		_shapes.draw_on(canvas)
 		var tag := ("%d. " % racer.place if racer.done() else "") + racer.name
 		var width := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x

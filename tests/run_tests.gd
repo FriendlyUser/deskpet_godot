@@ -13699,8 +13699,6 @@ func _test_race() -> void:
 	library.close_all()
 
 
-## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
-## drawing's corners and colours (see _test_race_in_the_app).
 ## A race that keeps where it wrote each racer's name tag, in the order it drew the racers: the
 ## start of the tag's line of text.
 class TagKeepingRace extends RaceView:
@@ -13711,6 +13709,8 @@ class TagKeepingRace extends RaceView:
 		super._draw_tag(canvas, at, tag, width, tag_size, font)
 
 
+## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
+## drawing's corners and colours (see _test_race_in_the_app).
 class KeptBatch extends ShapeBatch:
 	## Each drawing: [its corners, their colours].
 	var drawings: Array = []
@@ -13784,7 +13784,8 @@ func _test_race_in_the_app() -> void:
 
 	# Each racer wears its mate's hat, and only its own: the shapes that hat is made of, as wide as the
 	# racer's head, upright on top of it wherever it is on the track, with the back of the hat (a
-	# witch's tip) behind it whichever way it runs, and its name tag written above the hat. Three Koris, drawn from pictures, so that the shapes
+	# witch's tip) behind it whichever way it runs, and its name tag where it always is, above its head.
+	# Three Koris, drawn from pictures, so that the shapes
 	# drawn with each racer are its hat alone: one in a witch's hat along the bottom, running right;
 	# one without a hat round the right-hand end; one in a crown along the top, running left.
 	var third := _stage_on_two_screens(app, 1500.0)
@@ -13856,22 +13857,46 @@ func _test_race_in_the_app() -> void:
 		var hat_top := INF
 		for corner in corners:
 			hat_top = minf(hat_top, corner.y)
-		# Its name tag above its hat, or, where that would take it out of the top of the window (on the far
-		# straight, in a tall hat), against the top of the window.
-		var tag_size := clampi(roundi(racer_h * 0.22), 9, 16)
+		# Its name tag where it always is, a little above its head, whatever hat it wears.
 		var tag_bottom := tag_at.y + RaceView.TAG_BELOW  # (the bottom of the tag's dark box)
-		var tag_placed := tag_bottom <= hat_top or is_equal_approx(tag_at.y, float(tag_size))
+		var head_line := track.to_window(MateRace.point_at(racer.distance, racer.lane)).y - racer_h * 1.08
+		var tag_placed := absf(tag_at.y - head_line) < 0.01
 		if not its_own or not behind or not upright or off > 0.1 or kept.key != Vector2i(HatArt.HATS.find(hat), pixels) \
-				or not tag_placed or tag_at.y - tag_size < 0.0:
+				or not tag_placed:
 			astray += 1
-		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head, its name tag %.1f pixels above it (its line at %.1f)"
+		hats_drawn.append("%s, running %s: %s, %s, its back %s, %d pixels wide for %d, %.2f heights from where a hat sits on its head, its name tag %.1f pixels above the hat's top (its line at %.1f, %.1f above the head's)"
 			% [hat, "right" if heading > 0 else "left", "its own" if its_own else "another's", "upright" if upright else "not upright",
-				"behind it" if behind else "in front", kept.key.y, pixels, off, hat_top - tag_bottom, tag_at.y])
+				"behind it" if behind else "in front", kept.key.y, pixels, off, hat_top - tag_bottom, tag_at.y, head_line - tag_at.y])
+	# The three side by side on the far straight, in the race window's usual size and in a wide one:
+	# their name tags must be a lane apart, as they are, not one written over or into another. (Lifted
+	# above a hat where there was room, an inner lane's tag went up into an outer lane's line in the
+	# usual size; pressed against the top of the window, all three were on one line in the wide one.)
+	var hats_drawn_count := drawn.drawings.size()  # (before the drawings below)
+	var tag_lines := []
+	var own_lines := true
+	for window_size: Vector2 in [Vector2(640, 400), Vector2(1920, 700)]:
+		track.size = window_size
+		for racer: MateRace.Racer in track.race.racers:
+			racer.distance = 0.55
+		track.tags.clear()
+		canvas = Node2D.new()
+		track.draw_racers(canvas)
+		canvas.free()
+		var lane_gap := (track.to_window(MateRace.point_at(0.55, 1)) - track.to_window(MateRace.point_at(0.55, 0))).length()
+		var lines := PackedFloat32Array()
+		for at in track.tags:
+			lines.append(at.y)
+		lines.sort()
+		own_lines = own_lines and lines.size() == track.race.racers.size()
+		for i in range(1, lines.size()):
+			own_lines = own_lines and lines[i] - lines[i - 1] >= lane_gap - 0.01
+		tag_lines.append("%dx%d, lanes %.1f apart: %s" % [window_size.x, window_size.y, lane_gap, lines])
 	track.free()
 	third.window.free()
-	_check(worn == PackedStringArray(["crown", "witch"]) and drawn.drawings.size() == worn.size() and astray == 0,
+	_check(worn == PackedStringArray(["crown", "witch"]) and hats_drawn_count == worn.size() and astray == 0,
 		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none (%d drawn for %s): %s"
-			% [drawn.drawings.size(), worn, hats_drawn])
+			% [hats_drawn_count, worn, hats_drawn])
+	_check(own_lines, "racers side by side on the far straight have their name tags a lane apart, in the usual window and a wide one (%s)" % [tag_lines])
 	one.window.free()
 	two.window.free()
 	app.free()
