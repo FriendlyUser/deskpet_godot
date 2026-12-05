@@ -481,6 +481,10 @@ var _climb_part := 0
 var _climb_side := 1
 var _climb_x := 0.0
 var _climb_over := Vector2.ZERO
+# In the air on a leap up onto a window, from the floor (see leaping()), and the height of the top
+# edge it leapt for.
+var _leaping := false
+var _leap_y := 0.0
 
 
 func _init(clock: BeatClock, conductor: Conductor, settings: AppSettings, character: CharacterBase,
@@ -1345,6 +1349,16 @@ func climbing_up() -> bool:
 	return state == State.CLIMB and _climb_part > 0
 
 
+## True while the mate is in the air on a leap up onto a window ([method climb_onto]), which always
+## starts from the screen's floor: from the moment it leaps until it lands on the window or is caught.
+## It leaps past the mates on that floor rather than bumping into them (see
+## [method MateCrowd.passing]). One that misses (the window went or moved, or a mate knocked it back)
+## is no longer leaping once it falls past the height of the window's top edge: it falls as any mate
+## does, bumping into the mates on the floor rather than coming down inside them.
+func leaping() -> bool:
+	return _leaping
+
+
 ## Where the feet may go along the floor it stands on, as x (leftmost) and y (rightmost), in screen
 ## pixels: the screen, clear of its edges, on the floor; on a window, the part of its top edge
 ## under the feet that can be seen, clear of its ends by [constant LEDGE_INSET].
@@ -1726,6 +1740,8 @@ func _climb_frame(dt: float) -> Array:
 				var speed := leap_speed(Vector2(foot_x, foot_y), over, height, top_y)
 				_climb_to = 0
 				drop(speed.x, speed.y)
+				_leaping = true  # (after the fall has begun: whatever comes next ends it)
+				_leap_y = over.y
 			return [f, "idle"]
 		1:
 			# Up the side of the window (which may move meanwhile), turned on its side.
@@ -1907,9 +1923,10 @@ func bump(side: int, strength: float) -> void:
 ## The mate walked into another one on [param side] (+1: it is to the right): it turns round
 ## and walks back the way it came, or, with no room behind it, stops. Either way it gives up
 ## where it was going: over to another mate, or up onto a window or down off one. Nothing happens
-## unless it is walking that way.
+## unless it is walking that way; nor to one walking off the end of its window that is all but off
+## it already: it goes on and hops down, rather than jumping back onto the window.
 func walk_blocked(side: int) -> void:
-	if walking_direction() == 0 or walking_direction() != side:
+	if walking_direction() == 0 or walking_direction() != side or _all_but_off(side):
 		return
 	_visiting = null  # (a mate going over to another gives up: otherwise it heads straight back)
 	_step_off = 0  # (and one walking off the end of its window stays up on it)
@@ -1921,6 +1938,17 @@ func walk_blocked(side: int) -> void:
 		_set_state(State.WALK, 0.0, 0.2)
 	else:
 		_set_state(State.IDLE, _random_idle(), 0.25)
+
+
+# True if it is walking off the end of its window on [param side] (+1: the right) and is past the
+# part of the window it walks about on (see walk_span): all but off it. Kept to that part again, its
+# feet would jump back onto it in one frame.
+func _all_but_off(side: int) -> bool:
+	var ledge: Perches.Ledge = ledges.ledge_of(_ledge_id, foot_x) if ledges != null and _step_off == side else null
+	if ledge == null:
+		return false
+	var end := ledge.to_x if side > 0 else ledge.from_x
+	return (end - foot_x) * side < LEDGE_INSET * height
 
 
 ## While falling or thrown: puts the feet at [param at] and sets the speed to [param speed]
@@ -2251,7 +2279,8 @@ func _set_state(new_state: State, duration: float, blend: float) -> void:
 		_visiting = null
 		_step_off = 0
 	# Carried or falling, it is off the window it stood on; doing anything but climbing, it gives up
-	# getting onto one; and once down, it falls onto the windows again.
+	# getting onto one; and once down, it falls onto the windows again. A leap ends with whatever it
+	# does next: coming down, being caught, or a fall of another kind.
 	if new_state == State.DRAG or new_state == State.FALL:
 		_ledge_id = 0
 	if new_state != State.CLIMB:
@@ -2259,6 +2288,7 @@ func _set_state(new_state: State, duration: float, blend: float) -> void:
 		_climb_part = 0
 	if new_state != State.FALL:
 		_through = false
+	_leaping = false
 	state = new_state
 	_state_time = 0.0
 	_state_duration = duration
@@ -2925,6 +2955,10 @@ func _fall_frame(dt: float) -> MoveFrame:
 	if _base_y < top_y + height and _vy < 0.0:
 		_base_y = top_y + height
 		_vy = absf(_vy) * 0.3
+	# Falling past the height of the top edge it leapt for, the leap is over (see leaping()): it lands
+	# on that edge below, in this frame, or, having missed it, falls on as any mate does.
+	if _leaping and _vy > 0.0 and _base_y > _leap_y:
+		_leaping = false
 
 	var spin_target := clampf(_vx / height * 6.0, -35.0, 35.0)
 	_swing_v += ((spin_target - _swing) * 60.0 - _swing_v * 8.0) * dt

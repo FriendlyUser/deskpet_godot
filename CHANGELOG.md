@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased: a leap past another mate, and every racer's name in sight
+
+### Fixed
+- **A mate leaping up onto a window now gets past another mate where it leaps from.** Where a
+  window's side does not come down to the floor, a mate sent up onto it (from its menu, or of its
+  own accord) walks to a spot below the title bar, crouches and leaps. With another mate standing or
+  sitting there, or up to a body past it, the leap hit that mate's side, went straight up, came down
+  on its head and bounced off to the floor, and the mate never got up. A leaping mate now passes the
+  mates on the floor it leapt from until it comes down to the title bar's height, where it lands. A
+  mate thrown or carried still bumps into it, and a leap that misses (the window closed or moved on
+  the way, or a mate sitting where it comes down) falls as any mate does, beside the mates on the
+  floor, not into them.
+- **A mate getting down off a window that was bumped in its very last step** (by a mate carried or
+  thrown into it) jumped back onto the window in one frame, by up to a fifth of its height. Now it
+  goes on and hops down.
+- **In the race, a tall hat in front no longer hides a racer's name.** Each name tag was written
+  just after its own racer, so the racers drawn after it, in front, were drawn over it: at the
+  start, a top hat a lane outside a racer with none hid all of its name in a bigger race window, and
+  six witch's hats side by side hid up to 42% of a name in the usual one. The names are now written
+  after all the racers and their hats.
+
+### Checked
+- On Godot 4.8 RC 2: the 1795 headless checks (9 more) and the desktop tour (196). Each new check
+  fails without its fix: a leap past a mate standing, sitting, or three times its size where it
+  leaps from; a leap that misses coming down beside the mates on the floor; one caught in mid-leap
+  bumping into them again once it is put down; a mate turned back in its last step going on down;
+  and no hat drawn over a racer's name.
+
 ## Unreleased: perching, hats and colours, timers, five more languages, and Godot 4.8 RC 2
 
 ### New

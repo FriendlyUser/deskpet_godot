@@ -13,9 +13,11 @@ extends Control
 ## foot) is drawn once, and again only when the window changes size. The racers are drawn small, each
 ## with its own walking clip (or, for a buddy drawn in code, its walking pose), and only while
 ## the race runs; once it is over nothing moves and nothing is drawn. Each wears its mate's hat
-## ([HatArt]), with its name tag above its head; a colour variant is shown on the desktop only. The
-## standings and the lap are labels, changed only when they change. While a race runs (and nothing else moves) the app
-## draws [constant RACE_FPS] frames a second: a picture buddy's own walking clip runs at about 10. (The track is a picture drawn once: see [TrackLayer].)
+## ([HatArt]), and has its name tag a little above its head, drawn over all the racers (see
+## [method draw_racers]); a colour variant is shown on the desktop only. The standings and the lap
+## are labels, changed only when they change. While a race runs (and nothing else moves) the app
+## draws [constant RACE_FPS] frames a second: a picture buddy's own walking clip runs at about 10.
+## (The track is a picture drawn once: see [TrackLayer].)
 
 ## The player closed the race.
 signal close_requested
@@ -411,8 +413,8 @@ func draw_track(canvas: CanvasItem) -> void:
 			canvas.draw_rect(Rect2(mid + Vector2(x, y) * s, Vector2(across, across) * s), colour)
 
 
-## Draws every racer, back to front (the ones higher on the screen first), each with a small
-## name tag and its place.
+## Draws every racer, back to front (the ones higher on the screen first), and then, over them
+## all, each one's small name tag and its place.
 func draw_racers(canvas: CanvasItem) -> void:
 	if race == null or _picker.visible:
 		return
@@ -441,16 +443,22 @@ func draw_racers(canvas: CanvasItem) -> void:
 		if spot.is_finite():
 			HatArt.add_kept(_shapes, hat, spot.z * h, MateRenderer.character_transform(character, h, feet, body, heading)
 				* HatArt.place(spot, h, character.natural_facing, character.hat_turn(_frame)), _kept_hats[racer.brain])
-		# Its name tag goes a little above its head, wherever its hat reaches: the tip of a tall hat may
-		# go under the tag's box, which lets it show through. (Lifted above the hat, a tag in an inner
-		# lane went up into the line of the tag of a racer beside it, in an outer lane with no room
-		# above; pressed against the top of the window, the tags of racers side by side on the far
-		# straight were all written on one line. A lane apart, as the racers are, they never meet.)
-		var tag_line := feet.y - h * 1.08
 		_shapes.draw_on(canvas)
+	# Then the name tags, over all the racers and their hats, so that no racer or hat in front of
+	# another (a witch's hat a lane away, say) hides its name. Each goes a little above its racer's
+	# head, wherever its hat reaches: a tall hat of its own reaches up through it, so the tag is written
+	# across the middle of a witch's hat, which shows through its dark box. (Lifted above the hat, a tag
+	# in an inner lane went up into the line of the tag of a racer beside it, in an outer lane with no
+	# room above; pressed against the top of the window, the tags of racers side by side on the far
+	# straight were all written on one line. A lane apart on a straight, as the racers are, they never
+	# meet; side by side on a bend, they overlap.)
+	for racer: MateRace.Racer in order:
+		if _characters.get(racer.character_id) == null:
+			continue
+		var feet := mid + MateRace.point_at(racer.distance, racer.lane) * s
 		var tag := ("%d. " % racer.place if racer.done() else "") + racer.name
 		var width := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x
-		_draw_tag(canvas, Vector2(feet.x - width / 2.0, tag_line), tag, width, tag_size, font)
+		_draw_tag(canvas, Vector2(feet.x - width / 2.0, feet.y - h * 1.08), tag, width, tag_size, font)
 
 
 # Writes a racer's name tag, [param tag] ([param width] pixels long in [param font] at

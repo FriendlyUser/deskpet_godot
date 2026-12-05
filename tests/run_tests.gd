@@ -2424,6 +2424,32 @@ func _test_perching() -> void:
 	_check(turned_back > 0 and still_going == 0,
 		"turned back on its way down off a window, it is no longer on its way, nor may it walk off the end (%d of 10 turned back, %d still going)" % [
 			turned_back, still_going])
+	# But one all but off the end already, past the part of the window it walks about on, goes on and
+	# hops down, rather than jumping back onto the window in one frame. (The left end of window 7 is at
+	# 500: each walker is 3 to 21 px past that part when it is turned back.)
+	var after_turned := 0.0
+	var hopped_down := 0
+	for k in range(4):
+		var walker := _standing_brain(remix, settings, clock, conductor, 650.0, 30 + k)
+		walker.ledges = perches
+		walker.place(650.0, 300.0)
+		walker.drop()
+		_perch_run(walker, perches, 3.0)
+		walker.get_down()
+		for _i in range(600):
+			_perch_run(walker, perches, 1.0 / 60.0)
+			if walker.foot_x < 500.0 + MateBrain.LEDGE_INSET * walker.height - 3.0 - 6.0 * k:
+				break
+		var was := walker.foot_x
+		walker.walk_blocked(walker.walking_direction())
+		_perch_run(walker, perches, 1.0 / 60.0)
+		after_turned = maxf(after_turned, absf(walker.foot_x - was))
+		_perch_run(walker, perches, 3.0)
+		if not walker.perched() and walker.foot_y == 900.0:
+			hopped_down += 1
+	_check(after_turned < 2.0 and hopped_down == 4,
+		"and one turned back when all but off the end goes on and hops down, rather than jumping back onto the window (%.1f px in the frame after at most, a step being 1.4; %d of 4 down)" % [
+			after_turned, hopped_down])
 
 	# But a mate thrown at one on its way, or carried into it by the mouse, still bumps into it, as
 	# before: only mates standing on the same floor pass each other. (bumped_by sends a mate up onto
@@ -2467,6 +2493,187 @@ func _test_perching() -> void:
 	_check(thrown_at.begins_with("kept") and carried_into.begins_with("kept"),
 		"a mate thrown at one on its way still bumps into it (%s), and one carried into it pushes it aside (%s)" % [
 			thrown_at, carried_into])
+
+	# Sent up onto a window whose side does not reach the floor, with another mate standing or sitting
+	# where it leaps from, or just past it towards the window, and the mates bumping into each other:
+	# it leaps past the other onto the title bar, rather than being knocked straight up by it and back
+	# down. So too past one three times its size a body past the spot, whose head is above the title
+	# bar where it comes down: it leaps past it until it lands, not only to the top of its leap. Should
+	# the window go once it has leapt, it still falls, past the other, and once down the two bump into
+	# each other again. (leapt_past sends a mate up onto window 7 from 250, with the other, 150 tall
+	# unless asked otherwise, that many of its bodies past the spot it leaps from, and says where it
+	# got to: "up on 7", or "down past it" with the window gone, or what it was doing instead.)
+	var leapt_past := func(past: float, sitting: bool, window_goes: bool = false, other_height: float = 150.0) -> String:
+		var mates := MeetUps.new(clock, conductor)
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		other.height = other_height
+		var pair: Array[MateBrain] = [going, other]
+		for each in pair:
+			each.ledges = perches
+			mates.add(each)
+			each.sit()
+		var set_off: bool = going.climb_onto(7) and going.get("_climb_how") == "leap"
+		# (The spot it leaps from is a height short of where it comes down; the window is to its right.)
+		other.place(float(going.get("_climb_x")) + past * 2.0 * MateCrowd.half_width(other), 900.0)
+		if not sitting:
+			other.wake()
+			other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var never := func() -> bool: return false
+		var there := false
+		if window_goes:
+			var leapt: bool = set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+				return going.state == MateBrain.State.FALL, true)
+			DesktopInfo.fake = {"windows": [_window(8, Rect2i(1200, 300, 300, 600))]}
+			perches.refresh_now()
+			there = leapt and _perch_run_mates(pair, perches, 5.0, func() -> bool:
+				return going.on_floor() and going.state != MateBrain.State.FALL, true)
+			var bumping_again := not MateCrowd.passing(going, other)
+			DesktopInfo.fake = {"windows": windows}
+			perches.refresh_now()
+			there = there and bumping_again and going.foot_y == 900.0 and going.foot_x > other.foot_x
+		else:
+			there = set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool: return going.perched(), true)
+			there = there and going.ledge_id() == 7 and going.foot_y == 500.0
+		_perch_run_mates(pair, perches, 1.0, never, true)
+		mates.clear()
+		var inside := MateCrowd.overlap(going, other) > 0.0 and absf(going.foot_y - other.foot_y) < MateCrowd.BODY_HEIGHT * going.height
+		if there and not inside:
+			return "down past it" if window_goes else "up on 7"
+		return "%s at %d,%d, on %d%s" % [MateBrain.State.keys()[going.state], going.foot_x, going.foot_y, going.ledge_id(),
+			", inside the other" if inside else ""]
+	var by_standing := PackedStringArray()
+	var by_sitting := PackedStringArray()
+	for past: float in [0.0, 0.5, 1.0]:
+		var stood: String = leapt_past.call(past, false)
+		var sat: String = leapt_past.call(past, true)
+		by_standing.append(stood)
+		by_sitting.append(sat)
+	_check(by_standing.count("up on 7") == 3,
+		"sent up onto a window whose side does not reach the floor, with another standing where it leaps from, half a body past it or a body past it, the mates bumping into each other, it leaps past it onto the title bar (%s)" % [
+			", ".join(by_standing)])
+	_check(by_sitting.count("up on 7") == 3, "and with another sitting there (%s)" % [", ".join(by_sitting)])
+	var past_big: String = leapt_past.call(1.0, false, false, 450.0)
+	_check(past_big == "up on 7",
+		"and past one three times its size standing a body past the spot, its head above the title bar where it comes down (%s)" % past_big)
+	var window_gone: String = leapt_past.call(0.0, false, true)
+	_check(window_gone == "down past it",
+		"its window gone once it has leapt past the other, it still falls, past it, and once down the two bump into each other again (%s)" % window_gone)
+
+	# A leap that misses is over once the leaper falls past the height of the title bar it leapt for:
+	# it falls on as any mate does, so it comes down on the head of a mate on the floor, or beside it,
+	# not inside it. Its window gone once it has leapt, with another standing where it then comes down
+	# (two and a half bodies past the spot it leaps from); or knocked back by a mate sitting on the
+	# title bar where it comes down, with another standing half a body past the spot. (missed_into
+	# sends a mate up onto window 7 from 250, and says how far it was inside the one standing on the
+	# floor as it came down there: 0 or less, it was not.)
+	var missed_into := func(past: float, window_goes: bool) -> float:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var up_there := _standing_brain(remix, settings, clock, conductor, 1400.0, 5)
+		var mates: Array[MateBrain] = [going, other]
+		for each: MateBrain in [going, other, up_there]:
+			each.ledges = perches
+		if not window_goes:
+			var alone: Array[MateBrain] = [up_there]
+			up_there.place(575.0, 300.0)  # (where the leaper comes down: half a height in from the window's left end)
+			up_there.drop()
+			_perch_run_mates(alone, perches, 3.0, func() -> bool: return false)
+			up_there.sit()
+			mates.append(up_there)
+		going.sit()
+		var set_off := going.climb_onto(7)
+		other.place(float(going.get("_climb_x")) + past * 2.0 * MateCrowd.half_width(other), 900.0)
+		other.wake()
+		other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var leapt := set_off and _perch_run_mates(mates, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL, true)
+		if window_goes:
+			DesktopInfo.fake = {"windows": [_window(8, Rect2i(1200, 300, 300, 600))]}
+			perches.refresh_now()
+		var inside := [NAN]
+		var down_yet := func() -> bool:
+			if going.state == MateBrain.State.FALL:
+				return false
+			inside[0] = MateCrowd.overlap(going, other)
+			return true
+		var came_down := leapt and _perch_run_mates(mates, perches, 5.0, down_yet, true)
+		DesktopInfo.fake = {"windows": windows}
+		perches.refresh_now()
+		return inside[0] if came_down and going.foot_y == 900.0 else NAN
+	var gone_into: float = missed_into.call(2.5, true)
+	var knocked_into: float = missed_into.call(0.5, false)
+	_check(gone_into <= 0.0 and knocked_into <= 0.0,
+		"a leap that misses comes down beside the mates on the floor, not inside them: its window gone (%.1f px into the one standing where it came down), or knocked back by one sitting on the title bar where it comes down (%.1f px)" % [
+			gone_into, knocked_into])
+
+	# Caught by the mouse in mid-leap, above the title bar, the leap is over: carried, it bumps into the
+	# mates on the floor as any carried mate does, and put down among them it bumps into them again,
+	# rather than passing them for good. (caught_up sends a mate up onto window 7 from 250, with another
+	# standing at the spot it leaps from, catches it once it is above the title bar, carries it down
+	# beside the other and lets go, and says whether the crowd lets the two pass each other then.)
+	var caught_up := func() -> String:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 250.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		for each in pair:
+			each.ledges = perches
+		going.sit()
+		var set_off := going.climb_onto(7)
+		other.place(float(going.get("_climb_x")), 900.0)
+		other.wake()
+		other.set("_state_duration", 30.0)  # (it stands there all the while)
+		var high := set_off and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL and going.foot_y < 500.0, true)
+		if not high:
+			return "it did not leap"
+		going.begin_drag()
+		going.drag_to(going.foot_x, going.foot_y)
+		var while_carried := MateCrowd.passing(going, other)
+		going.drag_to(other.foot_x + MateCrowd.half_width(other), 900.0)
+		_perch_run_mates(pair, perches, 0.2, func() -> bool: return false, true)
+		going.end_drag()
+		return "passing while carried %s, once put down %s (%s on %d)" % [while_carried, MateCrowd.passing(going, other),
+			MateBrain.State.keys()[going.state], going.ledge_id()]
+	var caught: String = caught_up.call()
+	_check(caught.begins_with("passing while carried false, once put down false"),
+		"caught in mid-leap and carried, it bumps into a mate on the floor again, and put down beside it, it does too (%s)" % caught)
+
+	# A mate leaping up onto a window still bumps into any mate in the air, and into those up on
+	# windows, as before: one thrown at it as it leaps, level with it, or one sitting on the title bar
+	# where it comes down. (leapt_into sends a mate up onto window 7 from 250, with nobody in its way
+	# on the floor, and says how far the two went into each other at most while the leaper was in the
+	# air, level with the other: 0 or less, they kept apart; -INF, they never met.)
+	var leapt_into := func(thrown: bool) -> float:
+		var going := _standing_brain(remix, settings, clock, conductor, 250.0, 3)
+		var other := _standing_brain(remix, settings, clock, conductor, 1400.0, 4)
+		var pair: Array[MateBrain] = [going, other]
+		var never := func() -> bool: return false
+		for each in pair:
+			each.ledges = perches
+		if not thrown:
+			other.place(575.0, 300.0)  # (where the leaper comes down: half a height in from the window's left end)
+			other.drop()
+			_perch_run_mates(pair, perches, 3.0, never, true)
+			other.sit()
+		going.sit()
+		var leapt := going.climb_onto(7) and _perch_run_mates(pair, perches, 15.0, func() -> bool:
+			return going.state == MateBrain.State.FALL, true)
+		if thrown:
+			other.place(going.foot_x + 160.0, going.foot_y)
+			other.drop(-700.0, going.velocity().y)
+		var deepest := [-INF]
+		var watch := func() -> bool:
+			if going.state == MateBrain.State.FALL and absf(going.foot_y - other.foot_y) < MateCrowd.BODY_HEIGHT * going.height:
+				deepest[0] = maxf(deepest[0], MateCrowd.overlap(going, other))
+			return false
+		_perch_run_mates(pair, perches, 3.0, watch, true)
+		return deepest[0] if leapt else NAN
+	var into_thrown: float = leapt_into.call(true)
+	var into_up_there: float = leapt_into.call(false)
+	_check(into_thrown > -INF and into_thrown <= 0.0 and into_up_there > -INF and into_up_there <= 0.0,
+		"but one leaping still bumps into a mate thrown at it (%.1f px into each other at most), and into one sitting up on the window where it comes down (%.1f px)" % [
+			into_thrown, into_up_there])
 
 	# Where there are no windows, it does just what it did before: the same random numbers, the same moves.
 	var empty := Perches.new()
@@ -13700,25 +13907,31 @@ func _test_race() -> void:
 
 
 ## A race that keeps where it wrote each racer's name tag, in the order it drew the racers: the
-## start of the tag's line of text.
+## start of the tag's line of text, its dark box, and, drawing its shapes with a [KeptBatch], how
+## many hats it had drawn by then.
 class TagKeepingRace extends RaceView:
 	var tags: Array[Vector2] = []
+	var boxes: Array[Rect2] = []
+	var hats_before: Array[int] = []
 
 	func _draw_tag(canvas: CanvasItem, at: Vector2, tag: String, width: float, tag_size: int, font: Font) -> void:
 		tags.append(at)
+		boxes.append(Rect2(at + Vector2(-3, -tag_size), Vector2(width + 6, tag_size + TAG_BELOW)))
+		var kept := _shapes as KeptBatch
+		hats_before.append(kept.drawings.size() if kept != null else -1)
 		super._draw_tag(canvas, at, tag, width, tag_size, font)
 
 
 ## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
-## drawing's corners and colours (see _test_race_in_the_app).
+## drawing's corners, colours and triangles (see _test_race_in_the_app).
 class KeptBatch extends ShapeBatch:
-	## Each drawing: [its corners, their colours].
+	## Each drawing: [its corners, their colours, its triangles (three corners' places each)].
 	var drawings: Array = []
 
 	## Keeps a copy, then draws it as ever.
 	func draw_on(canvas: CanvasItem) -> void:
 		if not is_empty():
-			drawings.append([vertices.duplicate(), colors.duplicate()])
+			drawings.append([vertices.duplicate(), colors.duplicate(), indices.duplicate()])
 		super.draw_on(canvas)
 
 
@@ -13814,11 +14027,13 @@ func _test_race_in_the_app() -> void:
 	var worn := PackedStringArray()
 	var hats_drawn := PackedStringArray()
 	var astray := 0
+	var bare_tag := INF  # (how far the tag of the racer with no hat is from a little above its head)
 	for racer: MateRace.Racer in back_to_front:
 		var hat := app.stage_of(racer.brain).view.hat
 		# (Where its name tag was written: the tags are written in the order the racers are drawn.)
 		var tag_at: Vector2 = track.tags[back_to_front.find(racer)] if track.tags.size() == back_to_front.size() else Vector2.INF
 		if hat == "":
+			bare_tag = tag_at.y - (track.to_window(MateRace.point_at(racer.distance, racer.lane)).y - racer_h * 1.08)
 			continue
 		worn.append(hat)
 		if worn.size() > drawn.drawings.size():
@@ -13891,12 +14106,57 @@ func _test_race_in_the_app() -> void:
 		for i in range(1, lines.size()):
 			own_lines = own_lines and lines[i] - lines[i - 1] >= lane_gap - 0.01
 		tag_lines.append("%dx%d, lanes %.1f apart: %s" % [window_size.x, window_size.y, lane_gap, lines])
+
+	# At the start, one in a witch's hat a lane outside one with none (the lanes set here by hand, as
+	# four racers or more have them): the witch's hat, drawn after the other racer, reaches over part
+	# of its name tag. The tags are written once every racer and hat is drawn, so no hat hides a name.
+	track.size = Vector2(640, 400)
+	track.race.racers[0].lane = 3  # (in the witch's hat)
+	track.race.racers[1].lane = 2  # (with none: drawn first, the highest on the screen)
+	for racer: MateRace.Racer in track.race.racers:
+		racer.distance = 0.0
+	track.tags.clear()
+	track.boxes.clear()
+	track.hats_before.clear()
+	drawn.drawings.clear()
+	canvas = Node2D.new()
+	track.draw_racers(canvas)
+	canvas.free()
+	var reached := 0.0  # (the share of the name tag of the racer with none that the witch's hat reaches over)
+	var under := 0  # (hats drawn over a name tag they reach over)
+	for i in range(track.boxes.size()):
+		var box := track.boxes[i]
+		for d in range(drawn.drawings.size()):
+			var corners: PackedVector2Array = drawn.drawings[d][0]
+			var triangles: PackedInt32Array = drawn.drawings[d][2]
+			var reach := Rect2(corners[0], Vector2.ZERO)
+			for corner in corners:
+				reach = reach.expand(corner)
+			if not reach.intersects(box):
+				continue
+			var over := 0
+			var all := 0
+			for y in range(floori(box.position.y), ceili(box.end.y)):
+				for x in range(floori(box.position.x), ceili(box.end.x)):
+					all += 1
+					for t in range(0, triangles.size(), 3):
+						if Geometry2D.point_is_inside_triangle(Vector2(x + 0.5, y + 0.5), corners[triangles[t]], corners[triangles[t + 1]],
+								corners[triangles[t + 2]]):
+							over += 1
+							break
+			if i == 0 and (drawn.drawings[d][1] as PackedColorArray).has(HatArt.WITCH):
+				reached = float(over) / maxi(1, all)
+			under += 1 if over > 0 and d >= track.hats_before[i] else 0
+	var track_boxes := track.boxes.size()
 	track.free()
 	third.window.free()
-	_check(worn == PackedStringArray(["crown", "witch"]) and hats_drawn_count == worn.size() and astray == 0,
-		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none (%d drawn for %s): %s"
-			% [hats_drawn_count, worn, hats_drawn])
+	_check(worn == PackedStringArray(["crown", "witch"]) and hats_drawn_count == worn.size() and astray == 0 and absf(bare_tag) < 0.01,
+		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none, its tag a little above its head too (%d drawn for %s; %.1f off): %s"
+			% [hats_drawn_count, worn, bare_tag, hats_drawn])
 	_check(own_lines, "racers side by side on the far straight have their name tags a lane apart, in the usual window and a wide one (%s)" % [tag_lines])
+	_check(reached > 0.1 and under == 0 and track_boxes == 3,
+		"at the start, though a witch's hat reaches over %d%% of the name tag of the racer a lane inside it, no hat is drawn over a racer's name (hats over names: %d)"
+		% [roundi(reached * 100.0), under])
 	one.window.free()
 	two.window.free()
 	app.free()
