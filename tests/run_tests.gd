@@ -13907,25 +13907,31 @@ func _test_race() -> void:
 
 
 ## A race that keeps where it wrote each racer's name tag, in the order it drew the racers: the
-## start of the tag's line of text.
+## start of the tag's line of text, its dark box, and, drawing its shapes with a [KeptBatch], how
+## many hats it had drawn by then.
 class TagKeepingRace extends RaceView:
 	var tags: Array[Vector2] = []
+	var boxes: Array[Rect2] = []
+	var hats_before: Array[int] = []
 
 	func _draw_tag(canvas: CanvasItem, at: Vector2, tag: String, width: float, tag_size: int, font: Font) -> void:
 		tags.append(at)
+		boxes.append(Rect2(at + Vector2(-3, -tag_size), Vector2(width + 6, tag_size + TAG_BELOW)))
+		var kept := _shapes as KeptBatch
+		hats_before.append(kept.drawings.size() if kept != null else -1)
 		super._draw_tag(canvas, at, tag, width, tag_size, font)
 
 
 ## A batch that keeps a copy of what it holds each time it is drawn, when it holds anything: each
-## drawing's corners and colours (see _test_race_in_the_app).
+## drawing's corners, colours and triangles (see _test_race_in_the_app).
 class KeptBatch extends ShapeBatch:
-	## Each drawing: [its corners, their colours].
+	## Each drawing: [its corners, their colours, its triangles (three corners' places each)].
 	var drawings: Array = []
 
 	## Keeps a copy, then draws it as ever.
 	func draw_on(canvas: CanvasItem) -> void:
 		if not is_empty():
-			drawings.append([vertices.duplicate(), colors.duplicate()])
+			drawings.append([vertices.duplicate(), colors.duplicate(), indices.duplicate()])
 		super.draw_on(canvas)
 
 
@@ -14021,11 +14027,13 @@ func _test_race_in_the_app() -> void:
 	var worn := PackedStringArray()
 	var hats_drawn := PackedStringArray()
 	var astray := 0
+	var bare_tag := INF  # (how far the tag of the racer with no hat is from a little above its head)
 	for racer: MateRace.Racer in back_to_front:
 		var hat := app.stage_of(racer.brain).view.hat
 		# (Where its name tag was written: the tags are written in the order the racers are drawn.)
 		var tag_at: Vector2 = track.tags[back_to_front.find(racer)] if track.tags.size() == back_to_front.size() else Vector2.INF
 		if hat == "":
+			bare_tag = tag_at.y - (track.to_window(MateRace.point_at(racer.distance, racer.lane)).y - racer_h * 1.08)
 			continue
 		worn.append(hat)
 		if worn.size() > drawn.drawings.size():
@@ -14098,12 +14106,57 @@ func _test_race_in_the_app() -> void:
 		for i in range(1, lines.size()):
 			own_lines = own_lines and lines[i] - lines[i - 1] >= lane_gap - 0.01
 		tag_lines.append("%dx%d, lanes %.1f apart: %s" % [window_size.x, window_size.y, lane_gap, lines])
+
+	# At the start, one in a witch's hat a lane outside one with none (the lanes set here by hand, as
+	# four racers or more have them): the witch's hat, drawn after the other racer, reaches over part
+	# of its name tag. The tags are written once every racer and hat is drawn, so no hat hides a name.
+	track.size = Vector2(640, 400)
+	track.race.racers[0].lane = 3  # (in the witch's hat)
+	track.race.racers[1].lane = 2  # (with none: drawn first, the highest on the screen)
+	for racer: MateRace.Racer in track.race.racers:
+		racer.distance = 0.0
+	track.tags.clear()
+	track.boxes.clear()
+	track.hats_before.clear()
+	drawn.drawings.clear()
+	canvas = Node2D.new()
+	track.draw_racers(canvas)
+	canvas.free()
+	var reached := 0.0  # (the share of the name tag of the racer with none that the witch's hat reaches over)
+	var under := 0  # (hats drawn over a name tag they reach over)
+	for i in range(track.boxes.size()):
+		var box := track.boxes[i]
+		for d in range(drawn.drawings.size()):
+			var corners: PackedVector2Array = drawn.drawings[d][0]
+			var triangles: PackedInt32Array = drawn.drawings[d][2]
+			var reach := Rect2(corners[0], Vector2.ZERO)
+			for corner in corners:
+				reach = reach.expand(corner)
+			if not reach.intersects(box):
+				continue
+			var over := 0
+			var all := 0
+			for y in range(floori(box.position.y), ceili(box.end.y)):
+				for x in range(floori(box.position.x), ceili(box.end.x)):
+					all += 1
+					for t in range(0, triangles.size(), 3):
+						if Geometry2D.point_is_inside_triangle(Vector2(x + 0.5, y + 0.5), corners[triangles[t]], corners[triangles[t + 1]],
+								corners[triangles[t + 2]]):
+							over += 1
+							break
+			if i == 0 and (drawn.drawings[d][1] as PackedColorArray).has(HatArt.WITCH):
+				reached = float(over) / maxi(1, all)
+			under += 1 if over > 0 and d >= track.hats_before[i] else 0
+	var track_boxes := track.boxes.size()
 	track.free()
 	third.window.free()
-	_check(worn == PackedStringArray(["crown", "witch"]) and hats_drawn_count == worn.size() and astray == 0,
-		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none (%d drawn for %s): %s"
-			% [hats_drawn_count, worn, hats_drawn])
+	_check(worn == PackedStringArray(["crown", "witch"]) and hats_drawn_count == worn.size() and astray == 0 and absf(bare_tag) < 0.01,
+		"each racer runs in its own hat, on its head, turned its way, under its name tag, and one without a hat runs in none, its tag a little above its head too (%d drawn for %s; %.1f off): %s"
+			% [hats_drawn_count, worn, bare_tag, hats_drawn])
 	_check(own_lines, "racers side by side on the far straight have their name tags a lane apart, in the usual window and a wide one (%s)" % [tag_lines])
+	_check(reached > 0.1 and under == 0 and track_boxes == 3,
+		"at the start, though a witch's hat reaches over %d%% of the name tag of the racer a lane inside it, no hat is drawn over a racer's name (hats over names: %d)"
+		% [roundi(reached * 100.0), under])
 	one.window.free()
 	two.window.free()
 	app.free()
