@@ -163,6 +163,7 @@ const DEFAULTS := {
 	"break.message_lark": "Rest a verse: stand up, stretch, and look out of the window.",
 	"break.message_rowan": "Even a swordsman lowers his blade. Take a break and stretch!",
 	"break.message_mochi": "Paws for a moment! Stand up and have a long stretch, like a cat.",
+	"break.message_panda": "Bamboo break! Stand up, have a good long stretch and rest your eyes.",
 
 	# ---- Timers (app/timers.gd): a mate's Timer submenu, the chip above its head, its notes and the ---
 	# ---- Settings page's Timers card. "menu.timer_<id>" and "timer.done_<id>" are each timer for -----
@@ -398,9 +399,9 @@ const DEFAULTS := {
 	"help.about_contact": "Contact",
 	"help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
 	"help.about_thanks_heading": "Thanks",
-	"help.about_thanks": "Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana and Mochi are original characters made for {app}. Sherlock, Dracula and Frankie are chibi versions of public-domain characters from the stories of Arthur Conan Doyle, Bram Stoker and Mary Shelley. {app} is built with the Godot engine.",
+	"help.about_thanks": "Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana, Mochi and Panda are original characters made for {app}. Sherlock, Dracula and Frankie are chibi versions of public-domain characters from the stories of Arthur Conan Doyle, Bram Stoker and Mary Shelley. {app} is built with the Godot engine.",
 	"help.about_ai_heading": "Made with AI",
-	"help.about_ai": "Most of {app}'s code, its help and guides, its translations (Simplified and Traditional Chinese, Japanese, Korean, German, Spanish and French), and the scripts that make the pictures of its buddies were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures {author} made with an AI image generator, and Twiga and Kibo from an AI-generated picture {author} supplied, and Hana from another: a script cuts each picture into parts and animates them like a cut-out puppet. Scarecrow, Jester and Frankie follow AI-generated reference pictures, which are not in the app; they, Kori, Ember and Lightbulb are drawn by scripts, out of shapes, and Remix by the app's own code. No AI sound or video generator was used.",
+	"help.about_ai": "Most of {app}'s code, its help and guides, its translations (Simplified and Traditional Chinese, Japanese, Korean, German, Spanish and French), and the scripts that make the pictures of its buddies were written by Claude, Anthropic's AI model, working in Claude Code with {author}, who directed the work. Pebble, Lark, Rowan, Biscuit, Mochi, Sherlock and Dracula are made from pictures {author} made with an AI image generator, and Twiga and Kibo from an AI-generated picture {author} supplied, and Hana from another: a script cuts each picture into parts and animates them like a cut-out puppet. Scarecrow, Jester and Frankie follow AI-generated reference pictures, which are not in the app; they, Kori, Ember and Lightbulb are drawn by scripts, out of shapes, and Remix by the app's own code. Panda follows a picture of four views that {author} supplied, counted as AI-generated too: no pixel of it is in the app, and a script draws Panda from a model in three dimensions fitted to it. No AI sound or video generator was used.",
 	"help.about_ai_bushes": "The bushes of hide and seek are cut out of an AI-generated picture {author} supplied.",
 	"help.about_ai_fishing": "The pond, the old boot and the coin of fishing are cut out of AI-generated pictures {author} supplied.",
 	"help.about_ai_in_app": "{app} itself only uses AI if you add your own Google Gemini or Anthropic Claude key in Buddy Studio's AI keys tab, and then only when you press a button that says so.",

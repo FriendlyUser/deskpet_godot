@@ -23,7 +23,7 @@ class_name CharacterLibrary
 ## The character drawn in code that every other one falls back to. It is always there.
 const BUILT_IN_ID := "remix"
 ## What a brand new mate starts as when [BuddyConfig] does not say (see [method default_id]).
-const DEFAULT_ID := "hana"
+const DEFAULT_ID := "panda"
 ## The characters that ship with the app.
 const APP_FOLDER := "res://characters"
 ## The user's own characters, out of the box. The folder actually used for new characters is

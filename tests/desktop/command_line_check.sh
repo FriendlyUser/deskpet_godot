@@ -62,7 +62,7 @@ echo "Command line"
 "$GODOT" --headless --import > /dev/null 2>&1
 run 0 "--help lists every option" "--export <id or folder>" -- --help
 run 0 "--list-characters lists the buddies" "pebble" -- --list-characters
-for c in hana kori ember lightbulb sherlock dracula pebble scarecrow jester frankie biscuit mochi twiga kibo lark rowan; do
+for c in panda hana kori ember lightbulb sherlock dracula pebble scarecrow jester frankie biscuit mochi twiga kibo lark rowan; do
 	run 0 "--check-character $c: everything looks good" "Everything looks good" -- --check-character "res://characters/$c"
 done
 # (By name rather than by folder, the buddy is looked for among the Workshop ones too, which asks

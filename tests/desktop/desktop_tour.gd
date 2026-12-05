@@ -646,7 +646,7 @@ func _run() -> void:
 
 	# ---- It arrives and stands on the floor ----
 	_check(await _until(func() -> bool: return stage.brain.state != MateBrain.State.FALL, 5.0), "it drops in and lands")
-	_check(stage.character.id == "hana", "a fresh start begins with Hana, the buddy a new mate starts as (%s)" % stage.character.id)
+	_check(stage.character.id == "panda", "a fresh start begins with Panda, the buddy a new mate starts as (%s)" % stage.character.id)
 	var area := DisplayServer.screen_get_usable_rect(DisplayServer.get_primary_screen())
 	_check(absf(stage.brain.foot_y - stage.brain.floor_y) < 1.0 and stage.brain.floor_y <= area.end.y,
 		"it stands on the bottom of the screen (feet at %d, floor %d)" % [stage.brain.foot_y, stage.brain.floor_y])
@@ -707,7 +707,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return stage.brain.state == MateBrain.State.IDLE, 5.0) and stage.brain.particles.items.all(
 		func(p: Particle) -> bool: return p.kind != Particle.Kind.TREAT), "which it eats up")
 
-	# ---- The right-click menu (Kori's: Hana has no actions, so her menu has no Actions) ----
+	# ---- The right-click menu (Kori's, whose dances and action the checks below ask for by name) ----
 	await _wait(0.5)
 	stage.set_character("kori")
 	_check(await _until(func() -> bool: return stage.character.id == "kori" and stage.brain.state != MateBrain.State.FALL, 5.0),

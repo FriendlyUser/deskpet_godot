@@ -168,7 +168,7 @@ A mate is on screen all day, so the app draws as little as it can.
 
 | Class | File | Role |
 | --- | --- | --- |
-| `CharacterLibrary` | `character_system/character_library.gd` | Finds characters and loads them. Search order: `--characters` folder, then `characters_search` in `BuddyConfig` (default `{user}/characters`, `{exe}/characters`, `res://characters`), then Steam Workshop items. The first folder with a given name wins. Folders starting with `.` or `_` are skipped. Falls back to `remix` (`BUILT_IN_ID`). The default new mate is `hana`. |
+| `CharacterLibrary` | `character_system/character_library.gd` | Finds characters and loads them. Search order: `--characters` folder, then `characters_search` in `BuddyConfig` (default `{user}/characters`, `{exe}/characters`, `res://characters`), then Steam Workshop items. The first folder with a given name wins. Folders starting with `.` or `_` are skipped. Falls back to `remix` (`BUILT_IN_ID`). The default new mate is `panda`. |
 | `CharacterBase` | `character_system/character_base.gd` | Base of both kinds of character. |
 | `SpriteCharacter`, `SpritePackLoader` | `character_system/sprite_character.gd`, `sprite_pack_loader.gd` | Picture characters. The loader works from file names (`walk_8x1.png`, `dance_spin/`, ...) plus an optional `character.json`. It returns the result or a `String` error. |
 | `LazyClip`, `SpriteClip` | `character_system/lazy_clip.gd`, `sprite_clip.gd` | A clip's frames are decoded in the background the first time they are needed, and released after `CLIP_LIFETIME` (60 s) unshown. |
@@ -293,7 +293,7 @@ tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation
                                write_notices.gd, choose_characters.py, chibi_art.py,
                                puppet_art.py, paper_puppet.py, convert_animation.py,
                                perf/measure_cpu.py, steam/, tutorial/
-characters/                    17 shipped buddies + _templates/ (each picture buddy has _source/
+characters/                    18 shipped buddies + _templates/ (each picture buddy has _source/
                                with the script that draws it; remix/ is character.gd)
 art/                           bushes and fishing pictures (+ _source)
 native/desktop_watch/          C++ GDExtension source, SConstruct, get_godot_cpp.sh
@@ -412,12 +412,16 @@ Optional, and `// comments` are allowed. The fields are listed in MAKING_CHARACT
 
 ### 3.3 How the shipped buddies are made
 
-- 17 folders in `characters/`. Each picture buddy's frames come from a Python script in its
+- 18 folders in `characters/`. Each picture buddy's frames come from a Python script in its
   `_source/` (`make_frames.py`).
 - Kori, Ember, Lightbulb, Scarecrow, Jester and Frankie are drawn from shapes
   (`tools/chibi_art.py`).
 - Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo and Hana are cut from one picture and animated
   (`tools/puppet_art.py`). Sherlock and Dracula use `tools/paper_puppet.py`.
+- Panda is a model in three dimensions, drawn afresh for every frame by its own script
+  (`characters/panda/_source/make_frames.py`; numpy and Pillow only). Its numbers were fitted to
+  the four views of `reference.webp` by `fit_model.py`, beside it. It is the first shipped buddy
+  with `react_pet` and `react_eat` clips.
 - The scripts also write the sheets, their `.import` files and `character.json`.
 - The source pictures of Sherlock and Dracula are not in the repo (`.gitignore`).
 - Picture sheets in `res://characters` need `.import` files set to **Keep File**. The app reads
@@ -483,10 +487,10 @@ godot --headless --path . -- --help       # every option
 
 | Check | Command | What it covers |
 | --- | --- | --- |
-| Headless suite | `godot --headless -s tests/run_tests.gd` | 1968 checks with the reminders (1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
+| Headless suite | `godot --headless -s tests/run_tests.gd` | 1996 checks with Panda (1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
 | Desktop tour | `xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . -s tests/desktop/desktop_tour.gd -- --fresh` | The real app in a window, driven with real X11 mouse input (`tests/desktop/x11_input.py`). 213 checks with the reminders (196 at `04fbf94`). CI fails on `leaked at exit`, `still in use at exit`, `SCRIPT ERROR` or `SHADER ERROR`. Needs `xvfb`, `libgl1-mesa-dri`, `libxtst6`, `python3-pil`, `zip`. `SHOT_DIR=...` saves screenshots. |
 | Quit check | `ROUNDS=3 tests/desktop/quit_check.sh` (default 5; `LOAD=1` keeps every core busy) | Quits while clips are still decoding; the app must exit by itself. |
-| Command-line check | `tests/desktop/command_line_check.sh` | Every option: exit code, output, files made (75 checks at the last count). Needs Pillow. |
+| Command-line check | `tests/desktop/command_line_check.sh` | Every option: exit code, output, files made (76 checks at the last count). Needs Pillow. |
 | X11 windows check | see below | DesktopWatch's `windows()` and `window_rect()` against real windows under openbox. Needs `openbox`, `xdotool`, `x11-utils` (xmessage, xprop, xwininfo), `python3`. |
 | Native load check | `godot --headless -s tests/check_native.gd` | DesktopWatch and GodotSteam load and answer. CI runs it on Windows. |
 | Benchmark | `godot --headless --path . -s tools/benchmark.gd`; `BENCH=app BENCH_MATES=4 xvfb-run -a godot --path . -s tools/benchmark.gd -- --fresh` | Timings, not pass or fail. |
@@ -757,7 +761,7 @@ From the PR #38 "Notes for reviewers":
 
 Doc drift noticed while writing this:
 
-- The README says "More than 900 automatic checks"; the suite has 1968.
+- The README says "More than 900 automatic checks"; the suite has 1996.
 - The README's layout list is missing newer files (section 2.12).
 - The README's tour command lacks `--rendering-driver opengl3`.
 
@@ -787,7 +791,7 @@ Doc drift noticed while writing this:
 - **Always pass `--fresh`** to the tour and to manual runs used as evidence, so saved settings
   (mates, Smoothness, battery saver, language) do not change results.
 - **Budget time.**
-  - The suite (1968 checks), the tour (213 checks with real waits), the quit check (several app
+  - The suite (1996 checks), the tour (213 checks with real waits), the quit check (several app
     starts) and the command-line check (dozens of Godot starts) each take minutes.
   - CI gives the whole Tests job 20 minutes.
   - Run them in the background with output to a log, and grep the log.

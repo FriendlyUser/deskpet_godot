@@ -1,6 +1,6 @@
 # Buddy Studio Desktop for Godot
 
-![All seventeen buddies dancing](docs/buddies.gif)
+![All eighteen buddies dancing](docs/buddies.gif)
 
 **New here?** Watch [the 81-second tour](docs/tutorial.mp4), then follow
 [docs/TUTORIALS.md](docs/TUTORIALS.md). Programmers: [docs/EXTENDING.md](docs/EXTENDING.md).
@@ -126,11 +126,39 @@ everything needed to make, change, brand and ship buddies of your own:
 
 ![The Settings page, the first tab of Buddy Studio](docs/studio.png)
 
-It comes with seventeen buddies:
+It comes with eighteen buddies:
+
+![Panda in eight poses](docs/panda.png)
+
+**Panda** is a round cartoon panda, and the buddy a new mate starts as: a big white head, wide
+at the cheeks, with round black ears, a black patch round each eye, big dark eyes with a pale
+ring and a glint, and a short muzzle with a small black nose and a "w" of a mouth; a white pear
+of a body with a black band over its shoulders and chest that runs into its black arms; short
+black legs and feet; and a stub of a black tail. It stands turned a little to one side. It
+breathes and blinks; something to one side catches its eye; its tummy rumbles and it gives it a
+pat; and it has a great yawn, smacks its lips and shifts from one foot to the other. It waddles
+about, rocking over each foot in turn; sits down with its feet out in front of it, the pads of
+its soles towards you, and wiggles its toes; and sleeps sitting up, slumped, with a bubble at
+its mouth that grows as it breathes out. It dips and flaps its arms through every built-in
+dance move (**Panda Bop**) and has three dances of its own, four seconds each: **Belly Drum**,
+drumming on its belly with one paw and then the other, then a roll, and a jump for joy in a
+burst of stars; **Tick Tock**, both arms up and the whole of it rocking from side to side while
+a light gathers at each paw, then a spin right round with a hop; and **Bamboo Snack**, when it
+brings a stick of bamboo out from behind its back, tosses it from paw to paw, throws it high,
+catches it and eats it in three bites. It has an action, **Nod Off**: a yawn, its head nodding
+lower each time until it is asleep on its feet with a bubble at its mouth, which bursts and
+wakes it with a start. It is the first buddy with clips of its own for being petted (it shuts
+its eyes in a smile and leans into your hand) and for a treat (it holds both paws up under its
+chin and takes three bites), and it fishes with both paws on the rod. Unlike the other buddies
+it is not drawn flat: its script describes it as a model in three dimensions and draws every
+frame from that, which is how it can turn right round in Tick Tock and show you the soles of
+its feet when it sits. Its ears, arms and tail swing on springs. It is made by the script in
+`characters/panda/_source`, and its shape follows a picture of four views that the author
+supplied. Pick it under **Character**, or start with `-- --character panda`.
 
 ![Hana in seven poses](docs/hana.png)
 
-**Hana** is a cheerful chibi anime girl, and the buddy a new mate starts as: dark brown hair
+**Hana** is a cheerful chibi anime girl: dark brown hair
 pulled up into a big messy bun with long locks hanging by her face, big glossy brown eyes with
 winged lashes, rosy cheeks, gold hoop earrings and a wide open smile, in a dark teal sundress with
 a lace bodice and a tiered skirt that flares out. She stands on one foot with the other kicked up
@@ -408,7 +436,8 @@ the script in `characters/kibo/_source`. Pick him under **Character**, or start 
 
 Twiga and Kibo come from one picture of the two of them side by side, which the app's author
 supplied: Twiga is its left half and Kibo its right. Hana comes from a picture of her the author
-supplied.
+supplied. Panda follows a picture the author supplied too, of four views of it, but is not made
+of that picture: see below.
 
 Hana, Pebble, Lark, Rowan, Biscuit, Mochi, Twiga and Kibo are **picture puppets** too. Each is
 made from one picture of the character (`reference.*` in its `_source` folder): the script
@@ -424,7 +453,11 @@ Dracula are made from were made by the app's author with an AI image generator, 
 of Twiga and Kibo and of Hana that the author supplied are AI-generated too, so AI-generated art
 is in the app as those ten buddies. Scarecrow, Jester and Frankie each follow a reference
 picture made with an AI image generator, but are drawn from shapes by their scripts: no pixel of
-those three pictures is in the app or in this repository. Outside the buddies, the bushes of hide
+those three pictures is in the app or in this repository. Panda follows a reference picture
+too: four views of it, which the author supplied and which is counted as AI-generated, as
+Hana's is. Its script draws it from a model in three dimensions whose shape was fitted to those
+views. That picture is in the repository, beside the script, but no pixel of it is in the app.
+Outside the buddies, the bushes of hide
 and seek, and the pond, the old boot and the coin of fishing, are cut out of AI-generated pictures
 too. See [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md).
 
@@ -461,7 +494,7 @@ made without it. See "Which buddies a build ships with" in
    at the top of the editor, open the menu at the right-hand end of its bar (three dots) and
    untick **Embed Game on Next Play**. If you forget, the project shows these steps instead
    of a mate.
-4. Press **F5** (Run Project). Hana drops in at the bottom of your screen.
+4. Press **F5** (Run Project). Panda drops in at the bottom of your screen.
 
 To open Buddy Studio without the mates, open `tools/buddy_studio.tscn` and press **F6** (Run
 Current Scene). The animation editor (`tools/animation_editor.tscn`) and the character preview
@@ -698,8 +731,10 @@ addons/calendar_library/
 art/                   pictures the app draws that are not a buddy's: the bushes, the pond, the
                        boot and the coin, each folder with the script that made them in _source
 characters/            the characters that come with the app
-  hana/                Hana the anime girl, the buddy a new mate starts as: a picture puppet
-                       made from the picture in its _source folder by the script beside it
+  panda/               Panda, the buddy a new mate starts as: a model in three dimensions,
+                       drawn frame by frame by the script in its _source folder
+  hana/                Hana the anime girl: a picture puppet made from the picture in its
+                       _source folder by the script beside it
   remix/character.gd   Remix the DJ
   kori/                Kori the ice cube (pictures, character.json and _source)
   ember/               Ember the fireball (the same, with WebP sprite sheets)
@@ -723,7 +758,8 @@ tools/                 for people making characters
   new_character.gd     makes a character folder from a template (File > Run)
   convert_animation.py turns animated WebP or APNG files into sheets (GIFs need nothing)
   chibi_art.py         drawing tools for buddies drawn by a script (Scarecrow, Jester, Frankie),
-                       and the builder of their packs and of the packs of puppet_art.py's buddies
+                       and the builder of their packs, of the packs of puppet_art.py's buddies,
+                       and of Panda's
   puppet_art.py        cuts one picture into parts and animates them (Pebble, Lark, Rowan, Biscuit,
                        Mochi, Twiga, Kibo, Hana)
   paper_puppet.py      the same, with a pack builder of its own, at 30 frames a second (Sherlock, Dracula)
@@ -951,9 +987,11 @@ AI image generator, and Twiga and Kibo from an AI-generated picture the author s
 from another**: a script cuts each picture into parts and animates them, so what you see of those
 ten is AI-generated artwork, animated by code. Scarecrow, Jester and Frankie follow AI-generated
 reference pictures that are not in the app; they, Kori, Ember and Lightbulb are drawn by
-scripts, out of shapes, and Remix by the app's own code. The bushes of hide and seek, and the
-pond, the old boot and the coin of fishing, are cut out of AI-generated pictures the author
-supplied. No AI sound or video generator was used. The details, and how the app's own optional AI
+scripts, out of shapes, and Remix by the app's own code. Panda follows a picture of four views
+that the author supplied, counted as AI-generated too: a script draws it from a model in three
+dimensions fitted to those views, and no pixel of that picture is in the app. The bushes of hide
+and seek, and the pond, the old boot and the coin of fishing, are cut out of AI-generated
+pictures the author supplied. No AI sound or video generator was used. The details, and how the app's own optional AI
 features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
@@ -973,8 +1011,8 @@ Buddy Studio Desktop is made by **David Li**. For more information, questions, i
 custom buddies, e-mail [davidli012345@gmail.com](mailto:davidli012345@gmail.com).
 
 Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo,
-Hana and Mochi are original characters made for Buddy Studio Desktop, which is built with the
-Godot engine. Sherlock, Dracula and Frankie are chibi versions of three public-domain characters:
+Hana, Mochi and Panda are original characters made for Buddy Studio Desktop, which is built with
+the Godot engine. Sherlock, Dracula and Frankie are chibi versions of three public-domain characters:
 Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary Shelley's
 *Frankenstein*.
 

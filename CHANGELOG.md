@@ -1,5 +1,85 @@
 # Changelog
 
+## Unreleased: Panda, a new buddy, and the one a new mate starts as
+
+### New
+- **Panda.** A round panda with the look of a soft toy. At rest something catches its eye, its
+  tummy rumbles and it gives it a pat, and it has a great yawn (ten seconds, and no jump where it
+  starts again). It waddles, sits down with its feet out and wiggles its toes, sleeps sitting up
+  with a bubble at its mouth, hangs with its feet paddling when it is carried, and falls with its
+  arms flung up. It has four dances: **Panda Bop**, **Belly Drum** (a drum roll on its belly and
+  a jump for joy), **Tick Tock** (it rocks from foot to foot and spins right round) and **Bamboo
+  Snack** (it juggles a stick of bamboo and eats it in three bites). And it has one action, **Nod
+  Off**: it yawns, goes to sleep where it stands, and starts awake when the bubble bursts.
+- **The first buddy with a petting and a treat animation of its own.** Petted, Panda shuts its
+  eyes in a smile and leans into the hand, its ears flat and its tail wagging. Given a treat, it
+  looks up, brings its paws up under its chin, and its mouth snaps shut on each of the three bites
+  the app takes out of the treat. The app has played a pack's `react_pet` and `react_eat` clips
+  since petting and feeding came in; no buddy that comes with it had them until now.
+- **Panda goes fishing.** It holds the rod in both paws, low and well in front of its face, so the
+  rod stands as steep as on any buddy (up to 51 degrees waiting and 67 reeling in, where the app
+  asks for 35 and 60).
+- **A new mate starts as Panda.** It was Hana. A mate you already have keeps the buddy you gave it,
+  and so does a mate in your saved settings; only a first start, a new mate and `--fresh` are
+  different. A build can name another buddy with `default_character` in
+  `config/buddy_config.json`, as before.
+- Panda has a break reminder of its own ("Bamboo break! ..."), and it is in the video tour, which
+  was recorded again with all eighteen buddies (`docs/tutorial.mp4`, `docs/buddies.gif`).
+
+### How
+- Panda is drawn by a script, `characters/panda/_source/make_frames.py` (Python with numpy and
+  Pillow), from a model in three dimensions: a few dozen round solids melted into one another,
+  looked at from the side a buddy is seen from, lit, and outlined in ink. A second script beside
+  it, `fit_model.py`, turns and resizes the model until its outline and its colours lie over the
+  four views of `reference.webp`, and prints the numbers that changed. Each pose is stood on the
+  floor by the script, so the feet neither sink nor slide; loops are run round three times so that
+  what swings (ears, tummy) is in step where the clip starts again. `_source/README.md` says how
+  to change a pose or a clip and build the pack again.
+- The pack is fifteen sprite sheets, about 6 MB on disk. With every clip in memory it takes
+  226 MB, and the idle alone 31 MB; the app keeps only the clips a mate is showing.
+- **Where the look comes from, and what made it.** The design follows a picture of four views of a
+  panda that the owner supplied. It is counted as AI-generated, as Hana's picture is, until the
+  owner says otherwise. The picture is in the repository beside the script and is not in the app:
+  no pixel of it is on a sheet. The script, the model's numbers and the animation were written
+  with an AI assistant. `docs/AI_DISCLOSURE.md`, the README and the About page say so.
+- The new lines of text (Panda's break reminder, and Panda in the About page) are in all eight
+  languages. The seven translations were made with an AI assistant and have not been read by a
+  native speaker.
+- `docs/MAKING_CHARACTERS.md` has a third way to make a buddy, "As a model in three dimensions",
+  beside the pictures and the paper puppet. The README, `docs/CUSTOMIZING.md`, `docs/STEAM.md`,
+  `docs/TECHNICAL_HANDOFF.md` and the first help page name Panda as the buddy a new mate starts as.
+- One existing check was wrong, and Panda showed it: "every buddy can be petted and fed" took it
+  that a buddy stands in its idle clip meanwhile. It now expects a buddy's own petting and treat
+  clips where it has them, and checks that Panda is the one buddy that does.
+
+### Checked
+- On Godot 4.8 RC 2: the 1996 headless checks, 28 more than before, none leaving anything behind at
+  exit; the desktop tour (213) with `--fresh`, and again without it from an empty settings folder;
+  the quit check (3 rounds of 3); and the command-line check (76, one more: it starts the app as
+  Panda too).
+- The new checks: the pack loads with its fifteen clips, their lengths and sizes; Panda is the
+  buddy the library and the build's settings give a new mate; its dances and its action are in
+  the menu by name, and the action plays once; it shows its own clips while it is petted and fed,
+  and the treat clip is as long as the app's treat; where its mouth is, and where its paws hold the
+  rod in both fishing clips; the rod's steepest angle; and its break reminder in every language.
+  The pack checker (`tools/check_character.gd`) reports nothing.
+- **Each of these fails without its change.** With `hana` put back as the default, "it is the buddy
+  a new mate starts as" and "and the library gives it to a new mate" fail. Without the petting and
+  treat sheets, "name, height and fifteen clips", "Panda has a react_pet clip", "Panda has a
+  react_eat clip" and "Panda, and no other buddy that ships, has clips of its own for it" fail; with
+  the sheets there but left out of `character.json`, "it is petted in a loop of 1.6 s, and its treat
+  clip lasts as long as the app takes over a treat" fails. With Panda's face taken as half as big
+  again in its fishing clips, "its face leaves the rod room, waiting and reeling in" fails (35 and
+  48 degrees). Without `faces` in its `character.json`, "every buddy made of pictures says where its
+  face is in its fishing clips" fails. Without `break.message_panda`, "Panda has a break reminder of
+  its own" fails, and so do the checks that every buddy says its own thing, that every label used is
+  listed, and that each of the seven translations has only keys the app knows.
+- Looked at, not only counted: every clip as a strip of frames beside the four views it was
+  fitted to, the sheet of each clip, the fishing clips with the rod drawn in at both angles,
+  frames of the new video tour, and Panda in the app in ten hats and seven colour variants,
+  standing and sitting (the hat sits on its head, between its ears, and a variant recolours the
+  black of it and leaves the white).
+
 ## Unreleased: reminders and a calendar
 
 ### New
