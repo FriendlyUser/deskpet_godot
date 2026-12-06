@@ -344,9 +344,14 @@ fi
 
 # The notification comes by itself: when the timer is due, or some minutes after (Android takes
 # its time with alarms of the ordinary kind).
+# (Android's list of notifications names the app and the kind, "reminders"; what one says is read
+# off the screen below, as a person would.)
+notification_up() {
+  adb shell dumpsys notification --noredact | tr -d '\r' | grep -F "NotificationRecord" | grep -F "pkg=$pkg " | grep -q -F "channel=reminders"
+}
 came=0
 for _ in $(seq 1 78); do
-  if adb shell dumpsys notification --noredact | tr -d '\r' | grep -q -F "Smoke tea"; then
+  if notification_up; then
     came=1
     break
   fi
@@ -357,7 +362,7 @@ if [ "$came" = 1 ]; then
   echo "ok    the phone puts up the notification with the app out of sight ($late seconds after the timer was due)"
 else
   echo "FAIL  no notification came for the reminder ($late seconds after the timer was due)"
-  adb shell dumpsys notification --noredact | tr -d '\r' | grep -F -A12 "pkg=$pkg" | head -40
+  adb shell dumpsys notification --noredact | tr -d '\r' | grep -F -A12 "pkg=$pkg " | head -40
   adb shell dumpsys alarm | tr -d '\r' | grep -F -B2 -A6 "buddynotify" | head -30
   failed=1
 fi
@@ -387,13 +392,21 @@ if [ "$tapped" = 1 ]; then
   shot 9-reminder
   check "a tap on it brings the app back, which takes its reminders back from the phone" "Back in front: 1 of the 1 reminders handed to the phone came due meanwhile"
   check "and a mate holds up the reminder" "A reminder is showing (timer)"
-  if adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | grep -q "$pkg"; then
+  # (Which app is in front, as Android's own list of what is running has it: the window that has
+  # the keys can be a moment behind after the notification shade closes.)
+  in_front=""
+  for _ in $(seq 1 10); do
+    in_front=$(adb shell dumpsys activity activities 2> /dev/null | tr -d '\r' | grep -m1 -E "topResumedActivity|mResumedActivity")
+    echo "$in_front" | grep -q -F "$pkg/" && break
+    sleep 2
+  done
+  if echo "$in_front" | grep -q -F "$pkg/"; then
     echo "ok    the app is in front again"
   else
-    echo "FAIL  the app is not in front after the tap: $(adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | tr -d '\r')"
+    echo "FAIL  the app is not in front after the tap: $in_front"
     failed=1
   fi
-  if adb shell dumpsys notification --noredact | tr -d '\r' | grep -q -F "Smoke tea"; then
+  if notification_up; then
     echo "FAIL  the notification is still up with the app in front"
     failed=1
   else
