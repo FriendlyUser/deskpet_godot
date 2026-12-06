@@ -48,6 +48,10 @@
 - **The test about sound** used to fail as soon as anything played one. It now checks that the
   driver is still "Dummy" and that only that copy's two scripts use Godot's audio classes.
 - The export presets leave `sounds/_source` out of every build.
+- **Build number 4** for the phone apps (`version/code` of the Android preset, and
+  `application/version` of the iOS one), still version 1.5.0. Google Play already has a bundle
+  numbered 3, from before the privacy link, the notifications and the sounds, and takes each
+  build number once.
 
 ### Not checked
 - **Nobody has listened to the sounds, and nothing was played on Windows or a Mac.** On Linux
