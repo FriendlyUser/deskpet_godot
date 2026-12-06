@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Says in one line what a screenshot of the Android build shows, for the build's log.
+"""Says in one line what a screenshot of the Android or the iOS build shows, for the build's log.
 
     python3 .github/android/look.py smoke-android/1-room.png
+    python3 .github/android/look.py --need-room 10 try-ios/room.png
 
 The emulated phone has no real graphics card, and nobody is watching it, so this is how the
 log tells a drawn room from a blank screen: how much of the picture is the top and the bottom
 of the room's wall (it shades from one to the other), its floor, the Settings page's own
 background, and the accent colour of the page's headings and switches.
+
+With --need-room PERCENT it also fails (exit code 1) unless at least that much of every
+picture is the room's wall and floor (.github/ios/try.sh asks for that).
 """
 import sys
 
@@ -33,7 +37,12 @@ def nearest(pixel, slack=8):
     return best
 
 
+# What a drawn room is made of.
+ROOM = ("wall", "wall, lower", "floor")
+
+
 def main(path):
+    """Says what the picture at path shows, and returns how much of it is the room, in percent."""
     image = Image.open(path).convert("RGB")
     width, height = image.size
     # Every 6th pixel each way is plenty, and quick.
@@ -46,11 +55,20 @@ def main(path):
     parts = ["%s %.1f%%" % (name, 100.0 * counts[name] / len(pixels)) for name in COLOURS if counts.get(name)]
     print("%s: %dx%d, %d colours; %s" % (path.split("/")[-1], width, height, len(set(pixels)),
                                          ", ".join(parts) or "none of the app's colours"))
+    return 100.0 * sum(counts.get(name, 0) for name in ROOM) / len(pixels)
 
 
 if __name__ == "__main__":
-    for arg in sys.argv[1:]:
+    args = sys.argv[1:]
+    need = 0.0
+    if args[:1] == ["--need-room"]:
+        need = float(args[1])
+        args = args[2:]
+    enough = True
+    for arg in args:
         try:
-            main(arg)
+            enough = main(arg) >= need and enough
         except Exception as problem:  # a missing or damaged picture must not stop the test
             print("%s: could not be read (%s)" % (arg, problem))
+            enough = enough and need <= 0.0
+    sys.exit(0 if enough else 1)

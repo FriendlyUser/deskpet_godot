@@ -161,6 +161,7 @@ func _initialize() -> void:
 	_test_frame_rate()
 	_test_sound()
 	_test_godot_48()
+	_test_mobile_builds()
 	_test_achievements()
 	_test_features()
 	_test_petting_and_treats()
@@ -6036,6 +6037,97 @@ func _finish_text_fit() -> void:
 	_check(sizes[2] == StudioUI.SMALLEST_TEXT_SIZE, "one far too long goes no smaller than %d (and is cut off): %d" % [
 		StudioUI.SMALLEST_TEXT_SIZE, sizes[2]])
 	_fit_form.free()
+
+
+## The builds for phones: the iOS export preset beside the Android one, and the workflow that
+## builds both apps (.github/workflows/mobile.yml, "Mobile apps"), which is run by hand.
+func _test_mobile_builds() -> void:
+	print("Mobile builds")
+	var presets := ConfigFile.new()
+	_check(presets.load("res://export_presets.cfg") == OK, "the export presets can be read")
+	var named := {}
+	for section in presets.get_sections():
+		if not section.ends_with(".options"):
+			named[str(presets.get_value(section, "name", ""))] = section
+	var ios: String = named.get("iOS", "")
+	var android: String = named.get("Android", "")
+	_check(ios != "" and android != "" and presets.get_value(ios, "platform", "") == "iOS",
+		"there is an export preset for iOS, beside the one for Android")
+	_check(ios != "" and presets.get_value(ios, "exclude_filter", "") == presets.get_value(android, "exclude_filter", "-")
+		and presets.get_value(ios, "include_filter", "") == presets.get_value(android, "include_filter", "-"),
+		"it ships what the Android app ships, and leaves out the same (the tests, the working folders, what only a computer uses)")
+	var version := str(ProjectSettings.get_setting("application/config/version"))
+	_check(str(presets.get_value(ios + ".options", "application/short_version", "")) == version
+		and str(presets.get_value(android + ".options", "version/name", "")) == version
+		and str(presets.get_value(ios + ".options", "application/version", "")) == str(presets.get_value(android + ".options", "version/code", "-")),
+		"both apps have the project's version (%s), and the same build number" % version)
+	_check(presets.get_value(ios + ".options", "application/export_project_only", false) == true
+		and str(presets.get_value(ios + ".options", "application/app_store_team_id", "")) != "",
+		"the iOS preset makes the Xcode project for a Mac to build, and names a team, which Godot will not export without")
+	# The Gradle build is switched on by the workflow, for its bundle alone: the everyday APK stays
+	# the quick build, and there is one Android preset.
+	var mobile := FileAccess.get_file_as_string("res://.github/workflows/mobile.yml")
+	var switch_on := "s|^gradle_build/use_gradle_build=false|"
+	_check(presets.get_value(android + ".options", "gradle_build/use_gradle_build", true) == false and mobile.contains(switch_on)
+		and FileAccess.get_file_as_string("res://export_presets.cfg").count("gradle_build/use_gradle_build=false") == 1,
+		"the Android preset is the quick build, and has the one line the workflow changes for the Google Play bundle")
+	var build := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
+	var differing := PackedStringArray()
+	for key: String in ["GODOT_VERSION", "GODOT_STATUS", "GAME_NAME"]:
+		if _workflow_value(mobile, key) == "" or _workflow_value(mobile, key) != _workflow_value(build, key):
+			differing.append(key)
+	_check(differing.is_empty(), "the workflow for phones uses the Godot, and the program's name, that the everyday build uses: %s" % [differing])
+	_check(_workflow_triggers(build) == PackedStringArray(["push", "pull_request", "workflow_dispatch"])
+		and _workflow_triggers(mobile) == PackedStringArray(["workflow_dispatch"]),
+		"the everyday build runs by itself, and the one for phones only by hand: %s" % [_workflow_triggers(mobile)])
+	_check(mobile.contains("|| inputs.android }}") and mobile.count("|| inputs.ios }}") == 1 and mobile.contains("needs: ios-project")
+		and not mobile.contains("cancel-in-progress: true"),
+		"with a box to tick for Android and one for iOS, so that either can be left out, and no run cancels another")
+	# A secret is only ever handed to a step as a value: nothing is skipped, and nothing fails, for
+	# the lack of one, except the signing it is for.
+	var asks := PackedStringArray()
+	for line in mobile.split("\n"):
+		var text := line.strip_edges()
+		if text.begins_with("if:") and text.contains("secrets."):
+			asks.append(text)
+	_check(asks.is_empty()
+		and mobile.contains("- name: Sign the app with the repository's certificate\n        if: steps.has.outputs.signing == 'true'"),
+		"and no job or step of it waits on a secret, but the signing of the iOS app: %s" % [asks])
+	# A runner's simulated iPhone that will not start must not cost the build: the app is uploaded
+	# first. And the try is of the app Xcode built for iPhone, not of a second build.
+	var uploaded := mobile.find("- name: Upload the iOS app")
+	var tried := mobile.find("- name: Try it on a simulated iPhone")
+	var try_script := FileAccess.get_file_as_string("res://.github/ios/try.sh")
+	_check(uploaded != -1 and tried > uploaded and mobile.count("xcodebuild -project") == 2
+		and mobile.contains("bash .github/ios/for_simulator.sh") and mobile.contains("bash .github/ios/try.sh")
+		and FileAccess.file_exists("res://.github/ios/for_simulator.sh")
+		and try_script.contains("--need-room") and try_script.contains("FAIL  the app is not running")
+		and try_script.count("failed=1") == 2 and try_script.strip_edges().ends_with("exit $failed"),
+		"the iOS app is uploaded, and then that very build is tried on a simulated iPhone: it has to stay running, and to show the room")
+
+
+## What a GitHub workflow's text gives [param key] (one of its "env" values), or "".
+func _workflow_value(text: String, key: String) -> String:
+	for line in text.split("\n"):
+		var parts := line.strip_edges().split(":", true, 1)
+		if parts.size() == 2 and parts[0] == key and line.begins_with("  ") and not line.begins_with("   "):
+			return parts[1].strip_edges().trim_prefix("\"").trim_suffix("\"")
+	return ""
+
+
+## The events a GitHub workflow's text says it runs on (the keys under its "on:"), in order.
+func _workflow_triggers(text: String) -> PackedStringArray:
+	var found := PackedStringArray()
+	var inside := false
+	for line in text.split("\n"):
+		if line.begins_with("on:"):
+			inside = true
+		elif inside and line != "" and not line.begins_with(" ") and not line.begins_with("#"):
+			break
+		elif inside and line.begins_with("  ") and not line.begins_with("   ") and not line.strip_edges().begins_with("#") \
+				and line.strip_edges().ends_with(":"):
+			found.append(line.strip_edges().trim_suffix(":"))
+	return found
 
 
 func _test_godot_48() -> void:
