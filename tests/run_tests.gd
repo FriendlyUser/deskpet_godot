@@ -125,6 +125,7 @@ func _initialize() -> void:
 	_test_twiga()
 	_test_kibo()
 	_test_hana()
+	_test_panda()
 	_test_bard_and_swordsman()
 	_test_image_template()
 	_test_sprite_maps()
@@ -849,7 +850,7 @@ func _test_kibo() -> void:
 
 
 func _test_hana() -> void:
-	print("Hana (a picture puppet made with tools/puppet_art.py, the buddy a new mate starts as)")
+	print("Hana (a picture puppet made with tools/puppet_art.py)")
 	var result: Variant = SpritePackLoader.load_pack("hana", "res://characters/hana")
 	_check(result is SpriteCharacter, "Hana loads: %s" % (result if result is String else "yes"))
 	if not result is SpriteCharacter:
@@ -860,8 +861,6 @@ func _test_hana() -> void:
 		"name, height and twelve clips (two of them for fishing)")
 	# Her picture looks to the left, so the app mirrors her when she walks to the right.
 	_check(hana.natural_facing == -1, "her artwork faces left")
-	_check(CharacterLibrary.DEFAULT_ID == "hana" and BuddyConfig.new().default_character == "hana",
-		"she is the buddy a new mate starts as")
 	var dance_names := _dance_names(hana)
 	_check(dance_names == ["Peace Sign", "Blown Kiss", "Happy Hop", "Twirl"], "dances in order: %s" % [dance_names])
 	var idle := hana.get_clip("idle").frames(true)
@@ -884,6 +883,100 @@ func _test_hana() -> void:
 	# A treat is held at her open mouth, under her nose (the usual spot would put it on her nose).
 	_check(hana.mouth.is_equal_approx(Vector2(0.0, 0.45)), "a treat is held at her mouth: %s" % hana.mouth)
 	hana.close()
+
+
+## Panda: drawn frame by frame from a model in three dimensions by
+## characters/panda/_source/make_frames.py, and the buddy a new mate starts as.
+func _test_panda() -> void:
+	print("Panda (drawn from a model in three dimensions by its own script, the buddy a new mate starts as)")
+	var result: Variant = SpritePackLoader.load_pack("panda", "res://characters/panda")
+	_check(result is SpriteCharacter, "Panda loads: %s" % (result if result is String else "yes"))
+	if not result is SpriteCharacter:
+		return
+	var panda: SpriteCharacter = result
+	_check(panda.load_now(true) and panda.problem() == "", "every clip of Panda decodes")
+	_check(panda.display_name == "Panda" and is_equal_approx(panda.preferred_height, 157.0) and panda.clip_names().size() == 15,
+		"name, height and fifteen clips (two of them for fishing, one for being petted and one for a treat): %s, %s, %d"
+		% [panda.display_name, panda.preferred_height, panda.clip_names().size()])
+	_check(panda.natural_facing == 1, "its artwork faces right")
+	_check(CharacterLibrary.DEFAULT_ID == "panda" and BuddyConfig.new().default_character == "panda",
+		"it is the buddy a new mate starts as (%s, %s)" % [CharacterLibrary.DEFAULT_ID, BuddyConfig.new().default_character])
+	var library := CharacterLibrary.new()
+	library.scan()
+	_check(CharacterLibrary.default_id() == "panda" and library.load_character(CharacterLibrary.default_id()).display_name == "Panda",
+		"and the library gives it to a new mate (%s)" % CharacterLibrary.default_id())
+	library.close_all()
+	var dance_names := _dance_names(panda)
+	_check(dance_names == ["Panda Bop", "Bamboo Snack", "Belly Drum", "Tick Tock"], "dances in order: %s" % [dance_names])
+	_check(panda.action_clips.size() == 1 and panda.action_clips[0].id == "action_nod_off"
+		and panda.action_clips[0].display_name == "Nod Off" and panda.action_clips[0].travel == null
+		and not panda.get_clip("action_nod_off").frames(true).loop,
+		"and one action, Nod Off, which stays where it is and plays once")
+	var idle := panda.get_clip("idle").frames(true)
+	_check(idle.frame_count() == 91 and is_equal_approx(idle.duration(), 10.0),
+		"idle has 91 frames over 10 s (%d, %.2f)" % [idle.frame_count(), idle.duration()])
+	var sit := panda.get_clip("sit").frames(true)
+	_check(sit.frame_count() == 64 and is_equal_approx(sit.duration(), 9.0),
+		"sitting has 64 frames over 9 s (%d, %.2f)" % [sit.frame_count(), sit.duration()])
+	# Its three dances and its action are saved at fewer pixels and drawn back up to full size.
+	var scales := {"dance_belly_drum": 0.75, "dance_tick_tock": 0.75, "dance_bamboo_snack": 0.75, "action_nod_off": 0.75}
+	var full_size := true
+	for key: String in scales:
+		full_size = full_size and absf(panda.get_clip(key).frames(true).scale - 1.0 / scales[key]) < 0.001
+	_check(full_size, "its own dances and its action are drawn at full size")
+	_check(is_equal_approx(panda.get_clip("dance_belly_drum").seconds, 4.0) and is_equal_approx(panda.get_clip("dance_tick_tock").seconds, 4.0)
+		and is_equal_approx(panda.get_clip("dance_bamboo_snack").seconds, 4.0) and is_equal_approx(panda.get_clip("dance").seconds, 1.0)
+		and is_equal_approx(panda.get_clip("action_nod_off").seconds, 7.5),
+		"its own dances last 4 s each, Panda Bop 1 s and Nod Off 7.5 s")
+	for key in ["walk", "sit", "sleep", "drag", "fall", "react_pet", "react_eat", "fish_hold", "fish_reel"]:
+		if not panda.has_clip(key):
+			_check(false, "Panda has a %s clip" % key)
+	# The walk is one stride that carries it as far as the app moves it in that time, so that
+	# its feet do not slide: 0.64 s at MateBrain.WALK_SPEED heights a second.
+	_check(is_equal_approx(panda.get_clip("walk").seconds, 0.64), "its walk is one stride of 0.64 s")
+	# Being petted and eating a treat are clips of its own: a treat takes the app 2.5 s.
+	_check(is_equal_approx(panda.get_clip("react_pet").seconds, 1.6)
+		and is_equal_approx(panda.get_clip("react_eat").seconds, MateBrain.EAT_SECONDS),
+		"it is petted in a loop of 1.6 s, and its treat clip lasts as long as the app takes over a treat (%.2f s)"
+		% panda.get_clip("react_eat").seconds)
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var brain := _standing_brain(panda, _quiet_settings(), clock, conductor, 800.0)
+	brain.update(1.0 / 60.0)
+	brain.pet()
+	brain.update(1.0 / 60.0)
+	var pet_clip := brain.clip()
+	var now := [0.0]
+	_run([brain], 3.0, now)
+	brain.feed()
+	brain.update(1.0 / 60.0)
+	_check(pet_clip == "react_pet" and brain.clip() == "react_eat",
+		"petted and fed, it shows those clips of its own (%s, %s)" % [pet_clip, brain.clip()])
+	var actor := _standing_brain(panda, _quiet_settings(), clock, conductor, 800.0)
+	actor.update(1.0 / 60.0)
+	_check(actor.do_action("action_nod_off") and actor.is_acting() and actor.current_action_name() == "Nod Off",
+		"and it nods off when asked")
+	_check(_unshrunk(panda), "no clip of Panda is shrunk on loading")
+	_check(panda.mouth.is_equal_approx(Vector2(0.113, 0.611)), "a treat is held at its mouth: %s" % panda.mouth)
+	# Holding the rod: its nearer paw is on it in front of its belly, at the same point of the
+	# picture in every frame of both clips, and its face lets the rod up as far as it is held
+	# while it waits (35 degrees) and while it reels in (60).
+	var frame := CharacterFrame.new()
+	frame.clip = "fish_hold"
+	var hold := panda.grip(frame)
+	frame.clip = "fish_reel"
+	var reel := panda.grip(frame)
+	_check(hold.is_finite() and reel.is_finite() and hold.is_equal_approx(reel) and hold.x > 0.1 and hold.y < -0.3 and hold.y > -0.5,
+		"it holds the rod in front of its belly, at the same point as it waits and as it reels in (%s, %s)" % [hold, reel])
+	_check(is_equal_approx(panda.get_clip("fish_hold").seconds, 4.0) and is_equal_approx(panda.get_clip("fish_reel").seconds, 0.8),
+		"it waits for a bite in a 4-second loop, and reels in two tugs to each 0.8 seconds")
+	var steepest_hold := FishingRod.steepest(hold, panda.face_round("fish_hold"), panda.natural_facing)
+	var steepest_reel := FishingRod.steepest(reel, panda.face_round("fish_reel"), panda.natural_facing)
+	_check(steepest_hold > FishingRod.HOLD_ANGLE + 5.0 and steepest_reel > FishingRod.REEL_ANGLE + 5.0,
+		"its face leaves the rod room, waiting and reeling in (up to %.0f and %.0f degrees)" % [steepest_hold, steepest_reel])
+	_check(BreakReminders.message_for("panda") == Labels.text("break.message_panda")
+		and BreakReminders.message_for("panda") != Labels.text("break.message"), "Panda has a break reminder of its own")
+	panda.close()
 
 
 ## The names of [param character]'s dances, in the order the app lists them.
@@ -1644,7 +1737,7 @@ func _test_remix() -> void:
 	var ids := []
 	for info in library.available():
 		ids.append(info.id)
-	var wanted := ["remix", "kori", "ember", "lightbulb", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]
+	var wanted := ["remix", "kori", "ember", "lightbulb", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "panda", "lark", "rowan"]
 	_check(wanted.all(func(id: String) -> bool: return ids.has(id)), "the library finds every character that comes with the app: %s" % [ids])
 	_check(not ids.has("_templates"), "templates are not listed")
 	var remix := library.load_character("remix")
@@ -1661,7 +1754,7 @@ func _test_brain() -> void:
 	settings.persist = false
 	var library := CharacterLibrary.new()
 	library.scan()
-	for id in ["remix", "kori", "ember", "lightbulb", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "lark", "rowan"]:
+	for id in ["remix", "kori", "ember", "lightbulb", "sherlock", "dracula", "pebble", "scarecrow", "jester", "frankie", "biscuit", "mochi", "twiga", "kibo", "hana", "panda", "lark", "rowan"]:
 		var character := library.load_character(id)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
@@ -2809,10 +2902,11 @@ func _test_break_reminders() -> void:
 	brain.remind("dance")
 	_check(brain.is_dancing() and brain.current_move_name() == "Cool Moves",
 		"even its plain \"dance\" (Cool Moves), which is not the short dance of the built-in moves")
-	# Twiga, Kibo, Hana and Mochi, the newest buddies, have a message of their own too, and their
-	# plain dance can be their reminder.
+	# Twiga, Kibo, Hana, Mochi and Panda, the newest buddies, have a message of their own too, and
+	# their plain dance can be their reminder.
 	for newer: Array in [["twiga", "break.message_twiga", "Happy Hooves"], ["kibo", "break.message_kibo", "Happy Claps"],
-			["hana", "break.message_hana", "Peace Sign"], ["mochi", "break.message_mochi", "Paws Up"]]:
+			["hana", "break.message_hana", "Peace Sign"], ["mochi", "break.message_mochi", "Paws Up"],
+			["panda", "break.message_panda", "Panda Bop"]]:
 		var id: String = newer[0]
 		var reminder := _standing_brain(library.load_character(id), _quiet_settings(), clock, conductor, 800.0)
 		reminder.sit()
@@ -5417,7 +5511,7 @@ func _test_studio() -> void:
 	var settings := AppSettings.new()
 	settings.persist = false
 	var changes := []
-	# With no mate to open it, the Studio starts on the buddy a new mate starts as (Hana). Here it
+	# With no mate to open it, the Studio starts on the buddy a new mate starts as (Panda). Here it
 	# is Kori instead, which has an action of its own as well as dances, for the Break reminders card.
 	var default_id := BuddyConfig.current().default_character
 	BuddyConfig.current().default_character = "kori"
@@ -7880,23 +7974,31 @@ func _test_petting_and_treats() -> void:
 		"picked up in the middle of a treat, the treat goes (given %s, there before %s)" % [given, treat_before])
 	carried.end_drag()
 
-	# Every buddy, drawn in code or made of pictures, can be petted and fed with no pictures of its own.
+	# Every buddy, drawn in code or made of pictures, can be petted and fed: with no pictures of
+	# its own for it, standing as in its idle clip, or (Panda) in the clips it has for them.
 	var broken := PackedStringArray()
+	var own_clips := PackedStringArray()
 	for info in library.available():
-		var each := _standing_brain(library.load_character(info.id), _quiet_settings(), clock, conductor, 800.0)
+		var petted: CharacterBase = library.load_character(info.id)
+		var each := _standing_brain(petted, _quiet_settings(), clock, conductor, 800.0)
+		var pet_as := MateBrain.PET_CLIP if petted.has_clip(MateBrain.PET_CLIP) else "idle"
+		var eat_as := MateBrain.EAT_CLIP if petted.has_clip(MateBrain.EAT_CLIP) else "idle"
+		if pet_as != "idle" or eat_as != "idle":
+			own_clips.append(info.id)
 		_run([each], 0.3, now)
 		var ok := each.pet(true)
 		_run([each], 0.3, now)
-		ok = ok and each.state == MateBrain.State.PET and each.clip() == "idle"
+		ok = ok and each.state == MateBrain.State.PET and each.clip() == pet_as
 		_run([each], MateBrain.PET_FROM_MENU + 0.5, now)
 		ok = ok and each.state == MateBrain.State.IDLE and each.feed()
 		_run([each], 0.3, now)
-		ok = ok and each.state == MateBrain.State.EAT and each.clip() == "idle"
+		ok = ok and each.state == MateBrain.State.EAT and each.clip() == eat_as
 		_run([each], MateBrain.EAT_SECONDS + 0.5, now)
 		ok = ok and each.state == MateBrain.State.IDLE and is_equal_approx(each.foot_y, 900.0) and is_finite(each.foot_x)
 		if not ok:
 			broken.append(info.id)
 	_check(library.available().size() >= 16 and broken.is_empty(), "all %d buddies can be petted and fed: not %s" % [library.available().size(), broken])
+	_check(own_clips == PackedStringArray(["panda"]), "Panda, and no other buddy that ships, has clips of its own for it: %s" % [own_clips])
 
 	# A buddy may have its own clips for them.
 	_check(SpritePackLoader.normalise_key("react_pet")[0] == "react_pet" and SpritePackLoader.normalise_key("React Eat_4x1")

@@ -131,7 +131,7 @@ stroke) or `react_eat` (looped for the 2.5 seconds it takes to eat a treat). The
 always drawn by the app, held at the buddy's mouth (`mouth` in `character.json`, below), so
 leave room for it there rather than drawing one. A clip of your own is shown as drawn: the app
 adds no rocking, squashing or hopping to it, only the hearts and, while eating, the treat and its
-crumbs. So that your bites match the treat: it drops in over the first 0.45 seconds, is bitten
+crumbs. (Panda has both clips: `characters/panda/_source/make_frames.py` draws them.) So that your bites match the treat: it drops in over the first 0.45 seconds, is bitten
 at 0.8, 1.2 and 1.6 seconds (getting smaller each time, with crumbs), and hearts come out at
 1.8 seconds. Both are optional, and a build without petting or treats never shows them.
 
@@ -337,7 +337,7 @@ with his head).
 
 The buddies that come with the app (all but Remix) are not made from picture files by hand: a
 Python script in each one's `_source` folder makes every frame, and writes the sheets, their
-`.import` files and `character.json`. There are two ways, and you can copy either.
+`.import` files and `character.json`. There are three ways, and you can copy any of them.
 
 **Drawn from shapes.** Kori, Ember, Lightbulb, Scarecrow, Jester and Frankie are drawn from
 nothing but shapes. (Scarecrow, Jester and Frankie follow an AI-generated reference picture for
@@ -461,6 +461,36 @@ picture's own (lids for a blink, a small new mouth) or by moving it (lashes that
 The frames are made of the picture, so use one you made or may use, and say where it came from
 (see [AI_DISCLOSURE.md](AI_DISCLOSURE.md) for how this project does). Such a pack is heavier
 than a drawn one: a picture with grain in it packs less tightly than flat colour.
+
+**As a model in three dimensions.** Panda is not drawn flat at all. Its script
+(`characters/panda/_source/make_frames.py`) describes it as a few solids: a head, a body and
+arms given by their cross-sections (how wide each is, and how deep in front and behind, at each
+point along it), and legs, feet, ears, a muzzle and a tail made of simpler ones, melted into
+each other where they join. For every pixel of every frame it follows a straight line from the
+eye into the scene until the line meets the model, and paints the pixel by what it met there
+(white fur, black fur, an eye, the inside of its mouth) and by how the light falls on it; a dark
+line is then drawn round the outline and wherever one part passes in front of another. Because
+it is a real solid, it can turn right round, look about, sit down and show the soles of its
+feet, and the markings painted on it turn with it. Its ears, arms and tail are carried by
+springs, and every pose is stood on the floor before it is drawn. `build_pack` from
+`tools/chibi_art.py` writes its pack as above.
+
+Its shape follows a picture of four views (`reference.webp`, beside the script), and was fitted
+to it by a second script, `fit_model.py`: it sorts each view into nothing, white fur and black
+fur, sorts the model the same way seen from the same side, and tries each of the model's numbers
+a step larger and a step smaller, keeping a change when the two agree over more pixels. Use this
+way when you have views of a character from several sides, or want one that turns. It needs
+only numpy and Pillow, but it is slow next to the other two: about half a second a frame on
+four processor cores, so a quarter of an hour for the whole pack.
+
+```bash
+cd characters/panda/_source
+python3 make_frames.py --turn                    # turn.png: the model seen from eight sides
+python3 make_frames.py --compare                 # compare.png: the model beside its picture
+python3 make_frames.py --look walk 0 0.16 0.32   # look.png: those moments of a clip
+python3 make_frames.py                           # every animation (about a quarter of an hour)
+python3 fit_model.py --look fit.png              # where the model and its picture differ
+```
 
 ### Checking your character
 

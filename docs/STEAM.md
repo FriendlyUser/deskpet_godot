@@ -66,8 +66,9 @@ Things a desktop pet needs that are not Steam features, also in the app:
 - **An AI disclosure** ([AI_DISCLOSURE.md](AI_DISCLOSURE.md), and Help > About): most of the app,
   its seven translations included, was written with Claude, Anthropic's AI model;
   ten buddies (Pebble, Lark, Rowan, Biscuit, Mochi, Twiga, Kibo, Hana, Sherlock and Dracula) are
-  made from AI-generated pictures, cut into parts and animated by scripts, and three more
-  (Scarecrow, Jester and Frankie) follow AI-generated reference pictures that are not in the app.
+  made from AI-generated pictures, cut into parts and animated by scripts, and four more
+  (Scarecrow, Jester, Frankie and Panda) follow AI-generated reference pictures that are not in
+  the app.
   The bushes of hide and seek, and the pond, the old boot and the coin of fishing, are cut out of
   AI-generated pictures too. No AI sound or video generator was used. That page also has the answers
   for Steam's content survey.
@@ -316,9 +317,10 @@ days for each.
     the picture beside it as `reference.*`). The bushes of hide and seek, and the pond, the old boot
     and the coin of fishing, are cut out of AI-generated pictures in the same way
     (`art/bushes/_source/make_bushes.py`, `art/fishing/_source/make_fishing.py`). Say that in the
-    survey; it is the part players see. The designs of Scarecrow, Jester and Frankie follow
-    AI-generated reference pictures that are not in the app, and the other buddies are drawn by
-    scripts with no picture involved.
+    survey; it is the part players see. The designs of Scarecrow, Jester, Frankie and Panda
+    follow AI-generated reference pictures that are not in the app (Panda's is counted as
+    AI-generated, as Hana's is), and the other buddies are drawn by scripts with no picture
+    involved.
   - The **AI keys** tab lets a player use *their own* Google Gemini key to draw sprite sheets
     while the app runs. That is live-generated content. Either disclose it (guardrails: the
     player's own key and account, Google's own safety filters, the app asks before every
