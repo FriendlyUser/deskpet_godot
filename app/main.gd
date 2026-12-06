@@ -414,19 +414,7 @@ func _count_together(stats: PackedStringArray) -> void:
 	_told_together = null
 
 
-# ---- Ghost mode, full-screen games, and the frame rate ---------------------------------------
-
-## True when every click goes through the mates ("Let every click through"). Only where there
-## is a tray icon: with the mates letting every click through, its menu is the way back.
-func ghost_mode() -> bool:
-	return settings.ghost and tray != null
-
-
-## Turns "Let every click through" on or off.
-func set_ghost(on: bool) -> void:
-	settings.ghost = on
-	settings.save()
-
+# ---- Full-screen games, and the frame rate ---------------------------------------------------
 
 ## Starts looking at the other programs' windows for the mates to perch on ([member perches]), or
 ## stops, as the build, the player's switch and the system say. (Stopped, the mates up on a window

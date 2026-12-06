@@ -20,7 +20,7 @@ Something left in the inbox that could not be added is in the inbox's `_failed` 
 Change **Size** in the menu. If it floats above the floor or sinks into it, open the **Animations** tab, tick **Set the feet myself**, and click between its feet.
 
 ## Clicks do not reach the windows behind it
-Switch on **Click through empty space**: then only the buddy itself takes clicks. On Windows a small see-through square follows the pointer over a buddy's empty space, which is how the click gets through. To let every click through, the buddy too, choose **Let every click through** (from the icon by the clock).
+Switch on **Click through empty space**: then only the buddy itself takes clicks. On Windows a small see-through square follows the pointer over a buddy's empty space, which is how the click gets through.
 
 ## The buddies disappeared
 A full-screen game or video is probably in front: buddies on its screen step aside until it closes (see *Settings*). Otherwise, click the icon by the clock and choose **Call the mates back**.

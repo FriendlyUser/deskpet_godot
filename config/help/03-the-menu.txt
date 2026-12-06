@@ -109,7 +109,6 @@ Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Ever
 - **Add another mate** / **Remove this mate**.
 - **Always on top**: stays above other windows.
 - **Click through empty space**: clicks on the empty space round a buddy reach the window underneath.
-- **Let every click through**: clicks go past the buddies altogether, to whatever is underneath, and a buddy fades while the pointer is near it. Handy while you work around them. Only where {app} has an icon by the clock: that icon's menu is how you switch it off again.
 - **Settings...**, **Help...**, **About {app}...** and **Quit**.
 
 ## The icon by the clock

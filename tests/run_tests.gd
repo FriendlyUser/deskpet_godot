@@ -9390,13 +9390,19 @@ func _test_desktop() -> void:
 	# The settings that go with it.
 	AppSettings.file_path = SCRATCH.path_join("desktop_settings.json")
 	var s := AppSettings.new()
-	_check(not s.ghost and s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
-		"ghost mode off, the full-screen pause and battery saver on, the interface like the screen")
-	s.ghost = true
+	_check(s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
+		"the full-screen pause and battery saver on, the interface like the screen")
+	s.pause_for_fullscreen = false
 	s.ui_scale = 1.5
 	s.save(true)
 	var back := AppSettings.load_from_disk()
-	_check(back.ghost and back.ui_scale == 1.5, "and they are saved")
+	_check(not back.pause_for_fullscreen and back.ui_scale == 1.5, "and they are saved")
+	# "Let every click through" (ghost mode) is gone: no setting (and so no menu item or switch). A
+	# settings file from before still says "ghost": true, and is read as ever, that left out.
+	BuddyConfig.write_json(AppSettings.file_path, {"ghost": true, "wander": false})
+	var older := AppSettings.load_from_disk()
+	_check(not AppSettings.SWITCHES.has("ghost") and not "ghost" in older and not older.wander,
+		"there is no \"Let every click through\" any more, and a settings file that still has it is read as ever")
 	BuddyConfig.write_json(AppSettings.file_path, {"ui_scale": 3.3})
 	_check(AppSettings.load_from_disk().ui_scale == 0.0, "an interface size that is not offered is ignored")
 	AppSettings.file_path = "user://settings.json"
