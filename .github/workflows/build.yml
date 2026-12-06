@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -201,7 +201,7 @@ jobs:
       matrix:
         platform: [linux, windows]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tools
         run: |
@@ -261,7 +261,7 @@ jobs:
           fi
           echo "$lib (committed): version $v"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-watch-${{ matrix.platform }}
           path: addons/desktop_watch/bin
@@ -273,7 +273,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download Godot for Windows
         shell: bash
@@ -322,9 +322,9 @@ jobs:
             folder: linux
             program: BuddyStudioDesktop.x86_64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -332,7 +332,7 @@ jobs:
         run: python -m pip install --quiet psutil pillow
 
       # The package the export job made for this system, unpacked as a user would.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ env.GAME_NAME }}-${{ matrix.folder }}
           path: package
@@ -433,7 +433,7 @@ jobs:
             --seconds 20 --warmup 25 --label "the editor program, to compare" \
             --logs cpu-logs/editor --json cpu-logs/editor/results.json --summary "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: cpu-use-${{ runner.os }}
@@ -471,7 +471,7 @@ jobs:
             file: index.html
             package: web.zip
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -567,7 +567,7 @@ jobs:
           echo "file=dist/$PACKAGE" >> "$GITHUB_OUTPUT"
 
       - name: Upload ${{ matrix.name }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-${{ matrix.folder }}
           path: ${{ steps.package.outputs.file }}
@@ -612,7 +612,7 @@ jobs:
       # with other buddies.
       - name: Upload the pictures of the web build in a browser
         if: always() && matrix.folder == 'web'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-check
           path: |
@@ -621,9 +621,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # (upload-pages-artifact leaves out any file or folder whose name starts with a dot. The
+      # page has none.)
       - name: Upload the page for GitHub Pages
         if: matrix.folder == 'web' && vars.DEPLOY_WEB_TO_PAGES == 'true' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build/pages
 
@@ -635,7 +637,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Zip each character
         run: |
@@ -649,7 +651,7 @@ jobs:
           done
 
       - name: Upload the character packs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-character-packs
           path: dist/*.zip
@@ -662,9 +664,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -779,7 +781,7 @@ jobs:
           ls -la "$OUT"
 
       - name: Upload Android
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-android
           path: dist/${{ env.GAME_NAME }}-android.apk
@@ -824,7 +826,7 @@ jobs:
           script: bash .github/android/smoke.sh build/android/BuddyStudioDesktop-talkative.apk smoke-android
 
       - name: Upload the emulator's screenshots and log
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-android
@@ -841,14 +843,16 @@ jobs:
       contents: write
     steps:
       # (Only the builds: the emulator's screenshots are not part of a release.)
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ${{ env.GAME_NAME }}-*
           path: dist
           merge-multiple: true
 
+      # (Run again for a tag that already has a release, this writes the release's notes afresh,
+      # over anything typed into them by hand on the release page.)
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
@@ -865,7 +869,7 @@ jobs:
     # repository's, and "Required reviewers" there makes every upload wait for your go-ahead.
     environment: steam
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -973,5 +977,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      # (deploy-pages publishes what upload-pages-artifact uploaded in the export job. The two go
+      # together: move both to a new version at once.)
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
