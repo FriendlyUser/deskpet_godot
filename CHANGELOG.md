@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased: the Android test really adds a character from a file again
+
+### Fixed
+- **The emulated-phone test reaches "Add a character from a file..." again.** The Settings page
+  has grown to about seven screens, with the button near its end (at y = 12354 on a
+  2400-pixel screen in build number 5's run). The test "scrolled" by swiping three
+  times, but only the first swipe moved the page, and only because it started on the page's
+  scroll bar, which jumps one screen when touched below its handle. The other two started on
+  cards, which keep a touch to themselves, so the page did not move. The test then pressed at
+  y = 10270, far below the screen, the picker never opened, and the step printed `SKIP` while
+  the job passed. No run since the end of November has tried adding a character on Android.
+- **The page is now moved by dragging its scroll bar's handle, as far as the button needs**, and
+  the app says again where everything is once the page comes to rest. This repeats, up to
+  eight drags, until the button is well inside the part of the page in sight; it is never
+  pressed off the screen. With `--verbose` the app now also says which part of the Settings page
+  is in sight, how long the page is, and where its scroll bar's handle is
+  (`Settings page shows ... of ...; the handle of its scroll bar at x,y`).
+- **That step now fails instead of skipping**: when the button cannot be brought into sight,
+  when the phone's file picker does not open, or when the GIF is not found in it. The test
+  prints an `ok` line for each part: the button in sight and pressed, the picker open (and which
+  app it is), the file chosen, the character added and the mate turned into it.
+
 ## Unreleased: the Android app's code is shrunk, and build number 5
 
 ### Changed
