@@ -163,6 +163,8 @@
   "help.about_licenses": "Godot 엔진을 비롯해 {app}을 이루는 오픈 소스 구성 요소의 라이선스는 ‘오픈 소스 라이선스’ 페이지에서 볼 수 있어요.",
   "help.about_made_by": "만든 사람",
   "help.about_more": "더 자세한 정보나 질문, 아이디어, 맞춤 버디 제작 문의는 {email} 주소로 이메일을 보내 주세요.",
+  "help.about_privacy_heading": "개인정보 보호",
+  "help.about_privacy": "{app}에는 계정도 광고도 추적도 없고, 여러분이 하는 일은 하나도 휴대폰 밖으로 나가지 않아요. 개인정보 처리방침은 {link}에서 볼 수 있어요.",
   "help.about_thanks": "Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana, Mochi, Panda는 {app}을 위해 만든 오리지널 캐릭터예요. Sherlock, Dracula, Frankie는 아서 코난 도일, 브램 스토커, 메리 셸리의 작품에 나오는 퍼블릭 도메인 캐릭터를 귀여운 SD 캐릭터로 만든 거예요. {app}은 Godot 엔진으로 만들었어요.",
   "help.about_thanks_heading": "감사의 말",
   "help.about_title": "정보 및 크레딧",

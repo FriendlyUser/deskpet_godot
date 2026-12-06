@@ -248,7 +248,9 @@ Words in braces are filled in with the player's real values, so a page can say e
 things are: `{app}`, `{version}`, `{characters_folder}`, `{user_folder}`, `{inbox}`, `{exports}`,
 `{settings_file}`, `{author}` and `{email}`. The last page, **About and credits**, is made in code
 (`toolkit/help_pages.gd`) from `app/credits.gd` and the `help.about_*` labels, so it is always
-there; its wording can be changed in the Labels tab like any other text.
+there; its wording can be changed in the Labels tab like any other text. In the Android app it
+also has a **Privacy** section linking `Credits.PRIVACY_URL`; a game of your own on Google Play
+needs its own policy at its own address there.
 
 ## Branding
 
@@ -277,8 +279,10 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
 - macOS: change `application/bundle_identifier` from `com.example.buddystudiodesktop` to your own, and
   sign and notarise the app.
 - The see-through, always-on-top window is a desktop feature; the Web build is for previews.
-- Android: change `package/unique_name` from `com.example.buddystudiodesktop` to your own, and sign
-  with your own key (the top of `.github/workflows/build.yml` lists the repository secrets the
+- Android: `package/unique_name` is `com.friendlyuser.pocketbuddies`, the app "Pocket Buddies:
+  Virtual Pet" on Google Play, and `package/name` (the name under the icon) is "Pocket Buddies".
+  If you ship your own app, change both to your own. Google Play never lets an identifier be
+  used by a second app. Sign with your own key (the top of `.github/workflows/build.yml` lists the repository secrets the
   automatic build looks for). On a phone the mates live inside the app and some features are
   left out; the README's "On a phone or tablet" has the list, and `app/platform.gd` decides it.
 - iOS: the preset makes an Xcode project, which only a Mac can build into an app. Change

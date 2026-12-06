@@ -13,7 +13,7 @@ set -uo pipefail
 
 apk=$1
 out=$2
-pkg=com.example.buddystudiodesktop
+pkg=com.friendlyuser.pocketbuddies
 mkdir -p "$out"
 failed=0
 
