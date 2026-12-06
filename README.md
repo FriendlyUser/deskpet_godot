@@ -522,22 +522,25 @@ Petting needs no button, and turns back and forth: a click, a drag or the pointe
 never does that, so none of the gestures can be taken for another. On a phone, **Pet** and
 **Give a treat** are in the menu (hold a finger on the buddy).
 
-The menu has everything else: pick a dance move or a routine, switch moves on and off
-(**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, **Climb onto a window** (or **Get down**),
-play hide and seek or **Go fishing**, set a **Timer** or start a focus session, choose the
-character and size, a **Hat** and a **Colour**, add more mates, open **Settings** or **Buddy Studio**,
-and switch wandering, dancing and doing actions on its own, bumping into each other, meeting up to
-dance, gravity, effects, break reminders, always-on-top and click-through on and off.
-Everything is remembered between runs.
+The menu has everything else, and is kept short: about a dozen items, the rest in submenus.
+What the mate does for you comes first: what is next in your reminders, **New reminder...**,
+**Reminders and calendar...** and a **Timer** (or a focus session). Then playing: **Dance!**,
+**Dance** (a move, a routine, the **Moves to use**, a **Dance party** that every mate joins, the
+tempo), **Play** (**Pet** it or **Give a treat**, the toys, sit or nap, its **Actions**, **Climb onto a
+window** or **Get down**) and **Games** (the race, hide and seek, **Go fishing**). Then the mate
+itself: **Character** (and **Buddy Studio**), **Look** (size, a **Hat**, a **Colour**), **Mates** (add
+more, bumping into each other, meeting up to dance) and **Options** (wandering, dancing and doing
+actions on its own, gravity, effects, reminders, break reminders, always-on-top and click-through,
+in groups). Last, **Settings**, **Help** and **Quit**. Everything is remembered between runs.
 
 ### Help inside the app
 
-Right-click a mate and choose **Help...** (or open Buddy Studio's **Help** tab) for a full guide
+Right-click a mate and choose **Help > Help...** (or open Buddy Studio's **Help** tab) for a full guide
 inside the app: getting started, the menu, Settings, adding and making buddies, Buddy Studio,
 exporting, AI prompts and keys, renaming, where every file is on *this* computer, the command
 line, and troubleshooting. It has a search box, and on a phone it is behind the Settings page's
-**Help** button. **About Buddy Studio Desktop...** in the same menu goes straight to the credits.
+**Help** button. **About Buddy Studio Desktop...**, next to it under **Help**, goes straight to the
+credits.
 
 The pages are plain text files in `config/help/`, so a build can rewrite or translate them
 (see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)).
@@ -1061,7 +1064,7 @@ the Godot engine. Sherlock, Dracula and Frankie are chibi versions of three publ
 Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary Shelley's
 *Frankenstein*.
 
-The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
+The same credits are inside the app (right-click a mate > **Help > About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
 In the Android app the About page also links the privacy policy,
 https://friendlyuser.github.io/privacy/pocket-buddies.html (`Credits.PRIVACY_URL`).
