@@ -48,6 +48,12 @@
   reminders off; what the phone refuses; the note for a repeating timer after a tap with the app
   closed meanwhile; asking for leave once, and only with a reminder to notify of; and that the
   preset, the library and its manifest are what the app expects.
+- On an emulated phone (Android 14), in the everyday build (`.github/android/smoke.sh`): the
+  app's manifest has the library's receiver and the permission; a timer is put in the app's
+  reminders, the app is sent to the background and hands it to Android, Android has an alarm
+  waiting, the notification comes with the app out of sight, and a tap on it brings the app to
+  the front with a mate holding up the reminder and the notification gone. In the two runs so
+  far the notification came 44 and 189 seconds after the timer's time.
 - Not tried on a real phone.
 
 ## Unreleased: a hat sways as its mate moves
