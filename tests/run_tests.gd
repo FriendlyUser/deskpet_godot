@@ -169,6 +169,7 @@ func _initialize() -> void:
 	_test_hats_and_colours()
 	_test_hat_sway()
 	_test_gestures()
+	_test_menu_layout()
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
@@ -3074,10 +3075,10 @@ func _test_timers() -> void:
 	_check(timers.of(brain) == null and stage.view.timer == null and not stage.view.shows_timer(), "Cancel the timer: it goes, and its chip")
 	var texts := _menu_texts(stage)
 	var idle := _submenu_texts(stage, Labels.text("menu.timer"))
-	_check(texts.find("Timer") == texts.find("Remind me to take breaks") + 1 and idle == PackedStringArray(["1 minute",
+	_check(texts.find("Timer") == texts.find("Reminders and calendar...") + 1 and idle == PackedStringArray(["1 minute",
 		"3 minutes", "5 minutes", "10 minutes", "15 minutes", "20 minutes", "25 minutes", "30 minutes", "45 minutes", "60 minutes",
 		"", "Tea (4 minutes)", "Pasta (10 minutes)", "Power nap (20 minutes)", "", "Focus session (25 + 5 minutes)"]),
-		"Timer comes after Remind me to take breaks, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
+		"Timer comes with the reminders, at the top of the menu, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
 
 	# Counting is resting: a minute with a timer costs no more drawing than one without, as the chip
 	# is drawn along with the mate's own frames. (The mate is woken before the second minute: awake for
@@ -5346,6 +5347,8 @@ func _test_help() -> void:
 		"bold, code and links")
 	_check(HelpPages.to_bbcode("a point [x, y]") == "a point [lb]x, y[rb]", "stray brackets are shown, not read as tags")
 	_check(HelpPages.to_bbcode("| A | B |\n| --- | --- |\n| 1 | 2 |").begins_with("[table=2][cell][b]A[/b]"), "tables, with a bold header")
+	_check(HelpPages.to_bbcode("- **Play**\n  - **Pet**") == "[indent]•  [b]Play[/b][/indent]\n[indent][indent]◦  [b]Pet[/b][/indent][/indent]",
+		"a point under another (what is in a submenu) is set in further, with a hollow bullet")
 	_check(Credits.line().contains(Credits.EMAIL), "--help names the author and their e-mail address")
 	var licenses: Dictionary = pages[pages.size() - 2]
 	var license_text := str(licenses["text"])
@@ -8984,6 +8987,88 @@ class ReactingCharacter extends CharacterBase:
 		prepared.append(clip)
 
 
+## The right-click menu is short, and grouped: what the buddy does for its user (reminders, the
+## timer) first, then playing, then the buddy itself, then the app; everything else in submenus no
+## more than two deep, and every switch in Options rather than loose in the menu.
+func _test_menu_layout() -> void:
+	print("The right-click menu: short, grouped, reminders first")
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 800.0)
+	app.stages.append(stage)
+	var keeper := app.reminders()
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var top := PackedStringArray()
+	var loose := PackedStringArray()
+	for i in range(popup.item_count):
+		if not popup.is_item_separator(i):
+			top.append(popup.get_item_text(i))
+			if popup.is_item_checkable(i):
+				loose.append(popup.get_item_text(i))
+	var wanted := []
+	for key: String in ["menu.reminders_new", "menu.reminders_open", "menu.timer", "menu.dance", "menu.group_dance", "menu.group_play",
+			"menu.group_games", "menu.character", "menu.group_look", "menu.group_mates", "menu.group_options", "menu.settings",
+			"menu.group_help", "menu.quit"]:
+		wanted.append(Labels.text(key))
+	_check(top == PackedStringArray(wanted), "the menu has these, in this order, and nothing else: %s" % [top])
+	_check(loose.is_empty() and top.size() <= 16, "%d items in all (it had over 40), and no switch among them: %s" % [top.size(), loose])
+	# No deeper than two submenus, and every submenu with something in it.
+	var deepest := [0]
+	var empty := PackedStringArray()
+	var walk := func(each: PopupMenu, depth: int, self_call: Callable) -> void:
+		deepest[0] = maxi(deepest[0], depth)
+		for i in range(each.item_count):
+			var sub := each.get_item_submenu_node(i)
+			if sub != null:
+				if sub.item_count == 0:
+					empty.append(each.get_item_text(i))
+				self_call.call(sub, depth + 1, self_call)
+	walk.call(popup, 0, walk)
+	_check(deepest[0] <= 2 and empty.is_empty(), "submenus go %d deep at most (two is the most), and none is empty: %s" % [deepest[0], empty])
+	# Where things went: each in the group it belongs to.
+	var in_group := {"menu.group_play": ["menu.pet", "menu.treat", "menu.sit", "menu.nap"],
+		"menu.group_dance": ["menu.dance_move", "menu.routine", "menu.moves_to_use", "menu.party", "menu.tempo"],
+		"menu.group_look": ["menu.size"], "menu.group_mates": ["menu.add_mate"],
+		"menu.group_options": ["menu.wander", "menu.reminders", "menu.break_reminder", "menu.always_on_top", "menu.click_through"],
+		"menu.group_help": ["menu.help", "menu.about"]}
+	var astray := PackedStringArray()
+	for group: String in in_group:
+		var inside := _submenu_texts(stage, Labels.text(group))
+		for item: String in in_group[group]:
+			if not inside.has(Labels.text(item)):
+				astray.append("%s not in %s (%s)" % [item, group, inside])
+	_check(astray.is_empty(), "each thing is in its group: %s" % [astray])
+	menu.forget()
+	popup.free()
+	# What is next comes first, greyed: it only tells.
+	var dentist := str(keeper.book.add_timer("Dentist", 25, false, ReminderBook.now())["id"])
+	var first := _menu_first(stage)
+	keeper.book.remove(dentist)
+	_check(first[0] == "Next: Dentist, in 25 min" and first[1], "with a reminder coming up, the menu starts with it, greyed: %s" % [first])
+	# "New reminder..." opens the Reminders window (that it is at its form, with the cursor in the
+	# title, the desktop tour sees in the real app).
+	app.new_reminder()
+	_check(app.reminders_view != null, "New reminder... opens the Reminders window")
+	app.close_reminders()
+	app.stages.erase(stage)
+	stage.window.free()
+	app.free()
+
+
+## The first item of [param stage]'s menu, and whether it is greyed out: [text, disabled].
+func _menu_first(stage: MateStage) -> Array:
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var first := [popup.get_item_text(0), popup.is_item_disabled(0)]
+	menu.forget()
+	popup.free()
+	return first
+
+
 func _test_gestures() -> void:
 	print("Gestures: petting, treats and the old ones, side by side")
 	var app := _quiet_app()
@@ -9620,13 +9705,19 @@ func _test_desktop() -> void:
 	# The settings that go with it.
 	AppSettings.file_path = SCRATCH.path_join("desktop_settings.json")
 	var s := AppSettings.new()
-	_check(not s.ghost and s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
-		"ghost mode off, the full-screen pause and battery saver on, the interface like the screen")
-	s.ghost = true
+	_check(s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
+		"the full-screen pause and battery saver on, the interface like the screen")
+	s.pause_for_fullscreen = false
 	s.ui_scale = 1.5
 	s.save(true)
 	var back := AppSettings.load_from_disk()
-	_check(back.ghost and back.ui_scale == 1.5, "and they are saved")
+	_check(not back.pause_for_fullscreen and back.ui_scale == 1.5, "and they are saved")
+	# "Let every click through" (ghost mode) is gone: no setting (and so no menu item or switch). A
+	# settings file from before still says "ghost": true, and is read as ever, that left out.
+	BuddyConfig.write_json(AppSettings.file_path, {"ghost": true, "wander": false})
+	var older := AppSettings.load_from_disk()
+	_check(not AppSettings.SWITCHES.has("ghost") and not "ghost" in older and not older.wander,
+		"there is no \"Let every click through\" any more, and a settings file that still has it is read as ever")
 	BuddyConfig.write_json(AppSettings.file_path, {"ui_scale": 3.3})
 	_check(AppSettings.load_from_disk().ui_scale == 0.0, "an interface size that is not offered is ignored")
 	AppSettings.file_path = "user://settings.json"

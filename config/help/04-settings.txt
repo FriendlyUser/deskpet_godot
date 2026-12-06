@@ -57,10 +57,10 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 | **Reminders and calendar** | The switch for every reminder, and **Reminders and calendar...**, which opens the window with your reminders and your calendars. |
 @end
 @if perching
-| **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Perch on other windows** (Windows and Linux), **Save power on battery**, **Interface size**, and **Start when I log in**. |
+| **On the desktop** | Always on top, click through empty space, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Perch on other windows** (Windows and Linux), **Save power on battery**, **Interface size**, and **Start when I log in**. |
 @end
 @if not perching
-| **On the desktop** | Always on top, click through empty space, **Let every click through**, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
+| **On the desktop** | Always on top, click through empty space, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Save power on battery**, **Interface size**, and **Start when I log in**. |
 @end
 | **Language** | English, Deutsch (German), Español (Spanish), Français (French), 日本語 (Japanese), 한국어 (Korean), 简体中文 (Simplified Chinese) or 繁體中文 (Traditional Chinese), or **Like the computer**. |
 @if dropped_files

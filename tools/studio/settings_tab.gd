@@ -185,9 +185,6 @@ func _build() -> void:
 		_floor.value_changed.connect(_on_floor_changed)
 		StudioUI.field(window, Labels.text("settings.floor_height"), _floor, 150, 110)
 		window.add_child(StudioUI.note(Labels.text("settings.floor_note")))
-		if TrayIcon.shown:
-			_add_switch(window, "ghost", "menu.ghost")
-			window.add_child(StudioUI.note(Labels.text("settings.ghost_note")))
 		if FullscreenWatch.supported():
 			_add_switch(window, "pause_for_fullscreen", "settings.pause_for_fullscreen")
 			window.add_child(StudioUI.note(Labels.text("settings.pause_note")))

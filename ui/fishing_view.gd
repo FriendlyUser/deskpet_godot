@@ -9,8 +9,7 @@ extends Node
 ## the parts inside it. The two windows meet without overlapping, so nothing is drawn twice, and
 ## which one the system puts on top never matters. A pond's window takes no clicks: they go to
 ## whatever is behind it. Each catch lying about has a small window of its own, of one size, that
-## goes where it goes; it takes clicks on the catch only, and none at all with "Let every click
-## through" on. A catch in a buddy's hands, as it fetches it, is drawn by the buddy's own view
+## goes where it goes; it takes clicks on the catch only. A catch in a buddy's hands, as it fetches it, is drawn by the buddy's own view
 ## ([MateView]), in front of the buddy: its own window hides meanwhile. (Held over the pond, it is
 ## drawn in the pond's window too, at the same place, as the rod is.) (On Windows, where a window's clickable part is also all of it that is drawn, a
 ## click goes through a small hole round the pointer, as for the mates, but only where nothing is
@@ -42,8 +41,6 @@ var _layer: Layer
 var _layer_key := PackedInt64Array()
 # Where full-screen games are (see set_covered).
 var _covered: Array[Rect2i] = []
-# "Let every click through" as it was last frame.
-var _ghost := false
 
 ## While a catch moves, its clickable outline is set again only every this many frames (changing a
 ## window's shape costs the system far more than moving it).
@@ -225,9 +222,6 @@ func _refresh_catches() -> void:
 		if not app.catches.has(caught):
 			(_catches[caught] as Window).queue_free()
 			_catches.erase(caught)
-	var ghost := app.ghost_mode()
-	var reshape := ghost != _ghost
-	_ghost = ghost
 	for caught in app.catches:
 		var window: Window = _catches.get(caught)
 		if window == null:
@@ -245,7 +239,7 @@ func _refresh_catches() -> void:
 			continue
 		if Platform.click_through_clips_drawing():
 			_let_clicks_through(window, catch_drawn.bind(caught))
-		if canvas.shown == caught.serial and not reshape:
+		if canvas.shown == caught.serial:
 			continue
 		var frame := catch_frame(caught)
 		if window.size != frame.size:
@@ -256,19 +250,17 @@ func _refresh_catches() -> void:
 		elif not window.visible:
 			_show_unless_covered(window)  # (let go of by its buddy: shown again where it is)
 		if not Platform.click_through_clips_drawing():
-			_set_clickable(window, canvas, frame, ghost, reshape)
+			_set_clickable(window, canvas, frame)
 		if canvas.shown != caught.serial:
 			canvas.shown = caught.serial
 			_redraw(window)
 
 
-# Off Windows: only the catch itself takes clicks, and none at all with "Let every click through"
-# on. While it moves, its outline is set only every SHAPE_EVERY frames.
-func _set_clickable(window: Window, canvas: CatchCanvas, frame: Rect2i, ghost: bool, now: bool) -> void:
-	if window.mouse_passthrough != ghost:
-		window.mouse_passthrough = ghost
+# Off Windows: only the catch itself takes clicks. While it moves, its outline is set only every
+# SHAPE_EVERY frames.
+func _set_clickable(window: Window, canvas: CatchCanvas, frame: Rect2i) -> void:
 	var caught := canvas.caught
-	if ghost or (not now and not caught.asleep and caught.serial - canvas.shaped < SHAPE_EVERY):
+	if not caught.asleep and caught.serial - canvas.shaped < SHAPE_EVERY:
 		return
 	canvas.shaped = caught.serial
 	var outline := caught.corners_now()
@@ -327,8 +319,7 @@ static func catch_frame(caught: FishingCatch) -> Rect2i:
 
 ## On Windows: a small hole round the pointer while it is over [param window] but not over what is
 ## drawn there ([param drawn_of] gives it, only then: boxes in screen pixels, snug round each part),
-## for clicks to fall through (see the top); with "Let every click through" on, wherever the pointer
-## is. None once the pointer has left it. As for the mates, the hole is HOLE_POINTS across on the
+## for clicks to fall through (see the top). None once the pointer has left it. As for the mates, the hole is HOLE_POINTS across on the
 ## screen's scale, and moves in steps of 8 pixels; but it is cut back to keep clear of every box it
 ## would reach, so it never takes a bite out of the pond, the rod or a catch.
 func _let_clicks_through(window: Window, drawn_of: Callable) -> void:
@@ -337,15 +328,14 @@ func _let_clicks_through(window: Window, drawn_of: Callable) -> void:
 	var polygon := PackedVector2Array()
 	if Rect2(Vector2.ZERO, Vector2(window.size)).has_point(pointer):
 		var drawn: Array[Rect2] = drawn_of.call()
-		if _ghost or not drawn.any(func(box: Rect2) -> bool: return box.has_point(on_screen)):
+		if not drawn.any(func(box: Rect2) -> bool: return box.has_point(on_screen)):
 			var side := roundi(MateStage.HOLE_POINTS * maxf(Platform.screen_scale(window.current_screen), 1.0))
 			var grid := 8
 			@warning_ignore("integer_division")
 			var corner := Vector2i(roundi(pointer.x - side / 2.0) / grid * grid, roundi(pointer.y - side / 2.0) / grid * grid)
 			var hole := Rect2(Vector2(corner), Vector2(side, side))
-			if not _ghost:
-				for box in drawn:
-					hole = hole_beside(hole, Rect2(box.position - Vector2(window.position), box.size), pointer)
+			for box in drawn:
+				hole = hole_beside(hole, Rect2(box.position - Vector2(window.position), box.size), pointer)
 			var from := Vector2i(hole.position.ceil())
 			polygon = MateStage.keyhole(window.size, Rect2i(from, Vector2i(hole.end.floor()) - from))
 	if polygon != window.mouse_passthrough_polygon:

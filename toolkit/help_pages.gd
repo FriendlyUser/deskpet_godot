@@ -263,6 +263,9 @@ static func to_bbcode(markdown: String) -> String:
 			out.append("[font_size=19][color=%s][b]%s[/b][/color][/font_size]" % [HEADING_COLOR, _inline(line.substr(3))])
 		elif line.begins_with("- "):
 			out.append("[indent]•  %s[/indent]" % _inline(line.substr(2)))
+		elif line.begins_with("  - "):
+			# (A point under the one above it: what is in a submenu of the menu, say.)
+			out.append("[indent][indent]◦  %s[/indent][/indent]" % _inline(line.substr(4)))
 		else:
 			out.append(_inline(line))
 	if not table.is_empty():

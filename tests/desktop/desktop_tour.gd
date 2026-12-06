@@ -225,13 +225,10 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 3])
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens up there")
 	var popup: PopupMenu = menu.get("_popup")
-	var get_down := -1
-	for i in range(popup.item_count):
-		if popup.get_item_text(i) == Labels.text("menu.get_down"):
-			get_down = i
-	_check(get_down >= 0, "and offers Get down")
-	if get_down >= 0:
-		popup.id_pressed.emit(popup.get_item_id(get_down))
+	var get_down := _find_item(popup, Labels.text("menu.get_down"))
+	_check(not get_down.is_empty(), "and offers Get down")
+	if not get_down.is_empty():
+		_press_item(get_down)
 	await _close(menu)
 	var on_floor := func() -> bool:
 		return not brain.perched() and absf(brain.foot_y - brain.floor_y) < 1.0 and brain.state != MateBrain.State.FALL
@@ -241,18 +238,15 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 3])
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens on the floor")
 	popup = menu.get("_popup")
-	var climb := -1
-	for i in range(popup.item_count):
-		if popup.get_item_text(i) == Labels.text("menu.climb"):
-			climb = i
-	_check(climb >= 0, "and offers Climb onto a window")
+	var climb := _find_item(popup, Labels.text("menu.climb"))
+	_check(not climb.is_empty(), "and offers Climb onto a window")
 	var climbed := [false]
 	var watch_climb := func() -> void:
 		if brain.state == MateBrain.State.CLIMB:
 			climbed[0] = true
 	process_frame.connect(watch_climb)
-	if climb >= 0:
-		popup.id_pressed.emit(popup.get_item_id(climb))
+	if not climb.is_empty():
+		_press_item(climb)
 	await _close(menu)
 	_input(["move", 5, 5])
 	_check(await _until(func() -> bool: return brain.perched() and brain.ledge_id() == 7, 20.0) and climbed[0],
@@ -290,10 +284,7 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 3])
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	var popup: PopupMenu = menu.get("_popup")
-	var sub: PopupMenu = null
-	for i in range(popup.item_count):
-		if popup.get_item_text(i) == Labels.text("menu.timer"):
-			sub = popup.get_item_submenu_node(i)
+	var sub := _find_submenu(popup, Labels.text("menu.timer"))
 	var one := -1
 	if sub != null:
 		for i in range(sub.item_count):
@@ -503,27 +494,69 @@ func _aside_for_games(stage: MateStage) -> void:
 ## Picks [param item] in the submenu called [param submenu] of the open [param menu], as a click on
 ## it would; true if there was such an item.
 func _choose(menu: MateMenu, submenu: String, item: String) -> bool:
-	var popup: PopupMenu = menu.get("_popup")
-	for i in range(popup.item_count):
-		var sub := popup.get_item_submenu_node(i)
-		if sub != null and popup.get_item_text(i) == submenu:
-			for k in range(sub.item_count):
-				if sub.get_item_text(k) == item:
-					sub.id_pressed.emit(sub.get_item_id(k))
-					return true
+	var sub := _find_submenu(menu.get("_popup"), submenu)
+	if sub != null:
+		for k in range(sub.item_count):
+			if sub.get_item_text(k) == item:
+				sub.id_pressed.emit(sub.get_item_id(k))
+				return true
 	return false
 
 
 ## True if [param item] is ticked in the submenu called [param submenu] of the open [param menu].
 func _ticked(menu: MateMenu, submenu: String, item: String) -> bool:
-	var popup: PopupMenu = menu.get("_popup")
+	var sub := _find_submenu(menu.get("_popup"), submenu)
+	if sub != null:
+		for k in range(sub.item_count):
+			if sub.get_item_text(k) == item:
+				return sub.is_item_checked(k)
+	return false
+
+
+## Every item of [param popup] and of its submenus, all the way down: the menu is grouped into
+## submenus, and what is looked for may be in any of them.
+func _menu_items(popup: PopupMenu) -> PackedStringArray:
+	var texts := PackedStringArray()
+	for i in range(popup.item_count):
+		texts.append(popup.get_item_text(i))
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null:
+			texts.append_array(_menu_items(sub))
+	return texts
+
+
+## The submenu called [param name] in [param popup] or in one of its submenus, or null.
+func _find_submenu(popup: PopupMenu, name: String) -> PopupMenu:
 	for i in range(popup.item_count):
 		var sub := popup.get_item_submenu_node(i)
-		if sub != null and popup.get_item_text(i) == submenu:
-			for k in range(sub.item_count):
-				if sub.get_item_text(k) == item:
-					return sub.is_item_checked(k)
-	return false
+		if sub == null:
+			continue
+		if popup.get_item_text(i) == name:
+			return sub
+		var deeper := _find_submenu(sub, name)
+		if deeper != null:
+			return deeper
+	return null
+
+
+## Where the item [param text] (not a submenu) is in [param popup] or its submenus: [the menu it is
+## in, its index there], or [] when it is nowhere.
+func _find_item(popup: PopupMenu, text: String) -> Array:
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub == null and popup.get_item_text(i) == text:
+			return [popup, i]
+		if sub != null:
+			var found := _find_item(sub, text)
+			if not found.is_empty():
+				return found
+	return []
+
+
+## Picks the item [param found] (from [method _find_item]), as a click on it would.
+func _press_item(found: Array) -> void:
+	var owner: PopupMenu = found[0]
+	owner.id_pressed.emit(owner.get_item_id(found[1]))
 
 
 ## The last frame drawn in [param stage]'s window, and where its hat sits on its head in it: the
@@ -564,8 +597,7 @@ func _hats_and_colours(stage: MateStage, menu: MateMenu, resting: int) -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	var popup: PopupMenu = menu.get("_popup")
 	var items := PackedStringArray()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.hat") in items and Labels.text("menu.colour") in items, "and offers Hat and Colour")
 	var tall := stage.window.size.y
 	_check(_choose(menu, Labels.text("menu.hat"), Labels.text("hat.party")), "Hat > Party hat")
@@ -718,8 +750,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "a right-click opens the menu")
 	var popup: PopupMenu = menu.get("_popup")
 	var items := PackedStringArray()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	for wanted in ["menu.dance", "menu.actions", "menu.break_reminder", "menu.settings", "menu.help", "menu.quit"]:
 		_check(Labels.text(wanted) in items, "the menu has %s" % Labels.text(wanted))
 	var popup_id := popup.get_instance_id()
@@ -746,8 +777,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens again")
 	popup = menu.get("_popup")  # (made afresh each time it opens)
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.seek_play") in items, "and offers Play hide and seek")
 	_check(await _close(menu), "and it closes")
 	_check(_app.start_hide_and_seek(stage), "a game of hide and seek starts")
@@ -777,8 +807,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "a right-click on a bush opens the hiding mate's menu")
 	popup = menu.get("_popup")
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.seek_stop") in items and not Labels.text("menu.dance") in items,
 		"with Stop hide and seek in it, and nothing that would give it away")
 	_check(await _close(menu), "and it closes")
@@ -805,8 +834,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	popup = menu.get("_popup")
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.fish") in items, "and offers Go fishing")
 	_check(await _close(menu), "and it closes")
 	_check(_app.start_fishing(stage), "the mate goes fishing")
@@ -902,8 +930,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	popup = menu.get("_popup")
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.stick") in items and Labels.text("menu.bed") in items and Labels.text("menu.trampoline") in items,
 		"and offers the stick, the bed and the trampoline")
 	_check(await _close(menu), "and it closes")
@@ -1124,11 +1151,13 @@ func _run() -> void:
 	_check(keeper.showing.is_empty() and keeper.book.reminders.is_empty(), "and answered")
 	# The window with the calendar.
 	keeper.book.add_date("Tour date", ReminderBook.now() + 3 * 3600, "daily", ReminderBook.now())
-	_app.open_reminders()
+	_app.new_reminder()  # (what "New reminder..." does, first in a mate's menu)
 	var reminders_window := _app.get("_reminders_holder") as Window
 	_check(reminders_window != null and _app.reminders_view != null
 		and await _until(func() -> bool: return reminders_window.visible and _on_screen(reminders_window) > 0.9, 5.0),
 		"the Reminders window opens, and reaches the screen whole")
+	_check(await _until(func() -> bool: return _app.reminders_view.title_edit.has_focus(), 2.0),
+		"opened for a new reminder, the cursor is in its title, ready to type")
 	var view := _app.reminders_view
 	_check(view.day_buttons.size() == 42 and view.coming_list.item_count >= 1 and view.own_list.item_count == 1
 		and view.month_label.text == ReminderText.month(view.shown_year, view.shown_month) and view.master_switch.button_pressed,

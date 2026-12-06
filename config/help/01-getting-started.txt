@@ -7,7 +7,7 @@
 - **Meet your buddy.** It drops in at the bottom of your screen. Click it to say hello.
 - **Make it dance.** Double-click it. Double-click again to stop.
 - **Pick it up.** Drag it anywhere, then let go: it falls back to the floor, or you can throw it.
-- **Open the menu.** Right-click it. Everything else is in there: dance moves, the tempo, which character it is, its size, more buddies, Settings, this help, and Quit.
+- **Open the menu.** Right-click it. Everything else is in there, in a few groups: dancing and playing, which character it is, how it looks, more buddies, the options, Settings, this help, and Quit.
 - **Change who it is.** Right-click > **Character**, and pick another buddy. Remix the DJ, Kori the ice cube, Ember the fireball, the Lightbulb, Sherlock the detective, Dracula the vampire, Pebble the penguin, Scarecrow and his crow, Jester the court jester, Frankie the little monster, Lark the bard, Rowan the swordsman, Biscuit the corgi puppy, Twiga the baby giraffe, Kibo the baby gorilla, Mochi the calico cat, Hana the anime girl and Panda, the panda a new mate starts as, come with the app (unless this build chose otherwise).
 
 ## Make one of your own
