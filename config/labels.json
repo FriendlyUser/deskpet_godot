@@ -240,7 +240,6 @@
   "studio.copy": "Copy to clipboard",
   "studio.delete": "Delete...",
   "studio.delete_confirm": "Move \"{name}\" to the recycle bin?\n{folder}",
-  "studio.done_created": "Created {name} in {folder}.",
   "studio.done_deleted": "Moved {name} to the recycle bin.",
   "studio.done_renamed": "Renamed to {name}.",
   "studio.drop_hint": "Tip: drag pictures, GIFs, folders or ZIP files onto this window to add them.",

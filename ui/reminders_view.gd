@@ -444,9 +444,8 @@ func pick_day(day: int) -> void:
 	picked_day = day
 	if day >= 0:
 		var date := IcsReader.date_of_day(day)
-		if date.x != shown_year or date.y != shown_month:
-			shown_year = date.x
-			shown_month = date.y
+		shown_year = date.x
+		shown_month = date.y
 	refresh()
 
 
@@ -461,7 +460,7 @@ func _show_coming() -> void:
 		list = book.upcoming(now, DAYS_AHEAD, MOST_LISTED)
 	coming_list.clear()
 	for what in list:
-		var line := "%s   %s" % [ReminderText.when(what, now), str(what["title"]) if str(what["title"]) != "" else Labels.text("remind.no_title")]
+		var line := "%s   %s" % [ReminderText.when(what, now), ReminderText.title(what)]
 		if str(what["calendar"]) != "":
 			line += "   (%s)" % what["calendar"]
 		coming_list.add_item(line)
@@ -581,8 +580,13 @@ func try_who() -> void:
 
 # ---- The form for a new reminder ----------------------------------------------------------------
 
+# The kind of reminder picked in the form (one of FORM_KINDS).
+func _form_kind() -> String:
+	return FORM_KINDS[clampi(kind_option.selected, 0, FORM_KINDS.size() - 1)]
+
+
 func _show_form_rows() -> void:
-	var kind: String = FORM_KINDS[clampi(kind_option.selected, 0, FORM_KINDS.size() - 1)]
+	var kind := _form_kind()
 	_minutes_row.visible = kind != "date"
 	for row in _date_rows:
 		row.visible = kind == "date"
@@ -607,7 +611,7 @@ func _show_form_day() -> void:
 func add_from_form() -> String:
 	if book == null:
 		return "no_book"
-	var kind: String = FORM_KINDS[clampi(kind_option.selected, 0, FORM_KINDS.size() - 1)]
+	var kind := _form_kind()
 	var now := _now()
 	var link := link_edit.text.strip_edges()
 	if link == "https://" or link == "http://":
@@ -617,7 +621,7 @@ func add_from_form() -> String:
 		if kind == "date":
 			var date := IcsReader.date_of_day(_form_day())
 			var when := IcsReader.at(date.x, date.y, date.z, int(hour_spin.value), int(minute_spin.value))
-			result = book.add_date(title_edit.text, when, ReminderBook.REPEATS[clampi(repeat_option.selected, 0, 5)], now, link)
+			result = book.add_date(title_edit.text, when, ReminderBook.REPEATS[clampi(repeat_option.selected, 0, ReminderBook.REPEATS.size() - 1)], now, link)
 		else:
 			result = book.add_timer(title_edit.text, int(minutes_spin.value), kind == "every", now, link)
 	if result["problem"] != "":

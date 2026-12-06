@@ -385,7 +385,6 @@
   "studio.copy": "复制到剪贴板",
   "studio.delete": "删除...",
   "studio.delete_confirm": "要将“{name}”移到回收站吗？\n{folder}",
-  "studio.done_created": "已在 {folder} 中创建 {name}。",
   "studio.done_deleted": "已将 {name} 移到回收站。",
   "studio.done_renamed": "已重命名为 {name}。",
   "studio.drop_hint": "提示：把图片、GIF、文件夹或 ZIP 文件拖到此窗口即可添加。",

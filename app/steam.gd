@@ -298,12 +298,6 @@ func owns_dlc(dlc_id: int) -> bool:
 	return bool(_call("isDLCInstalled", [dlc_id], false))
 
 
-## Shows Steam's progress popup for an achievement that is not unlocked yet ("47/100").
-func show_progress(api_name: String, progress: int, goal: int) -> void:
-	if running and _has("indicateAchievementProgress"):
-		_call("indicateAchievementProgress", [api_name, progress, goal])
-
-
 # ---- Rich presence -------------------------------------------------------------------------
 
 ## Tells the player's friends what they are doing: [param token] names one of the texts in the

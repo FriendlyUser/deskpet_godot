@@ -385,7 +385,6 @@
   "studio.copy": "Copier dans le presse-papiers",
   "studio.delete": "Supprimer...",
   "studio.delete_confirm": "Mettre « {name} » à la corbeille ?\n{folder}",
-  "studio.done_created": "Compagnon {name} créé dans {folder}.",
   "studio.done_deleted": "{name} est maintenant dans la corbeille.",
   "studio.done_renamed": "Renommé en {name}.",
   "studio.drop_hint": "Astuce : fais glisser des images, des GIF, des dossiers ou des fichiers ZIP sur cette fenêtre pour les ajouter.",

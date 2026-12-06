@@ -385,7 +385,6 @@
   "studio.copy": "클립보드에 복사",
   "studio.delete": "삭제...",
   "studio.delete_confirm": "‘{name}’ 버디를 휴지통으로 옮길까요?\n{folder}",
-  "studio.done_created": "{folder}에 {name} 버디를 만들었어요.",
   "studio.done_deleted": "{name} 버디를 휴지통으로 옮겼어요.",
   "studio.done_renamed": "이름을 바꿨어요: {name}",
   "studio.drop_hint": "팁: 이미지, GIF, 폴더, ZIP 파일을 이 창에 끌어다 놓으면 추가할 수 있어요.",

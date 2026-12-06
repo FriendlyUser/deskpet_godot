@@ -596,7 +596,6 @@ const DEFAULTS := {
 	"studio.duplicate_title": "Copy of {name}",
 	"studio.delete_confirm": "Move \"{name}\" to the recycle bin?\n{folder}",
 	"studio.read_only": "{name} lives in a read-only place. Make an editable copy first.",
-	"studio.done_created": "Created {name} in {folder}.",
 	"studio.done_renamed": "Renamed to {name}.",
 	"studio.done_deleted": "Moved {name} to the recycle bin.",
 	"studio.drop_hint": "Tip: drag pictures, GIFs, folders or ZIP files onto this window to add them.",
@@ -829,13 +828,6 @@ static func _raw(key: String, fallback: String) -> String:
 	if fallback != "":
 		return fallback
 	return key
-
-
-## What [param key] says before anything renames it: its translation in the language in use, or
-## its English default ([method default_text]).
-static func base_text(key: String) -> String:
-	var translated: Variant = _translation.get(key)
-	return translated if translated is String else default_text(key)
 
 
 # ---- Languages -------------------------------------------------------------------------------

@@ -86,7 +86,7 @@ func _button(parent: Container, what: String) -> Button:
 ## and [param snooze_minutes] what "remind me again" waits.
 func fill(what: Dictionary, buddy: String, now: int, more: int, snooze_minutes: int) -> void:
 	name_label.text = Labels.text("remind.prompt_title", {"name": buddy})
-	title_label.text = str(what["title"]) if str(what["title"]) != "" else Labels.text("remind.no_title")
+	title_label.text = ReminderText.title(what)
 	var soon := ReminderText.how_soon(int(what["start"]), now)
 	var when := ReminderText.when(what, now)
 	if what["kind"] == ReminderBook.KIND_TIMER:

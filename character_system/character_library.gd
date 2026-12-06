@@ -26,9 +26,6 @@ const BUILT_IN_ID := "remix"
 const DEFAULT_ID := "panda"
 ## The characters that ship with the app.
 const APP_FOLDER := "res://characters"
-## The user's own characters, out of the box. The folder actually used for new characters is
-## [code]characters_save_to[/code] in [BuddyConfig] (see [method save_folder]).
-const USER_FOLDER := "user://characters"
 ## The script a drawn character's folder must contain.
 const DRAWN_SCRIPT := "character.gd"
 

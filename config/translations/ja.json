@@ -385,7 +385,6 @@
   "studio.copy": "クリップボードにコピー",
   "studio.delete": "削除...",
   "studio.delete_confirm": "「{name}」をごみ箱に移動しますか？\n{folder}",
-  "studio.done_created": "{folder} に {name} を作成しました。",
   "studio.done_deleted": "{name} をごみ箱に移動しました。",
   "studio.done_renamed": "名前を {name} に変更しました。",
   "studio.drop_hint": "ヒント：画像、GIF、フォルダー、ZIP ファイルをこのウィンドウにドラッグすると追加できます。",

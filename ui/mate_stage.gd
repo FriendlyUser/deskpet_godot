@@ -536,7 +536,8 @@ func _body_rect() -> Rect2:
 
 
 ## The rectangle around the character where it is seen: in screen pixels on the desktop, in the
-## window's own inside a room. ([Reminders] holds its note up above it.)
+## window's own inside a room. (What shows above its head is not in it: see
+## [method body_and_above_on_screen].)
 func body_on_screen() -> Rect2i:
 	var body := _body_rect()
 	body.position += view.origin  # (zero inside a room)
