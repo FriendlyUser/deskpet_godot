@@ -85,9 +85,13 @@ everything needed to make, change, brand and ship buddies of your own:
 - **Sounds and colours**: a buddy plays a short sound when it has something to tell you: a
   reminder, a timer that is up, a break. Four come with the app (**Chime**, **Alarm**, **Eating**
   and **Sleeping**), you can add sound files of your own (WAV, OGG or MP3), and a reminder or a
-  calendar can have a sound of its own, or none. **Play sounds** (on the Settings page, and
+  calendar can have a sound of its own, or none. Your own sounds are kept in a folder beside the
+  settings, or read from any folder you choose (**Choose a folder...** on a computer): what is
+  in it is listed, **Scan again** reads it again, and the app never removes or replaces a file
+  in a folder you chose. **Play sounds** (on the Settings page, and
   **Sounds** under Options in a buddy's menu) turns them all off, and there is a volume. A
-  reminder or a calendar also has one of eight colours: its note is drawn in it, with a dot of
+  reminder or a calendar also has a colour, one of eight or any colour of your own (**Custom
+  colour...** opens a colour picker): its note is drawn in it, with a dot of
   it in the lists. Each sound is played by a copy of the app that starts for it and quits again,
   so the app itself still keeps no sound output open. On computers and Android.
 - **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,
@@ -571,7 +575,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **Timers** | How long a focus session's stretches of focus and its breaks last (**Focus for** and **Then a break of**). |
 | **Reminders and calendar** | The switch for every reminder (your own, and the events of your calendars), and **Reminders and calendar...**, which opens the window they are made in. |
-| **Sounds** | **Play sounds**, the **Volume**, the usual sound for reminders, for timers and for breaks (each with **Play**), and **Your own sounds**: **Add a sound...**, **Play**, **Remove** and **Open folder**. |
+| **Sounds** | **Play sounds**, the **Volume**, the usual sound for reminders, for timers and for breaks (each with **Play**), and **Your own sounds**: the folder they are read from, with **Choose a folder...** (on a computer), **Use the usual folder** (while another is chosen), **Scan again** and **Open folder**; and the sounds in it, with **Add a sound...**, **Play** and **Remove**. In a folder you chose there is no **Remove**, and **Add a sound...** never replaces a different file of the same name. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
 | **Language** | English, Deutsch, Español, Français, 日本語, 한국어, 简体中文, 繁體中文, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -692,7 +696,8 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
   reminder_book.gd     what there is to be reminded of (timers, dates, calendars), what is due
                        and what is coming up; saved in reminders.json
   sounds.gd            the sounds of reminders, timers and breaks: which one, how loud, the
-                       user's own sound files, and starting the copy of the app that plays one
+                       user's own sound files and the folder they are read from, and starting
+                       the copy of the app that plays one
   sound_helper.gd, boot.gd
                        that copy: it plays one sound and quits (--play-sound)
   ics_reader.gd        reads calendar files (.ics): events, how they repeat, time zones
@@ -750,7 +755,8 @@ ui/                    the windows: one MateStage per mate, its MateView, the me
   reminder_prompt.gd, reminders_view.gd
                        the note a mate holds up, and the Reminders window (the month, what is
                        coming up, the user's reminders and calendars)
-  reminder_colours.gd  the eight colours a reminder or a calendar can have
+  reminder_colours.gd  the colours a reminder or a calendar can have: eight, and any colour
+                       of the user's own
   fishing_view.gd, fishing_art.gd
                        the pond and the catches, each in a window of its own, and how they,
                        the rod, the line and the float are drawn
@@ -847,7 +853,8 @@ ever sent), saving settings (automatically and by hand), choosing where characte
 Buddy Studio and its Settings page (built without a screen), and adding, updating, replacing
 and unzipping buddies, the files a phone's file picker hands over, the inbox, that damaged
 downloads leave nothing behind, the sounds (which one plays for what, the volume and the switch,
-a user's own sound files, a note ringing again) and that the app itself keeps the "Dummy" audio
+a user's own sound files and the folder they are read from, a note ringing again), a reminder's
+colour (one of the eight, or one from the colour picker) and that the app itself keeps the "Dummy" audio
 driver: only the two scripts of the copy that plays a sound may use Godot's audio classes. They
 also check that what the app is done with
 is freed while it runs: the brain of a mate taken away, and a fishing trip that is over. The exit

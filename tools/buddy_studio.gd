@@ -89,6 +89,7 @@ func _ready() -> void:
 		StudioUI.make_window_ordinary(get_window(), Labels.text("app.studio_title"), Vector2i(1280, 820))
 	if settings == null:
 		settings = AppSettings.load_from_disk()
+		Sounds.chosen = settings.sounds_folder
 	if not hosted:
 		Labels.use_language(Labels.resolve(settings.language))
 	theme = StudioUI.make_theme(Platform.inside_window())

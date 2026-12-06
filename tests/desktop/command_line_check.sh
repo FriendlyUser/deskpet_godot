@@ -142,6 +142,10 @@ run 0 "--help lists --timer" "--timer <minutes>" -- --help
 # the one the checks run on may be, Godot falls back to no output and the copy still ends well.
 run 0 "--help lists --play-sound" "--play-sound <file>" -- --help
 run 0 "--play-sound plays a sound that comes with the app, and quits" "-" -- --play-sound res://sounds/chime.wav --volume 0.5
+# (One of the user's own, as from a folder they chose for their sounds: any folder, a space in its name.)
+mkdir -p "$OUT/my sounds"
+cp sounds/chime.wav "$OUT/my sounds/Tour bell.wav"
+run 0 "--play-sound plays a sound of the user's own from a folder of theirs, and quits" "-" -- --play-sound "$OUT/my sounds/Tour bell.wav" --volume 0.5
 run 1 "--play-sound with a file that is not there is a problem (exit 1)" "is not a sound that can be played" -- --play-sound /no/such/sound.wav
 run 1 "--play-sound with a file that is not a sound is a problem (exit 1)" "is not a sound that can be played" -- --play-sound "$OUT/cli picture.png"
 run 2 "--play-sound without a file is refused (exit 2)" "needs a sound file" -- --play-sound

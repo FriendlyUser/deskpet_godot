@@ -400,10 +400,21 @@ The feature id is `reminders` (in `Features` and `buddy_config.json`); the playe
   month. It is plain GDScript, not an editor plugin, so nothing in `project.godot` enables it.
   The copy has one fix: weekdays use `posmod(..., 7)`, because `% 7` went negative for the first
   years of each century. Its README says so; keep that note if the library is updated.
-- **Colours.** A reminder and a calendar each have a `"colour"`, one of the eight ids of
-  **`ReminderColours`** (`ui/reminder_colours.gd`; gold when none or unknown). An occurrence
+- **Colours.** A reminder and a calendar each have a `"colour"`: one of the eight ids of
+  **`ReminderColours`** (`ui/reminder_colours.gd`; gold when none or unknown), or a colour of
+  the user's own, `"#rrggbb"` in lower case. An occurrence
   does not carry it: `ReminderBook.colour_of(what)` looks it up as the note is shown, so a
   change shows at once. `ReminderBook.set_look(id, colour, sound)` changes either.
+  - `ReminderColours.checked(value)` is what is kept: the id, `"#RRGGBB"` in lower case, or
+    gold. `"#ffd166"` stays `"#ffd166"`: it is not turned into `"gold"`.
+  - Each list of colours in `RemindersView` ends with **Custom colour...**
+    (`ask_custom_colour`), which opens `StudioUI.ask_colour`: a `ColorPicker` with no alpha, no
+    intensity, no swatches and no screen sampler. The list goes back to the colour it had, and
+    only **OK** chooses (`take_custom_colour`). A custom colour is listed only while it is the
+    one chosen.
+  - `ReminderPrompt` draws the border in the colour as chosen, and the top line's words in
+    `ReminderColours.readable(colour)`: mixed with white until its luma is `TEXT_LUMA` (140).
+    The eight are above that and unchanged.
 - **Checks.** `_test_calendar_files`, `_test_reminder_book` and `_test_reminders` in
   `tests/run_tests.gd`, and an inline block in the tour (a real note above a mate, answered with
   the mouse). Calendar files for the checks are written by the tests themselves.
@@ -432,7 +443,7 @@ feature is in the build, the system can play, and the build has something to pla
     the system has let go of them.
 - **Which sound.** A choice is `""` (`Sounds.USUAL`: the usual sound of its kind), `"none"`,
   one of `BUILT_IN` (`chime`, `alarm`, `eating`, `sleeping`: `res://sounds/<id>.wav`) or
-  `"file:<name>"`, a file in `user://sounds` (`OWN`). The kinds are `reminder`, `timer` and
+  `"file:<name>"`, a file in the folder in use (`OWN`). The kinds are `reminder`, `timer` and
   `break`, each with a usual sound in `AppSettings` (`reminder_sound`, `timer_sound`,
   `break_sound`). A reminder or a calendar has a `"sound"` of its own in the book
   (`ReminderBook.sound_of`); timers and breaks always play the usual one. A choice whose file
@@ -440,6 +451,22 @@ feature is in the build, the system can play, and the build has something to pla
 - **The player's own files**: WAV, Ogg Vorbis or MP3, 10 MB at most, 50 listed.
   `Sounds.add_file()` reads the file as a sound first (`SoundHelper.stream_from`) and refuses
   one that is not, then copies it. They are data: nothing is loaded from them but audio.
+- **Which folder.** `Sounds.folder_in_use()` is where they are read from, at its top level
+  only, each time a list is filled (nothing is cached).
+  - `Sounds.folder` is the usual one, `user://sounds`. `Sounds.chosen` is a folder the user
+    chose, or `""`. It is the setting `AppSettings.sounds_folder` (a whole path,
+    `Sounds.checked_folder`), which `BuddyDesktopApp` passes on as it starts and in
+    `apply_settings()`, and the Settings page when it is changed there (`set_sounds_folder`).
+  - A chosen folder that is not there is not used and not made: `chosen_gone()` is true, the
+    usual folder is used, and the setting is kept.
+  - In a chosen folder the files are the user's: `remove_file()` always returns false, and
+    `add_file()` never writes over a file. A different file of the same name gives the
+    problem `"exists"`; the same file gives the choice and writes nothing. The usual folder
+    works as before (a file of the same name is replaced).
+  - **Scan again** (`SettingsTab.scan_sounds`) fills the card again and emits
+    `AppSettings.changed`, which is what the other lists of sounds listen to.
+  - The copy that plays a sound is handed the file's path, so a chosen folder needs nothing
+    from it.
 - **Who rings.**
   - `Reminders._ring()` as a note opens, and `_ring_again()` every `RING_EVERY` (180 s) while
     it is unanswered, `MOST_RINGS` (5) in all: not while the player is away, and at once when
@@ -449,12 +476,15 @@ feature is in the build, the system can play, and the build has something to pla
     (a click on the mate, **Stop**, a snooze).
 - **The four sounds** are written by `sounds/_source/make_sounds.py` (sine waves and noise;
   the same files every run). Godot imports them as `AudioStreamWAV`.
-- **Checks.** `_test_sounds` and `_test_sounds_in_the_app` in `tests/run_tests.gd`. They never
+- **Checks.** `_test_sounds`, `_test_sounds_folder`, `_test_custom_colours`,
+  `_test_sounds_in_the_app`, `_test_sounds_folder_in_the_app` and
+  `_test_colour_picker_in_the_app` in `tests/run_tests.gd`. They never
   play anything: `Sounds.heard()` is false without a screen, and `Sounds.player` is a hook that
   is handed the file and the volume instead. The tour (which has a screen) lets a timer ring
   and checks that a copy starts, is gone when the mate is clicked, and that one left alone quits
-  by itself. `command_line_check.sh` runs the copy for each of the four sounds, and its bad
-  inputs.
+  by itself; it also plays a file from a chosen folder, and opens the colour picker in a real
+  window. `command_line_check.sh` runs the copy for each of the four sounds, for a file in a
+  folder of the user's, and its bad inputs.
 
 ---
 

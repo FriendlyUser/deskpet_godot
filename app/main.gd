@@ -196,6 +196,7 @@ func _ready() -> void:
 	# Android try-out in CI, Godot 4.8), and the frame-rate cap already keeps the room calm.
 	OS.low_processor_usage_mode = not Platform.is_mobile()
 	Platform.interface_scale = settings.ui_scale
+	Sounds.chosen = settings.sounds_folder
 	_watch_settings()
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
@@ -1390,11 +1391,12 @@ func close_reminders() -> void:
 
 ## Passes on the settings that something other than [AppSettings] has to know about: the
 ## tempo to the clock, the frame rate and the interface size, "always on top" and the taskbar to
-## the windows, and the language to [Labels]. (The rest are read from [member settings] as they
+## the windows, the folder of the user's own sounds to [Sounds], and the language to [Labels]. (The rest are read from [member settings] as they
 ## are needed.) Called after any setting changed ([signal AppSettings.changed]).
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
+	Sounds.chosen = settings.sounds_folder
 	_update_frame_rate()
 	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
 		Platform.interface_scale = settings.ui_scale

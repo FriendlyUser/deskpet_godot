@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased: any colour for a reminder, and a folder of your own for your sounds
+
+### Added
+- **A colour of your own for a reminder or a calendar.** Wherever a colour is chosen (the form
+  for a new reminder, **Its colour** for the reminder picked and for the calendar picked), the
+  list now ends with **Custom colour...**, which opens Godot's colour picker. The colour picked
+  is then listed as **Custom (#12abef)**, with a dot of it. It is kept in `reminders.json` as
+  `"#rrggbb"`; the eight colours are kept by name as before, and a file from before reads the
+  same. A colour of your own that happens to be one of the eight stays a colour of your own.
+- **A folder of your own for your sounds.** The **Sounds** card of the Settings page shows the
+  folder your own sounds are read from, and on a computer **Choose a folder...** reads them from
+  any folder of yours instead: the WAV, OGG and MP3 files at its top, with the same limits as
+  before (10 MB each, 50 listed). **Use the usual folder** goes back to the one beside the
+  settings. Nothing is copied or moved when the folder changes. The choice is the new setting
+  `sounds_folder` in `settings.json` (`""` is the usual folder).
+- **Scan again**, on the same card, reads the folder again, so that a file put into it by hand
+  (or taken out) shows on the card and in every list of sounds at once.
+
+### Changed
+- **A dark colour of your own stays readable on the note.** The note's border, and the dots in
+  the lists, are in the colour as chosen. The words of its top line are in the colour mixed with
+  white, just far enough that its luma (0.299 red + 0.587 green + 0.114 blue, each 0 to 255) is
+  140. Each of the eight colours is lighter than that already, and looks as it did.
+- **In a folder you chose, the files are yours.** There is no **Remove** on the card (the app
+  never deletes a file from that folder), and **Add a sound...** copies the file in but never
+  over a different file of the same name: it says "There is already a sound of that name in the
+  folder: it was left as it is." In the usual folder both work as before.
+- **A chosen folder that is not there** (a drive that is unplugged, a folder that was moved) is
+  not used: the card says so, the usual folder is used meanwhile, and the choice is kept, so the
+  folder is used again when it is back.
+- **Open folder** on the Sounds card opens the folder in use.
+- A reminder set to play a file that is not in the folder in use plays the usual sound, as for
+  any file that has gone, and its list shows the name with "(file missing)".
+- **Reset to defaults** also goes back to the usual folder. No file is touched.
+
+### Not checked
+- **The system's folder dialog and the colour picker's own controls were not driven by hand.**
+  The checks call what the dialog's answer calls (`set_sounds_folder`) with a real folder, and
+  the tour opens the colour picker in a real window under Xvfb and presses its **OK** by signal,
+  not with a mouse click. Dragging in the picker was not tried.
+- **Windows and macOS**: a folder on another drive, a network folder and a path with characters
+  outside ASCII were tried on Linux only (a folder with a space in its name).
+- **Android**: there is no **Choose a folder...** on a phone, by design; the card's new lines
+  (the folder's path, **Scan again**) were not looked at on a real phone.
+- **The colour picker's own words** (RGB, HSV, Linear, Hex) are Godot's, and are shown as Godot
+  gives them: the app's translations cover the dialog's title and its two buttons only.
+
 ## Unreleased: the web build is a room in a browser page, and can go on GitHub Pages
 
 ### Changed

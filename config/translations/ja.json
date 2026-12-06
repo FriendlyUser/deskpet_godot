@@ -796,5 +796,17 @@
   "remind.colour_teal": "青緑",
   "remind.colour_blue": "青",
   "remind.colour_purple": "紫",
-  "remind.colour_pink": "ピンク"
+  "remind.colour_pink": "ピンク",
+  "remind.colour_custom": "カスタム（{hex}）",
+  "remind.colour_pick": "カスタムカラー...",
+  "remind.colour_pick_title": "カスタムカラー",
+  "settings.sound_problem_exists": "同じ名前のサウンドがすでにフォルダーにあります。そのままにしました。",
+  "settings.sound_folder": "自分のサウンドを読み込むフォルダー：",
+  "settings.sound_folder_gone": "選んだフォルダーが見つかりません：{path}。戻るまで標準のフォルダーを使います。",
+  "settings.sound_choose_folder": "フォルダーを選択...",
+  "settings.sound_choose_folder_title": "自分のサウンドのフォルダーを選択",
+  "settings.sound_scan": "再スキャン",
+  "settings.sound_scanned": "フォルダー内のサウンド：{count} 件。",
+  "settings.sound_folder_problem": "そのフォルダーは使えません。",
+  "settings.sound_chosen_note": "自分で選んだフォルダーのファイルはあなたのものです。アプリは読み込むだけで、削除したり置き換えたりすることはありません。"
 }

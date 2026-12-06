@@ -384,6 +384,34 @@ static func ask_text(parent: Node, title: String, caption: String, start: String
 	edit.select_all()
 
 
+## Asks for a colour, with Godot's own colour picker starting at [param start]. [param done]
+## gets the colour (only if OK was pressed). The colour has no see-through part: the picker does
+## not offer one. Returns the picker, which is in the dialog.
+static func ask_colour(parent: Node, title: String, start: Color, done: Callable) -> ColorPicker:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = title
+	dialog.ok_button_text = Labels.text("studio.ok")
+	dialog.cancel_button_text = Labels.text("studio.cancel")
+	var picker := ColorPicker.new()
+	picker.edit_alpha = false
+	picker.edit_intensity = false  # (nor brighter than the screen's white)
+	# (No list of kept colours, which would be forgotten with the dialog, and no picking a colour
+	# off the screen, which not every desktop allows.)
+	picker.can_add_swatches = false
+	picker.presets_visible = false
+	picker.sampler_visible = false
+	picker.color = Color(start.r, start.g, start.b)
+	dialog.add_child(picker)
+	dialog.confirmed.connect(func() -> void:
+		var picked := Color(picker.color.r, picker.color.g, picker.color.b)
+		dialog.queue_free()
+		done.call(picked))
+	dialog.canceled.connect(dialog.queue_free)
+	parent.add_child(dialog)
+	popup_scaled(parent, dialog, Vector2i(340, 460))
+	return picker
+
+
 ## Asks a yes/no question; [param done] is called only for yes.
 static func confirm(parent: Node, title: String, text: String, done: Callable) -> void:
 	var dialog := ConfirmationDialog.new()
