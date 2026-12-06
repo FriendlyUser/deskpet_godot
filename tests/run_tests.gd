@@ -4447,21 +4447,67 @@ func _test_reminders() -> void:
 	keeper.tick(noon + 1846)
 	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SIT and not stage.brain.is_dancing() and not stage.brain.is_acting(),
 		"out of the box it hops")
+	var hops_repeated := keeper.moves_repeated
+	DesktopInfo.fake = {"input": 1.0}
+	for i in range(5):
+		keeper.tick(noon + 1846)
+	_check(keeper.moves_repeated == hops_repeated and not stage.brain.is_dancing() and not keeper.showing.is_empty(),
+		"once: a hop is not done over and over while the note is left unanswered")
+	DesktopInfo.fake = {}
 	keeper.answer("done", noon + 1846)
 	book.set_options({"act": MateBrain.ACT_DANCE})
 	book.add_timer("A dance", 1, false, noon + 1788)
 	DesktopInfo.fake = {"input": BreakReminders.AWAY_SECONDS + 1.0}
 	keeper.tick(noon + 1848)
 	_check(keeper._stage == stage and stage.brain.is_dancing(), "or dances, if that is chosen")
+	var repeated := keeper.moves_repeated
 	stage.brain.stop_dance()
 	keeper.tick(noon + 1849)
-	_check(not stage.brain.is_dancing(), "once, as the note opens")
+	_check(not stage.brain.is_dancing() and keeper.moves_repeated == repeated,
+		"once, as the note opens, while the user is away from the computer: it does not dance on to an empty room")
 	DesktopInfo.fake = {"input": 1.0}
 	keeper.tick(noon + 1850)
-	_check(stage.brain.is_dancing(), "and again when the user is back from being away")
-	DesktopInfo.fake = {}
+	_check(stage.brain.is_dancing() and keeper.moves_repeated == repeated + 1, "and again when the user is back from being away")
+	# Left unanswered, it dances again each time its dance is over, and is left alone while it dances.
+	keeper.tick(noon + 1850)
+	keeper.tick(noon + 1851)
+	var while_dancing := keeper.moves_repeated
+	var rounds := 0
+	for i in range(3):
+		stage.brain.stop_dance()  # (its dance is over)
+		keeper.tick(noon + 1852 + i)
+		rounds += 1 if stage.brain.is_dancing() and keeper.moves_repeated == repeated + 2 + i else 0
+	_check(while_dancing == repeated + 1 and rounds == 3 and not keeper.showing.is_empty(),
+		"left unanswered, it dances again each time its dance is over (3 times here), and is not asked again while it dances")
+	# Where the system cannot say whether the user is there, it dances on all the same.
+	DesktopInfo.fake = {"input": -1.0}
 	stage.brain.stop_dance()
-	keeper.answer("done", noon + 1850)
+	keeper.tick(noon + 1856)
+	_check(stage.brain.is_dancing() and keeper.moves_repeated == repeated + 5, "where nothing says whether the user is away, it dances on")
+	# A mate sent to nap, or picked up, is left to it; back on its feet it dances again.
+	DesktopInfo.fake = {"input": 1.0}
+	stage.brain.stop_dance()
+	stage.brain.sleep(30.0)
+	keeper.tick(noon + 1857)
+	var napping := stage.brain.state == MateBrain.State.SLEEP and keeper.moves_repeated == repeated + 5
+	stage.brain.wake()
+	stage.brain.begin_drag()
+	keeper.tick(noon + 1858)
+	var carried := stage.brain.state == MateBrain.State.DRAG and keeper.moves_repeated == repeated + 5
+	stage.brain.place(200.0, stage.brain.floor_y)
+	stage.brain.wake()
+	keeper.tick(noon + 1859)
+	_check(napping and carried and stage.brain.is_dancing() and keeper.moves_repeated == repeated + 6,
+		"a mate sent to nap or picked up meanwhile is left to it, and dances again once it is standing (%s, %s, %s)"
+			% [napping, carried, MateBrain.State.keys()[stage.brain.state]])
+	# Answered: no more.
+	stage.brain.stop_dance()
+	keeper.answer("done", noon + 1860)
+	keeper.tick(noon + 1861)
+	keeper.tick(noon + 1862)
+	_check(keeper.showing.is_empty() and not stage.brain.is_dancing() and keeper.moves_repeated == repeated + 6,
+		"once the note is answered, the mate dances no more")
+	DesktopInfo.fake = {}
 	var own_names := {}
 	for choice: Array in keeper.act_choices():
 		own_names[choice[0]] = choice[1]
@@ -4483,6 +4529,13 @@ func _test_reminders() -> void:
 	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SIT and not stage.brain.is_dancing() and not stage.brain.is_acting()
 		and last_choice == ["action_skate_off", "Another buddy's own (a hop instead)"],
 		"a buddy that does not have the move chosen hops instead, and the list says so: %s" % [last_choice])
+	var cannot := keeper.moves_repeated
+	DesktopInfo.fake = {"input": 1.0}
+	for i in range(5):
+		keeper.tick(noon + 1854)
+	_check(keeper.moves_repeated == cannot and not stage.brain.is_dancing() and not stage.brain.is_acting() and not keeper.showing.is_empty(),
+		"and hops once: not over and over, for a move it does not have")
+	DesktopInfo.fake = {}
 	keeper.answer("done", noon + 1854)
 	book.set_options({"teller": "kori"})
 	var kori_acts := keeper.act_choices()

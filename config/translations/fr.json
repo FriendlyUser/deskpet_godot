@@ -683,7 +683,7 @@
   "remind.who_act_other": "Celui d'un autre compagnon (un saut à la place)",
   "remind.who_tried": "{name} te l'a montré.",
   "remind.who_nobody": "Aucun compagnon n'est sur le bureau pour te le montrer.",
-  "remind.who_note": "Le compagnon choisi annonce tes rappels dès qu'il est sur le bureau et n'a rien d'autre à faire. Sinon, un autre compagnon s'en charge, pour qu'aucun rappel n'arrive en retard. Un compagnon qui n'a pas le mouvement choisi fait un saut à la place.",
+  "remind.who_note": "Le compagnon choisi annonce tes rappels dès qu'il est sur le bureau et n'a rien d'autre à faire. Sinon, un autre compagnon s'en charge, pour qu'aucun rappel n'arrive en retard. Un compagnon qui n'a pas le mouvement choisi fait un saut à la place. Une danse ou une action, il la refait encore et encore jusqu'à ce que tu répondes au mot.",
   "remind.coming_up": "À venir",
   "remind.on_day": "{day}",
   "remind.everything": "Tout ce qui est à venir",

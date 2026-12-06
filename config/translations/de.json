@@ -683,7 +683,7 @@
   "remind.who_act_other": "Aktion eines anderen Buddys (hüpft stattdessen)",
   "remind.who_tried": "{name} hat es dir gezeigt.",
   "remind.who_nobody": "Kein Buddy ist auf dem Desktop, um es dir zu zeigen.",
-  "remind.who_note": "Der gewählte Buddy sagt deine Erinnerungen an, wann immer er draußen ist und gerade nichts anderes tut. Sonst übernimmt ein anderer Buddy, damit keine zu spät kommt. Ein Buddy, der die gewählte Aktion nicht hat, hüpft stattdessen.",
+  "remind.who_note": "Der gewählte Buddy sagt deine Erinnerungen an, wann immer er draußen ist und gerade nichts anderes tut. Sonst übernimmt ein anderer Buddy, damit keine zu spät kommt. Ein Buddy, der die gewählte Aktion nicht hat, hüpft stattdessen. Einen Tanz oder eine Aktion wiederholt er immer wieder, bis du auf den Zettel antwortest.",
   "remind.coming_up": "Demnächst",
   "remind.on_day": "{day}",
   "remind.everything": "Alles, was ansteht",
