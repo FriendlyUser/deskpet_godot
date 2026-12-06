@@ -119,9 +119,8 @@ everything needed to make, change, brand and ship buddies of your own:
   until switched on), a frame-rate limit so a pet that is on screen all day stays light, the screen
   and the computer left to sleep as usual, and the open-source licenses in the help.
 - **Out of the way when it should be**: buddies step aside while a full-screen game or video is
-  in front, let clicks through their empty space (or every click, in ghost mode), stay sharp on
-  every screen of a mixed-DPI desktop, and draw only as often as they need to (less when
-  resting, asleep or on battery). The desktop is only ever asked, never hooked: no DLL
+  in front, let clicks through their empty space, stay sharp on every screen of a mixed-DPI
+  desktop, and draw only as often as they need to (less when resting, asleep or on battery). The desktop is only ever asked, never hooked: no DLL
   injection, no global hooks, nothing an anti-cheat would mind. See
   [native/desktop_watch](native/desktop_watch/README.md).
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
@@ -999,10 +998,10 @@ project from there.
 - Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by
   the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
 - Click-through on Windows goes through a window region, which also clips drawing, so a small
-  see-through square follows the pointer over a mate's empty space (and, in ghost mode, over the
-  mate). On a Wayland desktop the app runs through XWayland (Godot picks X11 first), where
-  click-through works as under X11. Godot 4.8 can let clicks through on native Wayland too, but
-  there a window can neither place itself nor stay on top, which the mates need.
+  see-through square follows the pointer over a mate's empty space. On a Wayland desktop the app
+  runs through XWayland (Godot picks X11 first), where click-through works as under X11. Godot 4.8
+  can let clicks through on native Wayland too, but there a window can neither place itself nor
+  stay on top, which the mates need.
 - On Linux under X11 (XWayland too), Godot 4.6 and later look for X11 events about 1,000 times a
   second, in a thread of their own, even while nothing happens (GH-113537, a fix for slow input).
   In a virtual X server here, that thread took between 2% and 4% of one core while a buddy napped,

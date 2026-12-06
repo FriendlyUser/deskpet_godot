@@ -281,9 +281,6 @@ func _build() -> void:
 			func() -> void: app.set_always_on_top(not settings.always_on_top))
 		_add_check(menu, Labels.text("menu.click_through"), settings.click_through,
 			func() -> void: _toggle_setting("click_through"))
-		if app.tray != null:
-			# Every click goes past the mates; the tray icon's menu is the way back.
-			_add_check(menu, Labels.text("menu.ghost"), settings.ghost, func() -> void: app.set_ghost(not settings.ghost))
 	_add_last(menu)
 
 

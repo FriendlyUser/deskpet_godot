@@ -8,7 +8,7 @@ extends StatusIndicator
 ## Made only where the system has a tray ([constant DisplayServer.FEATURE_STATUS_INDICATOR]);
 ## elsewhere [method make] returns null and the app carries on without one.
 
-## True once the icon is in the tray (the Settings page offers ghost mode only then).
+## True once the icon is in the tray.
 static var shown := false
 
 var _app: BuddyDesktopApp

@@ -28,7 +28,7 @@ static var file_path := "user://settings.json"
 
 ## The on/off settings, by name. They are saved under the same names.
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
-	"ghost", "pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
+	"pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
 	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing",
 	"stick", "bed", "trampoline", "perching", "reminders"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
@@ -104,9 +104,6 @@ var collide := true
 var always_on_top := true
 ## Let clicks on the empty space around a mate reach the windows underneath.
 var click_through := true
-## Let every click through, the mates too ("ghost mode"). Only offered where there is a tray icon,
-## which is then the way back.
-var ghost := false
 ## Hide the mates (and stop them) while a full-screen game or video is in front on their screen.
 var pause_for_fullscreen := true
 ## Draw at most 30 frames a second while the computer runs on battery.

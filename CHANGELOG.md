@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: no more "Let every click through"
+
+### Removed
+- **"Let every click through" is gone**, from a mate's menu, the tray icon's menu and the
+  Settings page: the option that let every click go past the mates, the mates too, and faded a mate
+  while the pointer was near it (ghost mode). The setting goes with it; a settings file that still
+  has `"ghost": true` is read as before, without it. A mate now always takes the clicks that land
+  on it, and a catch from fishing those that land on the catch.
+- **"Click through empty space" stays**: with it on, clicks on the empty space round a mate still
+  reach the window underneath.
+
 ## Unreleased: a hat sways as its mate moves
 
 ### Changed
