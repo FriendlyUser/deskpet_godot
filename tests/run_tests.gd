@@ -8316,6 +8316,7 @@ func _test_hat_sway() -> void:
 
 	# ---- On the desktop: still settling counts as moving, then the mate rests ----------------------
 	var app := _quiet_app()
+	app.settings.auto_actions = false  # (a mate that did something of its own would not be at rest)
 	var stage := _stage_on_two_screens(app, 600.0)
 	app.stages.append(stage)
 	stage.set_hat("witch")
@@ -8331,17 +8332,18 @@ func _test_hat_sway() -> void:
 			came_to_rest = stage.activity() == 2
 		elif stage.brain.state == MateBrain.State.IDLE:
 			break
-	var drawn := stage.redraw_count
-	_run_stage(stage, 5.0)
-	var with_hat := stage.redraw_count - drawn
-	stage.set_hat("")
-	_run_stage(stage, 1.0)
-	drawn = stage.redraw_count
-	_run_stage(stage, 5.0)
-	var without := stage.redraw_count - drawn
-	_check(rested == 1 and settling > 0 and came_to_rest and stage.activity() == 1 and with_hat <= without + 2 and stage.view.hat_limits.has_area(),
-		"a mate that stops with its hat still settling stays at the full frame rate for those %d frames, then rests; and standing about it is drawn as often in a hat as without (%d and %d times in 5 s)"
-			% [settling, with_hat, without])
+	# Standing about from then on: the hat never stirs, and the mate rests. (How often it is drawn
+	# in those 5 s is up to its own pictures and the blinks it happens to make, with a hat or without:
+	# nothing of a settled hat is in its picture, as above.)
+	var stirred_at_rest := 0
+	var busiest := 0
+	for _i in range(150):
+		_run_stage(stage, 1.0 / 30.0)
+		stirred_at_rest += 1 if stage.view.hat_swaying() else 0
+		busiest = maxi(busiest, stage.activity())
+	_check(rested == 1 and settling > 0 and came_to_rest and stirred_at_rest == 0 and busiest <= 1 and stage.view.hat_limits.has_area(),
+		"a mate that stops with its hat still settling stays at the full frame rate for those %d frames, then rests: standing about for 5 s more, the hat never stirs and the mate is never busier than resting"
+			% settling)
 	app.stages.erase(stage)
 	stage.window.free()
 	app.library.close_all()

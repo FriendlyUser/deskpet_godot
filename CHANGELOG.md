@@ -43,10 +43,9 @@
   alike at 30 and 144 frames a second; the same on a mate facing either way; lifted less than
   pressed; gliding without passing its place); Mochi in a top hat standing for 10 s (never stirs),
   walking, stopping and dropped; another hat, buddy or mate, or the mate put elsewhere (settled at
-  once); a mate on the desktop that stops (full frame rate while the hat settles, then rest, and
-  drawn as often in a hat as without); and every hat on eight buddies in every pose they strike,
-  swayed as far as it goes each way, inside the window (5 of the 80 would leave it without the
-  limit).
+  once); a mate on the desktop that stops (full frame rate while the hat settles, then rest, the
+  hat never stirring); and every hat on eight buddies in every pose they strike, swayed as far as
+  it goes each way, inside the window (5 of the 80 would leave it without the limit).
 - Each of those fails with its part of the change undone: 12 ways of breaking it were tried.
 - Not seen on a real screen: I looked at frames drawn here under Xvfb, not at the app running.
   Not tried on Windows or macOS.
