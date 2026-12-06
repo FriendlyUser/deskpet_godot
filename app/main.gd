@@ -59,6 +59,8 @@ var remind: Reminders
 ## What plays the sound of a reminder, a timer or a break ([Sounds]). Always there: whether
 ## anything is heard is its own business ([method Sounds.is_on]).
 var sounds: Sounds
+## The reminders' notifications on a phone ([PhoneNotifications]); null until the app has started.
+var phone_notifications: PhoneNotifications
 ## The Reminders window ([RemindersView]) while it is open, and the window or layer it is in.
 var reminders_view: RemindersView
 var _reminders_holder: Node
@@ -238,6 +240,12 @@ func _ready() -> void:
 	mate_timers()
 	# Reminders and the calendar, the same way.
 	reminders()
+	# On a phone, the reminders that come due while the app is out of sight are shown as
+	# notifications (see PhoneNotifications: it does nothing where there is nothing to show them).
+	phone_notifications = PhoneNotifications.new()
+	phone_notifications.name = "PhoneNotifications"
+	phone_notifications.app = self
+	add_child(phone_notifications)
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -640,6 +648,12 @@ func _notification(what: int) -> void:
 			# A phone may close an app that is out of sight without telling it again.
 			if conductor != null:
 				settings.save()
+			# (And does not run it meanwhile: the reminders that come due are left with the phone.)
+			if phone_notifications != null:
+				phone_notifications.gone()
+		NOTIFICATION_APPLICATION_RESUMED:
+			if phone_notifications != null:
+				phone_notifications.back()
 
 
 ## Closes every menu and message box that is open. Returns true if there was one.

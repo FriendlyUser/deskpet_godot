@@ -172,7 +172,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$OUT")" dist
-          godot --headless --export-release "Android" "$OUT" 2>&1 | grep -v "^ADDING: " | tee export-apk.log
+          bash native/phone_notify/build.sh --check
+          godot --headless --install-android-build-template --export-release "Android" "$OUT" > export-apk.log 2>&1 \
+            || { tail -120 export-apk.log; echo "::error::The Android app could not be built"; exit 1; }
+          grep -v "^ADDING: " export-apk.log | tail -25
           if [ ! -s "$OUT" ]; then
             echo "::error::The Android export did not produce $OUT"
             exit 1
@@ -187,9 +190,9 @@ jobs:
           OUT: build/android/BuddyStudioDesktop.aab
         run: |
           set -euo pipefail
-          sed -i 's|^gradle_build/use_gradle_build=false|gradle_build/use_gradle_build=true\ngradle_build/export_format=1|' export_presets.cfg
+          sed -i 's|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\ngradle_build/export_format=1|' export_presets.cfg
           grep -n '^gradle_build/' export_presets.cfg
-          godot --headless --install-android-build-template --export-release "Android" "$OUT" > export-aab.log 2>&1 \
+          godot --headless --export-release "Android" "$OUT" > export-aab.log 2>&1 \
             || { tail -80 export-aab.log; echo "::error::The bundle could not be built"; exit 1; }
           grep -v "^ADDING: " export-aab.log | tail -25
           git checkout export_presets.cfg

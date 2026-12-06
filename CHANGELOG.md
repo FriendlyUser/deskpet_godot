@@ -1,5 +1,93 @@
 # Changelog
 
+## Unreleased: on Android, a reminder that comes due while the app is closed is a notification
+
+### Added
+- **Reminders reach you with the Android app out of sight.** A phone does not run an app that is
+  not in front, so a reminder that came due then was only said when the app was next opened. Now,
+  as the app goes out of sight, every reminder that comes due in the next 7 days (40 at most, the
+  nearest) is left with Android, which puts up a notification at its time: the reminder's name,
+  and "Tap, and a buddy tells you." A tap opens the app, the notification goes, and a mate holds
+  up the reminder as ever (`PhoneNotifications`, `app/phone_notifications.gd`). As the app comes
+  back, what was left with Android is taken back: the mates say reminders from there.
+- **A tap never opens onto nothing.** A timer that repeats starts counting afresh when the app
+  starts, and a date that repeats is dropped once it is an hour past: the book would not say
+  either after a late tap. A mate says those in a plain note, "While you were away".
+- **A small library of the app's own puts the notification up** (`native/phone_notify`, three
+  Java classes, about 6 KB as `addons/phone_notify.aar`): Android starts it when a reminder's
+  time comes, with the app not running.
+
+### Changed
+- **The Android app asks for one permission: to show notifications.** It asked for none. Android
+  13 and later ask the user, and the app has Android ask the first time there is a reminder to
+  notify of, not as it starts. Without it nothing is shown, and reminders are said when the app
+  is next opened, as before. `privacy.html` and the notes in `app/credits.gd` say so. **The copy
+  of the privacy policy that the app links to is hosted outside this repository and has to be
+  updated by hand**, and so have the Google Play listing's answers about permissions.
+- **The Android app is built with Godot's Gradle build** (`gradle_build/use_gradle_build=true`):
+  that is what takes the library into the app. The everyday build takes a minute or two longer
+  for it. The bundle for Google Play was built that way already.
+
+### Not done
+- **Notifications can be a few minutes late**, later on a phone that has lain idle: Android is
+  asked in the ordinary way, which needs no further permission. On the minute would need the
+  exact-alarm permission, which Google Play keeps for alarm clocks and calendars.
+- **After the phone is restarted** nothing is shown until the app has been opened once.
+- **iOS**: reminders are said when the app is next opened, as before. Notifications there are
+  the next piece of work.
+- Only reminders are notified of: not a mate's timers and focus sessions, nor the break
+  reminders, which count time with the app in front.
+- A calendar event more than an hour past is not said after a late tap.
+
+### Checked
+- On Godot 4.8 RC 2: the 2082 headless checks (19 new), none leaving anything behind at exit, and
+  the desktop tour (219).
+- New in the headless checks, with a pretend phone: what is handed over (what comes due in 7
+  days, not what is due, off, answered or further off; what was put off at its new time; the
+  nearest 40; the same number for the same reminder); going out of sight and coming back; with
+  reminders off; what the phone refuses; the note for a repeating timer after a tap with the app
+  closed meanwhile; asking for leave once, and only with a reminder to notify of; and that the
+  preset, the library and its manifest are what the app expects.
+- On an emulated phone (Android 14), in the everyday build (`.github/android/smoke.sh`): the
+  app's manifest has the library's receiver and the permission; a timer is put in the app's
+  reminders, the app is sent to the background and hands it to Android, Android has an alarm
+  waiting, the notification comes with the app out of sight, and a tap on it brings the app to
+  the front with a mate holding up the reminder and the notification gone. In the two runs so
+  far the notification came 44 and 189 seconds after the timer's time.
+- Not tried on a real phone.
+
+## Unreleased: a reminder's dance goes on until you answer
+
+### Changed
+- **A dance or an action chosen for reminders is repeated until the note is answered.** The buddy
+  that holds up a reminder's note did what was chosen under **Who tells you** once, as the note
+  opened. A dance is over in a few seconds, so a note left for a minute had a buddy standing
+  still beside it. Now it starts the dance or the action again each time it is through with it
+  (`Reminders._repeat_move`, looked at once a second), until the note is answered. That goes for
+  "a short dance", picked afresh each time, and for one of the buddy's own dances or actions.
+- **A hop is as it was**: once as the note opens, and again when you are back from being away.
+  So is a buddy that does not have the move that was chosen, which hops instead: over and over
+  it would be a hop a second.
+- **Not to an empty room.** With no key or mouse for five minutes the buddy stops after the
+  dance it is on, and starts again when you are back: it would otherwise dance all night with
+  the app at its full frame rate. Where the system cannot say whether you are there (a Mac,
+  Wayland), it dances on.
+- **A buddy that is busy is left to it**: one that is carried or falling, napping, in bed, on
+  the trampoline, fishing, climbing, hiding, being petted or eating, or at a dance party. It
+  dances again once it is standing.
+- The note under **Who tells you** says so, in English and the seven translations (AI-written
+  like the rest, and not yet checked by a native speaker).
+
+### Checked
+- On Godot 4.8 RC 2: the 2069 headless checks (6 new), none leaving anything behind at exit, and
+  the desktop tour (219).
+- New: a hop is not repeated; a dance is not repeated while the user is away, is when they are
+  back, again each time it is over (and not while it is still going), and where nothing says
+  whether the user is away; a mate sent to nap or picked up is left alone and dances once it
+  stands; nothing more once the note is answered; a move the buddy does not have is one hop.
+- Each fails with its part of the change undone (6 ways tried).
+- Not seen on a real screen.
+
 ## Unreleased: a shorter right-click menu, with reminders first
 
 ### Changed
