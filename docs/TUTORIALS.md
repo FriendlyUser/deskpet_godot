@@ -1,7 +1,7 @@
 # Tutorials
 
 Step-by-step walkthroughs, from your first buddy to your own branded app. Each one takes a few
-minutes. For the full reference, see the help inside the app (right-click a buddy > **Help...**)
+minutes. For the full reference, see the help inside the app (right-click a buddy > **Help > Help...**)
 and the other guides in this folder.
 
 **Watch first:** [the tutorial video](tutorial.mp4) (81 seconds, no sound) tours the buddies and

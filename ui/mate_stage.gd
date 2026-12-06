@@ -24,8 +24,6 @@ extends Node
 ##   outside it (sparkles, the shadow). So the window keeps all of itself, and only while the
 ##   pointer is over its empty part does it get a small hole around the pointer, for the click to
 ##   fall through. Nothing is cut off anywhere else.
-## [br]"Let every click through" (ghost mode, from the tray icon's menu) lets every click through,
-## the mate too, and fades the mate while the pointer is near.
 ## [br]With "Click through empty space" off, the whole window takes clicks, but for the room a hat
 ## has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
 ## swinging round in a cartwheel, and it lies over the taskbar (or over the window the mate perches
@@ -85,8 +83,6 @@ const POINTER_FAR_SECONDS := 0.1
 const HOLE_POINTS := 44
 ## How close the pointer must be to the window (points) for the mate to count as pointed at.
 const NEAR_POINTS := 48
-## How see-through a mate in ghost mode gets while the pointer is near it.
-const GHOST_ALPHA := 0.45
 ## Where the mates stand when there is no screen at all (see [method _usable_area]).
 const NO_SCREEN_AREA := Rect2i(0, 0, 1920, 1080)
 
@@ -167,7 +163,6 @@ var _waiting_notes: Array = []
 
 # What was last given to the window for letting clicks through, so it is only changed when needed.
 var _applied_polygon := PackedVector2Array()
-var _applied_pass_all := false
 var _pointer_near := false
 
 # The pointer, as asked of the system on frame _pointer_frame (see pointer_on_screen).
@@ -606,11 +601,10 @@ static func pointer_on_screen(max_age: float = 0.0) -> Vector2i:
 	return _pointer_at
 
 
-## Keeps clicks on the empty part of the stage (or, in ghost mode, every click) from being
-## swallowed: see "Letting clicks through" at the top. Called every frame, with [param fade] true:
-## that also fades a mate in ghost mode a step further (so false when called again in the frame).
-func _update_click_through(fade: bool = true) -> void:
-	var ghost: bool = app.ghost_mode()
+## Keeps clicks on the empty part of the stage from being swallowed: see "Letting clicks through"
+## at the top. Called every frame, with [param feel] true: that also feels for the pointer stroking
+## the mate (petting), which is only done once a frame (so false when called again in the frame).
+func _update_click_through(feel: bool = true) -> void:
 	var points := maxf(_scaling, 1.0)
 	# On Windows the hole around the pointer must follow it closely (and asking is cheap there).
 	# Elsewhere the clickable part does not depend on the pointer, which is only wanted to see
@@ -619,18 +613,12 @@ func _update_click_through(fade: bool = true) -> void:
 	var pointer := Vector2(_screen_pointer(0.0 if fresh else POINTER_FAR_SECONDS) - window.position)
 	var inside_window := Rect2(Vector2.ZERO, Vector2(window.size)).has_point(pointer)
 	_pointer_near = Rect2(Vector2.ZERO, Vector2(window.size)).grow(NEAR_POINTS * points).has_point(pointer)
-	# In ghost mode the mate fades while the pointer is near, so it is plain the clicks go past it.
-	var alpha := GHOST_ALPHA if ghost and _pointer_near else 1.0
-	if fade and not is_equal_approx(view.modulate.a, alpha):
-		view.modulate.a = move_toward(view.modulate.a, alpha, 0.08)
-		redraw()
 
 	var polygon := PackedVector2Array()
-	var pass_all := false
 	var solid := Rect2i()  # (off Windows: the one rectangle that takes clicks, when it is not the whole window)
 	if _pressed:
 		pass  # the whole window takes clicks
-	elif not app.settings.click_through and not ghost:
+	elif not app.settings.click_through:
 		# So does the whole window, but for what lies below the mate's shadow: room only a hat reaches
 		# (see "Letting clicks through" at the top).
 		var shadow_end := _feet_y + roundi(0.14 * brain.height)
@@ -645,36 +633,30 @@ func _update_click_through(fade: bool = true) -> void:
 					Rect2(0.0, shadow_end, window.size.x, window.size.y - shadow_end))
 			polygon = keyhole(window.size, Rect2i(Vector2i(below.position.round()), Vector2i(below.size.round())))
 	elif not Platform.click_through_clips_drawing():
-		if ghost:
-			pass_all = true
-		else:
-			solid = _snapped_body()
-			polygon = rect_polygon(solid)
-	elif inside_window and (ghost or not _hit_rect().has_point(pointer)):
-		var hole := _hole_for(pointer, points, ghost)
+		solid = _snapped_body()
+		polygon = rect_polygon(solid)
+	elif inside_window and not _hit_rect().has_point(pointer):
+		var hole := _hole_for(pointer, points, false)
 		polygon = keyhole(window.size, Rect2i(Vector2i(hole.position.round()), Vector2i(hole.size.round())))
 
 	# A reminder's note keeps its clicks wherever this window lies over it (but not while the mate
 	# is being dragged, when the whole window follows the pointer).
 	var note := _note_in_window()
-	if note.has_area() and not _pressed and not pass_all:
+	if note.has_area() and not _pressed:
 		if not Platform.click_through_clips_drawing():
 			polygon = keyhole_in(solid, note) if solid.has_area() else keyhole(window.size, note)
 		elif Rect2(note).has_point(pointer):
 			var over := _hole_for(pointer, points, true).intersection(Rect2(note))
 			polygon = keyhole(window.size, Rect2i(Vector2i(over.position.round()), Vector2i(over.size.round())))
 
-	if pass_all != _applied_pass_all:
-		window.mouse_passthrough = pass_all
-		_applied_pass_all = pass_all
 	if polygon != _applied_polygon:
 		window.mouse_passthrough_polygon = polygon
 		_applied_polygon = polygon
 	# Petting on the desktop: the pointer stroking the mate to and fro. Where the pointer is, is
 	# asked of the system every frame while it is near (above), so this works however the system
 	# tells windows that the pointer moved: some never tell a window that cannot take the focus.
-	if fade:
-		if _pointer_near and not ghost and _body_rect().has_point(pointer):
+	if feel:
+		if _pointer_near and _body_rect().has_point(pointer):
 			_feel_strokes(pointer, _buttons_held() == 0)
 		elif _stroking:
 			_stroke.reset()
@@ -740,9 +722,10 @@ static func hole_round(pointer: Vector2, side: int, drawn: Array) -> Rect2:
 
 
 # On Windows: the hole round [param pointer] in this window (see hole_round), clear of a catch the
-# mate holds up, unless every click goes through ([param ghost]); [param points] is the screen's scale.
-func _hole_for(pointer: Vector2, points: float, ghost: bool) -> Rect2:
-	return hole_round(pointer, roundi(HOLE_POINTS * points), [] if ghost else _held_up_boxes())
+# mate holds up, unless [param anywhere] (over a reminder's note, which keeps every click there);
+# [param points] is the screen's scale.
+func _hole_for(pointer: Vector2, points: float, anywhere: bool) -> Rect2:
+	return hole_round(pointer, roundi(HOLE_POINTS * points), [] if anywhere else _held_up_boxes())
 
 
 # Where a catch the mate holds up is drawn (see FishingView.catch_drawn), in this window's pixels,
