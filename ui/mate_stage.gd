@@ -32,6 +32,13 @@ extends Node
 ## on), which keeps its clicks. On Windows a small hole follows the pointer there, as it does over
 ## the empty part with the switch on, cut off at the end of the shadow: as the hole stops anything
 ## being drawn in it, it would otherwise take a bite out of the shadow and the feet above.
+## [br]A reminder's note ([Reminders]) is a window of its own, held up just above the mate, where
+## the mate's window is too: the window is far taller than the mate, to leave it room to jump.
+## Nothing says which of the two is in front. So wherever a note is ([member note_on_screen]), a
+## mate's window lets clicks through to it, whichever switch is on or off, whatever its size, and
+## whether the mate stands still or hops into the note: the note's buttons always keep their
+## clicks. Off Windows that part is left out of what takes clicks; on Windows a hole follows the
+## pointer while it is over the note, no bigger than the note.
 ##
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
@@ -165,6 +172,11 @@ var _pointer_near := false
 
 # The pointer, as asked of the system on frame _pointer_frame (see pointer_on_screen).
 static var _pointer_at := Vector2i.ZERO
+
+## Where a reminder's note is on the screen, in screen pixels, while one is up ([Reminders] says so
+## to every mate on the desktop); no area while none is. This window lets clicks through there:
+## see "Letting clicks through" at the top.
+var note_on_screen := Rect2i()
 static var _pointer_frame := -1
 static var _pointer_msec := -1000000
 
@@ -613,6 +625,7 @@ func _update_click_through(fade: bool = true) -> void:
 
 	var polygon := PackedVector2Array()
 	var pass_all := false
+	var solid := Rect2i()  # (off Windows: the one rectangle that takes clicks, when it is not the whole window)
 	if _pressed:
 		pass  # the whole window takes clicks
 	elif not app.settings.click_through and not ghost:
@@ -622,7 +635,8 @@ func _update_click_through(fade: bool = true) -> void:
 		if shadow_end >= _stage_h:
 			pass  # (none: a mate without a hat)
 		elif not Platform.click_through_clips_drawing():
-			polygon = rect_polygon(Rect2i(0, 0, window.size.x, shadow_end))
+			solid = Rect2i(0, 0, window.size.x, shadow_end)
+			polygon = rect_polygon(solid)
 		elif inside_window and pointer.y >= shadow_end:
 			# (Cut off at the end of the shadow, which the pointer is below, so the pointer is still in it.)
 			var below := _hole_for(pointer, points, false).intersection(
@@ -632,10 +646,21 @@ func _update_click_through(fade: bool = true) -> void:
 		if ghost:
 			pass_all = true
 		else:
-			polygon = rect_polygon(_snapped_body())
+			solid = _snapped_body()
+			polygon = rect_polygon(solid)
 	elif inside_window and (ghost or not _hit_rect().has_point(pointer)):
 		var hole := _hole_for(pointer, points, ghost)
 		polygon = keyhole(window.size, Rect2i(Vector2i(hole.position.round()), Vector2i(hole.size.round())))
+
+	# A reminder's note keeps its clicks wherever this window lies over it (but not while the mate
+	# is being dragged, when the whole window follows the pointer).
+	var note := _note_in_window()
+	if note.has_area() and not _pressed and not pass_all:
+		if not Platform.click_through_clips_drawing():
+			polygon = keyhole_in(solid, note) if solid.has_area() else keyhole(window.size, note)
+		elif Rect2(note).has_point(pointer):
+			var over := _hole_for(pointer, points, true).intersection(Rect2(note))
+			polygon = keyhole(window.size, Rect2i(Vector2i(over.position.round()), Vector2i(over.size.round())))
 
 	if pass_all != _applied_pass_all:
 		window.mouse_passthrough = pass_all
@@ -668,6 +693,14 @@ func _feel_strokes(local: Vector2, no_buttons: bool) -> void:
 	elif _stroking:
 		_stroke.reset()
 		_stroking = false
+
+
+## The part of this window that a reminder's note lies under or over ([member note_on_screen]), in
+## the window's own pixels: no area while no note is up, or it is elsewhere, or inside a room.
+func _note_in_window() -> Rect2i:
+	if inside or window == null or not note_on_screen.has_area():
+		return Rect2i()
+	return Rect2i(note_on_screen.position - window.position, note_on_screen.size).intersection(Rect2i(Vector2i.ZERO, window.size))
 
 
 ## The part of the window that takes clicks ([method _hit_rect]), snapped to a coarse grid so
@@ -738,6 +771,26 @@ static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
 		Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, size.y), Vector2(0, size.y),
 		Vector2(0, y0), Vector2(x0, y0), Vector2(x0, y1), Vector2(x1, y1), Vector2(x1, y0), Vector2(x0, y0),
 		Vector2(0, y0),
+	])
+
+
+## The rectangle [param rect] with a hole [param hole] in it, as one polygon, made as
+## [method keyhole] is: for a part that takes clicks which a reminder's note must be left out of.
+## The hole is kept a pixel inside the rectangle; one that leaves nothing inside it gives the
+## rectangle whole.
+static func keyhole_in(rect: Rect2i, hole: Rect2i) -> PackedVector2Array:
+	var inner := hole.intersection(rect.grow(-1))
+	if inner.size.x <= 0 or inner.size.y <= 0:
+		return rect_polygon(rect)
+	var left := float(rect.position.x)
+	var x0 := float(inner.position.x)
+	var y0 := float(inner.position.y)
+	var x1 := float(inner.end.x)
+	var y1 := float(inner.end.y)
+	return PackedVector2Array([
+		Vector2(left, rect.position.y), Vector2(rect.end.x, rect.position.y), Vector2(rect.end.x, rect.end.y), Vector2(left, rect.end.y),
+		Vector2(left, y0), Vector2(x0, y0), Vector2(x0, y1), Vector2(x1, y1), Vector2(x1, y0), Vector2(x0, y0),
+		Vector2(left, y0),
 	])
 
 

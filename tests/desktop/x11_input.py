@@ -9,6 +9,7 @@ X Test extension, so the app gets them exactly as if a person had used the mouse
     python3 x11_input.py stroke X Y WIDTH [TIMES] [SECONDS]   # to and fro, no button held
     python3 x11_input.py wheel X Y [NOTCHES]
     python3 x11_input.py key NAME                 # an X key name, such as Escape
+    python3 x11_input.py raise WINDOW             # puts a window (its X id) in front of the others
     python3 x11_input.py serve                    # the commands above, one a line, from stdin
 
 The tour keeps one helper running with "serve" and sends it its commands, so each one happens
@@ -34,6 +35,7 @@ x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 xtst.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
 xtst.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 
 display = x11.XOpenDisplay(None)
 if not display:
@@ -105,6 +107,11 @@ def main(args):
         x11.XFlush(display)
         time.sleep(0.04)
         xtst.XTestFakeKeyEvent(display, code, 0, 0)
+        x11.XFlush(display)
+    elif action == "raise":
+        # In front of every other window: the tour runs with no window manager, so nothing else
+        # decides which window is in front.
+        x11.XRaiseWindow(display, int(args[1]))
         x11.XFlush(display)
     elif action == "serve":
         while True:
