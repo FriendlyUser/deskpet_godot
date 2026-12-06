@@ -1080,11 +1080,24 @@ func _run() -> void:
 		var holder := keeper.get("_holder") as Window  # (the note that is open now)
 		var centre := Vector2(holder.position) + button.get_global_rect().get_center() * holder.content_scale_factor
 		_input(["click", centre.x, centre.y, 1])
+	# The note's buttons keep their clicks even under the mate's own window. That window is far
+	# taller than the mate and lies where the note is; nothing says which of the two is in front;
+	# and with "Click through empty space" off all of it takes clicks. So: that switch off, and the
+	# mate's window put in front of the note (no window manager runs here to do it).
+	var snooze_at := Vector2(note.position) + keeper.prompt.snooze_button.get_global_rect().get_center() * note.content_scale_factor
+	_app.settings.click_through = false
+	_input(["raise", DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE, stage.window.get_window_id())])
+	await _wait(0.4)
+	_check(Rect2i(stage.window.position, stage.window.size).has_point(Vector2i(snooze_at)) and stage.note_on_screen == Rect2i(note.position, note.size),
+		"the mate's window lies over the note's buttons, in front of it, and knows where the note is (the button at %s, the window %s, the note %s)"
+			% [snooze_at, Rect2i(stage.window.position, stage.window.size), stage.note_on_screen])
 	press.call(keeper.prompt.snooze_button)
 	# (A timer that is put off counts again from now: nothing is kept apart for it.)
 	_check(await _until(func() -> bool: return keeper.showing.is_empty(), 3.0) and keeper.book.reminders.size() == 1
 		and absi(int(keeper.book.reminders[0]["due"]) - (ReminderBook.utc_now() + 10 * 60)) <= 5 and keeper.book.due(ReminderBook.now()).is_empty(),
-		"a click on \"In 10 min\" puts the note away for now")
+		"a click on \"In 10 min\" puts the note away for now, though the mate's window was in front of it and took clicks all over")
+	_app.settings.click_through = true
+	_check(not stage.note_on_screen.has_area(), "and with the note gone the mate's window takes clicks there again")
 	await _wait(0.3)
 	keeper.tick(ReminderBook.now() + 10 * 60 + 1)
 	note = keeper.get("_holder") as Window

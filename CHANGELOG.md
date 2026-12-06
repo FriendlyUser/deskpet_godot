@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased: a reminder's note keeps its clicks
+
+### Fixed
+- **The buttons on a reminder's note could be out of reach.** The note is a window of its own,
+  held up just above the mate. The mate's window is there too: it is far taller than the mate, to
+  leave it room to jump. Nothing says which of the two is in front. Whenever the mate's window
+  was (it comes forward when a mate is back from stepping aside for a full-screen game, or when
+  "Always on top" is switched), a click on the note could land on the mate's window: anywhere on
+  it with "Click through empty space" off, and where the mate hops up into the note with it on.
+  The bigger the mate, the more of the note its window covers. The same fault was found in
+  DeskDancer, where it showed beside big mates and not small ones.
+  Now every mate's window lets clicks through wherever a note is (`MateStage.note_on_screen`,
+  which `Reminders` sets while a note is up), with the switch on or off, at any size, and for
+  another mate's window that passes in front as well. Off Windows that part is left out of what
+  takes clicks. On Windows a hole follows the pointer while it is over the note, no bigger than
+  the note.
+
+### Not changed
+- A mate whose window is in front of a note is still drawn over the note where it hops into it.
+  Godot's way of tying one window to another does not fit here: on Windows it only does so for a
+  window that stops its parent taking clicks, and not for one that stays on top.
+
+### Checked
+- On Godot 4.8 RC 2: the 2047 headless checks (2 new), none leaving anything behind at exit, and
+  the desktop tour (219, 3 new).
+- New in the headless checks: the pointer on a note at 48 places (click-through on and off, four
+  sizes from half to three times, the Windows way and the other), where no click is the window's;
+  a click on the mate's belly still is; and with the note gone the window takes clicks where it
+  did.
+- New in the tour: with "Click through empty space" off, the mate's window is put in front of the
+  note (`x11_input.py raise`; no window manager runs there) and "In 10 min" is clicked with the
+  real mouse. With the fix undone that check fails: the click lands on the mate's window and the
+  note stays up.
+- Not tried on Windows or macOS, or under a real window manager.
+
 ## Unreleased: the Android app gets its Google Play name
 
 ### Changed

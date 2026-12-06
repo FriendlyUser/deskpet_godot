@@ -393,6 +393,7 @@ func _close_prompt(tell: bool = true) -> void:
 	if _holder != null and is_instance_valid(_holder):
 		_holder.queue_free()
 	_holder = null
+	_tell_mates(Rect2i())
 	set_process(false)
 	if was_open and tell:
 		prompt_changed.emit()
@@ -423,6 +424,7 @@ func _place_prompt() -> void:
 		if at != _placed:
 			_placed = at
 			window.position = at
+		_tell_mates(Rect2i(at, size))
 	else:
 		var size := Vector2i(prompt.get_combined_minimum_size().ceil())
 		var room := Rect2i(Vector2i.ZERO, Vector2i(_stage.get_viewport_rect().size)) if _stage.is_inside_tree() \
@@ -431,6 +433,18 @@ func _place_prompt() -> void:
 		if at != _placed:
 			_placed = at
 			prompt.position = Vector2(at)
+
+
+# Tells every mate on the desktop where the note is on the screen ([param where]; no area when it
+# has gone). A mate's window lets clicks through there ([member MateStage.note_on_screen]): the
+# note is held up where the window of the mate holding it is too, and another mate's may pass in
+# front of it, and nothing says which window is in front. So its buttons keep their clicks.
+func _tell_mates(where: Rect2i) -> void:
+	if app == null:
+		return
+	for stage: MateStage in app.stages:
+		if is_instance_valid(stage) and stage.note_on_screen != where:
+			stage.note_on_screen = where
 
 
 ## Where a note of [param size] goes for a mate whose body is [param body], on a screen whose

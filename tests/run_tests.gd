@@ -176,6 +176,7 @@ func _initialize() -> void:
 	_test_resting_stage()
 	_test_desktop_stage()
 	_test_aside_for_games()
+	_test_note_keeps_its_clicks()
 	_test_drawing_in_one_go()
 	_test_drawing_on_the_canvas()
 	_test_drawn_in_place()
@@ -9839,6 +9840,89 @@ class CountingBatch extends ShapeBatch:
 		for i in one.indices:
 			indices.append(base + i)
 		shapes += one.shapes
+
+
+## A reminder's note is a window of its own, held up just above the mate, where the mate's window
+## is too. Wherever the note is, the mate's window lets clicks through to it, so the note's buttons
+## keep them whichever window is in front: with "Click through empty space" on and off, at sizes
+## from half to three times, the Windows way and the other. With no note, and once it has gone,
+## the window takes clicks exactly where it did.
+func _test_note_keeps_its_clicks() -> void:
+	print("A reminder's note keeps its clicks")
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	var wrong := PackedStringArray()
+	var looked := 0
+	var far := Vector2(-3000.0, -3000.0)
+	var note_size := Vector2i(roundi(ReminderPrompt.WIDTH), 150)
+	for windows: bool in [false, true]:
+		Platform.clips_drawing_for_tests = windows
+		for through: bool in [true, false]:
+			app.settings.click_through = through
+			for size: float in [0.5, 1.0, 2.0, 3.0]:
+				stage.set_scale(size)
+				stage.call("_apply_position")
+				var which := "x%.1f, click-through %s, the %s way" % [size, "on" if through else "off", "Windows" if windows else "other"]
+				stage.note_on_screen = Rect2i()
+				stage.pointer_at = far
+				stage.call("_update_click_through", false)
+				var before := stage.window.mouse_passthrough_polygon
+				# The note where Reminders holds it up: just above the mate.
+				var note := Rect2i(Reminders.place_for(stage.body_and_above_on_screen(), note_size, Rect2i(-9000, -9000, 30000, 30000), 8), note_size)
+				var under := Rect2i(note.position - stage.window.position, note.size).intersection(Rect2i(Vector2i.ZERO, stage.window.size))
+				if under.size.x < 8 or under.size.y < 8:
+					wrong.append("%s: the note (%s) is not over the mate's window (%s)" % [which, note, Rect2i(stage.window.position, stage.window.size)])
+					continue
+				stage.note_on_screen = note
+				# The pointer on the note, at its middle and near two corners of the part the window
+				# lies over: no click there is the window's.
+				for at: Vector2 in [Vector2(under.position) + 0.5 * Vector2(under.size), Vector2(under.position) + Vector2(3, 3), Vector2(under.end) - Vector2(4, 4)]:
+					stage.pointer_at = Vector2(stage.window.position) + at
+					stage.call("_update_click_through", false)
+					looked += 1
+					if _takes_click(stage.window.mouse_passthrough_polygon, at):
+						wrong.append("%s: the window takes a click on the note at %s (the note lies over %s of it)" % [which, at, under])
+				# The pointer on the mate's belly: that click is still the mate's.
+				var belly := stage.view.feet_in_window() - Vector2(0.0, 0.5 * stage.brain.height)
+				stage.pointer_at = Vector2(stage.window.position) + belly
+				stage.call("_update_click_through", false)
+				if not _takes_click(stage.window.mouse_passthrough_polygon, belly):
+					wrong.append("%s: with a note up, a click on the mate's belly is let through" % which)
+				# And with the note gone, the window takes clicks where it did.
+				stage.note_on_screen = Rect2i()
+				stage.pointer_at = far
+				stage.call("_update_click_through", false)
+				if stage.window.mouse_passthrough_polygon != before:
+					wrong.append("%s: with the note gone, what takes clicks is not as it was" % which)
+	Platform.clips_drawing_for_tests = null
+	_check(wrong.is_empty() and looked == 48,
+		"wherever a reminder's note is, a mate's window lets clicks through to it, and takes them on the mate as ever (%d places looked at): %s" % [looked, wrong])
+	# A rectangle with a hole, as one polygon: the hole is out, the rest is in; a hole that reaches
+	# the edge is kept a pixel inside; and one that misses the rectangle leaves it whole.
+	var holed := MateStage.keyhole_in(Rect2i(10, 20, 100, 80), Rect2i(40, 0, 30, 50))
+	_check(not _takes_click(holed, Vector2(50, 30)) and _takes_click(holed, Vector2(50, 60)) and _takes_click(holed, Vector2(20, 30))
+		and _takes_click(holed, Vector2(80, 30)) and not _takes_click(holed, Vector2(5, 30)) and _takes_click(holed, Vector2(50, 20))
+		and MateStage.keyhole_in(Rect2i(10, 20, 100, 80), Rect2i(200, 0, 30, 50)) == MateStage.rect_polygon(Rect2i(10, 20, 100, 80)),
+		"a rectangle with a hole in it, as one polygon, leaves out the hole and nothing else")
+	stage.window.free()
+	app.free()
+
+
+# Whether a click at [param at] (a pixel of a window) is the window's, given its
+# mouse_passthrough_polygon: all of the window with none; otherwise the pixels inside it, counted
+# by the even-odd rule, as the systems fill it.
+func _takes_click(polygon: PackedVector2Array, at: Vector2) -> bool:
+	if polygon.is_empty():
+		return true
+	var p := at.floor() + Vector2(0.5, 0.5)
+	var inside := false
+	for i in range(polygon.size()):
+		var a := polygon[i]
+		var b := polygon[(i + 1) % polygon.size()]
+		if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y):
+			inside = not inside
+	return inside
 
 
 ## Drawing in one go: the shapes of a mate's drawing (its shadow, a character drawn in code, the
