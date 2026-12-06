@@ -32,9 +32,12 @@ extends Node
 ##   the first buddy out ([method teller_stage]). A reminder is never late for the sake of the
 ##   choice. A note that is up moves when the choice changes, or when the buddy holding it is
 ##   changed for another;
-## [br]- "act": what it does as the note opens, and again when the user is back from being away
-##   ([method MateBrain.remind]): a hop, a short dance, or one of the buddy's own dances and
-##   actions. A buddy that does not have that one hops instead.
+## [br]- "act": what it does as the note opens ([method MateBrain.remind]): a hop, a short dance,
+##   or one of the buddy's own dances and actions. A buddy that does not have that one hops
+##   instead. A dance or an action that was chosen it does again and again, each time it is
+##   through with it, until the note is answered ([method _repeat_move]): while the user is at
+##   the computer, that is, and not to an empty room. A hop it does again when the user is back
+##   from being away.
 ##
 ## [b]Calendars from the web[/b] are fetched again every [constant REFRESH_SECONDS], and a
 ## calendar file that changed on disk is read again when the app starts.
@@ -70,6 +73,9 @@ var prompt: ReminderPrompt
 var fetcher := Callable()
 ## For tests: called with the link instead of opening it in the browser.
 var opener := Callable()
+## How many times a mate has been set to its dance or action again for a note left unanswered
+## ([method _repeat_move]), since the app started.
+var moves_repeated := 0
 
 var _timer: Timer
 var _holder: Node  # the note's window (on the desktop) or layer (in a room)
@@ -197,6 +203,7 @@ func tick(at_time: int = -1) -> void:
 				return
 		else:
 			_nudge_when_back()
+			_repeat_move()
 			return
 	if book.version != _seen_version or now >= _look_at:
 		_seen_version = book.version
@@ -261,13 +268,31 @@ func _busy(stage: MateStage) -> bool:
 			or (app.timers != null and app.timers.napping(brain))
 
 
-# A user who was away when the note opened is shown it again, by a hop, when they are back.
+# A user who was away when the note opened is shown it again, by a hop, when they are back. (A
+# dance or an action that was chosen starts again then by itself: see _repeat_move.)
 func _nudge_when_back() -> void:
 	var idle := DesktopInfo.seconds_since_input()
 	var away := idle >= BreakReminders.AWAY_SECONDS
-	if _was_away and not away and idle >= 0.0:
+	if _was_away and not away and idle >= 0.0 and not _stage.brain.has_reminder_move(_act()):
 		_stage.brain.remind(_act())
 	_was_away = away
+
+
+# While the note is unanswered, a dance or an action that was chosen is done again as soon as the
+# mate is through with it and free for it ([method MateBrain.free_for_reminder_move]): looked at
+# once a second, so there is up to a second between two. Not a hop, and not what the buddy can only
+# hop for (that would be a hop a second). And not while the user is away from the computer (where
+# the system can tell): the mate would dance all night to an empty room, with the app at its full
+# frame rate. It starts again when they are back.
+func _repeat_move() -> void:
+	var brain := _stage.brain
+	var act := _act()
+	if not brain.has_reminder_move(act) or not brain.free_for_reminder_move():
+		return
+	if DesktopInfo.seconds_since_input() >= BreakReminders.AWAY_SECONDS:
+		return
+	brain.remind(act)
+	moves_repeated += 1
 
 
 # ---- Who says it, and how -----------------------------------------------------------------------

@@ -78,7 +78,8 @@ everything needed to make, change, brand and ship buddies of your own:
   month, what is coming up, your reminders and your calendars. Its **Who tells you** card picks
   the buddy that says them (whichever is free, until you choose one) and what it does to catch
   your eye (a happy hop, until you choose a little dance or one of the buddy's own dances and
-  actions), with **Try it now**. One switch (on the note, in the
+  actions, which it then does over and over until you answer the note), with **Try it now**. One
+  switch (on the note, in the
   menu, in Settings) turns every reminder off. The month is laid out by
   [calendar-library](https://github.com/peterhoglund/calendar-library).
 - **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,
