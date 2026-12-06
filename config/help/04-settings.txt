@@ -139,7 +139,7 @@ Right-click a buddy > **Reminders and calendar...** opens the window (so does th
 - **Calendar**: a month at a time, with a dot on each day that has something on it. Click a day to see what is on it; click it again for everything.
 - **Coming up**: what happens in the next 30 days, soonest first.
 - **Your reminders**: each can be switched off by itself, or removed. To change what one says or when, remove it and add it again.
-- **Colours**: every reminder and every calendar has one of eight colours. Its note is in that colour, and a dot of it marks its lines in the window, so you can tell at a glance what is whose. Choose it as you make a reminder; to change it later, click the reminder or the calendar in its list and choose **Its colour** under the list.
+- **Colours**: every reminder and every calendar has a colour: one of eight, or any colour of your own. Its note is in that colour, and a dot of it marks its lines in the window, so you can tell at a glance what is whose. Choose it as you make a reminder; to change it later, click the reminder or the calendar in its list and choose **Its colour** under the list. **Custom colour...**, last in each list of colours, opens a colour picker; the colour you pick there is then listed as **Custom** with its code, such as #12abef. On a note in a dark colour, the words of the top line are drawn in a lighter shade of it, so that they can still be read.
 @if sounds
 - **Sounds**: what a reminder plays as its note opens: **The usual sound** (see *Sounds* below), one of the four that come with {app}, one of your own, or **No sound**. **Its sound** under each list changes it for the reminder or the calendar you clicked there, and **Play** lets you hear it. A calendar's sound and colour go for all its events.
 @end
@@ -182,6 +182,8 @@ Four sounds come with {app}: **Chime**, **Alarm**, **Eating** (crunching, for a 
 @end
 
 **Your own sounds**: **Add a sound...** takes a WAV, OGG or MP3 file of up to 10 MB and copies it into the `sounds` folder beside your settings (see *Where your files are*); a file you put in that folder yourself is found too. From then on it can be chosen wherever a sound is chosen. A sound longer than 30 seconds is cut off there. **Remove** deletes the copy, and whatever played it plays the usual sound instead.
+
+The card shows the folder your own sounds are read from. **Scan again** reads it again, after you put a file into it or took one out yourself. On a computer, **Choose a folder...** reads your sounds from any folder of yours instead: the sound files at its top, not those in folders inside it. Nothing is copied or moved. **Use the usual folder** goes back to the `sounds` folder. In a folder you chose, the files are yours: there is no **Remove** there, and **Add a sound...** copies a file in but never over a different file of the same name. If the folder you chose is not there (a drive that is unplugged, say), the card says so and the usual folder is used until it is back. A reminder set to a sound that is not in the folder in use plays the usual sound.
 @end
 @end
 

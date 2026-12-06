@@ -11,7 +11,8 @@ extends PanelContainer
 ## [br]- [b]Turn reminders off[/b]: switches every reminder off at once (they come back on from a
 ##   mate's menu or the Settings page).
 ## Each tells [signal answered] which. The border and the top line are in the colour of the
-## reminder (or the calendar) the note is for ([ReminderColours]).
+## reminder (or the calendar) the note is for ([ReminderColours]); a dark colour of the user's
+## own has the words of the top line in a lighter shade of it, so that they can be read.
 
 ## The user pressed a button: [param what] is "open", "done", "snooze" or "off".
 signal answered(what: String)
@@ -28,8 +29,11 @@ var open_button: Button
 var done_button: Button
 var snooze_button: Button
 var off_button: Button
-## The colour of the border and of the top line.
+## The colour of the border, as it was chosen.
 var colour := ReminderColours.colour(ReminderColours.DEFAULT)
+## The colour of the words of the top line: [member colour], made light enough to read on the
+## note's dark background ([method ReminderColours.readable]).
+var text_colour := ReminderColours.readable(colour)
 
 var _box: StyleBoxFlat
 
@@ -90,12 +94,14 @@ func _button(parent: Container, what: String) -> Button:
 ## Fills the note in for [param what] (one of [method ReminderBook.due]), said by the buddy
 ## called [param buddy] at [param now]. [param more] is how many others are waiting behind it,
 ## and [param snooze_minutes] what "remind me again" waits. [param in_colour] is the colour of
-## its border and its top line (gold when left out).
+## its border and its top line (gold when left out); the words of the top line are in a lighter
+## shade of a dark one.
 func fill(what: Dictionary, buddy: String, now: int, more: int, snooze_minutes: int,
 		in_colour: Color = ReminderColours.colour(ReminderColours.DEFAULT)) -> void:
 	colour = in_colour
+	text_colour = ReminderColours.readable(colour)
 	_box.border_color = colour
-	name_label.add_theme_color_override("font_color", colour)
+	name_label.add_theme_color_override("font_color", text_colour)
 	name_label.text = Labels.text("remind.prompt_title", {"name": buddy})
 	title_label.text = ReminderText.title(what)
 	var soon := ReminderText.how_soon(int(what["start"]), now)

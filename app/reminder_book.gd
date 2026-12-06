@@ -65,8 +65,8 @@ const REMEMBER_SECONDS := 45 * IcsReader.DAY
 const MOST_FILE_BYTES := 20 * 1024 * 1024
 
 ## The user's own reminders, in the order they were made. Each is
-## {"id", "kind", "title", "on", "link", "colour" (one of [constant ReminderColours.COLOURS]: its
-## note's colour), "sound" (what its note plays, see [method Sounds.is_choice])} and, for a
+## {"id", "kind", "title", "on", "link", "colour" (its note's colour, see
+## [method ReminderColours.is_choice]), "sound" (what its note plays, see [method Sounds.is_choice])} and, for a
 ## timer, {"minutes", "repeat" (true or false),
 ## "due" (when it next rings)}; for a date, {"at" (its first time), "repeat" (one of
 ## [constant REPEATS]), "made" (when it was made: a repeating date never rings for a time before
@@ -345,9 +345,10 @@ func set_on(id: String, on: bool, at_time: int) -> void:
 	save()
 
 
-## Gives the reminder or the calendar [param id] another colour ([param colour], one of
-## [constant ReminderColours.COLOURS]) or another sound ([param sound], see
-## [method Sounds.is_choice]); null leaves that one as it is. Returns false if there is no such
+## Gives the reminder or the calendar [param id] another colour ([param colour], see
+## [method ReminderColours.is_choice]: one of the eight, or "#" and six hex digits for a colour
+## of the user's own) or another sound ([param sound], see [method Sounds.is_choice]); null
+## leaves that one as it is. Returns false if there is no such
 ## reminder or calendar, or neither is something it can have (nothing is changed then).
 func set_look(id: String, colour: Variant = null, sound: Variant = null) -> bool:
 	var entry := find(id)
@@ -355,12 +356,12 @@ func set_look(id: String, colour: Variant = null, sound: Variant = null) -> bool
 		entry = find_calendar(id)
 	if entry.is_empty():
 		return false
-	if (colour != null and not (colour is String and ReminderColours.COLOURS.has(colour))) \
+	if (colour != null and not ReminderColours.is_choice(colour)) \
 			or (sound != null and not Sounds.is_choice(sound)):
 		return false
 	var before := [entry["colour"], entry["sound"]]
 	if colour != null:
-		entry["colour"] = colour
+		entry["colour"] = ReminderColours.checked(colour)
 	if sound != null:
 		entry["sound"] = sound
 	if before != [entry["colour"], entry["sound"]]:

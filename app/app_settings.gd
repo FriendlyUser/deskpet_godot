@@ -132,6 +132,10 @@ var sound_volume := Sounds.DEFAULT_VOLUME
 var reminder_sound: String = Sounds.DEFAULTS["reminder"]
 var timer_sound: String = Sounds.DEFAULTS["timer"]
 var break_sound: String = Sounds.DEFAULTS["break"]
+## The folder the user's own sounds are read from, as a whole path, or "" for the usual one
+## beside the settings ([member Sounds.folder]). Chosen on the Settings page. A folder that is
+## not there is not used: see [method Sounds.folder_in_use].
+var sounds_folder := ""
 ## Break reminders, each buddy its own: character id -> {"on", "minutes", "message", "act"}
 ## (see [BreakReminders]). A buddy that is not listed reminds no one.
 var break_reminders := {}
@@ -235,6 +239,10 @@ func apply(d: Dictionary) -> void:
 		var saved_sound: Variant = d.get("%s_sound" % kind)
 		if Sounds.is_choice(saved_sound) and saved_sound != Sounds.USUAL:
 			set("%s_sound" % kind, saved_sound)
+	var saved_folder: Variant = d.get("sounds_folder")
+	if saved_folder is String:
+		# (A path that cannot be one, such as a folder's bare name, is the usual folder.)
+		sounds_folder = Sounds.checked_folder(saved_folder)
 	var focused: Variant = d.get("focused_count")
 	if (focused is int or focused is float) and is_finite(float(focused)):
 		focused_count = int(clampf(float(focused), 0.0, 1440.0))  # (at most one a minute)
@@ -305,8 +313,8 @@ func floor_rise(scaling: float, room: float, mate_height: float) -> float:
 
 
 ## Puts the tempo, every switch, the floor, the language, the moves, the break reminders, the
-## lengths of a focus session, and the volume and the usual sounds back to how a new copy of the
-## app has them. The mates themselves
+## lengths of a focus session, and the volume, the usual sounds and the folder the user's own
+## sounds are read from back to how a new copy of the app has them. The mates themselves
 ## (which characters, how big) are kept, and so is the day's count of stretches of focus. Call
 ## [method save] afterwards.
 func reset_to_defaults() -> void:
@@ -325,6 +333,7 @@ func reset_to_defaults() -> void:
 	sound_volume = fresh.sound_volume
 	for kind: String in Sounds.KINDS:
 		set("%s_sound" % kind, fresh.get("%s_sound" % kind))
+	sounds_folder = fresh.sounds_folder
 
 
 ## These settings as a Dictionary, in the form they are saved in.
@@ -345,6 +354,7 @@ func to_dict() -> Dictionary:
 	data["sound_volume"] = sound_volume
 	for kind: String in Sounds.KINDS:
 		data["%s_sound" % kind] = get("%s_sound" % kind)
+	data["sounds_folder"] = sounds_folder
 	return data
 
 

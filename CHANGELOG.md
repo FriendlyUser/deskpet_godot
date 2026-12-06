@@ -1,5 +1,123 @@
 # Changelog
 
+## Unreleased: the Android app's code is shrunk, and build number 5
+
+### Changed
+- **The Android app's Java code is shrunk by R8**, which Google Play recommends for every app:
+  the Android preset now has `gradle_build/minification=true`. Godot's Gradle build then leaves
+  out the classes the app never uses and shortens the names of the rest. The bundle's code goes
+  from 5.15 MB (3905 classes) to 0.59 MB (647 classes). The engine itself, the pictures and the
+  sounds are untouched, so the download is about a megabyte smaller and no more: nearly all of
+  it is the buddies' sprite sheets, which are already packed as small as they go without
+  looking worse.
+- **What the app reaches by name is kept by name.** Godot's own rules keep the engine's
+  classes, and the notification library's rules (`native/phone_notify/proguard.txt`, written
+  for this day) keep `com.friendlyuser.buddynotify`, which the app finds through
+  `JavaClassWrapper`. The library is not changed.
+- **The bundle carries its own mapping file** (`proguard.map`), so Google Play can turn the
+  shortened names in a crash report back into the real ones. Nothing has to be uploaded by hand.
+- **Build number 5** for the phone apps (`version/code` of the Android preset, and
+  `application/version` of the iOS one), still version 1.5.0. Build number 4 is the one Google
+  Play published on 6 December 2026.
+
+### Checked
+- In a bundle built by the Mobile apps workflow: the three notification classes and Godot's are
+  still in the code under their own names, the native libraries are the very files of build
+  number 4, and the bundle is signed with the upload key.
+- The automatic build tries the shrunk app on an emulated phone as before: the room, Settings,
+  adding a character, and a reminder's notification, which is the part that goes through the
+  kept classes.
+
+### Not checked
+- **On a real phone.** The emulated phone is an x86-64 one; nobody has run this build on an ARM
+  phone.
+
+## Unreleased: any colour for a reminder, and a folder of your own for your sounds
+
+### Added
+- **A colour of your own for a reminder or a calendar.** Wherever a colour is chosen (the form
+  for a new reminder, **Its colour** for the reminder picked and for the calendar picked), the
+  list now ends with **Custom colour...**, which opens Godot's colour picker. The colour picked
+  is then listed as **Custom (#12abef)**, with a dot of it. It is kept in `reminders.json` as
+  `"#rrggbb"`; the eight colours are kept by name as before, and a file from before reads the
+  same. A colour of your own that happens to be one of the eight stays a colour of your own.
+- **A folder of your own for your sounds.** The **Sounds** card of the Settings page shows the
+  folder your own sounds are read from, and on a computer **Choose a folder...** reads them from
+  any folder of yours instead: the WAV, OGG and MP3 files at its top, with the same limits as
+  before (10 MB each, 50 listed). **Use the usual folder** goes back to the one beside the
+  settings. Nothing is copied or moved when the folder changes. The choice is the new setting
+  `sounds_folder` in `settings.json` (`""` is the usual folder).
+- **Scan again**, on the same card, reads the folder again, so that a file put into it by hand
+  (or taken out) shows on the card and in every list of sounds at once.
+
+### Changed
+- **A dark colour of your own stays readable on the note.** The note's border, and the dots in
+  the lists, are in the colour as chosen. The words of its top line are in the colour mixed with
+  white, just far enough that its luma (0.299 red + 0.587 green + 0.114 blue, each 0 to 255) is
+  140. Each of the eight colours is lighter than that already, and looks as it did.
+- **In a folder you chose, the files are yours.** There is no **Remove** on the card (the app
+  never deletes a file from that folder), and **Add a sound...** copies the file in but never
+  over a different file of the same name: it says "There is already a sound of that name in the
+  folder: it was left as it is." In the usual folder both work as before.
+- **A chosen folder that is not there** (a drive that is unplugged, a folder that was moved) is
+  not used: the card says so, the usual folder is used meanwhile, and the choice is kept, so the
+  folder is used again when it is back.
+- **Open folder** on the Sounds card opens the folder in use.
+- A reminder set to play a file that is not in the folder in use plays the usual sound, as for
+  any file that has gone, and its list shows the name with "(file missing)".
+- **Reset to defaults** also goes back to the usual folder. No file is touched.
+
+### Not checked
+- **The system's folder dialog and the colour picker's own controls were not driven by hand.**
+  The checks call what the dialog's answer calls (`set_sounds_folder`) with a real folder, and
+  the tour opens the colour picker in a real window under Xvfb and presses its **OK** by signal,
+  not with a mouse click. Dragging in the picker was not tried.
+- **Windows and macOS**: a folder on another drive, a network folder and a path with characters
+  outside ASCII were tried on Linux only (a folder with a space in its name).
+- **Android**: there is no **Choose a folder...** on a phone, by design; the card's new lines
+  (the folder's path, **Scan again**) were not looked at on a real phone.
+- **The colour picker's own words** (RGB, HSV, Linear, Hex) are Godot's, and are shown as Godot
+  gives them: the app's translations cover the dialog's title and its two buttons only.
+
+## Unreleased: the web build is a room in a browser page, and can go on GitHub Pages
+
+### Changed
+- **In a browser, the mates live in a room that fills the page**, as they do on a phone
+  (`Platform.in_browser()`, which `Platform.inside_window()` now counts). Until now the web build
+  behaved as on a computer's desktop, where it has no desktop: one mate stood in the corner of a
+  black page, and Godot reported an error each time the app tried to let clicks through around
+  it. (`docs/TECHNICAL_HANDOFF.md` already said the web build used the room.) The mouse does what
+  it does on a computer, a right-click for the menu included; a finger does what it does on a
+  phone.
+- **Everything on the page is as big as the browser's screen wants it**: the page's canvas has as
+  many pixels as the screen, so the room is drawn at the browser's own scale (2 on a Retina
+  screen), and follows the page's zoom.
+- **No Quit in a mate's menu on a web page.** It stopped the app and left its last picture on the
+  page; a page is left by closing it.
+
+### Added
+- **The web build is tried in a real browser by the automatic build**
+  (`tests/web/browser_check.js`, with Chrome on GitHub's Linux machine): served by a plain web
+  server under a path of its own, as GitHub Pages serves a project. It has to start, show the
+  room with a buddy in it, open the menu on a right-click, open and close the Settings page,
+  follow the page to another size, and keep a switch that was turned off when the page is loaded
+  again; anything the browser reports as an error fails it. Its pictures are the `web-check`
+  artifact.
+- **GitHub Pages gets `privacy.html` beside the web build**, at the address it had. The page is
+  put together on every run (`build/pages`) and published when the repository has the variable
+  `DEPLOY_WEB_TO_PAGES` and Pages is set to take its site from GitHub Actions, as before.
+- **`PAGES_CHARACTERS`**, a repository variable: the buddies on the page, when they should be
+  fewer than in the downloads. A visitor's browser fetches the whole build before the app
+  starts, about 180 MB with every buddy.
+
+### Not checked
+- **The page on GitHub Pages itself.** Publishing needs two settings that only the repository's
+  owner can make (the README's "In a browser" names them), so the `pages` job has never run.
+- Firefox and Safari, and a real phone's browser. A phone-sized page with touch was tried by hand
+  in Chromium on a computer.
+- A page built with `PAGES_CHARACTERS` was made and tried on a developer's machine, not by the
+  automatic build, which has no such variable.
+
 ## Unreleased: reminders, timers and breaks play a sound, and reminders have colours
 
 ### Added

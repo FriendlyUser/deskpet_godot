@@ -242,7 +242,8 @@ func _build() -> void:
 
 
 ## The end of the menu: Settings, Help (the in-app guide, and who made the app: always there)
-## and Quit.
+## and Quit. (No Quit on a web page, which is left by closing it: the app would stop, and leave
+## its last picture on the page.)
 func _add_last(menu: PopupMenu) -> void:
 	var app := _stage.app
 	menu.add_separator()
@@ -251,7 +252,8 @@ func _add_last(menu: PopupMenu) -> void:
 	var help := _add_submenu(menu, Labels.text("menu.group_help"))
 	_add_item(help, Labels.text("menu.help"), func() -> void: app.open_help("", _stage))
 	_add_item(help, Labels.text("menu.about"), func() -> void: app.open_help(HelpPages.ABOUT_ID, _stage))
-	_add_item(menu, Labels.text("menu.quit"), app.quit)
+	if not Platform.in_browser():
+		_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 
 ## The reminders, first in the menu where the build has them ([Reminders], [Timers]): what is

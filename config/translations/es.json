@@ -796,5 +796,17 @@
   "remind.colour_teal": "Turquesa",
   "remind.colour_blue": "Azul",
   "remind.colour_purple": "Morado",
-  "remind.colour_pink": "Rosa"
+  "remind.colour_pink": "Rosa",
+  "remind.colour_custom": "Personalizado ({hex})",
+  "remind.colour_pick": "Color personalizado...",
+  "remind.colour_pick_title": "Color personalizado",
+  "settings.sound_problem_exists": "Ya hay un sonido con ese nombre en la carpeta: se dejó como está.",
+  "settings.sound_folder": "Tus propios sonidos se leen de esta carpeta:",
+  "settings.sound_folder_gone": "La carpeta que elegiste no está: {path}. Se usa la carpeta habitual hasta que vuelva.",
+  "settings.sound_choose_folder": "Elegir una carpeta...",
+  "settings.sound_choose_folder_title": "Elige una carpeta para tus propios sonidos",
+  "settings.sound_scan": "Volver a buscar",
+  "settings.sound_scanned": "Sonidos en la carpeta: {count}.",
+  "settings.sound_folder_problem": "Esa carpeta no se puede usar.",
+  "settings.sound_chosen_note": "Los archivos de una carpeta que elegiste son tuyos: la aplicación solo los lee, y nunca quita ni reemplaza ninguno."
 }

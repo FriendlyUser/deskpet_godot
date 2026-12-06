@@ -796,5 +796,17 @@
   "remind.colour_teal": "Turquoise",
   "remind.colour_blue": "Bleu",
   "remind.colour_purple": "Violet",
-  "remind.colour_pink": "Rose"
+  "remind.colour_pink": "Rose",
+  "remind.colour_custom": "Personnalisée ({hex})",
+  "remind.colour_pick": "Couleur personnalisée...",
+  "remind.colour_pick_title": "Couleur personnalisée",
+  "settings.sound_problem_exists": "Il y a déjà un son de ce nom dans le dossier : il a été laissé tel quel.",
+  "settings.sound_folder": "Tes propres sons sont lus dans ce dossier :",
+  "settings.sound_folder_gone": "Le dossier que tu as choisi est introuvable : {path}. Le dossier par défaut est utilisé jusqu'à son retour.",
+  "settings.sound_choose_folder": "Choisir un dossier...",
+  "settings.sound_choose_folder_title": "Choisis un dossier pour tes propres sons",
+  "settings.sound_scan": "Relire le dossier",
+  "settings.sound_scanned": "Sons dans le dossier : {count}.",
+  "settings.sound_folder_problem": "Ce dossier ne peut pas être utilisé.",
+  "settings.sound_chosen_note": "Les fichiers d'un dossier que tu as choisi sont à toi : l'application les lit seulement, et n'en retire ni n'en remplace jamais aucun."
 }

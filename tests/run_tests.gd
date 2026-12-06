@@ -160,6 +160,8 @@ func _initialize() -> void:
 	_test_hardening()
 	_test_frame_rate()
 	_test_sounds()
+	_test_custom_colours()
+	_test_sounds_folder()
 	_test_godot_48()
 	_test_mobile_builds()
 	_test_achievements()
@@ -226,6 +228,8 @@ func _process(_delta: float) -> bool:
 		_test_features_on_the_settings_page()
 		_test_reminders()
 		_test_sounds_in_the_app()
+		_test_colour_picker_in_the_app()
+		_test_sounds_folder_in_the_app()
 		_test_phone_notifications()
 		_test_looks_on_the_settings_page()
 		_start_text_fit()
@@ -5950,6 +5954,21 @@ func _test_platform() -> void:
 	OS.set_environment("XDG_CURRENT_DESKTOP", "gamescope")
 	_check(Platform.inside_window() == (OS.get_name() == "Linux"), "a Steam Deck's gaming mode keeps the mates in the app's window")
 	OS.set_environment("XDG_CURRENT_DESKTOP", desktop)
+	# A web page has no windows at all: the mates live in a room that fills the page, drawn at the
+	# size the browser's screen asks for (the page's canvas has as many pixels as the screen).
+	_check(not Platform.in_browser() and not Platform.stops_out_of_sight() and Platform.can_pick_files(), "a computer is not a web page")
+	Platform.browser_for_tests = true
+	_check(Platform.in_browser() and Platform.inside_window(), "on a web page the mates live inside the page")
+	_check(not Platform.can_open_folders() and not Platform.can_pick_files() and Platform.stops_out_of_sight(),
+		"where there are no folders to open and no files to pick, and the app stops while another tab is in front")
+	_check(is_equal_approx(Platform.ui_scale(), clampf(DisplayServer.screen_get_scale(), 1.0, 4.0)),
+		"and everything is as big as the browser's screen wants it: %.2f" % Platform.ui_scale())
+	Platform.browser_for_tests = null
+	_check(not Platform.in_browser() and not Platform.inside_window() and is_equal_approx(Platform.ui_scale(), 1.0), "and off a web page, none of that")
+	var main_text := FileAccess.get_file_as_string("res://app/main.gd")
+	var room_text := main_text.substr(main_text.find("func _set_up_room"), 1200)
+	_check(room_text.contains("if Platform.in_browser():") and room_text.find("if Platform.in_browser():") < room_text.find("make_window_ordinary"),
+		"the page is not made the shape of a phone, as the window of --inside is")
 
 	# A job on a background thread hands its result back on the main one.
 	var jobs := BackgroundJobs.new()
@@ -6770,6 +6789,221 @@ func _test_sounds() -> void:
 	Sounds.folder = real_folder
 
 
+## A colour of the user's own for a reminder or a calendar: "#" and six hex digits.
+func _test_custom_colours() -> void:
+	print("Colours of the user's own")
+	_check(ReminderColours.is_custom("#12abef") and ReminderColours.is_custom("#12ABEF") and ReminderColours.is_custom("#000000")
+		and not ReminderColours.is_custom("12abef") and not ReminderColours.is_custom("#12abe") and not ReminderColours.is_custom("#12abefa")
+		and not ReminderColours.is_custom("#12abeg") and not ReminderColours.is_custom("#-12abe") and not ReminderColours.is_custom("#12 abe")
+		and not ReminderColours.is_custom("red") and not ReminderColours.is_custom("") and not ReminderColours.is_custom(5)
+		and not ReminderColours.is_custom(null),
+		"a colour of the user's own is \"#\" and six hex digits, and nothing else is")
+	_check(ReminderColours.checked("#12ABEF") == "#12abef" and ReminderColours.checked("#12abef") == "#12abef"
+		and ReminderColours.checked("#12abe") == "gold" and ReminderColours.checked("#12abeg") == "gold" and ReminderColours.checked("teal") == "teal"
+		and ReminderColours.checked("Teal") == "gold" and ReminderColours.checked(0x12abef) == "gold"
+		and ReminderColours.is_choice("#12ABEF") and ReminderColours.is_choice("pink") and not ReminderColours.is_choice("octarine")
+		and not ReminderColours.is_choice("#12abe") and not ReminderColours.is_choice(null),
+		"it is kept in lower case, whichever way it was written; what is neither one of the eight nor one of the user's own is still gold")
+	_check(ReminderColours.checked("#ffd166") == "#ffd166" and ReminderColours.checked("#FFD166") == "#ffd166"
+		and ReminderColours.shown_name("#ffd166") == "Custom (#ffd166)" and ReminderColours.colour("#ffd166") == ReminderColours.colour("gold"),
+		"one that is the very colour of one of the eight stays the user's own: it is not turned into the name")
+	var picked := ReminderColours.custom(Color(0.2, 0.4, 0.6, 0.25))
+	_check(picked == "#336699" and ReminderColours.custom(Color("12ABEF")) == "#12abef" and ReminderColours.custom(Color.BLACK) == "#000000"
+		and ReminderColours.colour("#12abef") == Color.html("#12abef") and ReminderColours.colour("#12ABEF") == Color.html("#12abef")
+		and is_equal_approx(ReminderColours.colour(picked).a, 1.0) and ReminderColours.colour("#12abe") == ReminderColours.colour("gold"),
+		"what the colour picker gives is kept as \"#rrggbb\", with nothing see-through about it, and read back as that colour: %s" % picked)
+	var dot := ReminderColours.dot("#12ABEF")
+	_check(ReminderColours.shown_name("#12ABEF") == "Custom (#12abef)" and ReminderColours.shown_name("teal") == "Teal"
+		and dot == ReminderColours.dot("#12abef") and dot != ReminderColours.dot("blue")
+		and dot.get_image().get_pixel(7, 7).is_equal_approx(Color.html("#12abef")) and is_zero_approx(dot.get_image().get_pixel(0, 0).a),
+		"it is named \"Custom (#12abef)\", and its dot is in that colour")
+
+	# The words on the note: a dark colour is made lighter for them, and only as far as it must be.
+	var changed := PackedStringArray()
+	for id in ReminderColours.ids():
+		if ReminderColours.text_colour(id) != ReminderColours.colour(id) or _luma(ReminderColours.colour(id)) < ReminderColours.TEXT_LUMA:
+			changed.append(id)
+	_check(changed.is_empty() and ReminderColours.TEXT_LUMA == 140.0, "each of the eight is light enough for the words of a note as it is: %s" % [changed])
+	var lumas := []
+	var kept_hue := true
+	for dark: String in ["#000000", "#0000ff", "#400000", "#123456", "#7f0000", "#004000"]:
+		var words := ReminderColours.text_colour(dark)
+		var as_chosen := ReminderColours.colour(dark)
+		lumas.append(_luma(words))
+		# (Mixed with white: every part goes up, and the strongest part is still the strongest.)
+		if words.r < as_chosen.r or words.g < as_chosen.g or words.b < as_chosen.b \
+				or (as_chosen.b > as_chosen.r and words.b <= words.r) or (as_chosen.r > as_chosen.b and words.r <= words.b):
+			kept_hue = false
+	_check(lumas.all(func(luma: float) -> bool: return luma >= 140.0 and luma < 142.0) and kept_hue
+		and ReminderColours.text_colour("#000000").is_equal_approx(Color8(140, 140, 140)),
+		"a dark colour of the user's own has the words in it mixed with white, just far enough to be read (luma 140): %s" % [lumas])
+	_check(ReminderColours.text_colour("#ffffff") == Color.WHITE and ReminderColours.text_colour("#7fd4ff") == Color.html("#7fd4ff")
+		and ReminderColours.readable(Color8(140, 140, 140)) == Color8(140, 140, 140)
+		and ReminderColours.text_colour("nope") == ReminderColours.colour("gold"),
+		"and one that is light enough already is left as it is")
+
+	# The book keeps one, for a reminder and for a calendar.
+	var saturday := IcsReader.at(2026, 12, 5, 12, 0)
+	var book := _scratch_book()
+	var tea := str(book.add_timer("Tea", 4, false, saturday, "", {"colour": "#12ABEF"})["id"])
+	var odd := str(book.add_timer("Odd", 5, false, saturday, "", {"colour": "#12abe"})["id"])
+	var plain := str(book.add_timer("Plain", 6, false, saturday)["id"])
+	var version := book.version
+	var set_it: bool = book.set_look(plain, "#FF8800") and book.find(plain)["colour"] == "#ff8800" and book.version == version + 1
+	var same: bool = book.set_look(plain, "#ff8800") and book.version == version + 1
+	var refused: bool = not book.set_look(plain, "#ff880") and not book.set_look(plain, "ff8800") and not book.set_look(plain, "#gg8800") \
+			and book.find(plain)["colour"] == "#ff8800"
+	_check(book.find(tea)["colour"] == "#12abef" and book.find(odd)["colour"] == "gold" and set_it and same and refused
+		and book.set_look(plain, "blue") and book.find(plain)["colour"] == "blue" and book.set_look(plain, "#ff8800"),
+		"a reminder can be made with a colour of the user's own, and given one or one of the eight later; what is not a colour is refused")
+	var calendar := str(book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", saturday)["id"])
+	var due := {}
+	for what in book.occurrences(saturday, saturday + 3600):
+		if what["id"] == tea:
+			due = what
+	var event := {}
+	for what in book.upcoming(saturday, 30):
+		if what["id"] == calendar and event.is_empty():
+			event = what
+	_check(book.set_look(calendar, "#0A0B0C") and book.find_calendar(calendar)["colour"] == "#0a0b0c" and not event.is_empty()
+		and book.colour_of(event) == "#0a0b0c" and not due.is_empty() and book.colour_of(due) == "#12abef",
+		"a calendar too, for all its events; what is due has the colour of its reminder or its calendar")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(book.to_dict()))
+	var copy := _scratch_book()
+	copy.apply(saved)
+	for entry: Dictionary in saved["reminders"]:
+		if entry["id"] == tea:
+			entry["colour"] = "#ABCDEF"
+		elif entry["id"] == plain:
+			entry["colour"] = "#ff88"
+	var by_hand := _scratch_book()
+	by_hand.apply(saved)
+	_check(copy.find(tea)["colour"] == "#12abef" and copy.find(plain)["colour"] == "#ff8800" and copy.find_calendar(calendar)["colour"] == "#0a0b0c"
+		and by_hand.find(tea)["colour"] == "#abcdef" and by_hand.find(plain)["colour"] == "gold",
+		"they are saved with the reminders and read back; one typed into the file in capitals is taken, and half a colour is gold")
+
+
+## The luma of [param colour] as [ReminderColours] reckons it: 0.299 red + 0.587 green +
+## 0.114 blue, each from 0 to 255.
+static func _luma(colour: Color) -> float:
+	return 255.0 * (0.299 * colour.r + 0.587 * colour.g + 0.114 * colour.b)
+
+
+## The folder the user's own sounds are read from: the usual one, or one they chose.
+func _test_sounds_folder() -> void:
+	print("The folder of the user's own sounds")
+	var real_folder := Sounds.folder
+	var real_chosen := Sounds.chosen
+	Sounds.folder = SCRATCH.path_join("sounds")
+	Sounds.chosen = ""
+	var chosen := ProjectSettings.globalize_path(SCRATCH.path_join("chosen sounds"))
+	var from := SCRATCH.path_join("sounds_from")
+	for folder: String in [Sounds.folder, chosen, chosen.path_join("deeper"), from]:
+		DirAccess.make_dir_recursive_absolute(folder)
+	var tone := _wav_bytes(0.5)
+	var other := _wav_bytes(0.25)
+	_write_bytes(Sounds.folder.path_join("Gong.wav"), tone)
+	_write_bytes(chosen.path_join("Bell.wav"), tone)
+	_write_bytes(chosen.path_join("Chirp.OGG"), tone)  # (listed by its ending, whatever is in it)
+	_write_bytes(chosen.path_join("notes.txt"), "do re mi".to_utf8_buffer())
+	_write_bytes(chosen.path_join("deeper").path_join("Deep.wav"), tone)
+	_write_bytes(from.path_join("Bell.wav"), other)
+	_write_bytes(from.path_join("Drum.wav"), other)
+
+	# The path that is kept.
+	_check(Sounds.checked_folder(chosen) == chosen and Sounds.checked_folder("  /home/me/My sounds \n") == "/home/me/My sounds"
+		and Sounds.checked_folder("C:/Users/me/Sounds") == "C:/Users/me/Sounds" and Sounds.checked_folder("") == ""
+		and Sounds.checked_folder("Sounds") == "" and Sounds.checked_folder("../Sounds") == "" and Sounds.checked_folder("/a\nb") == ""
+		and Sounds.checked_folder("/" + "x".repeat(Sounds.MOST_FOLDER)) == "" and Sounds.checked_folder(7) == ""
+		and Sounds.checked_folder(null) == "",
+		"a folder of the user's choice is kept as a whole path; anything else is the usual folder")
+	var settings := AppSettings.new()
+	settings.persist = false
+	var fresh := settings.sounds_folder
+	settings.apply({"sounds_folder": chosen})
+	var taken := settings.sounds_folder
+	settings.apply({"sounds_folder": 7})
+	settings.apply({})
+	var left := settings.sounds_folder
+	var again := AppSettings.new()
+	again.persist = false
+	again.apply(JSON.parse_string(JSON.stringify(settings.to_dict())))
+	settings.apply({"sounds_folder": "Sounds"})
+	var relative := settings.sounds_folder
+	settings.sounds_folder = chosen
+	settings.reset_to_defaults()
+	_check(fresh == "" and taken == chosen and left == chosen and again.sounds_folder == chosen and again.to_dict()["sounds_folder"] == chosen
+		and relative == "" and settings.sounds_folder == "",
+		"the setting: none in a new copy of the app, saved with the settings and read back, a path that cannot be one is the usual folder, and reset")
+
+	# The usual folder, as before.
+	_check(not Sounds.in_chosen_folder() and not Sounds.chosen_gone() and Sounds.folder_in_use() == Sounds.folder
+		and Sounds.own_files() == PackedStringArray(["Gong.wav"]) and Sounds.path_of("file:Gong.wav") == Sounds.folder.path_join("Gong.wav")
+		and Sounds.path_of("file:Bell.wav") == "",
+		"with no folder chosen, the user's own sounds are those in the usual folder")
+
+	# A folder the user chose.
+	Sounds.chosen = chosen
+	var player := Sounds.new()
+	player.settings = AppSettings.new()
+	player.settings.persist = false
+	_check(Sounds.in_chosen_folder() and not Sounds.chosen_gone() and Sounds.folder_in_use() == chosen
+		and Sounds.own_files() == PackedStringArray(["Bell.wav", "Chirp.OGG"]) and Sounds.path_of("file:Bell.wav") == chosen.path_join("Bell.wav")
+		and Sounds.shown_name("file:Bell.wav") == "Bell" and SoundHelper.load_stream(Sounds.path_of("file:Bell.wav")) != null
+		and Sounds.choices().any(func(entry: Array) -> bool: return entry[0] == "file:Bell.wav")
+		and not Sounds.choices().any(func(entry: Array) -> bool: return entry[0] == "file:Gong.wav" or entry[0] == "file:Deep.wav"),
+		"with one chosen, they are the sound files at the top of that folder instead: %s" % [Sounds.own_files()])
+	_check(Sounds.path_of("file:Gong.wav") == "" and Sounds.shown_name("file:Gong.wav") == "Gong (file missing)"
+		and player.resolve("file:Gong.wav", "reminder") == "chime" and player.resolve("file:Gong.wav", "timer") == "alarm"
+		and player.resolve("file:Bell.wav", "timer") == "file:Bell.wav" and FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")),
+		"a sound that is in the usual folder only is not offered then, and what was set to play it plays the usual sound; its file stays")
+	_check(not Sounds.remove_file("Bell.wav") and FileAccess.file_exists(chosen.path_join("Bell.wav")) and not Sounds.remove_file("Gong.wav")
+		and FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")),
+		"nothing is ever deleted from a folder the user chose (nor, meanwhile, from the usual one)")
+	var different := Sounds.add_file(from.path_join("Bell.wav"))
+	var kept: bool = FileAccess.get_file_as_bytes(chosen.path_join("Bell.wav")) == tone
+	var itself := Sounds.add_file(chosen.path_join("Bell.wav"))
+	_write_bytes(from.path_join("Bell.wav"), tone)
+	var same_again := Sounds.add_file(from.path_join("Bell.wav"))
+	var new_one := Sounds.add_file(from.path_join("Drum.wav"))
+	_check(different == {"problem": "exists", "choice": ""} and kept and itself == {"problem": "", "choice": "file:Bell.wav"}
+		and same_again == {"problem": "", "choice": "file:Bell.wav"} and FileAccess.get_file_as_bytes(chosen.path_join("Bell.wav")) == tone
+		and new_one == {"problem": "", "choice": "file:Drum.wav"} and FileAccess.get_file_as_bytes(chosen.path_join("Drum.wav")) == other
+		and not FileAccess.file_exists(Sounds.folder.path_join("Drum.wav")) and Sounds.own_files().has("Drum.wav"),
+		"a sound added is copied into that folder, and never over a different file of the same name: %s" % [different])
+	var refused := [Sounds.add_file(chosen.path_join("notes.txt"))["problem"], Sounds.add_file(from.path_join("Nope.wav"))["problem"]]
+	_check(refused == ["kind", "unreadable"], "what is not a sound is refused there as in the usual folder: %s" % [refused])
+
+	# The folder has gone (a drive unplugged, a folder moved), and is back.
+	var aside := chosen + " aside"
+	DirAccess.rename_absolute(chosen, aside)
+	_check(Sounds.chosen_gone() and not Sounds.in_chosen_folder() and Sounds.folder_in_use() == Sounds.folder
+		and Sounds.own_files() == PackedStringArray(["Gong.wav"]) and Sounds.path_of("file:Bell.wav") == ""
+		and Sounds.path_of("file:Gong.wav") == Sounds.folder.path_join("Gong.wav") and player.resolve("file:Bell.wav") == "chime"
+		and not DirAccess.dir_exists_absolute(chosen),
+		"a chosen folder that has gone is not used (nor made): the usual folder is, and a sound from the one that has gone plays the usual sound")
+	DirAccess.rename_absolute(aside, chosen)
+	_check(Sounds.in_chosen_folder() and Sounds.folder_in_use() == chosen and Sounds.path_of("file:Bell.wav") == chosen.path_join("Bell.wav"),
+		"and it is used again as soon as it is back")
+
+	# Back to the usual folder: its sounds can be removed and replaced as ever.
+	Sounds.chosen = ""
+	_write_bytes(from.path_join("Gong.wav"), other)
+	var replaced := Sounds.add_file(from.path_join("Gong.wav"))
+	_check(Sounds.folder_in_use() == Sounds.folder and replaced == {"problem": "", "choice": "file:Gong.wav"}
+		and FileAccess.get_file_as_bytes(Sounds.folder.path_join("Gong.wav")) == other and Sounds.remove_file("Gong.wav")
+		and Sounds.own_files().is_empty() and FileAccess.file_exists(chosen.path_join("Bell.wav")),
+		"in the usual folder a sound of the same name is replaced and a sound can be removed, as before; the chosen folder is left alone")
+
+	player.free()
+	for path: String in [chosen.path_join("deeper").path_join("Deep.wav"), chosen.path_join("deeper"), chosen.path_join("Bell.wav"),
+			chosen.path_join("Chirp.OGG"), chosen.path_join("notes.txt"), chosen.path_join("Drum.wav"), chosen,
+			from.path_join("Bell.wav"), from.path_join("Drum.wav"), from.path_join("Gong.wav"), from, Sounds.folder]:
+		DirAccess.remove_absolute(path)
+	Sounds.folder = real_folder
+	Sounds.chosen = real_chosen
+
+
 ## The bytes of a WAV file: [param seconds] of a quiet tone (8000 samples a second, one channel,
 ## 16 bits).
 static func _wav_bytes(seconds: float) -> PackedByteArray:
@@ -6938,7 +7172,8 @@ func _test_sounds_in_the_app() -> void:
 	view.setup(app)
 	view.now_override = later
 	root.add_child(view)
-	_check(view.has_sounds() and view.colour_option.item_count == 8 and view.colour_option.get_item_text(0) == "Gold"
+	_check(view.has_sounds() and view.colour_option.item_count == 9 and view.colour_option.get_item_text(0) == "Gold"
+		and view.colour_option.get_item_text(8) == "Custom colour..."
 		and view.colour_option.get_item_icon(4) == ReminderColours.dot("teal") and view.sound_option != null
 		and view.sound_option.get_item_text(0) == "The usual sound (Chime)" and view.sound_option.get_item_text(1) == "No sound"
 		and view.sound_play_button.text == "Play" and view.own_colour_option.disabled and view.own_sound_option.disabled
@@ -6984,7 +7219,7 @@ func _test_sounds_in_the_app() -> void:
 	root.add_child(bare)
 	var bare_texts := _menu_texts(stage)
 	_check(not bare.has_sounds() and bare.sound_option == null and bare.own_sound_option == null and bare.calendar_sound_option == null
-		and bare.colour_option.item_count == 8 and not bare_texts.has("Sounds"),
+		and bare.colour_option.item_count == 9 and not bare_texts.has("Sounds"),
 		"a build without sounds offers no sound there, and no Sounds in a mate's menu; the colours stay")
 	bare.free()
 	BuddyConfig.use(usual_build)
@@ -7060,6 +7295,330 @@ func _test_sounds_in_the_app() -> void:
 	DirAccess.remove_absolute(from)
 	DirAccess.remove_absolute(Sounds.folder)
 	Sounds.folder = real_folder
+	DesktopInfo.fake = seen_before
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## "Custom colour..." in the Reminders window, and the note of a reminder in a colour of the
+## user's own.
+func _test_colour_picker_in_the_app() -> void:
+	print("The colour picker in the app")
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"input": 0.0}
+	app.sound_player().player = func(_path: String, _volume: float) -> void: pass
+	var keeper := app.reminders()
+	var book := keeper.book
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	keeper.tick(noon)
+
+	# The note: the border as chosen, the words of the top line light enough to read.
+	book.add_timer("Night", 1, false, noon, "", {"colour": "#101080"})
+	keeper.tick(noon + 60)
+	var navy := Color.html("#101080")
+	var prompt := keeper.prompt
+	var dark := [prompt != null and prompt.colour == navy, prompt != null and (prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == navy,
+		prompt != null and prompt.name_label.get_theme_color("font_color") == ReminderColours.text_colour("#101080"),
+		prompt != null and prompt.text_colour != navy and _luma(prompt.text_colour) >= 140.0]
+	keeper.answer("done", noon + 60)
+	book.add_timer("Sky", 1, false, noon + 60, "", {"colour": "#7FD4FF"})
+	keeper.tick(noon + 120)
+	var sky := Color.html("#7fd4ff")
+	var light: bool = keeper.prompt != null and keeper.prompt.colour == sky and keeper.prompt.name_label.get_theme_color("font_color") == sky \
+			and (keeper.prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == sky
+	keeper.answer("done", noon + 120)
+	_check(dark == [true, true, true, true] and light,
+		"a note in a dark colour of the user's own has its border in that colour and its top line in a lighter shade of it; a light one is all as chosen: %s" % [dark])
+
+	# The form for a new reminder.
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = noon + 120
+	root.add_child(view)
+	var form := view.colour_option
+	_check(form.item_count == 9 and form.get_item_text(7) == "Pink" and form.get_item_text(8) == "Custom colour..." and form.selected == 0
+		and view.colour_picked_in(form) == "gold" and view.own_colour_option.item_count == 9 and view.calendar_colour_option.item_count == 9
+		and view.calendar_colour_option.get_item_text(8) == "Custom colour..." and view.colour_picker == null,
+		"each list of colours has the eight and then \"Custom colour...\"")
+	var reminders_before := book.reminders.size()
+	form.select(8)
+	form.item_selected.emit(8)
+	var picker := view.colour_picker
+	var dialog := picker.get_parent() as ConfirmationDialog if picker != null else null
+	var opened := [dialog != null and dialog.visible, dialog.title if dialog != null else "", picker != null and picker.edit_alpha,
+		picker != null and picker.color.is_equal_approx(ReminderColours.colour("gold")), form.selected, form.item_count, view.colour_picked_in(form)]
+	_check(opened == [true, "Custom colour", false, true, 0, 9, "gold"] and book.reminders.size() == reminders_before,
+		"choosing it opens Godot's colour picker, with nothing see-through to set, starting at the colour there was; nothing is chosen yet: %s" % [opened])
+	form.select(8)
+	form.item_selected.emit(8)
+	_check(view.colour_picker == picker and form.selected == 0, "only one colour picker is open at a time")
+	if dialog != null:
+		dialog.canceled.emit()
+	_check(form.selected == 0 and form.item_count == 9 and view.colour_picked_in(form) == "gold", "Cancel leaves the colour as it was")
+	if dialog != null:
+		dialog.free()
+	form.select(8)
+	form.item_selected.emit(8)
+	picker = view.colour_picker
+	dialog = picker.get_parent() as ConfirmationDialog if picker != null else null
+	if picker != null:
+		picker.color = Color(0.2, 0.4, 0.6, 0.5)
+		dialog.confirmed.emit()
+	_check(picker != null and form.item_count == 10 and form.get_item_text(8) == "Custom (#336699)" and form.get_item_text(9) == "Custom colour..."
+		and form.selected == 8 and form.get_item_icon(8) == ReminderColours.dot("#336699") and form.get_item_icon(0) == ReminderColours.dot("gold")
+		and view.colour_picked_in(form) == "#336699",
+		"OK chooses the colour picked: it is listed as \"Custom (#336699)\", with a dot of it, and is the one chosen")
+	if dialog != null:
+		dialog.free()
+	view.title_edit.text = "Water the plants"
+	var problem := view.add_from_form()
+	var made: Dictionary = book.reminders[-1] if not book.reminders.is_empty() else {}
+	var row := view.own_list.item_count - 1
+	_check(problem == "" and made.get("title") == "Water the plants" and made.get("colour") == "#336699"
+		and view.own_list.get_item_icon(row) == ReminderColours.dot("#336699") and form.selected == 8,
+		"a reminder made then has that colour, and a dot of it marks its line: %s" % [made.get("colour")])
+	form.select(9)
+	form.item_selected.emit(9)
+	var back_at := form.selected  # (the list goes back to the colour chosen, as the picker opens)
+	var starts_at := view.colour_picker.color if view.colour_picker != null else Color.BLACK
+	if view.colour_picker != null:
+		view.colour_picker.get_parent().free()
+	form.select(2)
+	form.item_selected.emit(2)
+	var asked_again := [back_at, starts_at.to_html(false), view.colour_picker == null, form.item_count, form.selected, view.colour_picked_in(form)]
+	_check(asked_again == [8, "336699", true, 9, 2, "orange"],
+		"asked again, the picker starts at the colour of the user's own; with one of the eight chosen instead, that one is no longer listed: %s" % [asked_again])
+
+	# "Its colour", for the reminder picked and for the calendar picked.
+	view.own_list.select(row)
+	view.own_list.item_selected.emit(row)
+	var own := view.own_colour_option
+	var shown := [own.disabled, own.item_count, own.get_item_text(8), own.selected, view.colour_picked_in(own)]
+	view.take_custom_colour(own, Color("AA0044"))
+	var given := [made.get("colour"), own.get_item_text(8), own.selected, view.own_list.get_item_icon(row) == ReminderColours.dot("#aa0044"),
+		view.own_list.is_selected(row)]
+	own.select(1)
+	own.item_selected.emit(1)
+	_check(shown == [false, 10, "Custom (#336699)", 8, "#336699"] and given == ["#aa0044", "Custom (#aa0044)", 8, true, true]
+		and made.get("colour") == "red" and own.item_count == 9 and own.selected == 1,
+		"picking a reminder shows its colour, of the user's own or not, and it can be given another of either kind: %s, %s" % [shown, given])
+	own.select(8)
+	own.item_selected.emit(8)
+	var asked: bool = view.colour_picker != null and view.colour_picker.color.is_equal_approx(ReminderColours.colour("red")) and own.selected == 1 \
+			and made.get("colour") == "red"
+	if view.colour_picker != null:
+		view.colour_picker.color = Color("00CC88")
+		(view.colour_picker.get_parent() as ConfirmationDialog).confirmed.emit()
+		if view.colour_picker != null:
+			view.colour_picker.get_parent().free()
+	_check(asked and made.get("colour") == "#00cc88" and own.get_item_text(8) == "Custom (#00cc88)" and own.selected == 8,
+		"\"Custom colour...\" under the list of reminders asks, starting at the reminder's colour, and gives the reminder the colour picked")
+	var calendar_id := str(book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", noon)["id"])
+	var calendars := view.calendar_colour_option
+	var before_pick := calendars.disabled
+	view.take_custom_colour(calendars, Color("123456"))  # (none is picked: nothing to give it to)
+	var untouched: bool = book.find_calendar(calendar_id)["colour"] == "gold"
+	view.calendar_list.select(0)
+	view.calendar_list.item_selected.emit(0)
+	view.take_custom_colour(calendars, Color("123456"))
+	_check(before_pick and untouched and not calendars.disabled and book.find_calendar(calendar_id)["colour"] == "#123456"
+		and calendars.get_item_text(8) == "Custom (#123456)" and calendars.selected == 8
+		and view.calendar_list.get_item_icon(0) == ReminderColours.dot("#123456"),
+		"a calendar can be given a colour of the user's own too, once one is picked")
+	view.free()
+
+	DesktopInfo.fake = seen_before
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## The folder of the user's own sounds on the Settings page, and what the rest of the app makes
+## of it. (A stand-in is played instead of a sound: it remembers which.)
+func _test_sounds_folder_in_the_app() -> void:
+	print("The folder of the user's own sounds in the app")
+	var real_folder := Sounds.folder
+	var real_chosen := Sounds.chosen
+	Sounds.folder = SCRATCH.path_join("sounds")
+	Sounds.chosen = ""
+	var usual_path := ProjectSettings.globalize_path(Sounds.folder)
+	var chosen := ProjectSettings.globalize_path(SCRATCH.path_join("chosen sounds"))
+	var from := SCRATCH.path_join("sounds_from")
+	for folder: String in [Sounds.folder, chosen, from]:
+		DirAccess.make_dir_recursive_absolute(folder)
+	var tone := _wav_bytes(0.5)
+	var other := _wav_bytes(0.25)
+	_write_bytes(Sounds.folder.path_join("Gong.wav"), tone)
+	_write_bytes(chosen.path_join("Bell.wav"), tone)
+	_write_bytes(from.path_join("Bell.wav"), other)
+	_write_bytes(from.path_join("Flute.wav"), other)
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"input": 0.0}
+	var heard := PackedStringArray()
+	var stand_in := func(path: String, _volume: float) -> void: heard.append(path)
+	app.sound_player().player = stand_in
+	var keeper := app.reminders()
+	var book := keeper.book
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	keeper.tick(noon)
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = noon
+	root.add_child(view)
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", app.settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	(page.call("sound_player") as Sounds).player = stand_in
+	var own_list: ItemList = page.get("_own_sound_list")
+	var status: Label = page.get("_sound_status")
+	var path_label: Label = page.get("_sound_folder")
+	var gone_note: Label = page.get("_sound_folder_gone")
+	var chosen_note: Label = page.get("_sound_chosen_note")
+	var choose: Button = page.get("_choose_sound_folder")
+	var back: Button = page.get("_usual_sound_folder")
+	var remove: Button = page.get("_remove_sound")
+	var usual_lists: Dictionary = page.get("_usual_sounds")
+	var card_buttons := PackedStringArray()
+	for button in own_list.get_parent().find_children("*", "Button", true, false):
+		if (button as Button).visible:
+			card_buttons.append((button as Button).text)
+	_check(StudioUI.shown_path(path_label) == usual_path and choose != null and choose.text == "Choose a folder..." and back.text == "Use the usual folder"
+		and not back.visible and remove.visible and remove.text == "Remove" and not gone_note.visible and not chosen_note.visible
+		and card_buttons.has("Scan again") and card_buttons.has("Add a sound...") and card_buttons.has("Open folder")
+		and not card_buttons.has("Use the usual folder") and own_list.item_count == 1 and own_list.get_item_text(0) == "Gong",
+		"the Sounds card shows the folder the user's own sounds are read from, with Choose a folder..., Scan again, Add a sound... and Open folder: %s" % [card_buttons])
+
+	# Choosing a folder.
+	page.call("set_sounds_folder", chosen.path_join("nowhere"))
+	var no_such := [status.text, app.settings.sounds_folder, Sounds.chosen]
+	page.call("set_sounds_folder", "sounds")
+	_check(no_such == ["That folder cannot be used.", "", ""] and status.text == "That folder cannot be used." and app.settings.sounds_folder == ""
+		and not DirAccess.dir_exists_absolute(chosen.path_join("nowhere")),
+		"a folder that is not there, or half a path, is not taken, and the page says so")
+	page.call("set_sounds_folder", chosen)
+	_check(app.settings.sounds_folder == chosen and Sounds.chosen == chosen and StudioUI.shown_path(path_label) == chosen and back.visible
+		and not remove.visible and chosen_note.visible and not gone_note.visible and own_list.item_count == 1 and own_list.get_item_text(0) == "Bell"
+		and status.text == "Sounds in the folder: 1." and _item_named(usual_lists["reminder"], "Bell") >= 0
+		and _item_named(usual_lists["reminder"], "Gong") < 0 and _item_named(view.sound_option, "Bell") >= 0
+		and _item_named(view.sound_option, "Gong") < 0 and FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")),
+		"a folder that is chosen is kept in the settings and read at once: the card and every list of sounds offer what is in it, and Remove is not offered")
+	app.settings.sounds_folder = ""
+	app.apply_settings()
+	var unset := Sounds.chosen
+	app.settings.sounds_folder = chosen
+	app.apply_settings()
+	_check(unset == "" and Sounds.chosen == chosen, "the app passes the setting on to the sounds, whoever changed it")
+
+	# Scan again: a file put into the folder by hand.
+	_write_bytes(chosen.path_join("Drum.wav"), tone)
+	var before_scan := [own_list.item_count, _item_named(view.sound_option, "Drum") >= 0]
+	page.call("scan_sounds")
+	_check(before_scan == [1, false] and own_list.item_count == 2 and own_list.get_item_text(1) == "Drum" and status.text == "Sounds in the folder: 2."
+		and _item_named(usual_lists["timer"], "Drum") >= 0 and _item_named(view.sound_option, "Drum") >= 0,
+		"\"Scan again\" reads the folder again: a file put into it by hand shows on the card and in every list of sounds")
+
+	# The files there are the user's: none is removed, none is replaced.
+	page.call("remove_sound", "Bell.wav")
+	var still_there: bool = FileAccess.file_exists(chosen.path_join("Bell.wav")) and own_list.item_count == 2 and status.text == "Sounds in the folder: 2."
+	page.call("add_sound", from.path_join("Bell.wav"))
+	var not_replaced := [status.text, FileAccess.get_file_as_bytes(chosen.path_join("Bell.wav")) == tone, own_list.item_count]
+	page.call("add_sound", from.path_join("Flute.wav"))
+	_check(still_there and not_replaced == ["There is already a sound of that name in the folder: it was left as it is.", true, 2]
+		and status.text == "Added Flute." and own_list.item_count == 3 and FileAccess.get_file_as_bytes(chosen.path_join("Flute.wav")) == other
+		and not FileAccess.file_exists(Sounds.folder.path_join("Flute.wav")) and _item_named(view.sound_option, "Flute") >= 0,
+		"there nothing is removed, and \"Add a sound...\" copies a file in but never over a different one of the same name: %s" % [not_replaced])
+
+	# What plays: a sound in the folder in use, and the usual sound for one that is not in it.
+	heard.clear()
+	page.call("try_sound", "file:Bell.wav")
+	book.add_timer("Ring", 1, false, noon, "", {"sound": "file:Drum.wav"})
+	keeper.tick(noon + 60)
+	keeper.answer("done", noon + 60)
+	book.add_timer("Old", 1, false, noon + 60, "", {"sound": "file:Gong.wav"})
+	var old_row := view.own_list.item_count - 1
+	view.own_list.select(old_row)
+	view.own_list.item_selected.emit(old_row)
+	var named := view.own_sound_option.get_item_text(view.own_sound_option.selected)
+	keeper.tick(noon + 120)
+	keeper.answer("done", noon + 120)
+	_check(heard == PackedStringArray([chosen.path_join("Bell.wav"), chosen.path_join("Drum.wav"), "res://sounds/chime.wav"])
+		and named == "Gong (file missing)",
+		"a sound in the chosen folder plays from there; a reminder set to a file that is not in it plays the usual sound, and its list says the file is missing: %s" % [heard])
+
+	# The folder has gone, and the way back to the usual one.
+	var aside := chosen + " aside"
+	DirAccess.rename_absolute(chosen, aside)
+	page.call("scan_sounds")
+	heard.clear()
+	book.add_timer("Away", 1, false, noon + 120, "", {"sound": "file:Drum.wav"})
+	keeper.tick(noon + 180)
+	keeper.answer("done", noon + 180)
+	_check(gone_note.visible and gone_note.text == "The folder you chose is not there: %s. The usual folder is used until it is back." % chosen
+		and StudioUI.shown_path(path_label) == usual_path and own_list.item_count == 1 and own_list.get_item_text(0) == "Gong" and remove.visible
+		and back.visible and not chosen_note.visible and app.settings.sounds_folder == chosen and status.text == "Sounds in the folder: 1."
+		and heard == PackedStringArray(["res://sounds/chime.wav"]) and not DirAccess.dir_exists_absolute(chosen),
+		"a chosen folder that has gone: the card says so and shows the usual folder, which is used meanwhile; the choice is kept: \"%s\"" % gone_note.text)
+	DirAccess.rename_absolute(aside, chosen)
+	page.call("scan_sounds")
+	var is_back: bool = not gone_note.visible and StudioUI.shown_path(path_label) == chosen and own_list.item_count == 3 and not remove.visible
+	page.call("set_sounds_folder", "")
+	page.call("remove_sound", "Gong.wav")
+	_check(is_back and app.settings.sounds_folder == "" and Sounds.chosen == "" and StudioUI.shown_path(path_label) == usual_path and not back.visible
+		and remove.visible and not chosen_note.visible and own_list.item_count == 0 and status.text == "Removed Gong."
+		and not FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")) and FileAccess.file_exists(chosen.path_join("Bell.wav"))
+		and _item_named(view.sound_option, "Bell") < 0,
+		"back, it is used again; \"Use the usual folder\" goes back to the usual one, where a sound can be removed as ever, and leaves the chosen one as it is")
+
+	# Where there are no folders to choose from.
+	studio.free()
+	Platform.browser_for_tests = true
+	var web: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	web.set("hosted", true)
+	web.set("settings", app.settings)
+	root.add_child(web)
+	var web_page: Control = web.call("tab", "settings")
+	_check(web_page.get("_volume") == null or web_page.get("_choose_sound_folder") == null,
+		"in a browser no folder can be chosen")
+	web.free()
+	Platform.browser_for_tests = null
+
+	view.free()
+	for path: String in [chosen.path_join("Bell.wav"), chosen.path_join("Drum.wav"), chosen.path_join("Flute.wav"), chosen,
+			from.path_join("Bell.wav"), from.path_join("Flute.wav"), from, Sounds.folder]:
+		DirAccess.remove_absolute(path)
+	Sounds.folder = real_folder
+	Sounds.chosen = real_chosen
 	DesktopInfo.fake = seen_before
 	ReminderText.forget()
 	stage.character.close()
@@ -9659,6 +10218,12 @@ func _test_menu_layout() -> void:
 	_check(astray.is_empty(), "each thing is in its group: %s" % [astray])
 	menu.forget()
 	popup.free()
+	# A web page is left by closing it: Quit there would stop the app and leave its last picture up.
+	Platform.browser_for_tests = true
+	var on_a_page := _menu_texts(stage)
+	Platform.browser_for_tests = null
+	_check(not on_a_page.has(Labels.text("menu.quit")) and on_a_page.has(Labels.text("menu.settings")) and on_a_page.has(Labels.text("menu.help")),
+		"on a web page the menu has no Quit, and still Settings and Help")
 	# What is next comes first, greyed: it only tells.
 	var dentist := str(keeper.book.add_timer("Dentist", 25, false, ReminderBook.now())["id"])
 	var first := _menu_first(stage)
