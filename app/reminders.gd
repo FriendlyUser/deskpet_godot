@@ -53,7 +53,7 @@ const LOOK_SECONDS := 30
 const REFRESH_SECONDS := 6 * 3600
 const RETRY_SECONDS := 30 * 60
 ## What a mate does to catch the eye when nothing else was chosen (see [method MateBrain.remind]).
-const ACT := BreakReminders.ACT_HOP
+const ACT := MateBrain.ACT_HOP
 ## How far above the mate the note floats, in points.
 const GAP := 8.0
 
