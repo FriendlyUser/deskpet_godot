@@ -9,6 +9,19 @@ class_name MateMenu
 ## renamed in config/labels.json or in Buddy Studio's Labels tab without changing this file.
 ## Which tool items appear is decided by [BuddyConfig], and by what the device can do
 ## ([Platform]): a phone has no folders to open and no desktop to stay on top of.
+##
+## [b]How it is laid out.[/b] A short menu, in four groups with a line between them, the rest in
+## submenus no more than two deep:
+## [br]- First, only while something calls for an answer: a reminder, a timer or a break reminder
+##   that is showing, and its answers.
+## [br]- [b]Reminders[/b]: what is next ("Next: Dentist, in 25 min", greyed: it only tells),
+##   "New reminder...", "Reminders and calendar..." and the Timer submenu. What the buddy does for
+##   its user comes first.
+## [br]- [b]Play[/b]: "Dance!" (or "Stop dancing"), then the Dance, Play and Games submenus; while it
+##   fishes, or a game of hide and seek is on, the way to stop that, out in the open.
+## [br]- [b]The buddy[/b]: Character, Look (size, hat, colour), Mates (adding, removing, and what
+##   the mates do about each other) and Options (the switches, in labelled groups).
+## [br]- Last: Settings..., Help (the guide and About) and Quit.
 
 var _stage: MateStage
 var _popup: PopupMenu
@@ -18,8 +31,10 @@ var _next_id := 0
 # The submenus that are filled in again when a move is switched on or off.
 var _moves_menu: PopupMenu
 var _routines_menu: PopupMenu
+var _routines_parent: PopupMenu  # (the menu "Routine" is in, and where in it)
 var _routines_index := -1
 var _actions_menu: PopupMenu
+var _actions_parent: PopupMenu
 var _actions_index := -1
 var _checklist: PopupMenu
 var _checklist_keys: Dictionary = {}  # item id -> settings key of the move
@@ -154,7 +169,6 @@ func _on_id_pressed(id: int) -> void:
 func _build() -> void:
 	var app := _stage.app
 	var brain := _stage.brain
-	var settings := app.settings
 	var menu := _popup
 
 	var config := BuddyConfig.current()
@@ -184,66 +198,24 @@ func _build() -> void:
 	if brain.hidden:
 		# Behind a bush in hide and seek (the menu was opened from a bush): only what suits a mate
 		# nobody can see. Dancing or a treat would give its hiding place away.
-		_add_games(menu)
+		_add_stops(menu)
 		_add_last(menu)
 		return
+
+	# What the buddy does for its user comes first: reminders and timers.
+	if _add_reminders(menu, keeper):
+		menu.add_separator()
+
+	# Play: dancing (the one thing most often wanted, out in the open), and the rest in submenus.
 	_add_item(menu, Labels.text("menu.stop_dancing") if brain.is_dancing() else Labels.text("menu.dance"), _stage.toggle_dance)
-	_moves_menu = _add_submenu(menu, Labels.text("menu.dance_move"))
-	_routines_menu = _add_submenu(menu, Labels.text("menu.routine"))
-	_routines_index = menu.item_count - 1
-	_checklist = _add_submenu(menu, Labels.text("menu.moves_to_use"))
-	_fill_checklist()
-	_add_check(menu, Labels.text("menu.party"), app.conductor.party_on,
-		func() -> void: app.set_party(not app.conductor.party_on))
-	var tempo := _add_submenu(menu, Labels.text("menu.tempo"))
-	for bpm: int in AppSettings.TEMPOS:
-		_add_radio(tempo, Labels.text("menu.tempo_bpm", {"bpm": bpm}), absf(settings.bpm - bpm) < 0.5,
-			func() -> void: app.set_tempo(bpm))
-	menu.add_separator()
-
-	# Petting and treats, where the build and the player have them (see Features). On a touch
-	# screen these are the only way to them; with a mouse they are here to be found.
-	if Features.on("petting", settings):
-		_add_item(menu, Labels.text("menu.pet"), func() -> void: brain.pet(true))
-	if Features.on("feeding", settings) and not brain.is_fishing():
-		# (Not while it fishes: its hands are full.)
-		var treats := _add_submenu(menu, Labels.text("menu.treat"))
-		for treat: String in MateBrain.TREATS:
-			_add_item(treats, Labels.text("menu.treat_%s" % treat), func() -> void: brain.feed(treat))
-
-	# The character's own actions, such as taking a bow: not dances, so no beat and no notes.
-	_actions_menu = null
-	if not brain.all_actions().is_empty():
-		_actions_menu = _add_submenu(menu, Labels.text("menu.actions"))
-		_actions_index = menu.item_count - 1
-	_fill_dances()
-	_add_item(menu, Labels.text("menu.sit"), brain.sit)
-	_add_item(menu, Labels.text("menu.nap"), brain.sleep)
-	_add_perching(menu)
-	_add_toys(menu)
+	_add_dance_menu(menu)
+	_add_play_menu(menu)
+	_add_stops(menu)
 	_add_games(menu)
-	_add_check(menu, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
-	_add_check(menu, Labels.text("menu.auto_dance"), settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
-	if not brain.all_actions().is_empty():
-		_add_check(menu, Labels.text("menu.auto_actions"), settings.auto_actions, func() -> void: _toggle_setting("auto_actions"))
-	if app.stages.size() > 1:
-		# What the mates do about one another, which takes more than one of them.
-		_add_check(menu, Labels.text("menu.collide"), settings.collide, func() -> void: _toggle_setting("collide"))
-		_add_check(menu, Labels.text("menu.mingle"), settings.mingle, func() -> void: _toggle_setting("mingle"))
-	_add_check(menu, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
-	_add_check(menu, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
-	if breaks != null:
-		var id := _stage.character.id
-		var on: bool = BreakReminders.settings_for(settings, id)["on"]
-		_add_check(menu, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
-	_add_timers(menu)
-	if keeper != null:
-		# Reminders: the one switch for all of them, and the window with the calendar.
-		_add_check(menu, Labels.text("menu.reminders"), settings.reminders,
-			func() -> void: app.set_reminders(not settings.reminders))
-		_add_item(menu, Labels.text("menu.reminders_open"), app.open_reminders)
+	_fill_dances()
 	menu.add_separator()
 
+	# The buddy: who it is, how it looks, the other mates, and the switches.
 	var characters := _add_submenu(menu, Labels.text("menu.character"))
 	for info in app.library.available():
 		var label := info.display_name
@@ -263,66 +235,199 @@ func _build() -> void:
 				_add_item(characters, Labels.text("menu.open_inbox"), app.open_inbox_folder)
 		_add_item(characters, Labels.text("menu.reload_characters"), app.reload_characters)
 		_add_item(characters, Labels.text("menu.check_characters"), func() -> void: app.show_character_report(_stage))
-
-	var sizes := _add_submenu(menu, Labels.text("menu.size"))
-	for scale: float in MateSettings.SIZES:
-		_add_radio(sizes, Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}),
-			absf(_stage.settings.scale - scale) < 0.01, func() -> void: _stage.set_scale(scale))
 	_add_looks(menu)
-
-	var add := _add_submenu(menu, Labels.text("menu.add_mate"))
-	for info in app.library.available():
-		var id := info.id
-		_add_item(add, info.display_name, func() -> void: app.add_mate(id))
-	if app.stages.size() > 1:
-		_add_item(menu, Labels.text("menu.remove_mate"), func() -> void: app.remove_mate(_stage))
-	if not _stage.inside:
-		_add_check(menu, Labels.text("menu.always_on_top"), settings.always_on_top,
-			func() -> void: app.set_always_on_top(not settings.always_on_top))
-		_add_check(menu, Labels.text("menu.click_through"), settings.click_through,
-			func() -> void: _toggle_setting("click_through"))
+	_add_mates(menu)
+	_add_options(menu, breaks, keeper)
 	_add_last(menu)
 
 
-## The end of the menu: Settings, Help, About and Quit.
+## The end of the menu: Settings, Help (the in-app guide, and who made the app: always there)
+## and Quit.
 func _add_last(menu: PopupMenu) -> void:
 	var app := _stage.app
 	menu.add_separator()
 	if BuddyConfig.current().settings_in_menu:
 		_add_item(menu, Labels.text("menu.settings"), func() -> void: app.open_studio("settings", _stage))
-	# The in-app guide, and who made the app (always there).
-	_add_item(menu, Labels.text("menu.help"), func() -> void: app.open_help("", _stage))
-	_add_item(menu, Labels.text("menu.about"), func() -> void: app.open_help(HelpPages.ABOUT_ID, _stage))
+	var help := _add_submenu(menu, Labels.text("menu.group_help"))
+	_add_item(help, Labels.text("menu.help"), func() -> void: app.open_help("", _stage))
+	_add_item(help, Labels.text("menu.about"), func() -> void: app.open_help(HelpPages.ABOUT_ID, _stage))
 	_add_item(menu, Labels.text("menu.quit"), app.quit)
 
 
-## The games: "Race the mates..." ([RaceView]); fishing ([Fishing]): "Stop fishing" while this mate
-## fishes, game or no game; and hide and seek ([HideAndSeek]). While a game of hide and seek is on,
-## "Stop hide and seek" and nothing more; otherwise "Go fishing" (if it does not fish), a game
-## against the player, and one with another mate on the same screen, each only when switched on.
-func _add_games(menu: PopupMenu) -> void:
+## The reminders, first in the menu where the build has them ([Reminders], [Timers]): what is
+## next, greyed (it only tells), while reminders are on and something comes up within a week;
+## "New reminder..."; "Reminders and calendar..."; and the Timer submenu. False, with nothing
+## added, where the build has neither.
+func _add_reminders(menu: PopupMenu, keeper: Reminders) -> bool:
 	var app := _stage.app
-	if Features.on("racing", app.settings):
-		_add_item(menu, Labels.text("menu.race"), app.open_race)
-	var fishing := app.fishing_of(_stage) != null
-	if fishing:
+	var any := false
+	if keeper != null:
+		if app.settings.reminders:
+			var now := ReminderBook.now()
+			var next := keeper.book.upcoming(now, 7, 1)
+			if not next.is_empty():
+				var soon := ReminderText.how_soon(int(next[0]["start"]), now)
+				_add_shown(menu, Labels.text("menu.reminders_next", {"title": ReminderText.title(next[0]).left(40),
+					"when": soon if soon != "" else ReminderText.when(next[0], now)}))
+		_add_item(menu, Labels.text("menu.reminders_new"), app.new_reminder)
+		_add_item(menu, Labels.text("menu.reminders_open"), app.open_reminders)
+		any = true
+	if app.mate_timers() != null:
+		_add_timers(menu)
+		any = true
+	return any
+
+
+## The Dance submenu: one move, a routine, the moves to use, the dance party and the tempo.
+func _add_dance_menu(menu: PopupMenu) -> void:
+	var app := _stage.app
+	var dance := _add_submenu(menu, Labels.text("menu.group_dance"))
+	_moves_menu = _add_submenu(dance, Labels.text("menu.dance_move"))
+	_routines_menu = _add_submenu(dance, Labels.text("menu.routine"))
+	_routines_parent = dance
+	_routines_index = dance.item_count - 1
+	_checklist = _add_submenu(dance, Labels.text("menu.moves_to_use"))
+	_fill_checklist()
+	dance.add_separator()
+	_add_check(dance, Labels.text("menu.party"), app.conductor.party_on,
+		func() -> void: app.set_party(not app.conductor.party_on))
+	var tempo := _add_submenu(dance, Labels.text("menu.tempo"))
+	for bpm: int in AppSettings.TEMPOS:
+		_add_radio(tempo, Labels.text("menu.tempo_bpm", {"bpm": bpm}), absf(app.settings.bpm - bpm) < 0.5,
+			func() -> void: app.set_tempo(bpm))
+
+
+## The Play submenu: petting and treats (where the build and the player have them, see
+## [Features]; on a touch screen these are the only way to them), the toys, sitting down and
+## napping, the character's own actions, and climbing onto a window or getting down.
+func _add_play_menu(menu: PopupMenu) -> void:
+	var brain := _stage.brain
+	var settings := _stage.app.settings
+	var play := _add_submenu(menu, Labels.text("menu.group_play"))
+	if Features.on("petting", settings):
+		_add_item(play, Labels.text("menu.pet"), func() -> void: brain.pet(true))
+	if Features.on("feeding", settings) and not brain.is_fishing():
+		# (Not while it fishes: its hands are full.)
+		var treats := _add_submenu(play, Labels.text("menu.treat"))
+		for treat: String in MateBrain.TREATS:
+			_add_item(treats, Labels.text("menu.treat_%s" % treat), func() -> void: brain.feed(treat))
+	_add_line(play)
+	_add_toys(play)
+	_add_line(play)
+	_add_item(play, Labels.text("menu.sit"), brain.sit)
+	_add_item(play, Labels.text("menu.nap"), brain.sleep)
+	# The character's own actions, such as taking a bow: not dances, so no beat and no notes.
+	_actions_menu = null
+	if not brain.all_actions().is_empty():
+		_actions_menu = _add_submenu(play, Labels.text("menu.actions"))
+		_actions_parent = play
+		_actions_index = play.item_count - 1
+	_add_perching(play)
+
+
+## The Look submenu: the size, and the hat and the colour where the build has them.
+func _add_looks(menu: PopupMenu) -> void:
+	var look := _add_submenu(menu, Labels.text("menu.group_look"))
+	var sizes := _add_submenu(look, Labels.text("menu.size"))
+	for scale: float in MateSettings.SIZES:
+		_add_radio(sizes, Labels.text("menu.size_percent", {"percent": roundi(scale * 100.0)}),
+			absf(_stage.settings.scale - scale) < 0.01, func() -> void: _stage.set_scale(scale))
+	_add_hats_and_colours(look)
+
+
+## The Mates submenu: adding a mate, and with more than one, removing this one and what the mates
+## do about one another.
+func _add_mates(menu: PopupMenu) -> void:
+	var app := _stage.app
+	var settings := app.settings
+	var mates := _add_submenu(menu, Labels.text("menu.group_mates"))
+	var add := _add_submenu(mates, Labels.text("menu.add_mate"))
+	for info in app.library.available():
+		var id := info.id
+		_add_item(add, info.display_name, func() -> void: app.add_mate(id))
+	if app.stages.size() > 1:
+		_add_item(mates, Labels.text("menu.remove_mate"), func() -> void: app.remove_mate(_stage))
+		mates.add_separator()
+		_add_check(mates, Labels.text("menu.collide"), settings.collide, func() -> void: _toggle_setting("collide"))
+		_add_check(mates, Labels.text("menu.mingle"), settings.mingle, func() -> void: _toggle_setting("mingle"))
+
+
+## The Options submenu: the switches, in labelled groups. What the mate does by itself; the switch
+## for every reminder and the mate's own break reminder; and, on the desktop, staying on top and
+## letting clicks through.
+func _add_options(menu: PopupMenu, breaks: BreakReminders, keeper: Reminders) -> void:
+	var app := _stage.app
+	var settings := app.settings
+	var brain := _stage.brain
+	var options := _add_submenu(menu, Labels.text("menu.group_options"))
+	options.add_separator(Labels.text("menu.section_behaviour"))
+	_add_check(options, Labels.text("menu.wander"), settings.wander, func() -> void: _toggle_setting("wander"))
+	_add_check(options, Labels.text("menu.auto_dance"), settings.auto_dance, func() -> void: _toggle_setting("auto_dance"))
+	if not brain.all_actions().is_empty():
+		_add_check(options, Labels.text("menu.auto_actions"), settings.auto_actions, func() -> void: _toggle_setting("auto_actions"))
+	_add_check(options, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
+	_add_check(options, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
+	if keeper != null:
+		# The one switch for every reminder (the window with the calendar is at the top). A build
+		# without reminders says nothing of them: its break reminder stays with the rest.
+		options.add_separator(Labels.text("menu.section_reminders"))
+		_add_check(options, Labels.text("menu.reminders"), settings.reminders,
+			func() -> void: app.set_reminders(not settings.reminders))
+	if breaks != null:
+		var id := _stage.character.id
+		var on: bool = BreakReminders.settings_for(settings, id)["on"]
+		_add_check(options, Labels.text("menu.break_reminder"), on, func() -> void: app.set_break_reminder(id, not on))
+	if not _stage.inside:
+		options.add_separator(Labels.text("menu.section_desktop"))
+		_add_check(options, Labels.text("menu.always_on_top"), settings.always_on_top,
+			func() -> void: app.set_always_on_top(not settings.always_on_top))
+		_add_check(options, Labels.text("menu.click_through"), settings.click_through,
+			func() -> void: _toggle_setting("click_through"))
+
+
+## A line between groups of [param menu], unless it would be the first thing in it or follow
+## another line.
+func _add_line(menu: PopupMenu) -> void:
+	if menu.item_count > 0 and not menu.is_item_separator(menu.item_count - 1):
+		menu.add_separator()
+
+
+## While it fishes, or a game of hide and seek is on: the way to stop that ("Stop fishing", "Stop
+## hide and seek"), out in the open rather than in a submenu.
+func _add_stops(menu: PopupMenu) -> void:
+	var app := _stage.app
+	if app.fishing_of(_stage) != null:
 		_add_item(menu, Labels.text("menu.fish_stop"), func() -> void: app.stop_fishing(_stage))
 	if app.hide_and_seek != null:
-		# (While a game is on, the way to end it, and nothing to start another.)
 		_add_item(menu, Labels.text("menu.seek_stop"), app.stop_hide_and_seek)
+
+
+## The Games submenu, of the games that can be started now: "Race the mates..." ([RaceView]),
+## "Go fishing" ([Fishing]: not while it fishes, nor up on a window, as the pond goes on the floor)
+## and hide and seek ([HideAndSeek]), against the player and with another mate on the same screen,
+## each only where switched on. While a game of hide and seek is on, none of them but the race (the
+## way to end the game is out in the open: see [method _add_stops]). Left out when it would be empty.
+func _add_games(menu: PopupMenu) -> void:
+	var app := _stage.app
+	var games := _new_menu()
+	if Features.on("racing", app.settings):
+		_add_item(games, Labels.text("menu.race"), app.open_race)
+	if app.hide_and_seek == null:
+		if app.fishing_of(_stage) == null and Fishing.switched_on(app.settings) and not _stage.brain.perched():
+			_add_item(games, Labels.text("menu.fish"), func() -> void: app.start_fishing(_stage))
+		if HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER, app.settings):
+			_add_item(games, Labels.text("menu.seek_play"), func() -> void: app.start_hide_and_seek(_stage))
+		if HideAndSeek.switched_on(HideAndSeek.Mode.MATES, app.settings):
+			var partner := app.hide_and_seek_partner(_stage)
+			if partner != null:
+				var name := partner.character.display_name
+				_add_item(games, Labels.text("menu.seek_mates", {"name": name}), func() -> void:
+					if is_instance_valid(partner) and partner.brain != null:
+						app.start_hide_and_seek(partner, _stage))
+	if games.item_count == 0:
+		games.free()
 		return
-	if not fishing and Fishing.switched_on(app.settings) and not _stage.brain.perched():
-		# (Not up on a window: the pond goes on the floor.)
-		_add_item(menu, Labels.text("menu.fish"), func() -> void: app.start_fishing(_stage))
-	if HideAndSeek.switched_on(HideAndSeek.Mode.PLAYER, app.settings):
-		_add_item(menu, Labels.text("menu.seek_play"), func() -> void: app.start_hide_and_seek(_stage))
-	if HideAndSeek.switched_on(HideAndSeek.Mode.MATES, app.settings):
-		var partner := app.hide_and_seek_partner(_stage)
-		if partner != null:
-			var name := partner.character.display_name
-			_add_item(menu, Labels.text("menu.seek_mates", {"name": name}), func() -> void:
-				if is_instance_valid(partner) and partner.brain != null:
-					app.start_hide_and_seek(partner, _stage))
+	menu.add_submenu_node_item(Labels.text("menu.group_games"), games, _take_id())
 
 
 ## "Climb onto a window" on the floor, where there is a window it can get up onto, or "Get down" up
@@ -435,7 +540,7 @@ func _add_toys(menu: PopupMenu) -> void:
 
 ## "Hat" and "Colour": the hats the mate can wear ([HatArt]) and the colours it can be shown in
 ## ([ColourVariants]), each with "No hat" or "Its own colours" first, where the build has them.
-func _add_looks(menu: PopupMenu) -> void:
+func _add_hats_and_colours(menu: PopupMenu) -> void:
 	if Features.in_build("hats"):
 		var hats := _add_submenu(menu, Labels.text("menu.hat"))
 		for hat: String in [""] + HatArt.HATS:
@@ -472,7 +577,7 @@ func _fill_dances() -> void:
 		for action in brain.available_actions():
 			var id := action.id
 			_add_item(_actions_menu, action.display_name, func() -> void: brain.do_action(id))
-		_popup.set_item_disabled(_actions_index, _actions_menu.item_count == 0)
+		_actions_parent.set_item_disabled(_actions_index, _actions_menu.item_count == 0)
 
 	# A routine plays without its switched-off moves, and is left out if that leaves none.
 	_routines_menu.clear()
@@ -481,7 +586,7 @@ func _fill_dances() -> void:
 		var steps := routine.resolve_enabled(built_in)
 		if not steps.is_empty():
 			_add_item(_routines_menu, routine.display_name, func() -> void: brain.start_dance(steps))
-	_popup.set_item_disabled(_routines_index, _routines_menu.item_count == 0)
+	_routines_parent.set_item_disabled(_routines_index, _routines_menu.item_count == 0)
 
 
 ## Dances [param move] twice in a row (a single run of some moves is over very quickly).

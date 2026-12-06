@@ -224,7 +224,7 @@ Steam's own language names are mapped in `Labels.steam_locale`.
 
 ## The help inside the app
 
-Right-click a mate > **Help...** (and Buddy Studio's **Help** tab) shows the pages in
+Right-click a mate > **Help > Help...** (and Buddy Studio's **Help** tab) shows the pages in
 `config/help/`, one plain text file per page, in the order of their file names. They ship inside
 every build, so you can rewrite, add, remove or translate pages without touching code:
 

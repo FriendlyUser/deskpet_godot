@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased: a shorter right-click menu, with reminders first
+
+### Changed
+- **The right-click menu is a third of the height it was.** It had over 40 items, every switch
+  among them. Now it has 14, in four groups with a line between them, and everything else is in
+  submenus, never more than two deep:
+  - **Reminders first**, as what a buddy does for you: what comes up next, greyed as it only
+    tells ("Next: Dentist, in 25 min", while reminders are on and something comes up within a
+    week), **New reminder...** (new: the Reminders window opens with the cursor in a new
+    reminder's title), **Reminders and calendar...** and **Timer**.
+  - **Playing**: **Dance!**, then **Dance** (a move, a routine, the moves to use, the dance party,
+    the tempo), **Play** (pet, treats, the toys, sit, nap, actions, climbing onto a window) and
+    **Games** (the race, fishing, hide and seek). While a buddy fishes or a game of hide and seek
+    is on, **Stop fishing** or **Stop hide and seek** is in the menu itself.
+  - **The buddy**: **Character**, **Look** (size, hat, colour), **Mates** (adding one, removing
+    this one, bumping into each other and meeting up) and **Options**, where every switch now is,
+    under the headings **Behaviour**, **Reminders** and **On the desktop**.
+  - **Settings...**, **Help** (the guide, and About) and **Quit**.
+- Answers still come first while something waits for one (a reminder held up, a timer that rings,
+  a break reminder).
+- The help's page on the menu follows the new layout, with what is in each submenu set in under it
+  (the help can show a point under a point now), and the other pages give the new paths, such as
+  **Play > Give a treat**. The new names are in all eight languages.
+
 ## Unreleased: no more "Let every click through"
 
 ### Removed

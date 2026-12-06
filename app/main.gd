@@ -1286,6 +1286,14 @@ func set_reminders(on: bool) -> void:
 	settings.save()
 
 
+## Opens the Reminders window ready for a new reminder ("New reminder..." in a mate's menu): the
+## cursor is in the title of the form that adds one.
+func new_reminder() -> void:
+	open_reminders()
+	if reminders_view != null and reminders_view.title_edit != null:
+		reminders_view.title_edit.grab_focus.call_deferred()
+
+
 ## Opens the Reminders window ([RemindersView]): the calendar, what is coming up, the user's own
 ## reminders and their calendars. A window of its own on the desktop, a layer over the room
 ## inside one. Already open, it comes to the front.
