@@ -334,14 +334,24 @@ jobs:
           ls -la "$GITHUB_WORKSPACE/dist"
 
       # The same project again for the simulator, which is the only iPhone a runner has.
+      # Godot's library for the simulator is built for one kind of processor (Intel's, in Godot
+      # 4.8), whatever the Mac's own: the app is built for this Mac's if the library has it,
+      # and otherwise for the one it has.
       - name: Build the app for the simulator
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/ios"
+          library="$(ls -d "$GAME_NAME.xcframework"/*-simulator | head -1)/libgodot.a"
+          has="$(lipo -archs "$library")"
+          arch="${has%% *}"
+          case " $has " in
+            *" $(uname -m) "*) arch="$(uname -m)" ;;
+          esac
+          echo "Godot's library for the simulator is for: $has. This Mac is $(uname -m). Building for $arch."
           xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
             -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/derived-simulator" \
-            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            ARCHS="$arch" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
             build > "$RUNNER_TEMP/xcodebuild-simulator.log" 2>&1 \
             || { tail -80 "$RUNNER_TEMP/xcodebuild-simulator.log"; echo "::error::Xcode could not build the app for the simulator"; exit 1; }
           tail -3 "$RUNNER_TEMP/xcodebuild-simulator.log"

@@ -43,6 +43,10 @@ if [ -z "$phone" ]; then
 fi
 udid="${phone%%|*}"
 say "The phone: ${phone#*|}"
+say "The app is built for: $(lipo -archs "$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"). This Mac is $(uname -m)."
+echo "---- for the log: the simulators' systems, and whether this Mac runs Intel programs ----"
+xcrun simctl list runtimes
+if arch -x86_64 /usr/bin/true 2> /dev/null; then echo "Intel programs run here (Rosetta)"; else echo "Intel programs do not run here"; fi
 
 xcrun simctl boot "$udid" || true
 # (Waits until the phone has started.)
