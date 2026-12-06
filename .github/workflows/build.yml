@@ -30,11 +30,12 @@
 #  (tools/perf/measure_cpu.py, which also runs on any PC: python3 tools/perf/measure_cpu.py --help).
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
-#  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
-#  the phone's file picker, the Back button; then a reminder that comes due with the app in the
-#  background, its notification, and a tap on that. Its screenshots are in the "smoke-android"
-#  artifact. The APK is signed with a key made up for that build, so a newer one has to
-#  replace it by hand; to sign with your own key, add the repository secrets
+#  (.github/android/smoke.sh): the room, the Settings page, a switch, a swipe of the page that
+#  starts on a switch, adding a character with the phone's file picker, the Back button; then a
+#  reminder that comes due with the app in the background, its notification, and a tap on
+#  that. Its screenshots are in the "smoke-android" artifact. The APK is signed with a key
+#  made up for that build, so a newer one has to replace it by hand; to sign with your own
+#  key, add the repository secrets
 #  ANDROID_KEYSTORE_BASE64 (the keystore file, base64), ANDROID_KEY_ALIAS and
 #  ANDROID_KEYSTORE_PASSWORD (Godot uses the one password for the keystore and the key).
 #

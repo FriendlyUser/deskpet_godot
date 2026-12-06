@@ -6,7 +6,8 @@
 # The APK is one exported with --verbose built in (see the workflow), so the app says in the
 # phone's log what it is doing and where its buttons are. The script installs and starts it,
 # then, as a person would with a finger: opens Settings,
-# flips a switch, adds a character from a GIF with the phone's own file picker, and closes
+# flips a switch, swipes the page from a switch (which must scroll it and flip nothing), adds a
+# character from a GIF with the phone's own file picker, and closes
 # Settings again with the Back button. Then it gives the app a reminder, sends the app to the
 # background, waits for Android to put up the reminder's notification, and taps it. Screenshots
 # and the log are kept in out-dir, and the script fails if any step did not happen.
@@ -240,6 +241,55 @@ log "flipping a switch"
 press_until "Wander around" "Setting wander is now false" 20
 check "a switch on the page changes the setting" "Setting wander is now false"
 shot 3-switch
+
+log "swiping the page with a finger that lands on a switch"
+# Nearly all of the page is cards, and much of a card is switches. A finger that lands on a
+# switch and moves scrolls the page, and the switch is not flipped (see StudioUI.let_fingers_scroll).
+# The app lists where its buttons are again once the page has come to rest; "Close", at the top,
+# is in every list. A swipe that one of Android's boxes took (see patience) moves nothing and
+# flips nothing, so it is tried again: three tries in all.
+listings_now() { app_log | grep -c -F 'Settings button "Close" at '; }
+flips=$(app_log | grep -c -F "Setting wander is now")
+far=$(button "Add a character from a file...")
+moved=0
+for try in 1 2 3; do
+  xy=$(button "Wander around")
+  if [ -z "$xy" ] || [ -z "$far" ] || [ "${xy#* }" -lt 700 ]; then
+    echo "FAIL  the app did not say where its buttons are, or \"Wander around\" ($xy) is too near the top to swipe up from"
+    failed=1
+    break
+  fi
+  listed=$(listings_now)
+  echo "swiping up by 600 from \"Wander around\" at $xy"
+  adb shell input swipe "${xy% *}" "${xy#* }" "${xy% *}" $((${xy#* } - 600)) 800
+  for _ in $(seq 1 15); do
+    [ "$(listings_now)" -gt "$listed" ] && break
+    sleep 1
+  done
+  # (The page glides on for a moment after the finger is lifted: wait until it has stopped.)
+  while [ "$(listings_now)" -gt "$listed" ]; do
+    listed=$(listings_now)
+    sleep 2
+  done
+  after=$(button "Add a character from a file...")
+  moved=$((${far#* } - ${after#* }))
+  [ "$moved" -gt 0 ] && break
+  echo "(the page did not move: try $try of 3)"
+  patience "swipe-$try"
+done
+shot 3b-swiped
+if [ "$moved" -gt 400 ]; then
+  echo "ok    a swipe that starts on a switch scrolls the page (by $moved pixels)"
+else
+  echo "FAIL  a swipe that starts on a switch did not scroll the page (it moved by $moved pixels)"
+  failed=1
+fi
+if [ "$(app_log | grep -c -F "Setting wander is now")" -eq "$flips" ]; then
+  echo "ok    and does not flip the switch"
+else
+  echo "FAIL  the swipe flipped the switch: $(app_log | grep -F "Setting wander is now" | tail -1)"
+  failed=1
+fi
 
 log "adding a character with the phone's file picker"
 press "Add a character from a file..."
