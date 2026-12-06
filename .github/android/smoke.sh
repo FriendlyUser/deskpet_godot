@@ -7,8 +7,9 @@
 # phone's log what it is doing and where its buttons are. The script installs and starts it,
 # then, as a person would with a finger: opens Settings,
 # flips a switch, adds a character from a GIF with the phone's own file picker, and closes
-# Settings again with the Back button. Screenshots and the log are kept in out-dir, and the
-# script fails if any step did not happen.
+# Settings again with the Back button. Then it gives the app a reminder, sends the app to the
+# background, waits for Android to put up the reminder's notification, and taps it. Screenshots
+# and the log are kept in out-dir, and the script fails if any step did not happen.
 set -uo pipefail
 
 apk=$1
@@ -285,10 +286,129 @@ else
   echo "ok    the app is still running"
 fi
 
+
+# ---- A reminder as a notification ---------------------------------------------------------------
+# A phone does not run an app that is out of sight, so a reminder that comes due then is put up
+# by Android as a notification (app/phone_notifications.gd, native/phone_notify), and tapping it
+# opens the app, where a mate says it. Tried here from end to end: a timer is put in the app's
+# reminders, the app is started and sent to the background, the notification comes, and a tap
+# on it brings the app back with the reminder held up.
+log "a reminder as a notification"
+receiver=com.friendlyuser.buddynotify.NotifyReceiver
+adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS
+adb shell am force-stop $pkg
+kill "$collector" "$watcher" 2> /dev/null || true
+# The app's own files are its own: only the phone's root user can put one there. (An emulated
+# phone without Google Play lets adb be root; adb starts again as it changes.)
+adb root > /dev/null 2>&1
+sleep 5
+adb wait-for-device
+files=/data/data/$pkg/files
+owner=$(adb shell stat -c %U:%G "$files" | tr -d '\r')
+wait_s=300
+due=$(($(adb shell date +%s | tr -d '\r') + wait_s))
+# (As ReminderBook saves it: a timer's "due" is the moment it rings, in UTC.)
+printf '{"version": 1, "next_id": 2, "reminders": [{"id": "r1", "kind": "timer", "title": "Smoke tea", "minutes": 4, "repeat": false, "due": %s}]}\n' "$due" > "$out/reminders.json"
+adb push "$out/reminders.json" "$files/reminders.json" > /dev/null
+adb shell chown "$owner" "$files/reminders.json"
+adb shell restorecon "$files/reminders.json"
+adb shell ls -la "$files/reminders.json"
+adb logcat -T 1 -s godot:V >> "$out/app-log.txt" 2> /dev/null &
+collector=$!
+adb logcat -T 1 -s ActivityManager:I lowmemorykiller:I >> "$out/system-log.txt" 2> /dev/null &
+watcher=$!
+echo "== the app is started again, with a timer due in $wait_s seconds" >> "$out/app-log.txt"
+
+adb shell am start -W -n $pkg/com.godot.game.GodotAppLauncher
+wait_for "Reminders can be shown as notifications" 240
+check "the notification library is in the app, and the app reaches it" "Reminders can be shown as notifications"
+sleep 10
+patience notify-start
+left=$((due - $(adb shell date +%s | tr -d '\r')))
+echo "the timer is due in $left seconds"
+if [ "$left" -lt 20 ]; then
+  echo "FAIL  the app took so long to start that the timer came due with the app in front: nothing to notify of"
+  failed=1
+fi
+adb shell input keyevent KEYCODE_HOME
+wait_for "Reminders handed to the phone to show as notifications: 1" 60
+check "sent to the background, the app hands its reminder to the phone" "Reminders handed to the phone to show as notifications: 1"
+sleep 3
+if adb shell dumpsys alarm | tr -d '\r' | grep -F "com.friendlyuser.buddynotify.SHOW" | head -3 | grep -q .; then
+  echo "ok    Android has an alarm waiting for it"
+else
+  echo "FAIL  Android has no alarm of the notification library's waiting"
+  adb shell dumpsys alarm | tr -d '\r' | grep -F -B2 -A6 "$pkg" | head -40
+  failed=1
+fi
+
+# The notification comes by itself: when the timer is due, or some minutes after (Android takes
+# its time with alarms of the ordinary kind).
+came=0
+for _ in $(seq 1 78); do
+  if adb shell dumpsys notification --noredact | tr -d '\r' | grep -q -F "Smoke tea"; then
+    came=1
+    break
+  fi
+  sleep 10
+done
+late=$(($(adb shell date +%s | tr -d '\r') - due))
+if [ "$came" = 1 ]; then
+  echo "ok    the phone puts up the notification with the app out of sight ($late seconds after the timer was due)"
+else
+  echo "FAIL  no notification came for the reminder ($late seconds after the timer was due)"
+  adb shell dumpsys notification --noredact | tr -d '\r' | grep -F -A12 "pkg=$pkg" | head -40
+  adb shell dumpsys alarm | tr -d '\r' | grep -F -B2 -A6 "buddynotify" | head -30
+  failed=1
+fi
+if [ -n "$(adb shell pidof $pkg | tr -d '\r')" ]; then
+  echo "(the app's process is still there, out of sight)"
+else
+  echo "(the app's process is gone: the notification came without it)"
+fi
+
+# A tap on it, in the notification shade, as a finger would.
+adb shell cmd statusbar expand-notifications
+sleep 4
+shot 8-notification
+tapped=0
+for try in 1 2 3; do
+  if tap_text "Smoke tea" "notification-$try"; then
+    tapped=1
+    break
+  fi
+  screen_says "$out/ui-notification-$try.xml"
+  sleep 3
+done
+if [ "$tapped" = 1 ]; then
+  wait_for "A reminder is showing (timer)" 120
+  sleep 5
+  patience notify-back
+  shot 9-reminder
+  check "a tap on it brings the app back, which takes its reminders back from the phone" "Back in front: 1 of the 1 reminders handed to the phone came due meanwhile"
+  check "and a mate holds up the reminder" "A reminder is showing (timer)"
+  if adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | grep -q "$pkg"; then
+    echo "ok    the app is in front again"
+  else
+    echo "FAIL  the app is not in front after the tap: $(adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | tr -d '\r')"
+    failed=1
+  fi
+  if adb shell dumpsys notification --noredact | tr -d '\r' | grep -q -F "Smoke tea"; then
+    echo "FAIL  the notification is still up with the app in front"
+    failed=1
+  else
+    echo "ok    and the notification is gone"
+  fi
+elif [ "$came" = 1 ]; then
+  echo "FAIL  the notification is up, but was not found in the notification shade to tap"
+  failed=1
+  adb shell cmd statusbar collapse
+fi
+
 adb logcat -d > "$out/logcat.txt"
 kill "$collector" "$watcher" 2> /dev/null || true
 log "what the app logged"
-app_log | grep -E "Room |Settings (opened|closed)|Setting .* is now|The mate is now|Added |Could not add|OpenGL API|SCRIPT ERROR" | tail -30
+app_log | grep -E "Room |Settings (opened|closed)|Setting .* is now|The mate is now|Added |Could not add|OpenGL API|SCRIPT ERROR|Reminders (can be|handed)|Back in front|A reminder is showing|could not be handed" | tail -40
 log "errors the app logged (the emulator's software graphics card is known to refuse some of Godot's shaders)"
 app_log | grep -E " E godot" | grep -v -E "^\s*$" | sed -E 's/^.* E godot *: //' | sort | uniq -c | sort -rn | head -12
 if app_log | grep -q -E "SCRIPT ERROR|USER SCRIPT ERROR"; then

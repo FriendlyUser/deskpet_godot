@@ -224,6 +224,7 @@ func _process(_delta: float) -> bool:
 		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
 		_test_reminders()
+		_test_phone_notifications()
 		_test_looks_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
@@ -4179,6 +4180,234 @@ func _test_reminder_book() -> void:
 	ReminderText.forget()
 
 
+## A pretend phone for [PhoneNotifications]: it keeps what it is handed, and counts what it is asked.
+class PretendPhone:
+	extends RefCounted
+	## Whether notifications may be shown, and what [method schedule] answers ("" for done).
+	var may := true
+	var refuses := ""
+	## What is waiting to be shown: the notification's number -> [when, title, text, channel].
+	var waiting := {}
+	var asks := 0
+	var cancels := 0
+	var cleared := 0
+
+	func allowed() -> bool:
+		return may
+
+	func ask() -> void:
+		asks += 1
+
+	func schedule(id: int, when: Dictionary, title: String, text: String, channel: String) -> String:
+		if refuses != "":
+			return refuses
+		waiting[id] = [when, title, text, channel]
+		return ""
+
+	func cancel_all() -> int:
+		var count := waiting.size()
+		waiting.clear()
+		cancels += 1
+		return count
+
+	func clear_shown() -> void:
+		cleared += 1
+
+
+## Reminders as notifications on a phone ([PhoneNotifications]): what is handed to the phone as the
+## app goes out of sight, what is taken back as it returns, what a mate says then, and when the
+## user is asked for their leave. With a pretend phone: the real one is tried on an emulated
+## phone by the everyday build (.github/android/smoke.sh).
+func _test_phone_notifications() -> void:
+	print("Reminders as notifications on a phone")
+	# ---- What is handed over ----------------------------------------------------------------------
+	var day := IcsReader.DAY
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	var book := ReminderBook.new()
+	book.persist = false
+	book.clock_bias = 3600
+	book.add_timer("Tea", 10, false, noon)
+	book.add_timer("Water", 30, true, noon)
+	book.add_date("Dentist", noon + day + 3600, "none", noon)
+	book.add_date("Pills", noon + 7200, "daily", noon)
+	book.add_date("Far off", noon + 8 * day, "none", noon)
+	var off: Dictionary = book.add_date("Switched off", noon + 5000, "none", noon)
+	book.set_on(off["id"], false, noon)
+	book.add_date("Due already", noon - 600, "none", noon - 3600)
+	var plan := PhoneNotifications.plan(book, noon)
+	var titles := PackedStringArray()
+	var ids := {}
+	var in_order := true
+	for i in range(plan.size()):
+		titles.append(str(plan[i]["title"]))
+		ids[int(plan[i]["id"])] = true
+		in_order = in_order and (i == 0 or int(plan[i - 1]["due"]) <= int(plan[i]["due"]))
+	_check(plan.size() == 10 and titles.count("Pills") == 7 and titles.slice(0, 3) == PackedStringArray(["Tea", "Water", "Pills"])
+		and titles.has("Dentist") and not titles.has("Far off") and not titles.has("Switched off") and not titles.has("Due already")
+		and in_order and ids.size() == 10 and int(plan[0]["due"]) == noon + 600 and plan[0]["kind"] == ReminderBook.KIND_TIMER,
+		"what comes due in the next %d days is handed to the phone, earliest first, each with a number of its own: not what is due already, switched off, or further off (%s)"
+			% [PhoneNotifications.DAYS, titles])
+	var same := PhoneNotifications.plan(book, noon + 60)
+	_check(same.size() == 10 and int(same[0]["id"]) == int(plan[0]["id"]) and int(same[9]["id"]) == int(plan[9]["id"])
+		and int(plan[0]["id"]) > 0 and int(plan[0]["id"]) < (1 << 31),
+		"a reminder has the same number every time, one Android can keep")
+	# What was answered is not; what was put off is, at the time it was put off to.
+	var pills: Dictionary = {}
+	var dentist: Dictionary = {}
+	for one in book.occurrences(noon, noon + 8 * day):
+		if one["title"] == "Pills" and pills.is_empty():
+			pills = one
+		elif one["title"] == "Dentist":
+			dentist = one
+	book.handled[pills["key"]] = int(pills["due"])
+	book.snooze(dentist, noon, 15)
+	plan = PhoneNotifications.plan(book, noon)
+	var put_off := -1
+	for entry: Dictionary in plan:
+		if entry["title"] == "Dentist":
+			put_off = int(entry["due"])
+	_check(plan.size() == 9 and put_off == noon + 900,
+		"what was answered is left out, and what was put off comes at the time it was put off to (%d of 9, %d s on)" % [plan.size(), put_off - noon])
+	for i in range(60):
+		book.add_date("Many %d" % i, noon + 100 + i, "none", noon)
+	var many := PhoneNotifications.plan(book, noon)
+	_check(many.size() == PhoneNotifications.MOST and many[0]["title"] == "Many 0" and PhoneNotifications.plan(null, noon).is_empty(),
+		"the nearest %d at most" % PhoneNotifications.MOST)
+
+	# ---- Out of sight, and back -----------------------------------------------------------------
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	var keeper := app.reminders()
+	var now := ReminderBook.now()
+	var phone := PretendPhone.new()
+	var notes := PhoneNotifications.new()
+	notes.app = app
+	notes.file = ""
+	_check(notes.backend == null, "on a computer there is nothing to show notifications with")
+	notes.gone()
+	notes.back()
+	notes.look()
+	_check(notes.planned.is_empty() and not notes.asked, "and going out of sight and coming back do nothing")
+	notes.backend = phone
+	keeper.book.add_timer("Stretch", 20, true, now)
+	keeper.book.add_date("Call home", now + 3 * 3600, "none", now)
+	notes.gone()
+	var stretch: Array = []
+	for id: int in phone.waiting:
+		if phone.waiting[id][1] == "Stretch":
+			stretch = phone.waiting[id]
+	var at := IcsReader.parts(now + 1200)
+	_check(phone.waiting.size() == 2 and notes.planned.size() == 2 and phone.cancels == 1 and stretch.size() == 4
+		and stretch[0]["hour"] == at["hour"] and stretch[0]["minute"] == at["minute"] and stretch[0]["day"] == at["day"]
+		and stretch[2] == "Tap, and a buddy tells you." and stretch[3] == "Reminders",
+		"as the app goes out of sight, each is handed to the phone with its time on the phone's clock, its title, and a line to tap (%s)" % [stretch])
+	notes.gone()
+	_check(phone.waiting.size() == 2 and phone.cancels == 2, "handed over again, they take the place of the last lot")
+	notes.back()
+	_check(phone.waiting.is_empty() and phone.cancels == 3 and phone.cleared == 1 and notes.planned.is_empty(),
+		"as it comes back, they are taken back and the notifications that are up are taken down: a mate says them from here")
+	notes.look()
+	_check(stage.get("_waiting_notes").is_empty() and keeper.showing.is_empty(), "with nothing come due meanwhile, nothing is said")
+	app.settings.reminders = false
+	notes.gone()
+	_check(phone.waiting.is_empty() and notes.planned.is_empty(), "with reminders switched off, nothing is handed over")
+	app.settings.reminders = true
+	phone.refuses = "no alarms"
+	notes.gone()
+	_check(notes.planned.is_empty(), "nor is what the phone refuses counted as handed over")
+	phone.refuses = ""
+
+	# ---- What a mate says after a tap -------------------------------------------------------------
+	# An hour passed out of sight, and the app was closed meanwhile: it starts afresh. The date is
+	# due and the book says so; the timer that repeats starts counting again, and would not be said.
+	notes.gone()
+	var handed := notes.planned.duplicate(true)
+	keeper.book.reminders[0]["due"] = now - keeper.book.clock_bias - 600      # (the timer came due ten minutes ago)
+	keeper.book.reminders[1]["at"] = now - 300                                # (and the date five minutes ago)
+	for entry: Dictionary in handed:
+		entry["due"] = now - (600 if entry["kind"] == ReminderBook.KIND_TIMER else 300)
+		if entry["kind"] == ReminderBook.KIND_TIMER:
+			entry["key"] = "%s@%d" % [keeper.book.reminders[0]["id"], int(keeper.book.reminders[0]["due"])]
+		else:
+			entry["key"] = "%s@%d" % [keeper.book.reminders[1]["id"], int(keeper.book.reminders[1]["at"])]
+	notes.planned = handed
+	keeper.set("_was_on", false)  # (as when the app has just started: see Reminders.tick)
+	notes.back()
+	notes.look()
+	var waiting_notes: Array = stage.get("_waiting_notes")
+	_check(not keeper.showing.is_empty() and keeper.showing["title"] == "Call home" and waiting_notes.size() == 1
+		and waiting_notes[0][0] == "While you were away" and str(waiting_notes[0][1]).begins_with("Stretch (")
+		and int(keeper.book.reminders[0]["due"]) > now - keeper.book.clock_bias,
+		"back after a tap with the app closed meanwhile: the date that came due is held up as ever, and the timer that repeats, which starts counting afresh, is said in a note all the same (%s)"
+			% [waiting_notes])
+	notes.look()
+	_check((stage.get("_waiting_notes") as Array).size() == 1, "once")
+	keeper.answer("done")
+	(stage.get("_waiting_notes") as Array).clear()
+
+	# ---- Asking the user's leave ----------------------------------------------------------------
+	for reminder in keeper.book.reminders.duplicate():
+		keeper.book.remove(reminder["id"])
+	phone.may = false
+	notes.look()
+	_check(phone.asks == 0 and not notes.asked, "with no reminder to notify of, the user is not asked for leave to show notifications")
+	keeper.book.add_timer("Soon", 5, false, ReminderBook.now())
+	notes.look()
+	notes.look()
+	keeper.book.add_timer("Later", 50, false, ReminderBook.now())
+	notes.look()
+	_check(phone.asks == 1 and notes.asked, "with the first one there is, they are asked: once")
+	var allowed := PretendPhone.new()
+	var fresh := PhoneNotifications.new()
+	fresh.app = app
+	fresh.file = ""
+	fresh.backend = allowed
+	fresh.look()
+	_check(allowed.asks == 0 and not fresh.asked, "and not at all where notifications are allowed already")
+	fresh.free()
+	notes.free()
+	keeper.answer("done")
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+	# ---- The build ------------------------------------------------------------------------------
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	var android := ""
+	for section in presets.get_sections():
+		if presets.get_value(section, "platform", "") == "Android":
+			android = section
+	_check(android != "" and presets.get_value(android + ".options", "gradle_build/use_gradle_build", false) == true
+		and presets.get_value(android + ".options", "permissions/post_notifications", false) == true
+		and FileAccess.file_exists("res://addons/phone_notify.aar"),
+		"the Android app is built with Godot's Gradle build, which takes in the notification library, and asks leave to show notifications")
+	var manifest := FileAccess.get_file_as_string("res://native/phone_notify/AndroidManifest.xml")
+	var java := FileAccess.get_file_as_string("res://native/phone_notify/src/com/friendlyuser/buddynotify/Notify.java")
+	_check(manifest.contains("com.friendlyuser.buddynotify.NotifyReceiver") and manifest.count("android:exported=\"false\"") == 2
+		and not manifest.contains("uses-permission") and java.contains("package com.friendlyuser.buddynotify;")
+		and PhoneNotifications.AndroidBackend.LIBRARY == "com.friendlyuser.buddynotify.Notify" and java.contains("public static String schedule(int id, int year, int month, int day, int hour, int minute, int second,")
+		and java.contains("setAndAllowWhileIdle") and not java.contains("setExact"),
+		"the library is the one the app asks for by name, nothing of it can be reached by another app, and it asks for no permission of its own nor for exact alarms")
+
+
 func _test_reminders() -> void:
 	print("Reminders: a mate holds up a note")
 	# Where the note goes.
@@ -6079,13 +6308,14 @@ func _test_mobile_builds() -> void:
 	_check(presets.get_value(ios + ".options", "application/export_project_only", false) == true
 		and str(presets.get_value(ios + ".options", "application/app_store_team_id", "")) != "",
 		"the iOS preset makes the Xcode project for a Mac to build, and names a team, which Godot will not export without")
-	# The Gradle build is switched on by the workflow, for its bundle alone: the everyday APK stays
-	# the quick build, and there is one Android preset.
+	# The Android app is built with Godot's Gradle build, which is what takes in the reminders'
+	# notification library (see _test_phone_notifications). The workflow turns the same preset into
+	# a bundle for Google Play by adding one line after that one: there is one Android preset.
 	var mobile := FileAccess.get_file_as_string("res://.github/workflows/mobile.yml")
-	var switch_on := "s|^gradle_build/use_gradle_build=false|"
-	_check(presets.get_value(android + ".options", "gradle_build/use_gradle_build", true) == false and mobile.contains(switch_on)
-		and FileAccess.get_file_as_string("res://export_presets.cfg").count("gradle_build/use_gradle_build=false") == 1,
-		"the Android preset is the quick build, and has the one line the workflow changes for the Google Play bundle")
+	var to_bundle := "s|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\\ngradle_build/export_format=1|"
+	_check(presets.get_value(android + ".options", "gradle_build/use_gradle_build", false) == true and mobile.contains(to_bundle)
+		and FileAccess.get_file_as_string("res://export_presets.cfg").count("gradle_build/use_gradle_build=true") == 1,
+		"the Android preset is the Gradle build, and has the one line the workflow adds to for the Google Play bundle")
 	var build := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
 	var differing := PackedStringArray()
 	for key: String in ["GODOT_VERSION", "GODOT_STATUS", "GAME_NAME"]:
