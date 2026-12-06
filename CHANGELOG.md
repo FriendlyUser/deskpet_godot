@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased: the automatic builds use the current versions of GitHub's actions
+
+### Changed
+- **The workflows' actions are on their current major versions** (`build.yml`, `mobile.yml`
+  and `.github/actions/setup-godot`). The old ones were written for Node.js 20, which GitHub is
+  taking off its runners: every run warned that they were being made to run on Node.js 24, and
+  that `setup-java` v4 gets no more updates. Nothing about the app changes.
+
+  | Action | Was | Now |
+  | --- | --- | --- |
+  | `actions/checkout` | v4 | v7 |
+  | `actions/cache` | v4 | v6 |
+  | `actions/setup-java` | v4 | v6 |
+  | `actions/setup-python` | v5 | v7 |
+  | `actions/upload-artifact` | v4 | v7 |
+  | `actions/download-artifact` | v4 | v8 |
+  | `actions/upload-pages-artifact` | v3 | v5 |
+  | `actions/deploy-pages` | v4 | v5 |
+  | `softprops/action-gh-release` | v2 | v3 |
+
+  `reactivecircus/android-emulator-runner` v2 and `game-ci/steam-deploy` v3 were current already.
+- **No step had to change.** What the new versions do differently, and why it does not touch
+  these workflows:
+  - `checkout` keeps its login in a file of its own rather than in `.git/config` (v6), and
+    refuses a fork's pull request under `pull_request_target` or `workflow_run` (v7). No job
+    pushes, `git checkout export_presets.cfg` needs no login, and neither trigger is used here.
+  - `cache` keeps the same keys and paths, so Godot and its export templates come from the
+    cache as before.
+  - `download-artifact` puts a single artifact downloaded *by ID* straight into `path` (v5), and
+    fails the job when a download's checksum is wrong, where it used to warn (v8). The workflows
+    download by name, or by pattern with `merge-multiple`, which land where they did.
+  - `upload-artifact` can upload a lone file unzipped (v7), only when asked to, so every artifact
+    keeps its name and is still a zip. Files whose names start with a dot were already left out.
+  - `upload-pages-artifact` leaves out files whose names start with a dot (v4); the page for
+    GitHub Pages has none. It and `deploy-pages` go together and moved together.
+  - `setup-java` no longer turns Java compiler messages into annotations unless asked to
+    (v6.3), so the Android build's log stays the only place they appear.
+  - `action-gh-release`, run again for a tag that already has a release, writes the release's
+    notes afresh, over anything typed into them by hand. `build.yml` says so beside it.
+
+### Checked
+- The Build workflow on the pull request: the tests, the four desktop and web exports, the CPU
+  use on Windows and Linux (which downloads the packages the exports uploaded), the character
+  packs, and the Android build tried on an emulated phone. None of these actions warns any more.
+- The Mobile apps workflow, run by hand for Android: the artifact still holds
+  `BuddyStudioDesktop-android.apk` and `BuddyStudioDesktop-android.aab`.
+
+### Not checked
+- **The jobs a pull request skips**: the GitHub Release (only for a `v*` tag), the Steam upload
+  (only for a `v*` tag, with `STEAM_APP_ID` set) and the GitHub Pages deploy (only on `main`,
+  with `DEPLOY_WEB_TO_PAGES`). They use the new versions, but no run has tried them yet.
+- **The iOS half of the Mobile apps workflow**, which was not run.
+
 ## Unreleased: the Android app's code is shrunk, and build number 5
 
 ### Changed
