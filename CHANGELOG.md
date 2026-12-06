@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased: a reminder's dance goes on until you answer
+
+### Changed
+- **A dance or an action chosen for reminders is repeated until the note is answered.** The buddy
+  that holds up a reminder's note did what was chosen under **Who tells you** once, as the note
+  opened. A dance is over in a few seconds, so a note left for a minute had a buddy standing
+  still beside it. Now it starts the dance or the action again each time it is through with it
+  (`Reminders._repeat_move`, looked at once a second), until the note is answered. That goes for
+  "a short dance", picked afresh each time, and for one of the buddy's own dances or actions.
+- **A hop is as it was**: once as the note opens, and again when you are back from being away.
+  So is a buddy that does not have the move that was chosen, which hops instead: over and over
+  it would be a hop a second.
+- **Not to an empty room.** With no key or mouse for five minutes the buddy stops after the
+  dance it is on, and starts again when you are back: it would otherwise dance all night with
+  the app at its full frame rate. Where the system cannot say whether you are there (a Mac,
+  Wayland), it dances on.
+- **A buddy that is busy is left to it**: one that is carried or falling, napping, in bed, on
+  the trampoline, fishing, climbing, hiding, being petted or eating, or at a dance party. It
+  dances again once it is standing.
+- The note under **Who tells you** says so, in English and the seven translations (AI-written
+  like the rest, and not yet checked by a native speaker).
+
+### Checked
+- On Godot 4.8 RC 2: the 2069 headless checks (6 new), none leaving anything behind at exit, and
+  the desktop tour (219).
+- New: a hop is not repeated; a dance is not repeated while the user is away, is when they are
+  back, again each time it is over (and not while it is still going), and where nothing says
+  whether the user is away; a mate sent to nap or picked up is left alone and dances once it
+  stands; nothing more once the note is answered; a move the buddy does not have is one hop.
+- Each fails with its part of the change undone (6 ways tried).
+- Not seen on a real screen.
+
 ## Unreleased: a shorter right-click menu, with reminders first
 
 ### Changed

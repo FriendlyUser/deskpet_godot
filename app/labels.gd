@@ -293,7 +293,7 @@ const DEFAULTS := {
 	"remind.who_act_other": "Another buddy's own (a hop instead)",
 	"remind.who_tried": "{name} showed you.",
 	"remind.who_nobody": "No buddy is on the desktop to show you.",
-	"remind.who_note": "The buddy you pick says your reminders whenever it is out and has nothing else on. Otherwise another buddy says them, so none is late. A buddy that does not have the move you picked hops instead.",
+	"remind.who_note": "The buddy you pick says your reminders whenever it is out and has nothing else on. Otherwise another buddy says them, so none is late. A buddy that does not have the move you picked hops instead. A dance or an action it does over and over until you answer the note.",
 	"remind.coming_up": "Coming up",
 	"remind.on_day": "{day}",
 	"remind.everything": "Everything coming up",
