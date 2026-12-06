@@ -109,15 +109,6 @@ func clip_seconds(clip: String) -> float:
 	return (_clips[clip] as LazyClip).seconds if _clips.has(clip) else 0.0
 
 
-## The clips whose frames are in memory right now.
-func clips_in_memory() -> Array[String]:
-	var keys: Array[String] = []
-	for clip: LazyClip in _clips.values():
-		if clip.in_memory():
-			keys.append(clip.key)
-	return keys
-
-
 ## Memory the frames in memory take up, in bytes.
 func bytes_in_memory() -> int:
 	var total := 0

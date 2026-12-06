@@ -830,13 +830,6 @@ static func _raw(key: String, fallback: String) -> String:
 	return key
 
 
-## What [param key] says before anything renames it: its translation in the language in use, or
-## its English default ([method default_text]).
-static func base_text(key: String) -> String:
-	var translated: Variant = _translation.get(key)
-	return translated if translated is String else default_text(key)
-
-
 # ---- Languages -------------------------------------------------------------------------------
 
 ## Every language the app can be shown in, as [code][code, name][/code] pairs: English first, then

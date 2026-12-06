@@ -54,11 +54,6 @@ static func from_pairs(keys: Variant) -> ClipTravel:
 	return travel
 
 
-## Where it ends up, in heights.
-func end_heights() -> float:
-	return _heights[_heights.size() - 1]
-
-
 ## How far the mate has got, in heights, [param seconds] into the action.
 func at(seconds: float) -> float:
 	var count := _seconds.size()
