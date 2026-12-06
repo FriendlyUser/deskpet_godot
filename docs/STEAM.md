@@ -11,8 +11,8 @@ picture sizes), check it on the linked Steamworks page before relying on it.
 
 | Steam feature (all free) | In this app | Where |
 | --- | --- | --- |
-| **Achievements** | 37, unlocked by using the app (clicks, throws, dances, parties, petting, treats, hide and seek, fishing, perching on windows, making buddies...). They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
-| **Stats** | `pokes`, `dances`, `throws`, `minutes`, so Steam can show progress towards the achievements that use them. | the `"stats"` list in `config/achievements.json` |
+| **Achievements** | 17, each a little moment a player comes across just by having a buddy about: a first click, a first dance, a nap, a dance party, a treat, an hour together... None asks for hundreds of anything, and none is a secret. They also work without Steam, saved on the player's computer, and are sent to Steam the first time it runs there. | `config/achievements.json`, `app/achievements.gd` |
+| **Stats** | `minutes` and `characters_seen`, so Steam can show progress towards the two achievements that count up to something. | the `"stats"` list in `config/achievements.json` |
 | **Steam Workshop** | Players subscribe to buddies others made, and they appear under **Character** (read-only). Buddy Studio's **Buddies** tab has **Share on the Steam Workshop...** for the player's own picture buddies. | `app/steam.gd`, `tools/studio/buddies_tab.gd` |
 | **Rich presence** | Friends see "Dancing the Moonwalk with Kori", in English, Simplified or Traditional Chinese, Japanese, Korean, German, Spanish or French. | `steam/rich_presence/` (`english.vdf`, `schinese.vdf`, `tchinese.vdf`, `japanese.vdf`, `koreana.vdf`, `german.vdf`, `spanish.vdf`, `latam.vdf`, `french.vdf`) |
 | **Steam Cloud** | Settings, buddies and achievements follow the player between computers. Needs no code: set up Auto-Cloud (below). | Steamworks only |
@@ -135,65 +135,54 @@ afterwards: nothing takes effect until it is published.
 Make each achievement with **exactly** the id below as its API name. The names and descriptions
 are the ones the app shows; change them in `config/achievements.json` and here together.
 Ready-made 256 x 256 icons are in `steam/achievement_icons/` (made by
-`godot --headless -s tools/steam/make_achievement_icons.gd` from Kori and Ember's pictures, and
-Old Boot's and Lucky Coin's from the boot and the coin of fishing; swap in drawn ones whenever you
-like). Steamworks can make the grey "unachieved" icon from each.
+`godot --headless -s tools/steam/make_achievement_icons.gd` from Kori and Ember's pictures; swap
+in drawn ones whenever you like). Steamworks can make the grey "unachieved" icon from each.
 Steamworks also takes each name and description in other languages, for the Steam overlay and
 library: the ones the app shows are in `config/translations/` (`zh_CN.json` for Simplified
 Chinese, `zh_TW.json` Traditional Chinese, `ja.json` Japanese, `ko.json` Korean, `de.json`
 German, `es.json` Spanish and `fr.json` French; `achievement.<API name>.name` and
 `.description`).
 
-| API name | Name | Description | Unlocked when | Hidden |
-| --- | --- | --- | --- | --- |
-| `HELLO_THERE` | Hello There | Give your buddy a click. | 1 click | |
-| `BEST_FRIENDS` | Best Friends | Click your buddies 500 times. | 500 clicks | |
-| `RISE_AND_SHINE` | Rise and Shine | Wake a napping buddy with a click. | 1 wake-up | |
-| `FIRST_DANCE` | First Dance | Watch your buddy dance. | 1 dance | |
-| `DANCE_MACHINE` | Dance Machine | Watch 250 dances. | 250 dances | |
-| `FULL_REPERTOIRE` | Full Repertoire | See all 15 built-in dance moves. | 15 different moves | |
-| `SIGNATURE_MOVES` | Signature Moves | See 3 dances that belong to a character. | 3 characters' own dances | |
-| `YEET` | Yeet | Throw your buddy across the screen. | 1 throw | |
-| `FREQUENT_FLYER` | Frequent Flyer | Throw your buddies 100 times. | 100 throws | |
-| `NAP_TIME` | Nap Time | Catch your buddy taking a nap. | 1 nap | |
-| `PARTY_STARTER` | Party Starter | Start a dance party. | 1 party | |
-| `FULL_HOUSE` | Full House | Have 3 mates on the desktop at once. | 3 mates | |
-| `MEET_THE_GANG` | Meet the Gang | Meet 3 different characters. | 3 characters | |
-| `GOOD_COMPANY` | Good Company | Spend an hour together. | 60 minutes running | |
-| `OLD_FRIENDS` | Old Friends | Spend 24 hours together. | 1,440 minutes running | |
-| `BUDDY_MAKER` | Buddy Maker | Make or add a buddy of your own. | 1 buddy made or added | |
-| `SAY_CHEESE` | Say Cheese | Export an animation as a GIF or PNG. | 1 export | |
-| `SHARING_IS_CARING` | Sharing Is Caring | Share a buddy on the Steam Workshop. | 1 Workshop share | |
-| `ADOPTED` | Adopted | Bring a buddy home from the Steam Workshop. | 1 Workshop buddy shown | |
-| `THE_WHOLE_GANG` | The Whole Gang | Meet 10 different characters. | 10 characters | |
-| `SHOWSTOPPER` | Showstopper | See 15 dances that belong to a character. | 15 characters' own dances | |
-| `PARTY_ANIMAL` | Party Animal | Start 25 dance parties. | 25 parties | |
-| `A_WEEK_TOGETHER` | A Week Together | Spend 168 hours together, a week's worth. | 10,080 minutes running | |
-| `GENTLE_TOUCH` | Gentle Touch | Pet your buddy. | 1 petting | |
-| `WELL_LOVED` | Well Loved | Pet your buddies 100 times. | 100 pettings | |
-| `SNACK_TIME` | Snack Time | Give your buddy a treat. | 1 treat | |
-| `A_BIT_OF_EVERYTHING` | A Bit of Everything | Give your buddies every kind of treat. | 3 different treats | |
-| `NOT_ANOTHER_BITE` | Not Another Bite | Offer a treat to a buddy that is full up. | 1 treat turned down | yes |
-| `SEEING_STARS` | Seeing Stars | Poke your buddy until it is dizzy. | 1 dizzy buddy | yes |
-| `PEEKABOO` | Peekaboo | Find your buddy in hide and seek. | 1 buddy found | |
-| `EAGLE_EYED` | Eagle-Eyed | Find your buddy at the first bush 5 times. | 5 buddies found at the first bush | |
-| `PLAYMATES` | Playmates | Watch one mate find another in hide and seek. | 1 mate found by another | |
-| `GONE_FISHING` | Gone Fishing | Send a buddy fishing. | 1 trip | |
-| `OLD_BOOT` | Old Boot | Fish an old boot out of the pond. | 1 boot | |
-| `LUCKY_COIN` | Lucky Coin | Fish a coin out of the pond. | 1 coin | |
-| `PATIENT_ANGLER` | Patient Angler | Catch 10 things while fishing. | 10 catches | |
-| `WINDOW_SEAT` | Window Seat | See your buddy up on top of one of your windows. | 1 buddy up on a window | |
+| API name | Name | Description | Unlocked when |
+| --- | --- | --- | --- |
+| `HELLO_THERE` | Hello There | Say hello to your buddy with a click. | 1 click |
+| `FIRST_DANCE` | First Dance | Watch your buddy dance. | 1 dance |
+| `NAP_TIME` | Nap Time | Catch your buddy taking a nap. | 1 nap |
+| `YEET` | Wheee! | Give your buddy a toss through the air. | 1 throw |
+| `PARTY_STARTER` | Party Starter | Start a dance party. | 1 party |
+| `FULL_HOUSE` | Full House | Have 3 mates on the desktop at once. | 3 mates |
+| `MEET_THE_GANG` | Meet the Gang | Meet 3 different characters. | 3 characters |
+| `GOOD_COMPANY` | Good Company | Spend an hour together. | 60 minutes running |
+| `BUDDY_MAKER` | Buddy Maker | Make or add a buddy of your own. | 1 buddy made or added |
+| `SAY_CHEESE` | Say Cheese | Export an animation as a GIF or PNG. | 1 export |
+| `SHARING_IS_CARING` | Sharing Is Caring | Share a buddy on the Steam Workshop. | 1 Workshop share |
+| `ADOPTED` | Adopted | Bring a buddy home from the Steam Workshop. | 1 Workshop buddy shown |
+| `GENTLE_TOUCH` | Gentle Touch | Pet your buddy. | 1 petting |
+| `SNACK_TIME` | Snack Time | Give your buddy a treat. | 1 treat |
+| `PEEKABOO` | Peekaboo | Find your buddy in hide and seek. | 1 buddy found |
+| `GONE_FISHING` | Gone Fishing | Send a buddy fishing. | 1 trip |
+| `WINDOW_SEAT` | Window Seat | See your buddy up on top of one of your windows. | 1 buddy up on a window |
 
-The six from `GENTLE_TOUCH` to `SEEING_STARS` are about petting, treats and moods (see
-[CUSTOMIZING.md](CUSTOMIZING.md), "Features"). If your Steam build leaves one of those out
-(`STEAM_FEATURES_OFF`), leave its achievements out of Steamworks too: `GENTLE_TOUCH` and
-`WELL_LOVED` go with `petting`, `SNACK_TIME`, `A_BIT_OF_EVERYTHING` and `NOT_ANOTHER_BITE` with
-`feeding`, and `NOT_ANOTHER_BITE` and `SEEING_STARS` with `moods`. The app never gives them in
-such a build, but Steam would still list them. The same goes for the three after them, about hide
-and seek: `PEEKABOO` and `EAGLE_EYED` go with `hide_and_seek`, and `PLAYMATES` with
-`hide_and_seek_mates`; for the four after them, `GONE_FISHING`, `OLD_BOOT`, `LUCKY_COIN` and
-`PATIENT_ANGLER`, which go with `fishing`; and for the last, `WINDOW_SEAT`, which goes with
-`perching`.
+None of them is hidden. The list is short and gentle on purpose: a player who just keeps a buddy
+about comes across most of them in the first evening, and the rest when they try something new.
+(`YEET` keeps its API name from when it was called "Yeet"; players only ever see "Wheee!".)
+
+The last five are each about a feature (see [CUSTOMIZING.md](CUSTOMIZING.md), "Features"). If
+your Steam build leaves one of those out (`STEAM_FEATURES_OFF`), leave its achievement out of
+Steamworks too: `GENTLE_TOUCH` goes with `petting`, `SNACK_TIME` with `feeding`, `PEEKABOO` with
+`hide_and_seek`, `GONE_FISHING` with `fishing`, and `WINDOW_SEAT` with `perching`. The app never
+gives one in such a build, but Steam would still list it.
+
+**If you set the game up in Steamworks before the list was shortened**, twenty achievements are
+there that the app no longer gives: `BEST_FRIENDS`, `RISE_AND_SHINE`, `DANCE_MACHINE`,
+`FULL_REPERTOIRE`, `SIGNATURE_MOVES`, `FREQUENT_FLYER`, `OLD_FRIENDS`, `THE_WHOLE_GANG`,
+`SHOWSTOPPER`, `PARTY_ANIMAL`, `A_WEEK_TOGETHER`, `WELL_LOVED`, `A_BIT_OF_EVERYTHING`,
+`NOT_ANOTHER_BITE`, `SEEING_STARS`, `EAGLE_EYED`, `PLAYMATES`, `OLD_BOOT`, `LUCKY_COIN` and
+`PATIENT_ANGLER`. Delete them there (Stats & Achievements > Achievements), or nobody can ever
+complete the list. Do that before the game is out if you can: deleting one takes it away from a
+player who has it. Change `HELLO_THERE`'s description and `YEET`'s name and description to the
+ones above, in each language. The stats `pokes`, `dances`, `throws`, `moves_seen`, `own_dances`
+and `parties` are not used any more either, and can go.
 
 `WINDOW_SEAT` can only be had where the mates can climb onto other windows: on Windows, and on
 Linux under X11 (the Steam Deck in desktop mode included). On a Mac, or on Linux under Wayland,
@@ -201,13 +190,12 @@ the app does not show it (unless it was had on another computer), but Steam list
 player of the game all the same. If you sell the game on macOS, you may prefer to leave it out of
 Steamworks, or say in its description that it needs Windows or Linux.
 
-Then make eight **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
-`pokes`, `dances`, `throws`, `minutes`, `moves_seen`, `own_dances`, `characters_seen`,
-`parties`. Then give each achievement that counts one of them a progress bar: choose the stat
-under the achievement's "Progress Stat", min 0, max its goal (for example `BEST_FRIENDS` with
-`pokes`, max 500; `FULL_REPERTOIRE` with `moves_seen`, max 15; `THE_WHOLE_GANG` with
-`characters_seen`, max 10). Steam then shows "7 / 15" under it. The rest count something that
-is not a Steam stat and need no bar.
+Then make two **stats**, type **INT**, set by the client, default 0, "increment only" ticked:
+`minutes` and `characters_seen`. Then give the two achievements that count one of them a progress
+bar: choose the stat under the achievement's "Progress Stat", min 0, max its goal (`GOOD_COMPANY`
+with `minutes`, max 60; `MEET_THE_GANG` with `characters_seen`, max 3). Steam then shows "2 / 3"
+under it. The rest are had the first time and need no bar (`FULL_HOUSE` counts the most mates out
+at once, which is not a Steam stat).
 
 **Seed the Workshop on launch day:** share two or three buddies there yourself (Buddy Studio >
 Buddies > Share on the Steam Workshop...). Until the Workshop has something to subscribe to,

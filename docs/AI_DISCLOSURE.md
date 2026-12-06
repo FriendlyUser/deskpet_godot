@@ -74,9 +74,9 @@ coin's turning frames from its face. So AI-generated art is in the app here as w
 those pictures are in the pond, the boot and the coin the game draws. The rod, the line, the float,
 the ripples and splashes, and each buddy's fishing clips are drawn by code (the clips by each
 buddy's own script, from the same parts as its other clips). The builds carry the cut-outs, not the
-pictures they come from. Two of the achievement icons for Steam, Old Boot's and Lucky Coin's
-(`steam/achievement_icons/OLD_BOOT.png` and `LUCKY_COIN.png`), show the cut-out boot and coin as
-well.
+pictures they come from. (Two achievement icons for Steam, Old Boot's and Lucky Coin's, showed the
+cut-out boot and coin as well. Those two achievements are gone, and their icons with them: no
+achievement icon shows them now.)
 
 **What an AI image generator had a part in.** The *designs* of Scarecrow, Jester and Frankie.
 The look of each follows a reference picture that David Li made with an AI image generator.
@@ -129,8 +129,7 @@ guardrails are in place. Suggested answers, to adjust if anything above changes:
 > (made with an AI image generator): a script cuts each picture into parts and animates them, so
 > AI-generated art is shown in the app. The bushes of the hide-and-seek game are cut out of an
 > AI-generated picture of a bush the developer supplied, in the same way, and so are the pond, the
-> old boot and the coin of the fishing game, from AI-generated pictures the developer supplied. Two
-> of the achievement icons, Old Boot's and Lucky Coin's, show the cut-out boot and coin as well. The
+> old boot and the coin of the fishing game, from AI-generated pictures the developer supplied. The
 > designs of four more (Scarecrow, Jester, Frankie and Panda) are based on AI-generated reference
 > pictures, which are not in the app; their pictures, like those of the other bundled characters,
 > are drawn by scripts or by the app's code. The app's code, its in-app text (menus, help pages,

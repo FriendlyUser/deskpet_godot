@@ -1,6 +1,6 @@
 class_name Achievements
-## Achievements: little goals the player reaches just by living with their buddies (click one,
-## throw one, see every dance move, spend an hour together...).
+## Achievements: little moments the player comes across just by living with their buddies (say
+## hello with a click, watch a dance, catch a nap, spend an hour together...).
 ##
 ## The list is [code]res://config/achievements.json[/code]: each achievement is unlocked when one
 ## of the counters ("stats") kept here reaches its goal. Progress is saved in

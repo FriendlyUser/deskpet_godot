@@ -260,7 +260,10 @@ A mate is on screen all day, so the app draws as little as it can.
   - `steam_app_id` in `config/buddy_config.json` is non-zero (it is `0` in the repo);
   - Steam is running and the player owns the game.
 - Achievements live in `config/achievements.json` and `app/achievements.gd`. They work without
-  Steam. The icons are in `steam/achievement_icons/` (37 achievements per the changelog).
+  Steam. The icons are in `steam/achievement_icons/`. There are 17, each a first time or a small
+  count (three buddies, an hour): the list was cut from 37 to be gentle, and none is hidden. The
+  app still keeps every counter (`pokes`, `catches` and the rest), so a build of your own can add
+  a line with any counter and goal, a feature or two it belongs to, and `"hidden": true`.
 - The full release road is in `docs/STEAM.md` and `steam/README.md`.
 
 ### 2.12 Source tree map
@@ -501,7 +504,7 @@ godot --headless --path . -- --help       # every option
 
 | Check | Command | What it covers |
 | --- | --- | --- |
-| Headless suite | `godot --headless -s tests/run_tests.gd` | 2031 checks with the choice of who says a reminder (1996 with Panda, 1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
+| Headless suite | `godot --headless -s tests/run_tests.gd` | 2034 checks with the shorter list of achievements (2031 with the choice of who says a reminder, 1996 with Panda, 1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
 | Desktop tour | `xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . -s tests/desktop/desktop_tour.gd -- --fresh` | The real app in a window, driven with real X11 mouse input (`tests/desktop/x11_input.py`). 213 checks with the reminders (196 at `04fbf94`). CI fails on `leaked at exit`, `still in use at exit`, `SCRIPT ERROR` or `SHADER ERROR`. Needs `xvfb`, `libgl1-mesa-dri`, `libxtst6`, `python3-pil`, `zip`. `SHOT_DIR=...` saves screenshots. |
 | Quit check | `ROUNDS=3 tests/desktop/quit_check.sh` (default 5; `LOAD=1` keeps every core busy) | Quits while clips are still decoding; the app must exit by itself. |
 | Command-line check | `tests/desktop/command_line_check.sh` | Every option: exit code, output, files made (76 checks at the last count). Needs Pillow. |
@@ -594,7 +597,7 @@ Releases:
   tutorials for a dance move, a setting, a menu item, a Studio tab, a command-line job and a help
   page.
 - The tests hard-code some counts, which must change when you add one: the built-in moves (15,
-  in `_test_moves`), the Studio tabs (9, or 8 without the AI keys tab) and the achievements (37).
+  in `_test_moves`), the Studio tabs (9, or 8 without the AI keys tab) and the achievements (17).
 
 ### 5.2 Language in all text
 
@@ -775,7 +778,7 @@ From the PR #38 "Notes for reviewers":
 
 Doc drift noticed while writing this:
 
-- The README says "More than 900 automatic checks"; the suite has 2031.
+- The README says "More than 900 automatic checks"; the suite has 2034.
 - The README's layout list is missing newer files (section 2.12).
 - The README's tour command lacks `--rendering-driver opengl3`.
 
@@ -805,7 +808,7 @@ Doc drift noticed while writing this:
 - **Always pass `--fresh`** to the tour and to manual runs used as evidence, so saved settings
   (mates, Smoothness, battery saver, language) do not change results.
 - **Budget time.**
-  - The suite (2031 checks), the tour (217 checks with real waits), the quit check (several app
+  - The suite (2034 checks), the tour (217 checks with real waits), the quit check (several app
     starts) and the command-line check (dozens of Godot starts) each take minutes.
   - CI gives the whole Tests job 20 minutes.
   - Run them in the background with output to a log, and grep the log.

@@ -2,8 +2,8 @@ extends SceneTree
 ## Makes a 256 x 256 PNG icon for every achievement in config/achievements.json, ready to upload
 ## in Steamworks (App Admin > Stats & Achievements > Achievements: each achievement's "Achieved
 ## icon"; Steamworks can make the grey "Unachieved" one from it). They are a starting point
-## made from Kori and Ember's own pictures (Old Boot and Lucky Coin show the boot and the coin from
-## fishing instead); swap in drawn ones whenever you like.
+## made from Kori and Ember's own pictures; swap in drawn ones whenever you like. The folder is
+## emptied of icons first, so that it holds one for each achievement in the list and no other.
 ## Run from the project folder:
 ## [codeblock]
 ## godot --headless -s tools/steam/make_achievement_icons.gd
@@ -15,11 +15,9 @@ const SIZE := 256
 ## Background colours, taken in turn.
 const COLOURS := ["#3cf2ff", "#ff6fb5", "#ffd166", "#7cf29a", "#a78bfa", "#ff8a5b"]
 ## Achievements shown with a picture of their own rather than a buddy: id -> [picture, frames
-## across it (the first is used)].
-const OWN_PICTURES := {
-	"OLD_BOOT": ["res://art/fishing/boot.webp", 1],
-	"LUCKY_COIN": ["res://art/fishing/coin_16x1.webp", 16],
-}
+## across it (the first is used)]. None that ships has one; a list of your own might, such as
+## [code]"FIRST_COIN": ["res://art/fishing/coin_16x1.webp", 16][/code].
+const OWN_PICTURES := {}
 
 
 func _initialize() -> void:
@@ -32,6 +30,10 @@ func _initialize() -> void:
 			image.convert(Image.FORMAT_RGBA8)
 			buddies.append(image)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	# (An icon of an achievement that is no longer in the list is not left behind.)
+	for file in DirAccess.get_files_at(OUT):
+		if file.get_extension() == "png":
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(OUT.path_join(file)))
 	var made := 0
 	for i in range(achievements.definitions.size()):
 		var d := achievements.definitions[i]
