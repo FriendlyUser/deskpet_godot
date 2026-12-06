@@ -115,7 +115,7 @@ The code follows a few rules everywhere. Keep to them and your additions will fi
 | add a picture character | a folder in `characters/` (see [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md), Part 1) |
 | add a character drawn in code | `characters/<id>/character.gd` (see [MAKING_CHARACTERS.md](MAKING_CHARACTERS.md), Part 2) |
 | add a particle effect | `engine/particle.gd`, `engine/particle_system.gd`, `ui/mate_renderer.gd` |
-| play a sound | first set `audio/driver/driver` back to its default (Project Settings > Audio > Driver, with Advanced Settings on): while the app has no sounds it is "Dummy" on computers, which plays nothing, and the tests fail until you change it (phones already use their own driver) |
+| play a sound | `app.sound_player().play(choice, kind)` ([Sounds](../app/sounds.gd)): a choice is `Sounds.USUAL`, one of the four that come with the app ("chime", "alarm", "eating", "sleeping"), or `"file:<name>"` for one of the user's own; the kind ("reminder", "timer" or "break") says which usual sound that is. For a new sound, add a WAV to `sounds/` and its id to `Sounds.BUILT_IN`, with a label `sound.<id>`; for a new kind, add it to `KINDS`, `DEFAULTS` and `FEATURES` there, with a setting in `AppSettings`. Do not use `AudioStreamPlayer` in the app itself: its audio driver is "Dummy" on computers, which plays nothing (so that no sound output stays open all day), and a test fails if a script other than `app/sounds.gd` and `app/sound_helper.gd` uses Godot's audio classes |
 | change the Studio's look | the colours at the top of `tools/studio/studio_ui.gd` |
 | change a build-wide setting | `config/buddy_config.json` (see [CUSTOMIZING.md](CUSTOMIZING.md)) |
 | change what a phone leaves out | `app/platform.gd` |

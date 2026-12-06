@@ -65,13 +65,16 @@ const REMEMBER_SECONDS := 45 * IcsReader.DAY
 const MOST_FILE_BYTES := 20 * 1024 * 1024
 
 ## The user's own reminders, in the order they were made. Each is
-## {"id", "kind", "title", "on", "link"} and, for a timer, {"minutes", "repeat" (true or false),
+## {"id", "kind", "title", "on", "link", "colour" (one of [constant ReminderColours.COLOURS]: its
+## note's colour), "sound" (what its note plays, see [method Sounds.is_choice])} and, for a
+## timer, {"minutes", "repeat" (true or false),
 ## "due" (when it next rings)}; for a date, {"at" (its first time), "repeat" (one of
 ## [constant REPEATS]), "made" (when it was made: a repeating date never rings for a time before
 ## that)}. A timer's "due" is in UTC (see [member clock_bias]).
 var reminders: Array[Dictionary] = []
 ## The calendars: each {"id", "name", "from" ([constant FROM_FILE] or [constant FROM_WEB]),
-## "source" (the file's path or the web address), "on", "since" (when it was added: nothing due
+## "source" (the file's path or the web address), "on", "colour" and "sound" (the colour of the
+## notes for its events, and what they play, as for a reminder), "since" (when it was added: nothing due
 ## before that is rung), "read" (when its file was last read, in UTC), "stamp" (for a file: when
 ## the file it came from was last changed, as the system counts it)} and, not saved, what was
 ## read from its file: {"events", "zones", "settled", "unknown_repeats", "unknown_zones", "left_out"}.
@@ -168,7 +171,8 @@ func apply(d: Dictionary) -> void:
 				"from": FROM_WEB if entry.get("from") == FROM_WEB else FROM_FILE,
 				"source": _line(entry.get("source"), 2000), "on": not (entry.get("on") is bool and not entry["on"]),
 				"since": _whole(entry.get("since"), 0), "read": _whole(entry.get("read"), 0),
-				"stamp": _whole(entry.get("stamp"), 0)}))
+				"stamp": _whole(entry.get("stamp"), 0), "colour": ReminderColours.checked(entry.get("colour")),
+				"sound": Sounds.checked(entry.get("sound"))}))
 	if d.get("handled") is Dictionary:
 		for key: Variant in (d["handled"] as Dictionary).keys():
 			if key is String and _is_number(d["handled"][key]):
@@ -193,7 +197,7 @@ func to_dict() -> Dictionary:
 	for calendar in calendars:
 		calendar_list.append({"id": calendar["id"], "name": calendar["name"], "from": calendar["from"],
 			"source": calendar["source"], "on": calendar["on"], "since": calendar["since"], "read": calendar["read"],
-			"stamp": calendar["stamp"]})
+			"stamp": calendar["stamp"], "colour": calendar["colour"], "sound": calendar["sound"]})
 	return {"version": 1, "next_id": _next_id, "options": options.duplicate(), "reminders": reminders.duplicate(true),
 		"calendars": calendar_list, "handled": handled.duplicate(), "snoozed": snoozed.duplicate(true)}
 
@@ -245,7 +249,8 @@ static func checked(entry: Variant) -> Variant:
 	if title == "" or not entry.get("id") is String or not _is_id(entry["id"]):
 		return null
 	var out := {"id": entry["id"], "kind": entry.get("kind"), "title": title, "on": not (entry.get("on") is bool and not entry["on"]),
-		"link": IcsReader.web_link(_line(entry.get("link"), 2000))}
+		"link": IcsReader.web_link(_line(entry.get("link"), 2000)), "colour": ReminderColours.checked(entry.get("colour")),
+		"sound": Sounds.checked(entry.get("sound"))}
 	if out["kind"] == KIND_TIMER:
 		if not _is_number(entry.get("minutes")) or not _is_number(entry.get("due")):
 			return null
@@ -267,9 +272,10 @@ static func checked(entry: Variant) -> Variant:
 
 
 ## Adds a timer: [param title] is said [param minutes] from [param at_time] on, and, with
-## [param repeat], every [param minutes] after it is answered. Returns {"problem", "id"}:
+## [param repeat], every [param minutes] after it is answered. [param look] can give it a
+## "colour" and a "sound" of its own (see [member reminders]). Returns {"problem", "id"}:
 ## "problem" is "" or one of "no_title", "bad_minutes", "too_many".
-func add_timer(title: String, minutes: int, repeat: bool, at_time: int, link: String = "") -> Dictionary:
+func add_timer(title: String, minutes: int, repeat: bool, at_time: int, link: String = "", look: Dictionary = {}) -> Dictionary:
 	if _line(title, MOST_TITLE) == "":
 		return {"problem": "no_title", "id": ""}
 	if minutes < 1 or minutes > MOST_MINUTES:
@@ -277,16 +283,18 @@ func add_timer(title: String, minutes: int, repeat: bool, at_time: int, link: St
 	if reminders.size() >= MOST_REMINDERS:
 		return {"problem": "too_many", "id": ""}
 	var one: Dictionary = checked({"id": _take_id("r"), "kind": KIND_TIMER, "title": title, "minutes": minutes,
-		"repeat": repeat, "due": at_time - clock_bias + minutes * 60, "link": link})
+		"repeat": repeat, "due": at_time - clock_bias + minutes * 60, "link": link, "colour": look.get("colour"),
+		"sound": look.get("sound")})
 	reminders.append(one)
 	save()
 	return {"problem": "", "id": one["id"]}
 
 
 ## Adds a date: [param title] is said at [param when], and again as [param repeat] says (one of
-## [constant REPEATS]). Returns {"problem", "id"}: "problem" is "" or one of "no_title",
-## "in_the_past" (a date that happens once and is over already), "too_many".
-func add_date(title: String, when: int, repeat: String, at_time: int, link: String = "") -> Dictionary:
+## [constant REPEATS]). [param look] can give it a "colour" and a "sound" of its own. Returns
+## {"problem", "id"}: "problem" is "" or one of "no_title", "in_the_past" (a date that happens
+## once and is over already), "too_many".
+func add_date(title: String, when: int, repeat: String, at_time: int, link: String = "", look: Dictionary = {}) -> Dictionary:
 	if _line(title, MOST_TITLE) == "":
 		return {"problem": "no_title", "id": ""}
 	if not REPEATS.has(repeat):
@@ -296,7 +304,7 @@ func add_date(title: String, when: int, repeat: String, at_time: int, link: Stri
 	if reminders.size() >= MOST_REMINDERS:
 		return {"problem": "too_many", "id": ""}
 	var one: Dictionary = checked({"id": _take_id("r"), "kind": KIND_DATE, "title": title, "at": when, "repeat": repeat,
-		"made": at_time, "link": link})
+		"made": at_time, "link": link, "colour": look.get("colour"), "sound": look.get("sound")})
 	reminders.append(one)
 	save()
 	return {"problem": "", "id": one["id"]}
@@ -337,6 +345,48 @@ func set_on(id: String, on: bool, at_time: int) -> void:
 	save()
 
 
+## Gives the reminder or the calendar [param id] another colour ([param colour], one of
+## [constant ReminderColours.COLOURS]) or another sound ([param sound], see
+## [method Sounds.is_choice]); null leaves that one as it is. Returns false if there is no such
+## reminder or calendar, or neither is something it can have (nothing is changed then).
+func set_look(id: String, colour: Variant = null, sound: Variant = null) -> bool:
+	var entry := find(id)
+	if entry.is_empty():
+		entry = find_calendar(id)
+	if entry.is_empty():
+		return false
+	if (colour != null and not (colour is String and ReminderColours.COLOURS.has(colour))) \
+			or (sound != null and not Sounds.is_choice(sound)):
+		return false
+	var before := [entry["colour"], entry["sound"]]
+	if colour != null:
+		entry["colour"] = colour
+	if sound != null:
+		entry["sound"] = sound
+	if before != [entry["colour"], entry["sound"]]:
+		save()
+	return true
+
+
+## The colour of the note for [param what] (one of [method occurrences]): its reminder's, or its
+## calendar's ([constant ReminderColours.DEFAULT] once that has gone).
+func colour_of(what: Dictionary) -> String:
+	return ReminderColours.checked(_source_of(what).get("colour"))
+
+
+## What the note for [param what] plays: its reminder's choice of sound, or its calendar's
+## ([constant Sounds.USUAL] once that has gone).
+func sound_of(what: Dictionary) -> String:
+	return Sounds.checked(_source_of(what).get("sound"))
+
+
+# The reminder or the calendar [param what] comes from, or an empty Dictionary.
+func _source_of(what: Dictionary) -> Dictionary:
+	var id := str(what.get("id", ""))
+	var reminder := find(id)
+	return reminder if not reminder.is_empty() else find_calendar(id)
+
+
 # Forgets what was put off or answered for the reminder or calendar [param id].
 func _forget(id: String) -> void:
 	for key: String in snoozed.keys():
@@ -369,7 +419,8 @@ func add_calendar(text: String, name: String, from: String, source: String, at_t
 		return {"problem": "too_many", "id": "", "events": 0}
 	var calendar := _empty_calendar({"id": _take_id("c"), "name": _line(name, MOST_TITLE),
 		"from": FROM_WEB if from == FROM_WEB else FROM_FILE, "source": _line(source, 2000), "on": true,
-		"since": at_time, "read": at_time - clock_bias, "stamp": 0})
+		"since": at_time, "read": at_time - clock_bias, "stamp": 0, "colour": ReminderColours.DEFAULT,
+		"sound": Sounds.USUAL})
 	var problem := _take_text(calendar, text)
 	if problem != "":
 		return {"problem": problem, "id": "", "events": 0}
@@ -457,6 +508,8 @@ func settle(calendar: Dictionary, utc: int, clock_bias: int) -> void:
 
 # A calendar with nothing read into it yet.
 static func _empty_calendar(calendar: Dictionary) -> Dictionary:
+	calendar["colour"] = ReminderColours.checked(calendar.get("colour"))
+	calendar["sound"] = Sounds.checked(calendar.get("sound"))
 	calendar["events"] = []
 	calendar["zones"] = {}
 	calendar["settled"] = {"local": {}, "home": [], "bias": 0}

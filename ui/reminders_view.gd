@@ -13,9 +13,16 @@ extends Control
 ## [br]- [b]Coming up[/b]: the next 30 days (or the day picked), earliest first.
 ## [br]- [b]Your reminders[/b]: the timers and dates the user made, with a form to add one:
 ##   once in so many minutes, every so many minutes, or on a date (the day picked in the
-##   calendar) at a time, once or repeating; and, if wanted, a web address to open.
+##   calendar) at a time, once or repeating; if wanted, a web address to open; and the colour of
+##   its note and the sound it plays.
 ## [br]- [b]Calendars[/b]: the calendar files (.ics) added, from a file or a web address; each can
 ##   be read again, switched off, or removed.
+## [br]- [b]Colours and sounds[/b]: every reminder and every calendar has a colour
+##   ([ReminderColours]: a dot of it marks its lines here, and its note has it) and a sound
+##   ([Sounds]: the usual one, none, one that comes with the app, or one of the user's own).
+##   Both are chosen in the form for a new reminder, and for the one picked in a list under that
+##   list ("Its colour", "Its sound"). The sounds are left out where the build has none or this
+##   computer cannot play one.
 ## [br]- [b]When to say it[/b]: how long before an event, when on the day for an all-day event,
 ##   how long "remind me again" waits, and which day the calendar's weeks start on.
 ## [br]- [b]Who tells you[/b]: which buddy says the reminders (whichever is free, out of the
@@ -65,6 +72,16 @@ var hour_spin: SpinBox
 var minute_spin: SpinBox
 var repeat_option: OptionButton
 var link_edit: LineEdit
+## The colour and the sound of a new reminder, and the "Play" button beside the sound. (The
+## lists of sounds are null where there are no sounds: see [method has_sounds].)
+var colour_option: OptionButton
+var sound_option: OptionButton
+var sound_play_button: Button
+## The colour and the sound of the reminder picked in the list, and of the calendar picked.
+var own_colour_option: OptionButton
+var own_sound_option: OptionButton
+var calendar_colour_option: OptionButton
+var calendar_sound_option: OptionButton
 var add_button: Button
 var form_status: Label
 var calendar_list: ItemList
@@ -89,6 +106,9 @@ var _shown_day := -1
 var _teller_ids := PackedStringArray()  # what each of teller_option's items stands for
 var _act_ids := PackedStringArray()  # and each of act_option's
 var _shown_who: Array = []  # the choices the two lists were last filled with
+var _form_sound := Sounds.USUAL  # the sound picked in the form
+var _sound_ids := {}  # for each list of sounds, what each of its items stands for
+var _shown_sounds := {}  # and what it was last filled with
 
 
 ## Call before adding the view to the scene: [param owner_app] is the app, whose reminders it shows.
@@ -111,6 +131,7 @@ func _ready() -> void:
 		book.changed.connect(refresh)
 	if app != null:
 		app.settings.changed.connect(_show_switch)
+		app.settings.changed.connect(_show_looks)  # (the usual sound is chosen on the Settings page)
 	# What is "coming up" moves on by itself: looked at again twice a minute.
 	_timer = Timer.new()
 	_timer.wait_time = 30.0
@@ -291,6 +312,14 @@ func _build_own(column: Container) -> void:
 	buttons.add_child(StudioUI.button(Labels.text("remind.remove"), func() -> void:
 		if _picked_own() != "":
 			book.remove(_picked_own())))
+	own_colour_option = _colour_list(func(colour: String) -> void: _set_look(_picked_own(), colour, null))
+	StudioUI.field(card, Labels.text("remind.its_colour"), own_colour_option, 200, 130)
+	if has_sounds():
+		own_sound_option = OptionButton.new()
+		StudioUI.field(card, Labels.text("remind.its_sound"), _sound_row(own_sound_option,
+			func(sound: String) -> void: _set_look(_picked_own(), null, sound)), 200, 130)
+	card.add_child(StudioUI.note(Labels.text("remind.look_note")))
+	own_list.item_selected.connect(func(_index: int) -> void: _show_looks())
 
 	card.add_child(StudioUI.heading(Labels.text("remind.new")))
 	title_edit = StudioUI.line_edit("", Labels.text("remind.new_title_hint"))
@@ -320,6 +349,13 @@ func _build_own(column: Container) -> void:
 	link_edit = StudioUI.line_edit("", "https://")
 	link_edit.max_length = 2000
 	StudioUI.field(card, Labels.text("remind.new_link"), link_edit, 200, 130)
+	colour_option = _colour_list(Callable())
+	StudioUI.field(card, Labels.text("remind.new_colour"), colour_option, 200, 130)
+	if has_sounds():
+		sound_option = OptionButton.new()
+		var row := _sound_row(sound_option, func(sound: String) -> void: _form_sound = sound)
+		sound_play_button = row.get_child(1) as Button
+		StudioUI.field(card, Labels.text("remind.new_sound"), row, 200, 130)
 	add_button = StudioUI.button(Labels.text("remind.add"), func() -> void: add_from_form())
 	StudioUI.button_row(card).add_child(add_button)
 	form_status = StudioUI.note("")
@@ -359,8 +395,111 @@ func _build_calendars(column: Container) -> void:
 	buttons.add_child(StudioUI.button(Labels.text("remind.remove"), func() -> void:
 		if _picked_calendar() != "":
 			book.remove_calendar(_picked_calendar())))
+	calendar_colour_option = _colour_list(func(colour: String) -> void: _set_look(_picked_calendar(), colour, null))
+	StudioUI.field(card, Labels.text("remind.its_colour"), calendar_colour_option, 200, 130)
+	if has_sounds():
+		calendar_sound_option = OptionButton.new()
+		StudioUI.field(card, Labels.text("remind.its_sound"), _sound_row(calendar_sound_option,
+			func(sound: String) -> void: _set_look(_picked_calendar(), null, sound)), 200, 130)
+	card.add_child(StudioUI.note(Labels.text("remind.look_note")))
+	calendar_list.item_selected.connect(func(_index: int) -> void: _show_looks())
 	calendar_status = StudioUI.note("")
 	card.add_child(calendar_status)
+
+
+# ---- Colours and sounds -------------------------------------------------------------------------
+
+## True where a reminder's sound can be chosen: the build has sounds ([Features]), and this
+## computer can play one. (Whether they are switched on is another matter: a sound can be chosen
+## while they are off.)
+func has_sounds() -> bool:
+	return Sounds.offered()
+
+
+# A list of the colours, each with its dot. [param chosen], if any, is called with the id of
+# the one the user picks.
+func _colour_list(chosen: Callable) -> OptionButton:
+	var list := OptionButton.new()
+	for id in ReminderColours.ids():
+		list.add_icon_item(ReminderColours.dot(id), ReminderColours.shown_name(id))
+	list.item_selected.connect(func(index: int) -> void:
+		if not _loading and chosen.is_valid() and index >= 0 and index < ReminderColours.ids().size():
+			chosen.call(ReminderColours.ids()[index]))
+	return list
+
+
+# [param list], a list of sounds, with a "Play" button beside it that plays the one picked.
+# [param chosen] is called with the choice the user picks ([method Sounds.is_choice]).
+func _sound_row(list: OptionButton, chosen: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	list.fit_to_longest_item = false
+	list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.item_selected.connect(func(index: int) -> void:
+		var ids: PackedStringArray = _sound_ids.get(list, PackedStringArray())
+		if not _loading and index >= 0 and index < ids.size():
+			chosen.call(ids[index]))
+	row.add_child(list)
+	row.add_child(StudioUI.button(Labels.text("settings.sound_play"), func() -> void: play_sound_of(list)))
+	return row
+
+
+## The choice of sound picked in [param list] (one of the lists of sounds here);
+## [constant Sounds.USUAL] if it has none.
+func sound_picked_in(list: OptionButton) -> String:
+	var ids: PackedStringArray = _sound_ids.get(list, PackedStringArray())
+	return ids[list.selected] if list != null and list.selected >= 0 and list.selected < ids.size() else Sounds.USUAL
+
+
+## The "Play" button beside [param list]: plays the sound picked in it, whether sounds are
+## switched on or not.
+func play_sound_of(list: OptionButton) -> void:
+	if app != null and list != null:
+		app.sound_player().try_out(sound_picked_in(list), "reminder")
+
+
+# Fills [param list] with the sounds there are and picks [param chosen], when what it offers or
+# what is chosen has changed (not otherwise: a list that is open would close under the pointer).
+func _show_sounds(list: OptionButton, chosen: String) -> void:
+	if list == null:
+		return
+	var usual := app.sound_player().usual_of("reminder") if app != null else str(Sounds.DEFAULTS["reminder"])
+	var choices := Sounds.choices(chosen, usual)
+	var shown := [choices, chosen]
+	if _shown_sounds.get(list) == shown:
+		return
+	_shown_sounds[list] = shown
+	var was := _loading
+	_loading = true
+	_sound_ids[list] = _fill(list, choices, chosen)
+	_loading = was
+
+
+# Shows the colour and the sound of the reminder and of the calendar picked in the lists (and
+# greys them out when none is), and the sounds the form offers.
+func _show_looks() -> void:
+	if book == null or own_colour_option == null or calendar_colour_option == null:
+		return
+	var was := _loading
+	_loading = true
+	for pair: Array in [[book.find(_picked_own()), own_colour_option, own_sound_option],
+			[book.find_calendar(_picked_calendar()), calendar_colour_option, calendar_sound_option]]:
+		var entry: Dictionary = pair[0]
+		var colours: OptionButton = pair[1]
+		var sounds: OptionButton = pair[2]
+		colours.disabled = entry.is_empty()
+		colours.select(maxi(0, ReminderColours.ids().find(ReminderColours.checked(entry.get("colour")))))
+		if sounds != null:
+			sounds.disabled = entry.is_empty()
+			(sounds.get_parent().get_child(1) as Button).disabled = entry.is_empty()
+			_show_sounds(sounds, Sounds.checked(entry.get("sound")))
+	_show_sounds(sound_option, _form_sound)
+	_loading = was
+
+
+func _set_look(id: String, colour: Variant, sound: Variant) -> void:
+	if not _loading and book != null and id != "":
+		book.set_look(id, colour, sound)
 
 
 # ---- Showing what is in the book ----------------------------------------------------------------
@@ -383,6 +522,7 @@ func refresh() -> void:
 	_show_coming()
 	_show_own()
 	_show_calendars()
+	_show_looks()
 	_show_form_day()
 
 
@@ -463,7 +603,7 @@ func _show_coming() -> void:
 		var line := "%s   %s" % [ReminderText.when(what, now), ReminderText.title(what)]
 		if str(what["calendar"]) != "":
 			line += "   (%s)" % what["calendar"]
-		coming_list.add_item(line)
+		coming_list.add_item(line, ReminderColours.dot(book.colour_of(what)))
 		var tip := PackedStringArray([str(what["title"])])
 		for more: String in [str(what["place"]), str(what["notes"]), str(what["link"])]:
 			if more != "":
@@ -484,7 +624,7 @@ func _show_own() -> void:
 		var line := "%s   %s" % [reminder["title"], ReminderText.summary(reminder, now, book.clock_bias)]
 		if not reminder["on"]:
 			line = Labels.text("remind.switched_off", {"what": line})
-		own_list.add_item(line)
+		own_list.add_item(line, ReminderColours.dot(reminder["colour"]))
 		own_list.set_item_tooltip(own_list.item_count - 1, str(reminder["link"]))
 		_own_ids.append(reminder["id"])
 	if _own_ids.has(picked):
@@ -501,7 +641,7 @@ func _show_calendars() -> void:
 			"from": Labels.text("remind.from_web" if calendar["from"] == ReminderBook.FROM_WEB else "remind.from_file")})
 		if not calendar["on"]:
 			line = Labels.text("remind.switched_off", {"what": line})
-		calendar_list.add_item(line)
+		calendar_list.add_item(line, ReminderColours.dot(calendar["colour"]))
 		# (A web address is the key to the calendar: it is not shown.)
 		calendar_list.set_item_tooltip(calendar_list.item_count - 1,
 			str(calendar["source"]) if calendar["from"] == ReminderBook.FROM_FILE else Labels.text("remind.from_web"))
@@ -617,13 +757,15 @@ func add_from_form() -> String:
 	if link == "https://" or link == "http://":
 		link = ""
 	var result := {"problem": "bad_link", "id": ""}
+	var look := {"colour": ReminderColours.ids()[clampi(colour_option.selected, 0, ReminderColours.ids().size() - 1)],
+		"sound": _form_sound}
 	if link == "" or IcsReader.web_link(link) == link:
 		if kind == "date":
 			var date := IcsReader.date_of_day(_form_day())
 			var when := IcsReader.at(date.x, date.y, date.z, int(hour_spin.value), int(minute_spin.value))
-			result = book.add_date(title_edit.text, when, ReminderBook.REPEATS[clampi(repeat_option.selected, 0, ReminderBook.REPEATS.size() - 1)], now, link)
+			result = book.add_date(title_edit.text, when, ReminderBook.REPEATS[clampi(repeat_option.selected, 0, ReminderBook.REPEATS.size() - 1)], now, link, look)
 		else:
-			result = book.add_timer(title_edit.text, int(minutes_spin.value), kind == "every", now, link)
+			result = book.add_timer(title_edit.text, int(minutes_spin.value), kind == "every", now, link, look)
 	if result["problem"] != "":
 		form_status.text = Labels.text("remind.problem_%s" % result["problem"])
 		return result["problem"]

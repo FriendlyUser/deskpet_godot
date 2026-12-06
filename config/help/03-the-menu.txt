@@ -116,6 +116,11 @@ While something is waiting for an answer, the menu starts with it.
 @if not feeding
   - **Behaviour**: **Wander around** (walks about by itself), **Dance on its own** (breaks into a dance now and then), **Do actions on its own** (for a buddy that has some), **Fall to the floor when dropped** (without it, a buddy stays where you let go) and **Notes and sparkles** (the music notes, sparkles, hearts and confetti).
 @end
+@if sounds
+@if reminders timers break_reminders
+  - **Sounds**, in the same group: whether a buddy plays a short sound when it has something to tell you. Which sound, and how loud, is on the *Settings* page.
+@end
+@end
 @if reminders
   - **Reminders**: the one switch for every reminder: the ones you made yourself, and the events of the calendars you added. Without the tick, no buddy says any of them until you tick it again.
 @end

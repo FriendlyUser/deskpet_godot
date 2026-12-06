@@ -30,7 +30,7 @@ static var file_path := "user://settings.json"
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
 	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing",
-	"stick", "bed", "trampoline", "perching", "reminders"]
+	"stick", "bed", "trampoline", "perching", "reminders", "sounds"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -119,6 +119,19 @@ var language := ""
 ## [ReminderBook]). Off, nothing is said until it is on again. Only while the build has
 ## reminders too: ask [method Features.on], not this.
 var reminders := true
+## Sounds: a reminder, a timer that rings and a buddy calling a break each play a short sound
+## ([Sounds]). Off, they are silent. Only while the build has sounds too, and this computer can
+## play one: ask [method Sounds.is_on], not this.
+var sounds := true
+## How loud the sounds are, in percent: 0 (silent) to 100 (as the sound file is).
+var sound_volume := Sounds.DEFAULT_VOLUME
+## The usual sound of a reminder, of a timer that rings, and of a buddy calling a break: one of
+## the sounds that come with the app, [constant Sounds.NONE], or one of the user's own (see
+## [method Sounds.is_choice]). A reminder or a calendar can be given a sound of its own instead
+## ([ReminderBook]).
+var reminder_sound: String = Sounds.DEFAULTS["reminder"]
+var timer_sound: String = Sounds.DEFAULTS["timer"]
+var break_sound: String = Sounds.DEFAULTS["break"]
 ## Break reminders, each buddy its own: character id -> {"on", "minutes", "message", "act"}
 ## (see [BreakReminders]). A buddy that is not listed reminds no one.
 var break_reminders := {}
@@ -214,6 +227,14 @@ func apply(d: Dictionary) -> void:
 	var rest: Variant = d.get("focus_break_minutes")
 	if (rest is int or rest is float) and Timers.BREAK_MINUTES.has(int(rest)):
 		focus_break_minutes = int(rest)
+	var saved_volume: Variant = d.get("sound_volume")
+	if (saved_volume is int or saved_volume is float) and is_finite(float(saved_volume)):
+		sound_volume = clampi(roundi(float(saved_volume)), 0, 100)
+	for kind: String in Sounds.KINDS:
+		# (The usual sound is a sound, or none: it cannot itself be "the usual sound".)
+		var saved_sound: Variant = d.get("%s_sound" % kind)
+		if Sounds.is_choice(saved_sound) and saved_sound != Sounds.USUAL:
+			set("%s_sound" % kind, saved_sound)
 	var focused: Variant = d.get("focused_count")
 	if (focused is int or focused is float) and is_finite(float(focused)):
 		focused_count = int(clampf(float(focused), 0.0, 1440.0))  # (at most one a minute)
@@ -283,8 +304,9 @@ func floor_rise(scaling: float, room: float, mate_height: float) -> float:
 	return roundf(clampf(floor_height * scaling, 0.0, maxf(0.0, room - 1.1 * mate_height)))
 
 
-## Puts the tempo, every switch, the floor, the language, the moves, the break reminders and the
-## lengths of a focus session back to how a new copy of the app has them. The mates themselves
+## Puts the tempo, every switch, the floor, the language, the moves, the break reminders, the
+## lengths of a focus session, and the volume and the usual sounds back to how a new copy of the
+## app has them. The mates themselves
 ## (which characters, how big) are kept, and so is the day's count of stretches of focus. Call
 ## [method save] afterwards.
 func reset_to_defaults() -> void:
@@ -300,6 +322,9 @@ func reset_to_defaults() -> void:
 	break_reminders = {}
 	focus_minutes = fresh.focus_minutes
 	focus_break_minutes = fresh.focus_break_minutes
+	sound_volume = fresh.sound_volume
+	for kind: String in Sounds.KINDS:
+		set("%s_sound" % kind, fresh.get("%s_sound" % kind))
 
 
 ## These settings as a Dictionary, in the form they are saved in.
@@ -317,6 +342,9 @@ func to_dict() -> Dictionary:
 	data["focus_break_minutes"] = focus_break_minutes
 	data["focused_count"] = focused_count
 	data["focused_day"] = focused_day
+	data["sound_volume"] = sound_volume
+	for kind: String in Sounds.KINDS:
+		data["%s_sound" % kind] = get("%s_sound" % kind)
 	return data
 
 

@@ -46,5 +46,8 @@
 | `--export <id or folder>` | saves animations; add `--clip`, `--format gif`, `sheet` or `frames`, `--out`, `--scale`, `--background` |
 | `--ai-prompt <id or name>` | prints AI prompts (nothing is sent anywhere) |
 | `--list-labels`, `--write-labels <file>` | prints, or writes, every renamable text |
+@if sounds
+| `--play-sound <file>` | plays a sound file (WAV, OGG or MP3) and quits; `--volume 0.5` plays it half as loud. This is how {app} plays its own sounds, in a copy of itself started with `--headless --audio-driver <driver>` in front (without those two, nothing is heard) |
+@end
 
 Each job ends with exit code 0 if it worked and 1 if anything failed, so scripts can check.

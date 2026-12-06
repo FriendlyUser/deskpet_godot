@@ -39,5 +39,12 @@ That happens when a screen it was on is unplugged. Click {app}'s icon by the clo
 Check that **Reminders** is ticked in a buddy's menu, and that the reminder, or its calendar, is not marked "(off)" in **Reminders and calendar...** A note waits while a full-screen game or video is in front. {app} has to be running, too: what a calendar had on while it was closed is not said afterwards, unless it is still going on or started less than an hour ago. If the times of a calendar are an hour or more out, its file did not say which time zone they are in: the window names those zones when the calendar is added.
 
 @end
+@if sounds
+@if reminders timers break_reminders
+## No sound is heard
+Check that **Play sounds** is on (*Settings*, the **Sounds** card) and press **Play** beside a sound there: if that is silent too, look at the computer's own volume and at which speakers or headphones it plays through. A reminder set to **No sound**, or one whose calendar is, stays quiet whatever the card says. {app} plays each sound by starting a second, windowless copy of itself for a moment: a security program that stops it from doing so stops the sounds.
+
+@end
+@end
 ## Still stuck?
 The log, `buddy-studio-desktop.log` in `{user_folder}`, says what went wrong. Write to {author} at [{email}](mailto:{email}) and include it.

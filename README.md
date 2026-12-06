@@ -82,6 +82,14 @@ everything needed to make, change, brand and ship buddies of your own:
   switch (on the note, in the
   menu, in Settings) turns every reminder off. The month is laid out by
   [calendar-library](https://github.com/peterhoglund/calendar-library).
+- **Sounds and colours**: a buddy plays a short sound when it has something to tell you: a
+  reminder, a timer that is up, a break. Four come with the app (**Chime**, **Alarm**, **Eating**
+  and **Sleeping**), you can add sound files of your own (WAV, OGG or MP3), and a reminder or a
+  calendar can have a sound of its own, or none. **Play sounds** (on the Settings page, and
+  **Sounds** under Options in a buddy's menu) turns them all off, and there is a volume. A
+  reminder or a calendar also has one of eight colours: its note is drawn in it, with a dot of
+  it in the lists. Each sound is played by a copy of the app that starts for it and quits again,
+  so the app itself still keeps no sound output open. On computers and Android.
 - **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,
   Spanish and French, for every menu, button, setting and note: following the computer's (or
   Steam's) language, or the one chosen on the Settings page. The help pages stay in English.
@@ -560,6 +568,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **Timers** | How long a focus session's stretches of focus and its breaks last (**Focus for** and **Then a break of**). |
 | **Reminders and calendar** | The switch for every reminder (your own, and the events of your calendars), and **Reminders and calendar...**, which opens the window they are made in. |
+| **Sounds** | **Play sounds**, the **Volume**, the usual sound for reminders, for timers and for breaks (each with **Play**), and **Your own sounds**: **Add a sound...**, **Play**, **Remove** and **Open folder**. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
 | **Language** | English, Deutsch, Español, Français, 日本語, 한국어, 简体中文, 繁體中文, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -652,7 +661,11 @@ characters folder** in the menu opens the characters folder too.
 
 ```
 project.godot          the project settings (see-through, frameless, always-on-top window)
-main.tscn              the scene Godot starts with; its script is app/main.gd
+boot.tscn              the scene Godot starts with (app/boot.gd): it starts the app, main.tscn, or,
+                       in a copy of the app started to play a sound, plays it and quits
+main.tscn              the app; its script is app/main.gd
+sounds/                the four sounds that come with the app (chime, alarm, eating, sleeping),
+                       and the script that makes them (_source/make_sounds.py)
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
@@ -675,6 +688,10 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
                        event is due, and waits for an answer
   reminder_book.gd     what there is to be reminded of (timers, dates, calendars), what is due
                        and what is coming up; saved in reminders.json
+  sounds.gd            the sounds of reminders, timers and breaks: which one, how loud, the
+                       user's own sound files, and starting the copy of the app that plays one
+  sound_helper.gd, boot.gd
+                       that copy: it plays one sound and quits (--play-sound)
   ics_reader.gd        reads calendar files (.ics): events, how they repeat, time zones
   reminder_text.gd     dates and times in words, in the app's language
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
@@ -730,6 +747,7 @@ ui/                    the windows: one MateStage per mate, its MateView, the me
   reminder_prompt.gd, reminders_view.gd
                        the note a mate holds up, and the Reminders window (the month, what is
                        coming up, the user's reminders and calendars)
+  reminder_colours.gd  the eight colours a reminder or a calendar can have
   fishing_view.gd, fishing_art.gd
                        the pond and the catches, each in a window of its own, and how they,
                        the rod, the line and the float are drawn
@@ -824,8 +842,10 @@ AI prompts, the user's own AI keys (the requests are built and the replies read,
 ever sent), saving settings (automatically and by hand), choosing where characters are saved,
 Buddy Studio and its Settings page (built without a screen), and adding, updating, replacing
 and unzipping buddies, the files a phone's file picker hands over, the inbox, that damaged
-downloads leave nothing behind, and that the audio driver is "Dummy" exactly while nothing plays
-sound (so a sound added later is not silenced by it). They also check that what the app is done with
+downloads leave nothing behind, the sounds (which one plays for what, the volume and the switch,
+a user's own sound files, a note ringing again) and that the app itself keeps the "Dummy" audio
+driver: only the two scripts of the copy that plays a sound may use Godot's audio classes. They
+also check that what the app is done with
 is freed while it runs: the brain of a mate taken away, and a fishing trip that is over. The exit
 code is 0 when everything passes. (While they run, Godot prints a few errors about a damaged
 `idle.png`: that picture is broken on purpose.) Godot must then shut down without a line saying
@@ -948,6 +968,7 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | Buddy Studio's editors, export, AI and labels tabs | Not on a phone: make and edit characters on a computer |
 | Always on top, click through empty space | Not needed |
 | The screen sleeps and locks as the computer is set to | The screen stays on while the room is in front, as for a game or a video |
+| A sound is played by a copy of the app started for it, so that the app keeps no sound output open ([Sounds](app/sounds.gd)) | On Android the app plays it itself. On iOS, and in a browser, there are no sounds yet |
 | A reminder is said by a mate the moment it is due | A phone does not run an app that is out of sight. On Android a reminder that comes due then is a **notification**: tap it, and the app opens with a mate saying it ([PhoneNotifications](app/phone_notifications.gd)). On iOS it is said when the app is next opened |
 
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
@@ -1045,7 +1066,8 @@ scripts, out of shapes, and Remix by the app's own code. Panda follows a picture
 that the author supplied, counted as AI-generated too: a script draws it from a model in three
 dimensions fitted to those views, and no pixel of that picture is in the app. The bushes of hide
 and seek, and the pond, the old boot and the coin of fishing, are cut out of AI-generated
-pictures the author supplied. No AI sound or video generator was used. The details, and how the app's own optional AI
+pictures the author supplied. No AI sound or video generator was used: the app's four sounds are
+worked out by a script, from sine waves and noise. The details, and how the app's own optional AI
 features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 

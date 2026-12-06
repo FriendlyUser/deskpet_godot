@@ -192,6 +192,22 @@ log "letting the phone settle"
 phone_state
 timeout 120 adb shell am wait-for-broadcast-idle 2> /dev/null | tail -1
 phone_state
+# Its queue being empty is not the phone being ready. For a minute or two after its first start
+# it is still as busy as it gets (a load of 17 to 24 on these runners), and an app started then
+# has met a home screen that stopped answering, with one "isn't responding" box after another
+# swallowing the touches meant for the app: on main as on any branch. So wait until the phone has
+# calmed down (the load of the last minute under $calm), four minutes at most, and answer any
+# box that is up before the app is started.
+calm=6
+for _ in $(seq 1 24); do
+  load=$(adb shell cat /proc/loadavg 2> /dev/null | tr -d '\r' | cut -d' ' -f1 | cut -d. -f1)
+  if [ -n "$load" ] && [ "$load" -lt "$calm" ]; then
+    break
+  fi
+  sleep 10
+done
+patience settle
+phone_state
 
 log "starting the app"
 adb shell am start -W -n $pkg/com.godot.game.GodotAppLauncher
@@ -372,17 +388,24 @@ else
   echo "(the app's process is gone: the notification came without it)"
 fi
 
-# A tap on it, in the notification shade, as a finger would.
-adb shell cmd statusbar expand-notifications
-sleep 4
-shot 8-notification
+# A tap on it, in the notification shade, as a finger would. The shade is asked for afresh on
+# each try: asked once, it has stayed shut (the home screen was still all there four seconds
+# later, and on every look after that), and a box of Android's own can be in the way of it.
 tapped=0
-for try in 1 2 3; do
+for try in 1 2 3 4; do
+  adb shell input keyevent KEYCODE_WAKEUP
+  patience "shade-$try"
+  adb shell cmd statusbar expand-notifications
+  sleep 4
+  if [ "$try" = 1 ]; then
+    shot 8-notification
+  fi
   if tap_text "Smoke tea" "notification-$try"; then
     tapped=1
     break
   fi
   screen_says "$out/ui-notification-$try.xml"
+  adb shell cmd statusbar collapse
   sleep 3
 done
 if [ "$tapped" = 1 ]; then
@@ -415,6 +438,9 @@ if [ "$tapped" = 1 ]; then
 elif [ "$came" = 1 ]; then
   echo "FAIL  the notification is up, but was not found in the notification shade to tap"
   failed=1
+  # What the phone was doing instead: whether it was awake, and which window had the keys.
+  adb shell dumpsys power 2> /dev/null | tr -d '\r' | grep -m 1 -E "mWakefulness=" || true
+  adb shell dumpsys window 2> /dev/null | tr -d '\r' | grep -m 2 -E "mCurrentFocus|mFocusedApp" || true
   adb shell cmd statusbar collapse
 fi
 

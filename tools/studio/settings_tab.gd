@@ -21,6 +21,9 @@ extends ScrollContainer
 ## [br]- [b]Reminders and calendar[/b]: the one switch for every reminder ([Reminders]), and a
 ##   button that opens the window with the calendar ([RemindersView]). Not there when the build
 ##   leaves reminders out.
+## [br]- [b]Sounds[/b]: the switch for the sounds ([Sounds]), how loud they are, the usual sound
+##   of a reminder, of a timer and of a break, each with a "Play" button, and the player's own
+##   sound files (add, play, remove). Only where sounds are offered ([method Sounds.offered]).
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
 ##   starting when the user logs in (computers only).
 ## [br]- [b]Language[/b]: the language the app is shown in ([Labels]).
@@ -73,6 +76,16 @@ var _break_status: Label
 # The Timers card's choices: how long a stretch of focus is, and a break (null without the card).
 var _focus: OptionButton
 var _rest: OptionButton
+# The Sounds card (all null or empty without it): how loud, the usual sound of each kind of thing
+# (see Sounds.KINDS), and the user's own sounds.
+var _volume: OptionButton
+var _usual_sounds := {}  # kind -> its OptionButton
+var _usual_ids := {}  # kind -> what each of that list's items stands for
+var _shown_usual := {}  # kind -> what that list was last filled with
+var _own_sound_list: ItemList
+var _own_sound_files := PackedStringArray()  # the file each of _own_sound_list's items stands for
+var _sound_status: Label
+var _own_player: Sounds  # this page's own player of sounds, where no mates are about
 var _own_moves := {}  # buddy id -> its own dances and actions, as [id, name] pairs (see _own_moves_of)
 var _achievement_count: Label
 var _achievement_list: VBoxContainer
@@ -173,6 +186,8 @@ func _build() -> void:
 		_build_timers(left, desktop)
 	if (app.reminders() != null) if app != null else Features.in_build("reminders"):
 		_build_reminders(left)
+	if Sounds.offered():
+		_build_sounds(left)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
@@ -302,6 +317,8 @@ static func _group_of(id: String) -> String:
 		return "toys"
 	if id == "reminders":
 		return "reminders"  # (a card of its own: see _build_reminders)
+	if id == "sounds":
+		return "sounds"  # (and so have the sounds: see _build_sounds)
 	if DESKTOP.has(id):
 		return "desktop"
 	return ""
@@ -331,6 +348,155 @@ func _build_reminders(column: Container) -> void:
 	var app := _app()
 	if app != null and app.remind != null:
 		StudioUI.button_row(card).add_child(StudioUI.button(Labels.text("menu.reminders_open"), app.open_reminders))
+
+
+## The Sounds card: the switch, how loud, the usual sound of each kind of thing the build has
+## that plays one, and the user's own sound files ([Sounds]).
+func _build_sounds(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("settings.sounds_title"))
+	_add_switch(card, "sounds", "settings.sounds")
+	card.add_child(StudioUI.note(Labels.text("settings.sounds_note")))
+	_volume = OptionButton.new()
+	for percent: int in Sounds.VOLUMES:
+		_volume.add_item(Labels.text("settings.sound_volume_value", {"percent": percent}))
+	_volume.item_selected.connect(func(index: int) -> void:
+		if not _loading and index >= 0 and index < Sounds.VOLUMES.size():
+			_settings.sound_volume = Sounds.VOLUMES[index]
+			_changed("sound_volume"))
+	StudioUI.field(card, Labels.text("settings.sound_volume"), _volume, 190, 110)
+	for kind in Sounds.kinds_in_build():
+		var list := OptionButton.new()
+		list.fit_to_longest_item = false
+		list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.item_selected.connect(_on_usual_sound_selected.bind(kind))
+		var row := HBoxContainer.new()
+		row.add_child(list)
+		row.add_child(StudioUI.button(Labels.text("settings.sound_play"), func() -> void: try_sound(Sounds.USUAL, kind)))
+		StudioUI.field(card, Labels.text("settings.sound_%s" % kind), row, 190, 110)
+		_usual_sounds[kind] = list
+
+	card.add_child(StudioUI.heading(Labels.text("settings.sound_own")))
+	_own_sound_list = ItemList.new()
+	_own_sound_list.custom_minimum_size = Vector2(0, 80)
+	_own_sound_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.add_child(_own_sound_list)
+	var buttons := StudioUI.button_row(card)
+	if Platform.can_pick_files():
+		buttons.add_child(StudioUI.button(Labels.text("settings.sound_add"), func() -> void:
+			StudioUI.pick(self, Labels.text("settings.sound_add_title"), FileDialog.FILE_MODE_OPEN_FILE,
+				PackedStringArray(["*.wav, *.ogg, *.mp3 ; %s ; audio/*" % Labels.text("settings.sound_file_kind")]),
+				func(paths: PackedStringArray) -> void:
+					if not paths.is_empty():
+						add_sound(paths[0]))))
+	buttons.add_child(StudioUI.button(Labels.text("settings.sound_play"), func() -> void:
+		if _picked_sound() != "":
+			try_sound(Sounds.OWN + _picked_sound())))
+	buttons.add_child(StudioUI.button(Labels.text("remind.remove"), func() -> void:
+		if _picked_sound() != "":
+			remove_sound(_picked_sound())))
+	if Platform.can_open_folders():
+		buttons.add_child(StudioUI.button(Labels.text("settings.open_folder"), func() -> void:
+			_say_problem(Platform.open_folder(Sounds.folder))))
+	_sound_status = StudioUI.note("")
+	card.add_child(_sound_status)
+	@warning_ignore("integer_division")
+	card.add_child(StudioUI.note(Labels.text("settings.sound_own_note",
+		{"megabytes": Sounds.MOST_FILE_BYTES / (1024 * 1024), "seconds": roundi(SoundHelper.MOST_SECONDS)})))
+
+
+## What plays the page's sounds: the app's own player, or one of the page's own where Buddy
+## Studio runs without the mates.
+func sound_player() -> Sounds:
+	var app := _app()
+	if app != null:
+		return app.sound_player()
+	if _own_player == null:
+		_own_player = Sounds.new()
+		add_child(_own_player)
+	_own_player.settings = _settings
+	return _own_player
+
+
+## A "Play" button: plays [param choice] as a thing of the kind [param kind] would, whether sounds
+## are switched on or not.
+func try_sound(choice: String, kind: String = "reminder") -> void:
+	sound_player().try_out(choice, kind)
+
+
+## Adds the sound file at [param path] to the user's own, and says how it went.
+func add_sound(path: String) -> void:
+	var result := Sounds.add_file(path, Platform.content_name(path) if path.begins_with("content://") else "")
+	if result["problem"] != "":
+		@warning_ignore("integer_division")
+		_sound_status.text = Labels.text("settings.sound_problem_%s" % result["problem"],
+			{"megabytes": Sounds.MOST_FILE_BYTES / (1024 * 1024)})
+	else:
+		_sound_status.text = Labels.text("settings.sound_added", {"name": Sounds.shown_name(result["choice"])})
+		Log.info("A sound was added")
+	_show_sounds()
+	if result["problem"] == "":
+		_settings.changed.emit()  # (the lists of sounds elsewhere offer it from now on)
+		_own_sound_list.select(maxi(0, _own_sound_files.find(str(result["choice"]).substr(Sounds.OWN.length()))))
+
+
+## Removes the user's own sound in the file called [param name]. What played it plays the usual
+## sound from now on.
+func remove_sound(name: String) -> void:
+	if Sounds.remove_file(name):
+		_sound_status.text = Labels.text("settings.sound_removed", {"name": name.get_basename()})
+		Log.info("A sound was removed")
+		_settings.changed.emit()  # (the lists of sounds elsewhere no longer offer it)
+	_show_sounds()
+
+
+func _picked_sound() -> String:
+	var picked := _own_sound_list.get_selected_items()
+	return _own_sound_files[picked[0]] if not picked.is_empty() and picked[0] < _own_sound_files.size() else ""
+
+
+func _on_usual_sound_selected(index: int, kind: String) -> void:
+	var ids: PackedStringArray = _usual_ids.get(kind, PackedStringArray())
+	if _loading or index < 0 or index >= ids.size():
+		return
+	_settings.set("%s_sound" % kind, ids[index])
+	_changed("%s_sound" % kind)
+
+
+## Fills in the Sounds card: how loud, each usual sound, and the user's own. (A list is only
+## filled in again when what it offers or what is chosen has changed: one that is open would
+## close under the pointer.)
+func _show_sounds() -> void:
+	if _volume == null:
+		return  # (there is no card)
+	var was_loading := _loading
+	_loading = true
+	_volume.select(_nearest(Sounds.VOLUMES, _settings.sound_volume))
+	var files := Sounds.own_files()
+	for kind: String in _usual_sounds.keys():
+		var chosen := str(_settings.get("%s_sound" % kind))
+		var choices := Sounds.choices(chosen)
+		if _shown_usual.get(kind) == [choices, chosen]:
+			continue
+		_shown_usual[kind] = [choices, chosen]
+		var list: OptionButton = _usual_sounds[kind]
+		var ids := PackedStringArray()
+		list.clear()
+		for choice: Array in choices:
+			ids.append(choice[0])
+			list.add_item(choice[1])
+		list.select(maxi(0, ids.find(chosen)))
+		_usual_ids[kind] = ids
+	if files != _own_sound_files or _own_sound_list.item_count != files.size():
+		var picked := _picked_sound()
+		_own_sound_files = files
+		_own_sound_list.clear()
+		for file in files:
+			_own_sound_list.add_item(file.get_basename())
+			_own_sound_list.set_item_tooltip(_own_sound_list.item_count - 1, file)
+		if files.has(picked):
+			_own_sound_list.select(files.find(picked))
+	_loading = was_loading
 
 
 ## The Break reminders card: one buddy's reminder at a time, picked at the top.
@@ -448,6 +614,7 @@ func _show_settings() -> void:
 		_floor.value = _settings.floor_height
 	_language.select(maxi(0, _language_codes.find(_settings.language)))
 	_refresh_breaks()
+	_show_sounds()
 	if _focus != null:
 		_focus.select(maxi(0, Timers.FOCUS_MINUTES.find(_settings.focus_minutes)))
 		_rest.select(maxi(0, Timers.BREAK_MINUTES.find(_settings.focus_break_minutes)))

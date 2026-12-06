@@ -63,6 +63,10 @@ Automation (each does its job, prints a report and quits; exit code 0 = success)
       --clip <name|all>       image tool; nothing is sent anywhere). Default: every picture.
   --list-labels               Print every renamable label and its current text, as JSON
   --write-labels <file>       Write every label to a JSON file, ready to edit
+  --play-sound <file>         Play a sound file (WAV, OGG or MP3) and quit. This is how the
+      --volume <number>       app plays its own sounds, each in a copy of itself started with
+                              "--headless --audio-driver <driver>" in front: without those
+                              two, nothing is heard. The volume is from 0 to 1 (default: 1)
 """
 
 ## The options in [constant HELP_TEXT] that belong to a feature ([Features]), each with the
@@ -76,6 +80,8 @@ const FEATURE_OPTIONS := {
 	"--hat": ["hats"],
 	"--colour": ["colours"],
 	"--import-inbox": ["inbox"],
+	"--play-sound": ["sounds"],
+	"--volume": ["sounds"],
 }
 
 
@@ -149,6 +155,10 @@ var ai_prompt := ""
 var list_labels := false
 ## A file to write every label to (--write-labels), or "".
 var write_labels := ""
+## A sound file to play, and then quit (--play-sound): see [SoundHelper]. "" for none.
+var play_sound := ""
+## How loud to play it, from 0 to 1 (--volume).
+var volume := 1.0
 ## What is wrong with the options ("" if nothing): one that needs a value was given none, or
 ## was given one it cannot use. The app says so and quits rather than guessing.
 var problem := ""
@@ -240,6 +250,10 @@ static func parse(args: PackedStringArray) -> CommandLine:
 				o.ai_prompt = next
 			"--write-labels":
 				o.write_labels = next
+			"--play-sound":
+				o.play_sound = next
+			"--volume":
+				o.volume = clampf(next.to_float(), 0.0, 1.0) if next.is_valid_float() else 1.0
 			"--timer":
 				o.timer = next.to_int() if next.is_valid_int() else 0
 				if next != "" and (o.timer < 1 or o.timer > Timers.MOST_MINUTES):

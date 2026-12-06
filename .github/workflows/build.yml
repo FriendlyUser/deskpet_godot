@@ -380,6 +380,38 @@ jobs:
             --max-percent 50 --screenshots --label "the release build (what users run)" \
             --logs cpu-logs/release --json cpu-logs/release/results.json --summary "$GITHUB_STEP_SUMMARY"
 
+      # A sound, the way the release build plays one: by a copy of itself with no window and the
+      # system's audio driver, which plays the file and quits (app/sounds.gd, app/sound_helper.gd).
+      # The runners have no loudspeaker, so nothing is heard: the copy must still start, get to the
+      # end of the sound and exit with 0, and with 1 for a file that is not there. (With no sound
+      # output at all a copy may wait the 30 seconds a sound is cut off at, and no longer.)
+      - name: Play a sound with the release build
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          driver=PulseAudio
+          [ "$RUNNER_OS" = Windows ] && driver=WASAPI
+          for sound in chime alarm eating sleeping; do
+            code=0
+            SECONDS=0
+            "$GAME" --headless --audio-driver "$driver" -- --play-sound "res://sounds/$sound.wav" --volume 0.3 > sound.log 2>&1 || code=$?
+            cat sound.log
+            echo "$sound: exit $code after $SECONDS s ($driver)"
+            if [ "$code" != 0 ] || [ "$SECONDS" -gt 45 ] || grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" sound.log; then
+              echo "::error::The release build did not play the $sound sound (exit $code after $SECONDS s)"
+              exit 1
+            fi
+          done
+          code=0
+          "$GAME" --headless --audio-driver "$driver" -- --play-sound "res://sounds/no-such-sound.wav" > sound.log 2>&1 || code=$?
+          cat sound.log
+          if [ "$code" != 1 ]; then
+            echo "::error::A sound that is not there gave exit $code, not 1"
+            exit 1
+          fi
+          echo "A sound that is not there: exit 1"
+
       # The same app in the editor program, on two scenarios, to see what the release build saves.
       # (Only a comparison: it does not fail the job.)
       - name: Measure the editor program, to compare
