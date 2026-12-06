@@ -45,6 +45,12 @@ static func forget() -> void:
 	_named_in = ""
 
 
+## The name of [param what] (one of [method ReminderBook.occurrences]) as it is shown: its own,
+## or "(no name)" for an event of a calendar that came without one.
+static func title(what: Dictionary) -> String:
+	return str(what["title"]) if str(what["title"]) != "" else Labels.text("remind.no_title")
+
+
 ## A time of day: "09:05".
 static func clock(time: int) -> String:
 	var p := IcsReader.parts(time)

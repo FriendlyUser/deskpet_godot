@@ -460,7 +460,7 @@ func _show_coming() -> void:
 		list = book.upcoming(now, DAYS_AHEAD, MOST_LISTED)
 	coming_list.clear()
 	for what in list:
-		var line := "%s   %s" % [ReminderText.when(what, now), str(what["title"]) if str(what["title"]) != "" else Labels.text("remind.no_title")]
+		var line := "%s   %s" % [ReminderText.when(what, now), ReminderText.title(what)]
 		if str(what["calendar"]) != "":
 			line += "   (%s)" % what["calendar"]
 		coming_list.add_item(line)

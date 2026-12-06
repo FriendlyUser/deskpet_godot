@@ -165,8 +165,8 @@ func _build() -> void:
 		# A reminder is waiting for an answer: the answers come first, here too (the note a mate
 		# holds up has the same buttons).
 		var about := keeper.showing
-		var title := str(about["title"]) if str(about["title"]) != "" else Labels.text("remind.no_title")
-		_add_item(menu, Labels.text("menu.remind_done", {"title": title.left(40)}), func() -> void: keeper.answer("done"))
+		_add_item(menu, Labels.text("menu.remind_done", {"title": ReminderText.title(about).left(40)}),
+			func() -> void: keeper.answer("done"))
 		if str(about["link"]) != "":
 			_add_item(menu, Labels.text("remind.open"), func() -> void: keeper.answer("open"))
 		_add_item(menu, Labels.text("menu.remind_snooze", {"minutes": int(keeper.book.options["snooze"])}),
