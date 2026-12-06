@@ -14,6 +14,10 @@
   upload key and no longer with a key made up for each build. A newer APK now installs over an
   older one.
 - The emulated phone's try (`.github/android/smoke.sh`) starts the app by its new identifier.
+- **A privacy policy for the store**, `privacy.html`, which GitHub Pages serves at
+  https://friendlyuser.github.io/deskpet_godot/privacy.html. The Android app asks for no
+  permissions, not even the internet, so nothing leaves the phone; the page says what is kept
+  on it.
 - The README, `docs/CUSTOMIZING.md`, `docs/TECHNICAL_HANDOFF.md` and the top of
   `.github/workflows/mobile.yml` name the Android identifier. Only the iOS and macOS presets
   still have `com.example.buddystudiodesktop`.
