@@ -18,6 +18,9 @@ extends Control
 ##   be read again, switched off, or removed.
 ## [br]- [b]When to say it[/b]: how long before an event, when on the day for an all-day event,
 ##   how long "remind me again" waits, and which day the calendar's weeks start on.
+## [br]- [b]Who tells you[/b]: which buddy says the reminders (whichever is free, out of the
+##   box) and what it does to catch the eye (a happy hop, out of the box), with "Try it now" (see
+##   [Reminders], "Who says it, and how").
 ##
 ## Everything is kept by the [ReminderBook] of the app's [Reminders], and shows here as soon as
 ## it changes.
@@ -70,6 +73,11 @@ var lead_option: OptionButton
 var all_day_option: OptionButton
 var snooze_option: OptionButton
 var week_option: OptionButton
+var teller_option: OptionButton
+var act_option: OptionButton
+var try_button: Button
+var who_status: Label
+var _scroll: ScrollContainer
 
 var _loading := false
 var _minutes_row: Control
@@ -78,6 +86,9 @@ var _own_ids := PackedStringArray()
 var _calendar_ids := PackedStringArray()
 var _timer: Timer
 var _shown_day := -1
+var _teller_ids := PackedStringArray()  # what each of teller_option's items stands for
+var _act_ids := PackedStringArray()  # and each of act_option's
+var _shown_who: Array = []  # the choices the two lists were last filled with
 
 
 ## Call before adding the view to the scene: [param owner_app] is the app, whose reminders it shows.
@@ -85,6 +96,8 @@ func setup(owner_app: BuddyDesktopApp) -> void:
 	app = owner_app
 	keeper = app.reminders() if app != null else null
 	book = keeper.book if keeper != null else null
+	if keeper != null:
+		keeper.forget_moves()  # (the characters may have changed since the window was last open)
 
 
 func _ready() -> void:
@@ -122,6 +135,7 @@ func _build() -> void:
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
+	_scroll = scroll
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
@@ -144,6 +158,7 @@ func _build() -> void:
 
 	_build_calendar(left)
 	_build_options(left)
+	_build_who(left)
 	_build_coming(right)
 	_build_own(right)
 	_build_calendars(right)
@@ -222,6 +237,29 @@ func _build_options(column: Container) -> void:
 	week_option.item_selected.connect(func(index: int) -> void: _set_option("week_start", WEEK_STARTS[index]))
 	StudioUI.field(card, Labels.text("remind.week_start"), week_option, 150, 150)
 	card.add_child(StudioUI.note(Labels.text("remind.options_note")))
+
+
+func _build_who(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("remind.who"))
+	teller_option = OptionButton.new()
+	teller_option.fit_to_longest_item = false
+	teller_option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	teller_option.item_selected.connect(func(index: int) -> void:
+		if index >= 0 and index < _teller_ids.size():
+			_set_who("teller", _teller_ids[index]))
+	StudioUI.field(card, Labels.text("settings.break_buddy"), teller_option, 190, 110)
+	act_option = OptionButton.new()
+	act_option.fit_to_longest_item = false
+	act_option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	act_option.item_selected.connect(func(index: int) -> void:
+		if index >= 0 and index < _act_ids.size():
+			_set_who("act", _act_ids[index]))
+	StudioUI.field(card, Labels.text("settings.break_act"), act_option, 190, 110)
+	try_button = StudioUI.button(Labels.text("settings.break_try"), try_who)
+	StudioUI.button_row(card).add_child(try_button)
+	who_status = StudioUI.note("")  # (always there, a line high: nothing moves as it is filled in)
+	card.add_child(who_status)
+	card.add_child(StudioUI.note(Labels.text("remind.who_note")))
 
 
 func _build_coming(column: Container) -> void:
@@ -340,6 +378,7 @@ func refresh() -> void:
 	snooze_option.select(maxi(0, ReminderBook.SNOOZES.find(int(book.options["snooze"]))))
 	week_option.select(maxi(0, WEEK_STARTS.find(int(book.options["week_start"]))))
 	_loading = false
+	_show_who()
 	_show_month()
 	_show_coming()
 	_show_own()
@@ -487,6 +526,57 @@ func _set_option(option: String, value: int) -> void:
 		return
 	book.set_options({option: value})
 	book.save()
+
+
+# ---- Who tells you ------------------------------------------------------------------------------
+
+# Fills the two lists of "Who tells you" in, when what they offer or what is chosen has changed
+# (not otherwise: a list that is open would close under the pointer).
+func _show_who() -> void:
+	if keeper == null or book == null or teller_option == null:
+		return
+	var tellers := keeper.teller_choices()
+	var acts := keeper.act_choices()
+	var shown := [tellers, acts, str(book.options["teller"]), str(book.options["act"])]
+	if shown == _shown_who:
+		return
+	_shown_who = shown
+	var was := _loading
+	_loading = true
+	_teller_ids = _fill(teller_option, tellers, str(book.options["teller"]))
+	_act_ids = _fill(act_option, acts, str(book.options["act"]))
+	_loading = was
+
+
+# Fills [param list] with [param choices] ([id, name] pairs) and picks [param chosen]; gives the ids.
+func _fill(list: OptionButton, choices: Array, chosen: String) -> PackedStringArray:
+	var ids := PackedStringArray()
+	list.clear()
+	for choice: Array in choices:
+		ids.append(choice[0])
+		list.add_item(choice[1])
+	list.select(maxi(0, ids.find(chosen)))
+	return ids
+
+
+func _set_who(option: String, value: String) -> void:
+	if _loading or book == null:
+		return
+	book.set_options({option: value})
+	book.save()  # (the book says it changed, and refresh() fills the lists in again)
+	who_status.text = ""  # (what it said was about the choice before)
+
+
+## "Try it now": the buddy that says the reminders does what is chosen, and the card says which
+## buddy that was (or that none is out).
+func try_who() -> void:
+	if keeper == null:
+		return
+	var shown := keeper.try_act()
+	who_status.text = Labels.text("remind.who_tried", {"name": shown}) if shown != "" else Labels.text("remind.who_nobody")
+	# (It is under the button, which may be the last thing the window shows: the page goes to it.)
+	if _scroll != null and who_status.is_visible_in_tree():
+		_scroll.ensure_control_visible(who_status)
 
 
 # ---- The form for a new reminder ----------------------------------------------------------------

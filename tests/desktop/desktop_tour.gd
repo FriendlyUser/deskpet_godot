@@ -1122,6 +1122,42 @@ func _run() -> void:
 		"with this month, what is coming up, and the reminder just made: %s" % view.month_label.text)
 	if _shots != "":
 		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_window.png"))
+	# "Who tells you": a little dance is picked, and "Try it now" pressed with a real click.
+	var offered: PackedStringArray = view.get("_teller_ids")
+	_check(view.teller_option.selected == 0 and view.act_option.selected == 0 and offered.has(stage.character.id)
+		and keeper.book.options["teller"] == "" and keeper.book.options["act"] == MateBrain.ACT_HOP,
+		"out of the box whichever buddy is free says a reminder, with a hop, and this buddy can be picked")
+	view.act_option.select(1)
+	view.act_option.item_selected.emit(1)
+	var scroller: Node = view.try_button.get_parent()
+	while scroller != null and not scroller is ScrollContainer:
+		scroller = scroller.get_parent()
+	(scroller as ScrollContainer).ensure_control_visible(view.try_button)
+	# (The mate stands where it likes, and a click on it is a click on it: it is put to one side.)
+	stage.brain.place(area.position.x + area.size.x * 0.78, stage.brain.floor_y)
+	# (On an X server with no window manager nothing gives a new window the keyboard. Its first
+	# click does, and a button held down by that same click is let go of as the keyboard comes:
+	# it never hears the click end. A window manager gives a window the keyboard as it opens, so
+	# a first click on the window's empty corner stands in for that.)
+	_input(["click", reminders_window.position.x + 3, reminders_window.position.y + 3, 1])
+	await _wait(0.6)
+	stage.brain.stop_dance()
+	var line_was_below := not (scroller as ScrollContainer).get_global_rect().intersects(view.who_status.get_global_rect())
+	var try_at := Vector2(reminders_window.position) + view.try_button.get_global_rect().get_center() * reminders_window.content_scale_factor
+	_input(["click", try_at.x, try_at.y, 1])
+	_check(keeper.book.options["act"] == MateBrain.ACT_DANCE
+		and await _until(func() -> bool: return view.who_status.text != "" and stage.brain.is_dancing(), 3.0)
+		and view.who_status.text == Labels.text("remind.who_tried", {"name": stage.character.display_name}),
+		"with a little dance picked, a click on \"Try it now\" has the buddy dance, and says who showed it: \"%s\"" % view.who_status.text)
+	await _wait(0.4)
+	_check(line_was_below and (scroller as ScrollContainer).get_global_rect().encloses(view.who_status.get_global_rect()),
+		"and the page has gone to that line, which was below what the window showed")
+	if _shots != "":
+		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_who_tells_you.png"))
+	stage.brain.stop_dance()
+	view.act_option.select(0)
+	view.act_option.item_selected.emit(0)
+	_check(keeper.book.options["act"] == MateBrain.ACT_HOP and view.who_status.text == "", "and a hop is picked again")
 	_app.close_reminders()
 	reminders_window = null  # (it is freed as it closes: nothing here holds on to it)
 	_check(await _until(func() -> bool: return _app.get("_reminders_holder") == null, 3.0) and _app.reminders_view == null, "and closes")
