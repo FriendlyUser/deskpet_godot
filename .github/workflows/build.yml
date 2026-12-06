@@ -31,7 +31,8 @@
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
 #  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
-#  the phone's file picker, the Back button. Its screenshots are in the "smoke-android"
+#  the phone's file picker, the Back button; then a reminder that comes due with the app in the
+#  background, its notification, and a tap on that. Its screenshots are in the "smoke-android"
 #  artifact. The APK is signed with a key made up for that build, so a newer one has to
 #  replace it by hand; to sign with your own key, add the repository secrets
 #  ANDROID_KEYSTORE_BASE64 (the keystore file, base64), ANDROID_KEY_ALIAS and
@@ -561,7 +562,7 @@ jobs:
     name: Android (build, then try it on an emulated phone)
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
 
@@ -630,17 +631,38 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
+      # The reminders' notifications are put up by a little library of the app's own
+      # (native/phone_notify), which is committed as it is built so that an export from the
+      # editor needs no more. Here it is built again from its source, and the two must agree.
+      - name: Check the notification library is what its source gives
+        run: bash native/phone_notify/build.sh --check
+
+      # The app is built with Godot's Gradle build (the preset says so): that is what takes the
+      # notification library into the app, with what its manifest declares. The build's own
+      # files are put in android/build first, from Godot's templates.
       - name: Export the APK
         env:
           OUT: build/android/BuddyStudioDesktop.apk
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$OUT")" dist
-          godot --headless --export-release "Android" "$OUT" 2>&1 | grep -v "^ADDING: " | tee export.log
+          godot --headless --install-android-build-template --export-release "Android" "$OUT" > export.log 2>&1 \
+            || { tail -120 export.log; echo "::error::The Android app could not be built"; exit 1; }
+          grep -v "^ADDING: " export.log | tail -25
           if [ ! -s "$OUT" ]; then
             echo "::error::The Android export did not produce $OUT"
             exit 1
           fi
+          # The library is in the app: its classes, and what its manifest declares.
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump xmltree "$OUT" --file AndroidManifest.xml > manifest.txt
+          grep -E "NotifyReceiver|NotifyStart|POST_NOTIFICATIONS|buddynotify" manifest.txt
+          for wanted in com.friendlyuser.buddynotify.NotifyReceiver com.friendlyuser.buddynotify.NotifyStart android.permission.POST_NOTIFICATIONS; do
+            if ! grep -q -F "$wanted" manifest.txt; then
+              echo "::error::The app's manifest does not have $wanted"
+              exit 1
+            fi
+          done
           cp "$OUT" "dist/$GAME_NAME-android.apk"
           ls -la dist
 
@@ -654,7 +676,7 @@ jobs:
           set -euo pipefail
           sed -i 's|^command_line/extra_args=""|command_line/extra_args="--verbose"|' export_presets.cfg
           grep -n '^command_line/extra_args' export_presets.cfg
-          godot --headless --export-release "Android" "$OUT" > export-talkative.log 2>&1 || (tail -30 export-talkative.log; exit 1)
+          godot --headless --export-release "Android" "$OUT" > export-talkative.log 2>&1 || (tail -80 export-talkative.log; exit 1)
           git checkout export_presets.cfg
           ls -la "$OUT"
 

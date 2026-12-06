@@ -948,6 +948,7 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | Buddy Studio's editors, export, AI and labels tabs | Not on a phone: make and edit characters on a computer |
 | Always on top, click through empty space | Not needed |
 | The screen sleeps and locks as the computer is set to | The screen stays on while the room is in front, as for a game or a video |
+| A reminder is said by a mate the moment it is due | A phone does not run an app that is out of sight. On Android a reminder that comes due then is a **notification**: tap it, and the app opens with a mate saying it ([PhoneNotifications](app/phone_notifications.gd)). On iOS it is said when the app is next opened |
 
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
 characters and their settings.
@@ -961,7 +962,11 @@ godot --path . -- --inside
 ```
 
 To build the APK yourself, install Godot's export templates and set the Android SDK and Java
-paths in Editor Settings > Export > Android, then export the **Android** preset. Its
+paths in Editor Settings > Export > Android, choose **Project > Install Android Build Template...**
+once, then export the **Android** preset. The preset uses Godot's Gradle build, which is what takes
+the reminders' notification library into the app (`addons/phone_notify.aar`, about 6 KB, built
+from [native/phone_notify](native/phone_notify/README.md)); Android asks the user's leave to show
+notifications, the app's one permission, the first time there is a reminder to notify of. Its
 `package/unique_name` is `com.friendlyuser.pocketbuddies`, the app's identifier on Google Play;
 if you ship an app of your own, change it to yours first. The automatic build does all of this
 and attaches `BuddyStudioDesktop-android.apk`. It is signed with the repository's own key when
