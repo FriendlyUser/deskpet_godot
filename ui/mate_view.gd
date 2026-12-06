@@ -54,6 +54,10 @@ const NOTE_LINES := 3
 ## reaches below the shadow, as [method MateStage._apply_layout] takes it to. At 0.24, a hat that
 ## reaches no higher than the head would leave the window ending at the shadow.)
 const HAT_SLACK := 0.25
+## About how far the top of a swaying hat moves for each height its middle is behind its place by
+## ([member HatSway.lag]): its base moves by [constant HatSway.SLIDES] of that and its top by as
+## much more than its middle.
+const HAT_TOP_SWAYS := 2.0 - HatSway.SLIDES
 ## How high above the feet (in character heights) the middle of the body is while a hat turned with
 ## it can still point straight up: in a somersault off the trampoline with a hop on top, up to 1.2
 ## heights while the mate is turned less than a sixth of the way over. (Further over, the middle goes
@@ -66,12 +70,24 @@ const TURNED_MIDDLE := 1.2
 ## in ([constant ColourVariants.VARIANTS]; "" for its own colours): see [method set_look].
 var hat := ""
 var colour := ""
+## The part of the window (in its pixels) that a swaying hat stays inside ([HatSway]): the window
+## itself for a mate with a window of its own, which the [MateStage] says; no area for anywhere (a
+## mate in a room).
+var hat_limits := Rect2()
 
 var _frame := CharacterFrame.new()
 # The shapes of one drawing, collected so they are drawn together (see _draw).
 var _shapes := ShapeBatch.new()
 # The hat, as it was last worked out (see _add_hat).
 var _kept_hat := HatArt.Kept.new()
+# How the hat is moving on the head (see HatSway and _move_hat), and what that was last worked out
+# from: whose head (the brain's id; a view can be given another mate), when by its clock, where the
+# hat's place on the head was on the screen then, in pixels (NAN for nowhere), and its spot.
+var _sway := HatSway.new()
+var _sway_of := 0
+var _sway_time := 0.0
+var _sway_head := Vector2(NAN, NAN)
+var _sway_spot := Vector4(NAN, NAN, NAN, NAN)
 
 # A note shown above the mate for a few seconds (see announce()).
 var _note_title := ""
@@ -139,6 +155,7 @@ func use_character(new_character: CharacterBase) -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	else:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_settle_hat()
 	_update_layers()
 	queue_redraw()
 
@@ -150,6 +167,7 @@ func set_look(new_hat: String, new_colour: String) -> void:
 	hat = new_hat if HatArt.is_known(new_hat) else ""
 	colour = new_colour if ColourVariants.is_known(new_colour) else ""
 	_look_key = (HatArt.HATS.find(hat) + 1) * 256 + ColourVariants.VARIANTS.find(colour) + 1
+	_settle_hat()
 	_update_layers()
 	queue_redraw()
 
@@ -331,16 +349,120 @@ func _draw() -> void:
 
 
 # Adds the hat to the shapes, on the head where it is in [param frame], with the body's own
-# transform (so it leans, spins, squashes and turns round with the mate).
+# transform (so it leans, spins, squashes and turns round with the mate), and swaying as the mate
+# moves ([HatSway]).
 func _add_hat(h: float, feet: Vector2, frame: CharacterFrame) -> void:
 	if hat == "":
 		return
 	var spot := character.hat_spot(frame)
 	if not spot.is_finite() or spot.z <= 0.0:
 		return
-	var xform := MateRenderer.character_transform(character, h, feet, brain.body, brain.facing) \
-			* HatArt.place(spot, h, character.natural_facing, character.hat_turn(frame))
-	HatArt.add_kept(_shapes, hat, spot.z * h, xform, _kept_hat)
+	_move_hat(frame)
+	var body := MateRenderer.character_transform(character, h, feet, brain.body, brain.facing)
+	HatArt.add_kept(_shapes, hat, spot.z * h, _hat_placed(body, spot, character.hat_turn(frame), h), _kept_hat)
+
+
+# The transform that puts the hat on the head at spot of a character h pixels tall drawn with body
+# (see MateRenderer.character_transform), its hat turn of its width across: where the head has it,
+# for a hat that is settled; and with its sway for one that is not: all of the sway where that keeps
+# the hat inside hat_limits, or else half or a quarter of it, or none. (The box round the hat is
+# what is kept inside: a little more than the hat. Without the sway a hat is always inside: see
+# MateStage._apply_layout.)
+func _hat_placed(body: Transform2D, spot: Vector4, turn: float, h: float) -> Transform2D:
+	var settled := body * HatArt.place(spot, h, character.natural_facing, turn)
+	if not _sway.swaying():
+		return settled
+	var tall := HatArt.height_of(hat) * spot.z
+	var box := HatArt.box_of(hat)
+	var pixels := spot.z * h
+	var corners := PackedVector2Array([box.position * pixels, Vector2(box.end.x, box.position.y) * pixels,
+		box.end * pixels, Vector2(box.position.x, box.end.y) * pixels])
+	for share: float in [1.0, 0.5, 0.25]:
+		var swayed := _sway.placed(body * HatArt.place(_slipped(spot, share), h, character.natural_facing, turn), h, tall, share)
+		var inside := true
+		if hat_limits.has_area():
+			for corner in corners:
+				if not hat_limits.has_point(swayed * corner):
+					inside = false
+					break
+		if inside:
+			return swayed
+	return settled
+
+
+## True while the mate's hat is still catching up with its head ([HatSway]): the mate is then on
+## the move as far as the frame rate goes ([method MateStage.activity]), so the hat settles smoothly.
+func hat_swaying() -> bool:
+	return hat != "" and _sway.swaying()
+
+
+## How the mate's hat is moving on its head (see [HatSway]): settled for a mate with none.
+func hat_sway() -> HatSway:
+	return _sway
+
+
+# Puts the hat where the head has it, to start afresh from the next frame.
+func _settle_hat() -> void:
+	_sway.settle()
+	_sway_of = 0
+	_sway_head = Vector2(NAN, NAN)
+	_sway_spot = Vector4(NAN, NAN, NAN, NAN)
+
+
+# The hat's spot with share of its slip: where the hat is as it glides from where the last picture
+# had the head to where this one has it.
+func _slipped(spot: Vector4, share: float = 1.0) -> Vector4:
+	return Vector4(spot.x + _sway.slip.x * share, spot.y + _sway.slip.y * share, spot.z, spot.w)
+
+
+# Brings the hat's sway up to the brain's time, once for each moment of it (so it may be asked for
+# both the picture and the drawing). The hat glides to where this frame's picture has the head, and
+# its spring is moved on by how far that place has moved on the screen since the last time. A mate
+# on the move gives it all of that; a mate at rest (standing, sitting, asleep, waiting for a bite)
+# only what its body did, as if its head were still where its last picture had it, so that the
+# pictures it breathes in never stir a settled hat.
+func _move_hat(frame: CharacterFrame) -> void:
+	if hat == "" or brain == null or character == null:
+		return
+	var of := brain.get_instance_id()
+	var delta := brain.time - _sway_time
+	if of == _sway_of and delta == 0.0:
+		return
+	var h := character_height
+	var spot := character.hat_spot(frame)
+	var known := of == _sway_of and delta > 0.0 and h > 0.0 and spot.is_finite() and spot.z > 0.0 and _sway_spot.is_finite() \
+			and _sway_head.is_finite()
+	_sway_of = of
+	_sway_time = brain.time
+	if not spot.is_finite() or spot.z <= 0.0 or h <= 0.0:
+		_sway.settle()
+		_sway_head = Vector2(NAN, NAN)
+		_sway_spot = spot
+		return
+	var body := MateRenderer.character_transform(character, h, Vector2(brain.foot_x, brain.foot_y), brain.body, brain.facing)
+	var turn := character.hat_turn(frame)
+	if not known:
+		_sway.settle()
+	else:
+		var rests := _hat_rests()
+		# (What the hat glided from: where it was on the head last time, slip and all.)
+		var was := _slipped(_sway_spot)
+		_sway.slip_by(delta, Vector2.ZERO if rests else Vector2(spot.x - _sway_spot.x, spot.y - _sway_spot.y))
+		var felt := body * HatArt.place(was if rests else _slipped(spot), h, character.natural_facing, turn)
+		_sway.step(delta, (felt.origin - _sway_head) / h)
+	_sway_head = (body * HatArt.place(_slipped(spot), h, character.natural_facing, turn)).origin
+	_sway_spot = spot
+
+
+# True while the mate is at rest, as [method MateStage.activity] has it: its hat then feels only
+# what its body does (see _move_hat).
+func _hat_rests() -> bool:
+	match brain.state:
+		MateBrain.State.IDLE, MateBrain.State.SIT, MateBrain.State.SLEEP:
+			return true
+		MateBrain.State.FISH:
+			return not brain.fishing_busy
+	return false
 
 
 func _draw_particles(h: float) -> void:
@@ -397,11 +519,20 @@ func feet_in_window() -> Vector2:
 func picture() -> MatePicture:
 	if brain == null or character == null:
 		return null
-	var picture := MatePicture.take(brain, character, character_height, feet_in_window(), current_frame(), announcing())
+	var frame := current_frame()
+	var picture := MatePicture.take(brain, character, character_height, feet_in_window(), frame, announcing())
 	# Its hat and its colours: a change is drawn straight away. (Always there, so the key keeps its
 	# length. A hat on a picture buddy moves with its pictures, which are in the key already, and one
 	# on a buddy drawn in code with its head, which is in its drifting parts: see MatePicture.)
 	picture.key.append(_look_key)
+	# The hat's sway ([HatSway]), as about how many pixels it moves the hat by: drawn again as that
+	# changes. (Always there, like the look; zero for a hat that is settled, or none, so a mate
+	# at rest is drawn no more often for its hat.)
+	_move_hat(frame)
+	var swaying := hat != ""
+	var lag := _sway.lag * (HAT_TOP_SWAYS * character_height) if swaying else Vector2.ZERO
+	var slip := _sway.slip * character_height if swaying else Vector2.ZERO
+	picture.parts.append_array(PackedFloat32Array([lag.x, lag.y, slip.x, slip.y]))
 	if fishing != null and fishing.holding():
 		# The rod, the line and the float: drawn again whenever they change (see Fishing.rod_serial;
 		# the pond's ripples are drawn in its own window).

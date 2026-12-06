@@ -19,7 +19,8 @@ and bumps into and meets up with other mates. On top of that:
 
 - **Games and toys**: hide and seek, a race, fishing, petting and treats, a stick, a bed, a
   trampoline.
-- **Looks**: ten hats and seven colour variants, all drawn in code.
+- **Looks**: ten hats and seven colour variants, all drawn in code. A hat sways as its mate
+  moves and is exactly in place at rest (`ui/hat_sway.gd`).
 - **Desktop life**: timers and focus sessions, break reminders, reminders of the player's own with
   calendar files (.ics), and perching on other programs' title bars.
 - **Buddy Studio**: an ordinary window with the Settings page and the tools for making and editing
@@ -290,8 +291,8 @@ toolkit/                       BuddyImporter, GifDecoder/GifEncoder, FrameExport
                                AiKeys/AiClient (user's own key only), HelpPages
 ui/                            MateStage, MateView, MateRenderer, MatePicture, MateMenu, MateRoom,
                                DrawWhenChanged, RaceView, HideAndSeekView, FishingView, TimerChip,
-                               ReminderPrompt, RemindersView, HatArt, ToyArt, BushArt, FishingArt,
-                               ColourVariants
+                               ReminderPrompt, RemindersView, HatArt, HatSway, ToyArt, BushArt,
+                               FishingArt, ColourVariants
 tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation_editor,
                                character_preview, new_character.gd, benchmark.gd, showcase.gd,
                                write_notices.gd, choose_characters.py, chibi_art.py,

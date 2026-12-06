@@ -167,6 +167,7 @@ func _initialize() -> void:
 	_test_petting_and_treats()
 	_test_toys()
 	_test_hats_and_colours()
+	_test_hat_sway()
 	_test_gestures()
 	_test_steam()
 	_test_autostart()
@@ -7721,6 +7722,8 @@ func _test_hats_and_colours() -> void:
 	# same. Without a hat, the window is as it was.
 	var spilt := PackedStringArray()
 	var as_ever := PackedStringArray()
+	var swayed_out := PackedStringArray()
+	var unkept := 0
 	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow", "ember"]:
 		stage.set_hat("")
 		stage.set_character(id)
@@ -7735,7 +7738,20 @@ func _test_hats_and_colours() -> void:
 			var out := _hat_outside(stage, poses)
 			if out != "":
 				spilt.append("%s's %s, %s" % [id, hat, out])
+			# And as far from its place as it ever sways (HatSway), every way: kept inside too. Left
+			# to sway as it likes, it would not be.
+			out = _hat_outside(stage, poses, true)
+			if out != "":
+				swayed_out.append("%s's %s, %s" % [id, hat, out])
+			var limits := stage.view.hat_limits
+			stage.view.hat_limits = Rect2()
+			if _hat_outside(stage, poses, true) != "":
+				unkept += 1
+			stage.view.hat_limits = limits
 	stage.set_character("kori")
+	_check(swayed_out.is_empty() and unkept > 0,
+		"and swaying as far as it ever does, any way, in every one of those poses, each hat still stays inside the window (%d of the 80 would not, swaying as they liked): %s"
+			% [unkept, swayed_out])
 	_check(spilt.is_empty() and as_ever.is_empty(),
 		"every hat stays inside the window as the mate dances, cartwheels, flips, somersaults off the trampoline, is poked, carried and thrown, and climbs, while a mate without one has the window it always had: %s %s"
 			% [spilt, as_ever])
@@ -8038,7 +8054,9 @@ func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock
 ## How far [param stage]'s hat goes out of its window, and in which pose, in the worst of [param poses]
 ## (see [method _hat_poses]), drawn as the mate's view draws it; "" if it never goes further out than
 ## its smooth rim.
-func _hat_outside(stage: MateStage, poses: Array) -> String:
+## With [param swaying], the hat is as far from its place as it ever sways ([HatSway]), to the left,
+## to the right, up and down in turn, placed as the view places it ([method MateView._hat_placed]).
+func _hat_outside(stage: MateStage, poses: Array, swaying: bool = false) -> String:
 	stage.call("_apply_position")
 	var view := stage.view
 	var h := view.character_height
@@ -8047,6 +8065,8 @@ func _hat_outside(stage: MateStage, poses: Array) -> String:
 	var outlines := {}  # the hat's width in whole pixels -> the outline round all its shapes
 	var worst := 0.0
 	var where := ""
+	var ways := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN] if swaying else [Vector2.ZERO]
+	var sway := view.hat_sway()
 	for pose: Array in poses:
 		var spot: Vector4 = pose[2]
 		if not spot.is_finite() or spot.z <= 0.0:
@@ -8056,14 +8076,277 @@ func _hat_outside(stage: MateStage, poses: Array) -> String:
 			var shapes := ShapeBatch.new()
 			HatArt.add(shapes, view.hat, pixels, Transform2D.IDENTITY)
 			outlines[pixels] = Geometry2D.convex_hull(shapes.vertices)
-		var xform := MateRenderer.character_transform(stage.character, h, feet, pose[0], pose[1]) \
-				* HatArt.place(spot, h, stage.character.natural_facing, pose[3])
-		for corner: Vector2 in xform * (outlines[pixels] as PackedVector2Array):
-			var out := maxf(maxf(room.position.x - corner.x, corner.x - room.end.x), maxf(room.position.y - corner.y, corner.y - room.end.y))
-			if out > worst:
-				worst = out
-				where = "%.0f pixels out in %s, spun %.0f degrees" % [out, pose[4], (pose[0] as BodyPose).spin]
+		var body := MateRenderer.character_transform(stage.character, h, feet, pose[0], pose[1])
+		for way: Vector2 in ways:
+			var xform := body * HatArt.place(spot, h, stage.character.natural_facing, pose[3])
+			if swaying:
+				sway.lag = way * HatSway.FURTHEST
+				sway.slip = Vector2(way.x * HatSway.SLIPS, way.y * (HatSway.SLIPS if way.y > 0.0 else HatSway.SLIPS_UP))
+				xform = view._hat_placed(body, spot, pose[3], h)
+			for corner: Vector2 in xform * (outlines[pixels] as PackedVector2Array):
+				var out := maxf(maxf(room.position.x - corner.x, corner.x - room.end.x), maxf(room.position.y - corner.y, corner.y - room.end.y))
+				if out > worst:
+					worst = out
+					where = "%.0f pixels out in %s, spun %.0f degrees" % [out, pose[4], (pose[0] as BodyPose).spin]
+	sway.settle()
 	return where
+
+
+## A hat sways as its mate moves ([HatSway]): it glides from where one picture has the head to where
+## the next has it, follows the head a moment late, tips, and settles; and a mate at rest wears it
+## exactly as before.
+func _test_hat_sway() -> void:
+	print("A hat sways as its mate moves")
+	var frame := 1.0 / 60.0
+	# ---- The spring by itself --------------------------------------------------------------------
+	var sway := HatSway.new()
+	var upright := Transform2D(0.0, Vector2(300.0, 200.0))
+	for _i in range(120):
+		sway.slip_by(frame, Vector2.ZERO)
+		sway.step(frame, Vector2.ZERO)
+	_check(not sway.swaying() and sway.lag == Vector2.ZERO and sway.slip == Vector2.ZERO and sway.placed(upright, 150.0, 0.3) == upright,
+		"a hat on a head that keeps still is settled: exactly where the head has it")
+	# Two heights a second to the right for a second and a half, then still.
+	var behind := 0.0
+	var ahead := 0.0
+	for _i in range(90):
+		sway.step(frame, Vector2(2.0 * frame, 0.0))
+		behind = minf(behind, sway.lag.x)
+	var at_pace := sway.swaying()
+	var stopped_in := -1
+	for i in range(90):
+		sway.step(frame, Vector2.ZERO)
+		ahead = maxf(ahead, sway.lag.x)
+		if stopped_in < 0 and not sway.swaying():
+			stopped_in = i
+	_check(behind < -0.01 and not at_pace and ahead > 0.01 and stopped_in > 5 and stopped_in < 60 and sway.lag == Vector2.ZERO,
+		"it is left behind as its mate sets off (%.3f heights), upright again at an even pace, carried on as the mate stops (%.3f), and settled %d frames later: exactly in place"
+			% [-behind, ahead, stopped_in])
+	# However the head is thrown about, the hat is never far from it; put elsewhere, or after a
+	# pause, it is simply there.
+	var furthest := 0.0
+	for i in range(240):
+		sway.step(frame, Vector2(0.3 * sin(i * 1.7), 0.25 * cos(i * 2.9)))
+		furthest = maxf(furthest, sway.lag.length())
+	var thrown := sway.swaying()
+	sway.step(frame, Vector2(3.0, 0.0))
+	var put := sway.lag
+	sway.step(frame, Vector2(0.3, 0.0))
+	sway.step(0.5, Vector2(0.3, 0.0))
+	_check(thrown and furthest <= HatSway.FURTHEST + 0.00001 and furthest > 0.9 * HatSway.FURTHEST and put == Vector2.ZERO
+		and sway.lag == Vector2.ZERO,
+		"thrown about, it is never further from its place than %.2f heights (%.4f); and a mate put somewhere else, or back after a pause, has it on its head"
+			% [HatSway.FURTHEST, furthest])
+	# The same journey at 30 and at 144 frames a second: the same sway.
+	var at_rate := {}
+	for rate: int in [30, 144]:
+		var one := HatSway.new()
+		for i in range(rate / 2):
+			var t := (i + 1.0) / rate
+			# (Speeding up to 3 heights a second over 0.3 s.)
+			one.step(1.0 / rate, Vector2(3.0 * minf(1.0, (t - 0.5 / rate) / 0.3) / rate, 0.0))
+			if i + 1 == rate / 4:
+				at_rate[rate] = one.lag.x
+	_check(at_rate[30] < -0.01 and absf(at_rate[30] - at_rate[144]) < 0.25 * absf(at_rate[144]),
+		"and it sways alike whatever the frame rate: %.4f heights behind a quarter of a second into the same start at 30 frames a second, %.4f at 144"
+			% [-at_rate[30], -at_rate[144]])
+	# How it shows: moved part of the way, tipped over the rest, the top behind by more than the base.
+	var tall := 0.34
+	var h := 150.0
+	var top := Vector2(0.0, -tall * h)
+	sway.settle()
+	sway.lag = Vector2(-0.03, 0.0)
+	var left := sway.placed(upright, h, tall)
+	var mirrored := upright * Transform2D(Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
+	var left_mirrored := sway.placed(mirrored, h, tall)
+	var base_by := (left * Vector2.ZERO).x - (upright * Vector2.ZERO).x
+	var top_by := (left * top).x - (upright * top).x
+	_check(base_by < -0.01 * h and top_by < base_by - 0.01 * h and top_by > -1.6 * 0.03 * h and left.get_rotation() < 0.0
+		and absf(rad_to_deg(left.get_rotation())) <= HatSway.TIPS + 0.001
+		and (left_mirrored * top).is_equal_approx(left * top) and sway.placed(upright, h, tall, 0.0) == upright,
+		"a hat behind its place is moved part of the way and tipped over the rest, its top behind by more than its brim (%.1f and %.1f pixels, tipped %.1f degrees), the same on a mate facing the other way"
+			% [-top_by, -base_by, -rad_to_deg(left.get_rotation())])
+	sway.lag = Vector2(0.0, 0.03)
+	var pressed := sway.placed(upright, h, tall)
+	sway.lag = Vector2(0.0, -0.03)
+	var lifted := sway.placed(upright, h, tall)
+	var down_by := (pressed * Vector2.ZERO).y - 200.0
+	var up_by := 200.0 - (lifted * Vector2.ZERO).y
+	var upside_down := sway.placed(Transform2D(PI, Vector2(300.0, 200.0)), h, tall)
+	_check(down_by > 0.0 and up_by > 0.0 and up_by < down_by and up_by < HatArt.SINK * 0.4 * h
+		and (pressed * top - pressed * Vector2.ZERO).length() < tall * h - 1.0
+		and (lifted * top - lifted * Vector2.ZERO).length() > tall * h + 1.0
+		and (upside_down * top - upside_down * Vector2.ZERO).length() < tall * h - 1.0,
+		"pressed down it sinks a little and squashes, lifted it rises less (%.1f against %.1f pixels: it never leaves the head) and stretches, whichever way up the mate is"
+			% [up_by, down_by])
+	# From one picture's place for the head to the next's: it stays where it was, and glides there.
+	sway.settle()
+	sway.slip_by(frame, Vector2(0.03, 0.0))
+	var stayed := sway.slip.x
+	var overshot := false
+	var glided_in := -1
+	var half_way_in := -1
+	for i in range(60):
+		sway.slip_by(frame, Vector2.ZERO)
+		overshot = overshot or sway.slip.x > 0.0
+		if half_way_in < 0 and sway.slip.x > -0.015:
+			half_way_in = i
+		if glided_in < 0 and sway.slip == Vector2.ZERO:
+			glided_in = i
+	sway.slip_by(frame, Vector2(0.0, 0.3))
+	var above := sway.slip
+	sway.settle()
+	sway.slip_by(frame, Vector2(0.3, -0.3))
+	var beside := sway.slip
+	_check(stayed < -0.02 and stayed > -0.03 and not overshot and half_way_in >= 1 and half_way_in < 6 and glided_in > 6 and glided_in < 40
+		and is_equal_approx(above.y, -HatSway.SLIPS_UP) and beside.length() <= HatSway.SLIPS + 0.00001 and beside.length() > 0.9 * HatSway.SLIPS,
+		"where a new picture has the head 0.03 heights to the side, the hat stays where it was and glides there: half way in %d frames, there in %d, never past it; and never more than %.2f heights from there (%.2f above it)"
+			% [half_way_in, glided_in, HatSway.SLIPS, HatSway.SLIPS_UP])
+
+	# ---- On a mate ------------------------------------------------------------------------------
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var settings := _quiet_settings()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var mochi := library.load_character("mochi")
+	(mochi as SpriteCharacter).load_now(true)
+	var brain := _standing_brain(mochi, settings, clock, conductor, 300.0)
+	brain.right_x = 4000.0
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(mochi)
+	view.character_height = 150.0
+	view.set_look("top_hat", "")
+	var hat := view.hat_sway()
+	# What a run of frames shows: [frames it swayed in, the biggest jump of the pictures' place for the
+	# hat from one frame to the next, the biggest of the hat's own place on the head, the furthest it
+	# was behind, the highest it was above its place, the last four of the picture's parts at their
+	# biggest, the highest and lowest its lag went], while keep (given the frame) says to go on.
+	var watch := func(frames: int, keep: Callable = Callable()) -> Array:
+		var seen := [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
+		var was := Vector4(NAN, NAN, NAN, NAN)
+		var was_on := Vector2.ZERO
+		for i in range(frames):
+			now[0] += frame
+			brain.update(frame)
+			var picture := view.picture()
+			var spot := mochi.hat_spot(view.current_frame())
+			var on := Vector2(spot.x, spot.y) + hat.slip
+			if was.is_finite() and spot.is_finite():
+				seen[1] = maxf(seen[1], Vector2(spot.x - was.x, spot.y - was.y).length())
+				seen[2] = maxf(seen[2], (on - was_on).length())
+			was = spot
+			was_on = on
+			seen[0] += 1 if view.hat_swaying() else 0
+			seen[3] = maxf(seen[3], hat.lag.length())
+			seen[4] = maxf(seen[4], -hat.slip.y)
+			for part in picture.parts.slice(picture.parts.size() - 4):
+				seen[5] = maxf(seen[5], absf(part))
+			seen[6] = minf(seen[6], hat.lag.y)
+			seen[7] = maxf(seen[7], hat.lag.y)
+			seen[8] = i + 1
+			if keep.is_valid() and not keep.call(i):
+				break
+		return seen
+	var standing: Array = watch.call(600)
+	_check(standing[0] == 0 and standing[1] > 0.02 and standing[5] == 0.0
+		and (brain.state == MateBrain.State.IDLE or brain.state == MateBrain.State.SIT),
+		"Mochi standing about and sitting down in a top hat for 10 s: the hat never stirs, though her pictures have her head up to %.3f heights from one to the next, and nothing of it is in her picture to be drawn again"
+			% standing[1])
+	brain.stand_up()
+	watch.call(60)
+	brain.walk_to(3000.0)
+	var walking: Array = watch.call(240)
+	_check(brain.state == MateBrain.State.WALK and walking[0] > 200 and walking[1] > 0.03 and walking[2] < 0.5 * walking[1]
+		and walking[3] > 0.005 and walking[3] <= HatSway.FURTHEST + 0.00001 and walking[4] <= HatSway.SLIPS_UP + 0.00001 and walking[5] > 0.5,
+		"walking, it sways (%d of 240 frames): her pictures have her head jump up to %.3f heights from one frame to the next, the hat moves on it by %.3f at most; it rocks up to %.3f heights from its place, and is drawn as it does"
+			% [walking[0], walking[1], walking[2], walking[3]])
+	# She stops: the hat settles, and stays so.
+	brain.walk_to(brain.foot_x + 60.0)
+	watch.call(600, func(_i: int) -> bool: return brain.state == MateBrain.State.WALK)
+	var stopping: Array = watch.call(120, func(_i: int) -> bool: return view.hat_swaying())
+	var after: Array = watch.call(300)
+	_check(brain.state == MateBrain.State.IDLE and stopping[8] > 3 and stopping[8] < 60 and after[0] == 0 and after[5] == 0.0,
+		"she stops, and %d frames later the hat has settled; it stays so" % stopping[8])
+	# Dropped: lifted as she falls, pressed down as she lands.
+	brain.place(brain.foot_x, 300.0)
+	brain.drop()
+	var falling: Array = watch.call(600, func(_i: int) -> bool: return brain.state == MateBrain.State.FALL)
+	var landing: Array = watch.call(20)
+	var landed: Array = watch.call(120, func(_i: int) -> bool: return view.hat_swaying())
+	_check(falling[8] > 10 and falling[6] < -0.02 and landing[7] > 0.02 and landed[8] < 90 and not view.hat_swaying(),
+		"dropped, the hat lifts as she falls (%.3f heights) and is pressed down as she lands (%.3f), and has settled %d frames after that"
+			% [-falling[6], landing[7], 20 + landed[8]])
+	# Another hat, another buddy, another mate in the view, or the mate put somewhere else: settled.
+	var fresh := PackedStringArray()
+	var stir := func() -> void:
+		brain.walk_to(brain.foot_x + 600.0)
+		watch.call(40)
+	stir.call()
+	var stirred := view.hat_swaying()
+	view.set_look("crown", "")
+	if view.hat_swaying():
+		fresh.append("another hat")
+	stir.call()
+	view.use_character(mochi)
+	if view.hat_swaying():
+		fresh.append("another buddy")
+	stir.call()
+	brain.place(brain.foot_x + 900.0, brain.floor_y)
+	watch.call(1)
+	if hat.lag != Vector2.ZERO:
+		fresh.append("put elsewhere (%s)" % hat.lag)
+	stir.call()
+	var other := _standing_brain(mochi, settings, clock, conductor, 1400.0)
+	view.brain = other
+	view.picture()
+	if view.hat_swaying():
+		fresh.append("another mate")
+	view.brain = brain
+	view.set_look("", "")
+	stir.call()
+	if view.hat_swaying() or view.picture().parts.slice(view.picture().parts.size() - 4) != PackedFloat32Array([0.0, 0.0, 0.0, 0.0]):
+		fresh.append("no hat")
+	_check(stirred and fresh.is_empty(),
+		"given another hat or buddy, put somewhere else, or with another mate in its view, the hat starts on the head, settled; and with no hat nothing sways: %s" % [fresh])
+	view.free()
+
+	# ---- On the desktop: still settling counts as moving, then the mate rests ----------------------
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	stage.set_hat("witch")
+	_run_stage(stage, 2.0)
+	var rested := stage.activity()
+	stage.brain.walk_to(stage.brain.foot_x + 80.0)
+	var settling := 0
+	var came_to_rest := false
+	for _i in range(600):
+		_run_stage(stage, 1.0 / 30.0)
+		if stage.brain.state == MateBrain.State.IDLE and stage.view.hat_swaying():
+			settling += 1
+			came_to_rest = stage.activity() == 2
+		elif stage.brain.state == MateBrain.State.IDLE:
+			break
+	var drawn := stage.redraw_count
+	_run_stage(stage, 5.0)
+	var with_hat := stage.redraw_count - drawn
+	stage.set_hat("")
+	_run_stage(stage, 1.0)
+	drawn = stage.redraw_count
+	_run_stage(stage, 5.0)
+	var without := stage.redraw_count - drawn
+	_check(rested == 1 and settling > 0 and came_to_rest and stage.activity() == 1 and with_hat <= without + 2 and stage.view.hat_limits.has_area(),
+		"a mate that stops with its hat still settling stays at the full frame rate for those %d frames, then rests; and standing about it is drawn as often in a hat as without (%d and %d times in 5 s)"
+			% [settling, with_hat, without])
+	app.stages.erase(stage)
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+	library.close_all()
 
 
 func _test_petting_and_treats() -> void:

@@ -30,7 +30,9 @@ everything needed to make, change, brand and ship buddies of your own:
   hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a bow). It sits on the top of its
   head in every picture of every animation, found in the pictures as they are loaded (a juggled
   ball, a moon rising behind it or a sword held up do not fool it), and it leans, spins, squashes
-  and turns round with it. Drawn in code, so it needs no art.
+  and turns round with it. It has a little weight: it is left behind a moment as the mate sets
+  off, rocks as it walks, lifts as it falls and squashes as it lands, then settles. Drawn in code,
+  so it needs no art.
 - **Colour variants**: show each mate in another colour: rose, gold, mint, sky, lilac, midnight or
   snow. All of its colours turn together, like a palette swap, so it still looks like itself, and
   people keep their own skin. A picture buddy is recoloured on the graphics card; nothing else in

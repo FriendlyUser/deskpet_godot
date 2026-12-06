@@ -18,8 +18,9 @@ class_name MatePicture
 ##   its hat and colours ([method MateView.set_look], added by [method MateView.picture]).
 ##   Any change is drawn straight away. (A hat moves with what it sits on: with the pictures of a
 ##   picture character, and with the head of a drawn one, which drifts as below; the tip of a tall
-##   hat may then lag a pixel or so behind a slowly tilting head, so a mate with a hat is never
-##   drawn more often than without.)
+##   hat may then lag a pixel or so behind a slowly tilting head, so a mate at rest in a hat is never
+##   drawn more often than without. While the mate moves its hat sways, [HatSway]: that drifts too,
+##   added by [method MateView.picture], and is nothing once the hat has settled.)
 ## [br]- [b]Things that drift[/b]: where the feet are in the window, breathing, a head tilt, the arms.
 ##   Each is kept as the number of pixels it moves the drawing by, and the mate is drawn again
 ##   once some part of it would be [constant TOLERANCE] pixels or more from where it is on screen.

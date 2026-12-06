@@ -307,6 +307,8 @@ func _apply_layout() -> void:
 	# for that. See Fishing.pond_gap.)
 	brain.side_room = across / (2.0 * h) if reach > 0.0 else 0.0
 	view.character_height = h
+	# (A hat that sways as the mate moves stays inside this window: see MateView._add_hat.)
+	view.hat_limits = Rect2() if inside else Rect2(0.0, 0.0, _stage_w, _stage_h)
 
 
 ## Where the mate may go: the usable part of the screen it is on (as last looked up), or,
@@ -830,7 +832,8 @@ func set_paused(on: bool) -> void:
 
 ## How busy the mate is, for the frame-rate governor ([method BuddyDesktopApp.choose_frame_rate]):
 ## 2 when it moves (walking, dancing, carried, falling, sparkling, bouncing on a trampoline, a toy
-## springing up or folding away, a stick poking it, or pointed at), 1 when it rests (standing,
+## springing up or folding away, a stick poking it, or pointed at, or its hat still settling on its
+## head after it stopped: [HatSway]), 1 when it rests (standing,
 ## sitting, or fishing while it waits for a bite), 0 asleep, in bed or not (the slow "Z"s floating
 ## up do not wake the governor), and -1 while paused.
 func activity() -> int:
@@ -839,7 +842,7 @@ func activity() -> int:
 	if brain == null:
 		return 1
 	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02 \
-			or brain.toy_busy():
+			or brain.toy_busy() or view.hat_swaying():
 		return 2
 	if brain.perched() and app.perches != null and app.perches.is_moving(brain.ledge_id()):
 		return 2  # (riding along on a window being moved: every frame, to keep up with it)
