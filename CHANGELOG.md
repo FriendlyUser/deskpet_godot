@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased: the Reminders window fits a phone's screen
+
+### Fixed
+- **On a phone the calendar was cut off**: its Sunday column and the **Today** button were past
+  the right-hand edge of the screen, and so was the right side of every card. The widest card
+  needs about 520 points across, and a phone has 360 to 412; the window could only scroll up
+  and down, so the rest was lost.
+
+### New
+- **The Reminders window fits the screen.** It opens zoomed out just enough for every card to fit
+  across (80% on a 412-point phone; never zoomed out on a computer's window, where it fits as it
+  is), and stays fitted when the phone is turned.
+- **Zoom and scroll.** **−** and **+** at the top of the window zoom out and in (from 50% to 200%),
+  with the zoom shown between them; a pinch does the same on a touch screen, and so do Ctrl and
+  the mouse wheel. **Fit** fits it to the screen again. A zoom chosen by hand stays when the
+  screen turns. What is still wider than the screen now scrolls left and right as well as up
+  and down. The new labels are in all eight languages (the translations written with an AI
+  model, like the rest of them).
+
+### Checked
+- On Godot 4.8 RC 1: the headless checks (8 new: the window on a 412 by 892 screen wants 518 points across and fits at 80%,
+  fills the screen, scrolls sideways, zooms in by hand, keeps that zoom when turned, needs no
+  zooming out when it is wide enough, and zooms by a pinch within 50% to 200%), with every label
+  listed and translated.
+- The app inside a phone-sized room (`--inside`), with screenshots: the calendar cut off before,
+  whole after at 80%, and at 130% scrolled to the right.
+
 ## Unreleased: the Android app's code is shrunk, and build number 5
 
 ### Changed
