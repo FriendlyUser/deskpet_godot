@@ -98,6 +98,8 @@ var persist := true
 var version := 0
 
 var _next_id := 1
+# The text of calendars in a book that is not saved (tests).
+var _texts := {}
 
 
 # ---- The clock ----------------------------------------------------------------------------------
@@ -411,10 +413,6 @@ func _take_text(calendar: Dictionary, text: String) -> String:
 	else:
 		_texts[calendar["id"]] = text
 	return ""
-
-
-# The text of calendars in a book that is not saved (tests).
-var _texts := {}
 
 
 ## Where the calendar [param id] keeps its file.
