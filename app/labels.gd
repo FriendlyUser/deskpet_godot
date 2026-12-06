@@ -596,7 +596,6 @@ const DEFAULTS := {
 	"studio.duplicate_title": "Copy of {name}",
 	"studio.delete_confirm": "Move \"{name}\" to the recycle bin?\n{folder}",
 	"studio.read_only": "{name} lives in a read-only place. Make an editable copy first.",
-	"studio.done_created": "Created {name} in {folder}.",
 	"studio.done_renamed": "Renamed to {name}.",
 	"studio.done_deleted": "Moved {name} to the recycle bin.",
 	"studio.drop_hint": "Tip: drag pictures, GIFs, folders or ZIP files onto this window to add them.",

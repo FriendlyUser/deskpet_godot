@@ -385,7 +385,6 @@
   "studio.copy": "Copiar al portapapeles",
   "studio.delete": "Eliminar...",
   "studio.delete_confirm": "¿Mover \"{name}\" a la papelera de reciclaje?\n{folder}",
-  "studio.done_created": "Se ha creado {name} en {folder}.",
   "studio.done_deleted": "Se ha movido {name} a la papelera de reciclaje.",
   "studio.done_renamed": "Nombre cambiado a {name}.",
   "studio.drop_hint": "Consejo: arrastra imágenes, GIF, carpetas o archivos ZIP a esta ventana para agregarlos.",

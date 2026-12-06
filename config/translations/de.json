@@ -385,7 +385,6 @@
   "studio.copy": "In die Zwischenablage kopieren",
   "studio.delete": "Löschen...",
   "studio.delete_confirm": "„{name}“ in den Papierkorb verschieben?\n{folder}",
-  "studio.done_created": "{name} in {folder} erstellt.",
   "studio.done_deleted": "{name} in den Papierkorb verschoben.",
   "studio.done_renamed": "Umbenannt in {name}.",
   "studio.drop_hint": "Tipp: Ziehe Bilder, GIFs, Ordner oder ZIP-Dateien auf dieses Fenster, um sie hinzuzufügen.",

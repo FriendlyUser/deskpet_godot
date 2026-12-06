@@ -385,7 +385,6 @@
   "studio.copy": "複製到剪貼簿",
   "studio.delete": "刪除...",
   "studio.delete_confirm": "要把「{name}」移到資源回收筒嗎？\n{folder}",
-  "studio.done_created": "已在 {folder} 中建立 {name}。",
   "studio.done_deleted": "已將 {name} 移到資源回收筒。",
   "studio.done_renamed": "已重新命名為 {name}。",
   "studio.drop_hint": "提示：將圖片、GIF、資料夾或 ZIP 檔拖曳到這個視窗，即可加入。",
