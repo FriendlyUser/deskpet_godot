@@ -21,8 +21,10 @@ extends Control
 ##   ([ReminderColours]: a dot of it marks its lines here, and its note has it) and a sound
 ##   ([Sounds]: the usual one, none, one that comes with the app, or one of the user's own).
 ##   Both are chosen in the form for a new reminder, and for the one picked in a list under that
-##   list ("Its colour", "Its sound"). The sounds are left out where the build has none or this
-##   computer cannot play one.
+##   list ("Its colour", "Its sound"). Each list of colours has the eight and, last, "Custom
+##   colour...", which opens a colour picker ([method ask_custom_colour]); a colour chosen there
+##   is listed too while it is the one chosen ("Custom (#12abef)"). The sounds are left out
+##   where the build has none or this computer cannot play one.
 ## [br]- [b]When to say it[/b]: how long before an event, when on the day for an all-day event,
 ##   how long "remind me again" waits, and which day the calendar's weeks start on.
 ## [br]- [b]Who tells you[/b]: which buddy says the reminders (whichever is free, out of the
@@ -72,6 +74,9 @@ var hour_spin: SpinBox
 var minute_spin: SpinBox
 var repeat_option: OptionButton
 var link_edit: LineEdit
+## What stands in a list of colours for "Custom colour...", its last item.
+const PICK_COLOUR := "pick"
+
 ## The colour and the sound of a new reminder, and the "Play" button beside the sound. (The
 ## lists of sounds are null where there are no sounds: see [method has_sounds].)
 var colour_option: OptionButton
@@ -94,6 +99,8 @@ var teller_option: OptionButton
 var act_option: OptionButton
 var try_button: Button
 var who_status: Label
+## The colour picker of "Custom colour...", while its dialog is open (null otherwise).
+var colour_picker: ColorPicker
 var _scroll: ScrollContainer
 
 var _loading := false
@@ -107,6 +114,8 @@ var _teller_ids := PackedStringArray()  # what each of teller_option's items sta
 var _act_ids := PackedStringArray()  # and each of act_option's
 var _shown_who: Array = []  # the choices the two lists were last filled with
 var _form_sound := Sounds.USUAL  # the sound picked in the form
+var _form_colour := ReminderColours.DEFAULT  # the colour picked in the form
+var _colour_ids := {}  # for each list of colours, what each of its items stands for
 var _sound_ids := {}  # for each list of sounds, what each of its items stands for
 var _shown_sounds := {}  # and what it was last filled with
 
@@ -349,7 +358,9 @@ func _build_own(column: Container) -> void:
 	link_edit = StudioUI.line_edit("", "https://")
 	link_edit.max_length = 2000
 	StudioUI.field(card, Labels.text("remind.new_link"), link_edit, 200, 130)
-	colour_option = _colour_list(Callable())
+	colour_option = _colour_list(func(colour: String) -> void:
+		_form_colour = colour
+		_show_colour(colour_option, _form_colour))
 	StudioUI.field(card, Labels.text("remind.new_colour"), colour_option, 200, 130)
 	if has_sounds():
 		sound_option = OptionButton.new()
@@ -416,16 +427,93 @@ func has_sounds() -> bool:
 	return Sounds.offered()
 
 
-# A list of the colours, each with its dot. [param chosen], if any, is called with the id of
-# the one the user picks.
+# A list of the colours, each with its dot, and "Custom colour..." last. [param chosen] is
+# called with the colour the user picks ([method ReminderColours.is_choice]): one of the eight
+# straight away, one of their own once they have chosen it in the colour picker.
 func _colour_list(chosen: Callable) -> OptionButton:
 	var list := OptionButton.new()
-	for id in ReminderColours.ids():
-		list.add_icon_item(ReminderColours.dot(id), ReminderColours.shown_name(id))
+	list.set_meta("chosen", chosen)
+	_show_colour(list, ReminderColours.DEFAULT)
 	list.item_selected.connect(func(index: int) -> void:
-		if not _loading and chosen.is_valid() and index >= 0 and index < ReminderColours.ids().size():
-			chosen.call(ReminderColours.ids()[index]))
+		var ids: PackedStringArray = _colour_ids.get(list, PackedStringArray())
+		if _loading or index < 0 or index >= ids.size():
+			return
+		if ids[index] == PICK_COLOUR:
+			ask_custom_colour(list)
+		else:
+			chosen.call(ids[index]))
 	return list
+
+
+# Fills [param list], a list of colours, and picks [param chosen] in it: the eight, then
+# [param chosen] if it is a colour of the user's own, then "Custom colour...". (Only when what
+# it shows has changed: a list that is open would close under the pointer.)
+func _show_colour(list: OptionButton, chosen: String) -> void:
+	chosen = ReminderColours.checked(chosen)
+	var ids := ReminderColours.ids()
+	if ReminderColours.is_custom(chosen):
+		ids.append(chosen)
+	ids.append(PICK_COLOUR)
+	if _colour_ids.get(list) == ids and colour_picked_in(list) == chosen:
+		return
+	var was := _loading
+	_loading = true
+	list.clear()
+	for id in ids:
+		if id == PICK_COLOUR:
+			list.add_item(Labels.text("remind.colour_pick"))
+		else:
+			list.add_icon_item(ReminderColours.dot(id), ReminderColours.shown_name(id))
+	_colour_ids[list] = ids
+	list.select(ids.find(chosen))
+	_loading = was
+
+
+## The colour picked in [param list] (one of the lists of colours here);
+## [constant ReminderColours.DEFAULT] if it has none.
+func colour_picked_in(list: OptionButton) -> String:
+	var ids: PackedStringArray = _colour_ids.get(list, PackedStringArray())
+	if list == null or list.selected < 0 or list.selected >= ids.size() or ids[list.selected] == PICK_COLOUR:
+		return ReminderColours.DEFAULT
+	return ids[list.selected]
+
+
+## "Custom colour..." in [param list] (one of the lists of colours here): puts the list back to
+## the colour it had, and opens the colour picker, starting at that colour. OK there chooses the
+## colour picked ([method take_custom_colour]); Cancel leaves everything as it was.
+func ask_custom_colour(list: OptionButton) -> void:
+	var before := _colour_before(list)
+	var was := _loading
+	_loading = true
+	list.select((_colour_ids.get(list, PackedStringArray()) as PackedStringArray).find(before))
+	_loading = was
+	if colour_picker != null and is_instance_valid(colour_picker) and not colour_picker.get_parent().is_queued_for_deletion():
+		return  # (one at a time)
+	var picker := StudioUI.ask_colour(self, Labels.text("remind.colour_pick_title"), ReminderColours.colour(before),
+		func(picked: Color) -> void: take_custom_colour(list, picked))
+	colour_picker = picker
+	picker.tree_exiting.connect(func() -> void:
+		if colour_picker == picker:
+			colour_picker = null)
+
+
+## Chooses [param picked], a colour of the user's own, in [param list] (one of the lists of
+## colours here): what OK in the colour picker does.
+func take_custom_colour(list: OptionButton, picked: Color) -> void:
+	var chosen: Callable = list.get_meta("chosen", Callable())
+	if chosen.is_valid() and not list.disabled:
+		chosen.call(ReminderColours.custom(picked))
+
+
+# The colour [param list] stands at, whatever item the user has just clicked in it: the form's
+# own, or that of the reminder or the calendar picked.
+func _colour_before(list: OptionButton) -> String:
+	if list == colour_option:
+		return _form_colour
+	if book == null:
+		return ReminderColours.DEFAULT
+	var entry := book.find(_picked_own()) if list == own_colour_option else book.find_calendar(_picked_calendar())
+	return ReminderColours.checked(entry.get("colour"))
 
 
 # [param list], a list of sounds, with a "Play" button beside it that plays the one picked.
@@ -488,7 +576,7 @@ func _show_looks() -> void:
 		var colours: OptionButton = pair[1]
 		var sounds: OptionButton = pair[2]
 		colours.disabled = entry.is_empty()
-		colours.select(maxi(0, ReminderColours.ids().find(ReminderColours.checked(entry.get("colour")))))
+		_show_colour(colours, ReminderColours.checked(entry.get("colour")))
 		if sounds != null:
 			sounds.disabled = entry.is_empty()
 			(sounds.get_parent().get_child(1) as Button).disabled = entry.is_empty()
@@ -757,8 +845,8 @@ func add_from_form() -> String:
 	if link == "https://" or link == "http://":
 		link = ""
 	var result := {"problem": "bad_link", "id": ""}
-	var look := {"colour": ReminderColours.ids()[clampi(colour_option.selected, 0, ReminderColours.ids().size() - 1)],
-		"sound": _form_sound}
+	_form_colour = colour_picked_in(colour_option)
+	var look := {"colour": _form_colour, "sound": _form_sound}
 	if link == "" or IcsReader.web_link(link) == link:
 		if kind == "date":
 			var date := IcsReader.date_of_day(_form_day())

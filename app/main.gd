@@ -196,6 +196,7 @@ func _ready() -> void:
 	# Android try-out in CI, Godot 4.8), and the frame-rate cap already keeps the room calm.
 	OS.low_processor_usage_mode = not Platform.is_mobile()
 	Platform.interface_scale = settings.ui_scale
+	Sounds.chosen = settings.sounds_folder
 	_watch_settings()
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
@@ -686,11 +687,19 @@ func _set_up_main_window() -> void:
 
 
 ## The app's own window becomes a room that every mate lives in (see [Platform]). On a
-## computer (--inside) it is an ordinary window the shape of a phone.
+## computer (--inside) it is an ordinary window the shape of a phone; in a browser it is the
+## page, whatever size that is.
 func _set_up_room() -> void:
 	var root := get_window()
 	root.transparent_bg = false
-	if not Platform.is_mobile():
+	if Platform.in_browser():
+		# The browser's zoom, and a move to another screen, change how many pixels make one of
+		# the page's: the page changes size then, which is when to ask again.
+		root.size_changed.connect(func() -> void:
+			var scale := Platform.ui_scale()
+			if not is_equal_approx(root.content_scale_factor, scale):
+				root.content_scale_factor = scale)
+	elif not Platform.is_mobile():
 		# Phone-shaped with --inside; the shape of the screen in a Steam Deck's gaming mode.
 		var shape := Vector2i(1280, 800) if Platform.in_gaming_mode() else Vector2i(412, 892)
 		StudioUI.make_window_ordinary(root, Labels.app_name(), shape, false)
@@ -1382,11 +1391,12 @@ func close_reminders() -> void:
 
 ## Passes on the settings that something other than [AppSettings] has to know about: the
 ## tempo to the clock, the frame rate and the interface size, "always on top" and the taskbar to
-## the windows, and the language to [Labels]. (The rest are read from [member settings] as they
+## the windows, the folder of the user's own sounds to [Sounds], and the language to [Labels]. (The rest are read from [member settings] as they
 ## are needed.) Called after any setting changed ([signal AppSettings.changed]).
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
+	Sounds.chosen = settings.sounds_folder
 	_update_frame_rate()
 	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
 		Platform.interface_scale = settings.ui_scale

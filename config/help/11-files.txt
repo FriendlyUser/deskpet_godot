@@ -27,7 +27,7 @@ These are the real folders on this computer:
 @end
 @if sounds
 @if reminders timers break_reminders
-- the `sounds` folder: your own sounds, the files you added on the **Sounds** card of the *Settings* page.
+- the `sounds` folder: your own sounds, the files you added on the **Sounds** card of the *Settings* page. (If you chose another folder for your sounds on that card, they are read from there instead, and {app} never removes or replaces a file in it.)
 @end
 @end
 @if steam_workshop

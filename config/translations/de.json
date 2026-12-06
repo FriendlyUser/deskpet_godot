@@ -796,5 +796,17 @@
   "remind.colour_teal": "Türkis",
   "remind.colour_blue": "Blau",
   "remind.colour_purple": "Lila",
-  "remind.colour_pink": "Rosa"
+  "remind.colour_pink": "Rosa",
+  "remind.colour_custom": "Eigene ({hex})",
+  "remind.colour_pick": "Eigene Farbe...",
+  "remind.colour_pick_title": "Eigene Farbe",
+  "settings.sound_problem_exists": "Im Ordner gibt es schon einen Ton mit diesem Namen: Er wurde so gelassen, wie er ist.",
+  "settings.sound_folder": "Deine eigenen Töne werden aus diesem Ordner gelesen:",
+  "settings.sound_folder_gone": "Der Ordner, den du gewählt hast, ist nicht da: {path}. Bis er wieder da ist, wird der Standardordner verwendet.",
+  "settings.sound_choose_folder": "Ordner wählen...",
+  "settings.sound_choose_folder_title": "Ordner für deine eigenen Töne wählen",
+  "settings.sound_scan": "Neu einlesen",
+  "settings.sound_scanned": "Töne im Ordner: {count}.",
+  "settings.sound_folder_problem": "Dieser Ordner kann nicht verwendet werden.",
+  "settings.sound_chosen_note": "Die Dateien in einem Ordner, den du gewählt hast, gehören dir: Die App liest sie nur und entfernt oder ersetzt nie eine."
 }

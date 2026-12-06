@@ -796,5 +796,17 @@
   "remind.colour_teal": "青色",
   "remind.colour_blue": "藍色",
   "remind.colour_purple": "紫色",
-  "remind.colour_pink": "粉紅色"
+  "remind.colour_pink": "粉紅色",
+  "remind.colour_custom": "自訂（{hex}）",
+  "remind.colour_pick": "自訂顏色...",
+  "remind.colour_pick_title": "自訂顏色",
+  "settings.sound_problem_exists": "資料夾裡已經有同名的音效：已保持原樣。",
+  "settings.sound_folder": "你自己的音效會從這個資料夾讀取：",
+  "settings.sound_folder_gone": "找不到你選擇的資料夾：{path}。在它恢復之前，會使用預設資料夾。",
+  "settings.sound_choose_folder": "選擇資料夾...",
+  "settings.sound_choose_folder_title": "選擇存放你自己音效的資料夾",
+  "settings.sound_scan": "重新掃描",
+  "settings.sound_scanned": "資料夾裡的音效：{count} 個。",
+  "settings.sound_folder_problem": "無法使用這個資料夾。",
+  "settings.sound_chosen_note": "你選擇的資料夾裡的檔案屬於你：應用程式只會讀取它們，絕不會移除或取代其中任何一個。"
 }

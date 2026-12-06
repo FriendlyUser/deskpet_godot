@@ -796,5 +796,17 @@
   "remind.colour_teal": "청록",
   "remind.colour_blue": "파랑",
   "remind.colour_purple": "보라",
-  "remind.colour_pink": "분홍"
+  "remind.colour_pink": "분홍",
+  "remind.colour_custom": "사용자 지정({hex})",
+  "remind.colour_pick": "사용자 지정 색상...",
+  "remind.colour_pick_title": "사용자 지정 색상",
+  "settings.sound_problem_exists": "폴더에 같은 이름의 소리가 이미 있어요. 그대로 두었어요.",
+  "settings.sound_folder": "내 소리를 읽어 오는 폴더:",
+  "settings.sound_folder_gone": "선택한 폴더가 없어요: {path}. 다시 생길 때까지 기본 폴더를 사용해요.",
+  "settings.sound_choose_folder": "폴더 선택...",
+  "settings.sound_choose_folder_title": "내 소리를 둘 폴더 선택",
+  "settings.sound_scan": "다시 검색",
+  "settings.sound_scanned": "폴더에 있는 소리: {count}개.",
+  "settings.sound_folder_problem": "그 폴더는 사용할 수 없어요.",
+  "settings.sound_chosen_note": "직접 선택한 폴더의 파일은 내 것이에요. 앱은 읽기만 하고, 제거하거나 바꾸지 않아요."
 }

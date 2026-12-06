@@ -358,6 +358,31 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 		"a sound that is not stopped ends by itself, and the copy that played it quits (%.1f s); the app itself keeps the Dummy audio driver"
 			% ((Time.get_ticks_msec() - sound_began) / 1000.0))
 
+	# One of the user's own, from a folder they chose: the copy is started with that file's own path.
+	var chosen := OS.get_user_data_dir().path_join("_tour sounds")
+	DirAccess.make_dir_recursive_absolute(chosen)
+	var bell := FileAccess.open(chosen.path_join("Tour bell.wav"), FileAccess.WRITE)
+	bell.store_buffer(FileAccess.get_file_as_bytes("res://sounds/chime.wav"))
+	bell.close()
+	_app.settings.sounds_folder = chosen
+	_app.settings.save()
+	sound_began = Time.get_ticks_msec()
+	tried = _app.sound_player().try_out("file:Tour bell.wav") > 0
+	copy = int(_app.sound_player().get("_helper"))
+	began = copy > 0 and OS.is_process_running(copy)
+	var own_path := str(_app.sound_player().last.get("path"))
+	ended = await _until(func() -> bool: return not _app.sound_player().playing(), 20.0)
+	_check(Sounds.chosen == chosen and Sounds.own_files() == PackedStringArray(["Tour bell.wav"]) and tried and began and ended
+		and own_path == chosen.path_join("Tour bell.wav"),
+		"with a folder of the user's own sounds chosen, a sound in it is played by a copy of the app too (%.1f s): %s"
+			% [(Time.get_ticks_msec() - sound_began) / 1000.0, own_path.get_file()])
+	_app.settings.sounds_folder = ""
+	_app.settings.save()
+	DirAccess.remove_absolute(chosen.path_join("Tour bell.wav"))
+	DirAccess.remove_absolute(chosen)
+	_check(Sounds.chosen == "" and Sounds.folder_in_use() == Sounds.folder and _app.sound_player().resolve("file:Tour bell.wav") == "chime",
+		"and back in the usual folder, what was set to play it plays the usual sound")
+
 	# A focus session, fast-forwarded: the break call, then the call back, and a click to go on.
 	await _wait(0.5)
 	var focus := timers.start_focus(brain)
@@ -1181,6 +1206,33 @@ func _run() -> void:
 		"with this month, what is coming up, and the reminder just made: %s" % view.month_label.text)
 	if _shots != "":
 		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_window.png"))
+	# "Custom colour..." in the form: Godot's colour picker, in a window of its own.
+	var colours := view.colour_option
+	colours.select(colours.item_count - 1)
+	colours.item_selected.emit(colours.item_count - 1)
+	var picker := view.colour_picker
+	var colour_dialog := picker.get_parent() as ConfirmationDialog if picker != null else null
+	_check(colours.get_item_text(colours.item_count - 1) == Labels.text("remind.colour_pick") and picker != null and colour_dialog != null
+		and await _until(func() -> bool: return colour_dialog.visible and _on_screen(colour_dialog) > 0.9, 5.0)
+		and not picker.edit_alpha and colours.selected == 0,
+		"\"Custom colour...\" opens the colour picker in a window of its own, whole on the screen")
+	if colour_dialog != null:
+		picker.color = Color("12abef")
+		if _shots != "":
+			await _wait(0.4)
+			colour_dialog.get_texture().get_image().save_png(_shots.path_join("reminders_colour_picker.png"))
+		colour_dialog.get_ok_button().pressed.emit()
+	_check(await _until(func() -> bool: return view.colour_picker == null, 3.0) and view.colour_picked_in(colours) == "#12abef"
+		and colours.get_item_text(colours.selected) == Labels.text("remind.colour_custom", {"hex": "#12abef"})
+		and colours.get_item_icon(colours.selected) == ReminderColours.dot("#12abef"),
+		"and OK chooses the colour picked: the list shows it, with its dot (%s)" % colours.get_item_text(colours.selected))
+	if _shots != "":
+		(view.get("_scroll") as ScrollContainer).ensure_control_visible(colours)
+		await _wait(0.4)
+		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_custom_colour.png"))
+		(view.get("_scroll") as ScrollContainer).scroll_vertical = 0
+	colours.select(0)
+	colours.item_selected.emit(0)
 	# "Who tells you": a little dance is picked, and "Try it now" pressed with a real click.
 	var offered: PackedStringArray = view.get("_teller_ids")
 	_check(view.teller_option.selected == 0 and view.act_option.selected == 0 and offered.has(stage.character.id)

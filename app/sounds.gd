@@ -5,7 +5,7 @@ extends Node
 ##
 ## [b]Which sound.[/b] Four come with the app ([constant BUILT_IN]): a chime, an alarm clock,
 ## someone eating (for a meal) and a lullaby (for bedtime). The user can add their own: WAV, Ogg
-## Vorbis and MP3 files kept in [member folder] ([method add_file], or dropped into the folder by
+## Vorbis and MP3 files kept in a folder ([method add_file], or dropped into the folder by
 ## hand). Wherever a sound is chosen, the choice is kept as one word ([method is_choice]):
 ## [br]- [constant USUAL] (""): the usual sound for that kind of thing, chosen on the Settings
 ##   page ([member AppSettings.reminder_sound], [member AppSettings.timer_sound],
@@ -15,6 +15,16 @@ extends Node
 ## [br]- [constant OWN] and a file's name ("file:Gong.ogg") for one of the user's own.
 ## A sound of the user's own whose file has gone is played as the usual one, and failing that as
 ## the one the app starts with ([constant DEFAULTS]).
+##
+## [b]Which folder.[/b] The user's own sounds are in [member folder], beside the settings, unless
+## they chose a folder of their own on the Settings page ([member chosen], kept as
+## [member AppSettings.sounds_folder]): then they are read from that one instead
+## ([method folder_in_use]), the files at its top only, the same kinds of file and the same
+## limits. The files in a folder the user chose are theirs: the app never deletes one
+## ([method remove_file]) and never writes over one ([method add_file]). A chosen folder that
+## is not there (a drive that is unplugged, a folder that was moved) is not used: the usual one
+## is, until it is back ([method chosen_gone]). A reminder set to play a file that is not in the
+## folder in use plays the usual sound, as for any file that has gone.
 ##
 ## [b]When.[/b] [method play] plays only while sounds are switched on ([member AppSettings.sounds],
 ## and the build has them: see [Features]) and the volume is above nothing
@@ -51,6 +61,8 @@ const FILE_KINDS := ["wav", "ogg", "mp3"]
 const MOST_FILE_BYTES := 10 * 1024 * 1024
 const MOST_OWN := 50
 const MOST_CHOICE := 140
+## The longest path a folder of the user's choice can have, in characters.
+const MOST_FOLDER := 1000
 ## The volumes offered on the Settings page, in percent, and what a new copy of the app has.
 const VOLUMES := [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 const DEFAULT_VOLUME := 70
@@ -59,8 +71,12 @@ const DEFAULT_VOLUME := 70
 const DRIVERS := {"Windows": "WASAPI", "macOS": "CoreAudio", "Linux": "PulseAudio", "FreeBSD": "PulseAudio",
 	"NetBSD": "PulseAudio", "OpenBSD": "PulseAudio", "BSD": "PulseAudio"}
 
-## Where the user's own sounds are kept. (Tests point this somewhere else.)
+## Where the user's own sounds are kept unless they chose another folder: the usual folder,
+## beside the settings. (Tests point this somewhere else.)
 static var folder := "user://sounds"
+## The folder the user chose for their own sounds, or "" for the usual one ([member folder]).
+## The app keeps this in step with [member AppSettings.sounds_folder].
+static var chosen := ""
 ## For tests: everything goes on as if sounds were played, but none is, and no copy of the app
 ## is started. (The same holds, whatever this says, in a copy of the app run without a screen:
 ## nobody is there to hear it. See [method heard].)
@@ -124,10 +140,44 @@ static func offered() -> bool:
 	return Features.in_build("sounds") and can_play() and not kinds_in_build().is_empty()
 
 
-## The names of the user's own sound files, in alphabetical order (at most [constant MOST_OWN]).
+## [param value] as a folder of the user's choice: a whole path ("/home/me/Sounds",
+## "C:/Users/me/Sounds") of at most [constant MOST_FOLDER] characters, or "" (the usual folder)
+## for anything else. The folder need not be there: it may come back.
+static func checked_folder(value: Variant) -> String:
+	if not value is String:
+		return ""
+	var path := (value as String).strip_edges()
+	if path == "" or path.length() > MOST_FOLDER or not path.is_absolute_path():
+		return ""
+	for at in range(path.length()):
+		if path.unicode_at(at) < 32:
+			return ""
+	return path
+
+
+## True while the user's own sounds are read from a folder they chose ([member chosen]), which
+## is there.
+static func in_chosen_folder() -> bool:
+	return chosen != "" and DirAccess.dir_exists_absolute(chosen)
+
+
+## True if the user chose a folder that is not there (any more): the usual folder is used until
+## it is back.
+static func chosen_gone() -> bool:
+	return chosen != "" and not DirAccess.dir_exists_absolute(chosen)
+
+
+## The folder the user's own sounds are read from: the one they chose while it is there, the
+## usual one otherwise.
+static func folder_in_use() -> String:
+	return chosen if in_chosen_folder() else folder
+
+
+## The names of the user's own sound files (those at the top of [method folder_in_use]), in
+## alphabetical order (at most [constant MOST_OWN]). Reads the folder each time it is asked.
 static func own_files() -> PackedStringArray:
 	var out := PackedStringArray()
-	var access := DirAccess.open(folder)
+	var access := DirAccess.open(folder_in_use())
 	if access == null:
 		return out
 	for file in access.get_files():
@@ -196,17 +246,20 @@ static func path_of(choice: String) -> String:
 	if BUILT_IN.has(choice):
 		return "res://sounds/%s.wav" % choice
 	if choice.begins_with(OWN) and is_choice(choice):
-		var path := folder.path_join(choice.substr(OWN.length()))
+		var path := folder_in_use().path_join(choice.substr(OWN.length()))
 		return path if FileAccess.file_exists(path) else ""
 	return ""
 
 
 # ---- The user's own sounds ----------------------------------------------------------------------
 
-## Copies the sound file at [param path] into [member folder], so that it can be chosen. Returns
-## {"problem", "choice"}: "problem" is "" or one of "kind" (not a WAV, Ogg or MP3 file),
-## "too_big", "unreadable" (it cannot be read as a sound), "too_many", "not_saved"; "choice" is
-## what to keep to choose it ("file:Gong.ogg"). A file of the same name is replaced.
+## Copies the sound file at [param path] into the folder in use ([method folder_in_use]), so
+## that it can be chosen. Returns {"problem", "choice"}: "problem" is "" or one of "kind" (not a
+## WAV, Ogg or MP3 file), "too_big", "unreadable" (it cannot be read as a sound), "too_many",
+## "exists", "not_saved"; "choice" is what to keep to choose it ("file:Gong.ogg"). In the usual
+## folder a file of the same name is replaced. In a folder the user chose it never is: if a
+## different file of that name is there, that one is left as it is and the problem is "exists"
+## (the same file, such as one added from that very folder, is fine, and nothing is written).
 ## [param called] is the file's name where its path does not say (a phone's file picker hands
 ## back an address with only a number in it: see [method Platform.content_name]).
 static func add_file(path: String, called: String = "") -> Dictionary:
@@ -235,8 +288,14 @@ static func add_file(path: String, called: String = "") -> Dictionary:
 	if not known.has(name) and known.size() >= MOST_OWN:
 		failed["problem"] = "too_many"
 		return failed
-	DirAccess.make_dir_recursive_absolute(folder)
-	var saved := FileAccess.open(folder.path_join(name), FileAccess.WRITE)
+	var into := folder_in_use()
+	if in_chosen_folder() and FileAccess.file_exists(into.path_join(name)):
+		if not _holds(into.path_join(name), bytes):
+			failed["problem"] = "exists"
+			return failed
+		return {"problem": "", "choice": OWN + name}
+	DirAccess.make_dir_recursive_absolute(into)
+	var saved := FileAccess.open(into.path_join(name), FileAccess.WRITE)
 	if saved == null:
 		failed["problem"] = "not_saved"
 		return failed
@@ -245,10 +304,19 @@ static func add_file(path: String, called: String = "") -> Dictionary:
 	return {"problem": "", "choice": OWN + name}
 
 
-## Deletes one of the user's own sounds (by its file's name). Returns false if it was not there.
-## What was set to play it plays the usual sound from then on.
+# True if the file at [param path] holds exactly [param bytes].
+static func _holds(path: String, bytes: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() != bytes.size():
+		return false
+	return file.get_buffer(bytes.size()) == bytes
+
+
+## Deletes one of the user's own sounds (by its file's name) from the usual folder. Returns
+## false if it was not there, and always in a folder the user chose: the files there are theirs,
+## and the app deletes none of them. What was set to play it plays the usual sound from then on.
 static func remove_file(name: String) -> bool:
-	if not is_choice(OWN + name) or not FileAccess.file_exists(folder.path_join(name)):
+	if in_chosen_folder() or not is_choice(OWN + name) or not FileAccess.file_exists(folder.path_join(name)):
 		return false
 	return DirAccess.remove_absolute(folder.path_join(name)) == OK
 

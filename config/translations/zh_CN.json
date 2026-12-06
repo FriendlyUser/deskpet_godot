@@ -796,5 +796,17 @@
   "remind.colour_teal": "青色",
   "remind.colour_blue": "蓝色",
   "remind.colour_purple": "紫色",
-  "remind.colour_pink": "粉色"
+  "remind.colour_pink": "粉色",
+  "remind.colour_custom": "自定义（{hex}）",
+  "remind.colour_pick": "自定义颜色...",
+  "remind.colour_pick_title": "自定义颜色",
+  "settings.sound_problem_exists": "文件夹里已经有同名的声音：已保持原样。",
+  "settings.sound_folder": "你自己的声音从这个文件夹读取：",
+  "settings.sound_folder_gone": "找不到你选择的文件夹：{path}。在它恢复之前，会使用默认文件夹。",
+  "settings.sound_choose_folder": "选择文件夹...",
+  "settings.sound_choose_folder_title": "选择存放你自己声音的文件夹",
+  "settings.sound_scan": "重新扫描",
+  "settings.sound_scanned": "文件夹里的声音：{count} 个。",
+  "settings.sound_folder_problem": "无法使用这个文件夹。",
+  "settings.sound_chosen_note": "你选择的文件夹里的文件属于你：应用只读取它们，绝不会移除或替换其中任何一个。"
 }
