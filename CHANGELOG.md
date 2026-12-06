@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased: the Android app's code is shrunk, and build number 5
+
+### Changed
+- **The Android app's Java code is shrunk by R8**, which Google Play recommends for every app:
+  the Android preset now has `gradle_build/minification=true`. Godot's Gradle build then leaves
+  out the classes the app never uses and shortens the names of the rest. The bundle's code goes
+  from 5.15 MB (3905 classes) to 0.59 MB (647 classes). The engine itself, the pictures and the
+  sounds are untouched, so the download is about a megabyte smaller and no more: nearly all of
+  it is the buddies' sprite sheets, which are already packed as small as they go without
+  looking worse.
+- **What the app reaches by name is kept by name.** Godot's own rules keep the engine's
+  classes, and the notification library's rules (`native/phone_notify/proguard.txt`, written
+  for this day) keep `com.friendlyuser.buddynotify`, which the app finds through
+  `JavaClassWrapper`. The library is not changed.
+- **The bundle carries its own mapping file** (`proguard.map`), so Google Play can turn the
+  shortened names in a crash report back into the real ones. Nothing has to be uploaded by hand.
+- **Build number 5** for the phone apps (`version/code` of the Android preset, and
+  `application/version` of the iOS one), still version 1.5.0. Build number 4 is the one Google
+  Play published on 6 December 2026.
+
+### Checked
+- In a bundle built by the Mobile apps workflow: the three notification classes and Godot's are
+  still in the code under their own names, the native libraries are the very files of build
+  number 4, and the bundle is signed with the upload key.
+- The automatic build tries the shrunk app on an emulated phone as before: the room, Settings,
+  adding a character, and a reminder's notification, which is the part that goes through the
+  kept classes.
+
+### Not checked
+- **On a real phone.** The emulated phone is an x86-64 one; nobody has run this build on an ARM
+  phone.
+
 ## Unreleased: any colour for a reminder, and a folder of your own for your sounds
 
 ### Added

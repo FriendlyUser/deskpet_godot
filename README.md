@@ -1000,7 +1000,10 @@ paths in Editor Settings > Export > Android, choose **Project > Install Android 
 once, then export the **Android** preset. The preset uses Godot's Gradle build, which is what takes
 the reminders' notification library into the app (`addons/phone_notify.aar`, about 6 KB, built
 from [native/phone_notify](native/phone_notify/README.md)); Android asks the user's leave to show
-notifications, the app's one permission, the first time there is a reminder to notify of. Its
+notifications, the app's one permission, the first time there is a reminder to notify of. The
+preset also has `gradle_build/minification` on, so R8 shrinks the app's Java code (about 5 MB
+down to 0.6 MB) and puts its mapping file into the bundle for Google Play's crash reports;
+the classes the app reaches by name are kept by Godot's rules and the library's own. Its
 `package/unique_name` is `com.friendlyuser.pocketbuddies`, the app's identifier on Google Play;
 if you ship an app of your own, change it to yours first. The automatic build does all of this
 and attaches `BuddyStudioDesktop-android.apk`. It is signed with the repository's own key when
