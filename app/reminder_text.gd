@@ -39,6 +39,12 @@ static func calendar(week_start: int = 1) -> Calendar:
 	return _calendar
 
 
+# The calendar as it was last asked for: its weeks start on the day they did then (Monday, if it
+# was never asked for).
+static func _same_calendar() -> Calendar:
+	return calendar(_calendar.first_weekday if _calendar != null else 1)
+
+
 ## Lets go of the calendar (when the app quits, or the tests are done with it).
 static func forget() -> void:
 	_calendar = null
@@ -73,14 +79,18 @@ static func day(time: int, now: int) -> String:
 ## The date [param time] is on: "Mon 14 December", or with [param with_year] "Mon 14 December 2026".
 static func date(time: int, with_year: bool = false) -> String:
 	var p := IcsReader.parts(time)
-	return calendar(_calendar.first_weekday if _calendar != null else 1).get_date_formatted(p["year"], p["month"], p["day"],
+	return _same_calendar().get_date_formatted(p["year"], p["month"], p["day"],
 		Labels.text("remind.date_year" if with_year else "remind.date"))
 
 
 ## A month and its year: "December 2026".
 static func month(year: int, month_number: int) -> String:
-	return calendar(_calendar.first_weekday if _calendar != null else 1).get_date_formatted(year, month_number, 1,
-		Labels.text("remind.month_year"))
+	return _same_calendar().get_date_formatted(year, month_number, 1, Labels.text("remind.month_year"))
+
+
+# A day and a time of day: "Today 14:30".
+static func _day_and_clock(time: int, now: int) -> String:
+	return "%s %s" % [day(time, now), clock(time)]
 
 
 ## When [param what] (one of [method ReminderBook.occurrences]) happens, seen from [param now]:
@@ -94,7 +104,7 @@ static func when(what: Dictionary, now: int) -> String:
 			return Labels.text("remind.all_day_until", {"day": day(start, now), "last": day(last, now)})
 		return Labels.text("remind.all_day", {"day": day(start, now)})
 	if end <= start:
-		return "%s %s" % [day(start, now), clock(start)]
+		return _day_and_clock(start, now)
 	if IcsReader.floor_div(end, IcsReader.DAY) == IcsReader.floor_div(start, IcsReader.DAY):
 		return "%s %s - %s" % [day(start, now), clock(start), clock(end)]
 	return "%s %s - %s %s" % [day(start, now), clock(start), day(end, now), clock(end)]
@@ -129,10 +139,10 @@ static func summary(reminder: Dictionary, now: int, clock_bias: int) -> String:
 		var rings := int(reminder["due"]) + clock_bias
 		var length := Labels.text("remind.minutes", {"minutes": int(reminder["minutes"])})
 		if reminder["repeat"]:
-			return Labels.text("remind.summary_every", {"length": length, "next": "%s %s" % [day(rings, now), clock(rings)]})
-		return Labels.text("remind.summary_once", {"next": "%s %s" % [day(rings, now), clock(rings)]})
+			return Labels.text("remind.summary_every", {"length": length, "next": _day_and_clock(rings, now)})
+		return Labels.text("remind.summary_once", {"next": _day_and_clock(rings, now)})
 	var at := int(reminder["at"])
 	if reminder["repeat"] == "none":
-		return "%s %s" % [day(at, now), clock(at)]
+		return _day_and_clock(at, now)
 	return Labels.text("remind.summary_repeat", {"time": clock(at), "repeat": repeat_name(reminder["repeat"]),
 		"from": date(at, IcsReader.parts(at)["year"] != IcsReader.parts(now)["year"])})
