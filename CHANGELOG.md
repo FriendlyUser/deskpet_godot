@@ -31,6 +31,7 @@
   stands; nothing more once the note is answered; a move the buddy does not have is one hop.
 - Each fails with its part of the change undone (6 ways tried).
 - Not seen on a real screen.
+
 ## Unreleased: a shorter right-click menu, with reminders first
 
 ### Changed
@@ -55,6 +56,7 @@
   (the help can show a point under a point now), and the other pages give the new paths, such as
   **Play > Give a treat**. The new names are in all eight languages.
 
+## Unreleased: no more "Let every click through"
 
 ### Removed
 - **"Let every click through" is gone**, from a mate's menu, the tray icon's menu and the
