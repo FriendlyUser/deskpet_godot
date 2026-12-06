@@ -163,6 +163,8 @@
   "help.about_licenses": "Die Lizenzen der Godot-Engine und der anderen Open-Source-Bestandteile, aus denen {app} besteht, findest du auf der Seite „Open-Source-Lizenzen“.",
   "help.about_made_by": "Erstellt von",
   "help.about_more": "Für weitere Infos, Fragen, Ideen oder maßgeschneiderte Buddys schreibe eine E-Mail an {email}.",
+  "help.about_privacy_heading": "Datenschutz",
+  "help.about_privacy": "{app} hat kein Konto, keine Werbung und kein Tracking, und nichts, was du tust, verlässt dein Handy. Die Datenschutzerklärung findest du unter {link}.",
   "help.about_thanks": "Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana, Mochi und Panda sind Originalfiguren, die für {app} entworfen wurden. Sherlock, Dracula und Frankie sind Chibi-Versionen gemeinfreier Figuren aus den Geschichten von Arthur Conan Doyle, Bram Stoker und Mary Shelley. {app} wurde mit der Godot-Engine entwickelt.",
   "help.about_thanks_heading": "Danke",
   "help.about_title": "Info und Credits",

@@ -5098,6 +5098,19 @@ func _test_help() -> void:
 	var about: Dictionary = pages[pages.size() - 1]
 	_check(about["id"] == HelpPages.ABOUT_ID and str(about["text"]).contains(Credits.AUTHOR)
 		and str(about["text"]).contains("[url=mailto:%s]" % Credits.EMAIL), "the last page is About and credits, with the author and a link to e-mail them")
+	# The privacy policy is linked in the Android app, the build it is written for, and only there.
+	Credits.privacy_policy_for_tests = true
+	var android_about := str(HelpPages.about_page(HelpPages.placeholders())["text"])
+	Credits.privacy_policy_for_tests = false
+	var desktop_about := str(HelpPages.about_page(HelpPages.placeholders())["text"])
+	Credits.privacy_policy_for_tests = null
+	var privacy_link := "[url=%s]%s[/url]" % [Credits.PRIVACY_URL, Credits.PRIVACY_URL]
+	_check(android_about.contains(privacy_link) and android_about.contains(Labels.text("help.about_privacy_heading"))
+		and not desktop_about.contains(Credits.PRIVACY_URL) and not desktop_about.contains(Labels.text("help.about_privacy_heading")),
+		"the Android app's About page links its privacy policy; the other builds', which it does not cover, do not")
+	_check(Credits.PRIVACY_URL.begins_with("https://") and not Credits.PRIVACY_URL.contains("deskpet_godot")
+		and FileAccess.get_file_as_string("res://privacy.html").contains("href=\"%s\"" % Credits.PRIVACY_URL),
+		"its address is outside this repository, which may be made private, and privacy.html names it as the page's real home")
 	_check(HelpPages.to_bbcode("**Bold** and `code` and [a link](https://x.y)") == "[b]Bold[/b] and [code][color=%s]code[/color][/code] and [url=https://x.y]a link[/url]" % HelpPages.CODE_COLOR,
 		"bold, code and links")
 	_check(HelpPages.to_bbcode("a point [x, y]") == "a point [lb]x, y[rb]", "stray brackets are shown, not read as tags")

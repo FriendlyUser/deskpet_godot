@@ -50,9 +50,10 @@
 #    (The signing steps were written from Apple's and GitHub's instructions and have not been
 #    tried: this repository has no Apple certificate to try them with.)
 #
-#  Before a store takes either app, change com.example.buddystudiodesktop to an identifier of
-#  your own in export_presets.cfg: "package/unique_name" of the Android preset and
-#  "application/bundle_identifier" of the iOS preset. See docs/CUSTOMIZING.md > Builds.
+#  The Android app is com.friendlyuser.pocketbuddies ("package/unique_name" of the Android
+#  preset), "Pocket Buddies: Virtual Pet" on Google Play. Before the App Store takes the iOS
+#  app, change its com.example.buddystudiodesktop ("application/bundle_identifier" of the iOS
+#  preset in export_presets.cfg) to an identifier of your own. See docs/CUSTOMIZING.md > Builds.
 #
 #  Nothing is uploaded to a store from here.
 #

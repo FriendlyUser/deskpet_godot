@@ -163,6 +163,8 @@
   "help.about_licenses": "构成 {app} 的 Godot 引擎及其他开源组件的许可证，请见“开源许可证”页面。",
   "help.about_made_by": "制作者",
   "help.about_more": "如需了解更多信息、提出问题或想法，或定制伙伴，请发送电子邮件至 {email}。",
+  "help.about_privacy_heading": "隐私",
+  "help.about_privacy": "{app} 没有账号、广告或跟踪，你的任何操作都不会离开你的手机。隐私政策请见 {link}。",
   "help.about_thanks": "Remix、Kori、Ember、Lightbulb、Pebble、Scarecrow、Jester、Lark、Rowan、Biscuit、Twiga、Kibo、Hana、Mochi 和 Panda 是为 {app} 创作的原创角色。Sherlock、Dracula 和 Frankie 是以阿瑟·柯南·道尔、布莱姆·斯托克和玛丽·雪莱作品中已进入公有领域的角色为原型的 Q 版形象。{app} 使用 Godot 引擎构建。",
   "help.about_thanks_heading": "致谢",
   "help.about_title": "关于与致谢",

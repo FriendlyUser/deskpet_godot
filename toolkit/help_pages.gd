@@ -118,6 +118,15 @@ static func about_page(values: Dictionary) -> Dictionary:
 		"",
 		Labels.text("help.about_more", {"email": "[%s](mailto:%s)" % [Credits.EMAIL, Credits.EMAIL]}),
 		"",
+	])
+	# (Only in the build the privacy policy is written for: see Credits.has_privacy_policy.)
+	if Credits.has_privacy_policy():
+		lines.append_array([
+			"## " + Labels.text("help.about_privacy_heading"),
+			Labels.text("help.about_privacy", {"link": "[%s](%s)" % [Credits.PRIVACY_URL, Credits.PRIVACY_URL]}),
+			"",
+		])
+	lines.append_array([
 		"## " + Labels.text("help.about_ai_heading"),
 		Labels.text("help.about_ai"),
 		"",

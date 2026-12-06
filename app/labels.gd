@@ -405,6 +405,8 @@ const DEFAULTS := {
 	"help.about_made_by": "Made by",
 	"help.about_contact": "Contact",
 	"help.about_more": "For more information, questions, ideas or custom buddies, e-mail {email}.",
+	"help.about_privacy_heading": "Privacy",
+	"help.about_privacy": "{app} has no account, ads or tracking, and nothing you do leaves your phone. The privacy policy is at {link}.",
 	"help.about_thanks_heading": "Thanks",
 	"help.about_thanks": "Remix, Kori, Ember, Lightbulb, Pebble, Scarecrow, Jester, Lark, Rowan, Biscuit, Twiga, Kibo, Hana, Mochi and Panda are original characters made for {app}. Sherlock, Dracula and Frankie are chibi versions of public-domain characters from the stories of Arthur Conan Doyle, Bram Stoker and Mary Shelley. {app} is built with the Godot engine.",
 	"help.about_ai_heading": "Made with AI",

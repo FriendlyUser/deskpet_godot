@@ -921,8 +921,11 @@ summary page.
 
 The iOS job then starts the app on a simulated iPhone, and fails if it does not stay running
 or does not show the room; the screenshot is in the run's `try-ios` artifact. The top of the
-workflow file says what each secret holds. Nothing is uploaded to a store from here. Before a store takes either app, change `com.example.buddystudiodesktop` to an identifier
-of your own, and the iOS preset's team (`XXXXXXXXXX`, a placeholder) to yours:
+workflow file says what each secret holds. Nothing is uploaded to a store from here. On Google
+Play the Android app is **Pocket Buddies: Virtual Pet**, `com.friendlyuser.pocketbuddies`; its
+name on the phone is "Pocket Buddies". Before the App Store takes the iOS app, change its
+`com.example.buddystudiodesktop` to an identifier of your own, and the iOS preset's team
+(`XXXXXXXXXX`, a placeholder) to yours:
 [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) > Builds.
 
 ## On a phone or tablet (Android, and iOS)
@@ -953,12 +956,13 @@ godot --path . -- --inside
 ```
 
 To build the APK yourself, install Godot's export templates and set the Android SDK and Java
-paths in Editor Settings > Export > Android, then export the **Android** preset. Change
-`package/unique_name` from `com.example.buddystudiodesktop` to your own first. The automatic build
-does all of this and attaches `BuddyStudioDesktop-android.apk`; it is signed with a key made up for
-each build unless the repository has a key of its own (the top of
-`.github/workflows/build.yml` says which secrets to add), so a newer APK has to replace an
-older one by hand until then.
+paths in Editor Settings > Export > Android, then export the **Android** preset. Its
+`package/unique_name` is `com.friendlyuser.pocketbuddies`, the app's identifier on Google Play;
+if you ship an app of your own, change it to yours first. The automatic build does all of this
+and attaches `BuddyStudioDesktop-android.apk`. It is signed with the repository's own key when
+the repository has one (the top of `.github/workflows/build.yml` names the secrets), so a newer
+APK installs over an older one; without the key, each build is signed with a key made up for
+it, and a newer APK has to replace an older one by hand.
 
 **iOS.** The same room, from the same code: an iPhone or iPad is a phone to
 [Platform](app/platform.gd) just as an Android one is. What has been tried is small, and worth
@@ -1058,3 +1062,5 @@ Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary S
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
+In the Android app the About page also links the privacy policy,
+https://friendlyuser.github.io/privacy/pocket-buddies.html (`Credits.PRIVACY_URL`).
