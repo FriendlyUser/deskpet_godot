@@ -130,8 +130,9 @@ func tick(seconds: float = -1.0) -> void:
 			_elapsed[id] = 0.0
 
 
-## Has a mate showing the buddy [param id] remind now (also "Try it now" on the Settings page).
-## False if none is on the desktop and out in the open.
+## Has a mate showing the buddy [param id] remind now (also "Try it now" on the Settings page),
+## with the usual sound for breaks if sounds are on ([Sounds]). False if none is on the desktop
+## and out in the open.
 func remind(id: String) -> bool:
 	var stage := _stage_showing(id)
 	if stage == null:

@@ -352,9 +352,9 @@ func _add_mates(menu: PopupMenu) -> void:
 		_add_check(mates, Labels.text("menu.mingle"), settings.mingle, func() -> void: _toggle_setting("mingle"))
 
 
-## The Options submenu: the switches, in labelled groups. What the mate does by itself; the switch
-## for every reminder and the mate's own break reminder; and, on the desktop, staying on top and
-## letting clicks through.
+## The Options submenu: the switches, in labelled groups. What the mate does by itself, and
+## whether sounds are played ([Sounds]); the switch for every reminder and the mate's own break
+## reminder; and, on the desktop, staying on top and letting clicks through.
 func _add_options(menu: PopupMenu, breaks: BreakReminders, keeper: Reminders) -> void:
 	var app := _stage.app
 	var settings := app.settings
@@ -367,6 +367,9 @@ func _add_options(menu: PopupMenu, breaks: BreakReminders, keeper: Reminders) ->
 		_add_check(options, Labels.text("menu.auto_actions"), settings.auto_actions, func() -> void: _toggle_setting("auto_actions"))
 	_add_check(options, Labels.text("menu.gravity"), settings.gravity, func() -> void: _toggle_setting("gravity"))
 	_add_check(options, Labels.text("menu.effects"), settings.effects, func() -> void: _toggle_setting("effects"))
+	if Sounds.offered():
+		# (The sound of a reminder, a timer and a break: off here, they all keep quiet.)
+		_add_check(options, Labels.text("menu.sounds"), settings.sounds, func() -> void: _toggle_setting("sounds"))
 	if keeper != null:
 		# The one switch for every reminder (the window with the calendar is at the top). A build
 		# without reminders says nothing of them: its break reminder stays with the rest.

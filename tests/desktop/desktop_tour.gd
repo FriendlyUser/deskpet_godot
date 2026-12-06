@@ -2,9 +2,10 @@ extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
 ## right-click menu, a game of hide and seek, fishing, the toys, a hat and a colour variant, several
-## mates, the dance party, sizes, characters, a timer and a focus session, mates stepping aside for a
-## full-screen game, Buddy Studio and every one of its tabs, and the frame rate dropping while the
-## mates are quiet.
+## mates, the dance party, sizes, characters, a timer and a focus session with their sounds (each
+## played by a copy of the app that is started for it, as on a real desktop; on a computer with no
+## sound, that copy plays to nobody), mates stepping aside for a full-screen game, Buddy Studio and
+## every one of its tabs, and the frame rate dropping while the mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -325,6 +326,11 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	for _i in range(2):
 		timers.tick(5.0)
 	_check(timers.ringing(brain) and stage.ringing() and stage.view.announcing(), "when the time is up, the mate rings, with a note above it")
+	var sounds := _app.sounds
+	var copy := int(sounds.get("_helper")) if sounds != null else -1
+	_check(Sounds.heard() and sounds != null and sounds.last.get("choice") == "alarm" and sounds.last.get("kind") == "timer" and copy > 0
+		and OS.is_process_running(copy) and sounds.playing(),
+		"and its alarm plays, in a copy of the app started for that one sound (%s)" % [sounds.last.get("path") if sounds != null else ""])
 	menu.open()
 	popup = menu.get("_popup")
 	_check(popup.get_item_text(0) == Labels.text("menu.timer_stop")
@@ -340,6 +346,17 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 1])
 	_check(await _until(func() -> bool: return timers.of(brain) == null and not stage.reminding(), 2.0) and stage.view.timer == null,
 		"a click on the mate stops it")
+	_check(sounds != null and not sounds.playing() and await _until(func() -> bool: return copy <= 0 or not OS.is_process_running(copy), 3.0),
+		"and its sound: the copy that played it is gone")
+	# A sound left to play ends by itself, and the copy with it; the main app keeps no audio open.
+	var started := Time.get_ticks_msec()
+	var tried := _app.sound_player().try_out("chime") > 0
+	copy = int(_app.sound_player().get("_helper"))
+	var began := copy > 0 and OS.is_process_running(copy)
+	var ended := await _until(func() -> bool: return not _app.sound_player().playing(), 20.0)
+	_check(tried and began and ended and AudioServer.get_driver_name() == "Dummy",
+		"a sound that is not stopped ends by itself, and the copy that played it quits (%.1f s); the app itself keeps the Dummy audio driver"
+			% ((Time.get_ticks_msec() - started) / 1000.0))
 
 	# A focus session, fast-forwarded: the break call, then the call back, and a click to go on.
 	await _wait(0.5)

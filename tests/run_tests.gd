@@ -159,7 +159,7 @@ func _initialize() -> void:
 	_test_user_files()
 	_test_hardening()
 	_test_frame_rate()
-	_test_sound()
+	_test_sounds()
 	_test_godot_48()
 	_test_mobile_builds()
 	_test_achievements()
@@ -225,6 +225,7 @@ func _process(_delta: float) -> bool:
 		_test_race_in_the_app()
 		_test_features_on_the_settings_page()
 		_test_reminders()
+		_test_sounds_in_the_app()
 		_test_looks_on_the_settings_page()
 		_start_text_fit()
 		_watch_what_is_left()
@@ -3970,7 +3971,7 @@ func _test_reminder_book() -> void:
 		and ReminderBook.checked({"id": "../x", "kind": "timer", "title": "x", "minutes": 5, "due": 1}) == null
 		and ReminderBook.checked({"id": "r1", "kind": "song", "title": "x"}) == null
 		and ReminderBook.checked({"id": "r1", "kind": "date", "title": " A\nB ", "at": 5.0, "repeat": "hourly", "link": "file:///x"})
-			== {"id": "r1", "kind": "date", "title": "A B", "on": true, "link": "", "at": 5, "repeat": "none", "made": 5},
+			== {"id": "r1", "kind": "date", "title": "A B", "on": true, "link": "", "colour": "gold", "sound": "", "at": 5, "repeat": "none", "made": 5},
 		"what is read back from the file is made safe")
 
 	# A timer that rings once.
@@ -5046,7 +5047,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish|timer|hat|colour)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish|timer|hat|colour|sound)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -6214,22 +6215,584 @@ func _test_frame_rate() -> void:
 	AppSettings.file_path = "user://settings.json"
 
 
-## The app plays no sound, so its audio driver is Godot's "Dummy": no sound output is kept open,
-## and no mixing thread wakes up every millisecond all day. The driver has to follow the sounds:
-## under "Dummy" nothing is heard (in the editor either), and the real driver costs CPU all day
-## when nothing plays. So the day something plays sound, this fails until audio/driver/driver is
-## set back to its default (Project Settings > Audio > Driver, with Advanced Settings on).
+## The app keeps Godot's "Dummy" audio driver: with it no sound output is kept open, and no mixing
+## thread wakes up every millisecond all day (about 3% of a processor core on Windows, for a buddy
+## that plays a sound a few times a day). So a sound is played by a second copy of the app, started
+## for that one sound with the system's real driver and gone when it is over ([Sounds],
+## [SoundHelper]), and only those two scripts may touch Godot's audio classes: anything else that
+## played a sound would be silent, and the driver must not be changed to make it heard.
 ## Android keeps its own driver either way (audio/driver/driver.android): with "Dummy", the app on
-## the automatic build's emulated phone stopped answering touches.
-func _test_sound() -> void:
-	print("Sound")
+## the automatic build's emulated phone stopped answering touches. There the app plays its sounds
+## itself.
+func _test_sounds() -> void:
+	print("Sounds")
 	var driver := str(ProjectSettings.get_setting("audio/driver/driver"))
-	var sounds := _sound_users("res://")
-	if sounds.is_empty():
-		_check(driver == "Dummy", "nothing plays sound, so the audio driver is \"Dummy\" (it is \"%s\")" % driver)
-	else:
-		var named := ", ".join(sounds.slice(0, 3)) + ("" if sounds.size() <= 3 else " and %d more" % (sounds.size() - 3))
-		_check(driver != "Dummy", "something plays sound (%s), so the audio driver is a real one, not \"Dummy\" (it is \"%s\")" % [named, driver])
+	var scripts := PackedStringArray()
+	var files := PackedStringArray()
+	for path in _sound_users("res://"):
+		if path.get_extension().to_lower() in ["gd", "tscn", "tres"]:
+			scripts.append(path)
+		else:
+			files.append(path)
+	scripts.sort()
+	files.sort()
+	_check(driver == "Dummy" and str(ProjectSettings.get_setting("audio/driver/driver.android")) == "Android",
+		"the app itself keeps the \"Dummy\" audio driver, which costs nothing while nothing plays (it is \"%s\"), and Android its own" % driver)
+	_check(scripts == PackedStringArray(["res://app/sound_helper.gd", "res://app/sounds.gd"]),
+		"only Sounds and SoundHelper use Godot's audio classes, so every sound goes through them: %s" % [scripts])
+	var wanted_files := PackedStringArray()
+	for id: String in Sounds.BUILT_IN:
+		wanted_files.append("res://sounds/%s.wav" % id)
+	wanted_files.sort()
+	_check(files == wanted_files and Sounds.BUILT_IN == ["chime", "alarm", "eating", "sleeping"], "four sounds come with the app: %s" % [files])
+	var lengths := PackedStringArray()
+	var all_short := true
+	for id: String in Sounds.BUILT_IN:
+		var stream := SoundHelper.load_stream(Sounds.path_of(id))
+		var length := stream.get_length() if stream != null else 0.0
+		lengths.append("%s %.1f s" % [id, length])
+		all_short = all_short and stream is AudioStreamWAV and length >= 1.0 and length <= 4.0 and Labels.DEFAULTS.has("sound.%s" % id)
+	_check(all_short and SoundHelper.load_stream("res://sounds/gong.wav") == null and SoundHelper.load_stream(SCRATCH.path_join("no_such.ogg")) == null,
+		"each is a short sound with a name of its own: %s" % [lengths])
+
+	# How a sound is played: by a copy of the app, started through a scene that reads little.
+	var command := Sounds.helper_command("res://sounds/chime.wav", 0.5)
+	var dashes := command.find("--")
+	var driver_at := command.find("--audio-driver")
+	_check(dashes > 0 and command[0] == OS.get_executable_path() and command.find("--headless") in range(1, dashes)
+		and driver_at in range(1, dashes) and command[driver_at + 1] == str(Sounds.DRIVERS.get(OS.get_name(), "?"))
+		and command.has("--path") == OS.has_feature("editor")
+		and command.slice(dashes) == PackedStringArray(["--", "--play-sound", "res://sounds/chime.wav", "--volume", "0.500"]),
+		"a sound is played by a copy of the app with no window and the system's own audio driver, told which sound and how loud: %s" % [command.slice(1)])
+	var boot := FileAccess.get_file_as_string("res://app/boot.gd")
+	var helper_source := FileAccess.get_file_as_string("res://app/sound_helper.gd")
+	var heavy := RegEx.create_from_string("(?m)^[^#\\n]*\\b(Sounds|AppSettings|Labels|Features|BuddyDesktopApp|BuddyConfig|Log|Platform)\\b")
+	var boot_scene := (load("res://boot.tscn") as PackedScene).instantiate()
+	_check(str(ProjectSettings.get_setting("application/run/main_scene")) == "res://boot.tscn"
+		and (boot_scene.get_script() as Script).resource_path == "res://app/boot.gd" and boot.contains("\"res://main.tscn\"")
+		and boot.contains("SoundHelper.new()") and heavy.search(boot) == null and heavy.search(helper_source) == null,
+		"Godot starts with a little scene that either starts the app or plays one sound, and that copy reads none of the app's other scripts")
+	boot_scene.free()
+	_check(is_zero_approx(SoundHelper.decibels(1.0)) and absf(SoundHelper.decibels(0.5) + 6.02) < 0.01 and is_finite(SoundHelper.decibels(0.0))
+		and SoundHelper.decibels(0.0) < -60.0 and is_zero_approx(SoundHelper.decibels(7.0)),
+		"a volume from 0 to 1 is a loudness: half is 6 decibels down, and nothing is very quiet, not an error")
+	var o := CommandLine.parse(PackedStringArray(["--play-sound", "ding.ogg", "--volume", "0.4"]))
+	var loud := CommandLine.parse(PackedStringArray(["--play-sound", "ding.ogg", "--volume", "eleven"]))
+	_check(o.play_sound == "ding.ogg" and is_equal_approx(o.volume, 0.4) and is_equal_approx(loud.volume, 1.0)
+		and CommandLine.parse(PackedStringArray(["--studio"])).play_sound == "" and CommandLine.HELP_TEXT.contains("--play-sound <file>")
+		and CommandLine.help_text().contains("--play-sound") and not CommandLine.help_text(_build_without(["sounds"])).contains("--play-sound")
+		and not CommandLine.help_text(_build_without(["sounds"])).contains("--volume"),
+		"--play-sound and --volume are read, and listed by --help in a build that has sounds")
+
+	# Which sound: the choices.
+	_check(Sounds.is_choice("") and Sounds.is_choice("none") and Sounds.is_choice("eating") and Sounds.is_choice("file:Gong.ogg")
+		and Sounds.is_choice("file:My song (1).MP3") and not Sounds.is_choice("gong") and not Sounds.is_choice("file:")
+		and not Sounds.is_choice("file:../secret.wav") and not Sounds.is_choice("file:a/b.wav") and not Sounds.is_choice("file:..\\b.wav")
+		and not Sounds.is_choice("file:.hidden.wav") and not Sounds.is_choice("file:notes.txt") and not Sounds.is_choice("file:.wav")
+		and not Sounds.is_choice(5) and not Sounds.is_choice(null) and not Sounds.is_choice("file:" + "x".repeat(200) + ".wav")
+		and Sounds.checked("gong") == "" and Sounds.checked("alarm") == "alarm",
+		"a choice of sound is the usual one, none, one that comes with the app, or the plain name of a sound file")
+	var real_folder := Sounds.folder
+	Sounds.folder = SCRATCH.path_join("sounds")
+	var from := SCRATCH.path_join("sounds_from")
+	DirAccess.make_dir_recursive_absolute(from)
+	for file in Sounds.own_files():
+		Sounds.remove_file(file)  # (left by a run that was stopped half way)
+	var tone := _wav_bytes(0.5)
+	_write_bytes(from.path_join("Gong.wav"), tone)
+	_write_bytes(from.path_join("notes.txt"), "do re mi".to_utf8_buffer())
+	_check(Sounds.own_files().is_empty() and Sounds.path_of("file:Gong.wav") == "" and Sounds.shown_name("file:Gong.wav") == "Gong (file missing)",
+		"to begin with there are none of the user's own")
+	var added := Sounds.add_file(from.path_join("Gong.wav"))
+	_check(added == {"problem": "", "choice": "file:Gong.wav"} and Sounds.own_files() == PackedStringArray(["Gong.wav"])
+		and Sounds.path_of("file:Gong.wav") == Sounds.folder.path_join("Gong.wav") and Sounds.shown_name("file:Gong.wav") == "Gong"
+		and FileAccess.get_file_as_bytes(Sounds.folder.path_join("Gong.wav")) == tone and SoundHelper.load_stream(Sounds.path_of("file:Gong.wav")) != null,
+		"a sound file that is added is copied into the sounds folder, and can be chosen and played: %s" % [added])
+	print("  (An ERROR about a file that is not a WAV file follows: one is refused, on purpose.)")
+	_write_bytes(from.path_join("broken.wav"), "do re mi fa so la ti do, and round again".to_utf8_buffer())
+	var problems := PackedStringArray()
+	for name: String in ["notes.txt", "broken.wav", "not_there.ogg"]:
+		problems.append(str(Sounds.add_file(from.path_join(name))["problem"]))
+	var big := PackedByteArray()
+	big.resize(Sounds.MOST_FILE_BYTES + 1)
+	_write_bytes(from.path_join("big.wav"), big)
+	problems.append(str(Sounds.add_file(from.path_join("big.wav"))["problem"]))
+	DirAccess.remove_absolute(from.path_join("big.wav"))
+	var unlabelled := PackedStringArray()
+	for problem: String in ["kind", "too_big", "unreadable", "too_many", "not_saved"]:
+		if not Labels.DEFAULTS.has("settings.sound_problem_%s" % problem):
+			unlabelled.append(problem)
+	_check(problems == PackedStringArray(["kind", "unreadable", "unreadable", "too_big"]) and Sounds.own_files().size() == 1 and unlabelled.is_empty(),
+		"what is not a sound file, cannot be read as one, or is too big is refused, and the page can say why: %s" % [problems])
+	var named := Sounds.add_file(from.path_join("Gong.wav"), "Dinner bell.wav")
+	var cleaned := Sounds.add_file(from.path_join("Gong.wav"), "a:b?.WAV")
+	_check(named["choice"] == "file:Dinner bell.wav" and cleaned["problem"] == "" and Sounds.is_choice(cleaned["choice"])
+		and Sounds.own_files() == PackedStringArray([str(cleaned["choice"]).substr(5), "Dinner bell.wav", "Gong.wav"]),
+		"a file can be given its name (a phone's file picker hands back a number), and a name is made safe: %s" % [Sounds.own_files()])
+	var offered := Sounds.choices("file:Gone.ogg", "alarm")
+	var names := PackedStringArray()
+	for entry: Array in offered:
+		names.append(entry[1])
+	_check(names == PackedStringArray(["The usual sound (Alarm)", "No sound", "Chime", "Alarm", "Eating", "Sleeping",
+			str(cleaned["choice"]).substr(5).get_basename(), "Dinner bell", "Gong", "Gone (file missing)"])
+		and offered[0][0] == "" and offered[1][0] == "none" and offered[8][0] == "file:Gong.wav" and Sounds.choices("chime").size() == 8
+		and Sounds.choices("chime")[0][0] == "none",
+		"a list of sounds offers the usual one, none, the app's four, the user's own, and what is chosen even if its file has gone: %s" % [names])
+	_check(Sounds.remove_file("Gong.wav") and not Sounds.remove_file("Gong.wav") and not Sounds.remove_file("../settings.json")
+		and Sounds.own_files().size() == 2 and Sounds.path_of("file:Gong.wav") == "", "a sound of the user's own can be removed, and nothing else can")
+
+	# Playing: only while sounds are on, at the volume set, and what was chosen.
+	var settings := AppSettings.new()
+	settings.persist = false
+	var player := Sounds.new()
+	player.settings = settings
+	var heard: Array = []
+	player.player = func(path: String, volume: float) -> void: heard.append([path, roundi(volume * 100.0)])
+	_check(settings.sounds and settings.sound_volume == 70 and settings.reminder_sound == "chime" and settings.timer_sound == "alarm"
+		and settings.break_sound == "chime" and player.is_on() and AppSettings.SWITCHES.has("sounds"),
+		"a new copy of the app has sounds on at 70%: a chime for reminders and breaks, an alarm for timers")
+	var first := player.play(Sounds.USUAL, "reminder")
+	var second := player.play(Sounds.USUAL, "timer")
+	_check(first > 0 and second > first and heard == [["res://sounds/chime.wav", 70], ["res://sounds/alarm.wav", 70]] and player.playing()
+		and player.played == 2 and player.last["kind"] == "timer" and player.last["choice"] == "alarm",
+		"each kind of thing plays its usual sound: %s" % [heard])
+	player.stop(first)
+	var still := player.playing()
+	player.stop(second)
+	_check(still and not player.playing(), "a sound is stopped by what started it, and not by what started the one before")
+	settings.reminder_sound = "file:Dinner bell.wav"
+	settings.timer_sound = "none"
+	settings.sound_volume = 30
+	_check(player.resolve("", "reminder") == "file:Dinner bell.wav" and player.resolve("", "timer") == "none" and player.resolve("eating", "timer") == "eating"
+		and player.resolve("none", "reminder") == "none" and player.resolve("file:Gong.wav", "break") == "chime"
+		and player.resolve("", "nonsense") == "file:Dinner bell.wav",
+		"the usual sound is the one chosen for that kind of thing, and a sound whose file has gone is played as the usual one")
+	heard.clear()
+	_check(player.play("", "timer") == 0 and player.play("none", "reminder") == 0 and heard.is_empty() and player.play("", "reminder") > 0
+		and heard == [[Sounds.folder.path_join("Dinner bell.wav"), 30]], "\"No sound\" plays nothing, and one of the user's own plays at the volume set: %s" % [heard])
+	settings.reminder_sound = "file:Gong.wav"
+	_check(player.resolve("", "reminder") == "chime" and player.resolve("file:Gong.wav", "timer") == "none" and player.usual_of("reminder") == "file:Gong.wav",
+		"if the usual sound's own file has gone, a reminder plays the chime the app starts with")
+	heard.clear()
+	settings.sounds = false
+	var off := [player.is_on(), player.play("alarm", "reminder"), player.try_out("alarm", "reminder") > 0, heard.size()]
+	settings.sounds = true
+	settings.sound_volume = 0
+	var at_nothing := [player.is_on(), player.play("alarm", "reminder"), player.try_out("alarm", "reminder") > 0, heard[-1]]
+	_check(off == [false, 0, true, 1] and at_nothing == [false, 0, true, ["res://sounds/alarm.wav", 70]],
+		"switched off, or at no volume, nothing is played; the \"Play\" button plays all the same, to hear what is chosen: %s, %s" % [off, at_nothing])
+	settings.sound_volume = 70
+	var usual_build := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["sounds"]))
+	var without := [player.is_on(), Sounds.offered(), player.play("alarm")]
+	BuddyConfig.use(_build_without(["timers"]))
+	var no_timers := Sounds.kinds_in_build()
+	BuddyConfig.use(_build_without(["timers", "break_reminders"]))
+	var only_reminders := Sounds.kinds_in_build()
+	BuddyConfig.use(_build_without(["timers", "break_reminders", "reminders"]))
+	var nothing := [Sounds.kinds_in_build().size(), Sounds.offered()]
+	BuddyConfig.use(usual_build)
+	_check(without == [false, false, 0] and no_timers == PackedStringArray(["reminder", "break"]) and only_reminders == PackedStringArray(["reminder"])
+		and nothing == [0, false] and Sounds.offered() and Sounds.kinds_in_build() == PackedStringArray(Sounds.KINDS),
+		"a build without sounds plays none, and one with nothing that plays a sound offers none: %s, %s, %s" % [without, no_timers, nothing])
+	player.player = Callable()
+	var pretend := player.play("chime")
+	_check(not Sounds.heard() and pretend > 0 and player.get("_helper") == -1 and player.playing(),
+		"without a screen (as here) a sound is not really played: no copy of the app is started")
+	player.stop()
+	player.free()
+
+	# The settings: kept, made safe as they are read back, and reset.
+	var kept := AppSettings.new()
+	kept.persist = false
+	kept.apply({"sounds": false, "sound_volume": 40.0, "reminder_sound": "eating", "timer_sound": "none", "break_sound": "file:Gong.wav"})
+	var read := [kept.sounds, kept.sound_volume, kept.reminder_sound, kept.timer_sound, kept.break_sound]
+	kept.apply({"sound_volume": 900, "reminder_sound": "", "timer_sound": "file:../x.wav", "break_sound": 7})
+	kept.apply({"sound_volume": "loud"})
+	var safe := [kept.sound_volume, kept.reminder_sound, kept.timer_sound, kept.break_sound]
+	var again := AppSettings.new()
+	again.persist = false
+	again.apply(JSON.parse_string(JSON.stringify(kept.to_dict())))
+	var round_trip := [again.sounds, again.sound_volume, again.reminder_sound, again.timer_sound, again.break_sound]
+	kept.reset_to_defaults()
+	_check(read == [false, 40, "eating", "none", "file:Gong.wav"] and safe == [100, "eating", "none", "file:Gong.wav"]
+		and round_trip == [false, 100, "eating", "none", "file:Gong.wav"] and kept.sound_volume == 70 and kept.reminder_sound == "chime"
+		and kept.timer_sound == "alarm" and kept.break_sound == "chime",
+		"the switch, the volume and the usual sounds are saved with the settings, made safe as they are read back, and reset: %s, %s" % [read, safe])
+
+	# The colours a reminder can have.
+	var dim := PackedStringArray()
+	for id in ReminderColours.ids():
+		if ReminderColours.colour(id).get_luminance() < 0.35 or not Labels.DEFAULTS.has("remind.colour_%s" % id):
+			dim.append(id)
+	var dot := ReminderColours.dot("teal")
+	_check(ReminderColours.ids().size() == 8 and ReminderColours.ids()[0] == "gold" and ReminderColours.DEFAULT == "gold" and dim.is_empty()
+		and ReminderColours.checked("teal") == "teal" and ReminderColours.checked("octarine") == "gold" and ReminderColours.checked(null) == "gold"
+		and ReminderColours.colour("nope") == ReminderColours.colour("gold") and ReminderColours.shown_name("teal") == "Teal"
+		and dot.get_width() == 14 and dot == ReminderColours.dot("teal") and dot != ReminderColours.dot("red")
+		and dot.get_image().get_pixel(7, 7).is_equal_approx(ReminderColours.colour("teal")) and is_zero_approx(dot.get_image().get_pixel(0, 0).a),
+		"a reminder has one of eight colours, gold unless another is chosen, each light enough for the dark note and with a round dot of its own: %s" % [dim])
+
+	# The book: every reminder and every calendar keeps a colour and a sound.
+	var saturday := IcsReader.at(2026, 12, 5, 12, 0)
+	var book := _scratch_book()
+	var plain_id := str(book.add_timer("Tea", 4, false, saturday)["id"])
+	var meal_id := str(book.add_date("Lunch", saturday + 3600, "daily", saturday, "", {"colour": "green", "sound": "eating"})["id"])
+	var odd_id := str(book.add_timer("Odd", 5, false, saturday, "", {"colour": "octarine", "sound": "file:../x.wav"})["id"])
+	_check(book.find(plain_id)["colour"] == "gold" and book.find(plain_id)["sound"] == "" and book.find(meal_id)["colour"] == "green"
+		and book.find(meal_id)["sound"] == "eating" and book.find(odd_id)["colour"] == "gold" and book.find(odd_id)["sound"] == "",
+		"a new reminder is gold and plays the usual sound, unless it is given a colour and a sound; what cannot be one is not kept")
+	var lunch := {}
+	for what in book.occurrences(saturday, saturday + 2 * 3600):
+		if what["id"] == meal_id:
+			lunch = what
+	_check(not lunch.is_empty() and book.colour_of(lunch) == "green" and book.sound_of(lunch) == "eating" and not lunch.has("colour")
+		and book.colour_of({"id": "gone"}) == "gold" and book.sound_of({}) == "", "what is due has its reminder's colour and sound, looked up as it is shown")
+	var version := book.version
+	var changed: bool = book.set_look(plain_id, "red") and book.find(plain_id)["colour"] == "red" and book.find(plain_id)["sound"] == "" and book.version == version + 1
+	var same: bool = book.set_look(plain_id, "red") and book.version == version + 1
+	_check(changed and same and book.set_look(plain_id, null, "none") and book.find(plain_id)["sound"] == "none" and book.find(plain_id)["colour"] == "red"
+		and not book.set_look(plain_id, "octarine") and not book.set_look(plain_id, null, "file:../x.wav") and not book.set_look(plain_id, 3)
+		and not book.set_look("r999", "red") and book.find(plain_id)["colour"] == "red" and book.find(plain_id)["sound"] == "none",
+		"a reminder can be given another colour or another sound, each by itself, and nothing that is not one")
+	var calendar_id := str(book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", saturday)["id"])
+	var fresh_look := [book.find_calendar(calendar_id)["colour"], book.find_calendar(calendar_id)["sound"]]
+	var event := {}
+	for what in book.upcoming(saturday, 30):
+		if what["id"] == calendar_id and event.is_empty():
+			event = what
+	_check(fresh_look == ["gold", ""] and book.set_look(calendar_id, "blue", "sleeping") and not event.is_empty() and book.colour_of(event) == "blue"
+		and book.sound_of(event) == "sleeping", "a calendar has a colour and a sound too, for all its events")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(book.to_dict()))
+	var copy := _scratch_book()
+	copy.apply(saved)
+	for list: String in ["reminders", "calendars"]:
+		for entry: Dictionary in saved[list]:
+			entry.erase("colour")
+			entry["sound"] = 12
+	var older := _scratch_book()
+	older.apply(saved)
+	_check(copy.find(plain_id)["colour"] == "red" and copy.find(plain_id)["sound"] == "none" and copy.find(meal_id)["sound"] == "eating"
+		and copy.find_calendar(calendar_id)["colour"] == "blue" and copy.find_calendar(calendar_id)["sound"] == "sleeping"
+		and older.find(plain_id)["colour"] == "gold" and older.find(plain_id)["sound"] == "" and older.find_calendar(calendar_id)["colour"] == "gold"
+		and older.find_calendar(calendar_id)["sound"] == "",
+		"they are saved with the reminders and read back; a file from before there were any gives gold and the usual sound")
+
+	for file in Sounds.own_files():
+		Sounds.remove_file(file)
+	for file: String in ["Gong.wav", "notes.txt", "broken.wav"]:
+		DirAccess.remove_absolute(from.path_join(file))
+	DirAccess.remove_absolute(from)
+	DirAccess.remove_absolute(Sounds.folder)
+	Sounds.folder = real_folder
+
+
+## The bytes of a WAV file: [param seconds] of a quiet tone (8000 samples a second, one channel,
+## 16 bits).
+static func _wav_bytes(seconds: float) -> PackedByteArray:
+	var count := int(seconds * 8000.0)
+	var data := PackedByteArray()
+	data.resize(44 + count * 2)
+	data.encode_u32(0, 0x46464952)  # "RIFF"
+	data.encode_u32(4, 36 + count * 2)
+	data.encode_u32(8, 0x45564157)  # "WAVE"
+	data.encode_u32(12, 0x20746d66)  # "fmt "
+	data.encode_u32(16, 16)
+	data.encode_u16(20, 1)  # (plain samples)
+	data.encode_u16(22, 1)  # (one channel)
+	data.encode_u32(24, 8000)
+	data.encode_u32(28, 16000)
+	data.encode_u16(32, 2)
+	data.encode_u16(34, 16)
+	data.encode_u32(36, 0x61746164)  # "data"
+	data.encode_u32(40, count * 2)
+	for i in range(count):
+		data.encode_s16(44 + i * 2, int(3000.0 * sin(i * TAU * 440.0 / 8000.0)))
+	return data
+
+
+static func _write_bytes(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()
+
+
+## Sounds and colours where they are used: the note of a reminder, a timer's ring, a call to take
+## a break, the Reminders window, the Settings page and a mate's menu. (A stand-in is played
+## instead of a sound: it remembers which.)
+func _test_sounds_in_the_app() -> void:
+	print("Sounds and colours in the app")
+	var real_folder := Sounds.folder
+	Sounds.folder = SCRATCH.path_join("sounds")
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"input": 0.0}
+	var sounds := app.sound_player()
+	var heard := PackedStringArray()
+	var stand_in := func(path: String, _volume: float) -> void: heard.append(path.get_file().get_basename())
+	sounds.player = stand_in
+	_check(sounds == app.sound_player() and sounds.get_parent() == app and sounds.settings == app.settings and app.sounds == sounds,
+		"the app has one player of sounds, with its settings")
+
+	# A reminder's note: its sound as it opens, again while it is left unanswered, and its colour.
+	var keeper := app.reminders()
+	var book := keeper.book
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	keeper.tick(noon)
+	book.add_timer("Tea", 4, false, noon)
+	keeper.tick(noon + 240)
+	var prompt := keeper.prompt
+	var gold := ReminderColours.colour("gold")
+	_check(prompt != null and heard == PackedStringArray(["chime"]) and keeper.rings() == 1 and sounds.playing() and sounds.last["kind"] == "reminder"
+		and prompt.colour == gold and (prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == gold
+		and prompt.name_label.get_theme_color("font_color") == gold,
+		"as a reminder's note opens, the usual sound for reminders plays, and the note is gold: %s" % [heard])
+	keeper.call("_open_prompt", keeper.showing, stage, noon + 250)
+	_check(heard.size() == 1 and keeper.rings() == 1, "a note that only moves to another mate does not ring afresh")
+	var later := noon + 240 + Reminders.RING_EVERY
+	keeper.tick(later - 1)
+	var early := heard.size()
+	keeper.tick(later)
+	_check(early == 1 and heard.size() == 2 and keeper.rings() == 2 and Reminders.RING_EVERY == 180,
+		"left unanswered, it rings again after three minutes, and not before")
+	DesktopInfo.fake = {"input": 400.0}
+	keeper.tick(later + Reminders.RING_EVERY)
+	keeper.tick(later + 2 * Reminders.RING_EVERY)
+	var while_away := heard.size()
+	DesktopInfo.fake = {"input": 1.0}
+	keeper.tick(later + 2 * Reminders.RING_EVERY + 5)
+	_check(while_away == 2 and heard.size() == 3 and keeper.rings() == 3, "not to an empty room: it waits, and rings as the user comes back")
+	later += 2 * Reminders.RING_EVERY + 5
+	for i in range(1, 8):
+		keeper.tick(later + i * Reminders.RING_EVERY)
+	later += 8 * Reminders.RING_EVERY
+	_check(heard.size() == Reminders.MOST_RINGS and Reminders.MOST_RINGS == 5 and keeper.rings() == 5 and keeper.prompt != null and not keeper.showing.is_empty() and sounds.playing(),
+		"five times in all, and then it keeps quiet; the note stays: rang %d times" % heard.size())
+	keeper.answer("snooze", later)
+	var stopped: bool = not sounds.playing() and keeper.prompt == null and keeper.rings() == 0
+	keeper.tick(later + int(book.options["snooze"]) * 60)
+	_check(stopped and keeper.prompt != null and heard.size() == 6 and keeper.rings() == 1,
+		"answering the note stops its sound; put off, it rings afresh when it comes back")
+	later += int(book.options["snooze"]) * 60
+	keeper.answer("done", later)
+
+	book.add_timer("Lunch", 1, false, later, "", {"colour": "green", "sound": "eating"})
+	keeper.tick(later + 60)
+	var green := ReminderColours.colour("green")
+	var lunch := [heard[-1], keeper.prompt != null and keeper.prompt.colour == green
+		and (keeper.prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == green
+		and keeper.prompt.name_label.get_theme_color("font_color") == green]
+	keeper.answer("done", later + 60)
+	book.add_timer("Quiet", 1, false, later + 60, "", {"colour": "pink", "sound": "none"})
+	keeper.tick(later + 120)
+	var quiet := [heard.size(), keeper.prompt != null and keeper.prompt.colour == ReminderColours.colour("pink")]
+	keeper.answer("done", later + 120)
+	_check(lunch == ["eating", true] and quiet == [7, true],
+		"a reminder with a sound and a colour of its own plays that and shows that; one with no sound is silent: %s, %s" % [lunch, quiet])
+	later += 120
+	app.settings.sounds = false
+	book.add_timer("Off", 1, false, later)
+	keeper.tick(later + 60)
+	var off: bool = keeper.prompt != null and heard.size() == 7 and not sounds.playing()
+	keeper.answer("done", later + 60)
+	app.settings.sounds = true
+	book.add_timer("Loud", 1, false, later + 60)
+	keeper.tick(later + 120)
+	var playing: bool = sounds.playing() and heard.size() == 8
+	app.settings.sounds = false
+	app.apply_settings()
+	_check(off and playing and not sounds.playing(), "with sounds switched off a note opens silently, and switching them off stops a sound that is playing")
+	app.settings.sounds = true
+	keeper.answer("done", later + 120)
+	later += 120
+
+	# A timer's ring, a focus session, and a break reminder.
+	var timers := app.mate_timers()
+	var brain := stage.brain
+	heard.clear()
+	timers.start(brain, 1)
+	for i in range(12):
+		timers.tick(5.0)
+	var rang: bool = timers.ringing(brain) and heard == PackedStringArray(["alarm"]) and sounds.playing() and sounds.last["kind"] == "timer"
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	timers.tick(Timers.RING_EVERY)
+	var again: bool = heard == PackedStringArray(["alarm", "alarm"])
+	timers.stop(brain)
+	_check(rang and again and not sounds.playing(), "a timer that rings plays the usual sound for timers, each time it rings, until it is stopped: %s" % [heard])
+	heard.clear()
+	app.settings.break_sound = "sleeping"
+	timers.start_focus(brain)
+	for i in range(app.settings.focus_minutes * 12):
+		timers.tick(5.0)
+	var called: bool = heard == PackedStringArray(["sleeping"]) and sounds.last["kind"] == "break"
+	stage.hush()
+	var hushed: bool = not sounds.playing()
+	for i in range(app.settings.focus_break_minutes * 12):
+		timers.tick(5.0)
+	_check(called and hushed and heard == PackedStringArray(["sleeping", "alarm"]) and timers.of(brain).phase == Timers.Phase.READY,
+		"a focus session calls its break with the usual sound for breaks (which a click on the mate stops), and calls back with the timers': %s" % [heard])
+	timers.stop(brain)
+	heard.clear()
+	var breaks := app.break_reminders()
+	BreakReminders.change(app.settings, "kori", {"on": true})
+	_check(breaks != null and breaks.remind("kori") and heard == PackedStringArray(["sleeping"]) and sounds.playing(),
+		"a buddy calling a break plays the usual sound for breaks")
+	stage.hush()
+	app.settings.break_sound = "chime"
+
+	# The Reminders window: a colour and a sound for a new reminder, and for the one picked.
+	heard.clear()
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = later
+	root.add_child(view)
+	_check(view.has_sounds() and view.colour_option.item_count == 8 and view.colour_option.get_item_text(0) == "Gold"
+		and view.colour_option.get_item_icon(4) == ReminderColours.dot("teal") and view.sound_option != null
+		and view.sound_option.get_item_text(0) == "The usual sound (Chime)" and view.sound_option.get_item_text(1) == "No sound"
+		and view.sound_play_button.text == "Play" and view.own_colour_option.disabled and view.own_sound_option.disabled
+		and view.calendar_colour_option.disabled and view.calendar_sound_option.disabled,
+		"the window offers a colour and a sound for a new reminder; those of the one picked wait until one is")
+	view.title_edit.text = "Feed the cat"
+	view.colour_option.select(3)
+	var eating := _item_named(view.sound_option, "Eating")
+	view.sound_option.select(eating)
+	view.sound_option.item_selected.emit(eating)
+	view.play_sound_of(view.sound_option)
+	app.settings.sounds = false
+	view.play_sound_of(view.sound_option)
+	app.settings.sounds = true
+	var problem := view.add_from_form()
+	var made: Dictionary = book.reminders[-1] if not book.reminders.is_empty() else {}
+	var row := view.own_list.item_count - 1
+	_check(problem == "" and made.get("title") == "Feed the cat" and made.get("colour") == "green" and made.get("sound") == "eating"
+		and heard == PackedStringArray(["eating", "eating"]) and view.own_list.get_item_icon(row) == ReminderColours.dot("green")
+		and view.coming_list.item_count > 0 and view.coming_list.get_item_icon(0) != null,
+		"a reminder made there has the colour and the sound picked, \"Play\" plays the sound (with sounds off too), and a dot of its colour marks its line: %s" % [made])
+	view.own_list.select(row)
+	view.own_list.item_selected.emit(row)
+	var shown := [view.own_colour_option.disabled, view.own_colour_option.selected, view.sound_picked_in(view.own_sound_option)]
+	view.own_colour_option.select(1)
+	view.own_colour_option.item_selected.emit(1)
+	var silent := _item_named(view.own_sound_option, "No sound")
+	view.own_sound_option.select(silent)
+	view.own_sound_option.item_selected.emit(silent)
+	_check(shown == [false, 3, "eating"] and made["colour"] == "red" and made["sound"] == "none" and view.own_list.is_selected(row)
+		and view.own_list.get_item_icon(row) == ReminderColours.dot("red") and view.own_colour_option.selected == 1
+		and view.sound_picked_in(view.own_sound_option) == "none",
+		"picking a reminder shows its colour and its sound, and both can be changed there: %s" % [shown])
+	app.settings.reminder_sound = "alarm"
+	app.settings.save()
+	_check(view.sound_option.get_item_text(0) == "The usual sound (Alarm)" and view.sound_picked_in(view.sound_option) == "eating",
+		"the lists name the usual sound as it is chosen on the Settings page, and keep what was picked")
+	app.settings.reminder_sound = "chime"
+	var usual_build := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["sounds"]))
+	var bare := RemindersView.new()
+	bare.setup(app)
+	root.add_child(bare)
+	var bare_texts := _menu_texts(stage)
+	_check(not bare.has_sounds() and bare.sound_option == null and bare.own_sound_option == null and bare.calendar_sound_option == null
+		and bare.colour_option.item_count == 8 and not bare_texts.has("Sounds"),
+		"a build without sounds offers no sound there, and no Sounds in a mate's menu; the colours stay")
+	bare.free()
+	BuddyConfig.use(usual_build)
+	var texts := _menu_texts(stage)
+	_check(texts.has("Sounds") and texts.find("Sounds") == texts.find(Labels.text("menu.effects")) + 1,
+		"a mate's menu has Sounds among its options, after Notes and sparkles")
+	view.free()
+
+	# The Settings page: the Sounds card.
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", app.settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	var switch: CheckButton = (page.get("_switches") as Dictionary).get("sounds")
+	var volume: OptionButton = page.get("_volume")
+	var usual: Dictionary = page.get("_usual_sounds")
+	var own_list: ItemList = page.get("_own_sound_list")
+	var status: Label = page.get("_sound_status")
+	var page_player: Sounds = page.call("sound_player")
+	page_player.player = stand_in
+	_check(switch != null and switch.text == "Play sounds" and switch.button_pressed and volume != null
+		and volume.get_item_text(volume.selected) == "70%" and usual.keys() == ["reminder", "timer", "break"]
+		and (usual["timer"] as OptionButton).get_item_text((usual["timer"] as OptionButton).selected) == "Alarm"
+		and (usual["reminder"] as OptionButton).get_item_text(0) == "No sound" and own_list.item_count == 0,
+		"the Settings page has a Sounds card: the switch, the volume, and the usual sound of a reminder, a timer and a break")
+	volume.select(2)
+	volume.item_selected.emit(2)
+	var timer_list: OptionButton = usual["timer"]
+	var meal := _item_named(timer_list, "Eating")
+	timer_list.select(meal)
+	timer_list.item_selected.emit(meal)
+	heard.clear()
+	page.call("try_sound", "", "timer")
+	if switch != null:
+		switch.button_pressed = false
+	var switched: bool = not app.settings.sounds
+	if switch != null:
+		switch.button_pressed = true
+	_check(app.settings.sound_volume == 30 and app.settings.timer_sound == "eating" and heard == PackedStringArray(["eating"])
+		and is_equal_approx(page_player.last["volume"], 0.3) and switched and app.settings.sounds,
+		"each choice there is kept at once, \"Play\" plays what is chosen, and the switch switches the sounds off and on")
+	var from := SCRATCH.path_join("sounds_from")
+	DirAccess.make_dir_recursive_absolute(from)
+	_write_bytes(from.path_join("Gong.wav"), _wav_bytes(0.5))
+	_write_bytes(from.path_join("notes.txt"), "do re mi".to_utf8_buffer())
+	page.call("add_sound", from.path_join("Gong.wav"))
+	var added := [own_list.item_count, own_list.get_item_text(0) if own_list.item_count > 0 else "", status.text,
+		_item_named(usual["reminder"], "Gong") >= 0, own_list.is_selected(0) if own_list.item_count > 0 else false]
+	page.call("add_sound", from.path_join("notes.txt"))
+	var refused := status.text
+	page.call("try_sound", "file:Gong.wav")
+	page.call("remove_sound", "Gong.wav")
+	_check(added == [1, "Gong", "Added Gong.", true, true] and refused == "That is not a WAV, OGG or MP3 file." and heard[-1] == "Gong"
+		and own_list.item_count == 0 and status.text == "Removed Gong." and _item_named(usual["reminder"], "Gong") < 0 and Sounds.own_files().is_empty(),
+		"a sound file of the user's own can be added there, played and removed, and the page says what happened: %s, \"%s\"" % [added, refused])
+	studio.free()
+	app.settings.sound_volume = 70
+	app.settings.timer_sound = "alarm"
+	BuddyConfig.use(_build_without(["sounds"]))
+	var plain: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	plain.set("hosted", true)
+	plain.set("settings", app.settings)
+	root.add_child(plain)
+	var plain_page: Control = plain.call("tab", "settings")
+	_check(not (plain_page.get("_switches") as Dictionary).has("sounds") and plain_page.get("_volume") == null,
+		"a build without sounds has no Sounds card")
+	plain.free()
+	BuddyConfig.use(usual_build)
+
+	DirAccess.remove_absolute(from.path_join("Gong.wav"))
+	DirAccess.remove_absolute(from.path_join("notes.txt"))
+	DirAccess.remove_absolute(from)
+	DirAccess.remove_absolute(Sounds.folder)
+	Sounds.folder = real_folder
+	DesktopInfo.fake = seen_before
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## The first item of [param list] called [param name], or -1.
+static func _item_named(list: OptionButton, name: String) -> int:
+	for i in range(list.item_count):
+		if list.get_item_text(i) == name:
+			return i
+	return -1
 
 
 ## The sound files under [param dir], and the scripts and scenes that use Godot's audio classes
@@ -6681,7 +7244,7 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
+	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "reminders", "sounds", "hide_and_seek",
 		"hide_and_seek_mates", "racing", "fishing", "perching"]), "and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
@@ -6689,7 +7252,7 @@ func _test_features() -> void:
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
+		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "reminders", "sounds", "hide_and_seek",
 			"hide_and_seek_mates", "racing", "fishing", "perching"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
@@ -6782,6 +7345,7 @@ func _test_features() -> void:
 		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
 		"timers": ["Focus session", "Cancel the timer", "Ring again in", "--timer", "Power nap"],
 		"reminders": ["Reminders and calendar", "calendar file", ".ics", "Turn reminders off", "reminders.json", "webcal"],
+		"sounds": ["Play sounds", "Your own sounds", "Add a sound...", "[b]Its sound[/b]", "No sound", "lullaby", "sound files", "--play-sound"],
 		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
 		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
 		"achievements": ["chievement"],

@@ -56,6 +56,11 @@ Right-click a buddy > **Settings...** It is the first tab of Buddy Studio. Every
 @if reminders
 | **Reminders and calendar** | The switch for every reminder, and **Reminders and calendar...**, which opens the window with your reminders and your calendars. |
 @end
+@if sounds
+@if reminders timers break_reminders
+| **Sounds** | **Play sounds**, how loud they are, the usual sound for each kind of thing a buddy tells you, and your own sound files. |
+@end
+@end
 @if perching
 | **On the desktop** | Always on top, click through empty space, **Keep the mates out of the taskbar** (Windows), **Floor height**, **Hide during full-screen games and videos**, **Perch on other windows** (Windows and Linux), **Save power on battery**, **Interface size**, and **Start when I log in**. |
 @end
@@ -133,7 +138,11 @@ Right-click a buddy > **Reminders and calendar...** opens the window (so does th
 - **New reminder**: say what to be reminded of, and when. **Once, in so many minutes** and **Again and again, every so many minutes** count the minutes from now; one that repeats counts again from when you answered it. **On a day, at a time** is a date: click the day in the calendar first, then set the time, and whether it repeats (every day, every weekday, every week, month or year). **Link to open** is a web address the note can open for you.
 - **Calendar**: a month at a time, with a dot on each day that has something on it. Click a day to see what is on it; click it again for everything.
 - **Coming up**: what happens in the next 30 days, soonest first.
-- **Your reminders**: each can be switched off by itself, or removed. To change one, remove it and add it again.
+- **Your reminders**: each can be switched off by itself, or removed. To change what one says or when, remove it and add it again.
+- **Colours**: every reminder and every calendar has one of eight colours. Its note is in that colour, and a dot of it marks its lines in the window, so you can tell at a glance what is whose. Choose it as you make a reminder; to change it later, click the reminder or the calendar in its list and choose **Its colour** under the list.
+@if sounds
+- **Sounds**: what a reminder plays as its note opens: **The usual sound** (see *Sounds* below), one of the four that come with {app}, one of your own, or **No sound**. **Its sound** under each list changes it for the reminder or the calendar you clicked there, and **Play** lets you hear it. A calendar's sound and colour go for all its events.
+@end
 - **Calendars**: **Add a calendar file...** takes a calendar file (.ics), which every calendar app can save or export. **Add from a web address...** takes the address your calendar gives for subscribing to it (https:// or webcal://), and fetches it again every six hours. A calendar's events show in the calendar and in **Coming up**, and a buddy reminds you of each one. A file you save again in the same place is read again the next time {app} starts, or when you press **Read again**. Each calendar can be switched off by itself, or removed; {app} only ever reads a calendar, and never changes it.
 @if dropped_files
 - Dropping a calendar file on a buddy adds it too.
@@ -154,6 +163,26 @@ A buddy hiding in a game of hide and seek is left to play while another buddy ca
 @end
 
 What to know about calendar files: the alarms set inside one are not used ({app} has its own **When to say it**); an event that repeats in a way {app} does not know (every hour, say) is shown on its first date only, and the window tells you how many there were; times written for another time zone are worked out from the rules the file itself gives for that zone, and taken as this computer's time when it gives none (the window names those zones). Your reminders are kept on this computer in `reminders.json`, with a copy of each calendar beside it (see *Where your files are*). The address of a web calendar is kept there as you gave it, and anyone who has that address can read the calendar, so look after that file as you would the address.
+@end
+@if sounds
+@if reminders timers break_reminders
+
+## Sounds
+A buddy plays a short sound when it has something to tell you. **Play sounds** switches them all on or off (so does **Sounds** in a buddy's menu, under **Options**), and **Volume** says how loud they are.
+
+Four sounds come with {app}: **Chime**, **Alarm**, **Eating** (crunching, for a meal) and **Sleeping** (a lullaby, for bedtime). The card has the usual sound for each kind of thing, with **Play** beside it to hear it; **No sound** keeps that kind quiet.
+@if reminders
+- **Reminders**: as a reminder's note opens. A note you leave unanswered plays it again every three minutes while you are at the computer, five times in all, and it stops as soon as you answer the note. Each reminder and each calendar can have a sound of its own instead (see *Reminders and calendar* above).
+@end
+@if timers
+- **Timers**: when a timer rings, each time it rings again, and when a focus session's break is over.
+@end
+@if break_reminders timers
+- **Breaks**: when a buddy calls a break.
+@end
+
+**Your own sounds**: **Add a sound...** takes a WAV, OGG or MP3 file of up to 10 MB and copies it into the `sounds` folder beside your settings (see *Where your files are*); a file you put in that folder yourself is found too. From then on it can be chosen wherever a sound is chosen. A sound longer than 30 seconds is cut off there. **Remove** deletes the copy, and whatever played it plays the usual sound instead.
+@end
 @end
 
 ## Floor height

@@ -155,6 +155,7 @@ var _stroke := StrokeDetector.new()
 var _stroking := false
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
+var _note_sound := 0  # what Sounds.play gave for the sound of the reminder that is showing
 # True while what shows there is a timer's ring or call instead (see ring).
 var _ringing := false
 # Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
@@ -1006,6 +1007,7 @@ func _finish_press(clicked: bool) -> void:
 			# A click says "seen it": the reminder note goes.
 			view.dismiss_note()
 			_reminder_until = 0
+			hush()
 		if app.timers != null:
 			app.timers.answer(brain)  # (a timer that rings stops; after a focus session's break, focus starts)
 
@@ -1044,21 +1046,35 @@ func announce_after(title: String, text: String) -> void:
 
 ## A break reminder ([BreakReminders]): the mate does [param act] to catch the eye (see
 ## [method MateBrain.remind]) and shows [param title] and [param text] above its head for
-## [param seconds], or until it is clicked.
-func remind_break(title: String, text: String, act: String, seconds: float) -> void:
+## [param seconds], or until it is clicked. With it comes the usual sound of the kind
+## [param sound] (one of [constant Sounds.KINDS]; "" for none), if sounds are on: a click on the
+## mate stops that too ([method hush]).
+func remind_break(title: String, text: String, act: String, seconds: float, sound: String = "break") -> void:
 	view.announce(title, text, seconds)
 	# (Before the mate moves: anything that comes of its moving, an achievement's note, waits.)
 	_reminder_until = Time.get_ticks_msec() + int(seconds * 1000.0)
 	_ringing = false
 	brain.remind(act)
+	hush()
+	if sound != "" and app != null:
+		_note_sound = app.sound_player().play(Sounds.USUAL, sound)
 
 
 ## A timer ringing, or a focus session calling ([Timers]): shown as a break reminder is (see
 ## [method remind_break]), and like one it keeps other notes waiting and goes with a click; but its
-## menu offers the timer's answers, not a later reminder (see [method ringing]).
-func ring(title: String, text: String, act: String, seconds: float) -> void:
-	remind_break(title, text, act, seconds)
+## menu offers the timer's answers, not a later reminder (see [method ringing]). It is silent
+## unless [param sound] says which kind of sound comes with it.
+func ring(title: String, text: String, act: String, seconds: float, sound: String = "") -> void:
+	remind_break(title, text, act, seconds, sound)
 	_ringing = true
+
+
+## Stops the sound of the break reminder or the ring this mate last showed, if it still plays
+## (it was answered).
+func hush() -> void:
+	if _note_sound != 0 and app != null and app.sounds != null:
+		app.sounds.stop(_note_sound)
+	_note_sound = 0
 
 
 ## True while a break reminder, or a timer's ring ([method ring]), is showing above the mate.

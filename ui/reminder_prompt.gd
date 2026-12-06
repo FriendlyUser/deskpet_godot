@@ -10,7 +10,8 @@ extends PanelContainer
 ## [br]- [b]In 10 min[/b]: said again in so many minutes ([member ReminderBook.options]);
 ## [br]- [b]Turn reminders off[/b]: switches every reminder off at once (they come back on from a
 ##   mate's menu or the Settings page).
-## Each tells [signal answered] which.
+## Each tells [signal answered] which. The border and the top line are in the colour of the
+## reminder (or the calendar) the note is for ([ReminderColours]).
 
 ## The user pressed a button: [param what] is "open", "done", "snooze" or "off".
 signal answered(what: String)
@@ -27,22 +28,27 @@ var open_button: Button
 var done_button: Button
 var snooze_button: Button
 var off_button: Button
+## The colour of the border and of the top line.
+var colour := ReminderColours.colour(ReminderColours.DEFAULT)
+
+var _box: StyleBoxFlat
 
 
 func _init() -> void:
 	theme = StudioUI.make_theme(Platform.is_mobile())
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.106, 0.114, 0.227, 0.97)
-	box.border_color = Color(1.0, 0.82, 0.4)
+	box.border_color = colour
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(10)
 	box.set_content_margin_all(12)
 	add_theme_stylebox_override("panel", box)
+	_box = box
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)
 	add_child(column)
-	name_label = _label(column, 13, Color(1.0, 0.82, 0.4))
+	name_label = _label(column, 13, colour)
 	title_label = _label(column, 18, Color.WHITE)
 	when_label = _label(column, 14, Color(0.85, 0.88, 1.0))
 	place_label = _label(column, 13, Color(0.75, 0.78, 0.9))
@@ -83,8 +89,13 @@ func _button(parent: Container, what: String) -> Button:
 
 ## Fills the note in for [param what] (one of [method ReminderBook.due]), said by the buddy
 ## called [param buddy] at [param now]. [param more] is how many others are waiting behind it,
-## and [param snooze_minutes] what "remind me again" waits.
-func fill(what: Dictionary, buddy: String, now: int, more: int, snooze_minutes: int) -> void:
+## and [param snooze_minutes] what "remind me again" waits. [param in_colour] is the colour of
+## its border and its top line (gold when left out).
+func fill(what: Dictionary, buddy: String, now: int, more: int, snooze_minutes: int,
+		in_colour: Color = ReminderColours.colour(ReminderColours.DEFAULT)) -> void:
+	colour = in_colour
+	_box.border_color = colour
+	name_label.add_theme_color_override("font_color", colour)
 	name_label.text = Labels.text("remind.prompt_title", {"name": buddy})
 	title_label.text = ReminderText.title(what)
 	var soon := ReminderText.how_soon(int(what["start"]), now)
