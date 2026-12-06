@@ -418,15 +418,6 @@ def glide(a):
     return a * a * (3 - 2 * a)
 
 
-def below(d, ease):
-    """How far below a level something is, given how far down it is from it (d): nothing
-    above the level, d below it, and coming on gradually over `ease` each side of it."""
-    return np.where(d > ease, d, np.where(d < -ease, 0.0, (d + ease) ** 2 / (4 * ease)))
-
-
-
-
-
 def head_outline(y):
     """How wide the head is at each height, as a share of its widest."""
     y = np.asarray(y, float)
