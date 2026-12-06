@@ -1,5 +1,81 @@
 # Changelog
 
+## Unreleased: fewer, friendlier achievements
+
+### New
+- **Seventeen little moments, where there were thirty-seven goals.** Each achievement is now
+  something you come across just by having a buddy about. Fourteen are yours the first time:
+  **Hello There**, **First Dance**, **Nap Time**, **Wheee!**, **Party Starter**, **Buddy Maker**,
+  **Say Cheese**, **Sharing Is Caring**, **Adopted**, **Gentle Touch**, **Snack Time**,
+  **Peekaboo**, **Gone Fishing** and **Window Seat**. Three ask a little more: **Full House**
+  (three mates out at once), **Meet the Gang** (three different characters) and **Good Company**
+  (an hour together).
+- **Nothing to work at.** The twenty that are gone asked for a great deal, for luck, or for
+  something unkind: 500 clicks, 250 dances, 100 throws, 100 pettings, 25 dance parties, every
+  dance move, ten characters, a day and then a week together, five finds at the first bush, ten
+  catches, a boot and a coin from the pond, poking a buddy until it is dizzy, and so on. None
+  that is left is a secret.
+- **Kinder words.** "Yeet" is now **Wheee!** ("Give your buddy a toss through the air."), and
+  Hello There reads "Say hello to your buddy with a click." The help page speaks of moments
+  rather than goals.
+- **What you have, you keep.** An achievement you had unlocked that is still in the list stays
+  unlocked. Nothing was made harder: no goal of the seventeen changed.
+
+### How
+- **Only the list changed** (`config/achievements.json`), not the way achievements work. The
+  twenty lines are gone, with their texts in the seven translations and their icons. The app
+  still keeps every counter (`pokes`, `catches`, `boots` and the rest), so a list of your own can
+  still ask for any of them, with any goal, a feature or two, and `"hidden": true`.
+- **Two Steam stats, where there were eight**: `minutes` and `characters_seen`, the two counters
+  an achievement counts up to. The other six were only there for achievements that are gone.
+- **`YEET` keeps its API name.** Only what players read changed, so the achievement stays the
+  same one in Steamworks.
+- **The icon tool empties the folder first** (`tools/steam/make_achievement_icons.gd`), so that
+  it holds one icon for each achievement in the list and no other. The seventeen icons that stay
+  are the same pictures as before, pixel for pixel. None shows the boot or the coin now.
+- **Texts.** The two descriptions that changed are in all eight languages. The seven
+  translations were made with an AI model (Anthropic's Claude), and no native speaker has read
+  them yet.
+- **For the owner, in Steamworks.** `docs/STEAM.md` has the new table, and says what to do if the
+  game was set up there before: delete the twenty achievements and the six stats that are not
+  used any more, and change the two reworded ones. Deleting one takes it away from a player who
+  has it, so it is best done before the game is out.
+- `docs/AI_DISCLOSURE.md` said two achievement icons showed the cut-out boot and coin. It now
+  says those two are gone. `docs/CUSTOMIZING.md`, the technical handoff and the help page
+  ("Achievements and Steam") are brought up to date.
+
+### Checked
+- On Godot 4.8 RC 2: the 2034 headless checks, three more than before, none leaving anything
+  behind at exit; the desktop tour (217) with `--fresh`; the quit check (3 rounds of 3); and the
+  command-line check (76).
+- The checks, new and changed: there are 17, each with an id of its own; each is a little thing
+  (a first time, three mates or characters, or an hour), with a name and a description, and none
+  is a secret; the Steam stats are the two counters an achievement counts up to; 59 minutes are
+  not yet an hour, and 60 are; a build without petting, treats, hide and seek or fishing shows
+  one achievement fewer; the first catch is counted, and gives no achievement. Two are new: the
+  folder of icons for Steam holds one for each achievement and no other, and a file saved when
+  the list was longer keeps what is still in it and counts nothing that is gone.
+- Three things no achievement that ships does any more are still checked, each with a list of
+  the test's own: one about two features needs both, one can be kept a secret, and two unlocked
+  by one event are told one after the other.
+- **Each of these fails without its change.** With one of the twenty put back (Best Friends, 500
+  clicks), "17 achievements, each with an id of its own", "each is a little thing, had the first
+  time or within the hour, and none is a secret" and "the Steam stats are the two counters an
+  achievement counts up to" fail, and twelve more. With Nap Time kept a secret, or Meet the Gang
+  asking for ten, "each is a little thing..." fails. With Good Company asking for two hours, that
+  check and "60 are" fail; with half an hour, "59 minutes are not yet an hour". With `pokes` a
+  Steam stat again, or `minutes` not one, "the Steam stats are the two counters..." and
+  "achievements from this computer go to Steam, ones from Steam come here, and the stats Steam
+  keeps go up" fail. With Gone Fishing not naming its feature, "each achievement about a feature
+  names it" fails, and two more. With a text of one that is gone left in the German file, "de:
+  only keys the app knows" fails; with a description missing in French, "fr: every label is
+  translated". With an icon of one that is gone left in the folder, or one icon missing, "and the
+  folder of icons for Steam holds one for each, and no other" fails. With everything a saved file
+  calls unlocked counted, "a file from when the list was longer keeps what is still in it, and
+  counts nothing that is gone" fails.
+- Looked at, not only counted: the seventeen icons side by side. Each was compared with the one
+  it replaces, and is the same picture, so the files are left as they were.
+
 ## Unreleased: You choose which buddy tells you a reminder, and what it does
 
 ### New

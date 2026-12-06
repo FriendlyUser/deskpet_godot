@@ -405,7 +405,7 @@ func _on_achievement_unlocked(definition: Achievements.Definition) -> void:
 
 
 ## Counts one thing done towards each of [param stats]: should that unlock two achievements at once
-## (the tenth catch, and the first coin), each is told in turn.
+## (in a build whose list asks for the tenth catch and for the first coin, say), each is told in turn.
 func _count_together(stats: PackedStringArray) -> void:
 	_counting_together = true
 	for stat in stats:

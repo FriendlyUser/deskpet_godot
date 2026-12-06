@@ -44,53 +44,40 @@
 //
 //  "stats" lists the counters that are also Steam stats (an INT stat with that API name must
 //  exist in Steamworks). Steam then shows progress towards the achievements that use them.
+//
+//  New achievements can go anywhere in the list. tools/steam/make_achievement_icons.gd picks each
+//  icon's look by its place in the list, so make the icons again after a change.
+//
+//  The list that ships is short and gentle on purpose: seventeen little moments a player comes
+//  across just by having a buddy about, each had the first time (or, for three of them, within
+//  the first hour or so). Nothing asks for hundreds of clicks or for weeks, and nothing is a
+//  secret. The app keeps every counter above all the same, so a build of your own can ask for
+//  more: add a line with any counter and any goal.
 // ============================================================================================
 {
   "achievements": [
-    {"id": "HELLO_THERE", "name": "Hello There", "description": "Give your buddy a click.", "stat": "pokes", "goal": 1},
-    {"id": "BEST_FRIENDS", "name": "Best Friends", "description": "Click your buddies 500 times.", "stat": "pokes", "goal": 500},
-    {"id": "RISE_AND_SHINE", "name": "Rise and Shine", "description": "Wake a napping buddy with a click.", "stat": "wake_ups", "goal": 1},
+    // Saying hello.
+    {"id": "HELLO_THERE", "name": "Hello There", "description": "Say hello to your buddy with a click.", "stat": "pokes", "goal": 1},
     {"id": "FIRST_DANCE", "name": "First Dance", "description": "Watch your buddy dance.", "stat": "dances", "goal": 1},
-    {"id": "DANCE_MACHINE", "name": "Dance Machine", "description": "Watch 250 dances.", "stat": "dances", "goal": 250},
-    {"id": "FULL_REPERTOIRE", "name": "Full Repertoire", "description": "See all 15 built-in dance moves.", "stat": "moves_seen", "goal": 15},
-    {"id": "SIGNATURE_MOVES", "name": "Signature Moves", "description": "See 3 dances that belong to a character.", "stat": "own_dances", "goal": 3},
-    {"id": "YEET", "name": "Yeet", "description": "Throw your buddy across the screen.", "stat": "throws", "goal": 1},
-    {"id": "FREQUENT_FLYER", "name": "Frequent Flyer", "description": "Throw your buddies 100 times.", "stat": "throws", "goal": 100},
     {"id": "NAP_TIME", "name": "Nap Time", "description": "Catch your buddy taking a nap.", "stat": "naps", "goal": 1},
+    {"id": "YEET", "name": "Wheee!", "description": "Give your buddy a toss through the air.", "stat": "throws", "goal": 1},
+    // Company.
     {"id": "PARTY_STARTER", "name": "Party Starter", "description": "Start a dance party.", "stat": "parties", "goal": 1},
     {"id": "FULL_HOUSE", "name": "Full House", "description": "Have 3 mates on the desktop at once.", "stat": "most_mates", "goal": 3},
     {"id": "MEET_THE_GANG", "name": "Meet the Gang", "description": "Meet 3 different characters.", "stat": "characters_seen", "goal": 3},
     {"id": "GOOD_COMPANY", "name": "Good Company", "description": "Spend an hour together.", "stat": "minutes", "goal": 60},
-    {"id": "OLD_FRIENDS", "name": "Old Friends", "description": "Spend 24 hours together.", "stat": "minutes", "goal": 1440},
+    // Making and sharing.
     {"id": "BUDDY_MAKER", "name": "Buddy Maker", "description": "Make or add a buddy of your own.", "stat": "buddies_made", "goal": 1},
     {"id": "SAY_CHEESE", "name": "Say Cheese", "description": "Export an animation as a GIF or PNG.", "stat": "exports", "goal": 1},
     {"id": "SHARING_IS_CARING", "name": "Sharing Is Caring", "description": "Share a buddy on the Steam Workshop.", "stat": "workshop_shares", "goal": 1, "steam_only": true, "feature": "steam_workshop"},
     {"id": "ADOPTED", "name": "Adopted", "description": "Bring a buddy home from the Steam Workshop.", "stat": "workshop_buddies", "goal": 1, "steam_only": true, "feature": "steam_workshop"},
-    // The long goals, for a buddy that stays on the desktop for weeks. (New achievements go at the
-    // end: tools/steam/make_achievement_icons.gd picks each icon's look by its place in this list.)
-    {"id": "THE_WHOLE_GANG", "name": "The Whole Gang", "description": "Meet 10 different characters.", "stat": "characters_seen", "goal": 10},
-    {"id": "SHOWSTOPPER", "name": "Showstopper", "description": "See 15 dances that belong to a character.", "stat": "own_dances", "goal": 15},
-    {"id": "PARTY_ANIMAL", "name": "Party Animal", "description": "Start 25 dance parties.", "stat": "parties", "goal": 25},
-    {"id": "A_WEEK_TOGETHER", "name": "A Week Together", "description": "Spend 168 hours together, a week's worth.", "stat": "minutes", "goal": 10080},
-    // Petting, treats and moods: only in builds that have them.
+    // Things to do together: each only in builds that have its feature.
     {"id": "GENTLE_TOUCH", "name": "Gentle Touch", "description": "Pet your buddy.", "stat": "pets", "goal": 1, "feature": "petting"},
-    {"id": "WELL_LOVED", "name": "Well Loved", "description": "Pet your buddies 100 times.", "stat": "pets", "goal": 100, "feature": "petting"},
     {"id": "SNACK_TIME", "name": "Snack Time", "description": "Give your buddy a treat.", "stat": "treats", "goal": 1, "feature": "feeding"},
-    {"id": "A_BIT_OF_EVERYTHING", "name": "A Bit of Everything", "description": "Give your buddies every kind of treat.", "stat": "treats_seen", "goal": 4, "feature": "feeding"},
-    {"id": "NOT_ANOTHER_BITE", "name": "Not Another Bite", "description": "Offer a treat to a buddy that is full up.", "stat": "full_ups", "goal": 1, "feature": ["feeding", "moods"], "hidden": true},
-    {"id": "SEEING_STARS", "name": "Seeing Stars", "description": "Poke your buddy until it is dizzy.", "stat": "dizzies", "goal": 1, "feature": "moods", "hidden": true},
-    // Hide and seek: only in builds that have it.
     {"id": "PEEKABOO", "name": "Peekaboo", "description": "Find your buddy in hide and seek.", "stat": "seek_finds", "goal": 1, "feature": "hide_and_seek"},
-    {"id": "EAGLE_EYED", "name": "Eagle-Eyed", "description": "Find your buddy at the first bush 5 times.", "stat": "seek_first_tries", "goal": 5, "feature": "hide_and_seek"},
-    {"id": "PLAYMATES", "name": "Playmates", "description": "Watch one mate find another in hide and seek.", "stat": "mate_seeks", "goal": 1, "feature": "hide_and_seek_mates"},
-    // Fishing: only in builds that have it.
     {"id": "GONE_FISHING", "name": "Gone Fishing", "description": "Send a buddy fishing.", "stat": "fishing_trips", "goal": 1, "feature": "fishing"},
-    {"id": "OLD_BOOT", "name": "Old Boot", "description": "Fish an old boot out of the pond.", "stat": "boots", "goal": 1, "feature": "fishing"},
-    {"id": "LUCKY_COIN", "name": "Lucky Coin", "description": "Fish a coin out of the pond.", "stat": "coins", "goal": 1, "feature": "fishing"},
-    {"id": "PATIENT_ANGLER", "name": "Patient Angler", "description": "Catch 10 things while fishing.", "stat": "catches", "goal": 10, "feature": "fishing"},
-    // Perching on other programs' windows: only in builds that have it.
     {"id": "WINDOW_SEAT", "name": "Window Seat", "description": "See your buddy up on top of one of your windows.", "stat": "perches", "goal": 1, "feature": "perching"},
   ],
 
-  "stats": ["pokes", "dances", "throws", "minutes", "moves_seen", "own_dances", "characters_seen", "parties"],
+  "stats": ["minutes", "characters_seen"],
 }

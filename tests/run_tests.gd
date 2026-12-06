@@ -6258,39 +6258,53 @@ func _test_achievements() -> void:
 		ids[d.id] = true
 		if not counters.has(d.stat):
 			unknown.append(d.stat)
-	_check(a.definitions.size() == 37 and ids.size() == 37, "37 achievements, each with an id of its own")
+	_check(a.definitions.size() == 17 and ids.size() == 17, "17 achievements, each with an id of its own")
+	# The icons to upload in Steamworks (steam/achievement_icons): one for each, and no other.
+	var icons := PackedStringArray()
+	for file in DirAccess.get_files_at("res://steam/achievement_icons"):
+		if file.get_extension() == "png":
+			icons.append(file.get_basename())
+	icons.sort()
+	var listed := PackedStringArray(ids.keys())
+	listed.sort()
+	_check(icons == listed, "and the folder of icons for Steam holds one for each, and no other (%d icons)" % icons.size())
 	_check(unknown.is_empty(), "every achievement counts something the app counts: %s" % [unknown])
-	var full := -1
-	for d in a.definitions:
-		if d.id == "FULL_REPERTOIRE":
-			full = d.goal
-	_check(full == Moves.all().size(), "Full Repertoire asks for every built-in move")
-	# The long goals ask for no more than the buddies that ship can give.
+	# The list that ships is short and gentle: each is had the first time, or with three buddies, or
+	# in an hour; none is a secret; and none asks for more than the buddies that ship can give.
 	var bundled := CharacterLibrary.new()
 	bundled.workshop = []
 	bundled.scan()
-	var own_dances := 0
-	for info in bundled.available():
-		own_dances += bundled.load_character(info.id).dance_clips.size()
+	var buddies := bundled.available().size()
 	bundled.close_all()
+	var hard := PackedStringArray()
 	var goals := {}
 	for d in a.definitions:
 		goals[d.id] = d.goal
-	_check(goals.get("THE_WHOLE_GANG", 0) <= bundled.available().size() and goals.get("SHOWSTOPPER", 0) <= own_dances,
-		"The Whole Gang and Showstopper can be had with the buddies that ship (%d characters, %d dances of their own)" % [
-			bundled.available().size(), own_dances])
+		var most := 60 if d.stat == "minutes" else 3 if d.stat in ["most_mates", "characters_seen"] else 1
+		if d.goal < 1 or d.goal > most or d.hidden or d.name == "" or d.description == "":
+			hard.append("%s (%s %d)" % [d.id, d.stat, d.goal])
+	_check(hard.is_empty() and goals.get("MEET_THE_GANG", 99) <= buddies,
+		"each is a little thing, had the first time or within the hour, and none is a secret: %s" % [hard])
 	for stat in a.steam_stats:
 		if not counters.has(stat):
 			_check(false, "Steam stat %s is a counter" % stat)
+	var with_bar := PackedStringArray()
+	for d in a.definitions:
+		if d.goal > 1 and not a.steam_stats.has(d.stat) and d.stat != "most_mates":
+			with_bar.append(d.id)
+	_check(with_bar.is_empty() and a.steam_stats == PackedStringArray(["minutes", "characters_seen"]),
+		"the Steam stats are the two counters an achievement counts up to: %s" % [a.steam_stats])
 
 	var got: Array = []
 	a.unlocked.connect(func(d: Achievements.Definition) -> void: got.append(d.id))
 	a.add("pokes")
 	_check(a.is_unlocked("HELLO_THERE") and got == ["HELLO_THERE"], "one click unlocks Hello There, and says so")
 	a.add("pokes", 498)
-	_check(not a.is_unlocked("BEST_FRIENDS") and a.value("pokes") == 499, "499 clicks are not yet 500")
-	a.add("pokes")
-	_check(a.is_unlocked("BEST_FRIENDS") and got.size() == 2, "500 are")
+	_check(got == ["HELLO_THERE"] and a.value("pokes") == 499, "and nothing asks for hundreds more")
+	a.add("minutes", 59)
+	_check(not a.is_unlocked("GOOD_COMPANY") and a.value("minutes") == 59, "59 minutes are not yet an hour")
+	a.add("minutes")
+	_check(a.is_unlocked("GOOD_COMPANY") and got.size() == 2, "60 are")
 	a.saw("moves_seen", "bounce")
 	a.saw("moves_seen", "bounce")
 	_check(a.value("moves_seen") == 1, "a move seen twice counts once")
@@ -6298,12 +6312,12 @@ func _test_achievements() -> void:
 	a.at_least("most_mates", 2)
 	_check(a.value("most_mates") == 3 and a.is_unlocked("FULL_HOUSE"), "the most mates at once is kept")
 	a.add("workshop_shares")
-	_check(not a.is_unlocked("SHARING_IS_CARING") and _shown_on_a_desktop(a).size() == 35,
+	_check(not a.is_unlocked("SHARING_IS_CARING") and _shown_on_a_desktop(a).size() == 15,
 		"without Steam the Workshop achievements are neither given nor shown")
 	_check(a.unlocked_count() == 3, "three unlocked so far")
 	_check(a.save() == "" and FileAccess.file_exists(Achievements.save_path), "progress is saved")
 	var again := Achievements.load_all()
-	_check(again.is_unlocked("BEST_FRIENDS") and again.value("pokes") == 500 and again.value("moves_seen") == 1,
+	_check(again.is_unlocked("GOOD_COMPANY") and again.value("minutes") == 60 and again.value("pokes") == 499 and again.value("moves_seen") == 1,
 		"and read back")
 	again.saw("moves_seen", "bounce")
 	_check(again.value("moves_seen") == 1, "moves seen before are remembered")
@@ -6317,6 +6331,27 @@ func _test_achievements() -> void:
 	off.enabled = false
 	off.add("dances")
 	_check(off.value("dances") == 0, "switched off, nothing counts")
+	# A file saved when the list was longer: what is still in the list stays unlocked, what is gone
+	# is neither shown nor counted, and the counters are kept. (The file saved above is put back
+	# after: the Steam checks read it.)
+	var saved_above := FileAccess.get_file_as_string(Achievements.save_path)
+	var before_file := FileAccess.open(Achievements.save_path, FileAccess.WRITE)
+	before_file.store_string(JSON.stringify({"stats": {"pokes": 600, "minutes": 30, "catches": 12},
+		"seen": {}, "unlocked": {"HELLO_THERE": 1700000000, "BEST_FRIENDS": 1700000001, "PATIENT_ANGLER": 1700000002}}))
+	before_file.close()
+	var from_before := Achievements.load_all()
+	from_before.persist = false
+	var shown_ids := PackedStringArray()
+	for d in _shown_on_a_desktop(from_before):
+		shown_ids.append(d.id)
+	_check(from_before.is_unlocked("HELLO_THERE") and from_before.unlocked_count() == 1 and shown_ids.size() == 15
+		and not shown_ids.has("BEST_FRIENDS") and from_before.value("pokes") == 600 and from_before.value("catches") == 12
+		and not from_before.is_unlocked("GOOD_COMPANY"),
+		"a file from when the list was longer keeps what is still in it, and counts nothing that is gone: %d unlocked of %d" % [
+			from_before.unlocked_count(), shown_ids.size()])
+	before_file = FileAccess.open(Achievements.save_path, FileAccess.WRITE)
+	before_file.store_string(saved_above)
+	before_file.close()
 
 	# What a mate does reaches the app as events.
 	var clock := BeatClock.new()
@@ -6695,41 +6730,50 @@ func _test_features() -> void:
 	# Achievements about a feature the build leaves out are neither shown nor given.
 	var a := Achievements.load_all()
 	a.persist = false
-	var treat_ids := ["SNACK_TIME", "A_BIT_OF_EVERYTHING", "NOT_ANOTHER_BITE"]
 	BuddyConfig.use(no_treats)
 	var left_out := true
 	for d in a.shown():
-		left_out = left_out and not treat_ids.has(d.id)
+		left_out = left_out and d.id != "SNACK_TIME"
 	a.add("treats")
-	a.add("full_ups")
-	_check(left_out and not a.is_unlocked("SNACK_TIME") and not a.is_unlocked("NOT_ANOTHER_BITE") and _shown_on_a_desktop(a).size() == 32,
+	_check(left_out and not a.is_unlocked("SNACK_TIME") and _shown_on_a_desktop(a).size() == 14,
 		"a build without treats shows no achievement for them, and gives none (%d shown)" % _shown_on_a_desktop(a).size())
-	BuddyConfig.use(_build_without(["moods"]))
-	a.add("full_ups")
-	_check(not a.is_unlocked("NOT_ANOTHER_BITE"), "one about two features needs both")
 	BuddyConfig.use(original)
 	a.add("treats")
 	_check(a.is_unlocked("SNACK_TIME"), "with treats, a treat gives Snack Time")
+	# One about two features needs both, and can be kept a secret. (None that ships is either: a
+	# list of the test's own.)
+	var own_list := SCRATCH.path_join("achievements_two_features.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	var own_file := FileAccess.open(own_list, FileAccess.WRITE)
+	own_file.store_string("// A list for the checks.\n{\"achievements\": [{\"id\": \"BOTH\", \"name\": \"Both\", \"description\": \"A secret.\", \"stat\": \"full_ups\", \"goal\": 2, \"feature\": [\"feeding\", \"moods\"], \"hidden\": true},],\n\"stats\": [\"full_ups\"],}\n")
+	own_file.close()
+	var two := Achievements.new()
+	two.persist = false
+	two.read_list(own_list)
+	var both_shown := []
+	for off: Array in [["feeding"], ["moods"], []]:
+		BuddyConfig.use(_build_without(off))
+		two.add("full_ups", 2)
+		both_shown.append([two.shown().size(), two.is_unlocked("BOTH")])
+	BuddyConfig.use(original)
+	_check(two.definitions.size() == 1 and two.definitions[0].hidden and two.definitions[0].goal == 2 and two.steam_stats == PackedStringArray(["full_ups"])
+		and both_shown == [[0, false], [0, false], [1, true]], "one about two features needs both, and a list of your own can keep one a secret: %s" % [both_shown])
 	var goals := {}
 	for d in a.definitions:
 		goals[d.id] = d
-	var features_of := {"GENTLE_TOUCH": ["petting"], "WELL_LOVED": ["petting"], "SNACK_TIME": ["feeding"],
-		"A_BIT_OF_EVERYTHING": ["feeding"], "NOT_ANOTHER_BITE": ["feeding", "moods"], "SEEING_STARS": ["moods"],
-		"PEEKABOO": ["hide_and_seek"], "EAGLE_EYED": ["hide_and_seek"], "PLAYMATES": ["hide_and_seek_mates"],
-		"SHARING_IS_CARING": ["steam_workshop"], "ADOPTED": ["steam_workshop"], "GONE_FISHING": ["fishing"],
-		"OLD_BOOT": ["fishing"], "LUCKY_COIN": ["fishing"], "PATIENT_ANGLER": ["fishing"], "WINDOW_SEAT": ["perching"]}
+	var features_of := {"GENTLE_TOUCH": ["petting"], "SNACK_TIME": ["feeding"], "PEEKABOO": ["hide_and_seek"],
+		"SHARING_IS_CARING": ["steam_workshop"], "ADOPTED": ["steam_workshop"], "GONE_FISHING": ["fishing"], "WINDOW_SEAT": ["perching"]}
 	var wrong := PackedStringArray()
 	for d in a.definitions:
 		if d.features != PackedStringArray(features_of.get(d.id, [])):
 			wrong.append("%s %s" % [d.id, d.features])
-	_check(goals["A_BIT_OF_EVERYTHING"].goal == MateBrain.TREATS.size() and wrong.is_empty(),
-		"A Bit of Everything asks for every treat, and each achievement about a feature names it: %s" % [wrong])
+	_check(wrong.is_empty() and goals.size() == 17, "each achievement about a feature names it: %s" % [wrong])
 	var counts := []
-	for off: String in ["petting", "moods"]:
+	for off: String in ["petting", "feeding", "hide_and_seek", "fishing", "moods"]:
 		BuddyConfig.use(_build_without([off]))
 		counts.append(_shown_on_a_desktop(a).size())
 	BuddyConfig.use(original)
-	_check(counts == [33, 33], "a build without petting, or without moods, shows two achievements fewer: %s" % [counts])
+	_check(counts == [14, 14, 14, 14, 15], "a build without petting, treats, hide and seek or fishing shows one achievement fewer, and one without moods none: %s" % [counts])
 	# Where the other windows cannot be seen (a Mac, Wayland, a phone, the web, and here, without a
 	# screen) no mate can perch: Window Seat is not shown, so the count can be completed, unless it
 	# was had already (on another computer, through Steam); and the help says nothing of perching.
@@ -8562,9 +8606,8 @@ func _test_gestures() -> void:
 	_check(app.achievements.value("pets") == before["pets"] + 1 and app.achievements.value("treats") == before["treats"] + 4
 		and app.achievements.value("treats_seen") == 4 and seen_before <= 2
 		and app.achievements.value("full_ups") == before["full_ups"] + 1 and app.achievements.value("dizzies") == before["dizzies"] + 1
-		and app.achievements.is_unlocked("A_BIT_OF_EVERYTHING")
-		and app.achievements.is_unlocked("GENTLE_TOUCH") and app.achievements.is_unlocked("SNACK_TIME") and app.achievements.is_unlocked("SEEING_STARS"),
-		"petting, treats and moods count towards their achievements: %s" % [app.achievements.to_dict()])
+		and app.achievements.is_unlocked("GENTLE_TOUCH") and app.achievements.is_unlocked("SNACK_TIME"),
+		"petting, treats and moods are counted, and the first petting and the first treat give their achievements: %s" % [app.achievements.to_dict()])
 	_check(app.achievements.value("perches") == perches_before + 1 and app.achievements.is_unlocked("WINDOW_SEAT"),
 		"and a mate up on a window gives Window Seat")
 	stage.window.free()
@@ -8764,14 +8807,14 @@ func _test_steam() -> void:
 
 	# Achievements and Steam agree.
 	fake.achieved["NAP_TIME"] = true
-	fake.stats["throws"] = 42
+	fake.stats["characters_seen"] = 5
 	var a := Achievements.load_all()
 	a.sync_with_steam(steam)
-	_check(a.value("throws") == 42 and a.is_unlocked("YEET"), "a count Steam has higher is taken from Steam")
+	_check(a.value("characters_seen") == 5 and a.is_unlocked("MEET_THE_GANG"), "a count Steam has higher is taken from Steam")
 	steam.store()  # (the app's next frame would)
-	_check(fake.achieved.has("BEST_FRIENDS") and a.is_unlocked("NAP_TIME") and fake.stats.get("pokes") == 500,
-		"achievements from this computer go to Steam, ones from Steam come here, and stats go up")
-	_check(_shown_on_a_desktop(a).size() == 37 and a.is_unlocked("SHARING_IS_CARING"),
+	_check(fake.achieved.has("GOOD_COMPANY") and a.is_unlocked("NAP_TIME") and fake.stats.get("minutes") == 60 and not fake.stats.has("pokes"),
+		"achievements from this computer go to Steam, ones from Steam come here, and the stats Steam keeps go up")
+	_check(_shown_on_a_desktop(a).size() == 17 and a.is_unlocked("SHARING_IS_CARING"),
 		"on Steam the Workshop achievements are shown, and one already earned is given")
 
 	# Workshop buddies the player subscribed to.
@@ -15034,11 +15077,11 @@ func _test_hide_and_seek_switched_off() -> void:
 	Achievements.save_path = saved_at
 	a.persist = false
 	for d in a.shown():
-		if ["PEEKABOO", "EAGLE_EYED", "PLAYMATES"].has(d.id):
+		if d.id == "PEEKABOO":
 			traces.append("achievement " + d.id)
 	a.add("seek_finds")
 	a.add("mate_seeks")
-	if a.is_unlocked("PEEKABOO") or a.is_unlocked("PLAYMATES"):
+	if a.is_unlocked("PEEKABOO"):
 		traces.append("an achievement given")
 	if not Features.player_switches().filter(func(f: Features.Feature) -> bool: return f.id.begins_with("hide_and_seek")).is_empty():
 		traces.append("a Settings switch")
@@ -15054,8 +15097,7 @@ func _test_hide_and_seek_switched_off() -> void:
 		goals[d.id] = d
 	_check(told.contains("Play hide and seek") and told.contains("Play hide and seek with...") and not told.contains("@if"),
 		"with it, the help tells how to play")
-	_check(goals["PEEKABOO"].features == PackedStringArray(["hide_and_seek"]) and goals["EAGLE_EYED"].features == PackedStringArray(["hide_and_seek"])
-		and goals["PLAYMATES"].features == PackedStringArray(["hide_and_seek_mates"]), "each achievement names its game")
+	_check(goals["PEEKABOO"].features == PackedStringArray(["hide_and_seek"]), "and Peekaboo names its game")
 	one.window.free()
 	two.window.free()
 	app.free()
@@ -16491,7 +16533,7 @@ func _test_fishing_app() -> void:
 			traces.append("Settings switch")
 	var a := _fresh_achievements()
 	for d in a.shown():
-		if ["GONE_FISHING", "OLD_BOOT", "LUCKY_COIN", "PATIENT_ANGLER"].has(d.id):
+		if d.id == "GONE_FISHING":
 			traces.append(d.id)
 	BuddyConfig.use(original)
 	_check(traces.is_empty(), "a build without fishing has no trace of it: %s" % [traces])
@@ -17802,14 +17844,16 @@ func _test_fishing_app_more() -> void:
 		gone_fishing = gone_fishing or told.call("GONE_FISHING")
 	_check(app.achievements.value("fishing_trips") == 1 and app.achievements.value("catches") == 0 and gone_fishing,
 		"its pond come, Gone Fishing is told above the fisher")
+	var unlocked_before := app.achievements.unlocked_count()
 	for i in range(60 * 12):
 		stage._process(1.0 / 60.0)
 		app._process(1.0 / 60.0)
 		if not app.catches.is_empty():
 			break
-	var first_kind := "LUCKY_COIN" if not app.catches.is_empty() and app.catches[0].kind == FishingCatch.Kind.COIN else "OLD_BOOT"
-	_check(not app.catches.is_empty() and app.achievements.is_unlocked(first_kind) and told.call(first_kind),
-		"the first catch's achievement is told above the fisher (%s)" % stage.view.get("_note_text"))
+	var first_stat := "coins" if not app.catches.is_empty() and app.catches[0].kind == FishingCatch.Kind.COIN else "boots"
+	_check(not app.catches.is_empty() and app.achievements.value("catches") == 1 and app.achievements.value(first_stat) == 1
+		and app.achievements.unlocked_count() == unlocked_before,
+		"the first catch is counted, and is its own reward: no achievement asks for a boot or a coin (%s)" % first_stat)
 	stage.remind_break("Break", "Stand up and stretch!", MateBrain.ACT_HOP, 20.0)
 	var fisher_session := app.fishing_of(stage)
 	var had := fisher_session.catches
@@ -17822,9 +17866,18 @@ func _test_fishing_app_more() -> void:
 		"a catch during a break reminder leaves the reminder showing")
 
 	# Two achievements unlocked by one catch (the tenth, and the first coin) are told one after the
-	# other, rather than the second in place of the first.
+	# other, rather than the second in place of the first. (None that ships is about a catch: this
+	# is a list of the test's own, as a build of your own might have.)
+	var catch_list := SCRATCH.path_join("achievements_catches.json")
+	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	var catch_file := FileAccess.open(catch_list, FileAccess.WRITE)
+	catch_file.store_string("{\"achievements\": [{\"id\": \"TENTH_CATCH\", \"name\": \"Tenth Catch\", \"description\": \"Catch 10 things.\", \"stat\": \"catches\", \"goal\": 10, \"feature\": \"fishing\"},"
+		+ " {\"id\": \"FIRST_COIN\", \"name\": \"First Coin\", \"description\": \"Fish out a coin.\", \"stat\": \"coins\", \"goal\": 1, \"feature\": \"fishing\"}], \"stats\": []}\n")
+	catch_file.close()
 	var both := _quiet_app()
-	both.achievements = _fresh_achievements()
+	both.achievements = Achievements.new()
+	both.achievements.persist = false
+	both.achievements.read_list(catch_list)
 	both.achievements.unlocked.connect(both._on_achievement_unlocked)
 	var both_stage := _stage_on_two_screens(both, 600.0)
 	both.stages.append(both_stage)
@@ -17835,8 +17888,8 @@ func _test_fishing_app_more() -> void:
 	both_stage.view._process(6.0)
 	both_stage._process(1.0 / 30.0)
 	var then_told := str(both_stage.view.get("_note_text"))
-	_check(both.achievements.is_unlocked("PATIENT_ANGLER") and both.achievements.is_unlocked("LUCKY_COIN")
-		and first_told == _achievement_name(both.achievements, "PATIENT_ANGLER") and then_told == _achievement_name(both.achievements, "LUCKY_COIN")
+	_check(both.achievements.definitions.size() == 2 and both.achievements.is_unlocked("TENTH_CATCH") and both.achievements.is_unlocked("FIRST_COIN")
+		and first_told == "Tenth Catch" and then_told == "First Coin"
 		and both_stage.view.announcing(), "two achievements one catch unlocks are told one after the other: %s, then %s" % [first_told, then_told])
 	both_stage.character.close()
 	both_stage.window.free()

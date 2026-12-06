@@ -7,9 +7,9 @@
 
 @if achievements
 ## Achievements
-Little goals you reach just by spending time with your buddies: give one a click, throw one across the screen, see every dance move, throw a dance party, make a buddy of your own, spend an hour together... When you unlock one, the buddy that earned it says so, in a burst of confetti.
+Little moments you come across just by having a buddy about: say hello with a click, watch a dance, catch a nap, throw a dance party, make a buddy of your own, spend an hour together... There is nothing to work at: each is yours the first time, none asks for hundreds of anything, and none is a secret. When you unlock one, the buddy that earned it says so, in a burst of confetti.
 
-See them all, and how close you are to each, on the **Settings** page under **Achievements**. The biggest take a while: meet ten characters, see fifteen of their own dances, spend a week together.
+See them all on the **Settings** page under **Achievements**.
 
 @end
 ## On Steam
