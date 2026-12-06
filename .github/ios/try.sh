@@ -3,8 +3,8 @@
 #
 #   bash .github/ios/try.sh path/to/BuddyStudioDesktop.app out-dir
 #
-# The app is one built for the simulator. The script starts the newest iPhone the Mac has,
-# installs the app, starts it and waits. Then it looks at two things: that the app is still
+# The app is one the simulator will run (for_simulator.sh makes it from the iPhone build). The
+# script starts the newest iPhone the Mac has, installs the app, starts it and waits. Then it looks at two things: that the app is still
 # running, and that a screenshot shows the room (.github/android/look.py tells a drawn room
 # from a blank screen by the app's own colours). The screenshot, what the app printed and the
 # result are kept in out-dir, and the script fails if either is not so.
@@ -44,9 +44,6 @@ fi
 udid="${phone%%|*}"
 say "The phone: ${phone#*|}"
 say "The app is built for: $(lipo -archs "$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"). This Mac is $(uname -m)."
-echo "---- for the log: the simulators' systems, and whether this Mac runs Intel programs ----"
-xcrun simctl list runtimes
-if arch -x86_64 /usr/bin/true 2> /dev/null; then echo "Intel programs run here (Rosetta)"; else echo "Intel programs do not run here"; fi
 
 xcrun simctl boot "$udid" || true
 # (Waits until the phone has started.)

@@ -294,7 +294,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      # (For .github/ios/try.sh and .github/android/look.py.)
+      # (For the scripts in .github/ios and .github/android/look.py.)
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
@@ -332,49 +332,6 @@ jobs:
           cp -R "$app" "$RUNNER_TEMP/unsigned/Payload/"
           (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/dist/$GAME_NAME-ios-unsigned.ipa" Payload)
           ls -la "$GITHUB_WORKSPACE/dist"
-
-      # The same project again for the simulator, which is the only iPhone a runner has.
-      # Godot's library for the simulator is built for one kind of processor (Intel's, in Godot
-      # 4.8), whatever the Mac's own: the app is built for this Mac's if the library has it,
-      # and otherwise for the one it has.
-      - name: Build the app for the simulator
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/ios"
-          library="$(ls -d "$GAME_NAME.xcframework"/*-simulator | head -1)/libgodot.a"
-          has="$(lipo -archs "$library")"
-          arch="${has%% *}"
-          case " $has " in
-            *" $(uname -m) "*) arch="$(uname -m)" ;;
-          esac
-          echo "Godot's library for the simulator is for: $has. This Mac is $(uname -m). Building for $arch."
-          xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
-            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$RUNNER_TEMP/derived-simulator" \
-            ARCHS="$arch" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
-            build > "$RUNNER_TEMP/xcodebuild-simulator.log" 2>&1 \
-            || { tail -80 "$RUNNER_TEMP/xcodebuild-simulator.log"; echo "::error::Xcode could not build the app for the simulator"; exit 1; }
-          tail -3 "$RUNNER_TEMP/xcodebuild-simulator.log"
-          ls -d "$RUNNER_TEMP/derived-simulator/Build/Products/Release-iphonesimulator/$GAME_NAME.app"
-
-      - name: Tools for looking at the screenshot
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
-
-      - name: Try it on a simulated iPhone
-        run: |
-          PATH="$RUNNER_TEMP/venv/bin:$PATH" bash .github/ios/try.sh \
-            "$RUNNER_TEMP/derived-simulator/Build/Products/Release-iphonesimulator/$GAME_NAME.app" try-ios
-
-      - name: Upload the simulator's screenshot and log
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: try-ios
-          path: try-ios
-          if-no-files-found: ignore
-          retention-days: 14
 
       # ---- Signing, only when the repository has a certificate and a profile ----------------
       - name: See what the repository has for signing
@@ -486,6 +443,34 @@ jobs:
           name: ${{ env.GAME_NAME }}-ios
           path: dist/*.ipa
           if-no-files-found: error
+          retention-days: 14
+
+      # ---- A try on a simulated iPhone, the only iPhone a runner has -------------------------
+      # After the upload, so that a simulator that will not start never costs the build.
+      # (See .github/ios/for_simulator.sh for why the app is not built for the simulator.)
+      - name: Make a copy of the app that the simulator will run
+        run: |
+          bash .github/ios/for_simulator.sh \
+            "$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/$GAME_NAME.app" \
+            "$RUNNER_TEMP/simulator/$GAME_NAME.app"
+
+      - name: Tools for looking at the screenshot
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+
+      - name: Try it on a simulated iPhone
+        run: |
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" bash .github/ios/try.sh \
+            "$RUNNER_TEMP/simulator/$GAME_NAME.app" try-ios
+
+      - name: Upload the simulator's screenshot and log
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: try-ios
+          path: try-ios
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Say what was made
