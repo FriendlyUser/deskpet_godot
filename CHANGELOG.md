@@ -1,5 +1,55 @@
 # Changelog
 
+## Unreleased: a hat sways as its mate moves
+
+### Changed
+- **A hat no longer sits on a moving mate like a sticker.** It used to go exactly where the head
+  went, in the same frame, and never tipped. On a picture buddy the head's place is read from each
+  of its pictures, and it comes out a few pixels to one side or the other from one picture to the
+  next (up to 0.056 of Mochi's height between two frames of her walk), so the hat slid about on
+  the head as the buddy walked. Now the hat has a little weight (`HatSway`, `ui/hat_sway.gd`):
+  - **It glides from one picture's place to the next's** instead of jumping there, in about a
+    tenth of a second. On Mochi's walk the hat now moves on her head by less than half of what
+    her pictures jump by.
+  - **It follows the head a moment late, on a spring.** It is left behind as the mate sets off,
+    upright again at an even pace, and carried on a little as the mate stops. It rocks gently
+    with a walk or a dance, lifts and stretches as the mate falls, and is pressed down and
+    squashed as it lands. Being carried, thrown, poked or riding a window that is dragged does
+    the same. What it is behind by shows as the hat moved part of the way and tipped over the
+    rest, its top behind by more than its brim: never more than 0.05 of the mate's height, 11
+    degrees, or a tenth shorter or taller.
+  - **It settles in about half a second**, and is then exactly where it always was.
+- **A mate at rest wears its hat as before.** Standing, sitting, asleep or waiting for a bite, the
+  pictures it breathes in do not stir the hat, so it is drawn no more often than without this and
+  the app rests as it did. While a hat is still settling after its mate stops, the mate counts as
+  moving for the frame rate, so the hat settles smoothly; that is a few frames.
+- **A swaying hat stays inside its mate's window.** The window is as big as it was. Where all of
+  the sway would take the hat's box outside it (a hat pointing sideways as the mate climbs up a
+  window, say), the hat sways by half, a quarter or not at all.
+
+### Not changed
+- The racers' hats in the race are fixed to their heads as before.
+- A mate that walks in a hat is now drawn on every frame while it walks, as one that dances or is
+  carried always was; without a hat it is still drawn only when its walking picture changes.
+  Working out the sway takes about 20 microseconds a frame for each mate in a hat.
+- Where the head's place is read from the pictures is as it was: a mate at rest still shows the
+  odd jump there (Biscuit's hat as an ear flicks).
+
+### Checked
+- On Godot 4.8 RC 2: the 2063 headless checks (14 new), none leaving anything behind at exit, and
+  the desktop tour (219), which still finds the app resting with a mate standing in a hat.
+- New in the headless checks: the spring by itself (settled on a still head; left behind, upright
+  at an even pace, carried on, settled; never further than its limit however it is thrown about;
+  alike at 30 and 144 frames a second; the same on a mate facing either way; lifted less than
+  pressed; gliding without passing its place); Mochi in a top hat standing for 10 s (never stirs),
+  walking, stopping and dropped; another hat, buddy or mate, or the mate put elsewhere (settled at
+  once); a mate on the desktop that stops (full frame rate while the hat settles, then rest, the
+  hat never stirring); and every hat on eight buddies in every pose they strike, swayed as far as
+  it goes each way, inside the window (5 of the 80 would leave it without the limit).
+- Each of those fails with its part of the change undone: 12 ways of breaking it were tried.
+- Not seen on a real screen: I looked at frames drawn here under Xvfb, not at the app running.
+  Not tried on Windows or macOS.
+
 ## Unreleased: a reminder's note keeps its clicks
 
 ### Fixed
