@@ -6080,8 +6080,9 @@ func _test_mobile_builds() -> void:
 	_check(_workflow_triggers(build) == PackedStringArray(["push", "pull_request", "workflow_dispatch"])
 		and _workflow_triggers(mobile) == PackedStringArray(["workflow_dispatch"]),
 		"the everyday build runs by itself, and the one for phones only by hand: %s" % [_workflow_triggers(mobile)])
-	_check(mobile.contains("|| inputs.android }}") and mobile.count("|| inputs.ios }}") == 1 and mobile.contains("needs: ios-project"),
-		"with a box to tick for Android and one for iOS, so that either can be left out")
+	_check(mobile.contains("|| inputs.android }}") and mobile.count("|| inputs.ios }}") == 1 and mobile.contains("needs: ios-project")
+		and not mobile.contains("cancel-in-progress: true"),
+		"with a box to tick for Android and one for iOS, so that either can be left out, and no run cancels another")
 	# A secret is only ever handed to a step as a value: nothing is skipped, and nothing fails, for
 	# the lack of one, except the signing it is for.
 	var asks := PackedStringArray()

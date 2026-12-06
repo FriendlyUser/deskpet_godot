@@ -85,10 +85,8 @@ env:
 permissions:
   contents: read
 
-# A newer run for the same branch cancels the older one.
-concurrency:
-  group: mobile-${{ github.ref }}
-  cancel-in-progress: true
+# (No "concurrency" here, on purpose: each run was asked for by hand, perhaps one for Android
+# and then one for iOS, so a newer run must not cancel an older one.)
 
 jobs:
   # ------------------------------------------------------------------------------------------
@@ -201,8 +199,13 @@ jobs:
           # A bundle keeps the app under base/, and is signed as a jar is.
           unzip -l "$OUT" | grep -q "base/manifest/AndroidManifest.xml" \
             || { echo "::error::$OUT is not an app bundle"; exit 1; }
-          jarsigner -verify "$OUT" | tee jarsigner.log
-          grep -q "jar verified" jarsigner.log || { echo "::error::The bundle is not signed"; exit 1; }
+          jarsigner -verify "$OUT" > jarsigner.log 2>&1 || true
+          grep -q "jar verified" jarsigner.log || { tail -40 jarsigner.log; echo "::error::The bundle is not signed"; exit 1; }
+          # jarsigner then names every file of the bundle once, because of the order Android's
+          # build puts them in. Those lines are counted here, and the rest of what it says shown.
+          each='^- Entry .* is signed in JarFile but is not signed in JarInputStream$'
+          grep -v "$each" jarsigner.log || true
+          echo "(Left out: $(grep -c "$each" jarsigner.log || true) lines, one for each file in the bundle, saying it \"is signed in JarFile but is not signed in JarInputStream\".)"
           cp "$OUT" "dist/$GAME_NAME-android.aab"
           ls -la dist
 

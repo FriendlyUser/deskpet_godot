@@ -42,6 +42,8 @@
   keychain made for the job, which is deleted afterwards.
 - A secret cannot be asked about in a step's `if:`, so one step looks and the signing steps go
   by what it found.
+- A newer run does not cancel an older one, as it does in the everyday build: each run was
+  asked for by hand, perhaps one for Android and then one for iOS.
 - The README ("Apps for phones, built by hand", and what is known about iOS under "On a phone
   or tablet"), `docs/CUSTOMIZING.md` and the technical handoff are brought up to date.
 
@@ -52,6 +54,10 @@
   where the app was still running after 45 seconds and the screenshot showed the room (wall
   23%, lower wall 7%, floor 16%, much as the Android app's room on an emulated phone: 25%, 11%
   and 12%).
+- Run by hand, twice, once the trigger for pull requests was gone. With both boxes ticked: all
+  three jobs passed, the try on the simulated iPhone among them, with the same result. With
+  the iOS box left empty and two characters named (Panda and Kori): the Android job passed,
+  with an APK of 67 MB, and both iOS jobs were skipped.
 - On Godot 4.8 RC 2: the 2045 headless checks, eleven more than before, none leaving anything
   behind at exit; the desktop tour (217) with `--fresh`; the quit check (3 rounds of 3); and
   the command-line check (76).
@@ -60,13 +66,15 @@
   number; the iOS preset makes the Xcode project and names a team; the Android preset stays
   the quick build, with the one line the workflow changes for the bundle; the workflow uses
   the Godot and the program's name that the everyday build uses; the everyday build runs by
-  itself and the one for phones only by hand; there is a box for Android and one for iOS; no
-  job or step waits on a secret but the signing of the iOS app; and the iOS app is uploaded
-  before that very build is tried, which has to stay running and show the room.
-- Each of these fails without its change: 22 ways of breaking it were tried (no iOS preset,
-  another version, a trigger on every push or pull request, an `if:` that names a secret,
-  signing whatever the repository has, the try before the upload, a try that passes with a
-  stopped app or a blank screen, and so on), and each made its check fail.
+  itself and the one for phones only by hand; there is a box for Android and one for iOS, and
+  no run cancels another; no job or step waits on a secret but the signing of the iOS app; and
+  the iOS app is uploaded before that very build is tried, which has to stay running and show
+  the room.
+- Each of these fails without its change: 23 ways of breaking it were tried (no iOS preset,
+  another version, a trigger on every push or pull request, a newer run that cancels an older
+  one, an `if:` that names a secret, signing whatever the repository has, the try before the
+  upload, a try that passes with a stopped app or a blank screen, and so on), and each made
+  its check fail.
 - **Not tried.** The iOS signing steps: the repository has no Apple certificate, so they were
   written from Apple's and GitHub's instructions and have never run. **The iOS app on a real
   iPhone or iPad**: nobody has installed it. Nothing taps the screen on the simulator, so on
