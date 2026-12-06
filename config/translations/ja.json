@@ -163,6 +163,8 @@
   "help.about_licenses": "Godot エンジンをはじめ、{app} を構成するオープンソース部品のライセンスは「オープンソースライセンス」ページに掲載しています。",
   "help.about_made_by": "制作",
   "help.about_more": "詳しい情報、ご質問、アイデア、オーダーメイドのバディのご相談は、{email} までメールでお寄せください。",
+  "help.about_privacy_heading": "プライバシー",
+  "help.about_privacy": "{app} にはアカウントも広告もトラッキングもなく、あなたの操作がスマホの外に送られることはありません。プライバシーポリシーは {link} でご覧いただけます。",
   "help.about_thanks": "Remix、Kori、Ember、Lightbulb、Pebble、Scarecrow、Jester、Lark、Rowan、Biscuit、Twiga、Kibo、Hana、Mochi、Panda は、{app} のために作られたオリジナルキャラクターです。Sherlock、Dracula、Frankie は、アーサー・コナン・ドイル、ブラム・ストーカー、メアリー・シェリーの作品に登場するパブリックドメインのキャラクターをちびキャラにしたものです。{app} は Godot エンジンで作られています。",
   "help.about_thanks_heading": "謝辞",
   "help.about_title": "バージョン情報とクレジット",

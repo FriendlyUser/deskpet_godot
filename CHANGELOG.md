@@ -14,13 +14,24 @@
   upload key and no longer with a key made up for each build. A newer APK now installs over an
   older one.
 - The emulated phone's try (`.github/android/smoke.sh`) starts the app by its new identifier.
-- **A privacy policy for the store**, `privacy.html`, which GitHub Pages serves at
-  https://friendlyuser.github.io/deskpet_godot/privacy.html. The Android app asks for no
-  permissions, not even the internet, so nothing leaves the phone; the page says what is kept
-  on it.
+- **A privacy policy for the store**, at https://friendlyuser.github.io/privacy/pocket-buddies.html.
+  It is published from the astro-tech-blog repository (`public/privacy/pocket-buddies.html`), so
+  the address keeps working if this repository is made private. `privacy.html` here is the same
+  text, served by GitHub Pages at https://friendlyuser.github.io/deskpet_godot/privacy.html, and
+  names that address as its real home. The Android app asks for no permissions, not even the
+  internet, so nothing leaves the phone; the page says what is kept on it.
 - The README, `docs/CUSTOMIZING.md`, `docs/TECHNICAL_HANDOFF.md` and the top of
   `.github/workflows/mobile.yml` name the Android identifier. Only the iOS and macOS presets
   still have `com.example.buddystudiodesktop`.
+
+### Added
+- **The Android app links its privacy policy**, as Google Play asks: the About and credits page
+  of the help (Settings > Help) has a **Privacy** section with the link (`Credits.PRIVACY_URL`).
+  Only the Android app shows it: the policy says the app has no internet access, which is not so
+  of the desktop builds (Steam, web calendars, AI keys). Two new labels,
+  `help.about_privacy_heading` and `help.about_privacy`, in English and the seven translations,
+  which are AI-written like the rest and not yet checked by a native speaker. The tests check
+  that the Android About page has the link and the others do not.
 
 ## Unreleased: a code clean-up, with nothing changed for the player
 

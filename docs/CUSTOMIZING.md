@@ -248,7 +248,9 @@ Words in braces are filled in with the player's real values, so a page can say e
 things are: `{app}`, `{version}`, `{characters_folder}`, `{user_folder}`, `{inbox}`, `{exports}`,
 `{settings_file}`, `{author}` and `{email}`. The last page, **About and credits**, is made in code
 (`toolkit/help_pages.gd`) from `app/credits.gd` and the `help.about_*` labels, so it is always
-there; its wording can be changed in the Labels tab like any other text.
+there; its wording can be changed in the Labels tab like any other text. In the Android app it
+also has a **Privacy** section linking `Credits.PRIVACY_URL`; a game of your own on Google Play
+needs its own policy at its own address there.
 
 ## Branding
 

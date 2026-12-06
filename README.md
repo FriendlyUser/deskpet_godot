@@ -1062,3 +1062,5 @@ Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary S
 
 The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
+In the Android app the About page also links the privacy policy,
+https://friendlyuser.github.io/privacy/pocket-buddies.html (`Credits.PRIVACY_URL`).
