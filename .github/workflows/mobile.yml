@@ -18,8 +18,15 @@
 #                                          Xcode but not signed (a phone will not install it as
 #                                          it is); and BuddyStudioDesktop-ios.ipa, signed, when
 #                                          the repository has what signing needs
-#    try-ios                               a screenshot and the log of the app running on a
+#    try-ios                               a screenshot and the log of the iOS app running on a
 #                                          simulated iPhone
+#
+#  What is tried, and what is not
+#    Android: the bundle's signature is verified. The app itself is tried on an emulated phone
+#    by the everyday build, not here.
+#    iOS: the app Xcode built for iPhone is started on a simulated iPhone, and has to stay
+#    running and show the room (.github/ios). That is a start and a look, no more, and a
+#    simulator is not a phone: nobody has yet put this app on a real iPhone or iPad.
 #
 #  It passes with whatever the repository has
 #    Nothing has to be set up first. Each thing below is used when it is there. When it is
@@ -55,12 +62,6 @@
 name: Mobile apps
 
 on:
-  # While this workflow is being made, a pull request that changes it tries it too. This
-  # trigger goes before the pull request is merged: after that it runs by hand only.
-  pull_request:
-    paths:
-      - ".github/workflows/mobile.yml"
-      - ".github/ios/**"
   workflow_dispatch:
     inputs:
       android:

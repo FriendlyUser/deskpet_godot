@@ -4,10 +4,11 @@
 #   bash .github/ios/try.sh path/to/BuddyStudioDesktop.app out-dir
 #
 # The app is one the simulator will run (for_simulator.sh makes it from the iPhone build). The
-# script starts the newest iPhone the Mac has, installs the app, starts it and waits. Then it looks at two things: that the app is still
-# running, and that a screenshot shows the room (.github/android/look.py tells a drawn room
-# from a blank screen by the app's own colours). The screenshot, what the app printed and the
-# result are kept in out-dir, and the script fails if either is not so.
+# script starts the newest iPhone the Mac has, installs the app, starts it and waits. Then it
+# looks at two things: that the app is still running, and that a screenshot shows the room
+# (.github/android/look.py tells a drawn room from a blank screen by the app's own colours).
+# The screenshot, what the app printed and the result are kept in out-dir, and the script
+# fails if either is not so.
 #
 # It is a start and a look, no more: nothing here taps the screen, and a simulator is not a
 # phone. The Android build is tried far more thoroughly (.github/android/smoke.sh).

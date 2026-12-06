@@ -1,5 +1,79 @@
 # Changelog
 
+## Unreleased: apps for phones, built by hand (Android and iOS)
+
+### New
+- **A workflow for the phone apps, run by hand.** Actions > **Mobile apps** > Run workflow, and
+  tick Android, iOS or both (`.github/workflows/mobile.yml`). It never runs by itself: the
+  everyday build already makes an Android APK each time and tries it on an emulated phone.
+- **Android: the APK, and the bundle Google Play asks for.** `BuddyStudioDesktop-android.apk`
+  as before, and `BuddyStudioDesktop-android.aab`, the same app built with Gradle.
+- **An iOS build, for the first time.** A new **iOS** export preset; the Xcode project Godot
+  makes from it; and the app as Xcode builds it on GitHub's Mac, packed as
+  `BuddyStudioDesktop-ios-unsigned.ipa`.
+- **It passes with whatever the repository has.** Nothing has to be set up first. With your
+  Android key in the repository's secrets, the APK and the bundle are signed with it; without,
+  with a key made up for that build. With your Apple certificate and provisioning profile, a
+  signed `BuddyStudioDesktop-ios.ipa` is made as well; without, the app stays unsigned. Each
+  run's summary page says which it was. Nothing is uploaded to a store.
+
+### How
+- **Three jobs.** `android` exports the APK as the everyday build does, then switches the
+  Gradle build on for one export, installs Godot's Android build template (`/android`, which
+  git now ignores) and exports the bundle; it checks the bundle's manifest and verifies its
+  signature. `ios-project` exports the Xcode project on Linux, where Godot can make the project
+  but not the app. `ios` builds it with Xcode on a Mac.
+- **The iOS preset** ships what the Android app ships and leaves out the same, has the same
+  version and build number, and names a placeholder team (`XXXXXXXXXX`), which Godot will not
+  export without. Change the team, and `com.example.buddystudiodesktop`, to your own before a
+  store takes the app (`docs/CUSTOMIZING.md` > Builds).
+- **The iOS app is tried on a simulated iPhone**, after it has been uploaded, so that a
+  simulator that will not start never costs the build. It has to stay running for 45 seconds
+  and to show the room; `.github/android/look.py`, which already tells a drawn room from a
+  blank screen for the Android try, has a `--need-room` option for this.
+- **Why the try uses the iPhone build itself.** Godot 4.8 RC 2 cannot build an app for the
+  simulator: its own library for the simulator is for Intel processors only, and the AccessKit
+  library it needs is for Apple's only, so neither kind links. A simulated iPhone on an Apple
+  processor runs the same machine code as a real one, so `.github/ios/for_simulator.sh` changes
+  the label that says which system the app was built for and signs the copy for that Mac alone.
+  The copy is for the try only.
+- **Signing for iOS reads everything from the profile**: the team, the app's identifier and the
+  kind of build (development, ad hoc, App Store or enterprise). The certificate goes into a
+  keychain made for the job, which is deleted afterwards.
+- A secret cannot be asked about in a step's `if:`, so one step looks and the signing steps go
+  by what it found.
+- The README ("Apps for phones, built by hand", and what is known about iOS under "On a phone
+  or tablet"), `docs/CUSTOMIZING.md` and the technical handoff are brought up to date.
+
+### Checked
+- On GitHub, run from this pull request while it was being made: the Android job (an APK of
+  203 MB and a bundle of 202 MB, "jar verified"); the Xcode project; the app built by Xcode
+  26.6 for iPhone, unsigned (175 MB); and the try on a simulated iPhone 17 Pro with iOS 26.5,
+  where the app was still running after 45 seconds and the screenshot showed the room (wall
+  23%, lower wall 7%, floor 16%, much as the Android app's room on an emulated phone: 25%, 11%
+  and 12%).
+- On Godot 4.8 RC 2: the 2045 headless checks, eleven more than before, none leaving anything
+  behind at exit; the desktop tour (217) with `--fresh`; the quit check (3 rounds of 3); and
+  the command-line check (76).
+- The eleven new checks: there is an iOS preset beside the Android one; it ships and leaves
+  out what the Android app does; both apps have the project's version and the same build
+  number; the iOS preset makes the Xcode project and names a team; the Android preset stays
+  the quick build, with the one line the workflow changes for the bundle; the workflow uses
+  the Godot and the program's name that the everyday build uses; the everyday build runs by
+  itself and the one for phones only by hand; there is a box for Android and one for iOS; no
+  job or step waits on a secret but the signing of the iOS app; and the iOS app is uploaded
+  before that very build is tried, which has to stay running and show the room.
+- Each of these fails without its change: 22 ways of breaking it were tried (no iOS preset,
+  another version, a trigger on every push or pull request, an `if:` that names a secret,
+  signing whatever the repository has, the try before the upload, a try that passes with a
+  stopped app or a blank screen, and so on), and each made its check fail.
+- **Not tried.** The iOS signing steps: the repository has no Apple certificate, so they were
+  written from Apple's and GitHub's instructions and have never run. **The iOS app on a real
+  iPhone or iPad**: nobody has installed it. Nothing taps the screen on the simulator, so on
+  iOS the menu, the Settings page, the file picker and the Back gesture are still to be seen.
+  Signing the Android bundle with a key of the owner's own. The screenshot from the simulator
+  was judged by its colours; it was not looked at by eye.
+
 ## Unreleased: fewer, friendlier achievements
 
 ### New

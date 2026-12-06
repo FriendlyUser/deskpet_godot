@@ -41,6 +41,7 @@ The user-facing feature list is the top of `README.md`. Version: `config/version
 | Linux (x86_64, X11 and XWayland) | one window per mate | DesktopWatch `.so` committed; perching and full-screen pause need X11 |
 | macOS (universal) | one window per mate | no DesktopWatch build, so no full-screen pause or perching; excluded in `export_presets.cfg` |
 | Android | all mates in one "room" in the app's window (`ui/mate_room.gd`) | smaller feature set (`app/platform.gd`); CI tries it on an emulator |
+| iOS | room, as on Android (`OS.has_feature("mobile")`) | built by hand only (`mobile.yml`); started on a simulated iPhone there, **never run on a real device** |
 | Web | room | DesktopWatch and GodotSteam excluded; no system fonts, so CJK languages show as boxes |
 | Steam (Windows, Linux, macOS) | as desktop | same exports with `steam_app_id` set; uploaded by CI on `v*` tags |
 | Steam Deck, gaming mode | room (`Platform.in_gaming_mode()`) | desktop mode behaves like any Linux PC |
@@ -306,7 +307,8 @@ steam/                         SteamPipe template, upload.sh, rich presence, ach
 tests/                         run_tests.gd (headless), check_native.gd, desktop/ (tour,
                                quit and command-line checks, windows check, x11_input.py),
                                fixtures/
-.github/                       workflows/build.yml, actions/setup-godot, android/smoke.sh, look.py
+.github/                       workflows/build.yml and mobile.yml, actions/setup-godot,
+                               android/smoke.sh and look.py, ios/for_simulator.sh and try.sh
 docs/                          the guides (see section 9)
 canvas/, .ohmygame/, ohmygame.json
                                files of an external design or asset tool, excluded from every
@@ -504,7 +506,7 @@ godot --headless --path . -- --help       # every option
 
 | Check | Command | What it covers |
 | --- | --- | --- |
-| Headless suite | `godot --headless -s tests/run_tests.gd` | 2034 checks with the shorter list of achievements (2031 with the choice of who says a reminder, 1996 with Panda, 1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
+| Headless suite | `godot --headless -s tests/run_tests.gd` | 2045 checks with the phone builds (2034 with the shorter list of achievements, 2031 with the choice of who says a reminder, 1996 with Panda, 1968 with the reminders, 1795 at `04fbf94`), in about 100 `_test_*` functions. Exit 0 only if all pass and no unexpected `SCRIPT ERROR`. Then grep the output for `leaked at exit` and `still in use at exit`; CI fails on either. |
 | Desktop tour | `xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 --path . -s tests/desktop/desktop_tour.gd -- --fresh` | The real app in a window, driven with real X11 mouse input (`tests/desktop/x11_input.py`). 213 checks with the reminders (196 at `04fbf94`). CI fails on `leaked at exit`, `still in use at exit`, `SCRIPT ERROR` or `SHADER ERROR`. Needs `xvfb`, `libgl1-mesa-dri`, `libxtst6`, `python3-pil`, `zip`. `SHOT_DIR=...` saves screenshots. |
 | Quit check | `ROUNDS=3 tests/desktop/quit_check.sh` (default 5; `LOAD=1` keeps every core busy) | Quits while clips are still decoding; the app must exit by itself. |
 | Command-line check | `tests/desktop/command_line_check.sh` | Every option: exit code, output, files made (76 checks at the last count). Needs Pillow. |
@@ -557,6 +559,35 @@ Triggers: push to `main`, tags `v*`, pull requests, and manual dispatch (with an
 | `steam` | test | **Only on `v*` tags and when the variable `STEAM_APP_ID` is set.** Writes the App ID (and optional `STEAM_ALLOW_API_KEYS`, `STEAM_FEATURES_OFF`, `STEAM_CHARACTERS`) into config, exports Windows, Linux and macOS, uploads with `game-ci/steam-deploy` to a non-default branch (`beta` or `STEAM_BRANCH`), in the `steam` environment. |
 | `pages` | export | Only if `DEPLOY_WEB_TO_PAGES == 'true'` and on `main`. |
 
+#### The phones workflow (`.github/workflows/mobile.yml`, "Mobile apps")
+
+Trigger: manual dispatch **only**, with a box for Android, a box for iOS and an optional
+`characters` input. A check in the suite fails if it gains another trigger. It needs no secret
+and uploads to no store. `GODOT_VERSION`, `GODOT_STATUS` and `GAME_NAME` must equal
+`build.yml`'s (also checked).
+
+| Job | Runs on | What it does |
+| --- | --- | --- |
+| `android` | ubuntu | Exports the APK as `build.yml` does. Then switches the Gradle build on for that one export (`sed` on the Android preset, put back with `git checkout`), installs Godot's Android build template (`/android`, ignored by git) and exports an `.aab`. Checks the bundle's manifest and its signature (`jarsigner -verify`). Signed with a throwaway key unless the `ANDROID_KEYSTORE_*` secrets are set. |
+| `ios-project` | ubuntu | Exports the **iOS** preset. On Linux, Godot makes only the Xcode project. Uploads it as a `.tar.gz`. |
+| `ios` (needs `ios-project`) | macos-latest | `xcodebuild` builds the project for a real iPhone without signing and packs `…-ios-unsigned.ipa`. If `IOS_CERTIFICATE_P12_BASE64` and `IOS_PROVISIONING_PROFILE_BASE64` are set, it archives and exports a signed `.ipa` too (team, identifier and method come from the profile). Uploads the `.ipa` files, **then** tries the app on a simulated iPhone. |
+
+Things to know before you change it:
+
+- **`secrets` cannot be used in an `if:`.** A step reads them into an output
+  (`steps.has.outputs.signing`), and later steps test that. A check in the suite fails if an
+  `if:` names a secret.
+- **A dispatch-only workflow cannot be tried from a pull request.** GitHub runs
+  `workflow_dispatch` only for a workflow that is on the default branch. While it was written, a
+  temporary `pull_request` trigger (filtered to its own paths) ran it; that trigger was removed
+  before the merge. Do the same if you rework it.
+- **Godot 4.8 RC 2 cannot build a simulator app.** Its simulator `libgodot.a` holds x86_64
+  only and its simulator `libaccesskit.a` holds arm64 only, so neither architecture links. The
+  try therefore relabels the device build for the simulator (`.github/ios/for_simulator.sh`:
+  `vtool -set-build-version iossim`, `Info.plist`, ad hoc signature). That needs an arm64 Mac.
+- **The iOS signing steps have never run**: the repository has no Apple certificate. Treat them
+  as a draft until someone with an Apple Developer account tries them.
+
 Releases:
 
 - `git tag vX.Y.Z && git push origin vX.Y.Z` starts the release and Steam jobs. Only the owner
@@ -564,9 +595,11 @@ Releases:
 - At the time of writing the GitHub API listed **no tags and no releases**, so 1.5.0 may never
   have been tagged there **(unverified why)**.
 - Exports from a local editor: Project > Export, after installing templates. Change
-  `package/unique_name` (`com.example.buddystudiodesktop`) before any real Android release.
+  `package/unique_name` (`com.example.buddystudiodesktop`) before any real Android release, and
+  the iOS preset's `application/bundle_identifier` and `application/app_store_team_id`
+  (`XXXXXXXXXX`, a placeholder) before any real iOS one.
 - `export_presets.cfg` excludes tests, docs, `canvas/`, `_source/` folders and the tooling from
-  every build. macOS also excludes `addons/desktop_watch`. Web and Android also exclude both
+  every build. macOS also excludes `addons/desktop_watch`. Web, Android and iOS also exclude both
   native add-ons.
 
 ---
@@ -778,7 +811,7 @@ From the PR #38 "Notes for reviewers":
 
 Doc drift noticed while writing this:
 
-- The README says "More than 900 automatic checks"; the suite has 2034.
+- The README says "More than 900 automatic checks"; the suite has 2045.
 - The README's layout list is missing newer files (section 2.12).
 - The README's tour command lacks `--rendering-driver opengl3`.
 
@@ -808,7 +841,7 @@ Doc drift noticed while writing this:
 - **Always pass `--fresh`** to the tour and to manual runs used as evidence, so saved settings
   (mates, Smoothness, battery saver, language) do not change results.
 - **Budget time.**
-  - The suite (2034 checks), the tour (217 checks with real waits), the quit check (several app
+  - The suite (2045 checks), the tour (217 checks with real waits), the quit check (several app
     starts) and the command-line check (dozens of Godot starts) each take minutes.
   - CI gives the whole Tests job 20 minutes.
   - Run them in the background with output to a log, and grep the log.
@@ -891,6 +924,8 @@ Doc drift noticed while writing this:
   - `windows-check` (the native libraries load);
   - `cpu` (the exported build runs and its mates are visible in screenshots, under WARP).
 - macOS is only exported, never run.
+- iOS is built by Xcode and started on a simulated iPhone (by hand, `mobile.yml`): it has to stay
+  running and draw the room. No taps, no real device, and the signing steps have never run.
 - For logic that differs by OS, add a **test seam** and test both paths headless:
   - `Platform.clips_drawing_for_tests` forces Windows-style click-through clipping
     (`tests/run_tests.gd` sets it and puts it back);

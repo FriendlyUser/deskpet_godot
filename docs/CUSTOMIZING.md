@@ -11,7 +11,7 @@ toolkit.
 | Every text the app shows (menu, dances, messages, Buddy Studio) | `config/labels.json` |
 | How AI prompts are worded | `config/ai_prompts.json` |
 | The app's name in the user folder, its icon, its window | Project Settings |
-| Builds for Windows, macOS, Linux, the web and Android | `export_presets.cfg` (Project > Export) |
+| Builds for Windows, macOS, Linux, the web, Android and iOS | `export_presets.cfg` (Project > Export) |
 | What a phone leaves out | `app/platform.gd` |
 | The achievements, and what unlocks each | `config/achievements.json` |
 | Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
@@ -267,8 +267,8 @@ there; its wording can be changed in the Labels tab like any other text.
 
 ## Builds
 
-`export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS**, **Web** and
-**Android**. Each already includes every `.json` and `.txt` file (so the `config/` files and every
+`export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS**, **Web**,
+**Android** and **iOS**. Each already includes every `.json` and `.txt` file (so the `config/` files and every
 `character.json` ship) and leaves out the tests and working folders. Install Godot's export
 templates (Editor > Manage Export Templates), then use Project > Export. Before you sell:
 
@@ -281,6 +281,18 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   with your own key (the top of `.github/workflows/build.yml` lists the repository secrets the
   automatic build looks for). On a phone the mates live inside the app and some features are
   left out; the README's "On a phone or tablet" has the list, and `app/platform.gd` decides it.
+- iOS: the preset makes an Xcode project, which only a Mac can build into an app. Change
+  `application/bundle_identifier` from `com.example.buddystudiodesktop` to your own, and
+  `application/app_store_team_id` from the placeholder `XXXXXXXXXX` to your Apple team's ID
+  (Godot will not export without one, and Xcode will not sign with that one). Keep
+  `application/short_version` and `application/version` in step with the Android preset's
+  `version/name` and `version/code`; the tests check that they are. The iOS app ships what the
+  Android app ships, and has the same smaller set of features.
+- **Apps for phones**: `.github/workflows/mobile.yml`, run by hand from the Actions tab, makes
+  the Android APK, the bundle Google Play asks for, the Xcode project and the iOS app (see the
+  README's "Apps for phones, built by hand"). It signs with your Android key and your Apple
+  certificate when the repository has them as secrets, and passes without them. If you rename
+  the program, change `GAME_NAME` there too: the tests check that it matches `build.yml`.
 - **Automatic builds**: `.github/workflows/build.yml` tests and builds all five platforms on
   GitHub Actions on every push, and publishes a GitHub Release when you push a `v...` tag (see
   the README's "Automatic builds on GitHub"). If you rename the program, change `GAME_NAME` there
