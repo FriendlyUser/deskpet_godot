@@ -1,5 +1,69 @@
 # Changelog
 
+## Unreleased: reminders, timers and breaks play a sound, and reminders have colours
+
+### Added
+- **A buddy plays a sound when it has something to tell you**: as a reminder's note opens, when
+  a timer is up, when a focus session calls a break or calls you back, and with a break
+  reminder. Four sounds come with the app:
+  - **Chime**: three bell notes going up. What a reminder plays unless told otherwise;
+  - **Alarm**: an alarm clock's beeps. What a timer plays;
+  - **Eating**: four crunchy bites and a gulp, for a meal or a snack;
+  - **Sleeping**: the first six notes of Brahms' lullaby on a music box, for bedtime.
+
+  All four are worked out by a script from sine waves and noise
+  (`sounds/_source/make_sounds.py`): nothing is recorded or sampled, and no AI sound generator
+  was used. The lullaby (Wiegenlied, 1868) is long out of copyright.
+- **Your own sounds.** Settings > **Sounds** > **Add a sound...** takes a WAV, OGG or MP3 file
+  of up to 10 MB and copies it into the `sounds` folder beside the settings; a file put there by
+  hand is found too (50 are listed). A file that is not a sound is refused. A long sound is cut
+  off after 30 seconds.
+- **Which sound, for what.** The new **Sounds** card of the Settings page has the usual sound
+  for reminders, for timers and for breaks, each with **Play** to hear it. A reminder or a
+  calendar can have a sound of its own, or **No sound**: chosen as it is made, and changed under
+  **Its sound** in the Reminders window.
+- **Sounds off, and how loud.** **Play sounds** on that card turns every sound off, and so does
+  **Sounds** under Options in a buddy's menu. **Volume** goes from 10% to 100% (70% to begin
+  with). Sounds are on to begin with.
+- **A reminder left unanswered rings again** every three minutes while you are at the computer,
+  and at once when you come back to it: five times in all. The sound stops when the note is
+  answered, and a timer's alarm when the buddy is clicked.
+- **Colours.** A reminder or a calendar has one of eight colours (gold to begin with, red,
+  orange, green, teal, blue, purple, pink): the border and the top line of its note, and a dot
+  beside it in the lists of the Reminders window. Chosen as it is made, and changed under **Its
+  colour**.
+- **`--play-sound <file>`**, with `--volume <0 to 1>`: plays a sound file and quits.
+- **A feature switch, `sounds`**, for builds (`config/buddy_config.json`): without it there is
+  no card, no menu item, no help about sounds and no `--play-sound`.
+
+### Changed
+- **The app still keeps no sound output open.** Its audio driver stays "Dummy" on computers
+  (what that saves is in the entry for the Dummy driver, below). A sound is played by a second
+  copy of the app, with no window and the system's own audio driver (WASAPI, CoreAudio or
+  PulseAudio), which is there in about 0.3 seconds and quits when the sound has ended
+  (`Sounds`, `app/sounds.gd`; `SoundHelper`, `app/sound_helper.gd`). On Android the app plays
+  the sound itself.
+- **`boot.tscn` is the scene Godot starts with**, not `main.tscn`: it starts the app, or, in a
+  copy started with `--play-sound`, plays the sound and quits without loading the app's scripts.
+- **The test about sound** used to fail as soon as anything played one. It now checks that the
+  driver is still "Dummy" and that only that copy's two scripts use Godot's audio classes.
+- The export presets leave `sounds/_source` out of every build.
+
+### Not checked
+- **Nobody has listened to the sounds, and nothing was played on Windows or a Mac.** On Linux
+  the copy that plays a sound was run against a PulseAudio server with a silent output, and
+  what arrived there was recorded and measured. The WASAPI (Windows) and CoreAudio (macOS)
+  drivers are Godot's own and were not run. Android's own playing, and adding a sound with a
+  phone's file picker, were not run on a phone either.
+- The seven translations of the new texts were made with an AI model, like the rest, and have
+  not been checked by a native speaker.
+
+### Not done
+- **No sounds in a browser or on iOS.**
+- A timer or a break plays the usual sound for its kind: neither can be given one of its own.
+- On Android, the notification for a reminder that comes due with the app out of sight plays
+  the phone's own notification sound, not the reminder's.
+
 ## Unreleased: on Android, a reminder that comes due while the app is closed is a notification
 
 ### Added

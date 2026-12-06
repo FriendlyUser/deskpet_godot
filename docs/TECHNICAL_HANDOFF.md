@@ -68,6 +68,10 @@ Keep to this when adding code.
 
 ### 2.2 Start-up and the app object
 
+- **`boot.tscn` is the main scene** (`app/boot.gd`). It changes to `main.tscn` at once, unless
+  this copy of the app was started with `--play-sound <file>`: then it only adds a `SoundHelper`,
+  which plays that file and quits (section 2.14). Neither script names anything else of the app,
+  so that copy never loads the app's scripts.
 - `main.tscn` is a single `Node` with the script `app/main.gd`. Its class is **`BuddyDesktopApp`**,
   not `App`.
 - `_ready()` in `app/main.gd` runs in this order:
@@ -149,8 +153,9 @@ A mate is on screen all day, so the app draws as little as it can.
   - `window/energy_saving/keep_screen_on=false` (true on mobile);
   - `enable_toggle_fullscreen_shortcut=false`;
   - `gl_compatibility/item_buffer_size=1024`;
-  - `audio/driver/driver="Dummy"` on desktop. A test checks that it stays Dummy while the app
-    has no sound;
+  - `audio/driver/driver="Dummy"` on desktop: the app opens no sound output, and a sound is
+    played by a copy of the app (section 2.14). A test checks that it stays Dummy and that only
+    that copy's scripts use Godot's audio classes;
   - `embed_subwindows=false`;
   - `per_pixel_transparency/allowed=true`.
 
@@ -271,7 +276,8 @@ A mate is on screen all day, so the app draws as little as it can.
 ### 2.12 Source tree map
 
 ```
-project.godot, main.tscn       engine settings; main scene = app/main.gd
+project.godot                  engine settings; main scene = boot.tscn
+boot.tscn, main.tscn           app/boot.gd starts main.tscn (app/main.gd), or plays one sound
 export_presets.cfg             Windows Desktop, Linux, macOS, Web, Android presets
 config/                        build config: buddy_config.json, labels.json, translations/,
                                help/*.txt, achievements.json, ai_prompts.json
@@ -279,7 +285,8 @@ app/                           BuddyDesktopApp (main.gd), AppSettings, MateSetti
                                Labels, Features, Platform, DesktopInfo, FullscreenWatch, Perches,
                                BackgroundWork/BackgroundJobs/Parallel, CommandLine/BatchCommands,
                                Achievements, SteamService, Timers, BreakReminders, Reminders,
-                               ReminderBook, IcsReader, ReminderText, TrayIcon, Autostart,
+                               ReminderBook, IcsReader, ReminderText, PhoneNotifications,
+                               Sounds, SoundHelper (+ boot.gd), TrayIcon, Autostart,
                                UserFiles, Log, Credits
 engine/                        MateBrain, MateCrowd, MeetUps, Gathering, BeatClock, Conductor,
                                DanceSession, DanceMove + moves/ (15), Routine, poses, particles,
@@ -291,8 +298,8 @@ toolkit/                       BuddyImporter, GifDecoder/GifEncoder, FrameExport
                                AiKeys/AiClient (user's own key only), HelpPages
 ui/                            MateStage, MateView, MateRenderer, MatePicture, MateMenu, MateRoom,
                                DrawWhenChanged, RaceView, HideAndSeekView, FishingView, TimerChip,
-                               ReminderPrompt, RemindersView, HatArt, HatSway, ToyArt, BushArt,
-                               FishingArt, ColourVariants
+                               ReminderPrompt, RemindersView, ReminderColours, HatArt, HatSway,
+                               ToyArt, BushArt, FishingArt, ColourVariants
 tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation_editor,
                                character_preview, new_character.gd, benchmark.gd, showcase.gd,
                                write_notices.gd, choose_characters.py, chibi_art.py,
@@ -301,6 +308,7 @@ tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation
 characters/                    18 shipped buddies + _templates/ (each picture buddy has _source/
                                with the script that draws it; remix/ is character.gd)
 art/                           bushes and fishing pictures (+ _source)
+sounds/                        chime, alarm, eating and sleeping (.wav), and _source/make_sounds.py
 native/desktop_watch/          C++ GDExtension source, SConstruct, get_godot_cpp.sh
 addons/                        desktop_watch (built), godotsteam (built), calendar_library
                                (GDScript, MIT, with one fix: see its README)
@@ -392,9 +400,61 @@ The feature id is `reminders` (in `Features` and `buddy_config.json`); the playe
   month. It is plain GDScript, not an editor plugin, so nothing in `project.godot` enables it.
   The copy has one fix: weekdays use `posmod(..., 7)`, because `% 7` went negative for the first
   years of each century. Its README says so; keep that note if the library is updated.
+- **Colours.** A reminder and a calendar each have a `"colour"`, one of the eight ids of
+  **`ReminderColours`** (`ui/reminder_colours.gd`; gold when none or unknown). An occurrence
+  does not carry it: `ReminderBook.colour_of(what)` looks it up as the note is shown, so a
+  change shows at once. `ReminderBook.set_look(id, colour, sound)` changes either.
 - **Checks.** `_test_calendar_files`, `_test_reminder_book` and `_test_reminders` in
   `tests/run_tests.gd`, and an inline block in the tour (a real note above a mate, answered with
   the mouse). Calendar files for the checks are written by the tests themselves.
+
+### 2.14 Sounds
+
+A reminder's note, a timer that is up and a break each play a sound. The feature id is `sounds`
+and the player's switch is `AppSettings.sounds`, with `sound_volume` (10 to 100, 70 to begin
+with). `Sounds.offered()` is what the menu, the Settings card and the Reminders window ask: the
+feature is in the build, the system can play, and the build has something to play a sound for.
+
+- **Why a second copy of the app plays it.** With a real audio driver Godot keeps the system's
+  sound output open and a mixing thread awake about a thousand times a second, all day
+  (PR #11 measured it). So `audio/driver/driver` stays "Dummy" on computers, and **`Sounds`**
+  (`app/sounds.gd`, one `Node` held by the app as `sounds`) starts the app's own executable
+  again for each sound: `--headless --audio-driver <WASAPI|CoreAudio|PulseAudio>`, then
+  `-- --play-sound <file> --volume <0..1>` (`Sounds.helper_command()`; in the editor, `--path`
+  too). `boot.gd` gives that copy a **`SoundHelper`** (`app/sound_helper.gd`) and nothing else.
+  It is up in about 0.3 s, quits a quarter of a second after the sound ends, and cuts a sound
+  off at 30 s. Exit code 1 for a file it cannot play, 2 for none given. With no sound server,
+  Godot falls back to no output and the copy still exits 0.
+  - Where the driver is not "Dummy" (Android), `Sounds` plays the file itself
+    (`plays_itself()`). In a browser and on iOS `can_play()` is false and nothing is offered.
+  - One sound at a time: a new one takes the place of the last. `stop(which)` ends it (the
+    copy is killed), and `playing()` asks after it; a timer asks after stopped copies until
+    the system has let go of them.
+- **Which sound.** A choice is `""` (`Sounds.USUAL`: the usual sound of its kind), `"none"`,
+  one of `BUILT_IN` (`chime`, `alarm`, `eating`, `sleeping`: `res://sounds/<id>.wav`) or
+  `"file:<name>"`, a file in `user://sounds` (`OWN`). The kinds are `reminder`, `timer` and
+  `break`, each with a usual sound in `AppSettings` (`reminder_sound`, `timer_sound`,
+  `break_sound`). A reminder or a calendar has a `"sound"` of its own in the book
+  (`ReminderBook.sound_of`); timers and breaks always play the usual one. A choice whose file
+  is gone falls back to the usual sound.
+- **The player's own files**: WAV, Ogg Vorbis or MP3, 10 MB at most, 50 listed.
+  `Sounds.add_file()` reads the file as a sound first (`SoundHelper.stream_from`) and refuses
+  one that is not, then copies it. They are data: nothing is loaded from them but audio.
+- **Who rings.**
+  - `Reminders._ring()` as a note opens, and `_ring_again()` every `RING_EVERY` (180 s) while
+    it is unanswered, `MOST_RINGS` (5) in all: not while the player is away, and at once when
+    they are back. An answer stops the sound.
+  - `MateStage.ring()` and `remind_break()` take the kind to play; `Timers` passes `"timer"`
+    for a timer that is up and a call back to focus, `"break"` for a break. `hush()` stops it
+    (a click on the mate, **Stop**, a snooze).
+- **The four sounds** are written by `sounds/_source/make_sounds.py` (sine waves and noise;
+  the same files every run). Godot imports them as `AudioStreamWAV`.
+- **Checks.** `_test_sounds` and `_test_sounds_in_the_app` in `tests/run_tests.gd`. They never
+  play anything: `Sounds.heard()` is false without a screen, and `Sounds.player` is a hook that
+  is handed the file and the volume instead. The tour (which has a screen) lets a timer ring
+  and checks that a copy starts, is gone when the mate is clicked, and that one left alone quits
+  by itself. `command_line_check.sh` runs the copy for each of the four sounds, and its bad
+  inputs.
 
 ---
 
@@ -780,6 +840,9 @@ From README "Known limitations":
 - Drawn characters only from `res://`. GIF and animated WebP are not read by Godot itself.
 - Per-monitor DPI on Windows is set by DesktopWatch; the app resizes its own windows across
   screens.
+- Sounds (section 2.14): none in a browser or on iOS; a timer or a break cannot be given a
+  sound of its own (only the usual one for its kind); Android's notification for a reminder
+  that comes due with the app out of sight uses the phone's own sound.
 - Reminders (section 2.13):
   - a calendar's own alarms are not used;
   - a repeat rule the reader does not know shows on its first date only;
@@ -905,8 +968,8 @@ Doc drift noticed while writing this:
   without it leaves no trace; the tests cover menus, help and achievements.
 - **Platform questions** go through `Platform` and `DesktopInfo`. Do not branch on
   `OS.get_name()` elsewhere.
-- **Audio.** The audio driver is deliberately `Dummy` on desktop, and a test enforces it. Adding
-  sound means changing that setting and the test (EXTENDING section 3).
+- **Audio.** The audio driver is deliberately `Dummy` on desktop, and a test enforces it. Play a
+  sound through `Sounds` (section 2.14), never with an `AudioStreamPlayer` in the app itself.
 - **User content is data only.** Never load scripts, scenes or resources from user or Workshop
   folders.
 - **DesktopWatch.**
@@ -926,6 +989,9 @@ Doc drift noticed while writing this:
   - `windows-check` (the native libraries load);
   - `cpu` (the exported build runs and its mates are visible in screenshots, under WARP).
 - macOS is only exported, never run.
+- Whether a sound is heard. CI has no sound output: the copy that plays a sound is run there
+  and must end well, but the WASAPI and CoreAudio paths have not been run at all, and nobody
+  has listened to the result on any system.
 - iOS is built by Xcode and started on a simulated iPhone (by hand, `mobile.yml`): it has to stay
   running and draw the room. No taps, no real device, and the signing steps have never run.
 - For logic that differs by OS, add a **test seam** and test both paths headless:

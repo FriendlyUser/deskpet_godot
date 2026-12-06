@@ -16,7 +16,8 @@ toolkit.
 | The achievements, and what unlocks each | `config/achievements.json` |
 | Steam: App ID, the Workshop, restarting through Steam | `config/buddy_config.json`, and [STEAM.md](STEAM.md) |
 | Per-monitor DPI awareness on Windows (on unless switched off) | Project Settings: `desktop_watch/per_monitor_dpi` |
-| Sound: there is none, so the audio driver is "Dummy" and opens no sound output (set it back to the default before adding sounds; the tests fail until you do). Phones keep their own driver | Project Settings: `audio/driver/driver`, and `audio/driver/driver.android` for phones |
+| The sounds that come with the app (chime, alarm, eating, sleeping), and what plays for what to begin with | `sounds/` (made by `sounds/_source/make_sounds.py`), and `BUILT_IN` and `DEFAULTS` in `app/sounds.gd` |
+| The audio driver: "Dummy" on computers, so the app opens no sound output; each sound is played by a copy of the app started with the system's driver (see `app/sounds.gd`). Leave it as it is. Phones keep their own driver | Project Settings: `audio/driver/driver`, and `audio/driver/driver.android` for phones |
 | The open-source notices shipped with each build | `tools/write_notices.gd` writes `THIRD_PARTY_NOTICES.txt` |
 | Buddy Studio's colours | `tools/studio/studio_ui.gd` |
 
@@ -127,6 +128,7 @@ writes in their own file.
 | `break_reminders` | `true` | Each buddy can remind the player to take a break: the menu item, the Settings card and the reminders. | (each buddy's own) |
 | `timers` | `true` | **Timer** in a mate's menu: a timer of 1 to 60 minutes (or tea, pasta or a power nap) that counts down on a chip above the mate, which dances and says so when the time is up; or a focus session, stretches of focus with a break after each, whose lengths are on the Settings page's **Timers** card. While a focus session runs, the break reminders wait. Also its help and `--timer`. Timers are not saved; only the count of stretches of focus finished today is. | (none: a timer only runs when asked for) |
 | `reminders` | `true` | Reminders of the player's own (in so many minutes, or on a day at a time) and calendars (.ics files and web addresses): a mate holds up a note when one is due. **Reminders** and **Reminders and calendar...** in a mate's menu, the window, the Settings card and its help. Left out, nothing is read, fetched or said. | Reminders |
+| `sounds` | `true` | A buddy plays a sound with a reminder, a timer that is up and a break: the **Sounds** card of the Settings page (the switch, the volume, the usual sound for each, the player's own sound files), **Sounds** under Options in a mate's menu, a sound for each reminder and calendar in the Reminders window, its help and `--play-sound`. Left out, nothing is ever played. It also needs one of `reminders`, `timers` and `break_reminders`, and a system that can play (computers and Android). | Play sounds |
 | `hide_and_seek` | `true` | **Play hide and seek** in a mate's menu: 3 to 6 bushes spring up and the mate hides behind one; the player clicks the bush it is behind. Also its help, the achievement `PEEKABOO`, and `--hide-and-seek` for one mate. | Hide and seek |
 | `racing` | `true` | **Race the mates...** in a mate's menu: a window with an oval track where the mates the player ticks run a race. Also its help and `--race`. | Mate race |
 | `hide_and_seek_mates` | `true` | **Play hide and seek with...** in a mate's menu, with two mates on one screen: one counts while the other hides. Also its help, and `--hide-and-seek` for two mates. | Hide and seek for two mates |

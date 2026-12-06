@@ -349,14 +349,14 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	_check(sounds != null and not sounds.playing() and await _until(func() -> bool: return copy <= 0 or not OS.is_process_running(copy), 3.0),
 		"and its sound: the copy that played it is gone")
 	# A sound left to play ends by itself, and the copy with it; the main app keeps no audio open.
-	var started := Time.get_ticks_msec()
+	var sound_began := Time.get_ticks_msec()
 	var tried := _app.sound_player().try_out("chime") > 0
 	copy = int(_app.sound_player().get("_helper"))
 	var began := copy > 0 and OS.is_process_running(copy)
 	var ended := await _until(func() -> bool: return not _app.sound_player().playing(), 20.0)
 	_check(tried and began and ended and AudioServer.get_driver_name() == "Dummy",
 		"a sound that is not stopped ends by itself, and the copy that played it quits (%.1f s); the app itself keeps the Dummy audio driver"
-			% ((Time.get_ticks_msec() - started) / 1000.0))
+			% ((Time.get_ticks_msec() - sound_began) / 1000.0))
 
 	# A focus session, fast-forwarded: the break call, then the call back, and a click to go on.
 	await _wait(0.5)

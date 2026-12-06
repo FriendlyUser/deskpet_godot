@@ -69,7 +69,8 @@ Things a desktop pet needs that are not Steam features, also in the app:
   (Scarecrow, Jester, Frankie and Panda) follow AI-generated reference pictures that are not in
   the app.
   The bushes of hide and seek, and the pond, the old boot and the coin of fishing, are cut out of
-  AI-generated pictures too. No AI sound or video generator was used. That page also has the answers
+  AI-generated pictures too. No AI sound or video generator was used (the four sounds are
+  computed by a script). That page also has the answers
   for Steam's content survey.
 
 ## Step 1: Steamworks and GodotSteam
@@ -279,8 +280,8 @@ days for each.
   the achievements) is in English, Simplified and Traditional Chinese, Japanese, Korean, German,
   Spanish and French, so tick **Interface** for those eight in the store's language table (and
   Spanish for Latin America, which gets the same Spanish); the help pages are in English only,
-  and the app has no sound. The translations were made with an AI model and still want a native
-  speaker's eye before launch. Another interface language needs no code, only one more file in
+  and the app's sounds have no words in them (so there is no **Full Audio** to tick). The
+  translations were made with an AI model and still want a native speaker's eye before launch. Another interface language needs no code, only one more file in
   `config/translations/`.
 - **System requirements.** Windows 10 or newer (64-bit); macOS 11 (Big Sur) or newer on an Intel
   Mac, macOS 13 (Ventura) or newer on Apple Silicon (what Godot's Mac export has asked for since
