@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased: a code clean-up, with nothing changed for the player
+
+### Changed
+- **Tidying only.** No label, picture, file or behaviour changes. No test was changed.
+- **The reminders code.** Four things written out more than once now have one place each: which
+  kind of reminder the form makes (`RemindersView._form_kind`), what a reminder with no name is
+  called (`ReminderText.title`, used by the note, the list and the menu), and two ways of
+  putting a date into words inside `ReminderText`. `ReminderBook._texts` is declared with the
+  other fields. `Reminders.ACT` names the hop as the rest of the file does. A comment on
+  `MateStage.body_on_screen` that was no longer true is put right.
+- **Things nothing used are gone**: the label `studio.done_created` (from the defaults,
+  `config/labels.json` and the seven translations), `Labels.base_text`,
+  `ClipTravel.end_heights`, `SpriteCharacter.clips_in_memory`, `SteamService.show_progress`,
+  `CharacterLibrary.USER_FOLDER`, and `below()` in Panda's drawing script. Each was named
+  nowhere but where it was defined.
+
+### Checked
+- On Godot 4.8 RC 2: the 2034 headless checks, the same number as before, none leaving anything
+  behind at exit; the desktop tour (217) with `--fresh`; the quit check (3 rounds of 3); and the
+  command-line check (76).
+- Not run here: the X11 windows check and the native load check. Windows and macOS not tried.
+  Panda's sheets were not built again, as nothing that draws was touched.
+
 ## Unreleased: fewer, friendlier achievements
 
 ### New
