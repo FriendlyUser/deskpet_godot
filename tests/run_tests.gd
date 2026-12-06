@@ -5950,6 +5950,21 @@ func _test_platform() -> void:
 	OS.set_environment("XDG_CURRENT_DESKTOP", "gamescope")
 	_check(Platform.inside_window() == (OS.get_name() == "Linux"), "a Steam Deck's gaming mode keeps the mates in the app's window")
 	OS.set_environment("XDG_CURRENT_DESKTOP", desktop)
+	# A web page has no windows at all: the mates live in a room that fills the page, drawn at the
+	# size the browser's screen asks for (the page's canvas has as many pixels as the screen).
+	_check(not Platform.in_browser() and not Platform.stops_out_of_sight() and Platform.can_pick_files(), "a computer is not a web page")
+	Platform.browser_for_tests = true
+	_check(Platform.in_browser() and Platform.inside_window(), "on a web page the mates live inside the page")
+	_check(not Platform.can_open_folders() and not Platform.can_pick_files() and Platform.stops_out_of_sight(),
+		"where there are no folders to open and no files to pick, and the app stops while another tab is in front")
+	_check(is_equal_approx(Platform.ui_scale(), clampf(DisplayServer.screen_get_scale(), 1.0, 4.0)),
+		"and everything is as big as the browser's screen wants it: %.2f" % Platform.ui_scale())
+	Platform.browser_for_tests = null
+	_check(not Platform.in_browser() and not Platform.inside_window() and is_equal_approx(Platform.ui_scale(), 1.0), "and off a web page, none of that")
+	var main_text := FileAccess.get_file_as_string("res://app/main.gd")
+	var room_text := main_text.substr(main_text.find("func _set_up_room"), 1200)
+	_check(room_text.contains("if Platform.in_browser():") and room_text.find("if Platform.in_browser():") < room_text.find("make_window_ordinary"),
+		"the page is not made the shape of a phone, as the window of --inside is")
 
 	# A job on a background thread hands its result back on the main one.
 	var jobs := BackgroundJobs.new()
@@ -9659,6 +9674,12 @@ func _test_menu_layout() -> void:
 	_check(astray.is_empty(), "each thing is in its group: %s" % [astray])
 	menu.forget()
 	popup.free()
+	# A web page is left by closing it: Quit there would stop the app and leave its last picture up.
+	Platform.browser_for_tests = true
+	var on_a_page := _menu_texts(stage)
+	Platform.browser_for_tests = null
+	_check(not on_a_page.has(Labels.text("menu.quit")) and on_a_page.has(Labels.text("menu.settings")) and on_a_page.has(Labels.text("menu.help")),
+		"on a web page the menu has no Quit, and still Settings and Help")
 	# What is next comes first, greyed: it only tells.
 	var dentist := str(keeper.book.add_timer("Dentist", 25, false, ReminderBook.now())["id"])
 	var first := _menu_first(stage)

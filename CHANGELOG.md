@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased: the web build is a room in a browser page, and can go on GitHub Pages
+
+### Changed
+- **In a browser, the mates live in a room that fills the page**, as they do on a phone
+  (`Platform.in_browser()`, which `Platform.inside_window()` now counts). Until now the web build
+  behaved as on a computer's desktop, where it has no desktop: one mate stood in the corner of a
+  black page, and Godot reported an error each time the app tried to let clicks through around
+  it. (`docs/TECHNICAL_HANDOFF.md` already said the web build used the room.) The mouse does what
+  it does on a computer, a right-click for the menu included; a finger does what it does on a
+  phone.
+- **Everything on the page is as big as the browser's screen wants it**: the page's canvas has as
+  many pixels as the screen, so the room is drawn at the browser's own scale (2 on a Retina
+  screen), and follows the page's zoom.
+- **No Quit in a mate's menu on a web page.** It stopped the app and left its last picture on the
+  page; a page is left by closing it.
+
+### Added
+- **The web build is tried in a real browser by the automatic build**
+  (`tests/web/browser_check.js`, with Chrome on GitHub's Linux machine): served by a plain web
+  server under a path of its own, as GitHub Pages serves a project. It has to start, show the
+  room with a buddy in it, open the menu on a right-click, open and close the Settings page,
+  follow the page to another size, and keep a switch that was turned off when the page is loaded
+  again; anything the browser reports as an error fails it. Its pictures are the `web-check`
+  artifact.
+- **GitHub Pages gets `privacy.html` beside the web build**, at the address it had. The page is
+  put together on every run (`build/pages`) and published when the repository has the variable
+  `DEPLOY_WEB_TO_PAGES` and Pages is set to take its site from GitHub Actions, as before.
+- **`PAGES_CHARACTERS`**, a repository variable: the buddies on the page, when they should be
+  fewer than in the downloads. A visitor's browser fetches the whole build before the app
+  starts, about 180 MB with every buddy.
+
+### Not checked
+- **The page on GitHub Pages itself.** Publishing needs two settings that only the repository's
+  owner can make (the README's "In a browser" names them), so the `pages` job has never run.
+- Firefox and Safari, and a real phone's browser. A phone-sized page with touch was tried by hand
+  in Chromium on a computer.
+- A page built with `PAGES_CHARACTERS` was made and tried on a developer's machine, not by the
+  automatic build, which has no such variable.
+
 ## Unreleased: reminders, timers and breaks play a sound, and reminders have colours
 
 ### Added

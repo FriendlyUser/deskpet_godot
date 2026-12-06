@@ -105,6 +105,9 @@ everything needed to make, change, brand and ship buddies of your own:
   does what the mouse does, and the Settings page fills the screen (a smaller feature set; see
   "On a phone or tablet" below). There is an iOS build as well, which has so far only been
   started on a simulated iPhone, never on a real one.
+- **In a browser too**: the web build is a page with the same room in it, where the mouse does
+  what it does on a computer. The automatic build can publish it on GitHub Pages (see "In a
+  browser" below).
 - **AI-ready, AI-free**: Buddy Studio writes prompts for whatever AI image tool you already use.
   Out of the box nothing calls an AI, sends anything anywhere, or costs anything, and no API key
   is included.
@@ -794,6 +797,7 @@ tools/                 for people making characters
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tests/desktop/         the app in a real window, driven with a real mouse; every command-line option
+tests/web/             the web build in a real browser, served the way GitHub Pages serves it
 tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
@@ -859,6 +863,9 @@ tests/desktop/command_line_check.sh
 tests/desktop/quit_check.sh
 ```
 
+A fourth opens the exported web build in a browser: `node tests/web/browser_check.js build/web`
+(see "In a browser" below).
+
 The **desktop tour** starts the real app in a window and uses it with a real mouse (through
 `tests/desktop/x11_input.py`): a click, a double-click, a drag and a throw, the right-click menu,
 sizes and characters, several mates and the dance party, a GIF dropped on a mate and a picture
@@ -918,9 +925,8 @@ export templates are downloaded from the official Godot release and cached, so l
 quick. To build with another Godot version, change `GODOT_VERSION` at the top of the workflow.
 
 The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn about them (on
-macOS, right-click the app and choose **Open** the first time). To publish the web build on
-GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
-variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
+macOS, right-click the app and choose **Open** the first time). The web build can be published
+on GitHub Pages as well: see "In a browser" below.
 
 The pictures of a picture character are read by the app itself. The shipped buddies' sheets and the template
 have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
@@ -1006,6 +1012,62 @@ the screen on are still to be seen. To build it yourself you need a Mac with Xco
 **iOS** preset, open the Xcode project it makes, choose your team and run it on your phone. Or
 run the "Mobile apps" workflow ("Apps for phones, built by hand" above) and download the
 project from there.
+
+## In a browser (the web build, and GitHub Pages)
+
+A web page has no windows for the mates to live in either, so the **Web** build is the room
+again, filling the page ([Platform](app/platform.gd), `in_browser()`). The mouse does what it
+does on a computer (click, double-click, drag, and a right-click for the menu), and a finger what
+it does on a phone. What is different from the phone's column in the table above:
+
+- **What the app saves is kept by the browser**, for the page's address: the settings, the
+  reminders, the achievements. Another browser, or a private window, starts afresh, and clearing
+  the site's data clears them.
+- **No sounds**, no adding a character or a sound from a file, and no **Quit** in the menu: a page
+  is left by closing it.
+- **The app stands still while its tab is not in front.** A reminder that came due meanwhile is
+  said when the tab is looked at again.
+- **The browser fetches the whole build before the app starts**: about 180 MB with every buddy,
+  150 MB of it their pictures.
+
+The Web preset is exported without threads, so the build needs none of the special headers that
+Godot's threaded web builds need, and any plain web host can serve it, from any folder. GitHub
+Pages is one.
+
+### On GitHub Pages
+
+The automatic build publishes the web build at `https://<owner>.github.io/<repository>/` on every
+push to `main`, once the repository's owner has set two things on GitHub:
+
+1. **Settings > Pages > Build and deployment > Source**: *GitHub Actions*.
+2. **Settings > Secrets and variables > Actions > Variables > New repository variable**:
+   `DEPLOY_WEB_TO_PAGES`, with the value `true`.
+
+`privacy.html` is published beside it (`.../privacy.html`), where it was before the web build
+was. GitHub Pages takes a site of up to 1 GB and asks it to stay under 100 GB of traffic a month,
+which is some 550 first visits with every buddy on the page. To put fewer buddies on the page than
+in the downloads, add a variable `PAGES_CHARACTERS` with their folder names, such as
+`panda hana mochi`: the page then has those and Remix, and is tried in the browser as well.
+
+### Checked, and not
+
+After every export, the automatic build opens the web build in Chrome
+(`tests/web/browser_check.js`), served by a plain web server under a path of its own, as a
+project's page is on GitHub Pages. The app has to start; the room has to fill the page with a
+buddy standing in it; a right-click on the buddy has to open its menu; the Settings button has to
+open the Settings page, and Close bring the room back; the room has to follow the page to another
+size; and a switch turned off on the Settings page has to be off still when the page is loaded
+again. Anything the browser reports as an error fails it. The pictures it takes are the run's
+`web-check` artifact. To run it yourself (it needs Node and Playwright):
+
+```
+godot --headless --export-release Web build/web/index.html
+node tests/web/browser_check.js build/web
+```
+
+**Not checked:** Firefox and Safari; a real phone's browser (a phone-sized page with touch was
+tried in Chromium on a computer: the menu opens on a held finger, and the Settings page fits);
+and the page as GitHub Pages itself serves it, until the two settings above are made.
 
 ## Known limitations
 

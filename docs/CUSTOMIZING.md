@@ -280,7 +280,8 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   signing avoids SmartScreen warnings.
 - macOS: change `application/bundle_identifier` from `com.example.buddystudiodesktop` to your own, and
   sign and notarise the app.
-- The see-through, always-on-top window is a desktop feature; the Web build is for previews.
+- The see-through, always-on-top window is a desktop feature. The Web build is the phone's room
+  in a page, and the automatic build can publish it on GitHub Pages (the README's "In a browser").
 - Android: `package/unique_name` is `com.friendlyuser.pocketbuddies`, the app "Pocket Buddies:
   Virtual Pet" on Google Play, and `package/name` (the name under the icon) is "Pocket Buddies".
   If you ship your own app, change both to your own. Google Play never lets an identifier be

@@ -56,9 +56,17 @@
 #  job runs in the "steam" environment, so the secrets can be kept there, and the environment
 #  can ask for your approval before each upload. See docs/STEAM.md and steam/README.md.
 #
+#  The web build is opened in a real browser after it is exported (tests/web/browser_check.js),
+#  served under a path of its own with nothing a plain web host does not send, as GitHub Pages
+#  would. The pictures it takes are the "web-check" artifact.
+#
 #  Web on GitHub Pages (optional): set Settings > Pages > Source to "GitHub Actions", and add
 #  a repository variable DEPLOY_WEB_TO_PAGES = true (Settings > Secrets and variables >
-#  Actions > Variables). Pushes to main then publish the web build.
+#  Actions > Variables). Pushes to main then publish the web build, with privacy.html beside
+#  it, at https://<owner>.github.io/<repository>/. A visitor's browser fetches the whole build
+#  before it starts (about 180 MB with every buddy; GitHub asks a site to stay under 100 GB a
+#  month). To put fewer buddies on the page than in the downloads, add a variable
+#  PAGES_CHARACTERS with their folder names, such as "panda hana mochi".
 #
 #  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
 #  such as rc2) below. It must match the version the project is made with (project.godot,
@@ -496,6 +504,17 @@ jobs:
           fi
           ls -la "$(dirname "$OUT")"
 
+      # The web build in a real browser (the runner's own Chrome), served as GitHub Pages serves
+      # a project: under a path of its own, by a plain web host. It has to start, show the room
+      # with a buddy in it, open the menu and the Settings page, and keep a setting.
+      - name: Try the web build in a browser
+        if: matrix.folder == 'web'
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser-check" --no-audit --no-fund --silent playwright-core@1
+          NODE_PATH="$RUNNER_TEMP/browser-check/node_modules" BROWSER_CHANNEL=chrome \
+            node tests/web/browser_check.js build/web web-check
+
       # The open-source licenses of everything in the build, next to the program (the same as
       # the app's Help > Open-source licenses page). The macOS package gets it beside the app.
       - name: Add the open-source notices
@@ -554,12 +573,58 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # The unpacked web build, for GitHub Pages (only used when that is switched on).
-      - name: Upload the web build for GitHub Pages
+      # What GitHub Pages would serve: the web build, unpacked, and privacy.html beside it (the
+      # page was at <owner>.github.io/<repository>/privacy.html before the web build was). With
+      # the variable PAGES_CHARACTERS, the page has only those buddies: every visitor's browser
+      # fetches all of the build before it starts, and the downloads keep every buddy. Put
+      # together on every run, so that it is tried before it is published.
+      - name: Put the page for GitHub Pages together
+        if: matrix.folder == 'web'
+        env:
+          PAGES_CHARACTERS: ${{ vars.PAGES_CHARACTERS }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/pages
+          if [ -n "$PAGES_CHARACTERS" ]; then
+            # (Godot is not to take the web build made above for part of the project.)
+            touch build/.gdignore
+            python3 tools/choose_characters.py $PAGES_CHARACTERS
+            godot --headless --export-release Web build/pages/index.html 2>&1 | tail -n 5
+            cp build/web/THIRD_PARTY_NOTICES.txt build/pages/
+            NODE_PATH="$RUNNER_TEMP/browser-check/node_modules" BROWSER_CHANNEL=chrome \
+              node tests/web/browser_check.js build/pages web-check-pages
+          else
+            cp -r build/web/. build/pages/
+          fi
+          cp privacy.html build/pages/
+          for file in index.html index.js index.wasm index.pck privacy.html; do
+            if [ ! -s "build/pages/$file" ]; then
+              echo "::error::The page for GitHub Pages has no $file"
+              exit 1
+            fi
+          done
+          # (GitHub Pages takes a site of up to 1 GB.)
+          du -sh build/pages
+          ls -la build/pages
+
+      # What the browser showed, step by step: of the web build, and of the page if it was made
+      # with other buddies.
+      - name: Upload the pictures of the web build in a browser
+        if: always() && matrix.folder == 'web'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-check
+          path: |
+            web-check
+            web-check-pages
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload the page for GitHub Pages
         if: matrix.folder == 'web' && vars.DEPLOY_WEB_TO_PAGES == 'true' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: build/web
+          path: build/pages
 
   # Every character as a zip of its own, to add to a build that was made without it. The zip
   # is the character's folder as it is in the project, less its working files.

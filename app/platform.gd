@@ -13,6 +13,10 @@ class_name Platform
 ##
 ## Start the app with [code]--inside[/code] on a computer to try all of that without a phone.
 ##
+## [b]A browser.[/b] The web build has one canvas on a page and no windows at all, so the mates
+## live inside it too, in a room that fills the page ([method in_browser]). The mouse works as on
+## a computer (a right-click opens the menu), and a finger as on a phone.
+##
 ## [b]Steam Deck.[/b] In its gaming mode (and any other "gamescope" session) there is no desktop:
 ## one window at a time fills the screen. The mates then live inside the app's window too, a
 ## landscape one, the way they do on a phone. In the Deck's desktop mode they are on the desktop
@@ -27,6 +31,9 @@ static var interface_scale := 0.0
 ## [method click_through_clips_drawing] answer that on any system, so that both ways of letting
 ## clicks through can be tried anywhere. Null (as the app always leaves it) asks the system.
 static var clips_drawing_for_tests: Variant = null
+## For the tests only, which set it and put it back: true or false makes [method in_browser]
+## answer that on any system. Null (as the app always leaves it) asks the system.
+static var browser_for_tests: Variant = null
 
 
 ## True on phones and tablets (Android and iOS).
@@ -34,9 +41,16 @@ static func is_mobile() -> bool:
 	return OS.has_feature("mobile")
 
 
+## True in the web build, which runs on a page in a browser.
+static func in_browser() -> bool:
+	if browser_for_tests != null:
+		return browser_for_tests
+	return OS.has_feature("web")
+
+
 ## True when the mates live inside the app's own window instead of in windows of their own.
 static func inside_window() -> bool:
-	return force_inside or is_mobile() or in_gaming_mode()
+	return force_inside or is_mobile() or in_gaming_mode() or in_browser()
 
 
 ## True in a Steam Deck's gaming mode, or any other session run by gamescope (Valve's
@@ -50,28 +64,32 @@ static func in_gaming_mode() -> bool:
 
 ## True where a folder can be shown in the system's file manager.
 static func can_open_folders() -> bool:
-	return not is_mobile() and not OS.has_feature("web")
+	return not is_mobile() and not in_browser()
 
 
 ## True where the app does not run at all while it is out of sight, and carries on from where it was
 ## when it is back: on phones and tablets (the screen off, or another app in front) and on the web
 ## (another tab in front). A computer runs it on behind other windows, and stops it only to sleep.
 static func stops_out_of_sight() -> bool:
-	return is_mobile() or OS.has_feature("web")
+	return is_mobile() or in_browser()
 
 
 ## True where the user can be asked for a file to add (the system's own file picker). Phones
 ## have one too; it hands back a "content://" address, which [BuddyImporter] knows how to read.
 static func can_pick_files() -> bool:
-	if OS.has_feature("web"):
+	if in_browser():
 		return false
 	return not is_mobile() or DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
 
 
 ## How many screen pixels make one unit of the interface. 1 on a computer. On a phone the
 ## screen is small and dense, so everything is scaled up to the size Android itself uses for
-## text and buttons (160 units to the inch).
+## text and buttons (160 units to the inch). In a browser the page's canvas is as many pixels as
+## the screen has, so it is the browser's own figure for how many of them make one of the
+## page's (2 on a Retina screen, 3 on many phones; it also follows the page's zoom).
 static func ui_scale() -> float:
+	if in_browser() and not is_mobile():
+		return clampf(DisplayServer.screen_get_scale(), 1.0, 4.0)
 	if not is_mobile():
 		return 1.0
 	return clampf(DisplayServer.screen_get_dpi() / 160.0, 1.0, 4.0)

@@ -686,11 +686,19 @@ func _set_up_main_window() -> void:
 
 
 ## The app's own window becomes a room that every mate lives in (see [Platform]). On a
-## computer (--inside) it is an ordinary window the shape of a phone.
+## computer (--inside) it is an ordinary window the shape of a phone; in a browser it is the
+## page, whatever size that is.
 func _set_up_room() -> void:
 	var root := get_window()
 	root.transparent_bg = false
-	if not Platform.is_mobile():
+	if Platform.in_browser():
+		# The browser's zoom, and a move to another screen, change how many pixels make one of
+		# the page's: the page changes size then, which is when to ask again.
+		root.size_changed.connect(func() -> void:
+			var scale := Platform.ui_scale()
+			if not is_equal_approx(root.content_scale_factor, scale):
+				root.content_scale_factor = scale)
+	elif not Platform.is_mobile():
 		# Phone-shaped with --inside; the shape of the screen in a Steam Deck's gaming mode.
 		var shape := Vector2i(1280, 800) if Platform.in_gaming_mode() else Vector2i(412, 892)
 		StudioUI.make_window_ordinary(root, Labels.app_name(), shape, false)
