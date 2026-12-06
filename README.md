@@ -92,7 +92,8 @@ everything needed to make, change, brand and ship buddies of your own:
   recorded **performance** of any buddy doing any move.
 - **Phones and tablets too**: an Android build in which the mates live inside the app, a finger
   does what the mouse does, and the Settings page fills the screen (a smaller feature set; see
-  "On a phone or tablet" below).
+  "On a phone or tablet" below). There is an iOS build as well, which has so far only been
+  started on a simulated iPhone, never on a real one.
 - **AI-ready, AI-free**: Buddy Studio writes prompts for whatever AI image tool you already use.
   Out of the box nothing calls an AI, sends anything anywhere, or costs anything, and no API key
   is included.
@@ -773,7 +774,9 @@ tests/desktop/         the app in a real window, driven with a real mouse; every
 tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
-                       android/smoke.sh, which tries the Android build on an emulated phone
+                       android/smoke.sh, which tries the Android build on an emulated phone;
+                       workflows/mobile.yml, run by hand, builds the apps for Android and iOS,
+                       and ios/ holds what tries the iOS one on a simulated iPhone
 docs/                  this documentation (ignored by Godot)
 ```
 
@@ -865,9 +868,10 @@ window is drawn again whenever any one of them is.
 ## Exporting (making a program to hand out)
 
 `export_presets.cfg` has presets for **Windows Desktop**, **Linux**, **macOS** (universal: Intel
-and Apple Silicon), **Web** and **Android**, each already set to include every `.json` and
+and Apple Silicon), **Web**, **Android** and **iOS**, each already set to include every `.json` and
 `.txt` file (the `config/` files and every `character.json`). Install the export templates (Editor > Manage Export
-Templates), then use **Project > Export**. [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) has the
+Templates), then use **Project > Export**. (The iOS preset makes an Xcode project, which a Mac
+then builds: see "Apps for phones, built by hand" below.) [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) has the
 checklist for branding and selling a build.
 
 ### Automatic builds on GitHub
@@ -900,9 +904,30 @@ Studio saves into `res://characters` get them automatically. If you copy a pictu
 File** in the Import dock, then click **Reimport**. (Characters in the user's own folders need
 nothing: they are never part of the export.)
 
-## On a phone or tablet (Android)
+### Apps for phones, built by hand
 
-A phone has no desktop for a see-through window to walk about on, so the Android build has a
+`.github/workflows/mobile.yml` builds the app for Android and for iOS. It never runs by itself:
+choose **Actions > Mobile apps > Run workflow**, and tick Android, iOS or both. It needs no
+setup, and passes with whatever the repository has: each secret below is used when it is
+there, and when it is not, the build does what it can without it and says so on the run's
+summary page.
+
+| It makes | What that is | With secrets of your own |
+| --- | --- | --- |
+| `BuddyStudioDesktop-android.apk` | The app, to install on a phone or tablet. | Signed with your key instead of one made up for that build (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, the same three the everyday build looks for). |
+| `BuddyStudioDesktop-android.aab` | The same app as the bundle Google Play asks for, built with Gradle. | The same key. Google Play only takes a bundle signed with a key of your own. |
+| `BuddyStudioDesktop-ios-xcode-project.tar.gz` | The Xcode project Godot makes for iPhone and iPad. Open it on a Mac to sign the app with your own Apple account and put it on your phone. | Nothing changes. |
+| `BuddyStudioDesktop-ios-unsigned.ipa` | The app as Xcode built it on GitHub's Mac, not signed. A phone will not install it as it is. | `BuddyStudioDesktop-ios.ipa` is made as well, signed (`IOS_CERTIFICATE_P12_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`). |
+
+The iOS job then starts the app on a simulated iPhone, and fails if it does not stay running
+or does not show the room; the screenshot is in the run's `try-ios` artifact. The top of the
+workflow file says what each secret holds. Nothing is uploaded to a store from here. Before a store takes either app, change `com.example.buddystudiodesktop` to an identifier
+of your own, and the iOS preset's team (`XXXXXXXXXX`, a placeholder) to yours:
+[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) > Builds.
+
+## On a phone or tablet (Android, and iOS)
+
+A phone has no desktop for a see-through window to walk about on, so the builds for phones have a
 smaller feature set, and [Platform](app/platform.gd) is the one place that decides what is in it:
 
 | On a computer | On a phone |
@@ -934,6 +959,18 @@ does all of this and attaches `BuddyStudioDesktop-android.apk`; it is signed wit
 each build unless the repository has a key of its own (the top of
 `.github/workflows/build.yml` says which secrets to add), so a newer APK has to replace an
 older one by hand until then.
+
+**iOS.** The same room, from the same code: an iPhone or iPad is a phone to
+[Platform](app/platform.gd) just as an Android one is. What has been tried is small, and worth
+knowing before you rely on it. The app builds with Xcode on GitHub's Mac, and that build,
+started on a simulated iPhone, stays running and draws the room. That is all: nothing has
+tapped the screen there, the iOS signing steps have never run (the repository has no Apple
+certificate), and **nobody has put the app on a real iPhone or iPad yet**. Everything in the
+table above was tried on Android only, so on iOS the file picker, the Back gesture and keeping
+the screen on are still to be seen. To build it yourself you need a Mac with Xcode: export the
+**iOS** preset, open the Xcode project it makes, choose your team and run it on your phone. Or
+run the "Mobile apps" workflow ("Apps for phones, built by hand" above) and download the
+project from there.
 
 ## Known limitations
 

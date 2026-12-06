@@ -28,3 +28,7 @@ characters/*/_source/*.png.import
 characters/sherlock/_source/reference.jpg
 characters/dracula/_source/reference.jpg
 characters/*/_source/*.jpg.import
+# Godot's Android build template, if the Gradle build is tried here (Project > Install Android
+# Build Template...; the "Mobile apps" workflow installs it for its own run). It is copied from
+# the export templates, and is not the project's own.
+/android/
