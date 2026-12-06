@@ -594,10 +594,11 @@ Releases:
   should do this.
 - At the time of writing the GitHub API listed **no tags and no releases**, so 1.5.0 may never
   have been tagged there **(unverified why)**.
-- Exports from a local editor: Project > Export, after installing templates. Change
-  `package/unique_name` (`com.example.buddystudiodesktop`) before any real Android release, and
-  the iOS preset's `application/bundle_identifier` and `application/app_store_team_id`
-  (`XXXXXXXXXX`, a placeholder) before any real iOS one.
+- Exports from a local editor: Project > Export, after installing templates. The Android
+  `package/unique_name` is `com.friendlyuser.pocketbuddies` (on Google Play as "Pocket Buddies:
+  Virtual Pet", a draft app there since 2026-12-05). Change the iOS preset's
+  `application/bundle_identifier` (`com.example.buddystudiodesktop`) and
+  `application/app_store_team_id` (`XXXXXXXXXX`, a placeholder) before any real iOS release.
 - `export_presets.cfg` excludes tests, docs, `canvas/`, `_source/` folders and the tooling from
   every build. macOS also excludes `addons/desktop_watch`. Web, Android and iOS also exclude both
   native add-ons.

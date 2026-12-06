@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased: the Android app gets its Google Play name
+
+### Changed
+- **The Android app is "Pocket Buddies".** On Google Play it is **Pocket Buddies: Virtual Pet**,
+  a draft app in Play Console with the identifier `com.friendlyuser.pocketbuddies`. The Android
+  preset's `package/unique_name` changes from `com.example.buddystudiodesktop` to that, and
+  `package/name`, the name under the icon on the phone, from "Buddy Studio Desktop" to "Pocket
+  Buddies". Google Play does not take an app under `com.example`, and an identifier can never
+  change once an app has one.
+- **Signed with the repository's own key.** The repository now has the three
+  `ANDROID_*` secrets, so the everyday APK and the Mobile apps bundle are signed with the app's
+  upload key and no longer with a key made up for each build. A newer APK now installs over an
+  older one.
+- The emulated phone's try (`.github/android/smoke.sh`) starts the app by its new identifier.
+- The README, `docs/CUSTOMIZING.md`, `docs/TECHNICAL_HANDOFF.md` and the top of
+  `.github/workflows/mobile.yml` name the Android identifier. Only the iOS and macOS presets
+  still have `com.example.buddystudiodesktop`.
+
 ## Unreleased: a code clean-up, with nothing changed for the player
 
 ### Changed
