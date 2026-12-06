@@ -1,0 +1,506 @@
+# ============================================================================================
+#  MOBILE APPS: builds the app for Android and for iOS. Run by hand, never by itself.
+# ============================================================================================
+#
+#  How to run it
+#    Actions tab > Mobile apps > Run workflow. Tick what to build (Android, iOS or both) and,
+#    if you like, name the characters to ship. Nothing here runs on a push or a pull request:
+#    the everyday build (build.yml) already makes an Android APK each time and tries it on an
+#    emulated phone.
+#
+#  What it makes (in the run's "Artifacts" section, kept for 14 days)
+#    BuddyStudioDesktop-android-app        BuddyStudioDesktop-android.apk, to install on a phone or
+#                                          tablet, and BuddyStudioDesktop-android.aab, the bundle
+#                                          Google Play asks for (the same app, built with Gradle)
+#    BuddyStudioDesktop-ios-xcode-project  the Xcode project Godot makes for iPhone and iPad, to
+#                                          open on a Mac and sign with your own Apple account
+#    BuddyStudioDesktop-ios                BuddyStudioDesktop-ios-unsigned.ipa, the app built by
+#                                          Xcode but not signed (a phone will not install it as
+#                                          it is); and BuddyStudioDesktop-ios.ipa, signed, when
+#                                          the repository has what signing needs
+#    try-ios                               a screenshot and the log of the app running on a
+#                                          simulated iPhone
+#
+#  It passes with whatever the repository has
+#    Nothing has to be set up first. Each thing below is used when it is there. When it is
+#    not, the build does what it can without it, says so on the run's summary page, and
+#    still passes.
+#
+#    Android, a signing key of your own (the same secrets build.yml looks for):
+#      ANDROID_KEYSTORE_BASE64 (the keystore file, base64), ANDROID_KEY_ALIAS and
+#      ANDROID_KEYSTORE_PASSWORD (Godot uses the one password for the keystore and the key).
+#      Without them the APK and the bundle are signed with a key made up for that build: fine
+#      for trying on a phone, but Google Play only takes a bundle signed with your own key.
+#
+#    iOS, signing (an Apple Developer membership is needed for these):
+#      IOS_CERTIFICATE_P12_BASE64     your signing certificate with its private key, exported
+#                                     from Keychain Access as a .p12 file, base64
+#      IOS_CERTIFICATE_PASSWORD       the password given when it was exported
+#      IOS_PROVISIONING_PROFILE_BASE64  the provisioning profile (.mobileprovision), base64
+#    The team, the app's identifier and the kind of build (development, ad hoc, App Store or
+#    enterprise) are read from the profile, so there is nothing else to fill in. Without the
+#    secrets the app is built unsigned.
+#    (The signing steps were written from Apple's and GitHub's instructions and have not been
+#    tried: this repository has no Apple certificate to try them with.)
+#
+#  Before a store takes either app, change com.example.buddystudiodesktop to an identifier of
+#  your own in export_presets.cfg: "package/unique_name" of the Android preset and
+#  "application/bundle_identifier" of the iOS preset. See docs/CUSTOMIZING.md > Builds.
+#
+#  Nothing is uploaded to a store from here.
+#
+#  GODOT_VERSION, GODOT_STATUS and GAME_NAME below are the same as in build.yml, and the tests
+#  check that they stay so.
+# ============================================================================================
+name: Mobile apps
+
+on:
+  # While this workflow is being made, a pull request that changes it tries it too. This
+  # trigger goes before the pull request is merged: after that it runs by hand only.
+  pull_request:
+    paths:
+      - ".github/workflows/mobile.yml"
+      - ".github/ios/**"
+  workflow_dispatch:
+    inputs:
+      android:
+        description: "Android: an APK to install, and a bundle for Google Play"
+        type: boolean
+        default: true
+      ios:
+        description: "iOS: the Xcode project, the app built by Xcode, and a try on a simulated iPhone"
+        type: boolean
+        default: true
+      characters:
+        description: "Characters to ship, by folder name (for example: kori lark). Empty ships them all."
+        required: false
+        default: ""
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_STATUS: "rc2"
+  GAME_NAME: "BuddyStudioDesktop"
+
+permissions:
+  contents: read
+
+# A newer run for the same branch cancels the older one.
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ------------------------------------------------------------------------------------------
+  android:
+    name: Android app (APK and Google Play bundle)
+    # (Anything but a run by hand has no boxes to tick, and builds both.)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.android }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "true"
+
+      # Godot looks in its editor settings for the Android SDK and Java, which the runner has.
+      # (The same as in build.yml.)
+      - name: Point Godot at the Android SDK
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.config/godot
+          {
+            echo '[gd_resource type="EditorSettings" format=3]'
+            echo
+            echo '[resource]'
+            echo "export/android/android_sdk_path = \"$ANDROID_HOME\""
+            echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+          } > ~/.config/godot/editor_settings-$(echo "$GODOT_VERSION" | cut -d. -f1,2).tres
+          ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms" | head -30
+
+      # Signed with the repository's own key when it has one (see the top of this file).
+      # Otherwise with a key made up for this build. (The same as in build.yml.)
+      - name: Choose the signing key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/buddystudiodesktop.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+            echo "Signing with the repository's key"
+            echo "own=true" >> "$GITHUB_OUTPUT"
+          else
+            KEY_ALIAS=buddystudiodesktop
+            KEYSTORE_PASSWORD=made-up-for-this-build
+            keytool -genkeypair -keystore "$keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=$GAME_NAME test build"
+            echo "No signing key in the repository's secrets: signing with a key made for this build"
+            echo "own=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$keystore"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEY_ALIAS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # With "characters" filled in, only those go into the builds (see
+      # tools/choose_characters.py). Left empty, every character does.
+      - name: Choose the characters to ship
+        if: inputs.characters != ''
+        env:
+          CHARACTERS: ${{ inputs.characters }}
+        run: python3 tools/choose_characters.py $CHARACTERS
+
+      - name: Import the project
+        run: godot --headless --import
+
+      - name: Export the APK
+        env:
+          OUT: build/android/BuddyStudioDesktop.apk
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$OUT")" dist
+          godot --headless --export-release "Android" "$OUT" 2>&1 | grep -v "^ADDING: " | tee export-apk.log
+          if [ ! -s "$OUT" ]; then
+            echo "::error::The Android export did not produce $OUT"
+            exit 1
+          fi
+          cp "$OUT" "dist/$GAME_NAME-android.apk"
+
+      # Google Play takes an app as a bundle (.aab), which only Godot's Gradle build makes. It
+      # is the same Android preset with the Gradle build switched on, for this step alone, so
+      # that there is one place where the app's name, version and identifier are kept.
+      - name: Export the bundle for Google Play
+        env:
+          OUT: build/android/BuddyStudioDesktop.aab
+        run: |
+          set -euo pipefail
+          sed -i 's|^gradle_build/use_gradle_build=false|gradle_build/use_gradle_build=true\ngradle_build/export_format=1|' export_presets.cfg
+          grep -n '^gradle_build/' export_presets.cfg
+          godot --headless --install-android-build-template --export-release "Android" "$OUT" > export-aab.log 2>&1 \
+            || { tail -80 export-aab.log; echo "::error::The bundle could not be built"; exit 1; }
+          grep -v "^ADDING: " export-aab.log | tail -25
+          git checkout export_presets.cfg
+          if [ ! -s "$OUT" ]; then
+            echo "::error::The Gradle build did not produce $OUT"
+            exit 1
+          fi
+          # A bundle keeps the app under base/, and is signed as a jar is.
+          unzip -l "$OUT" | grep -q "base/manifest/AndroidManifest.xml" \
+            || { echo "::error::$OUT is not an app bundle"; exit 1; }
+          jarsigner -verify "$OUT" | tee jarsigner.log
+          grep -q "jar verified" jarsigner.log || { echo "::error::The bundle is not signed"; exit 1; }
+          cp "$OUT" "dist/$GAME_NAME-android.aab"
+          ls -la dist
+
+      - name: Upload the Android app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-android-app
+          path: |
+            dist/${{ env.GAME_NAME }}-android.apk
+            dist/${{ env.GAME_NAME }}-android.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Say what was made
+        env:
+          OWN_KEY: ${{ steps.key.outputs.own }}
+        run: |
+          {
+            echo "### Android app"
+            echo
+            echo "| File | Size |"
+            echo "| --- | --- |"
+            for file in dist/*; do
+              echo "| \`$(basename "$file")\` | $(du -h "$file" | cut -f1) |"
+            done
+            echo
+            if [ "$OWN_KEY" = "true" ]; then
+              echo "Both are signed with the repository's own key."
+            else
+              echo "The repository has no signing key of its own (the top of \`.github/workflows/mobile.yml\` names the secrets), so both are signed with a key made up for this build. That is fine for trying the APK on a phone. Google Play only takes a bundle signed with your own key."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------------------------------
+  # Godot makes the Xcode project on any computer; only building it needs a Mac. So the
+  # project is made here, on Linux, with the Godot the other builds use, and built in the next job.
+  ios-project:
+    name: iOS (the Xcode project)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.ios }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "true"
+
+      - name: Choose the characters to ship
+        if: inputs.characters != ''
+        env:
+          CHARACTERS: ${{ inputs.characters }}
+        run: python3 tools/choose_characters.py $CHARACTERS
+
+      - name: Import the project
+        run: godot --headless --import
+
+      # Off a Mac, Godot leaves the Xcode project unbuilt and says so in a warning: that is
+      # what is wanted here.
+      - name: Export the Xcode project
+        run: |
+          set -euo pipefail
+          mkdir -p build/ios dist
+          godot --headless --export-release "iOS" "build/ios/$GAME_NAME.ipa" 2>&1 \
+            | grep -v "^ADDING: \|^READ: \|^Creating " | tee export-ios.log
+          for part in "$GAME_NAME.xcodeproj/project.pbxproj" "$GAME_NAME.pck" "$GAME_NAME.xcframework" "$GAME_NAME/$GAME_NAME-Info.plist"; do
+            if [ ! -e "build/ios/$part" ]; then
+              echo "::error::The iOS export did not produce build/ios/$part"
+              exit 1
+            fi
+          done
+          # (A tar file, so that nothing about the files changes on the way to the Mac.)
+          tar -czf "dist/$GAME_NAME-ios-xcode-project.tar.gz" -C build ios
+          ls -la build/ios dist
+
+      - name: Upload the Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-ios-xcode-project
+          path: dist/${{ env.GAME_NAME }}-ios-xcode-project.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  # ------------------------------------------------------------------------------------------
+  ios:
+    name: iOS app (built by Xcode, then tried on a simulated iPhone)
+    needs: ios-project
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      # (For .github/ios/try.sh and .github/android/look.py.)
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-ios-xcode-project
+          path: project
+
+      - name: Unpack the Xcode project
+        run: |
+          set -euo pipefail
+          tar -xzf "project/$GAME_NAME-ios-xcode-project.tar.gz" -C "$RUNNER_TEMP"
+          ls "$RUNNER_TEMP/ios"
+          xcodebuild -version
+
+      # Not signed: Xcode builds the app for a real iPhone or iPad, which shows that it
+      # compiles and links there, and it is packed as an .ipa. A phone only installs it once
+      # it has been signed.
+      - name: Build the app for iPhone and iPad, unsigned
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ios"
+          xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > "$RUNNER_TEMP/xcodebuild-device.log" 2>&1 \
+            || { tail -80 "$RUNNER_TEMP/xcodebuild-device.log"; echo "::error::Xcode could not build the app"; exit 1; }
+          tail -3 "$RUNNER_TEMP/xcodebuild-device.log"
+          app="$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/$GAME_NAME.app"
+          if [ ! -x "$app/$GAME_NAME" ]; then
+            echo "::error::Xcode did not produce $app"
+            exit 1
+          fi
+          lipo -info "$app/$GAME_NAME"
+          mkdir -p "$RUNNER_TEMP/unsigned/Payload" "$GITHUB_WORKSPACE/dist"
+          cp -R "$app" "$RUNNER_TEMP/unsigned/Payload/"
+          (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/dist/$GAME_NAME-ios-unsigned.ipa" Payload)
+          ls -la "$GITHUB_WORKSPACE/dist"
+
+      # The same project again for the simulator, which is the only iPhone a runner has.
+      - name: Build the app for the simulator
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ios"
+          xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/derived-simulator" \
+            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            build > "$RUNNER_TEMP/xcodebuild-simulator.log" 2>&1 \
+            || { tail -80 "$RUNNER_TEMP/xcodebuild-simulator.log"; echo "::error::Xcode could not build the app for the simulator"; exit 1; }
+          tail -3 "$RUNNER_TEMP/xcodebuild-simulator.log"
+          ls -d "$RUNNER_TEMP/derived-simulator/Build/Products/Release-iphonesimulator/$GAME_NAME.app"
+
+      - name: Tools for looking at the screenshot
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+
+      - name: Try it on a simulated iPhone
+        run: |
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" bash .github/ios/try.sh \
+            "$RUNNER_TEMP/derived-simulator/Build/Products/Release-iphonesimulator/$GAME_NAME.app" try-ios
+
+      - name: Upload the simulator's screenshot and log
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: try-ios
+          path: try-ios
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ---- Signing, only when the repository has a certificate and a profile ----------------
+      - name: See what the repository has for signing
+        id: has
+        env:
+          CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -n "$CERTIFICATE" ] && [ -n "$PROFILE" ]; then
+            echo "signing=true" >> "$GITHUB_OUTPUT"
+            echo "The repository has a certificate and a provisioning profile: the app is signed too"
+          else
+            echo "signing=false" >> "$GITHUB_OUTPUT"
+            echo "No certificate and provisioning profile in the repository's secrets: the app stays unsigned"
+          fi
+
+      # (Not tried: see the top of this file.) The certificate goes into a keychain made for
+      # this job, the profile where Xcode looks for profiles, and Xcode archives the app and
+      # exports the .ipa, as Godot itself has it do on a Mac. The team, the app's identifier
+      # and the kind of build are the profile's.
+      - name: Sign the app with the repository's certificate
+        if: steps.has.outputs.signing == 'true'
+        env:
+          CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/signing"
+          mkdir -p "$work"
+          echo "$CERTIFICATE" | base64 --decode > "$work/certificate.p12"
+          echo "$PROFILE" | base64 --decode > "$work/profile.mobileprovision"
+
+          keychain="$work/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$work/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/^ *1) [0-9A-F]* "\(.*\)"$/\1/p')"
+          if [ -z "$identity" ]; then
+            echo "::error::The certificate in IOS_CERTIFICATE_P12_BASE64 has no signing identity (was it exported with its private key?)"
+            exit 1
+          fi
+
+          security cms -D -i "$work/profile.mobileprovision" > "$work/profile.plist"
+          read_profile() { /usr/libexec/PlistBuddy -c "Print :$1" "$work/profile.plist" 2> /dev/null || true; }
+          profile_uuid="$(read_profile UUID)"
+          profile_name="$(read_profile Name)"
+          team="$(read_profile TeamIdentifier:0)"
+          app_id="$(read_profile Entitlements:application-identifier)"
+          for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$work/profile.mobileprovision" "$folder/$profile_uuid.mobileprovision"
+          done
+          # The app's identifier is the profile's, unless the profile is for any app ("*").
+          bundle="${app_id#*.}"
+          case "$bundle" in
+            *\**) bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$RUNNER_TEMP/derived/Build/Products/Release-iphoneos/$GAME_NAME.app/Info.plist")" ;;
+          esac
+          # The kind of build the profile is for.
+          if [ "$(read_profile Entitlements:get-task-allow)" = "true" ]; then
+            method=development
+          elif [ "$(read_profile ProvisionsAllDevices)" = "true" ]; then
+            method=enterprise
+          elif [ -n "$(read_profile ProvisionedDevices)" ]; then
+            method=ad-hoc
+          else
+            method=app-store
+          fi
+          echo "Signing as \"$identity\", team $team, app $bundle, profile \"$profile_name\" ($method)"
+
+          cd "$RUNNER_TEMP/ios"
+          xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
+            -sdk iphoneos -destination "generic/platform=iOS" -archivePath "$work/$GAME_NAME.xcarchive" \
+            DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
+            PROVISIONING_PROFILE_SPECIFIER="$profile_name" PRODUCT_BUNDLE_IDENTIFIER="$bundle" \
+            archive > "$work/xcodebuild-archive.log" 2>&1 \
+            || { tail -80 "$work/xcodebuild-archive.log"; echo "::error::Xcode could not archive the signed app"; exit 1; }
+          {
+            echo '<?xml version="1.0" encoding="UTF-8"?>'
+            echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+            echo '<plist version="1.0"><dict>'
+            echo "<key>method</key><string>$method</string>"
+            echo "<key>teamID</key><string>$team</string>"
+            echo '<key>signingStyle</key><string>manual</string>'
+            echo "<key>provisioningProfiles</key><dict><key>$bundle</key><string>$profile_name</string></dict>"
+            echo '</dict></plist>'
+          } > "$work/export_options.plist"
+          xcodebuild -exportArchive -archivePath "$work/$GAME_NAME.xcarchive" \
+            -exportOptionsPlist "$work/export_options.plist" -exportPath "$work/export" \
+            > "$work/xcodebuild-export.log" 2>&1 \
+            || { tail -80 "$work/xcodebuild-export.log"; echo "::error::Xcode could not export the signed .ipa"; exit 1; }
+          signed="$(ls "$work/export"/*.ipa | head -1)"
+          cp "$signed" "$GITHUB_WORKSPACE/dist/$GAME_NAME-ios.ipa"
+          ls -la "$GITHUB_WORKSPACE/dist"
+
+      - name: Put the signing keychain away
+        if: always() && steps.has.outputs.signing == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/signing.keychain-db" || true
+          rm -rf "$RUNNER_TEMP/signing"
+
+      - name: Upload the iOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.GAME_NAME }}-ios
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Say what was made
+        if: always()
+        env:
+          SIGNED: ${{ steps.has.outputs.signing }}
+        run: |
+          {
+            echo "### iOS app"
+            echo
+            echo "| File | Size |"
+            echo "| --- | --- |"
+            for file in dist/*.ipa; do
+              [ -e "$file" ] && echo "| \`$(basename "$file")\` | $(du -h "$file" | cut -f1) |"
+            done
+            echo
+            if [ "$SIGNED" = "true" ]; then
+              echo "\`$GAME_NAME-ios.ipa\` is signed with the repository's certificate."
+            else
+              echo "The repository has no certificate and provisioning profile (the top of \`.github/workflows/mobile.yml\` names the secrets), so the app is not signed, and a phone will not install it as it is. To put it on your own iPhone, open the Xcode project (the \`$GAME_NAME-ios-xcode-project\` artifact) on a Mac and sign it with your Apple account."
+            fi
+            echo
+            echo "On the simulated iPhone:"
+            echo
+            echo '```'
+            cat try-ios/result.txt 2> /dev/null || echo "(the try did not get as far as a result)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
