@@ -563,7 +563,7 @@ def readout(stage, big, small=""):
 # The readout as the film opens on it (wake, thaw): a label over a count of years, and the count
 # big, so that "YEARS ASLEEP 4,997" is read at a glance, even on a phone. Each line: how far up the
 # screen its middle is, from the screen's middle, and how tall its letters are.
-YEARS = dict(label=(0.112, 0.05), count=(-0.03, 0.172))
+YEARS = dict(label=(0.112, 0.05), count=(-0.04, 0.26))
 
 
 def years_shown(stage):

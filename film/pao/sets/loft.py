@@ -8,20 +8,27 @@ side, the camera's. The lantern hangs outside the window (props/lantern.forma), 
 room's light. Half the roof is gone and the back corner on +x has broken away: over them are the
 crown, its ribs and the top ring of the dome's glass (sets/shell.forma, brought 43 m down), and
 in that ring, across from the broken corner, the pane that fails (world.CRACK). Six drawings are
-pinned along the +x wall at Pao's height, and under them, on a little table of its own, stands
-the seed in its capsule. Broad steps climb the -x wall to a deck 2.4 m up, right under Airlock 00
-(props/hatch.forma, mounted under the crown and seen from below); on the deck stands the
-emergency locker, with the helmet and its pack in it.
+pinned along the +x wall at Pao's height, and before them, on a low table of its own, stands the
+seed in its capsule: Pao behind it (PLACES["capsule"]) has the failing pane behind him, seen over
+his shoulder through the broken corner (VIEWS["hug"]). The lantern's gold falls on that table
+from above, so that his face over the seed is the room's bright place. Broad steps climb the -x
+wall to a deck 2.4 m up, right under Airlock 00 (props/hatch.forma, mounted under the crown and
+seen from below); on the deck stands the emergency locker, with the helmet and its pack in it,
+and a seventh drawing, of a panda in a helmet, pinned on its steel (PLACES["note"]).
 
     lantern(stage, k, swing=0.0)    the lantern: 1 burning, 0 out; and how far it has swung on its chain, in degrees
     alarm(stage, t, k=1.0)          the red beacons round the hatch, turning, t seconds after they come on; k how strongly
     crack(stage, k)                 cracks spreading over the failing pane: 0 none, 1 all over it
     burst(stage, t)                 the pane bursting outwards, t seconds after it goes, and the air streaming out after it
     iris(stage, open_)              Airlock 00: 0 shut, 1 open
+    vent(stage, t)                  the last of the air rushing up and out through the open iris, t seconds after it opens
     locker(stage, open_)            the locker's door: 0 shut, 1 open
     helmet(stage, there)            the helmet and its pack in the locker (True), or gone from it (False)
     capsule(stage, there)           the seed in its capsule on its table (True), or gone from it (False)
     dust(stage, t)                  dust hanging in the air of the room, wandering
+
+With the alarm on, the room is red: on the walls, and more on the deck, the capsule's table and
+the face of whoever stands at either, while the lantern's gold still shows where it falls.
 
 A shot calls them from its tick, every frame. Each sets what it changes from its arguments alone.
 The helmet and the capsule are props.py's own (stage.kept["set"]["helmet"] and ["capsule"] are
@@ -55,12 +62,14 @@ BEACONS = ((1.175, 2.035), (-2.035, 1.175), (-1.175, -2.035), (2.035, -1.175))  
 BLUE_AIR = "#46679e"                        # the dome's air, lit by the Earth: it glows through every gap
 RED_AIR = "#3a1220"                         # and lit by the alarm, darker: the red is in the room, and the dark round it makes it burn
 FILL_AT, FILL_LOOK = (0.0, 0.0, 4.05), (0.0, 0.0, 0.0)      # the dome's light from above, through the roof: from where, and where to
-# The red the room throws back, from the beacon on the window side, over the deck's front: it
-# falls on the deck, on the capsule's table and on the middle of the room, and leaves the walls
-# darker, so that it is not flat. So much of it, and so much more as the beams go round (watts).
-RED_AT, RED_LOOK, RED_SIZE = (1.5, -0.9, 4.0), (0.8, 0.9, 0.9), 2.2
-RED_FILL = (80.0, 70.0)
+# The red the room throws back, from over the deck's front corner by the capsule's table: it
+# falls on the deck, on the table and on the face of whoever stands at either, and leaves the
+# walls darker, so that it is not flat. So much of it, and so much more as the beams go round
+# (watts): enough that the room is red even while the lantern still burns.
+RED_AT, RED_LOOK, RED_SIZE = (1.4, 0.3, 3.9), (1.3, 0.9, 0.6), 2.2
+RED_FILL = (220.0, 140.0)
 ALARM_SPOT = 3000.0                         # how strong each beacon's beam is (watts)
+BEAM_DOWN = 32.0                            # and how far below level it points (degrees): low enough to reach a face across the deck
 FILL = "#8ea7d0"                            # the dome's light from above, through the roof
 DOOR_BLUE = 160.0                           # how strong the blue is that comes in at the door (watts)
 EARTH_BLUE = 0.45                           # and the Earth's light, low through the gaps at the back
@@ -74,6 +83,9 @@ SPACE = 5.3                                 # just over the crown's hole for Air
 # where along the wall (y), how high their middle is, how wide they are, and how crooked (degrees).
 DRAWINGS = (("keepers", 1.86, 1.13, 0.62, -2.5), ("seed", 1.14, 1.19, 0.58, 1.8), ("panda_helmet", 0.43, 1.1, 0.64, -1.2),
             ("pod", -0.28, 1.17, 0.6, 2.2), ("earth", -0.98, 1.1, 0.62, -1.6), ("bamboo", -1.68, 1.16, 0.58, 3.0))
+# One more, pinned on the locker's steel, on its side towards the steps: its middle, how wide it
+# is, and how crooked.
+NOTE = (0.055, 1.07, DZ + 0.98, 0.28, 6.0)
 
 # Where things are, and where Pao goes. Each is dict(at=(x, y, z), heading=degrees) or a place;
 # a heading of 0 faces the camera's side (-y), 90 faces +x (the drawings), 180 the back wall.
@@ -82,7 +94,7 @@ PLACES = {
     "door": dict(at=(1.2, -3.1, 0.0), heading=180.0),              # in the doorway, facing into the room
     "middle": dict(at=(0.35, -1.3, 0.0), heading=180.0),           # in the room, before the deck, facing the back wall
     "wall": dict(at=(1.55, 0.25, 0.0), heading=90.0),              # before the drawings, facing them
-    "capsule": dict(at=(1.93, 1.6, 0.0), heading=-44.0),           # behind the capsule's table, facing it (and the room), the failing pane behind him
+    "capsule": dict(at=(1.98, 1.5, 0.0), heading=-58.0),           # behind the capsule's table, facing it (and the room), the failing pane behind him
     "capsule_at": STAND,                                           # where the capsule stands: the middle of its foot
     "ramp_foot": dict(at=(-2.02, -2.55, 0.0), heading=180.0),      # at the foot of the steps, facing up them, his back to the wall
     "ramp_top": dict(at=(-2.0, 0.3, DZ), heading=90.0),             # on the landing at their top, facing the deck
@@ -90,6 +102,7 @@ PLACES = {
     "locker": dict(at=(0.42, 0.32, DZ), heading=180.0),            # on the deck before the locker, facing it
     "helmet_at": (LOCKER[0], LOCKER[1], SHELF + 0.33),             # the middle of the helmet's bubble as it sits in the locker
     "hatch": dict(at=(0.0, 0.0, HZ - 0.135), heading=0.0),         # the middle of the iris: what he jumps up through
+    "note": NOTE[:3],                                              # the middle of the drawing pinned on the locker
     "lantern": FLAME,                                              # the lantern's flame, outside the window
     "window": WINDOW,
     "crack": PANE,                                                 # the middle of the pane that fails
@@ -279,6 +292,15 @@ def build(stage):
         top = _hung(y, z + high / 2, tilt)
         thing.matrix_world = Matrix(top.tolist())
         drawings.append((thing, top))
+    # And one more of the panda in his helmet, pinned on the locker's steel where a child could
+    # reach, a little over the helmet stencilled there: it says what the locker is for, to Pao.
+    note = stage.picture("loft_drawing_note", pictures.made("panda_helmet"), at=(0.0, 0.0, 0.0), wide=NOTE[3], turn=(0.0, 0.0, 0.0), glows=0.05)
+    high = max(v.co.y for v in note.data.vertices) * 2
+    note.data.transform(Matrix.Translation((0.0, -high / 2, 0.0)))
+    a = math.radians(NOTE[4])
+    across, up = Vector((0.0, -math.cos(a), math.sin(a))), Vector((0.0, math.sin(a), math.cos(a)))   # on the -x side, crooked
+    facing, top = across.cross(up), Vector(NOTE[:3]) + up * (high / 2)
+    note.matrix_world = Matrix([(across[i], up[i], facing[i], top[i]) for i in range(3)] + [(0.0, 0.0, 0.0, 1.0)])
 
     # ---- light. Two states, which the controls blend: the lantern's gold, warm and low through
     # the window, with the dome's cold blue through the gaps, the door and the roof; and the
@@ -296,7 +318,8 @@ def build(stage):
     red = []
     for i in (0, 2):
         bx, by = BEACONS[i]
-        red.append(_unseen(stage.spot(at=(bx, by, HZ - 0.1), look=(bx, by, 0.0), strength=0.0, colour=world.RED, cone=44.0, edge=0.3, size=0.04, name="LoftAlarm%d" % i)))
+        # wide and soft, so that as it goes round it catches a face on the deck, not only its boards
+        red.append(_unseen(stage.spot(at=(bx, by, HZ - 0.1), look=(bx, by, 0.0), strength=0.0, colour=world.RED, cone=60.0, edge=0.5, size=0.04, name="LoftAlarm%d" % i)))
     # The red the room throws back up at the crown, so that the airlock shows over the deck: a
     # panel facing up, under the hatch and over Pao's head, that lights nothing below it.
     red_glow = _unseen(stage.panel(at=(0.0, 0.0, HZ - 0.4), look=(0.0, 0.0, HZ + 2.0), strength=0.0, colour=world.RED, size=(3.2, 3.2), name="LoftAlarmGlow"), glints=False)
@@ -316,7 +339,7 @@ def build(stage):
     # ---- the effects: dust, the stream of air when the pane goes, its cracks and its shards
     dust_ = _glints(stage, "LoftDust", "#8f846e")
     mist = _mist(stage, "LoftMist")
-    jet = _mist(stage, "LoftJet", glows=0.7)
+    jet = _mist(stage, "LoftJet", glows=0.45)
     shard = stage.paint("LoftShard", "#dceaf5", rough=0.08, metal=0.3, glow="#e6f2ff", glows=1.6)     # they glint as they go, against the black
     paper = stage.paint("LoftPaper", "#d6ccb2", rough=0.9)
     stage.mottle(paper, "#b3a685", scale=12.0, detail=4, sharp=0.3)
@@ -325,7 +348,8 @@ def build(stage):
     frame = _pane_frame(pane)
     beams = [stage.shaft("LoftBeam%d" % i, at=(0.0, 0.0, HZ), look=(0.0, 0.0, 0.0), wide=1.4, hue=world.RED, strength=0.0, narrow=0.1) for i in (0, 2)]
 
-    for name, material in (("LoftDust", dust_), ("LoftGust", dust_), ("LoftMist", mist), ("LoftJet", jet), ("LoftShards", shard), ("LoftPapers", paper), ("LoftCracks", cracks), ("LoftFrost", frost)):
+    for name, material in (("LoftDust", dust_), ("LoftGust", dust_), ("LoftMist", mist), ("LoftJet", jet), ("LoftVent", jet), ("LoftShards", shard), ("LoftPapers", paper),
+                           ("LoftCracks", cracks), ("LoftFrost", frost)):
         thing = stage.shape(name, np.zeros((3, 3)) + [0.0, 0.0, -60.0], np.array([[0, 1, 2]]), material=material)
         thing.visible_shadow = name in ("LoftPapers",)
     loft["loft_locker_door"].rotation_mode = "QUATERNION"
@@ -335,13 +359,14 @@ def build(stage):
                 beacons=[bpy.data.materials["loft_beacon_%d" % i] for i in range(4)], beams=beams,
                 leaf=loft["loft_locker_door"], leaf_rest=loft["loft_locker_door"].rotation_quaternion.copy(),
                 drawings=drawings, dust=dust_, mist=mist, shard=shard, paper=paper, cracks=cracks, frost=frost,
-                lines=_cracks(frame), shards=_shards(frame), papers=_papers(), puffs=_puffs(frame), jets=_jets(frame), gust=_gust(frame))
+                lines=_cracks(frame), shards=_shards(frame), papers=_papers(), puffs=_puffs(frame), jets=_jets(frame), gust=_gust(frame), vents=_vents())
     stage.kept["set"] = kept
     lantern(stage, 1.0)
     alarm(stage, -1.0)
     crack(stage, 0.0)
     burst(stage, -1.0)
     iris(stage, 0.0)
+    vent(stage, -1.0)
     locker(stage, 0.0)
     helmet(stage, True)
     capsule(stage, True)
@@ -529,6 +554,24 @@ def _jets(frame, seed=29, table=300):
         + frame["up"][None, :] * rng.normal(0.6, 0.8, (table, 1))
     return dict(start=hole, throw=throw, takes=rng.uniform(0.7, 1.4, table), size=rng.uniform(0.35, 0.7, table), grow=rng.uniform(1.2, 2.6, table),
                 thick=rng.uniform(0.35, 0.65, table))
+
+
+VENT = 0.035                                # one more streak of the last air up through the open iris so often: few, as they cost
+VENT_FOR = 4.0                              # and for how long they are born: after that it is still
+
+
+def _vents(seed=31, table=240):
+    """The last of the air, going up and out through Airlock 00 once it is open: streaks born over
+    the deck and round its edges, drawn in under the hatch, faster and faster, and up out of it.
+    Each is like one of the `table` that follow, one born every VENT seconds."""
+    rng = np.random.default_rng(seed)
+    r = 1.8 * np.sqrt(rng.uniform(0.04, 1.0, table))
+    a = rng.uniform(0.0, 2 * math.pi, table)
+    start = np.c_[r * np.cos(a), r * np.sin(a), rng.uniform(DZ - 0.5, DZ + 1.4, table)]
+    gate = np.c_[0.3 * r * np.cos(a), 0.3 * r * np.sin(a), np.full(table, HZ - 0.45)]
+    out = np.c_[rng.normal(0.0, 0.25, (table, 2)), HZ + rng.uniform(1.2, 2.4, table)]
+    return dict(start=start, gate=gate, out=out, takes=rng.uniform(0.8, 1.4, table), size=rng.uniform(0.06, 0.13, table),
+                thick=rng.uniform(0.2, 0.4, table))
 
 
 DUST_BOX = ((-2.4, -2.9, 0.1), (2.4, 2.9, 3.5))     # where the dust hangs: the room, up to under the deck's rail
@@ -751,7 +794,7 @@ def alarm(stage, t, k=1.0):
     for n, i in enumerate((0, 2)):
         bx, by = BEACONS[i]
         facing = turn + i * math.pi / 2
-        down = math.radians(38.0)
+        down = math.radians(BEAM_DOWN)
         way = np.array([math.cos(facing) * math.cos(down), math.sin(facing) * math.cos(down), -math.sin(down)])
         start = np.array([bx, by, HZ - 0.1])
         far = start[2] / -way[2]                                     # to the floor, or to a wall if it is nearer
@@ -983,6 +1026,32 @@ def iris(stage, open_):
         blade.rotation_quaternion = rest @ Quaternion((0.0, 0.0, 1.0), a)
 
 
+def vent(stage, t):
+    """The last of the room's air rushing up and out through Airlock 00, `t` seconds after its
+    iris opens (a shot opens it with `iris` too): white mist drawn up off the deck and round it,
+    in under the hatch and out at the top, fast, thinning to nothing in three seconds or so,
+    when all is still. Before 0, nothing. It glows a little, as the jet out of the pane does, so
+    that it shows white against the red and the black of the sky."""
+    v = stage.kept["set"]["vents"]
+    table = len(v["takes"])
+    if t < 0 or t > VENT_FOR + v["takes"].max():
+        _nothing(stage, "LoftVent")
+        return
+    first = max(0, int(math.floor((t - v["takes"].max()) / VENT)))
+    born = np.arange(first, int(math.floor(min(t, VENT_FOR) / VENT)) + 1)
+    which, age = born % table, t - VENT * born
+    alive = (age >= 0) & (age < v["takes"][which])
+    which, age = which[alive], age[alive]
+    if not len(which):
+        _nothing(stage, "LoftVent")
+        return
+    u = (age / v["takes"][which]) ** 1.6                              # slow to start, then faster and faster
+    at = _bezier(v["start"][which], v["gate"][which], v["out"][which], u)
+    way = 2 * (1 - u)[:, None] * (v["gate"][which] - v["start"][which]) + 2 * u[:, None] * (v["out"][which] - v["gate"][which])
+    thick = v["thick"][which] * np.clip(age / 0.15, 0.0, 1.0) * np.clip((1.0 - u) / 0.3, 0.0, 1.0) * math.exp(-t / 1.3)
+    _streaks(stage, "LoftVent", at, v["size"][which] * (0.8 + 0.8 * u), way, 3.0 + 4.0 * u, thick)      # streaks, longer as they go faster
+
+
 def locker(stage, open_):
     """The locker's door: 0 shut, 1 open (90 degrees, swung towards the hatch)."""
     from mathutils import Quaternion
@@ -1026,7 +1095,7 @@ def dust(stage, t):
 
 # ---------------------------------------------------------------- views
 
-def _state(stage, lantern_=1.0, swing=0.0, alarm_=-1.0, crack_=0.0, burst_=-1.0, iris_=0.0, locker_=0.0, helmet_=True, capsule_=True):
+def _state(stage, lantern_=1.0, swing=0.0, alarm_=-1.0, crack_=0.0, burst_=-1.0, iris_=0.0, locker_=0.0, helmet_=True, capsule_=True, vent_=-1.0):
     """Everything the controls set, at once: the views of a tour share one stage, so each sets
     all of it."""
     lantern(stage, lantern_, swing)
@@ -1034,10 +1103,20 @@ def _state(stage, lantern_=1.0, swing=0.0, alarm_=-1.0, crack_=0.0, burst_=-1.0,
     crack(stage, crack_)
     burst(stage, burst_)
     iris(stage, iris_)
+    vent(stage, vent_)
     locker(stage, locker_)
     helmet(stage, helmet_)
     capsule(stage, capsule_)
     dust(stage, stage.t)
+
+
+def _held(stage, how, **state):
+    """Everything the controls set, as _state sets it, and the capsule in Pao's paws, held as
+    props.ARMS[how] has them (his pose must have those arms)."""
+    _state(stage, capsule_=False, **state)
+    seed = stage.kept["set"]["capsule"]
+    props.carry(stage, seed, how)
+    props.glow(stage, seed, 1.5)
 
 
 def _pao(place, t=0.0, look=None, face=None, k=1.0, **more):
@@ -1063,9 +1142,14 @@ VIEWS = {
     # The six drawings, straight on.
     "drawings": dict(at=(0.1, 0.1, 1.15), look=(2.5, 0.1, 1.15), lens=19,
                      do=lambda stage, t: _state(stage)),
-    # The seed on its table, under the drawing of it, and Pao bending to it.
-    "capsule": dict(at=(0.6, 2.0, 0.9), look=(2.15, 0.75, 0.85), lens=28, pao=_pao("capsule", at=(1.85, 0.4, 0.0), heading=160.0, look=(2.12, 1.12, 0.78), face="tender", k=0.8),
+    # The seed on its table, under the drawings, and Pao bending to it from behind, in its light.
+    "capsule": dict(at=(0.15, -0.7, 1.05), look=(1.8, 1.3, 0.8), lens=28, pao=_pao("capsule", look=(1.55, 1.2, 0.62), face="wonder", k=0.7),
                     do=lambda stage, t: _state(stage)),
+    # Closer: Pao hugging the seed, his face in the gold from above, and over his shoulder, small,
+    # the failing pane cracking through the broken corner.
+    "hug": dict(at=(0.0, 0.45, 0.68), look=(1.9, 1.45, 0.95), lens=32,
+                pao=_pao("capsule", heading=-60.0, look=(0.0, 0.45, 0.75), face="tender", k=0.8, **props.ARMS["chest"]),
+                do=lambda stage, t: _held(stage, "chest", crack_=0.85)),
     # The pane, cracked all over, through the broken corner: as Pao sees it from the room.
     "crack": dict(at=(0.2, -0.5, 1.5), look=(8.0, 8.0, 4.0), lens=40,
                   do=lambda stage, t: _state(stage, crack_=1.0)),
@@ -1083,6 +1167,12 @@ VIEWS = {
     # and the stars beyond.
     "hatch": dict(at=(0.1, -0.85, 2.62), look=(0.05, -0.25, 4.6), lens=13, t=4.1,
                   do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 2.5, iris_=0.5, locker_=1.0, helmet_=False)),
+    # Low on the deck, from its back corner: Pao on the yellow ring with the seed in one paw, the
+    # locker open beside him (its drawing on its side), and over him the iris winding open, the
+    # last of the air going up through it.
+    "airlock": dict(at=(-1.25, 1.6, DZ + 0.25), look=(0.25, -0.2, DZ + 1.15), lens=17, t=6.667,
+                    pao=_pao("deck", at=(-0.05, 0.1, DZ), heading=-140.0, look=(-1.25, 1.6, DZ + 1.1), face="resolve", **props.ARMS["paw_l"]),
+                    do=lambda stage, t: _held(stage, "paw_l", lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 4.0, iris_=0.65, locker_=1.0, vent_=0.6)),
     # Pao on the deck, under the hatch, ready to jump, the beams going round him.
     "deck": dict(at=(1.55, -2.2, 3.0), look=(0.0, 0.1, 3.7), lens=22, t=5.65, pao=_pao("deck", heading=30.0, look=(0.45, -0.8, 3.85), face="resolve"),
                  do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 3.5, iris_=0.3, locker_=1.0, helmet_=False)),

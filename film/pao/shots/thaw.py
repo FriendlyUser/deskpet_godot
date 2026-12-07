@@ -1,14 +1,340 @@
-"""The lid opens; a yawn; his tummy rumbles, and he pats it.
+"""The lid lifts in a pour of vapour; Pao sits up, yawns, hears his tummy rumble, pats it, and gets up.
 
-A stand-in, so that the film can be listed and checked while the shot is being animated."""
+S02. From the foot of the pod and to its right, at his own height: he sits in the middle of the
+picture, a little to the left, in the cold breath of the pod, and far behind him at the right the
+blast door stands in the dark, soft, a thin grey line of light round it. He sits facing the foot of
+the pod, his back to the door; when he gets up he looks round to it over his left shoulder, so his
+look goes to the right of the picture, where the door is.
+
+The pod is dead (S01), and the only light is the room's own, cold, from above, and the vapour's.
+Nothing is warm. The pod's readout is not seen here: it would stand just under the door.
+"""
+import math
+
+import numpy as np
+
+from kit import acting, fx
+from kit.panda import mf
+
+from .. import moves
+from ..sets import vault
+
 FRAMES = 75
 SET = "vault"
 CUES = {"lid": 0.000, "yawn": 0.500, "rumble": 1.750, "pat1": 2.167, "pat2": 2.417, "rise": 2.625}
+STILLS = (0.25, 0.9, 1.5, 1.9, 2.17, 2.42, 2.75, 3.08)
+
+# Where he lies, and where he sits: a little to his left of the pod's middle (towards us), so that
+# the paw nearer us can reach the rim when he gets up.
+ACROSS = 0.12
+LIES = dict(at=(ACROSS, vault.PLACES["pod"]["at"][1], vault.BED), heading=0.0)
+SITS = dict(at=(ACROSS, vault.PLACES["sit"]["at"][1] - 0.05, vault.BED), heading=0.0)
+FROST = 0.5                                 # what is left of the frost on the lid: wake melts it to 0.7, and it goes on
+
+# The vapour: the set's, but the breath in the pod and the sheet over its rim thin to a veil once
+# they have poured, so that his feet, his belly and his paw are seen; the mist on the floor stays.
+THINS = (0.55, 0.6)                         # from when, and over how long
+VEIL = 0.18                                 # and how much of them is left
+
+# The camera: at his height, from the foot of the pod and to its right. Locked off. The door is
+# soft: it is ten metres behind him.
+CAMERA = dict(at=(1.45, -5.9, 1.2), look=(0.15, -2.4, 0.95), lens=35, focus=3.15, blur=1.6)
+
+# The doorway in the far wall (vault.forma): how wide and how high, and the face of the door's
+# frame, where the door shuts against it.
+DOORWAY = (3.0, 3.2)
+SHUTS = 7.0
+# The thin line of light round the door, where it does not quite meet its frame: how wide it is,
+# and how brightly it glows (grey, not the valley's warm light: it comes through grime).
+SEAM = 0.022
+SEAM_GLOW = 6.0
+# The hazard stripes round the doorway, on the room's side of the wall: how wide the band is, and
+# each stripe; old paint, dulled.
+BAND, STRIPE = 0.24, 0.12
+
+
+def _at(name):
+    return CUES[name]
+
+
+def _sat(t):
+    """Sat up, as the app sits, and what he does sat there."""
+    pose = dict(mf.sitting(), yaw=0.0, **SITS)
+    pose["breath"] = 0.45 + 0.45 * math.sin(2 * math.pi * t / 2.6)
+    up = 0.0
+    look = [0.0, 0.0]
+
+    # His toes wiggle, both feet, out of step: he is glad of them.
+    wig = mf.hold(t, 0.45, 1.6, 0.15)
+    a, b = math.sin(2 * math.pi * 2.5 * t), math.sin(2 * math.pi * 2.5 * t + 2.2)
+    lift = mf.hold(t, 0.4, 1.62, 0.22)            # and lifts them, so the soles are up over the rim
+    for key, side, w in (("foot_l", -1, a), ("foot_r", 1, b)):
+        f = mf.on_heel(side, mf.SOLES[3] + 8 * w * wig, mf.SOLES[4] + 7 * w * wig)
+        pose[key] = (f[0], f[1] + 34 * lift, f[2] + 6 * lift, f[3], f[4])
+
+    # A huge yawn: his mouth wide, his eyes squeezed shut, his head back, his arms up a little.
+    u = t - _at("yawn")
+    wide = mf.ramp(u, 0.0, 0.3) * (1 - mf.ramp(u, 0.62, 0.25))
+    out = mf.ramp(u, 0.06, 0.3) * (1 - mf.ramp(u, 0.6, 0.3))
+    up = max(up, mf.ramp(u, 0.04, 0.12) * (1 - mf.ramp(u, 0.7, 0.14)))
+    pose.update(mouth=1.0 * wide, squash=-0.035 * out, head_nod=-11 * wide, head_tilt=6 * wide, twist=4 * out,
+                breath=pose["breath"] + 1.2 * wide)
+    pose["arm_l"] = mf.mix(pose["arm_l"], mf.arm(36, -14, 0, 9), out)
+    pose["arm_r"] = mf.mix(pose["arm_r"], mf.arm(46, -14, 0, 6), out)
+    pose["ears"] = ((7 * wide, 2 * wide), (7 * wide, 2 * wide))
+
+    # A blink, and a look to his right and to his left about the dark room: eyes first.
+    up = max(up, mf.blink(t, 1.40))
+    right, left = mf.hold(t, 1.43, 1.57, 0.05), mf.hold(t, 1.59, 1.74, 0.05)
+    look[0] += 2.6 * (left - right)
+    pose["head_yaw"] = 24 * (mf.hold(t, 1.46, 1.58, 0.06) * -1 + mf.hold(t, 1.62, 1.75, 0.06))
+
+    # His tummy rumbles: it quivers, and he freezes, looks down at it, and pats it twice.
+    u = t - _at("rumble")
+    rumble = -math.sin(2 * math.pi * 3 * u) * mf.hold(u, 0.0, 0.6, 0.08) if u >= 0 else 0.0
+    down = mf.hold(u, 0.14, 0.95, 0.22)
+    pose["plump"] += 0.08 * rumble
+    pose["x"] = 1.0 * rumble
+    pose["head_nod"] += 14 * down
+    pose["bow"] = 4 * down
+    look[1] -= 2.4 * down
+    pose["ears"] = tuple((e[0] - 8 * mf.hold(u, 0.0, 0.5, 0.1), e[1]) for e in pose["ears"])
+    # The pats: the paw nearer us comes to his belly and pats it, on the cues.
+    near = mf.hold(t, 1.98, 2.62, 0.14)
+    pat = max(mf.bump(t, _at("pat1") - 0.09, 0.18), mf.bump(t, _at("pat2") - 0.09, 0.18))
+    paw = mf.mix(mf.on_belly(1, 1.0), mf.on_belly(1), pat)
+    pose["arm_r"] = mf.mix(pose["arm_r"], paw, near)
+    pose["plump"] += 0.03 * pat
+
+    # He gets up: eyes first to the door, behind him over his left shoulder, then his head; his paws
+    # go down to the rim of the pod, and he rocks forward on to his feet.
+    u = t - _at("rise")
+    eyes, head = mf.ramp(u, 0.0, 0.08), mf.ramp(u, 0.04, 0.22)
+    look[0] += 2.8 * eyes
+    look[1] += 0.6 * eyes
+    pose["head_yaw"] += 58 * head
+    pose["head_nod"] -= 5 * head
+    pose["twist"] = pose.get("twist", 0.0) + 14 * head
+    plant = mf.ramp(u, 0.02, 0.18)
+    rock = mf.ramp(u, 0.16, 0.34)
+    pose["arm_r"] = mf.mix(pose["arm_r"], mf.arm(34, 18, 0, 14), plant)
+    pose["arm_l"] = mf.mix(pose["arm_l"], mf.arm(34, 18, 0, 14), plant)
+    pose["lean"] = 7 * plant * (1 - 0.6 * rock)
+    pose["bow"] += 16 * rock
+    pose["crouch"] = mf.SIT_DOWN * (1 - 0.75 * rock)
+    pose["plump"] *= 1 - rock
+    pose["foot_l"] = mf.mix(pose["foot_l"], (0.0, 0.0, 14.0, 0.0, -mf.FOOT_OUT), rock)
+    pose["foot_r"] = mf.mix(pose["foot_r"], (0.0, 0.0, 14.0, 0.0, -mf.FOOT_OUT), rock)
+
+    pose["eyes"] = mf.lids(min(1.0, up), 0.0)
+    pose["look"] = tuple(look)
+    if u < 0:
+        hungry = mf.hold(t, 1.95, 2.75, 0.2)
+        pose = moves.face(pose, "hungry", hungry)
+    return pose
 
 
 def act(t):
-    return None
+    """He lies as S01 left him, awake; as the lid lifts he sits up into the vapour."""
+    lying = vault._lying(**LIES)
+    lying.update(eyes=mf.lids(0.0, 0.0), pupil=1.1, mouth=0.18, head_tilt=-12.0, head_yaw=5.0, ears=((-8.0, -6.0), (-8.0, -6.0)))
+    k = fx.smooth(t, 0.06, 0.4)
+    if k <= 0:
+        return lying
+    return acting.blend(lying, _sat(t), k)
 
 
 def camera(t):
-    return dict(at=(0.0, -6.0, 1.6), look=(0.0, 0.0, 1.0), lens=28)
+    return dict(CAMERA)
+
+
+# ---------------------------------------------------------------- what the shot adds
+
+def _lid(t):
+    """The lid: sprung, it lifts fast and slows, and bobs once at the top."""
+    u = min(1.0, max(0.0, t / 0.5))
+    return 1.0 - (1.0 - u) ** 3 + 0.03 * mf.settle(t, 0.5, 2.2, 5.0)
+
+
+def _seam(stage):
+    """The line of light round the door: four thin strips that glow, just in front of its edges."""
+    x1, z0 = DOORWAY[0] / 2, vault.SILL
+    x0, z1 = -x1, z0 + DOORWAY[1]
+    y = SHUTS - 0.03
+    w = SEAM
+    bars = [(x0, x0 + w, z0, z1), (x1 - w, x1, z0, z1), (x0, x1, z1 - w, z1), (x0, x1, z0, z0 + w)]
+    points, tris = [], []
+    for a, b, c, d in bars:
+        n = len(points)
+        points += [(a, y, c), (b, y, c), (b, y, d), (a, y, d)]
+        tris += [(n, n + 1, n + 2), (n, n + 2, n + 3)]
+    glow = stage.glow("ThawSeam", "#c9d2da", SEAM_GLOW, lights=False)
+    seam = stage.shape("ThawSeam", np.array(points), np.array(tris), material=glow)
+    for way in ("visible_diffuse", "visible_glossy", "visible_shadow"):
+        setattr(seam, way, False)
+    return seam
+
+
+def _clip(poly, x0, x1, y0, y1):
+    """A shape cut to a box, edge by edge."""
+    for axis, edge, keep in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+        out = []
+        for i, p in enumerate(poly):
+            q = poly[i - 1]
+            pin, qin = (p[axis] - edge) * keep >= 0, (q[axis] - edge) * keep >= 0
+            if pin != qin:
+                k = (edge - q[axis]) / (p[axis] - q[axis])
+                out.append((q[0] + k * (p[0] - q[0]), q[1] + k * (p[1] - q[1])))
+            if pin:
+                out.append(p)
+        poly = out
+        if not poly:
+            break
+    return poly
+
+
+def _hazard(stage):
+    """Yellow and black stripes round the doorway, on the room's side of the wall: a band up each
+    side and over the top. Seen from the pod they are soft, and nearly lost in the dark."""
+    x1, z0 = DOORWAY[0] / 2 + BAND, vault.SILL
+    z1 = z0 + DOORWAY[1] + BAND
+    y = vault.HY - 0.004
+    bands = [(-x1, -x1 + BAND, z0, z1), (x1 - BAND, x1, z0, z1), (-x1, x1, z1 - BAND, z1)]
+    points, tris = [], []
+    for a, b, c, d in bands:
+        n0 = len(points)
+        points += [(a, y + 0.001, c), (b, y + 0.001, c), (b, y + 0.001, d), (a, y + 0.001, d)]
+        tris += [(n0, n0 + 1, n0 + 2), (n0, n0 + 2, n0 + 3)]
+    dark = stage.shape("ThawHazardBand", np.array(points), np.array(tris), material=stage.paint("ThawHazardBand", "#17181a", rough=0.7))
+    points, tris = [], []
+    for a, b, c, d in bands:
+        u = a + c - d - 2 * STRIPE
+        while u < b:
+            poly = _clip([(u, c), (u + STRIPE, c), (u + STRIPE + (d - c), d), (u + (d - c), d)], a, b, c, d)
+            if len(poly) >= 3:
+                n0 = len(points)
+                points += [(px, y, pz) for px, pz in poly]
+                tris += [(n0, n0 + i, n0 + i + 1) for i in range(1, len(poly) - 1)]
+            u += 2 * STRIPE
+    yellow = stage.shape("ThawHazard", np.array(points), np.array(tris), material=stage.paint("ThawHazard", "#9c8634", rough=0.75))
+    return dark, yellow
+
+
+def _thin(stage, t):
+    """The vapour in the pod and over its rim, thinned (see THINS)."""
+    kept = stage.kept["set"]
+    k = 1.0 - (1.0 - VEIL) * fx.smooth(t, *THINS)
+    for sheet in (*kept["tub"], kept["pour"]):
+        sheet.active_material.node_tree.nodes["Amount"].outputs[0].default_value *= k
+
+
+def _breath(stage):
+    """His breath, frosted by the cold: a round soft cloud, square on to the camera, pale where it
+    is thick, with a ragged edge. "Amount" sets how much of it there is."""
+    import bpy
+    m = bpy.data.materials.new("ThawBreath")
+    tree = m.node_tree
+    tree.nodes.clear()
+    new, link = tree.nodes.new, tree.links.new
+    where = new("ShaderNodeTexCoord")
+    far = new("ShaderNodeVectorMath")
+    far.operation = "LENGTH"
+    link(where.outputs["Object"], far.inputs[0])
+    grain = new("ShaderNodeTexNoise")
+    grain.inputs["Scale"].default_value, grain.inputs["Detail"].default_value = 3.0, 4.0
+    link(where.outputs["Object"], grain.inputs["Vector"])
+    ragged = new("ShaderNodeMath")
+    ragged.operation = "MULTIPLY_ADD"
+    ragged.inputs[1].default_value = 0.45
+    link(grain.outputs["Fac"], ragged.inputs[0])
+    link(far.outputs["Value"], ragged.inputs[2])
+    edge = new("ShaderNodeMapRange")
+    link(ragged.outputs["Value"], edge.inputs["Value"])
+    edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = 0.2, 1.2
+    edge.inputs["To Min"].default_value, edge.inputs["To Max"].default_value = 1.0, 0.0
+    soft = new("ShaderNodeMath")
+    soft.operation = "POWER"
+    soft.inputs[1].default_value = 1.6
+    link(edge.outputs["Result"], soft.inputs[0])
+    amount = new("ShaderNodeValue")
+    amount.name = "Amount"
+    thick = new("ShaderNodeMath")
+    thick.operation = "MULTIPLY"
+    link(soft.outputs["Value"], thick.inputs[0])
+    link(amount.outputs[0], thick.inputs[1])
+    pale = new("ShaderNodeBsdfDiffuse")
+    pale.inputs["Color"].default_value = (0.8, 0.9, 0.95, 1.0)
+    glow = new("ShaderNodeEmission")
+    glow.inputs["Color"].default_value = (0.62, 0.86, 1.0, 1.0)
+    glow.inputs["Strength"].default_value = 0.5
+    both = new("ShaderNodeAddShader")
+    link(pale.outputs[0], both.inputs[0])
+    link(glow.outputs[0], both.inputs[1])
+    mix = new("ShaderNodeMixShader")
+    link(thick.outputs[0], mix.inputs["Factor"])
+    link(new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
+    link(both.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], new("ShaderNodeOutputMaterial").inputs["Surface"])
+    n = 40
+    ring = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    corners = np.concatenate([[[0.0, 0.0, 0.0]], np.c_[1.25 * np.cos(ring), 1.25 * np.sin(ring), np.zeros(n)]])
+    tris = [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)]
+    cloud = stage.shape("ThawBreath", corners, np.array(tris), material=m)
+    cloud.visible_shadow = cloud.visible_diffuse = False
+    return cloud
+
+
+# Where his breath comes out at the end of the yawn, in the set, and when.
+BREATH_AT = (ACROSS, -3.13, 1.12)
+BREATHES = 0.95                             # seconds after the yawn's cue that he breathes out
+
+
+def _puff(stage, t):
+    """The breath cloud: out of his mouth, growing and rising a little, and gone in a second."""
+    from mathutils import Matrix
+    cloud = stage.kept["breath"]
+    u = t - _at("yawn") - BREATHES
+    amount = mf.ramp(u, 0.0, 0.12) * (1 - mf.ramp(u, 0.35, 0.75))
+    stage.hide(cloud, amount <= 0.0)
+    if amount <= 0.0:
+        return
+    size = 0.05 + 0.16 * (1 - math.exp(-2.5 * max(u, 0.0)))
+    at = np.asarray(BREATH_AT) + np.array([0.02, -0.22, 0.08]) * (1 - math.exp(-2.0 * max(u, 0.0)))
+    eye = np.asarray(CAMERA["at"], float)
+    toward = eye - at
+    toward /= np.linalg.norm(toward)
+    side = np.cross((0.0, 0.0, 1.0), toward)
+    side /= np.linalg.norm(side)
+    up = np.cross(toward, side)
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = side * size, up * size, toward * size, at
+    cloud.matrix_world = Matrix(m.tolist())
+    cloud.active_material.node_tree.nodes["Amount"].outputs[0].default_value = 0.6 * amount
+
+
+def dress(stage):
+    kept = stage.kept["set"]
+    # The readout is not seen (see above), nor what is behind the door.
+    for name in ("pod_readout", "pod_readout_hood", "pod_leds", "pod_readout_chin", "pod_readout_arm"):
+        stage.hide(kept["pod"][name])
+    for name in ("ReadoutBig", "ReadoutSmall"):
+        stage.hide(stage.thing(name))
+    stage.hide(kept["outside"])
+    stage.hide(kept["blade"])
+    stage.kept["seam"] = _seam(stage)
+    stage.kept["hazard"] = _hazard(stage)
+    # The room's light from above is not seen in the lid's glass (it made a pale pane of it).
+    stage.thing("Top").visible_glossy = False
+    stage.kept["breath"] = _breath(stage)
+
+
+def tick(stage, t):
+    vault.power(stage, 0.0)
+    vault.lamp(stage, 0.0)
+    vault.door(stage, 0.0)
+    vault.frost(stage, FROST)
+    vault.lid(stage, _lid(t))
+    vault.vapour(stage, t)
+    _thin(stage, t)
+    vault.dust(stage, t)
+    _puff(stage, t)

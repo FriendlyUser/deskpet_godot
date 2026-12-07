@@ -16,7 +16,6 @@ import numpy as np
 from kit import fx
 from kit.panda import mf
 
-from .. import moves, world
 from ..sets import vault
 
 FRAMES = 75
@@ -31,12 +30,20 @@ CLEAR = 0.7                                 # and how much of it is left round t
 DIM = 0.3                                   # how brightly the readout glows once the pod is dead, of what it did
 
 # The camera: straight down on to his face, his crown at the top of the picture. Locked off.
-CAMERA = dict(at=(0.3, -3.16, 2.6), look=(0.26, -2.84, 0.9), lens=50)
+CAMERA = dict(at=(0.2, -2.94, 2.75), look=(0.2, -2.81, 0.9), lens=50)
 
 # Where the pod's screen is brought to for this shot: the middle of its face, and how big it is
 # made (it is 0.66 m across as built). It is turned to face the camera, square on.
-SCREEN_AT = (0.66, -3.02, 1.22)
-SCREEN_SIZE = 0.62
+SCREEN_AT = (0.457, -2.932, 1.33)
+SCREEN_SIZE = 0.65
+
+# The light. Before the pod dies its frost is lit from within, and so glows most in the middle;
+# the room's own light from above is turned down for it (it lit the lid evenly, milky), and the
+# light the pod throws on the floor is not seen. Once it is dead, the readout lights his face.
+TOP = 220.0                                 # watts, of the set's 400
+RIME = 0.12                                 # how brightly the frost glows, of the set's 0.45
+READOUT = 1.6                               # watts of the readout's light on his face, at its brightest
+MOTES = 14                                  # a few motes of dust over the lid
 
 
 def _at(name):
@@ -53,7 +60,7 @@ def act(t):
     # Just before: something has changed. His lids squeeze, his nose twitches up.
     squeeze = mf.bump(t, opens - 0.2, 0.22)
     # The eyes snap open in two frames, and stay wide.
-    shut = 1.0 - fx.smooth(t, opens - 0.01, 0.07)
+    shut = 1.0 - fx.smooth(t, opens - 0.045, 0.075)
     blink = mf.blink(t, opens + 0.33)
     upper = max(shut, blink)
     pose["eyes"] = mf.lids(max(upper, 0.0), 0.25 * squeeze if shut > 0.5 else 0.0)
@@ -220,7 +227,7 @@ def _fog(stage):
     link(mix.outputs[0], new("ShaderNodeOutputMaterial").inputs["Surface"])
     n = 40
     ring = np.linspace(0, 2 * math.pi, n, endpoint=False)
-    corners = np.concatenate([[[0.0, 0.0, 0.0]], np.c_[0.2 * np.cos(ring), 0.2 * np.sin(ring), np.zeros(n)]])
+    corners = np.concatenate([[[0.0, 0.0, 0.0]], np.c_[0.14 * np.cos(ring), 0.14 * np.sin(ring), np.zeros(n)]])
     tris = [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)]
     sheet = stage.shape("WakeFog", corners, np.array(tris), material=m)
     sheet.visible_shadow = sheet.visible_diffuse = False
@@ -251,6 +258,7 @@ def dress(stage):
     _hoop(stage)
     stage.kept["fog"] = _fog(stage)
     stage.kept["light"] = _readout_light(stage)
+    stage.lit(stage.thing("Top"), TOP)
 
 
 def _flash(t):
@@ -284,23 +292,27 @@ def _power(t):
 def tick(stage, t):
     kept = stage.kept["set"]
     vault.power(stage, _power(t))
+    stage.glows(kept["rime"], RIME * _power(t))
+    stage.lit(kept["pod_lights"][3][0], 0.0)
     vault.lamp(stage, 0.0)
     vault.door(stage, 0.0)
     vault.lid(stage, 0.0)
     vault.vapour(stage, -1.0)
     vault.dust(stage, t)
+    places, sizes = fx.hang(MOTES, 5, (-0.25, -3.1, 1.45), (0.65, -2.6, 2.1), t, speed=0.02, size=(0.003, 0.006))
+    stage.motes("WakeMotes", places, sizes, material=kept["dust"])
     count = [number for number, name in COUNTS if t >= _at(name) - 1e-6][-1]
     vault.years(stage, count)
     # The readout outlives the pod, dimly.
     glow = _flash(t)
     stage.glows(kept["text"], 5.0 * glow)
     stage.glows(kept["screen"], 0.15 * min(1.0, max(glow, DIM)) if t < _at("dies") else 0.15 * DIM)
-    stage.lit(stage.kept["light"], 0.6 * glow)
+    stage.lit(stage.kept["light"], READOUT * glow)
     # The frost melts back from the middle once the pod is dead.
     vault.frost(stage, 1.0 - (1.0 - CLEAR) * fx.smooth(t, _at("dies"), MELTS))
     # His gasp fogs the glass over his mouth.
     fog = stage.kept["fog"].active_material.node_tree.nodes
     k = fx.smooth(t, _at("gasp"), 0.12)
-    fog["Amount"].outputs[0].default_value = 0.55 * k
-    fog["Reach"].outputs[0].default_value = 0.05 + 0.1 * k
+    fog["Amount"].outputs[0].default_value = 0.45 * k
+    fog["Reach"].outputs[0].default_value = 0.04 + 0.07 * k
     stage.hide(stage.kept["fog"], k <= 0.0)

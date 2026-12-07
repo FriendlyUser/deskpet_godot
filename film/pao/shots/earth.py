@@ -1,14 +1,16 @@
-"""He pats the seed instead of his belly.
+"""In the silence his tummy rumbles, and he reaches for it, then pats the seed at his chest instead.
 
-S11. Close on his face in the helmet, on the dome's crown, with the Earth in his visor. In the
-silence his tummy rumbles; his eyes go down to it, and his free paw goes down and rests on it.
-Then the paw comes up to the capsule at his chest and pats that instead, twice, and he smiles.
-The pod's gold lamp blinks in his visor, the last time as a glint at its left edge, and his
-eyes go to it.
+S11. Close on him on the dome's crown, in his helmet, with the Earth in the upper curve of his
+visor. His breath fogs the foot of the glass and clears. His tummy rumbles; his eyes drop to
+it, and his free paw goes down and rests on it. Then his eyes go to the seed, and the paw comes
+up and pats the capsule, twice, and he smiles with his eyes shut. The pod's gold lamp blinks
+and catches the left edge of his visor; his eyes open and go to it, and his ears lift.
 
-The Earth is cheated for this shot: high in the sky behind the camera, so that its reflection
-lies on the upper curve of his visor, clear of his eyes, and the black sky round it is what
-the rest of the glass mirrors over his face. The glint is cheated too: a spark on the glass.
+Cheats, as a cinema cheats: the Earth is moved high into the sky behind the camera for this
+shot (the whole sky turned about him, so that the same face of it shows, lit the same way), so
+that the visor mirrors it over his brow and the black sky round it over his face; the crown's
+railing and mast cast no shadow across him; and the pod's blink reaches the visor from a lamp
+of the same gold set off to one side, where the glass can catch it.
 """
 import math
 
@@ -17,7 +19,7 @@ import numpy as np
 from kit import fx
 from kit.panda import mf
 
-from .. import moves, props, sky, world
+from .. import moves, props, sky
 from ..sets import moon
 
 FRAMES = 90
@@ -25,192 +27,388 @@ SET = "moon"
 CUES = {"rumble": 1.000, "belly": 1.667, "pat1": 2.625, "pat2": 2.917, "smile": 3.125, "glint": 3.417}
 STILLS = (0.75, 1.25, 1.75, 2.25, 2.625, 3.125, 3.5)
 
-HERE = moon.PLACES["crown"]["at"]            # on the plate beside the open hatch, where he came down in S10
-EARTH_BEARING, EARTH_UP = -60.0, 40.0        # where the Earth is for this shot: ahead of him, high, and behind the camera
-EARTH_WIDE = 1.3                             # and how much bigger than the set has it, so that it shows in the glass
+HERE = moon.PLACES["crown"]["at"]            # on the plate beside the open hatch, where he stands in S10
+EARTH_BEARING, EARTH_UP = -60.0, 46.0        # where the Earth is, for this shot: high, and behind the camera
 HEADING = 180.0 - EARTH_BEARING              # he faces it
-POD_BEARING, POD_DOWN = EARTH_BEARING + 80.0, 14.0     # the pod is off to his right and below: where his eyes go at the end
+POD = moon.PLACES["beacon"]                  # the pod's lamp, down the ridge to his right: where his eyes go at the end
 
-# The camera: a slow orbit round him, from his left (the sun's side, so that his face is lit),
-# a little below his face, looking up at it. Its bearing is from him; as it grows the camera
-# comes round towards his front, and what his visor mirrors slides across it to our right.
-ORBIT = (-94.0, -88.0)
-FAR = 2.8                                    # metres from his face
-HIGH = 0.66                                  # how high the camera is over his feet
-AIM = 0.80                                   # and how high the point it looks at
+# The camera: in front of him and to his left (the sun's side, so that his face is lit), below
+# his face and looking up at it, coming slowly round towards his front. Its bearings are from
+# the way he faces; as it comes round, what his visor mirrors slides across the glass.
+ORBIT = (-34.0, -28.0)
+FAR = 3.3                                    # metres from him
+HIGH = 0.42                                  # how high the camera is over his feet
+AIM = 0.76                                   # and how high the place it looks at
 LENS = 50.0
+SIDE = 0.32                                  # how far to the left of him it looks, in metres: he stands on the right third
+EYES = (0.28, 0.86)                          # his eyes, from his feet: so far forward, and so high. What is sharp
+BLUR = 1.4                                   # and how soft what is not: the dead Moon behind him goes soft
 
-MIRROR = dict(flat=0.6, k=0.25)              # how big and how strong the Earth is in his visor (props.mirror)
-FACE = 0.88                                  # how high his eyes are over his feet, about, for focus
+# The Earth in his visor. Where the glass would mirror it of itself, it would lie over his
+# white brow and be lost; so the mirror is bent (as props.mirror bends it, by its "Aim" and
+# "Flat") to show it on the upper curve of the glass in front of his brow, where the dark of
+# the helmet is behind it, as big as BIG makes it. It slides a little across the glass as the
+# camera comes round: (degrees round to his right, degrees up) from the middle of the visor.
+EARTH_ON = ((0.0, 33.0), (7.0, 34.0))
+BIG = 4.2
+GLASS = 0.25                                 # how much the visor mirrors, straight on (props.MIRROR is 0.2)
+EARTH_WIDE = 1.0                             # how much bigger the Earth is than the set has it
 
 
-# ---------------------------------------------------------------- where things are
+# ---------------------------------------------------------------- places, from where he stands
 
-def _ahead(far, up=0.0, side=0.0):
-    """A place in front of him: `far` metres ahead, `up` above his feet, `side` to his right."""
-    a = math.radians(HEADING)
-    fwd = np.array([math.sin(a), -math.cos(a), 0.0])           # heading 0 faces -y, 90 faces +x
-    right = np.array([-fwd[1], fwd[0], 0.0]) * -1.0
-    return tuple(np.array(HERE) + fwd * far + right * side + np.array([0.0, 0.0, up]))
+def _way(bearing, up=0.0):
+    return np.array(sky.way(bearing, up))
 
 
-def _far(bearing, up, far=200.0):
-    """A place far off from his eyes, on a bearing and so many degrees up (or down)."""
+def _from_eyes(way, far):
     eye = np.array(HERE) + np.array([0.0, 0.0, moves.EYES])
-    return tuple(eye + far * np.array(sky.way(bearing, up)))
+    return tuple(eye + far * np.asarray(way))
 
 
-EARTH_AT = _far(EARTH_BEARING, EARTH_UP)
-BELLY_AT = _ahead(0.30, 0.36)
-SEED_AT = _ahead(0.34, 0.50)
-POD_AT = _far(POD_BEARING, -POD_DOWN)
+EARTH_AT = _from_eyes(_way(EARTH_BEARING, EARTH_UP), 300.0)
+BELLY_AT = _from_eyes(_way(EARTH_BEARING - 36.0, -57.0), 0.58)      # his near paw on his tummy, down to his left
+SEED_AT = _from_eyes(_way(EARTH_BEARING, -44.0), 0.47)              # the capsule at his chest
 
 
 # ---------------------------------------------------------------- his paws
 
-HUG_L = props.ARMS["chest"]["arm_l"]         # the far paw holds the seed to his chest all through
-HUG_R = props.ARMS["chest"]["arm_r"]         # the near paw: on the seed, then his belly, then the seed
-BELLY_R = mf.on_belly(1)                     # flat on his belly
-OFF_R = tuple(HUG_R[i] + d for i, d in enumerate((11.0, 3.0, -7.0, 0.0))) + (0.0,)    # lifted off the seed for a pat
-OFF_R2 = tuple(HUG_R[i] + d for i, d in enumerate((7.0, 2.0, -4.0, 0.0))) + (0.0,)    # and a smaller one
+HUG = props.ARMS["chest"]["arm_l"]           # the far paw holds the seed to his chest all through
+NEAR = props.ARMS["chest"]["arm_r"]          # the near paw: on the seed, then his tummy, then the seed again
+# Flat on the side of his tummy nearest us, well clear of the capsule's foot, so that it reads.
+BELLY = mf.reach(1, np.add(mf.belly(45.0, -8.0), (0.0, 0.0, 3.0)), bent=22.0)
+OFF = (NEAR[0] + 8.0, NEAR[1] - 6.0, NEAR[2] - 10.0, NEAR[3] + 4.0, 0.0)      # off the seed, a little out and up, as it leaves
+DOWN = mf.mix(NEAR, BELLY, 0.55)[:3] + (27.0, 0.0)                          # on its way down, drawn in
+LIFT1 = (NEAR[0] + 12.0, NEAR[1] + 2.0, NEAR[2] - 8.0, NEAR[3] + 4.0, 0.0)     # lifted off the seed, for a pat
+LIFT2 = mf.mix(NEAR, LIFT1, 0.7)                                          # and lifted a little less, for the second
 
-# (time, arm, how it gets there: "both" eases in and out, "in" speeds up into it (a pat lands),
-# "out" leaves fast and slows (a paw lifted from a pat)).
-PAW_R = [
-    (0.00, HUG_R, "both"),
-    (1.70, HUG_R, "both"),
-    (2.06, BELLY_R, "both"),
-    (2.42, BELLY_R, "both"),
-    (2.57, OFF_R, "both"),
-    (2.625, HUG_R, "in"),
-    (2.77, OFF_R2, "out"),
-    (2.917, HUG_R, "in"),
+# The near paw's keys: (seconds, arm, how it comes in). "ease" eases in and out; "fall" speeds
+# up into the key (a paw that lands); "rise" leaves the last key fast and slows into this one.
+PAW = [
+    (0.00, NEAR, "ease"),
+    (1.30, NEAR, "ease"),
+    (1.42, OFF, "rise"),
+    (1.58, DOWN, "ease"),
+    (CUES["belly"], BELLY, "fall"),                   # it lands on his tummy...
+    (2.36, BELLY, "ease"),                            # ...and rests there
+    (2.48, mf.mix(BELLY, DOWN, 0.7), "rise"),
+    (2.585, LIFT1, "ease"),                           # up, over the seed
+    (CUES["pat1"], NEAR, "fall"),                     # pat
+    (2.77, LIFT2, "rise"),
+    (CUES["pat2"], NEAR, "fall"),                     # pat
 ]
 
 
-def _keyed(keys, t):
-    """Where a paw is at t, between keys (time, arm, how)."""
+def _paw(keys, t):
+    """Where the near paw is at time t, between its keys."""
     if t <= keys[0][0]:
         return keys[0][1]
     for (t0, a, _), (t1, b, how) in zip(keys, keys[1:]):
         if t <= t1:
             u = (t - t0) / max(t1 - t0, 1e-6)
-            k = u * u if how == "in" else 1 - (1 - u) ** 2 if how == "out" else u * u * (3 - 2 * u)
+            k = u * u if how == "fall" else 1.0 - (1.0 - u) ** 2 if how == "rise" else u * u * (3.0 - 2.0 * u)
             return mf.mix(a, b, k)
     return keys[-1][1]
 
 
 # ---------------------------------------------------------------- his acting
 
-def _eyes_on(pose, target, head=0.65):
-    """Head turn, nod and the look of his eyes, for looking at a place."""
-    seen = moves.look_at(dict(pose, head_yaw=0.0, head_nod=0.0), target, head=head)
-    return np.array([seen["head_yaw"], seen["head_nod"], seen["look"][0], seen["look"][1]])
+def _seen(pose, target, head):
+    """His head's turn and nod, and his eyes' look, for looking at a place, as numbers to blend.
+    The helmet turns with his head, so his head does little of it: his eyes do the most."""
+    out = moves.look_at(dict(pose, head_yaw=0.0, head_nod=0.0), target, head=head)
+    return np.array([out["head_yaw"], out["head_nod"], out["look"][0], out["look"][1]])
 
 
 def act(t):
     pose = dict(at=HERE, heading=HEADING)
-    # Breathing in the suit: a slow breath out as the shot begins, that fogs the glass.
-    pose["breath"] = 0.55 + 0.45 * math.cos(2 * math.pi * t / 2.8)
-    pose["rock"] = 0.6 * math.sin(2 * math.pi * t / 5.1 + 0.4)
+    # He breathes out as the shot begins (it fogs the foot of his visor), and slowly on.
+    pose["breath"] = 0.5 + 0.5 * math.cos(2.0 * math.pi * t / 3.2)
+    pose["rock"] = 0.6 * math.sin(2.0 * math.pi * t / 5.3 + 0.4)
 
-    # Where he looks: up at the Earth; down at his belly as it rumbles (eyes first, then his
-    # head); up to the seed as his paw goes to it; and at the end, after the glint, down and to
-    # his right, where the pod is.
-    earth = _eyes_on(pose, EARTH_AT, head=0.55)
-    belly = _eyes_on(pose, BELLY_AT, head=0.6)
-    seed = _eyes_on(pose, SEED_AT, head=0.55)
-    pod = _eyes_on(pose, POD_AT, head=0.2)
-    drop_eyes, drop_head = fx.smooth(t, 1.10, 0.20), fx.smooth(t, 1.18, 0.50)
-    to_seed = fx.smooth(t, 2.36, 0.26)
-    to_pod_eyes, to_pod_head = fx.smooth(t, 3.46, 0.10), fx.smooth(t, 3.52, 0.30)
-    where = earth
-    where = where + (belly - where) * np.array([drop_head, drop_head, drop_eyes, drop_eyes])
-    where = where + (seed - where) * to_seed
-    where = where + (pod - where) * np.array([to_pod_head, to_pod_head, to_pod_eyes, to_pod_eyes])
+    # Where he looks: up at the Earth; at his tummy as it rumbles, eyes first and then his
+    # head; at the seed, before his paw goes to it; and after the glint, down to his right,
+    # where the pod is: his eyes first, his head only starting to follow.
+    earth = _seen(pose, EARTH_AT, 0.2)
+    belly = _seen(pose, BELLY_AT, 0.3)
+    seed = _seen(pose, SEED_AT, 0.3)
+    pod = _seen(pose, POD, 0.25)
+    rumble, glint = CUES["rumble"], CUES["glint"]
+    eyes, head = fx.smooth(t, rumble + 0.05, 0.14), fx.smooth(t, rumble + 0.12, 0.45)
+    to_seed_eyes, to_seed = fx.smooth(t, 2.18, 0.12), fx.smooth(t, 2.26, 0.32)
+    to_pod_eyes, to_pod = fx.smooth(t, glint + 0.08, 0.10), fx.smooth(t, glint + 0.16, 0.40)
+    where = earth + (belly - earth) * np.array([head, head, eyes, eyes])
+    where = where + (seed - where) * np.array([to_seed, to_seed, to_seed_eyes, to_seed_eyes])
+    where = where + (pod - where) * np.array([to_pod, to_pod, to_pod_eyes, to_pod_eyes])
     pose.update(head_yaw=float(where[0]), head_nod=float(where[1]), look=(float(where[2]), float(where[3])))
+    pose["bow"] = 4.0 * head * (1.0 - to_seed) + 2.0 * to_seed
 
-    # The rumble: his belly quivers hard, and the rest of him gives a small start.
-    u = t - CUES["rumble"]
+    # The rumble: his tummy quivers hard, and dies away; all of him gives a little start.
+    u = t - rumble
     if u >= 0.0:
-        quiver = math.sin(2 * math.pi * 6.0 * u) * math.exp(-3.2 * u) * (u < 0.9)
-        pose["plump"] = 0.075 * quiver
-        pose["squash"] = -0.012 * mf.bump(u, 0.0, 0.25)
-    pose["bow"] = 4.0 * drop_head * (1 - to_seed) + 2.0 * to_seed
+        pose["plump"] = 0.08 * math.sin(2.0 * math.pi * 7.0 * u) * math.exp(-3.0 * u)
+        pose["squash"] = -0.015 * mf.bump(u, 0.0, 0.3)
 
-    # His paws: the far one holds the seed; the near one goes to his belly and rests there,
-    # then comes up and pats the seed twice, and stays on it.
-    pose["arm_l"] = HUG_L
-    pose["arm_r"] = _keyed(PAW_R, t)
-    pose["twist"] = -4.0 * mf.hold(t, 1.75, 2.45, 0.25)       # his shoulders turn a little with the paw
+    # His paws: the far one holds the seed to his chest; the near one goes down to his tummy
+    # and rests there, then comes up and pats the seed, twice, and stays.
+    pose["arm_l"] = HUG
+    pose["arm_r"] = _paw(PAW, t)
 
-    # His face. Wonder at the Earth; a look at his belly, more puzzled than sad; tender at the
-    # seed; then a smile with his eyes closed from below and his head tipped; and his eyes
-    # open again at the glint, and his ears go up.
-    pose = moves.face(pose, "wonder", 1.0 - fx.smooth(t, 1.05, 0.30))
-    pose = moves.face(pose, "hungry", fx.smooth(t, 1.10, 0.25) * (1.0 - fx.smooth(t, 2.40, 0.25)))
-    pose = moves.face(pose, "tender", fx.smooth(t, 2.40, 0.25) * (1.0 - fx.smooth(t, 3.05, 0.12)))
-    smile = fx.smooth(t, CUES["smile"] - 0.06, 0.16) * (1.0 - fx.smooth(t, CUES["glint"] + 0.03, 0.08))
+    # His face: wonder at the Earth; at the rumble, a hungry look at his tummy; tender as he
+    # looks at the seed; then a smile, his eyes shut from below and his head tipped; at the
+    # glint his eyes open wide, and his ears go up.
+    hungry = fx.smooth(t, rumble + 0.04, 0.25) * (1.0 - fx.smooth(t, 2.20, 0.25))
+    tender = fx.smooth(t, 2.20, 0.25) * (1.0 - fx.smooth(t, CUES["smile"] - 0.10, 0.12))
+    smile = fx.smooth(t, CUES["smile"] - 0.08, 0.16) * (1.0 - fx.smooth(t, glint + 0.02, 0.08))
+    alert = fx.smooth(t, glint + 0.04, 0.10)
+    pose = moves.face(pose, "wonder", max(0.0, 1.0 - hungry - tender - smile - alert))
+    pose = moves.face(pose, "hungry", hungry)
+    pose = moves.face(pose, "tender", tender)
     pose = moves.face(pose, "happy", smile)
-    pose["head_tilt"] = pose.get("head_tilt", 0.0) + 8.0 * smile + 1.0 * math.sin(2 * math.pi * t / 6.3)
-    pose["head_nod"] = pose["head_nod"] - 4.0 * smile
-    alert = fx.smooth(t, CUES["glint"] + 0.04, 0.10)
-    pose = moves.face(pose, "wonder", 0.7 * alert)
-    up = fx.smooth(t, CUES["glint"] + 0.10, 0.12)
-    pose["ears"] = tuple((o - 10.0 * up, b - 12.0 * up) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
+    pose = moves.face(pose, "wonder", alert)
+    pose["head_tilt"] = pose.get("head_tilt", 0.0) + 9.0 * smile * (1.0 - alert) + 1.2 * math.sin(2.0 * math.pi * t / 6.7 + 1.0)
+    pose["head_nod"] += 3.0 * smile * (1.0 - alert)
+    up = fx.smooth(t, glint + 0.12, 0.12)
+    pose["ears"] = tuple((o - 12.0 * up, b - 14.0 * up) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
 
-    # A blink as his eyes drop to his belly.
-    lid = mf.blink(t, 1.16)
+    # Blinks: one early in the long look, and one as his eyes drop to his tummy.
+    lid = max(mf.blink(t, 0.22), mf.blink(t, rumble + 0.06))
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
     pose["eyes"] = ((max(lu, lid), ll), (max(ru, lid), rl))
-    # A little open-mouthed at the Earth; shut as he looks at his belly; a small smile after.
-    pose["mouth"] = pose.get("mouth", 0.0)
-    pose.update(props.squeeze(1.0, pose) if False else {})
     return pose
 
 
 # ---------------------------------------------------------------- the camera
 
 def camera(t):
-    b = fx.mix(ORBIT[0], ORBIT[1], fx.smooth(t, -0.4, FRAMES / 24.0 + 0.8))
-    a = math.radians(b)
-    face = np.array(HERE) + np.array([0.0, 0.0, FACE])
-    at = np.array(HERE) + np.array([FAR * math.sin(a), FAR * math.cos(a), HIGH])
-    look = np.array(HERE) + np.array([0.0, 0.0, AIM])
-    return dict(at=tuple(at), look=tuple(look), lens=LENS, focus=tuple(face), blur=2.8)
+    b = math.radians(EARTH_BEARING + fx.mix(ORBIT[0], ORBIT[1], fx.smooth(t, -0.5, FRAMES / 24.0 + 1.0)))
+    base = np.array(HERE)
+    at = base + np.array([FAR * math.sin(b), FAR * math.cos(b), HIGH])
+    # It looks a little to the left of him, so that he is on the right third of the picture
+    # with the black sky he looks into before him.
+    left = np.array([math.cos(b), -math.sin(b), 0.0])
+    look = base + np.array([0.0, 0.0, AIM]) + SIDE * left
+    ahead = _way(EARTH_BEARING) * EYES[0]
+    eyes = base + ahead + np.array([0.0, 0.0, EYES[1]])
+    return dict(at=tuple(at), look=tuple(look), lens=LENS, focus=tuple(eyes), blur=BLUR)
 
 
-# ---------------------------------------------------------------- what is added, and what moves
+# ---------------------------------------------------------------- the sky, turned
+
+def _turning(a, b):
+    """The 3 x 3 turn that takes the direction a to the direction b, the short way."""
+    a, b = props._unit(a), props._unit(b)
+    axis = np.cross(a, b)
+    if np.linalg.norm(axis) < 1e-9:
+        return np.eye(3)
+    return props._about(axis, math.degrees(math.acos(max(-1.0, min(1.0, float(a @ b))))))
+
 
 def _sky(stage):
-    """The Earth where this shot wants it, bigger, and its light from there."""
-    from kit.stage import _aim
+    """The Earth where this shot wants it: the sky turned about him, so that the same face of it
+    shows, lit the same way, and its light comes from there."""
     import bpy
-    way = np.array(sky.way(EARTH_BEARING, EARTH_UP))
+    from kit.stage import _aim
+    way = _way(EARTH_BEARING, EARTH_UP)
+    turn = np.eye(4)
+    turn[:3, :3] = _turning(sky.EARTH, way)
     ball = stage.kept["set"]["earth"]
     ball.location = tuple(way * sky.FAR)
+    ball.rotation_euler = props._matrix(turn @ props._turn(23.0, 0.0, 200.0)).to_euler()
     ball.scale = (EARTH_WIDE,) * 3
-    light = bpy.data.objects.get("Earthlight")
-    if light is not None:
-        _aim(light, tuple(way * 100.0), (0.0, 0.0, 0.0))
+    for node in ball.material_slots[0].material.node_tree.nodes:
+        if node.bl_idname == "ShaderNodeVectorMath" and node.operation == "DOT_PRODUCT":
+            node.inputs[1].default_value = tuple(float(v) for v in turn[:3, :3] @ props._unit(sky.DAY))
+    _aim(bpy.data.objects["Earthlight"], tuple(way * 100.0), (0.0, 0.0, 0.0))
+
+
+# ---------------------------------------------------------------- his breath on the glass
+
+FOG = (0.0, -0.91, -0.42)                    # the middle of the fog on the visor, from the middle of the bubble: under his mouth, at the foot of the glass
+FOG_R = 0.426                                # just inside the glass
+FOG_FLAT = 1.9                               # it spreads this much further along the glass than up it
+
+
+def _fog(stage, helmet):
+    """A film of fog on the inside of the visor, under his mouth: a patch of the bubble's own
+    curve that is white where it has grown and clear elsewhere, with a ragged edge, spread wider
+    than it is high, as breath spreads on cold glass. Its material's "Reach" says how far it has
+    spread from FOG, and "Thick" how dense it is."""
+    import bpy
+    from kit.stage import colour
+    rings, round_ = 12, 28
+    a = np.linspace(math.radians(-55.0), math.radians(55.0), round_)
+    e = np.linspace(math.radians(-44.0), math.radians(-4.0), rings)
+    ways = np.array([(math.sin(x) * math.cos(y), -math.cos(x) * math.cos(y), math.sin(y)) for y in e for x in a])
+    triangles = []
+    for i in range(rings - 1):
+        for j in range(round_ - 1):
+            k = i * round_ + j
+            triangles += [(k, k + 1, k + round_ + 1), (k, k + round_ + 1, k + round_)]
+    m = bpy.data.materials.new("visor_fog")
+    nodes, link = m.node_tree.nodes, m.node_tree.links.new
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    where = nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    off = nodes.new("ShaderNodeVectorMath")
+    off.operation = "SUBTRACT"
+    link(where, off.inputs[0])
+    off.inputs[1].default_value = tuple(FOG_R * props._unit(FOG))
+    squashed = nodes.new("ShaderNodeVectorMath")
+    squashed.operation = "MULTIPLY"
+    link(off.outputs["Vector"], squashed.inputs[0])
+    squashed.inputs[1].default_value = (1.0, 1.0, FOG_FLAT)
+    far = nodes.new("ShaderNodeVectorMath")
+    far.operation = "LENGTH"
+    link(squashed.outputs["Vector"], far.inputs[0])
+    grain = nodes.new("ShaderNodeTexNoise")
+    grain.inputs["Scale"].default_value, grain.inputs["Detail"].default_value = 22.0, 4.0
+    link(where, grain.inputs["Vector"])
+    ragged = nodes.new("ShaderNodeMath")
+    ragged.operation = "MULTIPLY_ADD"
+    link(grain.outputs["Fac"], ragged.inputs[0])
+    ragged.inputs[1].default_value = 0.07
+    link(far.outputs["Value"], ragged.inputs[2])
+    reach = nodes.new("ShaderNodeMapRange")
+    reach.name = "Reach"
+    link(ragged.outputs["Value"], reach.inputs["Value"])
+    reach.inputs["To Min"].default_value, reach.inputs["To Max"].default_value = 1.0, 0.0
+    thick = nodes.new("ShaderNodeMath")
+    thick.name = "Thick"
+    thick.operation = "MULTIPLY"
+    link(reach.outputs["Result"], thick.inputs[0])
+    # Fog on glass is lit from both sides, and scatters what comes through it: half a white
+    # that takes the light falling on it, half a white that lets it through.
+    lit, through = nodes.new("ShaderNodeBsdfDiffuse"), nodes.new("ShaderNodeBsdfTranslucent")
+    lit.inputs["Color"].default_value = colour("#e8f0f4")
+    through.inputs["Color"].default_value = colour("#dfeaf2")
+    white = nodes.new("ShaderNodeMixShader")
+    white.inputs["Fac"].default_value = 0.5
+    link(lit.outputs["BSDF"], white.inputs[1])
+    link(through.outputs["BSDF"], white.inputs[2])
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mixed = nodes.new("ShaderNodeMixShader")
+    link(thick.outputs["Value"], mixed.inputs["Fac"])
+    link(clear.outputs["BSDF"], mixed.inputs[1])
+    link(white.outputs["Shader"], mixed.inputs[2])
+    # It throws no shadow, and the light that bounces about goes through it.
+    path = nodes.new("ShaderNodeLightPath")
+    skip = nodes.new("ShaderNodeMath")
+    skip.operation = "MAXIMUM"
+    link(path.outputs["Is Shadow Ray"], skip.inputs[0])
+    link(path.outputs["Is Diffuse Ray"], skip.inputs[1])
+    final = nodes.new("ShaderNodeMixShader")
+    link(skip.outputs["Value"], final.inputs["Fac"])
+    link(mixed.outputs["Shader"], final.inputs[1])
+    link(nodes.new("ShaderNodeBsdfTransparent").outputs["BSDF"], final.inputs[2])
+    link(final.outputs["Shader"], out.inputs["Surface"])
+    patch = stage.shape("visor_fog", ways * FOG_R, np.array(triangles), normals=-ways, material=m)
+    for how in ("visible_shadow", "visible_diffuse"):
+        setattr(patch, how, False)
+    return props._hang(patch, helmet["helmet"]), m
+
+
+def _breath(t):
+    """How far the fog has spread (metres across the glass) and how dense it is, at time t: he
+    breathes out as the shot begins; it blooms from in front of his mouth and clears from its
+    edges back to it, gone by the time he has looked at the Earth for a second."""
+    out = fx.smooth(t, 0.0, 0.25)
+    gone = fx.smooth(t, 0.30, 0.65)
+    return 0.04 + 0.13 * out * (1.0 - 0.75 * gone), 0.6 * out * (1.0 - gone)
+
+
+# ---------------------------------------------------------------- the glint
+
+# Where the pod's blink comes into his visor from: a lamp of the pod's gold, 25 m off, behind
+# the camera and out of the picture, placed so that on frame 82 the glass mirrors it at the
+# left edge of his visor (found by tracing the look from the camera off the visor's bent
+# mirror, in that frame, 44 degrees round to his right and 12 up). It is only there for the
+# last blink: before that its light would wander over the glass while he looks at the Earth.
+GLINT = (-13.5, 18.3, 15.35)
+GLINT_SIZE = 0.9
+GLINT_FROM = 3.40                            # seconds: there from frame 82 on
+
+# The crown's railing and mast stand between him and the low sun, and would lay their shadows
+# across his face: here, where no shadow on the ground is seen, they cast none.
+UNSHADOWED = ("top_posts", "top_rails", "top_gate", "top_chain", "top_mast", "top_lamp", "top_dish", "top_cabinet", "top_aerial")
+
+
+def dress(stage):
+    import bpy
+    stage.kept["helmet"] = props.helmet(stage)
+    stage.kept["capsule"] = props.capsule(stage)
+    _sky(stage)
+    for name, thing in stage.kept["set"]["crown"].items():
+        if name and name.startswith(UNSHADOWED) and hasattr(thing, "visible_shadow"):
+            thing.visible_shadow = False
+    stage.kept["fog"] = _fog(stage, stage.kept["helmet"])
+    glint = moon._bead(stage, "glint", GLINT, GLINT_SIZE, bpy.data.materials["pod_beacon_green"])
+    for how in ("visible_shadow", "visible_diffuse", "visible_camera"):
+        setattr(glint, how, False)
+    stage.kept["glint"] = glint
 
 
 def _redo(stage):
     _sky(stage)
 
 
-def dress(stage):
-    stage.kept["helmet"] = props.helmet(stage)
-    stage.kept["capsule"] = props.capsule(stage)
-    _sky(stage)
+FOLLOW = 0.35                                # how much of his head's turning the helmet takes: it sits on his shoulders, and his head moves inside it
+
+
+def _seat(stage, helmet, t):
+    """The helmet as props.wear puts it on, but turning only FOLLOW of the way with his head, so
+    that his eyes and his head can go down to his tummy and the seed without its collar coming
+    down over his chest. Its hose is drawn again to where its collar now is."""
+    props.wear(stage, helmet, on=1.0, t=t)
+    head, body = props._np(stage.socket("head")), props._np(stage.socket("body"))
+    rel = body[:3, :3].T @ head[:3, :3]
+    angle = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(rel) - 1.0) / 2.0))))
+    turn = np.eye(4)
+    if angle > 1e-3:
+        axis = np.array([rel[2, 1] - rel[1, 2], rel[0, 2] - rel[2, 0], rel[1, 0] - rel[0, 1]])
+        turn[:3, :3] = body[:3, :3] @ props._about(axis, FOLLOW * angle)
+    else:
+        turn[:3, :3] = body[:3, :3]
+    put = props._moved(*head[:3, 3]) @ turn @ props._moved(*props.SEAT)
+    helmet["helmet"].matrix_world = props._matrix(put)
+    pack = props._np(helmet["pack"].matrix_world)
+    a = (pack @ np.r_[props.OUTLET, 1.0])[:3]
+    b = (put @ np.r_[props.PORT, 1.0])[:3]
+    stage.shape("helmet_hose", *props._tube(props._bezier(a, a + pack[:3, 2] * 0.12, b + put[:3, 1] * 0.14, b, 20), 0.022))
+
+
+def _on_visor(t):
+    """Where on the visor the Earth is seen at time t, in the helmet's own terms (-y forward, z
+    up, his right towards -x), on the outside of the glass."""
+    k = fx.smooth(t, -0.5, FRAMES / 24.0 + 1.0)
+    side, up = (math.radians(fx.mix(a, b, k)) for a, b in zip(*EARTH_ON))
+    return 0.44 * np.array([-math.sin(side) * math.cos(up), -math.cos(side) * math.cos(up), math.sin(up)])
+
+
+def _mirror(stage, helmet, t):
+    """Bends the visor's mirror so that the camera sees the Earth at `_on_visor(t)`: the glass
+    there is turned to face half way between the camera and the Earth, and the rest of it with
+    it, flattened BIG times, so that the Earth is seen big there and the black sky round it."""
+    props.mirror(stage, helmet, towards=None)
+    nodes = helmet["mirror"].node_tree.nodes
+    nodes["Mirror"].inputs[1].default_value, nodes["Mirror"].inputs[2].default_value = 1.0 - GLASS, GLASS
+    put = props._np(helmet["helmet"].matrix_world)
+    there = _on_visor(t)
+    at = (put @ np.r_[there, 1.0])[:3]
+    facing = props._unit(put[:3, :3] @ there)
+    seen = props._unit(np.asarray(stage.eye.matrix_world.translation, float) - at)
+    half = props._unit(seen + _way(EARTH_BEARING, EARTH_UP))
+    aim = BIG * half - facing
+    for i in range(3):
+        nodes["Aim"].inputs[i].default_value = float(aim[i])
+    nodes["Flat"].outputs[0].default_value = 1.0
 
 
 def _hug(stage, capsule):
-    """The capsule held to his chest by his far paw alone: where carry(how="chest") would put
-    it with both paws on it, kept there by his body whatever his near paw does."""
-    from kit.stage import Matrix
-    body = np.array([list(r) for r in stage.socket("body")])
-    put = body @ props._moved(0.0, -0.341, 0.50 - 0.3874) @ props._moved(0.0, 0.0, -props.GRIP)
+    """The capsule held to his chest by his far paw: where carry(how="chest") would have it if
+    both paws were on it, kept there by his body whatever his near paw is doing."""
+    body = props._np(stage.socket("body"))
+    put = body @ props._moved(0.0, -0.341, 0.5 - 0.3874) @ props._moved(0.0, 0.0, -props.GRIP)
     capsule["capsule"].matrix_world = props._matrix(put)
     stage.hide(capsule["capsule"], False)
 
@@ -223,13 +421,18 @@ def tick(stage, t):
     moon.plumes(stage, t, pane=0.0)
     moon.alarm(stage, t, k=0.0)
     moon.lamp(stage, t)
-    if stage.pao is not None:
-        stage.pao.visible_glossy = True
-    props.wear(stage, helmet, on=1.0, t=t)
+    stage.hide(stage.kept["glint"], t < GLINT_FROM)
+    _seat(stage, helmet, t)
     props.visor(stage, helmet, k=1.0, text="O2 100")
-    props.mirror(stage, helmet, towards=sky.way(EARTH_BEARING, EARTH_UP), **MIRROR)
+    _mirror(stage, helmet, t)
+    reach, thick = _breath(t)
+    fog, m = stage.kept["fog"]
+    stage.hide(fog, thick <= 0.005)
+    nodes = m.node_tree.nodes
+    nodes["Reach"].inputs["From Min"].default_value, nodes["Reach"].inputs["From Max"].default_value = reach - 0.02, reach + 0.02
+    nodes["Thick"].inputs[1].default_value = thick
     _hug(stage, capsule)
     props.frost(stage, capsule, k=0.0)
     props.readout(stage, capsule, k=1.0)
-    pats = sum(mf.kick(t, CUES[c], 7.0) for c in ("pat1", "pat2"))
-    props.glow(stage, capsule, k=1.0 + 0.5 * pats)
+    pats = mf.kick(t, CUES["pat1"], 8.0) + mf.kick(t, CUES["pat2"], 8.0)
+    props.glow(stage, capsule, k=1.0 + 0.4 * pats)

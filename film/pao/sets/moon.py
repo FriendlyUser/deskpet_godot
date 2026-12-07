@@ -25,7 +25,8 @@ Moon), and no fill but the Earth: shadows here are black.
 
 The controls are plain functions a shot calls from its tick, each setting what it moves from
 its arguments alone: iris, lift, beacons, plumes, beacon, lamp, alarm (lamp is the pod's
-beacon as the film has it: gold, on the film's beat). `down(s)` needs no stage: it
+beacon as the film has it: gold, on the film's beat), and for the pod, cheated nearer or bigger
+for a shot that must read it as a ship: pod_door, pod_at, pod_lamp, mast_at. `down(s)` needs no stage: it
 is where Pao's feet are on the way down from the hatch, across the crown and down the dome.
 """
 import math
@@ -573,6 +574,171 @@ def alarm(stage, t, k=1.0):
     stage.glows("hatch_lamp_red", 25.0 * beat)
     stage.glows("top_lamp_red2", 15.0 * (0.3 + 0.7 * beat) * k)
     stage.lit(stage.kept["set"]["warning"], strength=400.0 * beat)
+
+
+# ---------------------------------------------------------------- the pod and the masts, cheated
+
+# From the crown the pod is a speck: a little ship 186 m off, down on the ridge. A shot that
+# must read it as a ship cheats it, as a cinema does: pod_at moves it whole, nearer or bigger,
+# and mast_at puts a mast beside it. PLACES["pod"] and PLACES["masts"] are still where they
+# truly stand. Its hatch (escape_pod.forma's pod_hatch, hinged on the hull's leaning wall)
+# swings open with pod_door, and behind it is a doorway with the cabin's light in it.
+POD_TURN = -35.0                             # how build() turns the pod: its hatch then faces the dome, nearly
+HINGE_OPEN = -108.0                          # how far the hatch swings on its hinge, wide open, in degrees
+DOORWAY = dict(wide=0.66, high=0.88, round_=0.17, up=2.02, out=0.012)    # the lit doorway, a little inside the hatch's outline
+MAST_HIGH = 16.6                             # how high a red lamp is over its mast's foot
+
+
+def _hull(z):
+    """How far out the pod's leaning side wall is, at height z (escape_pod.forma's hull)."""
+    return 1.22 - (z - 1.3) * 0.6 / 1.45
+
+
+def _doorway(rows=14, columns=10):
+    """The doorway as a panel lying on the hull, just proud of its skin and inside the hatch's
+    outline: corners, triangles, and a shade at each corner, brightest low in the middle (the
+    cabin's light, seen through the door) and dimmer to its edges."""
+    lean = math.radians(22.5)                                        # the wall leans back this far
+    upward = np.array([0.0, math.sin(lean), math.cos(lean)])         # up the wall
+    inward = np.array([0.0, math.cos(lean), -math.sin(lean)])        # into the hull, square to the wall
+    w, h, r = DOORWAY["wide"] / 2.0, DOORWAY["high"] / 2.0, DOORWAY["round_"]
+    corners, shades, index = [], [], {}
+    for i, u in enumerate(np.linspace(-h, h, rows + 1)):
+        for j, x in enumerate(np.linspace(-w, w, columns + 1)):
+            # pulled in at the corners, to round them as the hatch's are
+            cu, cx = max(0.0, abs(u) - (h - r)), max(0.0, abs(x) - (w - r))
+            if cu > 0.0 and cx > 0.0 and math.hypot(cu, cx) > r:
+                s = r / math.hypot(cu, cx)
+                x, u = math.copysign(w - r + cx * s, x), math.copysign(h - r + cu * s, u)
+            p = np.array([x, -0.3, DOORWAY["up"]]) + u * upward
+            # slid in square to the wall until it lies on the hull, a little proud of it
+            s = 0.0
+            for _ in range(30):
+                q = p + s * inward
+                s += 1.1 * (math.hypot(q[0], q[1]) - (_hull(q[2]) + DOORWAY["out"]))
+            index[i, j] = len(corners)
+            corners.append(p + s * inward)
+            shade = (1.0 - 0.55 * (abs(x) / w) ** 2) * (1.0 - 0.45 * ((u + h) / (2.0 * h)) ** 1.5)
+            shades.append((shade, shade, shade))
+    triangles = []
+    for i in range(rows):
+        for j in range(columns):
+            a, b, c, d = index[i, j], index[i, j + 1], index[i + 1, j + 1], index[i + 1, j]
+            triangles += [(a, c, b), (a, d, c)]
+    return np.array(corners), np.array(triangles), np.array(shades)
+
+
+def _pod_parts(stage):
+    """What pod_door and pod_at move, made the first time either is called: the hatch as it
+    came, the lit doorway behind it and the light out of it, both hung on the pod."""
+    import bpy
+    from mathutils import Vector
+    from kit.stage import colour
+    kept = stage.kept["set"]
+    if "pod_parts" in kept:
+        return kept["pod_parts"]
+    pod = kept["pod"]
+    hatch = next(thing for name, thing in pod.items() if name.split(".")[0] == "pod_hatch")
+    hatch.rotation_mode = "QUATERNION"
+    shut = hatch.matrix_basis.copy()
+    # The doorway's glow: the shade of each corner, warm white. It lights nothing itself (the
+    # panel below does that), so that it costs nothing to render.
+    lit = bpy.data.materials.get("pod_doorway") or bpy.data.materials.new("pod_doorway")
+    tree = lit.node_tree
+    tree.nodes.clear()
+    shade = tree.nodes.new("ShaderNodeAttribute")
+    shade.attribute_name = "Col"
+    tint = tree.nodes.new("ShaderNodeMix")
+    tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+    tint.inputs["Factor"].default_value = 1.0
+    tint.inputs["B"].default_value = colour("#ffcf94")
+    glow = tree.nodes.new("ShaderNodeEmission")
+    glow.name = "Glow"
+    glow.inputs["Strength"].default_value = 0.0
+    out = tree.nodes.new("ShaderNodeOutputMaterial")
+    tree.links.new(shade.outputs["Color"], tint.inputs["A"])
+    tree.links.new(tint.outputs["Result"], glow.inputs["Color"])
+    tree.links.new(glow.outputs["Emission"], out.inputs["Surface"])
+    lit.cycles.emission_sampling = "NONE"
+    corners, triangles, shades = _doorway()
+    door = stage.shape("pod_doorway", corners, triangles, colours=shades, material=lit)
+    door.parent = pod[""]
+    door.matrix_parent_inverse.identity()
+    # The cabin's light out of the doorway: a soft panel just in front of it, facing out.
+    lean = math.radians(22.5)
+    middle = np.array([0.0, -(_hull(DOORWAY["up"]) + 0.05), DOORWAY["up"]])
+    facing = Vector((0.0, -math.cos(lean), math.sin(lean)))
+    light = stage.panel(at=tuple(middle), look=tuple(middle + np.array(facing)), strength=0.0, colour="#ffe2b8", size=(0.6, 0.8), name="PodDoorLight")
+    light.parent = pod[""]
+    light.matrix_parent_inverse.identity()
+    light.location = tuple(middle)
+    light.rotation_mode = "QUATERNION"
+    light.rotation_quaternion = facing.to_track_quat("-Z", "Y")
+    kept["pod_parts"] = dict(hatch=hatch, shut=shut, doorway=lit, door=door, light=light)
+    return kept["pod_parts"]
+
+
+def pod_door(stage, open_, glows=1.0):
+    """The pod's hatch: 0 shut, 1 swung wide open on its hinge. As it opens the doorway behind
+    it is seen lit, warm white, and the cabin's light falls out of it on what is in front of
+    it. `glows` from 0 (the cabin dark) to 1."""
+    from mathutils import Matrix
+    parts = _pod_parts(stage)
+    k = min(max(open_, 0.0), 1.0)
+    parts["hatch"].matrix_basis = parts["shut"] @ Matrix.Rotation(math.radians(HINGE_OPEN * k), 4, "Z")
+    lit = glows * fx.smooth(k, 0.0, 0.35)
+    size = stage.kept["set"].get("pod_size", 1.0)
+    stage.glows(parts["doorway"], 9.0 * lit)
+    stage.lit(parts["light"], 60.0 * lit * size * size)       # a bigger pod's light reaches as much further
+    stage.hide(parts["door"], k <= 0.0)
+
+
+def pod_at(stage, at=None, heading=POD_TURN, size=1.0):
+    """Moves the escape pod, whole: its feet to `at` (where it truly stands if None), turned to
+    `heading` (as Pao's is: 0 has its hatch face -y, 90 face +x) and `size` times as big, with
+    its lamp's light and its doorway's light. Its lamp blinks as lamp() has it; pod_lamp() is
+    the same blink with the light made to reach as far as the pod has been made bigger."""
+    from mathutils import Matrix, Vector
+    kept = stage.kept["set"]
+    _pod_parts(stage)
+    at = PLACES["pod"] if at is None else tuple(at)
+    root = kept["pod"][""]
+    root.location, root.rotation_euler, root.scale = at, (0.0, 0.0, math.radians(heading)), (size,) * 3
+    put = Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(heading), 4, "Z") @ Matrix.Scale(size, 4)
+    kept["green"].location = put @ Vector((0.22, 0.0, 4.26))                 # the lamp, in its cage on the pod's mast
+    kept["green"].data.shadow_soft_size = 0.12 * size
+    kept["pod_size"] = size
+
+
+def pod_lamp(stage, t, k=1.0):
+    """The pod's gold lamp as lamp() gives it, for a pod that pod_at has made bigger: the same
+    blink on the same frames, and its light on the ground round its feet as wide as the pod
+    is big (a light reaches as far as the square root of its strength)."""
+    lamp(stage, t, k)
+    stage.kept["set"]["green"].data.energy *= stage.kept["set"].get("pod_size", 1.0) ** 2
+
+
+def mast_at(stage, n, at=None, turn=None, size=1.0, lamp=None):
+    """Moves red beacon mast n (0 to 4) whole, with its lamp: its foot to `at` (where it truly
+    stands if None), turned `turn` degrees about its upright (as built if None), and `size`
+    times as tall. For a shot that cheats a mast in beside the pod. Its lamp is `lamp` times
+    as big as it was made (as the mast, if None): a mast made much taller can keep a smaller
+    lamp, which then does not bloom over half the sky."""
+    lamp = size if lamp is None else lamp
+    import bpy
+    home = PLACES["masts"][n]
+    at = home if at is None else tuple(at)
+    for name in ("mast_legs", "mast_brace_a", "mast_brace_b", "mast_panel", "mast_guys", "mast_foot"):
+        thing = bpy.data.objects["%s_%d" % (name, n)]
+        thing.location = at
+        thing.rotation_euler = (0.0, 0.0, math.radians(37.0 * n if turn is None else turn))
+        thing.scale = (size,) * 3
+    # The lamp was made round its own place, not round its object's: scaled, it would move away
+    # from the set's middle, so it is moved back by as much.
+    top = np.add(home, (0.0, 0.0, MAST_HIGH))
+    bead = bpy.data.objects["beacon_%d" % n]
+    bead.scale = (lamp,) * 3
+    bead.location = tuple(np.add(at, (0.0, 0.0, MAST_HIGH * size)) - lamp * top)
 
 
 # ---------------------------------------------------------------- places
