@@ -94,15 +94,15 @@ def _unseen(light, glints=True):
     return light
 
 
-def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0, sleeper=(0.55, 0.65)):
+def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0, middle=(0.0, -1.07, 0.0)):
     """Frost for the inside of a lid: crystals of ice, white where they have grown and nothing
     where they have not. It grows from the edge of the lid inwards, last over the sleeper's face
-    (`face`, a place in the lid's own measurements), with a ragged edge: see `frost`. It is a
-    mat of cells, thicker along the ridges where they meet, with points in it that glint when
-    the pod is alight. Over whoever lies there (`sleeper`: how far he reaches across and along
-    from the pod's middle) it is a thinner veil by `shows`, so that even frozen over, he shows
-    through it: the dark of his ears and eyes. The kit has no such material, so it is made
-    here from Blender's nodes."""
+    (`face`, a place in the lid's own measurements), with a ragged edge: see `frost`. It lies in
+    veins like the fronds of a fern, with points in it that glint when the pod is alight. Seen
+    through the near side of the lid it is a veil, thinner by `shows`, and on the far side dense
+    and lit, so that even frozen over the sleeper shows against it (`middle`: the middle of the
+    lid, in its own measurements); over the top it stays dense. The kit has no such material,
+    so it is made here from Blender's nodes."""
     import bpy
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     tree = m.node_tree
@@ -143,30 +143,35 @@ def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0, sleeper=(0.55, 0
     grown = maths("MULTIPLY_ADD", noise(where, 6.0, 3.0, 0.65).outputs["Fac"], 0.7, maths("MULTIPLY", far.outputs["Value"], 0.9))
     grown = maths("MULTIPLY_ADD", noise(where, 38.0, 2.0).outputs["Fac"], 0.14, grown)
     cover = ramp(grown, 0.0, 1.0, label="Grown")
-    # The crystals: cells, pushed about by a noise so that they are not a honeycomb, thick along the ridges where they meet.
-    warp = new("ShaderNodeVectorMath")
-    warp.operation = "MULTIPLY_ADD"
-    warp.inputs[1].default_value = (0.09, 0.09, 0.09)
-    link(noise(where, 4.0, 2.0).outputs["Color"], warp.inputs[0])
-    link(where, warp.inputs[2])
-    cells = new("ShaderNodeTexVoronoi")
-    cells.feature = "DISTANCE_TO_EDGE"
-    cells.inputs["Scale"].default_value = 11.0
-    cells.inputs["Detail"].default_value = 1.0
-    link(warp.outputs["Vector"], cells.inputs["Vector"])
-    ridge = ramp(cells.outputs["Distance"], 0.0, 0.07, 1.0, 0.0)
-    crystal = maths("MULTIPLY_ADD", ridge, 0.4, ramp(noise(where, 2.5, 1.0).outputs["Fac"], 0.35, 0.65, 0.5, 0.62))
-    # The veil over the sleeper, thinner by `shows` (the lid's origin is on its hinge, 1.07 m from the pod's middle).
-    body = new("ShaderNodeVectorMath")
-    body.operation = "MULTIPLY_ADD"
-    body.inputs[1].default_value = (1 / sleeper[0], 1 / sleeper[1], 0.0)
-    body.inputs[2].default_value = (0.0, 1.07 / sleeper[1], 0.0)
-    link(where, body.inputs[0])
-    reach = new("ShaderNodeVectorMath")
-    reach.operation = "LENGTH"
-    link(body.outputs["Vector"], reach.inputs[0])
-    veil = ramp(reach.outputs["Value"], 0.9, 1.3, 1.0 - shows, 1.0)
-    # The frost is a thin shell, and a look through it crosses it twice: only its near face is frost.
+    # The crystals: veins like the fronds of a fern, where two noises cross their middles (at two sizes), over a
+    # layer that is thicker in some places than in others.
+    def veins(scale, detail, sharp):
+        off = maths("ABSOLUTE", maths("MULTIPLY_ADD", noise(where, scale, detail, 0.6).outputs["Fac"], 2.0, -1.0))
+        return maths("POWER", maths("SUBTRACT", 1.0, off), sharp)
+    ridge = maths("MAXIMUM", veins(7.0, 3.0, 6.0), maths("MULTIPLY", veins(23.0, 2.0, 5.0), 0.75))
+    crystal = maths("MINIMUM", maths("MULTIPLY_ADD", ridge, 0.4, ramp(noise(where, 2.5, 1.0).outputs["Fac"], 0.3, 0.7, 0.6, 0.85)), 1.0)
+    # Seen from outside, the frost on the near side of the lid is a veil, thinner by `shows`, and that on the far side,
+    # which faces us, is dense and lit: so whoever lies there is a shadow against it, the dark of his ears and arms.
+    # Which side is which: the face of the shell that faces away from the middle of the lid is its outside.
+    out_ = new("ShaderNodeVectorMath")
+    out_.operation = "SUBTRACT"
+    out_.inputs[1].default_value = middle
+    link(where, out_.inputs[0])
+    normal = new("ShaderNodeTexCoord").outputs["Normal"]
+    facing = new("ShaderNodeVectorMath")
+    facing.operation = "DOT_PRODUCT"
+    link(out_.outputs["Vector"], facing.inputs[0])
+    link(normal, facing.inputs[1])
+    # Only on the sides of the lid: over the top of it the frost stays dense, round the clearing over his face.
+    upright = new("ShaderNodeSeparateXYZ")
+    link(normal, upright.inputs["Vector"])
+    thin = maths("SUBTRACT", 1.0, maths("MULTIPLY", ramp(upright.outputs["Z"], 0.85, 0.45), shows))
+    veil = new("ShaderNodeMapRange")
+    veil.inputs["From Min"].default_value, veil.inputs["From Max"].default_value, veil.inputs["To Min"].default_value = -0.01, 0.01, 1.0
+    link(facing.outputs["Value"], veil.inputs["Value"])
+    link(thin, veil.inputs["To Max"])
+    veil = veil.outputs["Result"]
+    # The frost is a thin shell, and a look through a wall of it crosses two faces: only the one that looks at us is frost.
     side = new("ShaderNodeNewGeometry")
     thick = maths("MULTIPLY", maths("MULTIPLY", cover, crystal), maths("MULTIPLY", veil, maths("SUBTRACT", 1.0, side.outputs["Backfacing"])))
     white = new("ShaderNodeBsdfPrincipled")
@@ -197,9 +202,15 @@ def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0, sleeper=(0.55, 0
     shine.name = "Glow"
     shine.inputs["Strength"].default_value = 0.0
     link(hue_.outputs["Result"], shine.inputs["Color"])
+    seen = new("ShaderNodeMixShader")              # it is seen, but lights nothing: it would light him from all round, and noisily
+    link(new("ShaderNodeLightPath").outputs["Is Diffuse Ray"], seen.inputs["Factor"])
+    link(shine.outputs["Emission"], seen.inputs[1])
+    dark_ = new("ShaderNodeBsdfTransparent")
+    dark_.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    link(dark_.outputs["BSDF"], seen.inputs[2])
     lit = new("ShaderNodeAddShader")
     link(both.outputs["Shader"], lit.inputs[0])
-    link(shine.outputs["Emission"], lit.inputs[1])
+    link(seen.outputs["Shader"], lit.inputs[1])
     mix = new("ShaderNodeMixShader")
     link(thick, mix.inputs["Factor"])
     link(new("ShaderNodeBsdfTransparent").outputs["BSDF"], mix.inputs[1])
@@ -274,6 +285,22 @@ def _grow(material, k):
     edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = at - 0.05, at + 0.05
 
 
+def _soft_glass(material, misted=0.22, mirrors=0.45):
+    """Makes the kit's thin glass a little misted, so that what it mirrors is soft (the strips would
+    be wires of light in it), and less of a mirror where it is seen at a slant: a curved lid seen
+    from the side would otherwise mirror the dark room, and hide whoever lies under it."""
+    tree = material.node_tree
+    next(n for n in tree.nodes if n.type == "BSDF_GLOSSY").inputs["Roughness"].default_value = misted
+    mix = next(n for n in tree.nodes if n.type == "MIX_SHADER")
+    old = mix.inputs["Factor"].links[0].from_socket
+    less = tree.nodes.new("ShaderNodeMath")
+    less.operation = "MULTIPLY"
+    less.inputs[1].default_value = mirrors
+    tree.links.new(old, less.inputs[0])
+    tree.links.new(less.outputs["Value"], mix.inputs["Factor"])
+    return material
+
+
 def _by_name(brought):
     """What bring gave, by the names the parts have in the .forma file (a second copy of a file
     comes with its names ending .001)."""
@@ -344,13 +371,13 @@ def build(stage):
     stage.paint("pod_mattress", "#c9d0d8", rough=0.9)
     stage.paint("pod_ice", "#d8ecf8", rough=0.08)
     stage.paint("pod_frost", world.FROST, rough=0.55)
-    for name in ("pod_glass", "pod_glass.001"):     # the lid's glass a little misted, so that what it mirrors is soft (the strips would be wires of light in it)
-        next(n for n in bpy.data.materials[name].node_tree.nodes if n.type == "BSDF_GLOSSY").inputs["Roughness"].default_value = 0.22
+    for name in ("pod_glass", "pod_glass.001"):
+        _soft_glass(bpy.data.materials[name])
     strip = stage.glow("pod_glow", world.CYAN, 6.0, lights=False)
     screen = stage.glow("pod_screen", "#0b5a6c", 0.35, lights=False)
     _hoar(stage, "pod_floor_frost")
     leds = stage.glow("pod_led", world.CYAN, 8.0, lights=False)
-    rime = _rime(stage, "pod_rime", (0.0, -0.82, 0.58), shows=0.62)
+    rime = _rime(stage, "pod_rime", (0.0, -0.82, 0.58), shows=0.6)
     text = stage.glow("ReadoutText", "#8ff6ff", 5.0, lights=False)
     for name in ("pod_crust", "pod_snow"):
         stage.hide(pod[name])
@@ -360,16 +387,17 @@ def build(stage):
         words = stage.words(name, "", at=_screen(0.0, z), size=line, material=text, turn=(90.0 + TILT, 0.0, TURN), font="mono")
         words.parent = pod[""]
     bpy.context.view_layer.update()
-    # Its light: down from under the lid on to whoever lies there (it rides on the lid, and so
-    # lights him from behind once the lid is up), up from the foot of the rim on to his face, up
+    # Its light: down from under the lid on to whoever lies there, a little from the screen's side so
+    # that his face has a shape (it rides on the lid, and so lights him from behind and above once
+    # the lid is up, a rim on his ears), up from the foot of the rim on to his face, up
     # from the strip inside the rim on to the frost, and out from the strips round its foot on to
     # the floor. (The screen lights nothing: the set has eight lights, and that is enough.)
-    within = _unseen(stage.panel(at=_local((0.0, 0.05, 1.22)), look=_local((0.0, 0.05, 0.0)), strength=0.0, colour=world.CYAN, size=(0.6, 1.2), name="PodWithin"), glints=False)
+    within = _unseen(stage.panel(at=_local((0.32, 0.3, 1.18)), look=_local((-0.1, 0.18, 0.75)), strength=0.0, colour="#bdf3ff", size=(0.4, 0.8), name="PodWithin"), glints=False)
     within.parent, within.matrix_parent_inverse = lid_, lid_.matrix_world.inverted()
     rim = _unseen(stage.panel(at=_local((0.0, -0.95, 0.62)), look=_local((0.0, 0.3, 1.35)), strength=0.0, colour=world.CYAN, size=(1.0, 0.12), name="PodRim"), glints=False)
     up = _unseen(stage.panel(at=_local((0.0, 0.0, 0.6)), look=_local((0.0, 0.0, 2.0)), strength=0.0, colour=world.CYAN, size=(1.25, 1.85), name="PodUp"), glints=False)
     pool = _unseen(stage.panel(at=_local((0.0, 0.0, 0.3)), look=_local((0.0, 0.0, 0.0)), strength=0.0, colour=world.CYAN, size=(2.6, 3.2), name="PodPool"), glints=False)
-    pod_lights = [(within, 0.5), (rim, 2.0), (up, 4.0), (pool, 18.0)]
+    pod_lights = [(within, 1.2), (rim, 2.0), (up, 4.0), (pool, 18.0)]
 
     # ---- the dead pods: the same pod, its light gone, iced over; the open ones empty, with snow in them
     stage.paint("pod_steel.001", "#7d858e", rough=0.6, metal=0.7)
@@ -417,8 +445,8 @@ def build(stage):
                 amber_glow=bpy.data.materials["vault_amber"],
                 vapour=stage.paint("Vapour", "#eaf8ff", rough=0.3, glow="#bff2ff", glows=0.4, see=0.8),
                 pour=stage.place(_pour(stage, "MistPour"), at=(POD[0], POD[1], 0.0)),
-                tub=[stage.place(_layer(stage, "MistTub%d" % i, _stadium(1.98, 1.38), shine=0.3), at=(POD[0], POD[1], z)) for i, z in enumerate(TUB)],
-                fog=[stage.place(_layer(stage, "Fog%d" % i, 3.4 * np.stack([np.cos(a), np.sin(a)], axis=1), shine=0.2), at=(POD[0], POD[1], z))
+                tub=[stage.place(_layer(stage, "MistTub%d" % i, _stadium(1.98, 1.38), shine=0.5), at=(POD[0], POD[1], z)) for i, z in enumerate(TUB)],
+                fog=[stage.place(_layer(stage, "Fog%d" % i, 3.4 * np.stack([np.cos(a), np.sin(a)], axis=1), shine=0.35), at=(POD[0], POD[1], z))
                      for i, z in enumerate(FOG) for a in [np.linspace(0.0, 2 * math.pi, 48, endpoint=False)]],
                 dust=stage.paint("VaultDust", "#cfc8b4", rough=1.0))
     stage.kept["set"] = kept
@@ -440,10 +468,10 @@ def power(stage, k):
     kept = stage.kept["set"]
     k = min(1.0, max(0.0, k))
     stage.glows(kept["strip"], 6.0 * k)
-    stage.glows(kept["screen"], 0.35 * k)
+    stage.glows(kept["screen"], 0.15 * k)
     stage.glows(kept["leds"], 8.0 * k)
     stage.glows(kept["text"], 5.0 * k)
-    stage.glows(kept["rime"], 0.3 * k)
+    stage.glows(kept["rime"], 0.45 * k)
     for light, full in kept["pod_lights"]:
         stage.lit(light, full * k)
 
@@ -618,7 +646,7 @@ def _pour(stage, name):
         for i in range(n):
             a, b, c, d = r * n + i, r * n + (i + 1) % n, (r + 1) * n + i, (r + 1) * n + (i + 1) % n
             triangles += [[a, c, b], [b, c, d]]
-    return _mist(stage, name, corners, triangles, hangs=True, shine=0.3)
+    return _mist(stage, name, corners, triangles, hangs=True, shine=0.6)
 
 
 def vapour(stage, t):
@@ -637,13 +665,13 @@ def vapour(stage, t):
     t_ = max(0.0, t)
     on = 1.0 if t >= 0 else 0.0
     for i, sheet in enumerate(kept["tub"]):             # a puff in the pod as the lid lifts, that spills out in a second or two
-        _set_mist(stage, sheet, on * (0.55 - 0.2 * i) * fx.smooth(t, 0.0, 0.4) * (1.0 - fx.smooth(t, 1.0, 2.5)),
+        _set_mist(stage, sheet, on * (0.8 - 0.25 * i) * fx.smooth(t, 0.0, 0.4) * (1.0 - fx.smooth(t, 1.0, 2.5)),
                   0.95 + 0.25 * i, 7.0 + 2.3 * i + 0.12 * t_)
-    _set_mist(stage, kept["pour"], on * 0.8 * fx.smooth(t, 0.2, 0.6) * (1.0 - fx.smooth(t, 3.0, 4.0)),   # over the rim and down
+    _set_mist(stage, kept["pour"], on * 1.1 * fx.smooth(t, 0.2, 0.6) * (1.0 - fx.smooth(t, 3.0, 4.0)),   # over the rim and down
               0.86 - 0.94 * fx.smooth(t, 0.1, 1.9), 5.0 + 0.1 * t_, 0.3 * t_)
     thick = on * fx.smooth(t, 0.8, 2.0) * (1.0 - fx.smooth(t, 5.5, 3.5))                                   # and out over the floor
     for i, sheet in enumerate(kept["fog"]):
-        _set_mist(stage, sheet, thick * (0.9 - 0.22 * i), 1.0 + 0.5 * max(0.0, t - 0.5) ** 0.8 * (1.0 - 0.25 * i), 3.1 * i + 0.1 * t_)
+        _set_mist(stage, sheet, thick * (1.2 - 0.3 * i), 1.0 + 0.5 * max(0.0, t - 0.5) ** 0.8 * (1.0 - 0.25 * i), 3.1 * i + 0.1 * t_)
 
 
 def door(stage, open_):

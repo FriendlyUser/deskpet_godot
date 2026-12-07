@@ -11,7 +11,8 @@ The set's middle is the foot of the great tree, and z = 0 is the valley floor th
 is a shallow bowl, flat in the middle and terraced towards the glass: five abandoned steps of
 old fields. A dry riverbed winds through it from the right of the vault's door, past the tree,
 to the far side. The vault's door is in a concrete wall at the valley's edge, with a bank of
-earth over the vault behind it and a forecourt in front.
+earth over the vault behind it and a forecourt in front, which opens onto the valley floor
+through a cutting in the terraces.
 
 Everything here is numbers only (numpy, no Blender), and nothing is random without a seed: the
 ground is the same every time, so a place found once stays where it is.
@@ -119,14 +120,28 @@ def _to_river(x, y):
 
 def _forecourt(x, y):
     """1 inside the door's forecourt (between its wing walls, down to the valley floor), 0 outside.
-    The floor is also kept down under the vault's mouth behind the doorway (dome_valley.forma
-    roofs it over), so that it does not rise through the doorway itself."""
+    It reaches 0.5 m into the walls (which are 0.9 m thick, across x), so that the slope of the
+    floor's mesh up to the bank behind them, one square of its grid wide, is hidden inside them
+    and does not show in front of their faces in teeth. The floor is also kept down under the
+    vault's mouth behind the doorway (dome_valley.forma roofs it over), so that it does not rise
+    through the doorway itself."""
     x, v = np.asarray(x, float), np.asarray(y, float) - DOOR_Y
     (a, a0), (b, b0) = WING
     wide = a + (b - a) * np.clip((v - a0) / (b0 - a0), 0, 1)
-    court = (v > -0.4) & (np.abs(x) < wide) & (v < b0 + 0.6)
+    court = (v > -0.4) & (np.abs(x) < wide + 0.5) & (v < b0 + 0.6)
     mouth = (np.abs(x) < MOUTH[0]) & (v > -MOUTH[1]) & (v <= -0.4)
     return (court | mouth).astype(float)
+
+
+def _cutting(x, y):
+    """1 in the cutting through the terraces in front of the door, and over the bank behind its
+    wing walls; 0 well away from them. The forecourt sits among the terraces (the door is 40 m
+    out, they start at 27), so without it the first of them would stand across the forecourt's
+    mouth as a ridge, and the way out of the vault would be a climb."""
+    across, v = np.abs(np.asarray(x, float)), np.asarray(y, float) - DOOR_Y
+    (a, a0), (b, b0) = WING
+    wide = a + (b - a) * np.clip((v - a0) / (b0 - a0), 0, 1)       # the walls' inner faces, and then straight on
+    return _smooth(wide + 6.0, wide + 1.0, across) * _smooth(22.0, 14.0, v)
 
 
 def parts(x, y):
@@ -138,6 +153,9 @@ def parts(x, y):
     # The valley floor: nearly flat, with low swells, rising a little towards the terraces and
     # into a low mound round the tree, which buries the ends of its roots.
     z = 0.24 * rough(x / 11.0, y / 11.0, 1) + 0.05 * rough(x / 2.3, y / 2.3, 2) + 0.35 * _smooth(12.0, 30.0, r) + 0.35 * _smooth(16.0, 6.0, r)
+    # The cutting in front of the door: its floor runs gently down to the forecourt's level.
+    cutting = _cutting(x, y)
+    z = z * (1 - cutting * (1 - _smooth(DOOR_Y + WING[1][1] + 0.4, DOOR_Y + WING[1][1] + 5.0, y)))
     # The terraces: the level they would have if they were a smooth slope, cut into flat treads
     # and steep risers. Their inner edge wanders, so the steps do not run in perfect circles.
     round_ = np.arctan2(y, x)                                   # read on a circle, so that the noise meets itself all the way round
@@ -147,8 +165,8 @@ def parts(x, y):
     k = np.floor(u)
     f = u - k
     stepped = TREAD * (k + _smooth(0.74, 0.95, f)) + 0.06 * f
-    field = _smooth(0.0, 0.4, level)
-    z = z + stepped
+    field = _smooth(0.0, 0.4, level) * (1 - cutting)
+    z = z + stepped * (1 - cutting)
     # The bank over the vault, and the forecourt cut out of it in front of the door.
     across, forward = np.abs(x), y - DOOR_Y
     bank = (BANK - FALL * np.maximum(0.0, forward)) * _smooth(19.0, 11.0, across) * _smooth(-12.0, -2.0, forward)

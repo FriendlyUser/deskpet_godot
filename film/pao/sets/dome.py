@@ -50,6 +50,8 @@ Z0, Z1, TURNS, TH0, W = 0.55, 24.3, 2.5, -120.0, 2.0
 PLANK = 0.44                      # the planks are laid this far apart along the ramp's middle
 LAMP = 20.0                       # the lantern's light, in watts, as it burns
 GLASS_GLOWS = 4.0                 # and how brightly its glass shows
+HALO = 0.012                      # how big its glow in the air is: its radius, as a part of the picture's width
+HALO_GLOWS = 1.5                  # and how bright the middle of that glow is
 
 
 def helix(u, d=W / 2, dz=0.0):
@@ -197,6 +199,100 @@ def _silt(stage):
     return m
 
 
+def _bark(m):
+    """The great tree's bark, dead five thousand years: grey-brown wood split into long ridges,
+    darker in the splits, bleached paler in broad patches where it weathered most, and dusted the
+    grey of the valley on the tops of its limbs. Its bump is the splits."""
+    from kit.stage import colour
+    tree = m.node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    add, link = tree.nodes.new, tree.links.new
+    where = add("ShaderNodeTexCoord").outputs["Object"]
+    long_ = add("ShaderNodeMapping")
+    long_.inputs["Scale"].default_value = (1.0, 1.0, 1.0 / 7.0)              # the splits run up the wood
+    link(where, long_.inputs["Vector"])
+    splits = add("ShaderNodeTexNoise")
+    splits.inputs["Scale"].default_value, splits.inputs["Detail"].default_value, splits.inputs["Roughness"].default_value = 2.6, 8.0, 0.62
+    link(long_.outputs["Vector"], splits.inputs["Vector"])
+    patches = add("ShaderNodeTexNoise")
+    patches.inputs["Scale"].default_value, patches.inputs["Detail"].default_value = 0.16, 3.0
+    link(where, patches.inputs["Vector"])
+
+    def ramp(value, low, high, to=(0.0, 1.0)):
+        n = add("ShaderNodeMapRange")
+        n.inputs["From Min"].default_value, n.inputs["From Max"].default_value = low, high
+        n.inputs["To Min"].default_value, n.inputs["To Max"].default_value = to
+        link(value, n.inputs["Value"])
+        return n.outputs["Result"]
+
+    def mix(k, a, b):
+        n = add("ShaderNodeMix")
+        n.data_type = "RGBA"
+        for socket, v in (("Factor", k), ("A", a), ("B", b)):
+            if isinstance(v, str):
+                n.inputs[socket].default_value = colour(v)
+            else:
+                link(v, n.inputs[socket])
+        return n.outputs["Result"]
+    up = add("ShaderNodeSeparateXYZ")
+    link(add("ShaderNodeNewGeometry").outputs["Normal"], up.inputs["Vector"])
+    wood = mix(ramp(patches.outputs["Factor"], 0.42, 0.62, (0.0, 0.75)), world.BARK, "#8a8277")
+    wood = mix(ramp(splits.outputs["Factor"], 0.5, 0.36), wood, "#2b231d")
+    wood = mix(ramp(up.outputs["Z"], 0.45, 0.9, (0.0, 0.8)), wood, world.ASH)
+    link(wood, bsdf.inputs["Base Color"])
+    bump = add("ShaderNodeBump")
+    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.9, 0.08
+    link(splits.outputs["Factor"], bump.inputs["Height"])
+    link(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    bsdf.inputs["Roughness"].default_value = 0.95
+    return m
+
+
+def _halo(stage):
+    """A glow in the air round the lantern: a ball that only the camera sees, bright in its middle
+    and clear at its edge. Seen from the valley floor, 45 m down, the lantern itself is a few
+    points of the picture; this is what makes it read as one warm light."""
+    import bpy
+    m = bpy.data.materials.new("dome_halo")
+    tree = m.node_tree
+    tree.nodes.clear()
+    add, link = tree.nodes.new, tree.links.new
+    out = add("ShaderNodeOutputMaterial")
+    clear = add("ShaderNodeBsdfTransparent")
+    light = add("ShaderNodeEmission")
+    light.name = "Glow"
+    from kit.stage import colour
+    light.inputs["Color"].default_value = colour(world.GOLD)
+    edge = add("ShaderNodeLayerWeight")
+    edge.inputs["Blend"].default_value = 0.5
+    soft = add("ShaderNodeMath")
+    soft.operation = "SUBTRACT"
+    soft.inputs[0].default_value = 1.0
+    link(edge.outputs["Facing"], soft.inputs[1])
+    power = add("ShaderNodeMath")
+    power.operation = "POWER"
+    power.inputs[1].default_value = 5.0
+    link(soft.outputs["Value"], power.inputs[0])
+    strength = add("ShaderNodeMath")
+    strength.operation = "MULTIPLY"
+    strength.name = "Strength"
+    link(power.outputs["Value"], strength.inputs[0])
+    link(strength.outputs["Value"], light.inputs["Strength"])
+    both = add("ShaderNodeAddShader")
+    link(clear.outputs["BSDF"], both.inputs[0])
+    link(light.outputs["Emission"], both.inputs[1])
+    link(both.outputs["Shader"], out.inputs["Surface"])
+    a = np.linspace(0.0, np.pi, 13)
+    b = np.linspace(0.0, 2.0 * np.pi, 24, endpoint=False)
+    ways = np.stack([np.sin(a)[:, None] * np.cos(b)[None, :], np.sin(a)[:, None] * np.sin(b)[None, :], np.cos(a)[:, None] * np.ones_like(b)[None, :]], axis=2).reshape(-1, 3)
+    i, j = np.meshgrid(np.arange(12), np.arange(24), indexing="ij")
+    k, k2 = (i * 24 + j).ravel(), (i * 24 + (j + 1) % 24).ravel()
+    ball = stage.shape("dome_halo", ways, np.concatenate([np.stack([k, k + 24, k2], 1), np.stack([k2, k + 24, k2 + 24], 1)]), normals=ways, material=m)
+    for way in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_shadow", "visible_volume_scatter"):
+        setattr(ball, way, False)
+    return ball
+
+
 def _lay(stage, protos, places, sizes, turns, kinds, name):
     """Copies of some shapes (protos, by kind) at places, sized and turned: stones, stalks,
     planks. The shapes themselves are hidden. Gives the copies."""
@@ -317,8 +413,7 @@ def build(stage):
     stage.mottle(steel, "#3a3430", scale=0.6, detail=3, sharp=0.3, rough=0.8)
 
     # Materials: weather on everything.
-    bark = _material(tree["great_tree"], "tree_bark")
-    stage.mottle(bark, "#4b3f35", scale=0.9, detail=6, bump=0.6, stretch=(1, 1, 5), sharp=0.55, rough=1.0)
+    _bark(_material(tree["great_tree"], "tree_bark"))
     stage.mottle(_material(valley["wing_walls"], "valley_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
     stage.mottle(_material(valley["stone_a"], "valley_stone"), "#6f6b64", scale=2.5, detail=5, bump=0.4, sharp=0.5)
     stage.mottle(_material(door_["wall"], "bunker_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
@@ -337,11 +432,16 @@ def build(stage):
     stage.glow(_material(hung["lantern"], "lantern_glass").name, world.GOLD, glows=GLASS_GLOWS, lights=False)
     hung["lantern"].visible_shadow = False
     flame = stage.lamp(at=FLAME, strength=LAMP, colour=world.GOLD, size=0.06, name="LanternLight")
+    halo = _halo(stage)
 
-    # Light: the sun, low and hard, through the ribs; the Earth in the sky (sky.py), and its light,
-    # soft and blue, from it and, cast about by the glass, from above.
+    # Light: the sun, low and hard, through the ribs; the Earth's light, soft and blue, from where
+    # it is in the sky (sky.py) and, cast about by the glass, from above. The Earth itself is not
+    # seen from in here: it is what the film ends on, and it would be a second saturated colour
+    # beside the lantern's gold, which is the only one the dome has. A shot that wants it shows it
+    # (stage.hide(stage.kept["set"]["globe"], False)).
     sun = stage.sun(at=tuple(100.0 * v for v in SUN), strength=3.2, colour=world.SUNLIGHT, soft=0.5, name="Sun")
     globe = sky.earth(stage, light=0.3)
+    stage.hide(globe)
     earth = stage.sun(at=(0.15, -0.25, 1.0), strength=0.45, colour=world.EARTHLIGHT, soft=120.0, name="Earthfill")
     sky.stars(stage, bright=40.0)
     stage.air("#2a3342", start=14.0, depth=120.0, thick=0.35)
@@ -349,7 +449,7 @@ def build(stage):
     stage.expose(0.3)
     stage.scene.view_layers[0].update()                       # so that where things are can be read, below
     return dict(shell=shell, door=door_, valley=valley, grove=grove, tree=tree, spiral=spiral, cabins=cabins, hung=hung, floor=floor,
-                stones=stones, stalks=stalks, hero=hero, laid=laid, bridges=bridges, sun=sun, earth=earth, globe=globe, flame=flame,
+                stones=stones, stalks=stalks, hero=hero, laid=laid, bridges=bridges, sun=sun, earth=earth, globe=globe, flame=flame, halo=halo,
                 rest={o.name: o.matrix_world.copy() for o in [hung["lantern"]] + [v for k, v in hung.items() if k.startswith("chain_link")]})
 
 
@@ -369,7 +469,11 @@ def stalk(stage, there):
 
 def lantern(stage, k, swing=0.0):
     """The lantern at the loft: how bright its flame and its light are (1 is as it burns, 0 out),
-    and how far it has swung on its chain, in degrees (along the loft's front wall)."""
+    and how far it has swung on its chain, in degrees (along the loft's front wall).
+
+    Its glow in the air (the halo) is sized for the camera as it is now, its place and its lens,
+    so that the lantern reads as the same small warm light in any picture, as the glare of a
+    lens would: call this after the camera is placed, as a shot's tick and the tour's views do."""
     from mathutils import Matrix, Vector
     kept = stage.kept["set"]
     turn = Matrix.Translation(Vector(HOOK)) @ Matrix.Rotation(math.radians(swing), 4, "Y") @ Matrix.Translation(-Vector(HOOK))
@@ -379,6 +483,11 @@ def lantern(stage, k, swing=0.0):
     stage.glows(_material(kept["hung"]["lantern"], "lantern_glass"), GLASS_GLOWS * k)
     kept["flame"].location = turn @ Vector(FLAME)
     stage.lit(kept["flame"], LAMP * k)
+    halo = kept["halo"]
+    halo.location = turn @ Vector(world.LANTERN)
+    far = (stage.eye.matrix_world.translation - halo.location).length
+    halo.scale = (max(0.3, HALO * far * 36.0 / stage.eye.data.lens),) * 3       # the picture is far * 36 / lens metres wide there
+    halo.active_material.node_tree.nodes["Strength"].inputs[1].default_value = HALO_GLOWS * k
 
 
 def ground(x, y):

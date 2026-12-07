@@ -228,6 +228,7 @@ PORT = (0.0, 0.455, -0.265)         # and where it goes into the collar
 READOUT = dict(radius=0.405, z=-0.19, width=44.0, gap=12.0, n=7)   # the readout inside the visor's lower rim: how far out, how high, and its arc of segments either side of the words
 MIRROR = 0.2                        # how much the visor mirrors, straight on (more at a slant)
 GAZE = (0.0, -0.42, 0.09)           # where on the visor `mirror` puts what it is turned to, from the middle of the bubble: over his brow, so that his eyes show under it
+SCRUNCH = (0.7, 0.6)                # his lids as the helmet squeezes him: upper down and lower up, so far that they cross, as eyes screwed shut do
 
 
 def helmet(stage):
@@ -291,17 +292,20 @@ def _segments(fill):
 def _lift(on):
     """How the helmet comes down over his head as `on` goes from 0 to 1: how high above its
     seat it is (metres), and how it is rocked (degrees about x and y). It is lowered from 0.6 m
-    above, sticks at his ears about on = 0.6 and is worked from side to side, pops down, and
-    seats with a small bounce."""
+    above, sticks on his ears from on = 0.5 to 0.72 and is worked from side to side, pops
+    down, and seats with a small bounce. While it sticks its collar sits on the tops of his
+    ears, which are 0.33 m above the middle of his head (0.31 squashed, as `squeeze` squashes
+    him), so that they are seen under it, holding it up: lower, the collar hides them, and he
+    looks as if he had none."""
     if on <= 0.5:
-        return 0.6 - 0.12 * fx.smooth(on, 0.0, 0.5), 0.0, 0.0
+        return 0.6 - 0.035 * fx.smooth(on, 0.0, 0.5), 0.0, 0.0
     if on <= 0.72:
         v = (on - 0.5) / 0.22
         rock = math.sin(math.pi * v)
-        return 0.48 - 0.025 * v + 0.006 * math.sin(2 * math.pi * 4 * v) * rock, 3.0 * math.sin(2 * math.pi * 1.5 * v) * rock, 8.0 * math.sin(2 * math.pi * 3 * v) * rock
+        return 0.565 - 0.015 * v + 0.006 * math.sin(2 * math.pi * 4 * v) * rock, 3.0 * math.sin(2 * math.pi * 1.5 * v) * rock, 8.0 * math.sin(2 * math.pi * 3 * v) * rock
     if on <= 0.9:
         u = (on - 0.72) / 0.18
-        return 0.455 - 0.47 * u * u, 0.0, 0.0
+        return 0.55 - 0.565 * u * u, 0.0, 0.0
     w = min(1.0, (on - 0.9) / 0.1)
     return -0.015 * (1 - w) * math.cos(3 * math.pi * w), 0.0, 0.0
 
@@ -332,6 +336,56 @@ def wear(stage, helmet, on=1.0, t=0.0):
     back = put[:3, 1]
     stage.shape("helmet_hose", *_tube(_bezier(a, a + up * 0.12, b + back * 0.14, b, 20), 0.022))
     stage.glows(helmet["blink"], 8.0 * fx.pulse(t, every=1.6, on=0.18, soft=0.04))
+
+
+def squeeze(on, pose=None):
+    """Pao's own part in putting the helmet on, for his pose in the frame where `wear` has
+    `on`. While the collar sticks at his ears his head is squashed under it, rolls and nods
+    with it as it is worked from side to side, and his eyes are screwed shut; as it pops down
+    he is stretched, his eyes fly open and his ears shake; it lands with a small squash; and
+    by on = 1 he is himself again. (His ears are round and only tip, so they cannot be bent
+    under the collar: the squeeze is told by his head and his face.)
+
+    Gives a copy of `pose` with all this put into it: squash, roll and nod added, eyes shut at
+    least so far, mouth open at least so far, ears tipped. Put it into the frame's pose before
+    the frame is baked: the mesh is made from it. Outside on = 0.44 to 1 it changes nothing."""
+    out = dict(pose or {})
+    if on <= 0.36 or on >= 1.0:
+        return out
+    _, nod, rock = _lift(on)
+    press = fx.smooth(on, 0.36, 0.14) * (1.0 - fx.smooth(on, 0.72, 0.04))
+    v = min(max((on - 0.5) / 0.22, 0.0), 1.0)
+    bob = 0.006 * math.sin(2 * math.pi * 4 * v) * math.sin(math.pi * v)    # as `_lift` bobs it
+    # Squashed while it is pressed on him, more as it bobs down; stretched as it slides past
+    # his ears; squashed again as it lands, with the bounce it lands with.
+    squash = (0.07 - 5.0 * bob) * press - 0.06 * math.sin(math.pi * min(max((on - 0.72) / 0.14, 0.0), 1.0)) ** 2
+    if on < 0.9:
+        squash += 0.05 * fx.smooth(on, 0.85, 0.05)
+    else:
+        k = (on - 0.9) / 0.1
+        squash += 0.05 * (1.0 - k) * math.cos(3 * math.pi * k)
+    after = min(max((on - 0.74) / 0.26, 0.0), 1.0)                          # from the pop to the end
+    shake = 16.0 * (1.0 - after) ** 2 * math.sin(2 * math.pi * 3.5 * after)
+    gasp = math.sin(math.pi * min(max((on - 0.72) / 0.16, 0.0), 1.0)) ** 2
+
+    def add(key, by, rest=0.0):
+        if by:
+            out[key] = out.get(key, rest) + by
+    add("head_squash", squash)
+    add("head_tilt", 0.5 * rock)
+    add("head_nod", 0.5 * nod)
+    add("pupil", -0.25 * gasp, 1.0)
+    if press > 0.0:
+        (lu, ll), (ru, rl) = out.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
+        u, l = SCRUNCH[0] * press, SCRUNCH[1] * press
+        out["eyes"] = ((max(lu, u), max(ll, l)), (max(ru, u), max(rl, l)))
+    if gasp > 0.0:
+        out["mouth"] = max(out.get("mouth", 0.0), 0.3 * gasp)
+    (lo, lb), (ro, rb) = out.get("ears", ((0.0, 0.0), (0.0, 0.0)))
+    back = 25.0 * press
+    if back or shake:
+        out["ears"] = ((lo, lb + back + shake), (ro, rb + back - shake))
+    return out
 
 
 def mirror(stage, helmet, towards=None, flat=0.9, k=0.28, at=GAZE):
