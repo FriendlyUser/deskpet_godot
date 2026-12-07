@@ -24,7 +24,8 @@ rings of light, the crown's warning lamp, the pod's beacon. No air (stage.air is
 Moon), and no fill but the Earth: shadows here are black.
 
 The controls are plain functions a shot calls from its tick, each setting what it moves from
-its arguments alone: iris, lift, beacons, plumes, beacon, alarm. `down(s)` needs no stage: it
+its arguments alone: iris, lift, beacons, plumes, beacon, lamp, alarm (lamp is the pod's
+beacon as the film has it: gold, on the film's beat). `down(s)` needs no stage: it
 is where Pao's feet are on the way down from the hatch, across the crown and down the dome.
 """
 import math
@@ -541,6 +542,26 @@ def beacon(stage, t, k=1.0, hue=None):
     # A pool of light round the pod, not a hillside of it: the long lens must see the pod as a
     # ship standing in its own light, with the dark all round.
     stage.lit(stage.kept["set"]["green"], strength=1000.0 * level, colour_=hue)
+
+
+# In the film the pod's lamp is gold, as the lantern is: the caretakers' colour, not the seed's
+# green. It blinks on the film's beat, once every 30 frames (two beats of the score) from frame
+# 907 of the film, so every shot that sees the pod keeps the same beat, and the sound's pings
+# fall on it.
+FIRST_BLINK, BLINK_EVERY = 907, 30
+
+
+def lamp(stage, t, k=1.0):
+    """The escape pod's gold lamp, t seconds into the shot: a flash on each blink that fades
+    over half a second, never quite to dark, and its light on the ground round the pod. The
+    blinks are counted in the film's frames (stage.shot.start is where the shot starts), so a
+    blink falls on the same frame of the film whichever shot sees it. `k` from 0 (dark) to 1."""
+    shot = getattr(stage, "shot", None)
+    frame = round(t * 24) + (shot.start if shot is not None else 0)
+    since = ((frame - FIRST_BLINK) % BLINK_EVERY) / 24.0          # seconds since the last blink
+    level = k * (0.12 + 0.88 * math.exp(-since / 0.22))
+    stage.glows("pod_beacon_green", 60.0 * level, hue=world.GOLD)
+    stage.lit(stage.kept["set"]["green"], strength=1000.0 * level, colour_=world.GOLD)
 
 
 def alarm(stage, t, k=1.0):
