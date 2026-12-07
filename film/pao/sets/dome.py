@@ -10,12 +10,13 @@ faces the tree.
     dome_grove.forma    the dead bamboo's shapes, and the hero stalk
     dome_tree.forma     the great tree
     dome_ramp.forma     the spiral ramp round its trunk, and the platform at the fork
+    dome_cabins.forma   the cabins, the loft's outside, the stairs, the rope bridges' parts
     shell.forma         the dome's ribs and glass (shared with the loft and the Moon)
     props/door.forma    the vault's blast door; props/lantern.forma, the loft's lantern
 
-Light: a late, low sun from the left and in front of the door, raking through the ribs; the soft
-blue of the Earth from above; thin blue-grey air; and one warm light in the whole dome, the
-lantern at the loft.
+Light: a late, low sun from the left of the door (the film's sun, sky.py), raking through the
+ribs; the Earth low in the sky ahead, and its soft blue light; thin blue-grey air; and one warm
+light in the whole dome, the lantern at the loft.
 """
 import math
 
@@ -23,16 +24,22 @@ import numpy as np
 
 from kit import sets
 
-from .. import world
+from .. import sky, world
 from . import dome_terrain as terrain
 
-OPEN = 110.0                      # how far the blast door swings, wide open, in degrees
-SUN = (-0.676, 0.676, 0.292)      # where the sun is: low, from the left of a camera at the door, and in front of it
-# The lantern hangs from the end of its bracket (props/lantern.forma: its hook is at (0.9, 0, 3.0)
-# in the file, and the lantern's own ring 0.675 m below that, at the end of the chain). The file is
-# turned so that its bracket stands out from the loft's front wall towards -y.
-HOOK = (world.LANTERN[0], world.LANTERN[1], world.LANTERN[2] + 0.675)
-FLAME = (world.LANTERN[0], world.LANTERN[1], world.LANTERN[2] - 0.39)
+OPEN = 150.0                      # how far the blast door swings, wide open, in degrees: back against its wall
+# The film's sun (sky.SUN): from the left of a camera at the door and a little behind it. But 15
+# degrees up, not 8: so low, the terraces on its side would put the grove and half the valley floor
+# in their shadow.
+SUN = sky.way(-105.0, 15.0)
+# The lantern: world.LANTERN is the middle of its glass, which hangs at the end of its chain from
+# the hook of the loft's bracket (dome_cabins.forma, as sets/loft.forma), 2.555 m over the loft's
+# floor. In props/lantern.forma the hook is at (0.9, 0, 3.0), the lantern's ring 0.675 m below it,
+# the middle of its glass 0.38 m below that and its flame 0.39 m. The file is turned so that it
+# hangs out from the loft's front wall towards -y; its own bracket is not used.
+HOOK = (world.LANTERN[0], world.LANTERN[1], world.LANTERN[2] + 0.38 + 0.675)
+RING = (world.LANTERN[0], world.LANTERN[1], world.LANTERN[2] + 0.38)
+FLAME = (world.LANTERN[0], world.LANTERN[1], RING[2] - 0.39)
 
 # The spiral ramp: THE SAME NUMBERS AS dome_ramp.forma (and its radius law as dome_tree.forma's).
 # Its middle line climbs from Z0 to Z1 in TURNS turns, anticlockwise seen from above, from the
@@ -41,6 +48,8 @@ FLAME = (world.LANTERN[0], world.LANTERN[1], world.LANTERN[2] - 0.39)
 TRUNK = 42.0                      # dome_tree.forma's H
 Z0, Z1, TURNS, TH0, W = 0.55, 24.3, 2.5, -120.0, 2.0
 PLANK = 0.44                      # the planks are laid this far apart along the ramp's middle
+LAMP = 20.0                       # the lantern's light, in watts, as it burns
+GLASS_GLOWS = 4.0                 # and how brightly its glass shows
 
 
 def helix(u, d=W / 2, dz=0.0):
@@ -70,12 +79,78 @@ def ramp(s):
     arrives at the fork; s is the part of its length walked, so that a steady s is a steady
     walk). He walks up its middle, on the planks."""
     u = _up(s)
-    here, ahead = helix(u, W / 2, 0.035), helix(min(1.0, u + 1e-3), W / 2, 0.035)
-    if u >= 1.0:
-        here, ahead = helix(u - 1e-3, W / 2, 0.035), here
-        here = helix(1.0, W / 2, 0.035)
-    way = ahead - here
+    near = min(u, 1.0 - 1e-3)
+    way = helix(near + 1e-3, W / 2, 0.035) - helix(near, W / 2, 0.035)
+    here = helix(u, W / 2, 0.035)
     return dict(at=tuple(round(float(v), 4) for v in here), heading=round(math.degrees(math.atan2(way[0], -way[1])), 2))
+
+
+# The rope bridges: each from the middle of its near end (a) to the middle of its far end (b), at
+# its planks' tops, sagging `sag` in the middle, its foot ropes `wide` apart. The hero bridge
+# goes from the fork platform (at the azimuth 100, where dome_ramp.forma leaves a gap in the rail)
+# west to the porch of cabin B; the long bridge from the landing on limb B's bough up across the
+# front of the tree to the porch of cabin C (KEEP THESE THE SAME AS dome_cabins.forma). Planks
+# are missing where `gone` says (parts of the walk across, from and to), and one hangs by a corner
+# at each place `hanging` says.
+BRIDGES = {
+    "hero": dict(a=(0.054, 7.27, 24.335), b=(-14.25, 6.9, 25.3), sag=1.2, wide=1.25, gone=((0.40, 0.47), (0.655, 0.695)), hanging=(0.39, 0.70)),
+    "long": dict(a=(-13.35, -2.0, 30.2), b=(-0.25, -13.45, 36.9), sag=0.55, wide=1.25, gone=((0.56, 0.585),), hanging=(0.59,)),
+}
+RUNG = 0.3                        # how far apart the planks of a bridge are
+
+
+def span(name, t, d=0.0, up=0.0, sag=None):
+    """A place on a bridge: t from 0 (its end a) to 1 (b), d metres to the right of its middle
+    (walking from a), up metres over its planks' tops, on a curve sagging `sag` (the bridge's
+    own unless given). Works on arrays of t."""
+    one = BRIDGES[name]
+    a, b = np.array(one["a"], float), np.array(one["b"], float)
+    t = np.asarray(t, float)[..., None]
+    right = np.array([b[1] - a[1], a[0] - b[0], 0.0])
+    right /= np.linalg.norm(right)
+    sag = one["sag"] if sag is None else sag
+    return a + (b - a) * t + right * d + np.array([0.0, 0.0, 1.0]) * (up - 4.0 * sag * t * (1.0 - t))
+
+
+def _walk(name):
+    t = np.linspace(0.0, 1.0, 801)
+    return t, np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(span(name, t), axis=0), axis=1))])
+
+
+_WALKS = {name: _walk(name) for name in BRIDGES}
+
+
+def _t(name, s):
+    t, along = _WALKS[name]
+    return np.interp(np.asarray(s, float) * along[-1], along, t)
+
+
+def bridge(s, name="hero"):
+    """Pao's place and heading on a rope bridge (the hero bridge, unless named), s of the way
+    across it (0 at the fork platform, 1 at cabin B's porch; s is the part of its length walked).
+    He walks its middle, on the planks' tops: where planks are gone, that is over the gap."""
+    t = float(_t(name, s))
+    near = min(t, 1.0 - 1e-3)
+    way = span(name, near + 1e-3) - span(name, near)
+    here = span(name, t)
+    return dict(at=tuple(round(float(v), 4) for v in here), heading=round(math.degrees(math.atan2(way[0], -way[1])), 2))
+
+
+def _tube(points, r, sides=6):
+    """A rope's corners and triangles, along points (n, 3), r thick: for stage.shape."""
+    p = np.asarray(points, float)
+    way = np.gradient(p, axis=0)
+    way /= np.linalg.norm(way, axis=1)[:, None]
+    side = np.cross(way, [0.0, 0.0, 1.0])
+    side /= np.linalg.norm(side, axis=1)[:, None]
+    up = np.cross(side, way)
+    a = 2.0 * np.pi * np.arange(sides) / sides
+    ring = np.cos(a)[None, :, None] * side[:, None, :] + np.sin(a)[None, :, None] * up[:, None, :]
+    corners = (p[:, None, :] + r * ring).reshape(-1, 3)
+    i, k = np.meshgrid(np.arange(len(p) - 1), np.arange(sides), indexing="ij")
+    a0, a1 = i * sides + k, i * sides + (k + 1) % sides
+    triangles = np.concatenate([np.stack([a0, a1, a1 + sides], -1).reshape(-1, 3), np.stack([a0, a1 + sides, a0 + sides], -1).reshape(-1, 3)])
+    return corners, triangles
 
 
 def _material(thing, start):
@@ -161,6 +236,58 @@ def _planks():
     return out
 
 
+def _bridges(stage, parts):
+    """The rope bridges: their ropes drawn from BRIDGES' numbers, their planks, posts and hangers
+    laid along them (shapes from dome_cabins.forma, then hidden). Gives what was made."""
+    from mathutils import Euler, Vector
+    rope = stage.paint("bridge_rope", "#a8977c", rough=1.0)
+    plank, post, hanger = parts["bridge_plank"], parts["bridge_post"], parts["bridge_hanger"]
+    for proto in (plank, post, hanger):
+        proto.rotation_mode = "XYZ"
+    rng = np.random.default_rng(11)
+    made = {}
+    for name, one in BRIDGES.items():
+        long_ = _WALKS[name][1][-1]
+        edge = one["wide"] / 2 + 0.03
+        lines = []
+        for d in (-edge, edge):
+            lines += [span(name, np.linspace(0, 1, 56), d, -0.05), span(name, np.linspace(0, 1, 56), d, 1.0, 0.85 * one["sag"])]
+        corners, triangles, n = [], [], 0
+        for k, line in enumerate(lines):
+            c, tri = _tube(line, 0.035 if k % 2 == 0 else 0.03)
+            corners.append(c)
+            triangles.append(tri + n)
+            n += len(c)
+        out = [stage.shape("%s_bridge_ropes" % name, np.concatenate(corners), np.concatenate(triangles), material=rope)]
+
+        def lie(s):
+            t = float(_t(name, s))
+            way = span(name, min(1.0, t + 1e-3)) - span(name, max(0.0, t - 1e-3))
+            return t, math.degrees(math.atan2(way[2], math.hypot(way[0], way[1]))), math.degrees(math.atan2(-way[0], way[1]))
+        for k, s in enumerate(np.arange(RUNG / 2, long_ - RUNG / 4, RUNG) / long_):
+            if any(a <= s <= b for a, b in one["gone"]):
+                continue
+            t, pitch, yaw = lie(s)
+            out.append(stage.copy(plank, at=tuple(span(name, t, rng.uniform(-0.03, 0.03), -0.0225)),
+                                  turn=(pitch + rng.uniform(-2, 2), rng.uniform(-1.5, 1.5), yaw + rng.uniform(-4, 4)), name="%s_bridge_plank_%d" % (name, k)))
+        for k, s in enumerate(one["hanging"]):
+            t, pitch, yaw = lie(s)
+            turn = (pitch, 78.0 + 8 * k, yaw + 12.0)
+            hang = Vector(tuple(span(name, t, -edge, -0.05))) + Euler([math.radians(a) for a in turn], "XYZ").to_matrix() @ Vector((0.6, 0.0, 0.0))
+            out.append(stage.copy(plank, at=tuple(hang), turn=turn, name="%s_bridge_hanging_%d" % (name, k)))
+        for k, (t, d) in enumerate([(0.0, -edge - 0.04), (0.0, edge + 0.04), (1.0, -edge - 0.04), (1.0, edge + 0.04)]):
+            out.append(stage.copy(post, at=tuple(span(name, t, d, 0.0)), name="%s_bridge_post_%d" % (name, k)))
+        for k, s in enumerate(np.arange(0.6, long_ - 0.3, 0.9) / long_):
+            t = float(_t(name, s))
+            for side, d in enumerate((-edge, edge)):
+                foot, hand = span(name, t, d, -0.05), span(name, t, d, 1.0, 0.85 * one["sag"])
+                out.append(stage.copy(hanger, at=tuple(foot), size=(1.0, 1.0, float(hand[2] - foot[2])), name="%s_bridge_hanger_%d_%d" % (name, k, side)))
+        made[name] = out
+    for proto in (plank, post, hanger):
+        stage.hide(proto)
+    return made
+
+
 def build(stage):
     shell = stage.bring(sets.made("pao/sets/shell.forma"))
     door_ = stage.bring(sets.made("pao/props/door.forma"), name="vault_door", at=(0.0, world.DOOR[1], 0.0), turn=180)
@@ -168,8 +295,9 @@ def build(stage):
     grove = stage.bring(sets.made("pao/sets/dome_grove.forma"))
     tree = stage.bring(sets.made("pao/sets/dome_tree.forma"))
     spiral = stage.bring(sets.made("pao/sets/dome_ramp.forma"))
-    hung = stage.bring(sets.made("pao/props/lantern.forma"), name="loft_lantern", turn=-90,
-                       at=(world.LANTERN[0], world.LANTERN[1] + 0.9, world.LANTERN[2] - 2.325))
+    cabins = stage.bring(sets.made("pao/sets/dome_cabins.forma"))
+    hung = stage.bring(sets.made("pao/props/lantern.forma"), name="loft_lantern", turn=-90, at=(RING[0], RING[1] + 0.9, RING[2] - 2.325))
+    stage.hide(hung["lantern_bracket"])                       # the loft's own bracket holds it (dome_cabins.forma)
     corners, triangles, colours = terrain.mesh()
     floor = stage.shape("dome_floor", corners, triangles, colours=colours, material=_silt(stage))
     stones = _lay(stage, [valley["stone_a"], valley["stone_b"], valley["stone_c"]], *terrain.stones(), "stone")
@@ -178,6 +306,7 @@ def build(stage):
     hero.rotation_mode = "XYZ"
     stage.place(hero, at=PLACES["hero_stalk"], turn=(2.0, -3.0, 200.0))
     laid = {name: _lay(stage, [spiral["ramp_" + name]], *where, "ramp_" + name) for name, where in _planks().items()}
+    bridges = _bridges(stage, cabins)
 
     # The dome: its glass is all but invisible from inside, and costs a third of a frame; its
     # ribs are what reads. So the panes are left out.
@@ -189,29 +318,38 @@ def build(stage):
 
     # Materials: weather on everything.
     bark = _material(tree["great_tree"], "tree_bark")
-    stage.mottle(bark, "#2e2620", scale=0.9, detail=6, bump=0.6, stretch=(1, 1, 5), sharp=0.55, rough=1.0)
+    stage.mottle(bark, "#4b3f35", scale=0.9, detail=6, bump=0.6, stretch=(1, 1, 5), sharp=0.55, rough=1.0)
     stage.mottle(_material(valley["wing_walls"], "valley_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
     stage.mottle(_material(valley["stone_a"], "valley_stone"), "#6f6b64", scale=2.5, detail=5, bump=0.4, sharp=0.5)
     stage.mottle(_material(door_["wall"], "bunker_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
     stage.glows(_material(door_["door_lamp"], "warning_lamp"), 0.0)               # the vault's warning lamp is dead
-    for name, hue in (("grove_bone", "#a49d8a"), ("grove_grey", "#8e8b82")):
+    for name, hue in (("grove_bone", "#bab39f"), ("grove_grey", "#9e9a8f")):
         stage.mottle(_material(grove["grove_tall" if name == "grove_bone" else "grove_mid"], name), hue, scale=3.0, detail=4, stretch=(1, 1, 8), sharp=0.4)
     stage.mottle(_material(spiral["ramp_plank"], "ramp_plank"), "#3e3226", scale=2.0, detail=5, stretch=(3, 1, 1), sharp=0.45, bump=0.2)
+    cabin = cabins["cabin_0"]
+    for name, hue, grain in (("cabin_board", "#6b5844", (1, 1, 5)), ("cabin_plank", "#5e4d3c", (3, 3, 1)), ("cabin_beam", "#3e3228", (1, 1, 4)), ("cabin_wood", "#6e5843", (1, 1, 4))):
+        stage.mottle(_material(cabin, name), hue, scale=2.0, detail=5, stretch=grain, sharp=0.45, bump=0.15)
 
-    # The lantern: its flame shows, and a small lamp beside it gives the light.
+    # The lantern: its flame and its glass show (they light nothing themselves), and a small lamp
+    # at the flame gives the light. The lantern casts no shadow, so that its frame does not hold
+    # the lamp's light in.
     stage.glow(_material(hung["lantern"], "lantern_flame").name, world.GOLD, glows=60.0, lights=False)
-    flame = stage.lamp(at=FLAME, strength=120.0, colour=world.GOLD, size=0.06, name="LanternLight")
+    stage.glow(_material(hung["lantern"], "lantern_glass").name, world.GOLD, glows=GLASS_GLOWS, lights=False)
+    hung["lantern"].visible_shadow = False
+    flame = stage.lamp(at=FLAME, strength=LAMP, colour=world.GOLD, size=0.06, name="LanternLight")
 
-    # Light: the sun, low and hard, through the ribs; the Earth's light, soft and blue, from above.
-    sun = stage.sun(at=SUN, strength=3.2, colour=world.SUNLIGHT, soft=0.5, name="Sun")
-    earth = stage.sun(at=(0.15, -0.25, 1.0), strength=0.35, colour=world.EARTHLIGHT, soft=120.0, name="Earthlight")
-    stage.sky("#000000", stars=40.0)
-    stage.air("#2b3546", start=14.0, depth=120.0, thick=0.55)
+    # Light: the sun, low and hard, through the ribs; the Earth in the sky (sky.py), and its light,
+    # soft and blue, from it and, cast about by the glass, from above.
+    sun = stage.sun(at=tuple(100.0 * v for v in SUN), strength=3.2, colour=world.SUNLIGHT, soft=0.5, name="Sun")
+    globe = sky.earth(stage, light=0.3)
+    earth = stage.sun(at=(0.15, -0.25, 1.0), strength=0.45, colour=world.EARTHLIGHT, soft=120.0, name="Earthfill")
+    sky.stars(stage, bright=40.0)
+    stage.air("#2a3342", start=14.0, depth=120.0, thick=0.35)
     stage.bloom(0.4, over=1.2, size=0.6)
-    stage.expose(0.0)
+    stage.expose(0.3)
     stage.scene.view_layers[0].update()                       # so that where things are can be read, below
-    return dict(shell=shell, door=door_, valley=valley, grove=grove, tree=tree, spiral=spiral, hung=hung, floor=floor,
-                stones=stones, stalks=stalks, hero=hero, laid=laid, sun=sun, earth=earth, flame=flame,
+    return dict(shell=shell, door=door_, valley=valley, grove=grove, tree=tree, spiral=spiral, cabins=cabins, hung=hung, floor=floor,
+                stones=stones, stalks=stalks, hero=hero, laid=laid, bridges=bridges, sun=sun, earth=earth, globe=globe, flame=flame,
                 rest={o.name: o.matrix_world.copy() for o in [hung["lantern"]] + [v for k, v in hung.items() if k.startswith("chain_link")]})
 
 
@@ -238,8 +376,9 @@ def lantern(stage, k, swing=0.0):
     for name, rest in kept["rest"].items():
         stage.thing(name).matrix_world = turn @ rest
     stage.glows(_material(kept["hung"]["lantern"], "lantern_flame"), 60.0 * k)
+    stage.glows(_material(kept["hung"]["lantern"], "lantern_glass"), GLASS_GLOWS * k)
     kept["flame"].location = turn @ Vector(FLAME)
-    stage.lit(kept["flame"], 120.0 * k)
+    stage.lit(kept["flame"], LAMP * k)
 
 
 def ground(x, y):
@@ -257,19 +396,24 @@ def _facing(a, b):
     return round(math.degrees(math.atan2(b[0] - a[0], -(b[1] - a[1]))), 1)
 
 
+# The hero stalk stands at the clearing's edge; Pao takes hold of it from beside it (not from the
+# clearing's side), so that a camera in the clearing sees him side on, and his face.
 _HERO = terrain.HERO
-_HOLD = (_HERO[0] + 0.5 * (terrain.CLEARING[0] - _HERO[0]) / math.dist(_HERO, terrain.CLEARING),
-         _HERO[1] + 0.5 * (terrain.CLEARING[1] - _HERO[1]) / math.dist(_HERO, terrain.CLEARING))
+_OUT = ((_HERO[0] - terrain.CLEARING[0]) / math.dist(_HERO, terrain.CLEARING), (_HERO[1] - terrain.CLEARING[1]) / math.dist(_HERO, terrain.CLEARING))
+_HOLD = (round(_HERO[0] + 0.5 * _OUT[1], 3), round(_HERO[1] - 0.5 * _OUT[0], 3))
 
 PLACES = {
     "door": dict(at=(0.0, -39.6, 1.0), heading=180.0),              # on the sill of the vault's door, facing the tree
     "landing": _on(0.0, -32.6, 180.0),                              # at the foot of the door's ramp, on the valley floor
     "grove": _on(*terrain.CLEARING, 160.0),                         # in the middle of the grove's clearing
-    "stalk": _on(*_HOLD, _facing(_HOLD, _HERO)),                    # stood at the hero stalk, facing it, near enough to take hold
+    "stalk": _on(*_HOLD, _facing(_HOLD, _HERO)),                    # beside the hero stalk, facing it, near enough to take hold
     "hero_stalk": (_HERO[0], _HERO[1], round(ground(*_HERO), 3)),  # the hero stalk's own foot
     "dig": _on(terrain.CLEARING[0] + 0.5, terrain.CLEARING[1] - 0.5, 200.0),   # where he digs in the silt, in the clearing
     "tree_foot": ramp(0.0),                                         # where the spiral ramp starts, on its first plank
     "fork": ramp(1.0),                                              # where it arrives, on the platform at the fork
+    "bridge_a": bridge(0.0),                                        # the hero bridge's near end, at the platform's edge
+    "bridge_b": bridge(1.0),                                        # its far end, at cabin B's porch
+    "loft_door": dict(at=(1.2, -3.75, world.LOFT_FLOOR), heading=180.0),   # on the loft's porch, at its door, facing in
 }
 
 
@@ -286,12 +430,30 @@ def _over(at, h):
     return (at[0], at[1], round(ground(at[0], at[1]) + h, 3))
 
 
+def _lifted(place, h):
+    return (place["at"][0], place["at"][1], round(place["at"][2] + h, 3))
+
+
 VIEWS = {
-    "reveal": dict(at=(0.5, -41.4, 2.8), look=(-1.0, 0.0, 14.0), lens=16, pao=dict(PLACES["door"], at=(0.0, -38.9, 1.0)), do=_open),
-    "valley": dict(at=_over((17.0, -25.0), 1.7), look=(0.0, 0.0, 17.0), lens=18, do=_open),
+    # D1: out of the vault's door, from high in its doorway, over the shadow of its court to Pao
+    # at the foot of its ramp, in the sun: the valley, the grove, the tree and its treehouse, the
+    # Earth low behind it, the lantern at the top.
+    "reveal": dict(at=(0.3, -40.4, 3.6), look=(-0.8, 0.0, 12.6), lens=12, pao=_on(0.0, -32.0, 185.0), do=_open),
+    # The whole set from the terraces on its west side, the sun behind us.
+    "valley": dict(at=_over((-31.0, -13.0), 1.7), look=(0.0, 0.0, 19.0), lens=18, do=_open),
+    # D2: the grove's clearing; the hero stalk, side on, and Pao at it.
     "grove": dict(at=_over((-6.6, -21.4), 0.9), look=(-10.0, -18.0, 1.4), lens=24, pao=PLACES["grove"], do=_open),
-    "stalk": dict(at=_over((-12.6, -16.0), 1.0), look=(-10.9, -17.6, 0.9), lens=40, pao=PLACES["stalk"], do=_open),
-    "lantern": dict(at=_over(terrain.CLEARING, 1.1), look=(0.0, -3.6, 44.5), lens=35, do=_open),
-    "ramp": dict(at=(-21.0, -8.0, 7.0), look=ramp(1 / 3)["at"], lens=30, pao=ramp(1 / 3), do=_open),
-    "down": dict(at=(5.0, -7.5, 45.5), look=(-3.0, -16.0, 0.0), lens=22, do=_open),
+    "stalk": dict(at=_over((_HOLD[0] - 3.0 * _OUT[0] - 1.3 * _OUT[1], _HOLD[1] - 3.0 * _OUT[1] + 1.3 * _OUT[0]), 0.8),
+                  look=((_HOLD[0] + _HERO[0]) / 2, (_HOLD[1] + _HERO[1]) / 2, round(ground(*_HOLD) + 1.0, 3)), lens=28, pao=PLACES["stalk"], do=_open),
+    # D3: the lantern, from the clearing: a gold point at the top of the tree.
+    "lantern": dict(at=_over(terrain.CLEARING, 1.1), look=world.LANTERN, lens=50, do=_open),
+    # D4: the climb. Pao a third of the way up the ramp; Pao small on the hero bridge, from above
+    # it on the far side, against the sunlit valley floor far below him.
+    "ramp": dict(at=_over((-6.6, 14.7), 6.0), look=_lifted(ramp(1 / 3), 0.6), lens=24, pao=ramp(1 / 3), do=_open),
+    "bridge": dict(at=(-6.0, 19.0, 30.0), look=_lifted(bridge(0.5), -0.1), lens=24, pao=bridge(0.55), do=_open),
+    # The loft from outside, in the air in front of it: Pao at its door, the lantern by its window;
+    # and down from the edge of its porch, past the stair and the long bridge, to the ramp's turns
+    # round the foot of the tree and the grove, 43 m below.
+    "loft_out": dict(at=(-3.5, -11.0, 45.5), look=(0.3, -3.2, 44.2), lens=28, pao=PLACES["loft_door"], do=_open),
+    "down": dict(at=(0.6, -5.3, 44.6), look=(-3.0, -11.0, 0.0), lens=24, do=_open),
 }

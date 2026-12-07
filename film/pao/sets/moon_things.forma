@@ -16,9 +16,13 @@ def dark(m) = m | mat("things_dark", color=(0.12, 0.12, 0.13), metallic=0.4, rou
 def white(m) = m | mat("things_white", color=(0.72, 0.72, 0.70), roughness=0.7)
 
 # One length along z first (pipe() stands up), then laid along +x: rot(0, 90, 0) turns +z into +x.
-_pipe = pipe(PR, PR - 0.05, RUN, segs=20, z0=0) | add(pipe(PR + 0.14, PR - 0.05, 0.16, segs=20, at=[(0, 0, 0.08), (0, 0, RUN - 0.08)]))
-_saddle = box(0.6, 1.8, HIGH + 0.2, z0=0) | cut(cyl(PR + 0.02, 1, axis=x, segs=20, at=(0, 0, HIGH))) | add(box(1.0, 2.2, 0.12, z0=0))
-pipe_run = steel(_pipe | rot(0, 90, 0) | move(0, 0, HIGH)) | add(dark(_saddle | move(2, 0, 0) | add(_saddle | move(RUN - 2, 0, 0)))) | group("things")
+# A whole length is seen only from outside, so it is solid, with few sides; a torn one is a
+# tube, so that its open end shows a wall.
+_flanges = cyl(PR + 0.14, 0.16, segs=12, at=[(0, 0, 0.08), (0, 0, RUN - 0.08)])
+_whole = cyl(PR, RUN, segs=12, z0=0) | add(_flanges)
+_pipe = pipe(PR, PR - 0.05, RUN, segs=14, z0=0) | add(_flanges)
+_saddle = box(0.6, 1.8, HIGH + 0.2, z0=0) | cut(cyl(PR + 0.02, 1, axis=x, segs=12, at=(0, 0, HIGH))) | add(box(1.0, 2.2, 0.12, z0=0))
+pipe_run = steel(_whole | rot(0, 90, 0) | move(0, 0, HIGH)) | add(dark(_saddle | move(2, 0, 0) | add(_saddle | move(RUN - 2, 0, 0)))) | group("things")
 # A torn end: cut away what lies beyond three steep planes through the pipe, so its rim ends in spikes.
 def hs(h, tilt, az, s) = box(6, 6, 3, rot=(tilt, 0, az), at=(s * 1.5 * sin(rad(tilt)) * sin(rad(az)), -s * 1.5 * sin(rad(tilt)) * cos(rad(az)), h + s * 1.5 * cos(rad(tilt))))
 def above(h) = hs(h, 62, 0, 1) | intersect(hs(h + 0.5, 55, 130, 1)) | intersect(hs(h - 0.4, 66, 250, 1))

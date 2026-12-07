@@ -36,13 +36,13 @@ PX = 3.4                                    # the columns of dead pods, either s
 POD = (0.0, -3.0)                           # its middle, on the floor
 BED = 0.40                                  # the top of its mattress
 HINGE = (0.0, 1.07, 0.70)                   # its lid's hinge, from the pod's middle
-OPEN = 80.0                                 # how far the lid turns up when it is fully open, in degrees
+OPEN = 58.0                                 # how far the lid turns up when it is fully open, in degrees: a canopy, raised
 SCREEN = (1.19, 0.40, 1.04)                 # the middle of the readout's screen, from the pod's middle
 TILT, TURN = -12.0, 20.0                    # the screen is tipped back this much, and turned this much to our right
 
 # The dead pods: where each stands, how it is turned, and how far its lid is open (0 shut).
-DEAD = [((-PX, -3.0), 1.5, 0.0), ((PX, -3.0), -1.0, 0.0), ((-PX, 0.0), 0.5, 40.0),
-        ((PX, 0.0), 2.0, 0.0), ((-PX, 3.0), -1.5, 0.0), ((PX, 3.0), 1.0, 80.0)]
+DEAD = [((-PX, -3.0), 1.5, 0.0), ((PX, -3.0), -1.0, 0.0), ((-PX, 0.0), 0.5, 32.0),
+        ((PX, 0.0), 2.0, 0.0), ((-PX, 3.0), -1.5, 0.0), ((PX, 3.0), 1.0, 58.0)]
 
 DOOR_AT = (0.0, HY + 1.0, 0.0)              # where door.forma's own middle goes: its wall's face is then the outside of ours
 DOOR_OPEN = 105.0                           # how far the door swings when it is wide open, in degrees
@@ -59,7 +59,7 @@ PLACES = {
     "ramp_foot": dict(at=(0.0, HY - LAND - RUN - 0.45, 0.0), heading=180.0),   # at the foot of the ramp, facing up it
     "landing": dict(at=(0.0, HY - 0.5, SILL), heading=180.0),             # at the top of the ramp, before the door
     "door": dict(at=(0.0, HY + 0.6, SILL), heading=180.0),                # on the sill, in the doorway, close enough to push the door
-    "readout": dict(at=(POD[0] + SCREEN[0], POD[1] + SCREEN[1], SCREEN[2]), heading=-TURN),   # the middle of the pod's screen, and the way it faces
+    "readout": dict(at=(POD[0] + SCREEN[0], POD[1] + SCREEN[1], SCREEN[2]), heading=TURN),    # the middle of the pod's screen, and the way it faces
     "lamp": dict(at=(2.55, HY - 0.13, 3.25), heading=0.0),                # the amber emergency lamp, on the far wall
     "roots": dict(at=(-6.8, 4.6, HZ), heading=0.0),                       # where the dead roots broke through the ceiling
 }
@@ -92,11 +92,12 @@ def _unseen(light, glints=True):
     return light
 
 
-def _rime(stage, name, face, hue=(0.74, 0.86, 0.95)):
+def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0):
     """Frost for the inside of a lid: white and rough where it has grown, and nothing where it
     has not. It grows from the edge of the lid inwards, last over the sleeper's face (`face`, a
-    place in the lid's own measurements), with a ragged edge: see `frost`. The kit has no such
-    material, so it is made here from Blender's nodes."""
+    place in the lid's own measurements), with a ragged edge: see `frost`. Over whoever lies
+    there it is thinner by `shows`, so that even frozen over they show through it as a shadow.
+    The kit has no such material, so it is made here from Blender's nodes."""
     import bpy
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     tree = m.node_tree
@@ -124,7 +125,7 @@ def _rime(stage, name, face, hue=(0.74, 0.86, 0.95)):
     thin.inputs["Detail"].default_value = 3.0
     thick = new("ShaderNodeMapRange")
     thick.inputs["From Min"].default_value, thick.inputs["From Max"].default_value = 0.35, 0.65
-    thick.inputs["To Min"].default_value, thick.inputs["To Max"].default_value = 0.72, 0.97
+    thick.inputs["To Min"].default_value, thick.inputs["To Max"].default_value = 0.8, 0.98
     cover = new("ShaderNodeMath")
     cover.operation = "MULTIPLY"
     grain = new("ShaderNodeTexNoise")               # crystals, that catch the light
@@ -171,7 +172,36 @@ def _rime(stage, name, face, hue=(0.74, 0.86, 0.95)):
     shine.inputs["Color"].default_value = (0.5, 0.88, 1.0, 1.0)
     shine.inputs["Strength"].default_value = 0.0
     lit = new("ShaderNodeAddShader")
-    link(cover.outputs["Value"], mix.inputs["Factor"])
+    sleeper = new("ShaderNodeVectorMath")           # where he lies, in the lid's measurements (its origin is on the hinge, 1.07 m from the pod's middle)
+    sleeper.operation = "MULTIPLY_ADD"
+    sleeper.inputs[1].default_value = (1 / 0.8, 1 / 0.7, 0.0)
+    sleeper.inputs[2].default_value = (0.0, 1.07 / 0.7, 0.0)
+    near = new("ShaderNodeVectorMath")
+    near.operation = "LENGTH"
+    over = new("ShaderNodeMapRange")
+    over.inputs["From Min"].default_value, over.inputs["From Max"].default_value = 1.05, 0.6
+    over.inputs["To Max"].default_value = shows
+    less = new("ShaderNodeMath")
+    less.operation = "SUBTRACT"
+    less.inputs[0].default_value = 1.0
+    seen = new("ShaderNodeMath")
+    seen.operation = "MULTIPLY"
+    link(where.outputs["Object"], sleeper.inputs[0])
+    link(sleeper.outputs["Vector"], near.inputs[0])
+    link(near.outputs["Value"], over.inputs["Value"])
+    link(over.outputs["Result"], less.inputs[1])
+    side = new("ShaderNodeNewGeometry")             # the frost is a thin shell, and a look through it crosses it twice: only its near face is frost
+    near_face = new("ShaderNodeMath")
+    near_face.operation = "SUBTRACT"
+    near_face.inputs[0].default_value = 1.0
+    once = new("ShaderNodeMath")
+    once.operation = "MULTIPLY"
+    link(cover.outputs["Value"], seen.inputs[0])
+    link(less.outputs["Value"], seen.inputs[1])
+    link(side.outputs["Backfacing"], near_face.inputs[1])
+    link(seen.outputs["Value"], once.inputs[0])
+    link(near_face.outputs["Value"], once.inputs[1])
+    link(once.outputs["Value"], mix.inputs["Factor"])
     link(clear.outputs["BSDF"], mix.inputs[1])
     link(both.outputs["Shader"], lit.inputs[0])
     link(shine.outputs["Emission"], lit.inputs[1])
@@ -309,11 +339,13 @@ def build(stage):
     stage.paint("pod_mattress", "#c9d0d8", rough=0.9)
     stage.paint("pod_ice", "#d8ecf8", rough=0.08)
     stage.paint("pod_frost", world.FROST, rough=0.55)
+    for name in ("pod_glass", "pod_glass.001"):     # the lid's glass a little misted, so that what it mirrors is soft (the strips would be wires of light in it)
+        next(n for n in bpy.data.materials[name].node_tree.nodes if n.type == "BSDF_GLOSSY").inputs["Roughness"].default_value = 0.22
     strip = stage.glow("pod_glow", world.CYAN, 6.0, lights=False)
     screen = stage.glow("pod_screen", "#0b5a6c", 0.35, lights=False)
     _hoar(stage, "pod_floor_frost")
     leds = stage.glow("pod_led", world.CYAN, 8.0, lights=False)
-    rime = _rime(stage, "pod_rime", (0.0, -0.82, 0.58))
+    rime = _rime(stage, "pod_rime", (0.0, -0.82, 0.58), shows=0.45)
     text = stage.glow("ReadoutText", "#8ff6ff", 5.0, lights=False)
     for name in ("pod_crust", "pod_snow"):
         stage.hide(pod[name])
@@ -324,15 +356,15 @@ def build(stage):
         words.parent = pod[""]
     bpy.context.view_layer.update()
     # Its light: down from under the lid on to whoever lies there (it rides on the lid, and so
-    # lights him from behind once the lid is up), up from the strip inside the rim on to the
-    # frost, out from the strips round its foot on to the floor, and from the screen.
+    # lights him from behind once the lid is up), up from the foot of the rim on to his face, up
+    # from the strip inside the rim on to the frost, and out from the strips round its foot on to
+    # the floor. (The screen lights nothing: the set has eight lights, and that is enough.)
     within = _unseen(stage.panel(at=_local((0.0, 0.05, 1.22)), look=_local((0.0, 0.05, 0.0)), strength=0.0, colour=world.CYAN, size=(0.6, 1.2), name="PodWithin"), glints=False)
     within.parent, within.matrix_parent_inverse = lid_, lid_.matrix_world.inverted()
     rim = _unseen(stage.panel(at=_local((0.0, -0.95, 0.62)), look=_local((0.0, 0.3, 1.35)), strength=0.0, colour=world.CYAN, size=(1.0, 0.12), name="PodRim"), glints=False)
     up = _unseen(stage.panel(at=_local((0.0, 0.0, 0.6)), look=_local((0.0, 0.0, 2.0)), strength=0.0, colour=world.CYAN, size=(1.25, 1.85), name="PodUp"), glints=False)
     pool = _unseen(stage.panel(at=_local((0.0, 0.0, 0.3)), look=_local((0.0, 0.0, 0.0)), strength=0.0, colour=world.CYAN, size=(2.6, 3.2), name="PodPool"), glints=False)
-    glow = _unseen(stage.lamp(at=_local(_screen(0.0, 0.0, 0.35)), strength=0.0, colour="#6fe9ff", size=0.25, name="ScreenLight"), glints=False)
-    pod_lights = [(within, 0.5), (rim, 2.0), (up, 4.0), (pool, 5.0), (glow, 3.0)]
+    pod_lights = [(within, 0.5), (rim, 2.0), (up, 4.0), (pool, 6.0)]
 
     # ---- the dead pods: the same pod, its light gone, iced over; the open ones empty, with snow in them
     stage.paint("pod_steel.001", "#7d858e", rough=0.6, metal=0.7)
@@ -360,9 +392,10 @@ def build(stage):
         lid_of.rotation_euler = (-math.radians(opened), 0.0, 0.0)
         stage.hide(one["pod_crust"], opened > 0)
         stage.hide(one["pod_snow"], opened <= 0)
-        for slot in lid_of.material_slots if opened > 0 else ():
-            if slot.material and slot.material.name.startswith("pod_rime"):
-                slot.link, slot.material = "OBJECT", gone
+        if opened > 0:
+            for slot in lid_of.material_slots:
+                if slot.material and slot.material.name.startswith("pod_rime"):
+                    slot.link, slot.material = "OBJECT", gone
         dead_pods.append(one)
 
     # ---- light: nearly dark, and cold. A faint light from above, so that the dead pods are
@@ -440,6 +473,9 @@ def _stadium(long_, wide, n=64):
 
 
 def _glints(n=1200, seed=11):
+    """Glints of ice in the breath: born round the rim as the lid lifts from it (more at the foot,
+    which lifts first) and in the pod, over two seconds; thrown out slowly and a little up, they
+    sink as the air holds them back."""
     rng = np.random.default_rng(seed)
     s = np.where(rng.uniform(size=n) < 0.7, rng.uniform(math.pi, 2 * math.pi, n), rng.uniform(0.0, math.pi, n))
     x, y = 0.78 * np.cos(s), 0.78 * np.sin(s) + 0.3 * np.sign(np.sin(s))           # round the rim
@@ -658,6 +694,6 @@ VIEWS = {
     "door": dict(at=(0.45, 1.5, 1.35), look=(0.0, 6.5, 2.1), lens=26,
                  pao=dict(arm_l=mf.arm(70, 40, 0, 10), arm_r=mf.arm(70, 40, 0, 10), **PLACES["door"]),
                  do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0, door_=0.5)),
-    "dark": dict(at=(-1.3, -5.5, 2.4), look=(0.4, 2.0, 1.0), lens=24, pao=dict(PLACES["aisle"], heading=200.0),
+    "dark": dict(at=(6.8, -5.5, 3.4), look=(-0.5, 1.5, 0.6), lens=22, pao=dict(PLACES["aisle"], heading=160.0),
                  do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0)),
 }

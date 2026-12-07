@@ -95,16 +95,20 @@ loft_roof = crook(plank(slope_l(box(SL, 0.2, 0.035, at=[(0, -3.21 + 0.212 * j, 0
 def bundle(px, py, n) = dry(cyl(0.006, 0.55, segs=5, at=[(px + 0.05 * sin(i * 2.4), py + 0.05 * cos(i * 2.4), 2.85 - 0.04 * sin(i * 1.7)) for i in range(n)]) | add(cyl(0.035, 0.05, segs=10, at=(px, py, 3.08))))
 loft_bundles = bundle(-0.7, -2.55, 9) | add(bundle(0.45, -2.55, 7)) | add(bundle(-0.2, -1.95, 8)) | add(iron(cyl(0.004, 0.18, segs=4, at=[(-0.7, -2.55, 3.17), (0.45, -2.55, 3.17), (-0.2, -1.95, 3.17)])))
 
-# ---- the deck, 2.4 m up under the hatch, on four posts; a landing over the top of the steps
+# ---- the deck, 2.4 m up under the hatch: on two posts on the -x side, and hung from the crown by
+# two iron rods on the other, so that nothing stands in front of the drawings; a landing over the
+# top of the steps
 loft_deck = plank(box(2.8, 0.18, 0.045, at=[(-0.15, -0.104 + 0.192 * j, DZ - 0.0225) for j in range(11)]) \
   | add(box(0.92, 0.18, 0.045, at=[(-2.01, -0.104 + 0.192 * j, DZ - 0.0225) for j in range(5)])))
-loft_deck_frame = beam(box(0.11, 0.11, DZ - 0.045, z0=0, at=[(-1.5, -0.15, 0), (1.2, -0.15, 0), (-1.5, 1.85, 0), (1.2, 1.85, 0)]) \
+loft_deck_frame = beam(box(0.11, 0.11, DZ - 0.045, z0=0, at=[(-1.5, -0.15, 0), (-1.5, 1.85, 0)]) \
   | add(box(0.1, 2.15, 0.16, at=[(-1.5, 0.85, DZ - 0.125), (-0.15, 0.85, DZ - 0.125), (1.2, 0.85, DZ - 0.125)])) | add(box(0.1, 0.96, 0.16, at=(-2.42, 0.28, DZ - 0.125))) \
   | add(box(3.75, 0.1, 0.16, at=(-0.61, -0.15, DZ - 0.125))) | add(box(2.8, 0.1, 0.16, at=(-0.15, 1.85, DZ - 0.125))) \
-  | add(box(0.07, 0.07, 0.62, rot=(0, 45, 0), at=(-1.29, -0.15, 2.03))) | add(box(0.07, 0.07, 0.62, rot=(0, -45, 0), at=(0.99, -0.15, 2.03))) \
-  | add(box(0.07, 0.07, 0.62, rot=(0, 45, 0), at=(-1.29, 1.85, 2.03))) | add(box(0.07, 0.07, 0.62, rot=(0, -45, 0), at=(0.99, 1.85, 2.03))) \
+  | add(box(0.07, 0.07, 0.62, rot=(0, 45, 0), at=(-1.29, -0.15, 2.03))) | add(box(0.07, 0.07, 0.62, rot=(0, 45, 0), at=(-1.29, 1.85, 2.03))) \
   | add(box(0.07, 0.07, 0.86, z0=DZ, at=[(1.2, -0.15, 0), (1.2, 0.85, 0), (1.2, 1.85, 0), (-0.15, 1.85, 0), (-1.5, 1.85, 0)])) \
   | add(box(0.06, 2.05, 0.06, at=[(1.2, 0.85, DZ + 0.83), (1.2, 0.85, DZ + 0.45)])) | add(box(2.75, 0.06, 0.06, at=[(-0.15, 1.85, DZ + 0.83), (-0.15, 1.85, DZ + 0.45)])))
+loft_hangers = iron(cyl(0.02, HZ - DZ + 0.2, segs=10, z0=DZ - 0.2, at=[(1.2, -0.15, 0), (1.2, 1.85, 0)]) \
+  | add(cyl(0.045, 0.05, segs=12, at=[(1.2, -0.15, DZ - 0.22), (1.2, 1.85, DZ - 0.22)])) \
+  | add(cyl(0.032, 0.2, segs=10, at=[(1.2, -0.15, 3.45), (1.2, 1.85, 3.3)])) | add(box(0.16, 0.16, 0.025, at=[(1.2, -0.15, HZ - 0.0125), (1.2, 1.85, HZ - 0.0125)])))
 # Where he stands to jump: a steel plate on the deck, ringed in yellow, right under the hatch.
 loft_spot = steel(cyl(0.56, 0.012, segs=48, at=(0, 0, DZ + 0.006))) | add(yellow(pipe(0.56, 0.47, 0.016, segs=48, at=(0, 0, DZ + 0.008))))
 

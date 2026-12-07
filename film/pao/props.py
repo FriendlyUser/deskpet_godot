@@ -12,8 +12,12 @@ stage, a shot's tick puts it where it goes:
         props.wear(stage, stage.kept["helmet"], on=fx.smooth(t, 1.0, 2.0), t=t)
         props.visor(stage, stage.kept["helmet"], k=1.0, text="O2 100")
 
+    helmet(stage)                       wear(stage, helmet, on, t), visor(stage, helmet, k, text, fill)
+    capsule(stage)                      carry(stage, capsule, how, t), glow(stage, capsule, k)
+    stalk(stage)                        grip(stage, stalk, t), crumble(stage, stalk, t, held)
+
 Each of them sets everything from its arguments and from where Pao is in this frame, and from
-nothing else, so that any frame can be rendered by itself.
+nothing else, so that any frame can be rendered by itself, and the frames in any order.
 
 ARMS gives the ways of holding his arms that go with each way of holding a thing: a shot merges
 one into his pose (`pose.update(props.ARMS["chest"])`).
@@ -328,7 +332,7 @@ def capsule(stage):
     out = dict(things)
     out["capsule"] = things["seed_capsule"]
     out["capsule"].parent = None
-    _glassy(stage, _material(things["capsule_glass"]), tint="#f2fbf6", mirror=0.04, slant=4.0, rim=0.45, rim_hue="#d8f5e6")
+    _glassy(stage, _material(things["capsule_glass"]), tint="#f2fbf6", mirror=0.05, slant=4.0, rim=0.6, rim_hue="#d8f5e6")
     stage.mottle(_material(things["capsule_base"]), "#6e6a60", scale=40.0, detail=6.0, sharp=0.3, rough=0.6)
     stage.mottle(_material(things["capsule_tag"]), "#a89a78", scale=60.0, detail=4.0, sharp=0.2)
     # The seed glows a little: its skin gives off green light that the camera sees, and a small
@@ -359,8 +363,12 @@ def carry(stage, capsule, how="chest", t=0.0):
         "up"              held up before him in both paws, to look at
         "mouth"           hanging from his mouth by its ring, as he climbs: his paws are free
 
-    `t` swings it a little as it hangs from his mouth."""
+    `t` swings it a little as it hangs from his mouth. With no Pao on the stage it is not
+    there."""
     root = capsule["capsule"]
+    if stage.pao is None:
+        stage.hide(root, True)
+        return
     body = _np(stage.socket("body"))
     upright = np.eye(4)
     upright[:3, :3] = body[:3, :3]
@@ -425,32 +433,55 @@ def stalk(stage):
     stage.paint(bone.name, world.BONE, rough=0.85)
     stage.mottle(bone, "#9f9887", scale=7.0, detail=6.0, stretch=(1.0, 1.0, 7.0), sharp=0.3, rough=1.0)
     _each_its_own(bone)
-    out["chalk"] = _chalky(stage.paint("stalk_chalk", CHALK, rough=1.0), CHALK)
-    # The dust it falls to, the chips of it, and the little that sifts from his paws as he
-    # holds it: made now, and moved by grip and crumble.
-    for name, material in (("stalk_dust", out["chalk"]), ("stalk_chips", bone), ("stalk_sift", out["chalk"])):
+    # What it falls to: a veil of powder, so that a cloud of it is soft, and crumbs and chips
+    # of its shell; and the little that sifts from his paws as he holds it. Made now, and
+    # moved by grip and crumble.
+    out["chalk"] = _chalky(stage.paint("stalk_chalk", CHALK, rough=1.0), CHALK, see=0.4)
+    out["crumbs"] = _chalky(stage.paint("stalk_crumbs", CHALK, rough=1.0), CHALK)
+    for name, material in (("stalk_dust", out["chalk"]), ("stalk_chips", out["crumbs"]), ("stalk_sift", out["crumbs"])):
         out[name] = stage.motes(name, np.zeros((1, 3)), 0.001, material=material)
         stage.hide(out[name], True)
     return out
 
 
-def _chalky(m, hue):
-    """Chalk dust: dull, and lit through as well as on its face, as a mote of dust is, so
-    that a cloud of it is soft and pale rather than a heap of grains with dark sides. It is
-    lit by the set, and gives no light of its own."""
+def _chalky(m, hue, glow=0.2, see=1.0):
+    """Chalk: dull, and lit through as well as on its face, as a mote of dust is, so that a
+    cloud of it is soft and pale rather than a heap of grains with dark sides. It is lit by
+    the set; `glow` is a little light of its own that only the camera sees (it lights
+    nothing), for the light that a cloud of dust scatters about inside itself, so that motes
+    in a shadow are grey, not black (a shot may change it: stage.glows(stalk["chalk"], 0.1)).
+    `see` under 1 lets the eye through each mote, so that motes build up into a veil."""
     from kit.stage import colour
     tree = m.node_tree
     tree.nodes.clear()
-    out = tree.nodes.new("ShaderNodeOutputMaterial")
-    face = tree.nodes.new("ShaderNodeBsdfDiffuse")
+    nodes, link = tree.nodes, tree.links.new
+    out = nodes.new("ShaderNodeOutputMaterial")
+    face = nodes.new("ShaderNodeBsdfDiffuse")
     face.inputs["Color"].default_value = colour(hue)
-    through = tree.nodes.new("ShaderNodeBsdfTranslucent")
+    through = nodes.new("ShaderNodeBsdfTranslucent")
     through.inputs["Color"].default_value = colour(hue)
-    both = tree.nodes.new("ShaderNodeMixShader")
-    both.inputs["Factor"].default_value = 0.45
-    tree.links.new(face.outputs["BSDF"], both.inputs[1])
-    tree.links.new(through.outputs["BSDF"], both.inputs[2])
-    tree.links.new(both.outputs["Shader"], out.inputs["Surface"])
+    both = nodes.new("ShaderNodeMixShader")
+    both.inputs["Factor"].default_value = 0.5
+    link(face.outputs["BSDF"], both.inputs[1])
+    link(through.outputs["BSDF"], both.inputs[2])
+    shine = nodes.new("ShaderNodeEmission")
+    shine.name = "Glow"
+    shine.inputs["Color"].default_value = colour(hue)
+    shine.inputs["Strength"].default_value = glow
+    dark = nodes.new("ShaderNodeEmission")
+    dark.inputs["Strength"].default_value = 0.0
+    seen = nodes.new("ShaderNodeMixShader")
+    link(nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], seen.inputs["Factor"])
+    link(dark.outputs["Emission"], seen.inputs[1])
+    link(shine.outputs["Emission"], seen.inputs[2])
+    total = nodes.new("ShaderNodeAddShader")
+    link(both.outputs["Shader"], total.inputs[0])
+    link(seen.outputs["Shader"], total.inputs[1])
+    veil = nodes.new("ShaderNodeMixShader")
+    veil.inputs["Factor"].default_value = see
+    link(nodes.new("ShaderNodeBsdfTransparent").outputs["BSDF"], veil.inputs[1])
+    link(total.outputs["Shader"], veil.inputs[2])
+    link(veil.outputs["Shader"], out.inputs["Surface"])
     return m
 
 
@@ -502,7 +533,12 @@ def grip(stage, stalk, t=0.0):
     on the stage. It lies across his body in ARMS["stalk_hold"], and goes up to his mouth as
     his arms go to ARMS["stalk_bite"] (which also turns his head to meet it); between the two
     it follows his paws. `t` only lets a little chalk sift from where his paws hold it: it
-    is dead and dry. Gives where it is held (see crumble)."""
+    is dead and dry. Gives where it is held (see crumble). With no Pao on the stage it is not
+    there."""
+    if stage.pao is None:
+        for key in ("stalk", "stalk_dust", "stalk_chips", "stalk_sift"):
+            stage.hide(stalk[key], True)
+        return None
     hold = _held(stage)
     stalk["stalk"].matrix_world = _matrix(hold["at"])
     for piece, rest in zip(stalk["pieces"], stalk["rest"]):
@@ -516,6 +552,7 @@ def grip(stage, stalk, t=0.0):
 
 
 def _sift(stage, hold, t):
+    """A dozen crumbs from under each paw, falling over and over, two seconds each."""
     rng = np.random.default_rng(5)
     foot, up = hold["at"][:3, 3], hold["at"][:3, 2]
     places, sizes = [], []
@@ -532,14 +569,14 @@ def _sift(stage, hold, t):
     stage.motes("stalk_sift", np.concatenate(places), np.concatenate(sizes))
 
 
-def _puff(n, seed, at, speed, up, spread, born, within=0.1):
-    """A puff of chalk (see fx.burst), thrown at `born` seconds, that lasts: most of it fine
-    dust that the air holds up, and a fifth of it flakes that come down sooner. `at` is one
-    place, or (n, 3) places, one for each mote. Gives the two puffs, each with how thick the
-    air is for it, for _settle."""
+def _puff(n, seed, at, speed, up, spread, born, within=0.1, fine=0.75):
+    """A puff of chalk (see fx.burst), thrown at `born` seconds, that lasts: `fine` of it
+    powder, soft motes that the air holds up, and the rest crumbs that come down sooner. `at`
+    is one place, or (n, 3) places, one for each mote. Gives the powder and the crumbs, each
+    as a list of puffs with how thick the air is for them, for _settle."""
     at = np.asarray(at, float)
     out = []
-    for k, (part, size, air) in enumerate(((0.8, (0.0015, 0.005), 4.5), (0.2, (0.005, 0.012), 3.0))):
+    for k, (part, size, air) in enumerate(((fine, (0.002, 0.007), 4.0), (1.0 - fine, (0.002, 0.006), 2.5))):
         m = max(1, int(round(n * part)))
         where = at if at.ndim == 1 else (at[:m] if k == 0 else at[-m:])
         puff = fx.burst(m, seed + 1000 * k, where, speed=speed, up=up, spread=spread, size=size, life=(1e6, 1e6), within=within)
@@ -547,7 +584,7 @@ def _puff(n, seed, at, speed, up, spread, born, within=0.1):
         puff["throw"][:, 2] = np.minimum(puff["throw"][:, 2], 0.5)     # it puffs out and sinks: it is not blown up
         small = np.random.default_rng(seed + 1000 * k + 500).uniform(0.0, 1.0, m)
         puff["size"] = size[0] + (size[1] - size[0]) * small * small
-        out.append((puff, air))
+        out.append([(puff, air)])
     return out
 
 
@@ -562,7 +599,7 @@ def crumble(stage, stalk, t, held=None):
     Where it gave way is where his paws have it in this frame (as grip would put it), so keep
     his paws where they were while it falls (ARMS["stalk_bite"] held, or opening a little); or
     pass `held`, what grip gave in the frame it broke. Any t, in any order."""
-    if t < 0.0:
+    if t < 0.0 or (held is None and stage.pao is None):
         return grip(stage, stalk)
     hold = held or _held(stage)
     place, floor = hold["at"], hold["floor"]
@@ -574,9 +611,9 @@ def crumble(stage, stalk, t, held=None):
     # The dust from his mouth and his paws.
     dust, chips = [], []
     if hold["mouth"] is not None:
-        dust += _puff(700, 20, foot + up * hold["mouth"], speed=0.8, up=0.15, spread=0.05, born=0.0, within=0.15)
+        _add(dust, chips, _puff(1200, 20, foot + up * hold["mouth"], speed=0.8, up=0.15, spread=0.05, born=0.0, within=0.15))
     for k, s in enumerate(hold["paws"]):
-        dust += _puff(360, 30 + k, foot + up * s, speed=0.6, up=0.05, spread=0.06, born=0.0, within=0.2)
+        _add(dust, chips, _puff(500, 30 + k, foot + up * s, speed=0.6, up=0.05, spread=0.06, born=0.0, within=0.2))
     rng = np.random.default_rng(11)
     lift = np.linalg.inv(place)
     for i, (piece, rest) in enumerate(zip(stalk["pieces"], stalk["rest"])):
@@ -607,19 +644,24 @@ def crumble(stage, stalk, t, held=None):
         stage.hide(piece, bool(age >= meet))
         # Where it parts from the rest, a little dust; where it meets the ground, it shatters:
         # dust from all of it, and chips of its shell that skitter and lie.
-        dust += _puff(30, 100 + i, middle - up * away * half, speed=0.2, up=0.1, spread=0.05, born=start, within=0.05)
+        _add(dust, chips, _puff(20, 100 + i, middle - up * away * half, speed=0.2, up=0.1, spread=0.05, born=start, within=0.05, fine=0.5))
         lying = _about(axis, spin * meet) @ up
         landed = middle + throw * meet - (0.0, 0.0, 0.5 * fx.MOON * meet * meet)
         scatter = np.random.default_rng(200 + i)
-        inside = landed + scatter.uniform(-half, half, (174, 1)) * lying + scatter.normal(0.0, 0.035, (174, 3))
+        inside = landed + scatter.uniform(-half, half, (144, 1)) * lying + scatter.normal(0.0, 0.035, (144, 3))
         inside[:, 2] = np.maximum(inside[:, 2], floor + 0.01)
-        dust += _puff(150, 300 + i, inside[:150], speed=0.45, up=0.3, spread=0.01, born=start + meet, within=0.04)
-        chip = fx.burst(24, 400 + i, inside[150:], speed=0.5, up=0.45, spread=0.01, size=(0.008, 0.026), life=(1e6, 1e6), within=0.04)
+        _add(dust, chips, _puff(120, 300 + i, inside[:120], speed=0.45, up=0.3, spread=0.01, born=start + meet, within=0.04))
+        chip = fx.burst(24, 400 + i, inside[120:], speed=0.5, up=0.45, spread=0.01, size=(0.008, 0.026), life=(1e6, 1e6), within=0.04)
         chip["born"] = chip["born"] + start + meet
         chips.append((chip, 2.5))
     _settle(stage, "stalk_dust", dust, t, floor)
     _settle(stage, "stalk_chips", chips, t, floor)
     return hold
+
+
+def _add(dust, chips, puffs):
+    dust += puffs[0]
+    chips += puffs[1]
 
 
 def _settle(stage, name, puffs, t, floor):
@@ -653,7 +695,7 @@ ARMS = {
     # middle 0.34 m in front of him and 0.5 m up. A small bow of his head (head_nod=8) has him
     # look down at it.
     "chest": dict(arm_l=(-26.9, 66.5, 25.2, 13.4, 0.0), arm_r=(-26.9, 66.5, 25.2, 13.4, 0.0)),
-    # carry(how="up"): held up before his face in both paws, to look at (head_nod=4).
+    # carry(how="up"): held up under his chin in both paws, to look at (head_nod=4).
     "up": dict(arm_l=(28.7, 66.4, 77.6, 13.3, 0.0), arm_r=(28.7, 66.4, 77.6, 13.3, 0.0)),
     # carry(how="paw_r") and "paw_l": in one paw, held out a little; the other arm hangs.
     "paw_r": dict(arm_r=(0.0, 52.0, 34.0, 26.0, 0.0), arm_l=(4.0, 0.0, 0.0, 6.0, 0.0)),
