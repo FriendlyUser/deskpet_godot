@@ -227,6 +227,9 @@ const DEFAULTS := {
 	# ---- month's name, %-m its number, %Y the year (the Calendar library's placeholders). ----------
 	"remind.title": "Reminders and calendar",
 	"remind.close": "Close",
+	"remind.zoom_out": "Smaller",
+	"remind.zoom_in": "Bigger",
+	"remind.zoom_fit": "Fit",
 	"remind.calendar": "Calendar",
 	"remind.calendar_note": "A dot marks a day with something on it. Click a day to see it, and to put a new date on it.",
 	"remind.today": "Today",

@@ -226,6 +226,7 @@ func _process(_delta: float) -> bool:
 		_test_settings_page_fixes()
 		_test_settings_options()
 		_test_race_in_the_app()
+		_test_reminders_on_a_phone()
 		_test_features_on_the_settings_page()
 		_test_reminders()
 		_test_sounds_in_the_app()
@@ -20583,3 +20584,41 @@ class SlowClipStandIn extends CharacterBase:
 		display_name = "Slow stand-in"
 	func readiness(_clip: String) -> Readiness:
 		return Readiness.READY if ready else Readiness.COMING
+
+
+
+## The Reminders window on a screen as narrow as a phone's: it fits, zooms and scrolls sideways.
+func _test_reminders_on_a_phone() -> void:
+	print("The Reminders window on a phone-sized screen")
+	var app := _quiet_app()
+	var phone := SubViewport.new()
+	phone.size = Vector2i(412, 892)
+	root.add_child(phone)
+	var view := RemindersView.new()
+	view.setup(app)
+	phone.add_child(view)
+	view.fit()
+	var needed: float = (view.get("_content") as Control).get_combined_minimum_size().x
+	_check(needed > 412.0, "its widest card wants more than a phone's 412 points across (%d)" % needed)
+	_check(view.fitting() and view.zoom < 1.0 and needed * view.zoom <= 412.5 and view.zoom_label.text == "%d%%" % roundi(view.zoom * 100.0),
+		"so it opens zoomed out just enough for everything to fit across the screen (%d%%)" % roundi(view.zoom * 100.0))
+	_check(is_equal_approx(view.size.x * view.zoom, 412.0) and is_equal_approx(view.size.y * view.zoom, 892.0),
+		"and still fills the screen, zoomed out")
+	var fitted := view.zoom
+	var scroll: ScrollContainer = view.get("_scroll")
+	_check(scroll.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED, "what is still too wide scrolls left and right")
+	view.set_zoom(fitted * RemindersView.ZOOM_STEP)
+	_check(not view.fitting() and view.zoom > fitted and view.size.x * view.zoom > 411.5, "the + button zooms in, by hand")
+	phone.size = Vector2i(892, 412)
+	view._on_area_changed()
+	_check(not view.fitting() and view.zoom > fitted, "turned sideways, a zoom chosen by hand stays")
+	view.fit()
+	_check(view.fitting() and is_equal_approx(view.zoom, 1.0), "Fit, on the wider screen, needs no zooming out")
+	var gesture := InputEventMagnifyGesture.new()
+	gesture.factor = 0.5
+	view._input(gesture)
+	_check(is_equal_approx(view.zoom, 0.5) and not view.fitting(), "a pinch zooms too (and never below %d%%)" % roundi(RemindersView.ZOOM_LEAST * 100.0))
+	view.set_zoom(10.0)
+	_check(is_equal_approx(view.zoom, RemindersView.ZOOM_MOST), "and it never grows past %d%%" % roundi(RemindersView.ZOOM_MOST * 100.0))
+	phone.free()
+	app.free()
