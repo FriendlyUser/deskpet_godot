@@ -47,8 +47,10 @@ LENS = 21.0
 
 LAND = moon.bearing(225.0, 2.4, moon.HATCH_Z)    # where his feet come down: on the plate, to the right of the iris as we see it
 DOMES = tuple(np.add(moon.PLACES["ruins"][0], (0.0, 0.0, 12.0)))   # the nearest sister dome, the one beside the pod
-EARTH_WAY = (197.0, 9.5)                     # the Earth, for this shot: bearing and height, in degrees
-EARTH_WIDE = 15.0                            # and how wide it is, in degrees (the set's is 14, the true one 2)
+EARTH_WAY = (195.0, 8.6)                     # the Earth, for this shot: bearing and height, in degrees: all of it in the frame, clear of its top and of the horizon
+EARTH_WIDE = 13.5                            # and how wide it is, in degrees (the set's is 14, the true one 2)
+SPIN = 80.0                                  # which face of it is turned to us: S13's (leap.SPIN), ocean and cloud
+EARTH_LAND = "#7a6448"                       # and its land drawn dry, as S13 draws it: no green on the screen but the seed's
 
 # The pod and a mast cheated beside it, on the plain just beyond where the crown's edge hides
 # the ground: the pod a fifth of the frame high, its hatch turned a little towards the camera,
@@ -59,8 +61,20 @@ POD_HEADING = 162.7
 POD_SIZE = 9.63
 MAST = (168.19, -180.19, -43.58)
 MAST_SIZE = 5.87
-MAST_LAMP = 3.0                              # its lamp, not so big as the mast is made: a red point, not a red sun
+MAST_LAMP = 2.0                              # its lamp, not so big as the mast is made: a red point, not a red sun, that the pod's gold can match
 RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")    # the crown's railing, which S11 to S13 do without too
+LETTERS = "#5f5c58"                          # the hatch's AIRLOCK 00, a worn grey on its steel, as S09 has it: the pod's lamp is the gold here
+
+# The pod's gold lamp, as the camera sees it. From up here it is a speck against the sunlit
+# plain, while the red lamp is against the black sky: the gold must be seen to be the one light
+# left. So, as in S13, a soft gold glow hangs round it for the camera alone and blinks with it:
+# a small clear point, and a wide bloom that swells on each blink. Each is (how big, in metres
+# at its distance: a pixel there is a third of a metre; how bright at a blink; how soon it
+# fades from its middle). LAMP is the lamp itself, and its light on the dust round the pod.
+LAMP_ON = (0.22, 0.0, 4.26)                  # where the lamp is on the pod (escape_pod.forma: pod_beacon_lamp)
+HALO = (2.2, 0.55, 4.0)
+BLOOM = (8.5, 0.05, 6.0)
+LAMP = 1.4
 
 # ---------------------------------------------------------------- the bound
 

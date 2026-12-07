@@ -28,7 +28,7 @@ from ..sets import vault
 FRAMES = 75
 SET = "vault"
 CUES = {"lid": 0.000, "yawn": 0.667, "rumble": 1.750, "pat1": 2.167, "pat2": 2.417, "rise": 2.500}
-STILLS = (0.17, 0.58, 1.08, 1.42, 1.9, 2.17, 2.75, 3.08)
+STILLS = (0.17, 0.58, 1.17, 1.54, 1.9, 2.17, 2.75, 3.08)
 
 # Where he lies, and where he sits: a little to his left of the pod's middle (towards us), so that
 # the paw nearer us can reach the rim when he gets up. He sits up about his hips, as anyone does,
