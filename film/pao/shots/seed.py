@@ -7,16 +7,16 @@ the big readout at the lower right, YEARS ASLEEP 5,000, in the pod's lettering. 
 locked off, and no depth of field, as S01 has none.
 
 The frost melts back from the middle in the 12 frames the pod's lid took, his breath rolling
-down the glass. Then the seed holds: plump on its cradle, its shoot curled over, its node ring;
-the strip pulsing slowly, as if breathing; its glow beating faintly with the heartbeat in the
-sound (f15 and f45). As the frost goes, his face comes on the glass over it, faintly, as the
-glass mirrors it: his pale fur, and his dark eye patches either side of the seed. A gold glint
-of the lantern slides on the glass.
+down the glass and spilling round it. Then the seed holds: plump on its cradle, its shoot
+curled over, its node ring; the strip pulsing slowly, as if breathing; its glow swelling with
+each beat of his heart in the sound (f15 and f45). As the frost goes, his face comes on the
+glass over it, faintly, as the glass mirrors it: his pale fur, and his dark eye patches either
+side of the seed. A gold glint of the lantern slides on the glass.
 
 Cheats, as a cinema cheats. Pao is not on the stage: the camera is where his chest would be,
 looking up a little at the capsule held where S05 left it, as a close-up of a thing in someone's
 paws is shot. His face on the glass is painted there: a jar this thin mirrors a face as a narrow
-sliver. The glint is a card behind the camera that only the glass sees. The big readout is
+sliver. The glint is a card off to the camera's side that only the glass sees. The big readout is
 props.years, brought close to the camera, as S01 brought the pod's.
 """
 import math
@@ -220,27 +220,29 @@ def _glint(stage, t):
 
 # ---------------------------------------------------------------- his breath, rolling down the glass
 
-def _breath(stage, t, n=10, seed=6):
-    """His breath, from over the camera: a few soft puffs of the room's mist that roll down the
-    near side of the glass and thin out, as the frost goes. Nothing after."""
+def _breath(stage, t, n=14, seed=6):
+    """His breath, from over the camera: soft puffs of the room's mist that come down from the
+    top of the picture, roll down the near side of the glass and spill round its sides, thinning
+    out, as the frost goes. On the frost they are white on white: it is where they spill past
+    the glass, against the dark, that they are seen. Nothing after."""
     u = t - _at("breath")
-    if u < 0.0 or u > 0.9:
+    if u < 0.0 or u > 1.0:
         loft._nothing(stage, "SeedBreath")
         return
     rng = np.random.default_rng(seed)
-    born = rng.uniform(-0.15, 0.2, n)
+    born = rng.uniform(-0.15, 0.25, n)
     age = u - born
-    alive = (age >= 0.0) & (age < 0.7)
+    alive = (age >= 0.0) & (age < 0.75)
     if not alive.any():
         loft._nothing(stage, "SeedBreath")
         return
-    start = np.c_[rng.uniform(-0.05, 0.04, n), rng.uniform(0.08, 0.12, n), rng.uniform(0.23, 0.28, n)]
-    way = np.c_[rng.normal(0.0, 0.03, n), rng.uniform(-0.05, -0.02, n), rng.uniform(-0.3, -0.22, n)]
+    start = np.c_[rng.uniform(-0.09, 0.09, n), rng.uniform(0.07, 0.12, n), rng.uniform(0.25, 0.3, n)]
+    way = np.c_[1.2 * start[:, 0] + rng.normal(0.0, 0.02, n), rng.uniform(-0.04, 0.0, n), rng.uniform(-0.3, -0.22, n)]
     slows = (1.0 - np.exp(-2.5 * age)) / 2.5
     at = np.array([_in_set(p) for p in start + way * slows[:, None]])
     way = np.array([_in_set(w) - _in_set((0.0, 0.0, 0.0)) for w in way])
     size = 0.025 + 0.05 * np.sqrt(np.clip(age, 0.0, None))
-    thick = 0.4 * np.clip(age / 0.1, 0.0, 1.0) * np.clip(1.0 - age / 0.7, 0.0, 1.0) ** 1.5
+    thick = 0.45 * np.clip(age / 0.1, 0.0, 1.0) * np.clip(1.0 - age / 0.75, 0.0, 1.0) ** 1.5
     right, _, up, _ = _basis()
     at, way, size, thick = at[alive], way[alive], size[alive], thick[alive]
     flat = np.stack([way @ right, way @ up], axis=1)

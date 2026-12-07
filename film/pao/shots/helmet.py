@@ -222,7 +222,7 @@ def act(t):
     sky = tuple(_from(at, heading, 0.0, -0.5, loft.SPACE - DZ))
     looks = [(NOTE, 0.0, 0.0, 0.55), (name, 0.22, 0.45, 0.55), (ahead, POP - 0.05, 0.3, 0.55), (readout, CUES["readout"] - 0.04, 0.2, 0.3),
              (ahead, CUES["readout"] + 0.3, 0.3, 0.55), (seed, CUES["turns"], 0.35, 0.55), (button, CUES["turns"] + 0.35, 0.3, 0.55),
-             (sky, OPENS + 0.15, 0.5, 0.15)]
+             (sky, OPENS + 0.15, 0.5, 0.1)]
     where = _seen(pose, looks[0][0], looks[0][3])
     for target, when, takes, share in looks[1:]:
         there = _seen(pose, target, share)
@@ -290,7 +290,7 @@ def act(t):
 # ---------------------------------------------------------------- the camera
 
 CAM_AT, CAM_LOOK, LENS = (-1.6, 1.62, 2.62), (0.25, -0.05, 3.4), 22.0
-PUSH_AT, PUSH_LOOK = (-1.15, 1.25, 2.7), (0.05, 0.0, 4.0)
+PUSH_AT, PUSH_LOOK = (-1.35, 1.45, 3.05), (0.05, 0.15, 4.0)    # in, and up nearer his eyes as he rises: so that the collar does not hide his face
 
 
 def camera(t):
