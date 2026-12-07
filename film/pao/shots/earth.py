@@ -2,9 +2,11 @@
 
 S11. Close on him on the dome's crown, in his helmet, with the Earth in the upper curve of his
 visor. His breath fogs the foot of the glass and clears. His tummy rumbles; his eyes drop to
-it, and his free paw goes down and rests on it. Then his eyes go to the seed, and the paw comes
-up and pats the capsule, twice, and he smiles with his eyes shut. The pod's gold lamp blinks
-and catches the left edge of his visor; his eyes open and go to it, and his ears lift.
+it, and his free paw goes down and rests low on it, and his eyes stay on it. Then his eyes go
+to the seed, and the paw comes up from his tummy to the capsule and pats it, twice, lifting
+clear of the glass between, the seed glowing up and his head bowing on each pat; and he smiles
+with his eyes shut. The pod's gold lamp blinks and catches the left edge of his visor; his
+eyes open and go to it, his head turning with them, and his ears lift.
 
 Cheats, as a cinema cheats: the Earth is moved high into the sky behind the camera for this
 shot (the whole sky turned about him, so that the same face of it shows, lit the same way), and
@@ -13,9 +15,14 @@ his eyes, with the black sky round it over his face; the crown's mast casts no s
 him; the pod's blink reaches the visor from a lamp of the same gold set where the left edge of
 the glass mirrors it, as the camera sees it, in each frame; the helmet turns only a third of the
 way with his head, so that its collar stays off his chest; and the capsule is kept at his chest
-by his body, whatever his near paw is doing. The crown's railing is taken away (its rails ran
-across his chest and paws), and the plain behind him, its boulders and the crown's steel are
-painted darker than the set has them, so that the dead Moon lies dark and soft behind him.
+by his body, whatever his near paw is doing. The capsule hangs a little lower in his paws than
+elsewhere (they hold it higher up its glass), and the helmet sits a little higher on him, so
+that the collar's ring no longer hides the seed and the glass round it, nor the pats; the
+visor's readout is moved down to the collar's top, out of the line of his mouth. The Earth in
+his visor is the face of it S10 and S13 show, its land drawn dry. The crown's railing is taken
+away (its rails ran across his chest and paws), and the plain behind him, its boulders and the
+crown's steel are painted darker than the set has them, so that the dead Moon lies dark and
+soft behind him.
 """
 import math
 
@@ -29,8 +36,8 @@ from ..sets import moon
 
 FRAMES = 90
 SET = "moon"
-CUES = {"rumble": 1.000, "belly": 1.667, "pat1": 2.625, "pat2": 2.917, "smile": 3.125, "glint": 3.417}
-STILLS = (0.75, 1.125, 1.75, 2.54, 2.625, 2.917, 3.29, 3.583)      # gazing; the rumble; paw on tummy; lifted; pat; pat; the smile held; the glint, and his look
+CUES = {"rumble": 1.000, "belly": 1.667, "pat1": 2.458, "pat2": 2.917, "smile": 3.125, "glint": 3.417}
+STILLS = (0.75, 1.125, 1.917, 2.333, 2.458, 2.583, 2.917, 3.29, 3.667)  # gazing; the rumble; paw on tummy, his eyes on it; on its way up; pat; lifted clear; pat; the smile held; the look held
 
 HERE = moon.PLACES["crown"]["at"]            # on the plate beside the open hatch, where he stands in S10
 EARTH_BEARING, EARTH_UP = -60.0, 46.0        # where the Earth is, for this shot: high, and behind the camera
@@ -42,9 +49,9 @@ LOW = -1.4                                   # and how far down his eyes go to i
 # his face and looking up at it, coming slowly round towards his front. Its bearings are from
 # the way he faces; as it comes round, what his visor mirrors slides across the glass.
 ORBIT = (-34.0, -28.0)
-FAR = 3.45                                   # metres from him
+FAR = 3.6                                    # metres from him
 HIGH = 0.3                                   # how high the camera is over his feet
-AIM = 0.85                                   # and how high the place it looks at: the top of his helmet clear of the frame's edge
+AIM = 0.79                                   # and how high the place it looks at: his tummy, where his paw rests, well inside the frame, and the top of his helmet clear of its edge
 LENS = 50.0
 SIDE = 0.32                                  # how far to the left of him it looks, in metres: he stands on the right third
 EYES = (0.28, 0.86)                          # his eyes, from his feet: so far forward, and so high. What is sharp
@@ -60,6 +67,16 @@ BIG = 5.4
 GLASS = 0.25                                 # how much the visor mirrors, straight on (props.MIRROR is 0.2)
 GLOW = 1.5                                   # how strongly the seed glows (props.glow)
 EARTH_WIDE = 1.0                             # how much bigger the Earth is than the set has it
+SPIN = 80.0                                  # which face of the Earth is turned to him: S10's and S13's (leap.SPIN), ocean and cloud
+EARTH_LAND = "#7a6448"                       # and its land drawn dry, as S10 and S13 draw it: no green on the screen but the seed's
+
+# How he wears and holds things in this shot. His paws are round the capsule as props.ARMS
+# "chest" has them (as in S10 and S13), but they hold it higher up its glass than carry() does,
+# so that it hangs lower, its seed and the glass round it clear of the helmet's collar; and the
+# helmet sits a little higher on him. Seen from below, the collar's ring hides what is under it.
+HELD_AT = 0.21                               # how high up the jar his paws hold it (props.GRIP is 0.16): just under its dome
+HELMET_UP = 0.03                             # metres the helmet sits higher than props.SEAT has it
+READOUT_DOWN = 0.05                          # and its readout lower, metres: on the top of the collar, under his chin
 
 
 # ---------------------------------------------------------------- places, from where he stands
@@ -74,28 +91,24 @@ def _from_eyes(way, far):
 
 
 EARTH_AT = _from_eyes(_way(EARTH_BEARING, EARTH_UP), 300.0)
-BELLY_AT = _from_eyes(_way(EARTH_BEARING - 36.0, -57.0), 0.58)      # his near paw on his tummy, down to his left
-SEED_AT = _from_eyes(_way(EARTH_BEARING, -44.0), 0.47)              # the capsule at his chest
+BELLY_AT = _from_eyes(_way(EARTH_BEARING - 39.0, -58.0), 0.61)      # his near paw, low on his tummy, down to his left
+SEED_AT = _from_eyes(_way(EARTH_BEARING, -49.0), 0.52)              # the seed in the capsule at his chest
 
 
 # ---------------------------------------------------------------- his paws
 
 HUG = props.ARMS["chest"]["arm_l"]           # the far paw holds the seed to his chest all through
 NEAR = props.ARMS["chest"]["arm_r"]          # the near paw: on the seed, then his tummy, then the seed again
-# Flat on the side of his tummy nearest us, well clear of the capsule's foot, so that it reads.
-BELLY = mf.reach(1, np.add(mf.belly(45.0, -8.0), (0.0, 0.0, 3.0)), bent=22.0)
-# The pats are on the side of the capsule's glass, at the seed's height: the collar of his
-# helmet hangs only a paw's height over that (less as his head nods, and the helmet with it),
-# so a pat cannot come down on the capsule's top, and a paw lifted up goes into the collar.
-# Each pat is swung well out to the side first, across the white of his tummy, where the black
-# paw reads, and comes back onto the glass. (Found with mf.reach, on him stood straight: the
-# palm on the glass 0.46 m up; swung 11.7 cm out from it for the first pat, 9.5 for the second.)
-PAT = (-26.9, 59.8, 24.2, 14.0, 0.0)
-UP = (-15.3, 53.0, 16.2, 24.0, 0.0)
-UP2 = (-18.9, 54.4, 16.2, 22.0, 0.0)
-REST = (-27.2, 61.6, 24.2, 14.0, 0.0)                                       # and it stays there, on the glass
-OUT = (-21.3, 48.2, 19.4, 23.1, 0.0)                                        # off the seed, out to the side
-DOWN = mf.mix(NEAR, BELLY, 0.55)[:3] + (27.0, 0.0)                          # on its way down, drawn in
+# Found with mf.reach (in the upper body's units: across to his left, up, forwards), the elbow
+# never past 28 degrees. The capsule's middle line is 81 forward; its glass is 14 across.
+BELLY = (-27.5, 25.9, 4.4, 28.0, 0.0)        # flat on his tummy, low on the side nearest us: palm at (48, 74, 59), beside the capsule's foot
+LIFT = (-27.6, 32.1, 1.2, 28.0, 0.0)         # just off it, as it lifts
+DOWN = (-12.5, 38.5, 20.8, 28.0, 0.0)        # on its way down to his tummy, or up from it
+OUT = (-17.3, 54.0, 21.2, 28.0, 0.0)         # off the seed, out to the side
+UP = (-18.0, 59.7, 17.2, 28.0, 0.0)          # lifted clear of the glass to pat, out over his white tummy: 10 cm off it
+UP2 = (-17.3, 60.9, 17.2, 28.0, 0.0)         # and a little further, as it hangs there
+PAT = (-25.5, 53.9, 25.2, 28.0, 0.0)         # on the glass, by the seed: palm at (18, 111, 82)
+REST = (-26.1, 59.2, 25.2, 22.0, 0.0)        # and it stays there, on the glass
 
 # The near paw's keys: (seconds, arm, how it comes in). "ease" eases in and out; "fall" speeds
 # up into the key (a paw that lands); "rise" leaves the last key fast and slows into this one.
@@ -103,17 +116,19 @@ PAW = [
     (0.00, NEAR, "ease"),
     (1.30, NEAR, "ease"),
     (1.42, OUT, "rise"),                              # it comes off the seed, out to the side...
-    (1.58, DOWN, "ease"),
-    (CUES["belly"], BELLY, "fall"),                   # ...and lands on his tummy,
-    (2.36, BELLY, "ease"),                            # and rests there
-    (2.46, mf.mix(BELLY, DOWN, 0.7), "rise"),
-    (2.545, UP, "ease"),                              # out beside the seed, swung to pat
-    (CUES["pat1"], PAT, "fall"),                      # pat
-    (2.79, UP2, "rise"),                              # swung out again, less
-    (CUES["pat2"], PAT, "fall"),                      # pat
+    (1.56, DOWN, "ease"),
+    (CUES["belly"], BELLY, "fall"),                   # ...and lands low on his tummy,
+    (2.17, BELLY, "ease"),                            # and rests there, his eyes on it
+    (2.25, LIFT, "rise"),                             # then up off it,
+    (2.32, DOWN, "ease"),
+    (2.39, UP, "ease"),                               # up beside the seed,
+    (CUES["pat1"], PAT, "fall"),                      # and down on the glass: pat
+    (2.583, UP, "rise"),                              # lifted clear,
+    (2.83, UP2, "ease"),                              # held up a moment,
+    (CUES["pat2"], PAT, "fall"),                      # and down again: pat
     (3.06, REST, "ease"),                             # and it stays there
 ]
-PATTED = 3.5                                 # how far his head nods with each pat, in degrees, as one does patting a baby
+PATTED = 8.0                                 # how far his head bows with each pat, in degrees, as one does patting a baby
 
 
 def _paw(keys, t):
@@ -150,12 +165,14 @@ def act(t):
     earth = _seen(pose, EARTH_AT, 0.2)
     belly = _seen(pose, BELLY_AT, 0.3)
     seed = _seen(pose, SEED_AT, 0.3)
-    pod = _seen(pose, POD, 0.3)
+    pod = _seen(pose, POD, 0.45)
     pod[3] = min(pod[3], LOW)
     rumble, glint = CUES["rumble"], CUES["glint"]
     eyes, head = fx.smooth(t, rumble + 0.05, 0.14), fx.smooth(t, rumble + 0.12, 0.45)
-    to_seed_eyes, to_seed = fx.smooth(t, 2.18, 0.12), fx.smooth(t, 2.26, 0.32)
-    to_pod_eyes, to_pod = fx.smooth(t, glint + 0.13, 0.08), fx.smooth(t, glint + 0.20, 0.45)
+    to_seed_eyes, to_seed = fx.smooth(t, 2.10, 0.10), fx.smooth(t, 2.16, 0.30)
+    # The glint: his eyes and his head go to it together, quickly, and the look is held for the
+    # last five frames before the cut.
+    to_pod_eyes, to_pod = fx.smooth(t, glint + 0.03, 0.05), fx.smooth(t, glint + 0.03, 0.08)
     where = earth + (belly - earth) * np.array([head, head, eyes, eyes])
     where = where + (seed - where) * np.array([to_seed, to_seed, to_seed_eyes, to_seed_eyes])
     where = where + (pod - where) * np.array([to_pod, to_pod, to_pod_eyes, to_pod_eyes])
@@ -169,29 +186,29 @@ def act(t):
         pose["squash"] = -0.015 * mf.bump(u, 0.0, 0.3)
 
     # His paws: the far one holds the seed to his chest; the near one goes down to his tummy
-    # and rests there, then comes up and pats the seed, twice, and stays. His head nods a
-    # little with each pat, and the whole of him gives with it.
+    # and rests there, then comes up and pats the seed, twice, and stays. His head bows with
+    # each pat, and the whole of him gives with it.
     pose["arm_l"] = HUG
     pose["arm_r"] = _paw(PAW, t)
-    pats = mf.bump(t, CUES["pat1"] - 0.03, 0.24) + mf.bump(t, CUES["pat2"] - 0.03, 0.24)
-    pose["squash"] = pose.get("squash", 0.0) + 0.012 * pats
+    pats = mf.bump(t, CUES["pat1"] - 0.06, 0.24) + mf.bump(t, CUES["pat2"] - 0.06, 0.24)
+    pose["squash"] = pose.get("squash", 0.0) + 0.015 * pats
 
     # His face: wonder at the Earth; at the rumble, a hungry look at his tummy; tender as he
     # looks at the seed; then a smile, his eyes shut quickly from below and his head tipped,
     # held until the glint; two frames after it his eyes open wide, and his ears go up.
-    hungry = fx.smooth(t, rumble + 0.04, 0.25) * (1.0 - fx.smooth(t, 2.20, 0.25))
-    tender = fx.smooth(t, 2.20, 0.25) * (1.0 - fx.smooth(t, CUES["smile"] - 0.08, 0.10))
-    smile = fx.smooth(t, CUES["smile"] - 0.07, 0.10) * (1.0 - fx.smooth(t, glint + 0.08, 0.07))
-    alert = fx.smooth(t, glint + 0.09, 0.08)
+    hungry = fx.smooth(t, rumble + 0.04, 0.25) * (1.0 - fx.smooth(t, 2.12, 0.25))
+    tender = fx.smooth(t, 2.12, 0.25) * (1.0 - fx.smooth(t, CUES["smile"] - 0.08, 0.10))
+    smile = fx.smooth(t, CUES["smile"] - 0.07, 0.10) * (1.0 - fx.smooth(t, glint + 0.02, 0.06))
+    alert = fx.smooth(t, glint + 0.03, 0.06)
     pose = moves.face(pose, "wonder", max(0.0, 1.0 - hungry - tender - smile - alert))
     pose = moves.face(pose, "hungry", hungry)
     pose = moves.face(pose, "tender", tender)
     pose = moves.face(pose, "happy", smile)
     pose = moves.face(pose, "wonder", alert)
-    tipped = fx.smooth(t, CUES["smile"] - 0.07, 0.14) * (1.0 - fx.smooth(t, glint + 0.08, 0.22))     # his head comes upright more slowly than his eyes open
+    tipped = fx.smooth(t, CUES["smile"] - 0.07, 0.14) * (1.0 - fx.smooth(t, glint + 0.03, 0.14))     # his head comes upright a little more slowly than his eyes open
     pose["head_tilt"] = pose.get("head_tilt", 0.0) + 9.0 * tipped + 1.2 * math.sin(2.0 * math.pi * t / 6.7 + 1.0)
     pose["head_nod"] += 3.0 * smile * (1.0 - alert) - 3.0 * alert + PATTED * pats    # his head comes up a little as his eyes open
-    up = fx.smooth(t, glint + 0.12, 0.12)
+    up = fx.smooth(t, glint + 0.05, 0.10)
     pose["ears"] = tuple((o - 12.0 * up, b - 14.0 * up) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
 
     # Blinks: one early in the long look, and one as his eyes drop to his tummy.
@@ -228,20 +245,25 @@ def _turning(a, b):
 
 
 def _sky(stage):
-    """The Earth where this shot wants it: the sky turned about him, so that the same face of it
-    shows, lit the same way, and its light comes from there."""
+    """The Earth where this shot wants it: the sky turned about him, so that the face of it S10
+    and S13 show is the face turned to him, lit the same way, and its light comes from there.
+    Its land is drawn dry, as theirs is."""
     import bpy
-    from kit.stage import _aim
+    from kit.stage import _aim, colour
     way = _way(EARTH_BEARING, EARTH_UP)
     turn = np.eye(4)
     turn[:3, :3] = _turning(sky.EARTH, way)
     ball = stage.kept["set"]["earth"]
     ball.location = tuple(way * sky.FAR)
-    ball.rotation_euler = props._matrix(turn @ props._turn(23.0, 0.0, 200.0)).to_euler()
+    ball.rotation_euler = props._matrix(turn @ props._turn(23.0, 0.0, SPIN)).to_euler()
     ball.scale = (EARTH_WIDE,) * 3
+    green = np.array(colour(sky.GREEN))
     for node in ball.material_slots[0].material.node_tree.nodes:
         if node.bl_idname == "ShaderNodeVectorMath" and node.operation == "DOT_PRODUCT":
             node.inputs[1].default_value = tuple(float(v) for v in turn[:3, :3] @ props._unit(sky.DAY))
+        for socket in node.inputs:                                # its forests, drawn as dry land
+            if socket.type == "RGBA" and not socket.is_linked and np.allclose(np.array(socket.default_value), green, atol=1e-4):
+                socket.default_value = colour(EARTH_LAND)
     _aim(bpy.data.objects["Earthlight"], tuple(way * 100.0), (0.0, 0.0, 0.0))
 
 
@@ -389,8 +411,11 @@ def _darken(stage):
 
 def dress(stage):
     import bpy
-    stage.kept["helmet"] = props.helmet(stage)
+    helmet = stage.kept["helmet"] = props.helmet(stage)
     stage.kept["capsule"] = props.capsule(stage)
+    for key in ("segments", "words", "chin"):                     # the readout, down on the collar's top
+        x, y, z = helmet[key].location
+        helmet[key].location = (x, y, z - READOUT_DOWN)
     _sky(stage)
     _darken(stage)
     for name, thing in stage.kept["set"]["crown"].items():
@@ -427,7 +452,7 @@ def _seat(stage, helmet, t):
         turn[:3, :3] = body[:3, :3] @ props._about(axis, FOLLOW * angle)
     else:
         turn[:3, :3] = body[:3, :3]
-    put = props._moved(*head[:3, 3]) @ turn @ props._moved(*props.SEAT)
+    put = props._moved(*head[:3, 3]) @ turn @ props._moved(*np.add(props.SEAT, (0.0, 0.0, HELMET_UP)))
     helmet["helmet"].matrix_world = props._matrix(put)
     pack = props._np(helmet["pack"].matrix_world)
     a = (pack @ np.r_[props.OUTLET, 1.0])[:3]
@@ -482,11 +507,12 @@ def _glint(stage, helmet, t):
 
 def _hug(stage, capsule, t=None):
     """The capsule held to his chest by his far paw: where carry(how="chest") would have it if
-    both paws were on it, kept there by his body whatever his near paw is doing. Each pat
-    nudges it a few millimetres away from the paw, and it comes back: the pat has landed."""
+    both paws were on it, held HELD_AT up its glass, kept there by his body whatever his near
+    paw is doing. Each pat nudges it a few millimetres away from the paw, and it comes back:
+    the pat has landed."""
     body = props._np(stage.socket("body"))
     nudge = 0.0 if t is None else 0.007 * (mf.kick(t, CUES["pat1"], 14.0) + mf.kick(t, CUES["pat2"], 14.0))
-    put = body @ props._moved(-nudge, -0.341, 0.5 - 0.3874) @ props._moved(0.0, 0.0, -props.GRIP)
+    put = body @ props._moved(-nudge, -0.341, 0.5 - 0.3874) @ props._moved(0.0, 0.0, -HELD_AT)
     capsule["capsule"].matrix_world = props._matrix(put)
     stage.hide(capsule["capsule"], False)
 
@@ -514,6 +540,6 @@ def tick(stage, t):
     props.frost(stage, capsule, k=0.0)
     props.readout(stage, capsule, k=1.0)
     # The seed glows a little more than it does indoors, so that its green lies on his chest and
-    # paws under the collar; and a little more again for a moment as each pat lands.
-    pats = mf.kick(t, CUES["pat1"], 8.0) + mf.kick(t, CUES["pat2"], 8.0)
-    props.glow(stage, capsule, k=GLOW + 0.4 * pats)
+    # paws; and it glows up as each pat lands, and dies back.
+    pats = mf.kick(t, CUES["pat1"], 6.0) + mf.kick(t, CUES["pat2"], 6.0)
+    props.glow(stage, capsule, k=GLOW + 1.0 * pats)
