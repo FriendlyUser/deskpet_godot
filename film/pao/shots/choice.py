@@ -142,26 +142,25 @@ def act(t):
         pose[side] = a
     pose["bow"] = -2.0 + 6.0 * lower - 4.0 * hug
 
-    # Mouth wide over it, eyes locked on it, head back, as S05 left him; then his mouth closes,
-    # slowly, and he swallows nothing.
+    # Mouth wide over it, his head a little tipped back and his eyes locked on it, as S05 left
+    # him; then his mouth closes, slowly, and he swallows nothing. From this low camera his eyes
+    # alone, turned down to it, seem to look at us: his head does much of the look (s05.gaze),
+    # as far as it can without his chin on its ring, and his eyes the rest.
     closes = fx.smooth(t, c["closes"], 1.0)
     pose["mouth"] = 0.88 * (1.0 - closes)
     gulp = mf.kick(t, 2.3, 9.0)
     pose["head_squash"] = 0.04 * gulp
-    back = 1.0 - fx.smooth(t, 2.6, 0.5)                    # his head comes down from tipped back, after the seed, to look at it
-    pose["head_nod"] = -20.0 * back + 2.0 * gulp
     seed = s05.SEED_HELD + (np.array(s05.own(0.0, BACK - 0.40, 0.48 - props.GRIP + props.SEED)) - s05.SEED_HELD) * lower
-    seen = s05.gaze(dict(pose, head_nod=0.0), seed, head=0.3, most=6.0)
+    seen = s05.gaze(dict(pose, head_nod=0.0), seed, head=0.6, most=2.0, strong=1.8)
     pose["head_yaw"] = seen["head_yaw"]
-    pose["head_nod"] += seen["head_nod"] * (1.0 - back) + 4.0 * back
+    pose["head_nod"] = seen["head_nod"] + 2.0 * gulp - s05.TIPPED * (1.0 - lower)     # tipped back a little, as S05 left him, until he lowers it
     lx, ly = seen["look"]
-    ly = max(-2.1, ly - 0.07 * 16.0 * back)
     pose["head_nod"] -= 9.0 * mf.bump(t, 2.9, 0.45)         # his chin up a little as he gathers it in to him
 
     # The rumble: his eyes flick down to his belly, and back.
     _add(pose, rumble(t, c["rumble"]))
     flick = mf.hold(t, c["rumble"] + 0.12, c["rumble"] + 0.42, 0.06)
-    ly = ly * (1.0 - flick) - 2.1 * flick
+    ly = ly * (1.0 - flick) - 3.0 * flick
     pose["head_nod"] += 6.0 * flick                          # his eyes are already as far down as they go: his head dips with them
 
     # His ears droop as his mouth closes, and come up as he looks at it in his paws.
@@ -202,7 +201,8 @@ def act(t):
     pose["head_nod"] -= 10.0 * mf.bump(t, 5.55, 0.45)        # his head comes up off the glass before it turns
 
     # The burst: a start, eyes wide, pupils tiny, ears back; then, from the alarm, he curls over
-    # the seed, away from the window, his head tucked down on it and his eyes screwed shut.
+    # the seed, away from the window, his head tucked down on it, trembling, his eyes still wide
+    # (screwed shut, they read as asleep).
     scared = fx.smooth(t, c["crack"], 0.06) * (1.0 - fx.smooth(t, c["alarm"] + 0.1, 0.3))
     start = mf.kick(t, c["crack"], 8.0)
     pose["squash"] = -0.04 * start
@@ -238,23 +238,26 @@ def act(t):
     pose = moves.face(pose, "happy", on * (1.0 - gone))
     pose = moves.face(pose, "scared", 0.3 * turn)            # uneasy, as the pane creaks
     pose = moves.face(pose, "scared", scared)
-    pose = moves.face(pose, "effort", curl)
+    pose = moves.face(pose, "scared", curl)
     pose = moves.face(pose, "awe", call * 0.7)
     # His mouth: wide, and closing slowly; a little open, wary, from his head coming up off the
-    # glass to the burst (shut, the model's mouth smiles); a gasp at the burst, shut tight as he
-    # curls, open as he runs.
+    # glass to the burst (shut, the model's mouth smiles); a gasp at the burst, a little open as
+    # he curls, open as he runs.
     wary = fx.smooth(t, 5.5, 0.25) * (1.0 - fx.smooth(t, c["crack"], 0.1))
-    pose["mouth"] = 0.88 * (1.0 - closes) + 0.12 * wary + 0.4 * scared + 0.2 * call
-    # His lids: blinks now and then, shut in the hug, half open as he eyes his belly; wide open
-    # once the pane goes, and screwed shut as he curls.
+    pose["mouth"] = 0.88 * (1.0 - closes) + 0.12 * wary + 0.4 * scared + 0.16 * curl * (1.0 - call) + 0.2 * call
+    # His lids: blinks now and then, shut in a smile in the hug, half open as he eyes his belly;
+    # wide open once the pane goes, and as he curls.
     calm = 1.0 - max(scared, curl)
     # Seen from below, eyes turned down look at the lens: his upper lids come down with them, as
-    # lids do, and still half shut in bliss as S05 left them.
-    down = 0.3 * max(0.0, -ly) / 2.1 * (1.0 - turn) * (1.0 - call) + 0.25 * flick
-    dreamy = 0.38 * (1.0 - fx.smooth(t, 0.35, 0.5))
-    lid = calm * max(moves.blinks(t + SINCE, seed=11), 0.75 * on * (1.0 - gone), 0.5 * sly, down, dreamy)
+    # lids do; and they open from the bliss S05 left them in as he stares at the seed.
+    down = 0.3 * max(0.0, -ly) / 3.0 * (1.0 - turn) * (1.0 - call) + 0.25 * flick
+    dreamy = 0.42 * (1.0 - fx.smooth(t, 0.1, 0.4))
+    # In the hug they shut as a smile shuts them, from below: drawn down from above as well, the
+    # lids drew two lines across each eye, and it read as a squint.
+    smile = on * (1.0 - gone)
+    lid = calm * (1.0 - smile) * max(moves.blinks(t + SINCE, seed=11), 0.5 * sly, down, dreamy)
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
-    pose["eyes"] = ((max(lu, lid), ll), (max(ru, lid), rl))
+    pose["eyes"] = ((max(lu, lid) * (1.0 - smile), max(ll, smile)), (max(ru, lid) * (1.0 - smile), max(rl, smile)))
     back_ears = 22.0 * max(scared, curl)
     _add(pose, dict(ears=((ears + 8.0 * back_ears / 22.0, ears + back_ears), (ears + 8.0 * back_ears / 22.0, ears + back_ears))))
     return pose
@@ -332,6 +335,7 @@ def fly_drawings(stage, t):
 
 def dress(stage):
     kept = stage.kept["set"]
+    s05.lower_table(stage)
     s05.cap_ring(stage)
     props.shoot(stage, kept["capsule"])
     stage.hide(kept["drawings"][0][0])
@@ -356,7 +360,9 @@ def tick(stage, t):
     s05.lantern(stage, burns, s05.swing(tau) + sway + lurch)
 
     # The pane: its cracks creep out from "creak" to "crack", and it bursts; the alarm.
-    loft.crack(stage, 0.3 + 0.7 * fx.smooth(t, c["creak"], c["crack"] - c["creak"]))
+    spread = fx.smooth(t, c["creak"], c["crack"] - c["creak"])
+    loft.crack(stage, 0.3 + 0.7 * spread)
+    s05.cracks(stage, spread)                               # and they glow brighter as they spread
     loft.burst(stage, t - c["crack"])
     loft.alarm(stage, t - c["alarm"])
     loft.iris(stage, 0.0)
@@ -392,3 +398,4 @@ def tick(stage, t):
     on = math.exp(-since / 8.0) if since >= 0.0 else 0.0
     loft._aim_at(call, tuple(s05.own(*CALL)), tuple(eyes(t) + np.array([0.0, 0.0, -0.1]) + s05.LEFT * (0.2 - 0.4 * fx.smooth(t, c["blink"], 0.3))))
     stage.lit(call, 900.0 * on)
+    s05.wet(stage, act(t))
