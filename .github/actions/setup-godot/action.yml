@@ -23,7 +23,7 @@ runs:
   steps:
     - name: Cache the Godot editor
       id: editor-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/godot-editor
         key: godot-editor-${{ inputs.version }}-${{ inputs.status }}-linux-x86_64
@@ -54,7 +54,7 @@ runs:
     - name: Cache the export templates
       id: templates-cache
       if: inputs.templates == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.local/share/godot/export_templates/${{ inputs.version }}.${{ inputs.status }}
         key: godot-templates-${{ inputs.version }}-${{ inputs.status }}

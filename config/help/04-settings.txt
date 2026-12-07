@@ -134,7 +134,7 @@ While a focus session runs, the break reminders wait, and the **Break reminders*
 ## Reminders and calendar
 A buddy can remind you of anything at a set time: in so many minutes from now, on a day at a time, or before an event of your own calendar. When something is due, a buddy hops and holds up a note saying what it is. The note stays until you answer it: **Done**; **In 10 min**, and it comes back then; **Open the link**, when the reminder has one (that answers it too); or **Turn reminders off**. Things due together are shown one after the other.
 
-Right-click a buddy > **Reminders and calendar...** opens the window (so does the button on this card). In it:
+Right-click a buddy > **Reminders and calendar...** opens the window (so does the button on this card). On a narrow screen, such as a phone's, it opens zoomed out so everything fits across it. The **−** and **+** buttons at the top zoom out and in (so does a pinch, or Ctrl and the mouse wheel), **Fit** fits it to the screen again, and whatever is wider than the screen scrolls left and right. In it:
 - **New reminder**: say what to be reminded of, and when. **Once, in so many minutes** and **Again and again, every so many minutes** count the minutes from now; one that repeats counts again from when you answered it. **On a day, at a time** is a date: click the day in the calendar first, then set the time, and whether it repeats (every day, every weekday, every week, month or year). **Link to open** is a web address the note can open for you.
 - **Calendar**: a month at a time, with a dot on each day that has something on it. Click a day to see what is on it; click it again for everything.
 - **Coming up**: what happens in the next 30 days, soonest first.

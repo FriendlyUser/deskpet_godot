@@ -291,6 +291,11 @@ func _build() -> void:
 	_status = StudioUI.note("")
 	saving.add_child(_status)
 
+	if not desktop:
+		# On a phone the page is scrolled with a finger, which its cards, switches and drop-downs
+		# used to keep to themselves. (On a computer the mouse wheel scrolls it, as before.)
+		StudioUI.let_fingers_scroll(self)
+
 
 ## The Petting and treats card: a switch for each of the features the player can switch off that
 ## this build has (see [method Features.player_switches]), each with a note on how it is used.

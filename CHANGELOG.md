@@ -1,5 +1,240 @@
 # Changelog
 
+## Unreleased: two fingers zoom the phone's Reminders window
+
+### Fixed
+- **On a phone, a pinch zooms the Reminders window.** Godot for Android reports a pinch as a
+  zoom gesture only when the project setting
+  `input_devices/pointing/android/enable_pan_and_scale_gestures` is on, and this project leaves
+  it off. So the pinch the window has listened for since it learnt to zoom never came in the
+  app: a pinch reached it only as two fingers' touches and moves, and since the change below it
+  scrolled the window by the two moves added together. Now the window follows two fingers
+  itself. Moved apart, they zoom it in; moved together, out; by as much as the distance between
+  them changes, from 50% to 200% as with − and +. What was between the fingers when the second
+  one landed stays there on the screen. After a pinch the zoom stays as the fingers left it, as
+  after − or +, until Fit.
+- **While two fingers are down, nothing else happens.** The window does not scroll with them,
+  and nothing under either finger is pressed, flipped, opened or picked. The button, switch,
+  day of the calendar, drop-down or list under the first finger lets go of it as when the window
+  scrolls (a list gets back the line it had), and the second finger's touch reaches nothing at
+  all. Two fingers moved side by side, or put down and lifted, do nothing: the zoom follows them
+  only once they have moved more than 8 apart or together on the screen, as far as a tap may
+  wander.
+
+### Not changed
+- **One finger** scrolls the window from wherever it lands, up, down and sideways, and a tap
+  does what it did.
+- **The project setting stays off.** Turned on, it would have changed the whole app, not just
+  this window: Godot would make every two-finger drag a pan gesture instead of two fingers' moves
+  (in the room, one over a mate could pet it, as a Mac's touchpad does), would not start a pinch
+  once one finger had begun to drag, and would still hand the second finger's touch to whatever
+  is under it.
+- **On a computer**, where the Reminders window is a window of its own, it does not follow
+  fingers. −, +, Fit, Ctrl with the mouse wheel, and a pinch on a trackpad zoom it as before.
+
+### Checked
+- Godot 4.8 RC 2. Seven new checks in the headless suite. Six are on the phone's window (412 by
+  892, fitted to 80%), with two fingers sent the way Android sends them with the setting off:
+  touches and moves for each finger, the first finger's copied as the mouse first. Two fingers
+  moved apart by 24 on the screen, from the + button and a day of the calendar, zoom the window
+  in from 80% to 88% about the point between them, and press neither. Moved together by 14,
+  from a line of the list of reminders and a drop-down, they zoom it out by as much; the
+  drop-down stays shut and the list keeps the line it had. Moved up the screen side by side,
+  from the switch and the + button, they neither scroll nor zoom it, and it stays fitted.
+  Afterwards one finger scrolls it as before and a tap flips the switch. The seventh checks that
+  on a computer the window does not zoom with two fingers. Without the fix five of the six phone
+  checks fail: neither pinch zooms, the + button is pressed (one step of zoom) and the day
+  picked, the drop-down opens, and the swipe side by side scrolls the window 377 of its units,
+  both fingers' 150 on the screen added together.
+
+### Not checked
+- **On a real phone, or the emulated one.** Android passes on the moves of two fingers each time
+  the point between them moves by a pixel or more (its `GestureDetector`), which a pinch does
+  nearly all the time, so the zoom should follow it smoothly; a perfectly even pinch would be
+  followed in steps. The emulated phone's test does not open the Reminders window.
+
+## Unreleased: a finger scrolls the phone's Reminders window from anywhere on it
+
+### Fixed
+- **On a phone, a finger scrolls the Reminders window wherever it lands.** It had the Settings
+  page's problem (below): the window is mostly cards, and its cards, the Reminders switch, its
+  buttons (the zoom's − and +, Fit, Close, each day of the calendar), drop-downs and lists all
+  kept a touch to themselves. So a swipe moved the window only from the gaps between the cards,
+  or from its scroll bar: in a phone-sized test (412 by 892, the window fitted to 80%), a touch
+  reached the window at 7% of it. Now those controls pass a touch on, as on the Settings page
+  (`StudioUI.let_fingers_scroll`), and it reaches the window at 96.5% of it. Only the form's two
+  text boxes and three number boxes still keep it.
+- **A swipe changes nothing.** It flips no switch, presses no button, picks no day in the
+  calendar and opens no drop-down. A list (Coming up, Your reminders, Calendars) keeps the line
+  it had picked, and the colour and sound shown under it stay those of that line, not of the
+  line the finger landed on.
+- **A tap may wander as far at any zoom.** Godot counts how far a finger has moved in the
+  window's own units, and the window is zoomed out to fit a phone (and can be zoomed from 50%
+  to 200%). The 8 units a finger may move before a tap becomes a swipe are now 8 on the screen
+  whatever the zoom (10 of the window's units at 80%, 4 at 200%), so a tap that wobbles a
+  little is still a tap when zoomed out.
+
+### Not changed
+- **On a computer**, where the Reminders window is a window of its own, it is built as before:
+  clicks, the mouse wheel, and Ctrl with the wheel do what they did.
+- **Zooming and scrolling sideways.** −, + and Fit zoom as before, and so does a pinch wherever
+  Godot reports one (see "Not fixed"). Zoomed in, the window still scrolls left and right, now
+  from wherever a finger lands.
+- **Text and number boxes.** Godot gives one the keyboard as soon as a finger lands on it (and
+  a number box's arrows count up or down then too), so a swipe that starts on one still does
+  not scroll the window.
+
+### Checked
+- Godot 4.8 RC 2. Ten new checks in the headless suite. Nine are on the phone's window, laid out
+  at 412 by 892 and touched the way Android touches it: a swipe of 150 on the screen that starts
+  on the switch, the + button, a day of the calendar, the blank part of a card, a drop-down or
+  the list of reminders scrolls the window as far each time, and flips, presses, picks and
+  opens nothing; a tap (and one that wanders 7 on the screen) still flips the switch, and a tap
+  picks a day and opens a drop-down; zoomed in to 130%, a swipe to the left from a card scrolls
+  the window sideways; a pinch on a card zooms it; the mouse wheel still scrolls it. The tenth
+  checks that on a computer the window's cards, buttons and lists still keep a click. Without
+  the fix six of the nine fail.
+
+### Not fixed
+- **A pinch does not zoom in the Android app, before or after this change.** Godot for Android
+  reports a pinch as one only when the project setting
+  `input_devices/pointing/android/enable_pan_and_scale_gestures` is on, and this project leaves
+  it off. So on a phone a pinch is just two fingers moving. Since this change both reach the
+  window, which scrolls by their two moves added together: not at all for an even pinch, and
+  following the moving finger when the other is still. −, + and Fit zoom on a phone.
+
+### Not checked
+- **On a real phone, or the emulated one.** The emulated phone's test does not open the
+  Reminders window.
+
+## Unreleased: a finger scrolls the phone's Settings page from anywhere on it
+
+### Fixed
+- **On a phone, a finger scrolls the Settings page wherever it lands.** The page is about seven
+  screens long and nearly all cards. Godot hands a touch to the control under the finger and
+  then on up to the page, but stops at the first control set to keep it, and cards, switches,
+  buttons, drop-downs and lists all start that way. So a swipe moved the page only from the
+  thin gaps between cards, or from the scroll bar: in a phone-sized test, a touch reached the
+  page at 2% of it. The automatic test on the emulated phone showed the same: its swipes on
+  cards did nothing, and it had been skipping the step that adds a character since late
+  November. Now those controls pass a touch on to the page (`StudioUI.let_fingers_scroll`), and
+  it reaches the page at 99% of it. The one thing left that keeps it is the text box of the
+  break reminder's message.
+- **A swipe changes nothing.** Once the finger has moved 8 units (about 8 dp, how far Android
+  itself lets a tap wander), the page scrolls, and Godot tells a switch or button under the
+  finger that it is no longer being pressed: lifting the finger flips no switch and presses no
+  button. A drop-down now opens when the finger is lifted, not when it lands, so a swipe that
+  starts on one scrolls the page instead of opening its list. The list of your own sounds picks
+  the line under a finger as soon as it lands, so it is given back the line it had once the
+  page starts to scroll (otherwise **Remove**, which does not ask, would delete another sound).
+- **A tap does what it did**, even one that wanders a few units: it flips the switch, presses
+  the button, or opens the drop-down.
+
+### Not changed
+- **On a computer.** The Studio's Settings tab, and the small Settings window, are built as
+  before: the mouse clicks and the wheel do what they did. Only a page made for fingers (a
+  phone, the web build, a Steam Deck in gaming mode, or `--inside`) gets the change. There, a
+  drop-down clicked with a mouse opens as the button comes up.
+- **The text box of a break reminder's message.** Godot gives it the keyboard as soon as a
+  finger lands on it, whatever the finger does next, so a swipe that starts there still does
+  not scroll the page.
+
+### Checked
+- Godot 4.8 RC 2. Eight new checks in the headless suite. Seven are on the phone's page, laid
+  out at 400 by 800 and touched the way Android touches it (a copy of the touch as the mouse
+  button first, then the touch and the drags): a swipe of 150 that starts on a switch, on the
+  blank part of a card, on a drop-down and on the list of sounds scrolls the page by 150 each
+  time, and flips, opens and picks nothing; a tap (and one that wanders 6 units) still flips a
+  switch; a tap opens a drop-down; the mouse wheel still scrolls the page. The eighth checks
+  that on a computer the page's cards, buttons and lists still keep a click, and its drop-downs
+  open as the button goes down. Without the fix, four of the seven fail: the page's controls
+  keep the touch, all four swipes scroll the page by 0, and the one on the drop-down opens it.
+- The automatic test on the emulated phone swipes up from **Wander around**, and fails unless
+  the page moves by more than 400 pixels and the switch stays as it was.
+
+### Not checked
+- **On a real phone.** This is known from Godot's source, the headless suite and the emulated
+  phone's swipe, not yet from a real finger.
+
+## Unreleased: the Reminders window fits a phone's screen
+
+### Fixed
+- **On a phone the calendar was cut off**: its Sunday column and the **Today** button were past
+  the right-hand edge of the screen, and so was the right side of every card. The widest card
+  needs about 520 points across, and a phone has 360 to 412; the window could only scroll up
+  and down, so the rest was lost.
+
+### New
+- **The Reminders window fits the screen.** It opens zoomed out just enough for every card to fit
+  across (80% on a 412-point phone; never zoomed out on a computer's window, where it fits as it
+  is), and stays fitted when the phone is turned.
+- **Zoom and scroll.** **−** and **+** at the top of the window zoom out and in (from 50% to 200%),
+  with the zoom shown between them; a pinch does the same on a touch screen, and so do Ctrl and
+  the mouse wheel. **Fit** fits it to the screen again. A zoom chosen by hand stays when the
+  screen turns. What is still wider than the screen now scrolls left and right as well as up
+  and down. The new labels are in all eight languages (the translations written with an AI
+  model, like the rest of them).
+
+### Checked
+- On Godot 4.8 RC 1: the headless checks (8 new: the window on a 412 by 892 screen wants 518 points across and fits at 80%,
+  fills the screen, scrolls sideways, zooms in by hand, keeps that zoom when turned, needs no
+  zooming out when it is wide enough, and zooms by a pinch within 50% to 200%), with every label
+  listed and translated.
+- The app inside a phone-sized room (`--inside`), with screenshots: the calendar cut off before,
+  whole after at 80%, and at 130% scrolled to the right.
+## Unreleased: the automatic builds use the current versions of GitHub's actions
+
+### Changed
+- **The workflows' actions are on their current major versions** (`build.yml`, `mobile.yml`
+  and `.github/actions/setup-godot`). The old ones were written for Node.js 20, which GitHub is
+  taking off its runners: every run warned that they were being made to run on Node.js 24, and
+  that `setup-java` v4 gets no more updates. Nothing about the app changes.
+
+  | Action | Was | Now |
+  | --- | --- | --- |
+  | `actions/checkout` | v4 | v7 |
+  | `actions/cache` | v4 | v6 |
+  | `actions/setup-java` | v4 | v6 |
+  | `actions/setup-python` | v5 | v7 |
+  | `actions/upload-artifact` | v4 | v7 |
+  | `actions/download-artifact` | v4 | v8 |
+  | `actions/upload-pages-artifact` | v3 | v5 |
+  | `actions/deploy-pages` | v4 | v5 |
+  | `softprops/action-gh-release` | v2 | v3 |
+
+  `reactivecircus/android-emulator-runner` v2 and `game-ci/steam-deploy` v3 were current already.
+- **No step had to change.** What the new versions do differently, and why it does not touch
+  these workflows:
+  - `checkout` keeps its login in a file of its own rather than in `.git/config` (v6), and
+    refuses a fork's pull request under `pull_request_target` or `workflow_run` (v7). No job
+    pushes, `git checkout export_presets.cfg` needs no login, and neither trigger is used here.
+  - `cache` keeps the same keys and paths, so Godot and its export templates come from the
+    cache as before.
+  - `download-artifact` puts a single artifact downloaded *by ID* straight into `path` (v5), and
+    fails the job when a download's checksum is wrong, where it used to warn (v8). The workflows
+    download by name, or by pattern with `merge-multiple`, which land where they did.
+  - `upload-artifact` can upload a lone file unzipped (v7), only when asked to, so every artifact
+    keeps its name and is still a zip. Files whose names start with a dot were already left out.
+  - `upload-pages-artifact` leaves out files whose names start with a dot (v4); the page for
+    GitHub Pages has none. It and `deploy-pages` go together and moved together.
+  - `setup-java` no longer turns Java compiler messages into annotations unless asked to
+    (v6.3), so the Android build's log stays the only place they appear.
+  - `action-gh-release`, run again for a tag that already has a release, writes the release's
+    notes afresh, over anything typed into them by hand. `build.yml` says so beside it.
+
+### Checked
+- The Build workflow on the pull request: the tests, the four desktop and web exports, the CPU
+  use on Windows and Linux (which downloads the packages the exports uploaded), the character
+  packs, and the Android build tried on an emulated phone. None of these actions warns any more.
+- The Mobile apps workflow, run by hand for Android: the artifact still holds
+  `BuddyStudioDesktop-android.apk` and `BuddyStudioDesktop-android.aab`.
+
+### Not checked
+- **The jobs a pull request skips**: the GitHub Release (only for a `v*` tag), the Steam upload
+  (only for a `v*` tag, with `STEAM_APP_ID` set) and the GitHub Pages deploy (only on `main`,
+  with `DEPLOY_WEB_TO_PAGES`). They use the new versions, but no run has tried them yet.
+- **The iOS half of the Mobile apps workflow**, which was not run.
+
 ## Unreleased: the Android app's code is shrunk, and build number 5
 
 ### Changed

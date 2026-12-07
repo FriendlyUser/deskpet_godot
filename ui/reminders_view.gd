@@ -31,6 +31,18 @@ extends Control
 ##   box) and what it does to catch the eye (a happy hop, out of the box), with "Try it now" (see
 ##   [Reminders], "Who says it, and how").
 ##
+## [b]Small screens.[/b] The cards are laid out side by side where there is room, one under another
+## where there is not; even so, the widest card needs about 520 points across, more than a phone
+## has. So the window starts zoomed out just enough for every card to fit across the screen
+## ([method fit]), and stays fitted as the screen turns. The player can zoom with the buttons at
+## the top (smaller, bigger, fit), by pinching on a touch screen, or with Ctrl and the mouse wheel;
+## once they have, the zoom stays as they left it until "Fit". Whatever is still wider than the
+## screen scrolls left and right, as everything scrolls up and down. On a phone a finger scrolls
+## it from wherever it lands, a card, a switch, a button, a drop-down or a list, and a swipe
+## presses, opens and picks nothing (see [method StudioUI.let_fingers_scroll]); only the text and
+## number boxes keep a touch to themselves. Two fingers zoom it about the point between them
+## (moved apart or together), scroll nothing, and press, open and pick nothing either.
+##
 ## Everything is kept by the [ReminderBook] of the app's [Reminders], and shows here as soon as
 ## it changes.
 
@@ -55,6 +67,14 @@ var shown_year := 2000
 var shown_month := 1
 ## The day picked in the calendar (a day number, see [method IcsReader.day_number]), or -1.
 var picked_day := -1
+## How big everything in the window is drawn: 1 as designed, less to zoom out (see "Small screens").
+var zoom := 1.0
+## The least and the most it can be, and how much one press of a button changes it.
+const ZOOM_LEAST := 0.5
+const ZOOM_MOST := 2.0
+const ZOOM_STEP := 1.15
+## The zoom shown, as a percentage.
+var zoom_label: Label
 
 var master_switch: CheckButton
 var month_label: Label
@@ -102,6 +122,33 @@ var who_status: Label
 ## The colour picker of "Custom colour...", while its dialog is open (null otherwise).
 var colour_picker: ColorPicker
 var _scroll: ScrollContainer
+# Everything inside the scrolling part (its width is what has to fit across the screen).
+var _content: Control
+# True while the zoom follows the screen (see fit()); false once the player zoomed by hand.
+var _fitting := true
+# True where a finger scrolls the window from wherever it lands (see _build()).
+var _for_fingers := false
+# The fingers on the screen where _for_fingers (see _fingers_input()): where each is, by its
+# index, in the viewport's units.
+var _fingers := {}
+# The fingers whose touches are kept from the window's controls: those that land while another
+# is down. And whether Godot's copy of a finger as the mouse is kept from them too.
+var _held_back := {}
+var _mouse_held_back := false
+# True from the moment a second finger lands until the last one is lifted.
+var _pinching := false
+# The two fingers the zoom follows (their indices), how far apart they were when they started
+# and the zoom then, the point between them then (in the viewport's units), and the point of the
+# window that was there (in its own units, counted from the top left of all that scrolls).
+var _pinch_pair: Array = []
+var _pinch_span := 0.0
+var _pinch_zoom := 1.0
+var _pinch_middle := Vector2()
+var _pinch_spot := Vector2()
+# True once the fingers have moved apart or together by more than the slop (see _pinch()).
+var _pinch_moved := false
+# True while the zoom has yet to catch up with the fingers' latest moves (see _pinch()).
+var _pinch_due := false
 
 var _loading := false
 var _minutes_row: Control
@@ -148,6 +195,9 @@ func _ready() -> void:
 	add_child(_timer)
 	_timer.start()
 	refresh()
+	# Fitted to the screen once the cards know how wide they want to be, and again as it changes.
+	get_viewport().size_changed.connect(_on_area_changed)
+	fit.call_deferred()
 
 
 func _now() -> int:
@@ -163,10 +213,12 @@ func _build() -> void:
 	add_child(back)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# (Left and right too: what is still too wide for the screen can be scrolled to.)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	add_child(scroll)
 	_scroll = scroll
 	var margin := MarginContainer.new()
+	_content = margin
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 12)
@@ -184,7 +236,20 @@ func _build() -> void:
 			keeper.set_on(on))
 	main.add_child(master_switch)
 	main.add_child(StudioUI.note(Labels.text("settings.reminders_note")))
-	StudioUI.button_row(main).add_child(StudioUI.button(Labels.text("remind.close"), func() -> void: close_requested.emit()))
+	var buttons := StudioUI.button_row(main)
+	var smaller := StudioUI.button("−", func() -> void: set_zoom(zoom / ZOOM_STEP))
+	smaller.tooltip_text = Labels.text("remind.zoom_out")
+	buttons.add_child(smaller)
+	zoom_label = StudioUI.label("100%")
+	zoom_label.custom_minimum_size = Vector2(48, 0)
+	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	buttons.add_child(zoom_label)
+	var bigger := StudioUI.button("+", func() -> void: set_zoom(zoom * ZOOM_STEP))
+	bigger.tooltip_text = Labels.text("remind.zoom_in")
+	buttons.add_child(bigger)
+	buttons.add_child(StudioUI.button(Labels.text("remind.zoom_fit"), fit))
+	buttons.add_child(StudioUI.button(Labels.text("remind.close"), func() -> void: close_requested.emit()))
 
 	_build_calendar(left)
 	_build_options(left)
@@ -192,6 +257,207 @@ func _build() -> void:
 	_build_coming(right)
 	_build_own(right)
 	_build_calendars(right)
+
+	# On a phone (and wherever else the window is a layer over the room) a finger scrolls the
+	# window from wherever it lands, not only from the gaps between the cards.
+	if Platform.inside_window():
+		_for_fingers = true
+		StudioUI.let_fingers_scroll(scroll)
+		# A swipe that starts on a list gives it back the line it had picked (the list picked the
+		# one under the finger as it landed): the colour and the sound shown under the list go
+		# back with it.
+		scroll.scroll_started.connect(_show_looks)
+
+
+# ---- Zooming ------------------------------------------------------------------------------------
+
+## The zoom at which every card fits across the screen: at most 1 (never bigger than designed),
+## and at least [constant ZOOM_LEAST] (on a screen narrower still, the rest scrolls).
+func fit_zoom() -> float:
+	var needed := _content.get_combined_minimum_size().x if _content != null else 0.0
+	var across := _area().x
+	if needed <= 0.0 or across <= 0.0:
+		return 1.0
+	return clampf(across / needed, ZOOM_LEAST, 1.0)
+
+
+## Zooms so every card fits across the screen, and keeps it so as the screen changes (it turns,
+## or the window is made narrower), until the player zooms by hand.
+func fit() -> void:
+	_fitting = true
+	zoom = fit_zoom()
+	_apply_zoom()
+
+
+## Zooms to [param wanted] (1 = as designed), within [constant ZOOM_LEAST] and [constant
+## ZOOM_MOST], and keeps it there whatever the screen does (until [method fit]).
+func set_zoom(wanted: float) -> void:
+	_fitting = false
+	zoom = clampf(wanted, ZOOM_LEAST, ZOOM_MOST)
+	_apply_zoom()
+
+
+## True while the zoom follows the screen (see [method fit]).
+func fitting() -> bool:
+	return _fitting
+
+
+# The size of the screen (inside a room) or the window the view fills, in its own units.
+func _area() -> Vector2:
+	return get_parent_area_size()
+
+
+func _apply_zoom() -> void:
+	# The view is drawn [zoom] times its size, so it is made 1/zoom of the space it fills.
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
+	scale = Vector2(zoom, zoom)
+	size = _area() / zoom
+	if _for_fingers:
+		# How far a finger may wander before it scrolls is counted in the window's own units,
+		# which are drawn [zoom] times as big: so that it stays the same on the screen.
+		_scroll.scroll_deadzone = roundi(StudioUI.TOUCH_SLOP / zoom)
+	if zoom_label != null:
+		zoom_label.text = "%d%%" % roundi(zoom * 100.0)
+
+
+func _on_area_changed() -> void:
+	if _fitting:
+		fit()
+	else:
+		_apply_zoom()
+
+
+## A pinch on a touch screen (or a trackpad), or Ctrl and the mouse wheel, zooms. (On a phone a
+## pinch comes as two fingers' touches and moves: see [method _fingers_input].)
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if _for_fingers and _fingers_input(event):
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMagnifyGesture:
+		set_zoom(zoom * (event as InputEventMagnifyGesture).factor)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).ctrl_pressed:
+		var wheel := (event as InputEventMouseButton).button_index
+		if wheel == MOUSE_BUTTON_WHEEL_UP or wheel == MOUSE_BUTTON_WHEEL_DOWN:
+			set_zoom(zoom * ZOOM_STEP if wheel == MOUSE_BUTTON_WHEEL_UP else zoom / ZOOM_STEP)
+			get_viewport().set_input_as_handled()
+
+
+# Two fingers on a phone zoom the window. Godot for Android hands a pinch over only as the two
+# fingers' touches and moves: it makes a magnify gesture of them only where the project setting
+# input_devices/pointing/android/enable_pan_and_scale_gestures is on, and this project leaves it
+# off, as it would also turn every two-finger drag in the app into a pan gesture. So the window
+# follows the fingers itself, here, before any control sees them. Returns true for an event the
+# window's controls are not to see: from the moment a second finger lands until the last one is
+# lifted, they see no new touch and no move, so the window does not scroll and nothing under the
+# fingers is pressed, opened or picked. A finger they did see land, they see lifted.
+func _fingers_input(event: InputEvent) -> bool:
+	var touch := event as InputEventScreenTouch
+	if touch != null:
+		_pinch()  # (first the zoom catches up with the fingers' moves so far, if it has not yet)
+		if touch.pressed:
+			var landed := not _fingers.has(touch.index)  # (not a long press of one already down)
+			_fingers[touch.index] = touch.position
+			if not _pinching and _fingers.size() < 2:
+				return false
+			if landed:
+				_held_back[touch.index] = true
+				if not _pinching:
+					_start_pinching()
+				_follow_pair()
+			return true
+		_fingers.erase(touch.index)
+		var held := _held_back.erase(touch.index)
+		if _pinching:
+			if not held:
+				# The first finger: its controls let go of it as of a touch called off, as Android
+				# calls off a drag that a pinch takes over. (So the window does not glide on as if
+				# flicked by the moves it had before the pinch.)
+				touch.canceled = true
+			if _fingers.is_empty():
+				_pinching = false
+			else:
+				_follow_pair()
+		return held
+	var drag := event as InputEventScreenDrag
+	if drag != null:
+		if _fingers.has(drag.index):
+			_fingers[drag.index] = drag.position
+		if _pinching and not _pinch_due:
+			# Android passes on the moves of all the fingers at once, one after another: the zoom
+			# follows them once they are all in, at the end of the frame (or sooner, when a finger
+			# lands or is lifted), not between one finger's move and the other's.
+			_pinch_due = true
+			_pinch.call_deferred()
+		return _pinching
+	if event.device != InputEvent.DEVICE_ID_EMULATION:
+		return false
+	# Godot's copy of a finger as the left mouse button (that of the first finger down, until it
+	# is lifted): kept back as that finger's touches are.
+	var button := event as InputEventMouseButton
+	if button != null:
+		var held_button := _mouse_held_back
+		_mouse_held_back = button.pressed and _pinching
+		return _mouse_held_back if button.pressed else held_button
+	return _pinching and event is InputEventMouseMotion
+
+
+# A second finger has landed. To the controls under the first one, a pinch is a swipe: a button
+# lets go of its press without acting, a drop-down does not open, and a list gets back the line it
+# had picked, as when the window starts to scroll (see StudioUI.let_fingers_scroll).
+func _start_pinching() -> void:
+	_pinching = true
+	_pinch_moved = false
+	_scroll.propagate_notification(NOTIFICATION_SCROLL_BEGIN)
+	_scroll.scroll_started.emit()
+
+
+# Takes the two fingers that have been down longest (the lowest indices) as the pinch's, and
+# measures from where they are now, at the zoom now: when a pinch begins, and whenever a finger
+# lands or is lifted during it. (With one finger left, nothing zooms until another lands.)
+func _follow_pair() -> void:
+	var down: Array = _fingers.keys()
+	down.sort()
+	_pinch_pair = down.slice(0, 2) if down.size() >= 2 else []
+	if _pinch_pair.is_empty():
+		return
+	var a: Vector2 = _fingers[_pinch_pair[0]]
+	var b: Vector2 = _fingers[_pinch_pair[1]]
+	_pinch_span = a.distance_to(b)
+	_pinch_zoom = zoom
+	_pinch_middle = (a + b) / 2.0
+	_pinch_spot = _local(_pinch_middle) + Vector2(_scroll.scroll_horizontal, _scroll.scroll_vertical)
+
+
+# The fingers of the pinch have moved: the window zooms by how much farther apart (or closer
+# together) they are than when the pinch began, once that is more than a tap may wander, and what
+# was between them then stays there on the screen. Moved together, they leave it as it is.
+func _pinch() -> void:
+	if not _pinch_due:
+		return
+	_pinch_due = false
+	if _pinch_pair.size() < 2 or _pinch_span <= 0.0:
+		return
+	var a: Vector2 = _fingers[_pinch_pair[0]]
+	var b: Vector2 = _fingers[_pinch_pair[1]]
+	var span := a.distance_to(b)
+	if not _pinch_moved and absf(span - _pinch_span) <= StudioUI.TOUCH_SLOP:
+		return
+	_pinch_moved = true
+	set_zoom(_pinch_zoom * span / _pinch_span)
+	# The page learns how far it can scroll at its new size now rather than at the end of the
+	# frame, so that it can be scrolled there straight away.
+	_scroll.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	var to := _pinch_spot - _local(_pinch_middle)
+	_scroll.scroll_horizontal = roundi(to.x)
+	_scroll.scroll_vertical = roundi(to.y)
+
+
+# A point in the viewport's units, in the window's own (which the zoom draws bigger or smaller).
+func _local(point: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * point
 
 
 func _column(parent: Container, width: float) -> VBoxContainer:

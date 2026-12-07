@@ -98,9 +98,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -214,7 +214,7 @@ jobs:
           ls -la dist
 
       - name: Upload the Android app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-android-app
           path: |
@@ -252,7 +252,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -288,7 +288,7 @@ jobs:
           ls -la build/ios dist
 
       - name: Upload the Xcode project
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-ios-xcode-project
           path: dist/${{ env.GAME_NAME }}-ios-xcode-project.tar.gz
@@ -303,9 +303,9 @@ jobs:
     timeout-minutes: 45
     steps:
       # (For the scripts in .github/ios and .github/android/look.py.)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ env.GAME_NAME }}-ios-xcode-project
           path: project
@@ -446,7 +446,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/signing"
 
       - name: Upload the iOS app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-ios
           path: dist/*.ipa
@@ -473,7 +473,7 @@ jobs:
             "$RUNNER_TEMP/simulator/$GAME_NAME.app" try-ios
 
       - name: Upload the simulator's screenshot and log
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: try-ios
