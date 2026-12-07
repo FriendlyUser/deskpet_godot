@@ -28,7 +28,7 @@ from ..sets import vault
 FRAMES = 75
 SET = "vault"
 CUES = {"lid": 0.000, "yawn": 0.667, "rumble": 1.750, "pat1": 2.167, "pat2": 2.417, "rise": 2.500}
-STILLS = (0.17, 0.58, 1.17, 1.54, 1.9, 2.17, 2.75, 3.08)
+STILLS = (0.17, 0.58, 1.17, 1.62, 1.9, 2.17, 2.75, 3.08)
 
 # Where he lies, and where he sits: a little to his left of the pod's middle (towards us), so that
 # the paw nearer us can reach the rim when he gets up. He sits up about his hips, as anyone does,
@@ -386,28 +386,31 @@ def _breath(stage):
     return cloud
 
 
-# Where his breath comes out as the yawn ends, in the set (at his lips then, measured from the model
-# as he sits), and when; and how far it drifts: out to his right, which is to the left of the
-# picture, clear of his face as he turns his head that way, and up a little. It is gone in under half
-# a second, before it is far from his mouth: drifting for longer, it was a cloud apart from him as
-# he looked about. (Straight out in front of him is towards us, and from here a cloud there sat on
-# his cheek.)
-BREATH_AT = (0.128, -3.745, 1.155)
-BREATHES = 0.72                             # seconds after the yawn's cue that he breathes out
-DRIFTS = (-0.24, -0.08, 0.05)
+# Where his breath comes out, in the set (at his lips, measured from the model), and when: as the
+# yawn ends he glances to his right, and it comes out as his head is furthest round that way and
+# lowest. How far it drifts: on out the way he faces, to the left of the picture, and up a little,
+# quickly at first (DRIFT_RATE), so that it is clear of his face as he turns back the other way; it is
+# gone in under half a second, before it is far from his mouth. (Breathed out as his mouth closed,
+# with his head still sinking and turning, it rose across his eye: a glowing smudge on his face.
+# Drifting for longer, it was a cloud apart from him; and straight out in front of him is towards us,
+# and from here a cloud there sat on his cheek.)
+BREATH_AT = (-0.055, -3.75, 1.055)
+BREATHES = 0.85                             # seconds after the yawn's cue that he breathes out
+DRIFTS = (-0.14, -0.12, 0.04)
+DRIFT_RATE = 6.0                            # how quickly it slows: most of the way in a third of a second
 
 
 def _puff(stage, t):
-    """The breath cloud: out of his mouth, growing and rising a little, and gone in a second."""
+    """The breath cloud: out of his mouth, growing and rising a little, and gone in under half a second."""
     from mathutils import Matrix
     cloud = stage.kept["breath"]
     u = t - _at("yawn") - BREATHES
-    amount = mf.ramp(u, 0.0, 0.08) * (1 - mf.ramp(u, 0.16, 0.26))
+    amount = mf.ramp(u, 0.0, 0.08) * (1 - mf.ramp(u, 0.14, 0.22))
     stage.hide(cloud, amount <= 0.0)
     if amount <= 0.0:
         return
     size = 0.04 + 0.12 * (1 - math.exp(-3.0 * max(u, 0.0)))
-    at = np.asarray(BREATH_AT) + np.asarray(DRIFTS) * (1 - math.exp(-2.5 * max(u, 0.0)))
+    at = np.asarray(BREATH_AT) + np.asarray(DRIFTS) * (1 - math.exp(-DRIFT_RATE * max(u, 0.0)))
     eye = np.asarray(CAMERA["at"], float)
     toward = eye - at
     toward /= np.linalg.norm(toward)
