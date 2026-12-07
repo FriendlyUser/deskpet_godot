@@ -619,17 +619,17 @@ def _state(stage, power_=1.0, frost_=1.0, lid_=0.0, vapour_=-1.0, door_=0.0, lam
 
 
 VIEWS = {
-    "readout": dict(at=(2.11, -3.52, 1.3), look=(0.75, -2.75, 1.02), lens=35, pao=_lying(),
-                    do=lambda stage, t: _state(stage, frost_=0.88)),
-    "face": dict(at=(0.1, -3.75, 2.25), look=(0.0, -2.75, 1.05), lens=50, pao=_lying(),
-                 do=lambda stage, t: _state(stage, frost_=0.45)),
-    "wake": dict(at=(0.7, -5.6, 1.55), look=(0.0, -2.8, 1.05), lens=32, pao=dict(acting.clip("sit")(0.0), **PLACES["sit"]),
-                 t=1.2, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
-    "rows": dict(at=(7.3, -5.6, 3.9), look=(-1.0, 1.0, 0.6), lens=20, pao=_lying(),
+    "readout": dict(at=(2.11, -3.52, 1.3), look=(0.75, -2.75, 1.02), lens=35, focus=PLACES["readout"]["at"], blur=2.0, pao=_lying(),
+                    do=lambda stage, t: _state(stage, frost_=0.8)),
+    "face": dict(at=(0.05, -3.2, 2.1), look=(0.0, -2.75, 1.1), lens=45, pao=_lying(),
+                 do=lambda stage, t: _state(stage, frost_=0.74)),
+    "wake": dict(at=(0.9, -5.9, 2.0), look=(0.0, -2.6, 1.0), lens=30, pao=dict(acting.clip("sit")(0.0), **PLACES["sit"]),
+                 t=1.6, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
+    "rows": dict(at=(1.4, -5.75, 3.8), look=(-0.2, 1.0, 0.4), lens=22, pao=_lying(),
                  do=lambda stage, t: _state(stage)),
     "door": dict(at=(0.45, 1.5, 1.35), look=(0.0, 6.5, 2.1), lens=26,
                  pao=dict(arm_l=mf.arm(70, 40, 0, 10), arm_r=mf.arm(70, 40, 0, 10), **PLACES["door"]),
                  do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0, door_=0.5)),
-    "dark": dict(at=(7.3, -5.6, 3.9), look=(-1.0, 1.0, 0.6), lens=20, pao=_lying(),
+    "dark": dict(at=(1.4, -5.75, 3.8), look=(-0.2, 1.0, 0.4), lens=22, pao=_lying(),
                  do=lambda stage, t: _state(stage, power_=0.0)),
 }
