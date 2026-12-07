@@ -35,6 +35,7 @@ needs them.
     python3 film/make.py hello sets      # the sets and props, and Forma's own picture of each
     python3 film/make.py hello tour room # a set alone, from each view it names
     python3 film/make.py hello stills    # the moments each shot names, on one sheet
+    python3 film/make.py hello frames wave 12 40   # chosen frames of one shot, by number
     python3 film/make.py hello rough     # one frame in three, small, with sound: a rough cut
     python3 film/make.py hello draft     # every frame at half size, with sound
     python3 film/make.py hello all       # the film: sound, every frame, the cut, the thumbnail

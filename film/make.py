@@ -11,6 +11,7 @@
       sets      the film's sets and props, made by Forma, and a picture of each
       tour      a set alone, from each view its module names: tour vault      (draft)
       stills    the moments each shot names, and all of them on one sheet     (draft)
+      frames    chosen frames of one shot, by number: frames helmet 92 100   (draft)
       sheet     the frames of a shot rendered so far, a dozen on a sheet      (rough)
       rough     one frame in three, small, joined with the sound: a rough cut (rough)
       draft     every frame at half size, joined with the sound               (draft)
@@ -81,6 +82,8 @@ def main():
         return 0 if args and args[0] in ("-h", "--help") else 2
     name, step = args[0], args[1]
     how, names = options(args[2:])
+    numbers = [int(n) for n in names if n.isdigit()] if step == "frames" else []
+    names = [n for n in names if not n.isdigit()] if step == "frames" else names
     from kit import check, cut, sets, shoot
     from kit.film import Film
     film = Film(name)
@@ -105,6 +108,13 @@ def main():
             print("  the sheet: %s" % path)
     elif step == "stills":
         print("  the sheet: %s" % shoot.stills(film, shots, how["look"] or "draft", keep=how["keep"]))
+    elif step == "frames":
+        if len(shots) != 1 or not numbers:
+            print("frames of which shot, and which frames? frames helmet 92 100 125")
+            return 2
+        paths = shoot.shoot(film, shots[0], how["look"] or "draft", only=numbers, keep=how["keep"])
+        for i in sorted(paths):
+            print("  frame %d (%.2f s): %s" % (i, i / 24, paths[i]))
     elif step in ("rough", "draft", "final"):
         look = how["look"] or step
         every = how["every"] or (3 if step == "rough" else 1)
