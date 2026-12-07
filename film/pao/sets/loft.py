@@ -14,7 +14,7 @@ his shoulder through the broken corner (VIEWS["hug"]). The lantern's gold falls 
 from above, so that his face over the seed is the room's bright place. Broad steps climb the -x
 wall to a deck 2.4 m up, right under Airlock 00 (props/hatch.forma, mounted under the crown and
 seen from below); on the deck stands the emergency locker, with the helmet and its pack in it,
-and a seventh drawing, of a panda in a helmet, pinned on its steel (PLACES["note"]).
+and a seventh drawing, the keepers' plan (a panda in a helmet), pinned on its steel (PLACES["note"]).
 
     lantern(stage, k, swing=0.0)    the lantern: 1 burning, 0 out; and how far it has swung on its chain, in degrees
     alarm(stage, t, k=1.0)          the red beacons round the hatch, turning, t seconds after they come on; k how strongly
@@ -292,9 +292,10 @@ def build(stage):
         top = _hung(y, z + high / 2, tilt)
         thing.matrix_world = Matrix(top.tolist())
         drawings.append((thing, top))
-    # And one more of the panda in his helmet, pinned on the locker's steel where a child could
-    # reach, a little over the helmet stencilled there: it says what the locker is for, to Pao.
-    note = stage.picture("loft_drawing_note", pictures.made("panda_helmet"), at=(0.0, 0.0, 0.0), wide=NOTE[3], turn=(0.0, 0.0, 0.0), glows=0.05)
+    # And one more, pinned on the locker's steel where a child could reach, a little over the
+    # helmet stencilled there: the keepers' plan for him (S08), the panda in his helmet with the
+    # shoot, the dotted line to the pod, and the Earth. It says what the locker is for, to Pao.
+    note = stage.picture("loft_drawing_note", pictures.made("plan"), at=(0.0, 0.0, 0.0), wide=NOTE[3], turn=(0.0, 0.0, 0.0), glows=0.05)
     high = max(v.co.y for v in note.data.vertices) * 2
     note.data.transform(Matrix.Translation((0.0, -high / 2, 0.0)))
     a = math.radians(NOTE[4])

@@ -7,10 +7,14 @@ up and pats the capsule, twice, and he smiles with his eyes shut. The pod's gold
 and catches the left edge of his visor; his eyes open and go to it, and his ears lift.
 
 Cheats, as a cinema cheats: the Earth is moved high into the sky behind the camera for this
-shot (the whole sky turned about him, so that the same face of it shows, lit the same way), so
-that the visor mirrors it over his brow and the black sky round it over his face; the crown's
-railing and mast cast no shadow across him; and the pod's blink reaches the visor from a lamp
-of the same gold set off to one side, where the glass can catch it.
+shot (the whole sky turned about him, so that the same face of it shows, lit the same way), and
+the visor's mirror is bent so that the Earth shows big on the upper curve of the glass, clear of
+his eyes, with the black sky round it over his face; the crown's railing and mast cast no
+shadow across him; the pod's blink reaches the visor from a lamp of the same gold set off to one
+side, where the glass can catch it; the helmet turns only a third of the way with his head, so
+that its collar stays off his chest; and the capsule is kept at his chest by his body, whatever
+his near paw is doing. The plain behind him, its boulders and the crown's steel are painted
+darker than the set has them, so that the dead Moon lies dark behind him and not pale.
 """
 import math
 
@@ -19,7 +23,7 @@ import numpy as np
 from kit import fx
 from kit.panda import mf
 
-from .. import moves, props, sky
+from .. import moves, props, sky, world
 from ..sets import moon
 
 FRAMES = 90
@@ -335,12 +339,40 @@ GLINT_FROM = 3.40                            # seconds: there from frame 82 on
 # across his face: here, where no shadow on the ground is seen, they cast none.
 UNSHADOWED = ("top_posts", "top_rails", "top_gate", "top_chain", "top_mast", "top_lamp", "top_dish", "top_cabinet", "top_aerial")
 
+# The dead Moon behind him, soft and dark. The low sun is behind the camera here, and would
+# light the plain and the crown's railing flat and pale behind his white fur; for this shot
+# they are only DARK as bright as the set has them, so that his face, the glass and the seed
+# are what we see.
+DARK = 0.3
+DARKENED = ("top_steel", "boulder")
+
+
+def _darken(stage):
+    """The plain, the boulders on it and the crown's steel, DARK as bright as the set paints
+    them. (The colours they had are kept, so that this can be done again with another DARK.)"""
+    import bpy
+    from kit.stage import colour
+    sockets = stage.kept.get("darkened")
+    if sockets is None:
+        sockets, ash = [], np.array(colour(world.ASH))
+        for node in bpy.data.materials["regolith"].node_tree.nodes:                   # the plain's own colour, times its dust
+            for socket in node.inputs:
+                if socket.type == "RGBA" and not socket.is_linked and np.allclose(np.array(socket.default_value), ash, atol=1e-4):
+                    sockets.append((socket, tuple(socket.default_value)))
+        for name in DARKENED:
+            socket = bpy.data.materials[name].node_tree.nodes["Principled BSDF"].inputs["Base Color"]
+            sockets.append((socket, tuple(socket.default_value)))
+        stage.kept["darkened"] = sockets
+    for socket, was in sockets:
+        socket.default_value = tuple(float(v) * DARK for v in was[:3]) + (1.0,)
+
 
 def dress(stage):
     import bpy
     stage.kept["helmet"] = props.helmet(stage)
     stage.kept["capsule"] = props.capsule(stage)
     _sky(stage)
+    _darken(stage)
     for name, thing in stage.kept["set"]["crown"].items():
         if name and name.startswith(UNSHADOWED) and hasattr(thing, "visible_shadow"):
             thing.visible_shadow = False
@@ -353,6 +385,7 @@ def dress(stage):
 
 def _redo(stage):
     _sky(stage)
+    _darken(stage)
 
 
 FOLLOW = 0.35                                # how much of his head's turning the helmet takes: it sits on his shoulders, and his head moves inside it

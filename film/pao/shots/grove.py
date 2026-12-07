@@ -49,7 +49,7 @@ EYE = (P[0] + FAR * math.sin(math.radians(SEEN_FROM)), P[1] + FAR * math.cos(mat
 EYE = (EYE[0], EYE[1], dome.ground(*EYE) + 0.55)            # a little below his eyes: slightly low
 LOOK = (P[0], P[1], dome.ground(*P) + 1.15)                  # room over his head for the throw
 FOCUS = 4.7                                 # on him: the tree, 26 m off, goes soft
-BLUR = 1.4                                  # wide open: the stalks behind him go soft, and he stands out from them
+BLUR = 0.6                                  # wide open: the stalks behind him go soft, and he stands out from them
 
 
 def camera(t):
@@ -330,7 +330,7 @@ STUMP = 0.42                                # how tall the stump is that the sta
 LEANS = 22.0                                # and how far the stalk leans out of it, towards his way: broken, and hanging by its splinters
 GOLD = _ray(-0.12, 0.80, 23.0)              # where the gold point is seen: high in the tree behind him, over his head, a little to our left
 GOLD_SIZE = 0.02                            # how big its glow is, as a part of the picture's width: soft, but clear
-KEY = 55.0                                  # the lantern's light on his face, in watts: faint
+KEY = 90.0                                  # the lantern's light on his face, in watts: faint
 MOTES = 260
 PUFF = 220                                  # the dust he raises as he sits
 SITS = _at(SAT)                             # when he lands
@@ -341,8 +341,10 @@ def _gold(t):
     flickering a little, as a flame does."""
     f = t * 24.0
     b1, b2, b3 = (CUES[k] * 24.0 for k in ("blink1", "blink2", "blink3"))
-    blink = lambda b: fx.smooth(f, b - 0.5, 0.5) * (1.0 - fx.smooth(f, b + 2.5, 1.5))     # on in the frame of its cue
-    k = max(blink(b1), 0.8 * blink(b2), fx.smooth(f, b3, 1.0))
+    # Each blink is on in the frame of its cue and dies over the next two or three, as a flame
+    # that has not caught. The second is shorter, so that it is dark again before the third.
+    blink = lambda b, dies: fx.smooth(f, b - 0.5, 0.5) * (1.0 - fx.smooth(f, b + 0.5, dies))
+    k = max(blink(b1, 2.5), 0.8 * blink(b2, 1.8), fx.smooth(f, b3 - 0.5, 0.5))
     return k * fx.flicker(t, seed=4, rate=5.0, depth=0.18) if k > 0.0 else 0.0
 
 

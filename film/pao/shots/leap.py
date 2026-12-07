@@ -9,12 +9,16 @@ over, hanging there, looking down and to the left at the pod's gold lamp. One ti
 the end, and the film ends on this picture.
 
 Cheats, as a cinema cheats. The Earth is moved to the upper middle and made about fifteen times
-as wide as it truly is, its day side turned towards us. The sun is brought round behind the
-camera on its right, low, to light his white fur; the Earth's light is made stronger, for a
-blue rim round him. The railing round the crown is taken away: the camera stands where it
-would be. The pod is brought up until its gold lamp just shows over the ring, low on the left,
-and the lamp is given a soft halo so that it reads on a phone. His leap rises as a leap does,
-but slows towards its top more than the Moon would let it, so that he hangs there to the end.
+as wide as it truly is, its day side turned towards us, and its land is drawn dry: here the
+Earth is blue, and green belongs to the seed. The sun is brought round behind the camera on
+its right, low, to light his white fur. The Earth's light is made stronger, and stronger again
+on him alone (Blender's light linking), for a blue rim round him that does not wash the ring.
+The railing round the crown is taken away, as the camera stands where it would be, and so is
+the plain beyond the ring, which would peep over it. The ring is painted darker, so that the
+foot of the frame stays quiet. The pod is brought up until its gold lamp just shows over the
+ring, low on the left, and only the lamp is kept, with a soft halo so that it reads on a phone:
+the ship itself would be behind the ring. His leap rises as a leap does, but slows towards its
+top more than the Moon would let it, so that he hangs there to the end.
 """
 import math
 
@@ -23,7 +27,7 @@ import numpy as np
 from kit import fx
 from kit.panda import METRE, mf
 
-from .. import moves, props, sky
+from .. import moves, props, sky, world
 from ..sets import moon
 
 FRAMES = 90
@@ -38,7 +42,7 @@ LOOKS = 30.0                                 # the bearing it looks along: out o
 PITCH = 20.0                                 # and how far up
 STANDS = 5.6                                 # how far out from the hatch it stands, on the same bearing: just short of the heavy ring
 LOW = 0.055                                  # how high its lens is over the steel: the ring's top is a little above it, and hides the plain
-ROLL = 0.0
+ROLL = -3.0                                  # tipped a little: the ridge runs down to the left, towards the pod
 ACROSS = 18.0 / LENS                         # half the frame's width, as a slope (a 36 mm film)
 UP = ACROSS * 9.0 / 16.0                     # and half its height
 
@@ -81,8 +85,8 @@ def camera(t):
 
 # ---------------------------------------------------------------- where things are in the frame
 
-EARTH = (0.67, 0.35)                         # the middle of the Earth, in the frame
-EARTH_HIGH = 0.67                            # and how much of the frame's height it fills
+EARTH = (0.67, 0.37)                         # the middle of the Earth, in the frame
+EARTH_HIGH = 0.65                            # and how much of the frame's height it fills: all of its circle shows
 POD_LAMP = (0.2, 0.86)                       # the pod's gold lamp: low on the left, just over the ring
 POD_FAR = 120.0                              # how far off it is
 
@@ -92,12 +96,13 @@ POD_FAR = 120.0                              # how far off it is
 FROM = (0.9, 1.3, 3.0)
 TOP = (0.65, 0.5, 3.8)
 BELLY = 92.0                                 # how high the middle of him is over his feet, in his units: he turns about it
-RISE = 2.05                                  # the leap's own seconds to its top
+RISE = 2.41                                  # the leap's own seconds to its top: frame 60
 SLOW = 0.12                                  # how fast the leap goes by the end, of its own speed: he hangs
-SLOWS = (1.2, 1.6)                           # when it starts to slow, and how long it takes to
-FACING = 45.0                                # how far he is turned from going left towards the camera
-OVER = 48.0                                  # how far he turns over at the end, in degrees, as we see it
+SLOWS = (1.9, 1.3)                           # when it starts to slow, and how long it takes to
+FACING = (55.0, 75.0)                        # how far he is turned from going left towards us: as he springs, and at the end
+OVER = 48.0                                  # how far he turns over at the end, in degrees, as we see it (anticlockwise)
 OVER_AT = (2.35, 1.4)                        # when he starts to, and how long it takes
+INTO = 16.0                                  # and how far he leans into the leap as he springs
 
 
 def _leap_time(t):
@@ -122,17 +127,19 @@ def _middle(t):
 
 def _turn(t):
     """How he is turned, as a 3 x 3 turn of his own model's directions into the set's, and the
-    pose's heading, yaw, lean and tip that make it: facing left and towards us, turned over
-    about the line from the camera to him as he hangs at the top."""
+    pose's heading, yaw, lean and tip that make it: facing left and towards us (more towards us
+    as he rises), leaning into the leap as he springs, and turned over as we see it, about the
+    line from the camera to him, as he hangs at the top."""
     ahead, right, up = _axes()
     flat = props._unit((ahead[0], ahead[1], 0.0))
     across = props._unit((right[0], right[1], 0.0))
-    face = -across * math.cos(math.radians(FACING)) - flat * math.sin(math.radians(FACING))
+    facing = math.radians(fx.mix(FACING[0], FACING[1], fx.smooth(t, 0.8, 2.4)))
+    face = -across * math.cos(facing) - flat * math.sin(facing)
     heading = math.degrees(math.atan2(face[0], -face[1]))
     h = math.radians(heading)
     axes = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])      # his model's directions as the set's
     put = np.array([[math.cos(h), -math.sin(h), 0.0], [math.sin(h), math.cos(h), 0.0], [0.0, 0.0, 1.0]]) @ axes
-    over = OVER * fx.smooth(t, OVER_AT[0], OVER_AT[1])
+    over = INTO * (1.0 - fx.smooth(t, 0.2, 1.1)) + OVER * fx.smooth(t, OVER_AT[0], OVER_AT[1])
     seen = props._unit(_middle(t) - _eye())
     roll = put.T @ props._about(-seen, over) @ put                           # turned over as we see it, in his own terms
     lean = -math.degrees(math.asin(max(-1.0, min(1.0, roll[1, 0]))))
@@ -147,28 +154,112 @@ def _to_model(t, p):
     return turn.T @ (np.asarray(p, float) - _middle(t))
 
 
-LOOK_AT = (0.24, 0.92, 2.4)                  # where his eyes go at the end, in the frame and how far off: down and to the left, the pod's way
+# Where he looks. Ahead, up and to his right (our left), where he is going, and up, into the
+# black, as he floats: each as his head's turn and nod there (a look up is a nod back), as
+# he is. Then down to the left, where the pod's light is: a place in the frame and how far
+# off, which he keeps his eyes on as he turns over.
+AHEAD = (-28.0, -14.0)
+ABOVE = (-12.0, -30.0)
+POD = (0.24, 0.92, 2.4)
 
 
-def _gaze(t, target, head=0.5):
-    """His head's turn and nod, and his eyes' look, for looking at a place, as he is turned."""
-    eyes = np.array([0.0, (196.0 - BELLY) * METRE, 0.05])
-    d = _to_model(t, target) - eyes
-    yaw = math.degrees(math.atan2(d[0], d[2]))
-    nod = -math.degrees(math.atan2(d[1], math.hypot(d[0], d[2])))
+def _gaze(t, target, head=0.55):
+    """His head's turn and nod, and his eyes' look, for looking at a place, as he is turned:
+    his head does `head` of it, his eyes the rest."""
+    if len(target) == 2:
+        yaw, nod = target
+    else:
+        eyes = np.array([0.0, (196.0 - BELLY) * METRE, 0.05])
+        d = _to_model(t, _seen(*target)) - eyes
+        yaw = math.degrees(math.atan2(d[0], d[2]))
+        nod = -math.degrees(math.atan2(d[1], math.hypot(d[0], d[2])))
     hy = max(-60.0, min(60.0, yaw * head))
     hn = max(-30.0, min(30.0, nod * head))
-    rest = (max(-40.0, min(40.0, yaw - hy)), max(-30.0, min(30.0, -(nod - hn))))
+    rest = (max(-40.0, min(40.0, yaw - hy)), max(-30.0, min(30.0, hn - nod)))
     return np.array([hy, hn, rest[0] * 0.07, rest[1] * 0.07])
+
+
+def _shift(t, start, eyes, head):
+    """How far a look has gone over to a new place, as numbers to blend _gaze's by: his eyes
+    first and quickly, his head after them and slower."""
+    return np.array([fx.smooth(t, start + 0.08, head)] * 2 + [fx.smooth(t, start, eyes)] * 2)
+
+
+SEES_POD = 1.54                              # when his eyes go to the pod: it blinks at frame 37, and the bell rings as his head comes round
+
+
+def _looks(t):
+    where = _gaze(t, AHEAD)
+    where = where + (_gaze(t, ABOVE) - where) * _shift(t, 0.42, 0.2, 0.6)
+    where = where + (_gaze(t, POD) - where) * _shift(t, SEES_POD, 0.1, 0.45)
+    return where
+
+
+# His arms: hugging the seed as he springs; floating up and a little out off it on their
+# springs as he rises, weightless, but never far from it and never up to his mouth; then
+# closing round it again, with a squeeze, and holding it.
+HUG = props.ARMS["chest"]["arm_l"]
+FLOAT = (-13.0, 62.0, 11.0, 19.0, 0.0)
+SQUEEZE = (-29.0, 69.0, 29.0, 16.0, 0.0)
+
+
+def _arm(t, late=0.0):
+    t = t - late
+    up = fx.smooth(t, 0.12, 0.75) * (1.0 - fx.smooth(t, 1.5, 0.55))
+    out = mf.mix(HUG, FLOAT, up)
+    return mf.mix(out, SQUEEZE, 0.8 * mf.bump(t, 1.85, 0.7))
+
+
+def _feet(t):
+    """His legs: stretched as he springs, the toes pointed; then paddling, slowly, in the air,
+    one foot and then the other, slower still at the end."""
+    stretch = 1.0 - fx.smooth(t, 0.05, 0.5)
+    k = fx.smooth(t, 0.25, 0.8) * (1.0 - 0.35 * fx.smooth(t, 2.6, 1.0))
+    a = 2.0 * math.pi * (t - 0.25) / 1.7 - 0.25 * max(0.0, t - 2.2)
+    out = []
+    for side in (1.0, -1.0):
+        s, c = side * math.sin(a), side * math.cos(a)
+        out.append((2.0 * k, (9.0 + 10.0 * s) * k - 6.0 * stretch, 10.0 * c * k - 3.0 * stretch, (10.0 + 16.0 * s) * k - 24.0 * stretch, 4.0 * k))
+    return tuple(out)
 
 
 def act(t):
     turn, heading, yaw, lean, tip = _turn(t)
     middle = _middle(t)
-    pose = dict(moves.alive(t, seed=7), at=tuple(middle - np.array([0.0, 0.0, BELLY * METRE])), heading=heading, stand=False,
-                pivot=BELLY, yaw=yaw, lean=lean, tip=tip, **props.ARMS["chest"])
-    look = _gaze(t, _seen(*LOOK_AT))
-    pose.update(head_yaw=float(look[0]), head_nod=float(look[1]), look=(float(look[2]), float(look[3])))
+    lid = mf.blink(t, 0.62, 2.15)
+    pose = dict(at=tuple(middle - np.array([0.0, 0.0, BELLY * METRE])), heading=heading, stand=False, pivot=BELLY,
+                yaw=yaw, lean=lean, tip=tip, arm_l=_arm(t), arm_r=_arm(t, 0.08), breath=0.5 + 0.5 * math.sin(2.0 * math.pi * t / 3.4),
+                eyes=mf.lids(lid, 0.0))
+    pose["foot_l"], pose["foot_r"] = _feet(t)
+
+    # The spring: stretched and arched as he leaves the steel, a little give after it; then
+    # curled round the seed once he holds it again.
+    pose["squash"] = -0.08 * (1.0 - fx.smooth(t, 0.0, 0.35)) + 0.025 * mf.bump(t, 0.3, 0.5)
+    pose["bow"] = -6.0 * (1.0 - fx.smooth(t, 0.0, 0.5)) + 4.0 * fx.smooth(t, 1.7, 0.7)
+    pose["crouch"] = 5.0 * fx.smooth(t, 0.3, 0.8)
+
+    where = _looks(t)
+    pose.update(head_yaw=float(where[0]), head_nod=float(where[1]), look=(float(where[2]), float(where[3])))
+
+    # His face: set as he springs; wonder as he floats up, weightless; and once he has seen the
+    # pod, tender, and the beginning of a smile.
+    pose = moves.face(pose, "resolve", 0.7 * (1.0 - fx.smooth(t, 0.1, 0.4)))
+    pose = moves.face(pose, "wonder", fx.smooth(t, 0.25, 0.4) * (1.0 - fx.smooth(t, 1.6, 0.5)))
+    pose = moves.face(pose, "tender", 0.7 * fx.smooth(t, 1.65, 0.5))
+    pose = moves.face(pose, "happy", 0.25 * fx.smooth(t, 1.9, 0.7))
+
+    # His ears, in the helmet: blown back as he springs, floating up as he rises.
+    back = 1.0 - fx.smooth(t, 0.05, 0.4)
+    lift = fx.smooth(t, 0.3, 0.6) * (1.0 - 0.5 * fx.smooth(t, 1.8, 0.8))
+    ears = pose.get("ears", ((0.0, 0.0), (0.0, 0.0)))
+    pose["ears"] = tuple((o + 10.0 * back - 6.0 * lift, b + 14.0 * back - 8.0 * lift) for o, b in ears)
+
+    # The last word: one tiny rumble in his tummy, under the bell's ring.
+    u = t - CUES["rumble"]
+    if u >= 0.0:
+        pose["plump"] = pose.get("plump", 0.0) + 0.035 * math.sin(2.0 * math.pi * 6.0 * u) * math.exp(-5.0 * u)
+        twitch = mf.kick(t, CUES["rumble"], 6.0)
+        pose["ears"] = tuple((o + 2.0 * twitch, b + 3.0 * twitch) for o, b in pose["ears"])
     return pose
 
 
@@ -183,15 +274,32 @@ def _turning(a, b):
     return props._about(axis, math.degrees(math.acos(max(-1.0, min(1.0, float(a @ b))))))
 
 
-SUN = (135.0, 9.0)                           # the sun: so far round to the right of the camera, and so high
-EARTHLIGHT = 1.2                             # the Earth's light on him, for his blue rim
+SUN = (150.0, 10.0)                          # the sun: so far round to the right of the camera (behind it), and so high
+EARTHLIGHT = 2.5                             # the Earth's light on everything (the set has 0.35): a soft blue sheen along the ring
+RIM = 6.0                                    # and more of it on him alone, for his blue rim (see _rim_on)
+RIM_FROM = (0.53, 0.3)                       # the part of the Earth both are aimed from: the part to his left, the side the sun does not light
+SPIN = 80.0                                  # which face of the Earth is turned to us (sky.earth's spin): ocean and cloud, blue
 RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")
+BEHIND = ("plain", "plain_pod", "boulders")   # the plain beyond the ring: never seen from down here, but a far hill would peep over it
+RING = "#2b2e33"                             # the crown's heavy ring, darker than the set has it: the foot of the frame stays quiet
+LAND = "#7a6448"                             # the Earth's land, all of it: dry, so that no green is on the screen but the seed's
+
+
+def _land(ball):
+    """The Earth's forests drawn as dry land, in this shot alone: here the Earth is blue, and
+    green belongs to the seed."""
+    from kit.stage import colour
+    green = np.array(colour(sky.GREEN))
+    for node in ball.material_slots[0].material.node_tree.nodes:
+        for socket in node.inputs:
+            if socket.type == "RGBA" and not socket.is_linked and np.allclose(np.array(socket.default_value), green, atol=1e-4):
+                socket.default_value = colour(LAND)
 
 
 def _sky(stage):
     """The Earth where this shot wants it: the sky turned so that the same face of it shows,
     made big, its day side towards us and a little to the right, where the sun is; and its
-    light coming from there. The sun brought round to the right."""
+    light coming from there, as wide as it is. The sun brought round to the right."""
     import bpy
     from kit.stage import _aim
     eye = _eye()
@@ -200,7 +308,7 @@ def _sky(stage):
     turn[:3, :3] = _turning(sky.EARTH, way)
     ball = stage.kept["set"]["earth"]
     ball.location = tuple(way * sky.FAR)
-    ball.rotation_euler = props._matrix(turn @ props._turn(23.0, 0.0, 200.0)).to_euler()
+    ball.rotation_euler = props._matrix(turn @ props._turn(23.0, 0.0, SPIN)).to_euler()
     wide = 2.0 * math.atan(EARTH_HIGH * UP)
     k = math.tan(wide / 2.0) / math.tan(math.radians(7.0))
     ball.scale = (k, k, k)
@@ -209,26 +317,99 @@ def _sky(stage):
     for node in ball.material_slots[0].material.node_tree.nodes:
         if node.bl_idname == "ShaderNodeVectorMath" and node.operation == "DOT_PRODUCT":
             node.inputs[1].default_value = tuple(float(v) for v in day)
-    light = bpy.data.objects["Earthlight"]
-    _aim(light, tuple(way * 100.0), (0.0, 0.0, 0.0))
-    light.data.energy = EARTHLIGHT
+    _land(ball)
+    rim = props._unit(_seen(RIM_FROM[0], RIM_FROM[1], 1.0) - eye) * 100.0
+    for name, strength in (("Earthlight", EARTHLIGHT), ("Rim", RIM)):
+        light = bpy.data.objects.get(name) or stage.sun(colour=world.EARTHLIGHT, name=name)
+        _aim(light, tuple(rim), (0.0, 0.0, 0.0))
+        light.data.energy = strength
+        light.data.angle = 0.5 * wide
     sun = np.array(sky.way(LOOKS + SUN[0], SUN[1]))
     _aim(bpy.data.objects["Sun"], tuple(sun * 100.0), (0.0, 0.0, 0.0))
 
 
+HALO = (0.9, 0.5)                            # the soft halo round the pod's lamp: how big (metres, at its distance) and how bright
+
+
+def _halo(stage):
+    """A soft gold halo round the pod's lamp, for the camera alone: brightest in the middle and
+    fading to nothing at its edge, added to what is behind it. It blinks with the lamp."""
+    import bpy
+    from kit.stage import colour
+    m = bpy.data.materials.get("pod_halo") or bpy.data.materials.new("pod_halo")
+    m.cycles.emission_sampling = "NONE"
+    tree = m.node_tree
+    tree.nodes.clear()
+    add, link = tree.nodes.new, tree.links.new
+    edge = add("ShaderNodeLayerWeight")
+    edge.inputs["Blend"].default_value = 0.5
+    inside = add("ShaderNodeMath")
+    inside.operation = "SUBTRACT"
+    inside.inputs[0].default_value = 1.0
+    link(edge.outputs["Facing"], inside.inputs[1])
+    soft = add("ShaderNodeMath")
+    soft.operation = "POWER"
+    soft.inputs[1].default_value = 4.0
+    link(inside.outputs["Value"], soft.inputs[0])
+    glow = add("ShaderNodeEmission")
+    glow.name = "Glow"
+    glow.inputs["Color"].default_value = colour(world.GOLD)
+    strength = add("ShaderNodeMath")
+    strength.name = "Strength"
+    strength.operation = "MULTIPLY"
+    link(soft.outputs["Value"], strength.inputs[0])
+    link(strength.outputs["Value"], glow.inputs["Strength"])
+    clear = add("ShaderNodeBsdfTransparent")
+    both = add("ShaderNodeAddShader")
+    link(clear.outputs["BSDF"], both.inputs[0])
+    link(glow.outputs["Emission"], both.inputs[1])
+    out = add("ShaderNodeOutputMaterial")
+    link(both.outputs["Shader"], out.inputs["Surface"])
+    lamp = _lamp_at()
+    bead = moon._bead(stage, "pod_halo", lamp, HALO[0], m)
+    for how in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+        setattr(bead, how, False)
+    return bead
+
+
+def _lamp_at():
+    """Where the pod's gold lamp is, once the pod is moved: on top of its mast."""
+    return _seen(POD_LAMP[0], POD_LAMP[1], POD_FAR)
+
+
+POD_LAMP_ON = (0.22, 0.0, 4.26)              # where the lamp is on the pod (escape_pod.forma: pod_beacon_lamp)
+
+
 def _pod(stage):
-    """The pod, brought up behind the ring until its lamp shows where the frame wants it."""
-    lamp = _seen(POD_LAMP[0], POD_LAMP[1], POD_FAR)
-    moon.pod_at(stage, tuple(lamp - np.array([0.0, 0.0, 4.3])), heading=LOOKS + 160.0, size=1.0)
-    moon.pod_door(stage, 1.0)
+    """The pod, brought up behind the ring until its lamp shows where the frame wants it, and
+    all of it but the lamp taken out of the picture: down the ridge the ship itself would be
+    behind the ring, and only its light is wanted, a clear point."""
+    import bpy
+    lamp = _lamp_at()
+    heading = LOOKS + 160.0
+    h = math.radians(heading)
+    on = np.array([POD_LAMP_ON[0] * math.cos(h) - POD_LAMP_ON[1] * math.sin(h), POD_LAMP_ON[0] * math.sin(h) + POD_LAMP_ON[1] * math.cos(h), POD_LAMP_ON[2]])
+    moon.pod_at(stage, tuple(lamp - on), heading=heading, size=1.0)
+    for name, thing in stage.kept["set"]["pod"].items():
+        if name and thing.type == "MESH" and name.split(".")[0] != "pod_beacon_lamp":
+            stage.hide(thing)
+    bead = bpy.data.objects.get("pod_halo")
+    if bead is not None:
+        old = np.array([v.co for v in bead.data.vertices]).mean(axis=0)
+        bead.location = tuple(lamp - old)
 
 
 def dress(stage):
+    import bpy
     stage.kept["helmet"] = props.helmet(stage)
     stage.kept["capsule"] = props.capsule(stage)
     crown = stage.kept["set"]["crown"]
     for name in RAILING:
         stage.hide(crown[name])
+    for name in BEHIND:
+        stage.hide(bpy.data.objects[name])
+    stage.paint("dome_crown", RING, rough=0.55, metal=0.5)
+    stage.kept["halo"] = _halo(stage)
     _sky(stage)
     _pod(stage)
 
@@ -236,6 +417,21 @@ def dress(stage):
 def _redo(stage):
     _sky(stage)
     _pod(stage)
+
+
+def _rim_on(stage):
+    """What the rim light falls on, by Blender's light linking: him, and what he wears and holds.
+    So he has a blue rim from the Earth, and the ring at the foot of the frame is not washed blue."""
+    import bpy
+    them = bpy.data.collections.get("rim_on") or bpy.data.collections.new("rim_on")
+    things = [stage.pao] if stage.pao is not None else []
+    for part in list(stage.kept["helmet"].values()) + list(stage.kept["capsule"].values()):
+        if isinstance(part, bpy.types.Object) and part.type == "MESH":
+            things.append(part)
+    for thing in things:
+        if them.objects.get(thing.name) is None:
+            them.objects.link(thing)
+    bpy.data.objects["Rim"].light_linking.receiver_collection = them
 
 
 # ---------------------------------------------------------------- what he wears and holds
@@ -285,6 +481,9 @@ def tick(stage, t):
     moon.plumes(stage, t, pane=0.0)
     moon.alarm(stage, t, k=0.0)
     moon.pod_lamp(stage, t)
+    import bpy
+    lit = bpy.data.materials["pod_beacon_green"].node_tree.nodes["Glow"].inputs["Strength"].default_value / 60.0
+    bpy.data.materials["pod_halo"].node_tree.nodes["Strength"].inputs[1].default_value = HALO[1] * 60.0 * lit
     _seat(stage, helmet, t)
     props.mirror(stage, helmet)
     props.visor(stage, helmet, k=1.0, text="O2 100")
@@ -292,3 +491,4 @@ def tick(stage, t):
     props.frost(stage, capsule, k=0.0)
     props.readout(stage, capsule, k=1.0)
     props.glow(stage, capsule, k=GLOW)
+    _rim_on(stage)

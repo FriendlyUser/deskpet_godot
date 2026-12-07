@@ -27,6 +27,7 @@ NAMES = {
     "pod": "the escape pod, with an arrow from the Moon to the Earth",
     "seed": "a seed in a jar, and the bamboo it will be",
     "keepers": "the dome's last keepers, side by side",
+    "plan": "their plan for him: the panda in his helmet with a green shoot, a dotted line to the pod, the Earth above",
 }
 
 W, H = 900, 680                     # how big a drawing is drawn, in pixels
@@ -600,7 +601,96 @@ def _face(p, centre, apart, low, eyes_y=-8, mouth=True):
         p.smile((x, y + low * 0.4), max(8, apart * 0.8), BLACK, 4)
 
 
-DRAWINGS = dict(earth=earth, bamboo=bamboo, panda_helmet=panda_helmet, pod=pod, seed=seed, keepers=keepers)
+# ---------------------------------------------------------------- and the seventh, by the airlock
+
+def plan(p):
+    """The keepers' plan for him, laid out as the film's last picture is: the Earth big and
+    high in the middle, and the panda in front of it, in a round helmet, holding a green shoot
+    to his chest; a dotted line from him over and down to a little grey pod on legs, on the
+    Moon at the bottom left, with a gold light on its top; and stars. The child coloured the
+    Earth round the panda, so he stays white; and the shoot is the only green on it."""
+    head, ring_r = (505, 318), 84                     # the middle of his head, and the helmet round it
+    body = (505, 458)
+    # The pencil lines under it all, and the Moon along the bottom: grey, with a lumpy edge.
+    p.ring((612, 232), 206, PENCIL, width=2, pencil=True)
+    p.sketch(((0, 596), (230, 582), (520, 600), (900, 584)))
+    p.scribble(p.shape(lambda d: d.polygon([(0, 600), (230, 586), (520, 604), (900, 588), (900, 680), (0, 680)], fill=255)), GREY, angle=-12, gap=7.0, press=0.9)
+    for at, r in (((330, 640), 22), ((700, 630), 16), ((820, 652), 12)):
+        p.ring(at, r, DARK_GREY, width=4, squash=0.45)
+    # The Earth, coloured round him: a big blue ball with white clouds, ringed dark.
+    c, r = (612, 228), 200
+
+    def him(d, grow=0):
+        d.ellipse((head[0] - ring_r - 14 - grow, head[1] - ring_r - 14 - grow, head[0] + ring_r + 14 + grow, head[1] + ring_r + 14 + grow), fill=255)
+        d.ellipse((body[0] - 72 - grow, body[1] - 64 - grow, body[0] + 72 + grow, body[1] + 74 + grow), fill=255)
+    earth = p.shape(lambda d: d.ellipse((c[0] - r, c[1] - r, c[0] + r, c[1] + r), fill=255)) * (1.0 - p.shape(him))
+    p.scribble(earth, BLUE, angle=32, gap=6.0, press=0.95)
+    p.blob(_cloud((640, 92), 26), WHITE, press=1.0, gap=4.0, angle=0)
+    p.blob(_cloud((742, 222), 18), WHITE, press=1.0, gap=4.0, angle=8)
+    p.blob(_cloud((560, 160), 14), WHITE, press=1.0, gap=4.0, angle=-6)
+    edge = p.shape(lambda d: d.ellipse((c[0] - r - 5, c[1] - r - 5, c[0] + r + 5, c[1] + r + 5), outline=255, width=10)) * (1.0 - p.shape(lambda d: him(d, 6)))
+    p.lay(edge, NAVY, 0.95)
+    for at, size in (((90, 78), 30), ((250, 160), 18), ((70, 300), 22), ((330, 50), 15), ((866, 460), 22), ((868, 60), 16), ((360, 300), 13)):
+        p.star(at, size, YELLOW)
+    # The pod on the Moon, at the bottom left: a grey dome on three legs, its round window, and
+    # the gold light on its top, shining.
+    pod, pw = (168, 500), 80
+    for dx in (-50, 0, 50):
+        p.line(((pod[0] + dx * 0.7, pod[1] + 30), (pod[0] + dx, 598)), DARK_GREY, 10, 0.6)
+        p.line(((pod[0] + dx - 15, 600), (pod[0] + dx + 15, 600)), DARK_GREY, 9, 0.4)
+    dome = [(pod[0] + pw * math.cos(a), pod[1] - 0.95 * pw * math.sin(a)) for a in np.linspace(0, math.pi, 18)]
+    p.blob(dome + [(pod[0] - pw, pod[1] + 36), (pod[0] + pw, pod[1] + 36)], GREY, outline=DARK_GREY, width=8, press=0.95, gap=5.0)
+    p.disc((pod[0] + 6, pod[1] - 14), 24, SKY, outline=NAVY, width=6, press=1.0, gap=3.0)
+    lamp = (pod[0], pod[1] - 0.95 * pw - 20)
+    p.line(((lamp[0], lamp[1] + 22), (lamp[0], lamp[1] + 8)), DARK_GREY, 8, 0.3)
+    p.disc(lamp, 17, YELLOW, outline=ORANGE, width=6, press=1.0, gap=3.0)
+    for k in range(9):
+        a = math.radians(190 + k * 20)
+        p.line(((lamp[0] + 27 * math.cos(a), lamp[1] + 27 * math.sin(a)), (lamp[0] + 50 * math.cos(a), lamp[1] + 50 * math.sin(a))), ORANGE, 6, 0.4)
+    # The dotted way: from him, up and over to the left, and down to the pod, with an arrow.
+    u = np.linspace(0.0, 1.0, 80)[:, None]
+    start, bend, end = np.array([408.0, 368.0]), np.array([290.0, 200.0]), np.array([222.0, 386.0])
+    way = (1 - u) ** 2 * start + 2 * (1 - u) * u * bend + u * u * end
+    for i in range(0, 72, 7):
+        p.line(way[i:i + 4], BLACK, 10, 0.3, press=1.0)
+    tip, back = way[-1], way[-6]
+    d = (tip - back) / np.linalg.norm(tip - back)
+    side = np.array([-d[1], d[0]])
+    p.line((tip - d * 36 + side * 24, tip, tip - d * 36 - side * 24), BLACK, 10, 0.5, press=1.0)
+    # The panda: his round body, black legs, his head with its ears and eye patches, and a smile.
+    p.disc(body, 62, WHITE, outline=BLACK, press=0.5, gap=9.0, squash=1.05)
+    p.blob(((body[0] - 40, body[1] + 44), (body[0] - 50, body[1] + 92), (body[0] - 12, body[1] + 96), (body[0] - 8, body[1] + 54)), BLACK, press=0.95, gap=5.0)
+    p.blob(((body[0] + 8, body[1] + 54), (body[0] + 12, body[1] + 96), (body[0] + 50, body[1] + 92), (body[0] + 40, body[1] + 44)), BLACK, press=0.95, gap=5.0)
+    p.disc((head[0] - 50, head[1] - 46), 24, BLACK, press=0.95, gap=4.0)
+    p.disc((head[0] + 50, head[1] - 46), 24, BLACK, press=0.95, gap=4.0)
+    p.disc(head, 60, WHITE, outline=BLACK, width=6, press=0.5, gap=9.0)
+    p.disc((head[0] - 22, head[1] - 4), 17, BLACK, press=0.95, gap=3.0, squash=1.3, turn=-30)
+    p.disc((head[0] + 22, head[1] - 4), 17, BLACK, press=0.95, gap=3.0, squash=1.3, turn=30)
+    p.dot((head[0] - 19, head[1] - 9), 6, WHITE)
+    p.dot((head[0] + 19, head[1] - 9), 6, WHITE)
+    p.disc((head[0], head[1] + 20), 8, BLACK, press=1.0, gap=3.0, squash=0.7)
+    p.smile((head[0], head[1] + 26), 20, BLACK, 5)
+    # The shoot, held to his chest: a green stalk with a ring on it, and two big leaves out to
+    # either side under his collar; his arms round its foot, black.
+    x, y = body
+    p.line(((x + 2, y + 40), (x - 2, y + 4), (x + 6, y - 34)), DARK_GREEN, 11, 0.6)
+    p.line(((x - 10, y + 2), (x + 10, y + 4)), DARK_GREEN, 6, 0.3)
+    p.blob(((x + 4, y - 26), (x + 48, y - 50), (x + 98, y - 44), (x + 44, y - 18)), GREEN, outline=DARK_GREEN, width=5, press=1.0, gap=3.0)
+    p.blob(((x, y - 12), (x - 44, y - 36), (x - 94, y - 26), (x - 40, y - 2)), GREEN, outline=DARK_GREEN, width=5, press=1.0, gap=3.0)
+    p.blob(((x - 58, y - 6), (x - 74, y + 26), (x - 46, y + 44), (x - 4, y + 36), (x - 24, y + 16)), BLACK, press=0.95, gap=5.0)
+    p.blob(((x + 58, y - 6), (x + 74, y + 26), (x + 46, y + 44), (x + 4, y + 36), (x + 24, y + 16)), BLACK, press=0.95, gap=5.0)
+    # The helmet: a big circle round his head, light blue, with a dark ring, a shine, and its
+    # grey collar on his shoulders.
+    hc = (head[0], head[1] - 8)
+    p.scribble(p.shape(lambda d: d.ellipse((hc[0] - ring_r - 7, hc[1] - ring_r - 7, hc[0] + ring_r + 7, hc[1] + ring_r + 7), fill=255))
+               * (1.0 - p.shape(lambda d: d.ellipse((hc[0] - ring_r + 7, hc[1] - ring_r + 7, hc[0] + ring_r - 7, hc[1] + ring_r - 7), fill=255))), SKY, gap=3.5, press=1.0)
+    p.ring(hc, ring_r, NAVY, width=8)
+    p.line(_arc(hc, ring_r - 20, 200, 248, 12), WHITE, 11, 0.6, press=1.0)
+    p.blob(((head[0] - 58, hc[1] + ring_r - 10), (head[0] + 58, hc[1] + ring_r - 10), (head[0] + 64, hc[1] + ring_r + 12), (head[0] - 64, hc[1] + ring_r + 12)),
+           GREY, outline=DARK_GREY, width=6, press=0.95, gap=4.0)
+
+
+DRAWINGS = dict(earth=earth, bamboo=bamboo, panda_helmet=panda_helmet, pod=pod, seed=seed, keepers=keepers, plan=plan)
 
 
 if __name__ == "__main__":

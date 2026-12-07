@@ -1,20 +1,27 @@
 """Over his shoulder, the little ship waits far below with its door open; its lamp blinks, he nods once, and sinks into a crouch.
 
-S12. A long lens from just behind and above his right shoulder, locked off. The back of his
-glass helmet is soft in the lower right, his ears dark inside it; beyond, sharp, down on the
-plain: the escape pod on its legs at the foot of a dead mast, its hatch open and lit warm
-inside, its cyan stripe, its gold lamp on top, and the black sky and its stars over it all. The
-pod holds; its lamp blinks, and lights the dust round its feet; he gives one small, firm nod;
-and he sinks into a crouch, to leap, and his helmet drops out of the bottom of the picture and
-leaves the pod alone. We cut on the crouch, into the leap.
+S12. A long lens from behind him and above his right shoulder, locked off. The back of his
+glass helmet is soft in the lower right, his ears dark inside it and his oxygen pack under it;
+beyond, sharp, down on the plain: the escape pod on its legs at the foot of a dead mast, its
+hatch open and lit warm inside, its cyan stripe, its gold lamp on top, and the black sky and its
+stars over it all. The pod holds; its lamp blinks, and lights the dust round its feet; he gives
+one small, firm nod; and he sinks into a crouch, to leap, and his helmet sinks away into the
+corner of the picture and leaves the pod almost alone. We cut on the crouch, into the leap.
 
 He stands where S11 has him, on the plate beside the open hatch (PLACES["crown"]), and looks
-along the way down: the pod's true bearing from there. Cheats, as a cinema cheats: from here
-the crown's own edge hides the plain for hundreds of metres, and a long lens that saw the pod
-where it truly stands would have no sky over it. So the pod is moved further out along the same
-bearing, onto a flat place on the plain, and made eight and a half times as big, to stand a
-third of the picture high; and the nearest red beacon's mast, dead now, is brought in beside
-it. The Earth is where the set has it, over the frame.
+along the way down: the pod's true bearing from there. The kit's check wants the middle of him
+in the picture, and so it is, just: in the bottom right corner, behind his pack. That middle
+stays put while he crouches, and the top of his helmet is always above it; so the helmet can
+sink deep into the corner, but it cannot leave the picture altogether.
+
+Cheats, as a cinema cheats. From here the crown's own edge hides the plain for hundreds of
+metres, and a long lens that saw the pod where it truly stands would have no sky over it. So the
+pod is moved further out along the same bearing, onto a flat place on the plain, and made eight
+and a half times as big, to stand a third of the picture high; and the nearest red beacon's
+mast, dead now, is brought in beside it. The sun is brought round to the right, low, as it is
+in S10 and S13, so that the pod is lit from the right as S10 showed it, its open hatch in its
+own shade. The Earth is where the set has it, over the frame. The crown's railing goes, as it
+does in S13, so that nothing crosses the foot of the frame.
 """
 import math
 
@@ -23,50 +30,58 @@ import numpy as np
 from kit import fx
 from kit.panda import mf
 
-from .. import moves, props
+from .. import moves, props, sky
 from ..sets import moon
 
 FRAMES = 45
 SET = "moon"
 CUES = {"ping": 0.917, "nod": 1.000, "crouch": 1.417}
 STILLS = (0.0, 0.917, 1.125, 1.5, 1.667, 1.833)
-CELL = 3.2                                   # only the top of his helmet is in, and soft
+CELL = 3.2                                   # he is soft, and in a corner
 
 # ---------------------------------------------------------------- where everything is
 
 HERE = moon.PLACES["crown"]["at"]            # on the plate beside the open hatch, where S11 has him
 POD_WAY = 4.0                                # the bearing from him to the pod: along the way down
-FACING = POD_WAY + 15.0                      # his body is turned a little to the right of it, his head round to it
+FACING = POD_WAY + 25.0                      # his body turned a little to the right of it, his head and eyes round to it
 
-# The camera: 2.5 m behind him, a little to his right, and 0.4 m over the top of his helmet,
-# looking along the way down and a little down, so that the black sky is over the pod and the
-# top of his helmet in the lower right. What is sharp is the pod; what is near goes soft.
-EYE = (-0.48, -0.012, 1.789)
-LOOK = moon._aim(EYE, 5.213, -3.6)
+# The camera: 7 m behind him, a little to his right as he faces, and half a metre over the top
+# of his helmet, looking along the way down and a little down, so that the black sky is over
+# the pod and his helmet is in the lower right. What is sharp is the pod; he is soft.
+EYE = (-1.896, -4.285, 1.941)
+AXIS, PITCH = 6.125, -3.6
+LOOK = moon._aim(EYE, AXIS, PITCH)
 LENS = 85.0
-BLUR = 4.0
+BLUR = 2.8
 
 # The pod and a dead mast beside it, cheated: far out on the plain along the way down, on
 # ground flat enough for its feet, the pod a third of the picture high. Its hatch is turned
-# from us towards the right, away from the sun, so that the warm doorway shows in its shade.
-POD = (35.82, 519.73, -45.96)
-POD_SIZE = 8.5
-POD_HEADING = 36.0                           # its hatch faces bearing 144: 40 degrees round from us, to the right
-MAST = (2.78, 542.83, -46.78)
-MAST_SIZE = 4.3                              # its dead lamp just under the top of the picture
+# from us towards the left, away from the sun, so that the warm doorway shows in its shade.
+POD = (36.143, 516.513, -45.899)
+POD_SIZE = 8.52
+POD_HEADING = -51.0                          # its hatch faces bearing 231: 45 degrees round from us, to the left
+MAST = (3.315, 546.879, -46.765)
+MAST_SIZE = 4.25                             # its dead lamp just under the top of the picture
 MAST_LAMP = 2.5
 DOOR = tuple(np.add(POD, (0.0, 0.0, 2.0 * POD_SIZE)))    # where he looks: the lit doorway
+SUN = (AXIS + 95.0, 8.0)                     # the sun, for this shot: on the right, low, and a little behind us
+RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")    # the crown's railing, which S13 does without too
 
 
 # ---------------------------------------------------------------- his acting
 
+NOD = 15.0                                   # degrees: from behind, a smaller nod does not read
+
+
 def _nod(t):
-    """One small, firm nod from the cue: down quickly, held a moment, up a little slower, and
-    settled. 0 to 1, how far down."""
-    start = CUES["nod"]
+    """One small, firm nod, in degrees down: his head comes up a touch as the lamp blinks; then,
+    from the cue, it goes down quickly, is held a moment, comes up a little slower, and settles."""
+    ping, start = CUES["ping"], CUES["nod"]
+    lift = 4.0 * fx.smooth(t, ping, start - ping) * (1.0 - fx.smooth(t, start, 0.08))
     down = fx.smooth(t, start, 0.12)
     up = fx.smooth(t, start + 0.2, 0.18)
-    return down * (1.0 - up) - 0.12 * mf.settle(t, start + 0.38, 3.0, 6.0) * (t >= start + 0.38)
+    after = start + 0.38
+    return NOD * down * (1.0 - up) - lift - (2.0 * mf.settle(t, after, 3.0, 6.0) if t >= after else 0.0)
 
 
 def _sink(t):
@@ -78,20 +93,23 @@ def _sink(t):
 
 def act(t):
     sink = _sink(t)
-    # His body squares up to the pod as he gathers himself: the leap is that way.
-    facing = moves.turned(FACING, POD_WAY, fx.smooth(t, CUES["crouch"], 0.4))
-    pose = dict(moves.alive(t, seed=7, calm=1.0 - sink), at=HERE, heading=180.0 - facing, **props.ARMS["chest"])
-    pose.update(crouch=30.0 * sink, squash=0.09 * sink, bow=9.0 * sink)
+    pose = dict(moves.alive(t, seed=7, calm=1.0 - sink), at=HERE, heading=180.0 - FACING, **props.ARMS["chest"])
+    # Down over his feet, and forward over them, as deep as he goes: the leap is a big one.
+    pose.update(crouch=40.0 * sink, squash=0.12 * sink, bow=24.0 * sink)
 
     # He looks at the pod all through, its lamp and its open door; the blink brings his ears up
     # and his face to resolve; he nods once; and as he sinks his ears go back, as he gathers.
     pose = moves.look_at(pose, DOOR, head=0.65)
     pose = moves.face(pose, "wonder", 0.4 * (1.0 - fx.smooth(t, CUES["ping"], 0.2)))
     pose = moves.face(pose, "resolve", fx.smooth(t, CUES["ping"], 0.2))
-    pose["head_nod"] += 11.0 * _nod(t)
+    nod = _nod(t)
+    pose["head_nod"] += nod
+    dip = max(nod, 0.0) / NOD                                    # and a firm nod takes his shoulders down a little too
+    pose["bow"] += 4.0 * dip
+    pose["crouch"] += 3.0 * dip
     perk = mf.bump(t, CUES["ping"] + 0.02, 0.35)
     back = fx.smooth(t, CUES["crouch"] + 0.05, 0.3)
-    pose["ears"] = tuple((o - 6.0 * perk + 10.0 * back, b - 8.0 * perk + 16.0 * back) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
+    pose["ears"] = tuple((o - 10.0 * perk + 10.0 * back, b - 12.0 * perk + 16.0 * back) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
     return pose
 
 
@@ -103,12 +121,23 @@ def camera(t):
 
 # ---------------------------------------------------------------- what is added, and what moves
 
+def _sun(stage):
+    """The sun brought round to the right of the camera, low."""
+    import bpy
+    from kit.stage import _aim
+    _aim(bpy.data.objects["Sun"], tuple(np.array(sky.way(*SUN)) * 100.0), (0.0, 0.0, 0.0))
+
+
 def dress(stage):
     stage.kept["helmet"] = props.helmet(stage)
     stage.kept["capsule"] = props.capsule(stage)
+    crown = stage.kept["set"]["crown"]
+    for name in RAILING:                                         # as S13 has it: nothing across the foot of the frame
+        stage.hide(crown[name])
     moon.pod_at(stage, POD, POD_HEADING, POD_SIZE)
     moon.pod_door(stage, 1.0)
     moon.mast_at(stage, 0, MAST, size=MAST_SIZE, lamp=MAST_LAMP)
+    _sun(stage)
 
 
 def tick(stage, t):
