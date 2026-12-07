@@ -62,7 +62,7 @@ TOP, TOP_AT = 0.66, 0.54                     # how high his feet go, and when
 LANDS = CUES["lands"]
 FALL = 2.0 * (TOP - LAND[2]) / (LANDS - TOP_AT) ** 2     # the pull that brings him down on time: about twice the Moon's
 FRAME_TOP = moon.LIFT[1]                     # the top of the hatch's frame: where the lift stops, and he leaves it
-FACE_OUT, FACE_DOWN = 255.0, 205.0           # which way he faces as he comes up (into the sun), and as he lands
+FACE_OUT, FACE_DOWN = 305.0, 205.0           # which way he faces as he comes up (to us: his face and the seed at his chest), and as he lands
 
 
 def _feet(t):
@@ -113,6 +113,12 @@ def _aim(pose, target, head):
     return np.array([out["head_yaw"], out["head_nod"], out["look"][0], out["look"][1]])
 
 
+def _shift(t, start, eyes, head):
+    """How far a look has gone over to a new place, as numbers to blend _aim's by: his eyes
+    move first and quickly, from `start`; his head follows a little later, and slower."""
+    return np.array([fx.smooth(t, start + 0.08, head)] * 2 + [fx.smooth(t, start, eyes)] * 2)
+
+
 def act(t):
     feet = _place(t)
     facing = moves.turned(FACE_OUT, FACE_DOWN, fx.smooth(t, 0.15, LANDS - 0.1))
@@ -121,16 +127,18 @@ def act(t):
     for key, value in _bound(t).items():
         pose[key] = value
 
-    # Where he looks: ahead and down at where he will land; once down, his eyes and then his
-    # head go out and down to the dead domes; at the cue they lift to the Earth, and stay.
+    # Where he looks: up and out as he rises, in wonder; then down at where he will land; once
+    # down, his eyes and then his head go out and down to the dead domes; at the cue they lift
+    # to the Earth, and stay. Each time his eyes go first and his head follows.
     eyes = np.array(feet) + np.array([0.0, 0.0, moves.EYES])
+    ahead = _aim(pose, tuple(eyes + 10.0 * np.array(sky.way(facing, 12.0))), 0.6)
     landing = _aim(pose, tuple(np.add(LAND, (0.0, 0.0, -0.4))), 0.6)
     domes = _aim(pose, DOMES, 0.65)
     earth = _aim(pose, tuple(eyes + 300.0 * np.array(sky.way(*EARTH_WAY))), 0.7)
     up = CUES["looks_up"]
-    to_domes = np.array([fx.smooth(t, 1.30, 0.45)] * 2 + [fx.smooth(t, 1.22, 0.16)] * 2)       # eyes first, then his head
-    to_earth = np.array([fx.smooth(t, up + 0.04, 0.55)] * 2 + [fx.smooth(t, up - 0.04, 0.18)] * 2)
-    where = landing + (domes - landing) * to_domes
+    to_landing, to_domes, to_earth = _shift(t, 0.5, 0.14, 0.3), _shift(t, 1.22, 0.16, 0.45), _shift(t, up - 0.04, 0.18, 0.55)
+    where = ahead + (landing - ahead) * to_landing
+    where = where + (domes - where) * to_domes
     where = where + (earth - where) * to_earth
     pose.update(head_yaw=float(where[0]), head_nod=float(where[1]), look=(float(where[2]), float(where[3])))
     pose["twist"] = -8.0 * to_domes[0] * (1.0 - to_earth[0])       # his shoulders follow his head a little, round to the domes
@@ -196,7 +204,7 @@ def dress(stage):
     moon.mast_at(stage, 0, MAST, size=MAST_SIZE, lamp=MAST_LAMP)
     _earth(stage)
     stage.kept["dust"] = stage.paint("ridge_dust", "#b8b2a6", rough=1.0)
-    stage.kept["kicked"] = fx.burst(150, 10, LAND, speed=0.75, up=1.0, spread=(0.22, 0.22, 0.02), size=(0.012, 0.03), life=(1.5, 2.6))
+    stage.kept["kicked"] = fx.burst(160, 10, LAND, speed=0.55, up=1.6, spread=(0.22, 0.22, 0.02), size=(0.01, 0.026), life=(1.6, 2.6))
 
 
 # The last red lamp: it blinks as moon.beacons has it, a little late so that it is lit as the
@@ -244,5 +252,6 @@ def tick(stage, t):
     kicked = stage.kept["kicked"]
     since = t - LANDS
     places, there = fx.fly(kicked, max(since, 0.0), pull=fx.MOON, floor=LAND[2])
-    sizes = np.where(there & (since >= 0.0), fx.fade(kicked, max(since, 0.0), at_end=0.4), 0.0)
+    aloft = places[:, 2] > LAND[2] + 0.004                       # once back on the steel, a grain is part of the dust there
+    sizes = np.where(there & aloft & (since >= 0.0), fx.fade(kicked, max(since, 0.0), at_end=0.4), 0.0)
     stage.motes("ridge_kicked", places, sizes, material=stage.kept["dust"], turn=kicked["turn"] + kicked["spin"] * max(since, 0.0))

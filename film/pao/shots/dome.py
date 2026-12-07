@@ -52,7 +52,7 @@ def camera(t):
 
 # ---------------------------------------------------------------- Pao
 
-STEP = acting.STEP * moves.METRE if hasattr(moves, "METRE") else acting.STEP / moves.UNIT    # one step of his waddle, in metres
+STEP = acting.STEP * moves.METRE           # one step of his waddle, in metres
 
 
 def _ramp(x, y):
@@ -62,9 +62,9 @@ def _ramp(x, y):
 
 
 STOP = (0.05, -38.62)                       # where he stops: the top of the ramp, at the landing's edge
-OUT_FROM = (0.18, STOP[1] - 4 * STEP)       # out of the door: four steps, so that he stops with both feet down
+OUT_FROM = (STOP[0], STOP[1] - 4 * STEP)    # out of the door: four steps, so that he stops with both feet down
 OUT_STARTS = -0.75                          # when he set off, before the shot begins: he is under way at its first frame
-OFF = [STOP, (-0.85, -37.95), (-1.05, -36.9)]   # and off: down the left of the ramp, towards the grove
+OFF = [STOP, (-0.85, -37.95), (-1.05, -36.9)]   # and off: down the left of the ramp (clear of its rail), towards the grove
 OFF_STARTS = 2.25                           # when he sets off
 TO_GROVE = (-10.5, -17.5, 1.0)              # where the smell comes from
 
@@ -73,23 +73,23 @@ def _path(points):
     return [(x, y, _ramp(x, y)) for x, y in points]
 
 
+def _walking(points, t, **how):
+    pose = moves.walk(_path(points), t, **how)
+    pose.pop("far")
+    pose.pop("walking")
+    return pose
+
+
 def act(t):
     """Waddling out of the door; stopped, his head tipped right back to take in the dome, his
     ears swinging; his nose up, sniffing; a look to the left, and off at a hurry."""
     looks, smells = CUES["looks"], CUES["smells"]
     calm = moves.alive(t, seed=3)
-    # Out of the door, and stopped at the top of the ramp.
-    out = moves.walk(_path([OUT_FROM, STOP]), t, starts=OUT_STARTS, speed=0.8, eases=0.45, lively=1.1)
-    out.pop("far")
-    out.pop("walking")
-    # Off again, faster, down the left of the ramp.
-    off = moves.walk(_path(OFF), t, starts=OFF_STARTS, speed=1.15, eases=0.3, lively=1.35)
-    off.pop("far")
-    going = off.pop("walking") if t >= OFF_STARTS else 0.0
+    # Out of the door and stopped at the top of the ramp; then off again, faster, and livelier.
     if t < OFF_STARTS:
-        walk = out
+        walk = _walking([OUT_FROM, STOP], t, starts=OUT_STARTS, speed=0.8, eases=0.45, lively=1.1)
     else:
-        walk = off
+        walk = _walking(OFF, t, starts=OFF_STARTS, speed=1.15, eases=0.3, lively=1.35)
     # Standing: what the waddle left his feet doing, with the rest of him at rest.
     still = dict(walk, rock=calm["rock"], head_tilt=calm["head_tilt"], twist=0.0, bow=0.0, crouch=0.0, plump=0.0,
                  head_nod=0.0, arm_l=mf.arm(4, 6, 0, 8), arm_r=mf.arm(4, 6, 0, 8))
@@ -105,29 +105,32 @@ def act(t):
     down = fx.smooth(t, smells - 0.25, 0.3)                  # out of it as the smell reaches him
     up = back * (1.0 - down)
     pose["head_nod"] = pose.get("head_nod", 0.0) + 4.0 * dip - 34.0 * up
+    pose["crouch"] = pose.get("crouch", 0.0) + 3.0 * dip
     pose["bow"] = pose.get("bow", 0.0) - 4.0 * up
     # Taking it in: his head goes slowly from his left to his right as he stares.
     pose["head_yaw"] = pose.get("head_yaw", 0.0) + (10.0 - 22.0 * fx.smooth(t, looks + 0.35, 0.9)) * up
     pose = moves.face(pose, "awe", up)
 
-    # The smell: his nose lifts, and sniffs, three times; his ears come forward.
+    # The smell: his nose lifts, and sniffs, three times.
     sniffs = fx.smooth(t, smells, 0.12) * (1.0 - fx.smooth(t, smells + 0.4, 0.15))
     pose["head_nod"] += -9.0 * sniffs - 3.0 * sniffs * math.sin(2 * math.pi * 7.0 * (t - smells)) ** 2
-    pose["mouth"] = max(pose.get("mouth", 0.0), 0.06 * sniffs)
     pricked = fx.smooth(t, smells, 0.2)
-    ears = 9.0 * up - 8.0 * pricked
-    pose["ears"] = ((ears, 0.7 * ears), (ears, 0.7 * ears))
-    # A look to the left, where it comes from: eyes first, then his head, then all of him.
-    turn = fx.smooth(t, smells + 0.2, 0.2)
-    aim = moves.look_at(dict(pose, at=_path([STOP])[0], heading=180.0), TO_GROVE)
-    pose["head_yaw"] = pose["head_yaw"] + (aim["head_yaw"] - pose["head_yaw"]) * turn * (1.0 - going)
-    pose["look"] = fx.mix(pose.get("look", (0.0, 0.0)), aim["look"], fx.smooth(t, smells + 0.12, 0.12) * (1.0 - going))
-    # A crouch, as he gathers himself to go; and he turns to the way he is going.
-    pose["crouch"] = pose.get("crouch", 0.0) + 5.0 * mf.bump(t, OFF_STARTS - 0.2, 0.35)
-    heading = acting.heading_to(_path(OFF)[0], _path(OFF)[1])
-    pose["heading"] = moves.turned(180.0, heading, fx.smooth(t, OFF_STARTS - 0.12, 0.3)) if t >= OFF_STARTS - 0.12 else 180.0
-    pose["at"] = walk["at"]
     pose = moves.face(pose, "hungry", pricked * 0.8)
+    pose["mouth"] = max(pose.get("mouth", 0.0), 0.06 * sniffs)
+    # A look to the left, where it comes from: eyes first, then his head, then all of him. As
+    # his body comes round, his head comes back to the middle.
+    body = fx.smooth(t, OFF_STARTS - 0.12, 0.3)
+    aim = moves.look_at(dict(pose, at=_path([STOP])[0], heading=180.0), TO_GROVE)
+    turn = fx.smooth(t, smells + 0.2, 0.2) * (1.0 - body)
+    pose["head_yaw"] += (aim["head_yaw"] - pose["head_yaw"]) * turn
+    pose["look"] = fx.mix(pose.get("look", (0.0, 0.0)), aim["look"], fx.smooth(t, smells + 0.12, 0.12) * (1.0 - body))
+    # A crouch, as he gathers himself to go; and he turns to the way he is going.
+    pose["crouch"] += 5.0 * mf.bump(t, OFF_STARTS - 0.2, 0.35)
+    pose["heading"] = moves.turned(180.0, walk["heading"] if t >= OFF_STARTS else acting.heading_to(*_path(OFF)[:2]), body)
+    # His ears: back a little as his head goes back, and swinging (their springs do that); then
+    # up and forward at the smell.
+    ears = 4.0 * up - 8.0 * pricked
+    pose["ears"] = ((ears, 0.7 * ears), (ears, 0.7 * ears))
     return pose
 
 

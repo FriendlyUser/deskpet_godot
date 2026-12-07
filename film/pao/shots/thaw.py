@@ -33,12 +33,12 @@ FROST = 0.5                                 # what is left of the frost on the l
 
 # The vapour: the set's, but the breath in the pod and the sheet over its rim thin to a veil once
 # they have poured, so that his feet, his belly and his paw are seen; the mist on the floor stays.
-THINS = (0.55, 0.6)                         # from when, and over how long
+THINS = (0.85, 0.45)                        # from when, and over how long
 VEIL = 0.18                                 # and how much of them is left
 
 # The camera: at his height, from the foot of the pod and to its right. Locked off. The door is
 # soft: it is ten metres behind him.
-CAMERA = dict(at=(1.45, -5.9, 1.2), look=(0.15, -2.4, 0.95), lens=35, focus=3.15, blur=1.6)
+CAMERA = dict(at=(1.45, -5.9, 1.2), look=(0.15, -2.4, 0.95), lens=35, focus=3.15, blur=0.9)
 
 # The doorway in the far wall (vault.forma): how wide and how high, and the face of the door's
 # frame, where the door shuts against it.
@@ -47,10 +47,14 @@ SHUTS = 7.0
 # The thin line of light round the door, where it does not quite meet its frame: how wide it is,
 # and how brightly it glows (grey, not the valley's warm light: it comes through grime).
 SEAM = 0.022
-SEAM_GLOW = 6.0
-# The hazard stripes round the doorway, on the room's side of the wall: how wide the band is, and
-# each stripe; old paint, dulled.
-BAND, STRIPE = 0.24, 0.12
+SEAM_GLOW = 1.6
+# A faint cold light on the far wall, so that the door and its stripes are just seen (the set's
+# lamp there is amber, and is out: nothing warm yet). Watts.
+FAR_WALL = 60.0
+# The hazard stripes round the doorway, painted on the steel frame on the room's side of the wall
+# (vault.forma's vault_portal: 0.35 wide round the opening, 0.18 out from the wall): how wide the
+# band is, and each stripe; old paint, dulled.
+BAND, STRIPE, PORTAL = 0.35, 0.12, 0.18
 
 
 def _at(name):
@@ -99,6 +103,9 @@ def _sat(t):
     pose["bow"] = 4 * down
     look[1] -= 2.4 * down
     pose["ears"] = tuple((e[0] - 8 * mf.hold(u, 0.0, 0.5, 0.1), e[1]) for e in pose["ears"])
+    struck = mf.hold(u, 0.02, 0.5, 0.06)             # caught out: a small "o", his eyes wide
+    pose["mouth"] = max(pose.get("mouth", 0.0), 0.2 * struck)
+    pose["pupil"] = 1.0 - 0.2 * struck
     # The pats: the paw nearer us comes to his belly and pats it, on the cues.
     near = mf.hold(t, 1.98, 2.62, 0.14)
     pat = max(mf.bump(t, _at("pat1") - 0.09, 0.18), mf.bump(t, _at("pat2") - 0.09, 0.18))
@@ -194,18 +201,13 @@ def _clip(poly, x0, x1, y0, y1):
 
 
 def _hazard(stage):
-    """Yellow and black stripes round the doorway, on the room's side of the wall: a band up each
-    side and over the top. Seen from the pod they are soft, and nearly lost in the dark."""
+    """Yellow stripes on the steel frame round the doorway, on the room's side of the wall: a band
+    up each side and over the top, the steel dark between them. Seen from the pod they are soft,
+    and nearly lost in the dark."""
     x1, z0 = DOORWAY[0] / 2 + BAND, vault.SILL
     z1 = z0 + DOORWAY[1] + BAND
-    y = vault.HY - 0.004
+    y = vault.HY - PORTAL - 0.002
     bands = [(-x1, -x1 + BAND, z0, z1), (x1 - BAND, x1, z0, z1), (-x1, x1, z1 - BAND, z1)]
-    points, tris = [], []
-    for a, b, c, d in bands:
-        n0 = len(points)
-        points += [(a, y + 0.001, c), (b, y + 0.001, c), (b, y + 0.001, d), (a, y + 0.001, d)]
-        tris += [(n0, n0 + 1, n0 + 2), (n0, n0 + 2, n0 + 3)]
-    dark = stage.shape("ThawHazardBand", np.array(points), np.array(tris), material=stage.paint("ThawHazardBand", "#17181a", rough=0.7))
     points, tris = [], []
     for a, b, c, d in bands:
         u = a + c - d - 2 * STRIPE
@@ -216,8 +218,7 @@ def _hazard(stage):
                 points += [(px, y, pz) for px, pz in poly]
                 tris += [(n0, n0 + i, n0 + i + 1) for i in range(1, len(poly) - 1)]
             u += 2 * STRIPE
-    yellow = stage.shape("ThawHazard", np.array(points), np.array(tris), material=stage.paint("ThawHazard", "#9c8634", rough=0.75))
-    return dark, yellow
+    return stage.shape("ThawHazard", np.array(points), np.array(tris), material=stage.paint("ThawHazard", "#9c8634", rough=0.75))
 
 
 def _thin(stage, t):
@@ -285,8 +286,8 @@ def _breath(stage):
 
 
 # Where his breath comes out at the end of the yawn, in the set, and when.
-BREATH_AT = (ACROSS, -3.13, 1.12)
-BREATHES = 0.95                             # seconds after the yawn's cue that he breathes out
+BREATH_AT = (ACROSS + 0.01, -3.37, 1.13)
+BREATHES = 0.6                              # seconds after the yawn's cue that he breathes out
 
 
 def _puff(stage, t):
@@ -294,12 +295,12 @@ def _puff(stage, t):
     from mathutils import Matrix
     cloud = stage.kept["breath"]
     u = t - _at("yawn") - BREATHES
-    amount = mf.ramp(u, 0.0, 0.12) * (1 - mf.ramp(u, 0.35, 0.75))
+    amount = mf.ramp(u, 0.0, 0.12) * (1 - mf.ramp(u, 0.3, 0.55))
     stage.hide(cloud, amount <= 0.0)
     if amount <= 0.0:
         return
     size = 0.05 + 0.16 * (1 - math.exp(-2.5 * max(u, 0.0)))
-    at = np.asarray(BREATH_AT) + np.array([0.02, -0.22, 0.08]) * (1 - math.exp(-2.0 * max(u, 0.0)))
+    at = np.asarray(BREATH_AT) + np.array([0.03, -0.2, 0.1]) * (1 - math.exp(-2.0 * max(u, 0.0)))
     eye = np.asarray(CAMERA["at"], float)
     toward = eye - at
     toward /= np.linalg.norm(toward)
@@ -325,6 +326,8 @@ def dress(stage):
     stage.kept["hazard"] = _hazard(stage)
     # The room's light from above is not seen in the lid's glass (it made a pale pane of it).
     stage.thing("Top").visible_glossy = False
+    wall = stage.panel(at=(0.0, vault.HY - 1.4, 4.3), look=(0.0, vault.HY, 2.6), strength=FAR_WALL, colour="#8ea7c8", size=(4.6, 1.0), name="ThawFarWall")
+    vault._unseen(wall, glints=False)
     stage.kept["breath"] = _breath(stage)
 
 

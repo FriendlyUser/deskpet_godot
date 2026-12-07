@@ -37,8 +37,8 @@ POD = moon.PLACES["beacon"]                  # the pod's lamp, down the ridge to
 # the way he faces; as it comes round, what his visor mirrors slides across the glass.
 ORBIT = (-34.0, -28.0)
 FAR = 3.3                                    # metres from him
-HIGH = 0.42                                  # how high the camera is over his feet
-AIM = 0.76                                   # and how high the place it looks at
+HIGH = 0.3                                   # how high the camera is over his feet
+AIM = 0.77                                   # and how high the place it looks at
 LENS = 50.0
 SIDE = 0.32                                  # how far to the left of him it looks, in metres: he stands on the right third
 EYES = (0.28, 0.86)                          # his eyes, from his feet: so far forward, and so high. What is sharp
@@ -49,7 +49,7 @@ BLUR = 1.4                                   # and how soft what is not: the dea
 # "Flat") to show it on the upper curve of the glass in front of his brow, where the dark of
 # the helmet is behind it, as big as BIG makes it. It slides a little across the glass as the
 # camera comes round: (degrees round to his right, degrees up) from the middle of the visor.
-EARTH_ON = ((0.0, 33.0), (7.0, 34.0))
+EARTH_ON = ((0.0, 29.0), (7.0, 33.0))
 BIG = 4.2
 GLASS = 0.25                                 # how much the visor mirrors, straight on (props.MIRROR is 0.2)
 EARTH_WIDE = 1.0                             # how much bigger the Earth is than the set has it
@@ -167,7 +167,7 @@ def act(t):
     pose = moves.face(pose, "happy", smile)
     pose = moves.face(pose, "wonder", alert)
     pose["head_tilt"] = pose.get("head_tilt", 0.0) + 9.0 * smile * (1.0 - alert) + 1.2 * math.sin(2.0 * math.pi * t / 6.7 + 1.0)
-    pose["head_nod"] += 3.0 * smile * (1.0 - alert)
+    pose["head_nod"] += 3.0 * smile * (1.0 - alert) - 6.0 * alert          # and his head comes up a little as his eyes open
     up = fx.smooth(t, glint + 0.12, 0.12)
     pose["ears"] = tuple((o - 12.0 * up, b - 14.0 * up) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
 
@@ -325,7 +325,7 @@ def _breath(t):
 # mirror, in that frame, 44 degrees round to his right and 12 up). It is only there for the
 # last blink: before that its light would wander over the glass while he looks at the Earth.
 GLINT = (-13.5, 18.3, 15.35)
-GLINT_SIZE = 0.9
+GLINT_SIZE = 1.3
 GLINT_FROM = 3.40                            # seconds: there from frame 82 on
 
 # The crown's railing and mast stand between him and the low sun, and would lay their shadows

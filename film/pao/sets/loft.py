@@ -1169,7 +1169,8 @@ VIEWS = {
                   do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 2.5, iris_=0.5, locker_=1.0, helmet_=False)),
     # Low on the deck, from its back corner: Pao on the yellow ring with the seed in one paw, the
     # locker open beside him (its drawing on its side), and over him the iris winding open, the
-    # last of the air going up through it.
+    # last of the air going up through it. At this time a turning beam is on his face; between
+    # beams he is lit from behind, by the room's red.
     "airlock": dict(at=(-1.25, 1.6, DZ + 0.25), look=(0.25, -0.2, DZ + 1.15), lens=17, t=6.667,
                     pao=_pao("deck", at=(-0.05, 0.1, DZ), heading=-140.0, look=(-1.25, 1.6, DZ + 1.1), face="resolve", **props.ARMS["paw_l"]),
                     do=lambda stage, t: _held(stage, "paw_l", lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 4.0, iris_=0.65, locker_=1.0, vent_=0.6)),

@@ -705,7 +705,9 @@ def pod_at(stage, at=None, heading=POD_TURN, size=1.0):
     root = kept["pod"][""]
     root.location, root.rotation_euler, root.scale = at, (0.0, 0.0, math.radians(heading)), (size,) * 3
     put = Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(heading), 4, "Z") @ Matrix.Scale(size, 4)
-    kept["green"].location = put @ Vector((0.22, 0.0, 4.26))                 # the lamp, in its cage on the pod's mast
+    # Its lamp's light, where build() hangs it: beside the lamp on the pod's mast, not in it,
+    # where the lamp's own ball would shade it.
+    kept["green"].location = put @ Vector((0.0, 0.0, 4.3))
     kept["green"].data.shadow_soft_size = 0.12 * size
     kept["pod_size"] = size
 
