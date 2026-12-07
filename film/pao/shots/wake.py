@@ -21,7 +21,7 @@ from ..sets import vault
 FRAMES = 75
 SET = "vault"
 CUES = {"tick1": 0.000, "tick2": 0.625, "tick3": 1.250, "rolls": 1.875, "dies": 2.125, "eyes": 2.375, "gasp": 2.875}
-STILLS = (0.0, 1.0, 1.875, 2.25, 2.5, 2.75, 3.0)
+STILLS = (0.0, 1.25, 1.875, 2.25, 2.42, 2.75, 3.0)
 
 # The count, and when each number comes up.
 COUNTS = (("4,997", "tick1"), ("4,998", "tick2"), ("4,999", "tick3"), ("5,000", "rolls"))
@@ -42,6 +42,7 @@ SCREEN_SIZE = 0.65
 # light the pod throws on the floor is not seen. Once it is dead, the readout lights his face.
 TOP = 220.0                                 # watts, of the set's 400
 RIME = 0.12                                 # how brightly the frost glows, of the set's 0.45
+STRIP = 3.0                                 # and the strip along the bottom, of the set's 6: cyan, not white
 READOUT = 1.6                               # watts of the readout's light on his face, at its brightest
 MOTES = 14                                  # a few motes of dust over the lid
 
@@ -245,12 +246,13 @@ def _readout_light(stage):
 def dress(stage):
     kept = stage.kept["set"]
     # What the camera cannot see costs time all the same: the dead pods, the door and what is
-    # beyond it, the vapour and its glints.
+    # beyond it, the vapour, and the room itself (only a corner of its floor was seen, past the
+    # lid, and it is as dark without it).
     for one in kept["dead"]:
         stage.hide(one[""])
     for part in kept["door"].values():
         stage.hide(part)
-    for thing in (kept["outside"], kept["blade"], kept["pour"], *kept["tub"], *kept["fog"]):
+    for thing in (kept["outside"], kept["blade"], kept["pour"], *kept["tub"], *kept["fog"], *kept["room"].values()):
         stage.hide(thing)
     vault.years_shown(stage)
     _bring_screen(stage)
@@ -293,6 +295,7 @@ def tick(stage, t):
     kept = stage.kept["set"]
     vault.power(stage, _power(t))
     stage.glows(kept["rime"], RIME * _power(t))
+    stage.glows(kept["strip"], STRIP * _power(t))
     stage.lit(kept["pod_lights"][3][0], 0.0)
     vault.lamp(stage, 0.0)
     vault.door(stage, 0.0)

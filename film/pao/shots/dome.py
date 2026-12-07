@@ -28,7 +28,7 @@ from ..sets import dome
 FRAMES = 75
 SET = "dome"
 CUES = {"door": 0.000, "looks": 0.833, "smells": 1.875}
-STILLS = (0.0, 0.833, 1.375, 1.875, 2.5, 3.083)
+STILLS = (0.0, 0.833, 1.375, 1.875, 2.25, 3.083)
 CELL = 3.2                                  # Pao is small in this picture: a coarser mesh will do
 
 # ---------------------------------------------------------------- the camera
@@ -37,15 +37,17 @@ CELL = 3.2                                  # Pao is small in this picture: a co
 # to the left as it goes: at the end the panel is in the upper right third. Each is where the
 # camera is, and which way it looks: degrees round from straight up the dome (minus is left),
 # and up from level.
-LOW = dict(at=(0.4, -41.7, 1.35), round_=-4.0, up=3.0)
-HIGH = dict(at=(0.4, -40.5, 2.8), round_=-25.0, up=14.0)
+LOW = dict(at=(0.4, -41.7, 1.35), round_=-4.0, up=2.0)
+HIGH = dict(at=(0.4, -40.55, 2.8), round_=-22.0, up=18.0)
 LENS = 13.0
 
 
 def camera(t):
-    k = fx.smooth(t, 0.0, FRAMES / 24.0)
-    at = fx.mix(LOW["at"], HIGH["at"], k)
-    a, b = math.radians(fx.mix(LOW["round_"], HIGH["round_"], k)), math.radians(fx.mix(LOW["up"], HIGH["up"], k))
+    rise = fx.smooth(t, 0.0, FRAMES / 24.0)                 # the crane, all through the shot
+    turn = fx.smooth(t, 0.4, 1.6)                           # the turn to the left is over before he sets off, so that he goes off to the left
+    tilt = fx.smooth(t, 0.5, FRAMES / 24.0 - 0.5)           # and the tilt up follows his look up, and goes on to the panel
+    at = fx.mix(LOW["at"], HIGH["at"], rise)
+    a, b = math.radians(fx.mix(LOW["round_"], HIGH["round_"], turn)), math.radians(fx.mix(LOW["up"], HIGH["up"], tilt))
     ahead = (math.sin(a) * math.cos(b), math.cos(a) * math.cos(b), math.sin(b))
     return dict(at=at, look=tuple(p + 10.0 * q for p, q in zip(at, ahead)), lens=LENS)
 
@@ -61,10 +63,10 @@ def _ramp(x, y):
     return 1.0 - max(0.0, y - (world.DOOR[1] + 1.4)) / 5.5
 
 
-STOP = (0.05, -38.62)                       # where he stops: the top of the ramp, at the landing's edge
+STOP = (-0.3, -38.62)                       # where he stops: the top of the ramp, at the landing's edge, left of the tree as we see it
 OUT_FROM = (STOP[0], STOP[1] - 4 * STEP)    # out of the door: four steps, so that he stops with both feet down
 OUT_STARTS = -0.75                          # when he set off, before the shot begins: he is under way at its first frame
-OFF = [STOP, (-0.85, -37.95), (-1.05, -36.9)]   # and off: down the left of the ramp (clear of its rail), towards the grove
+OFF = [STOP, (-1.15, -38.75), (-1.2, -37.4)]  # and off: left along the top of the ramp, to go down it by its rail, towards the grove
 OFF_STARTS = 2.25                           # when he sets off
 TO_GROVE = (-10.5, -17.5, 1.0)              # where the smell comes from
 
@@ -140,21 +142,27 @@ def _door(t):
     """How far open the blast door is (dome.door): the last of its swing, slowing as it goes,
     and a little shudder as it comes against its stop."""
     u = min(1.0, max(0.0, t / 0.78))
-    k = 0.52 + 0.48 * (1.0 - (1.0 - u) ** 2)
+    k = 0.58 + 0.42 * (1.0 - (1.0 - u) ** 2)
     return k - 0.006 * abs(mf.settle(t, 0.78, 7.0, 7.0))
 
 
 # ---------------------------------------------------------------- the cracked pane
 
-GIVES = (0.0, -1.2)                         # where the pane gave: across and up from its middle, in metres (low on it, the side the floor sees)
-FROST = 5.4                                 # how far its frost reaches from there, as a rule: over the panes round it
-HOLE = 0.75                                 # how far the hole reaches: no glass in it, and the sky shows
-RAYS = 11                                   # how many cracks run out from it
-WIDE = 0.5                                  # how wide a crack is where it starts: wide enough to show from the floor
-ON = 47.88                                  # how far from the dome's middle the frost lies: on the glass, under the ribs
-FROST_GLOWS = 0.55                          # how brightly the frost shows: it catches the Earth's light
+GIVES = (-0.5, -2.2)                        # where the pane gave: across and up from its middle, in metres (low on it, away from the tree as the door sees it)
+FROST = 10.0                                # how far its frost reaches from there, as a rule: over the panes round it, so that it reads 66 m off
+HOLE = 1.1                                  # how far the hole reaches: no glass in it, and the sky shows
+RAYS = 12                                   # how many cracks run out from it
+WIDE = 0.75                                 # how wide a crack is where it starts: wide enough to show from the floor
+# How far from the dome's middle the frost lies. The ribs are 47.8 to 48.2 m out, and the
+# crown's cap 47.7: the frost is in front of them all, as if it had grown over the steel too.
+# Behind the ribs, the crowd of them that meets at the crown crossed the star, and no one could
+# have told the cracks from the steel.
+ON = 47.6
+FROST_GLOWS = 1.1                           # how brightly the frost shows: it catches the Earth's light
 PUFF = 0.012                                # one more puff of mist out of the hole so often
 PLUME_GLOWS = 3.2                           # how brightly the plume shows: the brightest thing in the picture
+SHAFT = 0.08                                # and the Earth's light falling in through the hole, which lights the mist
+SHAFT_HUE = "#cfdcff"                       # paler than the Earthlight itself: in mist a beam looks white
 
 
 def _pane(stage):
@@ -192,6 +200,7 @@ def _star(seed=7):
     A star of rays, nearly straight, from the hole out past the frost, now and then branching,
     and rings that join one ray to the next, as glass breaks: a spider's web."""
     rng = np.random.default_rng(seed)
+    scale = FROST / 5.4                                     # it was drawn at 5.4 m, and grown since
     out, rays, ways = [], [], []
     for i in range(RAYS):
         a = 2 * math.pi * (i + rng.uniform(-0.3, 0.3)) / RAYS
@@ -203,18 +212,18 @@ def _star(seed=7):
         while np.linalg.norm(p) < reach:
             way = way + rng.normal(0.0, 0.1, 2)
             way /= np.linalg.norm(way)
-            q = p + way * rng.uniform(0.35, 0.7)
+            q = p + way * rng.uniform(0.35, 0.7) * scale
             wide = WIDE * max(0.3, 1.0 - 0.8 * np.linalg.norm(p) / FROST)
             out.append((p, q, wide))
-            if rng.uniform() < 0.2 and np.linalg.norm(p) > 1.2:          # a short branch
+            if rng.uniform() < 0.2 and np.linalg.norm(p) > 1.2 * scale:          # a short branch
                 turn = rng.choice([-1, 1]) * rng.uniform(0.4, 0.8)
                 c, s = math.cos(turn), math.sin(turn)
                 b = np.array([c * way[0] - s * way[1], s * way[0] + c * way[1]])
-                out.append((q, q + b * rng.uniform(0.6, 1.2), 0.6 * wide))
+                out.append((q, q + b * rng.uniform(0.6, 1.2) * scale, 0.6 * wide))
             line.append(q)
             p = q
         rays.append(np.array(line))
-    for r in (1.4, 2.3, 3.3, 4.3):
+    for r in np.array((1.4, 2.3, 3.3, 4.3)) * scale:
         for i in range(RAYS):
             ends = []
             for line in (rays[i], rays[(i + 1) % RAYS]):
@@ -236,11 +245,11 @@ def _frost_shape(ways, seed=11, round_=120, rings=12):
     a = np.linspace(0.0, 2 * math.pi, round_, endpoint=False)
     inner = HOLE * _wobble(a, seed, 0.35)
     fingers = sum(np.exp(-((((a - w) + math.pi) % (2 * math.pi) - math.pi) / 0.09) ** 2) for w in ways)
-    outer = FROST * (0.62 * _wobble(a, seed + 1, 0.3) + 0.5 * fingers)
+    outer = FROST * (0.7 * _wobble(a, seed + 1, 0.3) + 0.35 * fingers)
     s = np.linspace(0.0, 1.0, rings)
     r = inner[None, :] + (outer - inner)[None, :] * s[:, None]
     flat = np.stack([r * np.cos(a)[None, :], r * np.sin(a)[None, :]], axis=2).reshape(-1, 2)
-    thick = np.repeat((1.0 - s) ** 1.4, round_)
+    thick = np.repeat((1.0 - s) ** 0.8, round_)
     i, j = np.meshgrid(np.arange(rings - 1), np.arange(round_), indexing="ij")
     k, k2 = (i * round_ + j).ravel(), (i * round_ + (j + 1) % round_).ravel()
     tris = np.concatenate([np.stack([k, k2, k + round_], 1), np.stack([k2, k2 + round_, k + round_], 1)])
@@ -272,10 +281,14 @@ def _frost_material(stage):
     patchy.inputs["Scale"].default_value = 0.6
     patchy.inputs["Detail"].default_value = 4.0
     link(where.outputs["Object"], patchy.inputs["Vector"])
+    patches = new("ShaderNodeMapRange")                      # thicker here, thinner there, but nowhere bare
+    patches.inputs["From Min"].default_value, patches.inputs["From Max"].default_value = 0.3, 0.7
+    patches.inputs["To Min"].default_value, patches.inputs["To Max"].default_value = 0.5, 1.0
+    link(patchy.outputs["Factor"], patches.inputs["Value"])
     both = new("ShaderNodeMath")
     both.operation = "MULTIPLY"
     link(lines.outputs["Result"], both.inputs[0])
-    link(patchy.outputs["Factor"], both.inputs[1])
+    link(patches.outputs["Result"], both.inputs[1])
     much = new("ShaderNodeMath")
     much.operation = "MULTIPLY"
     much.use_clamp = True
@@ -284,7 +297,7 @@ def _frost_material(stage):
     more = new("ShaderNodeMath")
     more.operation = "MULTIPLY"
     more.use_clamp = True
-    more.inputs[1].default_value = 2.2
+    more.inputs[1].default_value = 3.0
     link(much.outputs["Value"], more.inputs[0])
     white = new("ShaderNodeBsdfDiffuse")
     white.inputs["Color"].default_value = colour(world.FROST)
@@ -357,16 +370,17 @@ def _mist_material(stage, name, glows):
 
 def _jets(frame, seed=29, table=240):
     """The air as it leaves by the hole: white puffs, born in the hole one every PUFF seconds,
-    thrown out and away to our right as the floor sees it, slowing, swelling and gone. Each is
-    like one of the `table` that follow."""
+    thrown out, and down the dome away from its crown, which from the door is away to our
+    right; slowing, swelling and gone. Each is like one of the `table` that follow."""
     rng = np.random.default_rng(seed)
     a = rng.uniform(0.0, 2 * math.pi, table)
     r = HOLE * 0.6 * np.sqrt(rng.uniform(0.0, 1.0, table))
     start = _on_glass(frame, np.stack([r * np.cos(a), r * np.sin(a)], axis=1), far=world.DOME + 0.1)
     out = -frame["inward"]
-    throw = out[None, :] * rng.uniform(5.0, 9.0, (table, 1)) - frame["across"][None, :] * rng.uniform(4.0, 8.0, (table, 1)) \
-        + frame["up"][None, :] * rng.normal(-0.5, 1.2, (table, 1)) + rng.normal(0.0, 0.8, (table, 3))
-    return dict(start=start, throw=throw, takes=rng.uniform(1.4, 2.4, table), size=rng.uniform(0.5, 0.9, table), grow=rng.uniform(2.0, 4.0, table),
+    # A tight jet, so that it trails as a plume rather than spreading as a cloud.
+    throw = out[None, :] * rng.uniform(8.0, 10.0, (table, 1)) - frame["up"][None, :] * rng.uniform(15.0, 19.0, (table, 1)) \
+        - frame["across"][None, :] * rng.uniform(1.5, 3.0, (table, 1)) + rng.normal(0.0, 0.6, (table, 3))
+    return dict(start=start, throw=throw, takes=rng.uniform(2.2, 3.2, table), size=rng.uniform(0.5, 0.8, table), grow=rng.uniform(3.0, 5.0, table),
                 thick=rng.uniform(0.35, 0.6, table))
 
 
@@ -402,8 +416,9 @@ def _plume(stage, t):
     gone = (1.0 - np.exp(-1.1 * age)) / 1.1                  # thrown hard, and slowed as it spreads
     at = j["start"][which] + j["throw"][which] * gone[:, None]
     size = j["size"][which] * (1.0 + j["grow"][which] * u)
-    thick = j["thick"][which] * np.clip(age / 0.08, 0.0, 1.0) * (1.0 - u) ** 1.3
-    _streaks(stage, "DomePlume", at, size, j["throw"][which], 1.0 + 0.7 * (1.0 - u), thick)
+    # Thin over the hole itself, so that the dark of it, and the cracks round it, still show.
+    thick = j["thick"][which] * np.clip(age / 0.3, 0.0, 1.0) ** 2 * (1.0 - u) ** 1.3
+    _streaks(stage, "DomePlume", at, size, j["throw"][which], 1.0 + 1.2 * (1.0 - u), thick)
 
 
 def _crack(stage):
@@ -424,6 +439,11 @@ def _crack(stage):
     plume = stage.shape("DomePlume", np.zeros((3, 3)), np.array([[0, 1, 2]]), material=_mist_material(stage, "dome_plume", PLUME_GLOWS))
     for thing in (frost, cracks, plume):
         thing.visible_shadow = False
+    # The Earth's light, falling in through the hole the way the set's Earthfill comes (from
+    # high, a little towards the door), where the mist leaking in shows it.
+    down = -np.array((0.15, -0.25, 1.0)) / np.linalg.norm((0.15, -0.25, 1.0))
+    start = frame["hit"] * (ON - 0.3) / np.linalg.norm(frame["hit"])
+    stage.shaft("DomeCrackShaft", at=tuple(start), look=tuple(start + 18.0 * down), wide=12.0, hue=SHAFT_HUE, strength=SHAFT, narrow=2.0 * HOLE)
     stage.kept["jets"] = _jets(frame)
     stage.kept["pane"] = frame
 

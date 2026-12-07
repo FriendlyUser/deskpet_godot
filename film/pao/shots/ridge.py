@@ -210,7 +210,7 @@ def dress(stage):
 # The last red lamp: it blinks as moon.beacons has it, a little late so that it is lit as the
 # shot needs, then stutters out frame by frame and is dark from the cue on.
 BEACON_LATE = 0.58
-STUTTER = {36: 1.0, 37: 0.2, 38: 0.95, 39: 0.0, 40: 0.7, 41: 0.35}
+STUTTER = {36: 1.0, 37: 0.0, 38: 0.6, 39: 0.0, 40: 0.15, 41: 0.0}     # anything much over nothing still blooms as lit
 
 
 def _red(stage, t):
@@ -245,7 +245,7 @@ def tick(stage, t):
     props.carry(stage, capsule, how="chest", t=t)
     props.frost(stage, capsule, k=0.0)
     props.readout(stage, capsule, k=1.0)
-    props.glow(stage, capsule, k=1.4)                            # a spark of green at his chest, even from here
+    props.glow(stage, capsule, k=2.0)                            # a spark of green at his chest, even from here
 
     # The dust he kicks up as he lands: thrown out and up, slowly, as nothing but the Moon's
     # pull brings it down, and settling back on the plate.

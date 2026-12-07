@@ -52,6 +52,7 @@ BLUR = 1.4                                   # and how soft what is not: the dea
 EARTH_ON = ((0.0, 29.0), (7.0, 33.0))
 BIG = 4.2
 GLASS = 0.25                                 # how much the visor mirrors, straight on (props.MIRROR is 0.2)
+GLOW = 1.5                                   # how strongly the seed glows (props.glow)
 EARTH_WIDE = 1.0                             # how much bigger the Earth is than the set has it
 
 
@@ -77,25 +78,27 @@ HUG = props.ARMS["chest"]["arm_l"]           # the far paw holds the seed to his
 NEAR = props.ARMS["chest"]["arm_r"]          # the near paw: on the seed, then his tummy, then the seed again
 # Flat on the side of his tummy nearest us, well clear of the capsule's foot, so that it reads.
 BELLY = mf.reach(1, np.add(mf.belly(45.0, -8.0), (0.0, 0.0, 3.0)), bent=22.0)
-OFF = (NEAR[0] + 8.0, NEAR[1] - 6.0, NEAR[2] - 10.0, NEAR[3] + 4.0, 0.0)      # off the seed, a little out and up, as it leaves
+# The pats are on the side of the capsule's glass under the seed, out to the side and back:
+# the collar of his helmet hangs just over his chest, and a paw lifted up to pat would go
+# behind it. (Found with mf.reach: the palm on the glass 0.44 m up, and 7 cm out from it.)
+PAT = (-27.3, 57.5, 24.2, 13.4, 0.0)
+OUT = (-21.3, 48.2, 19.4, 23.1, 0.0)
 DOWN = mf.mix(NEAR, BELLY, 0.55)[:3] + (27.0, 0.0)                          # on its way down, drawn in
-LIFT1 = (NEAR[0] + 12.0, NEAR[1] + 2.0, NEAR[2] - 8.0, NEAR[3] + 4.0, 0.0)     # lifted off the seed, for a pat
-LIFT2 = mf.mix(NEAR, LIFT1, 0.7)                                          # and lifted a little less, for the second
 
 # The near paw's keys: (seconds, arm, how it comes in). "ease" eases in and out; "fall" speeds
 # up into the key (a paw that lands); "rise" leaves the last key fast and slows into this one.
 PAW = [
     (0.00, NEAR, "ease"),
     (1.30, NEAR, "ease"),
-    (1.42, OFF, "rise"),
+    (1.42, OUT, "rise"),                              # it comes off the seed, out to the side...
     (1.58, DOWN, "ease"),
-    (CUES["belly"], BELLY, "fall"),                   # it lands on his tummy...
-    (2.36, BELLY, "ease"),                            # ...and rests there
+    (CUES["belly"], BELLY, "fall"),                   # ...and lands on his tummy,
+    (2.36, BELLY, "ease"),                            # and rests there
     (2.48, mf.mix(BELLY, DOWN, 0.7), "rise"),
-    (2.585, LIFT1, "ease"),                           # up, over the seed
-    (CUES["pat1"], NEAR, "fall"),                     # pat
-    (2.77, LIFT2, "rise"),
-    (CUES["pat2"], NEAR, "fall"),                     # pat
+    (2.585, OUT, "ease"),                             # up beside the seed
+    (CUES["pat1"], PAT, "fall"),                      # pat
+    (2.77, mf.mix(PAT, OUT, 0.8), "rise"),
+    (CUES["pat2"], PAT, "fall"),                      # pat, and it stays
 ]
 
 
@@ -434,5 +437,7 @@ def tick(stage, t):
     _hug(stage, capsule)
     props.frost(stage, capsule, k=0.0)
     props.readout(stage, capsule, k=1.0)
+    # The seed glows a little more than it does indoors, so that its green lies on his chest and
+    # paws under the collar; and a little more again for a moment as each pat lands.
     pats = mf.kick(t, CUES["pat1"], 8.0) + mf.kick(t, CUES["pat2"], 8.0)
-    props.glow(stage, capsule, k=1.0 + 0.4 * pats)
+    props.glow(stage, capsule, k=GLOW + 0.4 * pats)

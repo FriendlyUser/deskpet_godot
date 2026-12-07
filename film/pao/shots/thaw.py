@@ -29,6 +29,8 @@ STILLS = (0.25, 0.9, 1.5, 1.9, 2.17, 2.42, 2.75, 3.08)
 ACROSS = 0.12
 LIES = dict(at=(ACROSS, vault.PLACES["pod"]["at"][1], vault.BED), heading=0.0)
 SITS = dict(at=(ACROSS, vault.PLACES["sit"]["at"][1] - 0.05, vault.BED), heading=0.0)
+UNSEEN = (0, 1, 3, 5)                       # the dead pods (vault.DEAD) out of the picture
+BEHIND = ("vault_wall_near", "vault_ribs_near")     # and the wall behind the camera
 FROST = 0.5                                 # what is left of the frost on the lid: wake melts it to 0.7, and it goes on
 
 # The vapour: the set's, but the breath in the pod and the sheet over its rim thin to a veil once
@@ -38,7 +40,7 @@ VEIL = 0.18                                 # and how much of them is left
 
 # The camera: at his height, from the foot of the pod and to its right. Locked off. The door is
 # soft: it is ten metres behind him.
-CAMERA = dict(at=(1.45, -5.9, 1.2), look=(0.15, -2.4, 0.95), lens=35, focus=3.15, blur=0.9)
+CAMERA = dict(at=(1.45, -5.9, 1.2), look=(0.15, -2.4, 0.95), lens=35, focus=3.2, blur=0.9)
 
 # The doorway in the far wall (vault.forma): how wide and how high, and the face of the door's
 # frame, where the door shuts against it.
@@ -136,8 +138,9 @@ def _sat(t):
     pose["eyes"] = mf.lids(min(1.0, up), 0.0)
     pose["look"] = tuple(look)
     if u < 0:
-        hungry = mf.hold(t, 1.95, 2.75, 0.2)
-        pose = moves.face(pose, "hungry", hungry)
+        pose = moves.face(pose, "hungry", mf.hold(t, 1.95, 2.75, 0.2))
+    else:
+        pose = moves.face(pose, "wonder", 0.8 * mf.ramp(u, 0.0, 0.15))   # he has seen the light round the door
     return pose
 
 
@@ -219,6 +222,22 @@ def _hazard(stage):
                 tris += [(n0, n0 + i, n0 + i + 1) for i in range(1, len(poly) - 1)]
             u += 2 * STRIPE
     return stage.shape("ThawHazard", np.array(points), np.array(tris), material=stage.paint("ThawHazard", "#9c8634", rough=0.75))
+
+
+def _muted(name, saturation=0.2, value=0.75):
+    """A material of the set with its colour drained, for this shot: the rust of the ramp, under
+    the door, read warm against the cold of everything else."""
+    import bpy
+    tree = bpy.data.materials[name].node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    into = bsdf.inputs["Base Color"]
+    drain = tree.nodes.new("ShaderNodeHueSaturation")
+    drain.inputs["Saturation"].default_value, drain.inputs["Value"].default_value = saturation, value
+    if into.links:
+        tree.links.new(into.links[0].from_socket, drain.inputs["Color"])
+    else:
+        drain.inputs["Color"].default_value = into.default_value
+    tree.links.new(drain.outputs["Color"], into)
 
 
 def _thin(stage, t):
@@ -322,8 +341,15 @@ def dress(stage):
         stage.hide(stage.thing(name))
     stage.hide(kept["outside"])
     stage.hide(kept["blade"])
+    # Of the dead pods, only the two behind him at the left are in the picture: the rest cost
+    # time all the same.
+    for i in UNSEEN:
+        stage.hide(kept["dead"][i][""])
+    for name in BEHIND:
+        stage.hide(kept["room"][name])
     stage.kept["seam"] = _seam(stage)
     stage.kept["hazard"] = _hazard(stage)
+    _muted("vault_rust")
     # The room's light from above is not seen in the lid's glass (it made a pale pane of it).
     stage.thing("Top").visible_glossy = False
     wall = stage.panel(at=(0.0, vault.HY - 1.4, 4.3), look=(0.0, vault.HY, 2.6), strength=FAR_WALL, colour="#8ea7c8", size=(4.6, 1.0), name="ThawFarWall")
