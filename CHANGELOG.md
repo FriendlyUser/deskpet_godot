@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased: a finger scrolls the phone's Settings page from anywhere on it
+
+### Fixed
+- **On a phone, a finger scrolls the Settings page wherever it lands.** The page is about seven
+  screens long and nearly all cards. Godot hands a touch to the control under the finger and
+  then on up to the page, but stops at the first control set to keep it, and cards, switches,
+  buttons, drop-downs and lists all start that way. So a swipe moved the page only from the
+  thin gaps between cards, or from the scroll bar: in a phone-sized test, a touch reached the
+  page at 2% of it. The automatic test on the emulated phone showed the same: its swipes on
+  cards did nothing, and it had been skipping the step that adds a character since late
+  November. Now those controls pass a touch on to the page (`StudioUI.let_fingers_scroll`), and
+  it reaches the page at 99% of it. The one thing left that keeps it is the text box of the
+  break reminder's message.
+- **A swipe changes nothing.** Once the finger has moved 8 units (about 8 dp, how far Android
+  itself lets a tap wander), the page scrolls, and Godot tells a switch or button under the
+  finger that it is no longer being pressed: lifting the finger flips no switch and presses no
+  button. A drop-down now opens when the finger is lifted, not when it lands, so a swipe that
+  starts on one scrolls the page instead of opening its list. The list of your own sounds picks
+  the line under a finger as soon as it lands, so it is given back the line it had once the
+  page starts to scroll (otherwise **Remove**, which does not ask, would delete another sound).
+- **A tap does what it did**, even one that wanders a few units: it flips the switch, presses
+  the button, or opens the drop-down.
+
+### Not changed
+- **On a computer.** The Studio's Settings tab, and the small Settings window, are built as
+  before: the mouse clicks and the wheel do what they did. Only a page made for fingers (a
+  phone, the web build, a Steam Deck in gaming mode, or `--inside`) gets the change. There, a
+  drop-down clicked with a mouse opens as the button comes up.
+- **The text box of a break reminder's message.** Godot gives it the keyboard as soon as a
+  finger lands on it, whatever the finger does next, so a swipe that starts there still does
+  not scroll the page.
+
+### Checked
+- Godot 4.8 RC 2. Eight new checks in the headless suite. Seven are on the phone's page, laid
+  out at 400 by 800 and touched the way Android touches it (a copy of the touch as the mouse
+  button first, then the touch and the drags): a swipe of 150 that starts on a switch, on the
+  blank part of a card, on a drop-down and on the list of sounds scrolls the page by 150 each
+  time, and flips, opens and picks nothing; a tap (and one that wanders 6 units) still flips a
+  switch; a tap opens a drop-down; the mouse wheel still scrolls the page. The eighth checks
+  that on a computer the page's cards, buttons and lists still keep a click, and its drop-downs
+  open as the button goes down. Without the fix, four of the seven fail: the page's controls
+  keep the touch, all four swipes scroll the page by 0, and the one on the drop-down opens it.
+- The automatic test on the emulated phone swipes up from **Wander around**, and fails unless
+  the page moves by more than 400 pixels and the switch stays as it was.
+
+### Not checked
+- **On a real phone.** This is known from Godot's source, the headless suite and the emulated
+  phone's swipe, not yet from a real finger.
+
 ## Unreleased: the Reminders window fits a phone's screen
 
 ### Fixed

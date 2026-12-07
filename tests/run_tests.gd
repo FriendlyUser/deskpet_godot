@@ -15,6 +15,7 @@ var _passed := 0
 var _failed := 0
 var _frames_run := 0
 var _fit_form: Control  # see _start_text_fit()
+var _phone_screen: SubViewport  # see _start_swiping_settings()
 ## Counts the script errors while the checks run (see the last check, in _end_run).
 var _script_errors := ScriptErrorCounter.new()
 # The time the perching checks' clock reads (see _perch_run).
@@ -234,10 +235,12 @@ func _process(_delta: float) -> bool:
 		_test_phone_notifications()
 		_test_looks_on_the_settings_page()
 		_start_text_fit()
+		_start_swiping_settings()
 		_watch_what_is_left()
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
+	_finish_swiping_settings()
 	_leave_nothing_behind()
 	_end_run()
 	return true
@@ -6007,6 +6010,15 @@ func _test_studio() -> void:
 		"nine tabs, Settings first and Help last")
 	var settings_tab: Control = studio.call("tab", "settings")
 	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
+	# A phone's page passes a finger's touches on to the page (see _finish_swiping_settings); on a
+	# computer it is left as it was for the mouse.
+	var for_fingers := PackedStringArray()
+	for control in _controls_on(settings_tab):
+		if ((control is PanelContainer or control is BaseButton or control is ItemList) and control.mouse_filter != Control.MOUSE_FILTER_STOP) \
+				or (control is OptionButton and (control as OptionButton).action_mode != BaseButton.ACTION_MODE_BUTTON_PRESS):
+			for_fingers.append(control.get_class())
+	_check(for_fingers.is_empty() and (settings_tab as ScrollContainer).scroll_deadzone == 0,
+		"on a computer the Settings page is as it was: its cards, buttons and lists keep a click, and a drop-down opens as the button goes down: %s" % [for_fingers])
 
 	# The Break reminders card lists the buddy's own dances and actions from its files: loading the
 	# buddy to list them made the page slow to open on a phone.
@@ -6358,6 +6370,160 @@ func _finish_text_fit() -> void:
 	_check(sizes[2] == StudioUI.SMALLEST_TEXT_SIZE, "one far too long goes no smaller than %d (and is cut off): %d" % [
 		StudioUI.SMALLEST_TEXT_SIZE, sizes[2]])
 	_fit_form.free()
+
+
+## The Settings page as a phone shows it, on a screen of its own the size of a phone's (in the
+## page's units), to be swiped with a finger once Godot has laid it out (see
+## _finish_swiping_settings).
+func _start_swiping_settings() -> void:
+	_phone_screen = SubViewport.new()
+	_phone_screen.size = Vector2i(400, 800)
+	root.add_child(_phone_screen)
+	var settings := AppSettings.new()
+	settings.persist = false
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("compact", true)
+	studio.set("settings", settings)
+	studio.set_meta("changes", [])
+	studio.connect("settings_changed", func(what: String) -> void: (studio.get_meta("changes") as Array).append(what))
+	Platform.force_inside = true  # (the page is built the way a phone's is)
+	_phone_screen.add_child(studio)
+	Platform.force_inside = false
+
+
+## A finger on the phone's Settings page scrolls it, wherever it lands: on a card, a switch, a
+## drop-down or the list of sounds. Those used to keep the touch to themselves (a Godot panel,
+## button or list "stops" it), so the page moved only from the thin gaps between cards and from
+## its scroll bar. A swipe flips no switch, opens no drop-down and picks no other sound, and a tap
+## still does what it did.
+func _finish_swiping_settings() -> void:
+	print("Swiping the phone's Settings page with a finger")
+	var studio := _phone_screen.get_child(0) as Control
+	var page: ScrollContainer = studio.call("tab", "settings")
+	var settings: AppSettings = studio.get("settings")
+	var changes: Array = studio.get_meta("changes")
+	var switches: Dictionary = page.get("_switches")
+	var wander: CheckButton = switches["wander"]
+	var tempo: OptionButton = page.get("_tempo")
+	var sounds: ItemList = page.get("_own_sound_list")
+	var heading := wander.get_parent().get_child(0) as Label  # (the title of the card the switch is on)
+	_check(page.get_v_scroll_bar().max_value > page.size.y * 3 and page.get_v_scroll_bar().visible and sounds != null,
+		"the page is several screens long: %d of %d in sight" % [page.size.y, page.get_v_scroll_bar().max_value])
+
+	var keeps := PackedStringArray()
+	for control in _controls_on(page):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			keeps.append(control.get_class())
+	_check(keeps == PackedStringArray(["LineEdit"]) and page.scroll_deadzone == StudioUI.TOUCH_SLOP,
+		"every card, switch, button, drop-down and list on it passes a touch on to the page, and only its text box keeps one: %s" % [keeps])
+
+	var wander_was := settings.wander
+	var tempo_was := tempo.selected
+	for i in 6:
+		sounds.add_item("Sound %d" % (i + 1))
+	sounds.select(0)
+	var scrolled := PackedStringArray()
+	for target: Control in [wander, heading, tempo, sounds]:
+		_bring_into_sight(page, target)
+		var from := page.scroll_vertical
+		var at := target.get_global_rect().get_center()
+		_finger(at, true)
+		_finger(_finger_moves(at, Vector2(0, -150), 10), false)
+		scrolled.append("%s %d" % [target.get_class(), page.scroll_vertical - from])
+	_check(scrolled == PackedStringArray(["CheckButton 150", "Label 150", "OptionButton 150", "ItemList 150"]),
+		"a swipe up of 150 scrolls the page by 150, whether it starts on a switch, the blank part of a card, a drop-down or the list of sounds: %s" % [scrolled])
+	_check(settings.wander == wander_was and wander.button_pressed == wander_was and tempo.selected == tempo_was
+		and not tempo.get_popup().visible and sounds.get_selected_items() == PackedInt32Array([0]) and changes.is_empty(),
+		"and changes nothing: the switch is not flipped, the drop-down does not open and the sound picked stays picked (%s)" % [changes])
+
+	_bring_into_sight(page, wander)
+	var at := wander.get_global_rect().get_center()
+	_finger(at, true)
+	_finger(at, false)
+	var flipped := settings.wander != wander_was
+	_finger(at, true)
+	_finger(_finger_moves(at, Vector2(0, StudioUI.TOUCH_SLOP - 2), 2), false)
+	_check(flipped and settings.wander == wander_was and changes == ["wander", "wander"],
+		"a tap still flips a switch, and so does one that wanders a little: %s" % [changes])
+	_bring_into_sight(page, tempo)
+	at = tempo.get_global_rect().get_center()
+	_finger(at, true)
+	_finger(at, false)
+	_check(tempo.get_popup().visible, "and a tap on a drop-down opens it, when the finger is lifted")
+	tempo.get_popup().hide()
+
+	_bring_into_sight(page, heading)
+	var top := page.scroll_vertical
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 1.0
+	wheel.position = heading.get_global_rect().get_center()
+	wheel.global_position = wheel.position
+	_phone_screen.push_input(wheel)
+	_check(page.scroll_vertical > top, "a mouse wheel over a card still scrolls the page (%d to %d)" % [top, page.scroll_vertical])
+	_phone_screen.free()
+
+
+# Every control on [param page], however deep, but not those Godot keeps inside a control (the
+# page's own scroll bars, a drop-down's list).
+func _controls_on(page: Control) -> Array[Control]:
+	var found: Array[Control] = []
+	var todo: Array[Node] = [page]
+	while not todo.is_empty():
+		for child in todo.pop_back().get_children():
+			todo.append(child)
+			if child is Control:
+				found.append(child as Control)
+	return found
+
+
+# Scrolls [param page] so that [param control] is in the middle of what is in sight, and moves
+# what is on it there straight away (the page itself would do that at the end of the frame).
+func _bring_into_sight(page: ScrollContainer, control: Control) -> void:
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)  # (first, where they are now)
+	var middle := control.get_global_rect().get_center().y - page.get_global_rect().get_center().y
+	page.scroll_vertical = maxi(0, page.scroll_vertical + int(middle))
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)
+
+
+# A finger landing at [param at] on the phone's screen (see _start_swiping_settings), or lifted
+# there, as Android hands it to Godot: a copy of it as the left mouse button first, then the
+# touch itself.
+func _finger(at: Vector2, down: bool) -> void:
+	var button := InputEventMouseButton.new()
+	button.device = InputEvent.DEVICE_ID_EMULATION
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	button.pressed = down
+	button.position = at
+	button.global_position = at
+	_phone_screen.push_input(button)
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = down
+	touch.position = at
+	_phone_screen.push_input(touch)
+
+
+# The finger moves from [param at] by [param by], in [param steps] even steps, as a copy of the
+# move for the mouse and the move itself. Returns where it ends up.
+func _finger_moves(at: Vector2, by: Vector2, steps: int) -> Vector2:
+	for i in steps:
+		at += by / steps
+		var motion := InputEventMouseMotion.new()
+		motion.device = InputEvent.DEVICE_ID_EMULATION
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		motion.position = at
+		motion.global_position = at
+		motion.relative = by / steps
+		_phone_screen.push_input(motion)
+		var drag := InputEventScreenDrag.new()
+		drag.position = at
+		drag.relative = by / steps
+		drag.velocity = by / steps * 60.0
+		_phone_screen.push_input(drag)
+	return at
 
 
 ## The builds for phones: the iOS export preset beside the Android one, and the workflow that
