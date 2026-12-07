@@ -23,7 +23,9 @@ const TOUCH_TEXT_SIZE := 16
 const SMALLEST_TEXT_SIZE := 11
 ## How far a finger may move on a page made for fingers (see [method let_fingers_scroll]) before
 ## it is a swipe rather than a tap, in the page's own units. On a phone one unit is about one of
-## Android's "dp", and 8 dp is how far Android itself lets a tap wander.
+## Android's "dp", and 8 dp is how far Android itself lets a tap wander. (A page drawn bigger or
+## smaller than usual, such as the zoomed Reminders window, scales it to match: see
+## [RemindersView].)
 const TOUCH_SLOP := 8
 
 
@@ -309,11 +311,14 @@ static func shown_path(l: Label) -> String:
 ## to the control under the finger and then to that control's parents, but it stops at the first
 ## one whose [member Control.mouse_filter] is "stop". Cards ([method card]), the boxes of
 ## [method path_label], buttons, switches, drop-downs and lists all start as "stop". On the phone's
-## Settings page they cover 98% of the page, so a swipe moved it only from the thin gaps between
-## cards or from the scroll bar. Here they let touches go on up to the page ("pass") instead.
+## Settings page they cover 98% of the page, and 93% of the Reminders window, so on either a
+## swipe moved the page only from the thin gaps between cards or from the scroll bar. Here they
+## let touches go on up to the page ("pass") instead.
 ## [br][br]
 ## A switch or a button still gets the touch first. Once the finger has moved more than
-## [constant TOUCH_SLOP] up or down, the page starts to scroll and tells every control on it
+## [constant TOUCH_SLOP] up, down or sideways (on a page that scrolls that way: by default a
+## [ScrollContainer] scrolls sideways too, when there is something to scroll to), the page
+## starts to scroll and tells every control on it
 ## ([constant Control.NOTIFICATION_SCROLL_BEGIN]). A button or switch then forgets that it was
 ## being pressed, so lifting the finger does nothing. A tap that wanders less than that is still
 ## a tap. Drop-downs open when the finger is lifted rather than when it lands, so that a swipe
@@ -321,8 +326,9 @@ static func shown_path(l: Label) -> String:
 ## line under the finger as soon as it lands, so it is given back the line it had once the page
 ## starts to scroll.
 ## [br][br]
-## Text boxes are left as they are: Godot gives one the keyboard as soon as a finger lands on it,
-## whatever the finger does next. The mouse wheel scrolls the page as before, and a click does
+## Text boxes and number boxes ([SpinBox]) are left as they are: Godot gives one the keyboard as
+## soon as a finger lands on it, whatever the finger does next (and a number box's arrows count
+## up or down then too). The mouse wheel scrolls the page as before, and a click does
 ## what it did, except that a drop-down opens as the button comes up rather than as it goes down.
 static func let_fingers_scroll(page: ScrollContainer) -> void:
 	page.scroll_deadzone = TOUCH_SLOP

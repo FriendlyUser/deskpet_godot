@@ -16,6 +16,7 @@ var _failed := 0
 var _frames_run := 0
 var _fit_form: Control  # see _start_text_fit()
 var _phone_screen: SubViewport  # see _start_swiping_settings()
+var _reminders_screen: SubViewport  # see _start_swiping_reminders()
 ## Counts the script errors while the checks run (see the last check, in _end_run).
 var _script_errors := ScriptErrorCounter.new()
 # The time the perching checks' clock reads (see _perch_run).
@@ -236,11 +237,13 @@ func _process(_delta: float) -> bool:
 		_test_looks_on_the_settings_page()
 		_start_text_fit()
 		_start_swiping_settings()
+		_start_swiping_reminders()
 		_watch_what_is_left()
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
 	_finish_swiping_settings()
+	_finish_swiping_reminders()
 	_leave_nothing_behind()
 	_end_run()
 	return true
@@ -6428,8 +6431,8 @@ func _finish_swiping_settings() -> void:
 		_bring_into_sight(page, target)
 		var from := page.scroll_vertical
 		var at := target.get_global_rect().get_center()
-		_finger(at, true)
-		_finger(_finger_moves(at, Vector2(0, -150), 10), false)
+		_finger(_phone_screen, at, true)
+		_finger(_phone_screen, _finger_moves(_phone_screen, at, Vector2(0, -150), 10), false)
 		scrolled.append("%s %d" % [target.get_class(), page.scroll_vertical - from])
 	_check(scrolled == PackedStringArray(["CheckButton 150", "Label 150", "OptionButton 150", "ItemList 150"]),
 		"a swipe up of 150 scrolls the page by 150, whether it starts on a switch, the blank part of a card, a drop-down or the list of sounds: %s" % [scrolled])
@@ -6439,17 +6442,17 @@ func _finish_swiping_settings() -> void:
 
 	_bring_into_sight(page, wander)
 	var at := wander.get_global_rect().get_center()
-	_finger(at, true)
-	_finger(at, false)
+	_finger(_phone_screen, at, true)
+	_finger(_phone_screen, at, false)
 	var flipped := settings.wander != wander_was
-	_finger(at, true)
-	_finger(_finger_moves(at, Vector2(0, StudioUI.TOUCH_SLOP - 2), 2), false)
+	_finger(_phone_screen, at, true)
+	_finger(_phone_screen, _finger_moves(_phone_screen, at, Vector2(0, StudioUI.TOUCH_SLOP - 2), 2), false)
 	_check(flipped and settings.wander == wander_was and changes == ["wander", "wander"],
 		"a tap still flips a switch, and so does one that wanders a little: %s" % [changes])
 	_bring_into_sight(page, tempo)
 	at = tempo.get_global_rect().get_center()
-	_finger(at, true)
-	_finger(at, false)
+	_finger(_phone_screen, at, true)
+	_finger(_phone_screen, at, false)
 	_check(tempo.get_popup().visible, "and a tap on a drop-down opens it, when the finger is lifted")
 	tempo.get_popup().hide()
 
@@ -6464,6 +6467,136 @@ func _finish_swiping_settings() -> void:
 	_phone_screen.push_input(wheel)
 	_check(page.scroll_vertical > top, "a mouse wheel over a card still scrolls the page (%d to %d)" % [top, page.scroll_vertical])
 	_phone_screen.free()
+
+
+## The Reminders window as a phone shows it, on a phone's screen of its own (412 by 892, as in
+## _test_reminders_on_a_phone) and with three reminders of the user's own, to be swiped with a
+## finger once Godot has laid it out and fitted it to the screen (see _finish_swiping_reminders).
+func _start_swiping_reminders() -> void:
+	var app := _quiet_app()
+	for colour: String in ["teal", "pink", "gold"]:
+		app.reminders().book.add_timer("Stretch (%s)" % colour, 25, true, ReminderBook.now(), "", {"colour": colour})
+	_reminders_screen = SubViewport.new()
+	_reminders_screen.size = Vector2i(412, 892)
+	root.add_child(_reminders_screen)
+	var view := RemindersView.new()
+	view.setup(app)
+	view.set_meta("app", app)
+	Platform.force_inside = true  # (the window is built the way a phone's is)
+	_reminders_screen.add_child(view)
+	Platform.force_inside = false
+
+
+## A finger on the phone's Reminders window scrolls it from wherever it lands: a card, the switch,
+## a button, a day of the calendar, a drop-down or a list. As on the Settings page (see
+## _finish_swiping_settings), those kept the touch to themselves, so the window moved only from
+## the gaps between its cards. A swipe flips, presses, picks and opens nothing; a tap still does
+## what it did; and the window still zooms with a pinch and scrolls sideways when zoomed in.
+func _finish_swiping_reminders() -> void:
+	print("Swiping the phone's Reminders window with a finger")
+	var screen := _reminders_screen
+	var view := screen.get_child(0) as RemindersView
+	var app: BuddyDesktopApp = view.get_meta("app")
+	var page: ScrollContainer = view.get("_scroll")
+	_check(view.fitting() and view.zoom < 1.0 and page.get_v_scroll_bar().max_value > page.size.y * 2,
+		"the window is fitted to the phone (%d%%) and is more than two screens long" % roundi(view.zoom * 100.0))
+
+	var keeps := PackedStringArray()
+	for control in _controls_on(page):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			keeps.append(control.get_class())
+	keeps.sort()
+	_check(keeps == PackedStringArray(["LineEdit", "LineEdit", "SpinBox", "SpinBox", "SpinBox"]),
+		"every card, switch, button, drop-down and list on it passes a touch on to the window; only its text and number boxes keep one: %s" % [keeps])
+	_check(page.scroll_deadzone == roundi(StudioUI.TOUCH_SLOP / view.zoom),
+		"a finger may wander %d units on the screen before it scrolls: %d of the window's own, zoomed out as it is" % [
+			StudioUI.TOUCH_SLOP, page.scroll_deadzone])
+
+	var switch_was := app.settings.reminders
+	var options_were := view.book.options.duplicate()
+	var zoom_was := view.zoom
+	view.own_list.select(0)
+	view.own_list.item_selected.emit(0)  # (as a tap on it does: its colour and sound are shown)
+	var bigger: Button = null  # (the + of the zoom)
+	for control in _controls_on(page):
+		if control is Button and (control as Button).text == "+":
+			bigger = control as Button
+	var day := view.day_buttons[17]  # (in the third week: always in the month shown)
+	var heading := view.lead_option.get_parent().get_parent().get_child(0) as Label  # (the title of its card)
+	var scrolled := PackedStringArray()
+	var as_far := true
+	for target: Control in [view.master_switch, bigger, day, heading, view.lead_option, view.own_list]:
+		_bring_into_sight(page, target)
+		var from := page.scroll_vertical
+		var at := target.get_global_rect().get_center()
+		if target == view.own_list:  # (on another reminder than the one picked)
+			at = view.own_list.get_global_transform() * view.own_list.get_item_rect(1).get_center()
+		_finger(screen, at, true)
+		_finger(screen, _finger_moves(screen, at, Vector2(0, -150), 10), false)
+		scrolled.append("%s %d" % [target.get_class(), page.scroll_vertical - from])
+		as_far = as_far and absf(page.scroll_vertical - from - 150.0 / view.zoom) <= 1.0
+	_check(as_far, "a swipe up of 150 on the screen scrolls the window as far (%d of its own units), whether it starts on the switch, the + button, a day of the calendar, the blank part of a card, a drop-down or a list: %s" % [
+		roundi(150.0 / view.zoom), scrolled])
+	_check(app.settings.reminders == switch_was and view.master_switch.button_pressed == switch_was
+		and view.picked_day == -1 and not day.button_pressed and is_equal_approx(view.zoom, zoom_was)
+		and not view.lead_option.get_popup().visible and view.book.options == options_were
+		and view.own_list.get_selected_items() == PackedInt32Array([0]) and view.colour_picked_in(view.own_colour_option) == "teal",
+		"and changes nothing: the switch is not flipped, no day is picked, the window does not zoom, the drop-down does not open, and the reminder picked stays picked, with its own colour shown (%s)" % [
+			view.colour_picked_in(view.own_colour_option)])
+
+	# A tap still does what it did, and so does one that wanders a little less than the slop on the
+	# screen (which is more than that many of the window's own units, zoomed out as it is).
+	_bring_into_sight(page, view.master_switch)
+	var at := view.master_switch.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, _finger_moves(screen, at, Vector2(0, StudioUI.TOUCH_SLOP - 1), 2), false)
+	var flipped := app.settings.reminders != switch_was and view.master_switch.button_pressed != switch_was
+	_bring_into_sight(page, day)
+	at = day.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, at, false)
+	var picked := view.picked_day == view.day_numbers[17]
+	_bring_into_sight(page, view.lead_option)
+	at = view.lead_option.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, at, false)
+	_check(flipped and picked and view.lead_option.get_popup().visible,
+		"a tap still flips the switch (even one that wanders %d on the screen), picks a day and opens a drop-down: %s" % [
+			StudioUI.TOUCH_SLOP - 1, [flipped, picked, view.lead_option.get_popup().visible]])
+	view.lead_option.get_popup().hide()
+
+	# Zoomed in by hand, the window is wider than the screen, and a finger scrolls it sideways too.
+	view.set_zoom(1.3)
+	_bring_into_sight(page, heading)
+	var left := page.scroll_horizontal
+	var top := page.scroll_vertical
+	at = heading.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, _finger_moves(screen, at, Vector2(-100, 0), 10), false)
+	_check(absf(page.scroll_horizontal - left - 100.0 / view.zoom) <= 1.0 and page.scroll_vertical == top
+		and page.scroll_deadzone == roundi(StudioUI.TOUCH_SLOP / view.zoom),
+		"zoomed in to 130%%, a swipe to the left from a card scrolls the window sideways (%d to %d), and the slop is still %d on the screen (%d of the window's units)" % [
+			left, page.scroll_horizontal, StudioUI.TOUCH_SLOP, page.scroll_deadzone])
+	# A pinch zooms as before, wherever the fingers are: the window sees it before any card does.
+	var pinch := InputEventMagnifyGesture.new()
+	pinch.factor = 1.1
+	pinch.position = heading.get_global_rect().get_center()
+	screen.push_input(pinch)
+	_check(is_equal_approx(view.zoom, 1.3 * 1.1), "a pinch on a card zooms the window, as before (130%% to %d%%)" % roundi(view.zoom * 100.0))
+
+	view.fit()
+	_bring_into_sight(page, heading)
+	top = page.scroll_vertical
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 1.0
+	wheel.position = heading.get_global_rect().get_center()
+	wheel.global_position = wheel.position
+	screen.push_input(wheel)
+	_check(page.scroll_vertical > top, "a mouse wheel over a card still scrolls the window (%d to %d)" % [top, page.scroll_vertical])
+	screen.free()
+	app.free()
 
 
 # Every control on [param page], however deep, but not those Godot keeps inside a control (the
@@ -6481,17 +6614,18 @@ func _controls_on(page: Control) -> Array[Control]:
 
 # Scrolls [param page] so that [param control] is in the middle of what is in sight, and moves
 # what is on it there straight away (the page itself would do that at the end of the frame).
+# (Measured in the page's own units, which a zoomed page draws bigger or smaller.)
 func _bring_into_sight(page: ScrollContainer, control: Control) -> void:
 	page.notification(Container.NOTIFICATION_SORT_CHILDREN)  # (first, where they are now)
-	var middle := control.get_global_rect().get_center().y - page.get_global_rect().get_center().y
+	var middle := (page.get_global_transform().affine_inverse() * control.get_global_rect().get_center()).y - page.size.y / 2.0
 	page.scroll_vertical = maxi(0, page.scroll_vertical + int(middle))
 	page.notification(Container.NOTIFICATION_SORT_CHILDREN)
 
 
-# A finger landing at [param at] on the phone's screen (see _start_swiping_settings), or lifted
-# there, as Android hands it to Godot: a copy of it as the left mouse button first, then the
-# touch itself.
-func _finger(at: Vector2, down: bool) -> void:
+# A finger landing at [param at] on a phone's [param screen] (see _start_swiping_settings), or
+# lifted there, as Android hands it to Godot: a copy of it as the left mouse button first, then
+# the touch itself.
+func _finger(screen: SubViewport, at: Vector2, down: bool) -> void:
 	var button := InputEventMouseButton.new()
 	button.device = InputEvent.DEVICE_ID_EMULATION
 	button.button_index = MOUSE_BUTTON_LEFT
@@ -6499,16 +6633,16 @@ func _finger(at: Vector2, down: bool) -> void:
 	button.pressed = down
 	button.position = at
 	button.global_position = at
-	_phone_screen.push_input(button)
+	screen.push_input(button)
 	var touch := InputEventScreenTouch.new()
 	touch.pressed = down
 	touch.position = at
-	_phone_screen.push_input(touch)
+	screen.push_input(touch)
 
 
-# The finger moves from [param at] by [param by], in [param steps] even steps, as a copy of the
-# move for the mouse and the move itself. Returns where it ends up.
-func _finger_moves(at: Vector2, by: Vector2, steps: int) -> Vector2:
+# The finger moves on [param screen] from [param at] by [param by], in [param steps] even steps,
+# as a copy of the move for the mouse and the move itself. Returns where it ends up.
+func _finger_moves(screen: SubViewport, at: Vector2, by: Vector2, steps: int) -> Vector2:
 	for i in steps:
 		at += by / steps
 		var motion := InputEventMouseMotion.new()
@@ -6517,12 +6651,12 @@ func _finger_moves(at: Vector2, by: Vector2, steps: int) -> Vector2:
 		motion.position = at
 		motion.global_position = at
 		motion.relative = by / steps
-		_phone_screen.push_input(motion)
+		screen.push_input(motion)
 		var drag := InputEventScreenDrag.new()
 		drag.position = at
 		drag.relative = by / steps
 		drag.velocity = by / steps * 60.0
-		_phone_screen.push_input(drag)
+		screen.push_input(drag)
 	return at
 
 
@@ -20620,5 +20754,14 @@ func _test_reminders_on_a_phone() -> void:
 	_check(is_equal_approx(view.zoom, 0.5) and not view.fitting(), "a pinch zooms too (and never below %d%%)" % roundi(RemindersView.ZOOM_LEAST * 100.0))
 	view.set_zoom(10.0)
 	_check(is_equal_approx(view.zoom, RemindersView.ZOOM_MOST), "and it never grows past %d%%" % roundi(RemindersView.ZOOM_MOST * 100.0))
+	# Built as a computer builds it (narrow as the window is here), it is left as it was for the
+	# mouse: only a phone's lets a finger scroll it from anywhere (see _finish_swiping_reminders).
+	var for_fingers := PackedStringArray()
+	for control in _controls_on(scroll):
+		if ((control is PanelContainer or control is BaseButton or control is ItemList) and control.mouse_filter != Control.MOUSE_FILTER_STOP) \
+				or (control is OptionButton and (control as OptionButton).action_mode != BaseButton.ACTION_MODE_BUTTON_PRESS):
+			for_fingers.append(control.get_class())
+	_check(for_fingers.is_empty() and scroll.scroll_deadzone == 0,
+		"on a computer it is as it was, at any zoom: its cards, buttons and lists keep a click, a drop-down opens as the button goes down, and there is no slop: %s" % [for_fingers])
 	phone.free()
 	app.free()
