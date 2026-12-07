@@ -1,5 +1,68 @@
 # Changelog
 
+## Unreleased: a short film, PAO, and the kit that makes films from Panda
+
+### Added
+- **PAO: 5,000 Years Above Earth**, a 50-second animated short with no words, for YouTube
+  (`film/pao`). A giant panda wakes on the Moon after 5,000 years asleep, starving in a dome
+  that is losing its air; he finds one living bamboo seed, does not eat it, and carries it out
+  into the vacuum towards a ship home. Pao is the app's Panda: the same model in three
+  dimensions, posed by the same code. Thirteen shots on four sets (the cryo vault, the dome and
+  its grove, the treehouse loft under the crown, the Moon outside), sound made by code with no
+  recording in it, and the titles. `film/pao/STORY.md` is the story, the cut shot by shot, and
+  why it is told this way; `film/pao/upload.md` is the title, description, tags and settings
+  for YouTube.
+- **The film kit** (`film/kit`, `film/make.py`): the tools that make a film from Panda.
+  `make.py <film> <step>` lists the cut, checks it before anything is rendered, builds the sets
+  with Forma, renders tours of the sets, stills, rough cuts, drafts and the final frames with
+  Blender's Cycles on the processor, lays the sound, and joins it all into an MP4 that YouTube
+  takes as it is (H.264, yuv420p, AAC at 48 kHz, -14 LUFS, the index at the front), with its
+  thumbnail. Frames are kept, and rendered again only when something they are made from
+  changes, so any step can be stopped and started again. `film/hello` is the smallest film
+  there can be, to copy. `film/README.md` is the manual, and `film/requirements.txt` pins the
+  versions the film was made with.
+- **The film in the app's documents.** `docs/AI_DISCLOSURE.md` has a section on the film, and
+  the README's **Made with AI** says how it was made.
+- **The film's own repository.** The kit, the film and Panda's folder are also in
+  [FriendlyUser/panda_movie](https://github.com/FriendlyUser/panda_movie), where the film is
+  worked on from now on. Its `HANDOFF.md` says where the work stands and how to carry it on,
+  and its workflows check the kit and make the film on GitHub's runners: a test cut, or the
+  real film.
+
+### Changed
+- Nothing in the app. `film/` has its own `.gdignore`, so Godot imports nothing from it and the
+  builds leave it out. Everything the kit makes goes into `film/.build/`, which git does not
+  keep and whose name starts with a dot, so the app's checks, which look for sound files, never
+  find the film's.
+
+### Checked
+- **The app's own tests**, run as CI runs them (Godot 4.8 rc2, headless, after an import):
+  2,198 pass, 0 fail. Nothing in the app changed; this shows that `film/` does not get in its
+  way. CI's builds and tests pass too.
+- **The kit's own checks** (`film/test_kit.py`): all 37 pass, none skipped, here and on GitHub's
+  runners. The checks were put to the test by breaking, in a copy of the kit, the part each one
+  guards: each failed, and passed again once the copy was restored. For example, the check of
+  the title's fade fails when a title that should hold to the last frame is faded out, and the
+  check of the render sizes fails when a look the kit does not know is given the film's own
+  size (a real bug, found that way and fixed).
+- **The film's own check** (`make.py pao check`): nothing wrong. It checks that the cut adds up
+  to 1,200 frames, that every camera is a camera, that Pao never jumps further than he can in a
+  frame, that no arm is bent past what the model can draw, that he is in the picture in every
+  shot he acts in, that every Forma script builds, that the titles fit, and that the sound is
+  as long as the film and not silent.
+- **Every shot**, in rounds of review on its stills, contact sheets and rough cut, until what
+  was wrong was small. The faults let stand are listed in panda_movie's `HANDOFF.md`.
+- **The rough cut, as GitHub's runners made it**: 640 x 360, H.264 High, yuv420p, 24 frames a
+  second, 1,200 frames, 50.0 s, AAC at 48 kHz, -14.0 LUFS integrated, true peak -1.2 dBTP, the
+  index at the front. The sound is silent where it should be, after the airlock opens: from
+  35.88 s to 36.35 s, under -120 dBFS.
+
+### Not checked
+- **The finished film.** When this was written, GitHub was still rendering its final frames
+  (panda_movie, "Make the movie", real); the file it makes has not been looked at here.
+- **Nobody has listened to the film's sound**, nor watched the film on a phone.
+- **The upload itself**: the film has not been put on YouTube.
+
 ## Unreleased: two fingers zoom the phone's Reminders window
 
 ### Fixed
