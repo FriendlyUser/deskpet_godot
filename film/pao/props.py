@@ -122,13 +122,18 @@ def _bezier(p0, p1, p2, p3, n=24):
 
 # ---------------------------------------------------------------- glass that reads
 
-def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="#cfe6ff", rough=0.02):
+def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="#cfe6ff", rough=0.02, aim=False):
     """Glass for a bubble or a jar, made to read on a dark set. Seen straight on it mirrors
     `mirror` of what is in front of it, and more and more at a slant (`slant`: the higher, the
     later that comes); its far side lets the eye through unmirrored, so a thing seen through it
     is not doubled; light goes through it as if it were not there, so it lights what is inside
     it cleanly; and its edge glows a little (`rim`), as glass catches the light of a room, so
-    that its shape is seen even against the dark."""
+    that its shape is seen even against the dark.
+
+    With `aim`, what it mirrors can be bent, as a cinema bends it: its mirror is turned
+    towards a way in the set and made flatter (see `mirror`). The nodes for that are named
+    "Aim" (the way, in the set), "Flat" (how much flatter) and "Mirror" (how much it
+    mirrors straight on)."""
     from kit.stage import colour
     tree = m.node_tree
     tree.nodes.clear()
@@ -142,6 +147,7 @@ def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="
     curve.operation = "POWER"
     curve.inputs[1].default_value = slant
     much = nodes.new("ShaderNodeMath")
+    much.name = "Mirror"
     much.operation = "MULTIPLY_ADD"
     much.inputs[1].default_value = 1.0 - mirror
     much.inputs[2].default_value = mirror
@@ -151,6 +157,27 @@ def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="
     through.inputs["Color"].default_value = colour(tint)
     shine = nodes.new("ShaderNodeBsdfGlossy")
     shine.inputs["Roughness"].default_value = rough
+    if aim:
+        # The mirror's own facing, pulled towards one way: the further it is pulled, the
+        # flatter the mirror, and the bigger what is seen in it. Its slant (above) is still
+        # the glass's own, so its edge still shines as glass does.
+        way = nodes.new("ShaderNodeCombineXYZ")
+        way.name = "Aim"
+        flat = nodes.new("ShaderNodeValue")
+        flat.name = "Flat"
+        flat.outputs[0].default_value = 0.0
+        pulled = nodes.new("ShaderNodeVectorMath")
+        pulled.operation = "SCALE"
+        link(way.outputs["Vector"], pulled.inputs[0])
+        link(flat.outputs["Value"], pulled.inputs["Scale"])
+        both = nodes.new("ShaderNodeVectorMath")
+        both.operation = "ADD"
+        link(seen.outputs["Normal"], both.inputs[0])
+        link(pulled.outputs["Vector"], both.inputs[1])
+        unit = nodes.new("ShaderNodeVectorMath")
+        unit.operation = "NORMALIZE"
+        link(both.outputs["Vector"], unit.inputs[0])
+        link(unit.outputs["Vector"], shine.inputs["Normal"])
     face = nodes.new("ShaderNodeMixShader")
     link(much.outputs["Value"], face.inputs["Factor"])
     link(through.outputs["BSDF"], face.inputs[1])
@@ -199,6 +226,8 @@ ON_BACK = (0.0, 0.335, 0.14)        # and where it goes on him: from the middle 
 OUTLET = (0.0, 0.38, -0.165)        # where the hose leaves the pack, in helmet.forma
 PORT = (0.0, 0.455, -0.265)         # and where it goes into the collar
 READOUT = dict(radius=0.405, z=-0.19, width=44.0, gap=12.0, n=7)   # the readout inside the visor's lower rim: how far out, how high, and its arc of segments either side of the words
+MIRROR = 0.26                       # how much the visor mirrors, straight on (more at a slant)
+GAZE = (0.0, -0.42, 0.04)           # where on the visor `mirror` puts what it is turned to: in front of his eyes, from the middle of the bubble
 
 
 def helmet(stage):
@@ -215,7 +244,7 @@ def helmet(stage):
     # Glass: the bubble clear, with an edge that catches the light, and the visor a mirror at a
     # slant, which still shows his face through it straight on.
     _glassy(stage, _material(things["helmet_shell"]), tint="#f4f9ff", mirror=0.03, slant=4.0, rim=0.35)
-    _glassy(stage, _material(things["helmet_visor"]), tint="#eef6ff", mirror=0.26, slant=2.2, rim=0.15, rough=0.0)
+    out["mirror"] = _glassy(stage, _material(things["helmet_visor"]), tint="#eef6ff", mirror=MIRROR, slant=2.2, rim=0.15, rough=0.0, aim=True)
     stage.mottle(_material(things["helmet_band"]), "#a8a59c", scale=9.0, detail=6.0, sharp=0.25, rough=0.7)
     stage.mottle(_material(things["helmet_collar"]), "#3b3d40", scale=14.0, detail=5.0, sharp=0.35, rough=0.6)
     stage.glow(_material(things["helmet_lamp"]).name, "#d8f8ff", glows=5.0, lights=False)
@@ -303,6 +332,43 @@ def wear(stage, helmet, on=1.0, t=0.0):
     back = put[:3, 1]
     stage.shape("helmet_hose", *_tube(_bezier(a, a + up * 0.12, b + back * 0.14, b, 20), 0.022))
     stage.glows(helmet["blink"], 8.0 * fx.pulse(t, every=1.6, on=0.18, soft=0.04))
+
+
+def mirror(stage, helmet, towards=None, flat=0.9, k=0.3):
+    """What the visor mirrors over his face, cheated as a cinema cheats it. The visor is a
+    round mirror, and a round mirror makes all it shows small: the Earth in it would be a dot
+    on his nose. Given `towards`, a way in the set (sky.EARTH), the visor is turned so that the
+    camera sees what lies that way in front of his eyes, and flattened so that it is seen
+    big: `flat` 0 is the true round visor, 0.9 shows the Earth about half as big as it is in
+    the sky, 1 as big. `k` is how much it mirrors straight on (0.26 is the glass's own); more
+    at a slant, as glass does. His eyes are still seen through it.
+
+    Call it every frame, after `wear` and after the camera is placed (a shot's tick comes
+    after its camera): it turns the mirror for where the camera is. With `towards` None the
+    visor is its true self again. If the way is behind him, as the camera sees him, nothing
+    can be mirrored from there, and the visor is left true."""
+    m = helmet["mirror"]
+    nodes = m.node_tree.nodes
+    nodes["Mirror"].inputs[1].default_value = 1.0 - (MIRROR if towards is None else k)
+    nodes["Mirror"].inputs[2].default_value = MIRROR if towards is None else k
+    if towards is None or stage.eye is None:
+        nodes["Flat"].outputs[0].default_value = 0.0
+        return
+    put = _np(helmet["helmet"].matrix_world)
+    gaze = (put @ np.r_[GAZE, 1.0])[:3]
+    eye = np.asarray(stage.eye.matrix_world.translation, float)
+    seen = _unit(gaze - eye)
+    way = _unit(towards)
+    # The mirror that sends a look from the camera to the visor on towards `way` faces half
+    # way between the two, back towards the camera.
+    face = way - seen
+    if np.linalg.norm(face) < 0.3 or face @ put[:3, 1] > 0.3:
+        nodes["Flat"].outputs[0].default_value = 0.0
+        return
+    face = _unit(face)
+    nodes["Aim"].inputs[0].default_value, nodes["Aim"].inputs[1].default_value, nodes["Aim"].inputs[2].default_value = (float(v) for v in face)
+    f = min(max(flat, 0.0), 0.995)
+    nodes["Flat"].outputs[0].default_value = f / (1.0 - f)
 
 
 def visor(stage, helmet, k=1.0, text="O2 100", fill=1.0):
