@@ -35,8 +35,8 @@ white mist into space with a thin, endless whistle. The dome is bleeding air.
 
 He follows his nose across the dry riverbeds to the old bamboo grove and does what pandas do: toss,
 catch, bite. The stalk falls to stone ash in his paws. Every stalk is stone. He digs until his paws
-are grey and finds nothing alive. He sits in the dust. His tummy rumbles, and this time he does not
-pat it.
+are grey and finds nothing alive. His tummy rumbles, and this time he does not pat it. He sits in
+the dust.
 
 Gold light flickers across his face. High in the crown of the dead giant tree, a lantern has come
 on. It wears the same cyan strip as his pod: the caretakers wired it to a sensor in the grove. They
@@ -50,7 +50,7 @@ the round window, and in its gold, on a low table, stands a tiny glass capsule, 
 pod. It is the one capsule of a rack of them that is not dark.
 
 Food. He lifts it to his open mouth. His breath melts the frost on the glass, and under his own
-reflection he sees what is inside: a bamboo seed with a curl of green, under a readout that says
+reflection he sees what is inside: a bamboo seed with a curl of green, above a readout that says
 5,000. It has slept exactly as long as he has. His jaw closes. He holds the capsule to his chest,
 and from then on he never lets go.
 
@@ -65,9 +65,9 @@ One-pawed, because the other paw will not let go of the seed, he pulls the helme
 its rim. It jams on his ears; he wriggles, hops, and it pops into place. The latches click, a cyan
 readout lights his face, and cool air floods in.
 
-He slaps the button. The iris overhead winds open, the last air rushes up past him and out, and the
-world goes silent. Below him, the lantern's glow gutters out. He lifts a foot to step, and the step
-does not come down: he floats up through the open iris.
+He slaps the button. The iris overhead winds open, the last air rushes up past him and out, and
+below him the lantern's glow gutters out. The world goes silent. He lifts a foot to step, and the
+step does not come down: he floats up through the open iris.
 
 On the dome's crown, in slow moon-gravity, he meets two truths at once. Below lie shattered sister
 domes, a broken pipeline breathing a ghost plume, and the last red beacon going out. Above, curved
@@ -150,7 +150,7 @@ minute), the tempo of the counter in the first shot.
   the crown, seen from below), and the director kept it as built. The oxygen pack rides on the
   helmet collar, and he walks rather than crawls. The rig cannot crawl or climb rafters. One set
   and one prop read more clearly, and the clip now needs only four environments.
-- A new pay-off on the ridge: in the silence of vacuum his stomach growls, and he pats the seed
+- A new pay-off on the dome's crown: in the silence of vacuum his stomach growls, and he pats the seed
   instead of his belly. A beautiful view does not cure hunger. He makes his choice again, and the
   running gesture becomes the film's most tender moment.
 - Nothing in the dome is overgrown or green. The tree, roots and bamboo are dead and petrified.
@@ -175,34 +175,34 @@ minute), the tempo of the counter in the first shot.
 
 ## What holds it together
 
-- **Life under glass.** pod lid, dome, seed capsule, helmet. Whole glass keeps something alive;
+- **Life under glass.** Pod lid, dome, seed capsule, helmet. Whole glass keeps something alive;
   broken glass (the cracked panel, the shattered sister domes) means it did not. The last frame
   nests three: a panda in a helmet holding a seed in a capsule against the Earth.
-- **The frost that clears.** in S01 the frost melts to show us Pao. In S06 his own breath melts it,
+- **The frost that clears.** In S01 the frost melts to show us Pao. In S06 his own breath melts it,
   in the same 12 frames, to show him the seed, with the faint shape of his own face over it. Same
   lens, same framing, same effect, same 5,000, same sound.
-- **The belly pat.** rumble and pat (S02); rumble, no pat (S04); rumble at the seed, the belly's
+- **The belly pat.** Rumble and pat (S02); rumble, no pat (S04); rumble at the seed, the belly's
   last argument (S07); the dome groans with his rumble pitched down and he looks warily at his own
   belly (S07); rumble in vacuum, and the pat moves from belly to seed (S11); one tiny rumble as the
   last sound (S13).
-- **Mouth height against chest height.** food goes up to the mouth (the bamboo in S04, the seed in
-  S05). After the choice (S07) his paws stay at his chest for the rest of the film.
-- **Counting and the beat.** 5,000 on the pod and on the capsule; DOME AIR counting down to 00. The
-  counter's tick is the tempo (96 bpm, 15 frames a beat, every cut on a beat) and the caretakers'
-  voice: it ticks under the lantern's blinks (S04), with the cyan blink that calls him to the helmet
-  (S07-S08), and as the pod's beacon ping (S11-S13). The heartbeat stops dead in the silence (35.83
-  s), comes back slow (36.63 s), and falls into step with that ping only once he has seen the pod
-  (45.29 s).
-- **The caretakers' cyan and gold.** everything they left him wears the same cyan (his pod's strip,
+- **Mouth height against chest height.** Food goes up to the mouth (the bamboo in S04, the seed in
+  S05). After the choice (S07) the seed stays at his chest for the rest of the film.
+- **Counting and the beat.** The 5,000 on the pod and on the capsule; DOME AIR counting down
+  to 00. The counter's tick is the tempo (96 bpm, 15 frames a beat, every cut on a beat) and the
+  caretakers' voice: it ticks under the lantern's blinks (S04), with the cyan blink that calls him
+  to the helmet (S07-S08), and as the pod's beacon ping (S11-S13). The heartbeat stops dead in the
+  silence (35.83 s), comes back slow (36.63 s), and falls into step with that ping only once he
+  has seen the pod (45.29 s).
+- **The caretakers' cyan and gold.** Everything they left him wears the same cyan (his pod's strip,
   the capsule's band, the helmet bracket's lamp and the helmet's readout, the escape pod's band),
   and every light they left on is gold (the lantern inside, the pod's lamp outside). Somebody always
   left a light on. Green belongs to the seed alone.
-- **Circles.** pod window, the round pane, capsule, helmet, the iris (opening like his eyes opened;
+- **Circles.** Pod window, the round pane, capsule, helmet, the iris (opening like his eyes opened;
   it is framed whole over him, not at the size of the S01 lid as planned), Earth.
-- **The drawing that comes true.** the crayon plan (S08: a panda in a round helmet with a green
+- **The drawing that comes true.** The crayon plan (S08: a panda in a round helmet with a green
   shoot, a dotted line to a little pod with a gold light, the Earth big above) is laid out as the
-  final frame (S13) is: the Earth big and high in the middle, the panda in front of it, and the pod
-  low at the left with its gold light on top. The drawing is made by code to that layout.
+  final frame (S13) is: the Earth big and high, right of the middle, the panda in front of it, and
+  the pod low at the left with its gold light on top. The drawing is made by code to that layout.
   Flattening a render of frame 1,199 into crayon shapes was not done, so the match is close, not
   exact: the drawn panda stands upright, and in the last frame Pao has turned over 48 degrees.
 
@@ -232,7 +232,7 @@ The palette is in `film/pao/world.py`: cyan #39e6ff, gold #ffb347, red #ff2a1a, 
   below gutters out, then stillness: the red pulsing on without a sound, and a few hard stars
   through the iris.
 - **S10:** black sky, bone-grey moon, the last red light going out, the blue Earth with its land a
-  dry brown and no green, and one gold blink at the pod, which wears a cyan band.
+  dry brown and no green, and one gold light blinking at the pod, which wears a cyan band.
 - **S11-S13:** Earth blue, green at his chest (a green wash across his paw on each pat in S11),
   cyan at his collar, a black-and-white panda; gold only from the pod (the glint in S11, the lamp in
   S12, the point with its halo in S13). Blue and green share the screen first in crayon (S08), and
@@ -274,24 +274,24 @@ paper tears away (28.10, 28.45 and 28.80 s). 28.75 s: the caretakers' tick, with
 29.38 and 30.00 s: the tick again on each beat over the drawing, with a paper rattle. 31.79 s: a
 rubbery squeak as the helmet jams. 32.62 s: the pop. 32.79 and 32.96 s: two latch clicks. 33.04 s:
 two small rising notes (E, B) as the readout wakes, an oxygen hiss (33.14 s), and the roar and the
-alarm drop under a low-pass while his breathing comes close (one breath every 1.6 s) and the
-heartbeat doubles (one beat every 15 frames). 34.79 s: the button's muffled clunk and the grind of
-the iris; the roar surges as it opens. 35.83 s: everything stops dead, rings and all, in 0.02 s:
-total silence. 36.33 s: his breathing returns, alone and slower (one breath every 2.4 s), over a
-very low drone under the dead moon; at 36.63 s the heartbeat comes back, slowed to one beat every 30
-frames. 38.62 s: a soft landing, felt rather than heard. The pod's lamp blinks and the red beacon
-dies (39.25 s) without a sound. 39.58 s: one high string note fades in as he looks up at Earth.
-41.62 s: the rumble, absurdly loud in the silence and muffled inside the suit, and the note drops
-out. 43.08 and 43.54 s: two soft, muffled taps on the capsule; on the second, the theme returns (G
-43.54, C 43.96, D 44.38 s) and at last gets its fourth note (E, 44.80 s), with the strings' chord of
-home, C open with a ninth, opening underneath. 44.04 s: a ping inside the helmet, one small clear
-note on the S01 tick's note, with an echo: the pod's beacon, heard for the first time. 45.29 s: the
-next ping, and his heartbeat lands with it and stays in step to the end (pings every 30 frames, at
-46.54, 47.79 and 49.04 s, softer under the music). 46.25 s: a soft thump as he leaps, a string
-chord, and the theme in full on celesta (G 46.35, C 46.90, D 47.45, E 48.00 s). 48.00 s: the 5,000
-bell rings once, on the theme's last note, as the title is fully up. 49.58 s: one tiny muffled tummy
-rumble under the ring-out. 50.00 s: the end. The picture does not fade; the sound fades over its
-last 0.25 s.
+alarm drop under a low-pass while his breathing comes close (one breath every 1.6 s) and his
+heartbeat comes back, twice as fast (one beat every 15 frames). 34.79 s: the button's muffled clunk
+and the grind of the iris; the roar surges as it opens. 35.83 s: everything stops dead, rings and
+all, in 0.02 s: total silence. 36.33 s: his breathing returns, alone and slower (one breath every
+2.4 s), over a very low drone under the dead moon; at 36.63 s the heartbeat comes back, slowed to
+one beat every 30 frames. 38.62 s: a soft landing, felt rather than heard. The pod's lamp blinks
+and the red beacon dies (39.25 s) without a sound. 39.58 s: one high string note fades in as he
+looks up at Earth. 41.62 s: the rumble, absurdly loud in the silence and muffled inside the suit,
+and the note drops out. 43.08 and 43.54 s: two soft, muffled taps on the capsule; on the second,
+the theme returns (G 43.54, C 43.96, D 44.38 s) and at last gets its fourth note (E, 44.80 s),
+with the strings' chord of home, C open with a ninth, opening underneath. 44.04 s: a ping inside
+the helmet, one small clear note on B (the note of the caretakers' tick), with an echo: the pod's
+beacon, heard for the first time. 45.29 s: the next ping, and his heartbeat lands with it and
+stays in step to the end (pings every 30 frames, at 46.54, 47.79 and 49.04 s, softer under the
+music). 46.25 s: a soft thump as he leaps, a string chord, and the theme in full on celesta
+(G 46.35, C 46.90, D 47.45, E 48.00 s). 48.00 s: the 5,000 bell rings once, on the theme's last
+note, as the title is fully up. 49.58 s: one tiny muffled tummy rumble under the ring-out. 50.00 s:
+the end. The picture does not fade; the sound fades over its last 0.25 s.
 
 ## The title
 
@@ -345,10 +345,10 @@ seconds (put links in the description and a pinned comment).
   dead, and its readout is not seen. Frames 75-149, 0:03.12-0:06.25.
 - **Camera.** Lock-off.
 - **Action.** f0-18: the lid eases up with a bob, and white vapour pours over the rim (about
-  f12-28), then thins to a veil. f0-6: he lies heavy-lidded; an ear flicks twice. f6-22: he sits up
-  groggily, head first, then sags; his toes wiggle, soles lifted, as they thaw. f16-34: a huge
-  yawn, mouth wide, eyes screwed shut, arms up in a bent, shaking stretch, flopping into his lap by
-  f34. f34-42: a blink, and he looks right, then left, at the empty bunker, while a small frosty
+  f12-28), then thins to a veil. f0-6: he lies heavy-lidded. f6-22: he sits up groggily, head
+  first, an ear flicking twice as his head comes up (f6-12), then sags; his toes wiggle, soles
+  lifted, as they thaw. f16-34: a huge yawn, mouth wide, eyes screwed shut, arms up in a bent,
+  shaking stretch, flopping into his lap by f34. f34-42: a blink, and he looks right, then left, at the empty bunker, while a small frosty
   breath puff drifts from his lips and is gone by f45. f42-60: his tummy rumbles and the belly
   quivers (f42-56); a small 'o', eyes wide, ears back; he looks down at it, hungry, and pats it
   twice (f52, f58). f60-75: his eyes go to the door over his left shoulder, then his head; he leans,
@@ -378,7 +378,7 @@ seconds (put links in the description and a pinned comment).
   so that it reads on a phone: the cracked panel, a white star of cracks round a dark hole in a ring
   of frost, with a white plume streaming away to the upper right. The DOME-04 stencil and the dry
   riverbed are not seen. Frames 150-224, 0:06.25-0:09.38.
-- **Camera.** Holds, tilted up 3 degrees so the panel is clear of the top edge from the first frame,
+- **Camera.** Holds, tilted up 18 degrees so the panel is clear of the top edge from the first frame,
   drifting a little, until f47. Then over f47-73 it cranes up 1.5 m and tilts up, leaving him below
   the frame, and ends on the dome with the cracked panel in the upper right.
 - **Action.** f0-20: Pao waddles down the last of the ramp and stops at its foot. f20-45: he looks
@@ -395,10 +395,11 @@ seconds (put links in the description and a pinned comment).
 - **Cut.** Cut.
 - **Why.** Scale and stakes in one picture: the world is dead and it is leaking. It sets up the tree
   and the crack, and the sniff sends him for food. The picture is the doorway's own view, not the
-  planned one of Pao small in the doorway with the panel high above: the panel is 43 degrees up in
-  the north-east of the dome, so no camera on the floor sees the doorway and the panel together,
-  and from out on the floor, looking back at the door, he would go off the wrong way for S04. The
-  lens is 15 mm, not 18, because nothing longer holds him on the floor and the panel in one picture.
+  planned one of Pao small in the doorway with the panel high above: the panel is high in the
+  north-east of the dome, 43 degrees up from the door, so no camera on the floor sees the doorway
+  and the panel together, and from out on the floor, looking back at the door, he would go off the
+  wrong way for S04. The lens is 15 mm, not 18, because nothing longer holds him on the floor and
+  the panel in one picture.
 
 ### S04 `grove`: 135 frames, 9.38 s to 15.00 s (dome)
 
@@ -445,7 +446,7 @@ seconds (put links in the description and a pinned comment).
 
 - **Framing.** Medium close-up on the loft's 'hug' axis, 32 mm, low, a little under his face: the
   pane falls out of a longer lens's picture. Pao stands behind the capsule's table, lowered to 0.35
-  m. The seed capsule (a sealed glass jar 0.3 m tall, a thin cyan band round its collar, a faint
+  m. The seed capsule (a sealed glass jar 0.3 m tall, a thin cyan band round its foot, a faint
   green glow inside) stands at the table's near edge at his right hand, so that his short arms reach
   it and it stands beside his face, not across his mouth. His face is in a pool of the lantern's
   gold, with a gold rim on his ears and shoulders; the room falls away into the dark, and the
@@ -508,12 +509,12 @@ seconds (put links in the description and a pinned comment).
   capsule at his open mouth, gold above and green below. The cracked pane sits over his right
   shoulder (our left), through the broken corner, soft but readable. Frames 510-704,
   0:21.25-0:29.38.
-- **Camera.** The push from S05 goes on until f90, then the camera is still. As he lowers the seed
-  it also backs off 0.3 m and comes down with it, so that the whole capsule is in the picture under
-  his chin (pushed in on his face, it fell out of the picture). It tips up with him as he turns to
-  the pane, so the pane is whole in the picture before it goes, tips down as he curls, and comes
-  back as he runs. Focus pulls from Pao to the pane (f138-148) and snaps back (f150-152). A
-  two-frame jolt at f150.
+- **Camera.** The push from S05 goes on until f90, then the camera is still. As his mouth closes
+  (f29-60) it also backs off 0.3 m and comes down, so that once he lowers the seed the whole
+  capsule is in the picture under his chin (pushed in on his face, it fell out of the picture). It
+  holds its tilt as he turns to the pane, which is whole in the picture before it goes; it tips
+  down as he curls, and comes back as he runs. Focus pulls from Pao to the pane (f138-148) and
+  snaps back (f150-152). A two-frame jolt at f150.
 - **Action.** f0-15: mouth still open, eyes locked on the seed. f15-30: the tummy rumbles, the
   belly's last argument; his eyes flick down to it and back. f30-57: the mouth closes slowly; he
   swallows nothing (f55); his ears droop. f57-72: he steps back from the table and lowers the
