@@ -1,0 +1,33 @@
+# Sanctuary Dome-04, the valley floor: what is built on it. The wing walls of the vault's forecourt,
+# the vault's mouth behind its door, and the shapes of the stones that lie about (dome.py lays them,
+# where dome_terrain.py says). The floor itself is made by dome_terrain.py, and the door by
+# props/door.forma.
+# Lengths are metres; x is to our right, y away from us (from the door towards the tree), z up. The
+# origin is the foot of the great tree, on the valley floor.
+DY = -40                          # the face of the door's wall (props/door.forma, turned to face the tree)
+WX0 = 5; WX1 = 9; WV1 = 7         # each wing wall runs from (WX0, DY) to (WX1, DY + WV1): dome_terrain.py's WING
+TOP = 6.0; FALL = 0.73            # how high a wing wall is at the door's wall, and how fast its top falls with the bank
+THICK = 0.8
+def concrete(m) = m | mat("valley_concrete", color=(0.46, 0.46, 0.44), roughness=0.95)
+def inside(m)   = m | mat("valley_inside", color=(0.30, 0.30, 0.29), roughness=0.95)
+def stone(m)    = m | mat("valley_stone", color=(0.55, 0.54, 0.52), roughness=0.92)
+def rust(m)     = m | mat("valley_rust", color=(0.42, 0.27, 0.17), metallic=0.5, roughness=0.8)
+
+# The wing walls: a slab drawn side on (along the wall, and up), stood up, turned along its line
+# and set at the end of the door's wall; the other is its mirror image. The bank leans on them.
+WL = sqrt((WX1 - WX0) * (WX1 - WX0) + WV1 * WV1)
+WA = deg(atan2(WV1, WX1 - WX0))
+_wing = extrude2d([(0, 0), (WL, 0), (WL, TOP - FALL * WV1), (0, TOP)], 0, THICK) | rot(90, 0, 0) | rot(0, 0, WA) | move(WX0, DY, 0)
+_cap = extrude2d([(-0.2, TOP - 0.18), (WL + 0.1, TOP - FALL * WV1 - 0.18), (WL + 0.1, TOP - FALL * WV1 + 0.08), (-0.2, TOP + 0.08)], -0.08, THICK + 0.08) | rot(90, 0, 0) | rot(0, 0, WA) | move(WX0, DY, 0)
+wing_walls = concrete(_wing | add(_cap) | cut(box(0.05, 3, 0.04, rot=(0, 0, WA), at=[(WX0 + (WX1 - WX0) * k / 5, DY + WV1 * k / 5, 1.2) for k in range(1, 5)])) | mirror(x))
+# Steel bollards at the foot of each wing, where the forecourt meets the valley.
+wing_posts = rust(cyl(0.16, 0.9, segs=12, z0=0, at=[(WX1 + 0.4, DY + WV1 + 0.35, 0), (-WX1 - 0.4, DY + WV1 + 0.35, 0)]) | add(sphere(0.17, segs=12, at=[(WX1 + 0.4, DY + WV1 + 0.35, 0.9), (-WX1 - 0.4, DY + WV1 + 0.35, 0.9)])))
+
+# The vault's mouth: a short concrete passage behind the doorway (its far end closed), so that a
+# camera can stand behind Pao on the sill and the doorway has something dark behind it.
+vault_mouth = inside(box(3.8, 6.0, 4.2, at=(0, DY - 4.0, 2.75)) | cut(box(3.0, 6.0, 3.2, at=(0, DY - 3.7, 2.6))))
+
+# The stones: three shapes, each about a metre across, at the origin. dome.py copies them.
+stone_a = stone(box(1, 0.8, 0.55) | subsurf(2))
+stone_b = stone(box(1, 0.75, 0.6) | subsurf(1) | deform("twist", axis=x, angle=25, subdivs=2))
+stone_c = stone(sphere(0.5, segs=10) | scale(1, 0.75, 0.5) | cut(box(1.2, 1.2, 0.5, at=(0.35, 0, 0.42), rot=(0, 25, 0))))
