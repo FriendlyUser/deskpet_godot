@@ -161,6 +161,20 @@ def _ground(x, y):
     return float(land.height(x, y))
 
 
+def _open(thing, r):
+    """Cuts away the faces of a mesh whose middles lie within r of the set's upright axis.
+    shell.forma's crown cap is revolved from a ring, but comes out closed over the middle,
+    so the airlock's well would be roofed over under the iris."""
+    import bmesh
+    world = thing.matrix_world
+    bm = bmesh.new()
+    bm.from_mesh(thing.data)
+    gone = [f for f in bm.faces if (world @ f.calc_center_median()).xy.length < r]
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bm.to_mesh(thing.data)
+    bm.free()
+
+
 def _pipes():
     """Where each length of pipeline lies: (kind, place, heading, pitch), kind being "run",
     "stub" (torn at its far end) or "piece" (a torn piece in the dust), and where each break
@@ -336,6 +350,7 @@ def build(stage):
     deck_ = stage.paint("crown_deck", "#9a9ea3", rough=0.6, metal=0.25)
     stage.mottle(deck_, "#6f6a62", scale=1.2, detail=5.0, sharp=0.3, rough=0.8)
     stage.dress(shell["crown_cap"], deck_)
+    _open(shell["crown_cap"], 1.2)
     stage.paint("hatch_steel", "#a3a7ac", rough=0.45, metal=0.5)
     stage.paint("iris_blade", "#6d737c", rough=0.4, metal=0.6)
     stage.paint("top_steel", "#9a9ea3", rough=0.55, metal=0.3)
@@ -351,7 +366,7 @@ def build(stage):
 
     # What glows, and the lamps beside it that give its light.
     stage.glow("top_strip", "#dfe9ff", 6.0, lights=False)
-    stage.lamp(at=(0.0, 0.0, -1.0), strength=60.0, colour="#dfe9ff", size=0.4, name="WellLight")
+    stage.lamp(at=(0.0, 0.0, -0.3), strength=80.0, colour="#dfe9ff", size=0.3, name="WellLight")      # just under the iris: above the lift, but when it is up
     stage.glow("top_lamp_red", world.RED, 30.0, lights=False)
     stage.glow("top_lamp_red2", world.RED, 20.0, lights=False)
     stage.glow("hatch_lamp_red", world.RED, 20.0, lights=False)
@@ -410,9 +425,9 @@ def lift_z(up):
     return LIFT[0] + (LIFT[1] - LIFT[0]) * min(max(up, 0.0), 1.0)
 
 
-# The red beacons: when each goes out for good as `alive` falls (the farthest first), how
-# often each blinks, and how badly each one's lamp is failing.
-DIES = (0.55, 0.85, 0.15, 0.7, 0.35)
+# The red beacons: when each goes out for good as `alive` falls (the farthest first, the one
+# nearest the dome last), how often each blinks, and how badly each one's lamp is failing.
+DIES = (0.08, 0.65, 0.85, 0.45, 0.25)
 EVERY = (1.7, 2.3, 1.3, 1.9, 2.6)
 FAULT = (0.2, 0.6, 0.0, 0.85, 0.4)
 
@@ -420,7 +435,8 @@ FAULT = (0.2, 0.6, 0.0, 0.85, 0.4)
 def beacons(stage, t, alive=1.0):
     """The red beacons on the masts at time t: each blinks in its own rhythm, some with a
     fault in them. As `alive` goes from 1 to 0 they go out one after another, for good, each
-    with a last stutter: alive 0.9 has all five lit, 0.5 three, 0 none."""
+    with a last stutter, the farthest first: alive 1 has all five lit, 0.75 four, 0.55 three,
+    0.35 two, 0.15 one (the nearest), 0 none."""
     for n, lamp in enumerate(stage.kept["set"]["lamps"]):
         blink = fx.pulse(t + 0.37 * n, every=EVERY[n], on=0.55, soft=0.12)
         blink *= 1.0 - FAULT[n] * 0.5 * (1.0 + fx.noise(t, seed=20 + n, rate=3.0))
@@ -629,7 +645,7 @@ VIEWS = {
     "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -12.0, 9.8), lens=65, t=1.0,
                   pao=_posed(_LOOK, look=tuple(1000.0 * np.array(sky.EARTH))),
                   do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _suited(stage, t))),
-    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.88), lens=50, t=1.0,
+    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.9), lens=70, t=1.0,
                   pao=_posed(_VISOR, look=tuple(1000.0 * np.array(sky.EARTH)), face="wonder"),
                   do=lambda stage, t: (alarm(stage, 0.0), _suited(stage, t))),
     "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
@@ -642,6 +658,6 @@ VIEWS = {
     "c_iris5": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 0.5), lift(stage, 0.0), alarm(stage, 1.0), _suited(stage, t, 0.0))),
     "c_iris1": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 1.0), lift(stage, 0.5), alarm(stage, 0.0), _suited(stage, t, 0.0))),
     "c_gate": dict(at=_eye(-150.0, 3.0, 1.6), look=(0.4, 5.0, 0.0), lens=28, t=0.5, pao=dict(down(0.2)), do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), _suited(stage, t))),
-    "c_flank": dict(at=_eye(60.0, 6.6, 1.5), look=down(1.0)["at"], lens=35, t=0.5, pao=dict(down(1.0)), do=lambda stage, t: (beacon(stage, t), _suited(stage, t))),
+    "c_flank": dict(at=(24.0, 27.0, -8.5), look=down(1.0)["at"], lens=40, t=0.5, pao=dict(down(1.0)), do=lambda stage, t: (beacon(stage, t), _suited(stage, t))),
     "c_dead": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -11.5), lens=28, t=2.0, do=lambda stage, t: (beacons(stage, t, 0.5), plumes(stage, t + 1.3), _suited(stage, t, 0.0))),
 }

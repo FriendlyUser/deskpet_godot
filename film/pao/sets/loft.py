@@ -123,18 +123,6 @@ def _ring(name):
     return None
 
 
-def _ball(n=6):
-    """A small round mesh (corners, triangles) of radius 1."""
-    corners = [(math.sin(math.pi * i / n) * math.cos(math.pi * j / n), math.sin(math.pi * i / n) * math.sin(math.pi * j / n), math.cos(math.pi * i / n))
-               for i in range(n + 1) for j in range(2 * n)]
-    tris = []
-    for i in range(n):
-        for j in range(2 * n):
-            a, b = i * 2 * n + j, i * 2 * n + (j + 1) % (2 * n)
-            tris += [(a, a + 2 * n, b), (b, a + 2 * n, b + 2 * n)]
-    return np.array(corners), np.array(tris)
-
-
 def _wall_x(z):
     """How far out the inside of the +x wall is at a height: it leans."""
     return W / 2 + 0.0025 + KX * z
@@ -246,10 +234,9 @@ def build(stage):
         stage.hide(helm[key])
     props.visor(stage, helm, k=0.7, text="O2 100")
 
-    # ---- the drawings, pinned to the +x wall: each hangs from its top edge, so that it can lift
-    stage.paint("loft_pin", "#9a8a6a", rough=0.4, metal=0.8)
-    pins, drawings = [], []
-    dot, dots = _ball(5)
+    # ---- the drawings, pinned to the +x wall (each has its pin drawn on it): each hangs from its
+    # top edge, so that it can lift
+    drawings = []
     for name, y, z, wide, tilt in DRAWINGS:
         thing = stage.picture("loft_drawing_" + name, pictures.made(name), at=(0.0, 0.0, 0.0), wide=wide, turn=(0.0, 0.0, 0.0))
         high = max(v.co.y for v in thing.data.vertices) * 2
@@ -257,11 +244,6 @@ def build(stage):
         top = _hung(y, z + high / 2, tilt)
         thing.matrix_world = Matrix(top.tolist())
         drawings.append((thing, top))
-        for side in (-1, 1):
-            pins.append(top[:3, 3] + top[:3, 0] * side * (wide / 2 - 0.035) + top[:3, 1] * -0.02 + top[:3, 2] * 0.004)
-    pin_corners = np.concatenate([dot * 0.011 + p for p in pins])
-    pin_tris = np.concatenate([dots + i * len(dot) for i in range(len(pins))])
-    stage.shape("loft_pins", pin_corners, pin_tris, material=bpy.data.materials["loft_pin"])
 
     # ---- light. Two states, which the controls blend: the lantern's gold, warm and low through
     # the window, with the dome's cold blue through the gaps, the door and the roof; and the
@@ -872,24 +854,37 @@ def _pao(place, t=0.0, look=None, face=None, k=1.0, **more):
 
 
 VIEWS = {
-    "enter": dict(at=(-0.35, 0.55, 1.05), look=(1.15, -3.0, 0.8), lens=26, pao=_pao("door", look=(0.6, 0.0, 1.4), face="wonder", k=0.7),
+    # He comes in from the dome's cold blue, into the lantern's gold: seen from inside, under the deck.
+    "enter": dict(at=(-0.4, 0.5, 1.0), look=(1.1, -3.0, 0.82), lens=26, pao=_pao("door", look=(0.6, 0.0, 1.4), face="wonder", k=0.7),
                   do=lambda stage, t: _state(stage)),
-    "room": dict(at=(-2.05, -2.6, 2.05), look=(1.2, 1.0, 0.85), lens=18, pao=_pao("middle", look=(2.5, 0.4, 1.1), heading=120.0),
+    # The whole room, from by the door: the steps, the deck and the hatch over it, the drawings on the right.
+    "room": dict(at=(2.15, -2.7, 2.15), look=(-0.7, 1.3, 1.05), lens=18, pao=_pao("middle", look=(2.5, 0.4, 1.1), heading=110.0),
                  do=lambda stage, t: _state(stage)),
-    "wall": dict(at=(2.3, -2.05, 0.92), look=(1.6, 0.6, 0.95), lens=24, pao=_pao("wall", look=(2.5, -0.98, 1.1), face="wonder", k=0.6),
+    # Pao before the drawings, his face and theirs.
+    "wall": dict(at=(1.55, -2.25, 0.95), look=(2.05, 0.6, 1.0), lens=28, pao=_pao("wall", look=(2.5, 0.43, 1.12), face="wonder", k=0.7, heading=25.0),
                  do=lambda stage, t: _state(stage)),
-    "drawings": dict(at=(0.2, 0.1, 1.15), look=(2.5, 0.1, 1.15), lens=20,
+    # The six drawings, straight on.
+    "drawings": dict(at=(0.1, 0.1, 1.15), look=(2.5, 0.1, 1.15), lens=19,
                      do=lambda stage, t: _state(stage)),
-    "capsule": dict(at=(2.42, 1.55, 0.86), look=(1.55, 0.85, 0.8), lens=30, pao=_pao("capsule", look=(2.12, 1.12, 0.78), face="tender", k=0.8),
+    # The seed on its table, under the drawing of it, and Pao bending to it.
+    "capsule": dict(at=(0.95, 1.65, 0.88), look=(2.2, 0.75, 0.8), lens=30, pao=_pao("capsule", at=(1.85, 0.4, 0.0), heading=160.0, look=(2.12, 1.12, 0.78), face="tender", k=0.8),
                     do=lambda stage, t: _state(stage)),
-    "crack": dict(at=(-0.7, -1.0, 1.1), look=PANE, lens=40,
+    # The pane, cracked all over, through the broken corner, with Pao looking up at it.
+    "crack": dict(at=(0.0, -0.9, 1.0), look=PANE, lens=45, pao=_pao("middle", at=(1.0, 0.6, 0.0), heading=135.0, look=PANE, face="scared", k=0.5),
                   do=lambda stage, t: _state(stage, crack_=1.0)),
-    "red": dict(at=(-1.8, -2.4, 1.3), look=(1.9, 2.4, 1.9), lens=22, t=1.0, pao=_pao("middle", look=PANE, face="scared", heading=150.0),
+    # A second after it bursts: the room red, the air streaming out of the broken corner, Pao turning.
+    "red": dict(at=(1.1, -2.45, 1.05), look=(1.6, 2.4, 1.75), lens=22, t=1.0, pao=_pao("middle", at=(1.0, -0.2, 0.0), heading=20.0, look=PANE, face="scared"),
                 do=lambda stage, t: _state(stage, lantern_=0.2, swing=32.0, alarm_=t + 1.2, crack_=1.0, burst_=t)),
-    "locker": dict(at=(-0.85, -0.1, 3.25), look=(0.6, 1.1, 3.0), lens=28, t=3.0, pao=_pao("locker", look=(0.6, 1.3, 3.3)),
-                   do=lambda stage, t: _state(stage, lantern_=0.25, alarm_=t, crack_=1.0, burst_=t - 1.5, locker_=1.0)),
-    "hatch": dict(at=(0.25, 1.35, 2.85), look=(0.0, -0.2, 4.3), lens=22, t=4.0,
-                  do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 2.0, iris_=0.5, locker_=1.0, helmet_=False)),
-    "deck": dict(at=(0.3, -2.6, 0.9), look=(0.0, 0.1, 2.9), lens=24, t=5.0, pao=_pao("deck", look=(0.0, 0.0, 4.4), face="resolve"),
-                 do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 3.0, iris_=0.3, locker_=1.0, helmet_=False)),
+    # Up on the deck, the locker shut: its stripes, its helmet and "EVA". Pao at the top of the steps.
+    "locker": dict(at=(1.0, -0.1, 3.2), look=(-0.4, 1.05, 3.0), lens=20, t=3.0, pao=_pao("ramp_top", heading=100.0, look=(0.6, 1.0, 3.3), face="resolve", k=0.6),
+                   do=lambda stage, t: _state(stage, lantern_=0.25, swing=-12.0, alarm_=t, crack_=1.0, burst_=t - 1.5)),
+    # The locker open, the helmet in it, over his shoulder.
+    "helmet": dict(at=(-0.9, -0.65, 3.4), look=(0.6, 1.3, 3.25), lens=30, t=3.5, pao=_pao("locker", at=(-0.55, 0.4, DZ), heading=140.0, look=PLACES["helmet_at"]),
+                   do=lambda stage, t: _state(stage, lantern_=0.25, swing=8.0, alarm_=t, crack_=1.0, burst_=t - 2.0, locker_=1.0)),
+    # From the deck, looking up at Airlock 00 half open: its red lamps, and the stars beyond.
+    "hatch": dict(at=(-1.15, 1.55, 2.95), look=(0.1, -0.15, 4.2), lens=20, t=4.0,
+                  do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 2.5, iris_=0.5, locker_=1.0, helmet_=False)),
+    # Pao on the deck, under the hatch, ready to jump: from the room below.
+    "deck": dict(at=(0.9, -2.5, 0.95), look=(0.0, 0.0, 3.2), lens=24, t=5.0, pao=_pao("deck", heading=50.0, look=(0.0, 0.15, 4.3), face="resolve"),
+                 do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 3.5, iris_=0.3, locker_=1.0, helmet_=False)),
 }

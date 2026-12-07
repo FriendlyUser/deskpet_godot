@@ -89,9 +89,9 @@ def ramp(s):
 # its planks' tops, sagging `sag` in the middle, its foot ropes `wide` apart. The hero bridge
 # goes from the fork platform (at the azimuth 100, where dome_ramp.forma leaves a gap in the rail)
 # west to the porch of cabin B; the long bridge from the landing on limb B's bough up across the
-# front of the tree to the porch of cabin C (KEEP THESE THE SAME AS dome_cabins.forma). Planks
-# are missing where `gone` says (parts of the walk across, from and to), and one hangs by a corner
-# at each place `hanging` says.
+# front of the tree to the porch of cabin C (KEEP THEIR ENDS WHERE dome_cabins.forma PUTS THE
+# PORCHES AND THE LANDING). Planks are missing where `gone` says (parts of the walk across, from
+# and to), and one hangs down by its end from the left foot rope at each place `hanging` says.
 BRIDGES = {
     "hero": dict(a=(0.054, 7.27, 24.335), b=(-14.25, 6.9, 25.3), sag=1.2, wide=1.25, gone=((0.40, 0.47), (0.655, 0.695)), hanging=(0.39, 0.70)),
     "long": dict(a=(-13.35, -2.0, 30.2), b=(-0.25, -13.45, 36.9), sag=0.55, wide=1.25, gone=((0.56, 0.585),), hanging=(0.59,)),
@@ -435,10 +435,10 @@ def _lifted(place, h):
 
 
 VIEWS = {
-    # D1: out of the vault's door, from high in its doorway, over the shadow of its court to Pao
-    # at the foot of its ramp, in the sun: the valley, the grove, the tree and its treehouse, the
+    # D1: out of the vault's door, from over its sill, across the shadow of its court to Pao at
+    # the foot of its ramp, in the sun: the valley, the grove, the tree and its treehouse, the
     # Earth low behind it, the lantern at the top.
-    "reveal": dict(at=(0.3, -40.4, 3.6), look=(-0.8, 0.0, 12.6), lens=12, pao=_on(0.0, -32.0, 185.0), do=_open),
+    "reveal": dict(at=(0.3, -39.6, 4.2), look=(-0.8, 0.0, 14.0), lens=12, pao=_on(0.0, -32.0, 185.0), do=_open),
     # The whole set from the terraces on its west side, the sun behind us.
     "valley": dict(at=_over((-31.0, -13.0), 1.7), look=(0.0, 0.0, 19.0), lens=18, do=_open),
     # D2: the grove's clearing; the hero stalk, side on, and Pao at it.
@@ -451,9 +451,9 @@ VIEWS = {
     # it on the far side, against the sunlit valley floor far below him.
     "ramp": dict(at=_over((-6.6, 14.7), 6.0), look=_lifted(ramp(1 / 3), 0.6), lens=24, pao=ramp(1 / 3), do=_open),
     "bridge": dict(at=(-6.0, 19.0, 30.0), look=_lifted(bridge(0.5), -0.1), lens=24, pao=bridge(0.55), do=_open),
-    # The loft from outside, in the air in front of it: Pao at its door, the lantern by its window;
-    # and down from the edge of its porch, past the stair and the long bridge, to the ramp's turns
-    # round the foot of the tree and the grove, 43 m below.
+    # The loft from outside, in the air in front of it: Pao at its door, the lantern by its window.
+    # And down: from the hero bridge, through the first gap in its planks, 24 m to the ramp's
+    # turns round the foot of the tree.
     "loft_out": dict(at=(-3.5, -11.0, 45.5), look=(0.3, -3.2, 44.2), lens=28, pao=PLACES["loft_door"], do=_open),
-    "down": dict(at=(0.6, -5.3, 44.6), look=(-3.0, -11.0, 0.0), lens=24, do=_open),
+    "down": dict(at=_lifted(bridge(0.365), 1.15), look=_lifted(bridge(0.58), -2.2), lens=18, do=_open),
 }
