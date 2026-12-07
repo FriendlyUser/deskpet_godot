@@ -354,8 +354,11 @@ def build(stage):
     kept = dict(room=room, pod=pod, dead=dead_pods, door=blast, leaf=leaf, lid=lid_, strip=strip, screen=screen, leds=leds, text=text,
                 rime=rime, pod_lights=pod_lights, sun=sun, spill=spill, outside=outside, amber=amber,
                 amber_glow=bpy.data.materials["vault_amber"],
-                vapour=stage.paint("Vapour", "#e4f6ff", rough=1.0, glow="#bff2ff", glows=0.6, see=0.7),
-                fog=[stage.place(_fog(stage, "Fog%d" % i, i), at=(POD[0], POD[1], z)) for i, z in enumerate(FOG)],
+                vapour=stage.paint("Vapour", "#eaf8ff", rough=0.3, glow="#bff2ff", glows=0.4, see=0.8),
+                pour=stage.place(_pour(stage, "MistPour"), at=(POD[0], POD[1], 0.0)),
+                tub=[stage.place(_layer(stage, "MistTub%d" % i, _stadium(1.98, 1.38)), at=(POD[0], POD[1], z)) for i, z in enumerate(TUB)],
+                fog=[stage.place(_layer(stage, "Fog%d" % i, 3.4 * np.stack([np.cos(a), np.sin(a)], axis=1)), at=(POD[0], POD[1], z))
+                     for i, z in enumerate(FOG) for a in [np.linspace(0.0, 2 * math.pi, 48, endpoint=False)]],
                 dust=stage.paint("VaultDust", "#cfc8b4", rough=1.0))
     stage.kept["set"] = kept
     power(stage, 1.0)
@@ -401,98 +404,159 @@ def lid(stage, open_):
     stage.kept["set"]["lid"].rotation_euler = (-math.radians(OPEN * min(1.0, max(0.0, open_))), 0.0, 0.0)
 
 
-# The cold breath: a glitter of ice motes, born round the rim where the lid lifts from it (more
-# of them at the foot, which lifts first) and inside the pod, thrown out slowly and a little up,
-# then sinking as the air holds them back; and under them fog, that pools on the floor and creeps
-# out over it. Both are worked out from the time alone.
-def _breath(n=4000, seed=11):
+# The cold breath. When the lid lifts, the cold air in the pod spills out: over the rim (the foot
+# first, as the foot lifts first) and down the pod's sides, into a pool of mist on the floor that
+# creeps outwards and thins away; and a layer of it lies in the pod round whoever sits up there.
+# Mist is sheets that a noise makes wispy (the kit has no such thing: see `_mist`), and in it a
+# few glints of ice, thrown out and sinking (motes). All of it is worked out from the time alone.
+def _stadium(long_, wide, n=64):
+    """The outline of the pod's tub (a stadium, long in y), as in cryopod.forma."""
+    a = 2 * math.pi * (np.arange(n) + 0.5) / n
+    return np.stack([wide / 2 * np.cos(a), wide / 2 * np.sin(a) + (long_ / 2 - wide / 2) * np.sign(np.sin(a))], axis=1)
+
+
+def _glints(n=1200, seed=11):
     rng = np.random.default_rng(seed)
     s = np.where(rng.uniform(size=n) < 0.7, rng.uniform(math.pi, 2 * math.pi, n), rng.uniform(0.0, math.pi, n))
-    x, y = 0.78 * np.cos(s), 0.78 * np.sin(s) + 0.3 * np.sign(np.sin(s))           # round the rim: a stadium, as in cryopod.forma
-    inside = rng.uniform(size=n) < 0.35
+    x, y = 0.78 * np.cos(s), 0.78 * np.sin(s) + 0.3 * np.sign(np.sin(s))           # round the rim
+    inside = rng.uniform(size=n) < 0.3
     x, y = np.where(inside, x * rng.uniform(0.2, 0.9, n), x), np.where(inside, y * rng.uniform(0.2, 0.9, n), y)
     at = np.stack([POD[0] + x, POD[1] + y, np.where(inside, 0.8, 0.72)], axis=1)
-    return fx.burst(n, seed=seed + 1, at=at, speed=0.3, up=0.25, spread=(0.04, 0.04, 0.06), size=(0.003, 0.009), life=(2.0, 5.0), within=1.6)
+    return fx.burst(n, seed=seed + 1, at=at, speed=0.25, up=0.2, spread=(0.04, 0.04, 0.06), size=(0.002, 0.005), life=(2.0, 5.0), within=2.0)
 
 
-_THROW = _breath()
-FOG = (0.03, 0.11, 0.22)                    # the heights of the fog's layers
+_THROW = _glints()
+FOG = (0.03, 0.12, 0.24)                    # the heights of the layers of mist on the floor
+TUB = (0.70, 0.80)                          # and of those in the pod, over the rim
 
 
-def _fog(stage, name, seed):
-    """A layer of fog lying over the floor: a disc, clear at its edge and in wisps, that a
-    4D noise moves through as time goes on. `vapour` sets how far it has spread ("Spread"),
-    how thick it is ("Amount") and where its wisps have drifted to ("Drift")."""
+def _mist(stage, name, corners, triangles, hangs=False):
+    """A sheet of mist: pale where it is thick, clear where it is not, in wisps that a 4D noise
+    moves through as time goes on. Lying flat, it is thickest in its middle and thins out at a
+    distance its "Reach" sets (in metres, about), its wisps spreading as it does; hung (`hangs`,
+    as the sheet that pours down the pod's sides) it is thickest at the top, and reaches down to
+    the height its "Reach" sets, thinning out at the floor. "Amount" is how thick it is, "Drift"
+    moves it through the noise, and "Fall" carries its wisps down. Set them with `_set_mist`."""
     import bpy
-    a = np.linspace(0.0, 2 * math.pi, 48, endpoint=False)
-    corners = np.concatenate([[[0.0, 0.0, 0.0]], np.stack([3.2 * np.cos(a), 3.2 * np.sin(a), np.zeros(48)], axis=1)])
-    triangles = [[0, 1 + i, 1 + (i + 1) % 48] for i in range(48)]
     m = bpy.data.materials.new(name)
     tree = m.node_tree
     tree.nodes.clear()
     new, link = tree.nodes.new, tree.links.new
-    out = new("ShaderNodeOutputMaterial")
-    where = new("ShaderNodeTexCoord")
-    flat = new("ShaderNodeVectorMath")
-    flat.operation = "MULTIPLY"
-    flat.inputs[1].default_value = (1.0, 0.8, 0.0)              # the pod is longer than it is wide
-    far = new("ShaderNodeVectorMath")
-    far.operation = "LENGTH"
-    spread = new("ShaderNodeMath")
-    spread.operation = "DIVIDE"
-    spread.name = "Spread"
-    edge = new("ShaderNodeMapRange")
-    edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = 1.0, 0.35
+
+    def value(label):
+        node = new("ShaderNodeValue")
+        node.name = label
+        return node.outputs[0]
+
+    def maths(how, a, b):
+        node = new("ShaderNodeMath")
+        node.operation = how
+        for socket, x in zip(node.inputs, (a, b)):
+            if isinstance(x, float):
+                socket.default_value = x
+            else:
+                link(x, socket)
+        return node.outputs[0]
+
+    def ramp(x, low, high):
+        node = new("ShaderNodeMapRange")
+        node.inputs["From Min"].default_value, node.inputs["From Max"].default_value = low, high
+        link(x, node.inputs["Value"])
+        return node.outputs["Result"]
+
+    reach, amount, drift, fall = value("Reach"), value("Amount"), value("Drift"), value("Fall")
+    where = new("ShaderNodeTexCoord").outputs["Object"]
+    parts = new("ShaderNodeSeparateXYZ")
+    link(where, parts.inputs["Vector"])
+    down = new("ShaderNodeCombineXYZ")
+    link(fall, down.inputs["Z"])
+    moved = new("ShaderNodeVectorMath")
+    moved.operation = "ADD"
+    link(where, moved.inputs[0])
+    link(down.outputs[0], moved.inputs[1])
+    if hangs:
+        shape = maths("MULTIPLY", ramp(maths("SUBTRACT", parts.outputs["Z"], reach), 0.0, 0.3),     # down to where it has reached
+                      maths("MULTIPLY", ramp(parts.outputs["Z"], 0.72, 0.6), ramp(parts.outputs["Z"], 0.0, 0.14)))   # not at its top edge, nor on the floor
+        sample = moved.outputs[0]
+    else:
+        flat = new("ShaderNodeVectorMath")
+        flat.operation = "MULTIPLY"
+        flat.inputs[1].default_value = (1.0, 0.8, 0.0)          # the pod is longer than it is wide
+        link(where, flat.inputs[0])
+        far = new("ShaderNodeVectorMath")
+        far.operation = "LENGTH"
+        link(flat.outputs[0], far.inputs[0])
+        shape = ramp(maths("DIVIDE", far.outputs["Value"], reach), 1.0, 0.35)
+        grow = new("ShaderNodeVectorMath")                      # its wisps spread with it
+        grow.operation = "SCALE"
+        link(moved.outputs[0], grow.inputs[0])
+        link(maths("DIVIDE", 1.4, maths("ADD", reach, 0.4)), grow.inputs["Scale"])
+        sample = grow.outputs[0]
     wisps = new("ShaderNodeTexNoise")
     wisps.noise_dimensions = "4D"
-    wisps.inputs["Scale"].default_value = 1.4
+    wisps.inputs["Scale"].default_value = 2.6
     wisps.inputs["Detail"].default_value = 5.0
     wisps.inputs["Roughness"].default_value = 0.6
-    drift = new("ShaderNodeValue")
-    drift.name = "Drift"
-    thin = new("ShaderNodeMapRange")
-    thin.inputs["From Min"].default_value, thin.inputs["From Max"].default_value = 0.4, 0.72
-    amount = new("ShaderNodeValue")
-    amount.name = "Amount"
-    both = new("ShaderNodeMath")
-    both.operation = "MULTIPLY"
-    all_ = new("ShaderNodeMath")
-    all_.operation = "MULTIPLY"
+    link(sample, wisps.inputs["Vector"])
+    link(drift, wisps.inputs["W"])
+    thick = maths("MULTIPLY", maths("MULTIPLY", shape, ramp(wisps.outputs["Fac"], 0.38, 0.7)), amount)
     pale = new("ShaderNodeBsdfDiffuse")
-    pale.inputs["Color"].default_value = (0.75, 0.88, 0.95, 1.0)
-    shine = new("ShaderNodeEmission")
+    pale.inputs["Color"].default_value = (0.78, 0.9, 0.97, 1.0)
+    through = new("ShaderNodeBsdfTranslucent")                  # mist lit from behind glows
+    through.inputs["Color"].default_value = (0.6, 0.86, 1.0, 1.0)
+    lit = new("ShaderNodeMixShader")
+    lit.inputs["Factor"].default_value = 0.4
+    link(pale.outputs[0], lit.inputs[1])
+    link(through.outputs[0], lit.inputs[2])
+    shine = new("ShaderNodeEmission")                           # and a little of its own, so that it is never black
     shine.inputs["Color"].default_value = (0.55, 0.85, 1.0, 1.0)
-    shine.inputs["Strength"].default_value = 0.04
-    lit = new("ShaderNodeAddShader")
-    clear = new("ShaderNodeBsdfTransparent")
+    shine.inputs["Strength"].default_value = 0.05
+    both = new("ShaderNodeAddShader")
+    link(lit.outputs[0], both.inputs[0])
+    link(shine.outputs[0], both.inputs[1])
     mix = new("ShaderNodeMixShader")
-    link(where.outputs["Object"], flat.inputs[0])
-    link(flat.outputs["Vector"], far.inputs[0])
-    link(far.outputs["Value"], spread.inputs[0])
-    link(spread.outputs["Value"], edge.inputs["Value"])
-    link(where.outputs["Object"], wisps.inputs["Vector"])
-    link(drift.outputs["Value"], wisps.inputs["W"])
-    link(wisps.outputs["Fac"], thin.inputs["Value"])
-    link(edge.outputs["Result"], both.inputs[0])
-    link(thin.outputs["Result"], both.inputs[1])
-    link(both.outputs["Value"], all_.inputs[0])
-    link(amount.outputs["Value"], all_.inputs[1])
-    link(pale.outputs["BSDF"], lit.inputs[0])
-    link(shine.outputs["Emission"], lit.inputs[1])
-    link(all_.outputs["Value"], mix.inputs["Factor"])
-    link(clear.outputs["BSDF"], mix.inputs[1])
-    link(lit.outputs["Shader"], mix.inputs[2])
-    link(mix.outputs["Shader"], out.inputs["Surface"])
-    drift.outputs[0].default_value = seed * 3.1
-    layer = stage.shape(name, corners, np.asarray(triangles), material=m)
-    layer.visible_shadow = False
-    return layer
+    link(thick, mix.inputs["Factor"])
+    link(new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
+    link(both.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], new("ShaderNodeOutputMaterial").inputs["Surface"])
+    sheet = stage.shape(name, corners, np.asarray(triangles), material=m)
+    sheet.visible_shadow = sheet.visible_diffuse = False         # it darkens nothing, and lights nothing
+    return sheet
+
+
+def _set_mist(stage, sheet, amount, reach, drift, fall=0.0):
+    nodes = sheet.active_material.node_tree.nodes
+    for name, v in (("Amount", amount), ("Reach", reach), ("Drift", drift), ("Fall", fall)):
+        nodes[name].outputs[0].default_value = v
+    stage.hide(sheet, amount <= 0.0)
+
+
+def _layer(stage, name, outline):
+    """A flat sheet of mist with this outline, its middle at its origin."""
+    n = len(outline)
+    corners = np.concatenate([[[0.0, 0.0, 0.0]], np.c_[outline, np.zeros(n)]])
+    return _mist(stage, name, corners, [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)])
+
+
+def _pour(stage, name):
+    """The sheet that pours down the pod's sides: rings round it, from just outside the rim down
+    to the floor, where it spreads out."""
+    rings = [(0.70, 2.19, 1.59), (0.56, 2.16, 1.56), (0.40, 2.06, 1.46), (0.24, 2.0, 1.42), (0.12, 2.3, 1.75), (0.04, 2.8, 2.25), (0.01, 3.4, 2.9)]
+    n = 64
+    corners = np.concatenate([np.c_[_stadium(long_, wide, n), np.full(n, z)] for z, long_, wide in rings])
+    triangles = []
+    for r in range(len(rings) - 1):
+        for i in range(n):
+            a, b, c, d = r * n + i, r * n + (i + 1) % n, (r + 1) * n + i, (r + 1) * n + (i + 1) % n
+            triangles += [[a, c, b], [b, c, d]]
+    return _mist(stage, name, corners, triangles, hangs=True)
 
 
 def vapour(stage, t):
     """The cold breath that spills out of Pao's pod, `t` seconds after the lid starts to open:
-    a glitter of ice that pours over the rim and sinks, and fog that pools round the pod and
-    creeps out over the floor. Nothing before 0; it has thinned away by 9."""
+    mist pours over the rim and down the pod's sides in a second or two, pools on the floor and
+    creeps out over it, and lies in the pod round him; glints of ice in it sink. Nothing before
+    0; at its thickest from 1 to 3; it has thinned away by 9."""
     kept = stage.kept["set"]
     places, there = fx.fly(_THROW, t, pull=0.4, air=1.2, floor=0.015)
     sizes = fx.fade(_THROW, t, at_end=0.4)
@@ -501,13 +565,16 @@ def vapour(stage, t):
         stage.motes("Vapour", np.array([[0.0, 0.0, -10.0]]), np.array([0.001]), material=kept["vapour"])
     else:
         stage.motes("Vapour", places[there], sizes[there], material=kept["vapour"], turn=_THROW["turn"][there])
-    thick = fx.smooth(t, 0.2, 1.6) * (1.0 - fx.smooth(t, 4.5, 4.5))
-    for i, layer in enumerate(kept["fog"]):
-        nodes = layer.active_material.node_tree.nodes
-        nodes["Spread"].inputs[1].default_value = 0.9 + 0.55 * max(0.0, t) ** 0.8 * (1.0 - 0.3 * i)
-        nodes["Amount"].outputs[0].default_value = thick * (0.85 - 0.22 * i)
-        nodes["Drift"].outputs[0].default_value = 3.1 * i + 0.12 * t
-        stage.hide(layer, thick <= 0.0)
+    t_ = max(0.0, t)
+    on = 1.0 if t >= 0 else 0.0
+    _set_mist(stage, kept["pour"], on * 0.75 * fx.smooth(t, 0.0, 0.5) * (1.0 - fx.smooth(t, 2.5, 4.0)),
+              0.72 - 0.8 * fx.smooth(t, 0.1, 1.6), 5.0 + 0.1 * t_, 0.3 * t_)
+    for i, sheet in enumerate(kept["tub"]):
+        _set_mist(stage, sheet, on * (0.8 - 0.25 * i) * fx.smooth(t, 0.1, 0.6) * (1.0 - fx.smooth(t, 2.0, 4.5)),
+                  0.95 + 0.25 * i, 7.0 + 2.3 * i + 0.12 * t_)
+    thick = on * fx.smooth(t, 0.3, 1.8) * (1.0 - fx.smooth(t, 5.0, 4.0))
+    for i, sheet in enumerate(kept["fog"]):
+        _set_mist(stage, sheet, thick * (0.9 - 0.22 * i), 1.0 + 0.5 * t_ ** 0.8 * (1.0 - 0.25 * i), 3.1 * i + 0.1 * t_)
 
 
 def door(stage, open_):
