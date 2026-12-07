@@ -1,0 +1,32 @@
+# Sanctuary Dome-04: the grove of dead bamboo, its shapes. Stalks bleached the colour of bone, their
+# rings still on them; splintered stumps; tops that broke off and fell. dome.py stands about 150 of
+# them on the valley floor between the vault's door and the tree, where dome_terrain.py's stalks()
+# says, and puts the hero stalk (the one Pao takes hold of, and which crumbles) at the clearing's edge.
+# Each shape stands at the origin with its foot on z = 0, and leans or curves towards +x.
+# Lengths are metres.
+# A stalk is one revolve: three points of its profile to each node (before the ring, the ring, after
+# it), its radius tapering to the tip. cos(2 pi i / 3) is 1, -0.5, -0.5 for i = 0, 1, 2 (mod 3), so
+# (c + abs(c)) / 2 puts the bulge on the ring alone, without floor() or %.
+def pp(i, r0, r1, L, NN) = ((r0 + (r1 - r0) * i / (3 * NN)) * (1 + 0.26 * (cos(2 * pi * i / 3) + abs(cos(2 * pi * i / 3))) / 2), L * i / 3 - (L / 3 - 0.018) * sin(2 * pi * i / 3) / 0.8660254 + 0.02)
+def stalk(r0, r1, L, NN) = revolve([pp(i, r0, r1, L, NN) for i in range(3 * NN)], segs=8)
+def bone(m) = m | mat("grove_bone", color=(0.80, 0.77, 0.69), roughness=0.8)
+def grey(m) = m | mat("grove_grey", color=(0.64, 0.63, 0.58), roughness=0.88)
+# Three standing stalks, each curved its own way along a bezier from the origin (the foot stays put).
+# A path of 12 pieces is enough: with more, Forma cuts the stalk's every face in four to follow it.
+grove_tall = bone(stalk(0.075, 0.03, 0.46, 20) | deform("curve", path=bezier([(0, 0, 0), (0, 0, 3.5), (0.25, 0, 7), (1.2, 0, 9.3)], segs=24), axis=z))
+grove_mid  = grey(stalk(0.06, 0.028, 0.40, 17) | deform("curve", path=bezier([(0, 0, 0), (0, 0, 3), (-0.1, 0, 5), (0.5, 0, 6.8)], segs=12), axis=z))
+grove_thin = bone(stalk(0.045, 0.02, 0.33, 15) | deform("curve", path=bezier([(0, 0, 0), (0.05, 0, 2), (0.3, 0, 4), (1.0, 0, 4.9)], segs=12), axis=z))
+# Broken ends. A splintered break is what is left when the meeting of three steeply tilted
+# half-spaces is cut away: the rim then rises to the highest of the three planes, in spikes; a bore
+# makes the stalk hollow. hs is a 2 x 2 x 1 box lying on (s = 1) or hanging under (s = -1) the plane
+# through (0, 0, h) tilted `tilt` degrees towards the azimuth az.
+def hs(h, tilt, az, s) = box(2, 2, 1, rot=(tilt, 0, az), at=(s * 0.5 * sin(rad(tilt)) * sin(rad(az)), -s * 0.5 * sin(rad(tilt)) * cos(rad(az)), h + s * 0.5 * cos(rad(tilt))))
+def above(h) = hs(h, 72, 0, 1) | intersect(hs(h + 0.05, 66, 140, 1)) | intersect(hs(h - 0.04, 75, 250, 1))
+def below(h) = hs(h, 72, 0, -1) | intersect(hs(h + 0.05, 66, 140, -1)) | intersect(hs(h - 0.04, 75, 250, -1))
+grove_stump = grey(stalk(0.07, 0.06, 0.44, 6) | cut(above(2.25)) | cut(cyl(0.048, 0.8, segs=8, at=(0, 0, 2.5))))
+# A top that broke off: its own origin at the break, lying along +z from it.
+grove_top = bone(stalk(0.06, 0.03, 0.42, 11) | cut(below(0.5)) | cut(box(1, 1, 0.4, at=(0, 0, 0))) | cut(cyl(0.04, 0.8, segs=8, at=(0, 0, 0.3))) | move(0, 0, -0.45))
+# The hero stalk: the one at the clearing's edge that Pao takes hold of. Thicker than the rest (he
+# can get his paws round it), about 5 m tall, nearly straight, and its own object, so that a shot
+# can hide it in the moment it crumbles to dust.
+hero_stalk = bone(stalk(0.09, 0.05, 0.42, 12) | deform("curve", path=bezier([(0, 0, 0), (0, 0, 2.2), (0.05, 0, 4), (0.35, 0, 5.0)], segs=24), axis=z))

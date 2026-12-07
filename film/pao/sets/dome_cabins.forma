@@ -1,0 +1,144 @@
+# Sanctuary Dome-04: the treehouse in the great tree. Three plank cabins (one on the fork platform,
+# one at the end of limb B where the hero bridge goes, one at the end of limb C under the loft), the
+# loft itself on its deck at the top of the trunk, the steep stairs between them, and the parts
+# that dome.py lays along the rope bridges (its BRIDGES; the ropes themselves are drawn by dome.py).
+# Lengths are metres; x is to our right, y away from us (from the door towards the tree), z up. The
+# origin is the foot of the tree, on the valley floor. Where things are comes from dome_tree.forma's
+# limbs and dome_ramp.forma's platform: KEEP THEM THE SAME AS THERE AND IN dome.py.
+#
+# The loft is seen from outside here, and from inside in sets/loft.forma: its walls, door, window,
+# roof, bracket and porch are made with that file's numbers (its floor is at z = 43 here), so that
+# the two agree. Unlike there, its porch is only on the door's side: the lantern, under it and
+# 0.6 m out from the window, must be seen from the valley floor, and a porch under it would hide it.
+
+def board(m) = m | mat("cabin_board", color=(0.45, 0.35, 0.25), roughness=0.92)
+def wood(m)  = m | mat("cabin_wood", color=(0.50, 0.37, 0.25), roughness=0.85)
+def plank(m) = m | mat("cabin_plank", color=(0.42, 0.31, 0.21), roughness=0.85)
+def beam(m)  = m | mat("cabin_beam", color=(0.27, 0.20, 0.14), roughness=0.9)
+def iron(m)  = m | mat("cabin_iron", color=(0.09, 0.085, 0.08), metallic=0.85, roughness=0.55)
+def rope(m)  = m | mat("cabin_rope", color=(0.55, 0.47, 0.34), roughness=1.0)
+
+# ---- what every cabin is made of (sets/loft.forma's way): boards side by side, three widths in
+# turn, so that no two gaps are alike, cut to a house's outline, and the whole leaning a little.
+P = 0.215
+def shear_xz(m, k) = m | rot(0, 45 + deg(atan(k / 2)) / 2, 0) | scale(sqrt(1 + k * k / 4) + k / 2, 1, sqrt(1 + k * k / 4) - k / 2) | rot(0, -45 + deg(atan(k / 2)) / 2, 0)
+def shear_yz(m, k) = m | rot(-45 - deg(atan(k / 2)) / 2, 0, 0) | scale(1, sqrt(1 + k * k / 4) + k / 2, sqrt(1 + k * k / 4) - k / 2) | rot(45 - deg(atan(k / 2)) / 2, 0, 0)
+def house(w, hw, rise, d) = extrude2d([(-w / 2, 0), (w / 2, 0), (w / 2, hw), (0, hw + rise), (-w / 2, hw)], -d / 2, d / 2) | rot(90, 0, 0)
+def row(n, x0, high, w, a) = box(w, 0.035, high, z0=0, at=[(x0 + P * (3 * i + a), 0, 0) for i in range(n)])
+def rows(n, x0, high) = row(n, x0, high, P - 0.012, 0) | add(row(n, x0, high, P - 0.034, 1)) | add(row(n, x0, high, P - 0.02, 2))
+def col(n, y0, high, w, a) = box(0.035, w, high, z0=0, at=[(0, y0 + P * (3 * i + a), 0) for i in range(n)])
+def cols(n, y0, high) = col(n, y0, high, P - 0.012, 0) | add(col(n, y0, high, P - 0.034, 1)) | add(col(n, y0, high, P - 0.02, 2))
+
+# ---- a small cabin, at the origin: CW wide (x), CD deep (y), its floor's top at z = 0, its door
+# on the -y side and a porch in front of it. dome.py's places put three of them in the tree, each
+# turned and stretched its own way.
+CW = 3.2; CD = 2.8; CH = 2.2; CR = 1.0; PD = 1.4
+CPITCH = deg(atan(CR / (CW / 2)))
+CSL = sqrt(CR * CR + CW * CW / 4) + 0.35
+def cslope_l(m) = m | move(-CSL / 2, 0, 0) | rot(0, -CPITCH, 0) | move(0, 0, CH + CR + 0.04)
+def cslope_r(m) = m | move(CSL / 2, 0, 0) | rot(0, CPITCH, 0) | move(0, 0, CH + CR + 0.04)
+_cabin_walls = board(rows(5, -1.5, CH + CR + 0.1) | intersect(house(CW, CH, CR, 1)) | cut(box(0.9, 1, 1.85, z0=-0.01, at=(0.55, 0, 0))) | move(0, -CD / 2, 0)
+  | add(rows(5, -1.5, CH + CR + 0.1) | intersect(house(CW, CH, CR, 1)) | cut(box(0.07, 1, 0.9, at=(-0.4, 0, 1.6))) | move(0, CD / 2, 0))
+  | add(cols(4, -1.33, CH) | cut(box(1, 0.6, 0.6, at=(0, 0.2, 1.35))) | move(-CW / 2, 0, 0))
+  | add(cols(4, -1.33, CH) | cut(box(1, 0.55, 0.55, at=(0, -0.3, 1.4))) | move(CW / 2, 0, 0)))
+_cabin_frame = beam(box(0.11, 0.11, CH, z0=0, at=[(-CW / 2, -CD / 2, 0), (CW / 2, -CD / 2, 0), (-CW / 2, CD / 2, 0), (CW / 2, CD / 2, 0)])
+  | add(box(0.12, CD + 0.2, 0.1, at=[(-CW / 2, 0, CH), (CW / 2, 0, CH)])) | add(box(0.12, 0.12, CD + 1.0, at=(0, 0.05, CH + CR + 0.02)))
+  | add(box(0.08, 0.08, 1.95, z0=0, at=[(0.07, -CD / 2 - 0.03, 0), (1.03, -CD / 2 - 0.03, 0)])) | add(box(1.05, 0.08, 0.09, at=(0.55, -CD / 2 - 0.03, 1.9))))
+_cabin_roof = plank(cslope_l(box(CSL, 0.2, 0.035, at=[(0, -CD / 2 - 0.4 + 0.212 * j, 0.08) for j in range(17)]))
+  | add(cslope_r(box(CSL, 0.2, 0.035, at=[(0, -CD / 2 - 0.4 + 0.212 * j, 0.08) for j in range(5)])))
+  | add(cslope_r(box(CSL * 0.55, 0.2, 0.035, at=(CSL * 0.225, -CD / 2 - 0.4 + 0.212 * 5, 0.08))))
+  | add(cslope_r(box(CSL, 0.2, 0.035, at=[(0, -CD / 2 - 0.4 + 0.212 * (j + 7), 0.08) for j in range(10)]))))
+  | add(beam(cslope_l(box(CSL, 0.07, 0.12, at=[(0, -CD / 2 - 0.3, -0.02), (0, 0.05, -0.02), (0, CD / 2 + 0.3, -0.02)])) | add(cslope_r(box(CSL, 0.07, 0.12, at=[(0, -CD / 2 - 0.3, -0.02), (0, 0.05, -0.02), (0, CD / 2 + 0.3, -0.02)])))))
+_cabin_floor = plank(box(0.19, CD + PD + 0.1, 0.05, at=[(-CW / 2 - 0.1 + 0.2 * i, -PD / 2, -0.025) for i in range(18)]))
+  | add(beam(box(CW + 0.5, 0.14, 0.18, at=[(0, -CD / 2 - PD + 0.1, -0.14), (0, -CD / 2, -0.14), (0, 0, -0.14), (0, CD / 2, -0.14)])))
+  | add(wood(box(0.08, 0.08, 1.0, z0=0, at=[(-CW / 2 - 0.05, -CD / 2 - PD + 0.06, 0), (CW / 2 + 0.05, -CD / 2 - PD + 0.06, 0)]) | add(box(0.06, PD, 0.06, at=[(-CW / 2 - 0.05, -CD / 2 - PD / 2, 0.95), (CW / 2 + 0.05, -CD / 2 - PD / 2, 0.95)]))))
+_cabin = shear_yz(shear_xz(_cabin_walls | add(_cabin_frame) | add(_cabin_roof) | add(_cabin_floor), 0.035), -0.02)
+# Cabin F on the fork platform, its door towards the hero bridge; cabin B at the end of limb B, its
+# door towards the trunk, where the bridge comes; cabin C at the end of limb C, under the loft's
+# porch, its door towards the trunk, where the stair up to the loft starts.
+inst(_cabin, at=[(-3.57, 1.72, 24.335), (-16.9, 6.9, 25.3), (1.3, -15.6, 36.9)], rot=[(0, 0, 147), (0, 0, 90), (0, 0, 180)],
+     scale=[(1.0, 1.0, 1.0), (1.08, 0.95, 1.04), (0.94, 1.02, 0.96)], group="cabins", name="cabin")
+
+# What holds cabins B and C up: beams across their limb, posts and struts down to its bark.
+cabin_props = beam(box(0.2, 3.9, 0.22, at=[(-15.8, 6.9, 25.05), (-17.7, 6.9, 25.05)]) | add(box(4.3, 0.2, 0.22, at=[(1.3, -14.4, 36.7), (1.3, -16.6, 36.7)]))
+  | add(box(0.16, 0.16, 1.2, rot=(0, 0, 0), at=[(-0.2, -14.4, 36.1), (2.8, -14.4, 36.1), (-0.25, -12.95, 35.85), (2.85, -12.95, 35.85)]))
+  | add(box(0.14, 0.14, 2.6, rot=(-38, 0, 0), at=[(-0.2, -13.6, 35.6), (2.8, -13.6, 35.6)]))
+  | add(box(0.14, 0.14, 2.4, rot=(0, 36, 0), at=[(-15.0, 5.4, 24.4), (-15.0, 8.4, 24.4)])))
+
+# ---- the loft, on its deck at the top of the trunk (sets/loft.forma's numbers, z + 43)
+Z = 43.0
+W = 5.0; D = 6.0; HW = 2.6; RISE = 1.25
+KX = 0.03; KY = -0.015
+def crook(m) = shear_yz(shear_xz(m, KX), KY)
+_broken_y = extrude2d([(0.55, 3.0), (0.62, 2.55), (0.8, 2.62), (1.0, 2.2), (1.2, 2.3), (1.42, 1.95), (1.65, 2.02), (1.9, 1.68), (2.12, 1.76), (2.4, 1.5), (2.65, 1.56), (2.9, 1.36), (3.4, 1.4), (3.4, 3.0)], -1, 1) | rot(90, 0, 90)
+_broken_x = extrude2d([(0.85, 4.0), (0.95, 2.75), (1.15, 2.8), (1.35, 2.42), (1.6, 2.5), (1.82, 2.1), (2.05, 2.16), (2.3, 1.78), (2.5, 1.84), (2.9, 1.4), (2.9, 4.0)], -1, 1) | rot(90, 0, 0)
+loft_walls = crook(board(rows(9, -2.79, HW + RISE + 0.1) | intersect(house(W + 0.24, HW, RISE, 1)) | cut(box(1.0, 1, 2.0, z0=-0.01, at=(1.2, 0, 0))) | cut(cyl(0.46, 1, axis=y, at=(0, 0, 1.45))) | move(0, -D / 2 - 0.02, 0)
+  | add(rows(9, -2.79, HW + RISE + 0.1) | intersect(house(W + 0.24, HW, RISE, 1)) | cut(box(0.07, 1, 1.4, at=(-0.62, 0, 1.6))) | cut(_broken_x) | move(0, D / 2 + 0.02, 0))
+  | add(cols(10, -3.1175, HW) | cut(box(1, 0.06, 1.1, at=(0, 1.36, 1.0))) | move(-W / 2 - 0.02, 0, 0))
+  | add(cols(10, -3.1175, HW) | cut(box(1, 0.06, 1.3, at=(0, -2.33, 1.1))) | cut(_broken_y) | move(W / 2 + 0.02, 0, 0)))) | move(0, 0, Z)
+loft_frame = crook(beam(box(0.12, 0.12, HW + 0.05, z0=0, at=[(-W / 2 - 0.06, -D / 2 - 0.06, 0), (W / 2 + 0.06, -D / 2 - 0.06, 0), (-W / 2 - 0.06, D / 2 + 0.06, 0)])
+  | add(box(0.12, 0.12, 1.3, z0=0, at=(W / 2 + 0.06, D / 2 + 0.06, 0)))
+  | add(box(0.14, D + 0.3, 0.1, at=(-W / 2 - 0.02, 0, HW + 0.03))) | add(box(0.14, 3.6, 0.1, at=(W / 2 + 0.02, -1.35, HW + 0.03)))
+  | add(box(W + 0.3, 0.1, 0.12, at=(0, -D / 2 + 0.04, HW - 0.04))) | add(box(3.4, 0.1, 0.12, at=(-0.9, D / 2 - 0.04, HW - 0.04)))
+  | add(box(0.08, 0.08, 2.08, z0=0, at=[(0.66, -D / 2 - 0.02, 0), (1.74, -D / 2 - 0.02, 0)])) | add(box(1.16, 0.08, 0.09, at=(1.2, -D / 2 - 0.02, 2.04)))
+  | add(pipe(0.53, 0.45, 0.1, axis=y, at=(0, -D / 2 - 0.02, 1.45))) | add(box(0.92, 0.05, 0.045, at=(0, -D / 2 - 0.02, 1.45))) | add(box(0.045, 0.05, 0.92, at=(0, -D / 2 - 0.02, 1.45))))) | move(0, 0, Z)
+# The door stands open, inwards (its hinge on the +x side of the doorway).
+_door = wood(box(0.31, 0.04, 1.93, z0=0.02, at=[(-0.17, 0, 0), (-0.5, 0, 0), (-0.83, 0, 0)]))
+  | add(beam(box(0.92, 0.03, 0.09, at=(-0.5, 0.035, 0.35)) | add(box(0.92, 0.03, 0.09, at=(-0.5, 0.035, 1.6))) | add(box(1.4, 0.03, 0.09, rot=(0, 57, 0), at=(-0.5, 0.035, 0.97)))))
+inst(_door, at=(1.7, -D / 2 - 0.02, Z), rot=(0, 0, -100), name="loft_leaf")
+# What is left of the roof: the ridge at each end, rafters, and boards over two corners.
+PITCH = deg(atan(RISE / (W / 2 + 0.02)))
+SL = 3.3
+def slope_l(m) = m | move(-SL / 2, 0, 0) | rot(0, -PITCH, 0) | move(0, 0, HW + RISE + 0.04)
+def slope_r(m) = m | move(SL / 2, 0, 0) | rot(0, PITCH, 0) | move(0, 0, HW + RISE + 0.04)
+loft_rafters = crook(beam(slope_l(box(SL, 0.07, 0.12, at=[(0, -3.15, 0), (0, -2.55, 0), (0, -1.95, 0), (0, 2.35, 0), (0, 2.95, 0)]))
+  | add(slope_l(box(SL * 0.45, 0.07, 0.12, at=[(-SL * 0.275, -1.35, 0)]))) | add(slope_l(box(SL * 0.3, 0.07, 0.12, at=[(-SL * 0.35, 1.75, 0)])))
+  | add(slope_r(box(SL, 0.07, 0.12, at=[(0, -3.15, 0), (0, -2.55, 0), (0, -1.95, 0)])))
+  | add(box(SL * 0.42, 0.07, 0.12, at=(SL * 0.21, 2.95, 0)) | rot(0, 58, 0) | move(0, 0, HW + RISE))
+  | add(slope_r(box(SL * 0.55, 0.07, 0.12, at=[(SL * 0.225, -1.35, 0)]))) | add(slope_r(box(SL * 0.25, 0.07, 0.12, at=[(SL * 0.375, 1.15, 0)])))
+  | add(slope_r(box(SL * 0.4, 0.07, 0.12, at=[(SL * 0.3, 1.75, 0)])))
+  | add(box(0.14, 2.1, 0.16, at=(0, -2.3, HW + RISE + 0.02))) | add(box(0.14, 1.3, 0.16, at=(0, 2.7, HW + RISE + 0.02)))
+  | add(box(2.6, 0.06, 0.12, at=[(0, -2.55, 3.28), (0, -1.95, 3.28)])))) | move(0, 0, Z)
+loft_roof = crook(plank(slope_l(box(SL, 0.2, 0.035, at=[(0, -3.21 + 0.212 * j, 0.08) for j in range(7)]))
+  | add(slope_l(box(SL * 0.62, 0.2, 0.035, at=(-SL * 0.19, -3.21 + 0.212 * 7, 0.08)))) | add(slope_l(box(SL * 0.36, 0.2, 0.035, at=(-SL * 0.32, -3.21 + 0.212 * 8, 0.08))))
+  | add(slope_l(box(SL, 0.2, 0.035, at=[(0, 3.21 - 0.212 * j, 0.08) for j in range(4)]))) | add(slope_l(box(SL * 0.5, 0.2, 0.035, at=(-SL * 0.25, 3.21 - 0.212 * 4, 0.08)))))) | move(0, 0, Z)
+# The lantern's bracket, over the window outside: the lantern (props/lantern.forma, brought by
+# dome.py) hangs from its hook, 2.555 m over the floor, out at y = -3.6.
+loft_bracket = iron(box(0.12, 0.025, 0.38, at=(0.075, -3.085, 2.5 + Z))
+  | add(tube(bezier([(0.07, -3.1, 2.42 + Z), (0.05, -3.3, 2.43 + Z), (0.02, -3.52, 2.52 + Z), (0.0, -3.6, 2.575 + Z)], segs=14), r=0.016, segs=8))
+  | add(tube(bezier([(0.07, -3.1, 2.66 + Z), (0.05, -3.28, 2.68 + Z), (0.03, -3.4, 2.62 + Z), (0.02, -3.44, 2.5 + Z)], segs=12), r=0.011, segs=8)))
+# The floor: boards out through the door to the porch, which is on the door's side only (x > 0.45);
+# on joists and two beams, which rest on the trunk's broken top and on four struts from the bark.
+loft_floor = plank(box(0.19, 6.7, 0.05, at=[(-3.3 + 0.2 * i, 0.25, Z - 0.025) for i in range(19)]) | add(box(0.19, 8.5, 0.05, at=[(0.5 + 0.2 * i, -0.65, Z - 0.025) for i in range(15)])))
+loft_joists = beam(box(7.0, 0.12, 0.16, at=[(0, -3.0, Z - 0.13), (0, -1.0, Z - 0.13), (0, 1.0, Z - 0.13), (0, 3.0, Z - 0.13)]) | add(box(3.2, 0.12, 0.16, at=(1.9, -4.75, Z - 0.13)))
+  | add(box(0.24, 9.2, 0.3, at=[(-2.0, -0.2, Z - 0.36), (2.0, -0.65, Z - 0.36)]))
+  | add(tube([(0.9, 1.0, Z - 3.2), (2.0, 3.6, Z - 0.5)], r=0.13, segs=8)) | add(tube([(-0.8, 1.1, Z - 3.2), (-2.0, 3.6, Z - 0.5)], r=0.13, segs=8))
+  | add(tube([(0.9, -0.6, Z - 3.0), (2.0, -4.8, Z - 0.5)], r=0.13, segs=8)) | add(tube([(-0.7, -0.6, Z - 3.0), (-2.0, -3.0, Z - 0.5)], r=0.13, segs=8)))
+loft_porch = beam(box(0.09, 0.09, 1.0, z0=Z, at=[(3.25, -4.82, 0), (3.25, -3.15, 0), (0.55, -4.82, 0), (0.55, -3.15, 0), (2.45, -4.82, 0)])
+  | add(box(0.06, 1.7, 0.07, at=[(3.25, -3.98, Z + 0.95), (0.55, -3.98, Z + 0.95), (3.25, -3.98, Z + 0.5), (0.55, -3.98, Z + 0.5)]))
+  | add(box(0.82, 0.06, 0.07, at=(2.86, -4.82, Z + 0.95))))
+
+# ---- the stairs: steep, of planks on two stringers, with a rope rail each side. Each goes from
+# the middle of its foot (x0, y0, z0) to the middle of its top (x1, y1, z1), w wide, n treads.
+def hd(x0, y0, x1, y1) = deg(atan2(x0 - x1, y1 - y0))
+def run(x0, y0, x1, y1) = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+def treads(x0, y0, z0, x1, y1, z1, w, n) = box(w, 0.26, 0.05, rot=(0, 0, hd(x0, y0, x1, y1)), at=[(x0 + (x1 - x0) * (k + 0.5) / n, y0 + (y1 - y0) * (k + 0.5) / n, z0 + (z1 - z0) * (k + 0.5) / n - 0.03) for k in range(n)])
+def stringer(x0, y0, z0, x1, y1, z1, s) = box(0.07, sqrt(run(x0, y0, x1, y1) * run(x0, y0, x1, y1) + (z1 - z0) * (z1 - z0)) + 0.3, 0.24, rot=(deg(atan2(z1 - z0, run(x0, y0, x1, y1))), 0, hd(x0, y0, x1, y1)), at=((x0 + x1) / 2 + s * (y1 - y0) / run(x0, y0, x1, y1), (y0 + y1) / 2 - s * (x1 - x0) / run(x0, y0, x1, y1), (z0 + z1) / 2 - 0.12))
+def rail(x0, y0, z0, x1, y1, z1, s) = tube([(x0 + s * (y1 - y0) / run(x0, y0, x1, y1), y0 - s * (x1 - x0) / run(x0, y0, x1, y1), z0 + 0.95), (x1 + s * (y1 - y0) / run(x0, y0, x1, y1), y1 - s * (x1 - x0) / run(x0, y0, x1, y1), z1 + 0.95)], r=0.025, segs=6)
+def stair(x0, y0, z0, x1, y1, z1, w, n) = plank(treads(x0, y0, z0, x1, y1, z1, w, n)) | add(beam(stringer(x0, y0, z0, x1, y1, z1, w / 2 + 0.04) | add(stringer(x0, y0, z0, x1, y1, z1, -w / 2 - 0.04))))
+  | add(rope(rail(x0, y0, z0, x1, y1, z1, w / 2 + 0.04) | add(rail(x0, y0, z0, x1, y1, z1, -w / 2 - 0.04))))
+  | add(beam(box(0.07, 0.07, 1.05, z0=z0 - 0.05, at=[(x0 + (w / 2 + 0.04) * (y1 - y0) / run(x0, y0, x1, y1), y0 - (w / 2 + 0.04) * (x1 - x0) / run(x0, y0, x1, y1), 0), (x0 - (w / 2 + 0.04) * (y1 - y0) / run(x0, y0, x1, y1), y0 + (w / 2 + 0.04) * (x1 - x0) / run(x0, y0, x1, y1), 0)])))
+  | add(beam(box(0.07, 0.07, 1.05, z0=z1 - 0.05, at=[(x1 + (w / 2 + 0.04) * (y1 - y0) / run(x0, y0, x1, y1), y1 - (w / 2 + 0.04) * (x1 - x0) / run(x0, y0, x1, y1), 0), (x1 - (w / 2 + 0.04) * (y1 - y0) / run(x0, y0, x1, y1), y1 + (w / 2 + 0.04) * (x1 - x0) / run(x0, y0, x1, y1), 0)])))
+# From cabin B's porch up to the landing on limb B's bough, where the long bridge starts; from
+# cabin C's porch up to the loft's porch, in front of its door.
+stairs = stair(-14.8, 5.2, 25.3, -14.5, -0.45, 30.2, 0.9, 20) | add(stair(1.9, -12.95, 36.9, 1.9, -5.0, 42.97, 1.0, 26))
+# The landing on the bough: a little deck on two beams.
+landing = plank(box(0.19, 2.2, 0.05, at=[(-15.5 + 0.2 * i, -1.6, 30.175) for i in range(11)])) | add(beam(box(2.4, 0.18, 0.2, at=[(-14.4, -0.8, 30.0), (-14.4, -2.4, 30.0)])))
+  | add(beam(box(0.08, 0.08, 1.0, z0=30.2, at=[(-15.45, -2.6, 0), (-15.45, -0.6, 0), (-13.35, -0.6, 0)])))
+
+# ---- the rope bridges' parts, at the origin, which dome.py lays along each bridge: a plank
+# across it, the post at each corner of its ends, a short rope (1 m, up the z axis) for each
+# hanger between a hand rope and a foot rope.
+bridge_plank = plank(box(1.25, 0.22, 0.045) | bevel(vertical, 0.015))
+bridge_post = beam(cyl(0.07, 1.6, segs=8, z0=-0.45))
+bridge_hanger = rope(cyl(0.012, 1.0, segs=5, z0=0))

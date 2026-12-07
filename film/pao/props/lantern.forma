@@ -1,0 +1,30 @@
+# RECIPE (m): hanging lantern (hexagonal, glass panes, flame) on a chain from a bracket.
+#   The whole lantern is ONE multi-material prototype (frame + glass + flame unioned; union keeps each material)
+#   modelled with its hanging ring at the origin and placed with inst(): object 'lantern' pivots at the ring -> it can swing.
+#   The chain is one oval link instanced with alternating 90 deg turns.
+S = 1.0                      # overall size factor (S=1: body 0.34 m across, 0.5 m tall)
+HP = (0.9, 0, 3.0)           # hanging point (end of the bracket)
+NL = 9                       # chain links
+LL = 0.075                   # link pitch
+def iron(m)  = m | mat("lantern_iron", color=(0.09, 0.08, 0.08), metallic=0.9, roughness=0.55)
+def glassm(m) = m | mat("lantern_glass", color=(1.0, 0.86, 0.6), transmission=1.0, roughness=0.12, ior=1.45)
+# body, built hanging down from z=0: ring (0..-0.06), roof (-0.06..-0.20), cage (-0.20..-0.56), base (-0.56..-0.62)
+_roof  = cone(0.21, 0.03, 0.14, segs=6, at=(0, 0, -0.13)) | add(cyl(0.035, 0.04, segs=12, at=(0, 0, -0.05)))
+_ring  = torus(0.035, 0.008, segs=16) | rot(90, 0, 0) | move(0, 0, -0.005)
+_posts = cyl(0.009, 0.38, segs=6, at=(0.16, 0, -0.38)) | radial(6)
+_bars  = pipe(0.172, 0.150, 0.02, segs=6, at=[(0, 0, -0.21), (0, 0, -0.55)])
+_base  = cyl(0.19, 0.035, segs=6, at=(0, 0, -0.585)) | add(cone(0.12, 0.02, 0.05, segs=6, at=(0, 0, -0.625)))
+_glass = pipe(0.156, 0.150, 0.34, segs=6, at=(0, 0, -0.38))
+_candle = cyl(0.035, 0.12, segs=12, at=(0, 0, -0.51)) | mat("lantern_candle", color=(0.85, 0.80, 0.65), roughness=0.6)
+_flame = revolve([(0, 0), (0.018, 0.012), (0.026, 0.035), (0.018, 0.07), (0.006, 0.1), (0, 0.115)], segs=12) | move(0, 0, -0.445) \
+  | mat("lantern_flame", color=(1.0, 0.6, 0.2), emissive=(1.0, 0.55, 0.15), emissive_strength=40)
+_lantern = iron(_roof | add(_ring) | add(_posts) | add(_bars) | add(_base)) | add(glassm(_glass)) | add(_candle) | add(_flame) | scale(S, S, S)
+inst(_lantern, at=(0.9, 0, 3.0 - NL * LL), rot=(4, 3, 20), group="lantern_rig", name="lantern")
+# chain: oval link standing up, every other one turned 90 deg
+_link = iron(torus(0.028, 0.006, segs=12) | scale(1, 1, 1.5) | rot(90, 0, 0))
+inst(_link, at=[(0.9, 0, 3.0 - LL * (i + 0.5)) for i in range(NL)], rot=[(0, 0, 90 * i) for i in range(NL)], group="lantern_rig/chain", name="chain_link")
+# bracket: wall plate + curved arm ending in a hook over the hanging point
+lantern_bracket = iron(box(0.04, 0.16, 0.5, at=(0, 0, 2.75)) | add(tube(bezier([(0.02, 0, 2.6), (0.5, 0, 2.6), (0.9, 0, 2.75), (0.9, 0, 3.06)], segs=20), r=0.016, segs=8)) \
+  | add(tube(bezier([(0.02, 0, 2.95), (0.3, 0, 3.0), (0.5, 0, 2.85), (0.62, 0, 2.7)], segs=12), r=0.011, segs=8)) \
+  | add(arc_tube(center=(0.9, 0, 3.03), rx=0.03, rz=0.03, start=0, end=250, r=0.008))) | group("lantern_rig")
+_post_standin = cyl(0.12, 3.3, segs=12, z0=0, at=(-0.14, 0, 0)) | mat("standin_wood", color=(0.33, 0.25, 0.18), roughness=0.95)

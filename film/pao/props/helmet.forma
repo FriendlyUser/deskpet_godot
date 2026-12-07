@@ -1,0 +1,65 @@
+# The helmet from the emergency locker, and its oxygen pack: a glass bubble a little too big for
+# Pao, like a fishbowl, on a steel collar that sits on his shoulders.
+# Its middle (the origin) is the middle of the bubble. props.py puts that 0.065 m above the middle
+# of his head and 0.03 m in front of it: his head and both ears are then inside with air all
+# round (they reach 0.37 m from it, and the glass is 0.43 m), his face is in the visor, and the
+# collar rests on the tops of his arms. Front is -y, up is +z.
+R = 0.44          # the bubble, outside
+RI = 0.43         # and inside
+ZN = -0.235       # where the bubble is cut off for his neck: the opening is 0.36 m across inside, wider than his head
+VW = 0.72         # the visor: how wide, how tall, how round its corners, and how high its middle is. It
+VH = 0.56         # takes in his ears as well as his face: its rim would hide them from the front
+VR = 0.22
+VZ = 0.07
+def white(m) = m | mat("helmet_white", color=(0.80, 0.78, 0.72), roughness=0.45)
+def steel(m) = m | mat("helmet_metal", color=(0.55, 0.57, 0.6), metallic=1.0, roughness=0.32)
+def dark(m) = m | mat("helmet_rubber", color=(0.06, 0.06, 0.07), roughness=0.75)
+def glass(m) = m | mat("helmet_glass", color=(0.92, 0.96, 1.0), transmission=1.0, roughness=0.02, ior=1.45)
+
+# The bubble: a ball with a smaller one taken out of it, open at the neck.
+def ball(r) = sphere(r, segs=64)
+_shell = ball(R) | cut(ball(RI)) | cut(box(2, 2, 1, at=(0, 0, ZN - 0.5)))
+# The visor is the part of the bubble in front of his face: a rounded window, seen through a
+# prism that points forwards (a box rounded on its long edges, laid down along -y).
+def window(w, h, r) = box(w, h, 1.0) | bevel(vertical, r, segs=10) | rot(90, 0, 0) | move(0, -0.5, VZ)
+helmet_shell = glass(_shell | cut(window(VW, VH, VR))) | group("helmet")
+helmet_visor = _shell | intersect(window(VW, VH, VR)) | mat("helmet_visor_glass", color=(0.9, 0.95, 1.0), transmission=1.0, roughness=0.02, ior=1.5) | group("helmet")
+# A white rim round the visor, standing a little proud of the glass.
+helmet_visor_frame = white(ball(R + 0.014) | cut(ball(R - 0.004)) | intersect(window(VW + 0.075, VH + 0.075, VR + 0.035) | cut(window(VW, VH, VR)))) | group("helmet")
+# A white band over the crown, from the top of the visor's rim down the back to the collar, as on
+# an old diving helmet: it carries the lamp, and it keeps the bubble from being only glass.
+_crown = box(1, 2, 1, at=(0, 0, VZ + VH / 2 + 0.5)) | add(box(1, 1, 2, at=(0, 0.5 + 0.05, 0)))
+helmet_band = white(ball(R + 0.012) | cut(ball(R - 0.004)) | intersect(box(0.071, 2, 2)) | intersect(_crown) | cut(box(2, 2, 1, at=(0, 0, ZN - 0.5)))) | group("helmet")
+# The lamp on the band, over his forehead, turned to face the way the bubble faces there.
+LA = 66           # how far up the bubble from its middle, in degrees: above the visor's rim
+helmet_lamp_body = white(box(0.07, 0.06, 0.05) | bevel(vertical, 0.02, segs=4) | move(0, 0, R + 0.02) | rot(90 - LA, 0, 0)) | group("helmet")
+helmet_lamp = cyl(0.022, 0.012, segs=20) | move(0, 0, R + 0.05) | rot(90 - LA, 0, 0) \
+  | mat("helmet_lamp_glow", color=(0.8, 0.95, 1.0), emissive=(0.6, 0.95, 1.0), emissive_strength=4) | group("helmet")
+
+# The collar: a steel ring the glass is seated in, with a bead round its top and its foot, and a
+# rubber seal inside its foot, where it rests on him. Four latches hold the bubble down.
+_ring = pipe(0.405, 0.352, 0.085, segs=64, at=(0, 0, ZN - 0.035))
+helmet_collar = steel(_ring | add(torus(0.39, 0.016, segs=64, at=(0, 0, ZN + 0.006))) | add(torus(0.405, 0.013, segs=64, at=(0, 0, ZN - 0.077)))) | group("helmet")
+helmet_seal = dark(pipe(0.356, 0.33, 0.03, segs=48, at=(0, 0, ZN - 0.07))) | group("helmet")
+_latch = box(0.06, 0.03, 0.09) | bevel(vertical, 0.01, segs=3) | add(box(0.04, 0.018, 0.07, rot=(16, 0, 0), at=(0, -0.022, 0.012))) | add(cyl(0.012, 0.07, axis=x, segs=10, at=(0, -0.016, -0.035)))
+helmet_latches = white(_latch | move(0, -0.418, ZN - 0.03) | radial(4) | rot(0, 0, 45)) | group("helmet")
+# Where the hose from the pack goes in: the back of the collar.
+helmet_port = steel(cyl(0.035, 0.07, axis=y, segs=16, at=(0, 0.42, ZN - 0.03)) | add(torus(0.035, 0.008, segs=16, rot=(90, 0, 0), at=(0, 0.455, ZN - 0.03)))) | group("helmet")
+# A small light at the back of the band, that blinks while the helmet is working.
+helmet_blink = sphere(0.014, segs=12, at=(0, 0.33, 0.30)) | mat("helmet_blink_glow", color=(0.2, 0.9, 1.0), emissive=(0.2, 0.9, 1.0), emissive_strength=6) | group("helmet")
+
+# ---------- the oxygen pack, on his back. Modelled where it is when the helmet is worn: its
+# middle is PACK from the bubble's middle, and props.py moves it from there to his back.
+PX = 0.0; PY = 0.40; PZ = -0.42
+o2_pack = white(box(0.36, 0.15, 0.42, at=(PX, PY, PZ)) | bevel(all, 0.03)) | group("o2_pack")
+o2_tanks = white(cyl(0.062, 0.30, segs=24, at=[(-0.09, PY + 0.105, PZ), (0.09, PY + 0.105, PZ)]) \
+  | add(sphere(0.062, segs=24, at=[(-0.09, PY + 0.105, PZ + 0.15), (0.09, PY + 0.105, PZ + 0.15), (-0.09, PY + 0.105, PZ - 0.15), (0.09, PY + 0.105, PZ - 0.15)]))) | group("o2_pack")
+o2_bands = dark(box(0.34, 0.03, 0.035, at=[(PX, PY + 0.16, PZ + 0.08), (PX, PY + 0.16, PZ - 0.08)])) | group("o2_pack")
+o2_valve = steel(gear(10, module=0.01, h=0.018, bore=0.008) | move(0, PY + 0.105, PZ + 0.255) | add(cyl(0.01, 0.06, segs=8, at=(0, PY + 0.105, PZ + 0.225)))) | group("o2_pack")
+# The hose leaves the pack here (props.py draws the hose itself, from here to the collar's port).
+o2_outlet = steel(cyl(0.03, 0.05, segs=16, at=(0, PY - 0.02, PZ + 0.23))) | group("o2_pack")
+o2_gauge = cyl(0.035, 0.01, axis=x, segs=20, at=(0.185, PY, PZ + 0.1)) | mat("o2_gauge_glow", color=(0.02, 0.06, 0.07), emissive=(0.2, 0.9, 1.0), emissive_strength=3) | group("o2_pack")
+# Straps: a flat band from the top of the pack forwards over each shoulder (where the collar hides
+# its end), and one from its foot round under each arm.
+o2_straps = dark(sweep([(-0.02, -0.004), (0.02, -0.004), (0.02, 0.004), (-0.02, 0.004)], bezier([(-0.12, PY - 0.07, PZ + 0.16), (-0.13, PY - 0.17, PZ + 0.3), (-0.15, PY - 0.37, PZ + 0.27), (-0.16, PY - 0.48, PZ + 0.16)], segs=20)) \
+  | add(sweep([(-0.02, -0.004), (0.02, -0.004), (0.02, 0.004), (-0.02, 0.004)], bezier([(-0.15, PY - 0.07, PZ - 0.16), (-0.24, PY - 0.13, PZ - 0.15), (-0.3, PY - 0.3, PZ - 0.1), (-0.3, PY - 0.45, PZ - 0.08)], segs=20))) | mirror("x")) | group("o2_pack")

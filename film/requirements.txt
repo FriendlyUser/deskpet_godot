@@ -1,0 +1,8 @@
+# What film/make.py needs from Python, at the versions the film was made with:
+#   python3.13 -m pip install -r film/requirements.txt
+# bpy is Blender as a Python module. bpy 5.3.0 runs only on Python 3.13.
+bpy==5.3.0
+numpy==2.5.3
+scipy==1.18.1
+scikit-image==0.26.0
+pillow==13.0.0
