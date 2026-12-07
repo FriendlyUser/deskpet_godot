@@ -155,6 +155,9 @@ def _left(t):
 
 # ---------------------------------------------------------------- the stalk, in his paws and in the air
 
+# The frames: he takes it; tosses it from paw to paw and back (six frames in the air each way, so
+# that a toss reads as a toss and does not strobe), throws it high and catches it; and the bite,
+# with the time before it for his mouth to open wide over it and savour it (see act).
 TAKE, REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE = 6, 16, 22, 26, 32, 36, 42, 60
 SAT = 102                                   # the frame he lands in his sit, with a bump
 POURS = tuple(range(BITE + 4, BITE + 44, 6))                 # frames his paws are known in (as they open), for the ash that runs out of them
@@ -795,7 +798,7 @@ def dress(stage):
     # from where he looks (up, and to our left), a little to our side of it, so that the face he
     # lifts to it is lit, and we see it lit: bright, soft-edged, a glow on his white, which reads
     # as gold and not as a brown stain (a dim gold on white is a tan). It falls on his head and
-    # shoulders and a pool round him, and the cold light still shapes the rest of him.
+    # shoulders, less on the rest of him, and the cold light still shapes him below.
     at, head = _key_place()
     kept["key"] = stage.spot(at=tuple(at), look=tuple(head), strength=0.0, colour=KEY_HUE, cone=KEY_SPOT[0], edge=KEY_SPOT[1],
                              size=KEY_SPOT[2], name="GroveKey")

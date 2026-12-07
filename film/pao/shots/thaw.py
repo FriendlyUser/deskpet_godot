@@ -387,13 +387,14 @@ def _breath(stage):
 
 
 # Where his breath comes out as the yawn ends, in the set (at his lips then, measured from the model
-# as he sits), and when; and how far it drifts: a little out to his right, towards us, and up. It is
-# gone in under half a second, before it is far from his mouth: drifting further, for longer, it was
-# a cloud apart from him as he looked about. (Straight out in front of him is towards us, and from
-# here a cloud there sat on his cheek.)
+# as he sits), and when; and how far it drifts: out to his right, which is to the left of the
+# picture, clear of his face as he turns his head that way, and up a little. It is gone in under half
+# a second, before it is far from his mouth: drifting for longer, it was a cloud apart from him as
+# he looked about. (Straight out in front of him is towards us, and from here a cloud there sat on
+# his cheek.)
 BREATH_AT = (0.128, -3.745, 1.155)
 BREATHES = 0.72                             # seconds after the yawn's cue that he breathes out
-DRIFTS = (-0.12, -0.12, 0.05)
+DRIFTS = (-0.24, -0.08, 0.05)
 
 
 def _puff(stage, t):
