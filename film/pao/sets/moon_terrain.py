@@ -1,9 +1,10 @@
 """The Moon's ground round Sanctuary Dome-04: how high it is at any place, and its meshes.
 
     height(x, y)         how high the ground is at a place of the moon set (or at many places)
-    ground()             the whole plain, as corners and triangles for stage.shape
+    ground()             the whole plain, as corners, triangles and colours for stage.shape
     patch(middle, ...)   a finer piece of it, to lay over the plain where a camera looks closely
     rocks(...)           boulders, all of them as one mesh
+    scatter(...)         where boulders lie
 
 The moon set's middle is the top of the dome, so the plain is 48 m below: GROUND. Everything
 here is numbers only (numpy, no Blender), and nothing is random without a seed: the ground is
@@ -36,11 +37,15 @@ def bearing(degrees, far=1.0):
 # Where things stand on the plain: (x, y). The terrain is level under each dome, makes the
 # pod's ridge, and keeps its craters off the pipes.
 RUINS = [bearing(158, 235), bearing(197, 470), bearing(176, 690), bearing(-30, 560), bearing(85, 380)]     # the sister domes' middles
-POD = bearing(8.5, 190.0)                   # the escape pod, on its ridge
-RIDGE_WAY = 20.0                            # the bearing the ridge runs along, away from the dome
-RIDGE = dict(high=10.5, long=105.0, sunny=60.0, dark=20.0, ahead=28.0, crest=3.2)
-# The pipes run from dome to dome: each a line of places on the plain. A pipe that is torn
-# has a gap in it: see moon.py, which lays them.
+KINDS = ["a", "b", "a", "b", "a"]           # which of moon_ruin.forma's two ruins stands at each
+TURNS = [40.0, 200.0, 290.0, 110.0, 160.0]  # and how each is turned, in degrees
+POD = bearing(5.0, 186.0)                   # the escape pod, on its ridge, the way the film ends
+RIDGE_WAY = -8.0                            # the bearing the ridge runs along, away from the dome: across the sun's way
+# The ridge: how high, how long each way along it, how wide its sunny side and its dark side,
+# how far beyond the pod it is highest, and how far its crest passes on the pod's sunny side:
+# the pod stands down on the dark side, in the ridge's shadow, so that only its light shows.
+RIDGE = dict(high=14.0, long=110.0, sunny=55.0, dark=24.0, ahead=30.0, crest=-14.0)
+# The pipes run from dome to dome: each a line of places on the plain.
 PIPES = [
     [bearing(158, 49.5), bearing(158, 185.5)],
     [(RUINS[0][0] - 46.0, RUINS[0][1] - 22.0), (-60.0, -330.0), (RUINS[1][0] + 40.0, RUINS[1][1] + 30.0)],
@@ -48,6 +53,10 @@ PIPES = [
     [bearing(-30, 49.5), bearing(-30, 510.5)],
     [bearing(85, 49.5), bearing(85, 330.5)],
 ]
+# Where a pipe is torn and vents: which pipe, and how far along it from its start, in metres.
+BREAKS = [(0, 96.0), (1, 150.0), (2, 205.0), (3, 260.0), (4, 150.0)]
+# The beacon masts: beside the pipes and the ruins, each a little off its pipe.
+MASTS = [bearing(150, 150.0), bearing(186, 330.0), bearing(170, 560.0), bearing(-26, 330.0), bearing(80, 250.0)]
 
 
 def _smooth(a, b, v):
@@ -98,7 +107,8 @@ def _rolling(x, y):
     z = z + 9.0 * fold ** 4 * _smooth(0.42, 0.62, noise(x / 1100.0, y / 1100.0, 5)) * _smooth(140.0, 330.0, r)
     # Towards the horizon the ground rises into old worn hills, so that the plain ends in a
     # skyline and not in the edge of a sheet.
-    z = z + _smooth(1300.0, 3900.0, r) * (40.0 + 230.0 * noise(x / 1500.0, y / 1500.0, 6) ** 1.5 + 60.0 * rough(x / 420.0, y / 420.0, 7, 3))
+    # They are kept low (a degree or so above the eye on the crown), so that the Earth stands clear of them.
+    z = z + _smooth(1300.0, 3900.0, r) * (22.0 + 110.0 * noise(x / 1500.0, y / 1500.0, 6) ** 1.5 + 30.0 * rough(x / 420.0, y / 420.0, 7, 3))
     return z
 
 
@@ -144,7 +154,9 @@ def _craters():
         if any(math.hypot(x - sx, y - sy) < PAD + 8.0 + wide * 1.25 for sx, sy in RUINS):
             continue
         along, across = _ridge_frame(x, y)
-        if -RIDGE["long"] - 20.0 < along - RIDGE["ahead"] < RIDGE["long"] + 20.0 and -RIDGE["sunny"] - wide < across < RIDGE["dark"] + 30.0 + wide:
+        if -RIDGE["long"] - 20.0 < along - RIDGE["ahead"] < RIDGE["long"] + 20.0 and -RIDGE["sunny"] - wide < across - RIDGE["crest"] < RIDGE["dark"] + 30.0 + wide:
+            continue
+        if any(math.hypot(x - mx, y - my) < 14.0 + wide * 1.3 for mx, my in MASTS):
             continue
         if any(_apart(x, y, line) < 7.0 + wide * 1.15 for line in PIPES):
             continue
@@ -210,6 +222,39 @@ def height(x, y):
     return float(z[0]) if one else z.reshape(shape)
 
 
+# The young craters, whose rays of pale dust still lie over the plain: (x, y, how wide). Each
+# throws a dozen streaks, as long as several of its own widths.
+YOUNG = [(175.0, 400.0, 62.0), (-95.0, -205.0, 40.0), (-640.0, 930.0, 210.0), (345.0, -570.0, 125.0)]
+
+
+def albedo(x, y):
+    """How pale the dust is at some places, about 1: darker in the old lava of the maria and on
+    the floors of old craters, paler in the rays thrown out by the young ones, and darkest on
+    the dead valley's floor inside the dome."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    sea = _smooth(0.42, 0.68, noise(x / 1100.0 + 2.7, y / 1100.0 + 1.3, 9))
+    a = (1.0 - 0.2 * sea) * (0.93 + 0.14 * noise(x / 70.0, y / 70.0, 10))
+    for cx, cy, wide, _, _ in CRATERS[:160]:
+        near = (np.abs(x - cx) < wide) & (np.abs(y - cy) < wide)
+        if near.any():
+            t = np.hypot(x[near] - cx, y[near] - cy) / wide
+            a[near] = a[near] * (1.0 - 0.1 * (1.0 - _smooth(0.55, 0.95, t)))
+    rng = np.random.default_rng(77)
+    for cx, cy, wide in YOUNG:
+        d = np.hypot(x - cx, y - cy)
+        t = d / wide
+        round_ = np.arctan2(y - cy, x - cx)
+        rays = np.zeros_like(a)
+        for _ in range(13):
+            way, long_ = rng.uniform(-math.pi, math.pi), wide * rng.uniform(2.5, 8.0)
+            off = np.abs((round_ - way + math.pi) % (2.0 * math.pi) - math.pi) * d          # how far from the streak's middle line, in metres
+            rays = np.maximum(rays, np.exp(-(off / (0.22 * wide)) ** 2) * (1.0 - _smooth(0.3 * long_, long_, d)))
+        blanket = (1.0 - _smooth(1.0, 2.2, t)) * _smooth(0.7, 1.0, t)                         # the bright ring of ejecta just outside the rim
+        a = a + (0.38 * rays + 0.3 * blanket + 0.18 * (1.0 - _smooth(0.0, 1.0, t))) * _smooth(0.85, 1.05, np.maximum(t, 0.0) + 0.2)
+    inside = 1.0 - _smooth(world.DOME - 3.0, world.DOME, np.hypot(x, y))
+    return a * (1.0 - 0.45 * inside)
+
+
 def _first(places):
     """How high the untouched plain is at some places: what a dome's pad is levelled to."""
     x, y = np.array([p[0] for p in places], float), np.array([p[1] for p in places], float)
@@ -236,7 +281,7 @@ def rings():
 def ground(sunk=()):
     """The plain as one mesh: its corners (n, 3) and triangles (m, 3). `sunk` is a list of
     (x, y, how far) round which the plain is let down out of sight, because a `patch` lies
-    over it there."""
+    over it there. `albedo` gives the colour of each corner."""
     far = rings()
     around = np.arange(ROUND) * (2.0 * math.pi / ROUND)
     x = np.concatenate([[0.0], (far[:, None] * np.sin(around)[None, :]).ravel()])

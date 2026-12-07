@@ -1,0 +1,73 @@
+# The sister domes, dead: shells like Sanctuary Dome-04 (sets/shell.forma) that have fallen in,
+# seen from its crown at 200 to 700 metres. Two kinds, each in its own group, both with their
+# middle at the origin and their floor at z = 0; moon.py brings this file once for each ruin
+# on the plain and keeps one of the two:
+#   ruin_a   half of it still stands, its ribs rising on one side towards where the crown was
+#   ruin_b   broken down to a ring of stumps, with one arch of ribs left standing over it and
+#            the crown's heavy ring lying in the middle, where it fell
+# The ribs are the shell's lattice, but twice as thick and with few sides, as befits something
+# seen from far away. A few panes of glass are left; the rest lie about as shards.
+R = 48            # the dome's radius
+N = 36            # panes round one ring
+M = 9             # rings of panes from the floor to the crown
+PHI = 82          # how far up the crown starts, in degrees from the floor
+RIB = 0.36        # how thick a rib is, from its middle
+GT = 0.1          # how thick the glass is
+
+dth = 360 / N
+def rr(j) = R * cos(rad(j * PHI / M))
+def zz(j) = R * sin(rad(j * PHI / M))
+def dpt(h, j) = (rr(j) * cos(rad(h * dth / 2)), rr(j) * sin(rad(h * dth / 2)), zz(j))
+def tri(h1, j1, h2, j2, h3, j3, k=0.94) = sheet([[dpt((h1+h2+h3)/3 + (h1-(h1+h2+h3)/3)*k, (j1+j2+j3)/3 + (j1-(j1+j2+j3)/3)*k), dpt((h1+h2+h3)/3 + (h2-(h1+h2+h3)/3)*k, (j1+j2+j3)/3 + (j2-(j1+j2+j3)/3)*k)], [dpt((h1+h2+h3)/3 + (h3-(h1+h2+h3)/3)*k, (j1+j2+j3)/3 + (j3-(j1+j2+j3)/3)*k), dpt((h1+h2+h3)/3 + (h3-(h1+h2+h3)/3)*k, (j1+j2+j3)/3 + (j3-(j1+j2+j3)/3)*k)]], t=GT)
+def glass(m) = m | mat("ruin_glass", color=(0.75, 0.85, 0.92), roughness=0.05, transmission=0.9, ior=1.45, alpha=0.4)
+def steel(m) = m | mat("ruin_rib", color=(0.30, 0.30, 0.31), metallic=0.5, roughness=0.6)
+def stone(m) = m | mat("ruin_foot", color=(0.40, 0.40, 0.39), roughness=0.95)
+def up(j) = glass(tri(j, j, j + 2, j, j + 1, j + 1))
+def dn(j) = glass(tri(j + 1, j + 1, j + 3, j + 1, j + 2, j))
+def cell(j) = steel(tube([dpt(j, j), dpt(j + 2, j)], r=RIB, segs=6) | add(tube([dpt(j, j), dpt(j + 1, j + 1)], r=RIB, segs=6)) | add(tube([dpt(j + 2, j), dpt(j + 1, j + 1)], r=RIB, segs=6)) | add(sphere(RIB * 1.5, segs=8, at=dpt(j, j))))
+def zero(n) = [(0, 0, 0) for k in range(n)]
+# n sectors of a ring in a row, starting at sector s
+def run(n, s) = [(0, 0, dth * (k + s)) for k in range(n)]
+
+# ---------------------------------------------------------------- ruin_a: half of it stands
+inst(cell(0), at=zero(31), rot=run(31, 3), group="ruin_a/ribs", name="ra_rib0")
+inst(cell(1), at=zero(24), rot=run(24, 6), group="ruin_a/ribs", name="ra_rib1")
+inst(cell(2), at=zero(19), rot=run(19, 8), group="ruin_a/ribs", name="ra_rib2")
+inst(cell(3), at=zero(14), rot=run(14, 10), group="ruin_a/ribs", name="ra_rib3")
+inst(cell(4), at=zero(10), rot=run(10, 12), group="ruin_a/ribs", name="ra_rib4")
+inst(cell(5), at=zero(7), rot=run(7, 13), group="ruin_a/ribs", name="ra_rib5")
+inst(cell(6), at=zero(4), rot=run(4, 14), group="ruin_a/ribs", name="ra_rib6")
+inst(cell(7), at=zero(2), rot=run(2, 15), group="ruin_a/ribs", name="ra_rib7")
+# a few cells still up on the broken side, alone
+inst(cell(1), at=zero(3), rot=[(0, 0, dth * (31 + 2 * k)) for k in range(3)], group="ruin_a/ribs", name="ra_rib1b")
+inst(cell(2), at=zero(1), rot=run(1, 33), group="ruin_a/ribs", name="ra_rib2b")
+# the glass that is left
+inst(up(0), at=zero(6), rot=[(0, 0, dth * (2 * k + 9)) for k in range(6)], group="ruin_a/glass", name="ra_glass_up0")
+inst(dn(0), at=zero(4), rot=[(0, 0, dth * (3 * k + 12)) for k in range(4)], group="ruin_a/glass", name="ra_glass_dn0")
+inst(up(1), at=zero(3), rot=[(0, 0, dth * (3 * k + 11)) for k in range(3)], group="ruin_a/glass", name="ra_glass_up1")
+inst(up(2), at=zero(2), rot=[(0, 0, dth * (4 * k + 12)) for k in range(2)], group="ruin_a/glass", name="ra_glass_up2")
+inst(dn(3), at=zero(1), rot=run(1, 14), group="ruin_a/glass", name="ra_glass_dn3")
+# what fell: rib cells lying flat (brought to the origin and laid down first), and the foot wall, broken
+_fallen = cell(1) | move(-rr(1), 0, -zz(1)) | rot(0, 92, 0)
+inst(_fallen, at=[(-20, 18, 0.3), (-31, -4, 0.3), (-12, -26, 0.3), (6, -36, 0.3), (-38, 14, 0.3), (14, 8, 0.3)], rot=[(0, 0, 200), (0, 0, 290), (0, 0, 75), (0, 0, 20), (0, 0, 140), (0, 0, 250)], group="ruin_a/fallen", name="ra_fallen")
+ra_foot = stone(pipe(R + 0.9, R - 0.9, 2.4, segs=72, z0=-0.6) | cut(box(14, 6, 8, at=[(-R, 4, 1), (-24, -41.5, 1)], rot=(0, 0, 0)))) | group("ruin_a")
+
+# ---------------------------------------------------------------- ruin_b: a ring of stumps and one arch
+inst(cell(0), at=zero(33), rot=run(33, 1), group="ruin_b/ribs", name="rb_rib0")
+inst(cell(1), at=zero(9), rot=run(9, 2), group="ruin_b/ribs", name="rb_rib1")
+inst(cell(1), at=zero(7), rot=run(7, 20), group="ruin_b/ribs", name="rb_rib1b")
+inst(cell(2), at=zero(4), rot=run(4, 3), group="ruin_b/ribs", name="rb_rib2")
+inst(cell(2), at=zero(3), rot=run(3, 22), group="ruin_b/ribs", name="rb_rib2b")
+# the arch: one cell on each ring, climbing in a line, as far as the sixth ring
+inst(cell(3), at=zero(2), rot=run(2, 4), group="ruin_b/ribs", name="rb_rib3")
+inst(cell(4), at=zero(1), rot=run(1, 4), group="ruin_b/ribs", name="rb_rib4")
+inst(cell(5), at=zero(1), rot=run(1, 3), group="ruin_b/ribs", name="rb_rib5")
+inst(cell(6), at=zero(1), rot=run(1, 3), group="ruin_b/ribs", name="rb_rib6")
+inst(up(0), at=zero(4), rot=[(0, 0, dth * (4 * k + 2)) for k in range(4)], group="ruin_b/glass", name="rb_glass_up0")
+inst(dn(1), at=zero(2), rot=run(2, 22), group="ruin_b/glass", name="rb_glass_dn1")
+inst(up(3), at=zero(1), rot=run(1, 4), group="ruin_b/glass", name="rb_glass_up3")
+inst(_fallen, at=[(10, 22, 0.3), (-26, 10, 0.3), (24, -14, 0.3), (-6, -30, 0.3), (30, 20, 0.3), (-18, 30, 0.3), (2, 12, 0.3)], rot=[(0, 0, 30), (0, 0, 170), (0, 0, 300), (0, 0, 95), (0, 0, 220), (0, 0, 10), (0, 0, 130)], group="ruin_b/fallen", name="rb_fallen")
+# the crown's ring, fallen on its edge and half sunk in the dust, and its cap, cracked in two
+rb_ring = steel(torus(rr(M), RIB * 1.4, segs=48) | rot(28, 0, 0) | move(-4, 6, 2.4)) | group("ruin_b")
+rb_cap = steel(cyl(6.6, 0.4, segs=24) | cut(box(16, 0.6, 2, rot=(0, 0, 35))) | rot(9, -6, 0) | move(9, -5, 0.6)) | group("ruin_b")
+rb_foot = stone(pipe(R + 0.9, R - 0.9, 2.4, segs=72, z0=-0.6) | cut(box(10, 6, 8, at=[(R, -6, 1), (-30, 37, 1)]))) | group("ruin_b")

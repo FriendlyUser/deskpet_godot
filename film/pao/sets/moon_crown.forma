@@ -1,0 +1,73 @@
+# The top of Sanctuary Dome-04, outside: what stands on the steel crown round Airlock 00. The
+# crown itself and the dome are sets/shell.forma, and the hatch props/hatch.forma: moon.py
+# brings those. Lengths are metres, z is up, and the middle of the moon set is the top of the
+# dome: the crown's steel is at about z = 0, and falls away from the hatch to its edge.
+R = 48            # the dome's radius (world.DOME)
+CAP = 48.12       # the crown's outer face, from the dome's middle (shell.forma: cz(r, 0.12))
+RR = 6.15         # the railing round the crown's edge, just inside the heavy ring there
+WAY = 85          # the way down: the gate in the railing, in degrees round from +x (5 degrees right of +y)
+GATE = 9          # half the gate's width, in degrees
+def zc(r) = sqrt(CAP * CAP - r * r) - R
+ZR = sqrt(CAP * CAP - RR * RR) - R
+
+def steel(m) = m | mat("top_steel", color=(0.62, 0.63, 0.62), metallic=0.35, roughness=0.55)
+def dark(m) = m | mat("top_dark", color=(0.10, 0.10, 0.11), metallic=0.4, roughness=0.6)
+def yellow(m) = m | mat("top_yellow", color=(0.92, 0.66, 0.06), roughness=0.6)
+def well(m) = m | mat("top_well", color=(0.42, 0.43, 0.44), metallic=0.3, roughness=0.6)
+
+# ---------- the railing: posts all round the edge but at the gate, and two rails between them
+top_posts = steel(cyl(0.035, 1.0, segs=10, at=[(RR * cos(rad(WAY + GATE + 18 * k)), RR * sin(rad(WAY + GATE + 18 * k)), ZR + 0.5) for k in range(1, 19)]) \
+  | add(cyl(0.09, 0.03, segs=10, at=[(RR * cos(rad(WAY + GATE + 18 * k)), RR * sin(rad(WAY + GATE + 18 * k)), ZR + 0.015) for k in range(1, 19)]))) | group("moon_top")
+top_rails = steel(tube([(RR * cos(rad(WAY + GATE + (360 - 2 * GATE) * i / 120)), RR * sin(rad(WAY + GATE + (360 - 2 * GATE) * i / 120)), ZR + 0.97) for i in range(121)], r=0.028, segs=10) \
+  | add(tube([(RR * cos(rad(WAY + GATE + (360 - 2 * GATE) * i / 120)), RR * sin(rad(WAY + GATE + (360 - 2 * GATE) * i / 120)), ZR + 0.52) for i in range(121)], r=0.022, segs=8))) | group("moon_top")
+# The gate posts: taller, with yellow heads. The chain that closed the gate lies dropped on the steel.
+top_gate = yellow(cyl(0.05, 1.12, segs=12, at=[(RR * cos(rad(WAY + GATE)), RR * sin(rad(WAY + GATE)), ZR + 0.56), (RR * cos(rad(WAY - GATE)), RR * sin(rad(WAY - GATE)), ZR + 0.56)]) \
+  | add(sphere(0.07, segs=12, at=[(RR * cos(rad(WAY + GATE)), RR * sin(rad(WAY + GATE)), ZR + 1.14), (RR * cos(rad(WAY - GATE)), RR * sin(rad(WAY - GATE)), ZR + 1.14)]))) | group("moon_top")
+top_chain = dark(tube(bezier([(RR * cos(rad(WAY + GATE)), RR * sin(rad(WAY + GATE)), ZR + 0.9), (RR * cos(rad(WAY + GATE)) + 0.1, RR * sin(rad(WAY + GATE)) - 0.25, ZR + 0.1), (RR * cos(rad(WAY)) - 0.2, RR * sin(rad(WAY)) - 0.6, ZR + 0.06), (RR * cos(rad(WAY)) + 0.5, RR * sin(rad(WAY)) - 0.9, zc(5.2) + 0.03)], segs=24), r=0.018, segs=6)) | group("moon_top")
+
+# ---------- the way to the gate, painted on the steel: two yellow lines and chevrons between them
+def wp(r, w) = (r * cos(rad(WAY)) - w * sin(rad(WAY)), r * sin(rad(WAY)) + w * cos(rad(WAY)), zc(r) + 0.006)
+top_lines = yellow(sheet([[wp(2.0 + 0.4 * i, -0.42) for i in range(12)], [wp(2.0 + 0.4 * i, -0.34) for i in range(12)]], t=0.006) \
+  | add(sheet([[wp(2.0 + 0.4 * i, 0.34) for i in range(12)], [wp(2.0 + 0.4 * i, 0.42) for i in range(12)]], t=0.006))) | group("moon_top")
+def chev(r) = sheet([[wp(r, -0.3), wp(r + 0.28, 0.0), wp(r, 0.3)], [wp(r - 0.12, -0.3), wp(r + 0.16, 0.0), wp(r - 0.12, 0.3)]], t=0.006)
+top_chevrons = yellow(chev(2.6) | add(chev(3.4)) | add(chev(4.2)) | add(chev(5.0))) | group("moon_top")
+
+# ---------- the mast: a three-legged lattice tower, its warning lamp on top, and a dish that
+# still points at the Earth (sky.py: EARTH is 10 degrees left of +y, 9.5 degrees up).
+MA = 150; MD = 4.3                                   # where it stands: degrees round from +x, and how far out
+MX = MD * cos(rad(MA)); MY = MD * sin(rad(MA)); MZ = zc(MD)
+MH = 6.0; MR0 = 0.42; MR1 = 0.13; NZ = 10
+def leg_pt(i, h) = (MX + (MR0 + (MR1 - MR0) * h / MH) * cos(rad(120 * i + 30)), MY + (MR0 + (MR1 - MR0) * h / MH) * sin(rad(120 * i + 30)), MZ + h)
+top_mast = steel(tube([leg_pt(0, 0), leg_pt(0, MH)], r=0.04, segs=8) | add(tube([leg_pt(1, 0), leg_pt(1, MH)], r=0.04, segs=8)) | add(tube([leg_pt(2, 0), leg_pt(2, MH)], r=0.04, segs=8)) \
+  | add(cyl(0.3, 0.05, segs=16, at=(MX, MY, MZ + MH + 0.025))) | add(cyl(0.62, 0.12, segs=6, at=(MX, MY, MZ + 0.06)))) | group("moon_top")
+top_mast_brace_a = steel(tube([leg_pt(i, MH * i / NZ) for i in range(NZ + 1)], r=0.018, segs=6)) | group("moon_top")
+top_mast_brace_b = steel(tube([leg_pt(i + 1, MH * i / NZ) for i in range(NZ + 1)], r=0.018, segs=6)) | group("moon_top")
+top_lamp_cage = dark(cyl(0.022, 0.42, segs=6, at=[(MX + 0.17 * cos(rad(90 * k)), MY + 0.17 * sin(rad(90 * k)), MZ + MH + 0.26) for k in range(4)]) | add(cyl(0.2, 0.04, segs=16, at=(MX, MY, MZ + MH + 0.49)))) | group("moon_top")
+top_lamp = sphere(0.15, segs=16, at=(MX, MY, MZ + MH + 0.24)) | mat("top_lamp_red", color=(0.35, 0.03, 0.02), emissive=(1.0, 0.09, 0.05), emissive_strength=12) | group("moon_top")
+top_dish = steel(revolve([(0, 0), (0.2, 0.02), (0.38, 0.08), (0.46, 0.14), (0.44, 0.15), (0.36, 0.1), (0.18, 0.04), (0, 0.03)], segs=32) \
+  | add(cyl(0.02, 0.36, segs=6, at=(0, 0, 0.2))) | add(sphere(0.045, segs=10, at=(0, 0, 0.39))) \
+  | rot(-80.5, 0, 0) | rot(0, 0, 10) | move(MX, MY, MZ + MH - 1.1)) | group("moon_top")
+top_dish_arm = dark(box(0.06, 0.06, 0.5, at=(MX, MY + 0.1, MZ + MH - 1.1), rot=(80, 0, 0))) | group("moon_top")
+
+# ---------- a cabinet of the hatch's machinery, and a short whip aerial on it
+CA = -25; CD = 3.5
+CX = CD * cos(rad(CA)); CY = CD * sin(rad(CA)); CZ = zc(CD)
+top_cabinet = steel(box(0.95, 0.55, 1.05, at=(0, 0, 0.525)) | bevel(vertical, 0.04, segs=2) | cut(box(0.6, 0.1, 0.05, at=[(0, -0.28, 0.75), (0, -0.28, 0.82), (0, -0.28, 0.89)])) \
+  | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02)) | group("moon_top")
+top_cabinet_band = yellow(box(0.97, 0.57, 0.1, at=(0, 0, 0.18)) | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02)) | group("moon_top")
+top_cabinet_light = sphere(0.035, segs=10, at=(0.32, -0.285, 0.95)) | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02) | mat("top_lamp_red2", color=(0.35, 0.03, 0.02), emissive=(1.0, 0.09, 0.05), emissive_strength=8) | group("moon_top")
+top_aerial = dark(cyl(0.012, 2.2, segs=6, at=(0.3, 0.1, 2.15)) | add(cyl(0.05, 0.1, segs=8, at=(0.3, 0.1, 1.08))) | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02)) | group("moon_top")
+top_cable = dark(tube(bezier([(CX - 0.3, CY + 0.2, CZ + 0.05), (CX - 0.9, CY + 0.6, CZ - 0.02), (1.5, -1.2, 0.12), (1.3, -1.25, 0.15)], segs=24), r=0.035, segs=8)) | group("moon_top")
+
+# ---------- the airlock's well, under the hatch: a steel tube down into the loft, with rings of
+# light in its wall, and the lift that brings Pao up through the iris.
+top_well = well(pipe(1.0, 0.95, 2.7, segs=48, at=(0, 0, -1.25)) | add(cyl(1.0, 0.1, segs=48, at=(0, 0, -2.65))) \
+  | add(box(0.06, 0.08, 2.6, at=[(0.92, 0, -1.3), (-0.92, 0, -1.3), (0, 0.92, -1.3), (0, -0.92, -1.3)]))) | group("moon_top")
+top_well_lights = torus(0.945, 0.018, segs=48, at=[(0, 0, -0.55), (0, 0, -1.35), (0, 0, -2.15)]) | mat("top_strip", color=(0.9, 0.95, 1.0), emissive=(0.85, 0.92, 1.0), emissive_strength=6) | group("moon_top")
+# The lift: modelled with its top at the origin, so that its object's origin is there (moon.py
+# moves it up and down), and the ram under it, one metre long, stretched to reach the floor.
+_lift = steel(cyl(0.62, 0.1, segs=40, at=(0, 0, -0.05)) | add(torus(0.6, 0.03, segs=40, at=(0, 0, 0.0)))) \
+  | add(dark(box(1.0, 0.04, 0.012, at=[(0, -0.36, 0.004), (0, -0.18, 0.004), (0, 0, 0.004), (0, 0.18, 0.004), (0, 0.36, 0.004)])))
+inst(_lift, at=(0, 0, -1.45), group="moon_top", name="top_lift")
+_ram = steel(cyl(0.11, 1.0, segs=20, z0=0)) | add(dark(cyl(0.16, 0.12, segs=20, z0=0)))
+inst(_ram, at=(0, 0, -2.6), group="moon_top", name="top_ram")

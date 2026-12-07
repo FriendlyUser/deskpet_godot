@@ -25,7 +25,8 @@ wing_posts = rust(cyl(0.16, 0.9, segs=12, z0=0, at=[(WX1 + 0.4, DY + WV1 + 0.35,
 
 # The vault's mouth: a short concrete passage behind the doorway (its far end closed), so that a
 # camera can stand behind Pao on the sill and the doorway has something dark behind it.
-vault_mouth = inside(box(3.8, 6.0, 4.2, at=(0, DY - 4.0, 2.75)) | cut(box(3.0, 6.0, 3.2, at=(0, DY - 3.7, 2.6))))
+# Its roof comes up to the top of the bank (dome_terrain.py's MOUTH keeps the floor down under it).
+vault_mouth = inside(box(4.8, 7.0, 6.3, at=(0, DY - 4.5, 2.85)) | cut(box(3.0, 6.6, 3.2, at=(0, DY - 3.9, 2.6))))
 
 # The stones: three shapes, each about a metre across, at the origin. dome.py copies them.
 stone_a = stone(box(1, 0.8, 0.55) | subsurf(2))

@@ -1,32 +1,34 @@
-# RECIPE (n): sealed glass capsule with a seed inside, standing on a small base. Hand prop: 0.30 m tall.
-#   glass  = capsule (cyl + sphere dome) hollowed by cutting a smaller copy: a real thin solid, so Cycles refracts it properly
-#   seed   = revolve teardrop, squashed, held by three prongs; everything inside is separate parts (visible through the glass)
-#   caps   = knurled metal collars made with gear(); wax seal + wire on the top cap
-H = 0.30          # total height
-RG = 0.055        # glass outer radius
-GT = 0.004        # glass thickness
-def brass(m) = m | mat("capsule_brass", color=(0.72, 0.55, 0.25), metallic=1.0, roughness=0.3)
-def darkm(m) = m | mat("capsule_dark", color=(0.06, 0.06, 0.07), metallic=0.6, roughness=0.5)
-# glass tube with a domed top, from z=0.05 up to z=0.27
+# The seed capsule from the loft: a sealed glass jar 0.30 m tall, and in it, on a cradle of
+# three prongs, one bamboo seed, much bigger than a real one so that it reads: a green teardrop
+# with a seam, that glows a little (props.py gives it its light).
+# The origin is the middle of the jar's foot; up is +z. The metal is pewter, not brass: the seed
+# is the one colour in it.
+H = 0.30          # how tall, from the foot to the top of the ring
+RG = 0.06         # the glass, outside
+GT = 0.004        # and how thick
+def pewter(m) = m | mat("capsule_metal", color=(0.58, 0.58, 0.57), metallic=1.0, roughness=0.38)
+def darkm(m) = m | mat("capsule_dark", color=(0.07, 0.07, 0.08), metallic=0.6, roughness=0.5)
+# A tube with a domed top, from z0 up to z1: the glass is one of these with a smaller one taken
+# out, a real thin solid, so that it is seen as glass all round.
 def tube_shape(r, z0, z1) = cyl(r, z1 - z0 - r, segs=48, at=(0, 0, (z0 + z1 - r) / 2)) | add(sphere(r, segs=48, at=(0, 0, z1 - r)))
-capsule_glass = tube_shape(RG, 0.05, 0.27) | cut(tube_shape(RG - GT, 0.05 - 0.01, 0.27 - GT)) \
-  | mat("capsule_glass", color=(0.9, 0.97, 0.95), transmission=1.0, roughness=0.02, ior=1.5) | group("seed_capsule")
-# base: knurled collar (gear teeth as knurling), foot plate, inner pedestal
-capsule_base = brass(gear(64, module=0.002, h=0.035, bore=0.0) | move(0, 0, 0.045) \
-  | add(cyl(0.075, 0.012, segs=48, at=(0, 0, 0.006))) | add(cyl(0.058, 0.02, segs=48, at=(0, 0, 0.02))) | add(cyl(RG - GT - 0.002, 0.012, segs=32, at=(0, 0, 0.066)))) | group("seed_capsule")
-# top cap over the dome with a ring, wax seal on the side, wire loop
-capsule_cap = brass(gear(56, module=0.002, h=0.022, bore=0.0) | move(0, 0, 0.262) | cut(tube_shape(RG - 0.0005, 0.05, 0.27)) \
-  | add(cyl(0.012, 0.03, segs=16, at=(0, 0, 0.283))) | add(torus(0.014, 0.003, segs=16) | rot(90, 0, 0) | move(0, 0, 0.305))) | group("seed_capsule")
-capsule_seal = cyl(0.016, 0.006, axis=y, segs=20, at=(0, -0.056, 0.045)) | add(sphere(0.009, segs=10, at=(0, -0.058, 0.045)) | scale(1, 1, 1)) \
-  | mat("capsule_wax_red", color=(0.55, 0.05, 0.04), roughness=0.4) | group("seed_capsule")
-# cradle: three prongs rising from the pedestal to hold the seed
-capsule_cradle = darkm(tube(bezier([(0.03, 0, 0.07), (0.035, 0, 0.11), (0.02, 0, 0.125), (0.014, 0, 0.14)], segs=10), r=0.0018, segs=6) | radial(3)) | group("seed_capsule")
-# seed: teardrop profile, flattened; a darker seam ring; faint inner glow so it reads in a dark loft.
-# Emission strength 1.0 already looks like a flat self-lit colour in Cycles (0.6 turned the seed solid green): a "faint glow" is 0.03-0.1.
-capsule_seed = revolve([(0, 0), (0.012, 0.006), (0.019, 0.02), (0.017, 0.036), (0.009, 0.05), (0, 0.058)], segs=24) | scale(1, 0.62, 1) | rot(0, 12, 0) | move(-0.004, 0, 0.128) \
-  | mat("seed_shell", color=(0.34, 0.22, 0.10), roughness=0.6, emissive=(0.4, 1.0, 0.35), emissive_strength=0.06) | group("seed_capsule")
-seed_seam = torus(0.0185, 0.0012, segs=24) | scale(1, 1, 1) | rot(90, 0, 0) | scale(1, 1, 1.5) | rot(0, 12, 0) | move(0.0005, 0, 0.156) \
-  | mat("seed_seam", color=(0.15, 0.09, 0.04), roughness=0.8) | group("seed_capsule")
-# paper tag on a string
-capsule_tag = box(0.05, 0.001, 0.028, rot=(0, 20, 0), at=(0.085, -0.02, 0.03)) | mat("tag_paper", color=(0.85, 0.80, 0.65), roughness=0.9, double_sided=true) | group("seed_capsule")
-capsule_tag_string = darkm(tube(bezier([(0.062, -0.02, 0.036), (0.05, -0.03, 0.08), (0.03, -0.05, 0.07), (0.0, -0.062, 0.05)], segs=10), r=0.0008, segs=6)) | group("seed_capsule")
+capsule_glass = tube_shape(RG, 0.05, 0.272) | cut(tube_shape(RG - GT, 0.05 - 0.01, 0.272 - GT)) \
+  | mat("capsule_glass", color=(0.92, 0.98, 0.96), transmission=1.0, roughness=0.02, ior=1.5) | group("seed_capsule")
+# The foot: a knurled collar the glass stands in (gear teeth are the knurling), a plate under it,
+# and a little pedestal inside for the cradle.
+capsule_base = pewter(gear(72, module=0.002, h=0.035, bore=0.0) | move(0, 0, 0.045) \
+  | add(cyl(0.082, 0.012, segs=48, at=(0, 0, 0.006))) | add(cyl(0.064, 0.02, segs=48, at=(0, 0, 0.02))) | add(cyl(RG - GT - 0.002, 0.012, segs=32, at=(0, 0, 0.066)))) | group("seed_capsule")
+# The cap over the dome, with a ring to carry it by.
+capsule_cap = pewter(gear(60, module=0.002, h=0.022, bore=0.0) | move(0, 0, 0.262) | cut(tube_shape(RG - 0.0005, 0.05, 0.272)) \
+  | add(cyl(0.013, 0.03, segs=16, at=(0, 0, 0.283))) | add(torus(0.015, 0.0032, segs=16) | rot(90, 0, 0) | move(0, 0, 0.307))) | group("seed_capsule")
+# Three prongs rise from the pedestal and close round the seed's foot.
+capsule_cradle = darkm(tube(bezier([(0.034, 0, 0.072), (0.04, 0, 0.1), (0.03, 0, 0.115), (0.02, 0, 0.128)], segs=10), r=0.0022, segs=6) | radial(3)) | group("seed_capsule")
+# The seed: a teardrop, point up, a little flattened, standing in the cradle.
+SZ = 0.108        # where its foot is
+def drop(s) = revolve([(0, 0), (0.016 * s, 0.006 * s), (0.026 * s, 0.022 * s), (0.028 * s, 0.038 * s), (0.023 * s, 0.058 * s), (0.012 * s, 0.076 * s), (0.003 * s, 0.088 * s), (0, 0.09 * s)], segs=32)
+seed = drop(1.0) | scale(1, 0.72, 1) | move(0, 0, SZ) | mat("seed_skin", color=(0.16, 0.5, 0.2), roughness=0.45) | group("seed_capsule")
+# Its seam: a ridge along its flattened edge, from its foot over its point and back.
+seed_seam = tube([(0.002, 0, SZ + 0.0015), (0.0165, 0, SZ + 0.0068), (0.0265, 0, SZ + 0.022), (0.0285, 0, SZ + 0.038), (0.0235, 0, SZ + 0.058), (0.0125, 0, SZ + 0.0765), (0.005, 0, SZ + 0.0875), (0.0, 0, SZ + 0.0905), (-0.005, 0, SZ + 0.0875), (-0.0125, 0, SZ + 0.0765), (-0.0235, 0, SZ + 0.058), (-0.0285, 0, SZ + 0.038), (-0.0265, 0, SZ + 0.022), (-0.0165, 0, SZ + 0.0068), (-0.002, 0, SZ + 0.0015)], r=0.0016, segs=6) \
+  | mat("seed_seam", color=(0.08, 0.3, 0.1), roughness=0.6) | group("seed_capsule")
+# A paper tag on a string, tied round the collar.
+capsule_tag = box(0.05, 0.001, 0.03, rot=(0, 18, 0), at=(0.092, -0.022, 0.03)) | mat("capsule_tag", color=(0.84, 0.79, 0.66), roughness=0.9, double_sided=true) | group("seed_capsule")
+capsule_tag_string = darkm(tube(bezier([(0.068, -0.022, 0.037), (0.056, -0.034, 0.075), (0.034, -0.054, 0.066), (0.0, -0.066, 0.05)], segs=10), r=0.0008, segs=6)) | group("seed_capsule")

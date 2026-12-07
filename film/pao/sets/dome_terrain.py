@@ -39,6 +39,7 @@ DOOR_Y = world.DOOR[1]
 BANK = 5.85                            # the top of the bank, just under the top of the door's wall
 WING = ((5.0, 0.0), (9.0, 7.0))        # each wing wall runs from here to there, as (across, forward from the wall)
 FALL = 0.73                            # how steeply the bank falls towards the tree, in front of the wall
+MOUTH = (2.0, 7.6)                     # the vault's mouth behind the doorway: half as wide, and how far back from the wall's face
 
 # The dry riverbed: the line along its middle, from the near side of the dome to the far side.
 RIVER_BENDS = [(14.5, -49.0), (12.5, -41.0), (14.5, -31.0), (11.0, -22.0), (13.5, -13.0), (18.0, -5.0),
@@ -117,11 +118,15 @@ def _to_river(x, y):
 
 
 def _forecourt(x, y):
-    """1 inside the door's forecourt (between its wing walls, down to the valley floor), 0 outside."""
-    v = np.asarray(y, float) - DOOR_Y
+    """1 inside the door's forecourt (between its wing walls, down to the valley floor), 0 outside.
+    The floor is also kept down under the vault's mouth behind the doorway (dome_valley.forma
+    roofs it over), so that it does not rise through the doorway itself."""
+    x, v = np.asarray(x, float), np.asarray(y, float) - DOOR_Y
     (a, a0), (b, b0) = WING
     wide = a + (b - a) * np.clip((v - a0) / (b0 - a0), 0, 1)
-    return ((v > -0.4) & (np.abs(x) < wide) & (v < b0 + 0.6)).astype(float)
+    court = (v > -0.4) & (np.abs(x) < wide) & (v < b0 + 0.6)
+    mouth = (np.abs(x) < MOUTH[0]) & (v > -MOUTH[1]) & (v <= -0.4)
+    return (court | mouth).astype(float)
 
 
 def parts(x, y):
@@ -280,3 +285,58 @@ def stones():
     z = np.array([ground(x, y) for x, y in at]) + 0.18 * size
     turn = np.stack([rng.uniform(-20, 20, len(at)), rng.uniform(-20, 20, len(at)), rng.uniform(0, 360, len(at))], axis=1)
     return np.column_stack([at, z]), size, turn, np.array(kind)
+
+
+HERO = (CLEARING[0] - 1.5, CLEARING[1] + 1.2)           # the hero stalk: at the clearing's edge, on its side towards the tree
+
+
+def stalks():
+    """Where the dead bamboo stands, in the grove: places (n, 3), sizes (n,), turns (n, 3) in
+    degrees, and which shape each is (n,): 0 tall, 1 middling, 2 thin, 3 a splintered stump,
+    4 a top lying on the ground. They stand no closer than about half a metre, thicker and
+    taller towards the grove's middle, and leave the clearing, the way into it from the door's
+    landing, and the hero stalk's place (HERO) free."""
+    rng = np.random.default_rng(23)
+    g, c, h = np.array(GROVE), np.array(CLEARING), np.array(HERO)
+    way = np.array(LANDING) - c
+    long_ = np.linalg.norm(way)
+    way = way / long_
+    placed = []
+    tries = 0
+    while len(placed) < 150 and tries < 20000:
+        tries += 1
+        p = g + GROVE_WIDE * math.sqrt(rng.uniform(0.0, 1.0)) * np.array([math.cos(a := rng.uniform(0, 2 * math.pi)), math.sin(a)])
+        q = p - c
+        along = float(q @ way)
+        across = abs(float(q[0] * way[1] - q[1] * way[0]))
+        if np.linalg.norm(q) < CLEARING_WIDE or (0 < along < long_ and across < 1.1) or np.linalg.norm(p - h) < 0.7:
+            continue
+        # Fewer stalks towards the grove's edge, which wanders.
+        edge = np.linalg.norm(p - g) / GROVE_WIDE
+        if rng.uniform() < 0.8 * edge ** 3 + 0.25 * (noise(p[0] / 2.5, p[1] / 2.5, 31) - 0.3):
+            continue
+        if placed and np.min(np.linalg.norm(np.array(placed) - p, axis=1)) < 0.5:
+            continue
+        placed.append(p)
+    placed = np.array(placed)
+    n = len(placed)
+    edge = np.linalg.norm(placed - g, axis=1) / GROVE_WIDE
+    kind = np.where(rng.uniform(size=n) < 0.16, 3, np.where(edge < 0.45 + 0.3 * rng.uniform(size=n), 0, np.where(rng.uniform(size=n) < 0.55, 1, 2)))
+    size = np.where(kind == 3, rng.uniform(0.45, 1.0, n), rng.uniform(0.8, 1.15, n))
+    turn = np.stack([rng.uniform(-5, 5, n), rng.uniform(-5, 5, n), rng.uniform(0, 360, n)], axis=1)
+    # Tops lying on the ground, between the stalks and in the clearing's edge.
+    lying = []
+    while len(lying) < 16:
+        p = g + (GROVE_WIDE + 1.0) * math.sqrt(rng.uniform(0.0, 1.0)) * np.array([math.cos(a := rng.uniform(0, 2 * math.pi)), math.sin(a)])
+        if np.linalg.norm(p - c) < CLEARING_WIDE - 0.6 or abs(float((p - c)[0] * way[1] - (p - c)[1] * way[0])) < 0.8 and 0 < float((p - c) @ way) < long_:
+            continue
+        lying.append(p)
+    lying = np.array(lying)
+    m = len(lying)
+    places = np.vstack([placed, lying])
+    z = np.array([ground(x, y) for x, y in places])
+    z[n:] += 0.05
+    kinds = np.concatenate([kind, np.full(m, 4)])
+    sizes = np.concatenate([size, rng.uniform(0.8, 1.1, m)])
+    turns = np.vstack([turn, np.stack([90.0 + rng.uniform(-3, 3, m), rng.uniform(-4, 4, m), rng.uniform(0, 360, m)], axis=1)])
+    return np.column_stack([places, z]), sizes, turns, kinds

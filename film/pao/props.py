@@ -214,7 +214,7 @@ def helmet(stage):
     # Glass: the bubble clear, with an edge that catches the light, and the visor a mirror at a
     # slant, which still shows his face through it straight on.
     _glassy(stage, _material(things["helmet_shell"]), tint="#f4f9ff", mirror=0.03, slant=4.0, rim=0.35)
-    _glassy(stage, _material(things["helmet_visor"]), tint="#eef6ff", mirror=0.16, slant=2.2, rim=0.15, rough=0.0)
+    _glassy(stage, _material(things["helmet_visor"]), tint="#eef6ff", mirror=0.26, slant=2.2, rim=0.15, rough=0.0)
     stage.mottle(_material(things["helmet_band"]), "#a8a59c", scale=9.0, detail=6.0, sharp=0.25, rough=0.7)
     stage.mottle(_material(things["helmet_collar"]), "#3b3d40", scale=14.0, detail=5.0, sharp=0.35, rough=0.6)
     stage.glow(_material(things["helmet_lamp"]).name, "#d8f8ff", glows=5.0, lights=False)
@@ -228,8 +228,8 @@ def helmet(stage):
     out["segments"] = _hang(stage, stage.shape("helmet_readout_arc", *_segments(1.0), material=glow), out["helmet"])
     out["words"] = _hang(stage, stage.words("helmet_readout_words", "O2 100", size=0.021, material=glow, font="mono"), out["helmet"])
     out["words"].location, out["words"].rotation_euler = (0.0, -r + 0.004, z + 0.002), (math.radians(90.0 - 25.0), 0.0, 0.0)
-    out["chin"] = _hang(stage, stage.lamp(at=(0.0, -0.30, z + 0.02), strength=0.5, colour=world.CYAN, size=0.03, name="helmet_readout_light"), out["helmet"])
-    out["chin"].location = (0.0, -0.30, z + 0.03)
+    out["chin"] = _hang(stage, stage.lamp(at=(0.0, 0.0, 0.0), strength=0.15, colour=world.CYAN, size=0.06, name="helmet_readout_light"), out["helmet"])
+    out["chin"].location = (0.0, -r + 0.02, z - 0.01)
     out["glow"] = glow
     # The hose from the pack to the collar is drawn anew each frame, between the two.
     out["hose"] = stage.shape("helmet_hose", *_tube([(0, 0, 0), (0, 0, 0.1)], 0.022), material=_material(things["o2_straps"]))
@@ -311,6 +311,83 @@ def visor(stage, helmet, k=1.0, text="O2 100", fill=1.0):
     stage.words("helmet_readout_words", text, size=0.021, font="mono")
     stage.shape("helmet_readout_arc", *_segments(fill))
     stage.glows(helmet["glow"], 6.0 * k)
-    stage.lit(helmet["chin"], 0.5 * k)
+    stage.lit(helmet["chin"], 0.15 * k)
     stage.hide(helmet["segments"], k <= 0.0 or fill <= 0.0)
     stage.hide(helmet["words"], k <= 0.0)
+
+
+# ---------------------------------------------------------------- the seed in its capsule
+
+GRIP = 0.16                         # how high up the jar a paw holds it (its foot is 0)
+RING = 0.307                        # how high its ring is, by which it is carried in his mouth
+SEED = 0.15                         # how high the middle of the seed is
+
+
+def capsule(stage):
+    """Brings the seed capsule to the stage, with its materials and the seed's own light, and
+    gives a handle: its objects by name, and "capsule", the empty that moves it (a shot that
+    wants it on a shelf places that itself)."""
+    things = _named(stage.bring(sets.made("pao/props/capsule.forma")))
+    out = dict(things)
+    out["capsule"] = things["seed_capsule"]
+    out["capsule"].parent = None
+    _glassy(stage, _material(things["capsule_glass"]), tint="#f2fbf6", mirror=0.04, slant=4.0, rim=0.45, rim_hue="#d8f5e6")
+    stage.mottle(_material(things["capsule_base"]), "#6e6a60", scale=40.0, detail=6.0, sharp=0.3, rough=0.6)
+    stage.mottle(_material(things["capsule_tag"]), "#a89a78", scale=60.0, detail=4.0, sharp=0.2)
+    # The seed glows a little: its skin gives off green light that the camera sees, and a small
+    # lamp in the middle of it gives the light that falls on the jar, the cradle and the paws
+    # that hold it. The seed casts no shadow, or it would put its own lamp out.
+    out["skin"] = _material(things["seed"])
+    stage.mottle(out["skin"], "#2f7a34", scale=90.0, detail=5.0, sharp=0.4)
+    stage.glows(out["skin"], 0.9, world.GREEN)
+    for key in ("seed", "seed_seam"):
+        things[key].visible_shadow = False
+    out["light"] = _hang(stage, stage.lamp(at=(0.0, 0.0, 0.0), strength=0.12, colour=world.GREEN, size=0.025, name="capsule_seed_light"), out["capsule"])
+    out["light"].location = (0.0, 0.0, SEED)
+    return out
+
+
+def _way(stage, name):
+    """One of Pao's "palm_way" sockets: the way a paw faces, in the set."""
+    way = np.asarray(stage.take[name], float)
+    return _np(stage.pao.matrix_world)[:3, :3] @ way
+
+
+def carry(stage, capsule, how="chest", t=0.0):
+    """Puts the capsule where Pao holds it, as he is in this frame: call it every frame, after
+    he is on the stage, with his arms as ARMS[how] has them.
+
+        "chest"           hugged to his chest, between his paws
+        "paw_r", "paw_l"  upright in one paw (r is the one on our right as he faces us)
+        "up"              held up before him in both paws, to look at
+        "mouth"           hanging from his mouth by its ring, as he climbs: his paws are free
+
+    `t` swings it a little as it hangs from his mouth."""
+    root = capsule["capsule"]
+    body = _np(stage.socket("body"))
+    upright = np.eye(4)
+    upright[:3, :3] = body[:3, :3]
+    if how in ("chest", "up"):
+        middle = 0.5 * (_np(stage.socket("palm_l"))[:3, 3] + _np(stage.socket("palm_r"))[:3, 3])
+        put = _moved(*middle) @ upright @ _moved(0.0, 0.0, -GRIP)
+    elif how in ("paw_r", "paw_l"):
+        side = how[-1]
+        palm = _np(stage.socket("palm_" + side))[:3, 3]
+        centre = palm + _way(stage, "palm_way_" + side) * 0.07
+        put = _moved(*centre) @ upright @ _moved(0.0, 0.0, -GRIP)
+    elif how == "mouth":
+        lips = _np(stage.socket("lips"))[:3, 3]
+        facing = np.eye(4)
+        facing[:3, :3] = _np(stage.pao.matrix_world)[:3, :3]
+        swing = 4.0 * math.sin(2 * math.pi * 0.9 * t)
+        put = _moved(*lips) @ facing @ _moved(0.0, -0.012, 0.0) @ _turn(swing, 0.6 * swing, 0.0) @ _moved(0.0, 0.0, -RING)
+    else:
+        raise KeyError("carry how? chest, paw_r, paw_l, up or mouth, not %r" % (how,))
+    root.matrix_world = _matrix(put)
+    stage.hide(root, False)
+
+
+def glow(stage, capsule, k=1.0):
+    """How strongly the seed glows: 1 as it should, 0 not at all, more when it matters most."""
+    stage.glows(capsule["skin"], 0.9 * k)
+    stage.lit(capsule["light"], 0.12 * k)

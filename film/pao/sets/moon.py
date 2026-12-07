@@ -1,32 +1,540 @@
-"""The Moon: outside, on top of the dome (block-in)."""
+"""The Moon: outside, on top of Sanctuary Dome-04. Vacuum and silence, the dying Moon below and
+the Earth above: the last quarter of the film, and its ending.
+
+The set's middle is the top of the dome, where Airlock 00 opens: z = 0 there, and the dome's
+floor and the plain it stands on are 48 m below. +y is the way the film ends: the escape pod
+waits on a ridge that way, a little to the right, and the Earth hangs over the horizon a
+little to the left. The sun is low on the left, and a little behind. What is brought:
+
+    sets/shell.forma         the dome, whole, lowered 48 m: its burst pane (world.CRACK) taken
+                             out, with a few shards left in its frame, and vapour pouring out
+    props/hatch.forma        Airlock 00's iris, on the hole in the crown, its lettering read
+                             from the way down
+    sets/moon_crown.forma    what stands on the crown: a railing with a gate at the way down,
+                             a mast with a warning lamp and a dish, a cabinet, and under the
+                             hatch the airlock's well, with the lift that brings Pao up
+    sets/moon_ruin.forma     the sister domes, dead, at 230 to 700 metres
+    sets/moon_things.forma   the pipelines between the domes, torn, and the beacon masts
+    props/escape_pod.forma   the pod, on its ridge, in the ridge's shadow
+and, made here from numbers: the plain to the horizon and its boulders (moon_terrain.py), and
+the Earth and the stars (sky.py).
+
+Light: one hard low sun, the Earth's faint blue, and lamps beside what glows: the well's
+rings of light, the crown's warning lamp, the pod's beacon. No air (stage.air is not for the
+Moon), and no fill but the Earth: shadows here are black.
+
+The controls are plain functions a shot calls from its tick, each setting what it moves from
+its arguments alone: iris, lift, beacons, plumes, beacon, alarm. `down(s)` needs no stage: it
+is where Pao's feet are on the way down from the hatch, across the crown and down the dome.
+"""
 import math
 
-from kit import sets
+import numpy as np
+
+from kit import fx, sets
 
 from .. import sky, world
 from . import moon_terrain as land
 
-HATCH_Z = 0.10
+R = world.DOME                               # the dome's radius: its floor is this far below the set's middle
+CAP = R + 0.12                               # the crown's steel, from the dome's middle (shell.forma: cz(r, 0.12))
+RIB = 0.2                                    # the shell's ribs, from their middle (shell.forma: RIB)
+RING = (6.68, -0.467, 0.34)                  # the crown's heavy ring: how far out, how high, how thick
+EDGE = 6.9                                   # where the crown's steel ends and the glass begins
+HATCH_Z = 0.10                               # the hatch's seat, flush with the crown's steel
+LIFT = (-1.45, HATCH_Z + 0.28)               # the lift's floor, at the bottom of the well and level with the top of the hatch's frame
+WAY = 5.0                                    # the way down: degrees right of +y (the railing's gate, the line of the walk)
+FLANK = 25.0                                 # how far down the dome the way is followed, along its curve, in metres
+SHUT, OPEN = 18.0, -25.0                     # how far each iris blade is turned on its pin, shut and wide open, in degrees
+GROUND = -R                                  # the plain
+SUNLIGHT = 9.0                               # the sun's strength
+LETTERS = 50.0                               # the bearing the hatch's lettering is read towards (from the hatch view)
+
+
+def _deck0(r):
+    return math.sqrt(CAP * CAP - r * r) - R
+
+
+# The crown's warning lamp, on its mast (moon_crown.forma: MA = 150 degrees from +x, MD = 4.3 m
+# out, the lamp 6.24 m above the steel there).
+MAST = (4.3 * math.cos(math.radians(150.0)), 4.3 * math.sin(math.radians(150.0)), _deck0(4.3) + 6.24)
+
+
+def bearing(degrees, far=1.0, z=0.0):
+    """A place by its bearing from the hatch: degrees round from +y (the way the film ends)
+    towards +x, how far out, and how high."""
+    a = math.radians(degrees)
+    return (far * math.sin(a), far * math.cos(a), z)
+
+
+def deck(r):
+    """How high the outside of the dome is, r metres out from its middle: the hatch's frame,
+    its plate, the crown's steel, the heavy ring round its edge, and the ribs of the glass
+    below it. Where Pao's feet go."""
+    if r < 1.62:
+        return LIFT[1]                                            # the top of the hatch's frame (and of the lift, when it is up)
+    if r < 2.7:
+        return HATCH_Z                                            # the plate round the hatch
+    out = math.sqrt(CAP * CAP - min(r, EDGE) ** 2) - R if r <= EDGE else -1e9
+    ring = RING[1] + math.sqrt(max(0.0, RING[2] ** 2 - (r - RING[0]) ** 2)) if abs(r - RING[0]) < RING[2] else -1e9
+    flank = math.sqrt((R + RIB) ** 2 - r * r) - R if RING[0] <= r < R + RIB else -1e9
+    return max(out, ring, flank)
+
+
+# ---------------------------------------------------------------- the way down
+
+def _way():
+    """The way down as a table: how far out from the middle (r), how far along it (metres),
+    and how high, every 5 cm."""
+    end = (R + RIB) * math.cos(math.acos(EDGE / (R + RIB)) - FLANK / (R + RIB))      # FLANK metres of arc below the crown's edge
+    r = np.arange(0.0, end + 0.05, 0.05)
+    z = np.array([deck(v) for v in r])
+    along = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(r), np.diff(z)))])
+    return r, along, z
+
+
+_R, _ALONG, _Z = _way()
+
+
+def down(s):
+    """Where Pao's feet are on the way down, `s` of the way (0 to 1): from the middle of the
+    hatch (on the lift, when it is up), across the crown and through the railing's gate, over
+    the heavy ring, and down the ribs of the dome's flank for FLANK metres of its curve. Gives
+    dict(at=(x, y, z), heading=degrees, slope=degrees): the place, the heading that faces down
+    the way, and how steeply the surface falls there (0 on the level, 38 at the end)."""
+    far = min(max(s, 0.0), 1.0) * _ALONG[-1]
+    r = float(np.interp(far, _ALONG, _R))
+    z = float(np.interp(far, _ALONG, _Z))
+    i = min(len(_R) - 2, int(np.searchsorted(_ALONG, far)))
+    fall = math.degrees(math.atan2(_Z[max(i - 1, 0)] - _Z[i + 1], _R[i + 1] - _R[max(i - 1, 0)]))
+    x, y, _ = bearing(WAY, r)
+    return dict(at=(x, y, z), heading=180.0 - WAY, slope=max(0.0, fall))
+
+
+def along(s):
+    """How far along the way down `s` is, in metres (the whole way is about 31)."""
+    return float(min(max(s, 0.0), 1.0) * _ALONG[-1])
+
+
+# ---------------------------------------------------------------- the burst pane
+
+def _dome(h, j):
+    """A point of the dome as shell.forma has it (dpt): h counts half panes round, j rings up."""
+    a, e = math.radians(h * 5.0), math.radians(j * 82.0 / 9)
+    return np.array([R * math.cos(e) * math.cos(a), R * math.cos(e) * math.sin(a), R * math.sin(e) - R])
+
+
+def _pane():
+    """The burst pane's three corners (glass_up8_0: shell.forma's tri(8, 8, 10, 8, 9, 9)),
+    its middle, and the way it faces, out of the dome."""
+    hm, jm = 9.0, (8 + 8 + 9) / 3.0
+    corners = [_dome(hm + (h - hm) * 0.94, jm + (j - jm) * 0.94) for h, j in ((8, 8), (10, 8), (9, 9))]
+    middle = sum(corners) / 3.0
+    out = middle - np.array([0.0, 0.0, -R])
+    return corners, middle, out / np.linalg.norm(out)
+
+
+PANE, VENT, VENT_WAY = _pane()
+
+
+def _shards(seed=4):
+    """What is left of the burst pane: jagged teeth of glass along the three sides of its
+    frame, pointing in, and nothing in the middle. Corners and triangles, for stage.shape."""
+    rng = np.random.default_rng(seed)
+    corners, triangles = [], []
+    for a, b in ((PANE[0], PANE[1]), (PANE[1], PANE[2]), (PANE[2], PANE[0])):
+        cuts = np.sort(np.concatenate([[0.0, 1.0], rng.uniform(0.05, 0.95, 4)]))
+        for p, q in zip(cuts, cuts[1:]):
+            if rng.uniform() < 0.25:
+                continue                                            # this stretch of the frame broke clean
+            tip = a + (b - a) * rng.uniform(p, q) + (VENT - (a + b) / 2) * rng.uniform(0.1, 0.42)
+            tip = tip + VENT_WAY * rng.uniform(0.0, 0.12)            # bent out a little by the air that left
+            n = len(corners)
+            corners += [a + (b - a) * p, a + (b - a) * q, tip]
+            triangles.append((n, n + 1, n + 2))
+    return np.array(corners), np.array(triangles)
+
+
+# ---------------------------------------------------------------- the sister domes, the pipes, the masts
+
+def _ground(x, y):
+    return float(land.height(x, y))
+
+
+def _pipes():
+    """Where each length of pipeline lies: (kind, place, heading, pitch), kind being "run",
+    "stub" (torn at its far end) or "piece" (a torn piece in the dust), and where each break
+    vents: (place, way)."""
+    lengths, vents = [], []
+    run = 12.0
+    breaks = {}
+    for n, far in land.BREAKS:
+        breaks.setdefault(n, []).append(far)
+    for n, line in enumerate(land.PIPES):
+        gone = 0.0
+        for a, b in zip(line, line[1:]):
+            a, b = np.array(a, float), np.array(b, float)
+            long_ = float(np.linalg.norm(b - a))
+            way = (b - a) / long_
+            yaw = math.degrees(math.atan2(way[1], way[0]))
+            k = 0.0
+            while k + run <= long_ + 1e-6:
+                here = a + way * k
+                there = a + way * (k + run)
+                z0, z1 = _ground(*here), _ground(*there)
+                pitch = math.degrees(math.atan2(z1 - z0, run))
+                torn = [f for f in breaks.get(n, []) if gone + k <= f < gone + k + run]
+                if torn:
+                    lengths.append(("stub", (here[0], here[1], z0), yaw, pitch))
+                    end = here + way * 7.5
+                    vents.append(((end[0], end[1], _ground(*end) + 1.5), (way[0], way[1], 0.0)))
+                    side = np.array([-way[1], way[0]])
+                    lie = here + way * (run + 3.0) + side * 2.5
+                    lengths.append(("piece", (lie[0], lie[1], _ground(*lie)), yaw + 25.0, 0.0))
+                    k += run + 9.0                                  # the gap where the length that broke away lay
+                    continue
+                lengths.append(("run", (here[0], here[1], z0), yaw, pitch))
+                k += run
+            gone += long_
+    return lengths, vents
+
+
+# ---------------------------------------------------------------- building the set
+
+def _bead(stage, name, at, size, material):
+    """A small round lamp: a ball of twenty faces, each cut in four."""
+    t = (1.0 + math.sqrt(5.0)) / 2.0
+    corners = np.array([[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]], float)
+    faces = np.array([[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+                      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]])
+    corners /= np.linalg.norm(corners, axis=1, keepdims=True)
+    return stage.shape(name, corners * size + np.asarray(at, float), faces, normals=corners, material=material)
+
+
+def _dust(stage, name, hue, rough=1.0):
+    """A material for the ground: the colours its corners were given (the "Col" of
+    stage.shape), times `hue`, with fine patches of darker dust over it. (stage.mottle
+    cannot be used here: it would take the place of the corners' colours.)"""
+    from kit.stage import colour
+    m = stage.paint(name, hue, rough=rough)
+    tree = m.node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    col = tree.nodes.new("ShaderNodeAttribute")
+    col.attribute_name = "Col"
+    where = tree.nodes.new("ShaderNodeTexCoord")
+    patches = tree.nodes.new("ShaderNodeTexNoise")
+    patches.inputs["Scale"].default_value, patches.inputs["Detail"].default_value = 0.35, 6.0
+    edge = tree.nodes.new("ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = 0.4, 0.65
+    edge.inputs["To Min"].default_value, edge.inputs["To Max"].default_value = 1.0, 0.8
+    times = tree.nodes.new("ShaderNodeMix")
+    times.data_type, times.blend_type = "RGBA", "MULTIPLY"
+    times.inputs["Factor"].default_value = 1.0
+    tint = tree.nodes.new("ShaderNodeMix")
+    tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+    tint.inputs["Factor"].default_value = 1.0
+    tint.inputs["B"].default_value = colour(hue)
+    link = tree.links.new
+    link(where.outputs["Object"], patches.inputs["Vector"])
+    link(patches.outputs["Factor"], edge.inputs["Value"])
+    link(col.outputs["Color"], tint.inputs["A"])
+    link(tint.outputs["Result"], times.inputs["A"])
+    link(edge.outputs["Result"], times.inputs["B"])
+    link(times.outputs["Result"], bsdf.inputs["Base Color"])
+    return m
+
+
+def _plain(stage):
+    """The plain round the dome to the horizon, a finer patch of it round the pod, and the
+    boulders on it."""
+    from kit.stage import linear
+    patch = (land.POD[0], land.POD[1], 30.0)
+    corners, triangles = land.ground(sunk=[patch])
+    tint = np.array([1.0, 1.0, 1.0])
+    regolith = _dust(stage, "regolith", world.ASH)
+    shade = land.albedo(corners[:, 0], corners[:, 1])
+    stage.shape("plain", corners, triangles, colours=np.clip(shade[:, None] * tint, 0.0, 2.0), material=regolith)
+    near, cells = land.patch(land.POD, wide=60.0, cell=0.6)
+    stage.shape("plain_pod", near, cells, colours=np.clip(land.albedo(near[:, 0], near[:, 1])[:, None] * tint, 0.0, 2.0), material=regolith)
+    rock = stage.paint("boulder", "#7c7d80", rough=0.95)
+    stage.mottle(rock, "#55565a", scale=1.5, detail=3.0, bump=0.3)
+    pod = np.array(land.POD)
+
+    def clear(x, y):
+        return math.hypot(x - pod[0], y - pod[1]) > 9.0 and math.hypot(x, y) > R + 6.0
+    places, sizes = land.scatter(900, 3, 60.0, 1600.0, keep=clear)
+    more, bigger = land.scatter(60, 8, 120.0, 260.0, sizes=(0.4, 1.4), keep=lambda x, y: clear(x, y) and abs(math.degrees(math.atan2(x, y)) - WAY) < 25)
+    stones, faces = land.rocks(np.concatenate([places, more]), np.concatenate([sizes, bigger]))
+    stage.shape("boulders", stones, faces, material=rock)
+
+
+def _ruins(stage):
+    """The sister domes: moon_ruin.forma brought once for each, one of its two ruins kept."""
+    out = []
+    steel = stage.paint("ruin_steel", "#5d5f63", rough=0.6, metal=0.4)
+    stage.mottle(steel, world.RUST, scale=0.15, detail=3.0)
+    foot = stage.paint("ruin_stone", world.CONCRETE, rough=0.95)
+    glass = stage.glass("ruin_pane", tint="#dfe8f0")
+    for n, ((x, y), kind, turn) in enumerate(zip(land.RUINS, land.KINDS, land.TURNS)):
+        ruin = stage.bring(sets.made("pao/sets/moon_ruin.forma"), name="ruin_%d" % n, at=(x, y, GROUND + land.PADS[n]), turn=turn)
+        for name, thing in ruin.items():
+            if not name or thing.type != "MESH":
+                continue
+            if not name.startswith("r" + kind + "_"):
+                stage.hide(thing)
+                continue
+            used = thing.material_slots[0].material.name if thing.material_slots else ""
+            stage.dress(thing, glass if used.startswith("ruin_glass") else foot if used.startswith("ruin_foot") else steel)
+        out.append(ruin)
+    return out
+
+
+def _things(stage):
+    """The pipelines, laid length by length over the ground, and the beacon masts with their
+    red lamps (each lamp its own material, so that each can flicker by itself)."""
+    things = stage.bring(sets.made("pao/sets/moon_things.forma"))
+    pipe = stage.paint("things_pipe", "#8c8d8f", rough=0.55, metal=0.4)
+    stage.mottle(pipe, world.RUST, scale=0.4, detail=3.0)
+    for name in ("pipe_run", "pipe_stub", "pipe_piece", "mast_legs", "mast_brace_a", "mast_brace_b", "mast_panel", "mast_guys", "mast_foot"):
+        things[name].rotation_mode = "XYZ"                          # Forma's objects come turned by quaternions: stage.place turns by angles
+    lengths, vents = _pipes()
+    for n, (kind, at, yaw, pitch) in enumerate(lengths):
+        stage.copy(things["pipe_" + kind], at=at, turn=(0.0, -pitch, yaw), name="pipe_%s_%d" % (kind, n))
+    for kind in ("run", "stub", "piece"):
+        stage.hide(things["pipe_" + kind])
+    lamps = []
+    for n, (x, y) in enumerate(land.MASTS):
+        z = _ground(x, y)
+        turn = 37.0 * n
+        for name in ("mast_legs", "mast_brace_a", "mast_brace_b", "mast_panel", "mast_guys", "mast_foot"):
+            stage.copy(things[name], at=(x, y, z), turn=(0.0, 0.0, turn), name="%s_%d" % (name, n))
+        lamps.append(_bead(stage, "beacon_%d" % n, (x, y, z + 16.5), 0.55, stage.glow("beacon_%d" % n, world.RED, 60.0, lights=False)))
+    for name in ("mast_legs", "mast_brace_a", "mast_brace_b", "mast_panel", "mast_guys", "mast_foot"):
+        stage.hide(things[name])
+    return lamps, vents
 
 
 def build(stage):
-    shell = stage.bring(sets.made("pao/sets/shell.forma"), at=(0.0, 0.0, -world.DOME))
-    hatch = stage.bring(sets.made("pao/props/hatch.forma"), at=(0.0, 0.0, HATCH_Z), turn=180.0)
-    stage.hide(shell[world.CRACK])
-    corners, triangles = land.ground()
-    regolith = stage.paint("regolith", world.ASH, rough=1.0)
-    stage.shape("plain", corners, triangles, material=regolith)
-    pod_z = land.height(*land.POD)
-    pod = stage.bring(sets.made("pao/props/escape_pod.forma"), at=(land.POD[0], land.POD[1], pod_z), turn=160.0)
-    stage.sun(at=tuple(100 * v for v in sky.SUN), strength=10.0, colour=world.SUNLIGHT, soft=0.5)
-    sky.stars(stage, 3.0)
-    sky.earth(stage)
-    stage.bloom(0.3)
-    return dict(shell=shell, hatch=hatch, pod=pod)
+    shell = stage.bring(sets.made("pao/sets/shell.forma"), at=(0.0, 0.0, GROUND))
+    hatch = stage.bring(sets.made("pao/props/hatch.forma"), at=(0.0, 0.0, HATCH_Z), turn=-LETTERS)       # its letters read from the -y side as it comes
+    crown = stage.bring(sets.made("pao/sets/moon_crown.forma"))
+    pod_at = (land.POD[0], land.POD[1], _ground(*land.POD))
+    pod = stage.bring(sets.made("pao/props/escape_pod.forma"), at=pod_at, turn=-35.0)
 
+    # The dome's steel, weathered: the crown painted and scuffed, the ribs and the ring darker.
+    # The glass is nearly clear, so that the sunlight through it is not tinted blue.
+    stage.glass("dome_glass", tint="#f2f7ff")
+    stage.paint("dome_rib", world.STEEL, rough=0.5, metal=0.5)
+    stage.paint("dome_crown", "#4c5157", rough=0.5, metal=0.5)
+    deck_ = stage.paint("crown_deck", "#9a9ea3", rough=0.6, metal=0.25)
+    stage.mottle(deck_, "#6f6a62", scale=1.2, detail=5.0, sharp=0.3, rough=0.8)
+    stage.dress(shell["crown_cap"], deck_)
+    stage.paint("hatch_steel", "#a3a7ac", rough=0.45, metal=0.5)
+    stage.paint("iris_blade", "#6d737c", rough=0.4, metal=0.6)
+    stage.paint("top_steel", "#9a9ea3", rough=0.55, metal=0.3)
+
+    # The burst pane: gone, but for the teeth of glass left in its frame.
+    stage.hide(shell[world.CRACK])
+    corners, triangles = _shards()
+    stage.shape("crack_shards", corners, triangles, material=stage.paint("crack_glass", world.FROST, rough=0.15, see=0.55), flat=True)
+
+    _plain(stage)
+    ruins = _ruins(stage)
+    lamps, vents = _things(stage)
+
+    # What glows, and the lamps beside it that give its light.
+    stage.glow("top_strip", "#dfe9ff", 6.0, lights=False)
+    stage.lamp(at=(0.0, 0.0, -1.0), strength=60.0, colour="#dfe9ff", size=0.4, name="WellLight")
+    stage.glow("top_lamp_red", world.RED, 30.0, lights=False)
+    stage.glow("top_lamp_red2", world.RED, 20.0, lights=False)
+    stage.glow("hatch_lamp_red", world.RED, 20.0, lights=False)
+    warning = stage.lamp(at=MAST, strength=0.0, colour=world.RED, size=0.15, name="WarningLight")
+    stage.glow("pod_beacon_green", world.GREEN, 30.0, lights=False)
+    stage.glow("pod_window", world.CYAN, 3.0, lights=False)
+    beacon_at = (pod_at[0], pod_at[1], pod_at[2] + 4.3)
+    green = stage.lamp(at=beacon_at, strength=0.0, colour=world.GREEN, size=0.12, name="BeaconLight")
+
+    # The sun, the Earth, the stars.
+    stage.sun(at=tuple(100.0 * v for v in sky.SUN), strength=SUNLIGHT, colour=world.SUNLIGHT, soft=0.53, name="Sun")
+    earth = sky.earth(stage)
+    sky.stars(stage, 2.5)
+    stage.bloom(0.35, over=1.2, size=0.6)
+
+    # The vapour: a jet out of the burst pane and one from each torn pipe, and ice in the jet.
+    ice = stage.paint("ice", "#f4f8ff", rough=0.35, glow="#e6eeff", glows=0.4)
+    kept = dict(shell=shell, hatch=hatch, crown=crown, pod=pod, ruins=ruins, earth=earth, lamps=lamps, vents=vents, ice=ice,
+                warning=warning, green=green, blades=[hatch["iris_blade_%d" % k] for k in range(8)])
+    for blade in kept["blades"]:
+        blade.rotation_mode = "XYZ"
+    kept["blade_turn"] = [blade.rotation_euler[2] for blade in kept["blades"]]
+    stage.kept["set"] = kept
+    iris(stage, 0.0)
+    lift(stage, 0.0)
+    beacons(stage, 0.0)
+    plumes(stage, 0.0)
+    beacon(stage, 0.0)
+    alarm(stage, 0.0)
+    return kept
+
+
+# ---------------------------------------------------------------- controls
+
+def iris(stage, open_):
+    """The hatch's eight blades: 0 shut, 1 wide open (a hole 1.4 m across: room for Pao in
+    his helmet, and the lift). Each blade turns on its own pin."""
+    kept = stage.kept["set"]
+    k = min(max(open_, 0.0), 1.0)
+    for blade, rest in zip(kept["blades"], kept["blade_turn"]):
+        blade.rotation_euler[2] = rest + math.radians(SHUT + (OPEN - SHUT) * k)
+
+
+def lift(stage, up):
+    """The lift in the airlock's well: 0 down at the bottom (Pao on it is out of sight below
+    the iris), 1 up, its floor level with the top of the hatch's frame. Its ram follows it.
+    Pao stands on it at (0, 0, lift_z(up))."""
+    crown = stage.kept["set"]["crown"]
+    z = lift_z(up)
+    crown["top_lift"].location[2] = z
+    crown["top_ram"].scale = (1.0, 1.0, max(0.05, z - 0.1 - crown["top_ram"].location[2]))
+
+
+def lift_z(up):
+    """How high the lift's floor is when it is `up` of the way up: where Pao's feet are on it."""
+    return LIFT[0] + (LIFT[1] - LIFT[0]) * min(max(up, 0.0), 1.0)
+
+
+# The red beacons: when each goes out for good as `alive` falls (the farthest first), how
+# often each blinks, and how badly each one's lamp is failing.
+DIES = (0.55, 0.85, 0.15, 0.7, 0.35)
+EVERY = (1.7, 2.3, 1.3, 1.9, 2.6)
+FAULT = (0.2, 0.6, 0.0, 0.85, 0.4)
+
+
+def beacons(stage, t, alive=1.0):
+    """The red beacons on the masts at time t: each blinks in its own rhythm, some with a
+    fault in them. As `alive` goes from 1 to 0 they go out one after another, for good, each
+    with a last stutter: alive 0.9 has all five lit, 0.5 three, 0 none."""
+    for n, lamp in enumerate(stage.kept["set"]["lamps"]):
+        blink = fx.pulse(t + 0.37 * n, every=EVERY[n], on=0.55, soft=0.12)
+        blink *= 1.0 - FAULT[n] * 0.5 * (1.0 + fx.noise(t, seed=20 + n, rate=3.0))
+        left = (alive - DIES[n]) / 0.08                             # 1 and over: lit; 0 to 1: stuttering out; under 0: dead
+        if left < 1.0:
+            blink *= max(0.0, left) * (0.5 + 0.5 * math.copysign(1.0, math.sin(2 * math.pi * 7.0 * t + n)))
+        stage.glows("beacon_%d" % n, 70.0 * max(0.0, blink))
+
+
+def plumes(stage, t):
+    """The vapour at time t: a jet of white out of the burst pane, with ice glinting in it,
+    and a ghostly plume from each torn pipe, each one breathing and wavering by itself."""
+    kept = stage.kept["set"]
+    for n, (at, way) in enumerate([(tuple(VENT), tuple(VENT_WAY))] + list(kept["vents"])):
+        at, way = np.array(at), np.array(way, float)
+        big = 1.0 if n == 0 else 2.2
+        gust = 0.75 + 0.25 * fx.noise(t, seed=40 + n, rate=0.6)
+        sway = np.array([fx.noise(t, seed=50 + n, rate=0.35), fx.noise(t, seed=60 + n, rate=0.35), 0.0]) * 0.18
+        rise = np.array([0.0, 0.0, 0.35 if n else 0.15])
+        aim = way + sway + rise
+        aim /= np.linalg.norm(aim)
+        long_ = (11.0 if n == 0 else 24.0) * (0.9 + 0.15 * gust)
+        stage.shaft("plume_%d" % n, tuple(at), tuple(at + aim * long_), wide=0.5 * long_ * big / (1.0 if n == 0 else 1.6), hue="#e8eef6",
+                    strength=(0.9 if n == 0 else 0.55) * gust, narrow=0.5 if n == 0 else 1.4)
+        stage.shaft("plume_%d_haze" % n, tuple(at), tuple(at + (aim + rise) / np.linalg.norm(aim + rise) * long_ * 1.4), wide=0.9 * long_ * big / (1.0 if n == 0 else 1.6),
+                    hue="#d6dee8", strength=(0.35 if n == 0 else 0.25) * gust, narrow=1.0 if n == 0 else 2.0)
+    # The ice: grains thrown out of the pane, each flying on its own line and starting again
+    # when it is done, so that the jet never runs dry, however long the shot.
+    rng = np.random.default_rng(9)
+    count = 500
+    life = rng.uniform(0.8, 2.2, count)
+    age = (t + rng.uniform(0.0, 1.0, count) * life) % life
+    spread = rng.normal(size=(count, 3)) * 0.28
+    way = VENT_WAY[None, :] + spread
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    speed = rng.uniform(3.0, 9.0, count)
+    start = VENT[None, :] + rng.uniform(-1.0, 1.0, (count, 3)) * np.array([0.9, 0.9, 0.2])
+    places = start + way * (speed * age)[:, None]
+    places[:, 2] -= 0.5 * fx.MOON * age * age
+    sizes = rng.uniform(0.02, 0.06, count) * (1.0 - age / life)
+    stage.motes("plume_ice", places, sizes, material=kept["ice"], turn=rng.uniform(0, 360, count) + 200.0 * t)
+
+
+def beacon(stage, t, k=1.0):
+    """The escape pod's green beacon at time t: a slow, steady pulse, once every 1.5 seconds,
+    and its light on the ground round the pod. `k` from 0 (dark) to 1 (alive) scales both."""
+    beat = (0.5 - 0.5 * math.cos(2.0 * math.pi * t / 1.5)) ** 1.6
+    level = k * (0.15 + 0.85 * beat)
+    stage.glows("pod_beacon_green", 45.0 * level)
+    stage.lit(stage.kept["set"]["green"], strength=900.0 * level)
+
+
+def alarm(stage, t, k=1.0):
+    """The dome failing, seen from outside: the crown's warning lamp and the hatch's two red
+    lamps pulse slowly together, once every two seconds, and the lamp's red light falls on
+    the crown. `k` from 0 (all dark) to 1."""
+    beat = k * (0.5 - 0.5 * math.cos(2.0 * math.pi * t / 2.0)) ** 2
+    stage.glows("top_lamp_red", 40.0 * beat)
+    stage.glows("hatch_lamp_red", 25.0 * beat)
+    stage.glows("top_lamp_red2", 15.0 * (0.3 + 0.7 * beat) * k)
+    stage.lit(stage.kept["set"]["warning"], strength=400.0 * beat)
+
+
+# ---------------------------------------------------------------- places
+
+def _stood(r, b):
+    """Stood r metres out from the hatch on bearing b, facing out along it."""
+    x, y, _ = bearing(b, r)
+    return dict(at=(x, y, deck(r)), heading=180.0 - b)
+
+
+PLACES = {
+    "hatch": (0.0, 0.0, LIFT[1]),                               # the middle of the hatch: on the lift, when it is up
+    "under": (0.0, 0.0, LIFT[0]),                               # the lift, down at the bottom of the well
+    "crown": _stood(2.4, WAY),                                  # stood on the crown's plate beside the hatch, facing the way down (and the pod)
+    "gate": _stood(5.7, WAY),                                   # at the railing's gate, the way down before him
+    "edge": _stood(6.6, WAY),                                   # on the heavy ring at the crown's edge, past the gate, looking out over the drop
+    "brink": _stood(5.7, 180.0),                                # at the railing on the far side, looking out over the sister domes
+    "lookout": _stood(5.8, -10.0),                              # at the railing, facing the Earth
+    "pod": (land.POD[0], land.POD[1], float(land.height(*land.POD))),     # the escape pod's feet, on its shelf on the ridge
+    "beacon": (land.POD[0], land.POD[1], float(land.height(*land.POD)) + 4.3),   # its green lamp
+    "earth": sky.EARTH,                                         # the way to the Earth: a direction, one long
+    "sun": sky.SUN,                                             # the way to the sun
+    "crack": tuple(float(v) for v in VENT),                     # the middle of the burst pane, where the vapour comes out
+    "ruins": [(x, y, GROUND + h) for (x, y), h in zip(land.RUINS, land.PADS)],   # the sister domes' middles, on the plain
+    "masts": [(x, y, float(land.height(x, y))) for x, y in land.MASTS],         # the red beacons' masts
+}
+
+
+# ---------------------------------------------------------------- views
+
+def _face(place, up=0.95):
+    """Where Pao's face is when he stands at a place."""
+    x, y, z = place["at"]
+    return (x, y, z + up)
+
+
+def _towards(at, way, far=100.0, up=0.0):
+    """A place `far` metres from `at` in the direction `way`, raised by `up` degrees."""
+    way = np.array(way, float)
+    flat = math.hypot(way[0], way[1])
+    rise = math.atan2(way[2], flat) + math.radians(up)
+    x, y = way[0] / flat, way[1] / flat
+    return (at[0] + far * x * math.cos(rise), at[1] + far * y * math.cos(rise), at[2] + far * math.sin(rise))
+
+
+_LOOK = PLACES["lookout"]
+_EARTH_EYE = bearing(140.0, 5.6, 0.35)
+_VISOR = _stood(2.3, -10.0)
+_VISOR_EYE = _towards(_face(_VISOR), sky.EARTH, 0.75, -24.0)
 
 VIEWS = {
-    "hatch": dict(at=(-2.6, -3.4, 0.9), look=(0.6, 1.0, 0.3), lens=28, pao=dict(at=(0.0, -1.9, HATCH_Z), heading=-30.0)),
-    "ending": dict(at=(0.0, -3.0, 2.6), look=(2.0, 40.0, -6.0), lens=24, pao=dict(at=(0.0, 14.0, -1.9), heading=180.0)),
-    "high": dict(at=(160.0, -260.0, 120.0), look=(0.0, 0.0, -30.0), lens=30),
+    "hatch": dict(at=(-3.2, -2.6, 0.75), look=(0.9, 1.4, 0.45), lens=30, t=1.0,
+                  pao=_stood(1.95, 230.0), do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), plumes(stage, t))),
+    "ruin": dict(at=(1.6, -2.4, 2.6), look=(-20.0, -260.0, -52.0), lens=28, t=2.0,
+                 pao=PLACES["brink"], do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t))),
+    "earth": dict(at=_EARTH_EYE, look=_towards(_EARTH_EYE, np.subtract(_face(_LOOK), _EARTH_EYE), 100.0, 3.0), lens=45, pao=_LOOK),
+    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.9), lens=50, pao=_VISOR),
+    "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
+                do=lambda stage, t: beacon(stage, t)),
+    "ending": dict(at=bearing(WAY - 4.0, 4.2, 2.2), look=bearing(WAY - 2.0, 60.0, -9.0), lens=24, t=0.75,
+                   pao=dict(down(0.42)), do=lambda stage, t: (beacon(stage, t), plumes(stage, t))),
+    "high": dict(at=(260.0, -380.0, 160.0), look=(0.0, 0.0, -30.0), lens=35, do=lambda stage, t: (beacons(stage, t), plumes(stage, t), beacon(stage, 0.75))),
 }
