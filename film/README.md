@@ -11,6 +11,7 @@ takes as it is.
       hello/         the smallest film there can be: one shot, one set, four seconds. Copy it.
       pao/           PAO: 5,000 Years Above Earth
       test_kit.py    checks of the kit
+      LICENSE        the GNU GPL, version 3: the licence of the code here (see "Licence")
       .build/        everything that is made (hidden, and not kept in git)
 
 Godot never sees this folder (`.gdignore`), and nothing in the app depends on it.
@@ -256,3 +257,30 @@ On four processor cores, without a graphics card:
 | A set from Forma | under 2 s |
 | A rough frame (640 x 360, 6 samples) | 1 to 3 s |
 | A draft frame (960 x 540, 10 samples) | 2 to 8 s |
+
+## Licence
+
+The code in this folder is free software: you can share it and change it under the terms of the
+GNU General Public License as published by the Free Software Foundation, version 3 or (at your
+option) any later version (GPL-3.0-or-later). `LICENSE`, beside this manual, holds the licence's
+text. The code is the kit, `make.py`, the checks, this manual, and the films' scripts (their
+shots, sets, props and sounds, and the code that draws the pictures): everything in this folder
+but the licence's own text and the two files named below. It comes with no warranty, as the
+licence says.
+
+This covers what is in this folder, and nothing outside it.
+
+Not under that licence, and all rights reserved:
+
+- the films made here, *PAO* and *hello*, as they are rendered: every frame and every sound of
+  them;
+- *PAO*'s story and cut (`pao/STORY.md`), and the text that goes up to YouTube with it
+  (`pao/upload.md`);
+- Panda, which the kit reads from `characters/panda/`, outside this folder: its sprite sheets,
+  its model (`_source/make_frames.py`), the script that fitted the model and its reference
+  picture;
+- the characters: Panda, and the app's other buddies the film draws (Twiga, Frankie, Kibo, Ember
+  and Pebble), their names and their designs. The licence of the code that draws them does not
+  extend to them.
+
+Copyright © 2026 David Li.

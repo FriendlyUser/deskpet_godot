@@ -1155,6 +1155,12 @@ the Reminders window is laid out by peterhoglund's
 licenses page, and next to the program in every desktop build. Regenerate the file with
 `godot --headless -s tools/write_notices.gd` after changing Godot or adding an add-on.
 
+The film kit in `film/`, with the scripts of the short film *PAO*, is open source too: it is under
+the GNU GPL, version 3 or any later version (`film/LICENSE`), and the "Licence" in its manual,
+`film/README.md`, says what that covers. The licence stops at that folder. The app and the rest
+of this repository are not under it, and neither are the films as they are rendered, *PAO*'s
+story, Panda or the app's other characters.
+
 ## Credits
 
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased: the film kit is free software
+
+### Changed
+- **The film kit and *PAO*'s scripts, in `film/`, are under the GNU GPL, version 3 or any later
+  version** (GPL-3.0-or-later), as they are in
+  [FriendlyUser/panda_movie](https://github.com/FriendlyUser/panda_movie). `film/LICENSE` holds
+  the licence's text, and the manual (`film/README.md`) has a new "Licence" that says what it
+  covers: the kit, `make.py`, the checks, the manual and the films' scripts. Not under it, and
+  all rights reserved: the films as they are rendered, *PAO*'s story and cut
+  (`film/pao/STORY.md`) and its text for YouTube (`film/pao/upload.md`), Panda, and the
+  characters the film draws, their names and their designs.
+- **The licence stops at `film/`.** The app and everything else in this repository are not under
+  it, and stay as they were. The README's "Open-source licenses" says so.
+
+### Checked
+- **`film/` is the same here and in panda_movie**, file for file.
+- **No shot's stamp changed**, so the frames that panda_movie's "Make the movie" keeps are still
+  good: nothing is rendered again for this.
+- **The kit's own checks** (`film/test_kit.py`): all 37 pass. **The film's own check**
+  (`make.py pao check`): nothing wrong.
+
 ## Unreleased: the Android test really adds a character from a file again
 
 ### Fixed
