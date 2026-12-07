@@ -66,7 +66,7 @@ BEAM = _place(0.75, -0.35, 1.5)              # and the beam that throws the helm
 
 def camera(t):
     eye = _place(0.0, 0.0, FAR)
-    return dict(at=tuple(eye), look=tuple(MIDDLE + np.array([0.0, 0.0, 0.0])), lens=LENS, focus=tuple(MIDDLE), blur=4.0)
+    return dict(at=tuple(eye), look=tuple(MIDDLE), lens=LENS, focus=tuple(MIDDLE), blur=4.0)
 
 
 def act(t):

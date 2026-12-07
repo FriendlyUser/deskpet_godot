@@ -199,9 +199,9 @@ def _ghost(stage, capsule):
 # ---------------------------------------------------------------- the lantern's glint
 
 def _glint(stage, t):
-    """A tall card of gold light off to the camera's side and above it, that only the glass sees: its
-    glint on the glass is a thin upright line, which slides across the glass as the card swings
-    round the capsule (the lantern still rocking from the climb)."""
+    """A tall card of gold light off to the camera's side and above it, that only the glass
+    sees: its glint on the glass is a thin upright line, which slides across the glass as the
+    card swings round the capsule (the lantern still rocking from the climb)."""
     near = np.array([0.0, props.RG, 0.15])
     view = near - np.array(EYE)
     out = view * np.array([1.0, -1.0, 1.0])               # the look, mirrored by the glass where it faces us
@@ -236,7 +236,8 @@ def _breath(stage, t, n=14, seed=6):
     if not alive.any():
         loft._nothing(stage, "SeedBreath")
         return
-    start = np.c_[rng.uniform(-0.09, 0.09, n), rng.uniform(0.07, 0.12, n), rng.uniform(0.25, 0.3, n)]
+    # Born just inside the top of the picture (it looks up, and they are nearer than the glass).
+    start = np.c_[rng.uniform(-0.09, 0.09, n), rng.uniform(0.07, 0.12, n), rng.uniform(0.16, 0.23, n)]
     way = np.c_[1.2 * start[:, 0] + rng.normal(0.0, 0.02, n), rng.uniform(-0.04, 0.0, n), rng.uniform(-0.3, -0.22, n)]
     slows = (1.0 - np.exp(-2.5 * age)) / 2.5
     at = np.array([_in_set(p) for p in start + way * slows[:, None]])
