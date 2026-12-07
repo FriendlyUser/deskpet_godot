@@ -159,19 +159,22 @@ loft_stand = wood(cyl(0.2, 0.03, segs=32, z0=0.6, at=(2.12, 1.12, 0)) | add(cyl(
 
 # ---- the emergency locker, on the deck in its back corner: steel, a band of hazard stripes, a
 # helmet drawn on its door and "EVA" under it, so that anyone can tell what it holds
-LX = 0.6; LY = 1.4        # the middle of its floor
-_stripes = black(box(0.06, 0.03, 0.5, rot=(0, 45, 0), at=[(-0.6 + 0.12 * i, 0, 0) for i in range(11)])) | intersect(box(0.92, 0.1, 0.15))
-loft_locker = steel(box(0.95, 0.9, 1.55, z0=DZ, at=(LX, LY, 0)) | cut(box(0.89, 0.9, 1.33, z0=DZ + 0.06, at=(LX, LY - 0.05, 0))) \
-  | add(box(0.89, 0.84, 0.03, at=(LX, LY + 0.02, DZ + 0.42)))) \
-  | add(yellow(box(0.93, 0.02, 0.15, at=(LX, LY - 0.455, DZ + 1.465)))) | add(_stripes | move(LX, LY - 0.47, DZ + 1.465)) \
-  | add(dark(box(0.12, 0.12, 0.42, z0=DZ + 1.55, at=(LX, LY + 0.3, 0))))
+LX = 0.6; LY = 1.36       # the middle of its floor
+LW = 1.05; LD = 0.92; LH = 1.7    # how wide, deep and tall it is: the helmet sits on its shelf, the pack under it
+SH = DZ + 0.62            # the top of its shelf
+_stripes = black(box(0.06, 0.03, 0.5, rot=(0, 45, 0), at=[(-0.66 + 0.12 * i, 0, 0) for i in range(12)])) | intersect(box(LW - 0.04, 0.1, 0.15))
+loft_locker = steel(box(LW, LD, LH, z0=DZ, at=(LX, LY, 0)) | cut(box(LW - 0.06, LD, LH - 0.22, z0=DZ + 0.06, at=(LX, LY - 0.05, 0))) \
+  | add(box(LW - 0.06, LD - 0.06, 0.03, at=(LX, LY + 0.02, SH - 0.015)))) \
+  | add(yellow(box(LW - 0.02, 0.02, 0.15, at=(LX, LY - LD / 2 - 0.005, DZ + LH - 0.085)))) | add(_stripes | move(LX, LY - LD / 2 - 0.02, DZ + LH - 0.085)) \
+  | add(dark(box(0.12, 0.12, HZ - DZ - LH + 0.05, z0=DZ + LH, at=(LX, LY + 0.3, 0))))
 # The door hangs on the locker's +x edge (its hinge on the z axis here) and opens towards us.
-_ldoor = steel(box(0.9, 0.03, 1.32, z0=0, at=(-0.45, 0, 0))) \
-  | add(white(pipe(0.2, 0.165, 0.012, axis=y, segs=40, at=(-0.45, -0.02, 0.86)) | add(box(0.3, 0.012, 0.045, at=(-0.45, -0.02, 0.62)))) | add(box(0.03, 0.012, 0.06, at=[(-0.585, -0.02, 0.655), (-0.315, -0.02, 0.655)]))) \
-  | add(black(box(0.25, 0.14, 0.012) | bevel(vertical, 0.05, segs=4) | rot(90, 0, 0) | move(-0.45, -0.022, 0.87))) \
-  | add(yellow(text3d("EVA", height=0.16, depth=0.012) | rot(90, 0, 0) | move(-0.45, -0.015, 0.33))) \
-  | add(dark(box(0.04, 0.05, 0.22, at=(-0.82, -0.04, 0.66))))
-inst(_ldoor, at=(LX + 0.475, LY - 0.465, DZ + 0.065), rot=(0, 0, 0), name="loft_locker_door")
+DW = LW - 0.05            # how wide the door is
+_ldoor = steel(box(DW, 0.03, LH - 0.23, z0=0, at=(-DW / 2, 0, 0))) \
+  | add(white(pipe(0.2, 0.165, 0.012, axis=y, segs=40, at=(-DW / 2, -0.02, 0.95)) | add(box(0.3, 0.012, 0.045, at=(-DW / 2, -0.02, 0.71)))) | add(box(0.03, 0.012, 0.06, at=[(-DW / 2 - 0.135, -0.02, 0.745), (-DW / 2 + 0.135, -0.02, 0.745)]))) \
+  | add(black(box(0.25, 0.14, 0.012) | bevel(vertical, 0.05, segs=4) | rot(90, 0, 0) | move(-DW / 2, -0.022, 0.96))) \
+  | add(yellow(text3d("EVA", height=0.16, depth=0.012) | rot(90, 0, 0) | move(-DW / 2, -0.015, 0.4))) \
+  | add(dark(box(0.04, 0.05, 0.22, at=(-DW + 0.08, -0.04, 0.72))))
+inst(_ldoor, at=(LX + LW / 2 - 0.025, LY - LD / 2 - 0.005, DZ + 0.065), rot=(0, 0, 0), name="loft_locker_door")
 
 # ---- under the crown: the airlock's throat up through it, and four alarm beacons round the hatch
 loft_throat = steel(pipe(1.07, 1.0, 0.82, segs=48, at=(0, 0, HZ + 0.44)) | add(pipe(1.32, 1.02, 0.06, segs=48, at=(0, 0, 4.66))))

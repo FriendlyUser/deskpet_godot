@@ -68,7 +68,7 @@ def _moved(x=0.0, y=0.0, z=0.0):
     return out
 
 
-def _hang(stage, thing, under):
+def _hang(thing, under):
     """Hangs something made on the stage from one of the prop's own empties, so that it moves
     with it. Its place is then given in the empty's own terms."""
     thing.parent = under
@@ -76,21 +76,18 @@ def _hang(stage, thing, under):
     return thing
 
 
-def _ball(n=12):
-    """A small round mesh (corners, triangles) of radius 1."""
-    rings = [(math.sin(math.pi * i / n), math.cos(math.pi * i / n)) for i in range(n + 1)]
-    corners = []
-    for s, c in rings:
-        for j in range(2 * n):
-            a = math.pi * j / n
-            corners.append((s * math.cos(a), s * math.sin(a), c))
-    tris = []
-    for i in range(n):
-        for j in range(2 * n):
-            a, b = i * 2 * n + j, i * 2 * n + (j + 1) % (2 * n)
-            c, d = a + 2 * n, b + 2 * n
-            tris += [(a, c, b), (b, c, d)]
-    return np.array(corners), np.array(tris)
+def _unit(v):
+    v = np.asarray(v, float)
+    return v / max(float(np.linalg.norm(v)), 1e-9)
+
+
+def _about(axis, degrees):
+    """A 3 x 3 turn about a line through the middle."""
+    x, y, z = _unit(axis)
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return np.array([[c + x * x * (1 - c), x * y * (1 - c) - z * s, x * z * (1 - c) + y * s],
+                     [y * x * (1 - c) + z * s, c + y * y * (1 - c), y * z * (1 - c) - x * s],
+                     [z * x * (1 - c) - y * s, z * y * (1 - c) + x * s, c + z * z * (1 - c)]])
 
 
 def _tube(points, r, around=10):
@@ -225,10 +222,10 @@ def helmet(stage):
     # they throw on his chin. All of it hangs from the helmet.
     glow = stage.glow("helmet_readout_glow", world.CYAN, glows=6.0, lights=False)
     r, z = READOUT["radius"], READOUT["z"]
-    out["segments"] = _hang(stage, stage.shape("helmet_readout_arc", *_segments(1.0), material=glow), out["helmet"])
-    out["words"] = _hang(stage, stage.words("helmet_readout_words", "O2 100", size=0.021, material=glow, font="mono"), out["helmet"])
+    out["segments"] = _hang(stage.shape("helmet_readout_arc", *_segments(1.0), material=glow), out["helmet"])
+    out["words"] = _hang(stage.words("helmet_readout_words", "O2 100", size=0.021, material=glow, font="mono"), out["helmet"])
     out["words"].location, out["words"].rotation_euler = (0.0, -r + 0.004, z + 0.002), (math.radians(90.0 - 25.0), 0.0, 0.0)
-    out["chin"] = _hang(stage, stage.lamp(at=(0.0, 0.0, 0.0), strength=0.15, colour=world.CYAN, size=0.06, name="helmet_readout_light"), out["helmet"])
+    out["chin"] = _hang(stage.lamp(at=(0.0, 0.0, 0.0), strength=0.15, colour=world.CYAN, size=0.06, name="helmet_readout_light"), out["helmet"])
     out["chin"].location = (0.0, -r + 0.02, z - 0.01)
     out["glow"] = glow
     # The hose from the pack to the collar is drawn anew each frame, between the two.
@@ -342,7 +339,7 @@ def capsule(stage):
     stage.glows(out["skin"], 0.9, world.GREEN)
     for key in ("seed", "seed_seam"):
         things[key].visible_shadow = False
-    out["light"] = _hang(stage, stage.lamp(at=(0.0, 0.0, 0.0), strength=0.12, colour=world.GREEN, size=0.025, name="capsule_seed_light"), out["capsule"])
+    out["light"] = _hang(stage.lamp(at=(0.0, 0.0, 0.0), strength=0.12, colour=world.GREEN, size=0.025, name="capsule_seed_light"), out["capsule"])
     out["light"].location = (0.0, 0.0, SEED)
     return out
 
@@ -391,3 +388,281 @@ def glow(stage, capsule, k=1.0):
     """How strongly the seed glows: 1 as it should, 0 not at all, more when it matters most."""
     stage.glows(capsule["skin"], 0.9 * k)
     stage.lit(capsule["light"], 0.12 * k)
+
+
+# ---------------------------------------------------------------- the stalk of dead bamboo
+
+STALK = 1.6                         # how long it is, from its foot to its broken top
+PIECE = 0.14                        # how long a piece is in stalk.forma, before each is stretched to its own length
+OVER = 0.25                         # how far its top reaches past his upper paw, or past his mouth
+BITE = (0.03, 0.075)                # where the middle of the stalk is as he bites it: so far in front of his lips, and so far under them, so that his open mouth is on top of it
+DOWN = 0.075                        # how high a fallen piece's middle is when it first touches the ground
+CHALK = "#ebe6d8"                   # what it falls to
+
+
+def stalk(stage):
+    """Brings the stalk to the stage and gives a handle: its objects by name, "stalk" (the
+    empty that moves it whole: a shot that wants it lying somewhere places that itself), and
+    "pieces", its twelve pieces from the foot to the broken top."""
+    things = _named(stage.bring(sets.made("pao/props/stalk.forma")))
+    out = dict(things)
+    root = out["stalk"] = things["stalk"]
+    root.parent = None
+    root.matrix_world = _matrix(np.eye(4))
+    # Each piece hangs straight from the empty, and its place in the empty's terms is kept:
+    # whole, that is where it is.
+    out["pieces"], out["rest"] = [], []
+    for i in range(12):
+        piece = things["stalk_piece_%d" % i]
+        rest = _np(piece.matrix_parent_inverse) @ _np(piece.matrix_basis)
+        piece.matrix_parent_inverse.identity()
+        piece.matrix_basis = _matrix(rest)
+        out["pieces"].append(piece)
+        out["rest"].append(rest)
+    # Bone-white, with grey streaks along it, as dead cane weathers; the pieces are one mesh,
+    # so each is given its own streaks.
+    bone = out["bone"] = _material(out["pieces"][0])
+    stage.paint(bone.name, world.BONE, rough=0.85)
+    stage.mottle(bone, "#9f9887", scale=7.0, detail=6.0, stretch=(1.0, 1.0, 7.0), sharp=0.3, rough=1.0)
+    _each_its_own(bone)
+    out["chalk"] = _chalky(stage.paint("stalk_chalk", CHALK, rough=1.0), CHALK)
+    # The dust it falls to, the chips of it, and the little that sifts from his paws as he
+    # holds it: made now, and moved by grip and crumble.
+    for name, material in (("stalk_dust", out["chalk"]), ("stalk_chips", bone), ("stalk_sift", out["chalk"])):
+        out[name] = stage.motes(name, np.zeros((1, 3)), 0.001, material=material)
+        stage.hide(out[name], True)
+    return out
+
+
+def _chalky(m, hue):
+    """Chalk dust: dull, and lit through as well as on its face, as a mote of dust is, so
+    that a cloud of it is soft and pale rather than a heap of grains with dark sides. It is
+    lit by the set, and gives no light of its own."""
+    from kit.stage import colour
+    tree = m.node_tree
+    tree.nodes.clear()
+    out = tree.nodes.new("ShaderNodeOutputMaterial")
+    face = tree.nodes.new("ShaderNodeBsdfDiffuse")
+    face.inputs["Color"].default_value = colour(hue)
+    through = tree.nodes.new("ShaderNodeBsdfTranslucent")
+    through.inputs["Color"].default_value = colour(hue)
+    both = tree.nodes.new("ShaderNodeMixShader")
+    both.inputs["Factor"].default_value = 0.45
+    tree.links.new(face.outputs["BSDF"], both.inputs[1])
+    tree.links.new(through.outputs["BSDF"], both.inputs[2])
+    tree.links.new(both.outputs["Shader"], out.inputs["Surface"])
+    return m
+
+
+def _each_its_own(m):
+    """Moves a mottle's pattern by a different amount on each thing that wears the material,
+    so that pieces made from one mesh are not all marked alike."""
+    tree = m.node_tree
+    info = tree.nodes.new("ShaderNodeObjectInfo")
+    far = tree.nodes.new("ShaderNodeVectorMath")
+    far.operation = "SCALE"
+    far.inputs["Scale"].default_value = 25.0
+    tree.links.new(info.outputs["Random"], far.inputs[0])
+    for node in tree.nodes:
+        if node.bl_idname == "ShaderNodeMapping":
+            tree.links.new(far.outputs["Vector"], node.inputs["Location"])
+
+
+def _held(stage):
+    """Where the stalk is in Pao's paws in this frame. Its axis runs from his left paw (ours)
+    through his right paw, which holds it higher, towards its top; when his mouth comes to
+    that line, he is biting it, and the line is drawn through his mouth instead. Its top
+    reaches OVER past the higher of them, unless that would put its foot in the ground: then
+    it slides up in his paws. Gives the place of its foot (a 4 x 4 matrix, up the stalk is
+    its z) and where along it, from the foot, his paws and his mouth are."""
+    a = _np(stage.socket("palm_l"))[:3, 3]
+    b = _np(stage.socket("palm_r"))[:3, 3]
+    head = _np(stage.socket("head"))
+    bite = _np(stage.socket("lips"))[:3, 3] - head[:3, 1] * BITE[0] - head[:3, 2] * BITE[1]
+    up = _unit(b - a)
+    off = bite - a
+    near = float(np.linalg.norm(off - (off @ up) * up))
+    biting = 1.0 - fx.smooth(near, 0.04, 0.06)
+    guide = b + (bite - b) * biting
+    up = _unit(guide - a)
+    foot = guide + up * (OVER - STALK)
+    floor = float(_np(stage.socket("ground"))[2, 3])
+    under = floor + 0.1 - foot[2]
+    if under > 0.0 and up[2] > 0.1:
+        foot = foot + up * (under / up[2])
+    across = _unit(np.cross(_np(stage.pao.matrix_world)[:3, 1], up))
+    place = np.eye(4)
+    place[:3, 0], place[:3, 1], place[:3, 2], place[:3, 3] = across, np.cross(up, across), up, foot
+    return dict(at=place, floor=floor, paws=(float((a - foot) @ up), float((b - foot) @ up)),
+                mouth=float((bite - foot) @ up) if biting > 0.5 else None)
+
+
+def grip(stage, stalk, t=0.0):
+    """Puts the stalk in Pao's paws, as he is in this frame: call it every frame, after he is
+    on the stage. It lies across his body in ARMS["stalk_hold"], and goes up to his mouth as
+    his arms go to ARMS["stalk_bite"] (which also turns his head to meet it); between the two
+    it follows his paws. `t` only lets a little chalk sift from where his paws hold it: it
+    is dead and dry. Gives where it is held (see crumble)."""
+    hold = _held(stage)
+    stalk["stalk"].matrix_world = _matrix(hold["at"])
+    for piece, rest in zip(stalk["pieces"], stalk["rest"]):
+        piece.matrix_basis = _matrix(rest)
+    stage.hide(stalk["stalk"], False)
+    stage.hide(stalk["stalk_dust"], True)
+    stage.hide(stalk["stalk_chips"], True)
+    _sift(stage, hold, t)
+    stage.hide(stalk["stalk_sift"], False)
+    return hold
+
+
+def _sift(stage, hold, t):
+    rng = np.random.default_rng(5)
+    foot, up = hold["at"][:3, 3], hold["at"][:3, 2]
+    places, sizes = [], []
+    for s in hold["paws"]:
+        n = 12
+        start = foot + up * s + rng.uniform(-1.0, 1.0, (n, 3)) * (0.05, 0.05, 0.02) - (0.0, 0.0, 0.08)
+        drift = rng.normal(0.0, 0.02, (n, 3))
+        size = rng.uniform(0.002, 0.005, n)
+        age = ((t / 2.0 + rng.uniform(0.0, 1.0, n)) % 1.0) * 2.0
+        at = start + drift * age[:, None]
+        at[:, 2] = np.maximum(at[:, 2] - 0.2 * age, hold["floor"] + 0.3 * size)
+        places.append(at)
+        sizes.append(size * np.clip((2.0 - age) / 0.6, 0.0, 1.0))
+    stage.motes("stalk_sift", np.concatenate(places), np.concatenate(sizes))
+
+
+def _puff(n, seed, at, speed, up, spread, born, within=0.1):
+    """A puff of chalk (see fx.burst), thrown at `born` seconds, that lasts: most of it fine
+    dust that the air holds up, and a fifth of it flakes that come down sooner. `at` is one
+    place, or (n, 3) places, one for each mote. Gives the two puffs, each with how thick the
+    air is for it, for _settle."""
+    at = np.asarray(at, float)
+    out = []
+    for k, (part, size, air) in enumerate(((0.8, (0.0015, 0.005), 4.5), (0.2, (0.005, 0.012), 3.0))):
+        m = max(1, int(round(n * part)))
+        where = at if at.ndim == 1 else (at[:m] if k == 0 else at[-m:])
+        puff = fx.burst(m, seed + 1000 * k, where, speed=speed, up=up, spread=spread, size=size, life=(1e6, 1e6), within=within)
+        puff["born"] = puff["born"] + born
+        puff["throw"][:, 2] = np.minimum(puff["throw"][:, 2], 0.5)     # it puffs out and sinks: it is not blown up
+        small = np.random.default_rng(seed + 1000 * k + 500).uniform(0.0, 1.0, m)
+        puff["size"] = size[0] + (size[1] - size[0]) * small * small
+        out.append((puff, air))
+    return out
+
+
+def crumble(stage, stalk, t, held=None):
+    """The stalk crumbles to chalk: `t` seconds after it gave way. Before 0 nothing happens
+    (it is as grip has it). At 0 the piece in his mouth is gone and chalk-white dust bursts
+    from his mouth and his paws; the other pieces come away in turn, from his paws outwards,
+    and fall slowly (the Moon's pull), turning over, and each shatters to dust and chips as it
+    meets the ground. The dust hangs, and sinks; by 2.5 s it is all on the ground, and it
+    stays there.
+
+    Where it gave way is where his paws have it in this frame (as grip would put it), so keep
+    his paws where they were while it falls (ARMS["stalk_bite"] held, or opening a little); or
+    pass `held`, what grip gave in the frame it broke. Any t, in any order."""
+    if t < 0.0:
+        return grip(stage, stalk)
+    hold = held or _held(stage)
+    place, floor = hold["at"], hold["floor"]
+    foot, up = place[:3, 3], place[:3, 2]
+    crush = [s for s in (hold["mouth"],) + tuple(hold["paws"]) if s is not None]
+    stalk["stalk"].matrix_world = _matrix(place)
+    stage.hide(stalk["stalk"], False)
+    stage.hide(stalk["stalk_sift"], True)
+    # The dust from his mouth and his paws.
+    dust, chips = [], []
+    if hold["mouth"] is not None:
+        dust += _puff(700, 20, foot + up * hold["mouth"], speed=0.8, up=0.15, spread=0.05, born=0.0, within=0.15)
+    for k, s in enumerate(hold["paws"]):
+        dust += _puff(360, 30 + k, foot + up * s, speed=0.6, up=0.05, spread=0.06, born=0.0, within=0.2)
+    rng = np.random.default_rng(11)
+    lift = np.linalg.inv(place)
+    for i, (piece, rest) in enumerate(zip(stalk["pieces"], stalk["rest"])):
+        late, spin, sideways, axis = rng.uniform(0.0, 0.04), rng.uniform(70.0, 220.0) * rng.choice((-1.0, 1.0)), rng.normal(0.0, 1.0, 3), rng.normal(0.0, 1.0, 3)
+        s, half = rest[2, 3], 0.5 * PIECE * float(np.linalg.norm(rest[:3, 2]))
+        if hold["mouth"] is not None and abs(s - hold["mouth"]) < half:
+            stage.hide(piece, True)                               # bitten: it is in the dust from his mouth
+            continue
+        # It comes away when the crumbling reaches it, from the nearest place it was held,
+        # and falls away from there, turning end over end.
+        nearest = min(crush, key=lambda c: abs(s - c))
+        away = 1.0 if s > nearest else -1.0
+        start = 0.03 + 0.42 * max(0.0, abs(s - nearest) - half) + late
+        whole = place @ rest
+        middle, shape = whole[:3, 3], whole[:3, :3]
+        throw = up * away * 0.1 + sideways * (0.05, 0.05, 0.0) - (0.0, 0.0, 0.02)
+        axis = _unit(np.cross(up, axis))
+        high = middle[2] - floor - DOWN
+        meet = (throw[2] + math.sqrt(throw[2] ** 2 + 2.0 * fx.MOON * high)) / fx.MOON if high > 0.0 else 0.0
+        age = t - start
+        if age < 0.0:
+            piece.matrix_basis = _matrix(rest)
+        elif age < meet:
+            fell = np.eye(4)
+            fell[:3, :3] = _about(axis, spin * age) @ shape
+            fell[:3, 3] = middle + throw * age - (0.0, 0.0, 0.5 * fx.MOON * age * age)
+            piece.matrix_basis = _matrix(lift @ fell)
+        stage.hide(piece, bool(age >= meet))
+        # Where it parts from the rest, a little dust; where it meets the ground, it shatters:
+        # dust from all of it, and chips of its shell that skitter and lie.
+        dust += _puff(30, 100 + i, middle - up * away * half, speed=0.2, up=0.1, spread=0.05, born=start, within=0.05)
+        lying = _about(axis, spin * meet) @ up
+        landed = middle + throw * meet - (0.0, 0.0, 0.5 * fx.MOON * meet * meet)
+        scatter = np.random.default_rng(200 + i)
+        inside = landed + scatter.uniform(-half, half, (174, 1)) * lying + scatter.normal(0.0, 0.035, (174, 3))
+        inside[:, 2] = np.maximum(inside[:, 2], floor + 0.01)
+        dust += _puff(150, 300 + i, inside[:150], speed=0.45, up=0.3, spread=0.01, born=start + meet, within=0.04)
+        chip = fx.burst(24, 400 + i, inside[150:], speed=0.5, up=0.45, spread=0.01, size=(0.008, 0.026), life=(1e6, 1e6), within=0.04)
+        chip["born"] = chip["born"] + start + meet
+        chips.append((chip, 2.5))
+    _settle(stage, "stalk_dust", dust, t, floor)
+    _settle(stage, "stalk_chips", chips, t, floor)
+    return hold
+
+
+def _settle(stage, name, puffs, t, floor):
+    """Flies the motes of some puffs (each with how thick the air is for it) to where they
+    are at `t`, on the ground if they have come down to it."""
+    places, sizes, turns = [np.zeros((0, 3))], [np.zeros(0)], [np.zeros(0)]
+    for puff, air in puffs:
+        at, there = fx.fly(puff, t, pull=fx.MOON, air=air)
+        age = np.clip(t - puff["born"], 0.0, None)
+        at[:, 2] = np.maximum(at[:, 2], floor + 0.3 * puff["size"])
+        places.append(at[there])
+        sizes.append(puff["size"][there])
+        turns.append((puff["turn"] + puff["spin"] * (1.0 - np.exp(-air * age)) / air)[there])
+    places, sizes, turns = np.concatenate(places), np.concatenate(sizes), np.concatenate(turns)
+    none = len(places) == 0
+    if none:
+        places, sizes, turns = np.zeros((1, 3)), np.full(1, 0.001), np.zeros(1)
+    thing = stage.motes(name, places, sizes, turn=turns)
+    stage.hide(thing, bool(none))
+    return thing
+
+
+# ---------------------------------------------------------------- how he holds his arms for each
+
+# Merged into a pose (`pose.update(ARMS["chest"])`). Each is (raised, forward, across, bent,
+# rolled) in degrees, as panda.mf.arm takes them, found with the model's own reach() so that
+# his paws are where the prop is held; none bends an elbow past 30. A few also open his
+# mouth or turn his head, where the prop needs it.
+ARMS = {
+    # carry(how="chest"): the capsule hugged to his chest, a paw either side of it, its
+    # middle 0.34 m in front of him and 0.5 m up. A small bow of his head (head_nod=8) has him
+    # look down at it.
+    "chest": dict(arm_l=(-26.9, 66.5, 25.2, 13.4, 0.0), arm_r=(-26.9, 66.5, 25.2, 13.4, 0.0)),
+    # carry(how="up"): held up before his face in both paws, to look at (head_nod=4).
+    "up": dict(arm_l=(28.7, 66.4, 77.6, 13.3, 0.0), arm_r=(28.7, 66.4, 77.6, 13.3, 0.0)),
+    # carry(how="paw_r") and "paw_l": in one paw, held out a little; the other arm hangs.
+    "paw_r": dict(arm_r=(0.0, 52.0, 34.0, 26.0, 0.0), arm_l=(4.0, 0.0, 0.0, 6.0, 0.0)),
+    "paw_l": dict(arm_l=(0.0, 52.0, 34.0, 26.0, 0.0), arm_r=(4.0, 0.0, 0.0, 6.0, 0.0)),
+    # carry(how="mouth"): by its ring in his mouth, his paws free for climbing.
+    "mouth": dict(arm_l=(10.0, 20.0, 0.0, 10.0, 0.0), arm_r=(10.0, 20.0, 0.0, 10.0, 0.0), mouth=0.25),
+    # grip(): the stalk across his body, low on our left and up past his shoulder on our right.
+    "stalk_hold": dict(arm_l=(-5.4, 45.6, 36.8, 4.8, 0.0), arm_r=(28.5, 58.4, 75.0, 0.0, 0.0)),
+    # grip(), and then crumble(): raised to his mouth, his head turned to it (to our right) and
+    # bowed, and his mouth open on top of it.
+    "stalk_bite": dict(arm_l=(-3.8, 29.1, 46.5, 24.5, 0.0), arm_r=(-4.8, 63.2, 50.1, 0.0, 0.0), head_yaw=30.0, head_nod=20.0, mouth=0.35),
+}

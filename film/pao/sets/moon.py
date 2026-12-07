@@ -48,16 +48,16 @@ FLANK = 25.0                                 # how far down the dome the way is 
 SHUT, OPEN = 18.0, -25.0                     # how far each iris blade is turned on its pin, shut and wide open, in degrees
 GROUND = -R                                  # the plain
 SUNLIGHT = 9.0                               # the sun's strength
-LETTERS = 50.0                               # the bearing the hatch's lettering is read towards (from the hatch view)
+READ = 35.0                                  # the hatch's lettering reads the right way up from this bearing (the airlock's view)
 
 
 def _deck0(r):
     return math.sqrt(CAP * CAP - r * r) - R
 
 
-# The crown's warning lamp, on its mast (moon_crown.forma: MA = 150 degrees from +x, MD = 4.3 m
+# The crown's warning lamp, on its mast (moon_crown.forma: MA = 165 degrees from +x, MD = 4.3 m
 # out, the lamp 6.24 m above the steel there).
-MAST = (4.3 * math.cos(math.radians(150.0)), 4.3 * math.sin(math.radians(150.0)), _deck0(4.3) + 6.24)
+MAST = (4.3 * math.cos(math.radians(165.0)), 4.3 * math.sin(math.radians(165.0)), _deck0(4.3) + 6.24)
 
 
 def bearing(degrees, far=1.0, z=0.0):
@@ -316,7 +316,7 @@ def _things(stage):
 
 def build(stage):
     shell = stage.bring(sets.made("pao/sets/shell.forma"), at=(0.0, 0.0, GROUND))
-    hatch = stage.bring(sets.made("pao/props/hatch.forma"), at=(0.0, 0.0, HATCH_Z), turn=-LETTERS)       # its letters read from the -y side as it comes
+    hatch = stage.bring(sets.made("pao/props/hatch.forma"), at=(0.0, 0.0, HATCH_Z), turn=180.0 - READ)    # its letters read from -y as it comes
     crown = stage.bring(sets.made("pao/sets/moon_crown.forma"))
     pod_at = (land.POD[0], land.POD[1], _ground(*land.POD))
     pod = stage.bring(sets.made("pao/props/escape_pod.forma"), at=pod_at, turn=-35.0)
@@ -423,37 +423,73 @@ def beacons(stage, t, alive=1.0):
         stage.glows("beacon_%d" % n, 70.0 * max(0.0, blink))
 
 
+def _vapour(stage, name, at, to, wide, narrow, strength, t, hue="#e8eef6", grain=1.0, flow=2.0):
+    """A plume of vapour: stage.shaft's beam, but torn into streaks by noise that streams out
+    along it as t goes on, so that it reads as something blowing, not as light. `grain` is how
+    big its streaks are, in metres; `flow`, how fast they go, in metres a second."""
+    import bpy
+    stage.shaft(name, at, to, wide=wide, hue=hue, strength=strength, narrow=narrow)
+    tree = bpy.data.materials[name].node_tree
+    if "Wisps" not in tree.nodes:
+        add, link = tree.nodes.new, tree.links.new
+        scale = tree.nodes["Strength"]
+        before = scale.inputs[0].links[0].from_socket
+        where = add("ShaderNodeTexCoord")
+        drift = add("ShaderNodeMapping")
+        drift.name = "Drift"
+        noise = add("ShaderNodeTexNoise")
+        noise.inputs["Detail"].default_value, noise.inputs["Roughness"].default_value = 6.0, 0.62
+        noise.inputs["Distortion"].default_value = 0.6
+        torn = add("ShaderNodeMapRange")
+        torn.inputs["From Min"].default_value, torn.inputs["From Max"].default_value = 0.38, 0.72
+        torn.inputs["To Min"].default_value, torn.inputs["To Max"].default_value = 0.0, 1.6
+        wisps = add("ShaderNodeMath")
+        wisps.name, wisps.operation = "Wisps", "MULTIPLY"
+        link(where.outputs["Object"], drift.inputs["Vector"])
+        link(drift.outputs["Vector"], noise.inputs["Vector"])
+        link(noise.outputs["Factor"], torn.inputs["Value"])
+        link(before, wisps.inputs[0])
+        link(torn.outputs["Result"], wisps.inputs[1])
+        link(wisps.outputs["Value"], scale.inputs[0])
+    drift = tree.nodes["Drift"]
+    k = 1.0 / grain
+    drift.inputs["Scale"].default_value = (k, k, 0.3 * k)                       # streaks: long along the plume, thin across it
+    drift.inputs["Location"].default_value = (0.0, 0.0, 0.3 * k * flow * t)     # streaming away from where it starts
+
+
 def plumes(stage, t):
-    """The vapour at time t: a jet of white out of the burst pane, with ice glinting in it,
+    """The vapour at time t: a burst of white out of the broken pane, with ice glinting in it,
     and a ghostly plume from each torn pipe, each one breathing and wavering by itself."""
     kept = stage.kept["set"]
     for n, (at, way) in enumerate([(tuple(VENT), tuple(VENT_WAY))] + list(kept["vents"])):
         at, way = np.array(at), np.array(way, float)
-        big = 1.0 if n == 0 else 2.2
+        pane = n == 0
         gust = 0.75 + 0.25 * fx.noise(t, seed=40 + n, rate=0.6)
         sway = np.array([fx.noise(t, seed=50 + n, rate=0.35), fx.noise(t, seed=60 + n, rate=0.35), 0.0]) * 0.18
-        rise = np.array([0.0, 0.0, 0.35 if n else 0.15])
-        aim = way + sway + rise
+        aim = way + sway + np.array([0.0, 0.0, 0.0 if pane else 0.55])
         aim /= np.linalg.norm(aim)
-        long_ = (11.0 if n == 0 else 24.0) * (0.9 + 0.15 * gust)
-        stage.shaft("plume_%d" % n, tuple(at), tuple(at + aim * long_), wide=0.5 * long_ * big / (1.0 if n == 0 else 1.6), hue="#e8eef6",
-                    strength=(0.9 if n == 0 else 0.55) * gust, narrow=0.5 if n == 0 else 1.4)
-        stage.shaft("plume_%d_haze" % n, tuple(at), tuple(at + (aim + rise) / np.linalg.norm(aim + rise) * long_ * 1.4), wide=0.9 * long_ * big / (1.0 if n == 0 else 1.6),
-                    hue="#d6dee8", strength=(0.35 if n == 0 else 0.25) * gust, narrow=1.0 if n == 0 else 2.0)
+        long_ = (9.0 if pane else 34.0) * (0.9 + 0.15 * gust)
+        # The jet itself, and a wider, fainter cloud round it that rises further.
+        _vapour(stage, "plume_%d" % n, tuple(at), tuple(at + aim * long_), wide=0.8 * long_, narrow=0.6 if pane else 1.4,
+                strength=(0.75 if pane else 0.5) * gust, t=t + 3.1 * n, grain=0.7 if pane else 2.2, flow=4.0 if pane else 3.0)
+        up = aim + np.array([0.0, 0.0, 0.5])
+        up /= np.linalg.norm(up)
+        _vapour(stage, "plume_%d_haze" % n, tuple(at), tuple(at + up * long_ * 1.5), wide=1.3 * long_, narrow=1.0 if pane else 2.5,
+                hue="#d6dee8", strength=(0.3 if pane else 0.22) * gust, t=t + 7.7 * n, grain=1.6 if pane else 5.0, flow=2.0)
     # The ice: grains thrown out of the pane, each flying on its own line and starting again
     # when it is done, so that the jet never runs dry, however long the shot.
     rng = np.random.default_rng(9)
-    count = 500
-    life = rng.uniform(0.8, 2.2, count)
+    count = 240
+    life = rng.uniform(0.5, 1.4, count)
     age = (t + rng.uniform(0.0, 1.0, count) * life) % life
-    spread = rng.normal(size=(count, 3)) * 0.28
+    spread = rng.normal(size=(count, 3)) * 0.3
     way = VENT_WAY[None, :] + spread
     way /= np.linalg.norm(way, axis=1, keepdims=True)
-    speed = rng.uniform(3.0, 9.0, count)
+    speed = rng.uniform(2.0, 6.0, count)
     start = VENT[None, :] + rng.uniform(-1.0, 1.0, (count, 3)) * np.array([0.9, 0.9, 0.2])
     places = start + way * (speed * age)[:, None]
     places[:, 2] -= 0.5 * fx.MOON * age * age
-    sizes = rng.uniform(0.02, 0.06, count) * (1.0 - age / life)
+    sizes = rng.uniform(0.025, 0.07, count) * (1.0 - age / life)
     stage.motes("plume_ice", places, sizes, material=kept["ice"], turn=rng.uniform(0, 360, count) + 200.0 * t)
 
 
@@ -548,34 +584,44 @@ def _suited(stage, t, on=1.0):
     props.wear(stage, stage.kept["moon_helmet"], on=on, t=t)
 
 
+def _eye(b, r, up):
+    """A camera's place: on bearing b, r metres out from the hatch, `up` above the steel there."""
+    x, y, _ = bearing(b, r)
+    return (x, y, deck(r) + up)
+
+
+def _aim(at, b, pitch, far=100.0):
+    """What a camera at `at` looks at to look along bearing b, `pitch` degrees up (or down)."""
+    return _towards(at, bearing(b), far, pitch)
+
+
 # Pao, where each view has him.
-_RISEN = _stood(1.9, 225.0)
+_RISEN = dict(_stood(2.1, 200.0), heading=150.0)                  # on the plate beside the hatch, turned towards the airlock's camera
 _BRINK = PLACES["brink"]
-_LOOK = _stood(6.6, 170.0)
-_LOOK["heading"] = 180.0 - (-10.0)                               # on the near rim of the crown, his back to us, facing the Earth over it
+_LOOK = dict(_stood(6.6, 170.0), heading=180.0 - (-10.0))         # on the near rim of the crown, his back to us, facing the Earth over it
 _VISOR = _stood(2.3, -10.0)
-_EARTH_EYE = _towards(_face(_LOOK, 0.5), (-sky.EARTH[0], -sky.EARTH[1], 0.0), 34.0, -5.0)
-_EARTH_EYE = (_EARTH_EYE[0] - 2.0, _EARTH_EYE[1], _EARTH_EYE[2])
-_VISOR_EYE = _towards(_face(_VISOR), sky.EARTH, 0.75, -24.0)
-_RISEN_EYE = (-3.2, -2.6, 0.75)
+_EARTH_EYE = _towards(_face(_LOOK, 0.45), bearing(170.0), 20.0, -7.0)
+_EARTH_EYE = tuple(np.add(_EARTH_EYE, bearing(80.0, 0.7)))
+_VISOR_EYE = _towards(_face(_VISOR, 1.0), bearing(8.0), 2.3, -18.0)
+_END_EYE = _eye(-4.0, 6.45, 0.95)
 
 VIEWS = {
-    "hatch": dict(at=_RISEN_EYE, look=(0.9, 1.4, 0.45), lens=30, t=1.0,
-                  pao=_posed(_RISEN, look=(-6.0, -9.0, 6.0), face="awe"),
+    "hatch": dict(at=_eye(35.0, 4.7, 0.5), look=(-0.55, -0.95, 1.05), lens=32, t=1.0,
+                  pao=_posed(_RISEN, look=bearing(40.0, 6.0, 7.0), face="awe"),
                   do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), plumes(stage, t), alarm(stage, 0.4), _suited(stage, t))),
-    "ruin": dict(at=(1.6, -2.4, 2.6), look=(-20.0, -260.0, -52.0), lens=28, t=2.0,
+    "ruin": dict(at=_eye(162.0, 2.4, 2.1), look=(-20.0, -260.0, -50.0), lens=28, t=2.0,
                  pao=_posed(_BRINK, look=PLACES["ruins"][0], face="sad", k=0.6),
-                 do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t), _suited(stage, t))),
-    "earth": dict(at=_EARTH_EYE, look=_towards(_EARTH_EYE, np.subtract(_face(_LOOK, 0.5), _EARTH_EYE), 100.0, 3.5), lens=50, t=1.0,
+                 do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t), alarm(stage, 0.0), _suited(stage, t))),
+    "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -10.0, 8.7), lens=50, t=1.0,
                   pao=_posed(_LOOK, look=tuple(1000.0 * np.array(sky.EARTH))),
-                  do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), _suited(stage, t))),
-    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.9), lens=50, t=1.0,
+                  do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _suited(stage, t))),
+    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.92), lens=60, t=1.0,
                   pao=_posed(_VISOR, look=tuple(1000.0 * np.array(sky.EARTH)), face="wonder"),
-                  do=lambda stage, t: (_suited(stage, t))),
+                  do=lambda stage, t: (alarm(stage, 0.0), _suited(stage, t))),
     "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
                 do=lambda stage, t: (beacon(stage, t), _suited(stage, t, 0.0))),
-    "ending": dict(at=bearing(WAY - 4.0, 4.2, 2.2), look=bearing(WAY - 2.0, 60.0, -9.0), lens=24, t=0.75,
-                   pao=_leaping(0.42), do=lambda stage, t: (beacon(stage, t), plumes(stage, t), _suited(stage, t))),
+    "ending": dict(at=_END_EYE, look=_aim(_END_EYE, 3.0, -3.0), lens=28, t=0.75,
+                   pao=_leaping(0.55), do=lambda stage, t: (beacon(stage, t), plumes(stage, t), alarm(stage, 0.0), _suited(stage, t))),
     "high": dict(at=(260.0, -380.0, 160.0), look=(0.0, 0.0, -30.0), lens=35,
                  do=lambda stage, t: (beacons(stage, t), plumes(stage, t), beacon(stage, 0.75), _suited(stage, t, 0.0))),
 }

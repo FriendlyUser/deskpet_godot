@@ -33,8 +33,9 @@ def chev(r) = sheet([[wp(r, -0.3), wp(r + 0.28, 0.0), wp(r, 0.3)], [wp(r - 0.12,
 top_chevrons = yellow(chev(2.6) | add(chev(3.4)) | add(chev(4.2)) | add(chev(5.0))) | group("moon_top")
 
 # ---------- the mast: a three-legged lattice tower, its warning lamp on top, and a dish that
-# still points at the Earth (sky.py: EARTH is 10 degrees left of +y, 9.5 degrees up).
-MA = 150; MD = 4.3                                   # where it stands: degrees round from +x, and how far out
+# still points at the Earth (sky.py: EARTH is 10 degrees left of +y, 9.5 degrees up). It stands
+# on the sun's side, well left of the Earth as the crown sees it, so that it never crosses it.
+MA = 165; MD = 4.3                                   # where it stands: degrees round from +x, and how far out
 MX = MD * cos(rad(MA)); MY = MD * sin(rad(MA)); MZ = zc(MD)
 MH = 6.0; MR0 = 0.42; MR1 = 0.13; NZ = 10
 def leg_pt(i, h) = (MX + (MR0 + (MR1 - MR0) * h / MH) * cos(rad(120 * i + 30)), MY + (MR0 + (MR1 - MR0) * h / MH) * sin(rad(120 * i + 30)), MZ + h)
@@ -49,15 +50,17 @@ top_dish = steel(revolve([(0, 0), (0.2, 0.02), (0.38, 0.08), (0.46, 0.14), (0.44
   | rot(-80.5, 0, 0) | rot(0, 0, 10) | move(MX, MY, MZ + MH - 1.1)) | group("moon_top")
 top_dish_arm = dark(box(0.06, 0.06, 0.5, at=(MX, MY + 0.1, MZ + MH - 1.1), rot=(80, 0, 0))) | group("moon_top")
 
-# ---------- a cabinet of the hatch's machinery, and a short whip aerial on it
-CA = -25; CD = 3.5
+# ---------- a cabinet of the hatch's machinery, and a short whip aerial on it, behind the hatch
+# as the airlock's view sees it
+CA = 205; CD = 4.0
 CX = CD * cos(rad(CA)); CY = CD * sin(rad(CA)); CZ = zc(CD)
 top_cabinet = steel(box(0.95, 0.55, 1.05, at=(0, 0, 0.525)) | bevel(vertical, 0.04, segs=2) | cut(box(0.6, 0.1, 0.05, at=[(0, -0.28, 0.75), (0, -0.28, 0.82), (0, -0.28, 0.89)])) \
   | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02)) | group("moon_top")
 top_cabinet_band = yellow(box(0.97, 0.57, 0.1, at=(0, 0, 0.18)) | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02)) | group("moon_top")
 top_cabinet_light = sphere(0.035, segs=10, at=(0.32, -0.285, 0.95)) | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02) | mat("top_lamp_red2", color=(0.35, 0.03, 0.02), emissive=(1.0, 0.09, 0.05), emissive_strength=8) | group("moon_top")
 top_aerial = dark(cyl(0.012, 2.2, segs=6, at=(0.3, 0.1, 2.15)) | add(cyl(0.05, 0.1, segs=8, at=(0.3, 0.1, 1.08))) | rot(0, 0, CA + 90) | move(CX, CY, CZ - 0.02)) | group("moon_top")
-top_cable = dark(tube(bezier([(CX - 0.3, CY + 0.2, CZ + 0.05), (CX - 0.9, CY + 0.6, CZ - 0.02), (1.5, -1.2, 0.12), (1.3, -1.25, 0.15)], segs=24), r=0.035, segs=8)) | group("moon_top")
+# its cable, along the steel to the hatch's frame
+top_cable = dark(tube(bezier([(CX * 0.88, CY * 0.88, zc(CD * 0.88) + 0.04), (CX * 0.7, CY * 0.7 + 0.5, zc(CD * 0.7) + 0.02), (1.9 * cos(rad(CA + 14)), 1.9 * sin(rad(CA + 14)), 0.13), (1.66 * cos(rad(CA + 14)), 1.66 * sin(rad(CA + 14)), 0.16)], segs=24), r=0.035, segs=8)) | group("moon_top")
 
 # ---------- the airlock's well, under the hatch: a steel tube down into the loft, with rings of
 # light in its wall, and the lift that brings Pao up through the iris.

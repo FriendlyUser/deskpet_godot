@@ -12,9 +12,10 @@ def stalk(r0, r1, L, NN) = revolve([pp(i, r0, r1, L, NN) for i in range(3 * NN)]
 def bone(m) = m | mat("grove_bone", color=(0.80, 0.77, 0.69), roughness=0.8)
 def grey(m) = m | mat("grove_grey", color=(0.64, 0.63, 0.58), roughness=0.88)
 # Three standing stalks, each curved its own way along a bezier from the origin (the foot stays put).
+# A path of 12 pieces is enough: with more, Forma cuts the stalk's every face in four to follow it.
 grove_tall = bone(stalk(0.075, 0.03, 0.46, 20) | deform("curve", path=bezier([(0, 0, 0), (0, 0, 3.5), (0.25, 0, 7), (1.2, 0, 9.3)], segs=24), axis=z))
-grove_mid  = grey(stalk(0.06, 0.028, 0.40, 17) | deform("curve", path=bezier([(0, 0, 0), (0, 0, 3), (-0.1, 0, 5), (0.5, 0, 6.8)], segs=24), axis=z))
-grove_thin = bone(stalk(0.045, 0.02, 0.33, 15) | deform("curve", path=bezier([(0, 0, 0), (0.05, 0, 2), (0.3, 0, 4), (1.0, 0, 4.9)], segs=24), axis=z))
+grove_mid  = grey(stalk(0.06, 0.028, 0.40, 17) | deform("curve", path=bezier([(0, 0, 0), (0, 0, 3), (-0.1, 0, 5), (0.5, 0, 6.8)], segs=12), axis=z))
+grove_thin = bone(stalk(0.045, 0.02, 0.33, 15) | deform("curve", path=bezier([(0, 0, 0), (0.05, 0, 2), (0.3, 0, 4), (1.0, 0, 4.9)], segs=12), axis=z))
 # Broken ends. A splintered break is what is left when the meeting of three steeply tilted
 # half-spaces is cut away: the rim then rises to the highest of the three planes, in spikes; a bore
 # makes the stalk hollow. hs is a 2 x 2 x 1 box lying on (s = 1) or hanging under (s = -1) the plane

@@ -36,13 +36,13 @@ PX = 3.4                                    # the columns of dead pods, either s
 POD = (0.0, -3.0)                           # its middle, on the floor
 BED = 0.40                                  # the top of its mattress
 HINGE = (0.0, 1.07, 0.70)                   # its lid's hinge, from the pod's middle
-OPEN = 82.0                                 # how far the lid turns up when it is fully open, in degrees
+OPEN = 80.0                                 # how far the lid turns up when it is fully open, in degrees
 SCREEN = (1.19, 0.40, 1.04)                 # the middle of the readout's screen, from the pod's middle
 TILT, TURN = -12.0, 20.0                    # the screen is tipped back this much, and turned this much to our right
 
 # The dead pods: where each stands, how it is turned, and how far its lid is open (0 shut).
-DEAD = [((-PX, -3.0), 1.5, 0.0), ((PX, -3.0), -1.0, 0.0), ((-PX, 0.0), 0.5, 74.0),
-        ((PX, 0.0), 2.0, 0.0), ((-PX, 3.0), -1.5, 0.0), ((PX, 3.0), 1.0, 66.0)]
+DEAD = [((-PX, -3.0), 1.5, 0.0), ((PX, -3.0), -1.0, 0.0), ((-PX, 0.0), 0.5, 40.0),
+        ((PX, 0.0), 2.0, 0.0), ((-PX, 3.0), -1.5, 0.0), ((PX, 3.0), 1.0, 80.0)]
 
 DOOR_AT = (0.0, HY + 1.0, 0.0)              # where door.forma's own middle goes: its wall's face is then the outside of ours
 DOOR_OPEN = 105.0                           # how far the door swings when it is wide open, in degrees
@@ -92,7 +92,7 @@ def _unseen(light, glints=True):
     return light
 
 
-def _rime(stage, name, face):
+def _rime(stage, name, face, hue=(0.74, 0.86, 0.95)):
     """Frost for the inside of a lid: white and rough where it has grown, and nothing where it
     has not. It grows from the edge of the lid inwards, last over the sleeper's face (`face`, a
     place in the lid's own measurements), with a ragged edge: see `frost`. The kit has no such
@@ -131,9 +131,9 @@ def _rime(stage, name, face):
     grain.inputs["Scale"].default_value = 160.0
     grain.inputs["Detail"].default_value = 2.0
     bump = new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.35
+    bump.inputs["Strength"].default_value = 0.6
     white = new("ShaderNodeBsdfPrincipled")
-    white.inputs["Base Color"].default_value = (0.74, 0.86, 0.95, 1.0)
+    white.inputs["Base Color"].default_value = (*hue, 1.0)
     white.inputs["Roughness"].default_value = 0.42
     white.inputs["Sheen Weight"].default_value = 0.3
     through = new("ShaderNodeBsdfTranslucent")      # frost lets light through it: lit from inside, the lid glows
@@ -146,10 +146,19 @@ def _rime(stage, name, face):
     link(where.outputs["Object"], far.inputs[0])
     link(where.outputs["Object"], thin.inputs["Vector"])
     link(where.outputs["Object"], grain.inputs["Vector"])
+    fine = new("ShaderNodeTexNoise")                # and a finer one, so that its edge is ragged as crystals are
+    fine.inputs["Scale"].default_value = 38.0
+    fine.inputs["Detail"].default_value = 3.0
+    ragged = new("ShaderNodeMath")
+    ragged.operation = "MULTIPLY_ADD"
+    ragged.inputs[1].default_value = 0.14
+    link(where.outputs["Object"], fine.inputs["Vector"])
     link(far.outputs["Value"], spread.inputs[0])
     link(patches.outputs["Fac"], grown.inputs[0])
     link(spread.outputs["Value"], grown.inputs[2])
-    link(grown.outputs["Value"], edge.inputs["Value"])
+    link(fine.outputs["Fac"], ragged.inputs[0])
+    link(grown.outputs["Value"], ragged.inputs[2])
+    link(ragged.outputs["Value"], edge.inputs["Value"])
     link(thin.outputs["Fac"], thick.inputs["Value"])
     link(edge.outputs["Result"], cover.inputs[0])
     link(thick.outputs["Result"], cover.inputs[1])
@@ -157,9 +166,16 @@ def _rime(stage, name, face):
     link(bump.outputs["Normal"], white.inputs["Normal"])
     link(white.outputs["BSDF"], both.inputs[1])
     link(through.outputs["BSDF"], both.inputs[2])
+    shine = new("ShaderNodeEmission")               # and it glows with the strips' light, as frost on a lit window does: `power` sets it
+    shine.name = "Glow"
+    shine.inputs["Color"].default_value = (0.5, 0.88, 1.0, 1.0)
+    shine.inputs["Strength"].default_value = 0.0
+    lit = new("ShaderNodeAddShader")
     link(cover.outputs["Value"], mix.inputs["Factor"])
     link(clear.outputs["BSDF"], mix.inputs[1])
-    link(both.outputs["Shader"], mix.inputs[2])
+    link(both.outputs["Shader"], lit.inputs[0])
+    link(shine.outputs["Emission"], lit.inputs[1])
+    link(lit.outputs["Shader"], mix.inputs[2])
     link(mix.outputs["Shader"], out.inputs["Surface"])
     _grow(m, 1.0)
     return m
@@ -219,7 +235,7 @@ def _hoar(stage, name, wide=1.55, long_=2.0):
 def _grow(material, k):
     """How much of a lid a frost material covers: 1 all of it, 0 none."""
     edge = material.node_tree.nodes["Grown"]
-    at = (1.0 - k) * 2.6 - 0.05
+    at = (1.0 - k) * 2.6 + 0.02
     edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = at - 0.05, at + 0.05
 
 
@@ -324,12 +340,16 @@ def build(stage):
     stage.paint("pod_liner.001", "#9aa3aa", rough=0.85)
     stage.paint("pod_mattress.001", "#a9b0b7", rough=0.9)
     stage.paint("pod_ice.001", "#d8ecf8", rough=0.1)
-    stage.paint("pod_frost.001", world.FROST, rough=0.6)
+    stage.paint("pod_frost.001", "#aebdca", rough=0.7)
     stage.paint("pod_glow.001", "#14242a", rough=0.4, glow="#000000", glows=0.0)
     stage.paint("pod_screen.001", "#05080a", rough=0.15, glow="#000000", glows=0.0)
     stage.paint("pod_led.001", "#0b1114", rough=0.3, glow="#000000", glows=0.0)
     _hoar(stage, "pod_floor_frost.001", wide=1.7, long_=2.2)
-    _grow(_rime(stage, "pod_rime.001", (0.0, -0.82, 0.58)), 1.0)
+    _grow(_rime(stage, "pod_rime.001", (0.0, -0.82, 0.58), hue=(0.42, 0.48, 0.53)), 1.0)
+    # The open ones were opened long ago: the frost has gone from their glass, but for its edges.
+    # Their lids share one mesh with the shut ones, so they take this frost in place of theirs.
+    gone = _rime(stage, "pod_rime_gone", (0.0, -0.82, 0.58), hue=(0.42, 0.48, 0.53))
+    _grow(gone, 0.32)
     dead_pods = []
     for i, ((x, y), turn, opened) in enumerate(DEAD):
         one = dead if i == 0 else _twin(stage, dead, (x, y, 0.0), turn)
@@ -340,6 +360,9 @@ def build(stage):
         lid_of.rotation_euler = (-math.radians(opened), 0.0, 0.0)
         stage.hide(one["pod_crust"], opened > 0)
         stage.hide(one["pod_snow"], opened <= 0)
+        for slot in lid_of.material_slots if opened > 0 else ():
+            if slot.material and slot.material.name.startswith("pod_rime"):
+                slot.link, slot.material = "OBJECT", gone
         dead_pods.append(one)
 
     # ---- light: nearly dark, and cold. A faint light from above, so that the dead pods are
@@ -356,8 +379,8 @@ def build(stage):
                 amber_glow=bpy.data.materials["vault_amber"],
                 vapour=stage.paint("Vapour", "#eaf8ff", rough=0.3, glow="#bff2ff", glows=0.4, see=0.8),
                 pour=stage.place(_pour(stage, "MistPour"), at=(POD[0], POD[1], 0.0)),
-                tub=[stage.place(_layer(stage, "MistTub%d" % i, _stadium(1.98, 1.38)), at=(POD[0], POD[1], z)) for i, z in enumerate(TUB)],
-                fog=[stage.place(_layer(stage, "Fog%d" % i, 3.4 * np.stack([np.cos(a), np.sin(a)], axis=1)), at=(POD[0], POD[1], z))
+                tub=[stage.place(_layer(stage, "MistTub%d" % i, _stadium(1.98, 1.38), shine=0.3), at=(POD[0], POD[1], z)) for i, z in enumerate(TUB)],
+                fog=[stage.place(_layer(stage, "Fog%d" % i, 3.4 * np.stack([np.cos(a), np.sin(a)], axis=1), shine=0.2), at=(POD[0], POD[1], z))
                      for i, z in enumerate(FOG) for a in [np.linspace(0.0, 2 * math.pi, 48, endpoint=False)]],
                 dust=stage.paint("VaultDust", "#cfc8b4", rough=1.0))
     stage.kept["set"] = kept
@@ -382,6 +405,7 @@ def power(stage, k):
     stage.glows(kept["screen"], 0.35 * k)
     stage.glows(kept["leds"], 8.0 * k)
     stage.glows(kept["text"], 5.0 * k)
+    stage.glows(kept["rime"], 0.3 * k)
     for light, full in kept["pod_lights"]:
         stage.lit(light, full * k)
 
@@ -427,10 +451,10 @@ def _glints(n=1200, seed=11):
 
 _THROW = _glints()
 FOG = (0.03, 0.12, 0.24)                    # the heights of the layers of mist on the floor
-TUB = (0.70, 0.80)                          # and of those in the pod, over the rim
+TUB = (0.69, 0.78)                          # and of those in the pod, over the rim
 
 
-def _mist(stage, name, corners, triangles, hangs=False):
+def _mist(stage, name, corners, triangles, hangs=False, shine=0.05):
     """A sheet of mist: pale where it is thick, clear where it is not, in wisps that a 4D noise
     moves through as time goes on. Lying flat, it is thickest in its middle and thins out at a
     distance its "Reach" sets (in metres, about), its wisps spreading as it does; hung (`hangs`,
@@ -476,7 +500,10 @@ def _mist(stage, name, corners, triangles, hangs=False):
     link(down.outputs[0], moved.inputs[1])
     if hangs:
         shape = maths("MULTIPLY", ramp(maths("SUBTRACT", parts.outputs["Z"], reach), 0.0, 0.3),     # down to where it has reached
-                      maths("MULTIPLY", ramp(parts.outputs["Z"], 0.72, 0.6), ramp(parts.outputs["Z"], 0.0, 0.14)))   # not at its top edge, nor on the floor
+                      maths("MULTIPLY", ramp(parts.outputs["Z"], 0.86, 0.76), ramp(parts.outputs["Z"], 0.0, 0.14)))   # not at its top edge, nor on the floor
+        edge_on = new("ShaderNodeLayerWeight")                  # and thinner where we see it edge on, so that it has no outline
+        edge_on.inputs["Blend"].default_value = 0.5
+        shape = maths("MULTIPLY", shape, ramp(edge_on.outputs["Facing"], 0.85, 0.4))
         sample = moved.outputs[0]
     else:
         flat = new("ShaderNodeVectorMath")
@@ -499,7 +526,7 @@ def _mist(stage, name, corners, triangles, hangs=False):
     wisps.inputs["Roughness"].default_value = 0.6
     link(sample, wisps.inputs["Vector"])
     link(drift, wisps.inputs["W"])
-    thick = maths("MULTIPLY", maths("MULTIPLY", shape, ramp(wisps.outputs["Fac"], 0.38, 0.7)), amount)
+    thick = maths("MULTIPLY", maths("MULTIPLY", shape, ramp(wisps.outputs["Fac"], 0.42 if hangs else 0.34, 0.7 if hangs else 0.66)), amount)
     pale = new("ShaderNodeBsdfDiffuse")
     pale.inputs["Color"].default_value = (0.78, 0.9, 0.97, 1.0)
     through = new("ShaderNodeBsdfTranslucent")                  # mist lit from behind glows
@@ -508,12 +535,12 @@ def _mist(stage, name, corners, triangles, hangs=False):
     lit.inputs["Factor"].default_value = 0.4
     link(pale.outputs[0], lit.inputs[1])
     link(through.outputs[0], lit.inputs[2])
-    shine = new("ShaderNodeEmission")                           # and a little of its own, so that it is never black
-    shine.inputs["Color"].default_value = (0.55, 0.85, 1.0, 1.0)
-    shine.inputs["Strength"].default_value = 0.05
+    glow = new("ShaderNodeEmission")                            # and a little of its own, from the strips it pours past
+    glow.inputs["Color"].default_value = (0.55, 0.85, 1.0, 1.0)
+    glow.inputs["Strength"].default_value = shine
     both = new("ShaderNodeAddShader")
     link(lit.outputs[0], both.inputs[0])
-    link(shine.outputs[0], both.inputs[1])
+    link(glow.outputs[0], both.inputs[1])
     mix = new("ShaderNodeMixShader")
     link(thick, mix.inputs["Factor"])
     link(new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
@@ -531,17 +558,18 @@ def _set_mist(stage, sheet, amount, reach, drift, fall=0.0):
     stage.hide(sheet, amount <= 0.0)
 
 
-def _layer(stage, name, outline):
+def _layer(stage, name, outline, shine=0.05):
     """A flat sheet of mist with this outline, its middle at its origin."""
     n = len(outline)
     corners = np.concatenate([[[0.0, 0.0, 0.0]], np.c_[outline, np.zeros(n)]])
-    return _mist(stage, name, corners, [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)])
+    return _mist(stage, name, corners, [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)], shine=shine)
 
 
 def _pour(stage, name):
-    """The sheet that pours down the pod's sides: rings round it, from just outside the rim down
-    to the floor, where it spreads out."""
-    rings = [(0.70, 2.19, 1.59), (0.56, 2.16, 1.56), (0.40, 2.06, 1.46), (0.24, 2.0, 1.42), (0.12, 2.3, 1.75), (0.04, 2.8, 2.25), (0.01, 3.4, 2.9)]
+    """The sheet that pours down the pod's sides: rings round it, from over the rim, curling out
+    over it and down to the floor, where it spreads out."""
+    rings = [(0.84, 1.9, 1.3), (0.8, 2.12, 1.52), (0.72, 2.26, 1.66), (0.56, 2.3, 1.7), (0.40, 2.24, 1.64), (0.24, 2.2, 1.62),
+             (0.12, 2.45, 1.9), (0.04, 2.9, 2.35), (0.01, 3.4, 2.9)]
     n = 64
     corners = np.concatenate([np.c_[_stadium(long_, wide, n), np.full(n, z)] for z, long_, wide in rings])
     triangles = []
@@ -549,7 +577,7 @@ def _pour(stage, name):
         for i in range(n):
             a, b, c, d = r * n + i, r * n + (i + 1) % n, (r + 1) * n + i, (r + 1) * n + (i + 1) % n
             triangles += [[a, c, b], [b, c, d]]
-    return _mist(stage, name, corners, triangles, hangs=True)
+    return _mist(stage, name, corners, triangles, hangs=True, shine=0.3)
 
 
 def vapour(stage, t):
@@ -567,14 +595,14 @@ def vapour(stage, t):
         stage.motes("Vapour", places[there], sizes[there], material=kept["vapour"], turn=_THROW["turn"][there])
     t_ = max(0.0, t)
     on = 1.0 if t >= 0 else 0.0
-    _set_mist(stage, kept["pour"], on * 0.75 * fx.smooth(t, 0.0, 0.5) * (1.0 - fx.smooth(t, 2.5, 4.0)),
-              0.72 - 0.8 * fx.smooth(t, 0.1, 1.6), 5.0 + 0.1 * t_, 0.3 * t_)
-    for i, sheet in enumerate(kept["tub"]):
-        _set_mist(stage, sheet, on * (0.8 - 0.25 * i) * fx.smooth(t, 0.1, 0.6) * (1.0 - fx.smooth(t, 2.0, 4.5)),
+    for i, sheet in enumerate(kept["tub"]):             # a puff in the pod as the lid lifts, that spills out in a second or two
+        _set_mist(stage, sheet, on * (0.55 - 0.2 * i) * fx.smooth(t, 0.0, 0.4) * (1.0 - fx.smooth(t, 1.0, 2.5)),
                   0.95 + 0.25 * i, 7.0 + 2.3 * i + 0.12 * t_)
-    thick = on * fx.smooth(t, 0.3, 1.8) * (1.0 - fx.smooth(t, 5.0, 4.0))
+    _set_mist(stage, kept["pour"], on * 0.8 * fx.smooth(t, 0.2, 0.6) * (1.0 - fx.smooth(t, 3.0, 4.0)),   # over the rim and down
+              0.86 - 0.94 * fx.smooth(t, 0.1, 1.9), 5.0 + 0.1 * t_, 0.3 * t_)
+    thick = on * fx.smooth(t, 0.8, 2.0) * (1.0 - fx.smooth(t, 5.5, 3.5))                                   # and out over the floor
     for i, sheet in enumerate(kept["fog"]):
-        _set_mist(stage, sheet, thick * (0.9 - 0.22 * i), 1.0 + 0.5 * t_ ** 0.8 * (1.0 - 0.25 * i), 3.1 * i + 0.1 * t_)
+        _set_mist(stage, sheet, thick * (0.9 - 0.22 * i), 1.0 + 0.5 * max(0.0, t - 0.5) ** 0.8 * (1.0 - 0.25 * i), 3.1 * i + 0.1 * t_)
 
 
 def door(stage, open_):
@@ -623,13 +651,13 @@ VIEWS = {
                     do=lambda stage, t: _state(stage, frost_=0.8)),
     "face": dict(at=(0.05, -3.2, 2.1), look=(0.0, -2.75, 1.1), lens=45, pao=_lying(),
                  do=lambda stage, t: _state(stage, frost_=0.74)),
-    "wake": dict(at=(0.9, -5.9, 2.0), look=(0.0, -2.6, 1.0), lens=30, pao=dict(acting.clip("sit")(0.0), **PLACES["sit"]),
-                 t=1.6, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
-    "rows": dict(at=(1.4, -5.75, 3.8), look=(-0.2, 1.0, 0.4), lens=22, pao=_lying(),
+    "wake": dict(at=(0.9, -5.6, 1.7), look=(0.0, -2.7, 0.95), lens=30, pao=dict(acting.clip("sit")(0.0), **PLACES["sit"]),
+                 t=2.5, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
+    "rows": dict(at=(1.0, 5.2, 3.3), look=(0.0, -3.0, 0.5), lens=26, pao=_lying(),
                  do=lambda stage, t: _state(stage)),
     "door": dict(at=(0.45, 1.5, 1.35), look=(0.0, 6.5, 2.1), lens=26,
                  pao=dict(arm_l=mf.arm(70, 40, 0, 10), arm_r=mf.arm(70, 40, 0, 10), **PLACES["door"]),
                  do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0, door_=0.5)),
-    "dark": dict(at=(1.4, -5.75, 3.8), look=(-0.2, 1.0, 0.4), lens=22, pao=_lying(),
-                 do=lambda stage, t: _state(stage, power_=0.0)),
+    "dark": dict(at=(-1.3, -5.5, 2.4), look=(0.4, 2.0, 1.0), lens=24, pao=dict(PLACES["aisle"], heading=200.0),
+                 do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0)),
 }

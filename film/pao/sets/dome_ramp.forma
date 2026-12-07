@@ -37,14 +37,17 @@ ramp_plank = plank(box(W, 0.4, 0.07) | bevel(vertical, 0.02))
 ramp_post = wood(cyl(0.05, 1.18, segs=8, z0=-0.12))
 ramp_bracket = wood(box(W + 0.7, 0.14, 0.16, at=(-0.25, 0, -0.3)) | add(box(W * 1.05, 0.1, 0.1, rot=(0, -34, 0), at=(-0.3, 0, -0.95))))
 
-# The fork platform: where the ramp arrives, a deck round the trunk on its +y side, from the ramp's
-# end round to where the hero bridge leaves (dome_bridges.forma) and to the cabin on it
-# (dome_cabins.forma). Its boards are wedges, laid round the trunk's middle at that height.
+# The fork platform: where the ramp arrives (at the azimuth 60), a deck round the trunk on its +y
+# side, round to where the hero bridge leaves (at 100: dome_bridges.forma) and to the cabin on it
+# (dome_cabins.forma). Its boards are wedges, laid round the trunk's middle at that height. Its rail
+# has a gap for the bridge, and stops where the ramp comes up.
 PX = 1.3 * sin(pi * Z1 / H); PY = -0.9 * sin(2 * pi * Z1 / H)       # the trunk's middle at Z1
 PR0 = 3.0; PR1 = 7.0                                               # the deck, from the bark out to its edge
 _board = plank(extrude2d([(PR0, -0.1), (PR1, -0.23), (PR1, 0.23), (PR0, 0.1)], -0.07, 0) | flat())
-inst(_board, at=[(PX, PY, Z1 + 0.035) for k in range(40)], rot=[(0, 0, 30 + 4.0 * k + 0.6 * sin(k * 3.7)) for k in range(40)], group="fork", name="fork_board")
+inst(_board, at=[(PX, PY, Z1 + 0.035) for k in range(33)], rot=[(0, 0, 61 + 4.0 * k + 0.6 * sin(k * 3.7)) for k in range(33)], group="fork", name="fork_board")
 _joist = wood(box(PR1 - PR0 + 0.6, 0.16, 0.22, at=((PR0 + PR1) / 2, 0, -0.15)) | add(box(4.4, 0.12, 0.12, rot=(0, -38, 0), at=(PR0 + 1.7, 0, -1.45))))
-inst(_joist, at=[(PX, PY, Z1) for k in range(7)], rot=[(0, 0, 32 + 25 * k) for k in range(7)], group="fork", name="fork_joist")
-fork_rail = rope(tube([(PX + (PR1 - 0.1) * cos(rad(30 + 158 * i / 59)), PY + (PR1 - 0.1) * sin(rad(30 + 158 * i / 59)), Z1 + 1.0) for i in range(60)], r=0.035, segs=8))
-fork_posts = wood(cyl(0.06, 1.2, segs=8, z0=Z1 - 0.1, at=[(PX + (PR1 - 0.1) * cos(rad(a)), PY + (PR1 - 0.1) * sin(rad(a)), 0) for a in range(34, 190, 13)]))
+inst(_joist, at=[(PX, PY, Z1) for k in range(6)], rot=[(0, 0, 66 + 23.5 * k) for k in range(6)], group="fork", name="fork_joist")
+def rim(a) = (PX + (PR1 - 0.1) * cos(rad(a)), PY + (PR1 - 0.1) * sin(rad(a)), Z1 + 1.0)
+fork_rail = rope(tube([rim(66 + 26 * i / 15) for i in range(16)], r=0.035, segs=8) | add(tube([rim(108 + 82 * i / 39) for i in range(40)], r=0.035, segs=8)))
+def post_at(a) = (PX + (PR1 - 0.1) * cos(rad(a)), PY + (PR1 - 0.1) * sin(rad(a)), 0)
+fork_posts = wood(cyl(0.06, 1.2, segs=8, z0=Z1 - 0.1, at=[post_at(66 + 13 * k) for k in range(3)]) | add(cyl(0.06, 1.2, segs=8, z0=Z1 - 0.1, at=[post_at(108 + 13 * k) for k in range(7)])))
