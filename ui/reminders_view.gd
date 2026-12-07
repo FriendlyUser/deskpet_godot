@@ -37,7 +37,10 @@ extends Control
 ## ([method fit]), and stays fitted as the screen turns. The player can zoom with the buttons at
 ## the top (smaller, bigger, fit), by pinching on a touch screen, or with Ctrl and the mouse wheel;
 ## once they have, the zoom stays as they left it until "Fit". Whatever is still wider than the
-## screen scrolls left and right, as everything scrolls up and down.
+## screen scrolls left and right, as everything scrolls up and down. On a phone a finger scrolls
+## it from wherever it lands, a card, a switch, a button, a drop-down or a list, and a swipe
+## presses, opens and picks nothing (see [method StudioUI.let_fingers_scroll]); only the text and
+## number boxes keep a touch to themselves.
 ##
 ## Everything is kept by the [ReminderBook] of the app's [Reminders], and shows here as soon as
 ## it changes.
@@ -122,6 +125,8 @@ var _scroll: ScrollContainer
 var _content: Control
 # True while the zoom follows the screen (see fit()); false once the player zoomed by hand.
 var _fitting := true
+# True where a finger scrolls the window from wherever it lands (see _build()).
+var _for_fingers := false
 
 var _loading := false
 var _minutes_row: Control
@@ -231,6 +236,16 @@ func _build() -> void:
 	_build_own(right)
 	_build_calendars(right)
 
+	# On a phone (and wherever else the window is a layer over the room) a finger scrolls the
+	# window from wherever it lands, not only from the gaps between the cards.
+	if Platform.inside_window():
+		_for_fingers = true
+		StudioUI.let_fingers_scroll(scroll)
+		# A swipe that starts on a list gives it back the line it had picked (the list picked the
+		# one under the finger as it landed): the colour and the sound shown under the list go
+		# back with it.
+		scroll.scroll_started.connect(_show_looks)
+
 
 # ---- Zooming ------------------------------------------------------------------------------------
 
@@ -276,6 +291,10 @@ func _apply_zoom() -> void:
 	position = Vector2.ZERO
 	scale = Vector2(zoom, zoom)
 	size = _area() / zoom
+	if _for_fingers:
+		# How far a finger may wander before it scrolls is counted in the window's own units,
+		# which are drawn [zoom] times as big: so that it stays the same on the screen.
+		_scroll.scroll_deadzone = roundi(StudioUI.TOUCH_SLOP / zoom)
 	if zoom_label != null:
 		zoom_label.text = "%d%%" % roundi(zoom * 100.0)
 

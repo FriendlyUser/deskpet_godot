@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased: a finger scrolls the phone's Reminders window from anywhere on it
+
+### Fixed
+- **On a phone, a finger scrolls the Reminders window wherever it lands.** It had the Settings
+  page's problem (below): the window is mostly cards, and its cards, the Reminders switch, its
+  buttons (the zoom's − and +, Fit, Close, each day of the calendar), drop-downs and lists all
+  kept a touch to themselves. So a swipe moved the window only from the gaps between the cards,
+  or from its scroll bar: in a phone-sized test (412 by 892, the window fitted to 80%), a touch
+  reached the window at 7% of it. Now those controls pass a touch on, as on the Settings page
+  (`StudioUI.let_fingers_scroll`), and it reaches the window at 96.5% of it. Only the form's two
+  text boxes and three number boxes still keep it.
+- **A swipe changes nothing.** It flips no switch, presses no button, picks no day in the
+  calendar and opens no drop-down. A list (Coming up, Your reminders, Calendars) keeps the line
+  it had picked, and the colour and sound shown under it stay those of that line, not of the
+  line the finger landed on.
+- **A tap may wander as far at any zoom.** Godot counts how far a finger has moved in the
+  window's own units, and the window is zoomed out to fit a phone (and can be zoomed from 50%
+  to 200%). The 8 units a finger may move before a tap becomes a swipe are now 8 on the screen
+  whatever the zoom (10 of the window's units at 80%, 4 at 200%), so a tap that wobbles a
+  little is still a tap when zoomed out.
+
+### Not changed
+- **On a computer**, where the Reminders window is a window of its own, it is built as before:
+  clicks, the mouse wheel, and Ctrl with the wheel do what they did.
+- **Zooming and scrolling sideways.** −, + and Fit zoom as before, and so does a pinch wherever
+  Godot reports one (see "Not fixed"). Zoomed in, the window still scrolls left and right, now
+  from wherever a finger lands.
+- **Text and number boxes.** Godot gives one the keyboard as soon as a finger lands on it (and
+  a number box's arrows count up or down then too), so a swipe that starts on one still does
+  not scroll the window.
+
+### Checked
+- Godot 4.8 RC 2. Ten new checks in the headless suite. Nine are on the phone's window, laid out
+  at 412 by 892 and touched the way Android touches it: a swipe of 150 on the screen that starts
+  on the switch, the + button, a day of the calendar, the blank part of a card, a drop-down or
+  the list of reminders scrolls the window as far each time, and flips, presses, picks and
+  opens nothing; a tap (and one that wanders 7 on the screen) still flips the switch, and a tap
+  picks a day and opens a drop-down; zoomed in to 130%, a swipe to the left from a card scrolls
+  the window sideways; a pinch on a card zooms it; the mouse wheel still scrolls it. The tenth
+  checks that on a computer the window's cards, buttons and lists still keep a click. Without
+  the fix six of the nine fail.
+
+### Not fixed
+- **A pinch does not zoom in the Android app, before or after this change.** Godot for Android
+  reports a pinch as one only when the project setting
+  `input_devices/pointing/android/enable_pan_and_scale_gestures` is on, and this project leaves
+  it off. So on a phone a pinch is just two fingers moving. Since this change both reach the
+  window, which scrolls by their two moves added together: not at all for an even pinch, and
+  following the moving finger when the other is still. −, + and Fit zoom on a phone.
+
+### Not checked
+- **On a real phone, or the emulated one.** The emulated phone's test does not open the
+  Reminders window.
+
 ## Unreleased: a finger scrolls the phone's Settings page from anywhere on it
 
 ### Fixed
