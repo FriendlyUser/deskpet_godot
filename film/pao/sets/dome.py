@@ -16,8 +16,14 @@ faces the tree.
 
 Light: a late, low sun from the left of the door (the film's sun, sky.py), raking through the
 ribs; the Earth's soft blue light from low in the sky ahead (the Earth itself is hidden until a
-shot shows it: see build); thin blue-grey air; and one warm light in the whole dome, the lantern
-at the loft.
+shot shows it: see build); violet-grey air; and one warm light in the whole dome, the lantern at
+the loft.
+
+Colour: the dome is dead, and cold. Ash, bone and slate: the sun comes through the glass a cold
+slate white, the bark is ash grey, the stalks bone white with no yellow in them, the cabins, the
+ramp and the ropes dark ash, the floor ash and silt, the air a dusky violet-grey. Nothing in it
+is warm but the lantern's gold, so that when it blinks on in S04 it is the first warm colour of
+the film. The colours are in PALETTE, below, and build() paints the set with them.
 """
 import math
 
@@ -53,6 +59,30 @@ LAMP = 20.0                       # the lantern's light, in watts, as it burns
 GLASS_GLOWS = 4.0                 # and how brightly its glass shows
 HALO = 0.011                      # how big its glow in the air is: its radius, as a part of the picture's width
 HALO_GLOWS = 2.0                  # and how bright the middle of that glow is
+
+# The dome's colours, as on a screen: cold and dead, so that the lantern's gold is the only warm
+# thing in it. Each material Forma made is painted again with these in build() (a material and
+# the second colour its patches are mottled with), and the floor's colours are in dome_terrain.
+SUN_HUE = "#c9d3e6"               # the low sun, through the glass: a cold slate white
+SUN_STRENGTH = 3.6
+EARTH_FILL = 0.5                  # the Earth's soft blue light from above, cast about by the glass
+AIR = dict(hue="#3e3c4c", start=8.0, depth=100.0, thick=0.5)     # a dusky violet-grey twilight: the far side of the dome steps back into it
+PALETTE = {
+    # the great tree: ash-grey dead wood, paler where it weathered, near black in its splits,
+    # dusted the grey of the valley on top
+    "bark": "#55575b", "bark_pale": world.ASH, "bark_split": "#222428", "bark_dust": "#6c6f74",
+    "tree_vine": ("#3c3f43", None),
+    # the bamboo: bone white, with no yellow in it, and a greyer kind
+    "grove_bone": ("#c8c8c4", "#adaeb0"), "grove_grey": ("#9c9da0", "#87898d"),
+    # the treehouse, the spiral ramp and the bridges: dark ash wood, grey rope
+    "cabin_board": ("#4c4e52", "#5b5d61"), "cabin_plank": ("#47494d", "#55575b"), "cabin_beam": ("#2d2f33", "#393b3f"),
+    "cabin_wood": ("#505256", "#5e6064"), "cabin_rope": ("#74777c", None),
+    "ramp_plank": ("#505256", "#3b3d41"), "ramp_beam": ("#34363a", None), "ramp_rope": ("#74777c", None), "bridge_rope": "#7c7f84",
+    # concrete, stone and steel, weathered grey; the bollards' rust gone to dull dark iron
+    "concrete": "#55575b", "stone": "#686a6e", "steel": "#303338", "valley_rust": ("#393b3f", None),
+    # the door's hazard paint, five thousand years faded: chalky, all but grey, over grime
+    "hazard": ("#8b897f", "#45474b"),
+}
 
 
 def helix(u, d=W / 2, dz=0.0):
@@ -165,11 +195,23 @@ def _material(thing, start):
     raise KeyError("%s has no material called %s" % (thing.name, start))
 
 
+def _repaint(stage, material, hue, patches=None, **mottled):
+    """Paints a material Forma made with a colour of PALETTE: its own colour `hue`, and, if
+    `patches` is given, mottled with that second colour as stage.mottle does (with `mottled`'s
+    scale, stretch and the rest)."""
+    from kit.stage import colour
+    material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = colour(hue)
+    if patches:
+        stage.mottle(material, patches, **mottled)
+    return material
+
+
 def _silt(stage):
     """The valley floor's material: the colours the floor's mesh carries at its corners (see
     dome_terrain.mesh), broken up by drifts of paler dust, with a fine bump of dried silt and long
-    low ripples, which the low sun picks out. It is kept a little dark and warm: lit flat by the
-    sun, ash grey reads as snow."""
+    low ripples, which the low sun picks out. It is kept a little dark: lit flat by the sun, ash
+    grey reads as snow. (It was kept a little warm as well, once; the dome is cold now, and the
+    lantern's gold the only warm thing in it.)"""
     m = stage.paint("dome_silt", world.ASH, rough=1.0)
     tree = m.node_tree
     bsdf = tree.nodes["Principled BSDF"]
@@ -186,10 +228,10 @@ def _silt(stage):
     times = tree.nodes.new("ShaderNodeMix")
     times.data_type, times.blend_type = "RGBA", "MULTIPLY"
     times.inputs["Factor"].default_value = 1.0
-    warm = tree.nodes.new("ShaderNodeMix")
+    warm = tree.nodes.new("ShaderNodeMix")                                     # (no longer warm: a little darker, and grey)
     warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs["Factor"].default_value = 1.0
-    warm.inputs["B"].default_value = (1.0, 0.95, 0.86, 1.0)
+    warm.inputs["B"].default_value = (0.92, 0.92, 0.93, 1.0)
     grain = tree.nodes.new("ShaderNodeTexNoise")
     grain.inputs["Scale"].default_value = 9.0
     grain.inputs["Detail"].default_value = 6.0
@@ -220,9 +262,10 @@ def _silt(stage):
 
 
 def _bark(m):
-    """The great tree's bark, dead five thousand years: grey-brown wood split into long ridges,
+    """The great tree's bark, dead five thousand years: ash-grey wood split into long ridges,
     darker in the splits, bleached paler in broad patches where it weathered most, and dusted the
-    grey of the valley on the tops of its limbs. Its bump is the splits, softer under the dust."""
+    grey of the valley on the tops of its limbs. Its bump is the splits, softer under the dust.
+    No brown is left in it: it is as cold as the rest of the dome (PALETTE)."""
     from kit.stage import colour
     tree = m.node_tree
     bsdf = tree.nodes["Principled BSDF"]
@@ -256,11 +299,11 @@ def _bark(m):
         return n.outputs["Result"]
     up = add("ShaderNodeSeparateXYZ")
     link(add("ShaderNodeNewGeometry").outputs["Normal"], up.inputs["Vector"])
-    wood = mix(ramp(patches.outputs["Factor"], 0.42, 0.62, (0.0, 0.75)), world.BARK, "#8a8277")
-    wood = mix(ramp(splits.outputs["Factor"], 0.5, 0.36), wood, "#2b231d")
+    wood = mix(ramp(patches.outputs["Factor"], 0.42, 0.62, (0.0, 0.75)), PALETTE["bark"], PALETTE["bark_pale"])
+    wood = mix(ramp(splits.outputs["Factor"], 0.5, 0.36), wood, PALETTE["bark_split"])
     # The dust on the tops of the limbs is thin, and fills their splits. Thick and pale, and the
     # splits' bump through it, it read as fur, or snow, from above.
-    wood = mix(ramp(up.outputs["Z"], 0.55, 0.95, (0.0, 0.3)), wood, "#6e6a66")
+    wood = mix(ramp(up.outputs["Z"], 0.55, 0.95, (0.0, 0.3)), wood, PALETTE["bark_dust"])
     link(wood, bsdf.inputs["Base Color"])
     bump = add("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 0.08
@@ -394,7 +437,7 @@ def _bridges(stage, parts):
     """The rope bridges: their ropes drawn from BRIDGES' numbers, their planks, posts and hangers
     laid along them (shapes from dome_cabins.forma, then hidden). Gives what was made."""
     from mathutils import Euler, Vector
-    rope = stage.paint("bridge_rope", "#a8977c", rough=1.0)
+    rope = stage.paint("bridge_rope", PALETTE["bridge_rope"], rough=1.0)
     plank, post, hanger = parts["bridge_plank"], parts["bridge_post"], parts["bridge_hanger"]
     for proto in (plank, post, hanger):
         proto.rotation_mode = "XYZ"
@@ -443,7 +486,6 @@ def _bridges(stage, parts):
 
 
 def build(stage):
-    from kit.stage import colour
     shell = stage.bring(sets.made("pao/sets/shell.forma"))
     door_ = stage.bring(sets.made("pao/props/door.forma"), name="vault_door", at=(0.0, world.DOOR[1], 0.0), turn=180)
     valley = stage.bring(sets.made("pao/sets/dome_valley.forma"))
@@ -470,25 +512,29 @@ def build(stage):
         if name.startswith("glass_"):
             stage.hide(thing)
     steel = _material(shell["rib0_0"], "dome_rib")
-    stage.mottle(steel, "#3a3430", scale=0.6, detail=3, sharp=0.3, rough=0.8)
+    stage.mottle(steel, PALETTE["steel"], scale=0.6, detail=3, sharp=0.3, rough=0.8)
 
-    # Materials: weather on everything.
+    # Materials: weather on everything, and every one of them cold (PALETTE).
     _bark(_material(tree["great_tree"], "tree_bark"))
-    stage.mottle(_material(valley["wing_walls"], "valley_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
-    stage.mottle(_material(valley["stone_a"], "valley_stone"), "#6f6b64", scale=2.5, detail=5, bump=0.4, sharp=0.5)
-    stage.mottle(_material(door_["wall"], "bunker_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
+    _repaint(stage, _material(tree["tree_vines"], "tree_vine"), *PALETTE["tree_vine"])
+    concrete = dict(scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
+    _repaint(stage, _material(valley["wing_walls"], "valley_concrete"), "#74767a", PALETTE["concrete"], **concrete)
+    _repaint(stage, _material(valley["stone_a"], "valley_stone"), "#898b8f", PALETTE["stone"], scale=2.5, detail=5, bump=0.4, sharp=0.5)
+    _repaint(stage, _material(door_["wall"], "bunker_concrete"), "#74767a", PALETTE["concrete"], **concrete)
+    _repaint(stage, _material(valley["wing_posts"], "valley_rust"), *PALETTE["valley_rust"])
     stage.glows(_material(door_["door_lamp"], "warning_lamp"), 0.0)               # the vault's warning lamp is dead
-    # Its yellow paint has had five thousand years: faded, and chipped to the grime. Fresh, it was
-    # a second warm colour in the reveal, beside the lantern's gold.
-    hazard = _material(door_["ramp_rail"], "hazard_yellow")
-    hazard.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = colour("#9a8238")
-    stage.mottle(hazard, "#4a443a", scale=3.0, detail=4, sharp=0.6, rough=0.95)
-    for name, hue in (("grove_bone", "#bab39f"), ("grove_grey", "#9e9a8f")):
-        stage.mottle(_material(grove["grove_tall" if name == "grove_bone" else "grove_mid"], name), hue, scale=3.0, detail=4, stretch=(1, 1, 8), sharp=0.4)
-    stage.mottle(_material(spiral["ramp_plank"], "ramp_plank"), "#3e3226", scale=2.0, detail=5, stretch=(3, 1, 1), sharp=0.45, bump=0.2)
+    # Its yellow paint has had five thousand years: faded to chalk, and chipped to the grime.
+    # Fresh, it was a second warm colour in the reveal, beside the lantern's gold.
+    _repaint(stage, _material(door_["ramp_rail"], "hazard_yellow"), *PALETTE["hazard"], scale=3.0, detail=4, sharp=0.6, rough=0.95)
+    for name, proto in (("grove_bone", "grove_tall"), ("grove_grey", "grove_mid")):
+        _repaint(stage, _material(grove[proto], name), *PALETTE[name], scale=3.0, detail=4, stretch=(1, 1, 8), sharp=0.4)
+    _repaint(stage, _material(spiral["ramp_plank"], "ramp_plank"), *PALETTE["ramp_plank"], scale=2.0, detail=5, stretch=(3, 1, 1), sharp=0.45, bump=0.2)
+    _repaint(stage, _material(spiral["ramp_stringers"], "ramp_beam"), *PALETTE["ramp_beam"])
+    _repaint(stage, _material(spiral["ramp_ropes"], "ramp_rope"), *PALETTE["ramp_rope"])
     cabin = cabins["cabin_0"]
-    for name, hue, grain in (("cabin_board", "#6b5844", (1, 1, 5)), ("cabin_plank", "#5e4d3c", (3, 3, 1)), ("cabin_beam", "#3e3228", (1, 1, 4)), ("cabin_wood", "#6e5843", (1, 1, 4))):
-        stage.mottle(_material(cabin, name), hue, scale=2.0, detail=5, stretch=grain, sharp=0.45, bump=0.15)
+    for name, grain in (("cabin_board", (1, 1, 5)), ("cabin_plank", (3, 3, 1)), ("cabin_beam", (1, 1, 4)), ("cabin_wood", (1, 1, 4))):
+        _repaint(stage, _material(cabin, name), *PALETTE[name], scale=2.0, detail=5, stretch=grain, sharp=0.45, bump=0.15)
+    _repaint(stage, _material(cabins["stairs"], "cabin_rope"), *PALETTE["cabin_rope"])
 
     # The lantern: its flame and its glass show (they light nothing themselves), and a small lamp
     # at the flame gives the light. The lantern casts no shadow, so that its frame does not hold
@@ -499,17 +545,17 @@ def build(stage):
     flame = stage.lamp(at=FLAME, strength=LAMP, colour=world.GOLD, size=0.06, name="LanternLight")
     halo = _halo(stage)
 
-    # Light: the sun, low and hard, through the ribs; the Earth's light, soft and blue, from where
-    # it is in the sky (sky.py) and, cast about by the glass, from above. The Earth itself is not
-    # seen from in here: it is what the film ends on, and it would be a second saturated colour
-    # beside the lantern's gold, which is the only one the dome has. A shot that wants it shows it
-    # (stage.hide(stage.kept["set"]["globe"], False)).
-    sun = stage.sun(at=tuple(100.0 * v for v in SUN), strength=3.2, colour=world.SUNLIGHT, soft=0.5, name="Sun")
+    # Light: the sun, low and hard and cold (SUN_HUE), through the ribs; the Earth's light, soft
+    # and blue, from where it is in the sky (sky.py) and, cast about by the glass, from above. The
+    # Earth itself is not seen from in here: it is what the film ends on, and it would be a second
+    # saturated colour beside the lantern's gold, which is the only one the dome has. A shot that
+    # wants it shows it (stage.hide(stage.kept["set"]["globe"], False)).
+    sun = stage.sun(at=tuple(100.0 * v for v in SUN), strength=SUN_STRENGTH, colour=SUN_HUE, soft=0.5, name="Sun")
     globe = sky.earth(stage, light=0.3)
     stage.hide(globe)
-    earth = stage.sun(at=(0.15, -0.25, 1.0), strength=0.45, colour=world.EARTHLIGHT, soft=120.0, name="Earthfill")
+    earth = stage.sun(at=(0.15, -0.25, 1.0), strength=EARTH_FILL, colour=world.EARTHLIGHT, soft=120.0, name="Earthfill")
     sky.stars(stage, bright=40.0)
-    stage.air("#2a3342", start=14.0, depth=120.0, thick=0.35)
+    stage.air(**AIR)
     stage.bloom(0.4, over=1.2, size=0.6)
     stage.expose(0.3)
     stage.scene.view_layers[0].update()                       # so that where things are can be read, below

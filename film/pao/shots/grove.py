@@ -55,14 +55,62 @@ LOOK = (P[0], P[1], dome.ground(*P) + 1.15)                  # room over his hea
 FOCUS = 4.7                                 # on him: the tree, 26 m off, goes soft
 BLUR = 0.6                                  # wide open: the stalks behind him go soft, and he stands out from them
 
+# The push. Wide and locked off for the juggling, which needs the room over his head; then, from
+# the last catch, the camera comes in on him (and a little round him, so that the bite is seen
+# nearer side on), slowly, for the bite, the crumble and his face, and holds there to the end:
+# his face and his paws, the sit and the look up. It goes round him on an arc, about where he
+# stands, from where the wide camera is to CLOSE: a bearing from him, how far (on the floor), how
+# high over the floor, and the height over his feet that it looks at.
+PUSH = (42, 34)                             # from the frame of the last catch (CATCH3), and over so many frames
+CLOSE = dict(bearing=230.0, far=2.9, high=0.85, look=0.72)
+CLOSE_BLUR = 0.9                            # a little less wide open, close: his paws and his face both sharp
+
+
+def _pivot():
+    """Where he stands for most of the shot (STAND, below), as an array."""
+    return np.array(_along(-0.35))
+
+
+def _polar(eye):
+    """Where a camera is from where he stands: bearing, how far on the floor, how high over it."""
+    d = np.asarray(eye, float) - _pivot()
+    return math.degrees(math.atan2(d[0], d[1])) % 360.0, math.hypot(d[0], d[1]), float(eye[2] - dome.ground(eye[0], eye[1]))
+
+
+def _pushed(f):
+    """How far through the push the camera is at frame f: 0 wide, 1 close; eased in and out."""
+    return fx.smooth(f, PUSH[0], PUSH[1])
+
+
+def _eye_look(k):
+    """The camera's place and what it looks at, k of the way from wide (0) to close (1)."""
+    b0, r0, h0 = _polar(EYE)
+    b1, r1, h1 = CLOSE["bearing"], CLOSE["far"], CLOSE["high"]
+    b = b0 + ((b1 - b0 + 180.0) % 360.0 - 180.0) * k
+    r = r0 + (r1 - r0) * k
+    h = h0 + (h1 - h0) * k
+    piv = _pivot()
+    x, y = piv[0] + r * math.sin(math.radians(b)), piv[1] + r * math.cos(math.radians(b))
+    eye = np.array([x, y, dome.ground(x, y) + h])
+    near = np.array([piv[0], piv[1], piv[2] + CLOSE["look"]])
+    look = np.asarray(LOOK, float) * (1.0 - k) + near * k
+    return eye, look
+
 
 def camera(t):
-    return dict(at=EYE, look=LOOK, lens=LENS, focus=FOCUS, blur=BLUR)
+    k = _pushed(t * 24.0)
+    if k <= 0.0:
+        return dict(at=EYE, look=LOOK, lens=LENS, focus=FOCUS, blur=BLUR)
+    eye, look = _eye_look(k)
+    head = _pivot() + np.array([0.0, 0.0, 0.8])
+    focus = float(np.linalg.norm(head - eye)) - 0.1
+    return dict(at=tuple(float(v) for v in eye), look=tuple(float(v) for v in look), lens=LENS, focus=FOCUS + (focus - FOCUS) * k, blur=BLUR + (CLOSE_BLUR - BLUR) * k)
 
 
-def _ray(x, y, far):
-    """The place `far` metres from the camera that it sees at x, y in its picture (-1 to 1)."""
-    eye, look = np.array(EYE), np.array(LOOK)
+def _ray(x, y, far, eye=EYE, look=LOOK):
+    """The place `far` metres from a camera (the wide one, unless given) that it sees at x, y in
+    its picture (-1 to 1)."""
+    eye, look = np.array(eye, float), np.array(look, float)
     ahead = (look - eye) / np.linalg.norm(look - eye)
     side = np.cross(ahead, (0.0, 0.0, 1.0))
     side /= np.linalg.norm(side)
@@ -189,7 +237,10 @@ def act(t):
     pose["head_yaw"] = pose.get("head_yaw", 0.0) + BITING["head_yaw"] * bitten
     pose["head_nod"] += BITING["head_nod"] * bitten
     wide = fx.smooth(f, CATCH3 + 2, 6) * (1.0 - fx.smooth(f, BITE - 1.5, 1.5))
-    pose["mouth"] = max(pose.get("mouth", 0.0), BITING["mouth"] * bitten + 0.2 * wide)
+    pose["mouth"] = max(pose.get("mouth", 0.0), BITING["mouth"] * bitten + 0.35 * wide)
+    # Wide open, his head goes back a little, over the stalk (see UNDER); in the chomp it comes
+    # down on it.
+    pose["head_nod"] += -6.0 * fx.smooth(f, CATCH3 + 3, 5) * (1.0 - fx.smooth(f, *CHOMP)) + 3.0 * mf.bump(f, BITE - 1.0, 4.0)
     if f >= BITE - 1.5:
         chomp = fx.smooth(f, BITE - 1.5, 1.5)
         pose["mouth"] = pose["mouth"] * (1.0 - chomp) + 0.12 * chomp
@@ -268,6 +319,44 @@ def _held(stage, frame=None, swapped=False):
     return props._held(_Then(*stage.kept["then"][frame], swapped))
 
 
+# As it comes up to his mouth, the stalk is held lower under it than props.grip holds it (props.BITE
+# has its middle 0.075 m under his lips, so that his mouth closes on top of it): seen from in front,
+# a stalk as thick as this one, held there, covers his open mouth, and the bite is not seen. So his
+# mouth opens wide over it, and only in the chomp does it come up into his mouth, as his head comes
+# down on it; by the bite it is where props has it, and where it crumbles from (kept["broke"]).
+UNDER = (0.17, props.BITE[1])               # how far under his lips its middle is while his mouth is open, and as he bites
+CHOMP = (BITE - 3.0, 3.0)                   # the chomp: from when, and over how many frames
+
+
+def _under(f):
+    return UNDER[0] + (UNDER[1] - UNDER[0]) * fx.smooth(f, *CHOMP)
+
+
+def _hold(then, under):
+    """props._held, but with the middle of the stalk `under` metres under his lips (and
+    props.BITE[0] in front of them) when he bites it."""
+    a = props._np(then.socket("palm_l"))[:3, 3]
+    b = props._np(then.socket("palm_r"))[:3, 3]
+    head = props._np(then.socket("head"))
+    bite = props._np(then.socket("lips"))[:3, 3] - head[:3, 1] * props.BITE[0] - head[:3, 2] * under
+    up = props._unit(b - a)
+    off = bite - a
+    near = float(np.linalg.norm(off - (off @ up) * up))
+    biting = 1.0 - fx.smooth(near, 0.04, 0.06)
+    guide = b + (bite - b) * biting
+    up = props._unit(guide - a)
+    foot = guide + up * (props.OVER - props.STALK)
+    floor = float(props._np(then.socket("ground"))[2, 3])
+    lift = floor + 0.1 - foot[2]
+    if lift > 0.0 and up[2] > 0.1:
+        foot = foot + up * (lift / up[2])
+    across = props._unit(np.cross(props._np(then.pao.matrix_world)[:3, 1], up))
+    place = np.eye(4)
+    place[:3, 0], place[:3, 1], place[:3, 2], place[:3, 3] = across, np.cross(up, across), up, foot
+    return dict(at=place, floor=floor, paws=(float((a - foot) @ up), float((b - foot) @ up)),
+                mouth=float((bite - foot) @ up) if biting > 0.5 else None)
+
+
 def _flight(a, b, u, high=0.0, spin=0.0, axis=(0.0, 0.0, 1.0)):
     """The stalk in the air, u of the way (0 to 1) from where it left his paws (a 4 x 4) to where
     they catch it: its middle on an arc `high` over the straight way, turning from the one way
@@ -327,7 +416,8 @@ def _stalk(stage, t):
         facing = math.radians(FACES)
         _put(stage, _flight(_held(stage, THROW)["at"], _held(stage, CATCH3)["at"], u, HIGH, 2 * math.pi, (math.sin(facing), -math.cos(facing), 0.0)))
     elif f < BITE:
-        props.grip(stage, s, t)
+        hold = _hold(_Then(stage.take, props._np(stage.pao.matrix_world)), _under(f))
+        _put(stage, hold["at"], hold, t)
     else:
         props.crumble(stage, s, t - CUES["bite"], held=stage.kept["broke"])
 
@@ -337,7 +427,9 @@ def _stalk(stage, t):
 BEHIND = (-0.3, 0.42, 11.0)                 # the stalks hidden behind him: from and to, across the picture (-1 to 1), and how far off
 STUMP = 0.42                                # how tall the stump is that the stalk is broken from
 LEANS = 22.0                                # and how far the stalk leans out of it, towards his way: broken, and hanging by its splinters
-GOLD = _ray(-0.1, 0.76, 23.0)               # where the gold point is seen: high in the tree behind him, over his head, a little to our left, in the gap behind him
+CLOSE_EYE, CLOSE_LOOK = _eye_look(1.0)       # the camera once it has come in (from frame PUSH[0] + PUSH[1] to the end)
+GOLD_AT = (-0.3, 0.74)                      # where the gold point is seen in that camera's picture: high in the tree behind him, up and to our left of his head
+GOLD = _ray(GOLD_AT[0], GOLD_AT[1], 23.0, CLOSE_EYE, CLOSE_LOOK)
 GOLD_SIZE = 0.032                           # how big its glow is, as a part of the picture's width: soft, but big enough to read on a phone
 KEY = 220.0                                 # the lantern's light on his face, in watts: enough to read as gold on his white, and not as a stain
 MOTES = 260
@@ -435,7 +527,7 @@ def dress(stage):
     kept["broke"] = _held(stage, BITE)
     # The gold point: the lantern's glow, copied to where the camera can see it.
     kept["gold"] = stage.copy(kept["set"]["halo"], at=tuple(GOLD), name="grove_gold")
-    far = float(np.linalg.norm(GOLD - np.array(EYE)))
+    far = float(np.linalg.norm(GOLD - CLOSE_EYE))
     stage.place(kept["gold"], size=GOLD_SIZE * far * 36.0 / LENS)
     # Its light on his face: warm, from high up on our left, the side the gold point is on, and
     # level with him (neither behind him nor in front), so that it lights the face he turns to it.

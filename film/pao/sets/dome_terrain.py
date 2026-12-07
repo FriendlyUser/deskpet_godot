@@ -230,7 +230,8 @@ def mesh():
     """The floor as corners (n, 3), triangles (m, 3) and colours (n, 3), as amounts of light:
     a square grid STEP apart, cut round to the dome. The colours say what the ground is: ash
     silt on the valley floor, a paler crust in the riverbed, dark earth on the risers and the
-    banks, and dark humus round the tree."""
+    banks, and dark humus round the tree. All of them greys, a little cold: nothing in the dome
+    is warm but the lantern's gold (dome.PALETTE)."""
     axis, n = _grid()
     gx, gy = np.meshgrid(axis, axis, indexing="xy")
     p = parts(gx, gy)
@@ -252,16 +253,16 @@ def mesh():
     flat = {k: v.reshape(-1)[used] for k, v in p.items()}
     # What the ground is, place by place, as on a screen; mixed, and then made amounts of light.
     shade = _hue(world.ASH)[None, :] * (0.93 + 0.16 * rough(x / 6.0, y / 6.0, 11)[:, None])
-    fields = _hue("#8c867b")[None, :] * (0.92 + 0.2 * rough(x / 4.0, y / 4.0, 12)[:, None])
+    fields = _hue("#86888c")[None, :] * (0.92 + 0.2 * rough(x / 4.0, y / 4.0, 12)[:, None])
     shade = shade + (fields - shade) * (flat["field"] * 0.8)[:, None]
-    shade = shade + (_hue("#57524c")[None, :] - shade) * (flat["steep"] * 0.75)[:, None]
-    crust = _hue("#b9b2a1")[None, :] * (0.94 + 0.12 * rough(x / 2.0, y / 2.0, 13)[:, None])
+    shade = shade + (_hue("#4f5155")[None, :] - shade) * (flat["steep"] * 0.75)[:, None]
+    crust = _hue("#aaacb0")[None, :] * (0.94 + 0.12 * rough(x / 2.0, y / 2.0, 13)[:, None])
     shade = shade + (crust - shade) * (flat["river"] * 0.85)[:, None]
     humus = _smooth(15.0, 8.0, rr) * 0.7
-    shade = shade + (_hue("#5d5650")[None, :] - shade) * humus[:, None]
+    shade = shade + (_hue("#525458")[None, :] - shade) * humus[:, None]
     dust = _smooth(GROVE_WIDE + 2.5, GROVE_WIDE - 1.0, np.hypot(x - GROVE[0], y - GROVE[1])) * 0.55
-    shade = shade + (_hue("#aaa595")[None, :] - shade) * dust[:, None]
-    shade = shade + (_hue("#7b7a76")[None, :] - shade) * (flat["court"] * 0.6)[:, None]
+    shade = shade + (_hue("#a2a4a8")[None, :] - shade) * dust[:, None]
+    shade = shade + (_hue("#75777b")[None, :] - shade) * (flat["court"] * 0.6)[:, None]
     return corners.astype(np.float32), triangles.astype(np.int32), _linear(np.clip(shade, 0, 1)).astype(np.float32)
 
 
