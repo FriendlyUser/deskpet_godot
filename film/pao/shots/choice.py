@@ -130,9 +130,9 @@ def eyes(t):
 # The set-up of S05, pushing in (s05.hug); and it takes in what he holds: as he lowers the seed
 # from his mouth it backs off, OFF, and tips down with it, DOWN, so that through the hug the
 # whole capsule is in the picture under his chin (pushed in on his face, it fell out of the
-# bottom of the picture, and the hug hugged nothing). As he lifts his head off the glass and turns
-# to the window it tips up with him, so that the pane is whole in the picture before it goes;
-# and it tips down with him again, CURLS, as he folds over the seed, and up as he runs.
+# bottom of the picture, and the hug hugged nothing). It holds that tilt as he lifts his head off
+# the glass and turns to the window; it tips down further, CURLS, as he folds over the seed after
+# the alarm, and back as he runs.
 OFF = 0.3                           # metres further back
 LOW = 0.12                          # and lower
 DOWN = 0.12                         # and how much lower it looks

@@ -10,7 +10,7 @@ SHOTS = (
     "wake",       # S01   75  the counter rolls over to 5,000, and he wakes
     "thaw",       # S02   75  the lid opens; a yawn; his tummy rumbles, and he pats it
     "dome",       # S03   75  the dead dome, and the cracked panel bleeding air
-    "grove",      # S04  135  the bamboo turns to dust; a gold light comes on in the tree
+    "grove",      # S04  135  the bamboo turns to stone ash; a gold light comes on in the tree
     "capsule",    # S05   90  panting from the climb, he finds the capsule and lifts it to his mouth
     "seed",       # S06   60  his breath clears the frost: a seed, asleep for 5,000 years
     "choice",     # S07  195  he closes his mouth and hugs it; the panel bursts
