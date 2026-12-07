@@ -147,7 +147,7 @@ def act(t):
     # alone, turned down to it, seem to look at us: his head does much of the look (s05.gaze),
     # as far as it can without his chin on its ring, and his eyes the rest.
     closes = fx.smooth(t, c["closes"], 1.0)
-    pose["mouth"] = 0.88 * (1.0 - closes)
+    pose["mouth"] = s05.GAPE * (1.0 - closes)
     gulp = mf.kick(t, 2.3, 9.0)
     pose["head_squash"] = 0.04 * gulp
     seed = s05.SEED_HELD + (np.array(s05.own(0.0, BACK - 0.40, 0.48 - props.GRIP + props.SEED)) - s05.SEED_HELD) * lower
@@ -161,7 +161,7 @@ def act(t):
     _add(pose, rumble(t, c["rumble"]))
     flick = mf.hold(t, c["rumble"] + 0.12, c["rumble"] + 0.42, 0.06)
     ly = ly * (1.0 - flick) - 3.0 * flick
-    pose["head_nod"] += 6.0 * flick                          # his eyes are already as far down as they go: his head dips with them
+    pose["head_nod"] += 3.0 * flick                          # his eyes are already as far down as they go: his head dips with them (more, and his lip meets the ring)
 
     # His ears droop as his mouth closes, and come up as he looks at it in his paws.
     droop = fx.smooth(t, c["closes"] + 0.2, 0.8) * (1.0 - fx.smooth(t, 2.55, 0.4))
@@ -244,20 +244,21 @@ def act(t):
     # glass to the burst (shut, the model's mouth smiles); a gasp at the burst, a little open as
     # he curls, open as he runs.
     wary = fx.smooth(t, 5.5, 0.25) * (1.0 - fx.smooth(t, c["crack"], 0.1))
-    pose["mouth"] = 0.88 * (1.0 - closes) + 0.12 * wary + 0.4 * scared + 0.16 * curl * (1.0 - call) + 0.2 * call
+    pose["mouth"] = s05.GAPE * (1.0 - closes) + 0.12 * wary + 0.4 * scared + 0.16 * curl * (1.0 - call) + 0.2 * call
     # His lids: blinks now and then, shut in a smile in the hug, half open as he eyes his belly;
     # wide open once the pane goes, and as he curls.
     calm = 1.0 - max(scared, curl)
     # Seen from below, eyes turned down look at the lens: his upper lids come down with them, as
-    # lids do; and they open from the bliss S05 left them in as he stares at the seed.
-    down = 0.3 * max(0.0, -ly) / 3.0 * (1.0 - turn) * (1.0 - call) + 0.25 * flick
-    dreamy = 0.42 * (1.0 - fx.smooth(t, 0.1, 0.4))
+    # lids do; and his lower lids open from the bliss S05 left them in as he stares at the seed.
+    dreamy = 1.0 - fx.smooth(t, 0.1, 0.4)
+    down = 0.3 * max(0.0, -ly) / 3.0 * (1.0 - turn) * (1.0 - call) * (1.0 - dreamy) + 0.25 * flick
     # In the hug they shut as a smile shuts them, from below: drawn down from above as well, the
     # lids drew two lines across each eye, and it read as a squint.
     smile = on * (1.0 - gone)
-    lid = calm * (1.0 - smile) * max(moves.blinks(t + SINCE, seed=11), 0.5 * sly, down, dreamy)
+    lid = calm * (1.0 - smile) * max(moves.blinks(t + SINCE, seed=11), 0.5 * sly, down, 0.1 * dreamy)
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
-    pose["eyes"] = ((max(lu, lid) * (1.0 - smile), max(ll, smile)), (max(ru, lid) * (1.0 - smile), max(rl, smile)))
+    low = max(smile, s05.BLISS * dreamy)
+    pose["eyes"] = ((max(lu, lid) * (1.0 - smile), max(ll, low)), (max(ru, lid) * (1.0 - smile), max(rl, low)))
     back_ears = 22.0 * max(scared, curl)
     _add(pose, dict(ears=((ears + 8.0 * back_ears / 22.0, ears + back_ears), (ears + 8.0 * back_ears / 22.0, ears + back_ears))))
     return pose

@@ -110,7 +110,9 @@ REACH = dict(arm_l=(33.51, 61.75, 67.0, 20.0, 0.0), arm_r=(24.44, 70.0, 83.62, 2
 OUT = dict(arm_l=(20.51, 55.5, 37.94, 20.0, 0.0), arm_r=(1.56, 67.06, 70.0, 20.0, 0.0))       # on the way to it, open wide, bowed 10 and turned 10
 LIFT = dict(arm_l=(26.56, 70.19, 67.0, 20.0, 0.0), arm_r=(19.19, 74.81, 71.62, 20.0, 0.0))   # lifting it (LIFT_AT), bowed 6 and turned 10
 UP = dict(arm_l=(19.62, 49.37, 67.0, 26.0, 0.0), arm_r=(19.62, 49.37, 67.0, 26.0, 0.0))      # up under his chin (UP_AT), leaning back 2
-TIPPED = 11.0                       # how far his head is tipped back as he holds it there, his mouth wide (S07 begins so)
+TIPPED = 15.0                       # how far his head is tipped back as he holds it there, his mouth open (S07 begins so)
+GAPE = 0.62                         # how wide his mouth is over it: a bite's, as the model bites (wider, with his head back, it is the model's yawn)
+BLISS = 0.55                        # how far his lower lids come up in bliss, his mouth open over it (S07 begins so)
 SEED_ON_TABLE = own(TABLE[0], TABLE[1], TOP + props.SEED)
 SEED_LIFTED = own(LIFT_AT[0], LIFT_AT[1], LIFT_AT[2] - props.GRIP + props.SEED)
 SEED_HELD = own(UP_AT[0], UP_AT[1] + STEP, UP_AT[2] - props.GRIP + props.SEED)
@@ -377,18 +379,20 @@ def act(t):
     pose.update(arms)
     pose["bow"] += 10.0 * out + 7.0 * reach - 11.0 * lift - 8.0 * raise_
     pose["head_nod"] -= 6.0 * out * (1.0 - raise_)
-    # Under his chin, his head tips back and his mouth comes open, as if to drop it in; and it
-    # stays a little tipped back as his mouth goes wide over it, so that from this low camera
-    # the capsule's ring is seen a paw's width under his open mouth. (Level, the ring was in
-    # his mouth in the picture, and it read as a baby's bottle.)
+    # Under his chin, his head tips back and his mouth comes open, waiting for it to drop in, as
+    # the model waits for its food; and it stays tipped back as he opens his mouth over it, so
+    # that from this low camera the capsule's ring is seen under his open mouth. (Level, the
+    # ring was in his mouth in the picture, and it read as a baby's bottle.)
     back = fx.smooth(t, lifts + 0.3, 0.35)
     settle = fx.smooth(t, mouth + 0.02, 0.3)
     pose["head_nod"] -= 14.0 * back * (1.0 - settle) + TIPPED * settle
 
-    # Mouth wide over it, he breathes out; his eyes half shut in bliss. They rolled up as his
-    # head tipped back, and now drift down to the capsule, and stop there.
+    # Mouth open over it, as wide as for a bite, he breathes out; his eyes half shut in bliss,
+    # from below, as a smile shuts them (from above, with his head back and his mouth wide, it
+    # was a yawn). They rolled up as his head tipped back, and now drift down to the capsule,
+    # and stop there.
     gape = fx.smooth(t, mouth - 0.02, 0.2)
-    pose["mouth"] = max(pose.get("mouth", 0.0), 0.3 * back, 0.88 * gape)
+    pose["mouth"] = max(pose.get("mouth", 0.0), 0.3 * back, GAPE * gape)
     bliss = fx.smooth(t, mouth - 0.1, 0.35)
     drift = fx.smooth(t, mouth + 0.15, 0.4)
     roll = fx.smooth(t, lifts + 0.35, 0.3) * (1.0 - drift)
@@ -398,9 +402,9 @@ def act(t):
     # turned down, and not at us.
     follow = 0.3 * max(0.0, -pose["look"][1]) / 3.0
     tired = 0.4 * (1.0 - wide) * hard
-    lid = max(moves.blinks(t, seed=5) * (1.0 - wide), mf.blink(t, 1.02, snap - 0.05), tired, 0.45 * bliss, follow * eyes_on)
+    lid = max(moves.blinks(t, seed=5) * (1.0 - wide), mf.blink(t, 1.02, snap - 0.05), tired, 0.1 * bliss, follow * eyes_on * (1.0 - bliss))
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
-    pose["eyes"] = ((max(lu, lid), max(ll, 0.2 * bliss)), (max(ru, lid), max(rl, 0.2 * bliss)))
+    pose["eyes"] = ((max(lu, lid), max(ll, BLISS * bliss)), (max(ru, lid), max(rl, BLISS * bliss)))
     # A breath held in as he lifts it, and let out over the glass.
     pose["breath"] = pose.get("breath", 0.0) + 0.7 * raise_ * (1.0 - bliss) - 0.3 * bliss
     return pose
