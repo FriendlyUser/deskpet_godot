@@ -33,7 +33,7 @@ TITLES = [
     dict(text="PAO", at=47.25, lasts=2.75, fade=(0.75, 0), font="InterDisplay-ExtraLight.otf",
          size=0.15, spaced=0.62, x=0.25, y=0.36, colour=(246, 244, 238)),
     dict(text="5,000 YEARS ABOVE EARTH", at=47.5, lasts=2.5, fade=(0.75, 0), font="Inter-Light.otf",
-         size=0.03, spaced=0.42, x=0.25, y=0.49, colour=(232, 236, 240)),
+         size=0.03, spaced=0.36, x=0.25, y=0.49, colour=(232, 236, 240)),
 ]
 FADES = (0.0, 0.0)               # a hard open on frame one, and no fade at the end
 GRAIN = 2
