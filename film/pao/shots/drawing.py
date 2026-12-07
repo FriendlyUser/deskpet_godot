@@ -5,9 +5,10 @@ thirds of the frame's height, sharp: a panda in a round helmet holding a green s
 way from him to a little grey pod on legs with a gold lamp on top, the blue Earth above him. The
 camera does not move. Dust streams past it towards the broken corner, and its loose bottom
 corner shivers. The cyan lamp on the helmet's bracket above blinks on the beat (f0, f15), with
-the keepers' tick, and washes over it. The room's red throbs; and at f22 a beam goes across it,
-throwing the shadow of the helmet, swinging in its bracket, over the paper and away up out of
-the frame: where the next shot finds the helmet.
+the keepers' tick, and washes over it. The room's red throbs; and at f25, the drawing clean
+till then, a beam goes across it, throwing the shadow of the helmet, swinging in its bracket,
+over the Earth's side of the paper, clear of the pod and the dotted way, and away up out of
+the frame (f25 to f29): where the next shot finds the helmet.
 
 Cheats, as a cinema cheats. The locker's side is only a few fingers wider than the drawing
 towards the hatch: here a riveted steel plate is put behind the drawing, so that steel fills the
@@ -31,8 +32,8 @@ from ..sets import loft
 
 FRAMES = 30
 SET = "loft"
-CUES = {"tick1": 0.000, "tick2": 0.625, "shadow": 0.917}
-STILLS = (0.0, 0.08, 0.3, 0.625, 0.7, 0.83, 0.917, 1.0, 1.08, 1.2)
+CUES = {"tick1": 0.000, "tick2": 0.625, "shadow": 1.125}
+STILLS = (0.0, 0.08, 0.3, 0.625, 0.7, 0.83, 0.96, 1.04, 1.125, 1.2)
 
 ALARM = 1.625                                # how long the alarm has been on as the shot begins: since S07 f156
 BURST = 1.875                                # and how long since the pane burst: since S07 f150
@@ -82,7 +83,7 @@ def act(t):
 
 # ---------------------------------------------------------------- the dress
 
-CORNER = 0.09                                # how far in from its loose corner the paper bends off the steel, along the slant
+CORNER = 0.055                               # how far in from its loose corner the paper bends off the steel, along the slant: a small dog-ear, tightly curled, as thin paper's is (a wider, gentler curl read as the bevelled edge of a thick card)
 ROWS, COLUMNS = 22, 30
 
 
@@ -263,9 +264,9 @@ def _swing(t):
     """Where the helmet's shadow-thrower is: it swings in on its bracket from below and to our
     right, across the drawing, and away up and out of the frame. As a place along, up and out
     from the drawing's middle."""
-    u = fx.smooth(t, CUES["shadow"] - 0.2, 0.42)
-    along = fx.mix(0.2, -0.06, u) + 0.03 * math.sin(math.pi * u)
-    up = fx.mix(-0.26, 0.36, u)
+    u = fx.smooth(t, CUES["shadow"] - 0.1, 0.22)
+    along = fx.mix(0.24, 0.08, u) + 0.02 * math.sin(math.pi * u)
+    up = fx.mix(-0.22, 0.32, u)
     return along, up
 
 
@@ -296,7 +297,7 @@ def tick(stage, t):
     # The red: the room's throb on the paper, and the beam going over it at the shadow's cue,
     # hard, throwing the helmet across it.
     throb = 0.5 + 0.5 * math.cos(4 * math.pi * (ALARM + t))
-    sweep = mf.bump(t, CUES["shadow"] - 0.28, 0.56)
+    sweep = mf.bump(t, CUES["shadow"] - 0.145, 0.26)
     stage.lit(s["beam"], RED[0] + RED[1] * throb + 200.0 * sweep)
     along, up = _swing(t)
     near = 0.3                                                  # how far out from the paper it swings, of the way to the beam
@@ -307,4 +308,4 @@ def tick(stage, t):
     from mathutils import Vector
     caster.matrix_world = Vector(facing).to_track_quat("Z", "Y").to_matrix().to_4x4()
     caster.location = tuple(where)
-    stage.hide(caster, not (0.55 < t < 1.25))
+    stage.hide(caster, not (0.95 < t < 1.3))

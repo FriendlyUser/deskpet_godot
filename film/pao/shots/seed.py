@@ -96,16 +96,17 @@ FROST = (0.55, 0.3)                 # how much is left round the edges then (as 
 ICE = ("#e8f3ff", 0.35, "#c9d6e2")  # the frost's own light, blue-white, and how much (lit only by the seed in it, it was grey-green grime); and what it lets through
 THAW = 0.6                          # how brightly its edge glints wet as it goes
 # It is crystals, as the pod's frost in S01, not a cloud: veins like the fronds of a fern at two
-# sizes (so many to a metre), over a layer thinner between them (from, to) that they thicken by
-# so much; its edge ragged finely (so many to a metre, by so much), and crisp: half as wide as
-# props makes it (in its measure of how far it has grown).
-CRYSTAL = (60.0, 180.0, (0.6, 0.85), 0.4)
+# sizes (so many to a metre, as many to the picture as the pod's), how thin they are (in the
+# noise's measure), over a layer thinner between them (from, to) that they thicken by so much;
+# its edge ragged finely (so many to a metre, by so much), and crisp: less wide than props makes
+# it (in its measure of how far it has grown).
+CRYSTAL = (22.0, 65.0, 0.08, (0.55, 0.8), 0.5)
 RAGGED = (150.0, 0.12)
 EDGE = 0.012
 STRIP = (0.75, 1.25, 2.4)           # the strip's pulse: dimmest, brightest, and how long a breath takes
 EVERY = 1.25                        # his heart beats every 30 frames, as the score has it (score.py: "his heart, slow")
-BOB = (0.0018, 0.0005)              # how far the capsule lifts on each beat, as his chest does, and how far it drifts (metres)
-GHOST = (0.0, 0.2)                  # how much light his face gives back from the glass, at its palest: frosted (frost mirrors nothing), and clear
+BOB = (0.0025, 0.0005)              # how far the capsule lifts on each beat, as his chest does, and how far it drifts (metres)
+GHOST = (0.0, 0.4)                  # how much light his face gives back from the glass, at its palest: frosted (frost mirrors nothing), and clear
 FACE = (0.3, 0.6)                   # when it begins to show, and how long it takes: from f7 to f22, once the middle is clear
 GLINT = 24.0                        # how bright the lantern's gold is, in the glass: gold, not white
 
@@ -493,12 +494,20 @@ def _ice(stage, capsule):
         link(where, node.inputs["Vector"])
         return node.outputs["Fac"]
 
-    def veins(scale, detail, sharp):
+    def ramp(x, low, high, to_low=0.0, to_high=1.0):
+        node = new("ShaderNodeMapRange")
+        node.inputs["From Min"].default_value, node.inputs["From Max"].default_value = low, high
+        node.inputs["To Min"].default_value, node.inputs["To Max"].default_value = to_low, to_high
+        link(x, node.inputs["Value"])
+        return node.outputs["Result"]
+
+    big, small, thin, (low, high), more = CRYSTAL
+
+    def veins(scale, detail):
         off = maths("ABSOLUTE", maths("SUBTRACT", maths("MULTIPLY", noise(scale, detail), 2.0), 1.0), 0.0)
-        return maths("POWER", maths("SUBTRACT", 1.0, off), sharp)
-    big, small, (low, high), more = CRYSTAL
-    ridge = maths("MAXIMUM", veins(big, 3.0, 6.0), maths("MULTIPLY", veins(small, 2.0, 5.0), 0.75))
-    between = maths("ADD", maths("MULTIPLY", noise(0.4 * big, 1.0), high - low), low)
+        return ramp(off, thin, 0.0)                         # 1 where the noise crosses its middle, 0 a little off it
+    ridge = maths("MAXIMUM", veins(big, 3.0), maths("MULTIPLY", veins(small, 2.0), 0.75))
+    between = ramp(noise(0.4 * big, 1.0), 0.3, 0.7, low, high)
     crystal = maths("MINIMUM", maths("ADD", maths("MULTIPLY", ridge, more), between), 1.0)
     thick = next(l.to_node for l in tree.links if l.from_node.name == "Grown" and l.to_node.bl_idname == "ShaderNodeMath"
                  and l.to_node.operation == "MULTIPLY" and l.to_node.inputs[1].links
@@ -519,7 +528,7 @@ def _ice(stage, capsule):
 HEAD = ((318.0, 225.0), (245.0, 240.0))
 PATCH = ((172.0, 128.0), (50.0, 70.0), 24.0)
 MUZZLE = ((318.0, 330.0), (115.0, 85.0))
-OVER = 0.2
+OVER = 0.12
 
 
 def _over_seed(x, y, soft=14.0):

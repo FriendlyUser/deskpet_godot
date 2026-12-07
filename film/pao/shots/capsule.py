@@ -1,20 +1,27 @@
-"""Panting from the climb, he finds the capsule glowing on its table and lifts it to his mouth.
+"""Panting from the climb, he finds the capsule glowing on its table and brings it up to his mouth, to eat it.
 
 S05. Medium close-up on the loft's "hug" axis (VIEWS["hug"]): Pao behind the capsule's table,
-the seed glowing on it low in the foreground, his face in the lantern's gold, and over his right
-shoulder (our left), through the broken corner, the cracked pane, still. The camera pushes in
-slowly, and goes on pushing through S07, as one set-up: `hug` gives it for both shots.
+the seed glowing on it low in the foreground, his face in a pool of the lantern's gold and the
+room falling away into the dark round him, and over his right shoulder (our left), through the
+broken corner, the cracked pane: a round pane in its ring, its cracks a cold grey star, still.
+The camera pushes in slowly, and goes on pushing through S07, as one set-up: `hug` gives it for
+both shots.
 
 He comes up into the light bent double and panting from the climb, ears flopping; sees the
 seed and stops dead, pupils huge; leans in and sniffs; smacks his lips; lifts the capsule off
-its table in both paws and brings it up under his chin, his head tipped back; and opens his
-mouth wide over it, his breath rolling over the frosted glass, his eyes half shut in bliss.
+its table in both paws and brings it up to his mouth, beside his muzzle, tipped away from him;
+his head bows into it, his mouth opens for a bite an inch from the glass, his breath rolls over
+it, and his eyes are on it, hungry, and still: S06 is what he sees.
 
 The lantern hangs outside the round window, behind the camera, as the set has it: its swing is
-seen as its gold sliding over him (the set's key light is swung with it). The capsule stands at
-the near edge of its table, not in its middle as the set has it, so that his short arms reach it,
-and at his right hand, so that it stands beside his face and not in front of his mouth; and the
-table is lower than the set has it, so that the capsule stands below his face, not across it.
+seen as its gold sliding over him (the set's key light is swung with it, and narrowed to a pool
+on him and the capsule; a gold rim from above and behind edges his ears and shoulders). The
+capsule stands at the near edge of its table, not in its middle as the set has it, so that his
+short arms reach it, and at his right hand, so that it stands beside his face and not in front
+of his mouth; and the table is lower than the set has it, so that the capsule stands below his
+face, not across it. The failing pane is cheated nearer and turned to the camera, so that it is
+whole in the picture (cheat_pane); the drawings on the wall are faded, so that the seed's green
+is the only green; and the dome's air in the gaps is a dim slate, not the set's blue.
 """
 import math
 
@@ -98,24 +105,51 @@ TOP = 0.35
 # The middle of his paws as he holds it up under his chin, from his feet: its top a paw's width
 # under his open mouth (held higher, its little hanger was in his mouth, and it read as a
 # baby's bottle). He steps back from the table with it, STEP, so that it clears the table's
-# edge and he can hold it so low.
+# edge and he can hold it so low. (S05 itself now ends on the bite, BITE_AT, below; S06 holds it
+# here, upright.)
 UP_AT = (0.0, -0.36, 0.58)
 STEP = 0.08
-LIFT_AT = (-0.1, -0.39, 0.62)       # on the way up: lifted clear of the (lowered) table first, and below his face
 
 # His arms, found with the model's own reach (mf.reach) for his paws either side of the glass,
 # started from the arms the shot had when the capsule stood in front of him. Each is (raised,
 # forward, across, bent, rolled); none bends past 26.
 REACH = dict(arm_l=(33.51, 61.75, 67.0, 20.0, 0.0), arm_r=(24.44, 70.0, 83.62, 20.0, 0.0))    # on it at the (lowered) table, bowed 17 and turned 18 to it
 OUT = dict(arm_l=(20.51, 55.5, 37.94, 20.0, 0.0), arm_r=(1.56, 67.06, 70.0, 20.0, 0.0))       # on the way to it, open wide, bowed 10 and turned 10
-LIFT = dict(arm_l=(26.56, 70.19, 67.0, 20.0, 0.0), arm_r=(19.19, 74.81, 71.62, 20.0, 0.0))   # lifting it (LIFT_AT), bowed 6 and turned 10
-UP = dict(arm_l=(19.62, 49.37, 67.0, 26.0, 0.0), arm_r=(19.62, 49.37, 67.0, 26.0, 0.0))      # up under his chin (UP_AT), leaning back 2
-TIPPED = 15.0                       # how far his head is tipped back as he holds it there, his mouth open (S07 begins so)
-GAPE = 0.62                         # how wide his mouth is over it: a bite's, as the model bites (wider, with his head back, it is the model's yawn)
-BLISS = 0.55                        # how far his lower lids come up in bliss, his mouth open over it (S07 begins so)
+GAPE = 0.62                         # how wide his mouth is for the bite: a bite's, as the model bites (wider, it is the model's yawn)
+# The bite (S05 ends, and S07 begins, so): he brings it up to his mouth and holds it there,
+# beside his muzzle on his right (our left), his head bowed into it and his mouth open for a bite
+# an inch from its glass, his eyes fixed on it, hungry. His paws hold it low on its glass, HOLD
+# up it, so that the glass above them is level with his mouth; and it is tipped outwards, TIP,
+# its top away from his face, so that its ring points away from his lips (level, the ring at his
+# lips read as a baby's bottle). His body is turned to it, TURNED; his head bowed into it,
+# BOWED_IN, and turned, TO_IT, on that. (Held up under his chin, his head tipped back and his
+# eyes shut in bliss, it read as awe or a yawn, not as a starving panda about to eat.)
+BITE_AT = (-0.12, -0.34, 0.44)      # the middle of his paws there, from his feet
+HOLD = 0.06
+TIP = 25.0
+TURNED = -12.0
+BOWED_IN = 12.0
+TO_IT = 0.0
+EYES_ON = 2.0                       # his eyes go this much further to it than look_at's: from below, eyes turned down seem to look at us
+BITE = dict(arm_l=(11.68, 32.24, 59.0, 28.0, 0.0), arm_r=(9.68, 49.99, 71.0, 22.0, 0.0))     # found with the model's reach, as the others
+# On the way there: lifted clear of the table, beside his face and not in front of his mouth,
+# held by the middle of its glass and already tipped a little, LIFTED_TIP.
+LIFTED_AT = (-0.15, -0.40, 0.55)
+LIFTED_TIP = 15.0
+LIFTED = dict(arm_l=(27.12, 50.81, 59.0, 28.0, 0.0), arm_r=(20.62, 61.49, 77.12, 28.0, 0.0))   # bowed 6 and turned 10
+BLISS = 0.0                         # how far his lower lids come up in bliss there: none (it is hunger, not bliss)
 SEED_ON_TABLE = own(TABLE[0], TABLE[1], TOP + props.SEED)
-SEED_LIFTED = own(LIFT_AT[0], LIFT_AT[1], LIFT_AT[2] - props.GRIP + props.SEED)
-SEED_HELD = own(UP_AT[0], UP_AT[1] + STEP, UP_AT[2] - props.GRIP + props.SEED)
+
+
+def tipped(z):
+    """A place on the jar's axis, `z` up it from its foot, as he holds it at his mouth: from his feet."""
+    a = math.radians(TIP)
+    return np.array(BITE_AT) + np.array([-math.sin(a), 0.0, math.cos(a)]) * (z - HOLD)
+
+
+SEED_BITE = own(*(tipped(props.SEED) + [0.0, STEP, 0.0]))
+SEED_RAISED = own(LIFTED_AT[0], LIFTED_AT[1], LIFTED_AT[2] - props.GRIP + props.SEED)
+GLASS_BITE = own(*(tipped(0.2) + [0.0, STEP, 0.0]))      # the glass beside his mouth, where his eyes are
 
 
 def on_table(stage, capsule):
@@ -131,6 +165,19 @@ def lower_table(stage):
     from mathutils import Matrix
     table = stage.kept["set"]["loft"]["loft_stand"]
     table.matrix_world = Matrix.Diagonal((1.0, 1.0, TOP / loft.STAND[2], 1.0)) @ table.matrix_world
+
+
+def to_mouth(stage, capsule, k, tip=None):
+    """The capsule in his paws, between them: `k` 0, upright and held GRIP up its glass, as carry
+    holds it; `k` 1, as he holds it at his mouth, HOLD up its glass and tipped outwards, TIP (or
+    by `tip` degrees, if given)."""
+    body = props._np(stage.socket("body"))
+    upright = np.eye(4)
+    upright[:3, :3] = body[:3, :3]
+    middle = 0.5 * (props._np(stage.socket("palm_l"))[:3, 3] + props._np(stage.socket("palm_r"))[:3, 3])
+    put = props._moved(*middle) @ upright @ props._turn(0.0, -(TIP * k if tip is None else tip), 0.0) @ props._moved(0.0, 0.0, -fx.mix(props.GRIP, HOLD, k))
+    capsule["capsule"].matrix_world = props._matrix(put)
+    stage.hide(capsule["capsule"], False)
 
 
 def between(stage, capsule, a, k):
@@ -176,7 +223,7 @@ def cap_ring(stage):
 # The set's cracks glow 2.2: over his shoulder, from S05 to the creak in S07, they were the
 # brightest thing in the picture and took the eye from his face. Here they are a cold
 # grey-white star, CRACKS, until they spread (S07 brings them up to the set's glow).
-CRACKS = 0.35
+CRACKS = 0.18
 # His eyes are painted wet (kit.panda: their "shine"), and from this camera they mirrored the
 # set's big gold key: it filled an eye, and under a shut lid it read as an open eye (in S07's
 # hug, a wink). So here they shine less, GLOSS (the model's is 0.12, its fur 0.85), and not at
@@ -184,9 +231,127 @@ CRACKS = 0.35
 GLOSS = 0.4
 
 
+# They are grey-white until they spread: cold, and still, at about half his face's brightness.
+CRACKS_GREY = "#b9c3cf"
+# The dome's air, as it shows through the gaps between the planks and round the broken corner:
+# the set's blue (BLUE_AIR) glowed in the gaps behind him like strips of neon. Here, until the
+# alarm, it is a dim slate, and the room falls away into the dark round him.
+SLATE = "#323c4e"
+
+
 def cracks(stage, k=0.0):
-    """How brightly the pane's cracks glow: CRACKS at `k` 0, as the set has them at 1."""
-    stage.glows(stage.kept["set"]["cracks"], strength=fx.mix(CRACKS, 2.2, k))
+    """How brightly the pane's cracks glow: CRACKS at `k` 0, as the set has them at 1; and grey,
+    going to the set's white as they spread."""
+    stage.glows(stage.kept["set"]["cracks"], strength=fx.mix(CRACKS, 2.2, k), hue=loft._hex(fx.mix(loft._rgb(CRACKS_GREY), loft._rgb("#f4f8ff"), k)))
+
+
+# ---------------------------------------------------------------- the pane, cheated near
+
+# The pane that fails is far off through the broken corner and nearly edge on to us: as the set
+# has it, it was a ragged sliver cut by the top of the picture, and its burst a change of texture
+# in a corner. For this set-up (S05 and S07) it is cheated nearer and turned to the camera: a
+# round pane in a dark ring, whole over his right shoulder (the upper left of the picture, clear
+# of its top) before it goes; and the set's cracks, frost, shards, jets and mist are made over it
+# as the set makes them over the real one, which is hidden. Its middle; the way into the dome from
+# it (towards the room, and down: it is a roof pane); how big it is, and its ring.
+PANE_AT = (6.819, 6.436, 3.26)
+PANE_IN = (-0.579, -0.527, -0.622)
+PANE_R = 0.55
+RIM = 0.08
+
+
+def pane_frame():
+    """The cheated pane, in the terms loft._pane_frame gives the set's."""
+    inward = np.array(PANE_IN, float) / np.linalg.norm(PANE_IN)
+    across = np.cross(inward, [0.0, 0.0, 1.0])
+    across /= np.linalg.norm(across)
+    up = np.cross(across, inward)
+    a = np.linspace(0.0, 2 * math.pi, 16, endpoint=False)
+    return dict(middle=np.array(PANE_AT, float), inward=inward, across=across, up=up,
+                outline=np.stack([PANE_R * np.cos(a), PANE_R * np.sin(a)], axis=1), inner=0.01)
+
+
+def cheat_pane(stage):
+    """For dress(): hides the set's failing pane and puts the cheated one (pane_frame) in its
+    place, in its ring; the set's cracks, shards, jets and mist are made over it."""
+    kept = stage.kept["set"]
+    stage.hide(kept["pane"])
+    frame = pane_frame()
+    n = 48
+    a = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+
+    def round_(r, out=0.0):
+        return frame["middle"] + frame["inward"] * out + r * (np.cos(a)[:, None] * frame["across"] + np.sin(a)[:, None] * frame["up"])
+    i = np.arange(n)
+    j = (i + 1) % n
+    glass = stage.shape("CapsulePane", np.vstack([frame["middle"], round_(PANE_R)]), np.stack([np.zeros(n, int), 1 + i, 1 + j], axis=1),
+                        material=stage.paint("CapsulePaneGlass", "#0b0f16", rough=0.12, coat=0.6, see=0.55))     # dark glass, the stars faint through it
+    rim = stage.shape("CapsulePaneRim", np.vstack([round_(PANE_R - 0.03, 0.02), round_(PANE_R + RIM, 0.02)]),
+                      np.concatenate([np.stack([i, j, n + j], axis=1), np.stack([i, n + j, n + i], axis=1)]),
+                      material=stage.paint("CapsulePaneRim", "#3a3e44", rough=0.4, metal=0.7))
+    for thing in (glass, rim):
+        thing.visible_shadow = False
+    kept.update(pane=glass, frame=frame, lines=loft._cracks(frame), shards=loft._shards(frame, n=30), jets=loft._jets(frame),
+                puffs=loft._puffs(frame), gust=loft._gust(frame))
+
+
+# ---------------------------------------------------------------- the light on him
+
+# These are the warmest frames of the film. The set's gold at the capsule's table (its key: 35 W,
+# in a cone 62 degrees wide) lit his face near neutral, and the wall behind him as much as him;
+# here it is a pool from above, KEY_HERE watts in a cone KEY_CONE wide, on his head and the
+# capsule, and the room falls away into the dark round it: the lantern's spill through the window
+# and the dome's light from the roof are less (SPILL_HERE, FILL_HERE). A gold rim from above and
+# behind him (RIM_AT) edges his black ears and shoulders against the dark planks.
+KEY_HERE, KEY_CONE = 90.0, 38.0
+SPILL_HERE, FILL_HERE = 40.0, 8.0
+RIM_AT, RIM_LOOK, RIM_HERE = (2.42, 1.42, 1.75), (2.06, 1.3, 0.85), 150.0
+# The seed's green, on his cheek and chin: a small lamp in the glass, as strong as it glows.
+GREEN_LAMP = 0.25
+# The drawings on the wall, faded for this set-up (as much colour as they have, and as bright),
+# so that the seed's green is the only green and nothing outshines his face.
+SOFT = (0.38, 0.7)
+
+
+def warm(stage):
+    """For dress(): the key narrowed, and the rim and the seed's lamp added."""
+    kept = stage.kept["set"]
+    kept["key"].data.spot_size = math.radians(KEY_CONE)
+    kept["rim"] = loft._unseen(stage.spot(at=RIM_AT, look=RIM_LOOK, strength=0.0, colour=world.GOLD, cone=40.0, edge=0.6, size=0.15, name="CapsuleRim"))
+    kept["seed_lamp"] = loft._unseen(stage.lamp(at=(0.0, 0.0, -60.0), strength=0.0, colour=world.GREEN, size=0.03, name="CapsuleSeedLamp"))
+
+
+def light(stage, k, alarm_on=False):
+    """For tick(), after the lantern and the alarm: the lantern's gold here, burning `k`."""
+    kept = stage.kept["set"]
+    stage.lit(kept["key"], KEY_HERE * k)
+    stage.lit(kept["spill"], SPILL_HERE * k)
+    stage.lit(kept["rim"], RIM_HERE * k)
+    if not alarm_on:
+        stage.lit(kept["fill"], FILL_HERE)
+
+
+def seed_lamp(stage, capsule, k):
+    """For tick(), after the capsule is placed: the seed's lamp in its glass, glowing `k`."""
+    m = props._np(capsule["capsule"].matrix_world)
+    stage.kept["set"]["seed_lamp"].location = tuple((m @ np.array([0.0, 0.0, props.SEED, 1.0]))[:3])
+    stage.lit(stage.kept["set"]["seed_lamp"], GREEN_LAMP * k)
+
+
+def soften(stage, things, saturation=SOFT[0], value=SOFT[1]):
+    """For dress(): pictures faded, their colours greyed (`saturation`) and dimmed (`value`)."""
+    for thing in things:
+        tree = thing.active_material.node_tree
+        paper = tree.nodes.get("Picture")
+        if paper is None:
+            continue
+        to = [link.to_socket for link in tree.links if link.from_node == paper and link.from_socket.name == "Color"]
+        hsv = tree.nodes.new("ShaderNodeHueSaturation")
+        hsv.inputs["Saturation"].default_value = saturation
+        hsv.inputs["Value"].default_value = value
+        tree.links.new(paper.outputs["Color"], hsv.inputs["Color"])
+        for socket in to:
+            tree.links.new(hsv.outputs["Color"], socket)
 
 
 def wet(stage, pose):
@@ -229,9 +394,10 @@ def thread(stage, tau, k):
 
 # ---------------------------------------------------------------- his breath
 
-def breath(stage, t, start, n=16, seed=3):
+def breath(stage, t, start, n=16, seed=3, onto=None):
     """A puff of warm breath out of his open mouth, rolling down over the capsule and thinning:
-    soft streaks of the room's mist, from `start` (nothing before it)."""
+    soft streaks of the room's mist, from `start` (nothing before it). With `onto` (a place in
+    the set), it rolls out that way, onto the glass beside his mouth."""
     u = t - start
     if u < 0.0 or u > 1.6 or stage.pao is None:
         loft._nothing(stage, "CapsuleBreath")
@@ -246,7 +412,12 @@ def breath(stage, t, start, n=16, seed=3):
         loft._nothing(stage, "CapsuleBreath")
         return
     # Out and down, to the capsule's top a paw's width below his mouth, and on down its glass.
-    way = ahead[None, :] * rng.uniform(0.35, 0.55, (n, 1)) + np.array([0.0, 0.0, -0.45]) + rng.normal(0.0, 0.08, (n, 3))
+    if onto is None:
+        way = ahead[None, :] * rng.uniform(0.35, 0.55, (n, 1)) + np.array([0.0, 0.0, -0.45]) + rng.normal(0.0, 0.08, (n, 3))
+    else:
+        to = np.asarray(onto, float) - lips
+        to /= np.linalg.norm(to)
+        way = to[None, :] * rng.uniform(0.3, 0.45, (n, 1)) + np.array([0.0, 0.0, -0.15]) + rng.normal(0.0, 0.06, (n, 3))
     slows = (1.0 - np.exp(-2.2 * age)) / 2.2
     at = lips + ahead * 0.03 + way * slows[:, None] + np.array([0.0, 0.0, 0.04]) * age[:, None] ** 2
     size = 0.03 + 0.08 * np.sqrt(age)
@@ -294,6 +465,15 @@ def gaze(pose, target, head=0.3, most=4.0, strong=1.0):
     return dict(head_yaw=seen["head_yaw"], head_nod=nod - over, look=(lx, ly))
 
 
+def eyes_to(pose, target, strong=1.0):
+    """Where his eyes look, to see a place in the set, with his head as `pose` has it already
+    turned (head_yaw, on his twist) and nodded: gives look."""
+    seen = moves.look_at(dict(pose, head_yaw=0.0, head_nod=0.0), tuple(target), head=0.0)
+    lx = seen["look"][0] - 0.07 * (pose.get("head_yaw", 0.0) + pose.get("twist", 0.0))
+    ly = seen["look"][1] + 0.07 * pose.get("head_nod", 0.0)
+    return tuple(max(-3.0, min(3.0, v * strong)) for v in (lx, ly))
+
+
 def act(t):
     sees, sniff, smack, lifts, mouth = CUES["sees"], CUES["sniff"], CUES["smack"], CUES["lifts"], CUES["mouth"]
 
@@ -309,7 +489,7 @@ def act(t):
     _add(pose, pant(t, hard + soft))
 
     # He turns to it, at his right hand: his body as he leans in to sniff, and more as he
-    # reaches for it; and back square to us as he brings it up under his chin.
+    # reaches for it; and back towards us as he lifts it, and turned to it, TURNED, at his mouth.
     reach = fx.smooth(t, lifts + 0.05, 0.2)
     lift = fx.smooth(t, lifts + 0.24, 0.22)
     raise_ = fx.smooth(t, lifts + 0.42, 0.33)
@@ -323,7 +503,7 @@ def act(t):
     # of it, turned and nodded to it, and his eyes go further than look_at's.
     eyes_on = fx.smooth(t, sees - 0.05, 0.1)
     head_on = fx.smooth(t, sees, 0.3)
-    seed = SEED_ON_TABLE + (SEED_LIFTED - SEED_ON_TABLE) * lift + (SEED_HELD - SEED_LIFTED) * raise_
+    seed = SEED_ON_TABLE + (SEED_RAISED - SEED_ON_TABLE) * lift + (SEED_BITE - SEED_RAISED) * raise_
     # Under his chin it is too near for his head to go down to it: his chin would be on it.
     watch = gaze(pose, seed, head=0.6, most=fx.mix(16.0, 2.0, raise_), strong=1.8)
     nose = gaze(pose, seed, head=0.85, most=20.0, strong=1.8)
@@ -336,7 +516,7 @@ def act(t):
     # His face: wonder at the seed, then hungry, until his mouth opens over it.
     wide = fx.smooth(t, sees, 0.3)
     pose = moves.face(pose, "wonder", wide * (1.0 - fx.smooth(t, sniff, 0.4)))
-    pose = moves.face(pose, "hungry", fx.smooth(t, sniff, 0.4) * (1.0 - fx.smooth(t, mouth, 0.2)))
+    pose = moves.face(pose, "hungry", fx.smooth(t, sniff, 0.4))
 
     # Stopped dead: a start, eyes wide, pupils huge (the seed's green in them), ears up. His
     # pupils come back to their size as he leans in to it: as big as his eyes, they cannot be
@@ -344,7 +524,7 @@ def act(t):
     start = mf.kick(t, sees, 7.0)
     pose["head_nod"] -= 4.0 * start
     pose["squash"] = pose.get("squash", 0.0) - 0.03 * start
-    pose["pupil"] = 1.05 + 0.45 * wide * (1.0 - fx.smooth(t, sniff - 0.25, 0.4))
+    pose["pupil"] = 1.05 + 0.22 * wide * (1.0 - fx.smooth(t, sniff - 0.25, 0.4))      # huge, they could not be seen to point down at it
     _add(pose, dict(ears=((-10.0 * wide, -8.0 * wide), (-10.0 * wide, -8.0 * wide))))
 
     # He leans in to it, his nose down to its glass, and sniffs: three quick sniffs, his nose
@@ -370,43 +550,34 @@ def act(t):
 
     # The lift: his paws open wide and go out to the capsule, and close on it either side of its
     # glass as he bends and turns to it, his chin up a little so we keep his face; he lifts it
-    # clear of the table, and brings it in and up under his chin, leaning back.
+    # clear of the table, and brings it up to his mouth, his body turning to it.
     out = fx.smooth(t, lifts - 0.02, 0.12)
     arms = {}
     for side in ("arm_l", "arm_r"):
         a = mf.mix(mf.mix(mf.REST, OUT[side], out), REACH[side], reach)
-        arms[side] = mf.mix(mf.mix(a, LIFT[side], lift), UP[side], raise_)
+        arms[side] = mf.mix(mf.mix(a, LIFTED[side], lift), BITE[side], raise_)
     pose.update(arms)
-    pose["bow"] += 10.0 * out + 7.0 * reach - 11.0 * lift - 8.0 * raise_
+    pose["bow"] += 10.0 * out + 7.0 * reach - 11.0 * lift - 2.0 * raise_
     pose["head_nod"] -= 6.0 * out * (1.0 - raise_)
-    # Under his chin, his head tips back and his mouth comes open, waiting for it to drop in, as
-    # the model waits for its food; and it stays tipped back as he opens his mouth over it, so
-    # that from this low camera the capsule's ring is seen under his open mouth. (Level, the
-    # ring was in his mouth in the picture, and it read as a baby's bottle.)
-    back = fx.smooth(t, lifts + 0.3, 0.35)
-    settle = fx.smooth(t, mouth + 0.02, 0.3)
-    pose["head_nod"] -= 14.0 * back * (1.0 - settle) + TIPPED * settle
-
-    # Mouth open over it, as wide as for a bite, he breathes out; his eyes half shut in bliss,
-    # from below, as a smile shuts them (from above, with his head back and his mouth wide, it
-    # was a yawn). They rolled up as his head tipped back, and now drift down to the capsule,
-    # and stop there.
+    pose["twist"] += TURNED * raise_
+    # At his mouth: his head bows into it and turns to it, his eyes fixed on its glass, and his
+    # mouth opens wide for a bite, an inch from it. He leans in a hair more, and is still: S06,
+    # what he sees, follows on that look.
+    near = fx.smooth(t, lifts + 0.45, 0.35)
+    pose["head_nod"] = fx.mix(pose["head_nod"], BOWED_IN, near) + 2.0 * fx.smooth(t, mouth + 0.15, 0.45)
+    pose["head_yaw"] = fx.mix(pose["head_yaw"], TO_IT, near)
+    pose["look"] = fx.mix(pose["look"], eyes_to(pose, GLASS_BITE, strong=EYES_ON), near)
     gape = fx.smooth(t, mouth - 0.02, 0.2)
-    pose["mouth"] = max(pose.get("mouth", 0.0), 0.3 * back, GAPE * gape)
-    bliss = fx.smooth(t, mouth - 0.1, 0.35)
-    drift = fx.smooth(t, mouth + 0.15, 0.4)
-    roll = fx.smooth(t, lifts + 0.35, 0.3) * (1.0 - drift)
-    lx, ly = pose["look"]
-    pose["look"] = (lx * (1.0 - roll), fx.mix(ly, 1.0, roll))
+    pose["mouth"] = max(pose.get("mouth", 0.0), 0.25 * near, GAPE * gape)
     # His upper lids follow his eyes down, as lids do: from below, that is what says they are
     # turned down, and not at us.
     follow = 0.3 * max(0.0, -pose["look"][1]) / 3.0
     tired = 0.4 * (1.0 - wide) * hard
-    lid = max(moves.blinks(t, seed=5) * (1.0 - wide), mf.blink(t, 1.02, snap - 0.05), tired, 0.1 * bliss, follow * eyes_on * (1.0 - bliss))
+    lid = max(moves.blinks(t, seed=5) * (1.0 - wide), mf.blink(t, 1.02, snap - 0.05), tired, follow * eyes_on)
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
-    pose["eyes"] = ((max(lu, lid), max(ll, BLISS * bliss)), (max(ru, lid), max(rl, BLISS * bliss)))
-    # A breath held in as he lifts it, and let out over the glass.
-    pose["breath"] = pose.get("breath", 0.0) + 0.7 * raise_ * (1.0 - bliss) - 0.3 * bliss
+    pose["eyes"] = ((max(lu, lid), ll), (max(ru, lid), rl))
+    # A breath held in as he lifts it, and let out, hungrily, as his mouth opens on it.
+    pose["breath"] = pose.get("breath", 0.0) + 0.7 * raise_ * (1.0 - gape) - 0.3 * gape
     return pose
 
 
@@ -420,6 +591,9 @@ def dress(stage):
     # The group portrait of the keepers is the one that tears loose in S07 and goes past the
     # lens: it hangs behind the camera, not on this wall (there is only one of it).
     stage.hide(kept["drawings"][0][0])
+    soften(stage, [thing for thing, _ in kept["drawings"][1:]])
+    cheat_pane(stage)
+    warm(stage)
     for name, material in (("CapsuleThread", stage.thing("LoftJet").active_material), ("CapsuleBreath", kept["mist"])):
         thing = stage.shape(name, np.zeros((3, 3)) + [0.0, 0.0, -60.0], np.array([[0, 1, 2]]), material=material)
         thing.visible_shadow = False
@@ -429,6 +603,8 @@ def tick(stage, t):
     capsule = stage.kept["set"]["capsule"]
     lantern(stage, 1.0, swing(t))
     loft.alarm(stage, -1.0)
+    loft._air(stage, hue=SLATE)
+    light(stage, 1.0)
     loft.crack(stage, 0.3)
     cracks(stage)
     loft.burst(stage, -1.0)
@@ -442,12 +618,15 @@ def tick(stage, t):
     table = on_table(stage, capsule)
     held = fx.smooth(t, CUES["lifts"] + 0.24, 0.14)
     if held > 0.0:
-        props.carry(stage, capsule, "up", t)
+        raised = fx.smooth(t, CUES["lifts"] + 0.42, 0.33)
+        to_mouth(stage, capsule, raised, tip=LIFTED_TIP * fx.smooth(t, CUES["lifts"] + 0.24, 0.22) * (1.0 - raised) + TIP * raised)
         between(stage, capsule, table, held)
     props.frost(stage, capsule, k=1.0)
     props.readout(stage, capsule, k=1.0)
     # It glows up as he sees it (the first green in the film, on his face from below).
-    props.glow(stage, capsule, k=1.7 + 0.3 * fx.smooth(t, CUES["sees"] - 0.1, 0.5))
+    glows = 1.7 + 0.3 * fx.smooth(t, CUES["sees"] - 0.1, 0.5)
+    props.glow(stage, capsule, k=glows)
+    seed_lamp(stage, capsule, glows)
     thread(stage, t, 1.0)
-    breath(stage, t, CUES["mouth"] + 0.05)
+    breath(stage, t, CUES["mouth"] + 0.05, onto=GLASS_BITE)
     wet(stage, act(t))

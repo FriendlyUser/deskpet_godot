@@ -552,17 +552,20 @@ def _crumble(stage, s, t, hold):
 
 BEHIND = (-0.3, 0.42, 11.0)                 # the stalks hidden behind him: from and to, across the picture (-1 to 1), and how far off
 CLOSE_BEHIND = (-0.45, 0.45)                # and from and to across the picture once the camera has come in
+NEAR = (0, 12, 23)                          # the stalks nearest the lens, at the edges of the wide picture (with the set's hero stalk): in shadow
 STUMP = 0.42                                # how tall the stump is that the stalk is broken from
 LEANS = 22.0                                # and how far the stalk leans out of it, towards his way: broken, and hanging by its splinters
 CLOSE_EYE, CLOSE_LOOK = _eye_look(1.0)       # the camera once it has come in (from frame PUSH[0] + PUSH[1] to the end)
 GOLD_AT = (-0.3, 0.74)                      # where the gold point is seen in that camera's picture: high in the tree behind him, up and to our left of his head
-GOLD = _ray(GOLD_AT[0], GOLD_AT[1], 23.0, CLOSE_EYE, CLOSE_LOOK)
+GOLD = _ray(GOLD_AT[0], GOLD_AT[1], 19.5, CLOSE_EYE, CLOSE_LOOK)     # in front of the great tree's trunk (21 m off there), which is dark behind it
 GOLD_SIZE = 0.018                           # how big its glow is (its ball's radius), as a part of the picture's width
-GOLD_GLOWS = (2.5, 40.0)                    # how bright its soft glow is, and its middle: a small hot point, which the bloom spreads
-KEY_FROM = (262.0, 42.0, 3.0)               # where its light on him comes from: a bearing from his head, how high (degrees), how far (metres)
-KEY = 330.0                                 # and how strong it is, in watts: bright enough that his white face is lit gold, not stained brown
-KEY_SPOT = (36.0, 0.9, 0.8)                 # its cone (degrees), how soft its edge is, and how big the light is: a soft pool of it
-CATCH = (40.0, 1.5, 0.3)                    # the gold in his eyes: watts, how far off, how far over each eye's middle the glint is
+GOLD_GLOWS = (7.0, 112.0)                   # how bright its soft glow is, and its middle: a small hot point, which the bloom spreads
+KEY_FROM = (262.0, 55.0, 3.0)               # where its light on him comes from: a bearing from his head, how high (degrees), how far (metres)
+KEY = 900.0                                 # and how strong it is, in watts: bright enough that his white face glows, and is not stained brown
+KEY_HUE = "#ffc878"                         # its colour: the lantern's gold (world.GOLD), as a bright light of it is on white
+KEY_SPOT = (24.0, 0.9, 0.8)                 # its cone (degrees), how soft its edge is, and how big the light is: a soft pool on his head
+CATCH = (150.0, 1.5, 0.0)                   # the gold in his eyes: watts, how far off, how far over each eye's middle the glint is
+COLD_GLINT = 108                            # from this frame on, the Earth's light (sky.earth's) is not seen in his eyes: only the gold
 MOTES = 260
 PUFF = 220                                  # the dust he raises as he sits
 SITS = _at(SAT)                             # when he lands
@@ -743,6 +746,20 @@ def _behind_him(stage):
                 break
 
 
+def _in_shadow(stage, things):
+    """Puts things out of the sun (light linking), as if in the shadow of the stalks about them:
+    the stalks nearest the lens, big, soft and as pale as he is, drew the eye from him; dark,
+    they frame him."""
+    import bpy
+    shaded = bpy.data.collections.new("grove_shaded")
+    for thing in things:
+        for part in [thing] + list(thing.children_recursive):
+            shaded.objects.link(part)
+    for one in shaded.collection_objects:
+        one.light_linking.link_state = "EXCLUDE"
+    stage.kept["set"]["sun"].light_linking.receiver_collection = shaded
+
+
 def dress(stage):
     kept = stage.kept
     grove = kept["set"]["grove"]
@@ -750,6 +767,7 @@ def dress(stage):
     for i in (42, 111):
         stage.hide(kept["set"]["stalks"][i])
     _behind_him(stage)
+    _in_shadow(stage, [kept["set"]["stalks"][i] for i in NEAR] + [kept["set"]["hero"]])
     # The stump, and the stalk broken from it.
     foot, kept["on_stump"] = _stump_place()
     stump = stage.copy(grove["grove_stump"], at=tuple(foot), turn=(0.0, 0.0, 40.0), size=(1.25, 1.25, STUMP / 2.25), name="grove_his_stump")
@@ -772,16 +790,23 @@ def dress(stage):
     # as gold and not as a brown stain (a dim gold on white is a tan). It falls on his head and
     # shoulders and a pool round him, and the cold light still shapes the rest of him.
     at, head = _key_place()
-    kept["key"] = stage.spot(at=tuple(at), look=tuple(head), strength=0.0, colour=world.GOLD, cone=KEY_SPOT[0], edge=KEY_SPOT[1],
+    kept["key"] = stage.spot(at=tuple(at), look=tuple(head), strength=0.0, colour=KEY_HUE, cone=KEY_SPOT[0], edge=KEY_SPOT[1],
                              size=KEY_SPOT[2], name="GroveKey")
     # And a glint of it in each of his eyes: lights that only glossy rays see (no light on his
-    # fur, no shadow), placed each frame so that they glint in his eyes (see _catches).
+    # fur, no shadow), placed each frame so that they glint in his eyes (see _catches), and that
+    # light nothing but him (light linking: on the floor they would shine as a gold smear).
+    import bpy
+    kept["glinted"] = bpy.data.collections.new("grove_glinted")
     kept["catch"] = []
     for i in range(2):
         glint = stage.lamp(at=tuple(head), strength=0.0, colour=world.GOLD, size=0.02, name="GroveGlint%d" % i)
         for way in ("visible_diffuse", "visible_transmission", "visible_volume_scatter"):
             setattr(glint, way, False)
+        glint.light_linking.receiver_collection = kept["glinted"]
         kept["catch"].append(glint)
+    # The Earth's light, blue, glints in his far eye as he turns up to the gold (and is the cold
+    # highlight there): from just before the gold comes on, it no longer glints in anything.
+    kept["earthlight"] = stage.thing("Earthlight")
     kept["dust"] = _motes_material(stage, "grove_dust", "#b4b0a6")
     kept["puff"] = props._chalky(stage.paint("grove_puff", world.ASH, rough=1.0), world.ASH, see=0.35, soft=True)
     kept["puffs"] = fx.burst(PUFF, 9, (STAND[0], STAND[1], STAND[2] + 0.06), speed=0.7, up=0.12, spread=(0.22, 0.22, 0.02),
@@ -794,9 +819,12 @@ def tick(stage, t):
     dome.lantern(stage, gold)               # 0 until the first blink: no gold before it
     kept["gold"].active_material.node_tree.nodes["Strength"].inputs[1].default_value = GOLD_GLOWS[0] * gold
     stage.lit(kept["key"], KEY * gold)
+    if stage.pao is not None and stage.pao.name not in kept["glinted"].objects:
+        kept["glinted"].objects.link(stage.pao)
     for glint, at in zip(kept["catch"], _catches(stage) if gold > 0.0 else ((0.0, 0.0, -60.0),) * 2):
         glint.location = tuple(at)
         stage.lit(glint, CATCH[0] * gold)
+    kept["earthlight"].visible_glossy = t * 24.0 < COLD_GLINT
     _stalk(stage, t)
     # Dust hanging in the air of the clearing.
     low = (STAND[0] - 2.2, STAND[1] - 2.2, STAND[2] + 0.1)

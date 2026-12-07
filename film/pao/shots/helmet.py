@@ -1,55 +1,60 @@
-"""Pao pulls the helmet down one-pawed, wriggles and hops it on, breathes, slaps the airlock's button, braces as the last air rushes up and out, and in the silence steps up towards the stars.
+"""Pao runs in under the helmet, pulls it down one-pawed, wriggles and hops it on, breathes, slaps the airlock's button, braces as the last air rushes up and out, and in the silence steps up towards the stars.
 
-S09. Medium wide and low, from the deck's back corner by the locker, looking across the deck
-and up: Pao under the helmet, which hangs in a ring bracket in the mouth of Airlock 00 just over
-his head, PAO stencilled on its collar towards us and a small cyan lamp blinking on the bracket;
-the iris over him and to the right; between them, a big yellow button on a post, glowing, on the
-plate inside the yellow ring; beyond, hung under the hatch's ring to the right of the helmet, a
-gauge: DOME AIR 06. The keepers' drawing is on the locker's side at the left edge of the frame,
-where his eyes are as the shot begins.
+S09. Wide and low, from the deck's far corner back past the locker, looking across the deck and
+up, the whole iris over him: Pao under the helmet, which hangs in a ring bracket in the mouth of
+Airlock 00 just over his head, PAO stencilled on its collar towards us and a small cyan lamp
+blinking on the bracket; the iris over him and to the right; between them, a big yellow button
+on a post, glowing, on the plate inside the yellow ring; beyond, hung under the hatch's ring to
+the right of the helmet, a gauge: DOME AIR 06. The keepers' drawing is on the locker's side, to
+the left of the helmet.
 
-His eyes go up from the drawing to the helmet and his name. His free paw goes up to the pull
-tab on its rim and tugs, twice, leaning back one-armed, eyes screwed up (05). It gives, drops and
-jams on his ears, crooked; he wriggles his head, his free arm paddling, crouches, hops, and it
-pops down, and his ears spring up inside the glass. The latches snap shut, the cyan readout
-flickers on and lights his face from under it (04), and he takes one enormous breath, that fogs
-the glass and clears, and blinks slowly. He looks down at the seed, hugs it tighter, turns to
-the post and walks two steps to it, squaring up to us again as he goes, his free paw swinging
-out and up at his side and held there a moment; it comes down flat on the button, which throbs
-as it waits, flares white and goes out. The iris winds open and he looks up into it, startled;
-the last air rushes past him and up and out, dust and all; he screws his eyes shut, gasping,
-chin tucked, ears blown back, and braces, both arms round the seed, as the gauge runs down to
-00 and goes dark, and the lantern's glow from the room below goes out. Then nothing moves but
-the red light; frost creeps over the blades, and there are stars through the iris. A beat into
-the silence his eyes open, wide, on them. His breath comes back; he lifts a foot and steps up,
-and the step does not come down: he floats slowly up towards the iris, leaning after his foot,
-looking down for the deck. The camera is still until he starts for the post (f92); then it
-pushes slowly in towards the iris, and up, to the end: creeping off, so that the slap and the
-brace are seen whole, and still going as he floats up into the frame.
+He comes in from our right, where S07 sent him, the seed clamped to his chest in both arms,
+braking hard, and his feet come down under the helmet as he turns to us, panting, his ears back.
+Settled, his eyes go to the drawing, and up from it to the helmet and his name. His free paw
+goes up to the pull tab on its rim and tugs, twice, leaning back one-armed, eyes screwed up
+(05). It gives, drops and jams on his ears, crooked; he wriggles his head, his free arm
+paddling, crouches, hops, and it pops down, and his ears spring up inside the glass. The latches
+snap shut, the cyan readout flickers on and lights his face from under it (04), and he takes one
+enormous breath, that fogs the glass and clears, and blinks slowly. He looks down at the seed,
+hugs it tighter, turns to the post and walks two steps to it, squaring up to us again as he
+goes, his free paw swinging out and up at his side and held there a moment; it comes down flat
+on the button, which throbs as it waits, flares white and goes out. The iris winds open and he
+looks up into it, startled; the last air rushes past him and up and out, dust and all; he screws
+his eyes shut, gasping, chin tucked, ears blown back, and braces, both arms round the seed, as
+the gauge runs down to 00 and goes dark, and the lantern's glow from the room below goes out.
+Then nothing moves but the red light; frost creeps over the blades, and there are stars through
+the iris. A beat into the silence his eyes open, wide, on them. His breath comes back; he lifts
+a foot and steps up, and the step does not come down: he hangs a beat on it, his eyes going down
+for the deck, and then floats slowly up towards the iris, leaning after his foot. The camera
+does not move: the whole iris is over him, shut as he slaps the button and winding open as the
+S01 lid did, and his feet are on the deck at the bottom of the frame for the step that does not
+come down; he rises into a held frame.
 
 Cheats, as a cinema cheats. The iris's blades are set a third of a metre higher up its throat
 than the hatch has them, so that the helmet can hang over his head inside its mouth (the deck is
 too low under the hatch for a helmet over a panda). His paw cannot reach over his head, so the
 helmet has a pull tab, hanging from its rim to where his paw does reach; it winds back into the
 collar once the helmet is on. The gauge is the shot's own, hung under the hatch's ring where the
-camera sees it past the iris and clear of his helmet. The deck is too small to stand back far
-enough for the 35 mm the story asks for: the lens is a 22, kept low and level enough that the
-room does not bend. The drawing is just inside the frame's left edge, not out of it: the deck
-is too narrow to lose it and keep him, the helmet and the iris. A soft red fill, the colour of
-the room's red thrown back, comes from our side, so that his face reads in the dark. The
-button is no higher than his paw, at his side, as far out as his short arm reaches: the
+camera sees it past the iris and clear of his helmet, and made big enough to read. The deck is
+too small to stand back far enough for the 35 mm the story asks for: the lens is a 21, from back
+past the locker, beyond the deck's corner, kept low so that the whole iris and his feet are in
+the frame at once. For this shot the helmet stencilled on the locker's side is a dull grey, its
+EVA is taken off (it read as a name, and his is on the helmet), and the hatch's letters are a
+worn grey, so that the brightest things in the frame are his helmet and his face; and the whole
+picture is a little brighter than the loft's own red, which was murk. A soft red fill, the
+colour of the room's red thrown back, comes from our side, so that his face reads in the dark.
+The button is no higher than his paw, at his side, as far out as his short arm reaches: the
 helmet's collar sits on his shoulders, so his arm cannot go up past it, and a button higher up
 would be hidden by the collar. A red light from beyond the post, as from the alarm, edges his
 black arm against the dark as he slaps. From this low camera the visor's lower rim is seen
 across his mouth, so here the readout's bars are further out to either side, under his cheeks,
 and its words a little lower: bars under his mouth look like bared teeth. Its light comes from
 higher up the glass than the readout, at his mouth, and the red fill gives way to it as it
-wakes: from under the glass, as it is, it would light only his chin, which the collar hides
-from down here. The bracket's clamp comes further round the collar than a clamp need, across
-its front on our left, so that its lamp is seen from here and not hidden behind the collar or
-the locker. And from this low corner his feet and the stars through the iris cannot both be in
-the frame: the push keeps his feet for the slap and gives them up, once the brace has been
-seen, for the stars.
+wakes: from under the glass, as it is, it would light only his chin, which the collar hides from
+down here. The bracket's clamp comes further round the collar than a clamp need, across its
+front on our left, so that its lamp is seen from here and not hidden behind the collar or the
+locker. His paw covers the button as it flares, so the flash comes from its rim on our side.
+Puffs of the rushing mist that pass close in front of the lens, back here, are left out.
 """
 import math
 
@@ -104,14 +109,15 @@ HANG = (4.0, 0.0, 0.0, 6.0, 0.0)             # hanging by his side
 UP = (128.0, 0.0, 0.0, 12.0, 0.0)            # up and out beside his head, where we see it: his paw 0.3 m out, 0.96 m up
 TUG = (128.0, -20.0, 0.0, 22.0, 0.0)         # pulling down on the tab, leant back: his paw 0.38 m out, under the tab
 WAVE = (38.0, 25.0, 0.0, 12.0, 0.0)          # a little out and forwards from his side, for balance, as he wriggles: close to him and short, a paw, not a blade held out
-WIND = (72.0, -22.0, 0.0, 26.0, 0.0)         # swung out to his side and up, to slap: under the collar's edge, which sits on his shoulders, and clear of the glass
-COCK = (80.0, -30.0, 0.0, 30.0, 0.0)         # and drawn a little further up and back, held for a moment before it comes down
+WIND = (72.0, -8.0, 0.0, 26.0, 42.0)         # swung out to his side and up, to slap: under the collar's edge, which sits on his shoulders, and clear of the glass; turned, so that his paw droops from it, a paw and not a fin
+COCK = (80.0, -14.0, 0.0, 30.0, 60.0)        # and drawn a little further up and back, held for a moment before it comes down: out at his side, where it is seen against the deck, not behind him
 SLAP = (39.0, 5.0, 0.0, 10.0, 0.0)           # flat down on the button, at his side: found for his pose as it lands
 LIFT = (50.0, 8.0, 0.0, 14.0, 0.0)           # and lifted off it, clear of its rim, before it goes to the seed
 SQUEEZE = (-26.9, 66.5, 31.0, 18.0, 0.0)     # the far arm, hugging the seed tighter
 HOP = (0.06, 0.22)                           # how high his little hop goes (metres), and how long he crouches for it (seconds): long enough to be seen
 SWAY = (6.0, 2.0)                            # how far he sways away from the post as he winds up, and into it as he slaps (degrees)
 BUTTON_GLOWS = (2.0, 14.0)                   # how strongly the button glows as it waits, and as it flares when it is slapped
+FLARE = (3.0 / 24.0, 0.25, 45.0)             # the flare: held full for three frames, then dying away over a quarter of a second; and how strong the flash is that it throws out from under his paw, on it, on him and on the deck round the post (watts)
 KICK = 320.0                                 # how strong the red light is that picks out his black paw against the dark as he slaps (watts)
 
 
@@ -131,7 +137,7 @@ def _from(at, heading, x, y, z):
 # ---------------------------------------------------------------- when
 
 ARRIVE = 0.34                                # the last step of his scramble up here (S07 cuts on it): he brakes to a stop under the helmet by f8
-COMES = (0.56, -175.0)                       # how far that step brings him (metres: two and a half of his steps) and which way: in from our right, as S07 sent him, and a little towards us
+COMES = (0.56, -165.0)                       # how far that step brings him (metres: two and a half of his steps) and which way: in from our right, as S07 sent him, and a little towards us
 SEES = CUES["sees"]                          # and once he has stopped, his eyes go to the drawing (f6)
 JAM = CUES["jam"]
 LETGO = JAM - 2.0 / 24.0                     # the tab gives: the helmet falls for two frames, and jams
@@ -214,7 +220,8 @@ def _arrive(t):
 
 ARRIVES = 4.15                               # when his two steps have brought him to the post
 STANCE = dict(foot_l=(0.0, 0.0, -14.0, 0.0, -5.0), foot_r=(0.0, 0.0, 14.0, 0.0, -5.0), rock=0.0, twist=0.0, head_tilt=0.0)
-FLOAT = 0.45                                 # how high the step takes him, at its top: just after the cut
+FLOAT = 0.45                                 # how high the step takes him, at its top: at the cut
+RISES = STEP + 0.4                           # when he starts to rise: his foot has lifted, and does not come down (f150)
 
 
 def _step(t):
@@ -224,11 +231,12 @@ def _step(t):
     forwards he has gone and how high he is off the deck (metres)."""
     lift = fx.smooth(t, STEP, 0.3)
     out = dict(foot_r=mf.mix(STANCE["foot_r"], (0.0, 14.0, 24.0, 12.0, -5.0), lift), tip=4.0 * lift, crouch=5.0 * mf.bump(t, STEP + 0.12, 0.3))
-    push = t - STEP - 0.3
+    push = t - RISES
     up = 0.0
     if push > 0.0:
-        rise = math.sqrt(2.0 * FLOAT / fx.MOON)                                # how long he takes to the top
-        up = FLOAT - 0.5 * fx.MOON * (min(push, rise) - rise) ** 2
+        # He hangs a beat on the lifted foot, and his eyes go down for the deck; only then does
+        # he rise, slowly at first, and comes to the top of his rise as we cut.
+        up = FLOAT * fx.smooth(t, RISES, FRAMES / 24.0 - RISES)
         trail = fx.smooth(push, 0.0, 0.3)
         out["foot_l"] = mf.mix(STANCE["foot_l"], (0.0, 4.0, -20.0, -14.0, -5.0), trail)   # left behind, its toes pointing down
         out["squash"] = -0.04 * math.exp(-push / 0.25)                                     # drawn out as he leaves the deck
@@ -273,10 +281,11 @@ def act(t):
     pose["arm_l"] = mf.mix(HUG, SQUEEZE, mf.bump(t, CUES["turns"] + 0.05, 0.55) + fx.smooth(t, SLAP_AT + 0.1, 0.3) * (1.0 - fx.smooth(t, CUES["breath"], 0.8)))
     pose["arm_r"] = _paw(t)
 
-    # Where he looks: at the drawing; up to the helmet and his name on it; ahead, as it pops on;
-    # down at the readout as it wakes, his eyes more than his head, and ahead again for the
-    # breath; at the seed; at the button, his eyes more than his head, so that his face stays
-    # towards us; and up through the iris as it opens, at the stars, straight up: his eyes do
+    # Where he looks: ahead, as he comes in; at the drawing, once he has stopped; up to the
+    # helmet and his name on it; ahead, as it pops on; down at the readout as it wakes, his eyes
+    # more than his head, and ahead again for the breath; at the seed; at the button, his eyes
+    # more than his head, so that his face stays towards us, and then his head too, as he winds
+    # up to slap it; and up through the iris as it opens, at the stars, straight up: his eyes do
     # most of that too. Then, as his step does not come down, down at the deck where it should
     # have landed, and stays there as he rises. His eyes go first each time, and his head after.
     # (Each: where, when, how long, and how much is his head's.)
@@ -476,7 +485,11 @@ def _post(stage):
     flash = stage.glow("helmet_button_flash", "#fff2b0", 0.0, lights=False)
     can("helmet_button_lit", 0.064, BUTTON - 0.002, BUTTON + 0.002, flash)
     lamp = loft._unseen(stage.lamp(at=(POST[0], POST[1], BUTTON + 0.035), strength=0.0, colour="#ffd76a", size=0.05, name="HelmetButtonLight"))
-    return flash, lamp
+    # And the flash as it is slapped, from its rim on our side: his paw covers its top, and the
+    # light under the paw, and the slap would not be seen to land.
+    out = props._unit(np.array(CAM_AT[:2]) - np.array(POST))
+    burst = loft._unseen(stage.lamp(at=(POST[0] + 0.1 * out[0], POST[1] + 0.1 * out[1], BUTTON + 0.005), strength=0.0, colour="#fff2c8", size=0.08, name="HelmetButtonFlash"))
+    return flash, lamp, burst
 
 
 def _gauge(stage):
@@ -646,6 +659,7 @@ def _readout_arc():
 STENCIL = "#77746e"                          # the helmet stencilled on the locker's side, in this shot: a dull grey, a third as bright as its white
 LETTERS = "#5f5c58"                          # and the hatch's AIRLOCK 00: a worn grey on its steel
 MURK = (1.5, 1.6)                            # how much more of the room's red there is here than the loft has: on the deck, and thrown back up at the crown (it was the film's darkest shot)
+EXPOSE = 0.6                                 # and how much brighter the whole picture is made (stops): the red murk lifted, but still the alarm's red
 
 
 def _toned_down(stage):
@@ -669,6 +683,26 @@ def _toned_down(stage):
     for i in sunk:
         locker.data.vertices[i].co += into
     stage.paint("hatch_paint_yellow", LETTERS, rough=0.75)
+
+
+def _clear_of_us(stage, near=(1.6, 2.2)):
+    """The rushing mist as loft.burst draws it, less the puffs that pass close in front of our
+    lens, back here: big soft blots over the locker. Those nearer than near[0] are gone, and
+    they thin out up to near[1]."""
+    mist = stage.thing("LoftMist")
+    k = mist.data.attributes.get("mist_k")
+    n = len(mist.data.vertices) // 4
+    if k is None or n == 0:
+        return
+    corners = np.empty(4 * n * 3)
+    mist.data.vertices.foreach_get("co", corners)
+    to_world = np.array(mist.matrix_world)
+    middles = corners.reshape(n, 4, 3).mean(axis=1) @ to_world[:3, :3].T + to_world[:3, 3]
+    far = np.linalg.norm(middles - np.array(stage.eye.matrix_world.translation), axis=1)
+    thick = np.empty(4 * n)
+    k.data.foreach_get("value", thick)
+    thick *= np.repeat(np.clip((far - near[0]) / (near[1] - near[0]), 0.0, 1.0), 4)
+    k.data.foreach_set("value", thick)
 
 
 def _murk(stage, t):
@@ -723,6 +757,7 @@ def dress(stage):
         blade.location = blade.location + to_world.inverted() @ Vector((0.0, 0.0, RAISE))
     lamp, light = _bracket(stage)
     _toned_down(stage)
+    stage.expose(EXPOSE)
     flash = _post(stage)
     gauge = _gauge(stage)
     _tab(stage, helm)
@@ -811,6 +846,7 @@ def tick(stage, t):
     _murk(stage, t)
     loft.crack(stage, 1.0)
     loft.burst(stage, BURST + t)
+    _clear_of_us(stage)
     opened = fx.smooth(t, OPENS, OPEN_FOR)
     loft.iris(stage, opened)
     loft.vent(stage, t - OPENS - 0.05 if t >= OPENS else -1.0)
@@ -883,10 +919,11 @@ def tick(stage, t):
     for name in ("helmet_button", "helmet_button_lit"):
         stage.thing(name).location = (0.0, 0.0, -press)
     waits = BUTTON_GLOWS[0] * (1.0 + 1.5 * math.exp(-((t * 24.0) % 15.0) / 3.0))        # throbbing on the beat, to draw the eye to it
-    lit = waits if t < SLAP_AT - 0.5 / 24.0 else BUTTON_GLOWS[1] * math.exp(-(t - SLAP_AT) / 0.2)
-    flash, lamp = s["flash"]
+    lit = waits if t < SLAP_AT - 0.5 / 24.0 else BUTTON_GLOWS[1] * math.exp(-max(0.0, t - SLAP_AT - FLARE[0]) / FLARE[1])
+    flash, lamp, burst = s["flash"]
     stage.glows(flash, lit)
     stage.hide(stage.thing("helmet_button_lit"), lit < 0.05)
     stage.lit(lamp, lit)
+    stage.lit(burst, FLARE[2] * lit / BUTTON_GLOWS[1] if t >= SLAP_AT - 0.5 / 24.0 else 0.0)
     # Frost creeps over the blades in the cold, once the air has gone.
     s["frost"].inputs["Sheen Weight"].default_value = 0.9 * fx.smooth(t, SILENCE - 0.1, 1.5)

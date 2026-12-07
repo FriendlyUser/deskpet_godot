@@ -26,7 +26,7 @@ STILLS = (0.0, 1.25, 1.875, 2.25, 2.42, 2.54, 2.83, 3.0)
 # The count, and when each number comes up.
 COUNTS = (("4,997", "tick1"), ("4,998", "tick2"), ("4,999", "tick3"), ("5,000", "rolls"))
 MELTS = 0.5                                 # seconds the frost takes to melt back from the middle: 12 frames
-CLEAR = 0.7                                 # and how much of it is left round the edges when it has
+CLEAR = 0.66                                # and how much of it is left round the edges when it has
 GLINT = 0.08                                # how brightly its wet edge glints as it melts
 FACE = (0.0, -0.82, 0.58)                   # the frost over his face, in the lid's own measurements (as vault's _rime)
 DIM = 0.3                                   # how brightly the readout glows once the pod is dead, of what it did
@@ -34,14 +34,15 @@ DIM = 0.3                                   # how brightly the readout glows onc
 # The frost, as this close look has it (see `_frost`): white crystals of ice on the inside of the
 # glass, a crust of them round the edges of the picture, thinning over his face to a few fine ones
 # with little between them, so that his eye patches and his ears are seen through it.
-VEINS = ((8.0, 6.0, 0.035, 1.0, 0.0), (24.0, 4.0, 0.03, 0.85, 0.6), (70.0, 3.0, 0.03, 0.6, 1.0))   # each size of crystal: how many to a metre,
+VEINS = ((8.0, 6.0, 0.06, 1.0, 0.0), (24.0, 4.0, 0.04, 0.85, 0.6), (70.0, 3.0, 0.03, 0.6, 1.0))   # each size of crystal: how many to a metre,
                                             # how finely branched, how thin, how strong, and how much of that over his face
 FIRST = (1.4, 0.36)                         # how the melt runs out from his face: how much later it reaches a place for each metre
                                             # it is from his face, and how much sooner than the set's it is gone from over his face
-THIN = (0.2, 0.44)                          # from over the middle of his face: where the frost is thinnest, and where it is a crust (metres)
-SHEET = (0.06, 0.85)                        # how thick it is between the crystals, there and there
-REACH = (0.5, 1.0)                          # and how thick the crystals are
+THIN = (0.2, 0.36)                          # from over the middle of his face: where the frost is thinnest, and where it is a crust (metres)
+SHEET = (0.0, 0.3)                          # how thick it is between the crystals, there and there
+REACH = (0.35, 1.0)                         # and how thick the crystals are
 RELIEF = 0.7                                # how far the crystals stand out, to catch the light that glances across them
+GRAIN = (160.0, 0.3)                        # and the grains of the rime between them: how many to a metre, and how far they stand out
 THROUGH = 0.15                              # how much light the frost lets through, of what falls on it from inside the pod
 GLASS = (0.97, 0.985, 1.0)                  # what the lid's glass lets through, each time a look or a light crosses it: the set's
                                             # tint, crossed four times on the way to his face and back, made everything under the
@@ -57,14 +58,14 @@ SCREEN_SIZE = 0.65
 
 # The light. Round the pod it is black: the room's own light from above is out (from straight
 # over the lid it lit the frost and the floor flat, a milky haze). The frost is lit by a cold light
-# from the head of the pod that only glances across the lid, so that its crystals catch it, and
-# that lights nothing else; it is the room's, and outlives the pod. Before the pod dies its own cyan
+# low on the left, towards the head of the pod, that glances across the lid, so that its crystals
+# catch it, and that lights nothing else; it is the room's, and outlives the pod. Before the pod dies its own cyan
 # lights his face from inside, and a little of it glows in the crust round the edges; once it is
 # dead the readout lights his face, dimly, and a faint cold light from over his head gives it its
 # shape. Nothing is warm.
 TOP = 0.0                                   # watts, of the set's 400
-GLANCE = dict(at=(-1.1, -1.75, 1.75), look=(0.25, -2.95, 1.2), strength=120.0, size=0.6)   # the light across the frost
-FACE_LIGHT = dict(at=(-0.35, -1.95, 2.3), look=(0.05, -2.85, 0.95), strength=6.0, size=0.8)   # and on him
+GLANCE = dict(at=(-1.7, -1.6, 2.1), look=(0.3, -2.9, 1.3), strength=250.0, size=0.6)     # the light across the frost
+FACE_LIGHT = dict(at=(-0.35, -1.95, 2.3), look=(0.05, -2.85, 0.95), strength=3.0, size=0.8)   # and on him
 POD = (1.2, 2.0, 0.8)                       # watts of the pod's own lights while it works: on his face from the lid, up from the
                                             # foot of the rim, and up from the strip inside the rim on to the frost (the set's 4
                                             # lit the frost from behind, evenly, a cyan haze)
@@ -259,7 +260,7 @@ def _frost(stage):
     # White ice, the crystals standing out, and letting light through.
     relief = new("ShaderNodeBump")
     relief.inputs["Strength"].default_value = RELIEF
-    link(crystals, relief.inputs["Height"])
+    link(maths("MULTIPLY_ADD", noise(GRAIN[0], 2.0), GRAIN[1], crystals), relief.inputs["Height"])
     white = shader("ShaderNodeBsdfPrincipled", Roughness=0.35)
     white.inputs["Base Color"].default_value = (0.86, 0.93, 1.0, 1.0)
     link(relief.outputs["Normal"], white.inputs["Normal"])
@@ -410,7 +411,7 @@ def _only(stage, light, things, name):
 
 def _room_light(stage):
     """The room's light, as this shot has it (see TOP, GLANCE and FACE_LIGHT): a cold light that
-    glances across the lid from the head of the pod and lights only the lid, so that the frost's
+    glances across the lid from low on the left and lights only the lid, so that the frost's
     crystals catch it and the floor round the pod stays black; and a faint cold light from over
     his head that lights only him (see `_lit_too`)."""
     stage.lit(stage.thing("Top"), TOP)
