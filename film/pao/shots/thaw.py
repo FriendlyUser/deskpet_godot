@@ -365,10 +365,11 @@ def _breath(stage):
     link(amount.outputs[0], thick.inputs[1])
     pale = new("ShaderNodeBsdfDiffuse")
     pale.inputs["Color"].default_value = (0.85, 0.92, 0.97, 1.0)
-    # A little light of its own, so that it is seen in the dark at all; more, and it was a lamp.
+    # A little light of its own, so that it is seen in the dark at all; more, and it was a lamp
+    # (at 0.6 it was a bright dot beside his head that read as a light in the room).
     glow = new("ShaderNodeEmission")
     glow.inputs["Color"].default_value = (0.75, 0.88, 1.0, 1.0)
-    glow.inputs["Strength"].default_value = 0.6
+    glow.inputs["Strength"].default_value = 0.35
     both = new("ShaderNodeAddShader")
     link(pale.outputs[0], both.inputs[0])
     link(glow.outputs[0], both.inputs[1])
@@ -420,7 +421,7 @@ def _puff(stage, t):
     m = np.eye(4)
     m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = side * size, up * size, toward * size, at
     cloud.matrix_world = Matrix(m.tolist())
-    cloud.active_material.node_tree.nodes["Amount"].outputs[0].default_value = 0.6 * amount
+    cloud.active_material.node_tree.nodes["Amount"].outputs[0].default_value = 0.45 * amount
 
 
 def dress(stage):
