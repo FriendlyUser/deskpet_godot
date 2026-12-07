@@ -546,9 +546,14 @@ def lantern(stage, k, swing=0.0):
     kept["flame"].location = turn @ Vector(FLAME)
     stage.lit(kept["flame"], LAMP * k)
     halo = kept["halo"]
-    halo.location = turn @ Vector(world.LANTERN)
-    far = (stage.eye.matrix_world.translation - halo.location).length
-    halo.scale = (max(0.3, HALO * far * 36.0 / stage.eye.data.lens),) * 3       # the picture is far * 36 / lens metres wide there
+    eye, at = stage.eye.matrix_world.translation, turn @ Vector(world.LANTERN)
+    far = (eye - at).length
+    size = max(0.3, HALO * far * 36.0 / stage.eye.data.lens)                    # the picture is far * 36 / lens metres wide there
+    # The glow is brought towards the camera, and made smaller to match, so that it looks the
+    # same: round the lantern itself, the loft's porch and the limbs would cut pieces out of it.
+    nearer = min(3.0, 0.5 * far)
+    halo.location = at + (eye - at).normalized() * nearer
+    halo.scale = (size * (far - nearer) / far,) * 3
     halo.active_material.node_tree.nodes["Strength"].inputs[1].default_value = HALO_GLOWS * k
 
 

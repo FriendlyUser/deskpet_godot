@@ -409,7 +409,9 @@ def build(stage):
     stage.paint("vault_rust", world.RUST, rough=0.85, metal=0.3)
     stage.mottle("vault_rust", "#3e2416", scale=3.0, detail=6, bump=0.25, sharp=0.5)
     stage.paint("vault_root", world.BARK, rough=0.95)
-    stage.mottle("vault_root", "#2f261f", scale=4.0, detail=5, bump=0.4, stretch=(1.0, 1.0, 4.0))
+    # The water that came in with the roots froze on them: streaks of rime on the bark, which is all
+    # that the faint light finds of them in that far corner (bare, they were not seen at all).
+    stage.mottle("vault_root", "#9db0c0", scale=4.0, detail=5, bump=0.4, stretch=(1.0, 1.0, 4.0), sharp=0.6, rough=0.6)
     stage.paint("vault_soil", "#221c17", rough=1.0)
     stage.paint("vault_ice", "#cfe4f2", rough=0.06)
     stage.paint("vault_lamp_dead", "#5c6066", rough=0.5)
@@ -921,7 +923,7 @@ VIEWS = {
     # behind him are the dead pods, two of them open and empty.
     "wake": dict(at=(1.6, -5.6, 1.95), look=(-0.25, -2.55, 0.95), lens=28,
                  pao=dict(acting.clip("sit")(0.0), eyes=mf.lids(0.55, 0.15), head_nod=6.0, head_tilt=-7.0, mouth=0.1, **PLACES["sit"]),
-                 t=1.6, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
+                 t=1.6, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t, says=("5000 Y 000 D", "CRYO 07   POWER 2%"))),
     "rows": dict(at=(1.0, 5.2, 3.3), look=(0.0, -3.0, 0.5), lens=26, pao=_lying(),
                  do=lambda stage, t: _state(stage)),
     # He leans on the door, and the light cuts in past its edge.
