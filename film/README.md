@@ -19,14 +19,21 @@ Godot never sees this folder (`.gdignore`), and nothing in the app depends on it
 
 | What | For | How |
 |---|---|---|
-| Python 3.11 or later, with numpy, scipy, scikit-image and Pillow | all of it | `pip install numpy scipy scikit-image pillow` |
-| Blender as a Python module, 5.x | rendering | `pip install bpy` (in a virtual environment of its own is easiest) |
-| Forma 0.4.5 | sets and props | `cargo install --git https://github.com/wrong-nebula/forma`, or build it and `export FORMA=/path/to/forma` |
+| Python 3.13, with Blender as a Python module (bpy 5.3.0), numpy, scipy, scikit-image and Pillow | all of it | `pip install -r film/requirements.txt`, in a virtual environment of its own. It pins the versions PAO was made with |
+| Forma 0.4.5, at commit `089f2df` | sets and props | built from [its source](https://github.com/wrong-nebula/forma) with Rust 1.82 or later, as below |
 | ffmpeg 6 or later | joining the film | your system's package |
+| the Inter typeface: InterDisplay-ExtraLight.otf and Inter-Light.otf | PAO's titles | your system's package (`fonts-inter` on Ubuntu) |
 
-Run `make.py` with the Python that has `bpy`. Nothing needs a graphics card: Cycles renders
-on the processor. The checks (`test_kit.py`) run without Blender and Forma, and skip what
-needs them.
+Forma, built beside the repository's folder, where the kit looks for it:
+
+    git clone https://github.com/wrong-nebula/forma ../wrong-nebula/forma
+    git -C ../wrong-nebula/forma checkout 089f2dfd8d71e30730d143599926aa9b2fb90e79
+    cargo build --release --locked -p forma-cli --manifest-path ../wrong-nebula/forma/Cargo.toml
+
+Or set `FORMA` to wherever it is. Run `make.py` with the Python that has `bpy`. Nothing needs a
+graphics card: Cycles renders on the processor. Blender still needs a Vulkan or EGL driver to
+start, which a server may not have (on Ubuntu, `mesa-vulkan-drivers` gives one). The checks
+(`test_kit.py`) run without Blender and Forma, and skip what needs them.
 
 ## Making a film
 
