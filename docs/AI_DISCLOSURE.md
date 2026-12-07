@@ -131,6 +131,10 @@ wrote all of it, in a session David Li started and steered:
   AI-generated reference picture (see above). No pixel of any of those pictures, or of the
   buddies' sprite sheets, is in the film.
 
+**What an AI image generator had a part in.** Pao, the film's hero, is the app's Panda: the
+same model in three dimensions, whose design follows the picture of four views counted above as
+AI-generated. No pixel of that picture is in the film either.
+
 **What no AI image, video, music or voice generator made.** Any frame or sound of the film.
 Every frame is rendered by Blender from the code above, with the app's own model of Panda. The
 titles are set in Inter, an open-source typeface.
