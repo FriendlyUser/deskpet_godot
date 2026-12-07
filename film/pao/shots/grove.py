@@ -32,7 +32,7 @@ FRAMES = 135
 SET = "dome"
 CUES = {"takes": 0.250, "catch1": 0.917, "catch2": 1.333, "throw": 1.500, "catch3": 1.750, "bite": 2.250, "rumble": 3.833, "sits": 4.250,
         "blink1": 4.583, "blink2": 4.833, "blink3": 5.000, "looks": 5.000}
-STILLS = (0.25, 0.917, 1.625, 2.25, 2.75, 3.4, 4.0, 4.583, 5.5)
+STILLS = (0.0, 0.25, 0.917, 1.625, 2.25, 2.75, 3.4, 4.25, 4.583, 5.0, 5.5)
 
 
 def _at(frame):
@@ -49,7 +49,7 @@ EYE = (P[0] + FAR * math.sin(math.radians(SEEN_FROM)), P[1] + FAR * math.cos(mat
 EYE = (EYE[0], EYE[1], dome.ground(*EYE) + 0.55)            # a little below his eyes: slightly low
 LOOK = (P[0], P[1], dome.ground(*P) + 1.15)                  # room over his head for the throw
 FOCUS = 4.7                                 # on him: the tree, 26 m off, goes soft
-BLUR = 2.4
+BLUR = 1.4                                  # wide open: the stalks behind him go soft, and he stands out from them
 
 
 def camera(t):
@@ -97,6 +97,7 @@ def _left(t):
 # ---------------------------------------------------------------- the stalk, in his paws and in the air
 
 TAKE, REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE = 6, 18, 22, 28, 32, 36, 42, 54
+SAT = 102                                   # the frame he lands in his sit, with a bump
 THEN = (REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE)    # the frames the flights and the crumble start and end in
 HOLD_A = props.ARMS["stalk_hold"]                            # low on our left, up past his shoulder on our right
 HOLD_B = dict(arm_l=HOLD_A["arm_r"], arm_r=HOLD_A["arm_l"])  # the same, the other way about
@@ -120,8 +121,8 @@ def _arms(t):
     out = acting.blend(out, HOLD_A, k(THROW + 1.0, 4.0))
     out = acting.blend(out, {key: BITING[key] for key in ("arm_l", "arm_r")}, k(CATCH3 + 1, 9))
     out = acting.blend(out, OPEN_PAWS, k(BITE + 7, 10))
-    out = acting.blend(out, DROPPED, k(93, 8))
-    out = acting.blend(out, {key: mf.sitting()[key] for key in ("arm_l", "arm_r")}, k(103, 6))
+    out = acting.blend(out, DROPPED, k(92, 5))
+    out = acting.blend(out, {key: mf.sitting()[key] for key in ("arm_l", "arm_r")}, k(SAT - 5, 6))
     # A flick of the low paw as it tosses, and a give of both as they catch.
     for key in ("arm_l", "arm_r"):
         arm = list(out[key])
@@ -197,31 +198,32 @@ def act(t):
     # Staring at his paws as the last of it runs out; his ears sink flat.
     pose = moves.face(pose, "sad", fx.smooth(f, 72, 16) * (1.0 - fx.smooth(f, 110, 8)))
     # The rumble: his belly quivers, and he does not pat it; his shoulders drop.
-    rumble = f - 92.0
+    rumble = f - CUES["rumble"] * 24.0
     if rumble >= 0:
         shake = math.exp(-0.35 * rumble) * math.sin(2 * math.pi * rumble / 2.6)
         pose["plump"] = pose.get("plump", 0.0) + 0.035 * shake
         pose["squash"] = pose.get("squash", 0.0) + 0.012 * shake
-    dropped = fx.smooth(f, 94, 6)
-    pose["bow"] += 5.0 * dropped * (1.0 - fx.smooth(f, 104, 4))
+    dropped = fx.smooth(f, 92, 5)
+    pose["bow"] += 5.0 * dropped * (1.0 - fx.smooth(f, SAT, 4))
     pose["crouch"] += 2.5 * dropped
 
-    # The flop into a sit: down, and a bounce as he lands.
-    sat = fx.smooth(f, 102, 6)
+    # The flop into a sit: he gives way, faster and faster, lands with a bump as the cue has
+    # it, and settles.
+    u = min(1.0, max(0.0, (f - (SAT - 5.0)) / 5.0))
     sit = dict(mf.sitting(), yaw=0.0)
-    pose = acting.blend(pose, dict(pose, **{key: sit[key] for key in ("crouch", "plump", "foot_l", "foot_r", "yaw")}), sat)
-    pose["squash"] = pose.get("squash", 0.0) + 0.05 * mf.settle(f / 24.0, _at(108), 3.0, 7.0)
+    pose = acting.blend(pose, dict(pose, **{key: sit[key] for key in ("crouch", "plump", "foot_l", "foot_r", "yaw")}), u * u)
+    pose["squash"] = pose.get("squash", 0.0) + 0.06 * mf.settle(t, _at(SAT), 3.0, 7.0)
+    pose["head_nod"] += 4.0 * mf.settle(t, _at(SAT) + 0.04, 2.5, 6.0)
 
-    # The gold light: his eyes go to it first, then his ears lift, then his head turns, and
-    # tips up, and up.
-    seen = fx.smooth(f, 110, 2)
-    pose["look"] = fx.mix(pose["look"], (-1.8, 1.5), seen)
-    pose = moves.face(pose, "wonder", fx.smooth(f, 111, 7))
-    turned_ = fx.smooth(f, 114, 7)
-    pose["head_yaw"] += -42.0 * turned_
-    pose["head_nod"] += -13.0 * turned_ - 16.0 * fx.smooth(f, 123, 8) + 1.5 * mf.settle(f / 24.0, _at(131), 2.0, 5.0)
-    pose["look"] = fx.mix(pose["look"], (-1.0, 2.0), fx.smooth(f, 123, 8))
-    # Breath and blinks all through, but not over the shut happy eyes.
+    # The gold light: his eyes go to it on the first blink; his ears lift; his head turns a
+    # little to it and tips up, and then up again: it is high over him, and to our left.
+    pose["look"] = fx.mix(pose["look"], (-0.8, 1.6), fx.smooth(f, CUES["blink1"] * 24.0 - 1.0, 2.0))
+    pose = moves.face(pose, "wonder", fx.smooth(f, 112, 7))
+    looks = CUES["looks"] * 24.0
+    turned_ = fx.smooth(f, looks - 1.0, 6.0)
+    pose["head_yaw"] += -14.0 * turned_
+    pose["head_nod"] += -14.0 * turned_ - 16.0 * fx.smooth(f, looks + 6.0, 7.0) + 1.5 * mf.settle(t, _at(looks + 13.0), 2.0, 5.0)
+    pose["look"] = fx.mix(pose["look"], (-0.5, 2.2), fx.smooth(f, looks + 6.0, 7.0))
     return pose
 
 
@@ -326,12 +328,12 @@ def _stalk(stage, t):
 
 STUMP = 0.42                                # how tall the stump is that the stalk is broken from
 LEANS = 22.0                                # and how far the stalk leans out of it, towards his way: broken, and hanging by its splinters
-GOLD = _ray(-0.40, 0.80, 23.0)              # where the gold point is seen: high in the tree behind him, over his head, to our left
-GOLD_SIZE = 0.016                           # how big its glow is, as a part of the picture's width: soft, but clear
+GOLD = _ray(-0.12, 0.80, 23.0)              # where the gold point is seen: high in the tree behind him, over his head, a little to our left
+GOLD_SIZE = 0.02                            # how big its glow is, as a part of the picture's width: soft, but clear
 KEY = 55.0                                  # the lantern's light on his face, in watts: faint
 MOTES = 260
-PUFF = 160                                  # the dust he raises as he sits
-SITS = _at(108)                             # when he lands
+PUFF = 220                                  # the dust he raises as he sits
+SITS = _at(SAT)                             # when he lands
 
 
 def _gold(t):
@@ -339,7 +341,7 @@ def _gold(t):
     flickering a little, as a flame does."""
     f = t * 24.0
     b1, b2, b3 = (CUES[k] * 24.0 for k in ("blink1", "blink2", "blink3"))
-    blink = lambda b: fx.smooth(f, b, 0.6) * (1.0 - fx.smooth(f, b + 2.4, 1.6))
+    blink = lambda b: fx.smooth(f, b - 0.5, 0.5) * (1.0 - fx.smooth(f, b + 2.5, 1.5))     # on in the frame of its cue
     k = max(blink(b1), 0.8 * blink(b2), fx.smooth(f, b3, 1.0))
     return k * fx.flicker(t, seed=4, rate=5.0, depth=0.18) if k > 0.0 else 0.0
 
@@ -410,8 +412,8 @@ def dress(stage):
                              strength=0.0, colour=world.GOLD, cone=30.0, edge=0.7, size=0.25, name="GroveKey")
     kept["dust"] = _motes_material(stage, "grove_dust", "#b4b0a6")
     kept["puff"] = props._chalky(stage.paint("grove_puff", world.ASH, rough=1.0), world.ASH, see=0.35, soft=True)
-    kept["puffs"] = fx.burst(PUFF, 9, (STAND[0], STAND[1], STAND[2] + 0.06), speed=0.55, up=0.12, spread=(0.22, 0.22, 0.02),
-                             size=(0.012, 0.035), life=(2.5, 3.5))
+    kept["puffs"] = fx.burst(PUFF, 9, (STAND[0], STAND[1], STAND[2] + 0.06), speed=0.7, up=0.12, spread=(0.22, 0.22, 0.02),
+                             size=(0.015, 0.045), life=(2.5, 3.5))
 
 
 def tick(stage, t):
