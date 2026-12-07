@@ -560,6 +560,26 @@ def readout(stage, big, small=""):
     stage.words("ReadoutSmall", small, size=0.034)
 
 
+# The readout as the film opens on it (wake, thaw): a label over a count of years, and the count
+# big, so that "YEARS ASLEEP 4,997" is read at a glance, even on a phone. Each line: how far up the
+# screen its middle is, from the screen's middle, and how tall its letters are.
+YEARS = dict(label=(0.112, 0.05), count=(-0.03, 0.172))
+
+
+def years_shown(stage):
+    """Lays the screen out for `years`: the small line moved up over the big one, which is made
+    big. Once, in a shot's dress. (`readout` keeps the lines where this puts them.)"""
+    for name, (z, size) in (("ReadoutSmall", YEARS["label"]), ("ReadoutBig", YEARS["count"])):
+        stage.words(name, stage.thing(name).data.body, at=_screen(0.0, z), size=size, turn=(90.0 + TILT, 0.0, TURN))
+
+
+def years(stage, count, label="YEARS ASLEEP"):
+    """What the screen says, laid out by `years_shown`: a label over a count ("5,000"). The
+    letters glow as brightly as `power` lets them."""
+    stage.words("ReadoutSmall", label, size=YEARS["label"][1])
+    stage.words("ReadoutBig", count, size=YEARS["count"][1])
+
+
 def frost(stage, k):
     """Frost on the inside of Pao's lid: 1 frozen white over all of it, 0 clear. Between, it has
     gone from over his face first, and from the rest last, with a ragged edge."""

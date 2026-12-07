@@ -53,7 +53,14 @@ STAND = (1.55, 1.2, 0.45)                   # the top of the capsule's little ta
 PANE = (7.62, 7.62, 3.63)                   # the middle of the pane that fails (world.CRACK), as the shell is brought here
 BEACONS = ((1.175, 2.035), (-2.035, 1.175), (-1.175, -2.035), (2.035, -1.175))   # the alarm beacons round the hatch, as in loft.forma
 BLUE_AIR = "#46679e"                        # the dome's air, lit by the Earth: it glows through every gap
-RED_AIR = "#6b1610"                         # and lit by the alarm
+RED_AIR = "#3a1220"                         # and lit by the alarm, darker: the red is in the room, and the dark round it makes it burn
+FILL_AT, FILL_LOOK = (0.0, 0.0, 4.05), (0.0, 0.0, 0.0)      # the dome's light from above, through the roof: from where, and where to
+# The red the room throws back, from the beacon on the window side, over the deck's front: it
+# falls on the deck, on the capsule's table and on the middle of the room, and leaves the walls
+# darker, so that it is not flat. So much of it, and so much more as the beams go round (watts).
+RED_AT, RED_LOOK, RED_SIZE = (1.5, -0.9, 4.0), (0.8, 0.9, 0.9), 2.2
+RED_FILL = (80.0, 70.0)
+ALARM_SPOT = 3000.0                         # how strong each beacon's beam is (watts)
 FILL = "#8ea7d0"                            # the dome's light from above, through the roof
 DOOR_BLUE = 160.0                           # how strong the blue is that comes in at the door (watts)
 EARTH_BLUE = 0.45                           # and the Earth's light, low through the gaps at the back
@@ -285,11 +292,11 @@ def build(stage):
     spill = _unseen(stage.panel(at=SPILL, look=SPILL_LOOK, strength=0.0, colour=world.GOLD, size=(1.3, 1.1), name="LoftSpill"))
     earth = stage.sun(at=tuple(100.0 * v for v in sky.EARTH), strength=EARTH_BLUE, colour=world.EARTHLIGHT, soft=14.0, name="LoftEarth")
     door_ = _unseen(stage.panel(at=(1.2, -4.9, 1.7), look=(1.2, -2.0, 0.7), strength=DOOR_BLUE, colour=world.EARTHLIGHT, size=(2.0, 2.4), name="LoftDoorBlue"))
-    fill = _unseen(stage.panel(at=(0.0, 0.0, 4.05), look=(0.0, 0.0, 0.0), strength=0.0, colour=FILL, size=(5.0, 6.0), name="LoftFill"), glints=False)
+    fill = _unseen(stage.panel(at=FILL_AT, look=FILL_LOOK, strength=0.0, colour=FILL, size=(W, D), name="LoftFill"), glints=False)
     red = []
     for i in (0, 2):
         bx, by = BEACONS[i]
-        red.append(_unseen(stage.spot(at=(bx, by, HZ - 0.1), look=(bx, by, 0.0), strength=0.0, colour=world.RED, cone=50.0, edge=0.3, size=0.04, name="LoftAlarm%d" % i)))
+        red.append(_unseen(stage.spot(at=(bx, by, HZ - 0.1), look=(bx, by, 0.0), strength=0.0, colour=world.RED, cone=44.0, edge=0.3, size=0.04, name="LoftAlarm%d" % i)))
     # The red the room throws back up at the crown, so that the airlock shows over the deck: a
     # panel facing up, under the hatch and over Pao's head, that lights nothing below it.
     red_glow = _unseen(stage.panel(at=(0.0, 0.0, HZ - 0.4), look=(0.0, 0.0, HZ + 2.0), strength=0.0, colour=world.RED, size=(3.2, 3.2), name="LoftAlarmGlow"), glints=False)
@@ -309,7 +316,8 @@ def build(stage):
     # ---- the effects: dust, the stream of air when the pane goes, its cracks and its shards
     dust_ = _glints(stage, "LoftDust", "#8f846e")
     mist = _mist(stage, "LoftMist")
-    shard = stage.paint("LoftShard", "#dceaf5", rough=0.08, metal=0.3, glow="#cfe6ff", glows=0.4)
+    jet = _mist(stage, "LoftJet", glows=0.7)
+    shard = stage.paint("LoftShard", "#dceaf5", rough=0.08, metal=0.3, glow="#e6f2ff", glows=1.6)     # they glint as they go, against the black
     paper = stage.paint("LoftPaper", "#d6ccb2", rough=0.9)
     stage.mottle(paper, "#b3a685", scale=12.0, detail=4, sharp=0.3)
     cracks = stage.glow("LoftCrack", "#f4f8ff", 2.2, lights=False)
@@ -317,7 +325,7 @@ def build(stage):
     frame = _pane_frame(pane)
     beams = [stage.shaft("LoftBeam%d" % i, at=(0.0, 0.0, HZ), look=(0.0, 0.0, 0.0), wide=1.4, hue=world.RED, strength=0.0, narrow=0.1) for i in (0, 2)]
 
-    for name, material in (("LoftDust", dust_), ("LoftGust", dust_), ("LoftMist", mist), ("LoftShards", shard), ("LoftPapers", paper), ("LoftCracks", cracks), ("LoftFrost", frost)):
+    for name, material in (("LoftDust", dust_), ("LoftGust", dust_), ("LoftMist", mist), ("LoftJet", jet), ("LoftShards", shard), ("LoftPapers", paper), ("LoftCracks", cracks), ("LoftFrost", frost)):
         thing = stage.shape(name, np.zeros((3, 3)) + [0.0, 0.0, -60.0], np.array([[0, 1, 2]]), material=material)
         thing.visible_shadow = name in ("LoftPapers",)
     loft["loft_locker_door"].rotation_mode = "QUATERNION"
@@ -327,7 +335,7 @@ def build(stage):
                 beacons=[bpy.data.materials["loft_beacon_%d" % i] for i in range(4)], beams=beams,
                 leaf=loft["loft_locker_door"], leaf_rest=loft["loft_locker_door"].rotation_quaternion.copy(),
                 drawings=drawings, dust=dust_, mist=mist, shard=shard, paper=paper, cracks=cracks, frost=frost,
-                lines=_cracks(frame), shards=_shards(frame), papers=_papers(), puffs=_puffs(frame), gust=_gust(frame))
+                lines=_cracks(frame), shards=_shards(frame), papers=_papers(), puffs=_puffs(frame), jets=_jets(frame), gust=_gust(frame))
     stage.kept["set"] = kept
     lantern(stage, 1.0)
     alarm(stage, -1.0)
@@ -372,49 +380,72 @@ def _inside(outline, p):
 
 def _cracks(frame, seed=5):
     """The cracks over the pane, in its own terms: segments from a place to a place, each with
-    when it begins to run as `crack` goes from 0 to 1, and how wide it is. They run out from where
-    it gives, a little below its middle, in jagged lines, branch, and are joined by rings."""
+    when it begins to run as `crack` goes from 0 to 1, and how wide it is. A star of nearly
+    straight rays runs out from where it gives, to the edge of the pane, and rings join one ray
+    to the next: a spider's web, as glass breaks, that reads as one bright shape from far off."""
     rng = np.random.default_rng(seed)
     outline = frame["outline"]
     hit = np.array([0.0, GIVES * (outline[:, 1].max() - outline[:, 1].min())])
     far = np.max(np.linalg.norm(outline - hit, axis=1))
     out = []
 
-    def run(start, way, born, wide, steps, depth):
-        p = start
-        for k in range(steps):
-            way = way + rng.normal(0.0, 0.32, 2)
-            way /= np.linalg.norm(way)
-            q = p + way * rng.uniform(0.22, 0.46)
-            if not _inside(outline, q)[0]:
-                lo, hi = 0.0, 1.0                           # stop it where it meets the edge
-                for _ in range(12):
-                    mid = (lo + hi) / 2
-                    lo, hi = (mid, hi) if _inside(outline, p + (q - p) * mid)[0] else (lo, mid)
-                out.append((p, p + (q - p) * lo, born + 0.55 * np.linalg.norm(p - hit) / far, wide))
-                return
-            out.append((p, q, born + 0.55 * np.linalg.norm(p - hit) / far, wide))
-            if depth < 2 and rng.uniform() < 0.22:
-                turn = rng.choice([-1, 1]) * rng.uniform(0.5, 0.9)
-                c, s = math.cos(turn), math.sin(turn)
-                run(q, np.array([c * way[0] - s * way[1], s * way[0] + c * way[1]]), born + 0.06, wide * 0.6, int(rng.integers(2, 6)), depth + 1)
-            p = q
+    def when(p, late=0.0):
+        return late + 0.55 * np.linalg.norm(p - hit) / far        # it runs out from where it gave
 
-    rays = 15
-    for i in range(rays):
-        a = 2 * math.pi * (i + rng.uniform(-0.3, 0.3)) / rays
-        run(hit, np.array([0.55 * math.cos(a), math.sin(a)]), 0.0, 0.085, 60, 0)   # more of them run along the pane, which is long
-    # Rings round where it gave: short jagged steps from one ray's line to the next.
-    for n, r in enumerate((0.18, 0.42, 0.8, 1.3)):
-        pts = []
-        for i in range(rays * 2):
-            a = 2 * math.pi * (i + rng.uniform(-0.25, 0.25)) / (rays * 2)
-            q = hit + (r * rng.uniform(0.85, 1.15)) * np.array([math.cos(a), math.sin(a)])
-            pts.append(q if _inside(outline, q)[0] else None)
-        for i in range(len(pts)):
-            p, q = pts[i], pts[(i + 1) % len(pts)]
-            if p is not None and q is not None and rng.uniform() < 0.8:
-                out.append((p, q, 0.4 + 0.14 * n + rng.uniform(0.0, 0.08), 0.06))
+    def width(p, wide):
+        return wide * max(0.4, 1.0 - 0.7 * np.linalg.norm(p - hit) / far)   # and thins as it goes
+
+    def clip(p, q):
+        """The part of a segment that is on the pane."""
+        if _inside(outline, q)[0]:
+            return q, False
+        lo, hi = 0.0, 1.0
+        for _ in range(12):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if _inside(outline, p + (q - p) * mid)[0] else (lo, mid)
+        return p + (q - p) * lo, True
+
+    rays = []
+    n = 14
+    for i in range(n):
+        a = 2 * math.pi * (i + rng.uniform(-0.28, 0.28)) / n
+        way = np.array([0.6 * math.cos(a), math.sin(a)])
+        way /= np.linalg.norm(way)
+        p, line = hit.copy(), [hit.copy()]
+        for k in range(40):
+            way = way + rng.normal(0.0, 0.1, 2)
+            way /= np.linalg.norm(way)
+            q, edge = clip(p, p + way * rng.uniform(0.18, 0.34))
+            out.append((p, q, when(p), width(p, 0.08)))
+            if k > 1 and rng.uniform() < 0.12:                    # now and then a short branch
+                turn = rng.choice([-1, 1]) * rng.uniform(0.45, 0.8)
+                c, s = math.cos(turn), math.sin(turn)
+                b = np.array([c * way[0] - s * way[1], s * way[0] + c * way[1]])
+                r, _ = clip(q, q + b * rng.uniform(0.2, 0.5))
+                out.append((q, r, when(q, 0.04), width(q, 0.045)))
+            line.append(q)
+            p = q
+            if edge:
+                break
+        rays.append(np.array(line))
+    # Rings round where it gave: from each ray to the next, at about the same distance out,
+    # each a little bent, and not all of them there.
+    for m, r in enumerate((0.13, 0.3, 0.55, 0.9, 1.35, 1.9)):
+        for i in range(n):
+            ends = []
+            for line in (rays[i], rays[(i + 1) % n]):
+                d = np.linalg.norm(line - hit, axis=1)
+                j = int(np.argmin(np.abs(d - r * rng.uniform(0.88, 1.12))))
+                ends.append(line[j] if abs(d[j] - r) < 0.35 * r + 0.05 else None)
+            if ends[0] is None or ends[1] is None or rng.uniform() > 0.78:
+                continue
+            mid = 0.5 * (ends[0] + ends[1])
+            mid = hit + (mid - hit) * rng.uniform(0.9, 1.06)
+            if not (_inside(outline, mid)[0] and _inside(outline, ends[0])[0] and _inside(outline, ends[1])[0]):
+                continue
+            late = 0.32 + 0.1 * m + rng.uniform(0.0, 0.06)
+            out.append((ends[0], mid, late, width(mid, 0.055)))
+            out.append((mid, ends[1], late, width(mid, 0.055)))
     return out
 
 
@@ -484,6 +515,22 @@ def _puffs(frame, seed=13, rush=90, table=500):
                 thick=np.concatenate([rng.uniform(0.35, 0.55, rush), rng.uniform(0.2, 0.4, table)]))
 
 
+JETS = 0.02                                 # one more puff out of the hole so often, while the air streams out
+
+
+def _jets(frame, seed=29, table=300):
+    """The air as it leaves by the hole, seen from the room: white puffs, born in the hole one
+    every JETS seconds, that are thrown out into the dark, slow, swell and are gone. Each is like
+    one of the `table` that follow."""
+    rng = np.random.default_rng(seed)
+    _, hole = _towards_hole(rng, frame, table, spread=0.7)
+    out = -frame["inward"]
+    throw = out[None, :] * rng.uniform(2.0, 5.0, (table, 1)) + frame["across"][None, :] * rng.normal(0.0, 0.9, (table, 1)) \
+        + frame["up"][None, :] * rng.normal(0.6, 0.8, (table, 1))
+    return dict(start=hole, throw=throw, takes=rng.uniform(0.7, 1.4, table), size=rng.uniform(0.35, 0.7, table), grow=rng.uniform(1.2, 2.6, table),
+                thick=rng.uniform(0.35, 0.65, table))
+
+
 DUST_BOX = ((-2.4, -2.9, 0.1), (2.4, 2.9, 3.5))     # where the dust hangs: the room, up to under the deck's rail
 MOTE = (0.002, 0.006)                               # how big a mote of it is, the smallest and the largest
 
@@ -516,10 +563,12 @@ def _papers(seed=23):
                 takes=rng.uniform(1.6, 2.6, n), axis=axis, spin=rng.uniform(3.0, 9.0, n), lift=rng.uniform(0.3, 0.9, n))
 
 
-def _mist(stage, name):
+def _mist(stage, name, glows=0.05):
     """The mist's material: each puff is a square that faces the camera, white and soft, clear
     at its edge (the numbers each corner carries, "mist_u" and "mist_v", say where in the square a
-    point is), as thick as "mist_k" says. It is lit as a cloud is, so it catches the red."""
+    point is), as thick as "mist_k" says. It is lit as a cloud is, so it catches the red, and
+    `glows` a little of its own, so that it shows white against the dark (the jet outside the
+    hole, which nothing lights, glows more)."""
     import bpy
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     tree = m.node_tree
@@ -555,7 +604,7 @@ def _mist(stage, name):
     white.inputs["Color"].default_value = (0.85, 0.88, 0.92, 1.0)
     glow = new("ShaderNodeEmission")
     glow.inputs["Color"].default_value = (0.75, 0.82, 0.95, 1.0)
-    glow.inputs["Strength"].default_value = 0.05                    # a little of its own, so that it shows white against the dark
+    glow.inputs["Strength"].default_value = glows
     lit = new("ShaderNodeAddShader")
     link(white.outputs["BSDF"], lit.inputs[0])
     link(glow.outputs["Emission"], lit.inputs[1])
@@ -713,16 +762,21 @@ def alarm(stage, t, k=1.0):
         end = start + way * far
         spot = kept["red"][n]
         _aim_at(spot, tuple(start), tuple(end))
-        stage.lit(spot, 2600.0 * on)
-        beam = stage.shaft("LoftBeam%d" % i, at=tuple(start), look=tuple(end), wide=0.35 * far, hue=world.RED, strength=0.15 * on, narrow=0.1)
+        stage.lit(spot, ALARM_SPOT * on)
+        beam = stage.shaft("LoftBeam%d" % i, at=tuple(start), look=tuple(end), wide=0.22 * far, hue=world.RED, strength=0.02 * on, narrow=0.1)
         stage.hide(beam, on <= 0.0)
     throb = 0.5 + 0.5 * math.cos(2 * turn)                          # two beams go round: the room throbs twice a turn
-    stage.lit(kept["fill"], fx.mix(18.0, 110.0 + 90.0 * throb, on), _hex(fx.mix(_rgb(FILL), _rgb(world.RED), on)))
+    # The red the room throws back comes down from round the hatch, over the deck: brighter there
+    # and on whoever stands under it than on the walls, so the light is not flat.
+    fill = kept["fill"]
+    stage.lit(fill, fx.mix(18.0, RED_FILL[0] + RED_FILL[1] * throb, on), _hex(fx.mix(_rgb(FILL), _rgb(world.RED), on)))
+    fill.data.size, fill.data.size_y = fx.mix(W, RED_SIZE, on), fx.mix(D, RED_SIZE, on)
+    _aim_at(fill, fx.mix(FILL_AT, RED_AT, on), fx.mix(FILL_LOOK, RED_LOOK, on))
     stage.lit(kept["red_glow"], on * (20.0 + 20.0 * throb))
-    stage.lit(kept["door"], DOOR_BLUE * (1.0 - 0.65 * on))                 # the blue from outside gives way to the red
-    stage.lit(kept["earth"], EARTH_BLUE * (1.0 - 0.5 * on))
+    stage.lit(kept["door"], DOOR_BLUE * (1.0 - 0.35 * on))                 # the dome's cold blue is still there, in the gaps: the red is in here
+    stage.lit(kept["earth"], EARTH_BLUE * (1.0 - 0.2 * on))
     stage.glows(kept["lamps"], on * 14.0 * fx.pulse(max(0.0, t), every=0.5, on=0.5, soft=0.05))
-    _air(stage, hue=_hex(fx.mix(_rgb(BLUE_AIR), _rgb(RED_AIR), 0.9 * on)))
+    _air(stage, hue=_hex(fx.mix(_rgb(BLUE_AIR), _rgb(RED_AIR), 0.85 * on)))
 
 
 def crack(stage, k):
@@ -775,6 +829,7 @@ def burst(stage, t):
     _air(stage, thick=THICK * (0.25 + 0.75 * math.exp(-max(0.0, t) / 2.5)))
     _shatter(stage, t)
     _stream(stage, t)
+    _jet(stage, t)
     _sweep(stage, t)
     _lift(stage, t)
 
@@ -820,22 +875,55 @@ def _stream(stage, t):
     at = _bezier(p["start"][which], p["gate"][which], p["hole"][which], u)
     size = p["size"][which] * (0.8 + 1.1 * u)
     thick = p["thick"][which] * np.clip(age / 0.25, 0.0, 1.0) * np.clip((1.0 - u) / 0.35, 0.0, 1.0) * (0.35 + 0.65 * math.exp(-t / 6.0))
+    way = 2 * (1 - u)[:, None] * (p["gate"][which] - p["start"][which]) + 2 * u[:, None] * (p["hole"][which] - p["gate"][which])
+    _streaks(stage, "LoftMist", at, size, way, 1.7 + 2.2 * u, thick)      # streaks, longer as they go faster
+
+
+def _jet(stage, t):
+    """The air as it leaves by the hole: a white plume thrown out into the dark, as long as the
+    air streams out, and thinning as it runs out. Seen from the room, it is what says, far off
+    behind Pao, that the air is going."""
+    kept = stage.kept["set"]
+    j = kept["jets"]
+    table = len(j["takes"])
+    if t < 0:
+        _nothing(stage, "LoftJet")
+        return
+    first = max(0, int(math.floor((t - j["takes"].max()) / JETS)))
+    born = np.arange(first, int(math.floor(t / JETS)) + 1)
+    which, age = born % table, t - JETS * born
+    alive = (age >= 0) & (age < j["takes"][which])
+    which, age = which[alive], age[alive]
+    if not len(which):
+        _nothing(stage, "LoftJet")
+        return
+    u = age / j["takes"][which]
+    gone = (1.0 - np.exp(-2.5 * age)) / 2.5                              # thrown hard, and slowed as it spreads
+    at = j["start"][which] + j["throw"][which] * gone[:, None]
+    size = j["size"][which] * (1.0 + j["grow"][which] * u)
+    thick = j["thick"][which] * np.clip(age / 0.08, 0.0, 1.0) * (1.0 - u) ** 1.5 * (0.15 + 0.85 * math.exp(-t / 3.0))
+    _streaks(stage, "LoftJet", at, size, j["throw"][which], 1.0 + 0.8 * (1.0 - u), thick)
+
+
+def _streaks(stage, name, at, size, way, long_, thick):
+    """Puffs of mist as soft squares that face the camera, each drawn out `long_` times along the
+    way it goes (`way`, (n, 3)), as the camera sees it, and as thick as `thick` says; none right in
+    front of the lens."""
     eye = stage.eye.matrix_world
     right = np.array(eye.col[0][:3])
     up = np.array(eye.col[1][:3])
-    way = 2 * (1 - u)[:, None] * (p["gate"][which] - p["start"][which]) + 2 * u[:, None] * (p["hole"][which] - p["gate"][which])
     flat = np.stack([way @ right, way @ up], axis=1)                 # which way it goes, as the camera sees it
     flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-6)
     along = flat[:, :1] * right + flat[:, 1:] * up
     across = -flat[:, 1:] * right + flat[:, :1] * up
-    long_ = 1.7 + 2.2 * u                                            # streaks, longer as they go faster
+    long_ = np.broadcast_to(np.asarray(long_, float), (len(at),))
     corner = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]], float)
     places = at[:, None, :] + size[:, None, None] * (corner[None, :, :1] * along[:, None, :] * long_[:, None, None] + corner[None, :, 1:] * across[:, None, :])
     near = np.linalg.norm(at - np.array(eye.translation), axis=1)
-    thick = thick * np.clip((near - 0.5) / 1.0, 0.0, 1.0)            # none right in front of the lens
+    thick = thick * np.clip((near - 0.5) / 1.0, 0.0, 1.0)
     n = len(at)
     tris = (np.arange(n)[:, None, None] * 4 + np.array([[0, 1, 2], [0, 2, 3]])[None]).reshape(-1, 3)
-    stage.shape("LoftMist", places.reshape(-1, 3), tris, more={"mist_u": np.tile(corner[:, 0], n), "mist_v": np.tile(corner[:, 1], n), "mist_k": np.repeat(thick, 4)})
+    stage.shape(name, places.reshape(-1, 3), tris, more={"mist_u": np.tile(corner[:, 0], n), "mist_v": np.tile(corner[:, 1], n), "mist_k": np.repeat(thick, 4)})
 
 
 def _sweep(stage, t):
