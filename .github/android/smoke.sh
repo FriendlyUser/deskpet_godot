@@ -45,35 +45,101 @@ wait_for() {
   done
   return 1
 }
-# Where the app last said the button called $1 is ("x y"), or nothing.
+# Where the app last said the button called $1 is ("x y"), or nothing. (A button the page has
+# been scrolled past is above the top of the screen, at a y below 0.)
 button() {
-  app_log | grep -F -- "button \"$1\" at " | tail -1 | sed -E 's/.* at ([0-9]+),([0-9]+).*/\1 \2/'
+  app_log | grep -F -- "button \"$1\" at " | tail -1 | sed -E 's/.* at (-?[0-9]+),(-?[0-9]+).*/\1 \2/'
 }
-# Presses the button called $1 where the app says it is. A button further down a long page
-# than the screen reaches is brought into view first, as a finger would: the page is pushed
-# up, and the app says where its buttons are now.
+# The Settings page as the app last described it, in pixels on the screen: the part of it in
+# sight (its top and its bottom), how long the whole page is, and the middle of its scroll bar's
+# handle: "top bottom length x y". The last two are left out when the page has no scroll bar
+# (it all fits), and there is nothing at all if the app has not said.
+page() {
+  app_log | grep -F -- "Settings page shows " | tail -1 |
+    sed -n -E 's/.* shows (-?[0-9]+) to (-?[0-9]+) of ([0-9]+)(; the handle of its scroll bar at (-?[0-9]+),(-?[0-9]+))?.*/\1 \2 \3 \5 \6/p'
+}
+# How many times the app has said where everything on the Settings page is. It says it when the
+# page opens, and again each time the page has been scrolled, once it has come to rest.
+listings() {
+  app_log | grep -c -F -- "Settings page shows "
+}
+# Brings the button called $1 on the Settings page well inside the part of the page that is in
+# sight, so that all of it is on the screen. A finger on the page itself does not move it: the
+# page is nearly all cards, and a Godot panel keeps a touch to itself instead of passing it on
+# to the page behind it (only the narrow gaps between the cards would do). So the page is moved
+# the way a person can move it, by dragging the handle of its scroll bar, as far as should bring
+# the button to the middle of what is in sight. Then the app says where everything is now, and
+# that is looked at again: eight drags at most, however long the page has grown. Fails, rather
+# than leaving the button where it cannot be pressed.
+into_view() {
+  local name=$1 room=130 round y top bottom length hx hy move to listed
+  for round in $(seq 1 8); do
+    y=$(button "$name")
+    y=${y#* }
+    read -r top bottom length hx hy <<< "$(page)"
+    if [ -z "$top" ]; then
+      echo "FAIL  the app never said which part of the Settings page is in sight"
+      failed=1
+      return 1
+    fi
+    if [ "$y" -ge $((top + room)) ] && [ "$y" -le $((bottom - room)) ]; then
+      if [ "$round" -gt 1 ]; then
+        echo "ok    \"$name\" is in sight on the Settings page, at $(button "$name") (the page shows $top to $bottom of $length)"
+      fi
+      return 0
+    fi
+    if [ -z "$hy" ]; then
+      echo "FAIL  \"$name\" is at y $y, out of sight, and the page (showing $top to $bottom) has no scroll bar"
+      failed=1
+      return 1
+    fi
+    # (The handle is to the scroll bar what the part in sight is to the whole page.)
+    move=$(((y - (top + bottom) / 2) * (bottom - top) / length))
+    to=$((hy + move))
+    if [ "$to" -lt "$top" ]; then to=$top; fi
+    if [ "$to" -gt "$bottom" ]; then to=$bottom; fi
+    echo "\"$name\" is at y $y, and the page shows $top to $bottom of $length: dragging the handle of its scroll bar from $hx,$hy to $hx,$to"
+    listed=$(listings)
+    adb shell input swipe "$hx" "$hy" "$hx" "$to" 1000
+    # The app says where everything is a moment after the page has moved; wait for that, and
+    # then until it has said nothing new for a couple of seconds (the page has come to rest).
+    for _ in $(seq 1 15); do
+      [ "$(listings)" -gt "$listed" ] && break
+      sleep 1
+    done
+    if [ "$(listings)" -gt "$listed" ]; then
+      listed=$(listings)
+      sleep 2
+      while [ "$(listings)" -gt "$listed" ]; do
+        listed=$(listings)
+        sleep 2
+      done
+    else
+      echo "(the page did not move: try $round of 8)"
+      patience "scroll-$round"
+    fi
+  done
+  echo "FAIL  \"$name\" could not be brought into sight on the Settings page (it is at y $y, and the page shows $top to $bottom)"
+  failed=1
+  return 1
+}
+# Presses the button called $1 where the app says it is. A button on the Settings page is
+# brought into sight first (see into_view), and is not pressed if it cannot be. (The page's
+# heading, with Help and Close, is above the part that scrolls, and stays where it is.)
 press() {
-  local xy height
+  local xy top
   xy=$(button "$1")
   if [ -z "$xy" ]; then
     echo "FAIL  the app never said where \"$1\" is"
     failed=1
     return 1
   fi
-  height=$(adb shell wm size | tr -d '\r' | sed -n -E 's/.*x([0-9]+)$/\1/p' | tail -1)
-  if [ -n "$height" ] && [ "${xy#* }" -gt $((height - 150)) ]; then
-    echo "\"$1\" is at $xy, below the bottom of the screen ($height): scrolling the page"
-    # A page is moved by a finger on its background, not on a button, and the script cannot
-    # see which is which: it tries down the right, the middle and the left of the screen.
-    local across
-    for across in 1040 540 40; do
-      adb shell input swipe "$across" $((height * 3 / 4)) "$across" $((height / 4)) 1500
-      sleep 4
+  if app_log | grep -q -F -- "Settings button \"$1\" at "; then
+    read -r top _ <<< "$(page)"
+    if [ -z "$top" ] || [ "${xy#* }" -ge "$top" ] || [ "${xy#* }" -lt 0 ]; then
+      into_view "$1" || return 1
       xy=$(button "$1")
-      if [ "${xy#* }" -le $((height - 150)) ]; then
-        break
-      fi
-    done
+    fi
   fi
   echo "pressing \"$1\" at $xy"
   # shellcheck disable=SC2086
@@ -235,7 +301,7 @@ shot 2-settings
 check "the Settings button opens the Settings page" "Settings opened"
 check "the page has a Close button" 'Settings button "Close" at '
 check "and says where characters are added from" 'Settings button "Add a character from a file..." at '
-app_log | grep -F "Settings button" | sed -E 's/.*(Settings button)/  \1/'
+app_log | grep -E "Settings (button|page shows)" | sed -E 's/.*(Settings (button|page shows))/  \1/'
 
 log "flipping a switch"
 press_until "Wander around" "Setting wander is now false" 20
@@ -292,40 +358,74 @@ else
 fi
 
 log "adding a character with the phone's file picker"
-press "Add a character from a file..."
-sleep 8
-patience picker
-shot 4-picker
-# The picker opens on "Recent", which is empty on a new phone: go to Downloads, then the file.
-picked=0
-for try in 1 2 3; do
-  if tap_text "smoke_buddy.gif" "file-$try"; then
-    picked=1
-    break
+# The window Android has in front, as "package/activity" (or nothing).
+in_front() {
+  adb shell dumpsys window 2> /dev/null | tr -d '\r' | grep -m1 mCurrentFocus |
+    sed -n -E 's/.*mCurrentFocus=Window\{[^ ]+ [^ ]+ ([^}]*)\}.*/\1/p'
+}
+# The window in front, if it is neither the app nor one of Android's "isn't responding" boxes:
+# the file picker, which is Android's own.
+picker_in_front() {
+  local window
+  window=$(in_front)
+  if [ -n "$window" ] && ! echo "$window" | grep -q -F -e "$pkg" -e "Not Responding"; then
+    echo "$window"
   fi
-  screen_says "$out/ui-file-$try.xml"
-  tap_text "Show roots" "roots-$try" || tap_text "Open navigation drawer" "drawer-$try" || true
-  sleep 2
-  tap_text "Downloads" "downloads-$try" || true
-  sleep 3
+}
+# The button can be pressed again if the picker did not come (one of Android's boxes may have
+# taken the touch, see patience), but only with the app in front: never into a picker that came
+# late.
+picker=""
+for try in 1 2 3; do
+  patience "picker-$try"
+  picker=$(picker_in_front)
+  [ -n "$picker" ] && break
+  press "Add a character from a file..." || break
+  for _ in $(seq 1 30); do
+    picker=$(picker_in_front)
+    [ -n "$picker" ] && break 2
+    sleep 1
+  done
+  echo "(the phone's file picker did not open after that touch: try $try of 3)"
 done
-shot 5-picked
-if [ "$picked" = 1 ]; then
-  wait_for "The mate is now smoke-buddy" 40
-  sleep 2
-  shot 6-added
-  check "the GIF became a character" "Added Smoke Buddy"
-  check "and the mate turned into it" "The mate is now smoke-buddy"
+sleep 3
+shot 4-picker
+if [ -z "$picker" ]; then
+  echo "FAIL  the phone's file picker did not open (in front: $(in_front))"
+  failed=1
 else
-  # Android's picker is not ours to test, and it moves about between versions.
-  echo "SKIP  the file was not found in the phone's file picker, so adding a character was not tried"
-  # Back closes the picker. If the picker never opened, the app is still in front, and Back
-  # would close its Settings page instead (and the next Back, the app).
-  if adb shell dumpsys window 2> /dev/null | grep -m1 mCurrentFocus | grep -q "$pkg"; then
-    echo "(the picker is not open)"
-  else
-    adb shell input keyevent KEYCODE_BACK
+  echo "ok    the button opens the phone's file picker ($picker)"
+  # It opens on "Recent", which is empty on a new phone: go to Downloads, then the file.
+  picked=0
+  for try in 1 2 3; do
+    if tap_text "smoke_buddy.gif" "file-$try"; then
+      picked=1
+      break
+    fi
+    screen_says "$out/ui-file-$try.xml"
+    tap_text "Show roots" "roots-$try" || tap_text "Open navigation drawer" "drawer-$try" || true
     sleep 2
+    tap_text "Downloads" "downloads-$try" || true
+    sleep 3
+  done
+  shot 5-picked
+  if [ "$picked" = 1 ]; then
+    echo "ok    smoke_buddy.gif is chosen in the picker"
+    wait_for "The mate is now smoke-buddy" 60
+    sleep 2
+    shot 6-added
+    check "the GIF became a character" "Added Smoke Buddy"
+    check "and the mate turned into it" "The mate is now smoke-buddy"
+    app_log | grep -E "Added |Could not add" | tail -3
+  else
+    echo "FAIL  smoke_buddy.gif was not found in the phone's file picker"
+    failed=1
+    # Back closes the picker, which is in front (checked, so that Back does not close the
+    # Settings page instead).
+    if [ -n "$(picker_in_front)" ]; then
+      adb shell input keyevent KEYCODE_BACK
+      sleep 2
+    fi
   fi
 fi
 
