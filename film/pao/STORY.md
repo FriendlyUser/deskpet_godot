@@ -150,9 +150,9 @@ minute), the tempo of the counter in the first shot.
   the crown, seen from below), and the director kept it as built. The oxygen pack rides on the
   helmet collar, and he walks rather than crawls. The rig cannot crawl or climb rafters. One set
   and one prop read more clearly, and the clip now needs only four environments.
-- A new pay-off on the dome's crown: in the silence of vacuum his stomach growls, and he pats the seed
-  instead of his belly. A beautiful view does not cure hunger. He makes his choice again, and the
-  running gesture becomes the film's most tender moment.
+- A new pay-off on the dome's crown: in the silence of vacuum his stomach growls, and he pats the
+  seed instead of his belly. A beautiful view does not cure hunger. He makes his choice again, and
+  the running gesture becomes the film's most tender moment.
 - Nothing in the dome is overgrown or green. The tree, roots and bamboo are dead and petrified.
   'Overgrown' fought against 'nothing alive', and keeping green off the screen makes the seed the
   first green in the film. The same rule holds after it: the drawings on the loft's wall are faded,
@@ -348,10 +348,10 @@ seconds (put links in the description and a pinned comment).
   f12-28), then thins to a veil. f0-6: he lies heavy-lidded. f6-22: he sits up groggily, head
   first, an ear flicking twice as his head comes up (f6-12), then sags; his toes wiggle, soles
   lifted, as they thaw. f16-34: a huge yawn, mouth wide, eyes screwed shut, arms up in a bent,
-  shaking stretch, flopping into his lap by f34. f34-42: a blink, and he looks right, then left, at the empty bunker, while a small frosty
-  breath puff drifts from his lips and is gone by f45. f42-60: his tummy rumbles and the belly
-  quivers (f42-56); a small 'o', eyes wide, ears back; he looks down at it, hungry, and pats it
-  twice (f52, f58). f60-75: his eyes go to the door over his left shoulder, then his head; he leans,
+  shaking stretch, flopping into his lap by f34. f34-42: a blink, and he looks right, then left,
+  at the empty bunker, while a small frosty breath puff drifts from his lips and is gone by f45.
+  f42-60: his tummy rumbles and the belly quivers (f42-56); a small 'o', eyes wide, ears back; he
+  looks down at it, hungry, and pats it twice (f52, f58). f60-75: his eyes go to the door over his left shoulder, then his head; he leans,
   grips the near rim with his near paw and starts to push himself up, wondering. Cut as he rises.
   He does not plant both paws on the rim or get onto his feet, as planned: his arms are too short
   to reach the bed beside him, or either rim sitting upright, so leaning over he grips the near rim
@@ -378,9 +378,9 @@ seconds (put links in the description and a pinned comment).
   so that it reads on a phone: the cracked panel, a white star of cracks round a dark hole in a ring
   of frost, with a white plume streaming away to the upper right. The DOME-04 stencil and the dry
   riverbed are not seen. Frames 150-224, 0:06.25-0:09.38.
-- **Camera.** Holds, tilted up 18 degrees so the panel is clear of the top edge from the first frame,
-  drifting a little, until f47. Then over f47-73 it cranes up 1.5 m and tilts up, leaving him below
-  the frame, and ends on the dome with the cracked panel in the upper right.
+- **Camera.** Holds, tilted up 18 degrees so the panel is clear of the top edge from the first
+  frame, drifting a little, until f47. Then over f47-73 it cranes up 1.5 m and tilts up, leaving
+  him below the frame, and ends on the dome with the cracked panel in the upper right.
 - **Action.** f0-20: Pao waddles down the last of the ramp and stops at its foot. f20-45: he looks
   up and to his left, and his eyes and head go slowly across the dome to his right; his arms lift a
   little from his sides and sink again; a slow blink. f45-53: his head comes down and his nose comes
@@ -633,10 +633,10 @@ seconds (put links in the description and a pinned comment).
 - **Sound.** The alarm and the roar. A rubbery squeak as the helmet jams (f28), a pop (f48), two
   metal clicks (f52, f56), and two small rising notes as the readout wakes (f58), with an oxygen
   hiss. From f58 the roar and the alarm are muffled under a heavy low-pass, his breathing is close
-  and loud, and the heartbeat doubles to one beat every 15 frames. A muffled clunk on the slap
-  (f100). The roar surges as the iris opens. At f125 (35.83 s), a hard cut to total silence. Twelve
-  frames of nothing, then at f137 his breathing returns, close and alone, and the heartbeat slows to
-  one beat every 30 frames.
+  and loud, and his heartbeat comes back, twice as fast, one beat every 15 frames. A muffled clunk
+  on the slap (f100). The roar surges as the iris opens. At f125 (35.83 s), a hard cut to total
+  silence. Twelve frames of nothing, then at f137 his breathing returns, close and alone, and at
+  f144 his heartbeat, slowed to one beat every 30 frames.
 - **Cut.** Cut, in silence.
 - **Why.** The helmet answers how a panda knows what to do (they drew it for him, and it bears his
   name), and putting it on one-pawed proves he will not let go of the seed even to save his breath.
@@ -650,11 +650,11 @@ seconds (put links in the description and a pinned comment).
   plate of the dome's crown beside the open iris, his back to us, with a spark of green at his chest
   as he rises. On the left: the shattered sister dome, dark and hollow; a broken pipeline breathing
   a ghost plume; the mast's failing red lamp, high in the black sky at top left; and beside the
-  nearest sister dome, cheated close (a fifth of frame height, so its legs and hull read as a little
-  ship), the escape pod on its three legs, hatch turned a little to us, an orange stripe, a cyan
-  band of running light and cyan-lit windows, and a gold lamp on top. Upper right: Earth, cheated
-  very large (13.5 degrees wide, seven times its true size), in a black sky of hard stars. Frames
-  900-974, 0:37.50-0:40.62.
+  nearest sister dome, brought round and made nearly ten times bigger (a fifth of frame height, so
+  its legs and hull read as a little ship), the escape pod on its three legs, hatch turned a little
+  to us, an orange stripe, a cyan band of running light and cyan-lit windows, and a gold lamp on
+  top. Upper right: Earth, cheated very large (13.5 degrees wide, seven times its true size), in a
+  black sky of hard stars. Frames 900-974, 0:37.50-0:40.62.
 - **Camera.** Lock-off.
 - **Action.** f0-27: he floats up out of the open iris in one slow, buoyant bound and lands softly
   on the plate to its right (f27); the dust he raises hangs. f27-50: he turns to the shattered
@@ -703,8 +703,8 @@ seconds (put links in the description and a pinned comment).
   and muffled inside the suit, and the note drops out. Two soft glassy pats (f59, f70); on the
   second (43.54 s) the three-note theme returns on celesta and at last gets its fourth note (E, at
   44.80 s, just after the cut), with a warm string chord opening underneath. At f82 (44.04 s) a ping
-  inside the helmet, on the S01 tick's note: the pod's beacon, heard for the first time. The
-  heartbeat is not in step with it yet.
+  inside the helmet, on B, the note of the caretakers' tick: the pod's beacon, heard for the first
+  time. The heartbeat is not in step with it yet.
 - **Cut.** Cut on his glance, to what he sees.
 - **Why.** The pay-off. The view has not cured his hunger, and he chooses again: the gesture from
   S02 has moved from his belly to the seed. Then a new light, gold like the lantern, calls him.
@@ -741,24 +741,25 @@ seconds (put links in the description and a pinned comment).
 
 - **Framing.** Wide, 24 mm, very low: the lens 5.5 cm over the crown's steel, looking up 20 degrees,
   rolled 3 degrees, with the crown's heavy ring, painted darker, along the bottom edge. Earth's disc
-  fills the upper middle, about two-thirds of frame height (about fifteen times its true width), its
-  day side to us and its land dry; the black sky with stars is at frame left, where the title comes.
-  The pod is brought up and made 2.3 times bigger, standing on the ring's edge low on the left: a
-  little ship on legs, hatch open, doorway lit, its gold lamp on top as the drawing has it, with a
-  halo that swells on each blink so that it reads on a phone, and a faint warm glow at its feet. A
-  low sun from behind the camera on its right keeps his white fur reading; Earth gives him only a
-  soft cool rim. The railing, the plain beyond and the boulders are hidden. At the top of his arc
-  Pao fills about 40 per cent of frame height. Frames 1110-1199, 0:46.25-0:50.00.
+  stands high and right of the middle, about two-thirds of frame height (about fifteen times its
+  true width), its day side to us and its land dry; the black sky with stars is at frame left,
+  where the title comes. The pod is brought up and made 2.3 times bigger, standing on the ring's
+  edge low on the left: a little ship on legs, hatch open, doorway lit, its gold lamp on top as the
+  drawing has it, with a halo that swells on each blink so that it reads on a phone, and a faint
+  warm glow at its feet. A low sun from behind the camera on its right keeps his white fur
+  reading; Earth gives him only a soft cool rim. The railing, the plain beyond and the boulders are
+  hidden. At the top of his arc Pao fills about 40 per cent of frame height. Frames 1110-1199,
+  0:46.25-0:50.00.
 - **Camera.** Lock-off.
 - **Action.** f0-4: Pao springs up from behind the ring at the lower right corner, only the top of
   his helmet showing at first. f4-90: he rises in a long, slow arc from right to left across the
-  face of Earth, feet paddling slowly, his paws round the capsule all the way: from S07 on they
-  never leave it, so his arms do not float up as planned, and at the bell (f42) he only hugs it
+  face of Earth, feet paddling slowly, his paws round the capsule all the way: from S07 on he
+  never lets go of it, so his arms do not float up as planned, and at the bell (f42) he only hugs it
   closer. The leap slows over its top more than the Moon would let it, to 35 per cent of its speed,
   so that he all but hangs there to the end. From f56 he turns slowly over, 48 degrees, almost
   hanging against the Earth, the capsule a green spark at his chest. From f37 his eyes, and then his
   head, go across the frame to the pod's blinking gold light at lower left, tender, with the start
-  of a smile. f80: a tiny rumble; his belly quivers and his ears twitch. f24-42: the title fades in
+  of a smile. f80: a tiny rumble; his belly quivers and his ears twitch. f24-48: the title fades in
   at frame left and holds. The film ends on this image.
 - **Props and effects.** Earth with dry land and no green, stars, the crown's ring, the pod with
   its gold lamp blinking every 30 frames (f7, f37, f67), capsule glow, soft cool rim light, the
