@@ -109,6 +109,7 @@ HANG = (4.0, 0.0, 0.0, 6.0, 0.0)             # hanging by his side
 UP = (128.0, 0.0, 0.0, 12.0, 0.0)            # up and out beside his head, where we see it: his paw 0.3 m out, 0.96 m up
 TUG = (128.0, -20.0, 0.0, 22.0, 0.0)         # pulling down on the tab, leant back: his paw 0.38 m out, under the tab
 WAVE = (20.0, -8.0, 0.0, 14.0, 0.0)          # a little out from his side and down, for balance, as he wriggles: close to him and short, a paw, not a blade held out (and not forwards: from down here a paw coming towards us rises in the frame, and the arm reads as held straight out)
+DROPPED = (10.0, -12.0, 0.0, 10.0, 0.0)       # where it has come down to as the helmet jams, in the two frames the helmet falls: by his side, before it goes out for balance
 WIND = (72.0, -8.0, 0.0, 26.0, 42.0)         # swung out to his side and up, to slap: under the collar's edge, which sits on his shoulders, and clear of the glass; turned, so that his paw droops from it, a paw and not a fin
 COCK = (80.0, -14.0, 0.0, 30.0, 60.0)        # and drawn a little further up and back, held for a moment before it comes down: out at his side, where it is seen against the deck, not behind him
 SLAP = (39.0, 5.0, 0.0, 10.0, 0.0)           # flat down on the button, at his side: found for his pose as it lands
@@ -249,8 +250,10 @@ def _step(t):
 def _paw(t):
     """His free arm. Each move eases in and out but the slap itself, which only speeds up, all
     the way down, and stops dead on the button."""
+    # (As the tab gives, his paw comes down with it, in the two frames the helmet falls, to his
+    # side, and goes out from there for balance: it is not seen held out straight.)
     keys = [(0.00, CHEST), (0.40, CHEST), (0.66, UP), (0.70, mf.mix(UP, TUG, 0.4)), (0.82, UP), (0.90, TUG), (LETGO, TUG),
-            (JAM + 0.04, mf.mix(TUG, WAVE, 0.6)), (JAM + 0.2, WAVE), (CUES["hop"], WAVE), (POP + 0.3, HANG),
+            (JAM, DROPPED), (JAM + 0.2, WAVE), (CUES["hop"], WAVE), (POP + 0.3, HANG),
             (WINDUP, HANG), (WINDS, WIND), (COCKED[0], COCK), (COCKED[1], COCK), (SLAP_AT, SLAP), (SLAP_AT + 0.15, SLAP),
             (SLAP_AT + 0.25, LIFT), (SLAP_AT + 0.5, CHEST), (FRAMES / 24.0, CHEST)]
     arm = keys[-1][1]
