@@ -25,7 +25,7 @@ import numpy as np
 from kit import fx
 from kit.panda import mf
 
-from .. import moves, props, sky
+from .. import moves, props, sky, world
 from ..sets import moon
 
 FRAMES = 75
@@ -131,16 +131,22 @@ def _bound(t):
 
 # ---------------------------------------------------------------- his acting
 
-# What he does once he is down. We see only his back, an eighth of the frame high, and his head
-# is in a bubble: a turn of it inside the glass does not show from here. So his whole body does
-# the looking: round to the dome on his left and down over it, lower still as the red light
-# dies, then round to the Earth on his right, up and back. More twist is further to his left.
-FACE_DOMES, FACE_EARTH = 168.0, 190.0        # his feet, turned a little to the dead dome, and then to the Earth
-TWIST_DOMES, TWIST_EARTH = 12.0, -8.0        # and his shoulders further round, on his hips
-SLUMP = dict(bow=8.0, crouch=5.0, squash=0.03)   # over the dead dome: his shoulders drop and he leans over it
-SAG = dict(bow=3.0, crouch=6.0, squash=0.03)     # lower still, as the last red light goes out
-LIFT = dict(bow=-9.0, squash=-0.03)              # to the Earth: he straightens, rises a touch, and leans back
-HANG, SAG_NOD = 4.0, 3.0                     # his head, down over the dome and then lower: degrees past where his eyes go
+# What he does once he is down. We see only his back, a sixth of the frame high, and his head
+# is in a bubble: a turn of it inside the glass does not show from here, nor does a nod alone
+# (a ball turned is the same ball). What shows is where his helmet is against his pack. So his
+# whole body does the looking. Round to the dome on his left and down over it, leaning to it;
+# then, as the red light dies, he hangs: bowed right over, his head hung, his helmet sunk down
+# to the top of his pack, and held so while the light stutters out. Then up and round to the
+# Earth on his right: he straightens, rises and leans back on his heels, his helmet tipped well
+# back and high over his pack, and holds it to the end. More twist is further to his left;
+# more sway leans him to his left.
+FACE_DOMES, FACE_EARTH = 168.0, 193.0        # his feet, turned a little to the dead dome, and then to the Earth
+TWIST_DOMES, TWIST_EARTH = 12.0, -6.0        # and his shoulders further round, on his hips
+SLUMP = dict(bow=10.0, crouch=5.0, squash=0.03, sway=3.0)        # over the dead dome: his shoulders drop and he leans over it, towards it
+SAG = dict(bow=18.0, crouch=9.0, squash=0.04, sway=4.0)          # and hangs, bowed right over, as the last red light goes out
+LIFT = dict(bow=-15.0, squash=-0.05, sway=-5.0)                  # to the Earth: he straightens, rises, and leans back on his heels, towards it
+HANG, SAG_NOD = 4.0, 10.0                    # his head, down over the dome and then hung: degrees past where his eyes go
+TIP = 11.0                                   # and tipped back for the Earth, past where his eyes go: the helmet well back
 EARTH_LOOK = (EARTH_WAY[0], EARTH_WAY[1] + 14.0)   # where he looks for the Earth: higher than it is, as the picture has it high over him
 
 
@@ -159,9 +165,9 @@ def _shift(t, start, eyes, head):
 def act(t):
     feet = _place(t)
     up = CUES["looks_up"]
-    over = fx.smooth(t, 1.25, 0.5)                               # round to the dome and down over it, once he has landed
-    sag = fx.smooth(t, CUES["red_dies"] + 0.04, 0.25)            # lower, as the red light stutters out
-    lifts = fx.smooth(t, up + 0.08, 0.5)                         # up and round to the Earth: his body a moment after his head
+    over = fx.smooth(t, 1.25, 0.45)                              # round to the dome and down over it, once he has landed (f30-f41)
+    sag = fx.smooth(t, CUES["red_dies"], 0.22)                   # and hung, as the red light stutters out (f42-f47), held to f51
+    lifts = fx.smooth(t, up + 0.12, 0.45)                        # up and round to the Earth: his body a moment after his head (f53-f63)
     slump = over * (1.0 - lifts)
     facing = moves.turned(FACE_OUT, FACE_DOWN, fx.smooth(t, 0.15, LANDS - 0.1))
     facing += (FACE_DOMES - FACE_DOWN) * slump + (FACE_EARTH - FACE_DOWN) * lifts
@@ -169,7 +175,7 @@ def act(t):
     pose = dict(moves.alive(t, seed=4, calm=0.5 * down), at=feet, heading=180.0 - facing, **props.ARMS["chest"])
     for key, value in _bound(t).items():
         pose[key] = value
-    for key in ("bow", "crouch", "squash"):
+    for key in ("bow", "crouch", "squash", "sway"):
         pose[key] = pose.get(key, 0.0) + SLUMP.get(key, 0.0) * slump + SAG.get(key, 0.0) * sag * (1.0 - lifts) + LIFT.get(key, 0.0) * lifts
     pose["twist"] = TWIST_DOMES * slump + TWIST_EARTH * lifts
 
@@ -182,11 +188,11 @@ def act(t):
     landing = _aim(pose, PLATE, 0.6)
     domes = _aim(pose, DOMES, 0.65)
     earth = _aim(pose, tuple(eyes + 300.0 * np.array(sky.way(*EARTH_LOOK))), 0.7)
-    to_landing, to_domes, to_earth = _shift(t, 0.5, 0.14, 0.3), _shift(t, 1.22, 0.16, 0.45), _shift(t, up - 0.04, 0.18, 0.5)
+    to_landing, to_domes, to_earth = _shift(t, 0.5, 0.14, 0.3), _shift(t, 1.22, 0.16, 0.45), _shift(t, up - 0.04, 0.18, 0.4)
     where = ahead + (landing - ahead) * to_landing
     where = where + (domes - where) * to_domes
     where = where + (earth - where) * to_earth
-    hang = (HANG * to_domes[1] + SAG_NOD * sag) * (1.0 - to_earth[1])
+    hang = (HANG * to_domes[1] + SAG_NOD * sag) * (1.0 - to_earth[1]) - TIP * to_earth[1]
     pose.update(head_yaw=float(where[0]) - pose["twist"], head_nod=float(where[1]) + hang, look=(float(where[2]), float(where[3])))
 
     # His face: wonder as he floats out; sad over the dead domes, more so once the red light has
@@ -198,7 +204,7 @@ def act(t):
     pose = moves.face(pose, "wonder", 0.6 * (1.0 - fx.smooth(t, 1.3, 0.3)))
     pose = moves.face(pose, "sad", sad)
     pose = moves.face(pose, "awe", awe)
-    droop = 6.0 * (slump + 0.6 * sag * (1.0 - lifts)) - 6.0 * lifts
+    droop = 6.0 * slump + 10.0 * sag * (1.0 - lifts) - 8.0 * lifts
     pose["ears"] = tuple((o + droop, b + droop) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
     if t >= LANDS:
         wobble = mf.settle(t, LANDS, 2.6, 4.0)                    # and they wobble as he lands
@@ -221,24 +227,112 @@ def camera(t):
 
 def _earth(stage):
     """The Earth where this shot wants it: moved round the sky, turned about the upright as far as
-    it is moved so that the same face of it shows, bigger, lit from the side the sun is on, and
-    its faint light coming from there."""
+    it is moved, and on by S13's spin, so that the face of it S13 shows shows here too, bigger,
+    lit from the side the sun is on, and its faint light coming from there. Its land is drawn
+    dry, as S13 draws it."""
     import bpy
     from kit.stage import _aim as aim
+    from kit.stage import colour
     bearing, high = EARTH_WAY
     way = np.array(sky.way(bearing, high))
     ball = stage.kept["set"]["earth"]
     ball.location = tuple(way * sky.FAR)
-    ball.rotation_euler = (math.radians(23.0), 0.0, math.radians(200.0 - (bearing + 10.0)))
+    ball.rotation_euler = (math.radians(23.0), 0.0, math.radians(SPIN - (bearing + 10.0)))
     k = math.tan(math.radians(EARTH_WIDE / 2.0)) / math.tan(math.radians(7.0))
     ball.scale = (k, k, k)
     # The sun is to the Earth's right as seen from here: its day side faces that way, and a
     # little towards us, so that more of it is day (as sky.DAY has it for the set's Earth).
     day = np.array(sky.way(bearing + 130.0, 12.0))
+    green = np.array(colour(sky.GREEN))
     for node in ball.material_slots[0].material.node_tree.nodes:
         if node.bl_idname == "ShaderNodeVectorMath" and node.operation == "DOT_PRODUCT":
             node.inputs[1].default_value = tuple(float(v) for v in day)
+        for socket in node.inputs:                                # its forests, drawn as dry land
+            if socket.type == "RGBA" and not socket.is_linked and np.allclose(np.array(socket.default_value), green, atol=1e-4):
+                socket.default_value = colour(EARTH_LAND)
     aim(bpy.data.objects["Earthlight"], tuple(way * 100.0), (0.0, 0.0, 0.0))
+
+
+def _lamp_at():
+    """Where the pod's gold lamp is, once the pod is moved and made bigger."""
+    h = math.radians(POD_HEADING)
+    x, y, z = (v * POD_SIZE for v in LAMP_ON)
+    return np.add(POD, (x * math.cos(h) - y * math.sin(h), x * math.sin(h) + y * math.cos(h), z))
+
+
+def _halo(stage, name, how):
+    """A soft gold glow round the pod's lamp, for the camera alone (as S13 hangs one): brightest
+    in its middle and fading to nothing at its edge, added to what is behind it. Only its side
+    towards the camera glows. Its strength is set each frame, with the lamp's blink."""
+    import bpy
+    from kit.stage import colour
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.cycles.emission_sampling = "NONE"
+    tree = m.node_tree
+    tree.nodes.clear()
+    add, link = tree.nodes.new, tree.links.new
+    edge = add("ShaderNodeLayerWeight")
+    edge.inputs["Blend"].default_value = 0.5
+    inside = add("ShaderNodeMath")
+    inside.operation = "SUBTRACT"
+    inside.inputs[0].default_value = 1.0
+    link(edge.outputs["Facing"], inside.inputs[1])
+    soft = add("ShaderNodeMath")
+    soft.operation = "POWER"
+    soft.inputs[1].default_value = how[2]
+    link(inside.outputs["Value"], soft.inputs[0])
+    side = add("ShaderNodeNewGeometry")
+    front = add("ShaderNodeMath")
+    front.operation = "SUBTRACT"
+    front.inputs[0].default_value = 1.0
+    link(side.outputs["Backfacing"], front.inputs[1])
+    near = add("ShaderNodeMath")
+    near.operation = "MULTIPLY"
+    link(soft.outputs["Value"], near.inputs[0])
+    link(front.outputs["Value"], near.inputs[1])
+    glow = add("ShaderNodeEmission")
+    glow.inputs["Color"].default_value = colour(world.GOLD)
+    strength = add("ShaderNodeMath")
+    strength.name = "Strength"
+    strength.operation = "MULTIPLY"
+    strength.inputs[1].default_value = 0.0
+    link(near.outputs["Value"], strength.inputs[0])
+    link(strength.outputs["Value"], glow.inputs["Strength"])
+    clear = add("ShaderNodeBsdfTransparent")
+    both = add("ShaderNodeAddShader")
+    link(clear.outputs["BSDF"], both.inputs[0])
+    link(glow.outputs["Emission"], both.inputs[1])
+    out = add("ShaderNodeOutputMaterial")
+    link(both.outputs["Shader"], out.inputs["Surface"])
+    # A ball of 16 rings, round at its edge however big it is in the frame.
+    rings, n = 16, 32
+    corners = [(0.0, 0.0, 1.0)]
+    for i in range(1, rings):
+        a = math.pi * i / rings
+        corners += [(math.sin(a) * math.cos(2.0 * math.pi * j / n), math.sin(a) * math.sin(2.0 * math.pi * j / n), math.cos(a)) for j in range(n)]
+    corners.append((0.0, 0.0, -1.0))
+    corners = np.array(corners)
+    last = len(corners) - 1
+    faces = [(0, 1 + j, 1 + (j + 1) % n) for j in range(n)]
+    for i in range(rings - 2):
+        for j in range(n):
+            a, b = 1 + i * n + j, 1 + i * n + (j + 1) % n
+            faces += [(a, a + n, b), (b, a + n, b + n)]
+    faces += [(last, 1 + (rings - 2) * n + (j + 1) % n, 1 + (rings - 2) * n + j) for j in range(n)]
+    bead = stage.shape(name, corners * how[0] + _lamp_at(), np.array(faces), normals=corners, material=m)
+    for seen in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
+        setattr(bead, seen, False)
+    return bead
+
+
+def _glints(stage):
+    """The glows round the pod's lamp, as bright as the lamp is in this frame: the point as the
+    lamp is, and the wide bloom only with the blink itself, so that between blinks it is gone."""
+    import bpy
+    lit = bpy.data.materials["pod_beacon_green"].node_tree.nodes["Glow"].inputs["Strength"].default_value / (60.0 * LAMP)
+    flash = max(0.0, (lit - 0.12) / 0.88)
+    bpy.data.materials["ridge_pod_halo"].node_tree.nodes["Strength"].inputs[1].default_value = HALO[1] * 60.0 * lit
+    bpy.data.materials["ridge_pod_bloom"].node_tree.nodes["Strength"].inputs[1].default_value = BLOOM[1] * 60.0 * flash
 
 
 def dress(stage):
@@ -251,6 +345,9 @@ def dress(stage):
     moon.pod_door(stage, 1.0)
     moon.mast_at(stage, 0, MAST, size=MAST_SIZE, lamp=MAST_LAMP)
     _earth(stage)
+    stage.paint("hatch_paint_yellow", LETTERS, rough=0.75)
+    _halo(stage, "ridge_pod_halo", HALO)
+    _halo(stage, "ridge_pod_bloom", BLOOM)
     # The dust he kicks up as he lands: pale, and grains big enough to be seen from up here (a
     # grain the size of a real one is under a pixel at this distance).
     stage.kept["dust"] = stage.paint("ridge_dust", "#d8d2c6", rough=1.0)
@@ -290,7 +387,8 @@ def tick(stage, t):
     _breathing(stage, t)
     moon.alarm(stage, t, 0.0)
     _red(stage, t)
-    moon.pod_lamp(stage, t)
+    moon.pod_lamp(stage, t, k=LAMP)                              # it blinks on frames 7, 37 and 67, on the film's beat
+    _glints(stage)
     props.wear(stage, helmet, on=1.0, t=t)
     props.mirror(stage, helmet)
     props.visor(stage, helmet, k=1.0, text="O2 100")
