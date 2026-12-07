@@ -1139,8 +1139,10 @@ that the author supplied, counted as AI-generated too: a script draws it from a 
 dimensions fitted to those views, and no pixel of that picture is in the app. The bushes of hide
 and seek, and the pond, the old boot and the coin of fishing, are cut out of AI-generated
 pictures the author supplied. No AI sound or video generator was used: the app's four sounds are
-worked out by a script, from sine waves and noise. The details, and how the app's own optional AI
-features work, are in
+worked out by a script, from sine waves and noise. The short film in `film/` (*PAO: 5,000 Years
+Above Earth*) was written by Claude too, as code: its story, shots, sets and sound are scripts,
+and every frame is rendered by Blender from the app's own model of Panda. The details, and how
+the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
 ## Open-source licenses
