@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased: two fingers zoom the phone's Reminders window
+
+### Fixed
+- **On a phone, a pinch zooms the Reminders window.** Godot for Android reports a pinch as a
+  zoom gesture only when the project setting
+  `input_devices/pointing/android/enable_pan_and_scale_gestures` is on, and this project leaves
+  it off. So the pinch the window has listened for since it learnt to zoom never came in the
+  app: a pinch reached it only as two fingers' touches and moves, and since the change below it
+  scrolled the window by the two moves added together. Now the window follows two fingers
+  itself. Moved apart, they zoom it in; moved together, out; by as much as the distance between
+  them changes, from 50% to 200% as with − and +. What was between the fingers when the second
+  one landed stays there on the screen. After a pinch the zoom stays as the fingers left it, as
+  after − or +, until Fit.
+- **While two fingers are down, nothing else happens.** The window does not scroll with them,
+  and nothing under either finger is pressed, flipped, opened or picked. The button, switch,
+  day of the calendar, drop-down or list under the first finger lets go of it as when the window
+  scrolls (a list gets back the line it had), and the second finger's touch reaches nothing at
+  all. Two fingers moved side by side, or put down and lifted, do nothing: the zoom follows them
+  only once they have moved more than 8 apart or together on the screen, as far as a tap may
+  wander.
+
+### Not changed
+- **One finger** scrolls the window from wherever it lands, up, down and sideways, and a tap
+  does what it did.
+- **The project setting stays off.** Turned on, it would have changed the whole app, not just
+  this window: Godot would make every two-finger drag a pan gesture instead of two fingers' moves
+  (in the room, one over a mate could pet it, as a Mac's touchpad does), would not start a pinch
+  once one finger had begun to drag, and would still hand the second finger's touch to whatever
+  is under it.
+- **On a computer**, where the Reminders window is a window of its own, it does not follow
+  fingers. −, +, Fit, Ctrl with the mouse wheel, and a pinch on a trackpad zoom it as before.
+
+### Checked
+- Godot 4.8 RC 2. Seven new checks in the headless suite. Six are on the phone's window (412 by
+  892, fitted to 80%), with two fingers sent the way Android sends them with the setting off:
+  touches and moves for each finger, the first finger's copied as the mouse first. Two fingers
+  moved apart by 24 on the screen, from the + button and a day of the calendar, zoom the window
+  in from 80% to 88% about the point between them, and press neither. Moved together by 14,
+  from a line of the list of reminders and a drop-down, they zoom it out by as much; the
+  drop-down stays shut and the list keeps the line it had. Moved up the screen side by side,
+  from the switch and the + button, they neither scroll nor zoom it, and it stays fitted.
+  Afterwards one finger scrolls it as before and a tap flips the switch. The seventh checks that
+  on a computer the window does not zoom with two fingers. Without the fix five of the six phone
+  checks fail: neither pinch zooms, the + button is pressed (one step of zoom) and the day
+  picked, the drop-down opens, and the swipe side by side scrolls the window 377 of its units,
+  both fingers' 150 on the screen added together.
+
+### Not checked
+- **On a real phone, or the emulated one.** Android passes on the moves of two fingers each time
+  the point between them moves by a pixel or more (its `GestureDetector`), which a pinch does
+  nearly all the time, so the zoom should follow it smoothly; a perfectly even pinch would be
+  followed in steps. The emulated phone's test does not open the Reminders window.
+
 ## Unreleased: a finger scrolls the phone's Reminders window from anywhere on it
 
 ### Fixed
