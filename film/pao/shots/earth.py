@@ -18,11 +18,10 @@ way with his head, so that its collar stays off his chest; and the capsule is ke
 by his body, whatever his near paw is doing. The capsule hangs a little lower in his paws than
 elsewhere (they hold it higher up its glass), so that the collar's ring no longer hides the
 seed and the glass round it, nor the pats; the visor's readout is moved down to the collar's
-top, out of the line of his mouth. The Earth in
-his visor is the face of it S10 and S13 show, its land drawn dry. The crown's railing is taken
-away (its rails ran across his chest and paws), and the plain behind him, its boulders and the
-crown's steel are painted darker than the set has them, so that the dead Moon lies dark and
-soft behind him.
+top, out of the line of his mouth. The Earth in his visor is the face of it S10 and S13 show,
+its land drawn dry. The crown's railing is taken away (its rails ran across his chest and
+paws), and the plain behind him, its boulders and the crown's steel are painted darker than
+the set has them, so that the dead Moon lies dark and soft behind him.
 """
 import math
 

@@ -169,7 +169,7 @@ def _to_model(t, p):
 AHEAD = (-28.0, -14.0)
 ABOVE = (-12.0, -30.0)
 POD = (0.24, 0.90, 3.8)
-POD_HEAD = 0.7                               # how much of that look his head does: his face turns three-quarter to it
+POD_HEAD = 0.5                               # how much of that look his head does: his face turns three-quarter to it, and his eyes go on across
 
 
 def _gaze(t, target, head=0.55):
@@ -426,7 +426,9 @@ def _lamp_at():
 
 
 POD_LAMP_ON = (0.22, 0.0, 4.26)              # where the lamp is on the pod (escape_pod.forma: pod_beacon_lamp)
-POD_SIZE = 1.85                              # how much bigger the pod is made: at POD_FAR, with its lamp at POD_LAMP, its feet are then on the ring's edge
+BEACON = ("pod_beacon_mast", "pod_beacon_lamp", "pod_beacon_cage")
+BEACON_DOWN = 0.85                           # the lamp on its mast lowered this far (the pod's own metres), to sit just over its top, as the drawing in S08 has it: so far off, the thin mast is not seen, and the lamp would float over the pod
+POD_SIZE = 2.3                               # how much bigger the pod is made: at POD_FAR, with its lamp at POD_LAMP, its feet are then on the ring's edge
 POD_FACING = 200.0                           # the bearing its hatch faces: towards the camera, a little to the right, so that its lit doorway shows
 
 
@@ -435,7 +437,7 @@ def _pod_feet():
     _lamp_at()."""
     heading = 180.0 - POD_FACING
     h = math.radians(heading)
-    x, y, z = (v * POD_SIZE for v in POD_LAMP_ON)
+    x, y, z = (v * POD_SIZE for v in np.subtract(POD_LAMP_ON, (0.0, 0.0, BEACON_DOWN)))
     on = np.array([x * math.cos(h) - y * math.sin(h), x * math.sin(h) + y * math.cos(h), z])
     return _lamp_at() - on, heading
 
@@ -448,6 +450,13 @@ def _pod(stage):
     feet, heading = _pod_feet()
     moon.pod_at(stage, tuple(feet), heading=heading, size=POD_SIZE)
     moon.pod_door(stage, 1.0)
+    kept = stage.kept["set"]
+    home = stage.kept.setdefault("beacon_home", {})
+    for name, thing in kept["pod"].items():
+        if name and name.split(".")[0] in BEACON:
+            x, y, z = home.setdefault(name, tuple(thing.location))
+            thing.location = (x, y, z - BEACON_DOWN)
+    kept["green"].location = tuple(feet + np.array([0.0, 0.0, (4.3 - BEACON_DOWN) * POD_SIZE]))     # its light, with it
     for name, at in (("pod_halo", _lamp_at()), ("pod_bloom", _lamp_at()), ("pod_pool", feet)):
         bead = bpy.data.objects.get(name)
         if bead is not None:
