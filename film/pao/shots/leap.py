@@ -15,8 +15,8 @@ its right, low, to light his white fur. The Earth's light is made stronger, and 
 on him alone (Blender's light linking), for a blue rim round him that does not wash the ring.
 The railing round the crown is taken away, as the camera stands where it would be, and so is
 the plain beyond the ring, which would peep over it. The ring is painted darker, so that the
-foot of the frame stays quiet. The pod is brought up until its gold lamp just shows over the
-ring, low on the left, and only the lamp is kept, with a soft halo so that it reads on a phone:
+foot of the frame stays quiet. The pod is brought up until its gold lamp shows over the ring,
+low on the left, and only the lamp is kept, with a soft halo so that it reads on a phone:
 the ship itself would be behind the ring. His leap rises as a leap does, but slows towards its
 top more than the Moon would let it, so that he hangs there to the end.
 """
@@ -87,7 +87,7 @@ def camera(t):
 
 EARTH = (0.67, 0.37)                         # the middle of the Earth, in the frame
 EARTH_HIGH = 0.65                            # and how much of the frame's height it fills: all of its circle shows
-POD_LAMP = (0.2, 0.86)                       # the pod's gold lamp: low on the left, just over the ring
+POD_LAMP = (0.2, 0.84)                       # the pod's gold lamp: low on the left, over the ring, and above the bottom 15 per cent, where a player's bar would hide it
 POD_FAR = 120.0                              # how far off it is
 
 # His leap: where the middle of him is as he leaves the steel (out of the frame, below the ring
@@ -160,7 +160,7 @@ def _to_model(t, p):
 # off, which he keeps his eyes on as he turns over.
 AHEAD = (-28.0, -14.0)
 ABOVE = (-12.0, -30.0)
-POD = (0.24, 0.92, 2.4)
+POD = (0.24, 0.90, 2.4)
 
 
 def _gaze(t, target, head=0.55):
