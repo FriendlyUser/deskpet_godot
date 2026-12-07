@@ -15,14 +15,15 @@ faces the tree.
     props/door.forma    the vault's blast door; props/lantern.forma, the loft's lantern
 
 Light: a late, low sun from the left of the door (the film's sun, sky.py), raking through the
-ribs; the Earth low in the sky ahead, and its soft blue light; thin blue-grey air; and one warm
-light in the whole dome, the lantern at the loft.
+ribs; the Earth's soft blue light from low in the sky ahead (the Earth itself is hidden until a
+shot shows it: see build); thin blue-grey air; and one warm light in the whole dome, the lantern
+at the loft.
 """
 import math
 
 import numpy as np
 
-from kit import sets
+from kit import acting, sets
 
 from .. import sky, world
 from . import dome_terrain as terrain
@@ -50,8 +51,8 @@ Z0, Z1, TURNS, TH0, W = 0.55, 24.3, 2.5, -120.0, 2.0
 PLANK = 0.44                      # the planks are laid this far apart along the ramp's middle
 LAMP = 20.0                       # the lantern's light, in watts, as it burns
 GLASS_GLOWS = 4.0                 # and how brightly its glass shows
-HALO = 0.012                      # how big its glow in the air is: its radius, as a part of the picture's width
-HALO_GLOWS = 1.5                  # and how bright the middle of that glow is
+HALO = 0.011                      # how big its glow in the air is: its radius, as a part of the picture's width
+HALO_GLOWS = 1.2                  # and how bright the middle of that glow is
 
 
 def helix(u, d=W / 2, dz=0.0):
@@ -166,7 +167,9 @@ def _material(thing, start):
 
 def _silt(stage):
     """The valley floor's material: the colours the floor's mesh carries at its corners (see
-    dome_terrain.mesh), broken up by drifts of paler dust, with a fine bump of dried silt."""
+    dome_terrain.mesh), broken up by drifts of paler dust, with a fine bump of dried silt and long
+    low ripples, which the low sun picks out. It is kept a little dark and warm: lit flat by the
+    sun, ash grey reads as snow."""
     m = stage.paint("dome_silt", world.ASH, rough=1.0)
     tree = m.node_tree
     bsdf = tree.nodes["Principled BSDF"]
@@ -179,22 +182,39 @@ def _silt(stage):
     drift.inputs["Detail"].default_value = 3.0
     patches = tree.nodes.new("ShaderNodeMapRange")
     patches.inputs["From Min"].default_value, patches.inputs["From Max"].default_value = 0.45, 0.62
-    patches.inputs["To Min"].default_value, patches.inputs["To Max"].default_value = 0.92, 1.12
+    patches.inputs["To Min"].default_value, patches.inputs["To Max"].default_value = 0.8, 0.98
     times = tree.nodes.new("ShaderNodeMix")
     times.data_type, times.blend_type = "RGBA", "MULTIPLY"
     times.inputs["Factor"].default_value = 1.0
+    warm = tree.nodes.new("ShaderNodeMix")
+    warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
+    warm.inputs["Factor"].default_value = 1.0
+    warm.inputs["B"].default_value = (1.0, 0.95, 0.86, 1.0)
     grain = tree.nodes.new("ShaderNodeTexNoise")
     grain.inputs["Scale"].default_value = 9.0
     grain.inputs["Detail"].default_value = 6.0
+    long_ = tree.nodes.new("ShaderNodeMapping")
+    long_.inputs["Scale"].default_value = (0.35, 1.4, 1.0)                     # ripples lie across the dome, as if a wind once blew along it
+    ripple = tree.nodes.new("ShaderNodeTexNoise")
+    ripple.inputs["Scale"].default_value = 1.3
+    ripple.inputs["Detail"].default_value = 2.0
+    both = tree.nodes.new("ShaderNodeMath")
+    both.operation = "MULTIPLY_ADD"
+    both.inputs[1].default_value = 1.5
     bump = tree.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.25
+    bump.inputs["Strength"].default_value = 0.3
     link(where.outputs["Object"], drift.inputs["Vector"])
     link(drift.outputs["Factor"], patches.inputs["Value"])
     link(paint.outputs["Color"], times.inputs["A"])
     link(patches.outputs["Result"], times.inputs["B"])
-    link(times.outputs["Result"], bsdf.inputs["Base Color"])
+    link(times.outputs["Result"], warm.inputs["A"])
+    link(warm.outputs["Result"], bsdf.inputs["Base Color"])
     link(where.outputs["Object"], grain.inputs["Vector"])
-    link(grain.outputs["Factor"], bump.inputs["Height"])
+    link(where.outputs["Object"], long_.inputs["Vector"])
+    link(long_.outputs["Vector"], ripple.inputs["Vector"])
+    link(ripple.outputs["Factor"], both.inputs[0])
+    link(grain.outputs["Factor"], both.inputs[2])
+    link(both.outputs["Value"], bump.inputs["Height"])
     link(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return m
 
@@ -238,7 +258,7 @@ def _bark(m):
     link(add("ShaderNodeNewGeometry").outputs["Normal"], up.inputs["Vector"])
     wood = mix(ramp(patches.outputs["Factor"], 0.42, 0.62, (0.0, 0.75)), world.BARK, "#8a8277")
     wood = mix(ramp(splits.outputs["Factor"], 0.5, 0.36), wood, "#2b231d")
-    wood = mix(ramp(up.outputs["Z"], 0.45, 0.9, (0.0, 0.8)), wood, world.ASH)
+    wood = mix(ramp(up.outputs["Z"], 0.55, 0.95, (0.0, 0.45)), wood, "#77757a")
     link(wood, bsdf.inputs["Base Color"])
     bump = add("ShaderNodeBump")
     bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.9, 0.08
@@ -271,7 +291,7 @@ def _halo(stage):
     link(edge.outputs["Facing"], soft.inputs[1])
     power = add("ShaderNodeMath")
     power.operation = "POWER"
-    power.inputs[1].default_value = 5.0
+    power.inputs[1].default_value = 4.0
     link(soft.outputs["Value"], power.inputs[0])
     strength = add("ShaderNodeMath")
     strength.operation = "MULTIPLY"
@@ -291,6 +311,27 @@ def _halo(stage):
     for way in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_shadow", "visible_volume_scatter"):
         setattr(ball, way, False)
     return ball
+
+
+def _soften(things, sharp=55.0):
+    """Makes round things look round. A .glb from Forma has its corners split at every edge
+    sharper than 35 degrees, so a stalk of eight sides arrives as an eight-sided post, flat on
+    each side: this joins the corners again and shades the surface smooth across every edge
+    but those sharper than `sharp` degrees (the splinters of a break, a cut end)."""
+    import bmesh
+    for thing in things:
+        me = thing.data
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        for edge in bm.edges:
+            edge.smooth = not edge.is_manifold or edge.calc_face_angle(0.0) < math.radians(sharp)
+        for face in bm.faces:
+            face.smooth = True
+        bm.to_mesh(me)
+        bm.free()
+        if "custom_normal" in me.attributes:
+            me.attributes.remove(me.attributes["custom_normal"])
 
 
 def _lay(stage, protos, places, sizes, turns, kinds, name):
@@ -385,6 +426,7 @@ def _bridges(stage, parts):
 
 
 def build(stage):
+    from kit.stage import colour
     shell = stage.bring(sets.made("pao/sets/shell.forma"))
     door_ = stage.bring(sets.made("pao/props/door.forma"), name="vault_door", at=(0.0, world.DOOR[1], 0.0), turn=180)
     valley = stage.bring(sets.made("pao/sets/dome_valley.forma"))
@@ -394,6 +436,7 @@ def build(stage):
     cabins = stage.bring(sets.made("pao/sets/dome_cabins.forma"))
     hung = stage.bring(sets.made("pao/props/lantern.forma"), name="loft_lantern", turn=-90, at=(RING[0], RING[1] + 0.9, RING[2] - 2.325))
     stage.hide(hung["lantern_bracket"])                       # the loft's own bracket holds it (dome_cabins.forma)
+    _soften([grove[name] for name in ("grove_tall", "grove_mid", "grove_thin", "grove_stump", "grove_top", "hero_stalk")])
     corners, triangles, colours = terrain.mesh()
     floor = stage.shape("dome_floor", corners, triangles, colours=colours, material=_silt(stage))
     stones = _lay(stage, [valley["stone_a"], valley["stone_b"], valley["stone_c"]], *terrain.stones(), "stone")
@@ -418,6 +461,11 @@ def build(stage):
     stage.mottle(_material(valley["stone_a"], "valley_stone"), "#6f6b64", scale=2.5, detail=5, bump=0.4, sharp=0.5)
     stage.mottle(_material(door_["wall"], "bunker_concrete"), "#5a5850", scale=0.8, detail=5, bump=0.1, stretch=(1, 1, 3), sharp=0.4)
     stage.glows(_material(door_["door_lamp"], "warning_lamp"), 0.0)               # the vault's warning lamp is dead
+    # Its yellow paint has had five thousand years: faded, and chipped to the grime. Fresh, it was
+    # a second warm colour in the reveal, beside the lantern's gold.
+    hazard = _material(door_["ramp_rail"], "hazard_yellow")
+    hazard.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = colour("#9a8238")
+    stage.mottle(hazard, "#4a443a", scale=3.0, detail=4, sharp=0.6, rough=0.95)
     for name, hue in (("grove_bone", "#bab39f"), ("grove_grey", "#9e9a8f")):
         stage.mottle(_material(grove["grove_tall" if name == "grove_bone" else "grove_mid"], name), hue, scale=3.0, detail=4, stretch=(1, 1, 8), sharp=0.4)
     stage.mottle(_material(spiral["ramp_plank"], "ramp_plank"), "#3e3226", scale=2.0, detail=5, stretch=(3, 1, 1), sharp=0.45, bump=0.2)
@@ -543,26 +591,33 @@ def _lifted(place, h):
     return (place["at"][0], place["at"][1], round(place["at"][2] + h, 3))
 
 
+# Pao mid-stride, for the views that catch him on his way.
+_STRIDE = acting.waddle(acting.STEP * 0.5)
+
 VIEWS = {
-    # D1: out of the vault's door, from over its sill, across the shadow of its court to Pao at
-    # the foot of its ramp, in the sun: the valley, the grove, the tree and its treehouse, the
-    # Earth low behind it, the lantern at the top.
-    "reveal": dict(at=(0.3, -39.6, 4.2), look=(-0.8, 0.0, 14.0), lens=12, pao=_on(0.0, -32.0, 185.0), do=_open),
-    # The whole set from the terraces on its west side, the sun behind us.
-    "valley": dict(at=_over((-31.0, -13.0), 1.7), look=(0.0, 0.0, 19.0), lens=18, do=_open),
+    # D1: out of the vault's door, from low over its sill: down the door's ramp, whose rails lead
+    # to Pao at its foot in the sun, and beyond him the valley, the grove, the tree and its
+    # treehouse, and at the top the lantern's gold point, the one warm thing. The ribs arch over
+    # all of it.
+    "reveal": dict(at=(0.6, -39.6, 2.2), look=(-0.5, 0.0, 11.3), lens=12, pao=_on(0.2, -33.0, 182.0), do=_open),
+    # The valley from its south-east edge, against the low sun: the dry floor and its long
+    # shadows, the grove, the terraces, and the tree with the lantern at its top.
+    "valley": dict(at=_over((20.0, -34.0), 1.7), look=(0.0, 0.0, 21.0), lens=14, do=_open),
     # D2: the grove's clearing; the hero stalk, side on, and Pao at it.
     "grove": dict(at=_over((-6.6, -21.4), 0.9), look=(-10.0, -18.0, 1.4), lens=24, pao=PLACES["grove"], do=_open),
     "stalk": dict(at=_over((_HOLD[0] - 3.0 * _OUT[0] - 1.3 * _OUT[1], _HOLD[1] - 3.0 * _OUT[1] + 1.3 * _OUT[0]), 0.8),
                   look=((_HOLD[0] + _HERO[0]) / 2, (_HOLD[1] + _HERO[1]) / 2, round(ground(*_HOLD) + 1.0, 3)), lens=28, pao=PLACES["stalk"], do=_open),
-    # D3: the lantern, from the clearing: a gold point at the top of the tree.
-    "lantern": dict(at=_over(terrain.CLEARING, 1.1), look=world.LANTERN, lens=50, do=_open),
-    # D4: the climb. Pao a third of the way up the ramp; Pao small on the hero bridge, from above
-    # it on the far side, against the sunlit valley floor far below him.
-    "ramp": dict(at=_over((-6.6, 14.7), 6.0), look=_lifted(ramp(1 / 3), 0.6), lens=24, pao=ramp(1 / 3), do=_open),
-    "bridge": dict(at=(-6.0, 19.0, 30.0), look=_lifted(bridge(0.5), -0.1), lens=24, pao=bridge(0.55), do=_open),
+    # D3: from the grove's edge, up the tree past the last of the bamboo: the lantern a gold
+    # point where the limbs meet, the only warm thing in the picture.
+    "lantern": dict(at=_over((-4.4, -16.6), 0.8), look=(-0.3, -3.6, 41.5), lens=28, do=_open),
+    # D4: the climb. Pao a third of the way up the ramp, side on, the trunk beside him and the
+    # sunlit floor below; then on the hero bridge, from over the platform at the fork: the bridge
+    # sagging away ahead of him, the gaps in its planks, and the valley floor far below.
+    "ramp": dict(at=(-4.5, 13.5, 5.0), look=_lifted(ramp(1 / 3), 0.6), lens=28, pao=dict(_STRIDE, **ramp(1 / 3)), do=_open),
+    "bridge": dict(at=(-7.0, -4.0, 33.0), look=(-7.5, 7.0, 23.8), lens=24, pao=dict(_STRIDE, **bridge(0.55)), do=_open),
     # The loft from outside, in the air in front of it: Pao at its door, the lantern by its window.
-    # And down: from the hero bridge, through the first gap in its planks, 24 m to the valley
-    # floor and the terraces west of the tree.
     "loft_out": dict(at=(-3.5, -11.0, 45.5), look=(0.3, -3.2, 44.2), lens=28, pao=PLACES["loft_door"], do=_open),
-    "down": dict(at=_lifted(bridge(0.365), 1.15), look=_lifted(bridge(0.58), -2.2), lens=18, do=_open),
+    # And down: from near the crown, beside the loft, down the tree at the valley. The limbs
+    # spread below, the trunk dives to its roots, and the floor is striped with the ribs' shadows.
+    "down": dict(at=(-1.5, -9.5, 45.0), look=(0.0, 0.0, 5.0), lens=20, do=_open),
 }

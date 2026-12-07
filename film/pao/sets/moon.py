@@ -641,12 +641,13 @@ def _aim(at, b, pitch, far=100.0):
 _RISEN = dict(_stood(2.5, -20.0), heading=180.0 - 230.0)          # on the plate beside the hatch, turned to the sun
 _BRINK = PLACES["brink"]
 _LOOK = dict(_stood(6.6, 170.0), heading=180.0 - (-10.0))         # on the near rim of the crown, his back to us, facing the Earth over it
-_VISOR = dict(_stood(6.6, WAY), heading=180.0 - (-10.0))          # out on the heavy ring past the gate, turned to the Earth
+_VISOR = dict(_stood(2.4, -140.0), heading=180.0 - (-10.0))       # on the plate by the hatch, turned to the Earth: the railing far behind him
 _EARTH_EYE = _towards(_face(_LOOK, 0.45), bearing(170.0), 20.0, -7.0)
 _EARTH_EYE = tuple(np.add(_EARTH_EYE, bearing(80.0, 0.7)))
 # In front of him and a little below, on the side the sun is on (his left), so that the camera
 # sees the lit side of his face; the Earth is behind the camera, and in his visor.
-_VISOR_EYE = _towards(_face(_VISOR, 0.88), bearing(-40.0), 4.6, -9.0)
+_VISOR_EYE = _towards(_face(_VISOR, 0.88), bearing(-28.0), 4.6, -8.0)
+GAZE = dict(flat=0.6, k=0.25)                                    # the Earth in his visor, between his eyes: as big as that, and so strong
 _END_EYE = _eye(20.0, 6.6, 0.9)
 
 VIEWS = {
@@ -659,9 +660,9 @@ VIEWS = {
     "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -12.0, 9.8), lens=65, t=1.0,
                   pao=_posed(_LOOK, look=tuple(1000.0 * np.array(sky.EARTH))),
                   do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _dressed(stage, t, mirrored=False))),
-    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.86), lens=85, t=1.0,
+    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.8), lens=85, t=1.0,
                   pao=_posed(_VISOR, look=tuple(1000.0 * np.array(sky.EARTH)), face="wonder"),
-                  do=lambda stage, t: (alarm(stage, 0.0), _dressed(stage, t, earth=0.9))),
+                  do=lambda stage, t: (alarm(stage, 0.0), _dressed(stage, t, earth=GAZE))),
     "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
                 do=lambda stage, t: (beacon(stage, t), _dressed(stage, t, 0.0))),
     "ending": dict(at=_END_EYE, look=_aim(_END_EYE, 0.0, -1.9), lens=28, t=0.75,

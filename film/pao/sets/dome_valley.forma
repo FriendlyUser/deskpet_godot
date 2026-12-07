@@ -11,7 +11,7 @@ THICK = 0.8
 def concrete(m) = m | mat("valley_concrete", color=(0.46, 0.46, 0.44), roughness=0.95)
 def inside(m)   = m | mat("valley_inside", color=(0.30, 0.30, 0.29), roughness=0.95)
 def stone(m)    = m | mat("valley_stone", color=(0.55, 0.54, 0.52), roughness=0.92)
-def rust(m)     = m | mat("valley_rust", color=(0.42, 0.27, 0.17), metallic=0.5, roughness=0.8)
+def rust(m)     = m | mat("valley_rust", color=(0.30, 0.23, 0.18), metallic=0.4, roughness=0.85)    # dull: the lantern's gold is the only warm colour in the dome
 
 # The wing walls: a slab drawn side on (along the wall, and up), stood up, turned along its line
 # and set at the end of the door's wall; the other is its mirror image. The bank leans on them.

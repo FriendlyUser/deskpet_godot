@@ -407,6 +407,16 @@ def check_cut_titles_take_a_typeface():
     assert 0 < ink[thin] * 2 < ink[bold], "the thin title is not thinner than the bold one: %s" % ink
 
 
+def check_cut_titles_fade_as_asked():
+    """A title fades in and out over the seconds it is given, or only in, to hold to the end."""
+    from kit import cut
+    both = cut._title_filter(0, dict(text="PAO", at=2.0, lasts=3.0, fade=0.5))
+    assert "fade=in:st=0:d=0.500" in both and "fade=out:st=2.500:d=0.500" in both and "PTS+2.000" in both, both
+    held = cut._title_filter(1, dict(text="PAO", at=47.25, lasts=2.75, fade=(0.75, 0)))
+    assert "fade=in:st=0:d=0.750" in held and "fade=out" not in held and held.endswith("[t1]"), held
+    assert "fade" not in cut._title_filter(0, dict(text="PAO", at=0.0, lasts=1.0, fade=0)), "a title with no fade still fades"
+
+
 def check_cut_stands_in_for_missing_frames():
     """A film can be joined while it is still being rendered: a missing frame is the last one before it."""
     from PIL import Image

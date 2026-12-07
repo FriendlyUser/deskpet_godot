@@ -9,7 +9,8 @@ A film's film.py may say more about its cut:
     TITLES = [dict(text="PAO", at=44.0, lasts=5.0, size=0.16, spaced=0.5, y=0.44), ...]
         words over the picture: when (seconds into the film), for how long, how big (of the
         picture's height), how far apart the letters are (of a letter's size), where (0 top,
-        1 bottom; x likewise, 0.5 the middle), and if wanted colour=, fade= (seconds) and
+        1 bottom; x likewise, 0.5 the middle), and if wanted colour=, fade= (seconds, or a
+        pair: in and out, 0 for none, so a title can hold to the film's last frame) and
         font= (a typeface's file name, such as "InterDisplay-Thin.otf", used if this
         computer has it)
     FADES = (1.0, 1.5)                  the picture comes up from black, and goes back to it
@@ -82,6 +83,20 @@ def _card(title, size):
     return card
 
 
+def _title_filter(n, title):
+    """ffmpeg's filter for the nth title: its card faded in, held, faded out, and moved to
+    the moment it is shown. `fade` is seconds for both ends, or a pair (in, out)."""
+    fade = title.get("fade", 1.0)
+    fade_in, fade_out = fade if isinstance(fade, (tuple, list)) else (fade, fade)
+    steps = ["format=rgba"]
+    if fade_in:
+        steps.append("fade=in:st=0:d=%.3f:alpha=1" % fade_in)
+    if fade_out:
+        steps.append("fade=out:st=%.3f:d=%.3f:alpha=1" % (title["lasts"] - fade_out, fade_out))
+    steps.append("setpts=PTS+%.3f/TB" % title["at"])
+    return "[%d:v]%s[t%d]" % (n + 1, ",".join(steps), n)
+
+
 def frames_of(film, look, say=print):
     """The picture for every frame of the film, in order: its own if it has been rendered,
     or else the last one before it. And how many were missing."""
@@ -152,10 +167,8 @@ def join(film, look="final", out=None, sound=None, say=print):
     for n, title in enumerate(getattr(m, "TITLES", ())):
         card = build / ("title_%d.png" % n)
         _card(title, (wide, high)).save(card)
-        fade = title.get("fade", 1.0)
         args += ["-loop", "1", "-framerate", str(FPS), "-t", "%.3f" % title["lasts"], "-i", str(card)]
-        chain.append("[%d:v]format=rgba,fade=in:st=0:d=%.3f:alpha=1,fade=out:st=%.3f:d=%.3f:alpha=1,setpts=PTS+%.3f/TB[t%d]"
-                     % (n + 1, fade, title["lasts"] - fade, fade, title["at"], n))
+        chain.append(_title_filter(n, title))
         chain.append("[%s][t%d]overlay=eof_action=pass[v%d]" % (last, n, n + 1))
         last = "v%d" % (n + 1)
     fades = getattr(m, "FADES", (0.0, 0.0))

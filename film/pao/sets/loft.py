@@ -180,7 +180,9 @@ def build(stage):
 
     loft = stage.bring(sets.made("pao/sets/loft.forma"), name="loft_set")
     shell = stage.bring(sets.made("pao/sets/shell.forma"), name="loft_shell", at=(0.0, 0.0, -world.LOFT_FLOOR))
-    hatch = stage.bring(sets.made("pao/props/hatch.forma"), name="loft_hatch", at=(0.0, 0.0, HZ), turn=(0.0, 180.0, 0.0))
+    # The hatch is turned over about x, its face down: so its lettering reads, seen from below,
+    # by a camera on our side (-y) looking up at it, as most do.
+    hatch = stage.bring(sets.made("pao/props/hatch.forma"), name="loft_hatch", at=(0.0, 0.0, HZ), turn=(180.0, 0.0, 0.0))
     rig = stage.bring(sets.made("pao/props/lantern.forma"), name="loft_lantern", at=(HOOK[0] - 0.9, HOOK[1], HOOK[2] - 3.0))
     helm = props.helmet(stage)
     seed = props.capsule(stage)
@@ -662,6 +664,10 @@ def lantern(stage, k, swing=0.0):
     for thing, rest in kept["rest"]:
         thing.matrix_world = turn @ rest
     kept["lamp"].location = turn @ Vector(kept["flame_at"])
+    # What comes in at the window swings the other way, across the room: softened, as a broad
+    # light is (the true angle would throw it half as far again).
+    moved = kept["lamp"].location - Vector(kept["flame_at"])
+    _aim_at(kept["spill"], SPILL, (SPILL_LOOK[0] - 4.0 * moved.x, SPILL_LOOK[1], SPILL_LOOK[2] - 4.0 * moved.z))
     stage.glows(kept["flame"], FLAME_GLOWS * k)
     stage.glows(kept["glass"], GLASS_GLOWS * k)
     stage.lit(kept["lamp"], 45.0 * k)
@@ -976,9 +982,9 @@ VIEWS = {
     # The locker open, the helmet in it, over his shoulder.
     "helmet": dict(at=(-1.25, -1.15, 3.5), look=(0.5, 1.3, 3.2), lens=26, t=3.5, pao=_pao("locker", at=(-0.7, 0.5, DZ), heading=140.0, look=PLACES["helmet_at"]),
                    do=lambda stage, t: _state(stage, lantern_=0.25, swing=8.0, alarm_=t, crack_=1.0, burst_=t - 2.0, locker_=1.0)),
-    # From the deck, looking up at Airlock 00 half open: its name round it, its red lamps, and the stars
-    # beyond. (Its lettering reads from this side, looking towards -y: Pao's way as he stands to jump.)
-    "hatch": dict(at=(-0.1, 0.85, 2.62), look=(-0.05, 0.25, 4.6), lens=13, t=4.1,
+    # From over the deck's edge, looking up at Airlock 00 half open: its name round it, its red lamps,
+    # and the stars beyond.
+    "hatch": dict(at=(0.1, -0.85, 2.62), look=(0.05, -0.25, 4.6), lens=13, t=4.1,
                   do=lambda stage, t: _state(stage, lantern_=0.2, alarm_=t, crack_=1.0, burst_=t - 2.5, iris_=0.5, locker_=1.0, helmet_=False)),
     # Pao on the deck, under the hatch, ready to jump, the beams going round him.
     "deck": dict(at=(1.55, -2.2, 3.0), look=(0.0, 0.1, 3.7), lens=22, t=5.65, pao=_pao("deck", heading=30.0, look=(0.45, -0.8, 3.85), face="resolve"),

@@ -4,9 +4,11 @@ Every one is a function that gives the sound (see kit/sound.py: one row of numbe
 for left and right, 48,000 a second). score.py lays them on the film. Nothing here is
 recorded, and nothing is random that is not seeded: the film sounds the same every time.
 
-The music is in D. The cold of the vault and the dead dome is its relative, B minor, held
-low and bare. The lantern's tune is three notes of D that do not come to rest until the
-Earth is seen.
+The music is in C, and keeps from it until it has earned it. The counter's ticks climb G, A,
+B to the 5,000 bell's C. The cold of the vault and the dead dome is A minor, low and bare.
+The lantern's tune is three notes, G, C and D, that do not come to rest until the Earth is
+seen: then they find their fourth, E. The caretakers' voice is the counter's last tick, B,
+which wants the bell; the bell rings again under the title.
 """
 import math
 
@@ -14,8 +16,10 @@ import numpy as np
 
 from kit.sound import RATE, band, bell, chorus, clock, count, echo, high, hiss, low, note, pad, pluck, room, shaped, slide, swell, thud, tone
 
-THEME = ("F#5", "A5", "E5")              # the lantern's three notes: they hang
-HOME = ("F#5", "A5", "D6")               # and the same, come home
+THEME = ("G5", "C6", "D6")               # the lantern's three notes: they hang
+HOME = ("G5", "C6", "D6", "E6")          # and with their fourth, home
+TICKS = ("G5", "A5", "B5")               # the counter climbing to 5,000
+CALL = "B5"                              # the caretakers' voice: the counter's last tick
 
 
 def _two(sound):
@@ -93,18 +97,83 @@ def steam(seconds=2.2, seed=5):
     return out + air * 0.35
 
 
-def rumble(seconds=1.0, seed=2):
+def rumble(seconds=1.0, seed=2, down=1.0):
     """An empty tummy: a low gurgle that wobbles, turns over twice, and trails off. Comic,
-    and warm."""
+    and warm. `down` lowers it: 4 is two octaves down, the dome groaning like a stomach."""
     rng = np.random.default_rng(seed)
     t = clock(seconds)
-    wander = 78.0 + 26.0 * np.sin(2 * math.pi * 2.7 * t + 0.6) + 12.0 * np.sin(2 * math.pi * 6.1 * t)
+    wander = (78.0 + 26.0 * np.sin(2 * math.pi * 2.7 * t / down + 0.6) + 12.0 * np.sin(2 * math.pi * 6.1 * t / down)) / down
     body = tone(wander, seconds) + 0.5 * tone(wander * 2.02, seconds) + 0.25 * tone(wander * 3.01, seconds, "triangle")
     lumps = swell(body, [(0, 0.0), (0.08, 1.0), (0.3, 0.35), (0.42, 0.95), (0.62, 0.3), (0.74, 0.7), (seconds, 0.0)] if seconds >= 0.9
                   else [(0, 0.0), (0.08, 1.0), (seconds * 0.5, 0.4), (seconds * 0.65, 0.8), (seconds, 0.0)])
     bubbles = band(rng.uniform(-1, 1, len(t)), 180, 520) * (0.5 + 0.5 * np.sin(2 * math.pi * 11.0 * t)) ** 2
     bubbles = swell(bubbles, [(0, 0.0), (0.1, 0.6), (seconds, 0.0)])
     return (low(lumps, 420) * 0.8 + bubbles * 0.22) * 0.8
+
+
+def bell5000(seconds=5.0):
+    """The 5,000 bell: a struck bell on C, with the C below it, ringing a long time."""
+    out = bell(note("C5"), seconds, bright=0.5) + 0.6 * bell(note("C4"), seconds, bright=0.3, seed=2)
+    return room(out * 0.8, 3.5, wet=0.4, dark=6000)
+
+
+def call(pitch=CALL, soft=1.0):
+    """A tick on the celesta: the counter, and later the caretakers calling him."""
+    return celesta(note(pitch), 1.4, soft)
+
+
+def yawn(seconds=1.0):
+    """A huge yawn, on a soft string glide that rises and lets go."""
+    t = clock(seconds)
+    voice = tone(slide(note("A3"), note("E4"), seconds, 0.8), seconds, "saw", top=2200.0)
+    voice = low(voice * (1 + 0.004 * np.sin(2 * math.pi * 5.0 * t)), 1300)
+    air = band(hiss(seconds, 51), 400, 1800) * 0.15
+    return swell(voice * 0.3 + air, [(0, 0.0), (seconds * 0.3, 1.0), (seconds * 0.75, 0.8), (seconds, 0.0)])
+
+
+def smack():
+    """A lip smack: two small wet clicks."""
+    out = np.zeros(count(0.2))
+    for when, pitch in ((0.0, 1500.0), (0.09, 1100.0)):
+        t = clock(0.05)
+        one = band(hiss(0.05, int(pitch)), pitch * 0.6, pitch * 1.6) * np.exp(-t / 0.008)
+        start = count(when)
+        out[start:start + len(one)] += one
+    return out * 0.6
+
+
+def pant(seconds, every=0.42, seed=53):
+    """Quick breaths after a long climb: in, out, in, out."""
+    t = clock(seconds)
+    u = (t / every) % 1.0
+    puff = band(hiss(seconds, seed), 450, 2400) * np.clip(np.sin(math.pi * u / 0.4), 0, 1) ** 2 * (u < 0.4)
+    puff += band(hiss(seconds, seed + 1), 300, 1600) * np.clip(np.sin(math.pi * (u - 0.5) / 0.38), 0, 1) ** 2 * (u >= 0.5) * (u < 0.88) * 0.8
+    return shaped(puff * 0.45, 0.05, seconds, min(1.0, seconds / 3))
+
+
+def chain(seconds, seed=57):
+    """The lantern's chain ticking as it swings: small metal clicks, now and then."""
+    return _two(_grains(seconds, seed, 3.0, 2600, 8000, lasts=(0.004, 0.02))) * 0.5
+
+
+def glass_creak(seconds=0.7, seed=61):
+    """A pane about to go: a tight, ticking creak that quickens."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(count(seconds))
+    when = 0.0
+    while when < seconds - 0.03:
+        t = clock(0.025)
+        one = np.sin(2 * math.pi * rng.uniform(2600.0, 4200.0) * t) * np.exp(-t / 0.004) * rng.uniform(0.4, 1.0)
+        start = count(when)
+        out[start:start + len(one)] += one[:len(out) - start]
+        when += 0.09 * (1.0 - 0.8 * when / seconds) + rng.uniform(0.0, 0.02)
+    return out * 0.5
+
+
+def oxygen(seconds=0.9, seed=67):
+    """The helmet filling with air: a soft hiss that settles."""
+    air = band(hiss(seconds, seed), 1200, 6000)
+    return swell(air, [(0, 0.0), (0.05, 1.0), (seconds * 0.4, 0.5), (seconds, 0.0)]) * 0.3
 
 
 def pat():
@@ -324,18 +393,19 @@ def muffled(sound, edge=420.0):
 # ---------------------------------------------------------------- outside
 
 def earth(seconds, attack=3.0, release=4.0):
-    """The Earth: the chord the film has been waiting for. D, open and wide, with a ninth
-    in it, and very high above it a held note like light."""
-    chord = strings(("D2", "A2", "D3", "F#3", "A3", "E4"), seconds, attack=attack, release=release, warm=1700.0, seed=5)
-    light = strings(("A5", "D6"), seconds, attack=attack * 1.5, release=release, warm=5200.0, seed=6) * 0.16
+    """Home: the chord the film has been waiting for. C, open and wide, with a ninth in it,
+    and very high above it a held note like light."""
+    chord = strings(("C2", "G2", "C3", "E3", "G3", "D4"), seconds, attack=attack, release=release, warm=1700.0, seed=5)
+    light = strings(("G5", "C6"), seconds, attack=attack * 1.5, release=release, warm=5200.0, seed=6) * 0.16
     t = clock(seconds)
-    sub = shaped(tone(note("D1"), seconds) * 0.35, attack, seconds, release)
+    sub = shaped(tone(note("C1"), seconds) * 0.35, attack, seconds, release)
     return chord + light + np.stack([sub, sub], axis=1) * (0.8 + 0.2 * np.sin(2 * math.pi * 0.1 * t))[:, None]
 
 
-def ping(seconds=1.6):
-    """The escape pod's beacon, as his helmet hears it: one small clear note, far away."""
-    note_ = shaped(tone(note("A6"), 0.5) * np.exp(-clock(0.5) / 0.09), 0.004, 0.5, 0.05) * 0.5
+def ping(seconds=1.6, pitch=CALL):
+    """The escape pod's beacon, as his helmet hears it: one small clear note, far away, on
+    the caretakers' note."""
+    note_ = shaped(tone(note(pitch), 0.5) * np.exp(-clock(0.5) / 0.09), 0.004, 0.5, 0.05) * 0.5
     return room(echo(note_, delay=0.31, keeps=0.3, times=2), seconds, wet=0.5, dark=5000)
 
 

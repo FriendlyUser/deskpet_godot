@@ -12,15 +12,18 @@ stage, a shot's tick puts it where it goes:
         props.wear(stage, stage.kept["helmet"], on=fx.smooth(t, 1.0, 2.0), t=t)
         props.visor(stage, stage.kept["helmet"], k=1.0, text="O2 100")
 
-    helmet(stage)                       wear(stage, helmet, on, t), visor(stage, helmet, k, text, fill)
-    capsule(stage)                      carry(stage, capsule, how, t), glow(stage, capsule, k)
+    helmet(stage)                       wear(stage, helmet, on, t), visor(stage, helmet, k, text, fill),
+                                        mirror(stage, helmet, towards, flat, k, at)
+    capsule(stage)                      carry(stage, capsule, how, t), glow(stage, capsule, k),
+                                        frost(stage, capsule, k, at), readout(stage, capsule, k, text)
     stalk(stage)                        grip(stage, stalk, t), crumble(stage, stalk, t, held)
 
 Each of them sets everything from its arguments and from where Pao is in this frame, and from
 nothing else, so that any frame can be rendered by itself, and the frames in any order.
 
 ARMS gives the ways of holding his arms that go with each way of holding a thing: a shot merges
-one into his pose (`pose.update(props.ARMS["chest"])`).
+one into his pose (`pose.update(props.ARMS["chest"])`). `squeeze(on, pose)` gives his pose as
+the helmet goes on, to go with `wear(on=...)`. Both go into the pose before it is baked.
 """
 import math
 
@@ -122,7 +125,7 @@ def _bezier(p0, p1, p2, p3, n=24):
 
 # ---------------------------------------------------------------- glass that reads
 
-def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="#cfe6ff", rough=0.02, aim=False):
+def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="#cfe6ff", rough=0.02, aim=False, frost=False):
     """Glass for a bubble or a jar, made to read on a dark set. Seen straight on it mirrors
     `mirror` of what is in front of it, and more and more at a slant (`slant`: the higher, the
     later that comes); its far side lets the eye through unmirrored, so a thing seen through it
@@ -133,7 +136,9 @@ def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="
     With `aim`, what it mirrors can be bent, as a cinema bends it: its mirror is turned
     towards a way in the set and made flatter (see `mirror`). The nodes for that are named
     "Aim" (the way, in the set), "Flat" (how much flatter) and "Mirror" (how much it
-    mirrors straight on)."""
+    mirrors straight on).
+
+    With `frost`, frost can grow over it (see `_frosting`); it starts clear."""
     from kit.stage import colour
     tree = m.node_tree
     tree.nodes.clear()
@@ -200,6 +205,8 @@ def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="
         link(last, both.inputs[0])
         link(glow.outputs["Emission"], both.inputs[1])
         last = both.outputs["Shader"]
+    if frost:
+        last = _frosting(nodes, link, last)
     # Its far side, shadows and the light that bounces about the set go straight through.
     clear = nodes.new("ShaderNodeBsdfTransparent")
     skip = nodes.new("ShaderNodeMath")
@@ -215,7 +222,80 @@ def _glassy(stage, m, tint="#ffffff", mirror=0.04, slant=5.0, rim=0.0, rim_hue="
     link(last, final.inputs[1])
     link(clear.outputs["BSDF"], final.inputs[2])
     link(final.outputs["Shader"], out.inputs["Surface"])
+    if frost:
+        _rime(m, 0.0)
     return m
+
+
+def _frosting(nodes, link, under):
+    """Frost on glass, as on Pao's own pod: a white crust of ice, rough and a little bumpy, that
+    lets light through it (the seed inside lights it green) and the eye hardly. Where it has
+    grown is set by how far a place on the glass is from one point ("Breath", in the glass's
+    own measurements) and by a noise, so that it clears from that point outwards with a ragged
+    edge: `_rime` moves the edge ("Grown"). It is on the faces that look at us, which on a thin
+    jar are the near side and the inside of the far side: two layers, through which the seed is
+    a green shadow. The kit has no such material, so it is made here from Blender's nodes."""
+    from kit.stage import colour
+
+    def maths(how, a, b=0.0):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = how
+        for socket, x in zip(node.inputs, (a, b)):
+            if isinstance(x, float):
+                socket.default_value = x
+            else:
+                link(x, socket)
+        return node.outputs[0]
+
+    def noise(at, scale, detail):
+        node = nodes.new("ShaderNodeTexNoise")
+        node.inputs["Scale"].default_value, node.inputs["Detail"].default_value, node.inputs["Roughness"].default_value = scale, detail, 0.6
+        link(at, node.inputs["Vector"])
+        return node.outputs["Fac"]
+
+    where = nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    far = nodes.new("ShaderNodeVectorMath")
+    far.name = "Breath"
+    far.operation = "DISTANCE"
+    far.inputs[1].default_value = (0.0, -0.06, SEED)
+    link(where, far.inputs[0])
+    grown = maths("ADD", maths("MULTIPLY", far.outputs["Value"], 3.0), maths("MULTIPLY", noise(where, 45.0, 3.0), 0.4))
+    edge = nodes.new("ShaderNodeMapRange")
+    edge.name = "Grown"
+    link(grown, edge.inputs["Value"])
+    # Thicker in some places than in others, finely, as a crust of ice is.
+    crust = nodes.new("ShaderNodeMapRange")
+    crust.inputs["From Min"].default_value, crust.inputs["From Max"].default_value = 0.35, 0.65
+    crust.inputs["To Min"].default_value, crust.inputs["To Max"].default_value = 0.8, 0.97
+    fine = noise(where, 160.0, 2.0)
+    link(fine, crust.inputs["Value"])
+    thick = maths("MULTIPLY", edge.outputs["Result"], crust.outputs["Result"])
+    white = nodes.new("ShaderNodeBsdfPrincipled")
+    white.inputs["Base Color"].default_value = colour(world.FROST)
+    white.inputs["Roughness"].default_value = 0.5
+    white.inputs["Sheen Weight"].default_value = 0.3
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.3
+    link(fine, bump.inputs["Height"])
+    link(bump.outputs["Normal"], white.inputs["Normal"])
+    through = nodes.new("ShaderNodeBsdfTranslucent")
+    through.inputs["Color"].default_value = colour("#cfe8f4")
+    ice = nodes.new("ShaderNodeMixShader")
+    ice.inputs["Factor"].default_value = 0.5
+    link(white.outputs["BSDF"], ice.inputs[1])
+    link(through.outputs["BSDF"], ice.inputs[2])
+    over = nodes.new("ShaderNodeMixShader")
+    link(thick, over.inputs["Factor"])
+    link(under, over.inputs[1])
+    link(ice.outputs["Shader"], over.inputs[2])
+    return over.outputs["Shader"]
+
+
+def _rime(m, k):
+    """How much of the glass a frosted material (`_frosting`) covers: 1 all of it, 0 none."""
+    at = (1.0 - min(1.0, max(0.0, k))) * 1.3 - 0.1
+    edge = m.node_tree.nodes["Grown"]
+    edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = at - 0.04, at + 0.04
 
 
 # ---------------------------------------------------------------- the helmet
@@ -314,9 +394,10 @@ def wear(stage, helmet, on=1.0, t=0.0):
     """Puts the helmet on Pao's head and the pack on his back, as he is in this frame: call it
     every frame, after he is on the stage. The helmet turns with his head as he nods and turns
     it; the pack goes with his body. `on` is 1 when it is worn; from 0 to 1 it comes down over
-    his head from 0.6 m above, sticks at his ears about on = 0.6 (a wobble that a shot can use
-    for the squeeze) and seats with a small bounce; at 0 it is not there. `t` only blinks the
-    light at the back of it."""
+    his head from 0.6 m above, sticks on his ears from on = 0.5 to 0.72 and is worked from side
+    to side, pops down at 0.72 and seats with a small bounce at 0.9; at 0 it is not there.
+    `squeeze(on, pose)` gives his pose to go with it. `t` only blinks the light at the back of
+    it."""
     gone = on <= 0.0 or stage.pao is None
     for key in ("helmet", "pack", "hose"):
         stage.hide(helmet[key], gone)
@@ -343,12 +424,14 @@ def squeeze(on, pose=None):
     `on`. While the collar sticks at his ears his head is squashed under it, rolls and nods
     with it as it is worked from side to side, and his eyes are screwed shut; as it pops down
     he is stretched, his eyes fly open and his ears shake; it lands with a small squash; and
-    by on = 1 he is himself again. (His ears are round and only tip, so they cannot be bent
-    under the collar: the squeeze is told by his head and his face.)
+    by on = 1 he is himself again. (His ears are round lumps that only tip, and tipped they
+    look much the same, so they cannot be bent under the collar: the squeeze is told by his
+    head and his face, and by the collar sitting on his ears.)
 
     Gives a copy of `pose` with all this put into it: squash, roll and nod added, eyes shut at
-    least so far, mouth open at least so far, ears tipped. Put it into the frame's pose before
-    the frame is baked: the mesh is made from it. Outside on = 0.44 to 1 it changes nothing."""
+    least so far, mouth open at least so far as he gasps, ears tipped. Put it into the frame's
+    pose before the frame is baked: the mesh is made from it. Outside on = 0.36 to 1 it changes
+    nothing, so a shot may call it on every frame."""
     out = dict(pose or {})
     if on <= 0.36 or on >= 1.0:
         return out
@@ -444,8 +527,12 @@ def visor(stage, helmet, k=1.0, text="O2 100", fill=1.0):
 GRIP = 0.16                         # how high up the jar a paw holds it (its foot is 0)
 RING = 0.307                        # how high its ring is, by which it is carried in his mouth
 SEED = 0.15                         # how high the middle of the seed is
+RG = 0.06                           # how far out its glass is
 GLOW = 1.1                          # how strongly its skin glows, at glow(k=1)
 LAMP = 0.035                        # and its lamp, in watts: enough to light the jar and the paws round it, and to put a green touch on his face when he holds it close
+STRIP = (0.0828, 0.0042, 0.0078)    # the cyan strip round its foot: how far out, and from how high to how high
+WINDOW = (0.0752, 0.0345, 0.0555, 44.0)   # the readout's dark window on the collar: how far out, from how high to how high, and how many degrees round
+READOUT_GLOWS = 2.5                 # how strongly the strip and the readout glow, at readout(k=1): under the seed, which is the one bright colour in it
 
 
 def capsule(stage):
@@ -456,7 +543,8 @@ def capsule(stage):
     out = dict(things)
     out["capsule"] = things["seed_capsule"]
     out["capsule"].parent = None
-    _glassy(stage, _material(things["capsule_glass"]), tint="#f2fbf6", mirror=0.05, slant=4.0, rim=0.6, rim_hue="#d8f5e6")
+    out["glass"] = _glassy(stage, _material(things["capsule_glass"]), tint="#f2fbf6", mirror=0.05, slant=4.0, rim=0.6, rim_hue="#d8f5e6", frost=True)
+    out["glass_thing"] = things["capsule_glass"]
     stage.mottle(_material(things["capsule_base"]), "#6e6a60", scale=40.0, detail=6.0, sharp=0.3, rough=0.6)
     stage.mottle(_material(things["capsule_tag"]), "#a89a78", scale=60.0, detail=4.0, sharp=0.2)
     # The seed glows a little: its skin gives off green light that the camera sees, and a small
@@ -471,7 +559,34 @@ def capsule(stage):
         things[key].visible_shadow = False
     out["light"] = _hang(stage.lamp(at=(0.0, 0.0, 0.0), strength=LAMP, colour=world.GREEN, size=0.03, name="capsule_seed_light"), out["capsule"])
     out["light"].location = (0.0, 0.0, SEED)
+    # It is a tiny twin of his pod: a thin cyan strip round its foot, and a readout on its
+    # collar, on the side that faces him as he holds it, frozen at the pod's own count. They
+    # light nothing: they are too small to.
+    glow = stage.glow("capsule_readout_glow", world.CYAN, glows=READOUT_GLOWS, lights=False)
+    out["readout_glow"] = glow
+    out["strip"] = _hang(stage.shape("capsule_strip", *_band(STRIP[0], STRIP[1], STRIP[2]), material=glow), out["capsule"])
+    out["window"] = _hang(stage.shape("capsule_window", *_band(WINDOW[0], WINDOW[1], WINDOW[2], WINDOW[3]),
+                                      material=stage.paint("capsule_window", "#0b1216", rough=0.25)), out["capsule"])
+    out["words"] = _hang(stage.words("capsule_readout_words", "5000 Y", size=0.0095, material=glow, font="mono"), out["capsule"])
+    out["words"].location = (0.0, WINDOW[0] + 0.0012, 0.5 * (WINDOW[1] + WINDOW[2]))
+    out["words"].rotation_euler = (math.radians(90.0), 0.0, math.radians(180.0))
     return out
+
+
+def _band(radius, low, high, wide=360.0, n=48):
+    """A band round the capsule's upright middle line, facing out: `wide` degrees of it, centred
+    on +y (the side that faces Pao as he holds it), from `low` to `high` up."""
+    a = math.radians(90.0) + np.radians(np.linspace(-wide / 2, wide / 2, n + 1))
+    if wide >= 360.0:
+        a = a[:-1]
+    ring = np.stack([radius * np.cos(a), radius * np.sin(a)], axis=1)
+    m = len(ring)
+    corners = np.concatenate([np.c_[ring, np.full(m, low)], np.c_[ring, np.full(m, high)]])
+    tris = []
+    for i in range(n):
+        j = (i + 1) % m
+        tris += [(i, j, m + j), (i, m + j, m + i)]
+    return corners, np.array(tris)
 
 
 def _kernel(m):
@@ -547,6 +662,36 @@ def carry(stage, capsule, how="chest", t=0.0):
         raise KeyError("carry how? chest, paw_r, paw_l, up or mouth, not %r" % (how,))
     root.matrix_world = _matrix(put)
     stage.hide(root, False)
+
+
+def frost(stage, capsule, k=1.0, at=None):
+    """Frost on the capsule's glass, as on Pao's own pod: 1 white all over, so that the seed is
+    only a green glow inside it; 0 clear (as it is when brought). Between, it has gone first
+    from the part of the glass nearest `at`, a place in the set (his breath), and last from the
+    far side, with a ragged edge: from 1 to 0 in twelve frames, it clears as the pod's lid did.
+    Without `at` it is his lips if he is on the stage, or else the front of the jar. Call it
+    every frame after `carry`, or after a shot has placed the capsule."""
+    _rime(capsule["glass"], k)
+    if at is None and stage.pao is not None:
+        at = _np(stage.socket("lips"))[:3, 3]
+    breath = np.array([0.0, -RG, SEED])
+    if at is not None:
+        thing = capsule["glass_thing"]
+        put = _np(capsule["capsule"].matrix_world) @ _np(thing.matrix_parent_inverse) @ _np(thing.matrix_basis)
+        p = (np.linalg.inv(put) @ np.r_[np.asarray(at, float), 1.0])[:3]
+        # The glass nearest it: what is far off breathes on the near side, not on all of it.
+        side = p[:2] if np.hypot(*p[:2]) > 1e-6 else np.array([0.0, -1.0])
+        breath = np.r_[_unit(side) * RG, min(max(p[2], 0.05), 0.27)]
+    capsule["glass"].node_tree.nodes["Breath"].inputs[1].default_value = tuple(float(v) for v in breath)
+
+
+def readout(stage, capsule, k=1.0, text="5000 Y"):
+    """The capsule's cyan strip and its readout: how bright (0 off, 1 as they should be) and
+    what the readout says (six letters fill its window; capitals, digits and spaces)."""
+    stage.words("capsule_readout_words", text, size=0.0095, font="mono")
+    stage.glows(capsule["readout_glow"], READOUT_GLOWS * k)
+    for key in ("strip", "words"):
+        stage.hide(capsule[key], k <= 0.0)
 
 
 def glow(stage, capsule, k=1.0):
@@ -946,7 +1091,10 @@ ARMS = {
     # middle 0.34 m in front of him and 0.5 m up. A small bow of his head (head_nod=8) has him
     # look down at it.
     "chest": dict(arm_l=(-26.9, 66.5, 25.2, 13.4, 0.0), arm_r=(-26.9, 66.5, 25.2, 13.4, 0.0)),
-    # carry(how="up"): held up under his chin in both paws, to look at (head_nod=4).
+    # carry(how="up"): held up before his face in both paws, its cap at his lips: food goes up
+    # to the mouth (S05, S06: he lifts it to his open mouth, and his breath clears its frost).
+    # Its middle is 0.36 m in front of him and 0.6 m up (head_nod=4). Seen straight on, the cap
+    # hides his mouth: a three-quarter view sees his face over it.
     "up": dict(arm_l=(28.7, 66.4, 77.6, 13.3, 0.0), arm_r=(28.7, 66.4, 77.6, 13.3, 0.0)),
     # carry(how="paw_r") and "paw_l": in one paw, held out a little; the other arm hangs.
     "paw_r": dict(arm_r=(0.0, 52.0, 34.0, 26.0, 0.0), arm_l=(4.0, 0.0, 0.0, 6.0, 0.0)),

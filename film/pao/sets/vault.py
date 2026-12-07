@@ -46,6 +46,7 @@ DEAD = [((-PX, -3.0), 1.5, 0.0), ((PX, -3.0), -1.0, 0.0), ((-PX, 0.0), 0.5, 32.0
 
 DOOR_AT = (0.0, HY + 1.0, 0.0)              # where door.forma's own middle goes: its wall's face is then the outside of ours
 DOOR_OPEN = 105.0                           # how far the door swings when it is wide open, in degrees
+SHUT = 0.002                                # as far open as the door may be and still let no light in
 SUN = (-0.32, 1.0, 0.62)                    # the way the light comes in through the door from: outside, up, a little from our left
 SUNLIGHT = "#efe3cc"                        # world.SUNLIGHT, greyed: the light of the valley, through the haze of the dome
 AMBIENT = 400.0                             # the faint cold light from above that lets the dead pods be seen, in watts
@@ -354,13 +355,16 @@ def build(stage):
             stage.hide(part)
     leaf = blast["blast_door"]
     leaf.rotation_mode = "XYZ"
-    # Beyond it there is only light: a pale plane that glows, which nothing sees but the camera
-    # (it would put the room in its shadow), and the light itself, from the sun outside.
+    # Beyond it there is only light: a pale plane that glows, brightest low down where the haze of
+    # the valley is, which nothing sees but the camera (it would put the room in its shadow), and
+    # the light itself, from the sun outside. In the air of the room, a blade of it (see `door`).
     outside = stage.shape("vault_outside", [[-12, 0, -4], [12, 0, -4], [12, 0, 12], [-12, 0, 12]], [[0, 1, 2], [0, 2, 3]],
-                          material=stage.glow("vault_outside", SUNLIGHT, 1.6, lights=False))
+                          material=_haze(stage, "vault_outside"))
     stage.place(outside, at=(0.0, HY + 9.0, 0.0))
-    for way in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_shadow"):
-        setattr(outside, way, False)
+    blade = stage.shape("VaultBlade", [[0.0, 0.0, 0.0]] * 3, [[0, 1, 2]], material=_beam(stage, "VaultBlade"))
+    for thing in (outside, blade):
+        for way in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_shadow"):
+            setattr(thing, way, False)
     sun = stage.sun(at=SUN, strength=0.0, colour=SUNLIGHT, soft=0.4, name="DoorSun")
     spill = _unseen(stage.panel(at=(0.0, HY + 0.4, SILL + 1.6), look=(0.0, 0.0, 0.6), strength=0.0, colour=SUNLIGHT, size=(2.8, 3.0), name="DoorSpill"))
 
@@ -441,7 +445,7 @@ def build(stage):
     stage.bloom(0.35, over=0.9, size=0.6)
 
     kept = dict(room=room, pod=pod, dead=dead_pods, door=blast, leaf=leaf, lid=lid_, strip=strip, screen=screen, leds=leds, text=text,
-                rime=rime, pod_lights=pod_lights, sun=sun, spill=spill, outside=outside, amber=amber,
+                rime=rime, pod_lights=pod_lights, sun=sun, spill=spill, outside=outside, blade=blade, amber=amber,
                 amber_glow=bpy.data.materials["vault_amber"],
                 vapour=stage.paint("Vapour", "#eaf8ff", rough=0.3, glow="#bff2ff", glows=0.4, see=0.8),
                 pour=stage.place(_pour(stage, "MistPour"), at=(POD[0], POD[1], 0.0)),
@@ -677,13 +681,133 @@ def vapour(stage, t):
 def door(stage, open_):
     """The blast door: 0 shut, and the room dark; 1 wide open (DOOR_OPEN degrees, swung away
     from the room). The light from outside comes through whatever gap there is, and the door
-    itself throws the shadow that makes it a wedge."""
+    itself throws the shadow that makes it a wedge; in the air, a blade of light follows the gap."""
     kept = stage.kept["set"]
     k = min(1.0, max(0.0, open_))
     kept["leaf"].rotation_euler = (0.0, 0.0, -math.radians(DOOR_OPEN * k))
     gap = math.sin(math.radians(min(90.0, DOOR_OPEN * k)))
-    stage.lit(kept["sun"], 4.0 if k > 0.002 else 0.0)
+    stage.lit(kept["sun"], 4.0 if k > SHUT else 0.0)
     stage.lit(kept["spill"], 25.0 * gap)
+    through = _gap(k)
+    stage.hide(kept["blade"], through is None)
+    if through is not None:
+        stage.shape("VaultBlade", _blade(*through), BLADE)
+        nodes = kept["blade"].active_material.node_tree.nodes
+        for label, v in zip(("From", "To", "Top"), through):
+            nodes[label].outputs[0].default_value = v
+        nodes["Glow"].outputs[0].default_value = BEAM[0] * min(1.0, BEAM[2] / (through[1] - through[0])) ** 0.5
+
+
+# The light through the door: where it comes in, and the blade of it in the air of the room.
+GOES = -np.asarray(SUN) / np.linalg.norm(SUN)          # the way the light goes: in, down, and a little to our right
+BLADE = [[0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2], [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0]]    # its four long sides
+
+
+def _gap(k):
+    """Where the light comes through the doorway when the door is open by `k`, on the room's
+    face of the wall: from x0 to x1 across, and from the sill up to z1; or None, when no light
+    comes in. The door throws its shadow from outside; the left jamb and the lintel throw theirs
+    through the depth of the wall."""
+    if k <= SHUT:
+        return None
+    a = math.radians(DOOR_OPEN * k)
+    wide, high = world.DOOR_WIDE, world.DOOR_HIGH
+    edge_x, edge_y = wide / 2 - wide * math.cos(a), DOOR_AT[1] + 0.06 + wide * math.sin(a)    # the door's free edge
+    shadow = edge_x + GOES[0] * (edge_y - DOOR_AT[1]) / -GOES[1]                           # and its shadow, on the wall's outside face
+    deep = (DOOR_AT[1] - HY) / -GOES[1]                                                     # the light's way through the wall
+    x0 = -wide / 2 + GOES[0] * deep
+    x1 = min(wide / 2, min(wide / 2, shadow) + GOES[0] * deep)
+    return None if x1 < x0 + 0.01 else (x0, x1, SILL + high + GOES[2] * deep)
+
+
+def _blade(x0, x1, z1):
+    """The eight corners of the blade of light that comes in through a gap (see `_gap`): the gap,
+    and where each of its corners falls, on the floor (under the ramp, where it is, unseen)."""
+    near = [(x0, HY, SILL), (x1, HY, SILL), (x1, HY, z1), (x0, HY, z1)]
+    return near + [(x + GOES[0] * z / -GOES[2], y + GOES[1] * z / -GOES[2], 0.0) for x, y, z in near]
+
+
+BEAM = (1.3, 0.45, 0.5)                     # how brightly the blade glows where it is thick, how fast it thickens (a metre),
+                                            # and how wide it may be before it dims: a wide one would fog the room
+
+
+def _beam(stage, name):
+    """The stuff of a blade of light in dusty air. Air glows as much as there is of it in the
+    light, so where a ray from the camera goes into the blade, this works out how far it goes
+    through it before it comes out again (by the wall, the floor, or the blade's sides, which
+    `door` gives it as "From", "To" and "Top"): the blade is brightest where we look along it,
+    nothing on its far side, and its edges are soft. It fades a little away from the door, and
+    lights nothing; `door` sets how brightly, as "Glow". (The kit has no volumes, and its `shaft` is a cone: the light through a door
+    is a wedge.)"""
+    import bpy
+    from kit.stage import colour
+    m = bpy.data.materials.new(name)
+    tree = m.node_tree
+    tree.nodes.clear()
+    new, link = tree.nodes.new, tree.links.new
+
+    def maths(how, a, b=0.0):
+        node = new("ShaderNodeMath")
+        node.operation = how
+        for socket, x in zip(node.inputs, (a, b)):
+            if isinstance(x, (int, float)):
+                socket.default_value = x
+            else:
+                link(x, socket)
+        return node.outputs[0]
+
+    def value(label):
+        node = new("ShaderNodeValue")
+        node.name = label
+        return node.outputs[0]
+
+    def out_of(here, rate, low, high):
+        """How far a ray goes before it leaves the slab from low to high, from here, at this rate."""
+        rate = maths("ADD", rate, 1e-6)                  # never quite nought: the maths gives nought for anything over nought
+        return maths("MAXIMUM", maths("DIVIDE", maths("SUBTRACT", high, here), rate), maths("DIVIDE", maths("SUBTRACT", low, here), rate))
+
+    seen = new("ShaderNodeNewGeometry")
+    p = new("ShaderNodeSeparateXYZ")
+    link(seen.outputs["Position"], p.inputs["Vector"])
+    d = new("ShaderNodeSeparateXYZ")                     # the way the ray goes on: away from the camera
+    link(seen.outputs["Incoming"], d.inputs["Vector"])
+    dx, dy, dz = (maths("MULTIPLY", d.outputs[axis], -1.0) for axis in "XYZ")
+    px, py, pz = (p.outputs[axis] for axis in "XYZ")
+    gx, gz = float(GOES[0] / GOES[1]), float(GOES[2] / GOES[1])
+    back = maths("SUBTRACT", py, HY)                     # followed back along the light to the wall, where it came in
+    across = out_of(maths("SUBTRACT", px, maths("MULTIPLY", back, gx)), maths("SUBTRACT", dx, maths("MULTIPLY", dy, gx)), value("From"), value("To"))
+    up = out_of(maths("SUBTRACT", pz, maths("MULTIPLY", back, gz)), maths("SUBTRACT", dz, maths("MULTIPLY", dy, gz)), SILL, value("Top"))
+    wall = maths("DIVIDE", maths("SUBTRACT", HY, py), maths("MAXIMUM", dy, 1e-4))         # going away from it, it never gets there
+    floor = maths("DIVIDE", pz, maths("MAXIMUM", maths("MULTIPLY", dz, -1.0), 1e-4))
+    through = maths("MAXIMUM", maths("MINIMUM", maths("MINIMUM", across, up), maths("MINIMUM", wall, floor)), 0.0)
+    thick = maths("SUBTRACT", 1.0, maths("EXPONENT", maths("MULTIPLY", through, -BEAM[1])))
+    along = new("ShaderNodeMapRange")                    # from where it falls (y = 0) to the door (y = HY)
+    along.inputs["From Min"].default_value, along.inputs["From Max"].default_value = 0.0, HY
+    along.inputs["To Min"].default_value, along.inputs["To Max"].default_value = 0.3, 1.0
+    link(py, along.inputs["Value"])
+    light = new("ShaderNodeEmission")
+    light.inputs["Color"].default_value = colour(SUNLIGHT)
+    link(maths("MULTIPLY", maths("MULTIPLY", thick, along.outputs["Result"]), value("Glow")), light.inputs["Strength"])
+    add = new("ShaderNodeAddShader")
+    link(new("ShaderNodeBsdfTransparent").outputs["BSDF"], add.inputs[0])
+    link(light.outputs["Emission"], add.inputs[1])
+    link(add.outputs["Shader"], new("ShaderNodeOutputMaterial").inputs["Surface"])
+    return m
+
+
+def _haze(stage, name):
+    """What is seen through the doorway: light, brightest low down, where the haze of the valley
+    is. It lights nothing."""
+    m = stage.glow(name, SUNLIGHT, 1.0, lights=False)
+    tree = m.node_tree
+    parts = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(tree.nodes.new("ShaderNodeTexCoord").outputs["Object"], parts.inputs["Vector"])
+    high = tree.nodes.new("ShaderNodeMapRange")
+    high.inputs["From Min"].default_value, high.inputs["From Max"].default_value = 0.0, 9.0
+    high.inputs["To Min"].default_value, high.inputs["To Max"].default_value = 2.3, 1.1
+    tree.links.new(parts.outputs["Z"], high.inputs["Value"])
+    tree.links.new(high.outputs["Result"], tree.nodes["Glow"].inputs["Strength"])
+    return m
 
 
 def dust(stage, t):
