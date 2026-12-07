@@ -199,7 +199,7 @@ def _ghost(stage, capsule):
 # ---------------------------------------------------------------- the lantern's glint
 
 def _glint(stage, t):
-    """A tall card of gold light behind and above the camera, that only the glass sees: its
+    """A tall card of gold light off to the camera's side and above it, that only the glass sees: its
     glint on the glass is a thin upright line, which slides across the glass as the card swings
     round the capsule (the lantern still rocking from the climb)."""
     near = np.array([0.0, props.RG, 0.15])

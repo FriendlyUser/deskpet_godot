@@ -5,7 +5,7 @@ ring along the foot of the frame, the black sky and its stars at the left, where
 comes, and the Earth huge in the upper middle. Pao springs up into the frame from behind the
 ring at the lower right corner and rises in a long, slow arc from right to left across the
 Earth, his feet paddling and his paws round the capsule all the way: from S07 on they never
-leave it, and at the bell he only hugs it closer. Over the top of the arc he turns slowly over
+leave it, and at the bell he only hugs it closer. Past the top of the arc he turns slowly over
 and all but hangs there, drifting on down towards the pod and looking down and to the left at
 its gold lamp. One tiny rumble at the end, and the film ends on this picture.
 
@@ -111,8 +111,8 @@ INTO = 16.0                                  # and how far he leans into the lea
 
 def _leap_time(t):
     """The leap's own time at the shot's time t: the same at first, then slower and slower, so
-    that he springs up off the steel and then hangs at the top of the leap. (The leap's speed
-    falls from 1 to SLOW, eased, over SLOWS; this adds it up.)"""
+    that he springs up off the steel and then all but hangs over the top of the leap. (The
+    leap's speed falls from 1 to SLOW, eased, over SLOWS; this adds it up.)"""
     a, b = SLOWS
     u = min(max((t - a) / b, 0.0), 1.0)
     slowed = b * (u ** 3 - u ** 4 / 2.0) + max(0.0, t - a - b)

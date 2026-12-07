@@ -14,12 +14,13 @@ jams on his ears, crooked; he wriggles his head, crouches, hops, and it pops dow
 spring up inside the glass. The latches snap shut, the cyan readout flickers on and lights his
 face (04), and he takes one enormous breath, that fogs the glass and clears, and blinks slowly.
 He looks down at the seed, hugs it tighter, turns, walks two steps to the post and slaps the
-button. The iris winds open; the last air rushes past him and up and out; he braces, both arms
-round the seed, as the gauge runs down to 00 and goes dark, and the lantern behind him goes out.
-Then nothing moves but the red light; frost creeps over the blades, and there are stars through
-the iris. His breath comes back; he looks up, lifts a foot, steps up, and the step does not come
-down: he floats up towards the iris. The camera is still until he turns to the post, and then
-pushes slowly in and up towards the iris.
+button. The iris winds open and he looks up into it; the last air rushes past him and up and
+out, dust and all; he braces, both arms round the seed, as the gauge runs down to 00 and goes
+dark, and the lantern's glow from the room below goes out. Then nothing moves but the red light;
+frost creeps over the blades, and there are stars through the iris. His breath comes back; he
+lifts a foot and steps up, and the step does not come down: he floats slowly up towards the
+iris. The camera is still until he starts for the post, and then pushes slowly in and up towards
+the iris, to the end.
 
 Cheats, as a cinema cheats. The iris's blades are set a third of a metre higher up its throat
 than the hatch has them, so that the helmet can hang over his head inside its mouth (the deck is
@@ -151,11 +152,11 @@ def _place(t):
     if t < STEP:
         return (at[0], at[1], DZ), SLAP_HEADING if math.dist(at[:2], STOP[:2]) < 1e-3 else heading, walked
     # He lifts a foot and steps, and does not come down: he goes up off the deck, slowly.
-    step, far = _step(t)
+    step, far, up = _step(t)
     walked.update(step)
     heading = SLAP_HEADING - 12.0 * fx.smooth(t, STEP, 0.6)
     ahead, _ = _ways(heading)
-    return (STOP[0] + far * ahead[0], STOP[1] + far * ahead[1], DZ), heading, walked
+    return (STOP[0] + far * ahead[0], STOP[1] + far * ahead[1], DZ + up), heading, walked
 
 
 ARRIVES = 4.15                               # when his two steps have brought him to the post
@@ -166,18 +167,19 @@ FLOAT = 0.45                                 # how high the step takes him, at i
 def _step(t):
     """The step that does not come down: his near foot lifts and reaches forwards, he leans into
     it and his far foot pushes off; and then he rises, slowly, as the Moon lets him, the foot
-    still reaching for a floor it does not find. Gives what to merge into his pose, and how far
-    forwards he has gone (metres)."""
+    still reaching for a floor it does not find. Gives what to merge into his pose, how far
+    forwards he has gone and how high he is off the deck (metres)."""
     lift = fx.smooth(t, STEP, 0.3)
     out = dict(foot_r=mf.mix(STANCE["foot_r"], (0.0, 14.0, 24.0, 12.0, -5.0), lift), tip=4.0 * lift, crouch=5.0 * mf.bump(t, STEP + 0.12, 0.3))
     push = t - STEP - 0.3
+    up = 0.0
     if push > 0.0:
         rise = math.sqrt(2.0 * FLOAT / fx.MOON)                                # how long he takes to the top
-        out["y"] = (FLOAT - 0.5 * fx.MOON * (min(push, rise) - rise) ** 2) * moves.UNIT
+        up = FLOAT - 0.5 * fx.MOON * (min(push, rise) - rise) ** 2
         trail = fx.smooth(push, 0.0, 0.3)
         out["foot_l"] = mf.mix(STANCE["foot_l"], (0.0, 4.0, -20.0, -14.0, -5.0), trail)   # left behind, its toes pointing down
         out["squash"] = -0.04 * math.exp(-push / 0.25)                                     # drawn out as he leaves the deck
-    return out, 0.14 * fx.smooth(t, STEP + 0.2, 1.0)
+    return out, 0.14 * fx.smooth(t, STEP + 0.2, 1.0), up
 
 
 # ---------------------------------------------------------------- his pose
