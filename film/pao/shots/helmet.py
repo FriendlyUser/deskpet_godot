@@ -39,7 +39,7 @@ from ..sets import loft
 FRAMES = 165
 SET = "loft"
 CUES = {"sees": 0.000, "tug": 0.500, "jam": 1.167, "hop": 1.750, "pop": 2.000, "latch1": 2.167, "latch2": 2.333, "readout": 2.417, "turns": 3.333, "slap": 4.167, "silence": 5.208, "breath": 5.708, "step": 5.833}
-STILLS = (0.0, 0.95, 1.4, 2.45, 4.17, 5.5)
+STILLS = (0.0, 0.42, 0.95, 1.15, 1.4, 1.9, 2.1, 2.45, 2.85, 3.55, 4.17, 4.6, 5.0, 5.5, 6.3, 6.8)
 
 DZ = loft.DZ
 ALARM = 2.875                                # how long the alarm has been on as the shot begins: since S07 f156
@@ -47,23 +47,24 @@ BURST = 3.125                                # and how long since the pane burst
 
 # ---------------------------------------------------------------- where everything is
 
-HOME = (-0.15, 0.45, DZ)                     # where he stands, under the helmet
-HOME_HEADING = -120.0                        # facing the camera three-quarters, turned towards the drawing on his left
-SLAP_HEADING = -81.0                         # facing the camera, as he walks to the post and slaps it
-STOP = (-0.446, 0.403, DZ)                   # two steps on, where he slaps the button and braces
-POST = (-0.62, -0.08)                        # the post with the big button, by the yellow ring
+HOME = (0.345, 0.29, DZ)                     # where he stands, under the helmet, between the locker and the middle of the iris
+HOME_HEADING = -125.0                        # facing the camera, a little to its right: the drawing is on his left
+SLAP_HEADING = -105.0                        # turned to the post, as he walks to it and slaps it
+STOP = (0.1035, 0.355, DZ)                   # two steps on, where he slaps the button and braces
+POST = (-0.235, -0.02)                       # the post with the big button, on the plate inside the yellow ring
 BUTTON = DZ + 0.6                            # how high the top of the button is: at his paw's height
-HUNG = (-0.15, 0.50, DZ + 1.55)              # the middle of the helmet's bubble as it hangs in its bracket, just over his head
-HUNG_HEADING = -77.0                         # the way it faces: its visor and PAO towards the camera
+HUNG = (0.36, 0.31, DZ + 1.55)               # the middle of the helmet's bubble as it hangs in its bracket, just over his head
+HUNG_HEADING = -130.3                        # the way it faces: its visor and PAO towards the camera
+CHIN = 1.5                                   # how strongly the readout lights his face (watts): props.visor's own is for sunlight
+FILL = 18.0                                  # how strong the fill on his face is (watts)
 RAISE = 0.33                                 # how much higher up the throat the iris's blades are, for this shot (see the cheats)
-GAUGE = (1.17, -0.15, DZ + 1.38)             # the middle of the gauge's face, on the iron hanger beyond the hatch
+GAUGE = (0.84, -1.0, 3.86)                   # the middle of the gauge's face, hung under the hatch's ring beyond the iris
 NOTE = loft.PLACES["note"]                   # the keepers' drawing on the locker: where his eyes are at the start
 
-# The pull tab: from a point on the helmet's rim, at its front, on the side of his free paw
-# (in the helmet's own terms: x to its right, -y forwards, z up from the middle of the bubble);
-# how long it is; and where his paw takes it, in his own terms (x to his free paw's side, -y
-# forwards, z up from his feet): as high as his paw reaches.
-TAB_AT = (0.281, -0.291, -0.31)
+# The pull tab: from a point on the helmet's rim, on the side of his free paw (in the helmet's
+# own terms: x to its right, -y forwards, z up from the middle of the bubble), and how long it
+# is: it hangs to where his paw reaches, beside his head.
+TAB_AT = (0.398, -0.07, -0.31)
 TAB_LONG = 0.2
 
 # His arms, as panda.mf.arm takes them (raised, forward, across, bent, rolled). The far arm
@@ -178,7 +179,7 @@ def act(t):
     # Where he looks: at the drawing; up to the helmet and his name on it; ahead and down at the
     # readout as it wakes; at the seed; at the button; up at the iris as it opens; and up through
     # it at the stars. His eyes go first each time, and his head after.
-    name = HUNG[0] - 0.35, HUNG[1] - 0.12, HUNG[2] - 0.27
+    name = tuple(_from(HUNG, HUNG_HEADING, 0.0, -0.41, -0.27))
     ahead = tuple(_from(at, heading, 0.0, -1.5, 0.75))
     seed = tuple(_from(at, heading, 0.0, -0.34, 0.45))
     button = (POST[0], POST[1], BUTTON)
@@ -250,8 +251,8 @@ def act(t):
 
 # ---------------------------------------------------------------- the camera
 
-CAM_AT, CAM_LOOK, LENS = (-2.3, -0.1, 2.85), (0.0, 0.2, 3.4), 21.0
-PUSH_AT, PUSH_LOOK = (-1.75, 0.0, 2.95), (-0.15, 0.15, 3.95)
+CAM_AT, CAM_LOOK, LENS = (-1.6, 1.62, 2.62), (0.25, -0.05, 3.4), 22.0
+PUSH_AT, PUSH_LOOK = (-1.15, 1.25, 2.7), (0.05, 0.0, 4.0)
 
 
 def camera(t):
@@ -275,13 +276,15 @@ def _bracket(stage):
     top = np.array([way[0] * 1.06, way[1] * 1.06, loft.HZ - 0.24])
     arm = props._bezier(back, out, np.array([out[0], out[1], top[2]]), top, 16)
     stage.shape("helmet_bracket_arm", *props._tube(arm, 0.022, 8), material=steel)
-    lamp_at = props._bezier(back, out, np.array([out[0], out[1], top[2]]), top, 16)[6] + np.array([0.0, 0.0, 0.03])
+    lamp_at = (put @ np.r_[-0.45 * math.sin(math.radians(70.0)), 0.45 * math.cos(math.radians(70.0)), -0.235, 1.0])[:3]    # on the clamp's end, on our left
     lamp = stage.glow("helmet_bracket_lamp", world.CYAN, 0.0, lights=False)
     a = np.linspace(0.0, 2 * math.pi, 9)[:-1]
     ball = np.vstack([lamp_at + [0.0, 0.0, 0.03], lamp_at - [0.0, 0.0, 0.03], lamp_at + 0.03 * np.c_[np.cos(a), np.sin(a), np.zeros(8)]])
     tris = [(0, 2 + i, 2 + (i + 1) % 8) for i in range(8)] + [(1, 2 + (i + 1) % 8, 2 + i) for i in range(8)]
     stage.shape("helmet_bracket_bulb", ball, np.array(tris), material=lamp)
     light = loft._unseen(stage.lamp(at=tuple(lamp_at + [0.0, 0.0, -0.06]), strength=0.0, colour=world.CYAN, size=0.03, name="HelmetBracketLight"))
+    # A soft fill from our side, low, of the red the room throws about: so that his face reads.
+    loft._unseen(stage.panel(at=(-1.0, 1.45, 3.1), look=(HOME[0], HOME[1], DZ + 0.9), strength=FILL, colour="#ff9484", size=1.2, name="HelmetFill"))
     return lamp, light
 
 
@@ -321,7 +324,7 @@ def _gauge(stage):
     face = props._unit(np.array(CAM_AT) - np.array(GAUGE))
     side = props._unit(np.cross([0.0, 0.0, 1.0], face))
     up = np.cross(face, side)
-    w, h = 0.34, 0.2
+    w, h = 0.5, 0.3
     corners = [GAUGE + face * d + side * x + up * y for d in (-0.03, 0.0) for x, y in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
     tris = [(4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
     stage.shape("helmet_gauge_plate", np.array(corners), np.array(tris), material=dark)
@@ -329,8 +332,8 @@ def _gauge(stage):
     yaw = math.degrees(math.atan2(face[1], face[0])) + 90.0
     tilt = math.degrees(math.asin(max(-1.0, min(1.0, face[2]))))
     turn = (90.0 - tilt, 0.0, yaw)
-    stage.words("helmet_gauge_name", "DOME AIR", at=tuple(GAUGE + face * 0.004 + up * 0.055), size=0.045, material=glow, turn=turn, font="mono")
-    stage.words("helmet_gauge_count", "06", at=tuple(GAUGE + face * 0.004 - up * 0.03), size=0.095, material=glow, turn=turn, font="mono")
+    stage.words("helmet_gauge_name", "DOME AIR", at=tuple(GAUGE + face * 0.004 + up * 0.085), size=0.065, material=glow, turn=turn, font="mono")
+    stage.words("helmet_gauge_count", "06", at=tuple(GAUGE + face * 0.004 - up * 0.045), size=0.15, material=glow, turn=turn, font="mono")
     return glow
 
 
@@ -524,8 +527,7 @@ def _helmet(stage, t):
     rim = (put @ np.r_[TAB_AT, 1.0])[:3]
     long_ = TAB_LONG * (1.0 - fx.smooth(t, CUES["latch2"] - 0.04, 0.12))
     if 0.64 <= t < LETGO:
-        end = np.asarray(stage.socket("palm_r").translation, float)
-        end = rim + props._unit(end - rim) * long_
+        end = np.asarray(stage.socket("palm_r").translation, float)      # in his paw: the strap stretches
     else:
         swing = 0.04 * mf.settle(t, LETGO, 2.2, 3.0)
         end = rim + np.array([swing, 0.5 * swing, -long_])
@@ -592,7 +594,7 @@ def tick(stage, t):
     stage.hide(seed["capsule"], False)
     props.frost(stage, seed, k=0.0)
     props.readout(stage, seed, k=1.0)
-    props.glow(stage, seed, 0.8)
+    props.glow(stage, seed, 0.5)
 
     # The bracket's lamp blinks on the beat, calling him, until the helmet is on.
     beat = (t * 24.0) % 15.0
@@ -604,6 +606,7 @@ def tick(stage, t):
     wake = t - CUES["readout"]
     k = 0.0 if wake < 0 else (1.0, 0.15, 1.0, 0.5, 1.0)[min(4, int(wake * 24.0))]
     props.visor(stage, s["helm"], k=k, text="O2 100")
+    stage.lit(s["helm"]["chin"], CHIN * k)                              # in the dark, it is the light on his face
     reach, thick = _breath(t)
     fog, m = s["fog"]
     stage.hide(fog, thick <= 0.005 or _on(t) is None)
@@ -613,7 +616,7 @@ def tick(stage, t):
 
     # The gauge: the dome's air running out, and gone.
     count = "06" if t < 0.75 else "05" if t < CUES["readout"] else "04" if t < 4.21 else "03" if t < 4.38 else "02" if t < 4.58 else "01" if t < 4.83 else "00"
-    stage.words("helmet_gauge_count", count, size=0.095)
+    stage.words("helmet_gauge_count", count, size=0.15)
     dark = t >= 5.12
     stage.hide(stage.thing("helmet_gauge_count"), dark)
     stage.hide(stage.thing("helmet_gauge_name"), dark)

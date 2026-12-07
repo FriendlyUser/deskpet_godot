@@ -33,21 +33,38 @@ CELL = 3.2                                  # Pao is small in this picture: a co
 
 # ---------------------------------------------------------------- the camera
 
-# From low in the vault's mouth, behind Pao, out to the doorway and up 1.45 m, turning up and
-# to the left as it goes: at the end the panel is in the upper right third. Each is where the
-# camera is, and which way it looks: degrees round from straight up the dome (minus is left),
-# and up from level.
-LOW = dict(at=(0.4, -41.7, 1.35), round_=-4.0, up=2.0)
-HIGH = dict(at=(0.4, -40.55, 2.8), round_=-22.0, up=18.0)
+# From low in the vault's mouth, behind Pao and a little to his left, out to the doorway and up
+# 1.45 m. Each is where the camera is, and which way it looks: degrees round from straight up
+# the dome (minus is left), and up from level. It is to his left so that, when he turns his
+# nose to the left to the smell, we see it, and his face, from the side.
+LOW = dict(at=(-0.15, -41.7, 1.35), round_=-3.0, up=3.0)
+HIGH = dict(at=(0.5, -40.1, 2.8), round_=-17.0, up=19.0)
+ASIDE = -0.45                               # how far to his left it is while he stares
 LENS = 13.0
+STARE = 6.0                                 # how far it has tilted up by the time he stares: with him, but not so far as to lose him
+EARLY = 0.25                                # how much of the crane is done while he is in the picture: the rest, once he goes
+OUT = 0.7                                   # how much of the way out to the doorway it goes after him: the rest, once he goes
 
 
 def camera(t):
-    rise = fx.smooth(t, 0.0, FRAMES / 24.0)                 # the crane, all through the shot
-    turn = fx.smooth(t, 0.4, 1.6)                           # the turn to the left is over before he sets off, so that he goes off to the left
-    tilt = fx.smooth(t, 0.5, FRAMES / 24.0 - 0.5)           # and the tilt up follows his look up, and goes on to the panel
-    at = fx.mix(LOW["at"], HIGH["at"], rise)
-    a, b = math.radians(fx.mix(LOW["round_"], HIGH["round_"], turn)), math.radians(fx.mix(LOW["up"], HIGH["up"], tilt))
+    # The crane: a little of it as he comes out and stares, eased in, so that he stays whole in
+    # the picture; the rest as he goes, eased out on the panel.
+    end = FRAMES / 24.0
+    rise = EARLY * fx.smooth(t, 0.0, 1.9) + (1.0 - EARLY) * fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
+    # Out after him into the doorway; and, once he has gone, on out of it to the dome, so that
+    # the shot ends on the dome and not on the dark of the door's frame.
+    ahead_ = OUT * fx.smooth(t, 0.0, 1.9) + (1.0 - OUT) * fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
+    # Across: to his left as he comes out, so that we see his face when he turns it to the smell;
+    # then, as he goes off to the left, away to the right, which lets him go the faster.
+    across = fx.mix(LOW["at"][0], ASIDE, fx.smooth(t, 0.0, 1.9)) + (HIGH["at"][0] - ASIDE) * fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
+    # The tilt goes up with his look, and stops while he stares; then, as he smells the grove
+    # and goes, it goes on up to the panel, and ends with it in the upper right third.
+    first = fx.smooth(t, CUES["looks"] - 0.2, 0.9)
+    then = fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
+    up = LOW["up"] + (STARE - LOW["up"]) * first + (HIGH["up"] - STARE) * then
+    round_ = LOW["round_"] + (HIGH["round_"] - LOW["round_"]) * (0.3 * first + 0.7 * then)
+    at = (across, fx.mix(LOW["at"][1], HIGH["at"][1], ahead_), fx.mix(LOW["at"][2], HIGH["at"][2], rise))
+    a, b = math.radians(round_), math.radians(up)
     ahead = (math.sin(a) * math.cos(b), math.cos(a) * math.cos(b), math.sin(b))
     return dict(at=at, look=tuple(p + 10.0 * q for p, q in zip(at, ahead)), lens=LENS)
 
@@ -63,12 +80,23 @@ def _ramp(x, y):
     return 1.0 - max(0.0, y - (world.DOOR[1] + 1.4)) / 5.5
 
 
-STOP = (-0.3, -38.62)                       # where he stops: the top of the ramp, at the landing's edge, left of the tree as we see it
-OUT_FROM = (STOP[0], STOP[1] - 4 * STEP)    # out of the door: four steps, so that he stops with both feet down
+STOP = (0.45, -38.62)                       # where he stops: the top of the ramp, at the landing's edge, a little right of the camera, so that he crosses the picture to go
+OUT_FROM = (STOP[0] - 0.2, STOP[1] - 4 * STEP)    # out of the door: four steps, so that he stops with both feet down
 OUT_STARTS = -0.75                          # when he set off, before the shot begins: he is under way at its first frame
-OFF = [STOP, (-1.15, -38.75), (-1.2, -37.4)]  # and off: left along the top of the ramp, to go down it by its rail, towards the grove
-OFF_STARTS = 2.25                           # when he sets off
-TO_GROVE = (-10.5, -17.5, 1.0)              # where the smell comes from
+OFF_STARTS = 2.22                           # when he sets off
+SNIFFS = (1.9, 2.03, 2.16)                  # and his three sniffs, as his nose goes round to the smell: an eighth of a second apart, so that each is seen
+TO_SMELL = (-14.0, -36.0, 2.6)              # where he turns his nose to: the smell comes to him from his left, along the valley from the grove
+
+
+def _bend(a, b, c, n=14):
+    """A smooth way from a, towards b, to c: `n` places on a curve, so that he turns as he goes
+    rather than at corners."""
+    return [tuple((1 - s) ** 2 * p + 2 * (1 - s) * s * q + s * s * r for p, q, r in zip(a, b, c)) for s in np.linspace(0.0, 1.0, n)]
+
+
+# And off: left along the edge of the landing, across the picture, and round and down the ramp
+# by its rail, towards the grove.
+OFF = _bend(STOP, (-1.25, -38.5), (-1.25, -35.0))
 
 
 def _path(points):
@@ -83,55 +111,69 @@ def _walking(points, t, **how):
 
 
 def act(t):
-    """Waddling out of the door; stopped, his head tipped right back to take in the dome, his
-    ears swinging; his nose up, sniffing; a look to the left, and off at a hurry."""
+    """Waddling out of the door; stopped, his head tipped right back, staring up at the dome
+    from his left to his right, his ears swinging; the smell: his head comes down, his nose
+    lifts and goes round to his left, sniffing, so that we see it side on; and off to the left,
+    across the picture, at a hurry."""
     looks, smells = CUES["looks"], CUES["smells"]
     calm = moves.alive(t, seed=3)
     # Out of the door and stopped at the top of the ramp; then off again, faster, and livelier.
     if t < OFF_STARTS:
         walk = _walking([OUT_FROM, STOP], t, starts=OUT_STARTS, speed=0.8, eases=0.45, lively=1.1)
     else:
-        walk = _walking(OFF, t, starts=OFF_STARTS, speed=1.15, eases=0.3, lively=1.35)
+        walk = _walking(OFF, t, starts=OFF_STARTS, speed=1.5, eases=0.15, lively=1.4)
     # Standing: what the waddle left his feet doing, with the rest of him at rest.
     still = dict(walk, rock=calm["rock"], head_tilt=calm["head_tilt"], twist=0.0, bow=0.0, crouch=0.0, plump=0.0,
                  head_nod=0.0, arm_l=mf.arm(4, 6, 0, 8), arm_r=mf.arm(4, 6, 0, 8))
-    standing = fx.smooth(t, 0.72, 0.35) * (1.0 - fx.smooth(t, OFF_STARTS - 0.05, 0.25))
+    standing = fx.smooth(t, 0.72, 0.35) * (1.0 - fx.smooth(t, OFF_STARTS - 0.05, 0.2))
     pose = acting.blend(walk, still, standing)
     pose["breath"] = calm["breath"]
-    pose["eyes"] = calm["eyes"]
+    pose["eyes"] = mf.lids(max(calm["eyes"][0][0], mf.blink(t, 1.45)), 0.0)        # and one slow blink as he stares
 
-    # The look up: a dip, then his head goes right back, past where it stops, and settles. His
-    # ears swing back with it (their springs add the swing), and he leans back a little.
+    # The look up: a dip, then his head goes right back, past where it stops, and settles. Seen
+    # from behind, a look up is told by all of him: he leans back on his heels, his arms float
+    # out from his sides, and his ears swing back (their springs add the swing).
     dip = mf.bump(t, looks - 0.12, 0.2)
     back = fx.smooth(t, looks, 0.32) + 0.12 * mf.settle(t, looks + 0.3, 1.6, 4.0)
-    down = fx.smooth(t, smells - 0.25, 0.3)                  # out of it as the smell reaches him
+    down = fx.smooth(t, smells - 0.12, 0.2)                  # out of it as the smell reaches him
     up = back * (1.0 - down)
-    pose["head_nod"] = pose.get("head_nod", 0.0) + 4.0 * dip - 34.0 * up
+    pose["head_nod"] = pose.get("head_nod", 0.0) + 5.0 * dip - 44.0 * up
     pose["crouch"] = pose.get("crouch", 0.0) + 3.0 * dip
-    pose["bow"] = pose.get("bow", 0.0) - 4.0 * up
-    # Taking it in: his head goes slowly from his left to his right as he stares.
-    pose["head_yaw"] = pose.get("head_yaw", 0.0) + (10.0 - 22.0 * fx.smooth(t, looks + 0.35, 0.9)) * up
+    pose["bow"] = pose.get("bow", 0.0) - 12.0 * up
+    pose["breath"] = pose["breath"] + 0.6 * up                # a great breath in, as he takes it in
+    for key in ("arm_l", "arm_r"):
+        pose[key] = tuple(a + b * up for a, b in zip(pose[key], (22.0, -18.0, 0.0, 0.0, 0.0)))
+    # His weight goes back on his heels: one foot steps back a little to take it, and forward
+    # again when the smell takes him. It is lifted each time, so that it does not slide.
+    foot = list(pose["foot_r"])
+    foot[2] -= 7.0 * fx.smooth(t, looks + 0.02, 0.2) * (1.0 - fx.smooth(t, smells, 0.25))
+    foot[1] += 8.0 * (mf.bump(t, looks + 0.02, 0.2) + mf.bump(t, smells, 0.25))
+    pose["foot_r"] = tuple(foot)
+    # Taking it in: his head goes slowly from his left to his right as he stares, towards the
+    # cracked panel, which the camera then finds.
+    pose["head_yaw"] = pose.get("head_yaw", 0.0) + (14.0 - 36.0 * fx.smooth(t, looks + 0.3, 1.0)) * up
+    pose["twist"] = pose.get("twist", 0.0) + (4.0 - 10.0 * fx.smooth(t, looks + 0.3, 1.0)) * up
     pose = moves.face(pose, "awe", up)
 
-    # The smell: his nose lifts, and sniffs, three times.
-    sniffs = fx.smooth(t, smells, 0.12) * (1.0 - fx.smooth(t, smells + 0.4, 0.15))
-    pose["head_nod"] += -9.0 * sniffs - 3.0 * sniffs * math.sin(2 * math.pi * 7.0 * (t - smells)) ** 2
-    pricked = fx.smooth(t, smells, 0.2)
+    # The smell: his nose lifts, and sniffs, three times, as it goes round to his left, where
+    # the smell comes from: his eyes first, then his head, his shoulders, and then all of him.
+    # As his body comes round, his head comes back to the middle.
+    sniffs = fx.smooth(t, smells, 0.1) * (1.0 - fx.smooth(t, OFF_STARTS - 0.1, 0.2))
+    pose["head_nod"] += -12.0 * sniffs - 6.0 * sum(mf.bump(t, s, 0.12) for s in SNIFFS)
+    pricked = fx.smooth(t, smells, 0.15)
     pose = moves.face(pose, "hungry", pricked * 0.8)
-    pose["mouth"] = max(pose.get("mouth", 0.0), 0.06 * sniffs)
-    # A look to the left, where it comes from: eyes first, then his head, then all of him. As
-    # his body comes round, his head comes back to the middle.
-    body = fx.smooth(t, OFF_STARTS - 0.12, 0.3)
-    aim = moves.look_at(dict(pose, at=_path([STOP])[0], heading=180.0), TO_GROVE)
-    turn = fx.smooth(t, smells + 0.2, 0.2) * (1.0 - body)
+    pose["mouth"] = max(pose.get("mouth", 0.0), 0.08 * sniffs)
+    body = fx.smooth(t, OFF_STARTS - 0.1, 0.3)
+    aim = moves.look_at(dict(pose, at=_path([STOP])[0], heading=180.0), TO_SMELL)
+    turn = fx.smooth(t, smells + 0.1, 0.22) * (1.0 - body)
     pose["head_yaw"] += (aim["head_yaw"] - pose["head_yaw"]) * turn
-    pose["look"] = fx.mix(pose.get("look", (0.0, 0.0)), aim["look"], fx.smooth(t, smells + 0.12, 0.12) * (1.0 - body))
+    pose["twist"] += 16.0 * fx.smooth(t, smells + 0.18, 0.2) * (1.0 - body)
+    pose["look"] = fx.mix(pose.get("look", (0.0, 0.0)), (aim["look"][0], aim["look"][1] + 0.4), fx.smooth(t, smells + 0.04, 0.08) * (1.0 - body))
     # A crouch, as he gathers himself to go; and he turns to the way he is going.
-    pose["crouch"] += 5.0 * mf.bump(t, OFF_STARTS - 0.2, 0.35)
+    pose["crouch"] += 6.0 * mf.bump(t, OFF_STARTS - 0.18, 0.32)
     pose["heading"] = moves.turned(180.0, walk["heading"] if t >= OFF_STARTS else acting.heading_to(*_path(OFF)[:2]), body)
-    # His ears: back a little as his head goes back, and swinging (their springs do that); then
-    # up and forward at the smell.
-    ears = 4.0 * up - 8.0 * pricked
+    # His ears: back as his head goes back, and swinging; then up and forward at the smell.
+    ears = 6.0 * up - 10.0 * pricked
     pose["ears"] = ((ears, 0.7 * ears), (ears, 0.7 * ears))
     return pose
 
@@ -498,7 +540,10 @@ def _dust(stage, t):
 
 # ---------------------------------------------------------------- what the shot adds, and what moves
 
-RIM = 260.0                                 # watts of the Earth's cold light, from ahead of him, to edge him against the valley
+RIM = 320.0                                 # watts of the Earth's cold light, from ahead of him, to edge him against the valley
+FILL = 140.0                                # and of the light the sunlit valley throws back, from his left, on the face he turns to the smell
+FILL_HUE = "#c9d4ea"                        # cold, as all the light in here is
+SPILL = 260.0                               # and of the light the dome lets in at the door
 
 
 def dress(stage):
@@ -507,8 +552,16 @@ def dress(stage):
     stage.motes("DomeDust", np.zeros((1, 3)), 0.001, material=stage.kept["glints"])
     # The sill is in deep shadow, and from behind he is a shape against the valley: a cold light
     # from out in the dome, high and to the right, edges his ears and shoulders.
-    stage.kept["rim"] = stage.spot(at=(1.6, -35.4, 3.6), look=(0.05, -38.7, 1.8), strength=RIM, colour=world.EARTHLIGHT, cone=26.0, edge=0.6, size=0.4,
-                                   name="DomeRim")
+    head = (STOP[0], STOP[1], 1.0 + moves.EYES)
+    stage.kept["rim"] = stage.spot(at=(1.6, -35.4, 3.6), look=(head[0] - 0.1, head[1], 1.8), strength=RIM, colour=world.EARTHLIGHT, cone=26.0, edge=0.6,
+                                   size=0.4, name="DomeRim")
+    # When he turns his nose to the smell, his face is turned to the valley on his left, where
+    # the low sun lies on the floor: a soft cold light from there shows it, and his snout.
+    stage.kept["fill"] = stage.spot(at=(-2.8, -36.3, 2.2), look=head, strength=FILL, colour=FILL_HUE, cone=34.0, edge=0.8, size=0.9, name="DomeFill")
+    # The dome's grey light, falling in through the open door on to the vault's floor, where the
+    # shot starts: it lays his shadow towards us, and gives the dark mouth a floor.
+    stage.kept["spill"] = stage.spot(at=(0.2, -33.0, 2.6), look=(-0.2, -42.5, 0.6), strength=SPILL, colour=FILL_HUE, cone=24.0, edge=0.7, size=1.2,
+                                     name="DomeSpill")
 
 
 def tick(stage, t):

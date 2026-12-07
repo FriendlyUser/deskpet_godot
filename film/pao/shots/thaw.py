@@ -10,8 +10,9 @@ the near paw just reaches the near one.)
 
 The pod is dead (S01), and the only light is the room's own, cold, from above, and the vapour's.
 Nothing is warm. Two cold lights from behind him, under the edge of the open lid, put a rim on his
-black arms and ears, which would otherwise be lost against the dark room. The pod's readout is not
-seen here: it would stand just under the door.
+black arms and ears, which would otherwise be lost against the dark room; they light him and his
+breath and nothing else, so that the dead pod stays dark. The pod's readout is not seen here: it
+would stand just under the door.
 """
 import math
 
@@ -54,7 +55,7 @@ CAMERA = dict(at=(1.38, -5.85, 1.17), look=(0.27, -3.05, 0.9), lens=35, focus=(A
 # head (it is what shows his raised arms against the dark). Where each is, and its watts.
 RIMS = (((-0.75, -1.6, 2.6), 220.0), ((-1.5, -2.4, 1.7), 230.0))
 RIM_AT = (ACROSS, -3.45, 1.0)               # where they are aimed: his head and shoulders
-RIM_SPREAD = 50.0                           # how wide their light spreads, in degrees, so that it is spent on him and not the room
+RIM_SPREAD = 50.0                           # how wide their light spreads, in degrees, so that it is spent on him
 
 # The doorway in the far wall (vault.forma): how wide and how high, and the face of the door's
 # frame, where the door shuts against it.
@@ -148,9 +149,11 @@ def _sat(t):
     down, head_down = mf.hold(u, 0.16, 0.95, 0.2), mf.hold(u, 0.22, 0.95, 0.22)
     pose["plump"] += 0.1 * rumble
     pose["x"] = 1.4 * rumble
-    look[0] += 2.6 * (left * (1 - mf.ramp(u, 0.16, 0.2)) - right)
+    # To his left he looks further round, past us (we are a little to his left): turned as far as
+    # to his right, he looked into the lens.
+    look[0] += 3.0 * left * (1 - mf.ramp(u, 0.16, 0.2)) - 2.6 * right
     look[1] -= 2.4 * down
-    turn += 26 * (left_head * (1 - mf.ramp(u, 0.22, 0.24)) - right_head)
+    turn += 42 * left_head * (1 - mf.ramp(u, 0.22, 0.24)) - 26 * right_head
     nod += 14 * head_down
     pose["bow"] += 4 * head_down
     pose["ears"] = tuple((e[0] - 10 * struck, e[1] + 6 * struck) for e in pose["ears"])
@@ -365,9 +368,9 @@ def _breath(stage):
 # from the model as he sits), and when; and how far it drifts: out to his right and up, which is to
 # the left of the picture, clear of his face. (Straight out in front of him is towards us, and from
 # here a cloud there sat on his cheek.)
-BREATH_AT = (ACROSS, -3.79, 1.18)
+BREATH_AT = (ACROSS, -3.79, 1.17)
 BREATHES = 0.72                             # seconds after the yawn's cue that he breathes out
-DRIFTS = (-0.28, -0.22, 0.12)
+DRIFTS = (-0.28, -0.22, 0.06)
 
 
 def _puff(stage, t):

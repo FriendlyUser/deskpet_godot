@@ -148,10 +148,9 @@ def thread(stage, tau, k):
     keep = (age >= 0) & (age < takes)
     born, age = born[keep], age[keep]
     u = age / takes
-    # Out through the crack, and up the dome's outside: seen from in here it trails up the sky
-    # beyond the pane, a thin white wisp, rather than straight away from us, where it would not
-    # be seen at all.
-    out = -frame["inward"] * 0.45 + frame["up"] * 0.9
+    # Out through the crack, and so up: the pane is a roof pane, nearly level, so seen from in
+    # here the thread rises from the star into the sky beyond, leaning a little across.
+    out = -frame["inward"] + frame["across"] * 0.25
     wander = np.stack([np.sin(1.7 * born + 2.1 * u), np.cos(1.3 * born + 1.6 * u)], axis=1)
     at = hole + out[None, :] * (2.6 * u)[:, None] + (frame["across"][None, :] * wander[:, :1] + frame["up"][None, :] * wander[:, 1:]) * (0.25 * u)[:, None]
     size = (0.2 + 0.9 * u) * (0.8 + 0.4 * (born % 7) / 6.0) * (0.7 + 0.3 * k)
@@ -177,11 +176,12 @@ def breath(stage, t, start, n=16, seed=3):
     if not alive.any():
         loft._nothing(stage, "CapsuleBreath")
         return
-    way = ahead[None, :] * rng.uniform(0.25, 0.45, (n, 1)) + np.array([0.0, 0.0, -0.32]) + rng.normal(0.0, 0.08, (n, 3))
+    way = ahead[None, :] * rng.uniform(0.2, 0.4, (n, 1)) + np.array([0.0, 0.0, -0.3]) + rng.normal(0.0, 0.1, (n, 3))
     slows = (1.0 - np.exp(-2.2 * age)) / 2.2
-    at = lips + way * slows[:, None] + np.array([0.0, 0.0, 0.05]) * age[:, None] ** 2
-    size = 0.025 + 0.06 * np.sqrt(age)
-    thick = 0.35 * np.clip(age / 0.08, 0.0, 1.0) * np.clip(1.0 - age / 1.2, 0.0, 1.0) ** 1.5
+    # Born just out of his mouth, not in it, and so thin that the glass shows through it.
+    at = lips + ahead * 0.04 + way * slows[:, None] + np.array([0.0, 0.0, 0.05]) * age[:, None] ** 2
+    size = 0.03 + 0.08 * np.sqrt(age)
+    thick = 0.17 * np.clip(age / 0.15, 0.0, 1.0) * np.clip(1.0 - age / 1.2, 0.0, 1.0) ** 1.5
     loft._streaks(stage, "CapsuleBreath", at[alive], size[alive], way[alive], 1.3, thick[alive])
 
 
@@ -293,9 +293,9 @@ def act(t):
     pose["mouth"] = max(pose.get("mouth", 0.0), 0.88 * gape)
     bliss = fx.smooth(t, mouth + 0.05, 0.35)
     tired = 0.4 * (1.0 - wide) * hard
-    lid = max(moves.blinks(t, seed=5) * (1.0 - wide), mf.blink(t, 1.02, snap - 0.05), tired, 0.5 * bliss)
+    lid = max(moves.blinks(t, seed=5) * (1.0 - wide), mf.blink(t, 1.02, snap - 0.05), tired, 0.4 * bliss)
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
-    pose["eyes"] = ((max(lu, lid), max(ll, 0.25 * bliss)), (max(ru, lid), max(rl, 0.25 * bliss)))
+    pose["eyes"] = ((max(lu, lid), max(ll, 0.2 * bliss)), (max(ru, lid), max(rl, 0.2 * bliss)))
     drift = fx.smooth(t, mouth + 0.2, 0.45)
     lx, ly = pose["look"]
     pose["look"] = (lx, max(-2.1, ly - 0.07 * 20.0 * back) + 1.2 * back * (1.0 - drift))

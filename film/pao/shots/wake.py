@@ -21,12 +21,14 @@ from ..sets import vault
 FRAMES = 75
 SET = "vault"
 CUES = {"tick1": 0.000, "tick2": 0.625, "tick3": 1.250, "rolls": 1.875, "dies": 2.125, "eyes": 2.375, "gasp": 2.875}
-STILLS = (0.0, 1.25, 1.875, 2.25, 2.42, 2.75, 3.0)
+STILLS = (0.0, 1.25, 1.875, 2.25, 2.42, 2.54, 2.83, 3.0)
 
 # The count, and when each number comes up.
 COUNTS = (("4,997", "tick1"), ("4,998", "tick2"), ("4,999", "tick3"), ("5,000", "rolls"))
 MELTS = 0.5                                 # seconds the frost takes to melt back from the middle: 12 frames
 CLEAR = 0.7                                 # and how much of it is left round the edges when it has
+GLINT = 0.2                                 # how brightly its edge glints as it melts
+FACE = (0.0, -0.82, 0.58)                   # the frost over his face, in the lid's own measurements (as vault's _rime)
 DIM = 0.3                                   # how brightly the readout glows once the pod is dead, of what it did
 
 # The camera: straight down on to his face, his crown at the top of the picture. Locked off.
@@ -42,13 +44,26 @@ SCREEN_SIZE = 0.65
 # light the pod throws on the floor is not seen. Once it is dead, the readout lights his face.
 TOP = 220.0                                 # watts, of the set's 400
 RIME = 0.12                                 # how brightly the frost glows, of the set's 0.45
+LEFT = 0.25                                 # and how much of that it keeps once the pod is dead: the readout's light in it,
+                                            # so that what is left of it round the edges is still white, not dark
 STRIP = 3.0                                 # and the strip along the bottom, of the set's 6: cyan, not white
 READOUT = 1.6                               # watts of the readout's light on his face, at its brightest
 MOTES = 14                                  # a few motes of dust over the lid
+FOG, FOG_GLOW = 0.62, 0.4                   # how thick his breath's mist on the glass gets, and how much light it gives back
 
 
 def _at(name):
     return CUES[name]
+
+
+# His one blink: the frame it starts on, and how far his lids are down on each of its frames. It
+# is over a frame before the gasp (f69), so that he gasps with his eyes open.
+BLINK = (64, (0.6, 1.0, 1.0, 0.45))
+
+
+def _blink(t):
+    k = int(round(t * 24.0)) - BLINK[0]
+    return BLINK[1][k] if 0 <= k < len(BLINK[1]) else 0.0
 
 
 def act(t):
@@ -58,16 +73,16 @@ def act(t):
     breath = 0.5 + 0.5 * math.sin(2 * math.pi * t / 3.4 - 1.2)          # slow, and barely seen
     pose.update(breath=0.9 * breath, mouth=0.035 + 0.02 * breath, ears=((6.0, 4.0), (6.0, 4.0)))
     opens = _at("eyes")
-    # Just before: something has changed. His lids squeeze, his nose twitches up.
+    # Just before: something has changed, and his nose twitches up. (His lids stay shut: squeezed
+    # from below, from up here they looked half open, and the snap was lost.)
     squeeze = mf.bump(t, opens - 0.2, 0.22)
-    # The eyes snap open in two frames, and stay wide.
-    shut = 1.0 - fx.smooth(t, opens - 0.045, 0.075)
-    blink = mf.blink(t, opens + 0.33)
-    upper = max(shut, blink)
-    pose["eyes"] = mf.lids(max(upper, 0.0), 0.25 * squeeze if shut > 0.5 else 0.0)
+    # The eyes snap open between one frame and the next, on the cue, and stay wide; but for one
+    # quick blink, done before the gasp.
+    shut = 1.0 - fx.smooth(t, opens - 0.03, 0.03)
+    pose["eyes"] = mf.lids(max(shut, _blink(t)), 0.0)
     # Pupils tiny with the fright, then opening wide as he takes it in.
-    small = fx.smooth(t, opens - 0.02, 0.06)
-    wide = fx.smooth(t, opens + 0.25, 0.3)
+    small = fx.smooth(t, opens - 0.03, 0.03)
+    wide = fx.smooth(t, opens + 0.17, 0.2)
     pose["pupil"] = 1.0 - 0.45 * small + 0.55 * wide
     # His ears come up: forwards, with a little overshoot.
     ears = fx.smooth(t, opens + 0.25, 0.2) + 0.25 * mf.settle(t, opens + 0.45, 3.0, 6.0)
@@ -145,7 +160,7 @@ def _veil(stage):
     where = tree.nodes.new("ShaderNodeTexCoord")
     far = tree.nodes.new("ShaderNodeVectorMath")
     far.operation = "DISTANCE"
-    far.inputs[1].default_value = (0.0, -0.82, 0.58)            # over his face, in the lid's own measurements (as vault's _rime)
+    far.inputs[1].default_value = FACE
     tree.links.new(where.outputs["Object"], far.inputs[0])
     thin = tree.nodes.new("ShaderNodeMapRange")
     thin.name = "Veil"
@@ -157,6 +172,65 @@ def _veil(stage):
     tree.links.new(thick, less.inputs[0])
     tree.links.new(thin.outputs["Result"], less.inputs[1])
     tree.links.new(less.outputs["Value"], mix.inputs["Factor"])
+
+
+def _casts_nothing(stage):
+    """The frost casts no shadow. It is a film of ice on glass, and lets the room's light through;
+    but to the renderer a shadow ray is stopped by it, and once the pod was dead, what was left of
+    the frost round the edges laid dark blots on him and on the bed below."""
+    tree = stage.kept["set"]["rime"].node_tree
+    out = next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL")
+    was = out.inputs["Surface"].links[0].from_socket
+    which = tree.nodes.new("ShaderNodeLightPath")
+    clear = tree.nodes.new("ShaderNodeBsdfTransparent")
+    mix = tree.nodes.new("ShaderNodeMixShader")
+    tree.links.new(which.outputs["Is Shadow Ray"], mix.inputs["Factor"])
+    tree.links.new(was, mix.inputs[1])
+    tree.links.new(clear.outputs["BSDF"], mix.inputs[2])
+    tree.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+
+
+def _thaw_edge(stage):
+    """The edge of the frost glints as it melts: a ragged line of wet light where the ice is going,
+    that runs out from over his face (the frost goes from there first: see vault's `frost`). The
+    frost over his face is thin, so that he is seen through it, and without this its going read
+    only as a haze lifting. "Melting" sets how brightly it glints. It is seen and lights nothing."""
+    tree = stage.kept["set"]["rime"].node_tree
+    new, link = tree.nodes.new, tree.links.new
+    out = next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL")
+    was = out.inputs["Surface"].links[0].from_socket
+
+    def maths(how, a, b):
+        node = new("ShaderNodeMath")
+        node.operation = how
+        for socket, x in zip(node.inputs, (a, b)):
+            if isinstance(x, float):
+                socket.default_value = x
+            else:
+                link(x, socket)
+        return node.outputs[0]
+    cover = tree.nodes["Grown"].outputs["Result"]          # 0 melted, 1 frost, and between on the edge
+    edge = maths("MULTIPLY", maths("MULTIPLY", cover, maths("SUBTRACT", 1.0, cover)), 4.0)
+    edge = maths("POWER", edge, 2.0)                         # a thin line, not a band
+    # Not over his face: it goes from there just as his eyes snap open, and white blots hid them.
+    far = new("ShaderNodeVectorMath")
+    far.operation = "DISTANCE"
+    far.inputs[1].default_value = FACE
+    link(new("ShaderNodeTexCoord").outputs["Object"], far.inputs[0])
+    clear_of = new("ShaderNodeMapRange")
+    clear_of.inputs["From Min"].default_value, clear_of.inputs["From Max"].default_value = 0.17, 0.27
+    link(far.outputs["Value"], clear_of.inputs["Value"])
+    edge = maths("MULTIPLY", edge, clear_of.outputs["Result"])
+    melting = new("ShaderNodeValue")
+    melting.name = "Melting"
+    seen = new("ShaderNodeLightPath").outputs["Is Camera Ray"]
+    glint = new("ShaderNodeEmission")
+    glint.inputs["Color"].default_value = (0.8, 0.95, 1.0, 1.0)
+    link(maths("MULTIPLY", maths("MULTIPLY", edge, melting.outputs[0]), seen), glint.inputs["Strength"])
+    both = new("ShaderNodeAddShader")
+    link(was, both.inputs[0])
+    link(glint.outputs["Emission"], both.inputs[1])
+    link(both.outputs["Shader"], out.inputs["Surface"])
 
 
 def _hoop(stage):
@@ -182,7 +256,9 @@ def _hoop(stage):
 
 def _fog(stage):
     """Where his gasp fogs the glass: a round soft patch on the inside of the lid over his mouth,
-    pale where it is thick, with a ragged edge. "Amount" sets how much of it there is."""
+    pale where it is thick, with a ragged edge, and made of fine drops. "Amount" sets how much of
+    it there is. It is paler than his fur, as mist on a window is: dim and solid, it was a grey
+    smudge over his mouth."""
     import bpy
     m = bpy.data.materials.new("WakeFog")
     tree = m.node_tree
@@ -213,11 +289,24 @@ def _fog(stage):
     thick.operation = "MULTIPLY"
     link(edge.outputs["Result"], thick.inputs[0])
     link(amount.outputs[0], thick.inputs[1])
+    # The drops: a fine grain, so that it reads as mist and not as a smear.
+    drops = new("ShaderNodeTexNoise")
+    drops.inputs["Scale"].default_value, drops.inputs["Detail"].default_value = 260.0, 1.0
+    link(where.outputs["Object"], drops.inputs["Vector"])
+    grain = new("ShaderNodeMapRange")
+    grain.inputs["From Min"].default_value, grain.inputs["From Max"].default_value = 0.35, 0.65
+    grain.inputs["To Min"].default_value, grain.inputs["To Max"].default_value = 0.55, 1.0
+    link(drops.outputs["Fac"], grain.inputs["Value"])
+    dotted = new("ShaderNodeMath")
+    dotted.operation = "MULTIPLY"
+    link(thick.outputs[0], dotted.inputs[0])
+    link(grain.outputs["Result"], dotted.inputs[1])
+    thick = dotted
     pale = new("ShaderNodeBsdfDiffuse")
-    pale.inputs["Color"].default_value = (0.8, 0.9, 0.95, 1.0)
+    pale.inputs["Color"].default_value = (0.85, 0.93, 0.97, 1.0)
     glow = new("ShaderNodeEmission")
-    glow.inputs["Color"].default_value = (0.6, 0.85, 1.0, 1.0)
-    glow.inputs["Strength"].default_value = 0.15
+    glow.inputs["Color"].default_value = (0.72, 0.9, 1.0, 1.0)
+    glow.inputs["Strength"].default_value = FOG_GLOW
     both = new("ShaderNodeAddShader")
     link(pale.outputs[0], both.inputs[0])
     link(glow.outputs[0], both.inputs[1])
@@ -257,6 +346,12 @@ def dress(stage):
     vault.years_shown(stage)
     _bring_screen(stage)
     _veil(stage)
+    _casts_nothing(stage)
+    _thaw_edge(stage)
+    # A look through the lid at his face crosses glass, frost and the mist of his breath, and the
+    # light on his face then crosses the frost and glass again: past eight such crossings the
+    # renderer gives up and calls it shadow, and his breath's mist laid a dark disc on his face.
+    stage.scene.cycles.transparent_max_bounces = 16
     _hoop(stage)
     stage.kept["fog"] = _fog(stage)
     stage.kept["light"] = _readout_light(stage)
@@ -294,7 +389,7 @@ def _power(t):
 def tick(stage, t):
     kept = stage.kept["set"]
     vault.power(stage, _power(t))
-    stage.glows(kept["rime"], RIME * _power(t))
+    stage.glows(kept["rime"], RIME * max(_power(t), LEFT))
     stage.glows(kept["strip"], STRIP * _power(t))
     stage.lit(kept["pod_lights"][3][0], 0.0)
     vault.lamp(stage, 0.0)
@@ -311,11 +406,13 @@ def tick(stage, t):
     stage.glows(kept["text"], 5.0 * glow)
     stage.glows(kept["screen"], 0.15 * min(1.0, max(glow, DIM)) if t < _at("dies") else 0.15 * DIM)
     stage.lit(stage.kept["light"], READOUT * glow)
-    # The frost melts back from the middle once the pod is dead.
+    # The frost melts back from the middle once the pod is dead, its edge glinting as it goes.
     vault.frost(stage, 1.0 - (1.0 - CLEAR) * fx.smooth(t, _at("dies"), MELTS))
+    melting = fx.smooth(t, _at("dies"), 0.04) * (1.0 - fx.smooth(t, _at("dies") + MELTS - 0.08, 0.2))
+    kept["rime"].node_tree.nodes["Melting"].outputs[0].default_value = GLINT * melting
     # His gasp fogs the glass over his mouth.
     fog = stage.kept["fog"].active_material.node_tree.nodes
     k = fx.smooth(t, _at("gasp"), 0.12)
-    fog["Amount"].outputs[0].default_value = 0.45 * k
+    fog["Amount"].outputs[0].default_value = FOG * k
     fog["Reach"].outputs[0].default_value = 0.04 + 0.07 * k
     stage.hide(stage.kept["fog"], k <= 0.0)
