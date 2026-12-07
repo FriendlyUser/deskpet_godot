@@ -18,7 +18,7 @@ import math
 
 import numpy as np
 
-from kit import acting, fx
+from kit import fx
 from kit.panda import mf
 
 from .. import moves, props, sky

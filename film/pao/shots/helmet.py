@@ -1,14 +1,626 @@
-"""The helmet, one-pawed; the airlock opens; silence.
+"""Pao pulls the helmet down one-pawed, wriggles and hops it on, breathes, slaps the airlock's button, braces as the last air rushes up and out, and in the silence steps up towards the stars.
 
-A stand-in, so that the film can be listed and checked while the shot is being animated."""
+S09. Low on the deck, from the landing at the top of the steps, looking up: Pao on the deck
+under the helmet, which hangs in a ring bracket in the mouth of Airlock 00, just over his head,
+PAO stencilled on its collar towards us and a small cyan lamp blinking on the bracket; the iris
+over him and to the right; between them, a big yellow button on a post by the yellow ring;
+beyond, on the deck's iron hanger, a gauge: DOME AIR 06. The keepers' drawing is on the locker
+at the left, where his eyes are as the shot begins.
+
+His eyes go up from the drawing to the helmet and his name. His free paw goes up to the pull
+tab on its rim and tugs, twice, leaning back one-armed, eyes screwed up (05). It gives, drops and
+jams on his ears, crooked; he wriggles his head, crouches, hops, and it pops down, and his ears
+spring up inside the glass. The latches snap shut, the cyan readout flickers on and lights his
+face (04), and he takes one enormous breath, that fogs the glass and clears, and blinks slowly.
+He looks down at the seed, hugs it tighter, turns, walks two steps to the post and slaps the
+button. The iris winds open; the last air rushes past him and up and out; he braces, both arms
+round the seed, as the gauge runs down to 00 and goes dark, and the lantern behind him goes out.
+Then nothing moves but the red light; frost creeps over the blades, and there are stars through
+the iris. His breath comes back; he looks up, lifts a foot, steps up, and the step does not come
+down: he floats up towards the iris. The camera is still until he turns to the post, and then
+pushes slowly in and up towards the iris.
+
+Cheats, as a cinema cheats. The iris's blades are set a third of a metre higher up its throat
+than the hatch has them, so that the helmet can hang over his head inside its mouth (the deck is
+too low under the hatch for a helmet over a panda). His paw cannot reach over his head, so the
+helmet has a pull tab, hanging from its rim to where his paw does reach; it winds back into the
+collar once the helmet is on. The gauge is the shot's own, on the deck's iron hanger.
+"""
+import math
+
+import numpy as np
+
+from kit import fx
+from kit.panda import mf
+
+from .. import moves, props, world
+from ..sets import loft
+
 FRAMES = 165
 SET = "loft"
 CUES = {"sees": 0.000, "tug": 0.500, "jam": 1.167, "hop": 1.750, "pop": 2.000, "latch1": 2.167, "latch2": 2.333, "readout": 2.417, "turns": 3.333, "slap": 4.167, "silence": 5.208, "breath": 5.708, "step": 5.833}
+STILLS = (0.0, 0.42, 0.95, 1.15, 1.4, 1.9, 2.1, 2.45, 2.85, 3.55, 4.17, 4.6, 5.0, 5.5, 6.3, 6.8)
+
+DZ = loft.DZ
+ALARM = 2.875                                # how long the alarm has been on as the shot begins: since S07 f156
+BURST = 3.125                                # and how long since the pane burst: since S07 f150
+
+# ---------------------------------------------------------------- where everything is
+
+HOME = (-0.15, 0.45, DZ)                     # where he stands, under the helmet
+HOME_HEADING = -120.0                        # facing the camera three-quarters, turned towards the drawing on his left
+SLAP_HEADING = -81.0                         # facing the camera, as he walks to the post and slaps it
+STOP = (-0.446, 0.403, DZ)                   # two steps on, where he slaps the button and braces
+POST = (-0.62, -0.08)                        # the post with the big button, by the yellow ring
+BUTTON = DZ + 0.6                            # how high the top of the button is: at his paw's height
+HUNG = (-0.15, 0.50, DZ + 1.55)              # the middle of the helmet's bubble as it hangs in its bracket, just over his head
+HUNG_HEADING = -77.0                         # the way it faces: its visor and PAO towards the camera
+RAISE = 0.33                                 # how much higher up the throat the iris's blades are, for this shot (see the cheats)
+GAUGE = (1.17, -0.15, DZ + 1.38)             # the middle of the gauge's face, on the iron hanger beyond the hatch
+NOTE = loft.PLACES["note"]                   # the keepers' drawing on the locker: where his eyes are at the start
+
+# The pull tab: from a point on the helmet's rim, at its front, on the side of his free paw
+# (in the helmet's own terms: x to its right, -y forwards, z up from the middle of the bubble);
+# how long it is; and where his paw takes it, in his own terms (x to his free paw's side, -y
+# forwards, z up from his feet): as high as his paw reaches.
+TAB_AT = (0.281, -0.291, -0.31)
+TAB_LONG = 0.2
+
+# His arms, as panda.mf.arm takes them (raised, forward, across, bent, rolled). The far arm
+# clamps the seed to his chest all through, as in S11; the near one is free.
+HUG = props.ARMS["chest"]["arm_l"]
+CHEST = props.ARMS["chest"]["arm_r"]
+HANG = (4.0, 0.0, 0.0, 6.0, 0.0)             # hanging by his side
+UP = (160.0, 10.0, 0.0, 8.0, 0.0)            # straight up: his paw as high as it goes, beside his head
+TUG = (146.0, 16.0, 0.0, 22.0, 0.0)          # pulling down on the tab
+WAVE = (62.0, 10.0, 0.0, 18.0, 0.0)          # out to the side, for balance, as he wriggles
+WIND = (120.0, -20.0, 0.0, 10.0, 0.0)        # swung up, to slap
+SLAP = (20.0, 80.0, 0.0, 10.0, 0.0)          # down on the button: his paw 0.48 m to his side and 0.23 forwards, 0.62 up
+SQUEEZE = (-26.9, 66.5, 31.0, 18.0, 0.0)     # the far arm, hugging the seed tighter
+
+
+def _ways(heading):
+    """Which way he faces, and which way is to his free paw's side, as unit vectors in the set."""
+    f = math.radians(heading - 90.0)
+    return np.array([math.cos(f), math.sin(f), 0.0]), np.array([-math.sin(f), math.cos(f), 0.0])
+
+
+def _from(at, heading, x, y, z):
+    """A place given in his own terms (x to his free paw's side, -y forwards, z up from his
+    feet), in the set's."""
+    ahead, side = _ways(heading)
+    return np.asarray(at, float) + x * side - y * ahead + np.array([0.0, 0.0, z])
+
+
+# ---------------------------------------------------------------- when
+
+JAM = CUES["jam"]
+LETGO = JAM - 2.0 / 24.0                     # the tab gives: the helmet falls for two frames, and jams
+POP = CUES["pop"]
+WALK = 3.833                                 # he starts for the post (f92)
+SLAP_AT = CUES["slap"]
+OPENS = SLAP_AT + 0.08                       # the iris starts to wind open
+OPEN_FOR = 0.75
+SILENCE = CUES["silence"]
+STEP = CUES["step"]
+
+
+def _on(t):
+    """How far the helmet is on (props.wear's `on`), or None while it is in its bracket. It
+    sticks on his ears from the jam, is worked from side to side as he wriggles, nearly done by
+    his crouch; pops down on the cue, two frames to 0.9, and has seated with its bounce by f54."""
+    if t < LETGO:
+        return None
+    if t < JAM:
+        return 0.5
+    if t < POP:
+        return 0.5 + 0.17 * fx.smooth(t, JAM + 0.06, CUES["hop"] - JAM - 0.06) + 0.05 * fx.smooth(t, CUES["hop"], POP - CUES["hop"])
+    if t < POP + 2.0 / 24.0:
+        return 0.72 + 0.18 * (t - POP) / (2.0 / 24.0)
+    return min(1.0, 0.9 + 0.1 * (t - POP - 2.0 / 24.0) / (4.0 / 24.0))
+
+
+def _pulls(t):
+    """How hard he is pulling the tab down, 0 to 1: two tugs, the second harder."""
+    return 0.45 * mf.bump(t, 0.68, 0.30) + 1.0 * fx.smooth(t, 0.86, 0.22) * (1.0 - fx.smooth(t, LETGO, 0.02))
+
+
+def _place(t):
+    """Where he is and which way he faces; and his waddle as he walks, or his hop as he steps
+    up, to go into his pose."""
+    more = {}
+    if t < WALK:
+        heading = HOME_HEADING + 14.0 * fx.smooth(t, 2.55, 0.6)                  # round towards us once the helmet is on
+        heading = moves.turned(heading, SLAP_HEADING, fx.smooth(t, CUES["turns"] + 0.18, 0.32))
+        return HOME, heading, more
+    walked = moves.walk([HOME[:2], STOP[:2]], t, starts=WALK, speed=1.15, eases=0.12)
+    walked.pop("far")
+    walked.pop("walking")
+    at, heading = walked.pop("at"), walked.pop("heading")
+    if t < STEP:
+        return (at[0], at[1], DZ), SLAP_HEADING if math.dist(at[:2], STOP[:2]) < 1e-3 else heading, walked
+    # He lifts a foot and steps up, and does not come down: his weight goes up off the deck, slowly.
+    hop = moves.hop(t - STEP - 0.12, high=0.7, far=0.22, gather=0.28)
+    hop.pop("air")
+    far = hop.pop("far_now")
+    towards = -np.array(STOP[:2]) / np.linalg.norm(STOP[:2])                   # towards the middle of the iris
+    at = (STOP[0] + far * towards[0], STOP[1] + far * towards[1], DZ)
+    return at, SLAP_HEADING - 12.0 * fx.smooth(t, STEP, 0.6), hop
+
+
+# ---------------------------------------------------------------- his pose
+
+def _paw(t):
+    """His free arm."""
+    keys = [(0.00, HANG), (0.50, HANG), (0.66, UP), (0.70, mf.mix(UP, TUG, 0.4)), (0.82, UP), (0.90, TUG), (LETGO, TUG),
+            (JAM + 0.04, mf.mix(TUG, WAVE, 0.6)), (JAM + 0.2, WAVE), (CUES["hop"], WAVE), (POP + 0.3, HANG),
+            (WALK + 0.05, HANG), (WALK + 0.2, WIND), (SLAP_AT - 0.03, mf.mix(WIND, SLAP, 0.7)), (SLAP_AT, SLAP), (SLAP_AT + 0.12, SLAP),
+            (SLAP_AT + 0.4, CHEST), (FRAMES / 24.0, CHEST)]
+    for (a, p), (b, q) in zip(keys, keys[1:]):
+        if t <= b:
+            return mf.mix(p, q, fx.smooth(t, a, max(b - a, 1e-6)))
+    return keys[-1][1]
+
+
+def _seen(pose, target, head):
+    """His head's turn and nod and his eyes' look, for looking at a place, as numbers to blend."""
+    out = moves.look_at(dict(pose, head_yaw=0.0, head_nod=0.0), target, head=head)
+    return np.array([out["head_yaw"], out["head_nod"], out["look"][0], out["look"][1]])
 
 
 def act(t):
-    return None
+    at, heading, more = _place(t)
+    pose = dict(moves.alive(t, seed=9), at=at, heading=heading)
+    pose.update(more)
+    pose["arm_l"] = mf.mix(HUG, SQUEEZE, mf.bump(t, CUES["turns"] + 0.05, 0.55) + fx.smooth(t, SLAP_AT + 0.1, 0.3) * (1.0 - fx.smooth(t, SILENCE + 0.3, 0.8)))
+    pose["arm_r"] = _paw(t)
+
+    # Where he looks: at the drawing; up to the helmet and his name on it; ahead and down at the
+    # readout as it wakes; at the seed; at the button; up at the iris as it opens; and up through
+    # it at the stars. His eyes go first each time, and his head after.
+    name = HUNG[0] - 0.35, HUNG[1] - 0.12, HUNG[2] - 0.27
+    ahead = tuple(_from(at, heading, 0.0, -1.5, 0.75))
+    seed = tuple(_from(at, heading, 0.0, -0.34, 0.45))
+    button = (POST[0], POST[1], BUTTON)
+    sky = (0.0, 0.0, loft.SPACE)
+    looks = [(NOTE, 0.0, 0.0), (name, 0.22, 0.45), (ahead, CUES["readout"] - 0.15, 0.5), (seed, CUES["turns"], 0.35),
+             (button, CUES["turns"] + 0.35, 0.3), (sky, OPENS + 0.15, 0.5)]
+    where = _seen(pose, looks[0][0], 0.55)
+    for target, when, takes in looks[1:]:
+        there = _seen(pose, target, 0.55)
+        eyes, head = fx.smooth(t, when, takes * 0.35), fx.smooth(t, when + takes * 0.2, takes * 0.8)
+        where = where + (there - where) * np.array([head, head, eyes, eyes])
+    pose.update(head_yaw=float(where[0]), head_nod=float(where[1]), look=(float(where[2]), float(where[3])))
+
+    # His body: he leans back as he tugs; crouches to hop; swells with the breath; bows over the
+    # seed as he hugs it; braces as the air goes, crouched and leaning back from the pull.
+    pulls = _pulls(t)
+    pose["tip"] = pose.get("tip", 0.0) - 9.0 * pulls
+    pose["lean"] = pose.get("lean", 0.0) + 5.0 * fx.smooth(t, 0.5, 0.2) * (1.0 - fx.smooth(t, LETGO, 0.1))
+    pose["squash"] = pose.get("squash", 0.0) - 0.05 * fx.smooth(t, 0.55, 0.15) * (1.0 - fx.smooth(t, LETGO, 0.08))
+    brace = fx.smooth(t, OPENS, 0.25) * (1.0 - 0.35 * fx.smooth(t, SILENCE, 0.6))
+    if t < STEP:
+        pose["crouch"] = pose.get("crouch", 0.0) + 12.0 * brace
+        pose["tip"] = pose.get("tip", 0.0) - 7.0 * brace
+    pose["bow"] = pose.get("bow", 0.0) + 6.0 * mf.bump(t, CUES["turns"] + 0.05, 0.55)
+
+    # The crouch and the little hop that pops the helmet down: it seats as he springs up, the
+    # helmet left behind by him for a moment, and he comes down slowly, as the Moon lets him.
+    hop = moves.hop(t - CUES["hop"], high=0.045, gather=0.15)
+    if "y" in hop or t < CUES["hop"] + 1.0:
+        for key in ("crouch", "squash", "bow"):
+            pose[key] = pose.get(key, 0.0) + hop.get(key, 0.0)
+        for key in ("y", "foot_l", "foot_r"):
+            if key in hop:
+                pose[key] = hop[key]
+
+    # The breath: in, and the shoulders rise; out, and the glass fogs.
+    big = mf.bump(t, 2.5, 0.85)
+    pose["breath"] = max(pose["breath"], fx.smooth(t, 2.5, 0.35) * (1.0 - fx.smooth(t, 2.85, 0.45)))
+    pose["squash"] -= 0.025 * big
+
+    # His face.
+    tugging = fx.smooth(t, 0.6, 0.12) * (1.0 - fx.smooth(t, LETGO, 0.04))
+    wonder = (1.0 - fx.smooth(t, 0.45, 0.2)) + fx.smooth(t, POP + 0.1, 0.2) * (1.0 - fx.smooth(t, CUES["turns"], 0.3))
+    resolve = fx.smooth(t, CUES["turns"] + 0.2, 0.3) * (1.0 - fx.smooth(t, OPENS, 0.15))
+    bracing = fx.smooth(t, OPENS, 0.15) * (1.0 - fx.smooth(t, SILENCE + 0.2, 0.4))
+    awe = fx.smooth(t, SILENCE + 0.3, 0.6)
+    pose = moves.face(pose, "resolve", 0.6 * fx.smooth(t, 0.4, 0.2) * (1.0 - tugging))
+    pose = moves.face(pose, "wonder", min(1.0, wonder))
+    pose = moves.face(pose, "effort", tugging + 0.8 * bracing)
+    pose = moves.face(pose, "resolve", resolve)
+    pose = moves.face(pose, "awe", awe)
+    if bracing > 0.0:                                                   # his ears blown back
+        flap = 6.0 * fx.noise(t, 31, 7.0)
+        pose["ears"] = tuple((o, b + bracing * (14.0 + flap)) for o, b in pose["ears"])
+    # A slow blink after the breath; and none in the silence, where nothing moves.
+    lid = mf.bump(t, 2.95, 0.4) ** 0.5
+    (lu, ll), (ru, rl) = pose["eyes"]
+    if SILENCE <= t < CUES["breath"]:
+        lu, ru = min(lu, 0.1), min(ru, 0.1)
+    pose["eyes"] = ((max(lu, lid), ll), (max(ru, lid), rl))
+    if SILENCE <= t < CUES["breath"]:                                   # still: no breath, no rock
+        pose["breath"], pose["rock"] = 0.5, 0.0
+
+    on = _on(t)
+    if on is not None:
+        pose = props.squeeze(on, pose)
+    return pose
+
+
+# ---------------------------------------------------------------- the camera
+
+CAM_AT, CAM_LOOK, LENS = (-2.3, -0.1, 2.85), (0.0, 0.2, 3.4), 21.0
+PUSH_AT, PUSH_LOOK = (-1.75, 0.0, 2.95), (-0.15, 0.15, 3.95)
 
 
 def camera(t):
-    return dict(at=(0.0, -6.0, 1.6), look=(0.0, 0.0, 1.0), lens=28)
+    k = fx.smooth(t, WALK, FRAMES / 24.0 - WALK + 0.6)
+    return dict(at=fx.mix(CAM_AT, PUSH_AT, k), look=fx.mix(CAM_LOOK, PUSH_LOOK, k), lens=LENS)
+
+
+# ---------------------------------------------------------------- the dress
+
+def _bracket(stage):
+    """The ring bracket the helmet hangs in: a clamp round the back of its collar, on an arm up
+    to the hatch's ring, and a small cyan lamp on the arm, that blinks."""
+    import bpy
+    steel = bpy.data.materials["hatch_steel"]
+    put = _hung_matrix(0.0)
+    ring = [(put @ np.r_[0.45 * math.sin(a), 0.45 * math.cos(a), -0.27, 1.0])[:3] for a in np.radians(np.linspace(-70.0, 70.0, 15))]
+    stage.shape("helmet_bracket_ring", *props._tube(ring, 0.018, 8), material=steel)
+    back = (put @ np.r_[0.0, 0.45, -0.27, 1.0])[:3]
+    out = (put @ np.r_[0.0, 0.62, -0.2, 1.0])[:3]
+    way = props._unit(out[:2])
+    top = np.array([way[0] * 1.06, way[1] * 1.06, loft.HZ - 0.24])
+    arm = props._bezier(back, out, np.array([out[0], out[1], top[2]]), top, 16)
+    stage.shape("helmet_bracket_arm", *props._tube(arm, 0.022, 8), material=steel)
+    lamp_at = props._bezier(back, out, np.array([out[0], out[1], top[2]]), top, 16)[6] + np.array([0.0, 0.0, 0.03])
+    lamp = stage.glow("helmet_bracket_lamp", world.CYAN, 0.0, lights=False)
+    a = np.linspace(0.0, 2 * math.pi, 9)[:-1]
+    ball = np.vstack([lamp_at + [0.0, 0.0, 0.03], lamp_at - [0.0, 0.0, 0.03], lamp_at + 0.03 * np.c_[np.cos(a), np.sin(a), np.zeros(8)]])
+    tris = [(0, 2 + i, 2 + (i + 1) % 8) for i in range(8)] + [(1, 2 + (i + 1) % 8, 2 + i) for i in range(8)]
+    stage.shape("helmet_bracket_bulb", ball, np.array(tris), material=lamp)
+    light = loft._unseen(stage.lamp(at=tuple(lamp_at + [0.0, 0.0, -0.06]), strength=0.0, colour=world.CYAN, size=0.03, name="HelmetBracketLight"))
+    return lamp, light
+
+
+def _hung_matrix(pulls):
+    """Where the helmet is as it hangs in its bracket: a 4 x 4 matrix, tipped down on the side
+    of its tab as he pulls it."""
+    tab = np.array(TAB_AT[:2]) / np.linalg.norm(TAB_AT[:2])
+    axis = np.cross([0.0, 0.0, 1.0], [tab[0], tab[1], 0.0])             # turning about this takes the tab's side down
+    turn = np.eye(4)
+    turn[:3, :3] = props._about(axis, 10.0 * pulls)
+    return props._moved(*HUNG) @ props._turn(0.0, 0.0, HUNG_HEADING) @ turn
+
+
+def _post(stage):
+    """The post by the yellow ring, and the big button on it."""
+    import bpy
+    dark, yellow = bpy.data.materials["loft_dark"], bpy.data.materials["loft_yellow"]
+    a = np.linspace(0.0, 2 * math.pi, 17)[:-1]
+
+    def can(name, r, low, high, material, top=True):
+        ring = np.c_[r * np.cos(a), r * np.sin(a)]
+        corners = np.vstack([np.c_[ring + POST, np.full(16, low)], np.c_[ring + POST, np.full(16, high)], [[POST[0], POST[1], high]]])
+        tris = [(i, (i + 1) % 16, 16 + (i + 1) % 16) for i in range(16)] + [(i, 16 + (i + 1) % 16, 16 + i) for i in range(16)]
+        if top:
+            tris += [(32, 16 + i, 16 + (i + 1) % 16) for i in range(16)]
+        return stage.shape(name, corners, np.array(tris), material=material, flat=False)
+    can("helmet_post", 0.035, DZ, BUTTON - 0.05, dark)
+    can("helmet_post_foot", 0.09, DZ, DZ + 0.025, dark)
+    can("helmet_post_box", 0.075, BUTTON - 0.08, BUTTON - 0.03, dark)
+    return can("helmet_button", 0.07, BUTTON - 0.03, BUTTON, yellow)
+
+
+def _gauge(stage):
+    """The gauge: a dark plate on the iron hanger, facing the camera, its words in cyan."""
+    import bpy
+    dark = bpy.data.materials["loft_dark"]
+    face = props._unit(np.array(CAM_AT) - np.array(GAUGE))
+    side = props._unit(np.cross([0.0, 0.0, 1.0], face))
+    up = np.cross(face, side)
+    w, h = 0.34, 0.2
+    corners = [GAUGE + face * d + side * x + up * y for d in (-0.03, 0.0) for x, y in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
+    tris = [(4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
+    stage.shape("helmet_gauge_plate", np.array(corners), np.array(tris), material=dark)
+    glow = stage.glow("helmet_gauge_glow", world.CYAN, 2.5, lights=False)
+    yaw = math.degrees(math.atan2(face[1], face[0])) + 90.0
+    tilt = math.degrees(math.asin(max(-1.0, min(1.0, face[2]))))
+    turn = (90.0 - tilt, 0.0, yaw)
+    stage.words("helmet_gauge_name", "DOME AIR", at=tuple(GAUGE + face * 0.004 + up * 0.055), size=0.045, material=glow, turn=turn, font="mono")
+    stage.words("helmet_gauge_count", "06", at=tuple(GAUGE + face * 0.004 - up * 0.03), size=0.095, material=glow, turn=turn, font="mono")
+    return glow
+
+
+def _tab(stage, helm):
+    """The pull tab: a black strap from the rim, and a yellow handle at its end."""
+    import bpy
+    stage.shape("helmet_tab", *props._tube([(0, 0, 0), (0, 0, -0.1)], 0.009, 6), material=bpy.data.materials["helmet_rubber"])
+    stage.shape("helmet_tab_ring", *props._tube([(0, 0, 0), (0, 0, -0.1)], 0.008, 6), material=bpy.data.materials["loft_yellow"])
+
+
+def _levers(stage, helm):
+    """The two front latches' levers, which snap shut by themselves: white, hung on the helmet."""
+    import bpy
+    white = bpy.data.materials["helmet_white"]
+    out = []
+    for name in ("helmet_lever_l", "helmet_lever_r"):
+        w, d, h = 0.035, 0.016, 0.07
+        box = np.array([[x, y, z] for z in (0.0, h) for x, y in ((-w / 2, -d), (w / 2, -d), (w / 2, 0.0), (-w / 2, 0.0))])
+        tris = [(0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7), (4, 5, 6), (4, 6, 7), (0, 2, 1), (0, 3, 2)]
+        out.append(props._hang(stage.shape(name, box, np.array(tris), material=white), helm["helmet"]))
+    return out
+
+
+def _fog(stage, helmet):
+    """A film of fog on the inside of the visor, under his mouth, as S11 has it: a patch of the
+    bubble's own curve, white where it has grown and clear elsewhere, ragged at its edge. Its
+    material's "Reach" says how far it has spread, and "Thick" how dense it is."""
+    import bpy
+    from kit.stage import colour
+    rings, round_ = 12, 28
+    a = np.linspace(math.radians(-55.0), math.radians(55.0), round_)
+    e = np.linspace(math.radians(-44.0), math.radians(-4.0), rings)
+    ways = np.array([(math.sin(x) * math.cos(y), -math.cos(x) * math.cos(y), math.sin(y)) for y in e for x in a])
+    triangles = []
+    for i in range(rings - 1):
+        for j in range(round_ - 1):
+            k = i * round_ + j
+            triangles += [(k, k + 1, k + round_ + 1), (k, k + round_ + 1, k + round_)]
+    m = bpy.data.materials.new("helmet_fog")
+    nodes, link = m.node_tree.nodes, m.node_tree.links.new
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    where = nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    off = nodes.new("ShaderNodeVectorMath")
+    off.operation = "SUBTRACT"
+    link(where, off.inputs[0])
+    off.inputs[1].default_value = tuple(FOG_R * props._unit(FOG))
+    squashed = nodes.new("ShaderNodeVectorMath")
+    squashed.operation = "MULTIPLY"
+    link(off.outputs["Vector"], squashed.inputs[0])
+    squashed.inputs[1].default_value = (1.0, 1.0, 1.9)
+    far = nodes.new("ShaderNodeVectorMath")
+    far.operation = "LENGTH"
+    link(squashed.outputs["Vector"], far.inputs[0])
+    grain = nodes.new("ShaderNodeTexNoise")
+    grain.inputs["Scale"].default_value, grain.inputs["Detail"].default_value = 22.0, 4.0
+    link(where, grain.inputs["Vector"])
+    ragged = nodes.new("ShaderNodeMath")
+    ragged.operation = "MULTIPLY_ADD"
+    link(grain.outputs["Fac"], ragged.inputs[0])
+    ragged.inputs[1].default_value = 0.07
+    link(far.outputs["Value"], ragged.inputs[2])
+    reach = nodes.new("ShaderNodeMapRange")
+    reach.name = "Reach"
+    link(ragged.outputs["Value"], reach.inputs["Value"])
+    reach.inputs["To Min"].default_value, reach.inputs["To Max"].default_value = 1.0, 0.0
+    thick = nodes.new("ShaderNodeMath")
+    thick.name = "Thick"
+    thick.operation = "MULTIPLY"
+    link(reach.outputs["Result"], thick.inputs[0])
+    lit, through = nodes.new("ShaderNodeBsdfDiffuse"), nodes.new("ShaderNodeBsdfTranslucent")
+    lit.inputs["Color"].default_value = colour("#e8f0f4")
+    through.inputs["Color"].default_value = colour("#dfeaf2")
+    white = nodes.new("ShaderNodeMixShader")
+    white.inputs["Fac"].default_value = 0.5
+    link(lit.outputs["BSDF"], white.inputs[1])
+    link(through.outputs["BSDF"], white.inputs[2])
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mixed = nodes.new("ShaderNodeMixShader")
+    link(thick.outputs["Value"], mixed.inputs["Fac"])
+    link(clear.outputs["BSDF"], mixed.inputs[1])
+    link(white.outputs["Shader"], mixed.inputs[2])
+    path = nodes.new("ShaderNodeLightPath")
+    skip = nodes.new("ShaderNodeMath")
+    skip.operation = "MAXIMUM"
+    link(path.outputs["Is Shadow Ray"], skip.inputs[0])
+    link(path.outputs["Is Diffuse Ray"], skip.inputs[1])
+    final = nodes.new("ShaderNodeMixShader")
+    link(skip.outputs["Value"], final.inputs["Fac"])
+    link(mixed.outputs["Shader"], final.inputs[1])
+    link(nodes.new("ShaderNodeBsdfTransparent").outputs["BSDF"], final.inputs[2])
+    link(final.outputs["Shader"], out.inputs["Surface"])
+    patch = stage.shape("helmet_fog", ways * FOG_R, np.array(triangles), normals=-ways, material=m)
+    for how in ("visible_shadow", "visible_diffuse"):
+        setattr(patch, how, False)
+    return props._hang(patch, helmet["helmet"]), m
+
+
+FOG = (0.0, -0.91, -0.42)                    # the middle of the fog, from the middle of the bubble: under his mouth
+FOG_R = 0.426                                # just inside the glass
+
+
+def _breath(t):
+    """How far the fog has spread and how dense it is: the one enormous breath out (from f66),
+    that blooms and clears; and a small one as his breathing comes back after the silence."""
+    out, gone = fx.smooth(t, 2.75, 0.2), fx.smooth(t, 2.95, 0.4)
+    small, small_gone = fx.smooth(t, CUES["breath"] + 0.02, 0.15), fx.smooth(t, CUES["breath"] + 0.2, 0.4)
+    reach = max(0.04 + 0.16 * out * (1.0 - 0.75 * gone), 0.04 + 0.1 * small * (1.0 - 0.7 * small_gone))
+    return reach, max(0.65 * out * (1.0 - gone), 0.45 * small * (1.0 - small_gone))
+
+
+MOTES = 360                                  # dust streaming past, towards the broken corner, until the iris opens
+
+
+def _motes(t):
+    """The dust in the air round him, streaming past towards the broken corner: each mote
+    crosses a box about the deck and comes round again, wobbling."""
+    rng = np.random.default_rng(91)
+    low, high = np.array([-1.6, -0.9, DZ + 0.05]), np.array([1.0, 1.6, DZ + 1.9])
+    start = rng.uniform(low, high, (MOTES, 3))
+    speed = rng.uniform(0.9, 1.8, MOTES)
+    way = props._unit([0.55, 0.75, 0.25])
+    span = high - low
+    at = start + way * (speed * t)[:, None]
+    at = low + np.mod(at - low, span)
+    at += 0.03 * np.sin(rng.uniform(0, 2 * math.pi, (MOTES, 3)) + 7.0 * t)
+    return at, rng.uniform(0.002, 0.005, MOTES)
+
+
+def dress(stage):
+    import bpy
+    from mathutils import Vector
+    kept = stage.kept["set"]
+    helm = kept["helmet"]
+    # The blades higher up the throat (see the cheats): they hang from the hatch, which is
+    # turned over, so the way up is found through it.
+    for blade, _ in kept["blades"]:
+        to_world = (blade.parent.matrix_world @ blade.matrix_parent_inverse).to_3x3()
+        blade.location = blade.location + to_world.inverted() @ Vector((0.0, 0.0, RAISE))
+    lamp, light = _bracket(stage)
+    _post(stage)
+    gauge = _gauge(stage)
+    _tab(stage, helm)
+    levers = _levers(stage, helm)
+    stencil = stage.paint("helmet_stencil", "#ece6d2", rough=0.8)
+    words = props._hang(stage.words("helmet_name", "PAO", size=0.06, material=stencil, font="mono"), helm["helmet"])
+    words.location, words.rotation_euler = (0.0, -0.418, -0.272), (math.radians(90.0), 0.0, 0.0)
+    fog = _fog(stage, helm)
+    stage.motes("helmet_motes", *_motes(0.0), material=kept["dust"])
+    frost = bpy.data.materials["iris_blade"].node_tree.nodes["Principled BSDF"]
+    frost.inputs["Sheen Tint"].default_value = (0.85, 0.93, 1.0, 1.0)
+    frost.inputs["Sheen Roughness"].default_value = 0.35
+    stage.kept["shot"] = dict(helm=helm, seed=kept["capsule"], lamp=lamp, light=light, gauge=gauge, levers=levers, fog=fog, frost=frost)
+
+
+# ---------------------------------------------------------------- each frame
+
+def _helmet(stage, t):
+    """The helmet: in its bracket, tipped by his tugs; falling; and then on him, as props.wear
+    puts it, but crooked as it jams, and coming straight as he works it down."""
+    s = stage.kept["shot"]
+    helm = s["helm"]
+    on = _on(t)
+    hung = _hung_matrix(_pulls(min(t, LETGO)))
+    pack_hung = hung
+    if on is None:
+        put, pack = hung, pack_hung
+        stage.hide(helm["helmet"], False)
+        stage.hide(helm["pack"], False)
+    else:
+        props.wear(stage, helm, on=on, t=t)
+        # Crooked as it lands, to the side he pulled it down on, and straightened as he works it.
+        crooked = 11.0 * (1.0 - fx.smooth(on, 0.5, 0.2))
+        bounce = 0.012 * mf.settle(t, JAM, 6.0, 12.0)
+        put = props._np(helm["helmet"].matrix_world) @ props._moved(0.0, 0.0, bounce) @ props._turn(0.0, -crooked, 0.0)
+        pack = props._np(helm["pack"].matrix_world)
+        if t < JAM:                                                     # falling: from the bracket to his ears
+            fall = ((t - LETGO) / (JAM - LETGO)) ** 2
+            put = props._np(props._matrix(hung).lerp(props._matrix(put), fall))
+            pack = props._np(props._matrix(pack_hung).lerp(props._matrix(pack), fall))
+    helm["helmet"].matrix_world = props._matrix(put)
+    helm["pack"].matrix_world = props._matrix(pack)
+    a = (pack @ np.r_[props.OUTLET, 1.0])[:3]
+    b = (put @ np.r_[props.PORT, 1.0])[:3]
+    stage.hide(helm["hose"], False)
+    stage.shape("helmet_hose", *props._tube(props._bezier(a, a + pack[:3, 2] * 0.12, b + put[:3, 1] * 0.14, b, 20), 0.022))
+    stage.glows(helm["blink"], 0.0 if on is None or on < 1.0 else 8.0 * fx.pulse(t, every=1.6, on=0.18, soft=0.04))
+
+    # The tab: taken in his paw as he tugs, hanging from the rim when not; it winds back into the
+    # collar as the second latch shuts.
+    rim = (put @ np.r_[TAB_AT, 1.0])[:3]
+    long_ = TAB_LONG * (1.0 - fx.smooth(t, CUES["latch2"] - 0.04, 0.12))
+    if 0.64 <= t < LETGO:
+        end = np.asarray(stage.socket("palm_r").translation, float)
+        end = rim + props._unit(end - rim) * long_
+    else:
+        swing = 0.04 * mf.settle(t, LETGO, 2.2, 3.0)
+        end = rim + np.array([swing, 0.5 * swing, -long_])
+    if long_ < 0.01:
+        stage.hide(stage.thing("helmet_tab"), True)
+        stage.hide(stage.thing("helmet_tab_ring"), True)
+    else:
+        stage.hide(stage.thing("helmet_tab"), False)
+        stage.hide(stage.thing("helmet_tab_ring"), False)
+        stage.shape("helmet_tab", *props._tube([rim, 0.5 * (rim + end) + [0.0, 0.0, -0.01], end], 0.009, 6))
+        way = props._unit(end - rim)
+        side = props._unit(np.cross(way, [0.0, 0.0, 1.0]) + 1e-6)
+        a = np.linspace(0.0, 2 * math.pi, 13)
+        ring = end[None, :] + 0.028 * (np.cos(a)[:, None] * side[None, :] + (np.sin(a)[:, None] - 1.0) * way[None, :])
+        stage.shape("helmet_tab_ring", *props._tube(ring, 0.007, 6))
+
+    # The two front latches' levers: open, sticking out from the collar, until each snaps shut.
+    for lever, (x, when) in zip(s["levers"], ((-0.296, CUES["latch1"]), (0.296, CUES["latch2"]))):
+        shut = fx.smooth(t, when - 1.5 / 24.0, 1.5 / 24.0) + 0.12 * mf.settle(t, when, 7.0, 14.0)
+        out = math.atan2(x, 0.296)                                      # which way the latch faces, out from the collar
+        turn = np.eye(4)
+        turn[:3, :3] = props._about([1.0, 0.0, 0.0], 70.0 * (1.0 - shut))   # about its hinge, along the collar
+        place = props._moved(x * 1.03, -0.296 * 1.03, -0.30) @ props._turn(0.0, 0.0, math.degrees(out)) @ turn
+        lever.matrix_parent_inverse.identity()
+        lever.matrix_basis = props._matrix(place)
+        stage.hide(lever, on is None or t > when + 0.2)
+
+
+def tick(stage, t):
+    s = stage.kept["shot"]
+    loft.alarm(stage, ALARM + t)
+    loft.crack(stage, 1.0)
+    loft.burst(stage, BURST + t)
+    opened = fx.smooth(t, OPENS, OPEN_FOR)
+    loft.iris(stage, opened)
+    loft.vent(stage, t - OPENS - 0.05 if t >= OPENS else -1.0)
+    loft.locker(stage, 0.0)
+    loft.helmet(stage, False)
+    loft.capsule(stage, False)
+    # The lantern, low, swinging still from the lurch; it gutters as the air goes, and is out.
+    out = 0.22 * (1.0 - fx.smooth(t, SLAP_AT + 0.25, 0.5)) * (0.75 + 0.25 * fx.flicker(t, 3, 7.0))
+    loft.lantern(stage, out, swing=9.0 * math.sin(2 * math.pi * t / 2.3 + 0.6) * math.exp(-0.25 * t))
+    # Once the air has gone, nothing moves: no mist, no dust.
+    for name in ("LoftMist", "LoftJet", "LoftGust", "LoftPapers", "LoftVent"):
+        thing = stage.thing(name)
+        if t >= SILENCE:
+            stage.hide(thing, True)
+        elif name != "LoftVent":
+            stage.hide(thing, t > OPENS + 0.5)
+        else:
+            stage.hide(thing, False)
+    if t < OPENS + 0.3:
+        at, size = _motes(t)
+        stage.motes("helmet_motes", *loft._clear_of_lens(stage, at, size), material=stage.kept["set"]["dust"])
+        stage.hide(stage.thing("helmet_motes"), False)
+    else:
+        stage.hide(stage.thing("helmet_motes"), True)
+
+    _helmet(stage, t)
+    # The seed, clamped to his chest under his far arm, its green hidden in his arms.
+    seed = s["seed"]
+    body = props._np(stage.socket("body"))
+    seed["capsule"].matrix_world = props._matrix(body @ props._moved(0.0, -0.341, 0.5 - 0.3874) @ props._moved(0.0, 0.0, -props.GRIP))
+    stage.hide(seed["capsule"], False)
+    props.frost(stage, seed, k=0.0)
+    props.readout(stage, seed, k=1.0)
+    props.glow(stage, seed, 0.8)
+
+    # The bracket's lamp blinks on the beat, calling him, until the helmet is on.
+    beat = (t * 24.0) % 15.0
+    blink = math.exp(-beat / 2.5) if t < POP else 0.0
+    stage.glows(s["lamp"], 0.3 + 9.0 * blink if t < POP + 0.3 else 0.0)
+    stage.lit(s["light"], 6.0 * blink)
+
+    # The readout flickers on, and stays.
+    wake = t - CUES["readout"]
+    k = 0.0 if wake < 0 else (1.0, 0.15, 1.0, 0.5, 1.0)[min(4, int(wake * 24.0))]
+    props.visor(stage, s["helm"], k=k, text="O2 100")
+    reach, thick = _breath(t)
+    fog, m = s["fog"]
+    stage.hide(fog, thick <= 0.005 or _on(t) is None)
+    nodes = m.node_tree.nodes
+    nodes["Reach"].inputs["From Min"].default_value, nodes["Reach"].inputs["From Max"].default_value = reach - 0.02, reach + 0.02
+    nodes["Thick"].inputs[1].default_value = thick
+
+    # The gauge: the dome's air running out, and gone.
+    count = "06" if t < 0.75 else "05" if t < CUES["readout"] else "04" if t < 4.21 else "03" if t < 4.38 else "02" if t < 4.58 else "01" if t < 4.83 else "00"
+    stage.words("helmet_gauge_count", count, size=0.095)
+    dark = t >= 5.12
+    stage.hide(stage.thing("helmet_gauge_count"), dark)
+    stage.hide(stage.thing("helmet_gauge_name"), dark)
+    stage.glows(s["gauge"], 2.5 * (1.0 if count != "00" else 0.6 + 0.4 * fx.pulse(t, every=0.25, on=0.5, soft=0.02)))
+
+    # The button goes down as he slaps it.
+    press = 0.012 * mf.bump(t, SLAP_AT - 0.02, 0.25)
+    stage.thing("helmet_button").location = (0.0, 0.0, -press)
+    # Frost creeps over the blades in the cold, once the air has gone.
+    s["frost"].inputs["Sheen Weight"].default_value = 0.9 * fx.smooth(t, SILENCE - 0.1, 1.5)

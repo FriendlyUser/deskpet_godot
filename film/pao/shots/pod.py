@@ -23,8 +23,6 @@ in S10 and S13, so that the pod is lit from the right as S10 showed it, its open
 own shade. The Earth is where the set has it, over the frame. The crown's railing goes, as it
 does in S13, so that nothing crosses the foot of the frame.
 """
-import math
-
 import numpy as np
 
 from kit import fx
