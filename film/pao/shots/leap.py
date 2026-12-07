@@ -3,10 +3,11 @@
 S13, the last shot. A lock-off, very low on the crown's steel, looking up: the crown's heavy
 ring along the foot of the frame, the black sky and its stars at the left, where the title
 comes, and the Earth huge in the upper middle. Pao springs up into the frame from behind the
-ring at the lower right, rises slowly across the Earth from right to left, his arms floating up
-off the capsule and closing round it again, his feet paddling, and near the top he turns slowly
-over, hanging there, looking down and to the left at the pod's gold lamp. One tiny rumble at
-the end, and the film ends on this picture.
+ring at the lower right corner and rises in a long, slow arc from right to left across the
+Earth, his feet paddling and his paws round the capsule all the way: from S07 on they never
+leave it, and at the bell he only hugs it closer. Over the top of the arc he turns slowly over
+and all but hangs there, drifting on down towards the pod and looking down and to the left at
+its gold lamp. One tiny rumble at the end, and the film ends on this picture.
 
 Cheats, as a cinema cheats. The Earth is moved to the upper middle and made about fifteen times
 as wide as it truly is, its day side turned towards us, and its land is drawn dry: here the
@@ -16,9 +17,10 @@ on him alone (Blender's light linking), for a blue rim round him that does not w
 The railing round the crown is taken away, as the camera stands where it would be, and so is
 the plain beyond the ring, which would peep over it. The ring is painted darker, so that the
 foot of the frame stays quiet. The pod is brought up until its gold lamp shows over the ring,
-low on the left, and only the lamp is kept, with a soft halo so that it reads on a phone:
-the ship itself would be behind the ring. His leap rises as a leap does, but slows towards its
-top more than the Moon would let it, so that he hangs there to the end.
+low on the left, and only the lamp is kept, with a soft halo that swells on each blink so that
+it reads on a phone: the ship itself would be behind the ring. His leap rises as a leap does,
+but slows over its top more than the Moon would let it, so that he all but hangs there to the
+end.
 """
 import math
 
@@ -33,7 +35,7 @@ from ..sets import moon
 FRAMES = 90
 SET = "moon"
 CUES = {"leap": 0.000, "title": 1.000, "bell": 1.750, "rumble": 3.333}
-STILLS = (0.125, 0.5, 1.0, 1.75, 2.5, 3.0, 3.333, 3.708)
+STILLS = (0.25, 0.5, 1.0, 1.75, 2.5, 3.0, 3.333, 3.708)
 
 # ---------------------------------------------------------------- the camera
 
@@ -91,14 +93,16 @@ POD_LAMP = (0.2, 0.84)                       # the pod's gold lamp: low on the l
 POD_FAR = 120.0                              # how far off it is
 
 # His leap: where the middle of him is as he leaves the steel (out of the frame, below the ring
-# on the right) and at the top, and how far from the camera each is. At the top he fills two
-# fifths of the frame's height.
-FROM = (0.9, 1.3, 3.0)
-TOP = (0.65, 0.5, 3.8)
+# at the lower right corner) and at the top, and how far from the camera each is. At the top he
+# fills two fifths of the frame's height. He starts far enough to the right for the arc to
+# carry him a good way across the Earth, and the top is placed so that the last frame has him
+# just where the crayon drawing in S08 has him (it is drawn to that frame).
+FROM = (1.05, 1.3, 3.0)
+TOP = (0.679, 0.43, 3.737)
 BELLY = 92.0                                 # how high the middle of him is over his feet, in his units: he turns about it
-RISE = 2.41                                  # the leap's own seconds to its top: frame 60
-SLOW = 0.12                                  # how fast the leap goes by the end, of its own speed: he hangs
-SLOWS = (1.9, 1.3)                           # when it starts to slow, and how long it takes to
+RISE = 2.2                                   # the leap's own seconds to its top: frame 55
+SLOW = 0.35                                  # how fast the leap goes by the end, of its own speed: he drifts on, slowly, down towards the pod
+SLOWS = (1.5, 1.8)                           # when it starts to slow, and how long it takes to
 FACING = (55.0, 75.0)                        # how far he is turned from going left towards us: as he springs, and at the end
 OVER = 48.0                                  # how far he turns over at the end, in degrees, as we see it (anticlockwise)
 OVER_AT = (2.35, 1.4)                        # when he starts to, and how long it takes
@@ -195,19 +199,16 @@ def _looks(t):
     return where
 
 
-# His arms: hugging the seed as he springs; floating up and a little out off it on their
-# springs as he rises, weightless, but never far from it and never up to his mouth; then
-# closing round it again, with a squeeze, and holding it.
+# His arms: round the seed from the first frame to the last. From S07 on his paws never leave
+# it, and here, weightless at last, he only holds it closer: as the bell rings his paws press
+# in on the glass, and he curls round it (see "bow" in act). Floating them off it read, in the
+# wide, as his paws thrown up.
 HUG = props.ARMS["chest"]["arm_l"]
-FLOAT = (-13.0, 62.0, 11.0, 19.0, 0.0)
-SQUEEZE = (-29.0, 69.0, 29.0, 16.0, 0.0)
+SQUEEZE = (-28.46, 67.69, 25.2, 13.4, 0.0)   # the paws a centimetre further in, on the glass (found with the model's reach)
 
 
 def _arm(t, late=0.0):
-    t = t - late
-    up = fx.smooth(t, 0.12, 0.75) * (1.0 - fx.smooth(t, 1.5, 0.55))
-    out = mf.mix(HUG, FLOAT, up)
-    return mf.mix(out, SQUEEZE, 0.8 * mf.bump(t, 1.85, 0.7))
+    return mf.mix(HUG, SQUEEZE, fx.smooth(t - late, 1.7, 0.35))
 
 
 def _feet(t):
@@ -233,7 +234,7 @@ def act(t):
     pose["foot_l"], pose["foot_r"] = _feet(t)
 
     # The spring: stretched and arched as he leaves the steel, a little give after it; then
-    # curled round the seed once he holds it again.
+    # curled round the seed as he hugs it closer.
     pose["squash"] = -0.08 * (1.0 - fx.smooth(t, 0.0, 0.35)) + 0.025 * mf.bump(t, 0.3, 0.5)
     pose["bow"] = -6.0 * (1.0 - fx.smooth(t, 0.0, 0.5)) + 4.0 * fx.smooth(t, 1.7, 0.7)
     pose["crouch"] = 5.0 * fx.smooth(t, 0.3, 0.8)
@@ -328,15 +329,41 @@ def _sky(stage):
     _aim(bpy.data.objects["Sun"], tuple(sun * 100.0), (0.0, 0.0, 0.0))
 
 
-HALO = (0.9, 0.5)                            # the soft halo round the pod's lamp: how big (metres, at its distance) and how bright
+# The pod's lamp as the camera sees it: how big each glow round it is (metres, at its distance),
+# how bright, and how soon it fades from its middle. A small clear point; and round it a wide,
+# faint bloom that swells on each blink, so that the blink reads on a phone.
+HALO = (0.9, 0.5, 4.0)
+BLOOM = (3.0, 0.038, 8.0)
 
 
-def _halo(stage):
-    """A soft gold halo round the pod's lamp, for the camera alone: brightest in the middle and
-    fading to nothing at its edge, added to what is behind it. It blinks with the lamp."""
+def _ball(stage, name, at, size, material, rings=16):
+    """A ball of `rings` rings, each of twice as many faces: round at its edge even when it is
+    big in the frame, where the twenty faces of moon._bead would show their corners."""
+    n = 2 * rings
+    corners = [(0.0, 0.0, 1.0)]
+    for i in range(1, rings):
+        a = math.pi * i / rings
+        corners += [(math.sin(a) * math.cos(2.0 * math.pi * j / n), math.sin(a) * math.sin(2.0 * math.pi * j / n), math.cos(a)) for j in range(n)]
+    corners.append((0.0, 0.0, -1.0))
+    corners = np.array(corners)
+    last = len(corners) - 1
+    faces = [(0, 1 + j, 1 + (j + 1) % n) for j in range(n)]
+    for i in range(rings - 2):
+        for j in range(n):
+            a, b = 1 + i * n + j, 1 + i * n + (j + 1) % n
+            faces += [(a, a + n, b), (b, a + n, b + n)]
+    faces += [(last, 1 + (rings - 2) * n + (j + 1) % n, 1 + (rings - 2) * n + j) for j in range(n)]
+    return stage.shape(name, corners * size + np.asarray(at, float), np.array(faces), normals=corners, material=material)
+
+
+def _halo(stage, name="pod_halo", how=HALO):
+    """A soft gold glow round the pod's lamp, for the camera alone: brightest in the middle and
+    fading to nothing at its edge, added to what is behind it. It blinks with the lamp. Only
+    the side of it towards the camera glows: the far side, seen through it, would be dimmed by
+    the lamp's dark foot inside it."""
     import bpy
     from kit.stage import colour
-    m = bpy.data.materials.get("pod_halo") or bpy.data.materials.new("pod_halo")
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.cycles.emission_sampling = "NONE"
     tree = m.node_tree
     tree.nodes.clear()
@@ -349,15 +376,24 @@ def _halo(stage):
     link(edge.outputs["Facing"], inside.inputs[1])
     soft = add("ShaderNodeMath")
     soft.operation = "POWER"
-    soft.inputs[1].default_value = 4.0
+    soft.inputs[1].default_value = how[2]
     link(inside.outputs["Value"], soft.inputs[0])
+    side = add("ShaderNodeNewGeometry")
+    front = add("ShaderNodeMath")
+    front.operation = "SUBTRACT"
+    front.inputs[0].default_value = 1.0
+    link(side.outputs["Backfacing"], front.inputs[1])
+    near = add("ShaderNodeMath")
+    near.operation = "MULTIPLY"
+    link(soft.outputs["Value"], near.inputs[0])
+    link(front.outputs["Value"], near.inputs[1])
     glow = add("ShaderNodeEmission")
     glow.name = "Glow"
     glow.inputs["Color"].default_value = colour(world.GOLD)
     strength = add("ShaderNodeMath")
     strength.name = "Strength"
     strength.operation = "MULTIPLY"
-    link(soft.outputs["Value"], strength.inputs[0])
+    link(near.outputs["Value"], strength.inputs[0])
     link(strength.outputs["Value"], glow.inputs["Strength"])
     clear = add("ShaderNodeBsdfTransparent")
     both = add("ShaderNodeAddShader")
@@ -366,7 +402,7 @@ def _halo(stage):
     out = add("ShaderNodeOutputMaterial")
     link(both.outputs["Shader"], out.inputs["Surface"])
     lamp = _lamp_at()
-    bead = moon._bead(stage, "pod_halo", lamp, HALO[0], m)
+    bead = _ball(stage, name, lamp, how[0], m)
     for how in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
         setattr(bead, how, False)
     return bead
@@ -393,10 +429,11 @@ def _pod(stage):
     for name, thing in stage.kept["set"]["pod"].items():
         if name and thing.type == "MESH" and name.split(".")[0] != "pod_beacon_lamp":
             stage.hide(thing)
-    bead = bpy.data.objects.get("pod_halo")
-    if bead is not None:
-        old = np.array([v.co for v in bead.data.vertices]).mean(axis=0)
-        bead.location = tuple(lamp - old)
+    for name in ("pod_halo", "pod_bloom"):
+        bead = bpy.data.objects.get(name)
+        if bead is not None:
+            old = np.array([v.co for v in bead.data.vertices]).mean(axis=0)
+            bead.location = tuple(lamp - old)
 
 
 def dress(stage):
@@ -410,6 +447,7 @@ def dress(stage):
         stage.hide(bpy.data.objects[name])
     stage.paint("dome_crown", RING, rough=0.55, metal=0.5)
     stage.kept["halo"] = _halo(stage)
+    stage.kept["bloom"] = _halo(stage, "pod_bloom", BLOOM)
     _sky(stage)
     _pod(stage)
 
@@ -483,7 +521,8 @@ def tick(stage, t):
     moon.pod_lamp(stage, t)
     import bpy
     lit = bpy.data.materials["pod_beacon_green"].node_tree.nodes["Glow"].inputs["Strength"].default_value / 60.0
-    bpy.data.materials["pod_halo"].node_tree.nodes["Strength"].inputs[1].default_value = HALO[1] * 60.0 * lit
+    for name, how in (("pod_halo", HALO), ("pod_bloom", BLOOM)):
+        bpy.data.materials[name].node_tree.nodes["Strength"].inputs[1].default_value = how[1] * 60.0 * lit
     _seat(stage, helmet, t)
     props.mirror(stage, helmet)
     props.visor(stage, helmet, k=1.0, text="O2 100")

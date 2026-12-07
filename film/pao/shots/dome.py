@@ -1,12 +1,19 @@
 """The blast door grinds open on the dead dome; Pao waddles out, stares up at it, smells the grove and hurries off.
 
 The film's wide shot, and its stakes: everything in here is dead, and it is leaking. It starts
-low in the vault's dark mouth, behind Pao, with the doorway a frame of grey light and the door's
-leaf still swinging back at its right: he is a small black-and-white shape in the gap. As he
-waddles out on to the top of the ramp the camera goes after him to the doorway and cranes up
-1.45 m, tilting up and turning a little to the left, so that the dome rises over him: the tree
-right of the middle, the pale grove left of it, and high in the glass at the upper right the
-cracked panel, a dark star in a ring of frost, trailing a white plume.
+low in the vault's dark mouth, behind Pao, with the doorway a frame of grey light, the dome's
+light lying on the floor and his shadow on it, and the door's leaf still swinging back at the
+right: he is a black-and-white shape in the gap. He waddles out to the top of the ramp, right
+of the middle, and stops. He looks up, and to his left, so that we see his nose go up from
+behind him; he leans back, his arms float out, and his eyes and head go slowly across the dome
+to his right. Then the smell: his head comes down, and his nose comes round to his left, where
+we see it side on, sniffing three times; and he hurries off to the left, along the edge of the
+landing and down the ramp. As he goes the camera cranes on up, out of the doorway and away to
+the right, which lets him go the faster, tilting up: it ends on the dome, the tree in the
+middle, the pale grove left of it, and high at the upper right the cracked panel, a dark star
+in a ring of frost, trailing a white plume to the right. It has risen 1.55 m in all, a quarter
+of it while he is there, so that he stays whole in the picture while he stares; and he is gone
+from it, ears and all, three frames before the cut.
 
 Two things are not as the cut has them. The cut puts the door low in the left of the picture
 as well as the panel high in its right; with the panel high in the north-east of the dome, no
@@ -33,12 +40,13 @@ CELL = 3.2                                  # Pao is small in this picture: a co
 
 # ---------------------------------------------------------------- the camera
 
-# From low in the vault's mouth, behind Pao and a little to his left, out to the doorway and up
-# 1.45 m. Each is where the camera is, and which way it looks: degrees round from straight up
-# the dome (minus is left), and up from level. It is to his left so that, when he turns his
-# nose to the left to the smell, we see it, and his face, from the side.
+# From low in the vault's mouth, behind Pao and a little to his left, out through the doorway
+# and up 1.55 m. Each is where the camera is, and which way it looks: degrees round from
+# straight up the dome (minus is left), and up from level. It is to his left while he is there
+# so that, when he turns his nose to the left to the smell, we see it, and his face, from the
+# side; it ends to the right of the door, so that he goes off across the picture.
 LOW = dict(at=(-0.15, -41.7, 1.35), round_=-3.0, up=3.0)
-HIGH = dict(at=(0.5, -40.1, 2.8), round_=-17.0, up=19.0)
+HIGH = dict(at=(0.5, -40.1, 2.9), round_=-17.0, up=21.0)
 ASIDE = -0.45                               # how far to his left it is while he stares
 LENS = 13.0
 STARE = 6.0                                 # how far it has tilted up by the time he stares: with him, but not so far as to lose him
@@ -50,19 +58,20 @@ def camera(t):
     # The crane: a little of it as he comes out and stares, eased in, so that he stays whole in
     # the picture; the rest as he goes, eased out on the panel.
     end = FRAMES / 24.0
-    rise = EARLY * fx.smooth(t, 0.0, 1.9) + (1.0 - EARLY) * fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
-    # Out after him into the doorway; and, once he has gone, on out of it to the dome, so that
-    # the shot ends on the dome and not on the dark of the door's frame.
-    ahead_ = OUT * fx.smooth(t, 0.0, 1.9) + (1.0 - OUT) * fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
+    comes = fx.smooth(t, 0.0, 1.9)                           # while he comes out and stares
+    goes = fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)    # and once he goes, eased out on the panel
+    rise = EARLY * comes + (1.0 - EARLY) * goes
+    # Out after him into the doorway; and, once he goes, on out of it to the dome, so that the
+    # shot ends on the dome and not on the dark of the door's frame.
+    ahead_ = OUT * comes + (1.0 - OUT) * goes
     # Across: to his left as he comes out, so that we see his face when he turns it to the smell;
     # then, as he goes off to the left, away to the right, which lets him go the faster.
-    across = fx.mix(LOW["at"][0], ASIDE, fx.smooth(t, 0.0, 1.9)) + (HIGH["at"][0] - ASIDE) * fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
-    # The tilt goes up with his look, and stops while he stares; then, as he smells the grove
-    # and goes, it goes on up to the panel, and ends with it in the upper right third.
+    across = fx.mix(LOW["at"][0], ASIDE, comes) + (HIGH["at"][0] - ASIDE) * goes
+    # The tilt goes up with his look, and stops while he stares; then, as he goes, it goes on up
+    # to the panel, and ends with it in the upper right third.
     first = fx.smooth(t, CUES["looks"] - 0.2, 0.9)
-    then = fx.smooth(t, OFF_STARTS - 0.1, end - OFF_STARTS + 0.1)
-    up = LOW["up"] + (STARE - LOW["up"]) * first + (HIGH["up"] - STARE) * then
-    round_ = LOW["round_"] + (HIGH["round_"] - LOW["round_"]) * (0.3 * first + 0.7 * then)
+    up = LOW["up"] + (STARE - LOW["up"]) * first + (HIGH["up"] - STARE) * goes
+    round_ = LOW["round_"] + (HIGH["round_"] - LOW["round_"]) * (0.3 * first + 0.7 * goes)
     at = (across, fx.mix(LOW["at"][1], HIGH["at"][1], ahead_), fx.mix(LOW["at"][2], HIGH["at"][2], rise))
     a, b = math.radians(round_), math.radians(up)
     ahead = (math.sin(a) * math.cos(b), math.cos(a) * math.cos(b), math.sin(b))
@@ -149,10 +158,13 @@ def act(t):
     foot[2] -= 7.0 * fx.smooth(t, looks + 0.02, 0.2) * (1.0 - fx.smooth(t, smells, 0.25))
     foot[1] += 8.0 * (mf.bump(t, looks + 0.02, 0.2) + mf.bump(t, smells, 0.25))
     pose["foot_r"] = tuple(foot)
-    # Taking it in: his head goes slowly from his left to his right as he stares, towards the
+    # Taking it in: he looks up and to his left first, so that from behind him we see his nose go
+    # up; then his eyes, and after them his head, go slowly across to his right, towards the
     # cracked panel, which the camera then finds.
-    pose["head_yaw"] = pose.get("head_yaw", 0.0) + (14.0 - 36.0 * fx.smooth(t, looks + 0.3, 1.0)) * up
-    pose["twist"] = pose.get("twist", 0.0) + (4.0 - 10.0 * fx.smooth(t, looks + 0.3, 1.0)) * up
+    sweep = fx.smooth(t, looks + 0.35, 0.9)
+    pose["head_yaw"] = pose.get("head_yaw", 0.0) + (30.0 - 40.0 * sweep) * up
+    pose["twist"] = pose.get("twist", 0.0) + (10.0 - 14.0 * sweep) * up
+    pose["look"] = ((0.35 - 0.7 * fx.smooth(t, looks + 0.25, 1.0)) * up, 0.8 * up)
     pose = moves.face(pose, "awe", up)
 
     # The smell: his nose lifts, and sniffs, three times, as it goes round to his left, where
@@ -202,7 +214,7 @@ WIDE = 0.75                                 # how wide a crack is where it start
 ON = 47.6
 FROST_GLOWS = 1.1                           # how brightly the frost shows: it catches the Earth's light
 PUFF = 0.012                                # one more puff of mist out of the hole so often
-PLUME_GLOWS = 3.2                           # how brightly the plume shows: the brightest thing in the picture
+PLUME_GLOWS = 5.0                           # how brightly the plume shows: the brightest thing in the picture
 SHAFT = 0.08                                # and the Earth's light falling in through the hole, which lights the mist
 SHAFT_HUE = "#cfdcff"                       # paler than the Earthlight itself: in mist a beam looks white
 
@@ -419,11 +431,12 @@ def _jets(frame, seed=29, table=240):
     r = HOLE * 0.6 * np.sqrt(rng.uniform(0.0, 1.0, table))
     start = _on_glass(frame, np.stack([r * np.cos(a), r * np.sin(a)], axis=1), far=world.DOME + 0.1)
     out = -frame["inward"]
-    # A tight jet, so that it trails as a plume rather than spreading as a cloud.
-    throw = out[None, :] * rng.uniform(8.0, 10.0, (table, 1)) - frame["up"][None, :] * rng.uniform(15.0, 19.0, (table, 1)) \
-        - frame["across"][None, :] * rng.uniform(1.5, 3.0, (table, 1)) + rng.normal(0.0, 0.6, (table, 3))
-    return dict(start=start, throw=throw, takes=rng.uniform(2.2, 3.2, table), size=rng.uniform(0.5, 0.8, table), grow=rng.uniform(3.0, 5.0, table),
-                thick=rng.uniform(0.35, 0.6, table))
+    # A tight jet, so that it trails as a plume rather than spreading as a cloud; and a long one,
+    # hugging the glass, so that most of it lies beyond the frost, which hides its root.
+    throw = out[None, :] * rng.uniform(6.0, 8.0, (table, 1)) - frame["up"][None, :] * rng.uniform(21.0, 27.0, (table, 1)) \
+        - frame["across"][None, :] * rng.uniform(2.0, 4.0, (table, 1)) + rng.normal(0.0, 0.6, (table, 3))
+    return dict(start=start, throw=throw, takes=rng.uniform(3.0, 4.0, table), size=rng.uniform(0.6, 0.9, table), grow=rng.uniform(3.0, 5.0, table),
+                thick=rng.uniform(0.5, 0.8, table))
 
 
 def _streaks(stage, name, at, size, way, long_, thick):
@@ -543,7 +556,7 @@ def _dust(stage, t):
 RIM = 320.0                                 # watts of the Earth's cold light, from ahead of him, to edge him against the valley
 FILL = 140.0                                # and of the light the sunlit valley throws back, from his left, on the face he turns to the smell
 FILL_HUE = "#c9d4ea"                        # cold, as all the light in here is
-SPILL = 260.0                               # and of the light the dome lets in at the door
+SPILL = 1200.0                              # and of the light the dome lets in at the door, from 8 m off
 
 
 def dress(stage):

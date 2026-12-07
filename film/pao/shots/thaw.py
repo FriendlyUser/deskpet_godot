@@ -79,15 +79,15 @@ def _at(name):
 
 
 # How he takes hold of the rim to climb out: leant over to it, bowed, his body turned a little after
-# his head, part way up; his near paw on the inner edge of the near rim, and his far paw brought
-# across his front towards it. Found with the model's own `reach`, once, for that pose. (Places are
-# from the point between his feet, in his own units: across, up and forward.)
+# his head, part way up; his near paw on the inner edge of the near rim, found with the model's own
+# `reach`, once, for that pose (the place is from the point between his feet, in his own units:
+# across, up and forward). His far arm swings out and back behind him, for balance: brought across
+# his front instead, its paw was a dark blot on his belly.
 CLIMBS = dict(sway=10.0, bow=10.0, twist=12.0, crouch=0.7 * mf.SIT_DOWN)
 RIM = (138.0, 80.0, 15.0)
-ACROSS_TO = (40.0, 75.0, 45.0)
 _CLIMBING = dict(mf.sitting(), yaw=0.0, **CLIMBS)
 GRIP = mf.reach(1, tuple(mf.in_body(_CLIMBING, RIM)), bent=6.0)
-REACH = mf.reach(-1, tuple(mf.in_body(_CLIMBING, ACROSS_TO)), bent=20.0)
+REACH = mf.arm(28, -30, 0, 14)
 # His arms in the stretch: up and out in a Y, clear of his head and ears (the model's arms hang 41
 # degrees out already, so 104 more is 55 above level; any higher and they stood up beside his ears,
 # a second pair), the far one a little higher, bent no more than the model draws well. Not swung
@@ -167,7 +167,7 @@ def _sat(t):
     pose["plump"] += 0.03 * pat
 
     # He gets up: his eyes go first, to the door behind him over his left shoulder, then his head; he
-    # leans over to the near rim and takes hold of it, brings his other paw across, and starts up.
+    # leans over to the near rim and takes hold of it, his other arm swings back, and he starts up.
     u = t - _at("rise")
     eyes, head = mf.ramp(u, 0.0, 0.08), mf.ramp(u, 0.04, 0.24)
     grip, push = mf.ramp(u, 0.06, 0.22), mf.ramp(u, 0.2, 0.3)

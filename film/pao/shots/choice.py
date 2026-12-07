@@ -12,11 +12,13 @@ hugs it to his chest, his eyes shut in a smile, his cheek on the glass (a tap), 
 wags once. The hug holds. The lantern begins to sway as the dome groans: his eyes open halfway
 and slide down to his belly. Then up, and round over his shoulder to the window: the focus goes
 to the pane as its cracks creep out and the thread of mist thickens. It bursts, and the picture
-jolts. Eyes wide, pupils tiny, ears back; the alarm; he curls over the seed, away from the
-window, while the room's air and papers stream past him to the corner, and the drawing of the
-keepers round a panda cub, torn from the wall behind us, tumbles past the lens. A cyan light
-blinks off to our left; his head comes up to it, and he scrambles out of the picture that way,
-the seed clamped to his chest. From here on his paws stay at his chest.
+jolts; he flinches back from it, to us: eyes wide, pupils tiny, ears back. The alarm; he curls
+over the seed, away from the window, while the room's air and papers stream past him to the
+corner, and the drawing of the keepers with a panda cub, torn from the wall behind us, tumbles
+past the lens. A cyan light blinks on off to our left (the lamp on the helmet's bracket, on the
+beat, as in S08 and S09) and washes his face through the red; his head comes up to it, and he
+scrambles out of the picture that way, the seed clamped to his chest: the cut is on the move,
+as he goes. From here on his paws stay at his chest.
 
 Cheats, as a cinema cheats. He steps half a step back from the table to lower the seed, as he
 could not hold it lower than its top over the table. The cyan light is the shot's own lamp, off
@@ -37,13 +39,14 @@ FRAMES = 195
 SET = "loft"
 CUES = {"rumble": 0.625, "closes": 1.250, "hug": 3.000, "tap": 3.333, "sway": 5.000, "creak": 5.833, "crack": 6.250, "alarm": 6.500,
         "portrait": 6.917, "blink": 7.500, "exits": 7.750}
-STILLS = (0.3, 0.9, 1.9, 2.75, 3.45, 5.3, 6.1, 6.3, 7.0, 7.95)
+STILLS = (0.3, 0.9, 1.9, 2.75, 3.45, 5.3, 6.1, 6.3, 7.08, 7.6, 7.95)
 
 SINCE = 6.25                        # how long the set-up has run as this shot begins: S05 and the insert S06
 HEADING = s05.HEADING
 BACK = 0.16                         # how far he steps back from the table as he lowers the seed (its foot then clears the table's edge)
 BRACE = 0.06                        # and how much further back the rushing air pulls him as he curls
 TEARS = (6.85, 7.2, 7.55)           # when the three drawings tear free (the sound's paper, at alarm + 0.35, 0.7 and 1.05)
+HEARTS = (0.625, 1.875, 3.125, 4.375)   # his heart's slow beats in the sound (every 30 frames from S06's "heart", until the pane goes)
 
 # His arms (raised, forward, across, bent, rolled), each found with the model's own reach for
 # his paws either side of the glass; none bends past 26.
@@ -58,7 +61,7 @@ _WAY = np.array([-1.0, 0.15]) / math.hypot(1.0, 0.15)
 WAY = np.array([_WAY[0] * math.cos(math.radians(HEADING)) - _WAY[1] * math.sin(math.radians(HEADING)),
                 _WAY[0] * math.sin(math.radians(HEADING)) + _WAY[1] * math.cos(math.radians(HEADING)), 0.0])
 AWAY = math.degrees(math.atan2(WAY[0], -WAY[1]))
-RUN = 1.6
+RUN = 3.0                           # a scramble: half out of the picture by the cut, which is on the move
 
 # The cyan light that calls him, off to our left (in his own terms), and the keepers' drawing.
 CALL = (-1.5, -0.7, 1.25)
@@ -155,6 +158,7 @@ def act(t):
     _add(pose, rumble(t, c["rumble"]))
     flick = mf.hold(t, c["rumble"] + 0.12, c["rumble"] + 0.42, 0.06)
     ly = ly * (1.0 - flick) - 2.1 * flick
+    pose["head_nod"] += 6.0 * flick                          # his eyes are already as far down as they go: his head dips with them
 
     # His ears droop as his mouth closes, and come up as he looks at it in his paws.
     droop = fx.smooth(t, c["closes"] + 0.2, 0.8) * (1.0 - fx.smooth(t, 2.55, 0.4))
@@ -179,7 +183,7 @@ def act(t):
     # round over his right shoulder to the window, his head turning with them.
     sly = fx.smooth(t, c["sway"] + 0.15, 0.35) * (1.0 - fx.smooth(t, 5.62, 0.2))
     ly = ly * (1.0 - sly) - 2.0 * sly
-    turn = fx.smooth(t, 5.62, 0.55) * (1.0 - fx.smooth(t, c["alarm"], 0.3))
+    turn = fx.smooth(t, 5.62, 0.55) * (1.0 - fx.smooth(t, c["crack"] + 0.02, 0.14))    # and as it bursts, he flinches back from it, to us
     window = moves.look_at(dict(at=pose["at"], heading=heading, head_yaw=0.0, head_nod=0.0), tuple(loft.PANE), head=0.65)
     pose["head_yaw"] = pose["head_yaw"] * (1.0 - turn) + window["head_yaw"] * turn
     pose["head_nod"] = pose["head_nod"] * (1.0 - turn) + window["head_nod"] * turn
@@ -193,6 +197,7 @@ def act(t):
     scared = fx.smooth(t, c["crack"], 0.06) * (1.0 - fx.smooth(t, c["alarm"] + 0.1, 0.3))
     start = mf.kick(t, c["crack"], 8.0)
     pose["squash"] = -0.04 * start
+    pose["head_nod"] -= 10.0 * scared                       # his head jerks back, chin up
     curl = fx.smooth(t, c["alarm"], 0.35) * (1.0 - fx.smooth(t, c["blink"], 0.3))
     pose["bow"] += 22.0 * curl
     pose["crouch"] = 14.0 * curl
@@ -231,7 +236,11 @@ def act(t):
     # His lids: blinks now and then, shut in the hug, half open as he eyes his belly; wide open
     # once the pane goes, and screwed shut as he curls.
     calm = 1.0 - max(scared, curl)
-    lid = calm * max(moves.blinks(t + SINCE, seed=11), 0.75 * on * (1.0 - sly) * (1.0 - turn), 0.5 * sly)
+    # Seen from below, eyes turned down look at the lens: his upper lids come down with them, as
+    # lids do, and still half shut in bliss as S05 left them.
+    down = 0.3 * max(0.0, -ly) / 2.1 * (1.0 - turn) * (1.0 - call) + 0.25 * flick
+    dreamy = 0.38 * (1.0 - fx.smooth(t, 0.35, 0.5))
+    lid = calm * max(moves.blinks(t + SINCE, seed=11), 0.75 * on * (1.0 - sly) * (1.0 - turn), 0.5 * sly, down, dreamy)
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
     pose["eyes"] = ((max(lu, lid), ll), (max(ru, lid), rl))
     back_ears = 22.0 * max(scared, curl)
@@ -258,23 +267,23 @@ def fly_keepers(stage, t):
     """The keepers' drawing, torn loose behind the camera, tumbling past the lens face to us
     (f166-174), and off through the room to the broken corner."""
     flat = stage.kept["choice"]["keepers"]
-    s = (t - TEARS[0]) / 0.55
+    s = (t - TEARS[0]) / 0.6
     if s <= 0.0 or s >= 1.0:
         stage.hide(flat, True)
         return
     eye = stage.eye.matrix_world
     at = np.array(eye.translation)
     right, up, ahead = np.array(eye.col[0][:3]), np.array(eye.col[1][:3]), -np.array(eye.col[2][:3])
-    # Behind the lens, past it a little up and to our right of the middle, then away up to the
-    # left, towards the broken corner.
-    a = at - ahead * 0.35 + right * 0.3 + up * 0.05
-    b = at + ahead * 0.6 + right * 0.35 + up * 0.15
-    c = at + ahead * 1.1 + right * -0.1 + up * 0.2
-    d = at + ahead * 3.2 + right * -1.6 + up * 1.4
-    middle = (1 - s) ** 3 * a + 3 * (1 - s) ** 2 * s * b + 3 * (1 - s) * s * s * c + s ** 3 * d
-    # Face to the camera, rolling and tipping as it tumbles.
-    roll = math.radians(-25.0 + 120.0 * s)
-    tip = math.radians(30.0 * math.sin(2 * math.pi * 1.3 * s))
+    # From over the lens, on our right, it swoops past close; at READ (f170) it is a metre off,
+    # a little right of the middle and square on, so that all six of them are seen and nearly
+    # sharp; then it goes away up to the left, towards the broken corner.
+    start, middle, end = (np.array(p) for p in ((0.1, 0.55, 0.45), (1.05, 0.12, 0.03), (2.8, -1.4, 1.3)))
+    bend = (middle - 0.36 * start - 0.16 * end) / 0.48       # a curve through all three, at the middle when s = 0.4
+    a, r, u = (1 - s) ** 2 * start + 2 * (1 - s) * s * bend + s * s * end
+    middle = at + ahead * a + right * r + up * u
+    # Face to the camera, rolling and tipping as it tumbles: square on as it passes.
+    roll = math.radians(-40.0 + 100.0 * s)
+    tip = math.radians(30.0 * math.sin(2 * math.pi * (s - 0.4)))
     x = math.cos(roll) * right + math.sin(roll) * up
     y = -math.sin(roll) * right + math.cos(roll) * up
     z = -ahead
@@ -310,7 +319,7 @@ def fly_drawings(stage, t):
 def dress(stage):
     kept = stage.kept["set"]
     s05.cap_ring(stage)
-    s05._shoot(stage, kept["capsule"])
+    props.shoot(stage, kept["capsule"])
     stage.hide(kept["drawings"][0][0])
     thing = stage.shape("CapsuleThread", np.zeros((3, 3)) + [0.0, 0.0, -60.0], np.array([[0, 1, 2]]), material=stage.thing("LoftJet").active_material)
     thing.visible_shadow = False
@@ -348,18 +357,22 @@ def tick(stage, t):
         loft._nothing(stage, "CapsuleThread")
 
     # The seed, in his paws: the frost nearly gone (his breath cleared it in S06); it glows its
-    # brightest through the hug, and its green is hidden in his arms once he curls round it.
+    # brightest through the hug, swelling with each beat of his heart as in S06, and its green is
+    # hidden in his arms once he curls round it.
     props.carry(stage, capsule, "chest", t)
     props.frost(stage, capsule, k=0.18)
     props.readout(stage, capsule, k=1.0)
-    props.glow(stage, capsule, k=2.0 + 0.2 * mf.hold(t, c["hug"], c["sway"], 0.5) - 1.2 * fx.smooth(t, c["alarm"], 0.5))
+    beats = sum(mf.bump(t, at - 0.04, 0.2) + 0.7 * mf.bump(t, at + 0.22, 0.2) for at in HEARTS)
+    props.glow(stage, capsule, k=2.0 + 0.2 * mf.hold(t, c["hug"], c["sway"], 0.5) + 0.4 * beats - 1.2 * fx.smooth(t, c["alarm"], 0.5))
 
     # The drawings: the keepers' past the lens, two more off the wall.
     fly_keepers(stage, t)
     fly_drawings(stage, t)
 
-    # The call: a cyan light blinks on off to our left, and washes across his face.
+    # The call: the cyan lamp on the helmet's bracket, off to our left, blinks for the first time
+    # (on the beat, every 15 frames, as S08 and S09 have it), and washes across his face.
     call = stage.kept["choice"]["call"]
-    on = mf.hold(t, c["blink"], c["blink"] + 0.32, 0.04)
-    loft._aim_at(call, tuple(s05.own(*CALL)), tuple(eyes(t) + np.array([0.0, 0.0, -0.1]) + s05.LEFT * (0.25 - 0.5 * fx.smooth(t, c["blink"], 0.32))))
-    stage.lit(call, 260.0 * on)
+    since = (t - c["blink"]) * 24.0
+    on = math.exp(-since / 3.5) if since >= 0.0 else 0.0
+    loft._aim_at(call, tuple(s05.own(*CALL)), tuple(eyes(t) + np.array([0.0, 0.0, -0.1]) + s05.LEFT * (0.2 - 0.4 * fx.smooth(t, c["blink"], 0.3))))
+    stage.lit(call, 320.0 * on)

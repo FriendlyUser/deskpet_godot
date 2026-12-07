@@ -16,6 +16,7 @@ stage, a shot's tick puts it where it goes:
                                         mirror(stage, helmet, towards, flat, k, at)
     capsule(stage)                      carry(stage, capsule, how, t), glow(stage, capsule, k),
                                         frost(stage, capsule, k, at), readout(stage, capsule, k, text)
+                                        shoot(stage, capsule) (once), years(stage, capsule, k, count, label) (S06)
     stalk(stage)                        grip(stage, stalk, t), crumble(stage, stalk, t, held)
 
 Each of them sets everything from its arguments and from where Pao is in this frame, and from
@@ -700,6 +701,121 @@ def glow(stage, capsule, k=1.0):
     (up to about 2)."""
     stage.glows(capsule["skin"], GLOW * k)
     stage.lit(capsule["light"], LAMP * k)
+
+
+# The seed has woken a little under the glass (S05 on): a green shoot from its point, with one
+# bamboo node ring round its stem and a curl at its top.
+SHOOT_TIP = 0.195                   # where the shoot leaves the seed's point, how high up the jar
+SHOOT_R = 0.0022                    # how thick its stem is (its radius)
+NODE = (0.211, 0.0031, 0.0012)      # its node ring: how high, how far out, and how thick
+CURL = (0.0105, 0.0032, 1.3)        # the curl at its top: how wide it starts, how tight it ends, and how many turns
+
+
+def _tapered(points, r0, r1, around=8):
+    """A round tube through some places, `r0` thick at its start and `r1` at its end."""
+    corners, tris = _tube(points, 1.0, around)
+    points = np.asarray(points, float)
+    r = np.linspace(r0, r1, len(points))
+    corners = (points[:, None, :] + (corners.reshape(len(points), around, 3) - points[:, None, :]) * r[:, None, None]).reshape(-1, 3)
+    return corners, tris
+
+
+def shoot(stage, capsule):
+    """The seed's shoot: three small solids, a stem from its point, a node ring round the stem,
+    and a curl at its top that turns over towards the capsule's +x. Made once, in a shot's
+    dress; they hang from the capsule's empty, so they go where it goes. The stem and the curl
+    wear the seed's own skin, so they glow as it does (`glow`); the ring is the darker green of
+    its seam, so that it reads as a node. Gives the three (they are also capsule["shoot"])."""
+    tip = SHOOT_TIP + 0.031
+    stem = _bezier(np.array([0.0, 0.0, SHOOT_TIP]), np.array([-0.0025, 0.0, SHOOT_TIP + 0.011]),
+                   np.array([0.0035, 0.0, SHOOT_TIP + 0.021]), np.array([0.0015, 0.0, tip]), 12)
+    r0, r1, turns = CURL
+    a = np.linspace(0.0, 2 * math.pi * turns, 40)
+    r = r0 * (r1 / r0) ** (a / a[-1])
+    middle = np.array([0.0015 + r0, 0.0, tip])
+    curl = middle + np.stack([-r * np.cos(a), np.zeros_like(a), r * np.sin(a)], axis=1)
+    ring = np.array([[NODE[1] * math.cos(b), NODE[1] * math.sin(b), NODE[0]] for b in np.linspace(0, 2 * math.pi, 17)])
+    skin, seam = capsule["skin"], _material(capsule["seed_seam"])
+    out = []
+    for name, (corners, tris), material in (("seed_shoot_stem", _tapered(stem, SHOOT_R, SHOOT_R * 0.85), skin),
+                                            ("seed_shoot_curl", _tapered(curl, SHOOT_R * 0.85, 0.0008), skin),
+                                            ("seed_shoot_node", _tube(ring, NODE[2], 8), seam)):
+        thing = stage.shape(name, corners, tris, material=material)
+        thing.visible_shadow = False
+        out.append(_hang(thing, capsule["capsule"]))
+    capsule["shoot"] = out
+    return out
+
+
+# The big readout, for the insert S06 alone: a second screen, larger than the window on the
+# collar, laid out as the pod's is in S01: a label over a big count, three lights under them.
+YEARS_SCREEN = (0.084, 0.052)       # how wide and how tall its screen is
+YEARS_CASE = (0.006, 0.014, 0.012)  # its case round the screen: the rim at the top and sides, the chin under it, and how deep
+YEARS_TEXT = ((0.0143, 0.0064), (-0.0051, 0.033))   # each line, label then count: how far up from the screen's middle, and how tall (the pod's, for its size)
+YEARS_GLOWS = (5.0, 0.15, 8.0)      # how brightly its letters, its screen and its lights glow at years(k=1), as the pod's do while it is alight
+YEARS_LIGHTS = ((-0.26, -0.21, -0.16), 0.011, 0.33)   # the pod's three lights (cryopod.forma): how far across from its readout's middle, how big, and half its readout's width; these are as the pod's, for their size
+
+
+def _box(low, high):
+    """Corners and triangles of a box, its faces turned outwards."""
+    corners = np.array([[(low, high)[i][0], (low, high)[j][1], (low, high)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)], float)
+    quads = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
+    return corners, _outwards(corners, [t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))], corners.mean(axis=0))
+
+
+def _outwards(corners, tris, middle):
+    """Triangles turned so that each faces away from a middle."""
+    out = []
+    for a, b, c in tris:
+        n = np.cross(corners[b] - corners[a], corners[c] - corners[a])
+        out.append((a, b, c) if n @ (corners[a] + corners[b] + corners[c] - 3 * middle) >= 0 else (a, c, b))
+    return np.array(out)
+
+
+def years(stage, capsule, k=1.0, count="5,000", label="YEARS ASLEEP"):
+    """The big readout: a dark case with a screen in it, a label over a count of years (as the
+    pod's readout has them in S01) and three cyan lights under them, at its left. `k` is how bright (0 off,
+    1 as the pod's). Made the first time it is called, in a shot's dress; then it changes what
+    it says. It stands on the capsule's foot, on the side that faces Pao, turned a little to his
+    right; a shot that wants it elsewhere in its picture (brought close, as S01 brought the
+    pod's) moves capsule["years"], its case, which the rest hang from. Its front faces the
+    case's own -y. Gives the case."""
+    sw, sh = YEARS_SCREEN[0] / 2, YEARS_SCREEN[1] / 2
+    rim, chin, deep = YEARS_CASE
+    if "years" not in capsule:
+        case = stage.shape("capsule_years_case", *_box((-sw - rim, 0.0, -sh - chin), (sw + rim, deep, sh + rim)),
+                           material=stage.paint("capsule_years_case", "#1a1f23", rough=0.45, metal=0.5))
+        _hang(case, capsule["capsule"])
+        # On the foot, leaning back against the collar, its chin on the plate.
+        case.matrix_basis = _matrix(_turn(0.0, 0.0, 180.0 + 40.0) @ _moved(0.0, -0.105, 0.012 + sh + chin) @ _turn(-15.0, 0.0, 0.0))
+        screen = stage.shape("capsule_years_screen", [[-sw, -0.0005, -sh], [sw, -0.0005, -sh], [sw, -0.0005, sh], [-sw, -0.0005, sh]],
+                             [[0, 1, 2], [0, 2, 3]], material=stage.glow("capsule_years_screen", "#0b5a6c", YEARS_GLOWS[1], lights=False))
+        ring = np.linspace(0, 2 * math.pi, 13)[:-1]
+        dots, tris = [], []
+        across, big, half = YEARS_LIGHTS
+        scale = (sw + rim) / half
+        for i, x in enumerate(np.array(across) * scale):
+            middle = np.array([x, -0.0006, -sh - chin / 2])
+            dots += [middle] + [middle + big * scale * np.array([math.cos(a), 0.0, math.sin(a)]) for a in ring]
+            base = i * 13
+            tris += [(base, base + 1 + j, base + 1 + (j + 1) % 12) for j in range(12)]
+        dots = np.array(dots)
+        lights = stage.shape("capsule_years_lights", dots, _outwards(dots, tris, np.array([0.0, 1.0, -sh - chin / 2])),
+                             material=stage.glow("capsule_years_led", world.CYAN, YEARS_GLOWS[2], lights=False))
+        text = stage.glow("capsule_years_text", "#8ff6ff", YEARS_GLOWS[0], lights=False)
+        lines = [stage.words("capsule_years_" + name, "", size=size, material=text, font="mono") for name, (_, size) in zip(("label", "count"), YEARS_TEXT)]
+        for thing, (up, _) in zip(lines, YEARS_TEXT):
+            thing.location, thing.rotation_euler = (0.0, -0.0012, up), (math.radians(90.0), 0.0, 0.0)
+        for thing in (screen, lights, *lines):
+            thing.visible_shadow = False
+            _hang(thing, case)
+        capsule["years"] = case
+    for name, text, (_, size) in zip(("label", "count"), (label, count), YEARS_TEXT):
+        stage.words("capsule_years_" + name, text, size=size)
+    for name, full in zip(("capsule_years_text", "capsule_years_screen", "capsule_years_led"), YEARS_GLOWS):
+        stage.glows(name, full * k)
+    stage.hide(capsule["years"], k <= 0.0)
+    return capsule["years"]
 
 
 # ---------------------------------------------------------------- the stalk of dead bamboo

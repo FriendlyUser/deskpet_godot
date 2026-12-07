@@ -11,6 +11,10 @@ two seconds, and the cut gives it six frames. So the stalk flies on cartoon time
 else in the shot does. Between his paws it is where props.grip puts it; in the air it goes from
 where his paws let it go to where they catch it, as they are in those frames (see _then).
 
+The standing stalks right behind him in the picture are taken away (_behind_him), so that he
+stands against the soft dark of the tree's trunk and the dome, and not against a fence of stalks
+as pale as he is; those at the sides, the stumps and the fallen tops stay, and frame him.
+
 The gold point is the loft's lantern (dome.lantern drives it), but where the camera sees it is a
 cheat: the lantern is 62 degrees up from here, far out of the picture. Its glow is copied into the
 picture, high in the tree over his head, between the stalks; and his look up to it is a look up
@@ -175,7 +179,11 @@ def act(t):
     # His face: eager as he comes; eyes shut from below in a happy smile as he juggles and
     # brings it to his mouth; the mouth opens wide, and the bite.
     pose = moves.face(pose, "hungry", 1.0 - fx.smooth(f, 10, 4))
-    pose = moves.face(pose, "happy", fx.smooth(f, 13, 3) * (1.0 - fx.smooth(f, BITE + 1, 2)))
+    happy = fx.smooth(f, 13, 3) * (1.0 - fx.smooth(f, BITE + 1, 2))
+    pose = moves.face(pose, "happy", happy)
+    # Shut right up from below, and a little from above: at this size a sliver of eye left open
+    # reads as an eye open, not as a smile.
+    pose["eyes"] = acting.blend(dict(eyes=pose["eyes"]), dict(eyes=mf.lids(0.15, 1.0)), happy)["eyes"]
     down = fx.smooth(f, BITE + 8, 12)                                       # after the bite, his head comes back to his paws
     bitten = fx.smooth(f, CATCH3 + 1, 9) * (1.0 - down)
     pose["head_yaw"] = pose.get("head_yaw", 0.0) + BITING["head_yaw"] * bitten
@@ -326,11 +334,12 @@ def _stalk(stage, t):
 
 # ---------------------------------------------------------------- what the shot adds
 
+BEHIND = (-0.3, 0.42, 11.0)                 # the stalks hidden behind him: from and to, across the picture (-1 to 1), and how far off
 STUMP = 0.42                                # how tall the stump is that the stalk is broken from
 LEANS = 22.0                                # and how far the stalk leans out of it, towards his way: broken, and hanging by its splinters
-GOLD = _ray(-0.12, 0.80, 23.0)              # where the gold point is seen: high in the tree behind him, over his head, a little to our left
-GOLD_SIZE = 0.02                            # how big its glow is, as a part of the picture's width: soft, but clear
-KEY = 90.0                                  # the lantern's light on his face, in watts: faint
+GOLD = _ray(-0.1, 0.76, 23.0)               # where the gold point is seen: high in the tree behind him, over his head, a little to our left, in the gap behind him
+GOLD_SIZE = 0.032                           # how big its glow is, as a part of the picture's width: soft, but big enough to read on a phone
+KEY = 220.0                                 # the lantern's light on his face, in watts: enough to read as gold on his white, and not as a stain
 MOTES = 260
 PUFF = 220                                  # the dust he raises as he sits
 SITS = _at(SAT)                             # when he lands
@@ -345,7 +354,7 @@ def _gold(t):
     # that has not caught. The second is shorter, so that it is dark again before the third.
     blink = lambda b, dies: fx.smooth(f, b - 0.5, 0.5) * (1.0 - fx.smooth(f, b + 0.5, dies))
     k = max(blink(b1, 2.5), 0.8 * blink(b2, 1.8), fx.smooth(f, b3 - 0.5, 0.5))
-    return k * fx.flicker(t, seed=4, rate=5.0, depth=0.18) if k > 0.0 else 0.0
+    return k * fx.flicker(t, seed=4, rate=5.0, depth=0.25) if k > 0.0 else 0.0
 
 
 def _stump_place():
@@ -389,12 +398,34 @@ def _motes_material(stage, name, hue):
     return m
 
 
+def _behind_him(stage):
+    """Hides the standing stalks that the camera sees right behind him, from the clearing's edge
+    back to BEHIND's distance, so that he stands out against the dark between the stalks further
+    off, and not against a fence of pale ones as pale as he is. Stumps and fallen tops stay."""
+    grove = stage.kept["set"]["grove"]
+    short = (grove["grove_stump"].data, grove["grove_top"].data)
+    eye = np.array(EYE)
+    ahead = (np.array(LOOK) - eye) / np.linalg.norm(np.array(LOOK) - eye)
+    side = np.cross(ahead, (0.0, 0.0, 1.0))
+    side /= np.linalg.norm(side)
+    half = 18.0 / LENS
+    for thing in stage.kept["set"]["stalks"]:
+        if thing.data in short:
+            continue
+        to = np.array(thing.matrix_world.translation) - eye
+        far = float(to @ ahead)
+        across = float(to @ side) / far / half if far > 0.1 else 9.0
+        if FAR < far < BEHIND[2] and BEHIND[0] < across < BEHIND[1]:
+            stage.hide(thing)
+
+
 def dress(stage):
     kept = stage.kept
     grove = kept["set"]["grove"]
-    # Two stalks between the camera and him, out of the picture.
+    # Two stalks between the camera and him, out of the picture; and those right behind him.
     for i in (42, 111):
         stage.hide(kept["set"]["stalks"][i])
+    _behind_him(stage)
     # The stump, and the stalk broken from it.
     foot, kept["on_stump"] = _stump_place()
     stump = stage.copy(grove["grove_stump"], at=tuple(foot), turn=(0.0, 0.0, 40.0), size=(1.25, 1.25, STUMP / 2.25), name="grove_his_stump")
@@ -408,10 +439,12 @@ def dress(stage):
     stage.place(kept["gold"], size=GOLD_SIZE * far * 36.0 / LENS)
     # Its light on his face: warm, from high up on our left, the side the gold point is on, and
     # level with him (neither behind him nor in front), so that it lights the face he turns to it.
+    # It falls steeply, and on his head and shoulders more than on the rest of him, so that the
+    # cold light still shapes him below, and the gold reads as a light from above, not a wash.
     head = np.array(STAND) + np.array([0.0, 0.0, 1.05])
     a = math.radians(305.0)
-    kept["key"] = stage.spot(at=tuple(head + 2.0 * np.array([math.sin(a), math.cos(a), 0.0]) + np.array([0.0, 0.0, 3.2])), look=tuple(head),
-                             strength=0.0, colour=world.GOLD, cone=30.0, edge=0.7, size=0.25, name="GroveKey")
+    kept["key"] = stage.spot(at=tuple(head + 1.3 * np.array([math.sin(a), math.cos(a), 0.0]) + np.array([0.0, 0.0, 3.6])), look=tuple(head),
+                             strength=0.0, colour=world.GOLD, cone=20.0, edge=0.8, size=0.25, name="GroveKey")
     kept["dust"] = _motes_material(stage, "grove_dust", "#b4b0a6")
     kept["puff"] = props._chalky(stage.paint("grove_puff", world.ASH, rough=1.0), world.ASH, see=0.35, soft=True)
     kept["puffs"] = fx.burst(PUFF, 9, (STAND[0], STAND[1], STAND[2] + 0.06), speed=0.7, up=0.12, spread=(0.22, 0.22, 0.02),

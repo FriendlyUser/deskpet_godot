@@ -309,7 +309,7 @@ def act(t):
 def dress(stage):
     kept = stage.kept["set"]
     stage.kept["ring"] = cap_ring(stage)
-    _shoot(stage, kept["capsule"])
+    props.shoot(stage, kept["capsule"])
     # The group portrait of the keepers is the one that tears loose in S07 and goes past the
     # lens: it hangs behind the camera, not on this wall (there is only one of it).
     stage.hide(kept["drawings"][0][0])
@@ -342,46 +342,3 @@ def tick(stage, t):
     props.glow(stage, capsule, k=1.7 + 0.3 * fx.smooth(t, CUES["sees"] - 0.1, 0.5))
     thread(stage, t, 1.0)
     breath(stage, t, CUES["mouth"] + 0.05)
-
-
-# ---------------------------------------------------------------- to go to props.py, once it is final
-
-SHOOT_TIP = 0.195                   # where the shoot leaves the seed's point, how high up the jar
-SHOOT_R = 0.0022                    # how thick its stem is (its radius)
-NODE = (0.211, 0.0031, 0.0012)      # its bamboo node ring: how high, how far out, and how thick
-CURL = (0.0105, 0.0032, 1.3)        # the curl at its top: how wide it starts, how tight it ends, and how many turns
-
-
-def _tapered(points, r0, r1, around=8):
-    """A round tube through some places, `r0` thick at its start and `r1` at its end."""
-    corners, tris = props._tube(points, 1.0, around)
-    points = np.asarray(points, float)
-    r = np.linspace(r0, r1, len(points))
-    corners = (points[:, None, :] + (corners.reshape(len(points), around, 3) - points[:, None, :]) * r[:, None, None]).reshape(-1, 3)
-    return corners, tris
-
-
-def _shoot(stage, capsule):
-    """The seed has woken a little: a green shoot from its point, a bamboo node ring round its
-    stem, and a curl at its top that turns over towards the capsule's +x (three small solids).
-    Made once, in a shot's dress; it hangs from the capsule's empty, so it goes where the
-    capsule goes. The stem and the curl wear the seed's own skin, so they glow as it does
-    (`glow`); the ring is the darker green of its seam, so that it reads as a node."""
-    tip = SHOOT_TIP + 0.031
-    stem = props._bezier(np.array([0.0, 0.0, SHOOT_TIP]), np.array([-0.0025, 0.0, SHOOT_TIP + 0.011]),
-                         np.array([0.0035, 0.0, SHOOT_TIP + 0.021]), np.array([0.0015, 0.0, tip]), 12)
-    r0, r1, turns = CURL
-    a = np.linspace(0.0, 2 * math.pi * turns, 40)
-    r = r0 * (r1 / r0) ** (a / a[-1])
-    middle = np.array([0.0015 + r0, 0.0, tip])
-    curl = middle + np.stack([-r * np.cos(a), np.zeros_like(a), r * np.sin(a)], axis=1)
-    ring = np.array([[NODE[1] * math.cos(b), NODE[1] * math.sin(b), NODE[0]] for b in np.linspace(0, 2 * math.pi, 17)])
-    skin, seam = capsule["skin"], props._material(capsule["seed_seam"])
-    out = []
-    for name, (corners, tris), material in (("seed_shoot_stem", _tapered(stem, SHOOT_R, SHOOT_R * 0.85), skin),
-                                            ("seed_shoot_curl", _tapered(curl, SHOOT_R * 0.85, 0.0008), skin),
-                                            ("seed_shoot_node", props._tube(ring, NODE[2], 8), seam)):
-        thing = stage.shape(name, corners, tris, material=material)
-        thing.visible_shadow = False
-        out.append(props._hang(thing, capsule["capsule"]))
-    return out

@@ -16,7 +16,7 @@ He stands where S11 has him, on the plate beside the open hatch (PLACES["crown"]
 along the way down: the pod's true bearing from there. The kit's check wants the middle of him
 in the picture, and so it is, just: at the foot of the frame, behind his pack. That middle
 stays put while he crouches, and the top of his helmet is always above it; so the helmet can
-sink deep into the corner, to its last quarter, but it cannot leave the picture altogether.
+sink deep into the corner, until under half of it is left, but it cannot leave the picture.
 
 Cheats, as a cinema cheats. From here the crown's own edge hides the plain for hundreds of
 metres, and a long lens that saw the pod where it truly stands would have no sky over it. So the
@@ -25,7 +25,7 @@ and a half times as big, to stand a third of the picture high; and the nearest r
 mast, dead now, is brought in beside it. The sun is brought round to the right, low, as it is
 in S10 and S13, so that the pod is lit from the right as S10 showed it, its open hatch in its
 own shade. The Earth is where the set has it, over the frame. The crown's railing goes, as it
-does in S13, so that nothing crosses the foot of the frame.
+does in S10, S11 and S13, so that nothing crosses the foot of the frame.
 """
 import numpy as np
 
@@ -70,14 +70,17 @@ MAST_LAMP = 2.5
 DOOR = tuple(np.add(POD, (0.0, 0.0, 2.0 * POD_SIZE)))    # where he looks: the lit doorway
 SUN = (AXIS + 95.0, 8.0)                     # the sun, for this shot: on the right, low, and a little behind us
 LAMP = 1.6                                   # the pod's lamp, stronger than the set has it: its blink is what this shot is for, and must light the dust round its feet
-RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")    # the crown's railing, which S13 does without too
+RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")    # the crown's railing, which S10, S11 and S13 do without too
 
 
 # ---------------------------------------------------------------- his acting
 
 NOD = 24.0                                   # degrees down: from behind, through the glass, a smaller nod does not read
 DIP = dict(crouch=12.0, squash=0.04, bow=9.0)                 # his shoulders go down with it, so that the whole bubble bobs
-GATHER = dict(crouch=60.0, squash=0.2, bow=26.0, sway=-8.0)   # down for the leap, forward over his feet, and back to his right, away from where he leaps
+# The gather: down for the leap, forward over his feet, and back to his right, away from where
+# he leaps. The kit stands him on his lowest point, and in a deep crouch that is his seat, not
+# his feet, so the crouch alone hardly takes his helmet down: the squash and the bow do that.
+GATHER = dict(crouch=60.0, squash=0.3, bow=45.0, sway=-16.0)
 KEEPS = 0.7                                  # how much of the gather's bow his head takes back, to keep his eyes on the pod
 
 

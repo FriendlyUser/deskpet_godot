@@ -2,17 +2,21 @@
 
 S10. An extreme wide from a crane just off the crown's edge, looking south over the dead plain.
 The lift brings Pao up the well and he floats off it out of the open iris, in one slow,
-buoyant bound, and lands softly on the plate beside it; the dust he raises hangs. He looks down
-and out over the shattered sister dome and its torn pipeline; the pod's gold lamp blinks, and
-the red lamp on the mast beside the pod stutters and goes out. Then his head lifts to the
-Earth, and he stands quite still.
+buoyant bound, and lands softly on the plate beside it, his back to us; the dust he raises
+hangs. He turns to the shattered sister dome and its torn pipeline, on his left, and his head
+and shoulders go down over it; the pod's gold lamp blinks; the red lamp on the mast beside the
+pod stutters and goes out, and he sags a little lower. Then his head lifts to the Earth, on his
+right: he straightens, turns to it and leans back to look up at it, and stands quite still.
+We only see his back, an eighth of the frame high, so his whole body does the looking.
 
 Cheats, as a cinema cheats. The crown's own mast is taken out of the picture: it stood in front
-of everything that matters. The pod and one red beacon's mast are brought round onto the plain
-beside the nearest sister dome, and made bigger: from up here the crown's edge hides the ground
-for two hundred metres, and the true pod out there would be a speck, so it is made nearly ten
-times as big, to be a fifth of the frame and read as a little ship. And the Earth is moved into
-the upper right, seven times as wide as it truly is, lit from the side the sun is on.
+of everything that matters. So is the crown's railing, as in S11 to S13, so that his helmet is
+seen against the plain and not through the rails. The pod and one red beacon's mast are brought
+round onto the plain beside the nearest sister dome, and made bigger: from up here the crown's
+edge hides the ground for two hundred metres, and the true pod out there would be a speck, so
+it is made nearly ten times as big, to be a fifth of the frame and read as a little ship. And
+the Earth is moved into the upper right, seven times as wide as it truly is, lit from the side
+the sun is on.
 """
 import math
 
@@ -27,7 +31,9 @@ from ..sets import moon
 FRAMES = 75
 SET = "moon"
 CUES = {"blink1": 0.292, "lands": 1.125, "blink2": 1.542, "red_dies": 1.750, "looks_up": 2.083, "blink3": 2.792}
-STILLS = (0.0, 0.3, 0.6, 1.125, 1.54, 1.75, 2.4, 2.79)
+# Up out of the iris, the first blink, the top of the bound, down; over the dome at the second
+# blink, the red lamp's stutter, sagged at its lowest; and up at the Earth at the third blink.
+STILLS = (0.0, 0.3, 0.6, 1.125, 1.54, 1.792, 2.042, 2.79)
 CELL = 3.2                                   # he is an eighth of the frame high: a coarser mesh does
 
 # ---------------------------------------------------------------- where everything is
@@ -54,6 +60,7 @@ POD_SIZE = 9.63
 MAST = (168.19, -180.19, -43.58)
 MAST_SIZE = 5.87
 MAST_LAMP = 3.0                              # its lamp, not so big as the mast is made: a red point, not a red sun
+RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")    # the crown's railing, which S11 to S13 do without too
 
 # ---------------------------------------------------------------- the bound
 
@@ -62,7 +69,10 @@ TOP, TOP_AT = 0.66, 0.54                     # how high his feet go, and when
 LANDS = CUES["lands"]
 FALL = 2.0 * (TOP - LAND[2]) / (LANDS - TOP_AT) ** 2     # the pull that brings him down on time: about twice the Moon's
 FRAME_TOP = moon.LIFT[1]                     # the top of the hatch's frame: where the lift stops, and he leaves it
-FACE_OUT, FACE_DOWN = 305.0, 205.0           # which way he faces as he comes up (to us: his face and the seed at his chest), and as he lands
+FACE_OUT, FACE_DOWN = 305.0, 178.0           # which way he faces as he comes up (to us: his face and the seed at his chest), and as he lands (his back to us)
+# Where he looks as he comes down: the plate a little ahead of where he lands. Not the place
+# itself: once he is on it, it is straight under him, and a head turned to it would spin.
+PLATE = tuple(np.add(LAND, np.multiply(1.2, sky.way(FACE_DOWN, 0.0))))
 
 
 def _feet(t):
@@ -107,6 +117,19 @@ def _bound(t):
 
 # ---------------------------------------------------------------- his acting
 
+# What he does once he is down. We see only his back, an eighth of the frame high, and his head
+# is in a bubble: a turn of it inside the glass does not show from here. So his whole body does
+# the looking: round to the dome on his left and down over it, lower still as the red light
+# dies, then round to the Earth on his right, up and back. More twist is further to his left.
+FACE_DOMES, FACE_EARTH = 168.0, 190.0        # his feet, turned a little to the dead dome, and then to the Earth
+TWIST_DOMES, TWIST_EARTH = 12.0, -8.0        # and his shoulders further round, on his hips
+SLUMP = dict(bow=8.0, crouch=5.0, squash=0.03)   # over the dead dome: his shoulders drop and he leans over it
+SAG = dict(bow=3.0, crouch=6.0, squash=0.03)     # lower still, as the last red light goes out
+LIFT = dict(bow=-9.0, squash=-0.03)              # to the Earth: he straightens, rises a touch, and leans back
+HANG, SAG_NOD = 4.0, 3.0                     # his head, down over the dome and then lower: degrees past where his eyes go
+EARTH_LOOK = (EARTH_WAY[0], EARTH_WAY[1] + 14.0)   # where he looks for the Earth: higher than it is, as the picture has it high over him
+
+
 def _aim(pose, target, head):
     """His head's turn and nod, and his eyes' look, for looking at a place: numbers to blend."""
     out = moves.look_at(dict(pose, head_yaw=0.0, head_nod=0.0), target, head=head)
@@ -121,37 +144,48 @@ def _shift(t, start, eyes, head):
 
 def act(t):
     feet = _place(t)
+    up = CUES["looks_up"]
+    over = fx.smooth(t, 1.25, 0.5)                               # round to the dome and down over it, once he has landed
+    sag = fx.smooth(t, CUES["red_dies"] + 0.04, 0.25)            # lower, as the red light stutters out
+    lifts = fx.smooth(t, up + 0.08, 0.5)                         # up and round to the Earth: his body a moment after his head
+    slump = over * (1.0 - lifts)
     facing = moves.turned(FACE_OUT, FACE_DOWN, fx.smooth(t, 0.15, LANDS - 0.1))
+    facing += (FACE_DOMES - FACE_DOWN) * slump + (FACE_EARTH - FACE_DOWN) * lifts
     down = fx.smooth(t, LANDS, 0.3)                              # how far he has come to rest on the plate
     pose = dict(moves.alive(t, seed=4, calm=0.5 * down), at=feet, heading=180.0 - facing, **props.ARMS["chest"])
     for key, value in _bound(t).items():
         pose[key] = value
+    for key in ("bow", "crouch", "squash"):
+        pose[key] = pose.get(key, 0.0) + SLUMP.get(key, 0.0) * slump + SAG.get(key, 0.0) * sag * (1.0 - lifts) + LIFT.get(key, 0.0) * lifts
+    pose["twist"] = TWIST_DOMES * slump + TWIST_EARTH * lifts
 
     # Where he looks: up and out as he rises, in wonder; then down at where he will land; once
-    # down, his eyes and then his head go out and down to the dead domes; at the cue they lift
-    # to the Earth, and stay. Each time his eyes go first and his head follows.
+    # down, his eyes and then his head go out and down to the dead dome; at the cue they lift
+    # to the Earth, and stay. Each time his eyes go first and his head follows, and his head
+    # takes back what his shoulders have turned, so as to stay on what he looks at.
     eyes = np.array(feet) + np.array([0.0, 0.0, moves.EYES])
     ahead = _aim(pose, tuple(eyes + 10.0 * np.array(sky.way(facing, 12.0))), 0.6)
-    landing = _aim(pose, tuple(np.add(LAND, (0.0, 0.0, -0.4))), 0.6)
+    landing = _aim(pose, PLATE, 0.6)
     domes = _aim(pose, DOMES, 0.65)
-    earth = _aim(pose, tuple(eyes + 300.0 * np.array(sky.way(*EARTH_WAY))), 0.7)
-    up = CUES["looks_up"]
-    to_landing, to_domes, to_earth = _shift(t, 0.5, 0.14, 0.3), _shift(t, 1.22, 0.16, 0.45), _shift(t, up - 0.04, 0.18, 0.55)
+    earth = _aim(pose, tuple(eyes + 300.0 * np.array(sky.way(*EARTH_LOOK))), 0.7)
+    to_landing, to_domes, to_earth = _shift(t, 0.5, 0.14, 0.3), _shift(t, 1.22, 0.16, 0.45), _shift(t, up - 0.04, 0.18, 0.5)
     where = ahead + (landing - ahead) * to_landing
     where = where + (domes - where) * to_domes
     where = where + (earth - where) * to_earth
-    pose.update(head_yaw=float(where[0]), head_nod=float(where[1]), look=(float(where[2]), float(where[3])))
-    pose["twist"] = -8.0 * to_domes[0] * (1.0 - to_earth[0])       # his shoulders follow his head a little, round to the domes
-    pose["bow"] = pose.get("bow", 0.0) - 3.0 * to_earth[0]         # and he leans back a little to look up
+    hang = (HANG * to_domes[1] + SAG_NOD * sag) * (1.0 - to_earth[1])
+    pose.update(head_yaw=float(where[0]) - pose["twist"], head_nod=float(where[1]) + hang, look=(float(where[2]), float(where[3])))
 
     # His face: wonder as he floats out; sad over the dead domes, more so once the red light has
-    # gone; and awe at the Earth. His ears say it from behind: down for the domes, up for the Earth.
+    # gone; and awe at the Earth. His ears say it from behind: back and down over the dome, lower
+    # as the light dies, and up for the Earth.
     gone = fx.smooth(t, CUES["red_dies"] + 0.05, 0.3)
     sad = (0.35 + 0.35 * gone) * fx.smooth(t, 1.35, 0.4) * (1.0 - fx.smooth(t, up, 0.3))
     awe = fx.smooth(t, up + 0.05, 0.4)
     pose = moves.face(pose, "wonder", 0.6 * (1.0 - fx.smooth(t, 1.3, 0.3)))
     pose = moves.face(pose, "sad", sad)
     pose = moves.face(pose, "awe", awe)
+    droop = 6.0 * (slump + 0.6 * sag * (1.0 - lifts)) - 6.0 * lifts
+    pose["ears"] = tuple((o + droop, b + droop) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
     if t >= LANDS:
         wobble = mf.settle(t, LANDS, 2.6, 4.0)                    # and they wobble as he lands
         pose["ears"] = tuple((o + 2.0 * wobble, b + 3.0 * wobble) for o, b in pose.get("ears", ((0.0, 0.0), (0.0, 0.0))))
@@ -197,20 +231,24 @@ def dress(stage):
     stage.kept["helmet"] = props.helmet(stage)
     stage.kept["capsule"] = props.capsule(stage)
     crown = stage.kept["set"]["crown"]
-    for name in ("top_mast", "top_mast_brace_a", "top_mast_brace_b", "top_lamp_cage", "top_lamp", "top_dish", "top_dish_arm"):
+    for name in ("top_mast", "top_mast_brace_a", "top_mast_brace_b", "top_lamp_cage", "top_lamp", "top_dish", "top_dish_arm") + RAILING:
         stage.hide(crown[name])
     moon.pod_at(stage, POD, POD_HEADING, POD_SIZE)
     moon.pod_door(stage, 1.0)
     moon.mast_at(stage, 0, MAST, size=MAST_SIZE, lamp=MAST_LAMP)
     _earth(stage)
-    stage.kept["dust"] = stage.paint("ridge_dust", "#b8b2a6", rough=1.0)
-    stage.kept["kicked"] = fx.burst(160, 10, LAND, speed=0.55, up=1.6, spread=(0.22, 0.22, 0.02), size=(0.01, 0.026), life=(1.6, 2.6))
+    # The dust he kicks up as he lands: pale, and grains big enough to be seen from up here (a
+    # grain the size of a real one is under a pixel at this distance).
+    stage.kept["dust"] = stage.paint("ridge_dust", "#d8d2c6", rough=1.0)
+    stage.kept["kicked"] = fx.burst(320, 10, LAND, speed=0.8, up=1.3, spread=(0.24, 0.24, 0.02), size=(0.025, 0.055), life=(1.8, 2.8))
 
 
 # The last red lamp: it blinks as moon.beacons has it, a little late so that it is lit as the
-# shot needs, then stutters out frame by frame and is dark from the cue on.
+# shot needs: steady from his landing, and through the pod's gold blink on frame 37, so that the
+# gold blink is seen on its own. From the cue (frame 42) it stutters out, frame by frame, and is
+# dark from frame 49: after that the gold lamp is the only light left blinking.
 BEACON_LATE = 0.58
-STUTTER = {36: 1.0, 37: 0.0, 38: 0.6, 39: 0.0, 40: 0.15, 41: 0.0}     # anything much over nothing still blooms as lit
+STUTTER = {42: 0.3, 43: 1.0, 44: 0.0, 45: 0.7, 46: 0.0, 47: 0.0, 48: 0.25}     # anything much over nothing still blooms as lit
 
 
 def _red(stage, t):

@@ -44,8 +44,7 @@ SCREEN_SIZE = 0.65
 # light the pod throws on the floor is not seen. Once it is dead, the readout lights his face.
 TOP = 220.0                                 # watts, of the set's 400
 RIME = 0.12                                 # how brightly the frost glows, of the set's 0.45
-LEFT = 0.25                                 # and how much of that it keeps once the pod is dead: the readout's light in it,
-                                            # so that what is left of it round the edges is still white, not dark
+LEFT = 0.25                                 # and how much of that it keeps once the pod is dead (the readout's light in it)
 STRIP = 3.0                                 # and the strip along the bottom, of the set's 6: cyan, not white
 READOUT = 1.6                               # watts of the readout's light on his face, at its brightest
 MOTES = 14                                  # a few motes of dust over the lid
@@ -389,6 +388,8 @@ def _power(t):
 def tick(stage, t):
     kept = stage.kept["set"]
     vault.power(stage, _power(t))
+    # The frost keeps a little light once the pod is dead, so that what is left of it round the
+    # edges stays white: unlit, it was dark blots.
     stage.glows(kept["rime"], RIME * max(_power(t), LEFT))
     stage.glows(kept["strip"], STRIP * _power(t))
     stage.lit(kept["pod_lights"][3][0], 0.0)

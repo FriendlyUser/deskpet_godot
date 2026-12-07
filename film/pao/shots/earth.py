@@ -14,8 +14,9 @@ him; the pod's blink reaches the visor from a lamp of the same gold set where th
 the glass mirrors it, as the camera sees it, in each frame; the helmet turns only a third of the
 way with his head, so that its collar stays off his chest; and the capsule is kept at his chest
 by his body, whatever his near paw is doing. The crown's railing is taken away (its rails ran
-across his chest and paws), and the plain behind him, its boulders and the crown's steel are
-painted darker than the set has them, so that the dead Moon lies dark and soft behind him.
+across his chest and paws), and so is the cabinet at the mast's foot (it slid into the corner
+of the frame); and the plain behind him, its boulders and the crown's steel are painted darker
+than the set has them, so that the dead Moon lies dark and soft behind him.
 """
 import math
 
@@ -348,17 +349,19 @@ def _breath(t):
 # a little in across the glass as the camera comes round. (The look from the camera is traced
 # off the visor's bent mirror, as `_mirror` has bent it in that frame.) It is only there for
 # the last blink: before that its light would wander over the glass while he looks at the Earth.
-GLINT_ON = ((46.0, 13.0), (41.0, 11.0))      # where on the visor it is seen, at frame 82 and at the end: (degrees round to his right, degrees up)
+GLINT_ON = ((40.0, 12.0), (36.0, 10.0))      # where on the visor it is seen, at frame 82 and at the end: (degrees round to his right, degrees up). Nearer the rim, the glass is seen so edge on that it is lost
 GLINT_FAR = 25.0
-GLINT_SIZE = 0.45                            # small, so that it is a point of light and not a smear
+GLINT_SIZE = 0.8                             # a point of light in the glass, and not a smear across it
 GLINT_FROM = 3.40                            # seconds: there from frame 82 on
 
 # The crown's mast stands between him and the low sun, and would lay its shadow across his
 # face: here, where no shadow on the ground is seen, it casts none.
 UNSHADOWED = ("top_mast", "top_lamp", "top_dish", "top_cabinet", "top_aerial")
-# The railing round the crown: its rails ran across the picture behind his chest and paws,
-# where the pats are, and it is taken away (as in S13). It is far behind him, and not missed.
-RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")
+# Taken away: the railing round the crown, whose rails ran across the picture behind his chest
+# and paws, where the pats are (it goes in S13 too); and the cabinet at the mast's foot, which
+# slid into the corner of the frame as the camera came round. Both are far behind him, and not
+# missed.
+TAKEN = ("top_posts", "top_rails", "top_gate", "top_chain", "top_cabinet")
 
 # The dead Moon behind him, soft and dark. The low sun is behind the camera here, and would
 # light the plain flat and pale behind his white fur; for this shot it is only DARK as bright
@@ -396,7 +399,7 @@ def dress(stage):
     for name, thing in stage.kept["set"]["crown"].items():
         if name and name.startswith(UNSHADOWED) and hasattr(thing, "visible_shadow"):
             thing.visible_shadow = False
-        if name and name.startswith(RAILING):
+        if name and name.startswith(TAKEN):
             stage.hide(thing)
     stage.kept["fog"] = _fog(stage, stage.kept["helmet"])
     glint = moon._bead(stage, "glint", (0.0, 0.0, 0.0), GLINT_SIZE, bpy.data.materials["pod_beacon_green"])

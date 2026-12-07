@@ -13,8 +13,10 @@ Cheats, as a cinema cheats. The locker's side is only a few fingers wider than t
 towards the hatch: here a riveted steel plate is put behind the drawing, so that steel fills the
 frame round it. The drawing's own copy, with its loose corner, stands in for the set's, which is
 flat. The lamps that wash it are this shot's own, where they fall best: the bracket's cyan from
-above and in front of it, and the beam that throws the helmet's shadow from the red beacon's
-side. The shadow is thrown by a shape of the helmet's size, which the camera does not see.
+above, to our right, where the helmet hangs in the next shot, and the beam that throws the
+helmet's shadow, low on the same side. The shadow is thrown by a helmet-shaped cut-out smaller
+than the helmet, on its arm, which the camera does not see: the helmet's own would be bigger than
+the paper. The room's mist, dust and beams, none of which this frame sees, are taken out.
 """
 import math
 
@@ -46,10 +48,18 @@ WIDE = loft.NOTE[3]
 FAR = 0.8                                    # how far the camera is from it: so that it fills two thirds of the frame's height
 LENS = 50.0
 
+# The room's moving air (its mist, dust, papers and the beacons' beams) is all off the paper
+# and out of this frame: it is taken out, so that the light falling on the paper costs less.
+UNSEEN = ("LoftMist", "LoftJet", "LoftGust", "LoftPapers", "LoftShards", "LoftVent", "LoftBeam0", "LoftBeam2")
+
 
 def _place(across, up, out=0.0):
     """A place given along the drawing, up it and out from it, in metres from its middle."""
     return MIDDLE + across * ACROSS + up * UP + out * OUT
+
+
+CYAN = _place(0.3, 0.42, 0.5)                # the bracket's lamp, as this shot has it
+BEAM = _place(0.75, -0.35, 1.5)              # and the beam that throws the helmet's shadow
 
 
 # ---------------------------------------------------------------- the camera
@@ -65,27 +75,35 @@ def act(t):
 
 # ---------------------------------------------------------------- the dress
 
-CORNER = 0.11                                # how far from its loose corner the paper is free of the steel
-ROWS, COLUMNS = 18, 24
+CORNER = 0.09                                # how far in from its loose corner the paper bends off the steel, along the slant
+ROWS, COLUMNS = 22, 30
+
+
+def _bend(t):
+    """How far the loose corner is bent off the steel, as an angle (radians): it stands off, and
+    shivers in the air going past, quick and small and never quite the same twice."""
+    return (0.85 + 0.25 * fx.noise(t, 7, 2.5) + 0.12 * fx.noise(t, 8, 9.0) + 0.07 * math.sin(2 * math.pi * 7.0 * t))
 
 
 def _paper(t):
     """The drawing's corners, in its own terms (x along it, y up it from its top edge, z out of
-    the steel), with its bottom corner on our right lifted off the steel and shivering in the
-    air going past. Pinned along its top, the rest lies flat."""
+    the steel), with its bottom corner on our right bent off the steel in a curl and shivering in
+    the air going past. Pinned along its top, the rest lies flat."""
     high = _HIGH
     x = np.linspace(-WIDE / 2, WIDE / 2, COLUMNS + 1)
     y = np.linspace(-high, 0.0, ROWS + 1)
     gx, gy = np.meshgrid(x, y)
+    # The corner curls up off the steel about a slant across it, as paper does: past the slant,
+    # each part is bent a little more than the part before it, as round a roll.
     corner = np.array([WIDE / 2, -high])
-    free = np.clip(1.0 - np.hypot(gx - corner[0], gy - corner[1]) / CORNER, 0.0, 1.0)
-    # It lifts, and flutters: quick and small, never quite the same twice.
-    lift = 0.011 + 0.006 * fx.noise(t, 7, 2.5) + 0.004 * math.sin(2 * math.pi * 13.0 * t) + 0.003 * fx.noise(t, 8, 9.0)
-    curl = 0.006 * fx.noise(t, 9, 6.0)
-    z = lift * free ** 2 + curl * free ** 3 + 0.0015
-    # and as it lifts, its edge comes in a little towards the pin
-    gx = gx - 0.006 * free ** 2 * (lift / 0.015)
-    gy = gy + 0.004 * free ** 2 * (lift / 0.015)
+    inward = np.array([-1.0, 1.0]) / math.sqrt(2.0)              # from the corner in towards the pin
+    q = (gx - corner[0]) * inward[0] + (gy - corner[1]) * inward[1]
+    past = np.clip(CORNER - q, 0.0, None)                          # how far past the slant, towards the corner
+    roll = CORNER / max(0.05, _bend(t))                            # the roll's radius: the corner bends by `_bend`
+    z = roll * (1.0 - np.cos(past / roll)) + 0.0015
+    pulled = past - roll * np.sin(past / roll)                     # bent up, the corner comes in towards the slant
+    gx = gx + pulled * inward[0]
+    gy = gy + pulled * inward[1]
     corners = np.stack([gx, gy, z], axis=-1).reshape(-1, 3)
     uv = np.stack([(np.linspace(0, 1, COLUMNS + 1)[None, :] + 0 * gy), (np.linspace(0, 1, ROWS + 1)[:, None] + 0 * gx)], axis=-1).reshape(-1, 2)
     k = np.arange(ROWS * (COLUMNS + 1)).reshape(ROWS, COLUMNS + 1)[:, :-1].reshape(-1)
@@ -130,12 +148,26 @@ def _plate(stage):
     stage.shape("drawing_rivets", np.array(corners), np.array(tris), material=bpy.data.materials["hatch_steel"])
 
 
+def _strip(spine, wide):
+    """A flat strip along a line of places (n, 3) in the caster's plane: its corners and
+    triangles."""
+    way = np.gradient(spine[:, :2], axis=0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.linalg.norm(way, axis=1, keepdims=True) * wide / 2
+    n = len(spine)
+    corners = np.vstack([spine - np.c_[side, np.zeros(n)], spine + np.c_[side, np.zeros(n)]])
+    k = np.arange(n - 1)
+    return corners, np.concatenate([np.stack([k, n + k, n + k + 1], 1), np.stack([k, n + k + 1, k + 1], 1)])
+
+
 def _caster(stage):
-    """The shape that throws the helmet's shadow: as big as the helmet, round, its glass letting
-    half the light through and its collar none. The camera does not see it."""
+    """The shape that throws the helmet's shadow, the helmet as the beam sees it from the side:
+    the round of its glass, letting half the light through, with a dark rim; its collar, a band
+    across the foot of the round, with a latch at each end; and the bracket's arm, from the back
+    of the collar up round its side and away up to where it hangs. It is smaller than the helmet,
+    so that its shadow falls on the paper whole and reads. The camera does not see it."""
     import bpy
     a = np.linspace(0.0, 2 * math.pi, 33)[:-1]
-    r, ring = 0.1, 0.076
+    r, ring = 0.09, 0.081
     disc = np.vstack([[0.0, 0.0, 0.0], np.c_[ring * np.cos(a), ring * np.sin(a), np.zeros(32)]])
     glass = bpy.data.materials.new("drawing_caster_glass")
     tree = glass.node_tree
@@ -148,13 +180,25 @@ def _caster(stage):
     tree.links.new(half.outputs["Shader"], out.inputs["Surface"])
     inner = stage.shape("drawing_caster_glass", disc, np.array([(0, 1 + i, 1 + (i + 1) % 32) for i in range(32)]), material=glass)
     outline = np.vstack([np.c_[ring * np.cos(a), ring * np.sin(a), np.zeros(32)], np.c_[r * np.cos(a), r * np.sin(a), np.zeros(32)]])
-    collar = stage.shape("drawing_caster_collar", outline, np.array([(i, 32 + i, 32 + (i + 1) % 32) for i in range(32)] + [(i, 32 + (i + 1) % 32, (i + 1) % 32) for i in range(32)]),
+    rim = stage.shape("drawing_caster_rim", outline, np.array([(i, 32 + i, 32 + (i + 1) % 32) for i in range(32)] + [(i, 32 + (i + 1) % 32, (i + 1) % 32) for i in range(32)]),
+                      material=bpy.data.materials["loft_dark"])
+    # The collar, and its latches, across the foot of the glass.
+    band = [(-0.084, -0.1), (0.084, -0.1), (0.084, -0.066), (-0.084, -0.066), (-0.098, -0.094), (-0.08, -0.094), (-0.08, -0.074), (-0.098, -0.074),
+            (0.08, -0.094), (0.098, -0.094), (0.098, -0.074), (0.08, -0.074)]
+    collar = stage.shape("drawing_caster_collar", np.c_[np.array(band), np.zeros(len(band))], np.array([(i, i + 1, i + 2) for i in (0, 4, 8)] + [(i, i + 2, i + 3) for i in (0, 4, 8)]),
                          material=bpy.data.materials["loft_dark"])
-    for thing in (inner, collar):
+    # The arm: from the back of the collar, out round the glass's side and up, away to the
+    # hatch's ring, as the bracket's is.
+    u = np.linspace(0.0, 1.0, 12)[:, None]
+    p0, p1, p2 = np.array([0.07, -0.08, 0.0]), np.array([0.16, 0.02, 0.0]), np.array([0.05, 0.6, 0.0])
+    corners, tris = _strip((1 - u) ** 2 * p0 + 2 * (1 - u) * u * p1 + u ** 2 * p2, 0.016)
+    rod = stage.shape("drawing_caster_arm", corners, tris, material=bpy.data.materials["loft_dark"])
+    for thing in (inner, rim, collar, rod):
         thing.visible_camera = False
         thing.visible_glossy = False
         thing.visible_diffuse = False
-    collar.parent = inner
+    for thing in (rim, collar, rod):
+        thing.parent = inner
     return inner
 
 
@@ -170,11 +214,12 @@ def dress(stage):
     paper.data.materials.append(bpy.data.materials["loft_drawing_note"])
     paper.matrix_world = note.matrix_world.copy()
     _plate(stage)
-    # The bracket's cyan lamp, above the drawing and in front of it, out of the frame.
-    cyan = loft._unseen(stage.spot(at=tuple(_place(-0.05, 0.42, 0.55)), look=tuple(_place(0.0, -0.04, 0.0)), strength=0.0, colour=world.CYAN, cone=70.0, edge=0.9, size=0.03, name="DrawingCyan"))
+    # The bracket's cyan lamp, above the drawing and to our right, where the helmet hangs (S09),
+    # in front of it, out of the frame.
+    cyan = loft._unseen(stage.spot(at=tuple(CYAN), look=tuple(_place(-0.04, -0.04, 0.0)), strength=0.0, colour=world.CYAN, cone=75.0, edge=0.9, size=0.03, name="DrawingCyan"))
     # The beam that sweeps across it, from the beacon's side, low and to our right, and the
-    # shape of the helmet that it throws over the paper.
-    beam = loft._unseen(stage.spot(at=tuple(_place(0.75, -0.35, 1.5)), look=tuple(MIDDLE), strength=0.0, colour=world.RED, cone=40.0, edge=0.6, size=0.02, name="DrawingBeam"))
+    # shape of the helmet that it throws over the paper. It is small, so the shadow is sharp.
+    beam = loft._unseen(stage.spot(at=tuple(BEAM), look=tuple(MIDDLE), strength=0.0, colour=world.RED, cone=40.0, edge=0.6, size=0.012, name="DrawingBeam"))
     caster = _caster(stage)
     motes = stage.motes("drawing_motes", *_motes(0.0), material=kept["dust"])
     motes.visible_shadow = False
@@ -211,6 +256,7 @@ def _swing(t):
 
 
 def tick(stage, t):
+    import bpy
     s = stage.kept["shot"]
     loft.alarm(stage, ALARM + t)
     loft.crack(stage, 1.0)
@@ -221,26 +267,29 @@ def tick(stage, t):
     loft.helmet(stage, False)
     loft.capsule(stage, False)
     loft.lantern(stage, 0.3, swing=-14.0 * math.cos(2 * math.pi * t / 2.3))
+    for name in UNSEEN:
+        thing = bpy.data.objects.get(name)
+        if thing is not None:
+            stage.hide(thing, True)
     _lay(stage, t)
     at, size = _motes(t)
     stage.motes("drawing_motes", at, size)
 
     # The cyan blink, on the beat: a quick flash, and a short fall.
     beat = (t * 24.0) % 15.0
-    stage.lit(s["cyan"], 9.0 * math.exp(-beat / 2.2))
+    stage.lit(s["cyan"], 18.0 * math.exp(-beat / 2.2))
 
     # The red: the room's throb on the paper, and the beam going over it at the shadow's cue,
     # hard, throwing the helmet across it.
     throb = 0.5 + 0.5 * math.cos(4 * math.pi * (ALARM + t))
-    sweep = mf.bump(t, CUES["shadow"] - 0.3, 0.6)
-    stage.lit(s["beam"], 20.0 + 25.0 * throb + 260.0 * sweep)
+    sweep = mf.bump(t, CUES["shadow"] - 0.28, 0.56)
+    stage.lit(s["beam"], 20.0 + 25.0 * throb + 200.0 * sweep)
     along, up = _swing(t)
     near = 0.3                                                  # how far out from the paper it swings, of the way to the beam
-    beam = _place(0.75, -0.35, 1.5)
     on_paper = _place(along, up, 0.0)
     caster = s["caster"]
-    where = on_paper + near * (beam - on_paper)
-    facing = (beam - on_paper) / np.linalg.norm(beam - on_paper)
+    where = on_paper + near * (BEAM - on_paper)
+    facing = (BEAM - on_paper) / np.linalg.norm(BEAM - on_paper)
     from mathutils import Vector
     caster.matrix_world = Vector(facing).to_track_quat("Z", "Y").to_matrix().to_4x4()
     caster.location = tuple(where)

@@ -1,11 +1,12 @@
 """Pao pulls the helmet down one-pawed, wriggles and hops it on, breathes, slaps the airlock's button, braces as the last air rushes up and out, and in the silence steps up towards the stars.
 
-S09. Low on the deck, from the landing at the top of the steps, looking up: Pao on the deck
-under the helmet, which hangs in a ring bracket in the mouth of Airlock 00, just over his head,
-PAO stencilled on its collar towards us and a small cyan lamp blinking on the bracket; the iris
-over him and to the right; between them, a big yellow button on a post by the yellow ring;
-beyond, on the deck's iron hanger, a gauge: DOME AIR 06. The keepers' drawing is on the locker
-at the left, where his eyes are as the shot begins.
+S09. Medium wide and low, from the deck's back corner by the locker, looking across the deck
+and up: Pao under the helmet, which hangs in a ring bracket in the mouth of Airlock 00 just over
+his head, PAO stencilled on its collar towards us and a small cyan lamp blinking on the bracket;
+the iris over him and to the right; between them, a big yellow button on a post, on the plate
+inside the yellow ring; beyond, hung under the hatch's ring, a gauge: DOME AIR 06. The keepers'
+drawing is on the locker's side at the left edge of the frame, where his eyes are as the shot
+begins.
 
 His eyes go up from the drawing to the helmet and his name. His free paw goes up to the pull
 tab on its rim and tugs, twice, leaning back one-armed, eyes screwed up (05). It gives, drops and
@@ -24,7 +25,12 @@ Cheats, as a cinema cheats. The iris's blades are set a third of a metre higher 
 than the hatch has them, so that the helmet can hang over his head inside its mouth (the deck is
 too low under the hatch for a helmet over a panda). His paw cannot reach over his head, so the
 helmet has a pull tab, hanging from its rim to where his paw does reach; it winds back into the
-collar once the helmet is on. The gauge is the shot's own, on the deck's iron hanger.
+collar once the helmet is on. The gauge is the shot's own, hung under the hatch's ring where the
+camera sees it past the iris. The deck is too small to stand back far enough for the 35 mm the
+story asks for: the lens is a 22, kept low and level enough that the room does not bend. The
+drawing is just inside the frame's left edge, not out of it: the deck is too narrow to lose it
+and keep him, the helmet and the iris. A soft red fill, the colour of the room's red thrown
+back, comes from our side, so that his face reads in the dark.
 """
 import math
 
