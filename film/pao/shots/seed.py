@@ -59,6 +59,7 @@ GLOW = 1.3                          # how strongly the seed glows: less than in 
 BEAT = 0.45                         # and how much more at each beat of the heart
 EVERY = 1.25                        # his heart beats every 30 frames, as the score has it (score.py: "his heart, slow")
 GHOST = (0.0, 0.2)                  # how much light his face gives back from the glass, at its palest: frosted (frost mirrors nothing), and clear
+FACE = (0.3, 0.6)                   # when it begins to show, and how long it takes: from f7 to f22, once the middle is clear
 GLINT = 24.0                        # how bright the lantern's gold is, in the glass: gold, not white
 
 
@@ -125,9 +126,10 @@ def _face(n=256):
     head = inside(0.0, 0.0, 0.9, 0.86)
     patches = np.maximum(inside(-0.4, 0.16, 0.2, 0.3, -28.0), inside(0.4, 0.16, 0.2, 0.3, 28.0))
     muzzle = inside(0.0, -0.36, 0.38, 0.27)
+    # His nose and mouth fall on the bright seed, where a hole in the light reads as a blemish
+    # on it, not as a face: the nose barely, the mouth not at all.
     nose = inside(0.0, -0.2, 0.12, 0.08)
-    mouth = inside(0.0, -0.5, 0.12, 0.11)
-    shows = head * (1.0 - patches) * (1.0 - nose) * (1.0 - 0.85 * mouth) * (0.55 + 0.45 * muzzle)
+    shows = head * (1.0 - patches) * (1.0 - 0.3 * nose) * (0.55 + 0.45 * muzzle)
     # Soft: a little blur, row by row and column by column.
     kernel = np.exp(-0.5 * (np.arange(-8, 9) / 3.0) ** 2)
     kernel /= kernel.sum()
@@ -310,8 +312,9 @@ def tick(stage, t):
     k = 1.0 - (1.0 - left) * melted - (left - last) * fx.smooth(t, MELTS, FRAMES / 24.0 - MELTS)
     props.frost(stage, capsule, k=k, at=near)
     _breath(stage, t)
-    # His face on the glass: not there on the frost, coming as it goes.
-    stage.kept["ghost"].active_material.node_tree.nodes["Ghost"].inputs[1].default_value = GHOST[0] + (GHOST[1] - GHOST[0]) * melted
+    # His face on the glass: not there on the frost, coming once the middle is clear.
+    comes = fx.smooth(t, *FACE)
+    stage.kept["ghost"].active_material.node_tree.nodes["Ghost"].inputs[1].default_value = GHOST[0] + (GHOST[1] - GHOST[0]) * comes
     # The strip and the readouts breathe; the seed's glow beats with the heart.
     low, high, takes = STRIP
     breathes = low + (high - low) * (0.5 - 0.5 * math.cos(2 * math.pi * t / takes))
