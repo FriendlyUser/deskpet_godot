@@ -76,13 +76,13 @@ def camera(t):
 # him. His muzzle reaches further forward than his paws do, and the capsule's ring is as high
 # as his mouth: so wherever he stands to it, he must keep his chin up to stay off its glass.
 TABLE = (0.02, -0.44)
-UP_AT = (0.0, -0.37, 0.66)          # the middle of his paws as he holds it up under his chin: its foot 5 cm off the table
+UP_AT = (0.0, -0.37, 0.64)          # the middle of his paws as he holds it up under his chin: its foot 3 cm off the table
 
 # His arms, found with the model's own reach (mf.reach) for his paws at the glass. Each is
 # (raised, forward, across, bent, rolled); none bends past 26.
 REACH = dict(arm_l=(28.88, 83.94, 79.0, 20.0, 0.0), arm_r=(31.25, 83.5, 75.5, 20.0, 0.0))    # on it at the table, bowed 10
 OUT = dict(arm_l=(8.88, 59.0, 57.94, 20.0, 0.0), arm_r=(12.25, 56.38, 54.0, 20.0, 0.0))      # on the way to it, bowed 5
-UP = dict(arm_l=(30.94, 66.62, 75.06, 26.0, 0.0), arm_r=(30.94, 66.62, 75.06, 26.0, 0.0))    # up under his chin (UP_AT), leaning back 2
+UP = dict(arm_l=(31.06, 61.0, 75.0, 26.0, 0.0), arm_r=(31.06, 61.0, 75.0, 26.0, 0.0))        # up under his chin (UP_AT), leaning back 2
 SEED_ON_TABLE = own(TABLE[0], TABLE[1], loft.STAND[2] + props.SEED)
 SEED_HELD = own(UP_AT[0], UP_AT[1], UP_AT[2] - props.GRIP + props.SEED)
 
@@ -154,7 +154,7 @@ def thread(stage, tau, k):
     out = -frame["inward"] * 0.45 + frame["up"] * 0.9
     wander = np.stack([np.sin(1.7 * born + 2.1 * u), np.cos(1.3 * born + 1.6 * u)], axis=1)
     at = hole + out[None, :] * (2.6 * u)[:, None] + (frame["across"][None, :] * wander[:, :1] + frame["up"][None, :] * wander[:, 1:]) * (0.25 * u)[:, None]
-    size = (0.1 + 0.55 * u) * (0.8 + 0.4 * (born % 7) / 6.0) * (0.7 + 0.3 * k)
+    size = (0.2 + 0.9 * u) * (0.8 + 0.4 * (born % 7) / 6.0) * (0.7 + 0.3 * k)
     thick = 0.3 * k * np.clip(age / 0.15, 0.0, 1.0) * (1.0 - u) ** 1.5
     loft._streaks(stage, "CapsuleThread", at, size, np.broadcast_to(out, at.shape), 2.0, thick)
 
@@ -263,10 +263,12 @@ def act(t):
     pose["head_nod"] -= sniffs * 1.6 * max(0.0, math.sin(2 * math.pi * 5.0 * (t - sniff)))
     pose["head_squash"] = 0.02 * sniffs * math.sin(2 * math.pi * 5.0 * (t - sniff))
 
-    # A lip smack: his mouth opens a little and shuts with a snap; his head bobs up with it.
+    # A lip smack: his chin comes up off the glass, his mouth opens a little and shuts with a
+    # snap; his head bobs up with it.
     snap = smack + 0.16
     opens = mf.bump(t, smack - 0.02, 0.18)
-    pose["mouth"] = pose.get("mouth", 0.0) + 0.24 * opens
+    pose["head_nod"] -= 7.0 * mf.hold(t, smack - 0.12, snap + 0.1, 0.12)
+    pose["mouth"] = pose.get("mouth", 0.0) + 0.3 * opens
     pose["head_squash"] += 0.05 * mf.kick(t, snap, 14.0)
     pose["head_nod"] -= 3.0 * mf.kick(t, snap, 10.0)
 
@@ -283,7 +285,7 @@ def act(t):
     pose["bow"] += 5.0 * out + 5.0 * reach - 12.0 * raise_
     pose["head_nod"] -= 20.0 * out * (1.0 - raise_)
     back = fx.smooth(t, lifts + 0.3, 0.4)
-    pose["head_nod"] -= 16.0 * back
+    pose["head_nod"] -= 20.0 * back
 
     # Mouth wide over it, he breathes out; his eyes half shut in bliss. They rose with his head
     # as it tipped back, and now drift down to the capsule, and stop there.
@@ -296,7 +298,7 @@ def act(t):
     pose["eyes"] = ((max(lu, lid), max(ll, 0.25 * bliss)), (max(ru, lid), max(rl, 0.25 * bliss)))
     drift = fx.smooth(t, mouth + 0.2, 0.45)
     lx, ly = pose["look"]
-    pose["look"] = (lx, max(-2.1, ly - 0.07 * 16.0 * back) + 1.2 * back * (1.0 - drift))
+    pose["look"] = (lx, max(-2.1, ly - 0.07 * 20.0 * back) + 1.2 * back * (1.0 - drift))
     # A breath held in as he lifts it, and let out over the glass.
     pose["breath"] = pose.get("breath", 0.0) + 0.7 * raise_ * (1.0 - bliss) - 0.3 * bliss
     return pose

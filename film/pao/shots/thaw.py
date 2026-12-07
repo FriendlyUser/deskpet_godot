@@ -88,10 +88,12 @@ _CLIMBING = dict(mf.sitting(), yaw=0.0, **CLIMBS)
 GRIP = mf.reach(1, tuple(mf.in_body(_CLIMBING, RIM)), bent=6.0)
 REACH = mf.reach(-1, tuple(mf.in_body(_CLIMBING, ACROSS_TO)), bent=20.0)
 # His arms in the stretch: up and out in a Y, clear of his head and ears (the model's arms hang 41
-# degrees out already, so 88 more is 39 above level), the far one a little higher, bent no more
-# than the model draws well. As the stretch is held they reach a little further, and shake.
-STRETCH = (mf.arm(88, -8, 0, 22), mf.arm(80, -2, 0, 26))
-REACHES, SHAKES = 8.0, 2.0                  # degrees
+# degrees out already, so 104 more is 55 above level; any higher and they stood up beside his ears,
+# a second pair), the far one a little higher, bent no more than the model draws well. Not swung
+# back: from up here an arm swung back is foreshortened, and looked level. As the stretch is held
+# they reach a little further, and shake.
+STRETCH = (mf.arm(104, 6, 0, 20), mf.arm(98, 10, 0, 24))
+REACHES, SHAKES = 6.0, 2.0                  # degrees
 
 
 def _sat(t):
@@ -113,11 +115,12 @@ def _sat(t):
     # A huge yawn, and a stretch with it: his arms go up, his back arches, his head goes back, his
     # mouth opens as wide as it goes and his eyes screw shut. Then it all lets go: his arms drop,
     # fast, forwards and bending, into his lap (the springs swing them on), and he slumps a little.
-    # (Dropped slowly, or straight down his sides, they hung level for frames: a scarecrow.)
+    # They go up fast too, and in front of him. (Raised or dropped slowly, or straight up and down
+    # his sides, they hung level for frames: a scarecrow.)
     u = t - _at("yawn")
-    out = mf.ramp(u, 0.0, 0.3) * (1 - mf.ramp(u, 0.6, 0.14))
-    held = mf.ramp(u, 0.25, 0.35) * out
-    flop = mf.bump(u, 0.58, 0.24)
+    out = mf.ramp(u, 0.02, 0.2) * (1 - mf.ramp(u, 0.6, 0.14))
+    held = mf.ramp(u, 0.22, 0.38) * out
+    flop = mf.bump(u, 0.0, 0.26) + mf.bump(u, 0.58, 0.24)
     wide = mf.ramp(u, 0.04, 0.3) * (1 - mf.ramp(u, 0.68, 0.22))
     up = max(up, mf.ramp(u, 0.04, 0.12) * (1 - mf.ramp(u, 0.72, 0.14)))
     low = max(low, 0.45 * wide)
@@ -340,7 +343,7 @@ def _breath(stage):
     # A little light of its own, so that it is seen in the dark at all; more, and it was a lamp.
     glow = new("ShaderNodeEmission")
     glow.inputs["Color"].default_value = (0.75, 0.88, 1.0, 1.0)
-    glow.inputs["Strength"].default_value = 0.22
+    glow.inputs["Strength"].default_value = 0.6
     both = new("ShaderNodeAddShader")
     link(pale.outputs[0], both.inputs[0])
     link(glow.outputs[0], both.inputs[1])
@@ -358,11 +361,13 @@ def _breath(stage):
     return cloud
 
 
-# Where his breath comes out at the end of the yawn, in the set (just in front of his lips there,
-# measured from the model as he sits), and when; and where it drifts to, out in front of him and up.
-BREATH_AT = (ACROSS + 0.02, -3.75, 1.2)
-BREATHES = 0.6                              # seconds after the yawn's cue that he breathes out
-DRIFTS = (0.0, -0.24, 0.1)
+# Where his breath comes out as the yawn ends, in the set (just in front of his lips then, measured
+# from the model as he sits), and when; and how far it drifts: out to his right and up, which is to
+# the left of the picture, clear of his face. (Straight out in front of him is towards us, and from
+# here a cloud there sat on his cheek.)
+BREATH_AT = (ACROSS, -3.79, 1.18)
+BREATHES = 0.72                             # seconds after the yawn's cue that he breathes out
+DRIFTS = (-0.28, -0.22, 0.12)
 
 
 def _puff(stage, t):
@@ -370,7 +375,7 @@ def _puff(stage, t):
     from mathutils import Matrix
     cloud = stage.kept["breath"]
     u = t - _at("yawn") - BREATHES
-    amount = mf.ramp(u, 0.0, 0.12) * (1 - mf.ramp(u, 0.25, 0.45))
+    amount = mf.ramp(u, 0.0, 0.1) * (1 - mf.ramp(u, 0.2, 0.35))
     stage.hide(cloud, amount <= 0.0)
     if amount <= 0.0:
         return

@@ -39,7 +39,7 @@ from ..sets import loft
 FRAMES = 165
 SET = "loft"
 CUES = {"sees": 0.000, "tug": 0.500, "jam": 1.167, "hop": 1.750, "pop": 2.000, "latch1": 2.167, "latch2": 2.333, "readout": 2.417, "turns": 3.333, "slap": 4.167, "silence": 5.208, "breath": 5.708, "step": 5.833}
-STILLS = (0.0, 0.42, 0.95, 1.15, 1.4, 1.9, 2.1, 2.45, 2.85, 3.55, 4.17, 4.6, 5.0, 5.5, 6.3, 6.8)
+STILLS = (0.0, 0.95, 1.4, 2.45, 4.17, 5.5)
 
 DZ = loft.DZ
 ALARM = 2.875                                # how long the alarm has been on as the shot begins: since S07 f156
