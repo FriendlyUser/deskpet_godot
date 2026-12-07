@@ -616,7 +616,7 @@ _LOOK = dict(_stood(6.6, 170.0), heading=180.0 - (-10.0))         # on the near 
 _VISOR = _stood(2.3, -10.0)
 _EARTH_EYE = _towards(_face(_LOOK, 0.45), bearing(170.0), 20.0, -7.0)
 _EARTH_EYE = tuple(np.add(_EARTH_EYE, bearing(80.0, 0.7)))
-_VISOR_EYE = _towards(_face(_VISOR, 1.0), bearing(25.0), 2.6, -10.0)
+_VISOR_EYE = _towards(_face(_VISOR, 1.0), bearing(25.0), 2.7, -14.0)
 _END_EYE = _eye(20.0, 6.6, 0.9)
 
 VIEWS = {
@@ -626,10 +626,10 @@ VIEWS = {
     "ruin": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -11.5), lens=28, t=2.0,
                  pao=_posed(_BRINK, look=PLACES["ruins"][0], face="sad", k=0.6),
                  do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t), alarm(stage, 0.0), _suited(stage, t))),
-    "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -10.5, 9.8), lens=65, t=1.0,
+    "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -12.0, 9.8), lens=65, t=1.0,
                   pao=_posed(_LOOK, look=tuple(1000.0 * np.array(sky.EARTH))),
                   do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _suited(stage, t))),
-    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.92), lens=60, t=1.0,
+    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.88), lens=50, t=1.0,
                   pao=_posed(_VISOR, look=tuple(1000.0 * np.array(sky.EARTH)), face="wonder"),
                   do=lambda stage, t: (alarm(stage, 0.0), _suited(stage, t))),
     "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
@@ -638,4 +638,10 @@ VIEWS = {
                    pao=_leaping(0.6), do=lambda stage, t: (beacon(stage, t), plumes(stage, t), alarm(stage, 0.0), _suited(stage, t))),
     "high": dict(at=(260.0, -380.0, 160.0), look=(0.0, 0.0, -30.0), lens=35,
                  do=lambda stage, t: (beacons(stage, t), plumes(stage, t), beacon(stage, 0.75), _suited(stage, t, 0.0))),
+    "c_iris0": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 0.0), lift(stage, 0.0), alarm(stage, 0.5), _suited(stage, t, 0.0))),
+    "c_iris5": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 0.5), lift(stage, 0.0), alarm(stage, 1.0), _suited(stage, t, 0.0))),
+    "c_iris1": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 1.0), lift(stage, 0.5), alarm(stage, 0.0), _suited(stage, t, 0.0))),
+    "c_gate": dict(at=_eye(-150.0, 3.0, 1.6), look=(0.4, 5.0, 0.0), lens=28, t=0.5, pao=dict(down(0.2)), do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), _suited(stage, t))),
+    "c_flank": dict(at=_eye(60.0, 6.6, 1.5), look=down(1.0)["at"], lens=35, t=0.5, pao=dict(down(1.0)), do=lambda stage, t: (beacon(stage, t), _suited(stage, t))),
+    "c_dead": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -11.5), lens=28, t=2.0, do=lambda stage, t: (beacons(stage, t, 0.5), plumes(stage, t + 1.3), _suited(stage, t, 0.0))),
 }
