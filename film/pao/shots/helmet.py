@@ -113,7 +113,7 @@ DROPPED = (10.0, -12.0, 0.0, 10.0, 0.0)      # where it has come down to as the 
 WIND = (72.0, -8.0, 0.0, 26.0, 42.0)         # swung out to his side and up, to slap: under the collar's edge, which sits on his shoulders, and clear of the glass; turned, so that his paw droops from it, a paw and not a fin
 COCK = (80.0, -14.0, 0.0, 30.0, 60.0)        # and drawn a little further up and back, held for a moment before it comes down: out at his side, where it is seen against the deck, not behind him
 SLAP = (39.0, 5.0, 0.0, 10.0, 0.0)           # flat down on the button, at his side: found for his pose as it lands
-LIFT = (50.0, 8.0, 0.0, 14.0, 0.0)           # and lifted off it, clear of its rim, before it goes to the seed
+LIFT = (28.0, -10.0, 0.0, 12.0, 0.0)         # and off it, down and back, before it goes to the seed (lifted up and out, lit by the button's flash, it was a pale blade held out)
 SQUEEZE = (-26.9, 66.5, 31.0, 18.0, 0.0)     # the far arm, hugging the seed tighter
 HOP = (0.06, 0.22)                           # how high his little hop goes (metres), and how long he crouches for it (seconds): long enough to be seen
 SWAY = (6.0, 2.0)                            # how far he sways away from the post as he winds up, and into it as he slaps (degrees)
@@ -255,7 +255,7 @@ def _paw(t):
     keys = [(0.00, CHEST), (0.40, CHEST), (0.66, UP), (0.70, mf.mix(UP, TUG, 0.4)), (0.82, UP), (0.90, TUG), (LETGO, TUG),
             (JAM, DROPPED), (JAM + 0.2, WAVE), (CUES["hop"], WAVE), (POP + 0.3, HANG),
             (WINDUP, HANG), (WINDS, WIND), (COCKED[0], COCK), (COCKED[1], COCK), (SLAP_AT, SLAP), (SLAP_AT + 0.15, SLAP),
-            (SLAP_AT + 0.25, LIFT), (SLAP_AT + 0.5, CHEST), (FRAMES / 24.0, CHEST)]
+            (SLAP_AT + 0.25, LIFT), (SLAP_AT + 0.4, CHEST), (FRAMES / 24.0, CHEST)]
     arm = keys[-1][1]
     for (a, p), (b, q) in zip(keys, keys[1:]):
         if t <= b:
@@ -744,10 +744,34 @@ def _motes(t):
     return at, size
 
 
+# The stars through the open iris. From this far, slanting lens the loft's were three faint
+# specks, and the open iris read as a black hole: here they are bigger (STAR_WIDE, of the loft's
+# star cells), fewer of them are bright (STAR_FEW, the power that thins them out: the faint ones
+# go) and those are STAR_BRIGHT times as bright, so that a few hard points show. Space lights
+# nothing here: bright enough to be seen, it lit the iris's throat grey.
+STAR_WIDE, STAR_FEW, STAR_BRIGHT = 0.12, 40.0, 6.0
+
+
+def _stars():
+    """For dress(): the loft's space, seen through the iris, with the stars this shot wants."""
+    import bpy
+    bpy.data.objects["loft_space"].visible_diffuse = False
+    for node in bpy.data.materials["LoftSpace"].node_tree.nodes:
+        if node.bl_idname != "ShaderNodeMath":
+            continue
+        if node.operation == "LESS_THAN":
+            node.inputs[1].default_value = STAR_WIDE
+        elif node.operation == "POWER":
+            node.inputs[1].default_value = STAR_FEW
+        elif node.operation == "MULTIPLY" and not node.inputs[1].is_linked:
+            node.inputs[1].default_value *= STAR_BRIGHT
+
+
 def dress(stage):
     import bpy
     from mathutils import Vector
     kept = stage.kept["set"]
+    _stars()
     helm = kept["helmet"]
     # The readout's words a little lower on the visor's rim than props.helmet has them, under
     # his chin, for the same reason as its bars are further out (see _readout_arc).
