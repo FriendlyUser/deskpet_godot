@@ -230,8 +230,8 @@ def _red(new, link, colour):
 
 def _hoar(stage, name, wide=1.55, long_=2.0):
     """Frost on the floor round a pod: thickest under it, thinning outwards to a ragged edge that
-    fades into the concrete, about `wide` and `long_` from the pod's middle. Made from Blender's
-    nodes, as `_rime` is."""
+    fades into the concrete, about `wide` and `long_` from the pod's middle, and thin in patches
+    all over. Made from Blender's nodes, as `_rime` is."""
     import bpy
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     tree = m.node_tree
@@ -263,6 +263,17 @@ def _hoar(stage, name, wide=1.55, long_=2.0):
     white.inputs["Roughness"].default_value = 0.35
     clear = new("ShaderNodeBsdfTransparent")
     mix = new("ShaderNodeMixShader")
+    # Thinner in places, so that the concrete shows through: an even sheet of it was a rug.
+    thin = new("ShaderNodeTexNoise")
+    thin.inputs["Scale"].default_value, thin.inputs["Detail"].default_value = 4.5, 4.0
+    link(where.outputs["Object"], thin.inputs["Vector"])
+    thinned = new("ShaderNodeMapRange")
+    thinned.inputs["From Min"].default_value, thinned.inputs["From Max"].default_value = 0.38, 0.62
+    thinned.inputs["To Min"].default_value = 0.3
+    link(thin.outputs["Fac"], thinned.inputs["Value"])
+    both = new("ShaderNodeMath")
+    both.operation = "MULTIPLY"
+    link(thinned.outputs["Result"], both.inputs[1])
     link(where.outputs["Object"], squash.inputs[0])
     link(squash.outputs["Vector"], far.inputs[0])
     link(where.outputs["Object"], patches.inputs["Vector"])
@@ -272,10 +283,69 @@ def _hoar(stage, name, wide=1.55, long_=2.0):
     link(ragged.outputs["Value"], edge.inputs["Value"])
     link(grain.outputs["Fac"], bump.inputs["Height"])
     link(bump.outputs["Normal"], white.inputs["Normal"])
-    link(edge.outputs["Result"], mix.inputs["Factor"])
+    link(edge.outputs["Result"], both.inputs[0])
+    link(both.outputs["Value"], mix.inputs["Factor"])
     link(clear.outputs["BSDF"], mix.inputs[1])
     link(white.outputs["BSDF"], mix.inputs[2])
     link(mix.outputs["Shader"], out.inputs["Surface"])
+    return m
+
+
+def _crust(stage, name, low=1.08):
+    """Ice crusted over a dead pod's lid: thick over the top, and running down its sides in
+    tongues to a ragged edge, about `low` above the floor; greyer where it is thin. Made from
+    Blender's nodes, as `_rime` is."""
+    import bpy
+    from kit.stage import colour
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    tree = m.node_tree
+    tree.nodes.clear()
+    new, link = tree.nodes.new, tree.links.new
+
+    def noise(at, scale, detail):
+        node = new("ShaderNodeTexNoise")
+        node.inputs["Scale"].default_value, node.inputs["Detail"].default_value = scale, detail
+        link(at, node.inputs["Vector"])
+        return node.outputs["Fac"]
+
+    def maths(how, a, b):
+        node = new("ShaderNodeMath")
+        node.operation = how
+        for socket, x in zip(node.inputs, (a, b)):
+            if isinstance(x, (int, float)):
+                socket.default_value = x
+            else:
+                link(x, socket)
+        return node.outputs[0]
+
+    where = new("ShaderNodeTexCoord").outputs["Object"]
+    drawn = new("ShaderNodeMapping")                     # a noise drawn out up and down: the edge runs down in tongues
+    drawn.inputs["Scale"].default_value = (6.0, 6.0, 0.8)
+    link(where, drawn.inputs["Vector"])
+    parts = new("ShaderNodeSeparateXYZ")
+    link(where, parts.inputs["Vector"])
+    patches = noise(where, 3.0, 5.0)
+    height = maths("ADD", parts.outputs["Z"], maths("ADD", maths("MULTIPLY", noise(drawn.outputs[0], 1.0, 3.0), 0.36),
+                                                         maths("MULTIPLY", patches, 0.12)))
+    cover = new("ShaderNodeMapRange")
+    cover.inputs["From Min"].default_value, cover.inputs["From Max"].default_value = low + 0.22, low + 0.27
+    link(height, cover.inputs["Value"])
+    hue = new("ShaderNodeMix")                           # greyer where it is thin
+    hue.data_type = "RGBA"
+    hue.inputs["A"].default_value, hue.inputs["B"].default_value = colour("#6f7d89"), colour("#b6c4d0")
+    link(maths("MULTIPLY", patches, 1.4), hue.inputs["Factor"])
+    ice = new("ShaderNodeBsdfPrincipled")
+    link(hue.outputs["Result"], ice.inputs["Base Color"])
+    ice.inputs["Roughness"].default_value = 0.55
+    bump = new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.4
+    link(noise(where, 40.0, 3.0), bump.inputs["Height"])
+    link(bump.outputs["Normal"], ice.inputs["Normal"])
+    mix = new("ShaderNodeMixShader")
+    link(cover.outputs["Result"], mix.inputs["Factor"])
+    link(new("ShaderNodeBsdfTransparent").outputs["BSDF"], mix.inputs[1])
+    link(ice.outputs["BSDF"], mix.inputs[2])
+    link(mix.outputs["Shader"], new("ShaderNodeOutputMaterial").inputs["Surface"])
     return m
 
 
@@ -419,6 +489,7 @@ def build(stage):
     # Their lids share one mesh with the shut ones, so they take this frost in place of theirs.
     gone = _rime(stage, "pod_rime_gone", (0.0, -0.82, 0.58), hue=(0.42, 0.48, 0.53))
     _grow(gone, 0.32)
+    dead["pod_crust"].material_slots[0].material = _crust(stage, "pod_crust_ice")       # the crust's mesh is shared by them all
     dead_pods = []
     for i, ((x, y), turn, opened) in enumerate(DEAD):
         one = dead if i == 0 else _twin(stage, dead, (x, y, 0.0), turn)
@@ -737,8 +808,8 @@ def _beam(stage, name):
     through it before it comes out again (by the wall, the floor, or the blade's sides, which
     `door` gives it as "From", "To" and "Top"): the blade is brightest where we look along it,
     nothing on its far side, and its edges are soft. It fades a little away from the door, and
-    lights nothing; `door` sets how brightly, as "Glow". (The kit has no volumes, and its `shaft` is a cone: the light through a door
-    is a wedge.)"""
+    lights nothing; `door` sets how brightly it glows, as "Glow". (The kit has no volumes, and
+    its `shaft` is a cone: the light through a door is a wedge.)"""
     import bpy
     from kit.stage import colour
     m = bpy.data.materials.new(name)
@@ -763,7 +834,7 @@ def _beam(stage, name):
 
     def out_of(here, rate, low, high):
         """How far a ray goes before it leaves the slab from low to high, from here, at this rate."""
-        rate = maths("ADD", rate, 1e-6)                  # never quite nought: the maths gives nought for anything over nought
+        rate = maths("ADD", rate, 1e-6)                  # never quite nought: Blender gives nought for anything divided by nought
         return maths("MAXIMUM", maths("DIVIDE", maths("SUBTRACT", high, here), rate), maths("DIVIDE", maths("SUBTRACT", low, here), rate))
 
     seen = new("ShaderNodeNewGeometry")
@@ -840,17 +911,23 @@ def _state(stage, power_=1.0, frost_=1.0, lid_=0.0, vapour_=-1.0, door_=0.0, lam
 
 
 VIEWS = {
+    # The first picture: the number counting in the dark, and through the frost behind it, the
+    # shape of someone asleep.
     "readout": dict(at=(2.11, -3.52, 1.3), look=(0.75, -2.75, 1.02), lens=35, focus=PLACES["readout"]["at"], blur=2.0, pao=_lying(),
-                    do=lambda stage, t: _state(stage, frost_=0.8)),
+                    do=lambda stage, t: _state(stage, frost_=0.95)),
     "face": dict(at=(0.05, -3.2, 2.1), look=(0.0, -2.75, 1.1), lens=45, pao=_lying(),
                  do=lambda stage, t: _state(stage, frost_=0.74)),
-    "wake": dict(at=(0.9, -5.6, 1.7), look=(0.0, -2.7, 0.95), lens=30, pao=dict(acting.clip("sit")(0.0), **PLACES["sit"]),
-                 t=2.5, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
+    # From the foot of the pod and to one side: he sits up, still half asleep, in its breath, and
+    # behind him are the dead pods, two of them open and empty.
+    "wake": dict(at=(1.6, -5.6, 1.95), look=(-0.25, -2.55, 0.95), lens=28,
+                 pao=dict(acting.clip("sit")(0.0), eyes=mf.lids(0.55, 0.15), head_nod=6.0, head_tilt=-7.0, mouth=0.1, **PLACES["sit"]),
+                 t=1.6, do=lambda stage, t: _state(stage, power_=0.8, frost_=0.0, lid_=1.0, vapour_=t)),
     "rows": dict(at=(1.0, 5.2, 3.3), look=(0.0, -3.0, 0.5), lens=26, pao=_lying(),
                  do=lambda stage, t: _state(stage)),
+    # He leans on the door, and the light cuts in past its edge.
     "door": dict(at=(0.45, 1.5, 1.35), look=(0.0, 6.5, 2.1), lens=26,
-                 pao=dict(arm_l=mf.arm(70, 40, 0, 10), arm_r=mf.arm(70, 40, 0, 10), **PLACES["door"]),
-                 do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0, door_=0.5)),
+                 pao=dict(arm_l=mf.arm(8, 82, 4, 22), arm_r=mf.arm(8, 82, 4, 22), bow=8.0, **PLACES["door"]),
+                 do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0, door_=0.15)),
     "dark": dict(at=(6.8, -5.5, 3.4), look=(-0.5, 1.5, 0.6), lens=22, pao=dict(PLACES["aisle"], heading=160.0),
                  do=lambda stage, t: _state(stage, power_=0.0, frost_=0.0, lid_=1.0)),
 }

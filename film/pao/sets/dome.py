@@ -52,7 +52,7 @@ PLANK = 0.44                      # the planks are laid this far apart along the
 LAMP = 20.0                       # the lantern's light, in watts, as it burns
 GLASS_GLOWS = 4.0                 # and how brightly its glass shows
 HALO = 0.011                      # how big its glow in the air is: its radius, as a part of the picture's width
-HALO_GLOWS = 1.2                  # and how bright the middle of that glow is
+HALO_GLOWS = 2.0                  # and how bright the middle of that glow is
 
 
 def helix(u, d=W / 2, dz=0.0):
@@ -222,7 +222,7 @@ def _silt(stage):
 def _bark(m):
     """The great tree's bark, dead five thousand years: grey-brown wood split into long ridges,
     darker in the splits, bleached paler in broad patches where it weathered most, and dusted the
-    grey of the valley on the tops of its limbs. Its bump is the splits."""
+    grey of the valley on the tops of its limbs. Its bump is the splits, softer under the dust."""
     from kit.stage import colour
     tree = m.node_tree
     bsdf = tree.nodes["Principled BSDF"]
@@ -258,10 +258,13 @@ def _bark(m):
     link(add("ShaderNodeNewGeometry").outputs["Normal"], up.inputs["Vector"])
     wood = mix(ramp(patches.outputs["Factor"], 0.42, 0.62, (0.0, 0.75)), world.BARK, "#8a8277")
     wood = mix(ramp(splits.outputs["Factor"], 0.5, 0.36), wood, "#2b231d")
-    wood = mix(ramp(up.outputs["Z"], 0.55, 0.95, (0.0, 0.45)), wood, "#77757a")
+    # The dust on the tops of the limbs is thin, and fills their splits. Thick and pale, and the
+    # splits' bump through it, it read as fur, or snow, from above.
+    wood = mix(ramp(up.outputs["Z"], 0.55, 0.95, (0.0, 0.3)), wood, "#6e6a66")
     link(wood, bsdf.inputs["Base Color"])
     bump = add("ShaderNodeBump")
-    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.9, 0.08
+    bump.inputs["Distance"].default_value = 0.08
+    link(ramp(up.outputs["Z"], 0.55, 0.95, (0.9, 0.3)), bump.inputs["Strength"])
     link(splits.outputs["Factor"], bump.inputs["Height"])
     link(bump.outputs["Normal"], bsdf.inputs["Normal"])
     bsdf.inputs["Roughness"].default_value = 0.95
@@ -291,12 +294,23 @@ def _halo(stage):
     link(edge.outputs["Facing"], soft.inputs[1])
     power = add("ShaderNodeMath")
     power.operation = "POWER"
-    power.inputs[1].default_value = 4.0
+    power.inputs[1].default_value = 8.0                 # a bright middle that falls off fast: a point, not a ball
     link(soft.outputs["Value"], power.inputs[0])
+    # Only the near side of the ball glows. Were the far side to glow as well, the lantern (inside
+    # the ball) would hide half of the glow in the middle, and the point would have a dark heart.
+    side = add("ShaderNodeNewGeometry")
+    near = add("ShaderNodeMath")
+    near.operation = "SUBTRACT"
+    near.inputs[0].default_value = 1.0
+    link(side.outputs["Backfacing"], near.inputs[1])
+    front = add("ShaderNodeMath")
+    front.operation = "MULTIPLY"
+    link(power.outputs["Value"], front.inputs[0])
+    link(near.outputs["Value"], front.inputs[1])
     strength = add("ShaderNodeMath")
     strength.operation = "MULTIPLY"
     strength.name = "Strength"
-    link(power.outputs["Value"], strength.inputs[0])
+    link(front.outputs["Value"], strength.inputs[0])
     link(strength.outputs["Value"], light.inputs["Strength"])
     both = add("ShaderNodeAddShader")
     link(clear.outputs["BSDF"], both.inputs[0])
@@ -603,21 +617,24 @@ VIEWS = {
     # The valley from its south-east edge, against the low sun: the dry floor and its long
     # shadows, the grove, the terraces, and the tree with the lantern at its top.
     "valley": dict(at=_over((20.0, -34.0), 1.7), look=(0.0, 0.0, 21.0), lens=14, do=_open),
-    # D2: the grove's clearing; the hero stalk, side on, and Pao at it.
-    "grove": dict(at=_over((-6.6, -21.4), 0.9), look=(-10.0, -18.0, 1.4), lens=24, pao=PLACES["grove"], do=_open),
+    # D2: the grove's clearing, with Pao in it (turned side on to us, so that his face is seen:
+    # the place itself faces the tree); and the hero stalk, side on, with Pao at it.
+    "grove": dict(at=_over((-6.6, -21.4), 0.9), look=(-10.0, -18.0, 1.4), lens=24, pao=_on(*terrain.CLEARING, 100.0), do=_open),
     "stalk": dict(at=_over((_HOLD[0] - 3.0 * _OUT[0] - 1.3 * _OUT[1], _HOLD[1] - 3.0 * _OUT[1] + 1.3 * _OUT[0]), 0.8),
                   look=((_HOLD[0] + _HERO[0]) / 2, (_HOLD[1] + _HERO[1]) / 2, round(ground(*_HOLD) + 1.0, 3)), lens=28, pao=PLACES["stalk"], do=_open),
     # D3: from the grove's edge, up the tree past the last of the bamboo: the lantern a gold
     # point where the limbs meet, the only warm thing in the picture.
     "lantern": dict(at=_over((-4.4, -16.6), 0.8), look=(-0.3, -3.6, 41.5), lens=28, do=_open),
-    # D4: the climb. Pao a third of the way up the ramp, side on, the trunk beside him and the
-    # sunlit floor below; then on the hero bridge, from over the platform at the fork: the bridge
-    # sagging away ahead of him, the gaps in its planks, and the valley floor far below.
+    # D4: the climb. Pao a third of the way up the ramp, side on, white against the dark bark of
+    # the trunk; then on the hero bridge, side on, from above it on its south side: the
+    # bridge sagging across the picture, a gap in its planks just ahead of him, and the valley
+    # floor 24 m below.
     "ramp": dict(at=(-4.5, 13.5, 5.0), look=_lifted(ramp(1 / 3), 0.6), lens=28, pao=dict(_STRIDE, **ramp(1 / 3)), do=_open),
-    "bridge": dict(at=(-7.0, -4.0, 33.0), look=(-7.5, 7.0, 23.8), lens=24, pao=dict(_STRIDE, **bridge(0.55)), do=_open),
+    "bridge": dict(at=(-7.0, -4.0, 33.0), look=(-8.4, 7.0, 23.6), lens=35, pao=dict(_STRIDE, **bridge(0.55)), do=_open),
     # The loft from outside, in the air in front of it: Pao at its door, the lantern by its window.
     "loft_out": dict(at=(-3.5, -11.0, 45.5), look=(0.3, -3.2, 44.2), lens=28, pao=PLACES["loft_door"], do=_open),
-    # And down: from near the crown, beside the loft, down the tree at the valley. The limbs
-    # spread below, the trunk dives to its roots, and the floor is striped with the ribs' shadows.
-    "down": dict(at=(-1.5, -9.5, 45.0), look=(0.0, 0.0, 5.0), lens=20, do=_open),
+    # And down: from near the crown, on its east side (the bridges are on the west), down the tree
+    # at the valley. The limbs dive with the trunk to the spiral ramp far below, the grove is a
+    # patch of pale sticks, and the floor is striped with the ribs' shadows.
+    "down": dict(at=(6.0, -6.0, 45.0), look=(0.0, 0.0, 0.0), lens=20, do=_open),
 }

@@ -354,6 +354,10 @@ def build(stage):
     stage.paint("hatch_steel", "#a3a7ac", rough=0.45, metal=0.5)
     stage.paint("iris_blade", "#6d737c", rough=0.4, metal=0.6)
     stage.paint("top_steel", "#9a9ea3", rough=0.55, metal=0.3)
+    # Safety yellow, baked by the sun and scoured by dust to an old ochre: still the way to the
+    # gate, but out here the beacons and the Earth are the only strong colours.
+    for name in ("top_yellow", "hatch_paint_yellow"):
+        stage.paint(name, "#a8925f", rough=0.75)
 
     # The burst pane: gone, but for the teeth of glass left in its frame.
     stage.hide(shell[world.CRACK])
@@ -487,25 +491,29 @@ def _vapour(stage, name, at, to, wide, narrow, strength, t, hue="#e8eef6", grain
     drift.inputs["Location"].default_value = (0.0, 0.0, 0.3 * k * flow * t)     # streaming away from where it starts
 
 
-def plumes(stage, t):
+def plumes(stage, t, pane=1.0):
     """The vapour at time t: a burst of white out of the broken pane, with ice glinting in it,
-    and a ghostly plume from each torn pipe, each one breathing and wavering by itself."""
+    and a ghostly plume from each torn pipe, each one breathing and wavering by itself.
+    `pane` is how hard the broken pane still blows: 1 as it bursts, 0 once the dome is empty
+    (the pipes go on breathing). Where the jet is in the picture it is the brightest thing
+    there, so a view that is about something else turns it down."""
     kept = stage.kept["set"]
     for n, (at, way) in enumerate([(tuple(VENT), tuple(VENT_WAY))] + list(kept["vents"])):
         at, way = np.array(at), np.array(way, float)
-        pane = n == 0
+        jet = n == 0                                                # the broken pane's, not a pipe's
         gust = 0.75 + 0.25 * fx.noise(t, seed=40 + n, rate=0.6)
+        blows = max(0.0, pane) if jet else 1.0                      # at no strength a plume is clear, and is nothing
         sway = np.array([fx.noise(t, seed=50 + n, rate=0.35), fx.noise(t, seed=60 + n, rate=0.35), 0.0]) * 0.18
-        aim = way + sway + np.array([0.0, 0.0, 0.0 if pane else 0.55])
+        aim = way + sway + np.array([0.0, 0.0, 0.0 if jet else 0.55])
         aim /= np.linalg.norm(aim)
-        long_ = (7.0 if pane else 34.0) * (0.9 + 0.15 * gust)
+        long_ = (7.0 if jet else 34.0) * (0.9 + 0.15 * gust) * (0.6 + 0.4 * min(blows, 1.0))
         # The jet itself, and a wider, fainter cloud round it that rises further.
-        _vapour(stage, "plume_%d" % n, tuple(at), tuple(at + aim * long_), wide=(0.75 if pane else 0.6) * long_, narrow=1.2 if pane else 1.4,
-                strength=(0.9 if pane else 0.6) * gust, t=t + 3.1 * n, grain=1.1 if pane else 3.0, flow=4.0 if pane else 3.0)
+        _vapour(stage, "plume_%d" % n, tuple(at), tuple(at + aim * long_), wide=(0.75 if jet else 0.6) * long_, narrow=1.2 if jet else 1.4,
+                strength=(0.9 if jet else 0.6) * gust * blows, t=t + 3.1 * n, grain=1.1 if jet else 3.0, flow=4.0 if jet else 3.0)
         up = aim + np.array([0.0, 0.0, 0.5])
         up /= np.linalg.norm(up)
-        _vapour(stage, "plume_%d_haze" % n, tuple(at), tuple(at + up * long_ * 1.6), wide=1.2 * long_, narrow=2.0 if pane else 2.5,
-                hue="#d6dee8", strength=(0.35 if pane else 0.25) * gust, t=t + 7.7 * n, grain=2.2 if pane else 6.0, flow=2.0)
+        _vapour(stage, "plume_%d_haze" % n, tuple(at), tuple(at + up * long_ * 1.6), wide=1.2 * long_, narrow=2.0 if jet else 2.5,
+                hue="#d6dee8", strength=(0.35 if jet else 0.25) * gust * blows, t=t + 7.7 * n, grain=2.2 if jet else 6.0, flow=2.0)
     # The ice: grains thrown out of the pane, each flying on its own line and starting again
     # when it is done, so that the jet never runs dry, however long the shot.
     rng = np.random.default_rng(9)
@@ -519,17 +527,20 @@ def plumes(stage, t):
     start = VENT[None, :] + rng.uniform(-1.0, 1.0, (count, 3)) * np.array([0.9, 0.9, 0.2])
     places = start + way * (speed * age)[:, None]
     places[:, 2] -= 0.5 * fx.MOON * age * age
-    sizes = rng.uniform(0.025, 0.07, count) * (1.0 - age / life)
+    sizes = rng.uniform(0.025, 0.07, count) * (1.0 - age / life) * min(max(pane, 0.0), 1.0) ** 0.5
     stage.motes("plume_ice", places, sizes, material=kept["ice"], turn=rng.uniform(0, 360, count) + 200.0 * t)
 
 
-def beacon(stage, t, k=1.0):
+def beacon(stage, t, k=1.0, hue=None):
     """The escape pod's green beacon at time t: a slow, steady pulse, once every 1.5 seconds,
-    and its light on the ground round the pod. `k` from 0 (dark) to 1 (alive) scales both."""
+    and its light on the ground round the pod. `k` from 0 (dark) to 1 (alive) scales both.
+    `hue`, if given, is another colour for it, lamp and light (STORY.md now has it gold)."""
     beat = (0.5 - 0.5 * math.cos(2.0 * math.pi * t / 1.5)) ** 1.6
     level = k * (0.15 + 0.85 * beat)
-    stage.glows("pod_beacon_green", 60.0 * level)
-    stage.lit(stage.kept["set"]["green"], strength=2200.0 * level)
+    stage.glows("pod_beacon_green", 60.0 * level, hue=hue)
+    # A pool of light round the pod, not a hillside of it: the long lens must see the pod as a
+    # ship standing in its own light, with the dark all round.
+    stage.lit(stage.kept["set"]["green"], strength=1000.0 * level, colour_=hue)
 
 
 def alarm(stage, t, k=1.0):
@@ -638,7 +649,7 @@ def _aim(at, b, pitch, far=100.0):
 
 
 # Pao, where each view has him.
-_RISEN = dict(_stood(2.5, -20.0), heading=180.0 - 230.0)          # on the plate beside the hatch, turned to the sun
+_RISEN = dict(_stood(2.5, -14.0), heading=180.0 - 230.0)          # on the plate beside the hatch, turned to the sun: the gate's gap behind him
 _BRINK = PLACES["brink"]
 _LOOK = dict(_stood(6.6, 170.0), heading=180.0 - (-10.0))         # on the near rim of the crown, his back to us, facing the Earth over it
 _VISOR = dict(_stood(2.4, -140.0), heading=180.0 - (-10.0))       # on the plate by the hatch, turned to the Earth: the railing far behind him
@@ -648,25 +659,33 @@ _EARTH_EYE = tuple(np.add(_EARTH_EYE, bearing(80.0, 0.7)))
 # sees the lit side of his face; the Earth is behind the camera, and in his visor.
 _VISOR_EYE = _towards(_face(_VISOR, 0.88), bearing(-28.0), 4.6, -8.0)
 GAZE = dict(flat=0.6, k=0.25)                                    # the Earth in his visor, between his eyes: as big as that, and so strong
-_END_EYE = _eye(20.0, 6.6, 0.9)
+_HATCH_EYE = _eye(-140.0, 4.5, 0.9)
+# Behind the open hatch and above it, as if on a crane: the railing, its open gate and the
+# painted way through it lead the eye out to Pao in the air beyond the crown's edge, the green
+# light down to his right, and the Earth over it all. A camera that also saw the dome's ribs
+# under him would have to look down so far that the Earth left the frame, so the crown's steel
+# is what says where he has leapt from. The burst pane is out of the frame to the right.
+_END_EYE = _eye(160.0, 3.0, 3.6)
 
 VIEWS = {
-    "hatch": dict(at=_eye(-140.0, 4.5, 0.9), look=_aim(_eye(-140.0, 4.5, 0.9), 32.0, 4.0), lens=35, t=1.0,
+    "hatch": dict(at=_HATCH_EYE, look=_aim(_HATCH_EYE, 27.0, 5.0), lens=40, t=1.0,      # the Earth just out of the frame, to the left
                   pao=_posed(_RISEN, look=bearing(-130.0, 10.0, 6.5), face="awe", **props.ARMS["chest"]),
-                  do=lambda stage, t: (iris(stage, 0.9), lift(stage, 0.0), plumes(stage, t), alarm(stage, 0.0), _dressed(stage, t, held="chest"))),
-    "ruin": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -11.5), lens=28, t=2.0,
+                  do=lambda stage, t: (iris(stage, 0.9), lift(stage, 0.0), plumes(stage, t, pane=0.3), alarm(stage, 0.0), _dressed(stage, t, held="chest"))),
+    "ruin": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -13.5), lens=28, t=2.0,     # his helmet and shoulders in, not cut through
                  pao=_posed(_BRINK, look=PLACES["ruins"][0], face="sad", k=0.6),
                  do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t), alarm(stage, 0.0), _dressed(stage, t))),
     "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -12.0, 9.8), lens=65, t=1.0,
                   pao=_posed(_LOOK, look=tuple(1000.0 * np.array(sky.EARTH))),
-                  do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _dressed(stage, t, mirrored=False))),
+                  do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), plumes(stage, t, pane=0.0), alarm(stage, 0.0), _dressed(stage, t, mirrored=False))),
     "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.8), lens=85, t=1.0,
                   pao=_posed(_VISOR, look=tuple(1000.0 * np.array(sky.EARTH)), face="wonder"),
                   do=lambda stage, t: (alarm(stage, 0.0), _dressed(stage, t, earth=GAZE))),
     "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
                 do=lambda stage, t: (beacon(stage, t), _dressed(stage, t, 0.0))),
-    "ending": dict(at=_END_EYE, look=_aim(_END_EYE, 0.0, -1.9), lens=28, t=0.75,
-                   pao=_leaping(0.6), do=lambda stage, t: (beacon(stage, t), plumes(stage, t), alarm(stage, 0.0), _dressed(stage, t))),
+    "ending": dict(at=_END_EYE, look=_aim(_END_EYE, -9.0, -3.0), lens=26, t=0.75,
+                   pao=_leaping(0.38, up=0.5),
+                   do=lambda stage, t: (iris(stage, 1.0), lift(stage, 0.0), beacons(stage, t, 0.0), beacon(stage, t), plumes(stage, t, pane=0.0),
+                                        alarm(stage, 0.0), _dressed(stage, t))),          # the old lights all out: only the green is left
     "high": dict(at=(260.0, -380.0, 160.0), look=(0.0, 0.0, -30.0), lens=35,
                  do=lambda stage, t: (beacons(stage, t), plumes(stage, t), beacon(stage, 0.75), _dressed(stage, t, 0.0))),
 }

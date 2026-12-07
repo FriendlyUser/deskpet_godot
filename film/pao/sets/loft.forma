@@ -165,7 +165,7 @@ loft_stand = wood(cyl(0.2, 0.03, segs=32, z0=0.6, at=(2.12, 1.12, 0)) | add(cyl(
 # "EVA" in it, and a helmet drawn on its door and again on its side (the door hides one or the
 # other once it is open), so that anyone can tell what it holds
 LX = 0.6; LY = 1.36       # the middle of its floor
-LW = 1.05; LD = 0.92; LH = 1.55   # how wide, deep and tall it is: the helmet sits on its shelf, the pack under it; its top clears the hatch's ring
+LW = 1.05; LD = 0.92; LH = 1.6    # how wide, deep and tall it is: the helmet sits on its shelf, the pack under it; its top just clears the hatch's bolts
 SH = DZ + 0.62            # the top of its shelf
 _stripes = black(box(0.06, 0.03, 0.5, rot=(0, 45, 0), at=[(-0.6 + 0.12 * i, 0, 0) for i in range(5)]) | intersect(box(0.3, 0.1, 0.15, at=(-0.355, 0, 0)))) \
   | add(black(box(0.06, 0.03, 0.5, rot=(0, 45, 0), at=[(0.12 + 0.12 * i, 0, 0) for i in range(5)]) | intersect(box(0.3, 0.1, 0.15, at=(0.355, 0, 0))))) \

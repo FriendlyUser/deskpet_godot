@@ -538,7 +538,8 @@ READOUT_GLOWS = 2.5                 # how strongly the strip and the readout glo
 def capsule(stage):
     """Brings the seed capsule to the stage, with its materials and the seed's own light, and
     gives a handle: its objects by name, and "capsule", the empty that moves it (a shot that
-    wants it on a shelf places that itself)."""
+    wants it on a shelf places that itself). Its glass starts clear (`frost` frosts it), and its
+    strip and readout lit (`readout`)."""
     things = _named(stage.bring(sets.made("pao/props/capsule.forma")))
     out = dict(things)
     out["capsule"] = things["seed_capsule"]
