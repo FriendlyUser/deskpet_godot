@@ -38,7 +38,7 @@ STILLS = (0.0, 0.25, 0.5, 0.7, 1.5, 2.4)
 SINCE = 3.75                        # how long the set-up has run as this shot begins: S05
 
 # Where the capsule is: up under his chin, as S05 leaves it, upright and turned as he is.
-HELD = s05.own(0.0, s05.UP_AT[1], s05.UP_AT[2] - props.GRIP)
+HELD = s05.own(0.0, s05.UP_AT[1] + s05.STEP, s05.UP_AT[2] - props.GRIP)    # he has stepped back from the table with it
 
 # The camera, in the capsule's own terms (its foot at 0, +z up, +y towards Pao): a little under
 # its foot and 0.61 m off, looking up 14 degrees past the seed, so that the seed sits where his

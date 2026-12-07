@@ -53,7 +53,11 @@ HEARTS = (0.625, 1.875, 3.125, 4.375)   # his heart's slow beats in the sound (e
 UP = s05.UP                                                                                     # up under his chin, as S05 ends
 LOOK = dict(arm_l=(9.75, 56.0, 59.5, 22.0, 0.0), arm_r=(9.75, 56.0, 59.5, 22.0, 0.0))         # lowered and held out, to look at it: paws 0.4 out and 0.48 up, bowed 6
 HUG = dict(arm_l=(20.94, 53.0, 75.0, 13.3, 0.0), arm_r=(20.94, 53.0, 75.0, 13.3, 0.0))        # folded over it, hugged to his chest: paws 0.34 out and 0.52 up, bowed 2
-LAID = (30.0, -26.0, 22.0)          # his head laid on it, his right cheek on the glass: nodded, tilted and turned so
+# His head laid on it: the right of his jaw on its cap, his head tilted over to it, and nodded
+# and turned to it a little, so that his face is still to us (the camera is under it: nodded
+# further, the top of his head was all we saw). Nodded, tilted, turned; and his body bowed so.
+LAID = (10.0, -26.0, -4.0)
+BOWED = 8.0
 CHEST = props.ARMS["chest"]                                                                     # clamped to his chest, as he runs (and in S09 and S11)
 
 # The way he runs: off to our left and a little away, behind the chair; and how fast.
@@ -74,7 +78,7 @@ def place(t):
     """Where he stands, which way he faces, and how far he has run: on his mark; half a step
     back from the table as he lowers the seed; and from "exits", scrambling off to our left."""
     curl = fx.smooth(t, CUES["alarm"], 0.35) * (1.0 - fx.smooth(t, CUES["blink"], 0.3))
-    stood = s05.own(0.0, BACK * fx.smooth(t, 2.38, 0.42) + BRACE * curl, 0.0)
+    stood = s05.own(0.0, s05.STEP + (BACK - s05.STEP) * fx.smooth(t, 2.38, 0.42) + BRACE * curl, 0.0)
     run = max(0.0, t - CUES["exits"])
     ease = 0.15
     far = RUN * (run - ease / 2 if run >= ease else run * run / (2 * ease))
@@ -171,17 +175,22 @@ def act(t):
     pose["head_nod"] = pose["head_nod"] * (1.0 - lay) + LAID[0] * lay
     pose["head_tilt"] = LAID[1] * lay
     pose["head_yaw"] = pose["head_yaw"] * (1.0 - lay) + LAID[2] * lay
+    pose["bow"] += BOWED * lay
     tap = mf.kick(t, c["tap"], 12.0)
     pose["head_squash"] += 0.03 * tap
     wag = mf.bump(t, c["tap"] + 0.05, 0.45)
     pose["tail"] = (24.0 * wag * math.sin(2 * math.pi * (t - c["tap"] - 0.05) / 0.45), 10.0 * wag)
     held = mf.hold(t, c["tap"], c["crack"], 0.4)
-    pose["breath"] = 0.5 + 0.5 * math.sin(2 * math.pi * (t - c["tap"]) / 2.6) * held
+    slow = math.sin(2 * math.pi * (t - c["tap"]) / 2.6)
+    pose["breath"] = 0.5 + 0.5 * slow * held
     pose["rock"] = 1.4 * math.sin(2 * math.pi * (t - c["tap"]) / 3.1) * held
+    # and his cheek nestles into it a little with each breath.
+    pose["head_tilt"] -= 2.0 * slow * held * lay
 
     # The dome groans: his lids open halfway and his eyes slide down to his belly. Then up, and
     # round over his right shoulder to the window, his head turning with them.
-    sly = fx.smooth(t, c["sway"] + 0.15, 0.35) * (1.0 - fx.smooth(t, 5.62, 0.2))
+    gone = fx.smooth(t, c["sway"] + 0.15, 0.35)              # the bliss of the hug is over, for good
+    sly = gone * (1.0 - fx.smooth(t, 5.62, 0.2))
     ly = ly * (1.0 - sly) - 2.0 * sly
     turn = fx.smooth(t, 5.62, 0.55) * (1.0 - fx.smooth(t, c["crack"] + 0.02, 0.14))    # and as it bursts, he flinches back from it, to us
     window = moves.look_at(dict(at=pose["at"], heading=heading, head_yaw=0.0, head_nod=0.0), tuple(loft.PANE), head=0.65)
@@ -226,13 +235,16 @@ def act(t):
     # His face, beat by beat.
     pose = moves.face(pose, "hungry", 1.0 - closes)
     pose = moves.face(pose, "tender", fx.smooth(t, 2.55, 0.4) * (1.0 - on))
-    pose = moves.face(pose, "happy", on * (1.0 - sly) * (1.0 - turn))
+    pose = moves.face(pose, "happy", on * (1.0 - gone))
+    pose = moves.face(pose, "scared", 0.3 * turn)            # uneasy, as the pane creaks
     pose = moves.face(pose, "scared", scared)
     pose = moves.face(pose, "effort", curl)
     pose = moves.face(pose, "awe", call * 0.7)
-    # His mouth: wide, and closing slowly; a gasp at the burst, shut tight as he curls, open as
-    # he runs.
-    pose["mouth"] = 0.88 * (1.0 - closes) + 0.4 * scared + 0.2 * call
+    # His mouth: wide, and closing slowly; a little open, wary, from his head coming up off the
+    # glass to the burst (shut, the model's mouth smiles); a gasp at the burst, shut tight as he
+    # curls, open as he runs.
+    wary = fx.smooth(t, 5.5, 0.25) * (1.0 - fx.smooth(t, c["crack"], 0.1))
+    pose["mouth"] = 0.88 * (1.0 - closes) + 0.12 * wary + 0.4 * scared + 0.2 * call
     # His lids: blinks now and then, shut in the hug, half open as he eyes his belly; wide open
     # once the pane goes, and screwed shut as he curls.
     calm = 1.0 - max(scared, curl)
@@ -240,7 +252,7 @@ def act(t):
     # lids do, and still half shut in bliss as S05 left them.
     down = 0.3 * max(0.0, -ly) / 2.1 * (1.0 - turn) * (1.0 - call) + 0.25 * flick
     dreamy = 0.38 * (1.0 - fx.smooth(t, 0.35, 0.5))
-    lid = calm * max(moves.blinks(t + SINCE, seed=11), 0.75 * on * (1.0 - sly) * (1.0 - turn), 0.5 * sly, down, dreamy)
+    lid = calm * max(moves.blinks(t + SINCE, seed=11), 0.75 * on * (1.0 - gone), 0.5 * sly, down, dreamy)
     (lu, ll), (ru, rl) = pose.get("eyes", ((0.0, 0.0), (0.0, 0.0)))
     pose["eyes"] = ((max(lu, lid), ll), (max(ru, lid), rl))
     back_ears = 22.0 * max(scared, curl)
@@ -276,10 +288,12 @@ def fly_keepers(stage, t):
     right, up, ahead = np.array(eye.col[0][:3]), np.array(eye.col[1][:3]), -np.array(eye.col[2][:3])
     # From over the lens, on our right, it swoops past close; at READ (f170) it is a metre off,
     # a little right of the middle and square on, so that all six of them are seen and nearly
-    # sharp; then it goes away up to the left, towards the broken corner.
-    start, middle, end = (np.array(p) for p in ((0.1, 0.55, 0.45), (1.05, 0.12, 0.03), (2.8, -1.4, 1.3)))
-    bend = (middle - 0.36 * start - 0.16 * end) / 0.48       # a curve through all three, at the middle when s = 0.4
-    a, r, u = (1 - s) ** 2 * start + 2 * (1 - s) * s * bend + s * s * end
+    # sharp; then it goes away up to the left, towards the broken corner: up and over his head
+    # first, still in front of him, and only then away into the room (straight there, it went
+    # through his head). Ahead, right and up of the lens, at s = 0, 0.4, 0.7 and 1.
+    way = ((0.1, 0.55, 0.45), (1.05, 0.12, 0.03), (1.1, -0.6, 0.7), (2.8, -1.4, 1.5))
+    k = np.interp(s, (0.0, 0.4, 0.7, 1.0), (0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0))
+    a, r, u = fx.path(way, k)
     middle = at + ahead * a + right * r + up * u
     # Face to the camera, rolling and tipping as it tumbles: square on as it passes.
     roll = math.radians(-40.0 + 100.0 * s)
@@ -372,7 +386,9 @@ def tick(stage, t):
     # The call: the cyan lamp on the helmet's bracket, off to our left, blinks for the first time
     # (on the beat, every 15 frames, as S08 and S09 have it), and washes across his face.
     call = stage.kept["choice"]["call"]
+    # Strong enough to be cyan on him through the red (weaker, the two lights made white), and
+    # slow enough to fade that it is still on him as his head comes up to it.
     since = (t - c["blink"]) * 24.0
-    on = math.exp(-since / 3.5) if since >= 0.0 else 0.0
+    on = math.exp(-since / 8.0) if since >= 0.0 else 0.0
     loft._aim_at(call, tuple(s05.own(*CALL)), tuple(eyes(t) + np.array([0.0, 0.0, -0.1]) + s05.LEFT * (0.2 - 0.4 * fx.smooth(t, c["blink"], 0.3))))
-    stage.lit(call, 320.0 * on)
+    stage.lit(call, 900.0 * on)

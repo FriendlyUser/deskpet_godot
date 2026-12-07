@@ -3,35 +3,43 @@
 S09. Medium wide and low, from the deck's back corner by the locker, looking across the deck
 and up: Pao under the helmet, which hangs in a ring bracket in the mouth of Airlock 00 just over
 his head, PAO stencilled on its collar towards us and a small cyan lamp blinking on the bracket;
-the iris over him and to the right; between them, a big yellow button on a post, on the plate
-inside the yellow ring; beyond, hung under the hatch's ring, a gauge: DOME AIR 06. The keepers'
-drawing is on the locker's side at the left edge of the frame, where his eyes are as the shot
-begins.
+the iris over him and to the right; between them, a big yellow button on a post, glowing, on the
+plate inside the yellow ring; beyond, hung under the hatch's ring to the right of the helmet, a
+gauge: DOME AIR 06. The keepers' drawing is on the locker's side at the left edge of the frame,
+where his eyes are as the shot begins.
 
 His eyes go up from the drawing to the helmet and his name. His free paw goes up to the pull
 tab on its rim and tugs, twice, leaning back one-armed, eyes screwed up (05). It gives, drops and
 jams on his ears, crooked; he wriggles his head, crouches, hops, and it pops down, and his ears
 spring up inside the glass. The latches snap shut, the cyan readout flickers on and lights his
 face (04), and he takes one enormous breath, that fogs the glass and clears, and blinks slowly.
-He looks down at the seed, hugs it tighter, turns, walks two steps to the post and slaps the
-button. The iris winds open and he looks up into it; the last air rushes past him and up and
-out, dust and all; he braces, both arms round the seed, as the gauge runs down to 00 and goes
-dark, and the lantern's glow from the room below goes out. Then nothing moves but the red light;
-frost creeps over the blades, and there are stars through the iris. His breath comes back; he
-lifts a foot and steps up, and the step does not come down: he floats slowly up towards the
-iris. The camera is still until he starts for the post, and then pushes slowly in and up towards
-the iris, to the end.
+He looks down at the seed, hugs it tighter, turns to the post and walks two steps to it,
+squaring up to us again as he goes, his free paw swinging out and up at his side; it comes down
+flat on the glowing button, which flares white and goes out. The iris winds open and he looks
+up into it; the last air rushes past him and up and out, dust and all; he braces, both arms
+round the seed, as the gauge runs down to 00 and goes dark, and the lantern's glow from the room
+below goes out. Then nothing moves but the red light; frost creeps over the blades, and there
+are stars through the iris. His breath comes back; he lifts a foot and steps up, and the step
+does not come down: he floats slowly up towards the iris, leaning after his foot, looking down
+for the deck. The camera is still until the slap; then it lifts with the iris as it opens, the
+whole iris coming over him, and is still again by the silence, so that he rises into the frame.
 
 Cheats, as a cinema cheats. The iris's blades are set a third of a metre higher up its throat
 than the hatch has them, so that the helmet can hang over his head inside its mouth (the deck is
 too low under the hatch for a helmet over a panda). His paw cannot reach over his head, so the
 helmet has a pull tab, hanging from its rim to where his paw does reach; it winds back into the
 collar once the helmet is on. The gauge is the shot's own, hung under the hatch's ring where the
-camera sees it past the iris. The deck is too small to stand back far enough for the 35 mm the
-story asks for: the lens is a 22, kept low and level enough that the room does not bend. The
-drawing is just inside the frame's left edge, not out of it: the deck is too narrow to lose it
-and keep him, the helmet and the iris. A soft red fill, the colour of the room's red thrown
-back, comes from our side, so that his face reads in the dark.
+camera sees it past the iris and clear of his helmet. The deck is too small to stand back far
+enough for the 35 mm the story asks for: the lens is a 22, kept low and level enough that the
+room does not bend. The drawing is just inside the frame's left edge, not out of it: the deck
+is too narrow to lose it and keep him, the helmet and the iris. A soft red fill, the colour of
+the room's red thrown back, comes from our side, so that his face reads in the dark. The
+button is no higher than his paw, at his side, as far out as his short arm reaches: the
+helmet's collar sits on his shoulders, so his arm cannot go up past it, and a button higher up
+would be hidden by the collar. A red light from beyond the post, as from the alarm, edges his
+black arm against the dark as he slaps. From this low camera the visor's lower rim is seen
+across his mouth, so here the readout's bars are further out to either side, under his cheeks,
+and its words a little lower: bars under his mouth look like bared teeth.
 """
 import math
 
@@ -46,7 +54,7 @@ from ..sets import loft
 FRAMES = 165
 SET = "loft"
 CUES = {"sees": 0.000, "tug": 0.500, "jam": 1.167, "hop": 1.750, "pop": 2.000, "latch1": 2.167, "latch2": 2.333, "readout": 2.417, "turns": 3.333, "slap": 4.167, "silence": 5.208, "breath": 5.708, "step": 5.833}
-STILLS = (0.0, 0.42, 0.95, 1.15, 1.4, 1.9, 2.1, 2.45, 2.85, 3.55, 4.17, 4.6, 5.0, 5.5, 6.3, 6.8)
+STILLS = (0.0, 0.42, 0.95, 1.15, 1.4, 1.9, 2.1, 2.45, 2.96, 3.55, 4.04, 4.17, 4.6, 5.0, 5.5, 6.3, 6.8)
 
 DZ = loft.DZ
 ALARM = 2.875                                # how long the alarm has been on as the shot begins: since S07 f156
@@ -56,16 +64,17 @@ BURST = 3.125                                # and how long since the pane burst
 
 HOME = (0.345, 0.29, DZ)                     # where he stands, under the helmet, between the locker and the middle of the iris
 HOME_HEADING = -125.0                        # facing the camera: the drawing is on his left
-SLAP_HEADING = -105.0                        # turned to the post, as he walks to it and slaps it
+WALK_HEADING = -105.0                        # turned to the post, as he walks to it
+SLAP_HEADING = -118.0                        # and squared up to us again as he plants his feet and slaps it: his face towards us, and the slap out at his side
 STOP = (0.1035, 0.355, DZ)                   # two steps on, where he slaps the button and braces
-POST = (-0.235, -0.02)                       # the post with the big button, on the plate inside the yellow ring
-BUTTON = DZ + 0.6                            # how high the top of the button is: at his paw's height
+POST = (-0.266, -0.076)                      # the post with the big button, on the plate inside the yellow ring, at his free paw's side as he stops: as far as his arm reaches
+BUTTON = DZ + 0.45                           # how high the top of the button is: at his paw's height, and well under his collar, so that the slap is seen
 HUNG = (0.36, 0.31, DZ + 1.55)               # the middle of the helmet's bubble as it hangs in its bracket, just over his head
 HUNG_HEADING = -130.3                        # the way it faces: its visor and PAO towards the camera
 CHIN = 1.5                                   # how strongly the readout lights his face (watts): props.visor's own is for sunlight
 FILL = 18.0                                  # how strong the fill on his face is (watts)
 RAISE = 0.33                                 # how much higher up the throat the iris's blades are, for this shot (see the cheats)
-GAUGE = (0.84, -1.0, 3.86)                   # the middle of the gauge's face, hung under the hatch's ring beyond the iris
+GAUGE = (0.2, -1.3, 3.85)                    # the middle of the gauge's face, hung under the hatch's ring beyond the iris: to its right as we see it, clear of his helmet
 NOTE = loft.PLACES["note"]                   # the keepers' drawing on the locker: where his eyes are at the start
 
 # The pull tab: from a point on the helmet's rim, on the side of his free paw (in the helmet's
@@ -82,9 +91,14 @@ HANG = (4.0, 0.0, 0.0, 6.0, 0.0)             # hanging by his side
 UP = (128.0, 0.0, 0.0, 12.0, 0.0)            # up and out beside his head, where we see it: his paw 0.3 m out, 0.96 m up
 TUG = (128.0, -20.0, 0.0, 22.0, 0.0)         # pulling down on the tab, leant back: his paw 0.38 m out, under the tab
 WAVE = (62.0, 10.0, 0.0, 18.0, 0.0)          # out to the side, for balance, as he wriggles
-WIND = (120.0, -20.0, 0.0, 10.0, 0.0)        # swung up, to slap
-SLAP = (20.0, 80.0, 0.0, 10.0, 0.0)          # down on the button: his paw 0.48 m to his side and 0.23 forwards, 0.62 up
+WIND = (72.0, -22.0, 0.0, 26.0, 0.0)         # swung out to his side and up, to slap: under the collar's edge, which sits on his shoulders, and clear of the glass
+COCK = (80.0, -30.0, 0.0, 30.0, 0.0)         # and drawn a little further up and back, held for a moment before it comes down
+SLAP = (39.0, 5.0, 0.0, 10.0, 0.0)           # flat down on the button, at his side: found for his pose as it lands
+LIFT = (50.0, 8.0, 0.0, 14.0, 0.0)           # and lifted off it, clear of its rim, before it goes to the seed
 SQUEEZE = (-26.9, 66.5, 31.0, 18.0, 0.0)     # the far arm, hugging the seed tighter
+SWAY = (6.0, 2.0)                            # how far he sways away from the post as he winds up, and into it as he slaps (degrees)
+BUTTON_GLOWS = (2.0, 14.0)                   # how strongly the button glows as it waits, and as it flares when it is slapped
+KICK = 160.0                                 # how strong the red light is that picks out his black paw against the dark as he slaps (watts)
 
 
 def _ways(heading):
@@ -138,7 +152,7 @@ def _place(t):
     up, to go into his pose."""
     more = {}
     if t < WALK:
-        heading = moves.turned(HOME_HEADING, SLAP_HEADING, fx.smooth(t, CUES["turns"] + 0.18, 0.32))
+        heading = moves.turned(HOME_HEADING, WALK_HEADING, fx.smooth(t, CUES["turns"] + 0.18, 0.32))
         return HOME, heading, more
     walked = moves.walk([HOME[:2], STOP[:2]], t, starts=WALK, speed=1.15, eases=0.12)
     walked.pop("far")
@@ -149,8 +163,11 @@ def _place(t):
     stand = fx.smooth(t, ARRIVES, 0.3)
     for key, value in STANCE.items():
         walked[key] = mf.mix(walked[key], value, stand) if isinstance(value, tuple) else fx.mix(walked.get(key, 0.0), value, stand)
+    # Over his two steps he squares up to us again, to slap the button at his side: turned by the
+    # time his feet are down, so that his paw stays where it lands.
+    heading = moves.turned(WALK_HEADING, SLAP_HEADING, fx.smooth(t, WALK + 0.05, 0.3))
     if t < STEP:
-        return (at[0], at[1], DZ), SLAP_HEADING if math.dist(at[:2], STOP[:2]) < 1e-3 else heading, walked
+        return (at[0], at[1], DZ), heading, walked
     # He lifts a foot and steps, and does not come down: he goes up off the deck, slowly.
     step, far, up = _step(t)
     walked.update(step)
@@ -179,20 +196,23 @@ def _step(t):
         trail = fx.smooth(push, 0.0, 0.3)
         out["foot_l"] = mf.mix(STANCE["foot_l"], (0.0, 4.0, -20.0, -14.0, -5.0), trail)   # left behind, its toes pointing down
         out["squash"] = -0.04 * math.exp(-push / 0.25)                                     # drawn out as he leaves the deck
+        out["tip"] += 6.0 * fx.smooth(push, 0.1, 0.5)                                      # and leaning after the foot, to see where the deck went
     return out, 0.14 * fx.smooth(t, STEP + 0.2, 1.0), up
 
 
 # ---------------------------------------------------------------- his pose
 
 def _paw(t):
-    """His free arm."""
+    """His free arm. Each move eases in and out but the slap itself, which only speeds up, all
+    the way down, and stops dead on the button."""
     keys = [(0.00, HANG), (0.50, HANG), (0.66, UP), (0.70, mf.mix(UP, TUG, 0.4)), (0.82, UP), (0.90, TUG), (LETGO, TUG),
             (JAM + 0.04, mf.mix(TUG, WAVE, 0.6)), (JAM + 0.2, WAVE), (CUES["hop"], WAVE), (POP + 0.3, HANG),
-            (WALK + 0.05, HANG), (WALK + 0.2, WIND), (SLAP_AT - 0.03, mf.mix(WIND, SLAP, 0.7)), (SLAP_AT, SLAP), (SLAP_AT + 0.12, SLAP),
-            (SLAP_AT + 0.4, CHEST), (FRAMES / 24.0, CHEST)]
+            (WALK - 0.05, HANG), (SLAP_AT - 0.17, WIND), (SLAP_AT - 0.085, COCK), (SLAP_AT, SLAP), (SLAP_AT + 0.15, SLAP),
+            (SLAP_AT + 0.25, LIFT), (SLAP_AT + 0.5, CHEST), (FRAMES / 24.0, CHEST)]
     for (a, p), (b, q) in zip(keys, keys[1:]):
         if t <= b:
-            return mf.mix(p, q, fx.smooth(t, a, max(b - a, 1e-6)))
+            u = min(1.0, max(0.0, (t - a) / max(b - a, 1e-6)))
+            return mf.mix(p, q, u * u if q is SLAP and p is COCK else u * u * (3.0 - 2.0 * u))
     return keys[-1][1]
 
 
@@ -211,18 +231,21 @@ def act(t):
 
     # Where he looks: at the drawing; up to the helmet and his name on it; ahead, as it pops on;
     # down at the readout as it wakes, his eyes more than his head, and ahead again for the
-    # breath; at the seed; at the button; and up through the iris as it opens, at the stars,
-    # straight up, so that his face stays towards us: his eyes do most of it. His eyes go first
-    # each time, and his head after. (Each: where, when, how long, and how much is his head's.)
+    # breath; at the seed; at the button, his eyes more than his head, so that his face stays
+    # towards us; and up through the iris as it opens, at the stars, straight up: his eyes do
+    # most of that too. Then, as his step does not come down, down at the deck where it should
+    # have landed, and stays there as he rises. His eyes go first each time, and his head after.
+    # (Each: where, when, how long, and how much is his head's.)
     name = tuple(_from(HUNG, HUNG_HEADING, 0.0, -0.41, -0.27))
     ahead = tuple(_from(at, heading, 0.0, -1.5, 0.75))
     readout = tuple(_from(at, heading, 0.0, -0.9, 0.35))
     seed = tuple(_from(at, heading, 0.0, -0.34, 0.45))
     button = (POST[0], POST[1], BUTTON)
     sky = tuple(_from(at, heading, 0.0, -0.5, loft.SPACE - DZ))
+    deck = tuple(_from((at[0], at[1], DZ), heading, 0.0, -1.0, 0.0))
     looks = [(NOTE, 0.0, 0.0, 0.55), (name, 0.22, 0.45, 0.55), (ahead, POP - 0.05, 0.3, 0.55), (readout, CUES["readout"] - 0.04, 0.2, 0.3),
-             (ahead, CUES["readout"] + 0.3, 0.3, 0.55), (seed, CUES["turns"], 0.35, 0.55), (button, CUES["turns"] + 0.35, 0.3, 0.55),
-             (sky, OPENS + 0.15, 0.5, 0.1)]
+             (ahead, CUES["readout"] + 0.3, 0.3, 0.55), (seed, CUES["turns"], 0.35, 0.55), (button, CUES["turns"] + 0.35, 0.3, 0.25),
+             (sky, OPENS + 0.15, 0.5, 0.1), (deck, STEP + 0.35, 0.4, 0.3)]
     where = _seen(pose, looks[0][0], looks[0][3])
     for target, when, takes, share in looks[1:]:
         there = _seen(pose, target, share)
@@ -236,12 +259,21 @@ def act(t):
     pose["tip"] = pose.get("tip", 0.0) - 9.0 * pulls
     pose["lean"] = pose.get("lean", 0.0) + 5.0 * fx.smooth(t, 0.5, 0.2) * (1.0 - fx.smooth(t, LETGO, 0.1))
     pose["squash"] = pose.get("squash", 0.0) - 0.05 * fx.smooth(t, 0.55, 0.15) * (1.0 - fx.smooth(t, LETGO, 0.08))
-    # (He holds the brace, a little eased, through the silence, and lets it go as his breath
-    # comes back and he steps.)
-    brace = fx.smooth(t, OPENS, 0.25) * (1.0 - 0.35 * fx.smooth(t, SILENCE, 0.6)) * (1.0 - fx.smooth(t, CUES["breath"], STEP + 0.2 - CUES["breath"]))
+    # (He braces as his paw leaves the button, as the rush reaches him; holds it, a little eased,
+    # through the silence, and lets it go as his breath comes back and he steps.)
+    brace = fx.smooth(t, SLAP_AT + 0.15, 0.3) * (1.0 - 0.35 * fx.smooth(t, SILENCE, 0.6)) * (1.0 - fx.smooth(t, CUES["breath"], STEP + 0.2 - CUES["breath"]))
     pose["crouch"] = pose.get("crouch", 0.0) + 12.0 * brace
     pose["tip"] = pose.get("tip", 0.0) - 7.0 * brace
     pose["bow"] = pose.get("bow", 0.0) + 6.0 * mf.bump(t, CUES["turns"] + 0.05, 0.55)
+    # The slap: he sways away from the post as he winds up, and into it as his paw comes down;
+    # it lands with a jolt that goes through him, and his head and body dip with it.
+    away = fx.smooth(t, WALK, SLAP_AT - 0.17 - WALK) * (1.0 - fx.smooth(t, SLAP_AT - 0.085, 0.085))
+    into = fx.smooth(t, SLAP_AT - 0.085, 0.085) * (1.0 - fx.smooth(t, SLAP_AT + 0.15, 0.3))
+    pose["sway"] = pose.get("sway", 0.0) - SWAY[0] * away + SWAY[1] * into
+    jolt = mf.bump(t, SLAP_AT, 0.2)
+    pose["crouch"] += 4.0 * jolt
+    pose["squash"] = pose.get("squash", 0.0) + 0.02 * jolt
+    pose["head_nod"] += 5.0 * jolt
 
     # The crouch and the little hop that pops the helmet down: it seats as he springs up, the
     # helmet left behind by him for a moment, and he comes down slowly, as the Moon lets him.
@@ -260,10 +292,13 @@ def act(t):
 
     # His face.
     tugging = fx.smooth(t, 0.6, 0.12) * (1.0 - fx.smooth(t, LETGO, 0.04))
-    wonder = (1.0 - fx.smooth(t, 0.45, 0.2)) + fx.smooth(t, POP + 0.1, 0.2) * (1.0 - fx.smooth(t, CUES["turns"], 0.3))
+    # (As his step does not come down, the awe gives way to wonder: his mouth half closes, and his
+    # eyes go wide at the deck going away under him.)
+    floats = fx.smooth(t, STEP + 0.4, 0.4)
+    wonder = (1.0 - fx.smooth(t, 0.45, 0.2)) + fx.smooth(t, POP + 0.1, 0.2) * (1.0 - fx.smooth(t, CUES["turns"], 0.3)) + 0.7 * floats
     resolve = fx.smooth(t, CUES["turns"] + 0.2, 0.3) * (1.0 - fx.smooth(t, OPENS, 0.15))
     bracing = fx.smooth(t, OPENS, 0.15) * (1.0 - fx.smooth(t, SILENCE + 0.2, 0.4))
-    awe = fx.smooth(t, SILENCE + 0.3, 0.6)
+    awe = fx.smooth(t, SILENCE + 0.3, 0.6) * (1.0 - 0.6 * floats)
     pose = moves.face(pose, "resolve", 0.6 * fx.smooth(t, 0.4, 0.2) * (1.0 - tugging))
     pose = moves.face(pose, "wonder", min(1.0, wonder))
     pose = moves.face(pose, "effort", tugging + 0.8 * bracing)
@@ -290,12 +325,18 @@ def act(t):
 # ---------------------------------------------------------------- the camera
 
 CAM_AT, CAM_LOOK, LENS = (-1.6, 1.62, 2.62), (0.25, -0.05, 3.4), 22.0
-PUSH_AT, PUSH_LOOK = (-1.35, 1.45, 3.05), (0.05, 0.15, 4.0)    # in, and up nearer his eyes as he rises: so that the collar does not hide his face
+RISEN_AT, RISEN_LOOK = (-1.6, 1.62, 3.0), (0.2, 0.0, 3.95)    # risen nearly to his eyes, and tilted up: the whole iris over him, and room for him to rise into
+RISES = (SLAP_AT + 0.04, 1.1)                                  # when the camera starts to rise (just after the slap), and how long it takes: it is still by the silence
 
 
 def camera(t):
-    k = fx.smooth(t, WALK, FRAMES / 24.0 - WALK)                         # from his first step to the last frame
-    return dict(at=fx.mix(CAM_AT, PUSH_AT, k), look=fx.mix(CAM_LOOK, PUSH_LOOK, k), lens=LENS)
+    # Still while he slaps the button; then it lifts with the iris as it opens, the last air
+    # going up past it: off at once, as if the roar took it, and slowing, so that the iris is
+    # over him while it opens; and still again for the silence, so that when he floats up
+    # nothing else moves.
+    u = min(1.0, max(0.0, (t - RISES[0]) / RISES[1]))
+    k = 1.0 - (1.0 - u) ** 2
+    return dict(at=fx.mix(CAM_AT, RISEN_AT, k), look=fx.mix(CAM_LOOK, RISEN_LOOK, k), lens=LENS)
 
 
 # ---------------------------------------------------------------- the dress
@@ -324,6 +365,9 @@ def _bracket(stage):
     # A soft fill from our side, low, of the red the room throws about: so that his face reads.
     # Not seen in the visor: there it would be a white square over his eyes.
     loft._unseen(stage.panel(at=(-1.0, 1.45, 3.1), look=(HOME[0], HOME[1], DZ + 0.9), strength=FILL, colour="#ff9484", size=1.2, name="HelmetFill"), glints=False)
+    # And a red light from beyond the post, as from the alarm's beacon there, low over the deck's
+    # edge: it edges his black arm and paw in red against the dark as he slaps the button.
+    loft._unseen(stage.spot(at=(0.45, -1.2, 3.45), look=(POST[0] - 0.02, POST[1] + 0.06, BUTTON + 0.2), strength=KICK, colour="#ff6a4a", cone=34.0, edge=0.5, size=0.15, name="HelmetKick"), glints=False)
     return lamp, light
 
 
@@ -353,7 +397,12 @@ def _post(stage):
     can("helmet_post", 0.035, DZ, BUTTON - 0.05, dark)
     can("helmet_post_foot", 0.09, DZ, DZ + 0.025, dark)
     can("helmet_post_box", 0.075, BUTTON - 0.08, BUTTON - 0.03, dark)
-    return can("helmet_button", 0.07, BUTTON - 0.03, BUTTON, yellow)
+    can("helmet_button", 0.07, BUTTON - 0.03, BUTTON, yellow)
+    # Its lit top, and the light it throws up on what comes down on it: his paw.
+    flash = stage.glow("helmet_button_flash", "#fff2b0", 0.0, lights=False)
+    can("helmet_button_lit", 0.064, BUTTON - 0.002, BUTTON + 0.002, flash)
+    lamp = loft._unseen(stage.lamp(at=(POST[0], POST[1], BUTTON + 0.035), strength=0.0, colour="#ffd76a", size=0.05, name="HelmetButtonLight"))
+    return flash, lamp
 
 
 def _gauge(stage):
@@ -367,6 +416,10 @@ def _gauge(stage):
     corners = [GAUGE + face * d + side * x + up * y for d in (-0.03, 0.0) for x, y in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
     tris = [(4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
     stage.shape("helmet_gauge_plate", np.array(corners), np.array(tris), material=dark)
+    # Its hanger: two rods up from its top corners to the hatch's plate.
+    for x in (-0.18, 0.18):
+        foot = np.asarray(GAUGE, float) - face * 0.015 + side * x + up * (h / 2)
+        stage.shape("helmet_gauge_rod_%s" % ("l" if x < 0 else "r"), *props._tube([foot, (foot[0], foot[1], loft.HZ + 0.02)], 0.008, 6), material=dark)
     glow = stage.glow("helmet_gauge_glow", world.CYAN, 2.5, lights=False)
     yaw = math.degrees(math.atan2(face[1], face[0])) + 90.0
     tilt = math.degrees(math.asin(max(-1.0, min(1.0, face[2]))))
@@ -480,8 +533,30 @@ def _breath(t):
     that blooms and clears; and a small one as his breathing comes back after the silence."""
     out, gone = fx.smooth(t, 2.75, 0.2), fx.smooth(t, 2.95, 0.4)
     small, small_gone = fx.smooth(t, CUES["breath"] + 0.02, 0.15), fx.smooth(t, CUES["breath"] + 0.2, 0.4)
-    reach = max(0.04 + 0.16 * out * (1.0 - 0.75 * gone), 0.04 + 0.1 * small * (1.0 - 0.7 * small_gone))
-    return reach, max(0.65 * out * (1.0 - gone), 0.45 * small * (1.0 - small_gone))
+    reach = max(0.04 + 0.24 * out * (1.0 - 0.75 * gone), 0.04 + 0.12 * small * (1.0 - 0.7 * small_gone))
+    return reach, max(0.85 * out * (1.0 - gone), 0.5 * small * (1.0 - small_gone))
+
+
+READOUT_BARS = (26.0, 50.0, 5)               # the readout's bars in this shot: from how far round either side of the middle, to how far, and how many a side
+
+
+def _readout_arc():
+    """The readout's arc of bars, as props.visor draws it but further out to either side, under
+    his cheeks, with the middle left to its words. From this low camera the visor's lower rim is
+    seen across his mouth, and bars there look like bared teeth."""
+    r, z = props.READOUT["radius"], props.READOUT["z"]
+    first, last, n = READOUT_BARS
+    corners, tris = [], []
+    for side in (-1, 1):
+        for i in range(n):
+            a = math.radians(side * (first + (last - first) * i / (n - 1)))
+            u = np.array([math.cos(a), math.sin(a), 0.0])              # along the arc
+            at = np.array([r * math.sin(a), -r * math.cos(a), z + 0.012 * (i / (n - 1)) ** 2])
+            w, h = 0.0085, 0.016 - 0.005 * i / (n - 1)
+            k = len(corners)
+            corners += [at - u * w / 2 + [0, 0, -h / 2], at + u * w / 2 + [0, 0, -h / 2], at + u * w / 2 + [0, 0, h / 2], at - u * w / 2 + [0, 0, h / 2]]
+            tris += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+    return np.array(corners), np.array(tris)
 
 
 MOTES = 360                                  # dust streaming past, towards the broken corner; then up and out at the iris
@@ -517,13 +592,16 @@ def dress(stage):
     from mathutils import Vector
     kept = stage.kept["set"]
     helm = kept["helmet"]
+    # The readout's words a little lower on the visor's rim than props.helmet has them, under
+    # his chin, for the same reason as its bars are further out (see _readout_arc).
+    helm["words"].location = (0.0, -props.READOUT["radius"] + 0.004, props.READOUT["z"] - 0.016)
     # The blades higher up the throat (see the cheats): they hang from the hatch, which is
     # turned over, so the way up is found through it.
     for blade, _ in kept["blades"]:
         to_world = (blade.parent.matrix_world @ blade.matrix_parent_inverse).to_3x3()
         blade.location = blade.location + to_world.inverted() @ Vector((0.0, 0.0, RAISE))
     lamp, light = _bracket(stage)
-    _post(stage)
+    flash = _post(stage)
     gauge = _gauge(stage)
     _tab(stage, helm)
     levers = _levers(stage, helm)
@@ -535,7 +613,7 @@ def dress(stage):
     frost = bpy.data.materials["iris_blade"].node_tree.nodes["Principled BSDF"]
     frost.inputs["Sheen Tint"].default_value = (0.85, 0.93, 1.0, 1.0)
     frost.inputs["Sheen Roughness"].default_value = 0.35
-    stage.kept["shot"] = dict(helm=helm, seed=kept["capsule"], lamp=lamp, light=light, gauge=gauge, levers=levers, fog=fog, frost=frost)
+    stage.kept["shot"] = dict(helm=helm, seed=kept["capsule"], lamp=lamp, light=light, gauge=gauge, levers=levers, fog=fog, frost=frost, flash=flash)
 
 
 # ---------------------------------------------------------------- each frame
@@ -656,6 +734,7 @@ def tick(stage, t):
     wake = t - CUES["readout"]
     k = 0.0 if wake < 0 else (1.0, 0.15, 1.0, 0.5, 1.0)[min(4, int(wake * 24.0))]
     props.visor(stage, s["helm"], k=k, text="O2 100")
+    stage.shape("helmet_readout_arc", *_readout_arc())
     stage.lit(s["helm"]["chin"], CHIN * k)                              # in the dark, it is the light on his face
     reach, thick = _breath(t)
     fog, m = s["fog"]
@@ -672,8 +751,16 @@ def tick(stage, t):
     stage.hide(stage.thing("helmet_gauge_name"), dark)
     stage.glows(s["gauge"], 2.5 * (1.0 if count != "00" else 0.6 + 0.4 * fx.pulse(t, every=0.25, on=0.5, soft=0.02)))
 
-    # The button goes down as he slaps it.
-    press = 0.012 * mf.bump(t, SLAP_AT - 0.02, 0.25)
-    stage.thing("helmet_button").location = (0.0, 0.0, -press)
+    # The button goes down as his paw lands on it, stays down under it, and comes up as he lets
+    # go. It glows, waiting, until it is slapped; then it flares white-hot, and goes out: the
+    # airlock has heard him.
+    press = 0.015 * fx.smooth(t, SLAP_AT - 1.0 / 24.0, 1.0 / 24.0) * (1.0 - fx.smooth(t, SLAP_AT + 0.2, 0.15))
+    for name in ("helmet_button", "helmet_button_lit"):
+        stage.thing(name).location = (0.0, 0.0, -press)
+    lit = BUTTON_GLOWS[0] if t < SLAP_AT - 0.5 / 24.0 else BUTTON_GLOWS[1] * math.exp(-(t - SLAP_AT) / 0.2)
+    flash, lamp = s["flash"]
+    stage.glows(flash, lit)
+    stage.hide(stage.thing("helmet_button_lit"), lit < 0.05)
+    stage.lit(lamp, lit)
     # Frost creeps over the blades in the cold, once the air has gone.
     s["frost"].inputs["Sheen Weight"].default_value = 0.9 * fx.smooth(t, SILENCE - 0.1, 1.5)

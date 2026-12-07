@@ -12,7 +12,8 @@ mouth wide over it, his breath rolling over the frosted glass, his eyes half shu
 
 The lantern hangs outside the round window, behind the camera, as the set has it: its swing is
 seen as its gold sliding over him (the set's key light is swung with it). The capsule stands at
-the near edge of its table, not in its middle as the set has it, so that his short arms reach it.
+the near edge of its table, not in its middle as the set has it, so that his short arms reach it,
+and at his right hand, so that it stands beside his face and not in front of his mouth.
 """
 import math
 
@@ -31,8 +32,13 @@ STILLS = (0.1, 0.5, 0.8, 1.4, 1.95, 2.4, 2.75, 3.1, 3.6)
 
 # ---------------------------------------------------------------- where he is, and the camera
 
-HERE = np.array(loft.PLACES["capsule"]["at"], float)        # behind the capsule's table
 HEADING = -60.0                                             # square on to the camera, as VIEWS["hug"] has him
+# He stands a little to his left of the set's mark behind the capsule's table (to our right),
+# and the capsule at his right hand: so that in the picture it stands beside his face, low,
+# and not in front of his mouth, where its little hanger read as a baby's bottle at his lips.
+# The camera is set from his mark, so it moves with him.
+ASIDE = 0.2
+HERE = np.array(loft.PLACES["capsule"]["at"], float) + ASIDE * np.array([math.cos(math.radians(HEADING)), math.sin(math.radians(HEADING)), 0.0])
 FORWARD = np.array([math.sin(math.radians(HEADING)), -math.cos(math.radians(HEADING)), 0.0])
 _hug = np.array(loft.VIEWS["hug"]["at"], float) - HERE
 AXIS = np.array([_hug[0], _hug[1], 0.0]) / math.hypot(_hug[0], _hug[1])   # from him to the camera, level
@@ -65,26 +71,42 @@ def hug(tau, focus=None):
     return dict(at=tuple(at), look=tuple(look), lens=LENS, focus=tuple(eyes if focus is None else focus), blur=BLUR)
 
 
+def behind(t):
+    """How far behind his mark he stands: a stride, as he comes up the last step; then on it;
+    then STEP, as he steps back from the table with the capsule."""
+    return 0.12 * (1.0 - fx.smooth(t, 0.05, 0.5)) + STEP * fx.smooth(t, CUES["lifts"] + 0.36, 0.38)
+
+
 def camera(t):
-    return hug(t)
+    # Focused on his eyes, wherever he stands.
+    return hug(t, focus=tuple(own(0.0, behind(t) - EYES[0], EYES[1])))
 
 
 # ---------------------------------------------------------------- the capsule on its table
 
 # Where it stands: near the edge of its table nearest him (the table's middle is 0.52 m in
-# front of him, past the reach of his short arms), turned as he is, so that its readout faces
-# him. His muzzle reaches further forward than his paws do, and the capsule's ring is as high
-# as his mouth: so wherever he stands to it, he must keep his chin up to stay off its glass.
-TABLE = (0.02, -0.44)
-UP_AT = (0.0, -0.37, 0.64)          # the middle of his paws as he holds it up under his chin: its foot 3 cm off the table
+# front of him, past the reach of his short arms) and at his right hand, 0.1 m from the
+# table's middle, turned as he is, so that its readout faces him. It stands as high as his
+# nose: in front of him, from this low camera, it would hide his mouth.
+TABLE = (-0.19, -0.43)
+# The middle of his paws as he holds it up under his chin, from his feet: its top a paw's width
+# under his open mouth (held higher, its little hanger was in his mouth, and it read as a
+# baby's bottle). He steps back from the table with it, STEP, so that it clears the table's
+# edge and he can hold it so low.
+UP_AT = (0.0, -0.36, 0.58)
+STEP = 0.08
+LIFT_AT = (-0.1, -0.39, 0.72)       # on the way up: lifted well clear of the table first
 
-# His arms, found with the model's own reach (mf.reach) for his paws at the glass. Each is
-# (raised, forward, across, bent, rolled); none bends past 26.
-REACH = dict(arm_l=(28.88, 83.94, 79.0, 20.0, 0.0), arm_r=(31.25, 83.5, 75.5, 20.0, 0.0))    # on it at the table, bowed 10
-OUT = dict(arm_l=(8.88, 59.0, 57.94, 20.0, 0.0), arm_r=(12.25, 56.38, 54.0, 20.0, 0.0))      # on the way to it, bowed 5
-UP = dict(arm_l=(31.06, 61.0, 75.0, 26.0, 0.0), arm_r=(31.06, 61.0, 75.0, 26.0, 0.0))        # up under his chin (UP_AT), leaning back 2
+# His arms, found with the model's own reach (mf.reach) for his paws either side of the glass,
+# started from the arms the shot had when the capsule stood in front of him. Each is (raised,
+# forward, across, bent, rolled); none bends past 26.
+REACH = dict(arm_l=(39.88, 86.38, 75.0, 20.0, 0.0), arm_r=(22.38, 91.44, 83.5, 20.0, 0.0))    # on it at the table, bowed 14 and turned 18 to it
+OUT = dict(arm_l=(25.76, 66.5, 45.94, 20.0, 0.0), arm_r=(5.5, 75.94, 70.0, 20.0, 0.0))       # on the way to it, open wide, bowed 8 and turned 14
+LIFT = dict(arm_l=(34.69, 99.44, 79.0, 20.0, 0.0), arm_r=(27.13, 99.31, 83.5, 20.0, 0.0))    # lifting it (LIFT_AT), bowed 6 and turned 10
+UP = dict(arm_l=(19.62, 49.37, 67.0, 26.0, 0.0), arm_r=(19.62, 49.37, 67.0, 26.0, 0.0))      # up under his chin (UP_AT), leaning back 2
 SEED_ON_TABLE = own(TABLE[0], TABLE[1], loft.STAND[2] + props.SEED)
-SEED_HELD = own(UP_AT[0], UP_AT[1], UP_AT[2] - props.GRIP + props.SEED)
+SEED_LIFTED = own(LIFT_AT[0], LIFT_AT[1], LIFT_AT[2] - props.GRIP + props.SEED)
+SEED_HELD = own(UP_AT[0], UP_AT[1] + STEP, UP_AT[2] - props.GRIP + props.SEED)
 
 
 def on_table(stage, capsule):
@@ -176,12 +198,14 @@ def breath(stage, t, start, n=16, seed=3):
     if not alive.any():
         loft._nothing(stage, "CapsuleBreath")
         return
-    way = ahead[None, :] * rng.uniform(0.2, 0.4, (n, 1)) + np.array([0.0, 0.0, -0.3]) + rng.normal(0.0, 0.1, (n, 3))
+    # Out and down, to the capsule's top a paw's width below his mouth, and on down its glass.
+    way = ahead[None, :] * rng.uniform(0.35, 0.55, (n, 1)) + np.array([0.0, 0.0, -0.45]) + rng.normal(0.0, 0.08, (n, 3))
     slows = (1.0 - np.exp(-2.2 * age)) / 2.2
-    # Born just out of his mouth, not in it, and so thin that the glass shows through it.
-    at = lips + ahead * 0.04 + way * slows[:, None] + np.array([0.0, 0.0, 0.05]) * age[:, None] ** 2
+    at = lips + ahead * 0.03 + way * slows[:, None] + np.array([0.0, 0.0, 0.04]) * age[:, None] ** 2
     size = 0.03 + 0.08 * np.sqrt(age)
-    thick = 0.17 * np.clip(age / 0.15, 0.0, 1.0) * np.clip(1.0 - age / 1.2, 0.0, 1.0) ** 1.5
+    # Unseen until it is clear of his mouth (thick there, it read as something in his mouth),
+    # and so thin that the glass shows through it.
+    thick = 0.13 * np.clip((age - 0.1) / 0.3, 0.0, 1.0) * np.clip(1.0 - age / 1.2, 0.0, 1.0) ** 1.5
     loft._streaks(stage, "CapsuleBreath", at[alive], size[alive], way[alive], 1.3, thick[alive])
 
 
@@ -194,8 +218,9 @@ def pant(t, amount):
         return {}
     beat = math.sin(2 * math.pi * 2.7 * t)
     flop = math.sin(2 * math.pi * 2.7 * t - 0.9)
-    return dict(breath=amount * (0.6 + 0.6 * beat), plump=amount * 0.03 * beat, mouth=amount * (0.3 + 0.1 * beat),
-                head_nod=amount * 2.0 * beat, squash=amount * 0.012 * beat, ears=((amount * 7.0 * flop, amount * 5.0 * flop), (amount * 6.0 * flop, amount * 6.0 * flop)))
+    # Big enough to read on a phone: the mouth well open, the chest and head heaving with it.
+    return dict(breath=amount * (0.8 + 0.8 * beat), plump=amount * 0.04 * beat, mouth=amount * (0.42 + 0.14 * beat),
+                head_nod=amount * 3.0 * beat, squash=amount * 0.016 * beat, ears=((amount * 9.0 * flop, amount * 6.0 * flop), (amount * 8.0 * flop, amount * 7.0 * flop)))
 
 
 def _add(pose, more):
@@ -221,27 +246,37 @@ def gaze(pose, target, head=0.3, most=4.0):
 def act(t):
     sees, sniff, smack, lifts, mouth = CUES["sees"], CUES["sniff"], CUES["smack"], CUES["lifts"], CUES["mouth"]
 
-    # He comes up the last step into the light: from a crouch a stride back from his mark, his
-    # head low behind the capsule, he straightens and steps up to the table.
+    # He comes up the last step into the light: from a crouch a stride back from his mark, bent
+    # double, his head low behind the table, he straightens and steps up to it.
     up = fx.smooth(t, 0.0, 0.62)
-    step = fx.smooth(t, 0.05, 0.5)
-    pose = dict(at=tuple(own(0.0, 0.12 * (1.0 - step), 0.0)), heading=HEADING)
-    pose.update(crouch=20.0 * (1.0 - up), bow=7.0 * (1.0 - up), head_nod=9.0 * (1.0 - up))
+    pose = dict(at=tuple(own(0.0, behind(t), 0.0)), heading=HEADING)
+    pose.update(crouch=30.0 * (1.0 - up), bow=12.0 * (1.0 - up), head_nod=12.0 * (1.0 - up))
 
     # Panting, hard; stopped dead as he sees it; then soft, under his breath, until he lifts it.
     hard = 1.0 - fx.smooth(t, sees - 0.04, 0.12)
     soft = 0.3 * fx.smooth(t, sees + 0.35, 0.3) * (1.0 - fx.smooth(t, lifts - 0.1, 0.15))
     _add(pose, pant(t, hard + soft))
 
-    # Where he looks: down while he pants; then at the seed, his chin up and his eyes down on it,
-    # following it as he lifts it.
-    at_seed = fx.smooth(t, sees - 0.06, 0.12)
-    raise_ = fx.smooth(t, lifts + 0.3, 0.45)
-    seed = SEED_ON_TABLE + (SEED_HELD - SEED_ON_TABLE) * raise_
-    seen = gaze(pose, seed)
-    pose["head_yaw"] = seen["head_yaw"] * at_seed
-    pose["head_nod"] += seen["head_nod"] * at_seed
-    pose["look"] = (seen["look"][0] * at_seed, -0.6 * (1.0 - at_seed) + seen["look"][1] * at_seed)
+    # He turns to it, at his right hand: his body as he leans in to sniff, and more as he
+    # reaches for it; and back square to us as he brings it up under his chin.
+    reach = fx.smooth(t, lifts + 0.05, 0.2)
+    lift = fx.smooth(t, lifts + 0.24, 0.22)
+    raise_ = fx.smooth(t, lifts + 0.42, 0.33)
+    lean = fx.smooth(t, sniff - 0.1, 0.3) * (1.0 - fx.smooth(t, lifts, 0.2))
+    pose["twist"] = -(8.0 * fx.smooth(t, sniff - 0.15, 0.35) + 10.0 * reach) * (1.0 - lift) - 10.0 * lift * (1.0 - raise_)
+
+    # Where he looks: down and away while he pants (not up at this low camera, which reads as
+    # at us); then at the seed, his eyes first as its glow catches them and his head after; his
+    # nose down to it as he sniffs; and following it up as he lifts it.
+    eyes_on = fx.smooth(t, sees - 0.05, 0.1)
+    head_on = fx.smooth(t, sees, 0.3)
+    seed = SEED_ON_TABLE + (SEED_LIFTED - SEED_ON_TABLE) * lift + (SEED_HELD - SEED_LIFTED) * raise_
+    watch, nose = gaze(pose, seed), gaze(pose, seed, head=0.75, most=14.0)
+    seen = {key: fx.mix(watch[key], nose[key], lean) for key in watch}
+    # Its twist turns his head with it: his neck takes it back.
+    pose["head_yaw"] = 8.0 * (1.0 - head_on) + (seen["head_yaw"] - pose["twist"]) * head_on
+    pose["head_nod"] += seen["head_nod"] * head_on
+    pose["look"] = fx.mix((0.7, -0.8), seen["look"], eyes_on)
 
     # His face: wonder at the seed, then hungry, until his mouth opens over it.
     wide = fx.smooth(t, sees, 0.3)
@@ -255,35 +290,36 @@ def act(t):
     pose["pupil"] = 1.0 + 0.55 * wide - 0.15 * fx.smooth(t, mouth, 0.4)
     _add(pose, dict(ears=((-10.0 * wide, -8.0 * wide), (-10.0 * wide, -8.0 * wide))))
 
-    # He leans in and sniffs, his chin up over it: three quick sniffs, his nose twitching up.
-    lean = fx.smooth(t, sniff - 0.1, 0.3) * (1.0 - fx.smooth(t, lifts, 0.2))
-    pose["bow"] += 4.0 * lean
-    pose["head_nod"] -= 6.0 * lean
+    # He leans in to it, his nose down to its glass, and sniffs: three quick sniffs, his nose
+    # twitching up and his chest filling with each.
+    pose["bow"] += 6.0 * lean
     sniffs = mf.hold(t, sniff, smack - 0.08, 0.06)
-    pose["head_nod"] -= sniffs * 1.6 * max(0.0, math.sin(2 * math.pi * 5.0 * (t - sniff)))
-    pose["head_squash"] = 0.02 * sniffs * math.sin(2 * math.pi * 5.0 * (t - sniff))
+    wave = math.sin(2 * math.pi * 5.0 * (t - sniff))
+    pose["head_nod"] -= sniffs * 3.0 * max(0.0, wave)
+    pose["head_squash"] = 0.03 * sniffs * wave
+    pose["breath"] = pose.get("breath", 0.0) + 0.3 * sniffs * max(0.0, wave)
 
     # A lip smack: his chin comes up off the glass, his mouth opens a little and shuts with a
     # snap; his head bobs up with it.
     snap = smack + 0.16
     opens = mf.bump(t, smack - 0.02, 0.18)
     pose["head_nod"] -= 7.0 * mf.hold(t, smack - 0.12, snap + 0.1, 0.12)
-    pose["mouth"] = pose.get("mouth", 0.0) + 0.3 * opens
+    pose["mouth"] = pose.get("mouth", 0.0) + 0.4 * opens
     pose["head_squash"] += 0.05 * mf.kick(t, snap, 14.0)
     pose["head_nod"] -= 3.0 * mf.kick(t, snap, 10.0)
 
-    # The lift: his paws go out to the capsule and close on it, his chin up over it as he bends;
-    # he lifts it off the table and brings it up under his chin, leaning back, his head tipped
-    # back.
+    # The lift: his paws open wide and go out to the capsule, and close on it either side of its
+    # glass as he bends and turns to it, his chin up a little so we keep his face; he lifts it
+    # well clear of the table, and brings it in and up under his chin, leaning back, his head
+    # tipped back.
     out = fx.smooth(t, lifts - 0.02, 0.12)
-    reach = fx.smooth(t, lifts + 0.05, 0.2)
     arms = {}
     for side in ("arm_l", "arm_r"):
         a = mf.mix(mf.mix(mf.REST, OUT[side], out), REACH[side], reach)
-        arms[side] = mf.mix(a, UP[side], raise_)
+        arms[side] = mf.mix(mf.mix(a, LIFT[side], lift), UP[side], raise_)
     pose.update(arms)
-    pose["bow"] += 5.0 * out + 5.0 * reach - 12.0 * raise_
-    pose["head_nod"] -= 20.0 * out * (1.0 - raise_)
+    pose["bow"] += 8.0 * out + 6.0 * reach - 8.0 * lift - 8.0 * raise_
+    pose["head_nod"] -= 6.0 * out * (1.0 - raise_)
     back = fx.smooth(t, lifts + 0.3, 0.4)
     pose["head_nod"] -= 20.0 * back
 

@@ -14,7 +14,8 @@ towards the hatch: here a riveted steel plate is put behind the drawing, so that
 frame round it. The drawing's own copy, with its loose corner, stands in for the set's, which is
 flat. The lamps that wash it are this shot's own, where they fall best: the bracket's cyan from
 above, to our right, where the helmet hangs in the next shot, and the beam that throws the
-helmet's shadow, low on the same side. The shadow is thrown by a helmet-shaped cut-out smaller
+helmet's shadow, low on the same side; and a soft warm fill from our side, which nothing in the
+room would give, so that the crayon's colours read through the red. The shadow is thrown by a helmet-shaped cut-out smaller
 than the helmet, on its arm, which the camera does not see: the helmet's own would be bigger than
 the paper. The room's mist, dust and beams, none of which this frame sees, are taken out.
 """
@@ -60,6 +61,12 @@ def _place(across, up, out=0.0):
 
 CYAN = _place(0.3, 0.42, 0.5)                # the bracket's lamp, as this shot has it
 BEAM = _place(0.75, -0.35, 1.5)              # and the beam that throws the helmet's shadow
+# A soft warm light on the paper from our side, a little above and to our left, as a cinema lights
+# an insert: so that its four crayon colours (the blue Earth, the green shoot, the grey pod, its
+# yellow lamp) read through the red all through the shot, and the red washes over them.
+FILL_AT = _place(-0.3, 0.35, 0.95)
+FILL = 5.0                                   # watts
+RED = (8.0, 22.0)                            # the red that throbs on the paper: so much always, and so much more at each throb (watts)
 
 
 # ---------------------------------------------------------------- the camera
@@ -220,6 +227,7 @@ def dress(stage):
     # The beam that sweeps across it, from the beacon's side, low and to our right, and the
     # shape of the helmet that it throws over the paper. It is small, so the shadow is sharp.
     beam = loft._unseen(stage.spot(at=tuple(BEAM), look=tuple(MIDDLE), strength=0.0, colour=world.RED, cone=40.0, edge=0.6, size=0.012, name="DrawingBeam"))
+    loft._unseen(stage.panel(at=tuple(FILL_AT), look=tuple(MIDDLE), strength=FILL, colour="#fff0dc", size=0.5, name="DrawingFill"), glints=False)
     caster = _caster(stage)
     motes = stage.motes("drawing_motes", *_motes(0.0), material=kept["dust"])
     motes.visible_shadow = False
@@ -283,7 +291,7 @@ def tick(stage, t):
     # hard, throwing the helmet across it.
     throb = 0.5 + 0.5 * math.cos(4 * math.pi * (ALARM + t))
     sweep = mf.bump(t, CUES["shadow"] - 0.28, 0.56)
-    stage.lit(s["beam"], 20.0 + 25.0 * throb + 200.0 * sweep)
+    stage.lit(s["beam"], RED[0] + RED[1] * throb + 200.0 * sweep)
     along, up = _swing(t)
     near = 0.3                                                  # how far out from the paper it swings, of the way to the beam
     on_paper = _place(along, up, 0.0)
