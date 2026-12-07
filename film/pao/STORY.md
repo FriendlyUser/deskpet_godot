@@ -156,9 +156,9 @@ minute), the tempo of the counter in the first shot.
 - Nothing in the dome is overgrown or green. The tree, roots and bamboo are dead and petrified.
   'Overgrown' fought against 'nothing alive', and keeping green off the screen makes the seed the
   first green in the film. The same rule holds after it: the drawings on the loft's wall are faded,
-  the keepers' drawing has its greens turned brown when it flies past in S07, and the Earth's land
-  is drawn dry, with no green on it. Only the seed, and the crayon shoot drawn for it in the plan,
-  is green.
+  the caretakers' drawing has its greens turned brown when it flies past in S07, and the Earth's
+  land is drawn dry, with no green on it. Only the seed, and the crayon shoot drawn for it in the
+  plan, is green.
 - The ending keeps the bound towards the pod in the brief, but stages it as a leap across the face
   of the Earth towards the pod's gold light, which we have just seen up close. It gives the ending a
   poster image and a target we can see.
@@ -228,8 +228,8 @@ The palette is in `film/pao/world.py`: cyan #39e6ff, gold #ffb347, red #ff2a1a, 
   sliver of green between his paws as he curls, and a small green light at his chest through S09;
   a cyan light from off left calls him (S07 f180), and a cyan lamp blinks over the drawing (S08).
   In S09 the cyan readout in his helmet switches on and lights his face, and the cold colour of S01
-  now means breath. S09 ends in red, then a white rush up through the iris as the lantern's gold
-  below gutters out, then stillness: the red pulsing on without a sound, and a few hard stars
+  now means breath. S09 is red to the end, with a white rush up through the iris as the lantern's
+  gold below gutters out, then stillness: the red pulsing on without a sound, and a few hard stars
   through the iris.
 - **S10:** black sky, bone-grey moon, the last red light going out, the blue Earth with its land a
   dry brown and no green, and one gold light blinking at the pod, which wears a cyan band.
@@ -351,13 +351,13 @@ seconds (put links in the description and a pinned comment).
   shaking stretch, flopping into his lap by f34. f34-42: a blink, and he looks right, then left,
   at the empty bunker, while a small frosty breath puff drifts from his lips and is gone by f45.
   f42-60: his tummy rumbles and the belly quivers (f42-56); a small 'o', eyes wide, ears back; he
-  looks down at it, hungry, and pats it twice (f52, f58). f60-75: his eyes go to the door over his left shoulder, then his head; he leans,
-  grips the near rim with his near paw and starts to push himself up, wondering. Cut as he rises.
-  He does not plant both paws on the rim or get onto his feet, as planned: his arms are too short
-  to reach the bed beside him, or either rim sitting upright, so leaning over he grips the near rim
-  with one paw, and he is still climbing at the cut.
+  looks down at it, hungry, and pats it twice (f52, f58). f60-75: his eyes go to the door over his
+  left shoulder, then his head; he leans, grips the near rim with his near paw and starts to push
+  himself up, wondering. Cut as he rises. He does not plant both paws on the rim or get onto his
+  feet, as planned: his arms are too short to reach the bed beside him, or either rim sitting
+  upright, so leaning over he grips the near rim with one paw, and he is still climbing at the cut.
 - **Props and effects.** Pod lid easing open, vapour pouring over the rim and thinning to a veil, a
-  small frosty breath puff (made dimmer after the critics, because brighter it read as a light in
+  small frosty breath puff (made dimmer by the director, because brighter it read as a light in
   the room), grey line of light round the door.
 - **Sound.** The lid's hiss and the knock of its catch. The yawn on a rising soft string glide
   (f16). THE RUMBLE at f42: a wobbling, warm, comic low gurgle (this sound returns all film). Two
@@ -501,7 +501,7 @@ seconds (put links in the description and a pinned comment).
 - **Cut.** Cut.
 - **Why.** The heart of the film. He sees a sleeper under frosted glass, with his own face over it,
   that has slept exactly as long as he has, and a bamboo shoot like the stalk that crumbled. The
-  extra second lets a viewer see the green before we cut.
+  two-second hold lets a viewer see the green before we cut.
 
 ### S07 `choice`: 195 frames, 21.25 s to 29.38 s (loft)
 
@@ -509,8 +509,8 @@ seconds (put links in the description and a pinned comment).
   capsule at his open mouth, gold above and green below. The cracked pane sits over his right
   shoulder (our left), through the broken corner, soft but readable. Frames 510-704,
   0:21.25-0:29.38.
-- **Camera.** The push from S05 goes on until f90, then the camera is still. As his mouth closes
-  (f29-60) it also backs off 0.3 m and comes down, so that once he lowers the seed the whole
+- **Camera.** The push from S05 goes on until f90, then stops. As his mouth closes (f29-60) the
+  camera also backs off 0.3 m and comes down, so that once he lowers the seed the whole
   capsule is in the picture under his chin (pushed in on his face, it fell out of the picture). It
   holds its tilt as he turns to the pane, which is whole in the picture before it goes; it tips
   down as he curls, and comes back as he runs. Focus pulls from Pao to the pane (f138-148) and
@@ -542,7 +542,7 @@ seconds (put links in the description and a pinned comment).
   (f140-150), then bursting into shards and a white jet; the burst's cold flash (the shot's own
   lamp); focus pull to the pane and back; red alarm light pulsing no faster than twice a second;
   motes and papers streaming to the broken corner; three flat drawings flying, one tumbling square
-  on past the lens (the keepers, the shot's own flat, its greens turned a dull brown, #6e5a43, so
+  on past the lens (the caretakers, the shot's own flat, its greens turned a dull brown, #6e5a43, so
   that green stays the seed's); a cyan light from off screen left (the shot's own lamp, standing for
   the one on the helmet's bracket); green glow on his chest and chin.
 - **Sound.** The slow heartbeat. The rumble at f15. As the mouth closes (f30), a warm string chord
@@ -579,7 +579,7 @@ seconds (put links in the description and a pinned comment).
   with the cyan blink.
 - **Cut.** Cut.
 - **Why.** The plan, read in one clear second: the bubble, the shoot, the ship, the blue world. He
-  has a job, not just an escape, and when Earth (S10) and the pod (S12) appear we have already seen
+  has a job, not just an escape, and when Earth and the pod appear (S10) we have already seen
   them in crayon.
 
 ### S09 `helmet`: 165 frames, 30.62 s to 37.50 s (loft)
@@ -590,7 +590,7 @@ seconds (put links in the description and a pinned comment).
   a small cyan lamp on the bracket's clamp blinking on the beat until the helmet is on. Over him and
   to the right: the eight-blade iris, lettered AIRLOCK 00 in a worn grey. Between them, a big yellow
   button on a post at paw height, glowing and throbbing on the beat. Beyond, hung under the hatch's
-  ring to the right of the helmet: a gauge reading DOME AIR 06. The keepers' plan is in frame, on
+  ring to the right of the helmet: a gauge reading DOME AIR 06. The caretakers' plan is in frame, on
   the locker's side left of the helmet. Red pulse, mist and dust streaming past. Frames 735-899,
   0:30.62-0:37.50. Not as planned: the shot is not square on to a bulkhead, the iris is far bigger
   in frame than the pod lid in S01, and the gauge is beside the iris, not above it. The deck is too
