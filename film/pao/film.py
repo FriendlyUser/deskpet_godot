@@ -23,8 +23,9 @@ SHOTS = (
 )
 
 # How the finished frames are rendered: see the timings in film/README.md. They are scaled up
-# to SIZE when the film is joined.
-SHOOT = {"final": dict(size=(1280, 720), samples=12, bounces=3)}
+# to SIZE when the film is joined. Eight samples look the same as twelve once denoised, and
+# cost seven tenths as much.
+SHOOT = {"final": dict(size=(1280, 720), samples=8, bounces=3)}
 
 # The title comes up over the last shot, in the black sky at the left, on the 5,000 bell, and
 # holds to the last frame.
