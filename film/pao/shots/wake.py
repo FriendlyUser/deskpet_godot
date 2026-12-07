@@ -34,11 +34,18 @@ DIM = 0.3                                   # how brightly the readout glows onc
 # The frost, as this close look has it (see `_frost`): white crystals of ice on the inside of the
 # glass, a crust of them round the edges of the picture, thinning over his face to a few fine ones
 # with little between them, so that his eye patches and his ears are seen through it.
-VEINS = ((8.0, 4.0, 8.0, 1.0), (24.0, 3.0, 7.0, 0.85), (70.0, 2.0, 6.0, 0.6))   # each size of crystal: how many to a metre, how finely branched, how sharp, how strong
+VEINS = ((8.0, 6.0, 0.035, 1.0, 0.0), (24.0, 4.0, 0.03, 0.85, 0.6), (70.0, 3.0, 0.03, 0.6, 1.0))   # each size of crystal: how many to a metre,
+                                            # how finely branched, how thin, how strong, and how much of that over his face
+FIRST = (1.4, 0.36)                         # how the melt runs out from his face: how much later it reaches a place for each metre
+                                            # it is from his face, and how much sooner than the set's it is gone from over his face
 THIN = (0.2, 0.44)                          # from over the middle of his face: where the frost is thinnest, and where it is a crust (metres)
 SHEET = (0.06, 0.85)                        # how thick it is between the crystals, there and there
 REACH = (0.5, 1.0)                          # and how thick the crystals are
 RELIEF = 0.7                                # how far the crystals stand out, to catch the light that glances across them
+THROUGH = 0.15                              # how much light the frost lets through, of what falls on it from inside the pod
+GLASS = (0.97, 0.985, 1.0)                  # what the lid's glass lets through, each time a look or a light crosses it: the set's
+                                            # tint, crossed four times on the way to his face and back, made everything under the
+                                            # lid teal, his white fur and all
 
 # The camera: straight down on to his face, his crown at the top of the picture. Locked off.
 CAMERA = dict(at=(0.2, -2.94, 2.75), look=(0.2, -2.81, 0.9), lens=50)
@@ -58,6 +65,9 @@ SCREEN_SIZE = 0.65
 TOP = 0.0                                   # watts, of the set's 400
 GLANCE = dict(at=(-1.1, -1.75, 1.75), look=(0.25, -2.95, 1.2), strength=120.0, size=0.6)   # the light across the frost
 FACE_LIGHT = dict(at=(-0.35, -1.95, 2.3), look=(0.05, -2.85, 0.95), strength=6.0, size=0.8)   # and on him
+POD = (1.2, 2.0, 0.8)                       # watts of the pod's own lights while it works: on his face from the lid, up from the
+                                            # foot of the rim, and up from the strip inside the rim on to the frost (the set's 4
+                                            # lit the frost from behind, evenly, a cyan haze)
 RIME = 0.05                                 # how brightly the frost's crust glows with the pod's cyan, of the set's 0.45
 LEFT = 0.0                                  # and how much of that it keeps once the pod is dead
 STRIP = 3.0                                 # and the strip along the bottom, of the set's 6: cyan, not white
@@ -191,6 +201,7 @@ def _frost(stage):
 
     def ramp(x, low, high, to_low=0.0, to_high=1.0, name=None):
         node = new("ShaderNodeMapRange")
+        node.clamp = True
         if name:
             node.name = name
         node.inputs["From Min"].default_value, node.inputs["From Max"].default_value = low, high
@@ -229,14 +240,16 @@ def _frost(stage):
     link(where, far.inputs[0])
     far = far.outputs["Value"]
     # Where it has grown, as the set's frost has it, so that vault.frost melts it the same way.
-    grown = maths("MULTIPLY_ADD", noise(6.0, 3.0, 0.65), 0.7, maths("MULTIPLY", far, 0.9))
+    # (Over his face it goes first, and quickly, so that it is gone as his eyes open.)
+    grown = maths("MULTIPLY_ADD", noise(6.0, 3.0, 0.65), 0.7, maths("MULTIPLY_ADD", far, FIRST[0], -FIRST[1]))
     grown = maths("MULTIPLY_ADD", noise(38.0, 2.0), 0.14, grown)
     cover = ramp(grown, 0.0, 1.0, name="Grown")
-    # The crystals: veins where noises cross their middles, at three sizes, the finer the fainter.
+    # The crystals: thin veins where noises cross their middles, at three sizes, the finer the
+    # fainter, and nothing between them.
     crystals = None
-    for scale, detail, sharp, strong in VEINS:
+    for scale, detail, thin, strong, near in VEINS:
         off = maths("ABSOLUTE", maths("MULTIPLY_ADD", noise(scale, detail, 0.62), 2.0, -1.0))
-        vein = maths("MULTIPLY", maths("POWER", maths("SUBTRACT", 1.0, off), sharp), strong)
+        vein = maths("MULTIPLY", ramp(off, 0.0, thin, strong, 0.0), ramp(far, THIN[0], THIN[1], near, 1.0))
         crystals = vein if crystals is None else maths("MAXIMUM", crystals, vein)
     # How much of it there is: a sheet between the crystals, and the crystals, both thinning over his face.
     sheet = ramp(far, THIN[0], THIN[1], SHEET[0], SHEET[1])
@@ -247,11 +260,11 @@ def _frost(stage):
     relief = new("ShaderNodeBump")
     relief.inputs["Strength"].default_value = RELIEF
     link(crystals, relief.inputs["Height"])
-    white = shader("ShaderNodeBsdfPrincipled", Roughness=0.4, Sheen_Weight=0.3)
+    white = shader("ShaderNodeBsdfPrincipled", Roughness=0.35)
     white.inputs["Base Color"].default_value = (0.86, 0.93, 1.0, 1.0)
     link(relief.outputs["Normal"], white.inputs["Normal"])
     through = shader("ShaderNodeBsdfTranslucent", (0.62, 0.86, 1.0))
-    ice = mixed(0.3, white.outputs["BSDF"], through.outputs["BSDF"])
+    ice = mixed(THROUGH, white.outputs["BSDF"], through.outputs["BSDF"])
     # The pod's cyan in the crust: seen, but lighting nothing (it would light him from all round).
     glow = shader("ShaderNodeEmission", (0.5, 0.88, 1.0), Strength=0.0)
     glow.name = "Glow"
@@ -276,6 +289,14 @@ def _frost(stage):
     out = mixed(lit.outputs["Is Shadow Ray"], frost, new("ShaderNodeBsdfTransparent").outputs["BSDF"])
     link(out, new("ShaderNodeOutputMaterial").inputs["Surface"])
     vault.frost(stage, 1.0)
+
+
+def _clear_glass(stage):
+    """The lid's glass, all but clear (see GLASS)."""
+    import bpy
+    for node in bpy.data.materials["pod_glass"].node_tree.nodes:
+        if node.type == "BSDF_TRANSPARENT":
+            node.inputs["Color"].default_value = (*GLASS, 1.0)
 
 
 def _hoop(stage):
@@ -420,6 +441,7 @@ def dress(stage):
     vault.years_shown(stage)
     _bring_screen(stage)
     _frost(stage)
+    _clear_glass(stage)
     # A look through the lid at his face crosses glass, frost and the mist of his breath, and the
     # light on his face then crosses the frost and glass again: past eight such crossings the
     # renderer gives up and calls it shadow, and his breath's mist laid a dark disc on his face.
@@ -465,6 +487,8 @@ def tick(stage, t):
     kept = stage.kept["set"]
     _lit_too(stage)
     vault.power(stage, _power(t))
+    for (light, _), watts in zip(kept["pod_lights"], POD):
+        stage.lit(light, watts * _power(t))
     # The pod's cyan glows a little in the crust of frost round the edges, and dies with it.
     stage.glows(kept["rime"], RIME * max(_power(t), LEFT))
     stage.glows(kept["strip"], STRIP * _power(t))

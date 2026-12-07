@@ -63,7 +63,7 @@ HALO_GLOWS = 2.0                  # and how bright the middle of that glow is
 # The dome's colours, as on a screen: cold and dead, so that the lantern's gold is the only warm
 # thing in it. Each material Forma made is painted again with these in build() (a material and
 # the second colour its patches are mottled with), and the floor's colours are in dome_terrain.
-SUN_HUE = "#c9d3e6"               # the low sun, through the glass: a cold slate white
+SUN_HUE = "#d2d6de"               # the low sun, through the glass: a cold grey white (bluer, and the ash reads as ice)
 SUN_STRENGTH = 3.6
 EARTH_FILL = 0.5                  # the Earth's soft blue light from above, cast about by the glass
 AIR = dict(hue="#3e3c4c", start=8.0, depth=100.0, thick=0.5)     # a dusky violet-grey twilight: the far side of the dome steps back into it
@@ -73,7 +73,7 @@ PALETTE = {
     "bark": "#55575b", "bark_pale": world.ASH, "bark_split": "#222428", "bark_dust": "#6c6f74",
     "tree_vine": ("#3c3f43", None),
     # the bamboo: bone white, with no yellow in it, and a greyer kind
-    "grove_bone": ("#c8c8c4", "#adaeb0"), "grove_grey": ("#9c9da0", "#87898d"),
+    "grove_bone": ("#bebebb", "#a5a6a8"), "grove_grey": ("#97989b", "#838589"),
     # the treehouse, the spiral ramp and the bridges: dark ash wood, grey rope
     "cabin_board": ("#4c4e52", "#5b5d61"), "cabin_plank": ("#47494d", "#55575b"), "cabin_beam": ("#2d2f33", "#393b3f"),
     "cabin_wood": ("#505256", "#5e6064"), "cabin_rope": ("#74777c", None),

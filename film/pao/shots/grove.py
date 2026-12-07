@@ -34,9 +34,9 @@ from ..sets import dome
 
 FRAMES = 135
 SET = "dome"
-CUES = {"takes": 0.250, "catch1": 0.917, "catch2": 1.333, "throw": 1.500, "catch3": 1.750, "bite": 2.250, "rumble": 3.833, "sits": 4.250,
+CUES = {"takes": 0.250, "catch1": 0.917, "catch2": 1.333, "throw": 1.500, "catch3": 1.750, "bite": 2.500, "rumble": 3.833, "sits": 4.250,
         "blink1": 4.583, "blink2": 4.833, "blink3": 5.000, "looks": 5.000}
-STILLS = (0.0, 0.25, 0.917, 1.625, 2.25, 2.75, 3.4, 4.25, 4.583, 5.0, 5.5)
+STILLS = (0.0, 0.25, 0.917, 1.625, 2.375, 2.583, 3.0, 3.6, 4.25, 4.583, 5.0, 5.5)
 
 
 def _at(frame):
@@ -61,7 +61,7 @@ BLUR = 0.6                                  # wide open: the stalks behind him g
 # his face and his paws, the sit and the look up. It goes round him on an arc, about where he
 # stands, from where the wide camera is to CLOSE: a bearing from him, how far (on the floor), how
 # high over the floor, and the height over his feet that it looks at.
-PUSH = (42, 34)                             # from the frame of the last catch (CATCH3), and over so many frames
+PUSH = (42, 30)                             # from the frame of the last catch (CATCH3), and over so many frames
 CLOSE = dict(bearing=230.0, far=2.9, high=0.85, look=0.72)
 CLOSE_BLUR = 0.9                            # a little less wide open, close: his paws and his face both sharp
 
@@ -148,9 +148,10 @@ def _left(t):
 
 # ---------------------------------------------------------------- the stalk, in his paws and in the air
 
-TAKE, REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE = 6, 18, 22, 28, 32, 36, 42, 54
+TAKE, REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE = 6, 18, 22, 28, 32, 36, 42, 60
 SAT = 102                                   # the frame he lands in his sit, with a bump
-THEN = (REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE)    # the frames the flights and the crumble start and end in
+POURS = tuple(range(BITE + 4, BITE + 44, 6))                 # frames his paws are known in (as they open), for the ash that runs out of them
+THEN = (REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE) + POURS    # the frames the flights and the crumble start and end in, and those
 HOLD_A = props.ARMS["stalk_hold"]                            # low on our left, up past his shoulder on our right
 HOLD_B = dict(arm_l=HOLD_A["arm_r"], arm_r=HOLD_A["arm_l"])  # the same, the other way about
 REACH = dict(arm_l=mf.arm(12.0, 78.0, 22.0, 10.0), arm_r=mf.arm(22.0, 80.0, 30.0, 6.0))
@@ -236,18 +237,19 @@ def act(t):
     bitten = fx.smooth(f, CATCH3 + 1, 9) * (1.0 - down)
     pose["head_yaw"] = pose.get("head_yaw", 0.0) + BITING["head_yaw"] * bitten
     pose["head_nod"] += BITING["head_nod"] * bitten
-    wide = fx.smooth(f, CATCH3 + 2, 6) * (1.0 - fx.smooth(f, BITE - 1.5, 1.5))
-    pose["mouth"] = max(pose.get("mouth", 0.0), BITING["mouth"] * bitten + 0.35 * wide)
-    # Wide open, his head goes back a little, over the stalk (see UNDER); in the chomp it comes
-    # down on it.
-    pose["head_nod"] += -6.0 * fx.smooth(f, CATCH3 + 3, 5) * (1.0 - fx.smooth(f, *CHOMP)) + 3.0 * mf.bump(f, BITE - 1.0, 4.0)
+    # The mouth opens wide over the stalk (see UNDER), and wider; his head goes back, and on
+    # back, as he savours it: then the chomp, his head coming down on it.
+    relish = fx.smooth(f, CATCH3 + 8, CHOMP[0] - CATCH3 - 8)
+    wide = (0.27 * fx.smooth(f, CATCH3 + 2, 6) + 0.1 * relish) * (1.0 - fx.smooth(f, BITE - 1.5, 1.5))
+    pose["mouth"] = max(pose.get("mouth", 0.0), BITING["mouth"] * bitten + wide)
+    pose["head_nod"] += -(4.0 * fx.smooth(f, CATCH3 + 3, 5) + 5.0 * relish) * (1.0 - fx.smooth(f, *CHOMP)) + 3.0 * mf.bump(f, BITE - 1.0, 4.0)
     if f >= BITE - 1.5:
         chomp = fx.smooth(f, BITE - 1.5, 1.5)
         pose["mouth"] = pose["mouth"] * (1.0 - chomp) + 0.12 * chomp
 
     # It crumbles: his eyes pop open, pupils tiny; a jerk back; then down to his paws.
-    popped = fx.smooth(f, BITE + 1, 2) * (1.0 - fx.smooth(f, 66, 14))
-    pose["eyes"] = acting.blend(dict(eyes=pose["eyes"]), dict(eyes=mf.OPEN), fx.smooth(f, BITE + 1, 2) * (1.0 - fx.smooth(f, 64, 6)))["eyes"]
+    popped = fx.smooth(f, BITE + 1, 2) * (1.0 - fx.smooth(f, BITE + 12, 14))
+    pose["eyes"] = acting.blend(dict(eyes=pose["eyes"]), dict(eyes=mf.OPEN), fx.smooth(f, BITE + 1, 2) * (1.0 - fx.smooth(f, BITE + 10, 6)))["eyes"]
     pose["pupil"] = pose.get("pupil", 1.0) * (1.0 - 0.42 * popped)
     pose["head_nod"] -= 9.0 * mf.bump(f, BITE, 8)
     pose["crouch"] += 3.0 * mf.bump(f, BITE, 8)
@@ -255,7 +257,7 @@ def act(t):
     pose["look"] = fx.mix(pose.get("look", (0.0, 0.0)), (0.0, -1.6), down * (1.0 - fx.smooth(f, 108, 3)))
     pose["mouth"] = pose["mouth"] * (1.0 - fx.smooth(f, BITE + 4, 8)) + 0.06 * fx.smooth(f, BITE + 4, 8) * (1.0 - fx.smooth(f, 108, 4))
     # Staring at his paws as the last of it runs out; his ears sink flat.
-    pose = moves.face(pose, "sad", fx.smooth(f, 72, 16) * (1.0 - fx.smooth(f, 110, 8)))
+    pose = moves.face(pose, "sad", fx.smooth(f, BITE + 18, 12) * (1.0 - fx.smooth(f, 110, 8)))
     # The rumble: his belly quivers, and he does not pat it; his shoulders drop.
     rumble = f - CUES["rumble"] * 24.0
     if rumble >= 0:
@@ -419,19 +421,148 @@ def _stalk(stage, t):
         hold = _hold(_Then(stage.take, props._np(stage.pao.matrix_world)), _under(f))
         _put(stage, hold["at"], hold, t)
     else:
-        props.crumble(stage, s, t - CUES["bite"], held=stage.kept["broke"])
+        _crumble(stage, s, t - CUES["bite"], stage.kept["broke"])
+
+
+# ---------------------------------------------------------------- the crumble: stone ash
+
+# What it falls to is dry stone ash: grey, darker than his white chest and paler than his black,
+# and heavy, so that it pours and falls rather than sprays (props.crumble's chalk is white and
+# flies out in a burst, and against his white belly it read as a splash of water). The shapes of
+# the crumble are props.crumble's (the bitten piece gone, the rest coming away from his paws
+# outwards, falling, and shattering on the ground), with less and slower dust; and ash runs out of
+# his paws as he holds them open, thinning, for POUR seconds.
+ASH = "#5c5d61"                             # the ash: a cold, dark stone grey
+ASH_HAZE = "#6c6d71"                        # its finest, that hangs a moment at his mouth
+ASH_CHIPS = "#8c8c88"                       # chips of the stalk's shell: nearer its own bone
+POWDER = ((0.012, 0.03), 2.0)               # the ash's motes: how big (metres across), and how thick the air is for them (fx.fly): heavy
+CRUMBS = ((0.003, 0.007), 1.2)              # and its crumbs
+POUR = 1.5                                  # how long ash runs out of his paws after the bite, thinning to nothing
+
+
+def _puff(n, seed, at, speed, up, spread, born, within=0.1, fine=0.75):
+    """A puff of ash (fx.burst) thrown at `born` seconds, that lasts: `fine` of it powder and the
+    rest crumbs, as props._puff makes, but heavier. Gives the powder and the crumbs, each a list
+    of (puff, air) for props._settle."""
+    at = np.asarray(at, float)
+    out = []
+    for k, (part, (size, air)) in enumerate(((fine, POWDER), (1.0 - fine, CRUMBS))):
+        m = max(1, int(round(n * part)))
+        where = at if at.ndim == 1 else (at[:m] if k == 0 else at[-m:])
+        puff = fx.burst(m, seed + 1000 * k, where, speed=speed, up=up, spread=spread, size=size, life=(1e6, 1e6), within=within)
+        puff["born"] = puff["born"] + born
+        puff["throw"][:, 2] = np.minimum(puff["throw"][:, 2], 0.15)            # it slumps, and falls: it is not blown up
+        small = np.random.default_rng(seed + 1000 * k + 500).uniform(0.0, 1.0, m)
+        puff["size"] = size[0] + (size[1] - size[0]) * small * small
+        out.append([(puff, air)])
+    return out
+
+
+def _palms(stage):
+    """Where his palms are in BITE and each of POURS (baked in THEN): for _paws."""
+    return np.array([[props._np(_Then(*stage.kept["then"][i]).socket(name))[:3, 3] for name in ("palm_l", "palm_r")] for i in (BITE,) + POURS])
+
+
+def _paws(stage, f):
+    """Where his paws are at frame f (between BITE and the last of POURS): the middles of his
+    palms, between the frames either side that are known (kept["palms"])."""
+    known = np.array((BITE,) + POURS, float)
+    return [np.interp(f, known, stage.kept["palms"][:, k, axis]) for k in (0, 1) for axis in (0, 1, 2)]
+
+
+def _pour(stage, n=320, seed=70):
+    """Ash running out of his paws: each mote let go from under one paw, where that paw is when
+    it goes, more at first and fewer as it runs out, falling. Gives a list of (puff, air)."""
+    rng = np.random.default_rng(seed)
+    born = POUR * rng.uniform(0.0, 1.0, n) ** 1.8
+    which = rng.integers(0, 2, n)
+    paws = np.array([_paws(stage, BITE + 24.0 * b) for b in born]).reshape(n, 2, 3)
+    at = paws[np.arange(n), which]
+    at += rng.normal(0.0, 1.0, (n, 3)) * (0.025, 0.025, 0.01) - (0.0, 0.0, 0.05)
+    throw = rng.normal(0.0, 0.05, (n, 3))
+    throw[:, 2] = -rng.uniform(0.05, 0.3, n)
+    small = rng.uniform(0.0, 1.0, n)
+    size = POWDER[0][0] + (POWDER[0][1] - POWDER[0][0]) * small * small
+    return [(dict(start=at, throw=throw, born=born, life=np.full(n, 1e6), size=size, spin=rng.uniform(-360, 360, n),
+                  turn=rng.uniform(0, 360, n)), 1.4)]
+
+
+def _crumble(stage, s, t, hold):
+    """props.crumble, in stone ash (see ASH): `t` seconds after the bite, from `hold`, where his
+    paws and his mouth had the stalk as it gave way."""
+    place, floor = hold["at"], hold["floor"]
+    foot, up = place[:3, 3], place[:3, 2]
+    crush = [c for c in (hold["mouth"],) + tuple(hold["paws"]) if c is not None]
+    s["stalk"].matrix_world = props._matrix(place)
+    stage.hide(s["stalk"], False)
+    stage.hide(s["stalk_sift"], True)
+    dust, chips, haze = [], [], []
+    # A cough of ash from his mouth, that hangs a moment and sinks.
+    if hold["mouth"] is not None:
+        props._add(dust, chips, _puff(150, 20, foot + up * hold["mouth"], speed=0.3, up=0.08, spread=0.03, born=0.0, within=0.12))
+        mouth = fx.burst(28, 50, foot + up * hold["mouth"], speed=0.35, up=0.05, spread=0.03, size=(0.035, 0.07), life=(1e6, 1e6), within=0.15)
+        haze.append((mouth, 5.0))
+    dust += _pour(stage)
+    rng = np.random.default_rng(11)
+    lift = np.linalg.inv(place)
+    for i, (piece, rest) in enumerate(zip(s["pieces"], s["rest"])):
+        late, spin, sideways, axis = rng.uniform(0.0, 0.04), rng.uniform(70.0, 220.0) * rng.choice((-1.0, 1.0)), rng.normal(0.0, 1.0, 3), rng.normal(0.0, 1.0, 3)
+        at, half = rest[2, 3], 0.5 * props.PIECE * float(np.linalg.norm(rest[:3, 2]))
+        if hold["mouth"] is not None and abs(at - hold["mouth"]) < half:
+            stage.hide(piece, True)                               # bitten: it is the ash from his mouth
+            continue
+        # It comes away when the crumbling reaches it, from the nearest place it was held, and
+        # falls away from there, turning end over end.
+        nearest = min(crush, key=lambda c: abs(at - c))
+        away = 1.0 if at > nearest else -1.0
+        start = 0.03 + 0.42 * max(0.0, abs(at - nearest) - half) + late
+        whole = place @ rest
+        middle, shape = whole[:3, 3], whole[:3, :3]
+        throw = up * away * 0.06 + sideways * (0.03, 0.03, 0.0) - (0.0, 0.0, 0.03)
+        axis = props._unit(np.cross(up, axis))
+        high = middle[2] - floor - props.DOWN
+        meet = (throw[2] + math.sqrt(throw[2] ** 2 + 2.0 * fx.MOON * high)) / fx.MOON if high > 0.0 else 0.0
+        age = t - start
+        if age < 0.0:
+            piece.matrix_basis = props._matrix(rest)
+        elif age < meet:
+            fell = np.eye(4)
+            fell[:3, :3] = props._about(axis, spin * age) @ shape
+            fell[:3, 3] = middle + throw * age - (0.0, 0.0, 0.5 * fx.MOON * age * age)
+            piece.matrix_basis = props._matrix(lift @ fell)
+        stage.hide(piece, bool(age >= meet))
+        # Where it parts from the rest, a little ash; where it meets the ground, it shatters:
+        # a slump of ash, and chips of its shell that skitter and lie.
+        props._add(dust, chips, _puff(10, 100 + i, middle - up * away * half, speed=0.12, up=0.0, spread=0.04, born=start, within=0.05, fine=0.6))
+        lying = props._about(axis, spin * meet) @ up
+        landed = middle + throw * meet - (0.0, 0.0, 0.5 * fx.MOON * meet * meet)
+        scatter = np.random.default_rng(200 + i)
+        inside = landed + scatter.uniform(-half, half, (50, 1)) * lying + scatter.normal(0.0, 0.03, (50, 3))
+        inside[:, 2] = np.maximum(inside[:, 2], floor + 0.01)
+        props._add(dust, chips, _puff(40, 300 + i, inside[:40], speed=0.22, up=0.15, spread=0.01, born=start + meet, within=0.04))
+        chip = fx.burst(10, 400 + i, inside[40:], speed=0.3, up=0.35, spread=0.01, size=(0.006, 0.014), life=(1e6, 1e6), within=0.04)
+        chip["born"] = chip["born"] + start + meet
+        chips.append((chip, 2.0))
+    props._settle(stage, "stalk_dust", dust, t, floor, round_=True)
+    props._settle(stage, "stalk_haze", haze, t, floor, round_=True, thin=True)
+    props._settle(stage, "stalk_chips", chips, t, floor)
 
 
 # ---------------------------------------------------------------- what the shot adds
 
 BEHIND = (-0.3, 0.42, 11.0)                 # the stalks hidden behind him: from and to, across the picture (-1 to 1), and how far off
+CLOSE_BEHIND = (-0.45, 0.45)                # and from and to across the picture once the camera has come in
 STUMP = 0.42                                # how tall the stump is that the stalk is broken from
 LEANS = 22.0                                # and how far the stalk leans out of it, towards his way: broken, and hanging by its splinters
 CLOSE_EYE, CLOSE_LOOK = _eye_look(1.0)       # the camera once it has come in (from frame PUSH[0] + PUSH[1] to the end)
 GOLD_AT = (-0.3, 0.74)                      # where the gold point is seen in that camera's picture: high in the tree behind him, up and to our left of his head
 GOLD = _ray(GOLD_AT[0], GOLD_AT[1], 23.0, CLOSE_EYE, CLOSE_LOOK)
-GOLD_SIZE = 0.032                           # how big its glow is, as a part of the picture's width: soft, but big enough to read on a phone
-KEY = 220.0                                 # the lantern's light on his face, in watts: enough to read as gold on his white, and not as a stain
+GOLD_SIZE = 0.018                           # how big its glow is (its ball's radius), as a part of the picture's width
+GOLD_GLOWS = (2.5, 40.0)                    # how bright its soft glow is, and its middle: a small hot point, which the bloom spreads
+KEY_FROM = (262.0, 42.0, 3.0)               # where its light on him comes from: a bearing from his head, how high (degrees), how far (metres)
+KEY = 330.0                                 # and how strong it is, in watts: bright enough that his white face is lit gold, not stained brown
+KEY_SPOT = (36.0, 0.9, 0.8)                 # its cone (degrees), how soft its edge is, and how big the light is: a soft pool of it
+CATCH = (40.0, 1.5, 0.3)                    # the gold in his eyes: watts, how far off, how far over each eye's middle the glint is
 MOTES = 260
 PUFF = 220                                  # the dust he raises as he sits
 SITS = _at(SAT)                             # when he lands
@@ -467,6 +598,97 @@ def _stump_place():
     return foot, place
 
 
+def _gold_material(stage):
+    """The gold point's own glow (the set's halo is made for the lantern seen from the valley
+    floor, and dome.lantern sets how bright it is): a soft glow that falls off fast, with a hot
+    middle, small and crisp, that the bloom spreads. Only the near side of the ball glows (see
+    dome._halo). How bright it is is the node "Strength"'s second input, set in tick."""
+    import bpy
+    from kit.stage import colour
+    m = bpy.data.materials.new("grove_gold")
+    tree = m.node_tree
+    tree.nodes.clear()
+    add, link = tree.nodes.new, tree.links.new
+
+    def maths(how, a, b):
+        node = add("ShaderNodeMath")
+        node.operation = how
+        for socket, value in zip(node.inputs, (a, b)):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                link(value, socket)
+        return node.outputs["Value"]
+
+    edge = add("ShaderNodeLayerWeight")
+    edge.inputs["Blend"].default_value = 0.5
+    middle = maths("SUBTRACT", 1.0, edge.outputs["Facing"])                  # 1 in the middle of the ball, 0 at its rim
+    soft = maths("POWER", middle, 6.0)
+    hot = maths("MULTIPLY", maths("POWER", middle, 80.0), GOLD_GLOWS[1] / GOLD_GLOWS[0])
+    near = maths("SUBTRACT", 1.0, add("ShaderNodeNewGeometry").outputs["Backfacing"])
+    glow = maths("MULTIPLY", maths("ADD", soft, hot), near)
+    strength = add("ShaderNodeMath")
+    strength.operation = "MULTIPLY"
+    strength.name = "Strength"
+    link(glow, strength.inputs[0])
+    light = add("ShaderNodeEmission")
+    light.name = "Glow"
+    light.inputs["Color"].default_value = colour(world.GOLD)
+    link(strength.outputs["Value"], light.inputs["Strength"])
+    both = add("ShaderNodeAddShader")
+    link(add("ShaderNodeBsdfTransparent").outputs["BSDF"], both.inputs[0])
+    link(light.outputs["Emission"], both.inputs[1])
+    link(both.outputs["Shader"], add("ShaderNodeOutputMaterial").inputs["Surface"])
+    return m
+
+
+def _key_place():
+    """Where the lantern's light on him comes from (KEY_FROM), and where it looks: his head as
+    he looks up."""
+    head = np.array(STAND) + np.array([0.0, 0.0, 1.02])
+    b, up, far = math.radians(KEY_FROM[0]), math.radians(KEY_FROM[1]), KEY_FROM[2]
+    return head + far * np.array([math.sin(b) * math.cos(up), math.cos(b) * math.cos(up), math.sin(up)]), head
+
+
+def _catches(stage):
+    """Where the gold in his eyes is seen from, as he is in this frame: for each eye, the place
+    (CATCH[1] metres off) from which a light glints in it, a little over its middle (CATCH[2]),
+    as the camera sees it. His eyes are his wet shine either side of his nose."""
+    take, place = stage.take, props._np(stage.pao.matrix_world)
+    head = place @ np.asarray(take["head"], float)
+    wet = take["shine"] > 0.5
+    at = take["corners"][wet] @ place[:3, :3].T + place[:3, 3]
+    way = take["normals"][wet] @ place[:3, :3].T
+    across = (at - head[:3, 3]) @ head[:3, 0]
+    eye = np.array(stage.eye.matrix_world.translation)
+    out = []
+    for one in (across < -0.03, across > 0.03):
+        middle = at[one].mean(0)
+        n = props._unit(props._unit(way[one].mean(0)) + CATCH[2] * head[:3, 2])
+        v = props._unit(eye - middle)
+        out.append(middle + CATCH[1] * (2.0 * float(n @ v) * n - v))
+    return out
+
+
+def _ashen(s):
+    """The stalk's dust, which props.stalk makes chalk-white, made stone ash for this shot (see
+    ASH): darker, duller, and more solid, each mote less of a veil."""
+    from kit.stage import colour
+    for key, hue, glow, see in (("chalk", ASH, 0.04, 0.75), ("haze", ASH_HAZE, 0.03, 0.3), ("crumbs", ASH_CHIPS, 0.06, 1.0)):
+        for node in s[key].node_tree.nodes:
+            if node.bl_idname == "ShaderNodeBsdfDiffuse":
+                node.inputs["Color"].default_value = colour(hue)
+            elif node.bl_idname == "ShaderNodeBsdfTranslucent":
+                node.inputs["Color"].default_value = tuple(0.35 * v for v in colour(hue)[:3]) + (1.0,)
+            elif node.bl_idname == "ShaderNodeEmission" and node.name == "Glow":
+                node.inputs["Color"].default_value = colour(hue)
+                node.inputs["Strength"].default_value = glow
+            elif node.bl_idname == "ShaderNodeMath" and node.operation == "MULTIPLY":
+                node.inputs[1].default_value = see                 # how much of each soft mote is there (props._chalky's `see`)
+            elif node.bl_idname == "ShaderNodeMixShader" and not node.inputs["Factor"].is_linked:
+                node.inputs["Factor"].default_value = see
+
+
 def _motes_material(stage, name, hue):
     """Dust that only ever adds light: lit, a mote shines; in shadow it is not there."""
     import bpy
@@ -493,22 +715,32 @@ def _motes_material(stage, name, hue):
 def _behind_him(stage):
     """Hides the standing stalks that the camera sees right behind him, from the clearing's edge
     back to BEHIND's distance, so that he stands out against the dark between the stalks further
-    off, and not against a fence of pale ones as pale as he is. Stumps and fallen tops stay."""
+    off, and not against a fence of pale ones as pale as he is. Stumps and fallen tops stay. The
+    camera comes in on him (PUSH): those behind him from where it starts, from where it ends
+    (CLOSE_BEHIND) and from places between are hidden."""
     grove = stage.kept["set"]["grove"]
     short = (grove["grove_stump"].data, grove["grove_top"].data)
-    eye = np.array(EYE)
-    ahead = (np.array(LOOK) - eye) / np.linalg.norm(np.array(LOOK) - eye)
-    side = np.cross(ahead, (0.0, 0.0, 1.0))
-    side /= np.linalg.norm(side)
     half = 18.0 / LENS
+    views = []
+    for k in np.linspace(0.0, 1.0, 6):
+        eye, look = _eye_look(k) if k > 0.0 else (np.array(EYE), np.array(LOOK))
+        ahead = (look - eye) / np.linalg.norm(look - eye)
+        side = np.cross(ahead, (0.0, 0.0, 1.0))
+        side /= np.linalg.norm(side)
+        him = float((_pivot() - eye) @ ahead)
+        band = np.array(BEHIND[:2]) * (1.0 - k) + np.array(CLOSE_BEHIND) * k
+        views.append((eye, ahead, side, him, band))
     for thing in stage.kept["set"]["stalks"]:
         if thing.data in short:
             continue
-        to = np.array(thing.matrix_world.translation) - eye
-        far = float(to @ ahead)
-        across = float(to @ side) / far / half if far > 0.1 else 9.0
-        if FAR < far < BEHIND[2] and BEHIND[0] < across < BEHIND[1]:
-            stage.hide(thing)
+        at = np.array(thing.matrix_world.translation)
+        for eye, ahead, side, him, band in views:
+            to = at - eye
+            far = float(to @ ahead)
+            across = float(to @ side) / far / half if far > 0.1 else 9.0
+            if him < far < BEHIND[2] and band[0] < across < band[1]:
+                stage.hide(thing)
+                break
 
 
 def dress(stage):
@@ -523,20 +755,33 @@ def dress(stage):
     stump = stage.copy(grove["grove_stump"], at=tuple(foot), turn=(0.0, 0.0, 40.0), size=(1.25, 1.25, STUMP / 2.25), name="grove_his_stump")
     stage.hide(stump, False)
     kept["stalk"] = props.stalk(stage)
+    _ashen(kept["stalk"])
     kept["then"] = _then(stage)
     kept["broke"] = _held(stage, BITE)
+    kept["palms"] = _palms(stage)
     # The gold point: the lantern's glow, copied to where the camera can see it.
     kept["gold"] = stage.copy(kept["set"]["halo"], at=tuple(GOLD), name="grove_gold")
+    kept["gold"].data = kept["gold"].data.copy()
+    kept["gold"].data.materials.clear()
+    kept["gold"].data.materials.append(_gold_material(stage))
     far = float(np.linalg.norm(GOLD - CLOSE_EYE))
     stage.place(kept["gold"], size=GOLD_SIZE * far * 36.0 / LENS)
     # Its light on his face: warm, from high up on our left, the side the gold point is on, and
-    # level with him (neither behind him nor in front), so that it lights the face he turns to it.
-    # It falls steeply, and on his head and shoulders more than on the rest of him, so that the
-    # cold light still shapes him below, and the gold reads as a light from above, not a wash.
-    head = np.array(STAND) + np.array([0.0, 0.0, 1.05])
-    a = math.radians(305.0)
-    kept["key"] = stage.spot(at=tuple(head + 1.3 * np.array([math.sin(a), math.cos(a), 0.0]) + np.array([0.0, 0.0, 3.6])), look=tuple(head),
-                             strength=0.0, colour=world.GOLD, cone=20.0, edge=0.8, size=0.25, name="GroveKey")
+    # from where he looks (up, and to our left), a little to our side of it, so that the face he
+    # lifts to it is lit, and we see it lit: bright, soft-edged, a glow on his white, which reads
+    # as gold and not as a brown stain (a dim gold on white is a tan). It falls on his head and
+    # shoulders and a pool round him, and the cold light still shapes the rest of him.
+    at, head = _key_place()
+    kept["key"] = stage.spot(at=tuple(at), look=tuple(head), strength=0.0, colour=world.GOLD, cone=KEY_SPOT[0], edge=KEY_SPOT[1],
+                             size=KEY_SPOT[2], name="GroveKey")
+    # And a glint of it in each of his eyes: lights that only glossy rays see (no light on his
+    # fur, no shadow), placed each frame so that they glint in his eyes (see _catches).
+    kept["catch"] = []
+    for i in range(2):
+        glint = stage.lamp(at=tuple(head), strength=0.0, colour=world.GOLD, size=0.02, name="GroveGlint%d" % i)
+        for way in ("visible_diffuse", "visible_transmission", "visible_volume_scatter"):
+            setattr(glint, way, False)
+        kept["catch"].append(glint)
     kept["dust"] = _motes_material(stage, "grove_dust", "#b4b0a6")
     kept["puff"] = props._chalky(stage.paint("grove_puff", world.ASH, rough=1.0), world.ASH, see=0.35, soft=True)
     kept["puffs"] = fx.burst(PUFF, 9, (STAND[0], STAND[1], STAND[2] + 0.06), speed=0.7, up=0.12, spread=(0.22, 0.22, 0.02),
@@ -547,7 +792,11 @@ def tick(stage, t):
     kept = stage.kept
     gold = _gold(t)
     dome.lantern(stage, gold)               # 0 until the first blink: no gold before it
+    kept["gold"].active_material.node_tree.nodes["Strength"].inputs[1].default_value = GOLD_GLOWS[0] * gold
     stage.lit(kept["key"], KEY * gold)
+    for glint, at in zip(kept["catch"], _catches(stage) if gold > 0.0 else ((0.0, 0.0, -60.0),) * 2):
+        glint.location = tuple(at)
+        stage.lit(glint, CATCH[0] * gold)
     _stalk(stage, t)
     # Dust hanging in the air of the clearing.
     low = (STAND[0] - 2.2, STAND[1] - 2.2, STAND[2] + 0.1)
