@@ -49,8 +49,8 @@ CELL = 3.2                                  # Pao is small in this picture: a co
 # camera is, and which way it looks: degrees round from straight up the dome (minus is left),
 # and up from level.
 LENS = 15.0
-HOLD = dict(at=(0.3, -40.3, 1.4), round_=-6.0, up=15.0)         # as the shot starts
-DRIFT = dict(at=(0.3, -40.28, 1.52), round_=-6.3, up=15.6)      # where it has drifted to as he smells
+HOLD = dict(at=(0.3, -40.3, 1.4), round_=-6.0, up=18.0)         # as the shot starts: the cracked panel clear of the top edge
+DRIFT = dict(at=(0.3, -40.28, 1.52), round_=-6.3, up=18.6)      # where it has drifted to as he smells
 RISE = dict(at=(0.3, -40.12, 2.9), round_=-9.0, up=23.5)        # and where it rises to, as he goes
 RISES = (1.95, 1.1)                                             # when it starts to rise, and how long it takes
 
