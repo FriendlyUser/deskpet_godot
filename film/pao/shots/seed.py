@@ -205,7 +205,9 @@ def _glint(stage, t):
     near = np.array([0.0, props.RG, 0.15])
     view = near - np.array(EYE)
     out = view * np.array([1.0, -1.0, 1.0])               # the look, mirrored by the glass where it faces us
-    round_ = math.radians(-70.0 + 26.0 * fx.smooth(t, 0.0, 2.5) + 1.5 * s05.swing(t + SINCE))
+    # Round to the left of the glass, clear of his face's eye patch: it slides from about 0.19 to
+    # 0.21 of the way across the picture.
+    round_ = math.radians(-105.0 + 16.0 * fx.smooth(t, 0.0, 2.5) + 1.5 * s05.swing(t + SINCE))
     turn = np.array([[math.cos(round_), -math.sin(round_), 0.0], [math.sin(round_), math.cos(round_), 0.0], [0.0, 0.0, 1.0]])
     middle = near + turn @ (props._unit(out) * 0.6)          # near: the wall of the loft is just behind the camera
     face = props._unit(near - middle)
