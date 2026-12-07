@@ -324,6 +324,9 @@ def _halo(stage):
     ball = stage.shape("dome_halo", ways, np.concatenate([np.stack([k, k + 24, k2], 1), np.stack([k2, k + 24, k2 + 24], 1)]), normals=ways, material=m)
     for way in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_shadow", "visible_volume_scatter"):
         setattr(ball, way, False)
+    # At the lantern, lit, and of a middling size, until lantern() fits it to the camera.
+    ball.location, ball.scale = world.LANTERN, (0.6, 0.6, 0.6)
+    tree.nodes["Strength"].inputs[1].default_value = HALO_GLOWS
     return ball
 
 
@@ -535,7 +538,8 @@ def lantern(stage, k, swing=0.0):
 
     Its glow in the air (the halo) is sized for the camera as it is now, its place and its lens,
     so that the lantern reads as the same small warm light in any picture, as the glare of a
-    lens would: call this after the camera is placed, as a shot's tick and the tour's views do."""
+    lens would, and it hangs between the lantern and the camera. So call this after the camera
+    is placed, as the tour's views do, and in a shot's tick (every frame) if its camera moves."""
     from mathutils import Matrix, Vector
     kept = stage.kept["set"]
     turn = Matrix.Translation(Vector(HOOK)) @ Matrix.Rotation(math.radians(swing), 4, "Y") @ Matrix.Translation(-Vector(HOOK))

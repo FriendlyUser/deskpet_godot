@@ -50,9 +50,10 @@ def row(n, x0, high, w, a) = box(w, 0.035, high, z0=0, at=[(x0 + P * (3 * i + a)
 def rows(n, x0, high) = row(n, x0, high, P - 0.012, 0) | add(row(n, x0, high, P - 0.034, 1)) | add(row(n, x0, high, P - 0.02, 2))
 def col(n, y0, high, w, a) = box(0.035, w, high, z0=0, at=[(0, y0 + P * (3 * i + a), 0) for i in range(n)])
 def cols(n, y0, high) = col(n, y0, high, P - 0.012, 0) | add(col(n, y0, high, P - 0.034, 1)) | add(col(n, y0, high, P - 0.02, 2))
-# The back corner on +x is broken away, down to a ragged edge: the dome comes in over it.
-_broken_y = extrude2d([(0.55, 3.0), (0.62, 2.55), (0.8, 2.62), (1.0, 2.2), (1.2, 2.3), (1.42, 1.95), (1.65, 2.02), (1.9, 1.68), (2.12, 1.76), (2.4, 1.5), (2.65, 1.56), (2.9, 1.36), (3.4, 1.4), (3.4, 3.0)], -1, 1) | rot(90, 0, 90)
-_broken_x = extrude2d([(0.85, 4.0), (0.95, 2.75), (1.15, 2.8), (1.35, 2.42), (1.6, 2.5), (1.82, 2.1), (2.05, 2.16), (2.3, 1.78), (2.5, 1.84), (2.9, 1.4), (2.9, 4.0)], -1, 1) | rot(90, 0, 0)
+# The back corner on +x is broken away, down to a ragged edge: the dome comes in over it, and
+# the pane that fails is seen through it from the capsule's table, low behind Pao's head.
+_broken_y = extrude2d([(0.55, 3.0), (0.62, 2.55), (0.8, 2.62), (1.0, 2.2), (1.2, 2.3), (1.42, 1.85), (1.65, 1.92), (1.9, 1.48), (2.12, 1.55), (2.4, 1.22), (2.65, 1.3), (2.9, 1.08), (3.4, 1.12), (3.4, 3.0)], -1, 1) | rot(90, 0, 90)
+_broken_x = extrude2d([(0.85, 4.0), (0.95, 2.75), (1.15, 2.8), (1.35, 2.42), (1.6, 2.5), (1.82, 2.04), (2.05, 2.1), (2.3, 1.6), (2.5, 1.66), (2.9, 1.08), (2.9, 4.0)], -1, 1) | rot(90, 0, 0)
 # The front wall has the door (x 0.7 to 1.7) and the round window, under the lantern.
 loft_wall_front = crook(board(rows(9, -2.79, HW + RISE + 0.1) | intersect(house(W + 0.24, HW, RISE, 1)) \
   | cut(box(1.0, 1, 2.0, z0=-0.01, at=(1.2, 0, 0))) | cut(cyl(0.46, 1, axis=y, at=(0, 0, 1.45))) | move(0, -D / 2 - 0.02, 0)))
@@ -142,7 +143,7 @@ loft_desk = wood(box(1.2, 0.62, 0.04, at=(1.85, 2.63, 0.74)) | add(box(0.05, 0.0
   | add(tin(cyl(0.035, 0.1, segs=16, z0=0.76, at=(1.42, 2.82, 0)))) | add(beam(cyl(0.004, 0.16, segs=4, rot=(10, 8, 0), at=[(1.42, 2.82, 0.86), (1.43, 2.83, 0.85)])))
 _chair = paint(box(0.32, 0.3, 0.03, at=(0, 0, 0.3)) | add(box(0.03, 0.03, 0.3, z0=0, at=[(-0.14, -0.13, 0), (0.14, -0.13, 0), (-0.14, 0.13, 0), (0.14, 0.13, 0)])) \
   | add(box(0.03, 0.03, 0.34, z0=0.3, at=[(-0.14, 0.13, 0), (0.14, 0.13, 0)])) | add(box(0.3, 0.025, 0.07, at=[(0, 0.13, 0.48), (0, 0.13, 0.6)])))
-loft_chair = _chair | rot(0, 0, 160) | move(1.78, 2.0, 0)
+loft_chair = _chair | rot(0, 0, 160) | move(1.4, 2.12, 0)
 
 # ---- the potting bench between them: trays, pots, a trowel; tools against the wall; the can
 loft_bench = wood(box(1.4, 0.5, 0.05, at=(0.25, 2.7, 0.78)) | add(box(0.05, 0.05, 0.76, z0=0, at=[(-0.42, 2.48, 0), (0.92, 2.48, 0), (-0.42, 2.92, 0), (0.92, 2.92, 0)])) \
@@ -157,9 +158,13 @@ loft_tools = wood(cyl(0.015, 1.5, segs=8, rot=(-9, 4, 0), at=[(1.04, 2.83, 0.75)
 loft_can = tin(cyl(0.11, 0.24, segs=24, z0=0, at=(-0.28, 2.2, 0)) | add(tube([(-0.19, 2.2, 0.06), (-0.04, 2.2, 0.18), (0.06, 2.2, 0.32)], r=0.014, segs=8)) \
   | add(cone(0.016, 0.04, 0.05, segs=12, rot=(0, 40, 0), at=(0.075, 2.2, 0.34))) | add(arc_tube(center=(-0.28, 2.2, 0.24), rx=0.09, rz=0.1, start=0, end=180, r=0.012)))
 
-# ---- a little round table of its own under the drawing of the seed: the capsule stands on it
-loft_stand = wood(cyl(0.2, 0.03, segs=32, z0=0.6, at=(2.12, 1.12, 0)) | add(cyl(0.03, 0.6, segs=12, z0=0, at=(2.12, 1.12, 0))) \
-  | add(box(0.42, 0.05, 0.03, at=(2.12, 1.12, 0.015))) | add(box(0.05, 0.42, 0.03, at=(2.12, 1.12, 0.015))))
+# ---- a little round table of its own before the drawing of the seed: the capsule stands on it.
+# It stands out from the wall, on the line from the room's middle to the broken corner, so that
+# Pao, behind it, has the failing pane behind him.
+# It is low, a child's table: the capsule stands below Pao's eyes, and his face rises behind it.
+TX = 1.55; TY = 1.2; TH = 0.45      # the middle of the table, and how high its top is
+loft_stand = wood(cyl(0.2, 0.03, segs=32, z0=TH - 0.03, at=(TX, TY, 0)) | add(cyl(0.03, TH - 0.03, segs=12, z0=0, at=(TX, TY, 0))) \
+  | add(box(0.42, 0.05, 0.03, at=(TX, TY, 0.015))) | add(box(0.05, 0.42, 0.03, at=(TX, TY, 0.015))))
 
 # ---- the emergency locker, on the deck in its back corner: steel, a band of hazard stripes with
 # "EVA" in it, and a helmet drawn on its door and again on its side (the door hides one or the

@@ -45,10 +45,11 @@ HOOK = (0.0, -3.6, 2.555)                   # the end of the lantern's bracket, 
 FLAME = (-0.03, -3.58, 1.48)                # its flame, as it hangs still: about world.LANTERN, 43 m down
 WINDOW = (0.0, -3.02, 1.45)                 # the middle of the round window
 SPILL, SPILL_LOOK = (0.05, -2.86, 1.45), (1.0, 1.2, 0.6)   # the lantern's light through it: from where, and where to, as it hangs still
+KEY, KEY_LOOK = (1.45, 0.72, 2.25), (1.8, 1.45, 0.75)     # and its gold as it falls on the capsule's table from above, on Pao's face behind it
 DOOR = (1.2, -3.02, 0.0)                    # the middle of the doorway, on the floor
 LOCKER = (0.6, 1.36)                        # the middle of the locker's floor, on the deck
 SHELF = DZ + 0.62                           # the top of the locker's shelf: the helmet sits on it, the pack under it
-STAND = (2.12, 1.12, 0.63)                  # the top of the capsule's little table
+STAND = (1.55, 1.2, 0.45)                   # the top of the capsule's little table (TX, TY, TH in loft.forma)
 PANE = (7.62, 7.62, 3.63)                   # the middle of the pane that fails (world.CRACK), as the shell is brought here
 BEACONS = ((1.175, 2.035), (-2.035, 1.175), (-1.175, -2.035), (2.035, -1.175))   # the alarm beacons round the hatch, as in loft.forma
 BLUE_AIR = "#46679e"                        # the dome's air, lit by the Earth: it glows through every gap
@@ -59,6 +60,7 @@ EARTH_BLUE = 0.45                           # and the Earth's light, low through
 THICK = 0.55                                # how thick the air is before the pane goes
 STARS = 12.0                                # how bright the stars are
 FLAME_GLOWS, GLASS_GLOWS = 60.0, 4.0        # how brightly the lantern's flame and its glass show: as in the dome set
+KEY_GLOWS = 35.0                            # how strong its gold is at the capsule's table (watts)
 SPACE = 5.3                                 # just over the crown's hole for Airlock 00: what is seen through it from here on
 
 # The drawings along the +x wall, from the back of the room to the front: which (pictures.NAMES),
@@ -73,7 +75,7 @@ PLACES = {
     "door": dict(at=(1.2, -3.1, 0.0), heading=180.0),              # in the doorway, facing into the room
     "middle": dict(at=(0.35, -1.3, 0.0), heading=180.0),           # in the room, before the deck, facing the back wall
     "wall": dict(at=(1.55, 0.25, 0.0), heading=90.0),              # before the drawings, facing them
-    "capsule": dict(at=(1.5, 1.0, 0.0), heading=80.0),             # at the capsule's table, facing it
+    "capsule": dict(at=(1.93, 1.6, 0.0), heading=-44.0),           # behind the capsule's table, facing it (and the room), the failing pane behind him
     "capsule_at": STAND,                                           # where the capsule stands: the middle of its foot
     "ramp_foot": dict(at=(-2.02, -2.55, 0.0), heading=180.0),      # at the foot of the steps, facing up them, his back to the wall
     "ramp_top": dict(at=(-2.0, 0.3, DZ), heading=90.0),             # on the landing at their top, facing the deck
@@ -275,6 +277,11 @@ def build(stage):
     # the window, with the dome's cold blue through the gaps, the door and the roof; and the
     # alarm's red, hard, sweeping from the crown.
     lamp = _unseen(stage.lamp(at=FLAME, strength=0.0, colour=world.GOLD, size=0.03, name="LoftLantern"))
+    # The heart of the film is played at the capsule's table, at the back of the room, far from
+    # the window: the lantern's gold is brought round to fall on it from above, as a painter
+    # would, so that Pao's face over the capsule is lit warm and the table is the room's bright
+    # place.
+    key = _unseen(stage.spot(at=KEY, look=KEY_LOOK, strength=0.0, colour=world.GOLD, cone=62.0, edge=0.85, size=0.35, name="LoftKey"))
     spill = _unseen(stage.panel(at=SPILL, look=SPILL_LOOK, strength=0.0, colour=world.GOLD, size=(1.3, 1.1), name="LoftSpill"))
     earth = stage.sun(at=tuple(100.0 * v for v in sky.EARTH), strength=EARTH_BLUE, colour=world.EARTHLIGHT, soft=14.0, name="LoftEarth")
     door_ = _unseen(stage.panel(at=(1.2, -4.9, 1.7), look=(1.2, -2.0, 0.7), strength=DOOR_BLUE, colour=world.EARTHLIGHT, size=(2.0, 2.4), name="LoftDoorBlue"))
@@ -316,7 +323,7 @@ def build(stage):
     loft["loft_locker_door"].rotation_mode = "QUATERNION"
 
     kept = dict(loft=loft, shell=shell, hatch=hatch, rig=rig, helmet=helm, capsule=seed, pane=pane, frame=frame,
-                rest=rest, flame=flame, glass=glass, flame_at=_middle_of(rig["lantern"], "lantern_flame"), lamp=lamp, spill=spill, earth=earth, door=door_, fill=fill, red=red, red_glow=red_glow, lamps=lamps, blades=[(b, b.rotation_quaternion.copy()) for b in blades],
+                rest=rest, flame=flame, glass=glass, flame_at=_middle_of(rig["lantern"], "lantern_flame"), lamp=lamp, spill=spill, key=key, earth=earth, door=door_, fill=fill, red=red, red_glow=red_glow, lamps=lamps, blades=[(b, b.rotation_quaternion.copy()) for b in blades],
                 beacons=[bpy.data.materials["loft_beacon_%d" % i] for i in range(4)], beams=beams,
                 leaf=loft["loft_locker_door"], leaf_rest=loft["loft_locker_door"].rotation_quaternion.copy(),
                 drawings=drawings, dust=dust_, mist=mist, shard=shard, paper=paper, cracks=cracks, frost=frost,
@@ -369,7 +376,7 @@ def _cracks(frame, seed=5):
     it gives, a little below its middle, in jagged lines, branch, and are joined by rings."""
     rng = np.random.default_rng(seed)
     outline = frame["outline"]
-    hit = np.array([0.0, -0.18 * (outline[:, 1].max() - outline[:, 1].min())])
+    hit = np.array([0.0, GIVES * (outline[:, 1].max() - outline[:, 1].min())])
     far = np.max(np.linalg.norm(outline - hit, axis=1))
     out = []
 
@@ -393,12 +400,12 @@ def _cracks(frame, seed=5):
                 run(q, np.array([c * way[0] - s * way[1], s * way[0] + c * way[1]]), born + 0.06, wide * 0.6, int(rng.integers(2, 6)), depth + 1)
             p = q
 
-    rays = 13
+    rays = 15
     for i in range(rays):
         a = 2 * math.pi * (i + rng.uniform(-0.3, 0.3)) / rays
-        run(hit, np.array([0.55 * math.cos(a), math.sin(a)]), 0.0, 0.045, 60, 0)   # more of them run along the pane, which is long
+        run(hit, np.array([0.55 * math.cos(a), math.sin(a)]), 0.0, 0.085, 60, 0)   # more of them run along the pane, which is long
     # Rings round where it gave: short jagged steps from one ray's line to the next.
-    for n, r in enumerate((0.22, 0.5, 0.95)):
+    for n, r in enumerate((0.18, 0.42, 0.8, 1.3)):
         pts = []
         for i in range(rays * 2):
             a = 2 * math.pi * (i + rng.uniform(-0.25, 0.25)) / (rays * 2)
@@ -407,7 +414,7 @@ def _cracks(frame, seed=5):
         for i in range(len(pts)):
             p, q = pts[i], pts[(i + 1) % len(pts)]
             if p is not None and q is not None and rng.uniform() < 0.8:
-                out.append((p, q, 0.45 + 0.17 * n + rng.uniform(0.0, 0.08), 0.03))
+                out.append((p, q, 0.4 + 0.14 * n + rng.uniform(0.0, 0.08), 0.06))
     return out
 
 
@@ -453,6 +460,7 @@ def _towards_hole(rng, frame, n, spread=0.85):
     return gate, hole
 
 
+GIVES = -0.06                               # where the pane gives, above its middle, as a part of its height: where the room sees it best
 PUFFS = 0.03                                # one more puff of mist so often, while the air streams out
 RUSH = 0.35                                 # after the first rush, when the whole room clouds over
 
@@ -672,6 +680,7 @@ def lantern(stage, k, swing=0.0):
     stage.glows(kept["glass"], GLASS_GLOWS * k)
     stage.lit(kept["lamp"], 45.0 * k)
     stage.lit(kept["spill"], 85.0 * k)
+    stage.lit(kept["key"], KEY_GLOWS * k)
 
 
 def alarm(stage, t, k=1.0):
@@ -747,8 +756,8 @@ def crack(stage, k):
     at = frame["middle"] + frame["inward"] * (frame["inner"] + 0.01) + outline[:, :1] * frame["across"] + outline[:, 1:] * frame["up"]
     stage.shape("LoftFrost", at, np.array([(0, i, i + 1) for i in range(1, len(outline) - 1)]))
     frost = kept["frost"].node_tree.nodes["Principled BSDF"]
-    frost.inputs["Alpha"].default_value = 0.22 * k
-    frost.inputs["Emission Strength"].default_value = 0.25 * k
+    frost.inputs["Alpha"].default_value = 0.1 * k
+    frost.inputs["Emission Strength"].default_value = 0.1 * k
 
 
 def burst(stage, t):
