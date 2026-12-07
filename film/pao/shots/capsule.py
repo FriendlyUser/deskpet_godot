@@ -207,6 +207,21 @@ def lantern(stage, k, degrees):
     loft._aim_at(stage.kept["set"]["key"], tuple(np.add(loft.KEY, SWAY * 1.0 * a)), tuple(np.add(loft.KEY_LOOK, SWAY * 0.3 * a)))
 
 
+# Here (S05 and S07) its gold on him slides further than lantern() slides it, SLIDES times (where
+# it is from, where it falls), and waxes and wanes with the swing, SWING_GLOWS for each unit of the
+# sine of it: slid only as far as the lantern goes, it hardly moved, and the swing was not seen.
+SLIDES = (4.0, 1.2)
+SWING_GLOWS = 1.5
+
+
+def swung(stage, degrees):
+    """For tick(), after lantern(): the lantern's gold on him slid as it swings so far (SLIDES);
+    gives what to multiply how it burns by, for light()."""
+    a = math.sin(math.radians(degrees))
+    loft._aim_at(stage.kept["set"]["key"], tuple(np.add(loft.KEY, SWAY * SLIDES[0] * a)), tuple(np.add(loft.KEY_LOOK, SWAY * SLIDES[1] * a)))
+    return 1.0 + SWING_GLOWS * max(-0.3, min(0.3, a))
+
+
 def cap_ring(stage):
     """A thin cyan band round the lantern's cap, the caretakers' strip, as on his pod and the
     capsule: the set has none. It hangs from the lantern, so it swings with it."""
@@ -301,11 +316,16 @@ def cheat_pane(stage):
 # in a cone 62 degrees wide) lit his face near neutral, and the wall behind him as much as him;
 # here it is a pool from above, KEY_HERE watts in a cone KEY_CONE wide, on his head and the
 # capsule, and the room falls away into the dark round it: the lantern's spill through the window
-# and the dome's light from the roof are less (SPILL_HERE, FILL_HERE). A gold rim from above and
-# behind him (RIM_AT) edges his black ears and shoulders against the dark planks.
+# and the dome's light from the roof are less (SPILL_HERE, FILL_HERE). A gold rim edges his black
+# ears and shoulders against the dark planks: a lamp behind his head, a little over his ears,
+# between him and the wall (RIM_FROM, in his own terms, as `own` takes them), aimed forwards past
+# his neck towards the camera (RIM_TO), in a wide cone (RIM_CONE), so that it grazes the tops of
+# his ears and his outline, and warms the planks just behind him, which his ears and shoulders
+# are seen dark against. (Hung a metre over him, it only lit his crown from above; level with
+# his ears, his ear all but touched it as he turned to the window in S07.)
 KEY_HERE, KEY_CONE = 90.0, 38.0
 SPILL_HERE, FILL_HERE = 40.0, 8.0
-RIM_AT, RIM_LOOK, RIM_HERE = (2.42, 1.42, 1.75), (2.06, 1.3, 0.85), 150.0
+RIM_FROM, RIM_TO, RIM_HERE, RIM_CONE = (0.05, 0.40, 1.25), (-0.1, -0.6, 0.85), 90.0, 110.0
 # The seed's green, on his cheek and chin: a small lamp in the glass, as strong as it glows.
 GREEN_LAMP = 0.25
 # The drawings on the wall, faded for this set-up (as much colour as they have, and as bright),
@@ -317,7 +337,8 @@ def warm(stage):
     """For dress(): the key narrowed, and the rim and the seed's lamp added."""
     kept = stage.kept["set"]
     kept["key"].data.spot_size = math.radians(KEY_CONE)
-    kept["rim"] = loft._unseen(stage.spot(at=RIM_AT, look=RIM_LOOK, strength=0.0, colour=world.GOLD, cone=40.0, edge=0.6, size=0.15, name="CapsuleRim"))
+    kept["rim"] = loft._unseen(stage.spot(at=tuple(own(*RIM_FROM)), look=tuple(own(*RIM_TO)), strength=0.0, colour=world.GOLD, cone=RIM_CONE, edge=0.4, size=0.06,
+                                          name="CapsuleRim"))
     kept["seed_lamp"] = loft._unseen(stage.lamp(at=(0.0, 0.0, -60.0), strength=0.0, colour=world.GREEN, size=0.03, name="CapsuleSeedLamp"))
 
 
@@ -604,7 +625,7 @@ def tick(stage, t):
     lantern(stage, 1.0, swing(t))
     loft.alarm(stage, -1.0)
     loft._air(stage, hue=SLATE)
-    light(stage, 1.0)
+    light(stage, swung(stage, swing(t)))
     loft.crack(stage, 0.3)
     cracks(stage)
     loft.burst(stage, -1.0)

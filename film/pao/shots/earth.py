@@ -16,9 +16,9 @@ him; the pod's blink reaches the visor from a lamp of the same gold set where th
 the glass mirrors it, as the camera sees it, in each frame; the helmet turns only a third of the
 way with his head, so that its collar stays off his chest; and the capsule is kept at his chest
 by his body, whatever his near paw is doing. The capsule hangs a little lower in his paws than
-elsewhere (they hold it higher up its glass), and the helmet sits a little higher on him, so
-that the collar's ring no longer hides the seed and the glass round it, nor the pats; the
-visor's readout is moved down to the collar's top, out of the line of his mouth. The Earth in
+elsewhere (they hold it higher up its glass), so that the collar's ring no longer hides the
+seed and the glass round it, nor the pats; the visor's readout is moved down to the collar's
+top, out of the line of his mouth. The Earth in
 his visor is the face of it S10 and S13 show, its land drawn dry. The crown's railing is taken
 away (its rails ran across his chest and paws), and the plain behind him, its boulders and the
 crown's steel are painted darker than the set has them, so that the dead Moon lies dark and
@@ -70,13 +70,12 @@ EARTH_WIDE = 1.0                             # how much bigger the Earth is than
 SPIN = 80.0                                  # which face of the Earth is turned to him: S10's and S13's (leap.SPIN), ocean and cloud
 EARTH_LAND = "#7a6448"                       # and its land drawn dry, as S10 and S13 draw it: no green on the screen but the seed's
 
-# How he wears and holds things in this shot. His paws are round the capsule as props.ARMS
-# "chest" has them (as in S10 and S13), but they hold it higher up its glass than carry() does,
-# so that it hangs lower, its seed and the glass round it clear of the helmet's collar; and the
-# helmet sits a little higher on him. Seen from below, the collar's ring hides what is under it.
+# How he holds things in this shot. His paws are round the capsule as props.ARMS "chest" has
+# them (as in S10 and S13), but they hold it higher up its glass than carry() does, so that it
+# hangs lower, its seed and the glass round it clear of the helmet's collar: seen from below,
+# the collar's ring hides what is under it.
 HELD_AT = 0.21                               # how high up the jar his paws hold it (props.GRIP is 0.16): just under its dome
-HELMET_UP = 0.03                             # metres the helmet sits higher than props.SEAT has it
-READOUT_DOWN = 0.05                          # and its readout lower, metres: on the top of the collar, under his chin
+READOUT_DOWN = 0.05                          # the visor's readout lower than props.helmet has it, metres: on the top of the collar, under his chin
 
 
 # ---------------------------------------------------------------- places, from where he stands
@@ -105,10 +104,10 @@ BELLY = (-27.5, 25.9, 4.4, 28.0, 0.0)        # flat on his tummy, low on the sid
 LIFT = (-27.6, 32.1, 1.2, 28.0, 0.0)         # just off it, as it lifts
 DOWN = (-12.5, 38.5, 20.8, 28.0, 0.0)        # on its way down to his tummy, or up from it
 OUT = (-17.3, 54.0, 21.2, 28.0, 0.0)         # off the seed, out to the side
-UP = (-18.0, 59.7, 17.2, 28.0, 0.0)          # lifted clear of the glass to pat, out over his white tummy: 10 cm off it
-UP2 = (-17.3, 60.9, 17.2, 28.0, 0.0)         # and a little further, as it hangs there
-PAT = (-25.5, 53.9, 25.2, 28.0, 0.0)         # on the glass, by the seed: palm at (18, 111, 82)
-REST = (-26.1, 59.2, 25.2, 22.0, 0.0)        # and it stays there, on the glass
+UP = (-12.1, 59.9, 19.2, 10.0, 0.0)          # lifted clear of the glass to pat, out to the side over his white tummy: 14 cm off it, under the collar
+UP2 = (-16.2, 61.5, 13.2, 10.0, 0.0)         # and a little further, as it hangs there
+PAT = (-26.0, 51.2, 25.2, 28.0, 0.0)         # on the glass, by the seed: palm at (18, 106, 82)
+REST = (-26.6, 52.9, 24.7, 28.0, 0.0)        # and it stays there, on the glass
 
 # The near paw's keys: (seconds, arm, how it comes in). "ease" eases in and out; "fall" speeds
 # up into the key (a paw that lands); "rise" leaves the last key fast and slows into this one.
@@ -143,6 +142,13 @@ def _paw(keys, t):
     return keys[-1][1]
 
 
+def _quick(t, start, length):
+    """0 before `start`, 1 after `start + length`: fast at first and slowing into the end, as a
+    head goes that a sudden light has turned."""
+    u = min(1.0, max(0.0, (t - start) / length))
+    return 1.0 - (1.0 - u) ** 2
+
+
 # ---------------------------------------------------------------- his acting
 
 def _seen(pose, target, head):
@@ -170,9 +176,9 @@ def act(t):
     rumble, glint = CUES["rumble"], CUES["glint"]
     eyes, head = fx.smooth(t, rumble + 0.05, 0.14), fx.smooth(t, rumble + 0.12, 0.45)
     to_seed_eyes, to_seed = fx.smooth(t, 2.10, 0.10), fx.smooth(t, 2.16, 0.30)
-    # The glint: his eyes and his head go to it together, quickly, and the look is held for the
-    # last five frames before the cut.
-    to_pod_eyes, to_pod = fx.smooth(t, glint + 0.03, 0.05), fx.smooth(t, glint + 0.03, 0.08)
+    # The glint: a frame after it his eyes go to it, and his head with them, quickly, so that
+    # the look is held for the last five frames before the cut.
+    to_pod_eyes, to_pod = fx.smooth(t, glint + 0.03, 0.05), _quick(t, glint + 0.03, 0.13)
     where = earth + (belly - earth) * np.array([head, head, eyes, eyes])
     where = where + (seed - where) * np.array([to_seed, to_seed, to_seed_eyes, to_seed_eyes])
     where = where + (pod - where) * np.array([to_pod, to_pod, to_pod_eyes, to_pod_eyes])
@@ -452,7 +458,7 @@ def _seat(stage, helmet, t):
         turn[:3, :3] = body[:3, :3] @ props._about(axis, FOLLOW * angle)
     else:
         turn[:3, :3] = body[:3, :3]
-    put = props._moved(*head[:3, 3]) @ turn @ props._moved(*np.add(props.SEAT, (0.0, 0.0, HELMET_UP)))
+    put = props._moved(*head[:3, 3]) @ turn @ props._moved(*props.SEAT)
     helmet["helmet"].matrix_world = props._matrix(put)
     pack = props._np(helmet["pack"].matrix_world)
     a = (pack @ np.r_[props.OUTLET, 1.0])[:3]

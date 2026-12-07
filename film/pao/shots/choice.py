@@ -448,18 +448,26 @@ def fly_drawings(stage, t):
 # out of the picture.
 TABLE_TOP = 0.2
 # The pane's burst throws a cold white flash on him, from its side: so strong, for so many frames.
-FLASH, FLASH_FOR, FLASH_HUE = 3200.0, 2.5, "#e2ecff"
+# It comes in where the pane is seen, at the broken corner (FLASH_AT: in the gap over its ragged
+# edge, inside the wall's line; outside it, the planks hid him from it, and only their edges lit
+# up), from behind him and above, along the way he looks to the window, at his head (FLASH_LOOK).
+FLASH, FLASH_FOR, FLASH_HUE = 600.0, 2.5, "#e2ecff"
+FLASH_AT, FLASH_LOOK = (2.5, 2.35, 1.65), (2.12, 1.38, 0.88)
 # Of the pane's pieces, so many fly in at the room, past the lens (the rest are thrown out into
 # the dark, as the set throws them): glass breaking reads as glass coming at us. And the jet of
-# air out of the hole is finer than the set's, and rises as it goes, so that it is seen to stream
-# out of the window and not only to fill it.
+# air out of the hole is thicker than the set's, and is thrown up the pane, RISES metres a second
+# (the way the picture's up is, there): thrown only out, away from us, it stayed in the ring. It is
+# thickest as the pane goes, and from a quarter of a second after it thins by JET_FADES over JET_FADE
+# seconds, so that once he curls it is not brighter than he is.
 SPRAY = 0.3
-JET_SIZE, JET_THICK = 0.55, 0.75
+JET_SIZE, JET_THICK = 1.1, 1.2
+RISES = (2.0, 3.0)
+JET_FADES, JET_FADE = 0.5, 0.8
 
 
 def burst_at_us(stage):
     """For dress(), after s05.cheat_pane: some of the pane's shards thrown in at the room, past the
-    lens, and its jet made finer and rising."""
+    lens, and its jet made thicker and rising up out of the ring."""
     kept = stage.kept["set"]
     s, j = kept["shards"], kept["jets"]
     rng = np.random.default_rng(41)
@@ -475,7 +483,7 @@ def burst_at_us(stage):
     n = len(j["size"])
     j["size"] = j["size"] * JET_SIZE
     j["thick"] = j["thick"] * JET_THICK
-    j["throw"] = j["throw"] + np.array([0.0, 0.0, 1.0]) * rng.uniform(1.0, 2.5, (n, 1))
+    j["throw"] = j["throw"] + kept["frame"]["up"][None, :] * rng.uniform(RISES[0], RISES[1], (n, 1))
 
 
 def lower_table(stage):
@@ -499,11 +507,8 @@ def dress(stage):
     thing.visible_shadow = False
     call = loft._unseen(stage.spot(at=tuple(s05.own(*CALL)), look=tuple(eyes(CUES["blink"])), strength=0.0, colour=world.CYAN, cone=30.0,
                                    edge=0.7, size=0.2, name="ChoiceCall"))
-    face = eyes(CUES["crack"])
-    toward = np.array(s05.PANE_AT) - face
-    flash = loft._unseen(stage.spot(at=tuple(face + toward / np.linalg.norm(toward) * 2.2), look=tuple(face), strength=0.0, colour=FLASH_HUE, cone=50.0,
-                                    edge=0.7, size=0.3, name="ChoiceFlash"))
-    stage.kept["choice"] = dict(keepers=keepers_flat(stage), call=call, flash=flash)
+    flash = loft._unseen(stage.spot(at=FLASH_AT, look=FLASH_LOOK, strength=0.0, colour=FLASH_HUE, cone=60.0, edge=0.7, size=0.15, name="ChoiceFlash"))
+    stage.kept["choice"] = dict(keepers=keepers_flat(stage), call=call, flash=flash, jet=kept["jets"]["thick"].copy())
 
 
 def tick(stage, t):
@@ -517,7 +522,9 @@ def tick(stage, t):
     sway = fx.smooth(t, c["sway"], 0.6) * 7.0 * math.sin(2 * math.pi * (t - c["sway"]) / 1.7)
     lurch = 16.0 * mf.kick(t, c["crack"], 2.2) * math.cos(2 * math.pi * (t - c["crack"]) / 1.3) if t >= c["crack"] else 0.0
     burns = 1.0 if t < c["crack"] else 0.35 + 0.65 * math.exp(-(t - c["crack"]) / 0.8) * fx.flicker(t, seed=7, rate=7.0, depth=0.7)
-    s05.lantern(stage, burns, s05.swing(tau) + sway + lurch)
+    degrees = s05.swing(tau) + sway + lurch
+    s05.lantern(stage, burns, degrees)
+    burns *= s05.swung(stage, degrees)                      # its gold sliding over him, and waxing and waning, as it swings
     since = (t - c["crack"]) * 24.0
     stage.lit(stage.kept["choice"]["flash"], FLASH * math.exp(-since / FLASH_FOR) if since >= 0.0 else 0.0)
 
@@ -525,6 +532,7 @@ def tick(stage, t):
     spread = fx.smooth(t, c["creak"], c["crack"] - c["creak"])
     loft.crack(stage, 0.3 + 0.7 * spread)
     s05.cracks(stage, spread)                               # and they glow brighter as they spread
+    kept["jets"]["thick"] = stage.kept["choice"]["jet"] * (1.0 - JET_FADES * fx.smooth(t, c["crack"] + 0.25, JET_FADE))
     loft.burst(stage, t - c["crack"])
     loft.alarm(stage, t - c["alarm"])
     if t < c["alarm"]:

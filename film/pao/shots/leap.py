@@ -16,11 +16,13 @@ its right, low, to light his white fur. The Earth's light is made stronger, and 
 on him alone (Blender's light linking), for a blue rim round him that does not wash the ring.
 The railing round the crown is taken away, as the camera stands where it would be, and so is
 the plain beyond the ring, which would peep over it. The ring is painted darker, so that the
-foot of the frame stays quiet. The pod is brought up until its gold lamp shows over the ring,
-low on the left, and only the lamp is kept, with a soft halo that swells on each blink so that
-it reads on a phone: the ship itself would be behind the ring. His leap rises as a leap does,
-but slows over its top more than the Moon would let it, so that he all but hangs there to the
-end.
+foot of the frame stays quiet. The pod is brought up and made bigger until it stands on the
+ring's edge, low on the left, as the crayon drawing in S08 has it: a little ship on its legs,
+its hatch open and its doorway lit, as S12 left it, and its gold lamp on its mast, with a soft
+halo that swells on each blink so that it reads on a phone, and a faint warm glow on the
+ground at its feet. His leap rises as a leap does, but slows over its top more than the Moon
+would let it, so that he all but hangs there to the end; and as he hangs his eyes, and then
+his head, go across the frame to the pod.
 """
 import math
 
@@ -160,11 +162,14 @@ def _to_model(t, p):
 
 # Where he looks. Ahead, up and to his right (our left), where he is going, and up, into the
 # black, as he floats: each as his head's turn and nod there (a look up is a nod back), as
-# he is. Then down to the left, where the pod's light is: a place in the frame and how far
-# off, which he keeps his eyes on as he turns over.
+# he is. Then down to the left, where the pod is: a place in the frame and how far off, which
+# he keeps his eyes on as he turns over. It is as far off as he is, so that his look goes
+# across the frame to it, not back towards the lens (the pod itself is much further: looking
+# at it truly, he would look away from us).
 AHEAD = (-28.0, -14.0)
 ABOVE = (-12.0, -30.0)
-POD = (0.24, 0.90, 2.4)
+POD = (0.24, 0.90, 3.8)
+POD_HEAD = 0.7                               # how much of that look his head does: his face turns three-quarter to it
 
 
 def _gaze(t, target, head=0.55):
@@ -195,7 +200,7 @@ SEES_POD = 1.54                              # when his eyes go to the pod: it b
 def _looks(t):
     where = _gaze(t, AHEAD)
     where = where + (_gaze(t, ABOVE) - where) * _shift(t, 0.42, 0.2, 0.6)
-    where = where + (_gaze(t, POD) - where) * _shift(t, SEES_POD, 0.1, 0.45)
+    where = where + (_gaze(t, POD, POD_HEAD) - where) * _shift(t, SEES_POD, 0.1, 0.45)
     return where
 
 
@@ -331,14 +336,18 @@ def _sky(stage):
 
 # The pod's lamp as the camera sees it: how big each glow round it is (metres, at its distance),
 # how bright, and how soon it fades from its middle. A small clear point; and round it a wide,
-# faint bloom that swells on each blink, so that the blink reads on a phone.
+# faint bloom that swells on each blink, so that the blink reads on a phone. And the lamp's
+# light on the ground at the pod's feet: a wide, low glow, cut by the ring's edge.
 HALO = (0.9, 0.5, 4.0)
 BLOOM = (3.0, 0.038, 8.0)
+POOL = (6.0, 0.06, 2.5)
+POOL_FLAT = 0.3                              # how much less high the glow at its feet is than wide
 
 
-def _ball(stage, name, at, size, material, rings=16):
+def _ball(stage, name, at, size, material, rings=16, flat=1.0):
     """A ball of `rings` rings, each of twice as many faces: round at its edge even when it is
-    big in the frame, where the twenty faces of moon._bead would show their corners."""
+    big in the frame, where the twenty faces of moon._bead would show their corners. `flat`
+    makes it that much less high than wide."""
     n = 2 * rings
     corners = [(0.0, 0.0, 1.0)]
     for i in range(1, rings):
@@ -353,10 +362,13 @@ def _ball(stage, name, at, size, material, rings=16):
             a, b = 1 + i * n + j, 1 + i * n + (j + 1) % n
             faces += [(a, a + n, b), (b, a + n, b + n)]
     faces += [(last, 1 + (rings - 2) * n + (j + 1) % n, 1 + (rings - 2) * n + j) for j in range(n)]
-    return stage.shape(name, corners * size + np.asarray(at, float), np.array(faces), normals=corners, material=material)
+    shape = np.array([1.0, 1.0, flat])
+    normals = corners / shape
+    normals /= np.linalg.norm(normals, axis=1)[:, None]
+    return stage.shape(name, corners * shape * size + np.asarray(at, float), np.array(faces), normals=normals, material=material)
 
 
-def _halo(stage, name="pod_halo", how=HALO):
+def _halo(stage, name="pod_halo", how=HALO, flat=1.0):
     """A soft gold glow round the pod's lamp, for the camera alone: brightest in the middle and
     fading to nothing at its edge, added to what is behind it. It blinks with the lamp. Only
     the side of it towards the camera glows: the far side, seen through it, would be dimmed by
@@ -402,7 +414,7 @@ def _halo(stage, name="pod_halo", how=HALO):
     out = add("ShaderNodeOutputMaterial")
     link(both.outputs["Shader"], out.inputs["Surface"])
     lamp = _lamp_at()
-    bead = _ball(stage, name, lamp, how[0], m)
+    bead = _ball(stage, name, lamp, how[0], m, flat=flat)
     for how in ("visible_diffuse", "visible_glossy", "visible_shadow", "visible_transmission", "visible_volume_scatter"):
         setattr(bead, how, False)
     return bead
@@ -414,26 +426,33 @@ def _lamp_at():
 
 
 POD_LAMP_ON = (0.22, 0.0, 4.26)              # where the lamp is on the pod (escape_pod.forma: pod_beacon_lamp)
+POD_SIZE = 1.85                              # how much bigger the pod is made: at POD_FAR, with its lamp at POD_LAMP, its feet are then on the ring's edge
+POD_FACING = 200.0                           # the bearing its hatch faces: towards the camera, a little to the right, so that its lit doorway shows
+
+
+def _pod_feet():
+    """Where the pod's feet are, and its heading, once it is moved so that its lamp is at
+    _lamp_at()."""
+    heading = 180.0 - POD_FACING
+    h = math.radians(heading)
+    x, y, z = (v * POD_SIZE for v in POD_LAMP_ON)
+    on = np.array([x * math.cos(h) - y * math.sin(h), x * math.sin(h) + y * math.cos(h), z])
+    return _lamp_at() - on, heading
 
 
 def _pod(stage):
-    """The pod, brought up behind the ring until its lamp shows where the frame wants it, and
-    all of it but the lamp taken out of the picture: down the ridge the ship itself would be
-    behind the ring, and only its light is wanted, a clear point."""
+    """The pod, brought up and made bigger until it stands on the ring's edge with its lamp
+    where the frame wants it, its hatch open and its doorway lit; the glows round its lamp
+    and at its feet put there."""
     import bpy
-    lamp = _lamp_at()
-    heading = LOOKS + 160.0
-    h = math.radians(heading)
-    on = np.array([POD_LAMP_ON[0] * math.cos(h) - POD_LAMP_ON[1] * math.sin(h), POD_LAMP_ON[0] * math.sin(h) + POD_LAMP_ON[1] * math.cos(h), POD_LAMP_ON[2]])
-    moon.pod_at(stage, tuple(lamp - on), heading=heading, size=1.0)
-    for name, thing in stage.kept["set"]["pod"].items():
-        if name and thing.type == "MESH" and name.split(".")[0] != "pod_beacon_lamp":
-            stage.hide(thing)
-    for name in ("pod_halo", "pod_bloom"):
+    feet, heading = _pod_feet()
+    moon.pod_at(stage, tuple(feet), heading=heading, size=POD_SIZE)
+    moon.pod_door(stage, 1.0)
+    for name, at in (("pod_halo", _lamp_at()), ("pod_bloom", _lamp_at()), ("pod_pool", feet)):
         bead = bpy.data.objects.get(name)
         if bead is not None:
             old = np.array([v.co for v in bead.data.vertices]).mean(axis=0)
-            bead.location = tuple(lamp - old)
+            bead.location = tuple(at - old)
 
 
 def dress(stage):
@@ -448,6 +467,7 @@ def dress(stage):
     stage.paint("dome_crown", RING, rough=0.55, metal=0.5)
     stage.kept["halo"] = _halo(stage)
     stage.kept["bloom"] = _halo(stage, "pod_bloom", BLOOM)
+    stage.kept["pool"] = _halo(stage, "pod_pool", POOL, flat=POOL_FLAT)
     _sky(stage)
     _pod(stage)
 
@@ -521,7 +541,7 @@ def tick(stage, t):
     moon.pod_lamp(stage, t)
     import bpy
     lit = bpy.data.materials["pod_beacon_green"].node_tree.nodes["Glow"].inputs["Strength"].default_value / 60.0
-    for name, how in (("pod_halo", HALO), ("pod_bloom", BLOOM)):
+    for name, how in (("pod_halo", HALO), ("pod_bloom", BLOOM), ("pod_pool", POOL)):
         bpy.data.materials[name].node_tree.nodes["Strength"].inputs[1].default_value = how[1] * 60.0 * lit
     _seat(stage, helmet, t)
     props.mirror(stage, helmet)
