@@ -267,7 +267,7 @@ def sockets(model):
     return out
 
 
-def mesh(pose, cell=CELL, stand=True, off=OFF, finest=FINEST):
+def mesh(pose, cell=CELL, stand=True, off=OFF, finest=FINEST, most=MOST):
     """One pose as a mesh for Blender: a dictionary of arrays.
 
     corners      n x 3, metres, Blender's directions
@@ -285,7 +285,10 @@ def mesh(pose, cell=CELL, stand=True, off=OFF, finest=FINEST):
     lowest point is at the height the pose's `y` gives (nothing, unless it is in a hop).
     The app stands a pose on the floor of a picture seen from a little above, which is not
     the same thing, so that is not used here. Without `stand` the pose's `y` is taken as
-    it is: for a pose in which it is carried, falling or floating."""
+    it is: for a pose in which it is carried, falling or floating.
+
+    The mesh is cut finer where it does not yet show the model well, and stops being cut
+    once it has `most` corners, so that a pose the model cannot draw cleanly still ends."""
     model = mf.Model(pose)
     corners, triangles = surface(model, cell)
     corners = _settle(model, corners, 1)
@@ -294,7 +297,7 @@ def mesh(pose, cell=CELL, stand=True, off=OFF, finest=FINEST):
         """What the mesh must show at some points, for `refine`: the colour, and the shine."""
         coat, deep, shine = painted(model, points)
         return np.concatenate([coat.mid * deep[:, None], shine[:, None]], axis=1)
-    corners, triangles = refine(model, corners, triangles, shown, off=off, finest=finest)
+    corners, triangles = refine(model, corners, triangles, shown, off=off, finest=finest, most=most)
     x, y, z = _xyz(corners)
     normals = facing(model, x, y, z)
     coat, deep, shine = painted(model, corners)

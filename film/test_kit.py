@@ -138,13 +138,18 @@ def check_panda_mesh_is_whole():
 
 
 def check_panda_mesh_always_ends():
-    """A pose the model cannot draw cleanly (an arm bent to a blade) still gives a mesh, in bounded time."""
+    """A pose the model cannot draw cleanly (an arm bent to a blade) still gives a mesh, in bounded time.
+
+    Left to itself, refining this pose stops near 90,000 corners for reasons of its own, well
+    under the kit's limit, so the limit is tried here with a smaller one: the mesh must stop
+    being cut soon after it passes it."""
     _limited(240, "meshing an arm bent past what the model can draw")
     try:
-        made = panda.mesh(dict(arm_r=mf.arm(115, 12, 0, 50)))
+        made = panda.mesh(dict(arm_r=mf.arm(115, 12, 0, 50)), most=30000)
     finally:
         signal.alarm(0)
-    assert len(made["corners"]) < panda.MOST * 2.5, "%d corners: the refining ran away" % len(made["corners"])
+    corners = len(made["corners"])
+    assert 0 < corners < 30000 * 2, "%d corners: the refining went on past its limit" % corners
 
 
 # ---------------------------------------------------------------- effects
@@ -153,10 +158,11 @@ def check_fx_is_a_function_of_time():
     """Motes are where they are at a time whatever was asked before: frames can be rendered in any order."""
     throw = fx.burst(200, seed=3, at=(0, 0, 1), speed=1.2)
     first, there = fx.fly(throw, 1.5, air=1.0, floor=0.0)
+    first, there = first.copy(), there.copy()     # in case what it gave back is changed in place later
     fx.fly(throw, 0.2)
     fx.fly(throw, 9.0)
     again, there_again = fx.fly(throw, 1.5, air=1.0, floor=0.0)
-    assert np.array_equal(first, again) and np.array_equal(there, there_again)
+    assert np.array_equal(first, again) and np.array_equal(there, there_again), "the motes at 1.5 s are not where they were before other times were asked for"
     assert (first[:, 2] >= 0.0).all(), "a mote fell through the floor"
     a, _ = fx.hang(50, 5, (-1, -1, 0), (1, 1, 2), 3.0)
     b, _ = fx.hang(50, 5, (-1, -1, 0), (1, 1, 2), 3.0)
@@ -350,6 +356,9 @@ def check_check_catches_a_moment_outside_its_shot():
     late.cues = {"door": 0.5, "late": 5.0}
     found = _found(late)
     assert len(found) == 1 and "'late'" in found[0], found
+    late.cues = {"door": "soon"}
+    found = _found(late)
+    assert len(found) == 1 and "'door'" in found[0], found
     late.cues = {"door": 0.5, "end": 1.0}
     assert _found(late) == []
 
@@ -453,9 +462,18 @@ def check_shoot_sheet_spreads_what_is_rendered():
         there.mkdir(parents=True)
         for i in range(0, 96, 3):
             Image.new("RGB", (64, 36), (i * 2, 40, 90)).save(there / ("%04d.png" % i))
-        told = []
-        made = shoot.sheet(film, film.shots, "rough", cells=12, say=told.append)
+        told, laid = [], []
+        real = shoot._sheet
+        shoot._sheet = lambda cells, path, **how: laid.extend(cells) or real(cells, path, **how)
+        try:
+            made = shoot.sheet(film, film.shots, "rough", cells=12, say=told.append)
+        finally:
+            shoot._sheet = real
         assert len(made) == 1 and made[0].exists(), made
+        assert len(laid) == 12, "%d frames were laid out, not 12" % len(laid)
+        for path, words in laid:
+            i = int(Path(path).stem)
+            assert "frame %d " % i in words and "%.2f s" % (i / 24) in words, "frame %d is labelled %r" % (i, words)
         picture = Image.open(made[0])
         assert picture.size == (640 * 3, (360 + 22) * 4), picture.size
         corner = picture.getpixel((5, 30)), picture.getpixel((640 * 2 + 5, (360 + 22) * 3 + 30))
@@ -533,7 +551,11 @@ def check_sets_says_what_forma_said():
 
 
 def check_sets_of_every_film_build():
-    """Every Forma script of every film here builds."""
+    """Every Forma script of every film here builds.
+
+    What Forma made is kept, so on a machine that has made the sets before, Forma runs only
+    for the scripts changed since: this proves the rest were made once, not that they would
+    build again. Delete film/.build/sets to build them all."""
     forma()
     scripts = sorted(p for p in FILM.glob("*/*/*.forma") if not p.parts[-3].startswith("."))
     assert scripts, "no Forma script was found"
@@ -554,7 +576,8 @@ def check_stage_renders_a_frame():
         room = stage.bring(sets.made("hello/sets/room.forma"))
         for name in ("floor", "wall", "step", "post", "lamp", ""):
             assert name in room, "the set has no %r: %s" % (name, sorted(room))
-        stage.panel(at=(2.0, -3.0, 3.0), look=(0, 0, 0.6), strength=600, size=2.0)
+        panel = stage.panel(at=(2.0, -3.0, 3.0), look=(0, 0, 0.6), strength=600, size=2.0)
+        assert same(panel.data.energy, 600.0), "a light of strength 600 was made %s strong" % panel.data.energy
         takes = acting.bake([dict(at=(0.5, 0.0, 0.0), heading=90.0)], Path(folder) / "meshes", springs=False)
         pao = stage.panda(takes[0])
         assert len(pao.data.vertices) > 10000 and "Col" in pao.data.color_attributes and "shine" in pao.data.attributes
@@ -575,6 +598,7 @@ def check_shoot_renders_only_what_is_asked():
     """A shot is rendered a frame at a time: only the frames asked for, kept, and not rendered twice."""
     blender()
     forma()
+    from PIL import Image
     from kit import shoot, stage
     with tempfile.TemporaryDirectory() as folder:
         film = Film("hello")
@@ -585,6 +609,8 @@ def check_shoot_renders_only_what_is_asked():
             said = []
             paths = shoot.shoot(film, shot, "tiny", only=[0, 60], say=said.append)
             assert sorted(paths) == [0, 60] and all(p.exists() for p in paths.values())
+            with Image.open(paths[0]) as frame:
+                assert frame.size == (160, 90), "a look of 160 x 90 was rendered at %s x %s" % frame.size
             made_at = {i: p.stat().st_mtime_ns for i, p in paths.items()}
             again = shoot.shoot(film, shot, "tiny", only=[0, 60], say=said.append)
             assert {i: p.stat().st_mtime_ns for i, p in again.items()} == made_at, "frames that were there were rendered again"

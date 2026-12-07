@@ -29,13 +29,15 @@ LOOKS = {
 
 def sized(film, look, shot=None):
     """The settings of a look (see LOOKS), at the film's own shape: "final" is the film's
-    size, "draft" half of it each way and "rough" a third. A film may say otherwise for any
+    size, "draft" half of it each way and "rough" a third. A look added to LOOKS keeps the
+    size it was given. A film may say otherwise for any
     look, in its SHOOT; and a shot, in its own SHOOT, how many samples and bounces it needs
     (not the size: every frame of a look is the same size)."""
     out = dict(LOOKS[look])
-    wide, high = film.size
-    part = {"final": 1, "draft": 2, "rough": 3}.get(look, 1)
-    out["size"] = (wide // part // 2 * 2, high // part // 2 * 2)
+    part = {"final": 1, "draft": 2, "rough": 3}.get(look)
+    if part:                            # the kit's own looks follow the film's size; any other keeps its own
+        wide, high = film.size
+        out["size"] = (wide // part // 2 * 2, high // part // 2 * 2)
     out.update(getattr(film.module, "SHOOT", {}).get(look, {}))
     if shot is not None:
         out.update({k: v for k, v in getattr(shot.module, "SHOOT", {}).get(look, {}).items() if k != "size"})
