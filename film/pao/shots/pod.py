@@ -1,8 +1,8 @@
 """Over his shoulder, the little ship waits far below with its door open; its lamp blinks, he nods once, and sinks into a crouch.
 
 S12. A long lens from behind him and above his right shoulder, locked off. The whole back of
-his glass helmet is soft in the right third, its white crest down the middle of it, his two
-dark ears inside it and the top of his oxygen pack under it; beyond, sharp, down on the plain:
+his glass helmet is soft in the right third, its white crest curving over it, his two dark
+ears inside it and the top of his oxygen pack under it; beyond, sharp, down on the plain:
 the escape pod on its legs at the foot of a dead mast, its hatch open and lit warm inside, its
 cyan stripe, its gold lamp on top, and the black sky and its stars over it all. The pod holds;
 its lamp blinks, and lights the dust round its feet; his ears prick and his head comes up a
@@ -71,6 +71,10 @@ DOOR = tuple(np.add(POD, (0.0, 0.0, 2.0 * POD_SIZE)))    # where he looks: the l
 SUN = (AXIS + 95.0, 8.0)                     # the sun, for this shot: on the right, low, and a little behind us
 LAMP = 1.6                                   # the pod's lamp, stronger than the set has it: its blink is what this shot is for, and must light the dust round its feet
 RAILING = ("top_posts", "top_rails", "top_gate", "top_chain")    # the crown's railing, which S10, S11 and S13 do without too
+# The helmet's crest, drawn thinner in this shot (0.4 of its width): from straight behind, soft,
+# it and the pack under it line up into one pale plank through his head; thin, it is a line
+# over the glass, and his head and both ears read round it.
+CREST = 0.4
 
 
 # ---------------------------------------------------------------- his acting
@@ -82,6 +86,7 @@ DIP = dict(crouch=12.0, squash=0.04, bow=9.0)                 # his shoulders go
 # his feet, so the crouch alone hardly takes his helmet down: the squash and the bow do that.
 GATHER = dict(crouch=60.0, squash=0.3, bow=45.0, sway=-16.0)
 KEEPS = 0.7                                  # how much of the gather's bow his head takes back, to keep his eyes on the pod
+TURN = 1.0                                   # how much of the turn to the pod his head does (his eyes the rest): all of it, so that the helmet's crest is seen a little from the side and curves over the dome, off the line of the pack under it
 
 
 def _nod(t):
@@ -115,7 +120,7 @@ def act(t):
     # He looks at the pod all through, its lamp and its open door; the blink pricks his ears
     # and brings his face to resolve; he nods once; and as he gathers his head stays up, his
     # eyes on the pod, and his ears go back.
-    pose = moves.look_at(pose, DOOR, head=0.65)
+    pose = moves.look_at(pose, DOOR, head=TURN)
     pose = moves.face(pose, "wonder", 0.4 * (1.0 - fx.smooth(t, CUES["ping"], 0.2)))
     pose = moves.face(pose, "resolve", fx.smooth(t, CUES["ping"], 0.2))
     pose["head_nod"] += NOD * nod - 5.0 * lift - KEEPS * GATHER["bow"] * gather
@@ -142,6 +147,7 @@ def _sun(stage):
 
 def dress(stage):
     stage.kept["helmet"] = props.helmet(stage)
+    stage.kept["helmet"]["helmet_band"].scale = (CREST, 1.0, 1.0)      # about the bubble's middle, so it stays on the glass
     stage.kept["capsule"] = props.capsule(stage)
     crown = stage.kept["set"]["crown"]
     for name in RAILING:                                         # as S13 has it: nothing across the foot of the frame

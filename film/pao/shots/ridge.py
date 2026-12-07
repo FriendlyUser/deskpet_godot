@@ -5,9 +5,10 @@ The lift brings Pao up the well and he floats off it out of the open iris, in on
 buoyant bound, and lands softly on the plate beside it, his back to us; the dust he raises
 hangs. He turns to the shattered sister dome and its torn pipeline, on his left, and his head
 and shoulders go down over it; the pod's gold lamp blinks; the red lamp on the mast beside the
-pod stutters and goes out, and he sags a little lower. Then his head lifts to the Earth, on his
-right: he straightens, turns to it and leans back to look up at it, and stands quite still.
-We only see his back, an eighth of the frame high, so his whole body does the looking.
+pod stutters and goes out, and he hangs, bowed right over, his helmet sunk to his pack; the
+gold lamp is the one light left. Then his head lifts to the Earth, on his right: he
+straightens, turns to it and leans back on his heels to look up at it, and stands quite still.
+We only see his back, a seventh of the frame high, so his whole body does the looking.
 
 Cheats, as a cinema cheats. The crown's own mast is taken out of the picture: it stood in front
 of everything that matters. So is the crown's railing, as in S11 to S13, so that his helmet is
@@ -16,7 +17,7 @@ round onto the plain beside the nearest sister dome, and made bigger: from up he
 edge hides the ground for two hundred metres, and the true pod out there would be a speck, so
 it is made nearly ten times as big, to be a fifth of the frame and read as a little ship. And
 the Earth is moved into the upper right, seven times as wide as it truly is, lit from the side
-the sun is on.
+the sun is on, and turned to show the face S13 shows.
 """
 import math
 
@@ -34,7 +35,7 @@ CUES = {"blink1": 0.292, "lands": 1.125, "blink2": 1.542, "red_dies": 1.750, "lo
 # Up out of the iris, the first blink, the top of the bound, down; over the dome at the second
 # blink, the red lamp's stutter, sagged at its lowest; and up at the Earth at the third blink.
 STILLS = (0.0, 0.3, 0.6, 1.125, 1.54, 1.792, 2.042, 2.79)
-CELL = 3.2                                   # he is an eighth of the frame high: a coarser mesh does
+CELL = 3.2                                   # he is a seventh of the frame high: a coarser mesh does
 
 # ---------------------------------------------------------------- where everything is
 
@@ -131,7 +132,7 @@ def _bound(t):
 
 # ---------------------------------------------------------------- his acting
 
-# What he does once he is down. We see only his back, a sixth of the frame high, and his head
+# What he does once he is down. We see only his back, a seventh of the frame high, and his head
 # is in a bubble: a turn of it inside the glass does not show from here, nor does a nod alone
 # (a ball turned is the same ball). What shows is where his helmet is against his pack. So his
 # whole body does the looking. Round to the dome on his left and down over it, leaning to it;
