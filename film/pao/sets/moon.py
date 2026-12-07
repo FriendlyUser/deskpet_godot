@@ -33,7 +33,7 @@ import numpy as np
 
 from kit import fx, sets
 
-from .. import moves, sky, world
+from .. import moves, props, sky, world
 from . import moon_terrain as land
 
 R = world.DOME                               # the dome's radius: its floor is this far below the set's middle
@@ -112,7 +112,7 @@ def down(s):
 
 
 def along(s):
-    """How far along the way down `s` is, in metres (the whole way is about 31)."""
+    """How far along the way down `s` is, in metres (the whole way is about 32)."""
     return float(min(max(s, 0.0), 1.0) * _ALONG[-1])
 
 
@@ -436,7 +436,7 @@ def beacons(stage, t, alive=1.0):
     """The red beacons on the masts at time t: each blinks in its own rhythm, some with a
     fault in them. As `alive` goes from 1 to 0 they go out one after another, for good, each
     with a last stutter, the farthest first: alive 1 has all five lit, 0.75 four, 0.55 three,
-    0.35 two, 0.15 one (the nearest), 0 none."""
+    0.35 two, 0.2 one (the nearest), 0 none."""
     for n, lamp in enumerate(stage.kept["set"]["lamps"]):
         blink = fx.pulse(t + 0.37 * n, every=EVERY[n], on=0.55, soft=0.12)
         blink *= 1.0 - FAULT[n] * 0.5 * (1.0 + fx.noise(t, seed=20 + n, rate=3.0))
@@ -605,13 +605,22 @@ def _leaping(s, up=0.6, high=1.1):
     return dict(moves.alive(0.0), at=place["at"], heading=place["heading"], **leap)
 
 
-def _suited(stage, t, on=1.0):
-    """For the tour only: Pao in his helmet (props.py), as the shots have him outside, or no
-    helmet at all where he is not in the view. A shot brings and puts on its own."""
-    from .. import props
+def _dressed(stage, t, helmet=1.0, held=None, mirrored=True):
+    """For the tour only: Pao in his helmet (props.py), as the shots have him outside, and the
+    seed capsule in his arms if `held` says how (one of props.ARMS: the view's pose must hold
+    his arms that way too). A view without Pao in it has neither. A shot brings its own.
+    `mirrored` False keeps him out of the dome's glass: seen from below the crown's edge, the
+    glass there is a mirror, and shows a second, ghostly Pao under the first."""
     if "moon_helmet" not in stage.kept:
         stage.kept["moon_helmet"] = props.helmet(stage)
-    props.wear(stage, stage.kept["moon_helmet"], on=on, t=t)
+        stage.kept["moon_capsule"] = props.capsule(stage)
+    if stage.pao is not None:
+        stage.pao.visible_glossy = mirrored
+    props.wear(stage, stage.kept["moon_helmet"], on=helmet, t=t)
+    if held:
+        props.carry(stage, stage.kept["moon_capsule"], how=held, t=t)
+    else:
+        stage.hide(stage.kept["moon_capsule"]["capsule"], True)
 
 
 def _eye(b, r, up):
@@ -637,27 +646,21 @@ _END_EYE = _eye(20.0, 6.6, 0.9)
 
 VIEWS = {
     "hatch": dict(at=_eye(-140.0, 4.5, 0.9), look=_aim(_eye(-140.0, 4.5, 0.9), 32.0, 4.0), lens=35, t=1.0,
-                  pao=_posed(_RISEN, look=bearing(-130.0, 10.0, 6.5), face="awe"),
-                  do=lambda stage, t: (iris(stage, 0.9), lift(stage, 0.0), plumes(stage, t), alarm(stage, 0.4), _suited(stage, t))),
+                  pao=_posed(_RISEN, look=bearing(-130.0, 10.0, 6.5), face="awe", **props.ARMS["chest"]),
+                  do=lambda stage, t: (iris(stage, 0.9), lift(stage, 0.0), plumes(stage, t), alarm(stage, 0.0), _dressed(stage, t, held="chest"))),
     "ruin": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -11.5), lens=28, t=2.0,
                  pao=_posed(_BRINK, look=PLACES["ruins"][0], face="sad", k=0.6),
-                 do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t), alarm(stage, 0.0), _suited(stage, t))),
+                 do=lambda stage, t: (beacons(stage, t, 1.0), plumes(stage, t), alarm(stage, 0.0), _dressed(stage, t))),
     "earth": dict(at=_EARTH_EYE, look=_aim(_EARTH_EYE, -12.0, 9.8), lens=65, t=1.0,
                   pao=_posed(_LOOK, look=tuple(1000.0 * np.array(sky.EARTH))),
-                  do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _suited(stage, t))),
-    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 0.9), lens=70, t=1.0,
+                  do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), alarm(stage, 0.0), _dressed(stage, t, mirrored=False))),
+    "visor": dict(at=_VISOR_EYE, look=_face(_VISOR, 1.0), lens=100, t=1.0,
                   pao=_posed(_VISOR, look=tuple(1000.0 * np.array(sky.EARTH)), face="wonder"),
-                  do=lambda stage, t: (alarm(stage, 0.0), _suited(stage, t))),
+                  do=lambda stage, t: (alarm(stage, 0.0), _dressed(stage, t))),
     "pod": dict(at=bearing(WAY, 6.4, 1.3), look=PLACES["beacon"][:2] + (PLACES["beacon"][2] - 2.2,), lens=250, t=0.75,
-                do=lambda stage, t: (beacon(stage, t), _suited(stage, t, 0.0))),
+                do=lambda stage, t: (beacon(stage, t), _dressed(stage, t, 0.0))),
     "ending": dict(at=_END_EYE, look=_aim(_END_EYE, 0.0, -1.9), lens=28, t=0.75,
-                   pao=_leaping(0.6), do=lambda stage, t: (beacon(stage, t), plumes(stage, t), alarm(stage, 0.0), _suited(stage, t))),
+                   pao=_leaping(0.6), do=lambda stage, t: (beacon(stage, t), plumes(stage, t), alarm(stage, 0.0), _dressed(stage, t))),
     "high": dict(at=(260.0, -380.0, 160.0), look=(0.0, 0.0, -30.0), lens=35,
-                 do=lambda stage, t: (beacons(stage, t), plumes(stage, t), beacon(stage, 0.75), _suited(stage, t, 0.0))),
-    "c_iris0": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 0.0), lift(stage, 0.0), alarm(stage, 0.5), _suited(stage, t, 0.0))),
-    "c_iris5": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 0.5), lift(stage, 0.0), alarm(stage, 1.0), _suited(stage, t, 0.0))),
-    "c_iris1": dict(at=(0.0, -2.6, 3.2), look=(0.0, 0.0, 0.2), lens=35, do=lambda stage, t: (iris(stage, 1.0), lift(stage, 0.5), alarm(stage, 0.0), _suited(stage, t, 0.0))),
-    "c_gate": dict(at=_eye(-150.0, 3.0, 1.6), look=(0.4, 5.0, 0.0), lens=28, t=0.5, pao=dict(down(0.2)), do=lambda stage, t: (iris(stage, 1.0), lift(stage, 1.0), _suited(stage, t))),
-    "c_flank": dict(at=(24.0, 27.0, -8.5), look=down(1.0)["at"], lens=40, t=0.5, pao=dict(down(1.0)), do=lambda stage, t: (beacon(stage, t), _suited(stage, t))),
-    "c_dead": dict(at=_eye(150.0, 0.5, 2.9), look=_aim(_eye(150.0, 0.5, 2.9), 172.0, -11.5), lens=28, t=2.0, do=lambda stage, t: (beacons(stage, t, 0.5), plumes(stage, t + 1.3), _suited(stage, t, 0.0))),
+                 do=lambda stage, t: (beacons(stage, t), plumes(stage, t), beacon(stage, 0.75), _dressed(stage, t, 0.0))),
 }

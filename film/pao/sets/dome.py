@@ -452,8 +452,8 @@ VIEWS = {
     "ramp": dict(at=_over((-6.6, 14.7), 6.0), look=_lifted(ramp(1 / 3), 0.6), lens=24, pao=ramp(1 / 3), do=_open),
     "bridge": dict(at=(-6.0, 19.0, 30.0), look=_lifted(bridge(0.5), -0.1), lens=24, pao=bridge(0.55), do=_open),
     # The loft from outside, in the air in front of it: Pao at its door, the lantern by its window.
-    # And down: from the hero bridge, through the first gap in its planks, 24 m to the ramp's
-    # turns round the foot of the tree.
+    # And down: from the hero bridge, through the first gap in its planks, 24 m to the valley
+    # floor and the terraces west of the tree.
     "loft_out": dict(at=(-3.5, -11.0, 45.5), look=(0.3, -3.2, 44.2), lens=28, pao=PLACES["loft_door"], do=_open),
     "down": dict(at=_lifted(bridge(0.365), 1.15), look=_lifted(bridge(0.58), -2.2), lens=18, do=_open),
 }

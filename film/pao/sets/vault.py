@@ -48,6 +48,8 @@ DOOR_AT = (0.0, HY + 1.0, 0.0)              # where door.forma's own middle goes
 DOOR_OPEN = 105.0                           # how far the door swings when it is wide open, in degrees
 SUN = (-0.32, 1.0, 0.62)                    # the way the light comes in through the door from: outside, up, a little from our left
 SUNLIGHT = "#efe3cc"                        # world.SUNLIGHT, greyed: the light of the valley, through the haze of the dome
+AMBIENT = 400.0                             # the faint cold light from above that lets the dead pods be seen, in watts
+AMBER = 40.0                                # and the emergency lamp's, enough to pool on the door's wall and the ramp
 
 # Where things are, and where Pao goes. Each is dict(at=(x, y, z), heading=degrees); a heading of 0
 # faces the camera's side (-y), 180 faces the door.
@@ -92,123 +94,126 @@ def _unseen(light, glints=True):
     return light
 
 
-def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0):
-    """Frost for the inside of a lid: white and rough where it has grown, and nothing where it
-    has not. It grows from the edge of the lid inwards, last over the sleeper's face (`face`, a
-    place in the lid's own measurements), with a ragged edge: see `frost`. Over whoever lies
-    there it is thinner by `shows`, so that even frozen over they show through it as a shadow.
-    The kit has no such material, so it is made here from Blender's nodes."""
+def _rime(stage, name, face, hue=(0.74, 0.86, 0.95), shows=0.0, sleeper=(0.55, 0.65)):
+    """Frost for the inside of a lid: crystals of ice, white where they have grown and nothing
+    where they have not. It grows from the edge of the lid inwards, last over the sleeper's face
+    (`face`, a place in the lid's own measurements), with a ragged edge: see `frost`. It is a
+    mat of cells, thicker along the ridges where they meet, with points in it that glint when
+    the pod is alight. Over whoever lies there (`sleeper`: how far he reaches across and along
+    from the pod's middle) it is a thinner veil by `shows`, so that even frozen over, he shows
+    through it: the dark of his ears and eyes. The kit has no such material, so it is made
+    here from Blender's nodes."""
     import bpy
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     tree = m.node_tree
     tree.nodes.clear()
     new, link = tree.nodes.new, tree.links.new
-    out = new("ShaderNodeOutputMaterial")
-    where = new("ShaderNodeTexCoord")
-    patches = new("ShaderNodeTexNoise")
-    patches.inputs["Scale"].default_value = 6.0
-    patches.inputs["Detail"].default_value = 8.0
-    patches.inputs["Roughness"].default_value = 0.65
+
+    def maths(how, a, b=0.0, c=0.0):
+        node = new("ShaderNodeMath")
+        node.operation = how
+        for socket, x in zip(node.inputs, (a, b, c)):
+            if isinstance(x, float):
+                socket.default_value = x
+            else:
+                link(x, socket)
+        return node.outputs[0]
+
+    def ramp(x, low, high, to_low=0.0, to_high=1.0, label=None):
+        node = new("ShaderNodeMapRange")
+        if label:
+            node.name = label
+        node.inputs["From Min"].default_value, node.inputs["From Max"].default_value = low, high
+        node.inputs["To Min"].default_value, node.inputs["To Max"].default_value = to_low, to_high
+        link(x, node.inputs["Value"])
+        return node.outputs["Result"]
+
+    def noise(at, scale, detail, rough=0.5):
+        node = new("ShaderNodeTexNoise")
+        node.inputs["Scale"].default_value, node.inputs["Detail"].default_value, node.inputs["Roughness"].default_value = scale, detail, rough
+        link(at, node.inputs["Vector"])
+        return node
+
+    where = new("ShaderNodeTexCoord").outputs["Object"]
+    # Where it has grown: late near the face and in the noise's high places, early far from it, with a ragged edge. `frost` moves the edge.
     far = new("ShaderNodeVectorMath")
     far.operation = "DISTANCE"
     far.inputs[1].default_value = face
-    grown = new("ShaderNodeMath")                   # how soon the frost would go from here: late far from the face, and in the noise's high places
-    grown.operation = "MULTIPLY_ADD"
-    grown.inputs[1].default_value = 0.7
-    spread = new("ShaderNodeMath")
-    spread.operation = "MULTIPLY"
-    spread.inputs[1].default_value = 0.9
-    edge = new("ShaderNodeMapRange")
-    edge.name = "Grown"                             # `frost` moves its edge
-    thin = new("ShaderNodeTexNoise")                # and it is thinner in places, where what is inside shows through
-    thin.inputs["Scale"].default_value = 2.5
-    thin.inputs["Detail"].default_value = 3.0
-    thick = new("ShaderNodeMapRange")
-    thick.inputs["From Min"].default_value, thick.inputs["From Max"].default_value = 0.35, 0.65
-    thick.inputs["To Min"].default_value, thick.inputs["To Max"].default_value = 0.8, 0.98
-    cover = new("ShaderNodeMath")
-    cover.operation = "MULTIPLY"
-    grain = new("ShaderNodeTexNoise")               # crystals, that catch the light
-    grain.inputs["Scale"].default_value = 160.0
-    grain.inputs["Detail"].default_value = 2.0
-    bump = new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.6
+    link(where, far.inputs[0])
+    grown = maths("MULTIPLY_ADD", noise(where, 6.0, 3.0, 0.65).outputs["Fac"], 0.7, maths("MULTIPLY", far.outputs["Value"], 0.9))
+    grown = maths("MULTIPLY_ADD", noise(where, 38.0, 2.0).outputs["Fac"], 0.14, grown)
+    cover = ramp(grown, 0.0, 1.0, label="Grown")
+    # The crystals: cells, pushed about by a noise so that they are not a honeycomb, thick along the ridges where they meet.
+    warp = new("ShaderNodeVectorMath")
+    warp.operation = "MULTIPLY_ADD"
+    warp.inputs[1].default_value = (0.09, 0.09, 0.09)
+    link(noise(where, 4.0, 2.0).outputs["Color"], warp.inputs[0])
+    link(where, warp.inputs[2])
+    cells = new("ShaderNodeTexVoronoi")
+    cells.feature = "DISTANCE_TO_EDGE"
+    cells.inputs["Scale"].default_value = 11.0
+    cells.inputs["Detail"].default_value = 1.0
+    link(warp.outputs["Vector"], cells.inputs["Vector"])
+    ridge = ramp(cells.outputs["Distance"], 0.0, 0.07, 1.0, 0.0)
+    crystal = maths("MULTIPLY_ADD", ridge, 0.4, ramp(noise(where, 2.5, 1.0).outputs["Fac"], 0.35, 0.65, 0.5, 0.62))
+    # The veil over the sleeper, thinner by `shows` (the lid's origin is on its hinge, 1.07 m from the pod's middle).
+    body = new("ShaderNodeVectorMath")
+    body.operation = "MULTIPLY_ADD"
+    body.inputs[1].default_value = (1 / sleeper[0], 1 / sleeper[1], 0.0)
+    body.inputs[2].default_value = (0.0, 1.07 / sleeper[1], 0.0)
+    link(where, body.inputs[0])
+    reach = new("ShaderNodeVectorMath")
+    reach.operation = "LENGTH"
+    link(body.outputs["Vector"], reach.inputs[0])
+    veil = ramp(reach.outputs["Value"], 0.9, 1.3, 1.0 - shows, 1.0)
+    # The frost is a thin shell, and a look through it crosses it twice: only its near face is frost.
+    side = new("ShaderNodeNewGeometry")
+    thick = maths("MULTIPLY", maths("MULTIPLY", cover, crystal), maths("MULTIPLY", veil, maths("SUBTRACT", 1.0, side.outputs["Backfacing"])))
     white = new("ShaderNodeBsdfPrincipled")
     white.inputs["Base Color"].default_value = (*hue, 1.0)
-    white.inputs["Roughness"].default_value = 0.42
+    white.inputs["Roughness"].default_value = 0.4
     white.inputs["Sheen Weight"].default_value = 0.3
-    through = new("ShaderNodeBsdfTranslucent")      # frost lets light through it: lit from inside, the lid glows
+    bump = new("ShaderNodeBump")                     # the ridges stand out, and catch the light
+    bump.inputs["Strength"].default_value = 0.35
+    link(ridge, bump.inputs["Height"])
+    link(bump.outputs["Normal"], white.inputs["Normal"])
+    through = new("ShaderNodeBsdfTranslucent")       # frost lets light through it: lit from inside, the lid glows
     through.inputs["Color"].default_value = (0.55, 0.78, 0.92, 1.0)
     both = new("ShaderNodeMixShader")
     both.inputs["Factor"].default_value = 0.45
-    clear = new("ShaderNodeBsdfTransparent")
-    mix = new("ShaderNodeMixShader")
-    link(where.outputs["Object"], patches.inputs["Vector"])
-    link(where.outputs["Object"], far.inputs[0])
-    link(where.outputs["Object"], thin.inputs["Vector"])
-    link(where.outputs["Object"], grain.inputs["Vector"])
-    fine = new("ShaderNodeTexNoise")                # and a finer one, so that its edge is ragged as crystals are
-    fine.inputs["Scale"].default_value = 38.0
-    fine.inputs["Detail"].default_value = 3.0
-    ragged = new("ShaderNodeMath")
-    ragged.operation = "MULTIPLY_ADD"
-    ragged.inputs[1].default_value = 0.14
-    link(where.outputs["Object"], fine.inputs["Vector"])
-    link(far.outputs["Value"], spread.inputs[0])
-    link(patches.outputs["Fac"], grown.inputs[0])
-    link(spread.outputs["Value"], grown.inputs[2])
-    link(fine.outputs["Fac"], ragged.inputs[0])
-    link(grown.outputs["Value"], ragged.inputs[2])
-    link(ragged.outputs["Value"], edge.inputs["Value"])
-    link(thin.outputs["Fac"], thick.inputs["Value"])
-    link(edge.outputs["Result"], cover.inputs[0])
-    link(thick.outputs["Result"], cover.inputs[1])
-    link(grain.outputs["Fac"], bump.inputs["Height"])
-    link(bump.outputs["Normal"], white.inputs["Normal"])
     link(white.outputs["BSDF"], both.inputs[1])
     link(through.outputs["BSDF"], both.inputs[2])
-    shine = new("ShaderNodeEmission")               # and it glows with the strips' light, as frost on a lit window does: `power` sets it
+    # It glows with the strips' light, as frost on a lit window does (`power` sets how much), and points of it glint.
+    points = new("ShaderNodeTexVoronoi")
+    points.inputs["Scale"].default_value = 150.0
+    link(where, points.inputs["Vector"])
+    glint = maths("MULTIPLY", ramp(points.outputs["Distance"], 0.12, 0.04), ramp(_red(new, link, points.outputs["Color"]), 0.72, 0.8))
+    hue_ = new("ShaderNodeMix")
+    hue_.data_type = "RGBA"
+    hue_.inputs["A"].default_value = (0.5, 0.88, 1.0, 1.0)
+    hue_.inputs["B"].default_value = (14.0, 16.0, 16.0, 1.0)
+    link(glint, hue_.inputs["Factor"])
+    shine = new("ShaderNodeEmission")
     shine.name = "Glow"
-    shine.inputs["Color"].default_value = (0.5, 0.88, 1.0, 1.0)
     shine.inputs["Strength"].default_value = 0.0
+    link(hue_.outputs["Result"], shine.inputs["Color"])
     lit = new("ShaderNodeAddShader")
-    sleeper = new("ShaderNodeVectorMath")           # where he lies, in the lid's measurements (its origin is on the hinge, 1.07 m from the pod's middle)
-    sleeper.operation = "MULTIPLY_ADD"
-    sleeper.inputs[1].default_value = (1 / 0.8, 1 / 0.7, 0.0)
-    sleeper.inputs[2].default_value = (0.0, 1.07 / 0.7, 0.0)
-    near = new("ShaderNodeVectorMath")
-    near.operation = "LENGTH"
-    over = new("ShaderNodeMapRange")
-    over.inputs["From Min"].default_value, over.inputs["From Max"].default_value = 1.05, 0.6
-    over.inputs["To Max"].default_value = shows
-    less = new("ShaderNodeMath")
-    less.operation = "SUBTRACT"
-    less.inputs[0].default_value = 1.0
-    seen = new("ShaderNodeMath")
-    seen.operation = "MULTIPLY"
-    link(where.outputs["Object"], sleeper.inputs[0])
-    link(sleeper.outputs["Vector"], near.inputs[0])
-    link(near.outputs["Value"], over.inputs["Value"])
-    link(over.outputs["Result"], less.inputs[1])
-    side = new("ShaderNodeNewGeometry")             # the frost is a thin shell, and a look through it crosses it twice: only its near face is frost
-    near_face = new("ShaderNodeMath")
-    near_face.operation = "SUBTRACT"
-    near_face.inputs[0].default_value = 1.0
-    once = new("ShaderNodeMath")
-    once.operation = "MULTIPLY"
-    link(cover.outputs["Value"], seen.inputs[0])
-    link(less.outputs["Value"], seen.inputs[1])
-    link(side.outputs["Backfacing"], near_face.inputs[1])
-    link(seen.outputs["Value"], once.inputs[0])
-    link(near_face.outputs["Value"], once.inputs[1])
-    link(once.outputs["Value"], mix.inputs["Factor"])
-    link(clear.outputs["BSDF"], mix.inputs[1])
     link(both.outputs["Shader"], lit.inputs[0])
     link(shine.outputs["Emission"], lit.inputs[1])
+    mix = new("ShaderNodeMixShader")
+    link(thick, mix.inputs["Factor"])
+    link(new("ShaderNodeBsdfTransparent").outputs["BSDF"], mix.inputs[1])
     link(lit.outputs["Shader"], mix.inputs[2])
-    link(mix.outputs["Shader"], out.inputs["Surface"])
+    link(mix.outputs["Shader"], new("ShaderNodeOutputMaterial").inputs["Surface"])
     _grow(m, 1.0)
     return m
+
+
+def _red(new, link, colour):
+    """The red of a colour, as a number: a Voronoi cell's random colour, made a random number."""
+    parts = new("ShaderNodeSeparateColor")
+    link(colour, parts.inputs["Color"])
+    return parts.outputs["Red"]
 
 
 def _hoar(stage, name, wide=1.55, long_=2.0):
@@ -345,7 +350,7 @@ def build(stage):
     screen = stage.glow("pod_screen", "#0b5a6c", 0.35, lights=False)
     _hoar(stage, "pod_floor_frost")
     leds = stage.glow("pod_led", world.CYAN, 8.0, lights=False)
-    rime = _rime(stage, "pod_rime", (0.0, -0.82, 0.58), shows=0.45)
+    rime = _rime(stage, "pod_rime", (0.0, -0.82, 0.58), shows=0.62)
     text = stage.glow("ReadoutText", "#8ff6ff", 5.0, lights=False)
     for name in ("pod_crust", "pod_snow"):
         stage.hide(pod[name])
@@ -364,7 +369,7 @@ def build(stage):
     rim = _unseen(stage.panel(at=_local((0.0, -0.95, 0.62)), look=_local((0.0, 0.3, 1.35)), strength=0.0, colour=world.CYAN, size=(1.0, 0.12), name="PodRim"), glints=False)
     up = _unseen(stage.panel(at=_local((0.0, 0.0, 0.6)), look=_local((0.0, 0.0, 2.0)), strength=0.0, colour=world.CYAN, size=(1.25, 1.85), name="PodUp"), glints=False)
     pool = _unseen(stage.panel(at=_local((0.0, 0.0, 0.3)), look=_local((0.0, 0.0, 0.0)), strength=0.0, colour=world.CYAN, size=(2.6, 3.2), name="PodPool"), glints=False)
-    pod_lights = [(within, 0.5), (rim, 2.0), (up, 4.0), (pool, 6.0)]
+    pod_lights = [(within, 0.5), (rim, 2.0), (up, 4.0), (pool, 18.0)]
 
     # ---- the dead pods: the same pod, its light gone, iced over; the open ones empty, with snow in them
     stage.paint("pod_steel.001", "#7d858e", rough=0.6, metal=0.7)
@@ -400,9 +405,9 @@ def build(stage):
 
     # ---- light: nearly dark, and cold. A faint light from above, so that the dead pods are
     # shapes; the emergency lamp far off by the door; the pod's own cyan.
-    top = stage.panel(at=(0.0, 0.0, 3.85), look=(0.0, 0.0, 0.0), strength=150.0, colour="#8ea7c8", size=(11.0, 9.0), name="Top")
+    top = stage.panel(at=(0.0, 0.0, 3.85), look=(0.0, 0.0, 0.0), strength=AMBIENT, colour="#8ea7c8", size=(11.0, 9.0), name="Top")
     _unseen(top)
-    amber = _unseen(stage.lamp(at=(2.55, HY - 0.45, 3.1), strength=12.0, colour="#ff9a3c", size=0.12, name="Amber"))
+    amber = _unseen(stage.lamp(at=(2.55, HY - 0.45, 3.1), strength=AMBER, colour="#ff9a3c", size=0.12, name="Amber"))
     stage.sky("#000000")
     stage.air("#0b1520", start=3.0, depth=20.0, thick=0.75)
     stage.bloom(0.35, over=0.9, size=0.6)
@@ -663,7 +668,7 @@ def lamp(stage, k):
     """The amber emergency lamp by the door: 1 as it is, 0 out."""
     kept = stage.kept["set"]
     k = min(1.0, max(0.0, k))
-    stage.lit(kept["amber"], 12.0 * k)
+    stage.lit(kept["amber"], AMBER * k)
     stage.glows(kept["amber_glow"], 6.0 * k)
 
 

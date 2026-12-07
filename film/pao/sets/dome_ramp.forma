@@ -38,7 +38,7 @@ ramp_post = wood(cyl(0.05, 1.18, segs=8, z0=-0.12))
 ramp_bracket = wood(box(W + 0.7, 0.14, 0.16, at=(-0.25, 0, -0.3)) | add(box(W * 1.05, 0.1, 0.1, rot=(0, -34, 0), at=(-0.3, 0, -0.95))))
 
 # The fork platform: where the ramp arrives (at the azimuth 60), a deck round the trunk on its +y
-# side, round to where the hero bridge leaves (at 100: dome_bridges.forma) and to the cabin on it
+# side, round to where the hero bridge leaves (at 100: dome.py's BRIDGES) and to the cabin on it
 # (dome_cabins.forma). Its boards are wedges, laid round the trunk's middle at that height. Its rail
 # has a gap for the bridge, and stops where the ramp comes up.
 PX = 1.3 * sin(pi * Z1 / H); PY = -0.9 * sin(2 * pi * Z1 / H)       # the trunk's middle at Z1
