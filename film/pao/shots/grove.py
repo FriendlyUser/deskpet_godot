@@ -1,24 +1,31 @@
-"""Pao bustles in, snaps a dead stalk off a stump, juggles it and bites it, and it falls to chalk in his paws; he flops down, and a gold light blinks on high in the tree.
+"""Pao bustles in, snaps a dead stalk off a stump, juggles it and bites it, and it falls to stone ash in his paws; he flops down, and a gold light blinks on high in the tree.
 
-S04. A medium shot from three-quarters in front of him and a little below, locked off, in the
-grove's clearing: pale stalks and stumps about him, and the trunk of the great tree soft and dark
-in the upper left of the picture. He comes in from the right, up the lane from the door, as he
-went out of S03 to the left. A broken stalk leans out of a stump in his way; he snaps it off in
-passing, turns to us with it, and juggles it.
+S04. A medium shot from three-quarters in front of him and a little below, in the grove's
+clearing: stalks and stumps about him, and the trunk of the great tree soft and dark in the upper
+left of the picture. He comes in from the right, up the lane from the door, as he went out of S03
+to the left. A broken stalk leans out of a stump in his way; he snaps it off in passing, turns to
+us with it, and juggles it. The camera holds wide for that (the throw needs the room over his
+head); from the last catch it comes in on him (PUSH, CLOSE), for the bite, the crumble and his
+face, and holds close to the end.
 
 The juggling is quicker than the Moon allows: thrown that high, the stalk would hang for most of
 two seconds, and the cut gives it six frames. So the stalk flies on cartoon time, and nothing
 else in the shot does. Between his paws it is where props.grip puts it; in the air it goes from
-where his paws let it go to where they catch it, as they are in those frames (see _then).
+where his paws let it go to where they catch it, as they are in those frames (see _then). For the
+bite he holds it low under his open mouth, so that the open mouth is seen over it, savours it, and
+chomps down on it (UNDER, CHOMP); it gives way to dry stone ash, grey and heavy, which runs out of
+his paws (_crumble).
 
 The standing stalks right behind him in the picture are taken away (_behind_him), so that he
 stands against the soft dark of the tree's trunk and the dome, and not against a fence of stalks
-as pale as he is; those at the sides, the stumps and the fallen tops stay, and frame him.
+as pale as he is; those at the sides, the stumps and the fallen tops stay, and frame him, and the
+nearest the lens are in shadow (_in_shadow).
 
 The gold point is the loft's lantern (dome.lantern drives it), but where the camera sees it is a
 cheat: the lantern is 62 degrees up from here, far out of the picture. Its glow is copied into the
-picture, high in the tree over his head, between the stalks; and his look up to it is a look up
-and to our left, where S05 has the lantern at the top of its picture.
+picture, high in the tree over his head, in front of the trunk; and his look up to it is a look up
+and to our left, where S05 has the lantern at the top of its picture. Its light on him (KEY) is a
+cheat too, a bright soft gold on his face from where he looks; and it glints in his eyes (CATCH).
 """
 import math
 from pathlib import Path
@@ -36,7 +43,7 @@ FRAMES = 135
 SET = "dome"
 CUES = {"takes": 0.250, "catch1": 0.917, "catch2": 1.333, "throw": 1.500, "catch3": 1.750, "bite": 2.500, "rumble": 3.833, "sits": 4.250,
         "blink1": 4.583, "blink2": 4.833, "blink3": 5.000, "looks": 5.000}
-STILLS = (0.0, 0.25, 0.917, 1.625, 2.375, 2.583, 3.0, 3.6, 4.25, 4.583, 5.0, 5.5)
+STILLS = (0.0, 0.25, 0.917, 1.625, 2.375, 2.625, 3.0, 3.6, 4.25, 4.583, 5.0, 5.5)
 
 
 def _at(frame):
@@ -148,7 +155,7 @@ def _left(t):
 
 # ---------------------------------------------------------------- the stalk, in his paws and in the air
 
-TAKE, REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE = 6, 18, 22, 28, 32, 36, 42, 60
+TAKE, REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE = 6, 16, 22, 26, 32, 36, 42, 60
 SAT = 102                                   # the frame he lands in his sit, with a bump
 POURS = tuple(range(BITE + 4, BITE + 44, 6))                 # frames his paws are known in (as they open), for the ash that runs out of them
 THEN = (REL1, CATCH1, REL2, CATCH2, THROW, CATCH3, BITE) + POURS    # the frames the flights and the crumble start and end in, and those
@@ -186,7 +193,7 @@ def _arms(t):
 
 def act(t):
     """Bustling in and snapping the stalk off; juggling it with his eyes shut in a smile; the
-    bite, and the chalk; staring at his empty paws; the rumble, the flop, and the look up."""
+    bite, and the ash; staring at his empty paws; the rumble, the flop, and the look up."""
     f = t * 24.0
     calm = moves.alive(t, seed=5)
     # In, fast and slowing, with long quick steps; both feet down as he stops.
@@ -563,8 +570,8 @@ GOLD_GLOWS = (7.0, 112.0)                   # how bright its soft glow is, and i
 KEY_FROM = (262.0, 55.0, 3.0)               # where its light on him comes from: a bearing from his head, how high (degrees), how far (metres)
 KEY = 900.0                                 # and how strong it is, in watts: bright enough that his white face glows, and is not stained brown
 KEY_HUE = "#ffc878"                         # its colour: the lantern's gold (world.GOLD), as a bright light of it is on white
-KEY_SPOT = (24.0, 0.9, 0.8)                 # its cone (degrees), how soft its edge is, and how big the light is: a soft pool on his head
-CATCH = (150.0, 1.5, 0.0)                   # the gold in his eyes: watts, how far off, how far over each eye's middle the glint is
+KEY_SPOT = (16.0, 0.9, 0.8)                 # its cone (degrees), how soft its edge is, and how big the light is: a soft pool on his head
+CATCH = (30.0, 1.5, 0.0)                    # the gold in his eyes: watts (more, and his black fur shines brown), how far off, and how far over each eye's middle
 COLD_GLINT = 108                            # from this frame on, the Earth's light (sky.earth's) is not seen in his eyes: only the gold
 MOTES = 260
 PUFF = 220                                  # the dust he raises as he sits
@@ -647,8 +654,8 @@ def _gold_material(stage):
 
 def _key_place():
     """Where the lantern's light on him comes from (KEY_FROM), and where it looks: his head as
-    he looks up."""
-    head = np.array(STAND) + np.array([0.0, 0.0, 1.02])
+    he sits and looks up."""
+    head = np.array(STAND) + np.array([0.0, 0.0, 0.8])
     b, up, far = math.radians(KEY_FROM[0]), math.radians(KEY_FROM[1]), KEY_FROM[2]
     return head + far * np.array([math.sin(b) * math.cos(up), math.cos(b) * math.cos(up), math.sin(up)]), head
 

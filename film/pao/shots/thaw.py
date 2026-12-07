@@ -87,13 +87,14 @@ def _at(name):
 # his head; his near paw on the inner edge of the near rim, found with the model's own `reach`, once
 # as he leans over to it and once as he has pushed himself up off the bed, his feet drawn in under
 # him, so that it stays where it is put as he pushes (the place is from the point between his feet,
-# in his own units: across, up and forward). His far arm hangs by his side, a little out, bent: swung
+# in his own units: across, up and forward). His far arm hangs by his side, a little forward, bent: swung
 # out and back behind him it was a pale flipper, and brought across his front its paw was a dark blot
 # on his belly.
-CLIMBS = dict(sway=12.0, bow=10.0, twist=12.0, crouch=0.2 * mf.SIT_DOWN)
+CLIMBS = dict(sway=12.0, bow=10.0, twist=12.0)
+PUSHED = dict(bow=4.0, sway=17.0, crouch=0.2 * mf.SIT_DOWN)     # and pushed up: his bottom off the bed, his weight over the rim
 RIM = (138.0, 80.0, 15.0)
-_CLIMBING = dict(mf.sitting(), yaw=0.0, **CLIMBS)
-_LEANT = dict(_CLIMBING, crouch=mf.SIT_DOWN)
+_LEANT = dict(mf.sitting(), yaw=0.0, **CLIMBS)
+_CLIMBING = dict(_LEANT, **PUSHED)
 GRIP = tuple(mf.reach(1, tuple(mf.in_body(pose, RIM)), bent=6.0) for pose in (_LEANT, _CLIMBING))
 REACH = mf.arm(-12, 14, 0, 26)
 # His arms in the stretch: up, out and forwards, clear of his head and ears (the model's arms hang 41
@@ -192,9 +193,9 @@ def _sat(t):
     turn += 55 * head
     nod -= 5 * head
     pose["twist"] = pose.get("twist", 0.0) + CLIMBS["twist"] * head
-    pose["sway"] = CLIMBS["sway"] * grip
-    pose["bow"] += CLIMBS["bow"] * grip
-    pose["crouch"] = mf.SIT_DOWN + (CLIMBS["crouch"] - mf.SIT_DOWN) * push
+    pose["sway"] = CLIMBS["sway"] * grip + (PUSHED["sway"] - CLIMBS["sway"]) * push
+    pose["bow"] += CLIMBS["bow"] * grip + (PUSHED["bow"] - CLIMBS["bow"]) * push
+    pose["crouch"] = mf.SIT_DOWN + (PUSHED["crouch"] - mf.SIT_DOWN) * push
     pose["arm_r"] = mf.mix(pose["arm_r"], mf.mix(GRIP[0], GRIP[1], push), grip)
     pose["arm_l"] = mf.mix(pose["arm_l"], REACH, mf.ramp(u, 0.12, 0.22))
     pose["plump"] *= 1 - push
@@ -214,12 +215,12 @@ def act(t):
     twitches; then he sits up into the vapour, groggily: his head first, up off the bed, and his body
     after it, turning about his hips (see SITS), and it sags once it is up (see `_sat`)."""
     lying = vault._lying(**LIES)
-    twitch = mf.bump(t, 0.04, 0.14) + 0.5 * mf.bump(t, 0.2, 0.12)          # the ear nearer us flicks back, twice
+    twitch = mf.bump(t, 0.24, 0.13) + 0.6 * mf.bump(t, 0.37, 0.12)         # the ear nearer us flicks back, twice, as his head comes up
     ears = ((-8.0, -6.0), (-8.0 - 16.0 * twitch, -6.0 + 12.0 * twitch))
     lying.update(eyes=mf.lids(*HEAVY), pupil=1.1, mouth=0.18, head_tilt=-12.0, head_yaw=5.0, ears=ears)
     # His head is a little up off the bed, so that his face is seen over his tummy, and it comes up
     # further, first, as he sits up.
-    lifts = (14 + 12 * mf.ramp(t, UP[0] - 0.07, 0.2)) * (1 - mf.ramp(t, UP[0] + 0.2, 0.35))
+    lifts = (22 + 8 * mf.ramp(t, UP[0] - 0.07, 0.2)) * (1 - mf.ramp(t, UP[0] + 0.2, 0.35))
     k = fx.smooth(t, *UP)
     if k <= 0:
         return dict(lying, head_nod=lifts)

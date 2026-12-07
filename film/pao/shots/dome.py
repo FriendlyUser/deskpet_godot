@@ -45,7 +45,7 @@ CELL = 3.2                                  # Pao is small in this picture: a co
 # a small figure out on the floor below us, the tree in the middle, the grove to the left and the
 # cracked panel high on the right, all from the first frame. It holds, drifting a little, while
 # he stares and smells; then, as he hurries off, it cranes up 1.5 m and tilts up, leaving him
-# below it, and ends on the dome with the panel in the upper right third. Each is where the
+# below it, and ends on the dome with the panel high in the right of the picture. Each is where the
 # camera is, and which way it looks: degrees round from straight up the dome (minus is left),
 # and up from level.
 LENS = 15.0

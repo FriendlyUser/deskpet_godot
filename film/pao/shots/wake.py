@@ -177,12 +177,13 @@ def _frost(stage):
     """The frost on the inside of the lid, made anew for this close look (the set's own reads, from
     straight above, as an even haze): white crystals of ice that branch like ferns, a crust of them
     round the edges of the picture, thinning over his face to a few fine ones with little between
-    them (THIN, SHEET, REACH), so that his eye patches and ears are seen through it. The crystals
-    stand out (RELIEF), and catch the light that glances across the lid. Where it is a crust, a
-    little of the pod's cyan glows in it ("Glow", which `power` and the tick set). It grows and
-    melts as the set's does ("Grown", which `vault.frost` moves): from over his face first, and
-    outwards, with a ragged edge; that edge glints, wet, as it goes ("Melting"), but not over his
-    face, where white blots hid his eyes as they opened. It casts no shadow: it is a film of ice on
+    them (VEINS, THIN, SHEET, REACH), so that his eye patches and ears are seen through it. The
+    crystals stand out (RELIEF), and so do the grains of rime between them (GRAIN), and catch the
+    light that glances across the lid. Where it is a crust, a little of the pod's cyan glows in it
+    ("Glow", which `power` and the tick set). It grows and melts as the set's does ("Grown", which
+    `vault.frost` moves): from over his face first, and quickly, so that his face is clear as his
+    eyes open (FIRST), and then outwards, with a ragged edge; that edge glints, wet, as it goes
+    ("Melting"), but not over his face, where white blots hid his eyes as they opened. It casts no shadow: it is a film of ice on
     glass, and lets the light through (to the renderer a shadow ray is stopped by it, and once the
     pod was dead what was left of it laid dark blots on him). Only the face of it that looks at us
     is frost: a look through it crosses two."""
