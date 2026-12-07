@@ -31,6 +31,14 @@ extends Control
 ##   box) and what it does to catch the eye (a happy hop, out of the box), with "Try it now" (see
 ##   [Reminders], "Who says it, and how").
 ##
+## [b]Small screens.[/b] The cards are laid out side by side where there is room, one under another
+## where there is not; even so, the widest card needs about 520 points across, more than a phone
+## has. So the window starts zoomed out just enough for every card to fit across the screen
+## ([method fit]), and stays fitted as the screen turns. The player can zoom with the buttons at
+## the top (smaller, bigger, fit), by pinching on a touch screen, or with Ctrl and the mouse wheel;
+## once they have, the zoom stays as they left it until "Fit". Whatever is still wider than the
+## screen scrolls left and right, as everything scrolls up and down.
+##
 ## Everything is kept by the [ReminderBook] of the app's [Reminders], and shows here as soon as
 ## it changes.
 
@@ -55,6 +63,14 @@ var shown_year := 2000
 var shown_month := 1
 ## The day picked in the calendar (a day number, see [method IcsReader.day_number]), or -1.
 var picked_day := -1
+## How big everything in the window is drawn: 1 as designed, less to zoom out (see "Small screens").
+var zoom := 1.0
+## The least and the most it can be, and how much one press of a button changes it.
+const ZOOM_LEAST := 0.5
+const ZOOM_MOST := 2.0
+const ZOOM_STEP := 1.15
+## The zoom shown, as a percentage.
+var zoom_label: Label
 
 var master_switch: CheckButton
 var month_label: Label
@@ -102,6 +118,10 @@ var who_status: Label
 ## The colour picker of "Custom colour...", while its dialog is open (null otherwise).
 var colour_picker: ColorPicker
 var _scroll: ScrollContainer
+# Everything inside the scrolling part (its width is what has to fit across the screen).
+var _content: Control
+# True while the zoom follows the screen (see fit()); false once the player zoomed by hand.
+var _fitting := true
 
 var _loading := false
 var _minutes_row: Control
@@ -148,6 +168,9 @@ func _ready() -> void:
 	add_child(_timer)
 	_timer.start()
 	refresh()
+	# Fitted to the screen once the cards know how wide they want to be, and again as it changes.
+	get_viewport().size_changed.connect(_on_area_changed)
+	fit.call_deferred()
 
 
 func _now() -> int:
@@ -163,10 +186,12 @@ func _build() -> void:
 	add_child(back)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# (Left and right too: what is still too wide for the screen can be scrolled to.)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	add_child(scroll)
 	_scroll = scroll
 	var margin := MarginContainer.new()
+	_content = margin
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 12)
@@ -184,7 +209,20 @@ func _build() -> void:
 			keeper.set_on(on))
 	main.add_child(master_switch)
 	main.add_child(StudioUI.note(Labels.text("settings.reminders_note")))
-	StudioUI.button_row(main).add_child(StudioUI.button(Labels.text("remind.close"), func() -> void: close_requested.emit()))
+	var buttons := StudioUI.button_row(main)
+	var smaller := StudioUI.button("−", func() -> void: set_zoom(zoom / ZOOM_STEP))
+	smaller.tooltip_text = Labels.text("remind.zoom_out")
+	buttons.add_child(smaller)
+	zoom_label = StudioUI.label("100%")
+	zoom_label.custom_minimum_size = Vector2(48, 0)
+	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	buttons.add_child(zoom_label)
+	var bigger := StudioUI.button("+", func() -> void: set_zoom(zoom * ZOOM_STEP))
+	bigger.tooltip_text = Labels.text("remind.zoom_in")
+	buttons.add_child(bigger)
+	buttons.add_child(StudioUI.button(Labels.text("remind.zoom_fit"), fit))
+	buttons.add_child(StudioUI.button(Labels.text("remind.close"), func() -> void: close_requested.emit()))
 
 	_build_calendar(left)
 	_build_options(left)
@@ -192,6 +230,75 @@ func _build() -> void:
 	_build_coming(right)
 	_build_own(right)
 	_build_calendars(right)
+
+
+# ---- Zooming ------------------------------------------------------------------------------------
+
+## The zoom at which every card fits across the screen: at most 1 (never bigger than designed),
+## and at least [constant ZOOM_LEAST] (on a screen narrower still, the rest scrolls).
+func fit_zoom() -> float:
+	var needed := _content.get_combined_minimum_size().x if _content != null else 0.0
+	var across := _area().x
+	if needed <= 0.0 or across <= 0.0:
+		return 1.0
+	return clampf(across / needed, ZOOM_LEAST, 1.0)
+
+
+## Zooms so every card fits across the screen, and keeps it so as the screen changes (it turns,
+## or the window is made narrower), until the player zooms by hand.
+func fit() -> void:
+	_fitting = true
+	zoom = fit_zoom()
+	_apply_zoom()
+
+
+## Zooms to [param wanted] (1 = as designed), within [constant ZOOM_LEAST] and [constant
+## ZOOM_MOST], and keeps it there whatever the screen does (until [method fit]).
+func set_zoom(wanted: float) -> void:
+	_fitting = false
+	zoom = clampf(wanted, ZOOM_LEAST, ZOOM_MOST)
+	_apply_zoom()
+
+
+## True while the zoom follows the screen (see [method fit]).
+func fitting() -> bool:
+	return _fitting
+
+
+# The size of the screen (inside a room) or the window the view fills, in its own units.
+func _area() -> Vector2:
+	return get_parent_area_size()
+
+
+func _apply_zoom() -> void:
+	# The view is drawn [zoom] times its size, so it is made 1/zoom of the space it fills.
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
+	scale = Vector2(zoom, zoom)
+	size = _area() / zoom
+	if zoom_label != null:
+		zoom_label.text = "%d%%" % roundi(zoom * 100.0)
+
+
+func _on_area_changed() -> void:
+	if _fitting:
+		fit()
+	else:
+		_apply_zoom()
+
+
+## A pinch on a touch screen (or a trackpad), or Ctrl and the mouse wheel, zooms.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventMagnifyGesture:
+		set_zoom(zoom * (event as InputEventMagnifyGesture).factor)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).ctrl_pressed:
+		var wheel := (event as InputEventMouseButton).button_index
+		if wheel == MOUSE_BUTTON_WHEEL_UP or wheel == MOUSE_BUTTON_WHEEL_DOWN:
+			set_zoom(zoom * ZOOM_STEP if wheel == MOUSE_BUTTON_WHEEL_UP else zoom / ZOOM_STEP)
+			get_viewport().set_input_as_handled()
 
 
 func _column(parent: Container, width: float) -> VBoxContainer:
