@@ -88,8 +88,14 @@ ROWS, COLUMNS = 22, 30
 
 def _bend(t):
     """How far the loose corner is bent off the steel, as an angle (radians): it stands off, and
-    shivers in the air going past, quick and small and never quite the same twice."""
-    return (0.85 + 0.25 * fx.noise(t, 7, 2.5) + 0.12 * fx.noise(t, 8, 9.0) + 0.07 * math.sin(2 * math.pi * 7.0 * t))
+    shivers in the air going past, quick and small and never quite the same twice; and on each
+    of the keepers' ticks, as the paper is heard to flutter, a gust lifts it further and lets it
+    fall back, fluttering."""
+    gusts = sum(math.exp(-(t - at) / FLUTTER[1]) * (0.6 + 0.4 * math.cos(2 * math.pi * FLUTTER[2] * (t - at))) for at in (CUES["tick1"], CUES["tick2"]) if t >= at)
+    return (0.85 + 0.25 * fx.noise(t, 7, 2.5) + 0.12 * fx.noise(t, 8, 9.0) + 0.07 * math.sin(2 * math.pi * 7.0 * t) + FLUTTER[0] * gusts)
+
+
+FLUTTER = (0.55, 0.16, 9.0)                  # each gust: how much further it lifts the corner (radians), how fast it dies away (seconds), and how fast the corner flutters in it
 
 
 def _paper(t):
