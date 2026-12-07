@@ -36,6 +36,10 @@ from ..sets import moon
 FRAMES = 90
 SET = "moon"
 CUES = {"rumble": 1.000, "belly": 1.667, "pat1": 2.458, "pat2": 2.917, "smile": 3.125, "glint": 3.417}
+# When the pats land, for what they set off (the jar's nudge, the seed's glow): a hair before
+# their cues, because 2.917 s is frame 70.008, and a kick keyed on the cue itself would first
+# show on frame 71, a frame after the paw is down.
+LANDS = (CUES["pat1"] - 0.01, CUES["pat2"] - 0.01)
 STILLS = (0.75, 1.125, 1.917, 2.333, 2.458, 2.583, 2.917, 3.29, 3.667)  # gazing; the rumble; paw on tummy, his eyes on it; on its way up; pat; lifted clear; pat; the smile held; the look held
 
 HERE = moon.PLACES["crown"]["at"]            # on the plate beside the open hatch, where he stands in S10
@@ -65,6 +69,7 @@ EARTH_ON = ((-1.0, 31.0), (6.0, 35.0))
 BIG = 5.4
 GLASS = 0.25                                 # how much the visor mirrors, straight on (props.MIRROR is 0.2)
 GLOW = 1.5                                   # how strongly the seed glows (props.glow)
+PAT_LAMP = 60.0                              # and how much more its lamp gives as each pat lands (in props.glow's k): its skin is already as bright as it goes, so the pulse is the green that washes over the glass and his paw, and in the Moon's hard sun it takes this much (at 8 it did not show)
 EARTH_WIDE = 1.0                             # how much bigger the Earth is than the set has it
 SPIN = 80.0                                  # which face of the Earth is turned to him: S10's and S13's (leap.SPIN), ocean and cloud
 EARTH_LAND = "#7a6448"                       # and its land drawn dry, as S10 and S13 draw it: no green on the screen but the seed's
@@ -516,7 +521,7 @@ def _hug(stage, capsule, t=None):
     paw is doing. Each pat nudges it a few millimetres away from the paw, and it comes back:
     the pat has landed."""
     body = props._np(stage.socket("body"))
-    nudge = 0.0 if t is None else 0.007 * (mf.kick(t, CUES["pat1"], 14.0) + mf.kick(t, CUES["pat2"], 14.0))
+    nudge = 0.0 if t is None else 0.007 * sum(mf.kick(t, at, 14.0) for at in LANDS)
     put = body @ props._moved(-nudge, -0.341, 0.5 - 0.3874) @ props._moved(0.0, 0.0, -HELD_AT)
     capsule["capsule"].matrix_world = props._matrix(put)
     stage.hide(capsule["capsule"], False)
@@ -546,5 +551,6 @@ def tick(stage, t):
     props.readout(stage, capsule, k=1.0)
     # The seed glows a little more than it does indoors, so that its green lies on his chest and
     # paws; and it glows up as each pat lands, and dies back.
-    pats = mf.kick(t, CUES["pat1"], 6.0) + mf.kick(t, CUES["pat2"], 6.0)
+    pats = sum(mf.kick(t, at, 6.0) for at in LANDS)
     props.glow(stage, capsule, k=GLOW + 1.0 * pats)
+    stage.lit(capsule["light"], props.LAMP * (GLOW + PAT_LAMP * pats))
