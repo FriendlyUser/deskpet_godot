@@ -173,6 +173,8 @@ func _build() -> void:
 		_build_timers(left, desktop)
 	if (app.reminders() != null) if app != null else Features.in_build("reminders"):
 		_build_reminders(left)
+	if not desktop:
+		_build_phone(left)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
@@ -334,6 +336,35 @@ func _build_reminders(column: Container) -> void:
 	var app := _app()
 	if app != null and app.remind != null:
 		StudioUI.button_row(card).add_child(StudioUI.button(Labels.text("menu.reminders_open"), app.open_reminders))
+
+
+## The This phone card, on a phone (or in a room on a computer): the mate that floats over the
+## other apps ([AndroidBackground]), and a way out of the app, which a phone has no window to
+## close. The reminders have their own card above.
+func _build_phone(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("settings.phone"))
+	if AndroidBackground.available() or OS.has_feature("android"):
+		_add_switch(card, "background_mate", "settings.background_mate")
+		card.add_child(StudioUI.note(Labels.text("settings.background_mate_note")))
+		if AndroidBackground.available():
+			StudioUI.button_row(card).add_child(StudioUI.button(Labels.text("settings.background_start"),
+				func() -> void:
+					var app := _app()
+					if app != null:
+						app.start_background_mate(true)
+					else:
+						_studio.say(Labels.text("app.background_unavailable"))))
+	StudioUI.button_row(card).add_child(StudioUI.button(Labels.text("settings.quit"), _quit))
+	card.add_child(StudioUI.note(Labels.text("settings.quit_note")))
+
+
+## Quits the app (and the floating mate with it), or closes Buddy Studio when it runs alone.
+func _quit() -> void:
+	var app := _app()
+	if app != null:
+		app.quit()
+	elif _studio.has_signal("close_requested"):
+		_studio.close_requested.emit()
 
 
 ## The Break reminders card: one buddy's reminder at a time, picked at the top.

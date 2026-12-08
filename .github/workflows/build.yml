@@ -630,6 +630,15 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
+      # The app's Android plugin (android_plugin/: the floating mate and the phone's reminder
+      # notifications) is compiled into the Gradle build, so the template comes first and the
+      # library is built before the export that takes it in.
+      - name: Install the Android build template
+        run: godot --headless --install-android-build-template
+
+      - name: Build the Android plugin
+        run: bash tools/android/build_plugin.sh
+
       - name: Export the APK
         env:
           OUT: build/android/BuddyStudioDesktop.apk

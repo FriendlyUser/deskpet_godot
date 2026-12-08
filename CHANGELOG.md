@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased: a mate floating over other apps on Android, and an easy way out
+
+### New
+- **A mate that walks over the user's other apps on Android**, as DeskDancer does on a computer.
+  It is a foreground service with a small floating window (`android_plugin/`, Kotlin, taken in
+  through `addons/pocket_buddies_android/`): the window is only as big as the mate and not
+  focusable, so every touch elsewhere goes to the app under it. The mate walks along the bottom,
+  rests, hops when tapped, dances on a double tap (which also opens the app), can be dragged, and
+  dropped on a red X at the bottom to close both it and the app. Its notification has a **Stop**
+  button. `app/android_background.gd` is the bridge GDScript uses; on a computer, the web or an
+  iPhone it does nothing, and the app runs as before.
+- **Android's own reminders.** The next few reminders and calendar events (and break reminders
+  while the mate floats) are handed to Android's alarm clock, so they ring after the app is
+  closed too: a high-visibility notification with **Snooze** and **Dismiss**, put back after a
+  restart. While the mate floats, a reminder also makes it hop and hold up a note.
+- **An easy way out of the Android app.** The room's top bar has **Close**, **Float over apps**,
+  **Reminders** and **Settings** buttons, on as many rows as a narrow screen needs, clear of the
+  system's bars and camera cut-out; the Settings page on a phone has a **Quit** button and the
+  floating mate's switch. Android's Back button closes menus, the race, the reminders and the
+  Settings page first, then leaves the app (or the floating mate, when it is on).
+- The Android app's notification permission, overlay permission and exact-alarm permission are
+  asked for where they are needed, with Android's own settings for them.
+- 21 new labels (`app.close`, `app.background`, ..., `settings.quit_note`), translated into all
+  seven languages: the translations are AI-written like the rest, and not yet checked by a
+  native speaker.
+- Checks: `_test_android_background` (the bridge's state changes, reminder syncing, the mate's
+  picture export, with a stand-in for the Android code), `_test_mate_room` (the room's buttons,
+  their signals and their wrapping on a narrow screen), the phone page in
+  `_test_settings_page_fixes`, and the Android preset, plugin and workflows in
+  `_test_mobile_builds`.
+
+### Changed
+- **The Android app is no longer immersive**: `screen/immersive_mode` is false, so Android's
+  navigation bars (Back, Home, Recents) stay on screen and the app is easy to leave.
+- **The Android preset builds with Gradle**, the only build that takes an Android plugin in. The
+  everyday APK and the Google Play bundle are both made from it; `mobile.yml` now only switches
+  the bundle format. Both Android workflows install Godot's Android build template and build the
+  plugin (`tools/android/build_plugin.sh`) before exporting.
+- **The Android app asks for new permissions**, for the floating mate and the phone's own
+  reminders: drawing over other apps, a foreground service, notifications, exact alarms and
+  running at boot (to put reminders back). None of them sends anything off the phone by itself.
+
+### Checked
+- On Godot 4.8 RC 2 (Windows): the headless suite, **2074 checks, 0 failed**, with nothing left at
+  exit (it was 2045 before this change; the new checks are the floating mate's bridge, the room's
+  top bar, the phone's Settings page and the Android preset and workflows). The hat-and-colour
+  redraw check, which is timing-sensitive (the handoff already notes one such check), was one
+  redraw out in two of six runs; it passed in the run above.
+- The Android plugin (Kotlin, `android_plugin/`) was compiled with Gradle 8.9 against this
+  machine's Android SDK, and against Godot 4.8 RC 2's own Android library: `BUILD SUCCESSFUL`.
+- Not run here: the Android export and the emulated phone (Godot 4.8 RC 2's export templates were
+  not installed), the desktop tour (it drives a real mouse through X11, so it needs Linux under
+  Xvfb), the quit check and the command-line check. Run them, and the Android job, before
+  merging. macOS was not tried.
+
 ## Unreleased: the Android app gets its Google Play name
 
 ### Changed

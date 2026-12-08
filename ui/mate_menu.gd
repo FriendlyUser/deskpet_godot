@@ -284,6 +284,10 @@ func _build() -> void:
 		if app.tray != null:
 			# Every click goes past the mates; the tray icon's menu is the way back.
 			_add_check(menu, Labels.text("menu.ghost"), settings.ghost, func() -> void: app.set_ghost(not settings.ghost))
+	elif AndroidBackground.available() or OS.has_feature("android"):
+		# On a phone, a mate can go on living over the other apps while this one is out of sight.
+		_add_check(menu, Labels.text("app.background"), settings.background_mate,
+			func() -> void: app.set_background_mate(not settings.background_mate))
 	_add_last(menu)
 
 

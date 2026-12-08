@@ -32,3 +32,7 @@ characters/*/_source/*.jpg.import
 # Build Template...; the "Mobile apps" workflow installs it for its own run). It is copied from
 # the export templates, and is not the project's own.
 /android/
+
+# The Android plugin's built library: android_plugin/ builds it, and CI puts it here before
+# exporting (see addons/pocket_buddies_android/README.md).
+addons/pocket_buddies_android/bin/*.aar

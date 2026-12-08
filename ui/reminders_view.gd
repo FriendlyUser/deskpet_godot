@@ -138,15 +138,24 @@ func _build() -> void:
 	_scroll = scroll
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		margin.add_theme_constant_override(side, 12)
+	# Clear of a phone's bars and camera cut-out, where the window reaches under them.
+	var keep_clear: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	if get_window() != null:
+		keep_clear = Platform.safe_margins(get_window())
+	margin.add_theme_constant_override("margin_left", 12 + roundi(keep_clear[0]))
+	margin.add_theme_constant_override("margin_right", 12 + roundi(keep_clear[2]))
+	margin.add_theme_constant_override("margin_top", 12 + roundi(keep_clear[1]))
+	margin.add_theme_constant_override("margin_bottom", 12 + roundi(keep_clear[3]))
 	scroll.add_child(margin)
 	var columns := HFlowContainer.new()
 	columns.add_theme_constant_override("h_separation", 12)
 	columns.add_theme_constant_override("v_separation", 12)
 	margin.add_child(columns)
-	var left := _column(columns, 340.0)
-	var right := _column(columns, 420.0)
+	# On a phone held upright the two cards are as wide as the screen allows, and go one above
+	# the other; on a computer they sit side by side as before.
+	var across := get_viewport_rect().size.x if is_inside_tree() else 412.0
+	var left := _column(columns, minf(340.0, maxf(across - 36.0, 200.0)))
+	var right := _column(columns, minf(420.0, maxf(across - 36.0, 200.0)))
 
 	var main := StudioUI.card(left, Labels.text("remind.title"))
 	master_switch = StudioUI.switch(Labels.text("settings.reminders"), func(on: bool) -> void:

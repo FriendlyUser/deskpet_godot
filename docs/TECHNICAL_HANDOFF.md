@@ -40,7 +40,7 @@ The user-facing feature list is the top of `README.md`. Version: `config/version
 | Windows (x86_64) | one window per mate | DesktopWatch DLL committed; click-through uses a window region, which also clips drawing |
 | Linux (x86_64, X11 and XWayland) | one window per mate | DesktopWatch `.so` committed; perching and full-screen pause need X11 |
 | macOS (universal) | one window per mate | no DesktopWatch build, so no full-screen pause or perching; excluded in `export_presets.cfg` |
-| Android | all mates in one "room" in the app's window (`ui/mate_room.gd`) | smaller feature set (`app/platform.gd`); CI tries it on an emulator |
+| Android | all mates in one "room" in the app's window (`ui/mate_room.gd`) | smaller feature set (`app/platform.gd`); CI tries it on an emulator; a mate can also float over other apps (`android_plugin/`, `app/android_background.gd`), and reminders ring on the phone |
 | iOS | room, as on Android (`OS.has_feature("mobile")`) | built by hand only (`mobile.yml`); started on a simulated iPhone there, **never run on a real device** |
 | Web | room | DesktopWatch and GodotSteam excluded; no system fonts, so CJK languages show as boxes |
 | Steam (Windows, Linux, macOS) | as desktop | same exports with `steam_app_id` set; uploaded by CI on `v*` tags |
@@ -159,9 +159,18 @@ A mate is on screen all day, so the app draws as little as it can.
   Steam Deck gaming mode.
 - In a room, `_set_up_room()` makes the main window opaque and turns on
   `gui_embed_subwindows = true` (menus are drawn inside it). It also adds a `MateRoom`
-  (`ui/mate_room.gd`) with a Settings button.
-- On a phone the Studio is "compact" and is only the Settings page. Hold a finger on a mate for
-  its menu. The Back button is handled in `_notification` (`NOTIFICATION_WM_GO_BACK_REQUEST`).
+  (`ui/mate_room.gd`) with a top bar: Close, Float over apps (Android), Reminders (when the build
+  has them) and Settings.
+- On a phone the Studio is "compact" and is only the Settings page, which has a Quit button and
+  the floating mate's switch. Hold a finger on a mate for its menu. The Back button is handled in
+  `_notification` (`NOTIFICATION_WM_GO_BACK_REQUEST`): it closes menus, the race, the reminders
+  and the Settings page first, then leaves the app (or the floating mate, when it is on).
+- On Android a mate can go on running over other apps in the background: `AndroidBackground`
+  (`app/android_background.gd`) is the bridge to the Kotlin plugin in `android_plugin/`, built
+  into the Android export through `addons/pocket_buddies_android/`. Its floating window is a
+  foreground service, small and unfocusable, so the rest of the screen is click-through. The app
+  tells it whether it is in front (`NOTIFICATION_APPLICATION_PAUSED` and `_RESUMED`), so the
+  mate is not there twice.
 - Desktop-only parts are created only when not inside: the tray icon, `FullscreenWatch`,
   `Perches` and the taskbar timer.
 

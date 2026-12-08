@@ -122,6 +122,9 @@ var _counting_together := false
 var _told_together: MateStage
 # The fastest screen's refresh rate, once looked up (see _fastest_refresh); -1 until then.
 var _refresh := -1.0
+# What "Float over apps" was set to when the app last acted on it, so that saving another
+# setting does not start or stop the floating mate again (see apply_settings).
+var _background_was := false
 
 
 func _ready() -> void:
@@ -168,6 +171,8 @@ func _ready() -> void:
 		settings.persist = false
 	else:
 		settings = AppSettings.load_from_disk()
+	# (The floating mate, on Android, is started or stopped only when this changes.)
+	_background_was = settings.background_mate
 	Engine.max_fps = settings.fps_limit()
 	# Draw a frame only when something on screen changed. A mate that stands still is then not
 	# drawn again (see MateStage and MatePicture), Buddy Studio only when something in it
@@ -622,26 +627,62 @@ func _notification(what: int) -> void:
 			else:
 				call_deferred("quit")
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			# A phone's Back button closes whatever is on top: a menu or a message box, then
-			# the Settings page, then the app.
-			if _close_menus_and_messages():
-				pass
-			elif reminders_view != null:
-				close_reminders()
-			elif _studio != null:
-				close_studio()
-			else:
-				quit()
+			# A phone's Back button closes whatever is on top: a menu or a message box, then a
+			# game, the reminders, the Settings page, then the app. With "Float over apps"
+			# switched on, it leaves the mate floating over the other apps instead of closing.
+			go_back()
 		NOTIFICATION_APPLICATION_PAUSED:
 			# A phone may close an app that is out of sight without telling it again.
 			if conductor != null:
 				settings.save()
+			AndroidBackground.set_app_in_front(false)
+			_sync_phone_reminders()
+			if settings.background_mate:
+				if AndroidBackground.is_mate_running():
+					AndroidBackground.set_overlay_visible(true)
+				elif AndroidBackground.has_overlay_permission():
+					start_background_mate(false, false)
+		NOTIFICATION_APPLICATION_RESUMED:
+			# The app is in front again: the floating mate hides (the room has one already), and
+			# one that could not start before, for want of a permission, starts now.
+			AndroidBackground.set_app_in_front(true)
+			if AndroidBackground.is_mate_running():
+				AndroidBackground.set_overlay_visible(false)
+			if settings.background_mate and AndroidBackground.has_overlay_permission() \
+					and not AndroidBackground.is_mate_running():
+				start_background_mate(false, false)
+
+
+## What a phone's Back button does: closes whatever is on top, one thing at a time (a menu or a
+## message box, the race, the reminders, the Settings page). With nothing open it leaves the app:
+## to the floating mate when that is switched on ([AndroidBackground]), else it closes it.
+## Returns true while the app stays open, and false when it is to close.
+func go_back() -> bool:
+	if _close_menus_and_messages():
+		return true
+	if race_view != null:
+		close_race()
+		return true
+	if reminders_view != null:
+		close_reminders()
+		return true
+	if _studio != null:
+		close_studio()
+		return true
+	if settings.background_mate and AndroidBackground.available():
+		start_background_mate(true, true)
+		return true
+	quit()
+	return false
 
 
 ## Closes every menu and message box that is open. Returns true if there was one.
 func _close_menus_and_messages() -> bool:
 	var closed := false
-	for node in get_tree().root.find_children("*", "Window", true, false):
+	var tree := get_tree()
+	if tree == null:
+		return closed  # (not on the scene: a check of one part, or a unit of the app)
+	for node in tree.root.find_children("*", "Window", true, false):
 		var window := node as Window
 		if not window.visible:
 			continue
@@ -682,7 +723,13 @@ func _set_up_room() -> void:
 	get_tree().quit_on_go_back = false  # (see _notification)
 	room = MateRoom.new()
 	room.settings_pressed.connect(func() -> void: open_studio("settings", stages[0] if not stages.is_empty() else null))
+	room.reminders_pressed.connect(open_reminders)
+	room.close_pressed.connect(quit)
+	room.background_pressed.connect(set_background_mate)
 	add_child(room)
+	room.set_background(settings.background_mate)
+	room.set_background_visible(AndroidBackground.available() or OS.has_feature("android"))
+	room.set_reminders_visible(Features.on("reminders", settings))
 
 
 func _spawn_saved_mates() -> void:
@@ -1255,6 +1302,7 @@ func set_break_reminder(id: String, on: bool) -> void:
 	settings.save()
 	if breaks != null:
 		breaks.restart(id)
+	_sync_phone_reminders()
 
 
 ## The timers and focus sessions ([Timers]), made or taken away to follow the build as
@@ -1285,6 +1333,9 @@ func reminders() -> Reminders:
 		add_child(remind)
 		if not remind.is_inside_tree():
 			remind.open_book()  # (the app is not on the scene: the tests' own)
+		if remind.book != null and not remind.book.changed.is_connected(_sync_phone_reminders):
+			# What is coming up changed: the phone's own list follows (Android).
+			remind.book.changed.connect(_sync_phone_reminders)
 	elif not wanted and remind != null:
 		close_reminders()
 		remind.queue_free()
@@ -1296,6 +1347,7 @@ func reminders() -> Reminders:
 func set_reminders(on: bool) -> void:
 	settings.reminders = on
 	settings.save()
+	_sync_phone_reminders()
 
 
 ## Opens the Reminders window ([RemindersView]): the calendar, what is coming up, the user's own
@@ -1379,6 +1431,18 @@ func apply_settings() -> void:
 	apply_perching()
 	for stage in stages:
 		stage.apply_look()  # (the hats and colours, as far as the build has them now)
+	# The floating mate, on Android, follows the switch: started when it is turned on, stopped
+	# when it is turned off. It only starts here when the switch really changed (see
+	# _background_was), so saving anything else does not start it again.
+	if settings.background_mate != _background_was:
+		_background_was = settings.background_mate
+		if settings.background_mate:
+			start_background_mate(false)
+		else:
+			AndroidBackground.stop_mate()
+	if room != null:
+		room.set_background(settings.background_mate)
+		room.set_reminders_visible(Features.on("reminders", settings))
 	if room == null:
 		for stage in stages:
 			# (A mate hidden for a full-screen game is put back on top when it comes back.)
@@ -1403,6 +1467,65 @@ func _change_language(code: String) -> void:
 	Log.info("Language: %s" % code)
 	if room != null:
 		room.update_labels()
+
+
+# ---- The mate floating over other apps (Android) ----------------------------------------------
+
+## Turns "Float over apps" on or off: the setting is remembered, and on Android a mate is sent
+## to walk over the user's other apps (with [param leave] the app itself goes to the background
+## first). Off, the floating mate stops. Called by the room's button, the Settings page's switch
+## and a mate's Back button.
+func set_background_mate(on: bool) -> void:
+	_background_was = on
+	if settings.background_mate != on:
+		settings.background_mate = on
+		settings.save()
+	if room != null:
+		room.set_background(on)
+	if on:
+		start_background_mate(true)
+	else:
+		AndroidBackground.stop_mate()
+
+
+## Starts the floating mate, if it is not running, with the first mate's pictures; and, with
+## [param leave], sends the app to the background so that it is what the user sees. With
+## [param ask], the user is asked for what is missing (drawing over other apps, notifications)
+## and told what to do. Returns true when the mate runs.
+func start_background_mate(leave: bool = false, ask: bool = true) -> bool:
+	if not AndroidBackground.available():
+		if ask:
+			_tell_in_app(Labels.text("app.background_unavailable"))
+		return false
+	if not AndroidBackground.has_overlay_permission():
+		if ask:
+			AndroidBackground.request_overlay_permission()
+			_tell_in_app(Labels.text("app.overlay_permission", {"app": Labels.app_name()}))
+		return false
+	if ask and not AndroidBackground.has_notification_permission():
+		AndroidBackground.request_notification_permission()
+	var config := AndroidBackground.mate_config(stages[0]) if not stages.is_empty() else {}
+	if not AndroidBackground.start_mate(config):
+		return false
+	_sync_phone_reminders()
+	if leave:
+		AndroidBackground.move_to_background()
+	return true
+
+
+## Says [param text] where the user will see it: as a short Android message, and above the first
+## mate (or in the room) when the app is in front.
+func _tell_in_app(text: String) -> void:
+	AndroidBackground.toast(text)
+	if not stages.is_empty() and stages[0].brain != null:
+		stages[0].view.announce(Labels.app_name(), text, 5.0)
+
+
+## Hands the phone the reminders it should ring for (Android only): called when they change, when
+## the app goes to the background, and when the floating mate starts.
+func _sync_phone_reminders() -> void:
+	if AndroidBackground.available():
+		AndroidBackground.sync_from_app(self)
 
 
 ## The window Buddy Studio is in while it is open in one: a window of its own, or with
@@ -1669,7 +1792,10 @@ func quit_now() -> void:
 	if jobs != null:
 		jobs.finish_all()
 	_finish_background_work()
+	# Quitting is asked for first, and then Android is told to close the app's task for good
+	# (the floating mate is stopped with it); elsewhere that does nothing.
 	get_tree().quit()
+	AndroidBackground.finish_app()
 
 
 ## Lets no new background work start, waits for what is under way (see [BackgroundWork]), and

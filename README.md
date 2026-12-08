@@ -944,6 +944,20 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | Always on top, click through empty space | Not needed |
 | The screen sleeps and locks as the computer is set to | The screen stays on while the room is in front, as for a game or a video |
 
+The room's top bar has **Close**, **Float over apps**, **Reminders** (when the build has them)
+and **Settings**. Android's own navigation bars stay on screen (the app is not immersive), so
+Back and Home are always there: Back closes what is open, then the app, and with Float over apps
+on it leaves the mate floating instead of closing.
+
+**A mate over your other apps.** On Android, the app can keep a mate floating over whatever you
+open next, as DeskDancer does on a computer: **Float over apps** asks Android for permission to
+draw over other apps, sends the app to the background and starts a foreground service that walks
+the mate along the bottom of the screen. Tap it for a hop, double-tap to come back to the app,
+drag it (a red X appears at the bottom: drop it there to close both), or use the notification's
+**Stop** button. While it floats, the phone also rings for your reminders: the app hands the next
+few to Android's own alarm clock, so they come even after it is closed, and a reminder makes the
+floating mate hop and hold up a note. The switch is on the Settings page too, and is remembered.
+
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
 characters and their settings.
 
@@ -956,7 +970,11 @@ godot --path . -- --inside
 ```
 
 To build the APK yourself, install Godot's export templates and set the Android SDK and Java
-paths in Editor Settings > Export > Android, then export the **Android** preset. Its
+paths in Editor Settings > Export > Android, then install the Android build template
+(Project > Install Android Build Template...) and export the **Android** preset. It is a Gradle
+build, which is what takes the app's Android plugin in: build it first if you want the floating
+mate in your APK (see `android_plugin/README.md`; without it the app exports as it always did).
+Its
 `package/unique_name` is `com.friendlyuser.pocketbuddies`, the app's identifier on Google Play;
 if you ship an app of your own, change it to yours first. The automatic build does all of this
 and attaches `BuddyStudioDesktop-android.apk`. It is signed with the repository's own key when
@@ -978,6 +996,10 @@ project from there.
 
 ## Known limitations
 
+- The mate floating over other apps is Android only, and needs a build made with Gradle and the
+  app's Android plugin built first (`android_plugin/README.md`). Android may refuse exact alarms
+  (a reminder then rings a little late), and a phone may close the floating mate when memory is
+  short, as it may any app.
 - Godot has no way to keep a window out of the taskbar, so on Windows the DesktopWatch library
   does it (**Keep the mates out of the taskbar** on the Settings page). On Linux the mates never had
   buttons there (Godot makes them windows the window manager does not look after), and on a Mac
