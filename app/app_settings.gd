@@ -30,7 +30,7 @@ static var file_path := "user://settings.json"
 const SWITCHES := ["wander", "auto_dance", "gravity", "effects", "always_on_top", "click_through", "auto_save",
 	"pause_for_fullscreen", "battery_saver", "collide", "auto_actions", "mingle", "keep_on_floor",
 	"hide_from_taskbar", "petting", "feeding", "moods", "hide_and_seek", "hide_and_seek_mates", "racing", "fishing",
-	"stick", "bed", "trampoline", "perching", "reminders", "sounds"]
+	"stick", "bed", "trampoline", "perching", "reminders", "sounds", "background_mate"]
 ## The tempos offered in the menu and on the Settings page, in beats per minute.
 const TEMPOS := [80, 100, 120, 140, 160]
 ## The frame rates offered on the Settings page. 0 means "as fast as the screen refreshes".
@@ -119,6 +119,10 @@ var language := ""
 ## [ReminderBook]). Off, nothing is said until it is on again. Only while the build has
 ## reminders too: ask [method Features.on], not this.
 var reminders := true
+## On Android, keep a mate floating over the user's other apps while this one is in the
+## background ([AndroidBackground]), and let the phone ring for reminders meanwhile. Nothing
+## happens on a computer, the web or an iPhone, where there is no Android code to run it.
+var background_mate := false
 ## Sounds: a reminder, a timer that rings and a buddy calling a break each play a short sound
 ## ([Sounds]). Off, they are silent. Only while the build has sounds too, and this computer can
 ## play one: ask [method Sounds.is_on], not this.

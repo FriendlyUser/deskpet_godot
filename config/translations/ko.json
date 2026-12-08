@@ -4,6 +4,22 @@
 // Translated with an AI model (Anthropic's Claude) and not yet checked by a native speaker:
 // corrections are welcome. The help pages (config/help) and the buddies' own names stay English.
 {
+  "app.close": "닫기",
+  "app.background": "다른 앱 위에 띄우기",
+  "app.background_on": "띄우기 그만",
+  "app.reminders": "알림",
+  "app.background_unavailable": "친구는 Android 앱에서만 다른 앱 위에 띄울 수 있어요.",
+  "app.overlay_permission": "열린 설정에서 {app}이(가) 다른 앱 위에 표시되도록 허용한 뒤 돌아오세요.",
+  "app.notify_stop": "중지",
+  "app.notify_channel": "떠 있는 친구",
+  "app.notify_channel_note": "다른 앱 위를 걷는 친구예요.",
+  "app.notify_floating": "{name}이(가) 다른 앱 위에 떠 있어요.",
+  "settings.phone": "이 휴대폰",
+  "settings.background_mate": "다른 앱 위에 띄우기",
+  "settings.background_mate_note": "앱이 백그라운드에 있는 동안 친구가 다른 앱 위를 걷고, 휴대폰이 알림을 울려요. 알림에 중지 버튼이 있어요. Android가 먼저 다른 앱 위에 그릴 권한을 물어요.",
+  "settings.background_start": "지금 다른 앱 위에 띄우기",
+  "settings.quit": "앱 종료",
+  "settings.quit_note": "앱과, 다른 앱 위에 떠 있는 친구를 함께 종료해요.",
   "language.name": "한국어",
   "app.achievement_unlocked": "도전 과제 달성",
   "app.embedded_help": "Buddy Studio Desktop은 Godot 에디터 안이 아니라 바탕 화면에서 살아요.\n\n밖으로 꺼내 주려면:\n1. 프로젝트를 멈추세요(F8).\n2. 에디터 위쪽에 있는 ‘게임’(Game)을 클릭하세요.\n3. 그 툴바 오른쪽 끝에 있는 메뉴(점 세 개)를 여세요.\n4. ‘다음 실행 시 게임 임베드’(Embed Game on Next Play)의 체크를 해제하세요.\n5. F5를 다시 누르세요. 펫이 화면 아래쪽으로 내려와요.",

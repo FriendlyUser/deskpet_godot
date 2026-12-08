@@ -32,6 +32,10 @@ characters/*/_source/*.jpg.import
 # Build Template...; the "Mobile apps" workflow installs it for its own run). It is copied from
 # the export templates, and is not the project's own.
 /android/
+
+# The Android plugin's built library: android_plugin/ builds it, and CI puts it here before
+# exporting (see addons/pocket_buddies_android/README.md).
+addons/pocket_buddies_android/bin/*.aar
 # What the film kit makes as it works (film/README.md): Panda's meshes, the sets Forma made,
 # rendered frames, sound. All of it is made again by film/make.py. The folder is hidden so
 # that the app's checks, which look for sound files in every other folder, do not find it.

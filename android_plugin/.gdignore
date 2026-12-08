@@ -1,0 +1,2 @@
+# Godot ignores this folder entirely (see native/): it holds the Kotlin project of the
+# Android plugin, built by CI, not anything the app reads at runtime.

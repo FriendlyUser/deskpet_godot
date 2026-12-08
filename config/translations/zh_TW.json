@@ -4,6 +4,22 @@
 // Translated with an AI model (Anthropic's Claude) and not yet checked by a native speaker:
 // corrections are welcome. The help pages (config/help) and the buddies' own names stay English.
 {
+  "app.close": "關閉",
+  "app.background": "懸浮在其他應用程式上",
+  "app.background_on": "停止懸浮",
+  "app.reminders": "提醒",
+  "app.background_unavailable": "夥伴只能在 Android 應用程式中懸浮在其他應用程式上。",
+  "app.overlay_permission": "在開啟的設定中允許 {app} 顯示在其他應用程式上層，然後回來。",
+  "app.notify_stop": "停止",
+  "app.notify_channel": "懸浮夥伴",
+  "app.notify_channel_note": "在你的其他應用程式上走動的夥伴。",
+  "app.notify_floating": "{name} 正懸浮在你的其他應用程式上。",
+  "settings.phone": "這支手機",
+  "settings.background_mate": "懸浮在其他應用程式上",
+  "settings.background_mate_note": "應用程式在背景時，夥伴會在你的其他應用程式上走動，手機也會為你的提醒響鈴。通知上有一個停止按鈕。Android 會先詢問能否顯示在其他應用程式上層。",
+  "settings.background_start": "立即懸浮在應用程式上",
+  "settings.quit": "結束應用程式",
+  "settings.quit_note": "關閉應用程式，以及懸浮在其他應用程式上的夥伴。",
   "language.name": "繁體中文",
   "app.achievement_unlocked": "成就已解鎖",
   "app.embedded_help": "Buddy Studio Desktop 住在你的桌面上，而不是在 Godot 編輯器裡。\n\n要放它出來：\n1. 停止執行專案（F8）。\n2. 點一下編輯器上方的「遊戲」（Game）。\n3. 開啟工具列最右側的選單（三個點）。\n4. 取消勾選「下次執行時嵌入遊戲」（Embed Game on Next Play）。\n5. 再按一次 F5，桌寵就會落到螢幕底部。",

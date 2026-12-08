@@ -4,6 +4,22 @@
 // Translated with an AI model (Anthropic's Claude) and not yet checked by a native speaker:
 // corrections are welcome. The help pages (config/help) and the buddies' own names stay English.
 {
+  "app.close": "Fermer",
+  "app.background": "Flotter sur les applis",
+  "app.background_on": "Arrêter de flotter",
+  "app.reminders": "Rappels",
+  "app.background_unavailable": "Un compagnon ne peut flotter sur vos autres applis que dans l'appli Android.",
+  "app.overlay_permission": "Autorisez {app} à s'afficher sur d'autres applis dans les réglages qui s'ouvrent, puis revenez.",
+  "app.notify_stop": "Arrêter",
+  "app.notify_channel": "Compagnon flottant",
+  "app.notify_channel_note": "Le compagnon qui marche sur vos autres applis.",
+  "app.notify_floating": "{name} flotte sur vos autres applis.",
+  "settings.phone": "Ce téléphone",
+  "settings.background_mate": "Flotter sur les autres applis",
+  "settings.background_mate_note": "Quand l'appli est en arrière-plan, un compagnon se promène sur vos autres applis, et le téléphone sonne pour vos rappels. La notification a un bouton Arrêter. Android demande d'abord la permission de dessiner sur les autres applis.",
+  "settings.background_start": "Flotter sur les applis maintenant",
+  "settings.quit": "Quitter l'appli",
+  "settings.quit_note": "Ferme l'appli, et le compagnon qui flotte sur vos autres applis avec elle.",
   "language.name": "Français",
   "app.achievement_unlocked": "Succès débloqué",
   "app.embedded_help": "Buddy Studio Desktop vit sur ton bureau, pas dans l'éditeur Godot.\n\nPour le laisser sortir :\n1. Arrête le projet (F8).\n2. Clique sur « Jeu » (Game) en haut de l'éditeur.\n3. Ouvre le menu tout à droite de la barre (trois points).\n4. Décoche « Intégrer le jeu lors du prochain lancement » (Embed Game on Next Play).\n5. Appuie à nouveau sur F5. La mascotte atterrit en bas de ton écran.",

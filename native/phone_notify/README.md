@@ -11,7 +11,7 @@ It is three small Java classes and no dependencies:
 | Class | What it is |
 | --- | --- |
 | `Notify` | What the app calls, through Godot's `JavaClassWrapper`: `schedule`, `cancelAll`, `clearShown`, `allowed`, `waiting`, `ready`. Whole numbers and text only. |
-| `NotifyReceiver` | What Android starts when an alarm goes off: it puts up the notification. The app need not be running. |
+| `NotifyReceiver` | What Android starts when an alarm goes off: it puts up the notification, and tells the app's Android plugin (`android_plugin/`), so the floating mate can hold up the same words. The app need not be running. |
 | `NotifyStart` | Tells `Notify` which app it is part of, as the app's process starts. |
 
 ## What it asks of Android

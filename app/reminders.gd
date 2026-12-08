@@ -516,6 +516,13 @@ func _place_prompt() -> void:
 		var size := Vector2i(prompt.get_combined_minimum_size().ceil())
 		var room := Rect2i(Vector2i.ZERO, Vector2i(_stage.get_viewport_rect().size)) if _stage.is_inside_tree() \
 				else Rect2i(0, 0, 1280, 720)
+		# Clear of a phone's bars and camera cut-out, where the window reaches under them.
+		var keep_clear: Array[float] = [0.0, 0.0, 0.0, 0.0]
+		if _stage.get_window() != null:
+			keep_clear = Platform.safe_margins(_stage.get_window())
+		room = Rect2i(room.position + Vector2i(roundi(keep_clear[0]), roundi(keep_clear[1])),
+			Vector2i(maxi(room.size.x - roundi(keep_clear[0]) - roundi(keep_clear[2]), 1),
+				maxi(room.size.y - roundi(keep_clear[1]) - roundi(keep_clear[3]), 1)))
 		var at := place_for(body, size, room, roundi(GAP))
 		if at != _placed:
 			_placed = at

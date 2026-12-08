@@ -4,6 +4,22 @@
 // Translated with an AI model (Anthropic's Claude) and not yet checked by a native speaker:
 // corrections are welcome. The help pages (config/help) and the buddies' own names stay English.
 {
+  "app.close": "Cerrar",
+  "app.background": "Flotar sobre las apps",
+  "app.background_on": "Dejar de flotar",
+  "app.reminders": "Recordatorios",
+  "app.background_unavailable": "Un amigo solo puede flotar sobre tus otras apps en la app de Android.",
+  "app.overlay_permission": "Permite que {app} se muestre sobre otras apps en los ajustes que se abren y vuelve después.",
+  "app.notify_stop": "Parar",
+  "app.notify_channel": "Amigo flotante",
+  "app.notify_channel_note": "El amigo que camina sobre tus otras apps.",
+  "app.notify_floating": "{name} está flotando sobre tus otras apps.",
+  "settings.phone": "Este teléfono",
+  "settings.background_mate": "Flotar sobre otras apps",
+  "settings.background_mate_note": "Mientras la app está en segundo plano, un amigo camina sobre tus otras apps y el teléfono avisa de tus recordatorios. La notificación tiene un botón de parada. Android pide antes permiso para dibujar sobre otras apps.",
+  "settings.background_start": "Flotar sobre las apps ahora",
+  "settings.quit": "Salir de la app",
+  "settings.quit_note": "Cierra la app y el amigo que flota sobre tus otras apps.",
   "language.name": "Español",
   "app.achievement_unlocked": "Logro desbloqueado",
   "app.embedded_help": "Buddy Studio Desktop vive en tu escritorio, no dentro del editor de Godot.\n\nPara que salga de ahí:\n1. Detén el proyecto (F8).\n2. Haz clic en \"Juego\" (Game), en la parte superior del editor.\n3. Abre el menú del extremo derecho de esa barra (tres puntos).\n4. Desmarca \"Incrustar juego en la próxima reproducción\" (Embed Game on Next Play).\n5. Vuelve a presionar F5. La mascota caerá en la parte inferior de la pantalla.",

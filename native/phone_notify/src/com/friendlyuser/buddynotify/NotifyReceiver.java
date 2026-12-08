@@ -18,6 +18,12 @@ import android.os.Build;
  * reminder.
  */
 public final class NotifyReceiver extends BroadcastReceiver {
+    /**
+     * What the app's Android plugin listens for (see android_plugin/): the floating mate hops and
+     * holds up the same words, if it is out. Sent only to this app.
+     */
+    static final String ACTION_RANG = "org.godotengine.plugin.android.pocketbuddies.RANG";
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null || !Notify.ACTION.equals(intent.getAction())) {
@@ -29,6 +35,13 @@ public final class NotifyReceiver extends BroadcastReceiver {
             String text = text(intent, "text");
             String channel = text(intent, "channel");
             Notify.remember(context, id, false);
+            // The one notification is put up here; the floating mate, if it is out, is told of
+            // the same reminder rather than ringing for it itself.
+            Intent rang = new Intent(ACTION_RANG);
+            rang.setPackage(context.getPackageName());
+            rang.putExtra("title", title);
+            rang.putExtra("text", text);
+            context.sendBroadcast(rang);
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager == null) {
                 return;
@@ -57,6 +70,7 @@ public final class NotifyReceiver extends BroadcastReceiver {
             }
             // (Without the user's leave Android simply does not show it.)
             manager.notify(id, builder.build());
+            Notify.rememberShown(context, id, true);
         } catch (RuntimeException problem) {
             // (An alarm with nothing to show for it: the app shows what is due when it is next opened.)
         }

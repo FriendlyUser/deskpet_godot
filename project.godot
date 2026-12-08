@@ -54,3 +54,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 gl_compatibility/item_buffer_size=1024
 viewport/transparent_background=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/pocket_buddies_android/plugin.cfg")

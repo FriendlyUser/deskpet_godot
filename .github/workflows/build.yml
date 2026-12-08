@@ -731,6 +731,15 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
+      # The app's Android plugin (android_plugin/: the floating mate) is compiled into the
+      # Gradle build, so the template comes first and the library is built before the export
+      # that takes it in.
+      - name: Install the Android build template
+        run: godot --headless --install-android-build-template
+
+      - name: Build the Android plugin
+        run: bash tools/android/build_plugin.sh
+
       # The reminders' notifications are put up by a little library of the app's own
       # (native/phone_notify), which is committed as it is built so that an export from the
       # editor needs no more. Here it is built again from its source, and the two must agree.

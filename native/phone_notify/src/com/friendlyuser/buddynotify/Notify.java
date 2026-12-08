@@ -30,6 +30,7 @@ import java.util.Set;
 public final class Notify {
     static final String PREFS = "buddy_notify";
     static final String IDS = "ids";
+    static final String SHOWN = "shown";
     static final String CHANNEL = "reminders";
     static final String ACTION = "com.friendlyuser.buddynotify.SHOW";
 
@@ -118,7 +119,12 @@ public final class Notify {
         return context == null ? 0 : ids(context).size();
     }
 
-    /** Takes down the notifications that are up: the app is in front, and a mate says them. */
+    /**
+     * Takes down the notifications that are up: the app is in front, and a mate says them.
+     *
+     * Only this library's own are taken down, one by one: the app may have others up, such as the
+     * floating mate's (see android_plugin/), which a cancelAll would take away too.
+     */
     public static void clearShown() {
         Context context = app;
         if (context == null) {
@@ -126,8 +132,15 @@ public final class Notify {
         }
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
-            manager.cancelAll();
+            for (String id : new HashSet<>(shown(context))) {
+                try {
+                    manager.cancel(Integer.parseInt(id));
+                } catch (NumberFormatException notANumber) {
+                    // (Not one of ours: left alone.)
+                }
+            }
         }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(SHOWN).apply();
     }
 
     // What Android hands NotifyReceiver when the alarm goes off. (Two of these are the same alarm
@@ -156,5 +169,23 @@ public final class Notify {
             ids.remove(String.valueOf(id));
         }
         prefs.edit().putStringSet(IDS, ids).apply();
+    }
+
+    /** The notifications this library has put up and not taken down yet. */
+    static Set<String> shown(Context context) {
+        Set<String> kept = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(SHOWN, null);
+        return kept == null ? new HashSet<String>() : kept;
+    }
+
+    /** Writes down that the notification [id] is up (or is not any more). */
+    static void rememberShown(Context context, int id, boolean up) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Set<String> ids = new HashSet<>(shown(context));
+        if (up) {
+            ids.add(String.valueOf(id));
+        } else {
+            ids.remove(String.valueOf(id));
+        }
+        prefs.edit().putStringSet(SHOWN, ids).apply();
     }
 }

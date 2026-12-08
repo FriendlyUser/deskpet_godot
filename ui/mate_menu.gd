@@ -388,6 +388,10 @@ func _add_options(menu: PopupMenu, breaks: BreakReminders, keeper: Reminders) ->
 			func() -> void: app.set_always_on_top(not settings.always_on_top))
 		_add_check(options, Labels.text("menu.click_through"), settings.click_through,
 			func() -> void: _toggle_setting("click_through"))
+	elif AndroidBackground.available() or OS.has_feature("android"):
+		# On a phone, a mate can go on living over the other apps while this one is out of sight.
+		_add_check(options, Labels.text("app.background"), settings.background_mate,
+			func() -> void: app.set_background_mate(not settings.background_mate))
 
 
 ## A line between groups of [param menu], unless it would be the first thing in it or follow

@@ -166,6 +166,15 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
+      # The app's Android plugin (android_plugin/: the floating mate) is compiled into the
+      # Gradle build, so the template comes first and the library is built before the export
+      # that takes it in.
+      - name: Install the Android build template
+        run: godot --headless --install-android-build-template
+
+      - name: Build the Android plugin
+        run: bash tools/android/build_plugin.sh
+
       - name: Export the APK
         env:
           OUT: build/android/BuddyStudioDesktop.apk
@@ -182,9 +191,9 @@ jobs:
           fi
           cp "$OUT" "dist/$GAME_NAME-android.apk"
 
-      # Google Play takes an app as a bundle (.aab), which only Godot's Gradle build makes. It
-      # is the same Android preset with the Gradle build switched on, for this step alone, so
-      # that there is one place where the app's name, version and identifier are kept.
+      # Google Play takes an app as a bundle (.aab), which is an export format of the same
+      # Gradle build: the same Android preset with only that format switched, for this step
+      # alone, so that there is one place where the app's name, version and identifier are kept.
       - name: Export the bundle for Google Play
         env:
           OUT: build/android/BuddyStudioDesktop.aab

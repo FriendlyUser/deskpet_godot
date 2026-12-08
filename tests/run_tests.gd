@@ -159,6 +159,8 @@ func _initialize() -> void:
 	_test_saving()
 	_test_characters_folder()
 	_test_platform()
+	_test_android_background()
+	_test_mate_room()
 	_test_user_files()
 	_test_hardening()
 	_test_frame_rate()
@@ -5053,6 +5055,185 @@ func _test_reminders() -> void:
 	app.free()
 
 
+## A stand-in for the Android plugin (see [AndroidBackground.fake]): it does what the phone's
+## Kotlin code does, as far as the app can see, and writes down what it was asked.
+class FakeAndroidPlugin:
+	var overlay := false
+	var notifications := true
+	var running := false
+	var visible := true
+	var moved := false
+	var finished := false
+	var labels := ""
+	var config := ""
+	var calls: Array = []
+
+	func has_overlay_permission() -> bool: return overlay
+	func request_overlay_permission() -> void:
+		calls.append("asked for overlay")
+		overlay = true
+	func has_notification_permission() -> bool: return notifications
+	func request_notification_permission() -> void:
+		calls.append("asked for notifications")
+		notifications = true
+	func toast(text: String) -> void: calls.append("toast: " + text)
+	func set_notification_labels(json: String) -> void: labels = json
+	func start_background_mate(json: String) -> bool:
+		if not overlay:
+			return false
+		config = json
+		running = true
+		calls.append("started")
+		return true
+	func stop_background_mate() -> void:
+		running = false
+		calls.append("stopped")
+	func is_background_mate_running() -> bool: return running
+	func set_overlay_visible(shown: bool) -> void:
+		visible = shown
+		calls.append("visible %s" % shown)
+	func move_to_background() -> void: moved = true
+	func finish_app() -> void: finished = true
+
+
+func _test_android_background() -> void:
+	print("Android: the floating mate")
+	AndroidBackground.fake = null
+	AndroidBackground.running = false
+	AndroidBackground.showing = false
+	AndroidBackground.went_back = false
+	_check(not AndroidBackground.available() and not AndroidBackground.start_mate({"name": "Kori"})
+		and not AndroidBackground.has_overlay_permission() and not AndroidBackground.is_mate_running(),
+		"with no Android code (a computer, the web, an iPhone), asking for the floating mate does nothing")
+	AndroidBackground.stop_mate()
+	AndroidBackground.set_overlay_visible(true)
+	_check(not AndroidBackground.running and not AndroidBackground.showing, "and stopping or hiding it is safe too")
+
+	var phone := FakeAndroidPlugin.new()
+	AndroidBackground.fake = phone
+	_check(AndroidBackground.available() and not AndroidBackground.has_overlay_permission(),
+		"with the Android code, drawing over other apps is asked for first")
+	_check(not AndroidBackground.start_mate({"name": "Kori"}) and not phone.running,
+		"the mate does not start without the user's permission")
+	AndroidBackground.request_overlay_permission()
+	_check(AndroidBackground.has_overlay_permission() and phone.calls.has("asked for overlay"),
+		"asking opens Android's settings for it (the user allows it there)")
+	var config := {"name": "Kori", "height": 150.0, "frames": {"idle": ["idle_0.png"]}}
+	_check(AndroidBackground.start_mate(config) and AndroidBackground.running and AndroidBackground.showing
+		and phone.running and phone.config == JSON.stringify(config) and AndroidBackground.last_config == config,
+		"with it, the mate starts, and the Android code is given the mate's pictures as JSON")
+	_check(phone.labels != "" and phone.labels.contains("\"stop\""),
+		"the notifications' words are sent from Labels, in the user's language")
+	AndroidBackground.set_overlay_visible(false)
+	_check(not AndroidBackground.showing and not phone.visible, "the floating mate is hidden while the app is in front")
+	AndroidBackground.set_overlay_visible(true)
+	_check(AndroidBackground.showing and phone.visible, "and shown again when the app goes to the background")
+	AndroidBackground.move_to_background()
+	_check(phone.moved and AndroidBackground.went_back, "going to the background is asked of Android")
+	AndroidBackground.went_back = false
+
+	# Back with Float over apps on leaves the app in the background, not closed.
+	var app := BuddyDesktopApp.new()
+	app.settings.persist = false
+	app.settings.background_mate = true
+	_check(app.go_back() and phone.moved and phone.running,
+		"Back with Float over apps on sends the app to the background, with the mate running")
+	phone.moved = false
+	app.free()
+	# The switch is remembered between runs.
+	var remembered := AppSettings.new()
+	remembered.background_mate = true
+	var read_back := AppSettings.new()
+	read_back.apply(remembered.to_dict())
+	_check(AppSettings.SWITCHES.has("background_mate") and read_back.background_mate,
+		"Float over apps is a remembered setting")
+
+	_check(Features.works_here("reminders") and Features.works_here("break_reminders"),
+		"reminders are not limited to any one system: they work on Android as on a computer")
+
+	# The mate's pictures are written for the floating mate, as PNG files.
+	var library := CharacterLibrary.new()
+	library.scan()
+	var character := library.load_character("kori")
+	var folder := SCRATCH.path_join("overlay")
+	AndroidBackground.make_folder(folder)
+	var names := AndroidBackground.save_frames(character as SpriteCharacter, "idle", folder)
+	_check(not names.is_empty() and names.size() <= AndroidBackground.MOST_FRAMES
+		and FileAccess.file_exists(folder.path_join(names[0])),
+		"a picture mate's idle pictures are written as PNG files for the floating mate")
+	var stage := MateStage.new()
+	stage.character = character
+	var stale := FileAccess.open(folder.path_join("old.png"), FileAccess.WRITE)
+	stale.close()
+	var mate := AndroidBackground.mate_config(stage, folder)
+	_check(mate["name"] == character.display_name and float(mate["height"]) > 0.0
+		and mate["folder"] == ProjectSettings.globalize_path(folder) and not (mate["frames"] as Dictionary).is_empty(),
+		"and the config names the mate and the folder they are in")
+	_check(not FileAccess.file_exists(folder.path_join("old.png")),
+		"with the pictures of an earlier mate cleared away first")
+	stage.character = library.built_in()
+	mate = AndroidBackground.mate_config(stage, folder)
+	_check((mate["frames"] as Dictionary).is_empty(),
+		"a buddy drawn in code has no pictures: the Android code draws a simple mate instead")
+	stage.free()
+	library.close_all()
+
+	AndroidBackground.fake = null
+	AndroidBackground.running = false
+	AndroidBackground.showing = false
+
+
+func _test_mate_room() -> void:
+	print("The room's top bar")
+	AndroidBackground.fake = FakeAndroidPlugin.new()  # (a phone's run, where Float over apps is there)
+	var room := MateRoom.new()
+	var root_window := Window.new()
+	root.add_child(root_window)
+	root_window.size = Vector2i(412, 892)
+	root_window.add_child(room)
+	room.set_up()
+	room.set_background_visible(true)
+	room.size = Vector2(412, 892)
+	room._lay_out()
+	var pressed := PackedStringArray()
+	room.settings_pressed.connect(func() -> void: pressed.append("settings"))
+	room.reminders_pressed.connect(func() -> void: pressed.append("reminders"))
+	room.close_pressed.connect(func() -> void: pressed.append("close"))
+	room.background_pressed.connect(func(on: bool) -> void: pressed.append("background %s" % on))
+	room._settings.pressed.emit()
+	room._reminders.pressed.emit()
+	room._close.pressed.emit()
+	room._background.pressed.emit()
+	_check(pressed == PackedStringArray(["settings", "reminders", "close", "background true"]),
+		"each button of the room's top bar asks for its thing: %s" % [pressed])
+	_check(room.background_is_on() and room._background.text == Labels.text("app.background_on"),
+		"the Float button shows that it is on")
+	room.set_background(false)
+	_check(not room.background_is_on() and room._background.text == Labels.text("app.background"),
+		"and that it is off again")
+	room.set_reminders_visible(false)
+	_check(not room._reminders.visible, "the Reminders button is there only while the build has reminders")
+	room.set_reminders_visible(true)
+	# A phone held upright: every button is inside the screen, and they wrap onto another row.
+	room.size = Vector2(240, 720)
+	room._lay_out()
+	var rows := {}
+	for button: Button in [room._close, room._background, room._reminders, room._settings]:
+		_check(button.position.x >= 0.0 and button.position.x + button.size.x <= 240.0 + 0.5
+			and button.position.y + button.size.y < room.world.end.y,
+			"\"%s\" is inside a narrow screen: %s" % [button.text, Rect2(button.position, button.size)])
+		rows[button.position.y] = true
+	_check(rows.size() >= 2, "on a narrow portrait screen the buttons take more than one row (%d)" % rows.size())
+	room.size = Vector2(412, 892)
+	room._lay_out()
+	rows.clear()
+	for button: Button in [room._close, room._background, room._reminders, room._settings]:
+		rows[button.position.y] = true
+	_check(rows.size() == 1, "on a phone held the usual way they fit on one row")
+	root_window.free()
+	AndroidBackground.fake = null
+
+
 func _test_languages() -> void:
 	print("Languages")
 	var codes := []
@@ -6820,15 +7001,26 @@ func _test_mobile_builds() -> void:
 	_check(presets.get_value(ios + ".options", "application/export_project_only", false) == true
 		and str(presets.get_value(ios + ".options", "application/app_store_team_id", "")) != "",
 		"the iOS preset makes the Xcode project for a Mac to build, and names a team, which Godot will not export without")
-	# The Android app is built with Godot's Gradle build, which is what takes in the reminders'
-	# notification library (see _test_phone_notifications). The workflow turns the same preset into
-	# a bundle for Google Play by adding one line after that one: there is one Android preset.
+	# The Android app is built with Godot's Gradle build, which is what takes in the app's Android
+	# plugin and the reminders' notification library (see _test_phone_notifications). The workflow
+	# turns the same preset into a bundle for Google Play by adding one line after that one: there
+	# is one Android preset.
 	var mobile := FileAccess.get_file_as_string("res://.github/workflows/mobile.yml")
 	var to_bundle := "s|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\\ngradle_build/export_format=1|"
 	_check(presets.get_value(android + ".options", "gradle_build/use_gradle_build", false) == true and mobile.contains(to_bundle)
 		and FileAccess.get_file_as_string("res://export_presets.cfg").count("gradle_build/use_gradle_build=true") == 1,
 		"the Android preset is the Gradle build, and has the one line the workflow adds to for the Google Play bundle")
 	var build := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
+	_check(presets.get_value(android + ".options", "screen/immersive_mode", true) == false,
+		"the Android app leaves the navigation bars (Back, Home, Recents) on screen, so it is easy to leave")
+	_check(presets.get_value(android + ".options", "plugins/PocketBuddiesAndroid/enabled", false) == true
+		and FileAccess.file_exists("res://addons/pocket_buddies_android/plugin.cfg")
+		and FileAccess.file_exists("res://addons/pocket_buddies_android/export_plugin.gd"),
+		"the app's Android plugin (the floating mate) is enabled in the Android preset")
+	_check(mobile.contains("tools/android/build_plugin.sh") and build.contains("tools/android/build_plugin.sh")
+		and FileAccess.file_exists("res://tools/android/build_plugin.sh")
+		and FileAccess.file_exists("res://android_plugin/build.gradle.kts"),
+		"and both Android workflows build it before exporting")
 	var differing := PackedStringArray()
 	for key: String in ["GODOT_VERSION", "GODOT_STATUS", "GAME_NAME"]:
 		if _workflow_value(mobile, key) == "" or _workflow_value(mobile, key) != _workflow_value(build, key):
@@ -9468,6 +9660,10 @@ func _test_hats_and_colours() -> void:
 	var redraws := []
 	for look: Array in [["", ""], ["top_hat", "lilac"]]:
 		for character: CharacterBase in [remix, kori]:
+			# (Every picture of a picture buddy read first: which clips a thread has loaded
+			# yet must not decide how often the mate is drawn again.)
+			if character is SpriteCharacter:
+				(character as SpriteCharacter).load_now(true)
 			var resting := _standing_brain(character, settings, clock, conductor, 800.0)
 			var still := MateView.new()
 			still.brain = resting
@@ -15245,6 +15441,29 @@ func _test_settings_page_fixes() -> void:
 	settings.save()
 	_check(wander.button_pressed, "and the page carries on")
 	studio.free()
+
+	# A phone's Settings page: the reminders' switch, the floating mate's, and a way out of the app.
+	var was_inside := Platform.force_inside
+	Platform.force_inside = true
+	AndroidBackground.fake = FakeAndroidPlugin.new()
+	var phone_settings := AppSettings.new()
+	phone_settings.persist = false
+	var compact: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	compact.set("hosted", true)
+	compact.set("compact", true)
+	compact.set("settings", phone_settings)
+	root.add_child(compact)
+	var phone_page: Control = compact.call("tab", "settings")
+	var has_quit := false
+	for child in phone_page.find_children("*", "Button", true, false):
+		if (child as Button).text == Labels.text("settings.quit"):
+			has_quit = true
+	var switches: Dictionary = phone_page.get("_switches")
+	_check(switches.has("reminders") and switches.has("background_mate") and has_quit,
+		"a phone's Settings page has the reminders switch, the floating mate's switch and a Quit button")
+	compact.free()
+	AndroidBackground.fake = null
+	Platform.force_inside = was_inside
 
 	# Changing the interface size resizes Buddy Studio's window straight away.
 	var window := Window.new()

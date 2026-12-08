@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Android plugin of the app (see android_plugin/README.md).
+
+  A mate floating over other apps needs the user's permission to draw over other apps, a
+  foreground service to keep walking while the app is out of sight, and the phone's own
+  notifications for that service. The reminders' notifications are the notification library's
+  (native/phone_notify); this only lets the floating mate show one.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+	<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+	<application>
+		<!-- The mate that walks over other apps, kept running by a foreground service. -->
+		<service
+			android:name=".MateOverlayService"
+			android:exported="false"
+			android:foregroundServiceType="specialUse"
+			android:stopWithTask="false">
+			<property
+				android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+				android:value="A virtual pet that walks over other apps, as the user asked." />
+		</service>
+
+		<!-- A reminder that rang: the floating mate hops and holds up the same words. The phone's
+		     notification is put up by the notification library (native/phone_notify), which sends
+		     this; nothing here rings for a reminder itself. -->
+		<receiver android:name=".ReminderReceiver" android:exported="false">
+			<intent-filter>
+				<action android:name="org.godotengine.plugin.android.pocketbuddies.RANG" />
+			</intent-filter>
+		</receiver>
+
+		<!-- Tells Godot's Android runtime about the plugin, and which class is its singleton. -->
+		<meta-data
+			android:name="org.godotengine.plugin.v2.PocketBuddiesAndroid"
+			android:value="org.godotengine.plugin.android.pocketbuddies.PocketBuddiesAndroidPlugin" />
+	</application>
+</manifest>

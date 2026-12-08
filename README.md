@@ -984,6 +984,21 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | A sound is played by a copy of the app started for it, so that the app keeps no sound output open ([Sounds](app/sounds.gd)) | On Android the app plays it itself. On iOS, and in a browser, there are no sounds yet |
 | A reminder is said by a mate the moment it is due | A phone does not run an app that is out of sight. On Android a reminder that comes due then is a **notification**: tap it, and the app opens with a mate saying it ([PhoneNotifications](app/phone_notifications.gd)). On iOS it is said when the app is next opened |
 
+The room's top bar has **Close**, **Float over apps**, **Reminders** (when the build has them)
+and **Settings**. Android's own navigation bars stay on screen (the app is not immersive), so
+Back and Home are always there: Back closes what is open, then the app, and with Float over apps
+on it leaves the mate floating instead of closing.
+
+**A mate over your other apps.** On Android, the app can keep a mate floating over whatever you
+open next, as DeskDancer does on a computer: **Float over apps** asks Android for permission to
+draw over other apps, sends the app to the background and starts a foreground service that walks
+the mate along the bottom of the screen. Tap it for a hop, double-tap to come back to the app,
+drag it (a red X appears at the bottom: drop it there to close both), or use the notification's
+**Stop** button. While it floats (and whenever the app is out of sight), the phone also rings for
+your reminders: they are handed to Android's own alarm clock, so they come even after the app is
+closed, and one makes the floating mate hop and hold up the same note. The switch is on the
+Settings page too, and is remembered.
+
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
 characters and their settings.
 
@@ -996,11 +1011,13 @@ godot --path . -- --inside
 ```
 
 To build the APK yourself, install Godot's export templates and set the Android SDK and Java
-paths in Editor Settings > Export > Android, choose **Project > Install Android Build Template...**
-once, then export the **Android** preset. The preset uses Godot's Gradle build, which is what takes
-the reminders' notification library into the app (`addons/phone_notify.aar`, about 6 KB, built
-from [native/phone_notify](native/phone_notify/README.md)); Android asks the user's leave to show
-notifications, the app's one permission, the first time there is a reminder to notify of. The
+paths in Editor Settings > Export > Android, then install the Android build template
+(Project > Install Android Build Template...) and export the **Android** preset. It is a Gradle
+build, which is what takes the app's Android plugin and the reminders' notification library in:
+build the plugin first if you want the floating mate in your APK (see `android_plugin/README.md`;
+without it the app exports as it always did), and `addons/phone_notify.aar` (about 6 KB, built
+from [native/phone_notify](native/phone_notify/README.md)) comes in with the same build. Android
+asks the user's leave to show notifications the first time there is a reminder to notify of. The
 preset also has `gradle_build/minification` on, so R8 shrinks the app's Java code (about 5 MB
 down to 0.6 MB) and puts its mapping file into the bundle for Google Play's crash reports;
 the classes the app reaches by name are kept by Godot's rules and the library's own. Its
@@ -1081,6 +1098,10 @@ and the page as GitHub Pages itself serves it, until the two settings above are 
 
 ## Known limitations
 
+- The mate floating over other apps is Android only, and needs a build made with Gradle and the
+  app's Android plugin built first (`android_plugin/README.md`). Android may deliver a
+  reminder's alarm a little late (the ordinary kind needs no permission), and a phone may close
+  the floating mate when memory is short, as it may any app.
 - Godot has no way to keep a window out of the taskbar, so on Windows the DesktopWatch library
   does it (**Keep the mates out of the taskbar** on the Settings page). On Linux the mates never had
   buttons there (Godot makes them windows the window manager does not look after), and on a Mac

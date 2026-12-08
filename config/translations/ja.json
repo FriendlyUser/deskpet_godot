@@ -4,6 +4,22 @@
 // Translated with an AI model (Anthropic's Claude) and not yet checked by a native speaker:
 // corrections are welcome. The help pages (config/help) and the buddies' own names stay English.
 {
+  "app.close": "閉じる",
+  "app.background": "他のアプリの上に浮かべる",
+  "app.background_on": "浮かべるのをやめる",
+  "app.reminders": "リマインダー",
+  "app.background_unavailable": "相棒が他のアプリの上に浮かべられるのは Android アプリだけです。",
+  "app.overlay_permission": "{app} が他のアプリの上に表示できるよう、開いた設定で許可してから戻ってください。",
+  "app.notify_stop": "停止",
+  "app.notify_channel": "浮かぶ相棒",
+  "app.notify_channel_note": "他のアプリの上を歩く相棒です。",
+  "app.notify_floating": "{name} が他のアプリの上に浮かんでいます。",
+  "settings.phone": "このスマホ",
+  "settings.background_mate": "他のアプリの上に浮かべる",
+  "settings.background_mate_note": "アプリがバックグラウンドの間、相棒が他のアプリの上を歩き、リマインダーをスマホが知らせます。通知には停止ボタンがあります。Android はまず、他のアプリの上に描く許可をたずねます。",
+  "settings.background_start": "今すぐ他のアプリの上に浮かべる",
+  "settings.quit": "アプリを終了",
+  "settings.quit_note": "アプリと、他のアプリの上に浮かぶ相棒を終了します。",
   "language.name": "日本語",
   "app.achievement_unlocked": "実績を解除しました",
   "app.embedded_help": "Buddy Studio Desktop は Godot エディターの中ではなく、デスクトップで暮らすアプリです。\n\n外に出すには：\n1. プロジェクトを停止します（F8）。\n2. エディターの上部にある「ゲーム」（Game）をクリックします。\n3. バーの右端にあるメニュー（点が3つ並んだボタン）を開きます。\n4. 「次回のプレイ時にゲームを埋め込む」（Embed Game on Next Play）のチェックを外します。\n5. もう一度 F5 を押します。マスコットが画面の下に降りてきます。",

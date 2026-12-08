@@ -1,0 +1,4 @@
+# What a local Gradle build leaves, and where this computer's Android SDK is.
+build/
+.gradle/
+local.properties
