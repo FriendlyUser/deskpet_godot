@@ -1,8 +1,8 @@
 // The Android plugin of the app, as a library Godot's Android export takes in.
 //
-// What it adds: a mate floating over other apps (MateOverlayService), and the phone's own
-// reminder notifications (ReminderScheduler, ReminderReceiver). Its manifest declares the
-// permissions and the components; its .aar is built here and handed to Godot by
+// What it adds: a mate floating over other apps (MateOverlayService), and the bubble it holds
+// up when a reminder rings (ReminderReceiver). Its manifest declares the permissions and the
+// components; its .aar is built here and handed to Godot by
 // addons/pocket_buddies_android/export_plugin.gd.
 
 plugins {

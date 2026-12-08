@@ -15,7 +15,8 @@ class_name Features
 ## [br][b]The computer[/b] has a say too, for a feature that needs what only some systems have:
 ## perching needs the other programs' windows, which can be seen only on Windows and on Linux under
 ## X11 ([method works_here]). Where it cannot work, the help and the achievements say nothing of it
-## either, as if the build left it out, and its Settings switch is not shown.
+## either, as if the build left it out, and its Settings switch is not shown. Sounds are the same:
+## they need a way to play one, which a web page has not ([method Sounds.can_play]).
 ##
 ## [b]Unlocks.[/b] Instead of true or false, a feature in the [code]"features"[/code] object can
 ## be given a string [code]"<unlocker>:<value>"[/code] (the older switches, with a
@@ -72,6 +73,8 @@ const LIST := [
 		"Timers: Timer in a mate's menu counts down above it and rings when the time is up; a focus session has stretches of focus and breaks (the menu, the Settings card and --timer)."],
 	["reminders", "", "reminders", "settings.reminders",
 		"Reminders and the calendar: reminders of the player's own (in so many minutes, or on a day at a time) and calendars (.ics files and web addresses); a mate holds up a note when one is due (the menu items, the Settings card and the Reminders window)."],
+	["sounds", "", "sounds", "settings.sounds",
+		"Sounds: a reminder, a timer that rings and a buddy calling a break each play a short sound. Four come with the app (a chime, an alarm, eating and a lullaby), and the player can add WAV, OGG and MP3 files of their own. The Settings page's Sounds card, the sound of each reminder and calendar, and Sounds in a mate's menu."],
 	["hide_and_seek", "", "hide_and_seek", "settings.hide_and_seek",
 		"Hide and seek: Play hide and seek in a mate's menu. It hides behind one of 3 to 6 bushes, and the player clicks the bush it is behind."],
 	["hide_and_seek_mates", "", "hide_and_seek_mates", "settings.hide_and_seek_mates",
@@ -186,11 +189,13 @@ static func on(id: String, settings: AppSettings = null, config: BuddyConfig = n
 
 ## True if this computer can do the feature [param id] at all, whatever the build and the player
 ## say. Perching needs the other programs' windows ([method DesktopInfo.can_see_windows]): not on a
-## Mac, under Wayland, on a phone, on the web, or without a screen. Every other feature works
-## wherever it is built in.
+## Mac, under Wayland, on a phone, on the web, or without a screen. Sounds need a way to play one
+## ([method Sounds.can_play]): not on the web. Every other feature works wherever it is built in.
 static func works_here(id: String) -> bool:
 	if id == "perching":
 		return DesktopInfo.can_see_windows()
+	if id == "sounds":
+		return Sounds.can_play()
 	return true
 
 

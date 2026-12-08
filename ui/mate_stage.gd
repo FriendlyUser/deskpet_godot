@@ -24,14 +24,19 @@ extends Node
 ##   outside it (sparkles, the shadow). So the window keeps all of itself, and only while the
 ##   pointer is over its empty part does it get a small hole around the pointer, for the click to
 ##   fall through. Nothing is cut off anywhere else.
-## [br]"Let every click through" (ghost mode, from the tray icon's menu) lets every click through,
-## the mate too, and fades the mate while the pointer is near.
 ## [br]With "Click through empty space" off, the whole window takes clicks, but for the room a hat
 ## has below the mate's shadow (see [method _apply_layout]): only the hat ever reaches there,
 ## swinging round in a cartwheel, and it lies over the taskbar (or over the window the mate perches
 ## on), which keeps its clicks. On Windows a small hole follows the pointer there, as it does over
 ## the empty part with the switch on, cut off at the end of the shadow: as the hole stops anything
 ## being drawn in it, it would otherwise take a bite out of the shadow and the feet above.
+## [br]A reminder's note ([Reminders]) is a window of its own, held up just above the mate, where
+## the mate's window is too: the window is far taller than the mate, to leave it room to jump.
+## Nothing says which of the two is in front. So wherever a note is ([member note_on_screen]), a
+## mate's window lets clicks through to it, whichever switch is on or off, whatever its size, and
+## whether the mate stands still or hops into the note: the note's buttons always keep their
+## clicks. Off Windows that part is left out of what takes clicks; on Windows a hole follows the
+## pointer while it is over the note, no bigger than the note.
 ##
 ## [b]Pausing.[/b] [method set_paused] hides the mate and stops it while a full-screen game or video
 ## is in front on its screen (see [FullscreenWatch]).
@@ -78,8 +83,6 @@ const POINTER_FAR_SECONDS := 0.1
 const HOLE_POINTS := 44
 ## How close the pointer must be to the window (points) for the mate to count as pointed at.
 const NEAR_POINTS := 48
-## How see-through a mate in ghost mode gets while the pointer is near it.
-const GHOST_ALPHA := 0.45
 ## Where the mates stand when there is no screen at all (see [method _usable_area]).
 const NO_SCREEN_AREA := Rect2i(0, 0, 1920, 1080)
 
@@ -152,6 +155,7 @@ var _stroke := StrokeDetector.new()
 var _stroking := false
 # Until when (milliseconds) a break reminder is showing above the mate (see remind_break).
 var _reminder_until := 0
+var _note_sound := 0  # what Sounds.play gave for the sound of the reminder that is showing
 # True while what shows there is a timer's ring or call instead (see ring).
 var _ringing := false
 # Notes that came while a break reminder was showing, [title, text] pairs, oldest first: each
@@ -160,11 +164,15 @@ var _waiting_notes: Array = []
 
 # What was last given to the window for letting clicks through, so it is only changed when needed.
 var _applied_polygon := PackedVector2Array()
-var _applied_pass_all := false
 var _pointer_near := false
 
 # The pointer, as asked of the system on frame _pointer_frame (see pointer_on_screen).
 static var _pointer_at := Vector2i.ZERO
+
+## Where a reminder's note is on the screen, in screen pixels, while one is up ([Reminders] says so
+## to every mate on the desktop); no area while none is. This window lets clicks through there:
+## see "Letting clicks through" at the top.
+var note_on_screen := Rect2i()
 static var _pointer_frame := -1
 static var _pointer_msec := -1000000
 
@@ -295,6 +303,8 @@ func _apply_layout() -> void:
 	# for that. See Fishing.pond_gap.)
 	brain.side_room = across / (2.0 * h) if reach > 0.0 else 0.0
 	view.character_height = h
+	# (A hat that sways as the mate moves stays inside this window: see MateView._add_hat.)
+	view.hat_limits = Rect2() if inside else Rect2(0.0, 0.0, _stage_w, _stage_h)
 
 
 ## Where the mate may go: the usable part of the screen it is on (as last looked up), or,
@@ -592,11 +602,10 @@ static func pointer_on_screen(max_age: float = 0.0) -> Vector2i:
 	return _pointer_at
 
 
-## Keeps clicks on the empty part of the stage (or, in ghost mode, every click) from being
-## swallowed: see "Letting clicks through" at the top. Called every frame, with [param fade] true:
-## that also fades a mate in ghost mode a step further (so false when called again in the frame).
-func _update_click_through(fade: bool = true) -> void:
-	var ghost: bool = app.ghost_mode()
+## Keeps clicks on the empty part of the stage from being swallowed: see "Letting clicks through"
+## at the top. Called every frame, with [param feel] true: that also feels for the pointer stroking
+## the mate (petting), which is only done once a frame (so false when called again in the frame).
+func _update_click_through(feel: bool = true) -> void:
 	var points := maxf(_scaling, 1.0)
 	# On Windows the hole around the pointer must follow it closely (and asking is cheap there).
 	# Elsewhere the clickable part does not depend on the pointer, which is only wanted to see
@@ -605,49 +614,50 @@ func _update_click_through(fade: bool = true) -> void:
 	var pointer := Vector2(_screen_pointer(0.0 if fresh else POINTER_FAR_SECONDS) - window.position)
 	var inside_window := Rect2(Vector2.ZERO, Vector2(window.size)).has_point(pointer)
 	_pointer_near = Rect2(Vector2.ZERO, Vector2(window.size)).grow(NEAR_POINTS * points).has_point(pointer)
-	# In ghost mode the mate fades while the pointer is near, so it is plain the clicks go past it.
-	var alpha := GHOST_ALPHA if ghost and _pointer_near else 1.0
-	if fade and not is_equal_approx(view.modulate.a, alpha):
-		view.modulate.a = move_toward(view.modulate.a, alpha, 0.08)
-		redraw()
 
 	var polygon := PackedVector2Array()
-	var pass_all := false
+	var solid := Rect2i()  # (off Windows: the one rectangle that takes clicks, when it is not the whole window)
 	if _pressed:
 		pass  # the whole window takes clicks
-	elif not app.settings.click_through and not ghost:
+	elif not app.settings.click_through:
 		# So does the whole window, but for what lies below the mate's shadow: room only a hat reaches
 		# (see "Letting clicks through" at the top).
 		var shadow_end := _feet_y + roundi(0.14 * brain.height)
 		if shadow_end >= _stage_h:
 			pass  # (none: a mate without a hat)
 		elif not Platform.click_through_clips_drawing():
-			polygon = rect_polygon(Rect2i(0, 0, window.size.x, shadow_end))
+			solid = Rect2i(0, 0, window.size.x, shadow_end)
+			polygon = rect_polygon(solid)
 		elif inside_window and pointer.y >= shadow_end:
 			# (Cut off at the end of the shadow, which the pointer is below, so the pointer is still in it.)
 			var below := _hole_for(pointer, points, false).intersection(
 					Rect2(0.0, shadow_end, window.size.x, window.size.y - shadow_end))
 			polygon = keyhole(window.size, Rect2i(Vector2i(below.position.round()), Vector2i(below.size.round())))
 	elif not Platform.click_through_clips_drawing():
-		if ghost:
-			pass_all = true
-		else:
-			polygon = rect_polygon(_snapped_body())
-	elif inside_window and (ghost or not _hit_rect().has_point(pointer)):
-		var hole := _hole_for(pointer, points, ghost)
+		solid = _snapped_body()
+		polygon = rect_polygon(solid)
+	elif inside_window and not _hit_rect().has_point(pointer):
+		var hole := _hole_for(pointer, points, false)
 		polygon = keyhole(window.size, Rect2i(Vector2i(hole.position.round()), Vector2i(hole.size.round())))
 
-	if pass_all != _applied_pass_all:
-		window.mouse_passthrough = pass_all
-		_applied_pass_all = pass_all
+	# A reminder's note keeps its clicks wherever this window lies over it (but not while the mate
+	# is being dragged, when the whole window follows the pointer).
+	var note := _note_in_window()
+	if note.has_area() and not _pressed:
+		if not Platform.click_through_clips_drawing():
+			polygon = keyhole_in(solid, note) if solid.has_area() else keyhole(window.size, note)
+		elif Rect2(note).has_point(pointer):
+			var over := _hole_for(pointer, points, true).intersection(Rect2(note))
+			polygon = keyhole(window.size, Rect2i(Vector2i(over.position.round()), Vector2i(over.size.round())))
+
 	if polygon != _applied_polygon:
 		window.mouse_passthrough_polygon = polygon
 		_applied_polygon = polygon
 	# Petting on the desktop: the pointer stroking the mate to and fro. Where the pointer is, is
 	# asked of the system every frame while it is near (above), so this works however the system
 	# tells windows that the pointer moved: some never tell a window that cannot take the focus.
-	if fade:
-		if _pointer_near and not ghost and _body_rect().has_point(pointer):
+	if feel:
+		if _pointer_near and _body_rect().has_point(pointer):
 			_feel_strokes(pointer, _buttons_held() == 0)
 		elif _stroking:
 			_stroke.reset()
@@ -668,6 +678,14 @@ func _feel_strokes(local: Vector2, no_buttons: bool) -> void:
 	elif _stroking:
 		_stroke.reset()
 		_stroking = false
+
+
+## The part of this window that a reminder's note lies under or over ([member note_on_screen]), in
+## the window's own pixels: no area while no note is up, or it is elsewhere, or inside a room.
+func _note_in_window() -> Rect2i:
+	if inside or window == null or not note_on_screen.has_area():
+		return Rect2i()
+	return Rect2i(note_on_screen.position - window.position, note_on_screen.size).intersection(Rect2i(Vector2i.ZERO, window.size))
 
 
 ## The part of the window that takes clicks ([method _hit_rect]), snapped to a coarse grid so
@@ -705,9 +723,10 @@ static func hole_round(pointer: Vector2, side: int, drawn: Array) -> Rect2:
 
 
 # On Windows: the hole round [param pointer] in this window (see hole_round), clear of a catch the
-# mate holds up, unless every click goes through ([param ghost]); [param points] is the screen's scale.
-func _hole_for(pointer: Vector2, points: float, ghost: bool) -> Rect2:
-	return hole_round(pointer, roundi(HOLE_POINTS * points), [] if ghost else _held_up_boxes())
+# mate holds up, unless [param anywhere] (over a reminder's note, which keeps every click there);
+# [param points] is the screen's scale.
+func _hole_for(pointer: Vector2, points: float, anywhere: bool) -> Rect2:
+	return hole_round(pointer, roundi(HOLE_POINTS * points), [] if anywhere else _held_up_boxes())
 
 
 # Where a catch the mate holds up is drawn (see FishingView.catch_drawn), in this window's pixels,
@@ -738,6 +757,26 @@ static func keyhole(size: Vector2i, hole: Rect2i) -> PackedVector2Array:
 		Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, size.y), Vector2(0, size.y),
 		Vector2(0, y0), Vector2(x0, y0), Vector2(x0, y1), Vector2(x1, y1), Vector2(x1, y0), Vector2(x0, y0),
 		Vector2(0, y0),
+	])
+
+
+## The rectangle [param rect] with a hole [param hole] in it, as one polygon, made as
+## [method keyhole] is: for a part that takes clicks which a reminder's note must be left out of.
+## The hole is kept a pixel inside the rectangle; one that leaves nothing inside it gives the
+## rectangle whole.
+static func keyhole_in(rect: Rect2i, hole: Rect2i) -> PackedVector2Array:
+	var inner := hole.intersection(rect.grow(-1))
+	if inner.size.x <= 0 or inner.size.y <= 0:
+		return rect_polygon(rect)
+	var left := float(rect.position.x)
+	var x0 := float(inner.position.x)
+	var y0 := float(inner.position.y)
+	var x1 := float(inner.end.x)
+	var y1 := float(inner.end.y)
+	return PackedVector2Array([
+		Vector2(left, rect.position.y), Vector2(rect.end.x, rect.position.y), Vector2(rect.end.x, rect.end.y), Vector2(left, rect.end.y),
+		Vector2(left, y0), Vector2(x0, y0), Vector2(x0, y1), Vector2(x1, y1), Vector2(x1, y0), Vector2(x0, y0),
+		Vector2(left, y0),
 	])
 
 
@@ -777,7 +816,8 @@ func set_paused(on: bool) -> void:
 
 ## How busy the mate is, for the frame-rate governor ([method BuddyDesktopApp.choose_frame_rate]):
 ## 2 when it moves (walking, dancing, carried, falling, sparkling, bouncing on a trampoline, a toy
-## springing up or folding away, a stick poking it, or pointed at), 1 when it rests (standing,
+## springing up or folding away, a stick poking it, or pointed at, or its hat still settling on its
+## head after it stopped: [HatSway]), 1 when it rests (standing,
 ## sitting, or fishing while it waits for a bite), 0 asleep, in bed or not (the slow "Z"s floating
 ## up do not wake the governor), and -1 while paused.
 func activity() -> int:
@@ -786,7 +826,7 @@ func activity() -> int:
 	if brain == null:
 		return 1
 	if _pressed or _pointer_near or brain.particles.any_quick() or view.announcing() or brain.energy > 0.02 \
-			or brain.toy_busy():
+			or brain.toy_busy() or view.hat_swaying():
 		return 2
 	if brain.perched() and app.perches != null and app.perches.is_moving(brain.ledge_id()):
 		return 2  # (riding along on a window being moved: every frame, to keep up with it)
@@ -967,6 +1007,7 @@ func _finish_press(clicked: bool) -> void:
 			# A click says "seen it": the reminder note goes.
 			view.dismiss_note()
 			_reminder_until = 0
+			hush()
 		if app.timers != null:
 			app.timers.answer(brain)  # (a timer that rings stops; after a focus session's break, focus starts)
 
@@ -1005,21 +1046,35 @@ func announce_after(title: String, text: String) -> void:
 
 ## A break reminder ([BreakReminders]): the mate does [param act] to catch the eye (see
 ## [method MateBrain.remind]) and shows [param title] and [param text] above its head for
-## [param seconds], or until it is clicked.
-func remind_break(title: String, text: String, act: String, seconds: float) -> void:
+## [param seconds], or until it is clicked. With it comes the usual sound of the kind
+## [param sound] (one of [constant Sounds.KINDS]; "" for none), if sounds are on: a click on the
+## mate stops that too ([method hush]).
+func remind_break(title: String, text: String, act: String, seconds: float, sound: String = "break") -> void:
 	view.announce(title, text, seconds)
 	# (Before the mate moves: anything that comes of its moving, an achievement's note, waits.)
 	_reminder_until = Time.get_ticks_msec() + int(seconds * 1000.0)
 	_ringing = false
 	brain.remind(act)
+	hush()
+	if sound != "" and app != null:
+		_note_sound = app.sound_player().play(Sounds.USUAL, sound)
 
 
 ## A timer ringing, or a focus session calling ([Timers]): shown as a break reminder is (see
 ## [method remind_break]), and like one it keeps other notes waiting and goes with a click; but its
-## menu offers the timer's answers, not a later reminder (see [method ringing]).
-func ring(title: String, text: String, act: String, seconds: float) -> void:
-	remind_break(title, text, act, seconds)
+## menu offers the timer's answers, not a later reminder (see [method ringing]). It is silent
+## unless [param sound] says which kind of sound comes with it.
+func ring(title: String, text: String, act: String, seconds: float, sound: String = "") -> void:
+	remind_break(title, text, act, seconds, sound)
 	_ringing = true
+
+
+## Stops the sound of the break reminder or the ring this mate last showed, if it still plays
+## (it was answered).
+func hush() -> void:
+	if _note_sound != 0 and app != null and app.sounds != null:
+		app.sounds.stop(_note_sound)
+	_note_sound = 0
 
 
 ## True while a break reminder, or a timer's ring ([method ring]), is showing above the mate.

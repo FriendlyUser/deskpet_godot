@@ -30,7 +30,9 @@ everything needed to make, change, brand and ship buddies of your own:
   hat, a bobble hat, a chef's hat, a Santa hat, a flower crown or a bow). It sits on the top of its
   head in every picture of every animation, found in the pictures as they are loaded (a juggled
   ball, a moon rising behind it or a sword held up do not fool it), and it leans, spins, squashes
-  and turns round with it. Drawn in code, so it needs no art.
+  and turns round with it. It has a little weight: it is left behind a moment as the mate sets
+  off, rocks as it walks, lifts as it falls and squashes as it lands, then settles. Drawn in code,
+  so it needs no art.
 - **Colour variants**: show each mate in another colour: rose, gold, mint, sky, lilac, midnight or
   snow. All of its colours turn together, like a palette swap, so it still looks like itself, and
   people keep their own skin. A picture buddy is recoloured on the graphics card; nothing else in
@@ -76,9 +78,22 @@ everything needed to make, change, brand and ship buddies of your own:
   month, what is coming up, your reminders and your calendars. Its **Who tells you** card picks
   the buddy that says them (whichever is free, until you choose one) and what it does to catch
   your eye (a happy hop, until you choose a little dance or one of the buddy's own dances and
-  actions), with **Try it now**. One switch (on the note, in the
+  actions, which it then does over and over until you answer the note), with **Try it now**. One
+  switch (on the note, in the
   menu, in Settings) turns every reminder off. The month is laid out by
   [calendar-library](https://github.com/peterhoglund/calendar-library).
+- **Sounds and colours**: a buddy plays a short sound when it has something to tell you: a
+  reminder, a timer that is up, a break. Four come with the app (**Chime**, **Alarm**, **Eating**
+  and **Sleeping**), you can add sound files of your own (WAV, OGG or MP3), and a reminder or a
+  calendar can have a sound of its own, or none. Your own sounds are kept in a folder beside the
+  settings, or read from any folder you choose (**Choose a folder...** on a computer): what is
+  in it is listed, **Scan again** reads it again, and the app never removes or replaces a file
+  in a folder you chose. **Play sounds** (on the Settings page, and
+  **Sounds** under Options in a buddy's menu) turns them all off, and there is a volume. A
+  reminder or a calendar also has a colour, one of eight or any colour of your own (**Custom
+  colour...** opens a colour picker): its note is drawn in it, with a dot of
+  it in the lists. Each sound is played by a copy of the app that starts for it and quits again,
+  so the app itself still keeps no sound output open. On computers and Android.
 - **Eight languages**: English, Simplified and Traditional Chinese, Japanese, Korean, German,
   Spanish and French, for every menu, button, setting and note: following the computer's (or
   Steam's) language, or the one chosen on the Settings page. The help pages stay in English.
@@ -94,6 +109,9 @@ everything needed to make, change, brand and ship buddies of your own:
   does what the mouse does, and the Settings page fills the screen (a smaller feature set; see
   "On a phone or tablet" below). There is an iOS build as well, which has so far only been
   started on a simulated iPhone, never on a real one.
+- **In a browser too**: the web build is a page with the same room in it, where the mouse does
+  what it does on a computer. The automatic build can publish it on GitHub Pages (see "In a
+  browser" below).
 - **AI-ready, AI-free**: Buddy Studio writes prompts for whatever AI image tool you already use.
   Out of the box nothing calls an AI, sends anything anywhere, or costs anything, and no API key
   is included.
@@ -117,9 +135,8 @@ everything needed to make, change, brand and ship buddies of your own:
   until switched on), a frame-rate limit so a pet that is on screen all day stays light, the screen
   and the computer left to sleep as usual, and the open-source licenses in the help.
 - **Out of the way when it should be**: buddies step aside while a full-screen game or video is
-  in front, let clicks through their empty space (or every click, in ghost mode), stay sharp on
-  every screen of a mixed-DPI desktop, and draw only as often as they need to (less when
-  resting, asleep or on battery). The desktop is only ever asked, never hooked: no DLL
+  in front, let clicks through their empty space, stay sharp on every screen of a mixed-DPI
+  desktop, and draw only as often as they need to (less when resting, asleep or on battery). The desktop is only ever asked, never hooked: no DLL
   injection, no global hooks, nothing an anti-cheat would mind. See
   [native/desktop_watch](native/desktop_watch/README.md).
 - **Safe by design**: every import is built and checked in a staging folder before it replaces
@@ -521,22 +538,25 @@ Petting needs no button, and turns back and forth: a click, a drag or the pointe
 never does that, so none of the gestures can be taken for another. On a phone, **Pet** and
 **Give a treat** are in the menu (hold a finger on the buddy).
 
-The menu has everything else: pick a dance move or a routine, switch moves on and off
-(**Moves to use**), start a **Dance party** that every mate joins, change the tempo, have the mate
-do one of its **Actions**, **Pet** it or **Give a treat**, sit or nap, **Climb onto a window** (or **Get down**),
-play hide and seek or **Go fishing**, set a **Timer** or start a focus session, choose the
-character and size, a **Hat** and a **Colour**, add more mates, open **Settings** or **Buddy Studio**,
-and switch wandering, dancing and doing actions on its own, bumping into each other, meeting up to
-dance, gravity, effects, break reminders, always-on-top and click-through on and off.
-Everything is remembered between runs.
+The menu has everything else, and is kept short: about a dozen items, the rest in submenus.
+What the mate does for you comes first: what is next in your reminders, **New reminder...**,
+**Reminders and calendar...** and a **Timer** (or a focus session). Then playing: **Dance!**,
+**Dance** (a move, a routine, the **Moves to use**, a **Dance party** that every mate joins, the
+tempo), **Play** (**Pet** it or **Give a treat**, the toys, sit or nap, its **Actions**, **Climb onto a
+window** or **Get down**) and **Games** (the race, hide and seek, **Go fishing**). Then the mate
+itself: **Character** (and **Buddy Studio**), **Look** (size, a **Hat**, a **Colour**), **Mates** (add
+more, bumping into each other, meeting up to dance) and **Options** (wandering, dancing and doing
+actions on its own, gravity, effects, reminders, break reminders, always-on-top and click-through,
+in groups). Last, **Settings**, **Help** and **Quit**. Everything is remembered between runs.
 
 ### Help inside the app
 
-Right-click a mate and choose **Help...** (or open Buddy Studio's **Help** tab) for a full guide
+Right-click a mate and choose **Help > Help...** (or open Buddy Studio's **Help** tab) for a full guide
 inside the app: getting started, the menu, Settings, adding and making buddies, Buddy Studio,
 exporting, AI prompts and keys, renaming, where every file is on *this* computer, the command
 line, and troubleshooting. It has a search box, and on a phone it is behind the Settings page's
-**Help** button. **About Buddy Studio Desktop...** in the same menu goes straight to the credits.
+**Help** button. **About Buddy Studio Desktop...**, next to it under **Help**, goes straight to the
+credits.
 
 The pages are plain text files in `config/help/`, so a build can rewrite or translate them
 (see [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)).
@@ -555,6 +575,7 @@ Right-click a mate and choose **Settings...** It is one page:
 | **Break reminders** | Each buddy's own: whether it reminds you to take a break, how often, its message and what it does, and **Try it now**. |
 | **Timers** | How long a focus session's stretches of focus and its breaks last (**Focus for** and **Then a break of**). |
 | **Reminders and calendar** | The switch for every reminder (your own, and the events of your calendars), and **Reminders and calendar...**, which opens the window they are made in. |
+| **Sounds** | **Play sounds**, the **Volume**, the usual sound for reminders, for timers and for breaks (each with **Play**), and **Your own sounds**: the folder they are read from, with **Choose a folder...** (on a computer), **Use the usual folder** (while another is chosen), **Scan again** and **Open folder**; and the sounds in it, with **Add a sound...**, **Play** and **Remove**. In a folder you chose there is no **Remove**, and **Add a sound...** never replaces a different file of the same name. |
 | **On the desktop** | Always on top, click through empty space, keep the mates out of the taskbar (Windows), the floor's height above the taskbar, **Perch on other windows** (Windows and Linux under X11). |
 | **Language** | English, Deutsch, Español, Français, 日本語, 한국어, 简体中文, 繁體中文, or like the computer. |
 | **Your characters** | The folder your characters are saved in, with **Open folder**, **Copy path**, **Change...** (pick another folder; the characters that come with the app stay) and **Use the usual folder**. Also **Add a character from a file...** and **Reload characters**. |
@@ -647,7 +668,11 @@ characters folder** in the menu opens the characters folder too.
 
 ```
 project.godot          the project settings (see-through, frameless, always-on-top window)
-main.tscn              the scene Godot starts with; its script is app/main.gd
+boot.tscn              the scene Godot starts with (app/boot.gd): it starts the app, main.tscn, or,
+                       in a copy of the app started to play a sound, plays it and quits
+main.tscn              the app; its script is app/main.gd
+sounds/                the four sounds that come with the app (chime, alarm, eating, sleeping),
+                       and the script that makes them (_source/make_sounds.py)
 config/                the build's settings: edit these to customise a build
   buddy_config.json    where buddies live, the inbox, exports, which menu items show
   labels.json          every text the app shows, ready to rename or translate
@@ -670,6 +695,11 @@ app/                   the app: settings, logging, command line, and BuddyDeskto
                        event is due, and waits for an answer
   reminder_book.gd     what there is to be reminded of (timers, dates, calendars), what is due
                        and what is coming up; saved in reminders.json
+  sounds.gd            the sounds of reminders, timers and breaks: which one, how loud, the
+                       user's own sound files and the folder they are read from, and starting
+                       the copy of the app that plays one
+  sound_helper.gd, boot.gd
+                       that copy: it plays one sound and quits (--play-sound)
   ics_reader.gd        reads calendar files (.ics): events, how they repeat, time zones
   reminder_text.gd     dates and times in words, in the app's language
   steam.gd             Steam (optional): achievements, rich presence, the Workshop
@@ -725,6 +755,8 @@ ui/                    the windows: one MateStage per mate, its MateView, the me
   reminder_prompt.gd, reminders_view.gd
                        the note a mate holds up, and the Reminders window (the month, what is
                        coming up, the user's reminders and calendars)
+  reminder_colours.gd  the colours a reminder or a calendar can have: eight, and any colour
+                       of the user's own
   fishing_view.gd, fishing_art.gd
                        the pond and the catches, each in a window of its own, and how they,
                        the rod, the line and the float are drawn
@@ -771,6 +803,7 @@ tools/                 for people making characters
   showcase.gd          draws any buddy in a row of poses with the app's own renderer (under xvfb-run on a server)
 tests/run_tests.gd     automatic checks (tests/fixtures holds a GIF made by another program)
 tests/desktop/         the app in a real window, driven with a real mouse; every command-line option
+tests/web/             the web build in a real browser, served the way GitHub Pages serves it
 tools/benchmark.gd     measures loading, drawing, GIFs and the whole app (frame time, CPU, memory)
 tools/tutorial/        the tutorial video: a scripted tour scene, and render_video.sh to record it
 .github/               automatic builds: workflows/build.yml, actions/setup-godot, and
@@ -819,8 +852,11 @@ AI prompts, the user's own AI keys (the requests are built and the replies read,
 ever sent), saving settings (automatically and by hand), choosing where characters are saved,
 Buddy Studio and its Settings page (built without a screen), and adding, updating, replacing
 and unzipping buddies, the files a phone's file picker hands over, the inbox, that damaged
-downloads leave nothing behind, and that the audio driver is "Dummy" exactly while nothing plays
-sound (so a sound added later is not silenced by it). They also check that what the app is done with
+downloads leave nothing behind, the sounds (which one plays for what, the volume and the switch,
+a user's own sound files and the folder they are read from, a note ringing again), a reminder's
+colour (one of the eight, or one from the colour picker) and that the app itself keeps the "Dummy" audio
+driver: only the two scripts of the copy that plays a sound may use Godot's audio classes. They
+also check that what the app is done with
 is freed while it runs: the brain of a mate taken away, and a fishing trip that is over. The exit
 code is 0 when everything passes. (While they run, Godot prints a few errors about a damaged
 `idle.png`: that picture is broken on purpose.) Godot must then shut down without a line saying
@@ -833,6 +869,9 @@ xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . -s tests/desktop/desktop_
 tests/desktop/command_line_check.sh
 tests/desktop/quit_check.sh
 ```
+
+A fourth opens the exported web build in a browser: `node tests/web/browser_check.js build/web`
+(see "In a browser" below).
 
 The **desktop tour** starts the real app in a window and uses it with a real mouse (through
 `tests/desktop/x11_input.py`): a click, a double-click, a drag and a throw, the right-click menu,
@@ -893,9 +932,8 @@ export templates are downloaded from the official Godot release and cached, so l
 quick. To build with another Godot version, change `GODOT_VERSION` at the top of the workflow.
 
 The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn about them (on
-macOS, right-click the app and choose **Open** the first time). To publish the web build on
-GitHub Pages as well, set **Settings > Pages > Source** to *GitHub Actions* and add a repository
-variable `DEPLOY_WEB_TO_PAGES` with the value `true`.
+macOS, right-click the app and choose **Open** the first time). The web build can be published
+on GitHub Pages as well: see "In a browser" below.
 
 The pictures of a picture character are read by the app itself. The shipped buddies' sheets and the template
 have small `.import` files that tell Godot to "Keep File (exported as is)"; buddies that Buddy
@@ -943,6 +981,8 @@ smaller feature set, and [Platform](app/platform.gd) is the one place that decid
 | Buddy Studio's editors, export, AI and labels tabs | Not on a phone: make and edit characters on a computer |
 | Always on top, click through empty space | Not needed |
 | The screen sleeps and locks as the computer is set to | The screen stays on while the room is in front, as for a game or a video |
+| A sound is played by a copy of the app started for it, so that the app keeps no sound output open ([Sounds](app/sounds.gd)) | On Android the app plays it itself. On iOS, and in a browser, there are no sounds yet |
+| A reminder is said by a mate the moment it is due | A phone does not run an app that is out of sight. On Android a reminder that comes due then is a **notification**: tap it, and the app opens with a mate saying it ([PhoneNotifications](app/phone_notifications.gd)). On iOS it is said when the app is next opened |
 
 The room's top bar has **Close**, **Float over apps**, **Reminders** (when the build has them)
 and **Settings**. Android's own navigation bars stay on screen (the app is not immersive), so
@@ -954,9 +994,10 @@ open next, as DeskDancer does on a computer: **Float over apps** asks Android fo
 draw over other apps, sends the app to the background and starts a foreground service that walks
 the mate along the bottom of the screen. Tap it for a hop, double-tap to come back to the app,
 drag it (a red X appears at the bottom: drop it there to close both), or use the notification's
-**Stop** button. While it floats, the phone also rings for your reminders: the app hands the next
-few to Android's own alarm clock, so they come even after it is closed, and a reminder makes the
-floating mate hop and hold up a note. The switch is on the Settings page too, and is remembered.
+**Stop** button. While it floats (and whenever the app is out of sight), the phone also rings for
+your reminders: they are handed to Android's own alarm clock, so they come even after the app is
+closed, and one makes the floating mate hop and hold up the same note. The switch is on the
+Settings page too, and is remembered.
 
 Everything else is the same code: the brain, the dance moves, the party, the menu, the
 characters and their settings.
@@ -972,9 +1013,14 @@ godot --path . -- --inside
 To build the APK yourself, install Godot's export templates and set the Android SDK and Java
 paths in Editor Settings > Export > Android, then install the Android build template
 (Project > Install Android Build Template...) and export the **Android** preset. It is a Gradle
-build, which is what takes the app's Android plugin in: build it first if you want the floating
-mate in your APK (see `android_plugin/README.md`; without it the app exports as it always did).
-Its
+build, which is what takes the app's Android plugin and the reminders' notification library in:
+build the plugin first if you want the floating mate in your APK (see `android_plugin/README.md`;
+without it the app exports as it always did), and `addons/phone_notify.aar` (about 6 KB, built
+from [native/phone_notify](native/phone_notify/README.md)) comes in with the same build. Android
+asks the user's leave to show notifications the first time there is a reminder to notify of. The
+preset also has `gradle_build/minification` on, so R8 shrinks the app's Java code (about 5 MB
+down to 0.6 MB) and puts its mapping file into the bundle for Google Play's crash reports;
+the classes the app reaches by name are kept by Godot's rules and the library's own. Its
 `package/unique_name` is `com.friendlyuser.pocketbuddies`, the app's identifier on Google Play;
 if you ship an app of your own, change it to yours first. The automatic build does all of this
 and attaches `BuddyStudioDesktop-android.apk`. It is signed with the repository's own key when
@@ -994,12 +1040,68 @@ the screen on are still to be seen. To build it yourself you need a Mac with Xco
 run the "Mobile apps" workflow ("Apps for phones, built by hand" above) and download the
 project from there.
 
+## In a browser (the web build, and GitHub Pages)
+
+A web page has no windows for the mates to live in either, so the **Web** build is the room
+again, filling the page ([Platform](app/platform.gd), `in_browser()`). The mouse does what it
+does on a computer (click, double-click, drag, and a right-click for the menu), and a finger what
+it does on a phone. What is different from the phone's column in the table above:
+
+- **What the app saves is kept by the browser**, for the page's address: the settings, the
+  reminders, the achievements. Another browser, or a private window, starts afresh, and clearing
+  the site's data clears them.
+- **No sounds**, no adding a character or a sound from a file, and no **Quit** in the menu: a page
+  is left by closing it.
+- **The app stands still while its tab is not in front.** A reminder that came due meanwhile is
+  said when the tab is looked at again.
+- **The browser fetches the whole build before the app starts**: about 180 MB with every buddy,
+  150 MB of it their pictures.
+
+The Web preset is exported without threads, so the build needs none of the special headers that
+Godot's threaded web builds need, and any plain web host can serve it, from any folder. GitHub
+Pages is one.
+
+### On GitHub Pages
+
+The automatic build publishes the web build at `https://<owner>.github.io/<repository>/` on every
+push to `main`, once the repository's owner has set two things on GitHub:
+
+1. **Settings > Pages > Build and deployment > Source**: *GitHub Actions*.
+2. **Settings > Secrets and variables > Actions > Variables > New repository variable**:
+   `DEPLOY_WEB_TO_PAGES`, with the value `true`.
+
+`privacy.html` is published beside it (`.../privacy.html`), where it was before the web build
+was. GitHub Pages takes a site of up to 1 GB and asks it to stay under 100 GB of traffic a month,
+which is some 550 first visits with every buddy on the page. To put fewer buddies on the page than
+in the downloads, add a variable `PAGES_CHARACTERS` with their folder names, such as
+`panda hana mochi`: the page then has those and Remix, and is tried in the browser as well.
+
+### Checked, and not
+
+After every export, the automatic build opens the web build in Chrome
+(`tests/web/browser_check.js`), served by a plain web server under a path of its own, as a
+project's page is on GitHub Pages. The app has to start; the room has to fill the page with a
+buddy standing in it; a right-click on the buddy has to open its menu; the Settings button has to
+open the Settings page, and Close bring the room back; the room has to follow the page to another
+size; and a switch turned off on the Settings page has to be off still when the page is loaded
+again. Anything the browser reports as an error fails it. The pictures it takes are the run's
+`web-check` artifact. To run it yourself (it needs Node and Playwright):
+
+```
+godot --headless --export-release Web build/web/index.html
+node tests/web/browser_check.js build/web
+```
+
+**Not checked:** Firefox and Safari; a real phone's browser (a phone-sized page with touch was
+tried in Chromium on a computer: the menu opens on a held finger, and the Settings page fits);
+and the page as GitHub Pages itself serves it, until the two settings above are made.
+
 ## Known limitations
 
 - The mate floating over other apps is Android only, and needs a build made with Gradle and the
-  app's Android plugin built first (`android_plugin/README.md`). Android may refuse exact alarms
-  (a reminder then rings a little late), and a phone may close the floating mate when memory is
-  short, as it may any app.
+  app's Android plugin built first (`android_plugin/README.md`). Android may deliver a
+  reminder's alarm a little late (the ordinary kind needs no permission), and a phone may close
+  the floating mate when memory is short, as it may any app.
 - Godot has no way to keep a window out of the taskbar, so on Windows the DesktopWatch library
   does it (**Keep the mates out of the taskbar** on the Settings page). On Linux the mates never had
   buttons there (Godot makes them windows the window manager does not look after), and on a Mac
@@ -1019,10 +1121,10 @@ project from there.
 - Godot cannot read GIF or animated WebP files itself. GIFs are converted into sprite sheets by
   the toolkit whenever they are added; animated WebP files need `tools/convert_animation.py`.
 - Click-through on Windows goes through a window region, which also clips drawing, so a small
-  see-through square follows the pointer over a mate's empty space (and, in ghost mode, over the
-  mate). On a Wayland desktop the app runs through XWayland (Godot picks X11 first), where
-  click-through works as under X11. Godot 4.8 can let clicks through on native Wayland too, but
-  there a window can neither place itself nor stay on top, which the mates need.
+  see-through square follows the pointer over a mate's empty space. On a Wayland desktop the app
+  runs through XWayland (Godot picks X11 first), where click-through works as under X11. Godot 4.8
+  can let clicks through on native Wayland too, but there a window can neither place itself nor
+  stay on top, which the mates need.
 - On Linux under X11 (XWayland too), Godot 4.6 and later look for X11 events about 1,000 times a
   second, in a thread of their own, even while nothing happens (GH-113537, a fix for slow input).
   In a virtual X server here, that thread took between 2% and 4% of one core while a buddy napped,
@@ -1057,8 +1159,11 @@ scripts, out of shapes, and Remix by the app's own code. Panda follows a picture
 that the author supplied, counted as AI-generated too: a script draws it from a model in three
 dimensions fitted to those views, and no pixel of that picture is in the app. The bushes of hide
 and seek, and the pond, the old boot and the coin of fishing, are cut out of AI-generated
-pictures the author supplied. No AI sound or video generator was used. The details, and how the app's own optional AI
-features work, are in
+pictures the author supplied. No AI sound or video generator was used: the app's four sounds are
+worked out by a script, from sine waves and noise. The short film in `film/` (*PAO: 5,000 Years
+Above Earth*) was written by Claude too, as code: its story, shots, sets and sound are scripts,
+and every frame is rendered by Blender from the app's own model of Panda. The details, and how
+the app's own optional AI features work, are in
 [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md); the app's About page says the same.
 
 ## Open-source licenses
@@ -1071,6 +1176,12 @@ the Reminders window is laid out by peterhoglund's
 licenses page, and next to the program in every desktop build. Regenerate the file with
 `godot --headless -s tools/write_notices.gd` after changing Godot or adding an add-on.
 
+The film kit in `film/`, with the scripts of the short film *PAO*, is open source too: it is under
+the GNU GPL, version 3 or any later version (`film/LICENSE`), and the "Licence" in its manual,
+`film/README.md`, says what that covers. The licence stops at that folder. The app and the rest
+of this repository are not under it, and neither are the films as they are rendered, *PAO*'s
+story, Panda or the app's other characters.
+
 ## Credits
 
 Buddy Studio Desktop is made by **David Li**. For more information, questions, ideas or
@@ -1082,7 +1193,7 @@ the Godot engine. Sherlock, Dracula and Frankie are chibi versions of three publ
 Arthur Conan Doyle's detective, Bram Stoker's vampire and the creature of Mary Shelley's
 *Frankenstein*.
 
-The same credits are inside the app (right-click a mate > **About Buddy Studio Desktop...**, or Buddy
+The same credits are inside the app (right-click a mate > **Help > About Buddy Studio Desktop...**, or Buddy
 Studio > Help > About and credits) and at the end of `--help`. They come from `app/credits.gd`.
 In the Android app the About page also links the privacy policy,
 https://friendlyuser.github.io/privacy/pocket-buddies.html (`Credits.PRIVACY_URL`).

@@ -5,7 +5,8 @@ extends Node
 ## rings: it does a little dance, with confetti, and shows a note ("Time's up!", or what the timer
 ## was for: "Your tea is ready!"). Until it is stopped (a click on the mate, or [b]Stop the timer[/b]
 ## in its menu) it rings again now and then, a few times, while someone is at the computer, and its
-## chip says "Time's up!". A power nap has the mate nap too, until its timer wakes it.
+## chip says "Time's up!". A power nap has the mate nap too, until its timer wakes it. Each ring
+## plays the usual sound for timers, if sounds are on ([Sounds]); it stops when the timer does.
 ##
 ## [b]Focus sessions.[/b] A mate can keep a focus session going instead: [member
 ## AppSettings.focus_minutes] of focus, then it calls a break of [member
@@ -14,7 +15,8 @@ extends Node
 ## player says so: a click on the mate, or [b]Start the next focus session[/b] in its menu. One
 ## focus session runs at a time. While it counts (its focus or its break), the break reminders wait:
 ## it has breaks of its own. The stretches of focus that run to the end are counted for the day
-## ([method focused_today]).
+## ([method focused_today]). The call to take a break plays the usual sound for breaks, and the call
+## back after it the one for timers.
 ##
 ## [b]Time.[/b] A timer counts the time on the computer's clock, as a kitchen timer does: time the
 ## computer was asleep counts too, and a timer that fell due meanwhile rings as it wakes up. A focus
@@ -208,6 +210,8 @@ func stop(brain: MateBrain) -> void:
 	var stage := _stage_of(brain)
 	if stage != null and stage.ringing():
 		stage.view.dismiss_note()
+	if stage != null:
+		stage.hush()
 	if not countdown.ringing and _napping(countdown):
 		brain.wake()
 	_forget(countdown)
@@ -224,6 +228,8 @@ func snooze(brain: MateBrain) -> void:
 	var stage := _stage_of(brain)
 	if stage != null and stage.ringing():
 		stage.view.dismiss_note()
+	if stage != null:
+		stage.hush()
 	if countdown.phase == Phase.BREAK:
 		countdown.phase = Phase.FOCUS
 	countdown.ringing = false
@@ -399,7 +405,7 @@ func _ring(countdown: Countdown, stage: MateStage) -> void:
 	countdown.ringing = true
 	countdown.rings = 1
 	countdown.next_ring = RING_EVERY
-	stage.ring(_says(stage), _done(countdown), MateBrain.ACT_DANCE, NOTE_SECONDS)
+	stage.ring(_says(stage), _done(countdown), MateBrain.ACT_DANCE, NOTE_SECONDS, "timer")
 	countdown.brain.celebrate()
 	Log.info("Timer: %s rings" % stage.character.id)
 
@@ -414,7 +420,7 @@ func _ring_again(countdown: Countdown, stage: MateStage, step: float) -> void:
 		return
 	countdown.rings += 1
 	countdown.next_ring = RING_EVERY
-	stage.ring(_says(stage), _done(countdown), MateBrain.ACT_HOP, AGAIN_SECONDS)
+	stage.ring(_says(stage), _done(countdown), MateBrain.ACT_HOP, AGAIN_SECONDS, "timer")
 
 
 # A stretch of focus starts, the first or the next, with a hop and a word from the mate on
@@ -449,7 +455,7 @@ func _take_break(countdown: Countdown, stage: MateStage) -> void:
 	var id := stage.character.id
 	var own: String = BreakReminders.settings_for(app.settings, id)["message"] if Features.in_build("break_reminders") else ""
 	stage.ring(Labels.text("timer.break_title", {"minutes": rest}), BreakReminders.message_for(id, own), MateBrain.ACT_DANCE,
-		NOTE_SECONDS)
+		NOTE_SECONDS, "break")
 	countdown.brain.celebrate()
 	Log.info("Focus session: a break of %d minutes (%d today)" % [rest, focused_today()])
 
@@ -472,7 +478,7 @@ func _call_back(countdown: Countdown, stage: MateStage) -> void:
 		return
 	countdown.calling = false
 	stage.ring(_says(stage), Labels.text("timer.break_over_touch" if Platform.inside_window() else "timer.break_over"),
-		MateBrain.ACT_HOP, NOTE_SECONDS)
+		MateBrain.ACT_HOP, NOTE_SECONDS, "timer")
 	Log.info("Focus session: %s calls the player back" % stage.character.id)
 
 
@@ -518,6 +524,8 @@ func _put(countdown: Countdown) -> void:
 		var stage := _stage_of(before.brain)
 		if stage != null and stage.ringing():
 			stage.view.dismiss_note()  # (the ring of the timer it replaces goes)
+		if stage != null:
+			stage.hush()
 		countdowns.erase(before)
 	countdown.stamp = Time.get_unix_time_from_system()
 	countdowns.append(countdown)

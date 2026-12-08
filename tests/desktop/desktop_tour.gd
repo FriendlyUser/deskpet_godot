@@ -2,9 +2,10 @@ extends SceneTree
 ## The desktop app, started for real in a window and used the way a person would: real mouse
 ## clicks, double-clicks, a drag and a throw (through x11_input.py, next to this file), the
 ## right-click menu, a game of hide and seek, fishing, the toys, a hat and a colour variant, several
-## mates, the dance party, sizes, characters, a timer and a focus session, mates stepping aside for a
-## full-screen game, Buddy Studio and every one of its tabs, and the frame rate dropping while the
-## mates are quiet.
+## mates, the dance party, sizes, characters, a timer and a focus session with their sounds (each
+## played by a copy of the app that is started for it, as on a real desktop; on a computer with no
+## sound, that copy plays to nobody), mates stepping aside for a full-screen game, Buddy Studio and
+## every one of its tabs, and the frame rate dropping while the mates are quiet.
 ##
 ## The headless checks (tests/run_tests.gd) cannot open windows; this does. Linux with X11 or
 ## Xvfb only, as the mouse is driven through X:
@@ -225,13 +226,10 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 3])
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens up there")
 	var popup: PopupMenu = menu.get("_popup")
-	var get_down := -1
-	for i in range(popup.item_count):
-		if popup.get_item_text(i) == Labels.text("menu.get_down"):
-			get_down = i
-	_check(get_down >= 0, "and offers Get down")
-	if get_down >= 0:
-		popup.id_pressed.emit(popup.get_item_id(get_down))
+	var get_down := _find_item(popup, Labels.text("menu.get_down"))
+	_check(not get_down.is_empty(), "and offers Get down")
+	if not get_down.is_empty():
+		_press_item(get_down)
 	await _close(menu)
 	var on_floor := func() -> bool:
 		return not brain.perched() and absf(brain.foot_y - brain.floor_y) < 1.0 and brain.state != MateBrain.State.FALL
@@ -241,18 +239,15 @@ func _perching(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 3])
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens on the floor")
 	popup = menu.get("_popup")
-	var climb := -1
-	for i in range(popup.item_count):
-		if popup.get_item_text(i) == Labels.text("menu.climb"):
-			climb = i
-	_check(climb >= 0, "and offers Climb onto a window")
+	var climb := _find_item(popup, Labels.text("menu.climb"))
+	_check(not climb.is_empty(), "and offers Climb onto a window")
 	var climbed := [false]
 	var watch_climb := func() -> void:
 		if brain.state == MateBrain.State.CLIMB:
 			climbed[0] = true
 	process_frame.connect(watch_climb)
-	if climb >= 0:
-		popup.id_pressed.emit(popup.get_item_id(climb))
+	if not climb.is_empty():
+		_press_item(climb)
 	await _close(menu)
 	_input(["move", 5, 5])
 	_check(await _until(func() -> bool: return brain.perched() and brain.ledge_id() == 7, 20.0) and climbed[0],
@@ -290,10 +285,7 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 3])
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	var popup: PopupMenu = menu.get("_popup")
-	var sub: PopupMenu = null
-	for i in range(popup.item_count):
-		if popup.get_item_text(i) == Labels.text("menu.timer"):
-			sub = popup.get_item_submenu_node(i)
+	var sub := _find_submenu(popup, Labels.text("menu.timer"))
 	var one := -1
 	if sub != null:
 		for i in range(sub.item_count):
@@ -334,6 +326,11 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	for _i in range(2):
 		timers.tick(5.0)
 	_check(timers.ringing(brain) and stage.ringing() and stage.view.announcing(), "when the time is up, the mate rings, with a note above it")
+	var sounds := _app.sounds
+	var copy := int(sounds.get("_helper")) if sounds != null else -1
+	_check(Sounds.heard() and sounds != null and sounds.last.get("choice") == "alarm" and sounds.last.get("kind") == "timer" and copy > 0
+		and OS.is_process_running(copy) and sounds.playing(),
+		"and its alarm plays, in a copy of the app started for that one sound (%s)" % [sounds.last.get("path") if sounds != null else ""])
 	menu.open()
 	popup = menu.get("_popup")
 	_check(popup.get_item_text(0) == Labels.text("menu.timer_stop")
@@ -349,6 +346,42 @@ func _timers(stage: MateStage, menu: MateMenu) -> void:
 	_input(["click", at.x, at.y, 1])
 	_check(await _until(func() -> bool: return timers.of(brain) == null and not stage.reminding(), 2.0) and stage.view.timer == null,
 		"a click on the mate stops it")
+	_check(sounds != null and not sounds.playing() and await _until(func() -> bool: return copy <= 0 or not OS.is_process_running(copy), 3.0),
+		"and its sound: the copy that played it is gone")
+	# A sound left to play ends by itself, and the copy with it; the main app keeps no audio open.
+	var sound_began := Time.get_ticks_msec()
+	var tried := _app.sound_player().try_out("chime") > 0
+	copy = int(_app.sound_player().get("_helper"))
+	var began := copy > 0 and OS.is_process_running(copy)
+	var ended := await _until(func() -> bool: return not _app.sound_player().playing(), 20.0)
+	_check(tried and began and ended and AudioServer.get_driver_name() == "Dummy",
+		"a sound that is not stopped ends by itself, and the copy that played it quits (%.1f s); the app itself keeps the Dummy audio driver"
+			% ((Time.get_ticks_msec() - sound_began) / 1000.0))
+
+	# One of the user's own, from a folder they chose: the copy is started with that file's own path.
+	var chosen := OS.get_user_data_dir().path_join("_tour sounds")
+	DirAccess.make_dir_recursive_absolute(chosen)
+	var bell := FileAccess.open(chosen.path_join("Tour bell.wav"), FileAccess.WRITE)
+	bell.store_buffer(FileAccess.get_file_as_bytes("res://sounds/chime.wav"))
+	bell.close()
+	_app.settings.sounds_folder = chosen
+	_app.settings.save()
+	sound_began = Time.get_ticks_msec()
+	tried = _app.sound_player().try_out("file:Tour bell.wav") > 0
+	copy = int(_app.sound_player().get("_helper"))
+	began = copy > 0 and OS.is_process_running(copy)
+	var own_path := str(_app.sound_player().last.get("path"))
+	ended = await _until(func() -> bool: return not _app.sound_player().playing(), 20.0)
+	_check(Sounds.chosen == chosen and Sounds.own_files() == PackedStringArray(["Tour bell.wav"]) and tried and began and ended
+		and own_path == chosen.path_join("Tour bell.wav"),
+		"with a folder of the user's own sounds chosen, a sound in it is played by a copy of the app too (%.1f s): %s"
+			% [(Time.get_ticks_msec() - sound_began) / 1000.0, own_path.get_file()])
+	_app.settings.sounds_folder = ""
+	_app.settings.save()
+	DirAccess.remove_absolute(chosen.path_join("Tour bell.wav"))
+	DirAccess.remove_absolute(chosen)
+	_check(Sounds.chosen == "" and Sounds.folder_in_use() == Sounds.folder and _app.sound_player().resolve("file:Tour bell.wav") == "chime",
+		"and back in the usual folder, what was set to play it plays the usual sound")
 
 	# A focus session, fast-forwarded: the break call, then the call back, and a click to go on.
 	await _wait(0.5)
@@ -503,27 +536,69 @@ func _aside_for_games(stage: MateStage) -> void:
 ## Picks [param item] in the submenu called [param submenu] of the open [param menu], as a click on
 ## it would; true if there was such an item.
 func _choose(menu: MateMenu, submenu: String, item: String) -> bool:
-	var popup: PopupMenu = menu.get("_popup")
-	for i in range(popup.item_count):
-		var sub := popup.get_item_submenu_node(i)
-		if sub != null and popup.get_item_text(i) == submenu:
-			for k in range(sub.item_count):
-				if sub.get_item_text(k) == item:
-					sub.id_pressed.emit(sub.get_item_id(k))
-					return true
+	var sub := _find_submenu(menu.get("_popup"), submenu)
+	if sub != null:
+		for k in range(sub.item_count):
+			if sub.get_item_text(k) == item:
+				sub.id_pressed.emit(sub.get_item_id(k))
+				return true
 	return false
 
 
 ## True if [param item] is ticked in the submenu called [param submenu] of the open [param menu].
 func _ticked(menu: MateMenu, submenu: String, item: String) -> bool:
-	var popup: PopupMenu = menu.get("_popup")
+	var sub := _find_submenu(menu.get("_popup"), submenu)
+	if sub != null:
+		for k in range(sub.item_count):
+			if sub.get_item_text(k) == item:
+				return sub.is_item_checked(k)
+	return false
+
+
+## Every item of [param popup] and of its submenus, all the way down: the menu is grouped into
+## submenus, and what is looked for may be in any of them.
+func _menu_items(popup: PopupMenu) -> PackedStringArray:
+	var texts := PackedStringArray()
+	for i in range(popup.item_count):
+		texts.append(popup.get_item_text(i))
+		var sub := popup.get_item_submenu_node(i)
+		if sub != null:
+			texts.append_array(_menu_items(sub))
+	return texts
+
+
+## The submenu called [param name] in [param popup] or in one of its submenus, or null.
+func _find_submenu(popup: PopupMenu, name: String) -> PopupMenu:
 	for i in range(popup.item_count):
 		var sub := popup.get_item_submenu_node(i)
-		if sub != null and popup.get_item_text(i) == submenu:
-			for k in range(sub.item_count):
-				if sub.get_item_text(k) == item:
-					return sub.is_item_checked(k)
-	return false
+		if sub == null:
+			continue
+		if popup.get_item_text(i) == name:
+			return sub
+		var deeper := _find_submenu(sub, name)
+		if deeper != null:
+			return deeper
+	return null
+
+
+## Where the item [param text] (not a submenu) is in [param popup] or its submenus: [the menu it is
+## in, its index there], or [] when it is nowhere.
+func _find_item(popup: PopupMenu, text: String) -> Array:
+	for i in range(popup.item_count):
+		var sub := popup.get_item_submenu_node(i)
+		if sub == null and popup.get_item_text(i) == text:
+			return [popup, i]
+		if sub != null:
+			var found := _find_item(sub, text)
+			if not found.is_empty():
+				return found
+	return []
+
+
+## Picks the item [param found] (from [method _find_item]), as a click on it would.
+func _press_item(found: Array) -> void:
+	var owner: PopupMenu = found[0]
+	owner.id_pressed.emit(owner.get_item_id(found[1]))
 
 
 ## The last frame drawn in [param stage]'s window, and where its hat sits on its head in it: the
@@ -564,8 +639,7 @@ func _hats_and_colours(stage: MateStage, menu: MateMenu, resting: int) -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	var popup: PopupMenu = menu.get("_popup")
 	var items := PackedStringArray()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.hat") in items and Labels.text("menu.colour") in items, "and offers Hat and Colour")
 	var tall := stage.window.size.y
 	_check(_choose(menu, Labels.text("menu.hat"), Labels.text("hat.party")), "Hat > Party hat")
@@ -718,8 +792,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "a right-click opens the menu")
 	var popup: PopupMenu = menu.get("_popup")
 	var items := PackedStringArray()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	for wanted in ["menu.dance", "menu.actions", "menu.break_reminder", "menu.settings", "menu.help", "menu.quit"]:
 		_check(Labels.text(wanted) in items, "the menu has %s" % Labels.text(wanted))
 	var popup_id := popup.get_instance_id()
@@ -746,8 +819,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens again")
 	popup = menu.get("_popup")  # (made afresh each time it opens)
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.seek_play") in items, "and offers Play hide and seek")
 	_check(await _close(menu), "and it closes")
 	_check(_app.start_hide_and_seek(stage), "a game of hide and seek starts")
@@ -777,8 +849,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "a right-click on a bush opens the hiding mate's menu")
 	popup = menu.get("_popup")
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.seek_stop") in items and not Labels.text("menu.dance") in items,
 		"with Stop hide and seek in it, and nothing that would give it away")
 	_check(await _close(menu), "and it closes")
@@ -805,8 +876,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	popup = menu.get("_popup")
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.fish") in items, "and offers Go fishing")
 	_check(await _close(menu), "and it closes")
 	_check(_app.start_fishing(stage), "the mate goes fishing")
@@ -902,8 +972,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return menu.is_open(), 2.0), "the menu opens")
 	popup = menu.get("_popup")
 	items.clear()
-	for i in range(popup.item_count):
-		items.append(popup.get_item_text(i))
+	items.append_array(_menu_items(popup))
 	_check(Labels.text("menu.stick") in items and Labels.text("menu.bed") in items and Labels.text("menu.trampoline") in items,
 		"and offers the stick, the bed and the trampoline")
 	_check(await _close(menu), "and it closes")
@@ -1080,11 +1149,24 @@ func _run() -> void:
 		var holder := keeper.get("_holder") as Window  # (the note that is open now)
 		var centre := Vector2(holder.position) + button.get_global_rect().get_center() * holder.content_scale_factor
 		_input(["click", centre.x, centre.y, 1])
+	# The note's buttons keep their clicks even under the mate's own window. That window is far
+	# taller than the mate and lies where the note is; nothing says which of the two is in front;
+	# and with "Click through empty space" off all of it takes clicks. So: that switch off, and the
+	# mate's window put in front of the note (no window manager runs here to do it).
+	var snooze_at := Vector2(note.position) + keeper.prompt.snooze_button.get_global_rect().get_center() * note.content_scale_factor
+	_app.settings.click_through = false
+	_input(["raise", DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE, stage.window.get_window_id())])
+	await _wait(0.4)
+	_check(Rect2i(stage.window.position, stage.window.size).has_point(Vector2i(snooze_at)) and stage.note_on_screen == Rect2i(note.position, note.size),
+		"the mate's window lies over the note's buttons, in front of it, and knows where the note is (the button at %s, the window %s, the note %s)"
+			% [snooze_at, Rect2i(stage.window.position, stage.window.size), stage.note_on_screen])
 	press.call(keeper.prompt.snooze_button)
 	# (A timer that is put off counts again from now: nothing is kept apart for it.)
 	_check(await _until(func() -> bool: return keeper.showing.is_empty(), 3.0) and keeper.book.reminders.size() == 1
 		and absi(int(keeper.book.reminders[0]["due"]) - (ReminderBook.utc_now() + 10 * 60)) <= 5 and keeper.book.due(ReminderBook.now()).is_empty(),
-		"a click on \"In 10 min\" puts the note away for now")
+		"a click on \"In 10 min\" puts the note away for now, though the mate's window was in front of it and took clicks all over")
+	_app.settings.click_through = true
+	_check(not stage.note_on_screen.has_area(), "and with the note gone the mate's window takes clicks there again")
 	await _wait(0.3)
 	keeper.tick(ReminderBook.now() + 10 * 60 + 1)
 	note = keeper.get("_holder") as Window
@@ -1111,17 +1193,46 @@ func _run() -> void:
 	_check(keeper.showing.is_empty() and keeper.book.reminders.is_empty(), "and answered")
 	# The window with the calendar.
 	keeper.book.add_date("Tour date", ReminderBook.now() + 3 * 3600, "daily", ReminderBook.now())
-	_app.open_reminders()
+	_app.new_reminder()  # (what "New reminder..." does, first in a mate's menu)
 	var reminders_window := _app.get("_reminders_holder") as Window
 	_check(reminders_window != null and _app.reminders_view != null
 		and await _until(func() -> bool: return reminders_window.visible and _on_screen(reminders_window) > 0.9, 5.0),
 		"the Reminders window opens, and reaches the screen whole")
+	_check(await _until(func() -> bool: return _app.reminders_view.title_edit.has_focus(), 2.0),
+		"opened for a new reminder, the cursor is in its title, ready to type")
 	var view := _app.reminders_view
 	_check(view.day_buttons.size() == 42 and view.coming_list.item_count >= 1 and view.own_list.item_count == 1
 		and view.month_label.text == ReminderText.month(view.shown_year, view.shown_month) and view.master_switch.button_pressed,
 		"with this month, what is coming up, and the reminder just made: %s" % view.month_label.text)
 	if _shots != "":
 		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_window.png"))
+	# "Custom colour..." in the form: Godot's colour picker, in a window of its own.
+	var colours := view.colour_option
+	colours.select(colours.item_count - 1)
+	colours.item_selected.emit(colours.item_count - 1)
+	var picker := view.colour_picker
+	var colour_dialog := picker.get_parent() as ConfirmationDialog if picker != null else null
+	_check(colours.get_item_text(colours.item_count - 1) == Labels.text("remind.colour_pick") and picker != null and colour_dialog != null
+		and await _until(func() -> bool: return colour_dialog.visible and _on_screen(colour_dialog) > 0.9, 5.0)
+		and not picker.edit_alpha and colours.selected == 0,
+		"\"Custom colour...\" opens the colour picker in a window of its own, whole on the screen")
+	if colour_dialog != null:
+		picker.color = Color("12abef")
+		if _shots != "":
+			await _wait(0.4)
+			colour_dialog.get_texture().get_image().save_png(_shots.path_join("reminders_colour_picker.png"))
+		colour_dialog.get_ok_button().pressed.emit()
+	_check(await _until(func() -> bool: return view.colour_picker == null, 3.0) and view.colour_picked_in(colours) == "#12abef"
+		and colours.get_item_text(colours.selected) == Labels.text("remind.colour_custom", {"hex": "#12abef"})
+		and colours.get_item_icon(colours.selected) == ReminderColours.dot("#12abef"),
+		"and OK chooses the colour picked: the list shows it, with its dot (%s)" % colours.get_item_text(colours.selected))
+	if _shots != "":
+		(view.get("_scroll") as ScrollContainer).ensure_control_visible(colours)
+		await _wait(0.4)
+		reminders_window.get_texture().get_image().save_png(_shots.path_join("reminders_custom_colour.png"))
+		(view.get("_scroll") as ScrollContainer).scroll_vertical = 0
+	colours.select(0)
+	colours.item_selected.emit(0)
 	# "Who tells you": a little dance is picked, and "Try it now" pressed with a real click.
 	var offered: PackedStringArray = view.get("_teller_ids")
 	_check(view.teller_option.selected == 0 and view.act_option.selected == 0 and offered.has(stage.character.id)

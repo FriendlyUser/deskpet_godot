@@ -127,6 +127,10 @@
     // at a time) and calendars (.ics files or web addresses); a mate holds up a note when one is
     // due. Also the Reminders window, the menu items and the Settings card.
     "reminders": true,
+    // A reminder, a timer that rings and a buddy calling a break each play a short sound: one of
+    // the four that come with the app, or a WAV, OGG or MP3 file of the player's own. Also the
+    // Settings page's Sounds card, and "Sounds" in a mate's menu.
+    "sounds": true,
     // "Play hide and seek" in a mate's menu: it hides behind one of 3 to 6 bushes, and the player
     // finds it.
     "hide_and_seek": true,

@@ -98,9 +98,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -166,9 +166,9 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
-      # The app's Android plugin (android_plugin/: the floating mate and the phone's reminder
-      # notifications) is compiled into the Gradle build, so the template comes first and the
-      # library is built before the export that takes it in.
+      # The app's Android plugin (android_plugin/: the floating mate) is compiled into the
+      # Gradle build, so the template comes first and the library is built before the export
+      # that takes it in.
       - name: Install the Android build template
         run: godot --headless --install-android-build-template
 
@@ -181,7 +181,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$OUT")" dist
-          godot --headless --export-release "Android" "$OUT" 2>&1 | grep -v "^ADDING: " | tee export-apk.log
+          bash native/phone_notify/build.sh --check
+          godot --headless --install-android-build-template --export-release "Android" "$OUT" > export-apk.log 2>&1 \
+            || { tail -120 export-apk.log; echo "::error::The Android app could not be built"; exit 1; }
+          grep -v "^ADDING: " export-apk.log | tail -25
           if [ ! -s "$OUT" ]; then
             echo "::error::The Android export did not produce $OUT"
             exit 1
@@ -196,7 +199,7 @@ jobs:
           OUT: build/android/BuddyStudioDesktop.aab
         run: |
           set -euo pipefail
-          sed -i 's|^gradle_build/export_format=0|gradle_build/export_format=1|' export_presets.cfg
+          sed -i 's|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\ngradle_build/export_format=1|' export_presets.cfg
           grep -n '^gradle_build/' export_presets.cfg
           godot --headless --export-release "Android" "$OUT" > export-aab.log 2>&1 \
             || { tail -80 export-aab.log; echo "::error::The bundle could not be built"; exit 1; }
@@ -220,7 +223,7 @@ jobs:
           ls -la dist
 
       - name: Upload the Android app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-android-app
           path: |
@@ -258,7 +261,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -294,7 +297,7 @@ jobs:
           ls -la build/ios dist
 
       - name: Upload the Xcode project
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-ios-xcode-project
           path: dist/${{ env.GAME_NAME }}-ios-xcode-project.tar.gz
@@ -309,9 +312,9 @@ jobs:
     timeout-minutes: 45
     steps:
       # (For the scripts in .github/ios and .github/android/look.py.)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ env.GAME_NAME }}-ios-xcode-project
           path: project
@@ -452,7 +455,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/signing"
 
       - name: Upload the iOS app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-ios
           path: dist/*.ipa
@@ -479,7 +482,7 @@ jobs:
             "$RUNNER_TEMP/simulator/$GAME_NAME.app" try-ios
 
       - name: Upload the simulator's screenshot and log
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: try-ios

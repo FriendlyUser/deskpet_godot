@@ -2,10 +2,10 @@
 # Runs every command-line option of the app and checks its exit code, what it prints and the
 # files it makes: checking buddies, exporting (GIF, sheet, frames, scaled, over a colour), adding
 # buddies (a GIF, a picture, a character pack, an update, a new one from the template, the inbox),
-# AI prompts, labels, the options that must be refused, starting the app ten ways (two of them
-# with a game of hide and seek on, two fishing, two with a timer counting down, one with every mate
-# in a hat and a colour), three more times quitting a few frames in, and Buddy Studio and two of
-# its tools on their own.
+# AI prompts, labels, the options that must be refused, playing a sound (as the app does, in a
+# copy of itself), starting the app ten ways (two of them with a game of hide and seek on, two
+# fishing, two with a timer counting down, one with every mate in a hat and a colour), three more
+# times quitting a few frames in, and Buddy Studio and two of its tools on their own.
 # Each one must also leave nothing behind when Godot shuts down (no "leaked at exit" or "still in
 # use at exit" line) and hit no script error, nor a shader that does not compile ("SHADER ERROR").
 #
@@ -135,6 +135,32 @@ run 2 "--character without a value is refused (exit 2)" "-" -- --character
 run 2 "--timer without a number of minutes is refused (exit 2)" "--timer takes|needs a value" -- --timer
 run 2 "--timer 0 is refused (exit 2)" "--timer takes a number of minutes from 1 to 600" -- --timer 0
 run 0 "--help lists --timer" "--timer <minutes>" -- --help
+
+# A sound, the way the app plays one: by a second copy of itself with no window, which plays the
+# file and quits. First with no sound output at all (the "Dummy" driver the app itself runs with),
+# then as the app starts that copy, with the system's real driver: on a computer with no sound, as
+# the one the checks run on may be, Godot falls back to no output and the copy still ends well.
+run 0 "--help lists --play-sound" "--play-sound <file>" -- --help
+run 0 "--play-sound plays a sound that comes with the app, and quits" "-" -- --play-sound res://sounds/chime.wav --volume 0.5
+# (One of the user's own, as from a folder they chose for their sounds: any folder, a space in its name.)
+mkdir -p "$OUT/my sounds"
+cp sounds/chime.wav "$OUT/my sounds/Tour bell.wav"
+run 0 "--play-sound plays a sound of the user's own from a folder of theirs, and quits" "-" -- --play-sound "$OUT/my sounds/Tour bell.wav" --volume 0.5
+run 1 "--play-sound with a file that is not there is a problem (exit 1)" "is not a sound that can be played" -- --play-sound /no/such/sound.wav
+run 1 "--play-sound with a file that is not a sound is a problem (exit 1)" "is not a sound that can be played" -- --play-sound "$OUT/cli picture.png"
+run 2 "--play-sound without a file is refused (exit 2)" "needs a sound file" -- --play-sound
+for sound in chime alarm eating sleeping; do
+	started=$(date +%s)
+	timeout 60 "$GODOT" --headless --audio-driver PulseAudio --path . -- --play-sound "res://sounds/$sound.wav" --volume 0.3 > "$OUT/sound.log" 2>&1
+	code=$?
+	took=$(($(date +%s) - started))
+	if [ "$code" = 0 ] && [ "$took" -le 20 ] && ! grep -qE "SCRIPT ERROR|SHADER ERROR|leaked at exit|still in use at exit" "$OUT/sound.log"; then
+		ok "the copy that plays the $sound sound, with the system's audio driver, plays it and quits ($took s)"
+	else
+		bad "the copy that plays the $sound sound, with the system's audio driver (exit $code after $took s)"
+		tail -5 "$OUT/sound.log" | sed 's/^/        /'
+	fi
+done
 
 for args in "--fresh" "--fresh --inside --character pebble" "--fresh --studio" "--fresh --hide-and-seek" \
 		"--fresh --inside --character pebble --hide-and-seek" "--fresh --fish-soon --verbose" \

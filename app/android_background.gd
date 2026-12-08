@@ -1,6 +1,6 @@
 class_name AndroidBackground
-## The mate that walks over the user's other apps on Android, and the phone's own reminder
-## notifications: one place for the rest of the app to ask for them.
+## The mate that walks over the user's other apps on Android: one place for the rest of the app
+## to ask for it.
 ##
 ## [b]What runs it.[/b] A small Android plugin written for this app (Kotlin, in
 ## [code]android_plugin/[/code], packaged by [code]addons/pocket_buddies_android/[/code]): a
@@ -10,14 +10,14 @@ class_name AndroidBackground
 ## there, every call here does nothing and says so, so the app runs the same on a computer, on
 ## the web and on an iPhone.
 ##
-## [b]What is kept here.[/b] Which reminders were handed to the phone ([member scheduled]), so
-## that syncing again only changes what changed. What is due is worked out by [ReminderBook]
-## ([method reminder_entries]); the entries are JSON going to the Android code, which knows
-## nothing of buddies or calendars.
+## [b]The reminders.[/b] The phone's reminder notifications are [PhoneNotifications]', put up by
+## the notification library ([code]native/phone_notify[/code]); the floating mate only hops and
+## holds up the same words when one rings ([code]android_plugin/[/code]). Nothing here schedules
+## an alarm of its own.
 ##
 ## [b]Testing.[/b] [member fake] stands in for the Android code: any Object with the same method
-## names (the tests give one that writes down what it is asked). So starting, hiding, stopping,
-## exporting a mate's pictures and syncing reminders are all tried without a phone.
+## names (the tests give one that writes down what it is asked). So starting, hiding, stopping
+## and exporting a mate's pictures are all tried without a phone.
 
 ## The name of the Android plugin's singleton ([code]Engine.get_singleton[/code]).
 const SINGLETON := "PocketBuddiesAndroid"
@@ -31,12 +31,6 @@ const CLIPS := ["idle", "walk", "hop", "dance", "sleep"]
 ## At most this many pictures of each clip (a phone draws a small mate: more would only cost
 ## memory and time to export).
 const MOST_FRAMES := 8
-## At most this many break reminders of each buddy are handed to the phone: the next one, and
-## the ones after it, so breaks go on ringing while the app is out of sight ([BreakReminders]).
-const BREAKS_AHEAD := 3
-## At most this many reminders are handed to the phone at once (Android itself takes no more
-## than 500 alarms; this leaves room for the breaks, and for the app's own).
-const MOST_SCHEDULED := 32
 
 ## Stands in for the Android plugin in tests: an Object with the plugin's method names (see the
 ## class description). Null in the app, which then asks the real plugin.
@@ -45,9 +39,6 @@ static var fake: Object = null
 static var running := false
 ## True while the floating mate is on screen: not hidden behind the app itself.
 static var showing := false
-## What the phone has been given to ring for, by id: {"at" (Unix time in ms), "title", "body"}.
-## In the app this is what was last handed over in this run; the phone keeps its own copy.
-static var scheduled := {}
 ## The config last handed to [method start_mate] (tests read it; the name of the frames folder).
 static var last_config := {}
 ## True after [method move_to_background] was asked for, until the app is back.
@@ -112,12 +103,6 @@ static func toast(text: String) -> void:
 	_ask("toast", [text])
 
 
-## Tells the Android code whether the Godot app itself is in front, so that the floating mate
-## does not repeat a reminder the app is already showing, and its notification is quiet then.
-static func set_app_in_front(front: bool) -> void:
-	_ask("set_app_in_front", [front])
-
-
 # ---- The floating mate ------------------------------------------------------------------------
 
 ## Starts the floating mate with [param config] (as [method mate_config] makes it), or keeps the
@@ -157,168 +142,22 @@ static func set_overlay_visible(on: bool) -> void:
 	showing = want
 
 
-## Has the floating mate hop and show a note with [param title] and [param body] above its head
-## (a reminder that came while the app was out of sight). Returns true if the Android code took
-## it.
-static func show_reminder(title: String, body: String) -> bool:
-	var took: Variant = _ask("show_overlay_reminder", [title, body], false)
-	return took == true
+# ---- The phone's own notification -------------------------------------------------------------
 
-
-# ---- The phone's own notifications ------------------------------------------------------------
-
-## The texts the Android notifications use, from [Labels] (the Android code has no labels of
-## its own: everything the user reads is written here, in their language).
+## The texts the floating mate's notification uses, from [Labels] (the Android code has no
+## labels of its own: everything the user reads is written here, in their language).
 static func notification_labels(mate_name: String = "") -> Dictionary:
 	return {
 		"stop": Labels.text("app.notify_stop"),
-		"dismiss": Labels.text("app.notify_dismiss"),
-		"snooze": Labels.text("app.notify_snooze"),
-		"open": Labels.text("app.notify_open"),
 		"floating_channel": Labels.text("app.notify_channel"),
 		"floating_channel_note": Labels.text("app.notify_channel_note"),
-		"reminders_channel": Labels.text("app.notify_reminders_channel"),
-		"reminders_channel_note": Labels.text("app.notify_reminders_note"),
 		"floating": Labels.text("app.notify_floating", {"name": mate_name if mate_name != "" else Labels.app_name()}),
 	}
 
 
-## Gives the Android code the words for its notifications (see [method notification_labels]).
+## Gives the Android code the words for its notification (see [method notification_labels]).
 static func set_notification_labels(mate_name: String = "") -> void:
 	_ask("set_notification_labels", [JSON.stringify(notification_labels(mate_name))])
-
-
-## Schedules a notification for the reminder [param id] at [param at_ms] (Unix time in
-## milliseconds), saying [param title] and [param body]. Returns true if the phone took it.
-static func schedule_reminder(id: String, at_ms: int, title: String, body: String) -> bool:
-	if id == "" or at_ms <= 0:
-		return false
-	var took: Variant = _ask("schedule_reminder", [id, at_ms, title, body], false)
-	var ok: bool = took == true
-	if ok:
-		scheduled[id] = {"at": at_ms, "title": title, "body": body}
-	return ok
-
-
-## Takes the notification for [param id] off the phone's list.
-static func cancel_reminder(id: String) -> void:
-	_ask("cancel_reminder", [id])
-	scheduled.erase(id)
-
-
-## Takes every reminder this app handed to the phone off its list.
-static func cancel_all_reminders() -> void:
-	_ask("cancel_all_reminders")
-	scheduled.clear()
-
-
-## The reminders to put on the phone's own list: what is coming up in [param book] in the next
-## [param days] days, earliest first, each as {"id", "at" (Unix time in ms), "title", "body"}.
-## [param now] is the app's clock, as [ReminderBook] keeps it. A reminder that is due already is
-## left out: the app itself says it.
-static func reminder_entries(book: ReminderBook, now: int, days: int = 7,
-		most: int = MOST_SCHEDULED) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if book == null:
-		return out
-	for what in book.upcoming(now, days, most):
-		var due := int(what["due"])
-		if due <= now:
-			continue
-		out.append({
-			"id": str(what["key"]),
-			"at": (due - book.clock_bias) * 1000,
-			"title": ReminderText.title(what),
-			"body": ReminderText.when(what, now),
-		})
-	return out
-
-
-## The next break reminders of every buddy that has one switched on, while the floating mate
-## can show them: {"id" ("break_" and the buddy, then a number), "at" (Unix time in ms),
-## "title", "body"}. Each buddy gets its next one and the ones after it
-## ([constant BREAKS_AHEAD]). [param now] is the app's clock, as [ReminderBook] keeps it;
-## [param bias] is its distance from UTC.
-static func break_entries(app: BuddyDesktopApp, now: int, bias: int = -1) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if app == null or app.breaks == null:
-		return out
-	if bias < 0:
-		bias = ReminderBook.bias()
-	var seen := {}
-	for stage in app.stages:
-		if stage == null or stage.character == null:
-			continue
-		var id := stage.character.id.to_lower()
-		if seen.has(id):
-			continue
-		seen[id] = true
-		var left := app.breaks.seconds_left(id)
-		if left < 0.0 or not app.breaks.on_desktop(id):
-			continue
-		var entry := BreakReminders.settings_for(app.settings, id)
-		var every := int(entry["minutes"]) * 60
-		for i in range(BREAKS_AHEAD):
-			out.append({
-				"id": "break_%s_%d" % [id, i],
-				"at": (now - bias + roundi(left) + every * i) * 1000,
-				"title": Labels.text("break.title", {"name": stage.character.display_name}),
-				"body": BreakReminders.message_for(id, entry["message"]),
-			})
-	return out
-
-
-## Makes the phone's list match [param entries] (see [method reminder_entries]): takes off what
-## is no longer wanted, puts on what is new or changed, and leaves the rest alone. Returns what
-## it did, for the log and the tests: {"added", "removed", "kept"}.
-static func sync_reminders(entries: Array[Dictionary]) -> Dictionary:
-	var wanted := {}
-	for entry in entries:
-		var id := str(entry.get("id", ""))
-		if id != "" and int(entry.get("at", 0)) > 0:
-			wanted[id] = entry
-	var removed := PackedStringArray()
-	for id: String in scheduled.keys():
-		if not wanted.has(id):
-			cancel_reminder(id)
-			removed.append(id)
-	var added := PackedStringArray()
-	var kept := 0
-	for id: String in wanted.keys():
-		var want: Dictionary = wanted[id]
-		var was: Dictionary = scheduled.get(id, {})
-		if int(was.get("at", 0)) == int(want["at"]) and str(was.get("title", "")) == str(want["title"]) \
-				and str(was.get("body", "")) == str(want["body"]):
-			kept += 1
-			continue
-		if schedule_reminder(id, int(want["at"]), str(want["title"]), str(want["body"])):
-			added.append(id)
-	return {"added": added, "removed": removed, "kept": kept}
-
-
-## Hands the phone everything it should ring for: the user's reminders and the calendars
-## ([method reminder_entries]), and the break reminders while a mate may float over other apps
-## ([method break_entries]). Call it when reminders change, when the app goes to the background,
-## and when the floating mate starts. [param now] is the app's clock when a test gives one.
-static func sync_from_app(app: BuddyDesktopApp, now: int = -1) -> Dictionary:
-	var entries: Array[Dictionary] = []
-	if app != null:
-		var at := now if now >= 0 else ReminderBook.now()
-		if app.remind != null and app.remind.book != null and app.settings.reminders:
-			entries.append_array(reminder_entries(app.remind.book, at))
-		if app.settings.background_mate:
-			entries.append_array(break_entries(app, at))
-		set_notification_labels(stage_name(app))
-	return sync_reminders(entries)
-
-
-## The name of the first mate, for the notifications (the app's name when there is none).
-static func stage_name(app: BuddyDesktopApp) -> String:
-	if app != null:
-		for stage in app.stages:
-			if stage != null and stage.character != null:
-				return stage.character.display_name
-	return ""
 
 
 # ---- Away from the app -------------------------------------------------------------------------

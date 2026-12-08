@@ -19,8 +19,9 @@ import java.lang.ref.WeakReference
  * not there).
  *
  * It looks after the user's permissions, starts and stops the floating mate
- * ([MateOverlayService]) and the phone's reminder notifications ([ReminderScheduler]), and can
- * send the app to the background or close it for good.
+ * ([MateOverlayService]), and can send the app to the background or close it for good. The
+ * phone's reminder notifications are the notification library's ([code]native/phone_notify[/code]);
+ * [ReminderReceiver] only lets the floating mate show one.
  *
  * Every method GDScript may call is marked [UsedByGodot], and its name must match GDScript's
  * exactly (snake_case, no converting).
@@ -93,11 +94,6 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 	// ---- What the mate is doing -----------------------------------------------------------------
 
 	@UsedByGodot
-	fun set_app_in_front(front: Boolean) {
-		AppVisibility.inFront = front
-	}
-
-	@UsedByGodot
 	fun set_notification_labels(json: String) {
 		NotificationLabels.save(activity, json)
 	}
@@ -140,32 +136,6 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 	@UsedByGodot
 	fun set_overlay_visible(shown: Boolean) {
 		MateOverlayService.setVisible(shown)
-	}
-
-	@UsedByGodot
-	fun show_overlay_reminder(title: String, body: String): Boolean {
-		return MateOverlayService.showReminder(title, body)
-	}
-
-	// ---- The phone's own reminders -----------------------------------------------------------------
-
-	@UsedByGodot
-	fun schedule_reminder(id: String, atMs: Long, title: String, body: String): Boolean {
-		val activity = keepActivity() ?: return false
-		ReminderScheduler.schedule(activity.applicationContext, id, atMs, title, body)
-		return true
-	}
-
-	@UsedByGodot
-	fun cancel_reminder(id: String) {
-		val activity = keepActivity() ?: return
-		ReminderScheduler.cancel(activity.applicationContext, id)
-	}
-
-	@UsedByGodot
-	fun cancel_all_reminders() {
-		val activity = keepActivity() ?: return
-		ReminderScheduler.cancelAll(activity.applicationContext)
 	}
 
 	// ---- Leaving --------------------------------------------------------------------------------

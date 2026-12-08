@@ -28,9 +28,10 @@ static func version() -> String:
 
 
 ## True where the policy at [constant PRIVACY_URL] is about this build, so the About page links
-## it: the Android app. It asks for no permissions, not even the internet, and that page says
-## so. The other builds can reach Steam, web calendars and, with a key, an AI service, which the
-## page does not cover, so they do not link it.
+## it: the Android app. It asks for one permission, to show a reminder as a notification
+## ([PhoneNotifications]), and not for the internet, and that page says so. The other builds can
+## reach Steam, web calendars and, with a key, an AI service, which the page does not cover, so
+## they do not link it.
 static func has_privacy_policy() -> bool:
 	if privacy_policy_for_tests != null:
 		return privacy_policy_for_tests

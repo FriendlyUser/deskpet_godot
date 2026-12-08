@@ -25,6 +25,11 @@ These are the real folders on this computer:
 @if reminders
 - `reminders.json` and the `calendars` folder: your timers and dates, and a copy of each calendar file (.ics) you added. They never leave this computer.
 @end
+@if sounds
+@if reminders timers break_reminders
+- the `sounds` folder: your own sounds, the files you added on the **Sounds** card of the *Settings* page. (If you chose another folder for your sounds on that card, they are read from there instead, and {app} never removes or replaces a file in it.)
+@end
+@end
 @if steam_workshop
 - `workshop_uploads.json`: which of your buddies you shared on the Steam Workshop (Steam only).
 @end

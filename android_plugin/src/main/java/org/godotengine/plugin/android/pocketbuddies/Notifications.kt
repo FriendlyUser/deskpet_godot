@@ -7,18 +7,18 @@ import android.content.Context
 import android.os.Build
 
 /**
- * The phone's notification channels, made before any notification is posted: one quiet one for
- * the floating mate's own ongoing notification, and a loud one for reminders.
+ * The phone's notification channel for the floating mate's own ongoing notification, made before
+ * it is posted. (The reminders' notifications have theirs from the notification library that
+ * puts them up: [code]native/phone_notify[/code].)
  *
- * Their names and descriptions are [NotificationLabels]' (written in GDScript), so they are in
- * the user's language. A channel's name is only read the first time Android makes it: changing
- * the language later does not rename it, which is Android's way.
+ * Its name and description are [NotificationLabels]' (written in GDScript), so they are in the
+ * user's language. A channel's name is only read the first time Android makes it: changing the
+ * language later does not rename it, which is Android's way.
  */
 object Notifications {
 	const val CHANNEL_MATE = "pocket_buddies_mate"
-	const val CHANNEL_REMINDERS = "pocket_buddies_reminders"
 
-	/** Makes the two channels, where Android has channels (8 and later). */
+	/** Makes the channel, where Android has channels (8 and later). */
 	fun ensureChannels(context: Context) {
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
 			return
@@ -30,10 +30,6 @@ object Notifications {
 		mate.description = NotificationLabels.get("floating_channel_note", "")
 		mate.setShowBadge(false)
 		manager.createNotificationChannel(mate)
-		val reminders = NotificationChannel(CHANNEL_REMINDERS,
-			NotificationLabels.get("reminders_channel", "Reminders"), NotificationManager.IMPORTANCE_HIGH)
-		reminders.description = NotificationLabels.get("reminders_channel_note", "")
-		manager.createNotificationChannel(reminders)
 	}
 
 	/** A notification builder for [channel], on every Android version. */

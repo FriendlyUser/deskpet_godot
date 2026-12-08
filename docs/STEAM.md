@@ -38,8 +38,7 @@ Things a desktop pet needs that are not Steam features, also in the app:
   mate takes clicks; the pointer is polled (`DisplayServer.mouse_get_position()`, no mouse
   hooks). On Windows, where Godot's click-through region also clips drawing, the window keeps
   all of itself and only a small square around the pointer lets the click through, so sparkles
-  and shadows are never cut off. **Let every click through** (ghost mode, from the tray icon)
-  lets every click past the mates.
+  and shadows are never cut off.
 - **Sharp on every screen.** Godot (4.7 and 4.8) makes Windows programs "system" DPI aware, so on a second
   screen with another scale Windows stretches them (blurry). DesktopWatch makes the app
   per-monitor DPI aware before Godot opens a window; mates, Buddy Studio, menus and message boxes
@@ -70,7 +69,8 @@ Things a desktop pet needs that are not Steam features, also in the app:
   (Scarecrow, Jester, Frankie and Panda) follow AI-generated reference pictures that are not in
   the app.
   The bushes of hide and seek, and the pond, the old boot and the coin of fishing, are cut out of
-  AI-generated pictures too. No AI sound or video generator was used. That page also has the answers
+  AI-generated pictures too. No AI sound or video generator was used (the four sounds are
+  computed by a script). That page also has the answers
   for Steam's content survey.
 
 ## Step 1: Steamworks and GodotSteam
@@ -280,8 +280,8 @@ days for each.
   the achievements) is in English, Simplified and Traditional Chinese, Japanese, Korean, German,
   Spanish and French, so tick **Interface** for those eight in the store's language table (and
   Spanish for Latin America, which gets the same Spanish); the help pages are in English only,
-  and the app has no sound. The translations were made with an AI model and still want a native
-  speaker's eye before launch. Another interface language needs no code, only one more file in
+  and the app's sounds have no words in them (so there is no **Full Audio** to tick). The
+  translations were made with an AI model and still want a native speaker's eye before launch. Another interface language needs no code, only one more file in
   `config/translations/`.
 - **System requirements.** Windows 10 or newer (64-bit); macOS 11 (Big Sur) or newer on an Intel
   Mac, macOS 13 (Ventura) or newer on Apple Silicon (what Godot's Mac export has asked for since
@@ -424,8 +424,7 @@ Steam itself. Try it once with your App ID:
    on its screen step aside within a second and come back when you alt-tab or quit. Also a video
    in a browser's full screen, and a maximised ordinary window (the mates must stay).
 8. **Click-through on Windows**: click on the empty space round a dancing mate (the click should
-   reach the window below, and the sparkles should not be cut off), and try **Let every click
-   through** from the tray icon.
+   reach the window below, and the sparkles should not be cut off).
 9. **The overlay.** Each mate is a small, see-through, borderless window that is always on top
    and never takes focus. Check that Shift+Tab, the achievement pop-ups and the overlay's
    drawing do not leave a black box or a frame around a mate. If they do, the in-app note above

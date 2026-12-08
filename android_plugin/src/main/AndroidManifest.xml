@@ -4,8 +4,8 @@
 
   A mate floating over other apps needs the user's permission to draw over other apps, a
   foreground service to keep walking while the app is out of sight, and the phone's own
-  notifications for reminders. Its reminders should ring at their time, and be put back after
-  the phone restarts.
+  notifications for that service. The reminders' notifications are the notification library's
+  (native/phone_notify); this only lets the floating mate show one.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -13,9 +13,6 @@
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-	<uses-permission android:name="android.permission.WAKE_LOCK" />
 
 	<application>
 		<!-- The mate that walks over other apps, kept running by a foreground service. -->
@@ -29,20 +26,12 @@
 				android:value="A virtual pet that walks over other apps, as the user asked." />
 		</service>
 
-		<!-- A reminder ringing, and its notification's Snooze and Dismiss buttons. -->
+		<!-- A reminder that rang: the floating mate hops and holds up the same words. The phone's
+		     notification is put up by the notification library (native/phone_notify), which sends
+		     this; nothing here rings for a reminder itself. -->
 		<receiver android:name=".ReminderReceiver" android:exported="false">
 			<intent-filter>
-				<action android:name="org.godotengine.plugin.android.pocketbuddies.RING" />
-				<action android:name="org.godotengine.plugin.android.pocketbuddies.SNOOZE" />
-				<action android:name="org.godotengine.plugin.android.pocketbuddies.DISMISS" />
-			</intent-filter>
-		</receiver>
-
-		<!-- Puts the reminders back after the phone restarts, or the app is updated. -->
-		<receiver android:name=".BootReceiver" android:exported="true">
-			<intent-filter>
-				<action android:name="android.intent.action.BOOT_COMPLETED" />
-				<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+				<action android:name="org.godotengine.plugin.android.pocketbuddies.RANG" />
 			</intent-filter>
 		</receiver>
 

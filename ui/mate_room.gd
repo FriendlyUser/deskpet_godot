@@ -101,6 +101,8 @@ func background_is_on() -> bool:
 ## Shows or hides the Reminders button: it is there only while the build and the player have
 ## reminders ([method Features.on]).
 func set_reminders_visible(on: bool) -> void:
+	if _reminders == null:
+		return  # (the room was made but set_up has not run: nothing to show yet)
 	_reminders.visible = on
 	_lay_out()
 
@@ -108,12 +110,16 @@ func set_reminders_visible(on: bool) -> void:
 ## Shows or hides the Float over apps button: it is there only where the floating mate can run
 ## (the Android app, see [AndroidBackground]).
 func set_background_visible(on: bool) -> void:
+	if _background == null:
+		return  # (the room was made but set_up has not run: nothing to show yet)
 	_background.visible = on
 	_lay_out()
 
 
 ## Writes every button's label again (after the language changed).
 func update_labels() -> void:
+	if _close == null:
+		return  # (the room was made but set_up has not run: nothing to relabel yet)
 	_close.text = Labels.text("app.close")
 	_reminders.text = Labels.text("app.reminders")
 	_settings.text = Labels.text("studio.tab_settings")
@@ -122,7 +128,8 @@ func update_labels() -> void:
 
 
 func _show_background() -> void:
-	_background.text = Labels.text("app.background_on" if _background_on else "app.background")
+	if _background != null:
+		_background.text = Labels.text("app.background_on" if _background_on else "app.background")
 
 
 ## Works out [member world] and puts the buttons in the top right corner, on as many rows as

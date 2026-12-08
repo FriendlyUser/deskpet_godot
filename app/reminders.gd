@@ -32,9 +32,19 @@ extends Node
 ##   the first buddy out ([method teller_stage]). A reminder is never late for the sake of the
 ##   choice. A note that is up moves when the choice changes, or when the buddy holding it is
 ##   changed for another;
-## [br]- "act": what it does as the note opens, and again when the user is back from being away
-##   ([method MateBrain.remind]): a hop, a short dance, or one of the buddy's own dances and
-##   actions. A buddy that does not have that one hops instead.
+## [br]- "act": what it does as the note opens ([method MateBrain.remind]): a hop, a short dance,
+##   or one of the buddy's own dances and actions. A buddy that does not have that one hops
+##   instead. A dance or an action that was chosen it does again and again, each time it is
+##   through with it, until the note is answered ([method _repeat_move]): while the user is at
+##   the computer, that is, and not to an empty room. A hop it does again when the user is back
+##   from being away.
+##
+## [b]What is heard.[/b] As a note opens, its sound plays ([Sounds]): the one its reminder or its
+## calendar was given ([method ReminderBook.sound_of]), which is the usual sound for reminders
+## unless another was chosen. Left unanswered, the note rings again every
+## [constant RING_EVERY] seconds while someone is at the computer, and as they come back to it,
+## [constant MOST_RINGS] times in all. The sound stops when the note is answered or put away.
+## The note's colour is its reminder's or its calendar's too ([method ReminderBook.colour_of]).
 ##
 ## [b]Calendars from the web[/b] are fetched again every [constant REFRESH_SECONDS], and a
 ## calendar file that changed on disk is read again when the app starts.
@@ -56,6 +66,10 @@ const RETRY_SECONDS := 30 * 60
 const ACT := MateBrain.ACT_HOP
 ## How far above the mate the note floats, in points.
 const GAP := 8.0
+## A note left unanswered plays its sound again this often, in seconds, and this many times in
+## all (the first, as it opens, among them).
+const RING_EVERY := 180
+const MOST_RINGS := 5
 
 ## The app whose mates say the reminders.
 var app: BuddyDesktopApp
@@ -70,6 +84,9 @@ var prompt: ReminderPrompt
 var fetcher := Callable()
 ## For tests: called with the link instead of opening it in the browser.
 var opener := Callable()
+## How many times a mate has been set to its dance or action again for a note left unanswered
+## ([method _repeat_move]), since the app started.
+var moves_repeated := 0
 
 var _timer: Timer
 var _holder: Node  # the note's window (on the desktop) or layer (in a room)
@@ -85,6 +102,11 @@ var _was_away := false
 var _fetching := {}  # calendar id -> true while its address is being fetched
 var _tried := {}  # calendar id -> when it was last fetched or tried (UTC)
 var _placed := Vector2i(-1000000, -1000000)
+var _rang_for := ""  # the key of what the note last rang for
+var _rings := 0  # how many times it has rung for that
+var _ring_at := 0  # when it rings next, if it is still unanswered
+var _ring_was_away := false
+var _ringing := 0  # what Sounds.play gave for the ring that may still be playing
 
 
 func _ready() -> void:
@@ -174,6 +196,7 @@ func tick(at_time: int = -1) -> void:
 	if not on:
 		return
 	_fetch_what_is_old(now - book.clock_bias)
+	_ring_again(now)
 	if not showing.is_empty():
 		if not book.wanted(showing):
 			# What the note is about was removed or switched off meanwhile: nothing to answer.
@@ -197,6 +220,7 @@ func tick(at_time: int = -1) -> void:
 				return
 		else:
 			_nudge_when_back()
+			_repeat_move()
 			return
 	if book.version != _seen_version or now >= _look_at:
 		_seen_version = book.version
@@ -261,13 +285,69 @@ func _busy(stage: MateStage) -> bool:
 			or (app.timers != null and app.timers.napping(brain))
 
 
-# A user who was away when the note opened is shown it again, by a hop, when they are back.
+# A user who was away when the note opened is shown it again, by a hop, when they are back. (A
+# dance or an action that was chosen starts again then by itself: see _repeat_move.)
 func _nudge_when_back() -> void:
 	var idle := DesktopInfo.seconds_since_input()
 	var away := idle >= BreakReminders.AWAY_SECONDS
-	if _was_away and not away and idle >= 0.0:
+	if _was_away and not away and idle >= 0.0 and not _stage.brain.has_reminder_move(_act()):
 		_stage.brain.remind(_act())
 	_was_away = away
+
+
+# While the note is unanswered, a dance or an action that was chosen is done again as soon as the
+# mate is through with it and free for it ([method MateBrain.free_for_reminder_move]): looked at
+# once a second, so there is up to a second between two. Not a hop, and not what the buddy can only
+# hop for (that would be a hop a second). And not while the user is away from the computer (where
+# the system can tell): the mate would dance all night to an empty room, with the app at its full
+# frame rate. It starts again when they are back.
+func _repeat_move() -> void:
+	var brain := _stage.brain
+	var act := _act()
+	if not brain.has_reminder_move(act) or not brain.free_for_reminder_move():
+		return
+	if DesktopInfo.seconds_since_input() >= BreakReminders.AWAY_SECONDS:
+		return
+	brain.remind(act)
+	moves_repeated += 1
+
+
+# ---- What is heard ------------------------------------------------------------------------------
+
+# Plays the sound of the note that is open. The first ring for a thing counts from one; a note
+# that only moves to another mate does not ring afresh.
+func _ring(now: int) -> void:
+	if showing.is_empty() or app == null:
+		return
+	var key := str(showing["key"])
+	if key != _rang_for:
+		_rang_for = key
+		_rings = 0
+	elif _rings >= MOST_RINGS:
+		return
+	_rings += 1
+	_ring_at = now + RING_EVERY
+	_ring_was_away = DesktopInfo.seconds_since_input() >= BreakReminders.AWAY_SECONDS
+	_ringing = app.sound_player().play(book.sound_of(showing), "reminder")
+
+
+# A note left unanswered rings again now and then: not to an empty room (where the system can
+# tell), but at once when the user is back.
+func _ring_again(now: int) -> void:
+	if showing.is_empty() or _rings == 0 or _rings >= MOST_RINGS or str(showing["key"]) != _rang_for:
+		return
+	if not book.wanted(showing) or not is_instance_valid(_stage) or not app.stages.has(_stage) or _stage.paused:
+		return  # (the note is about to be put away: see tick)
+	var away := DesktopInfo.seconds_since_input() >= BreakReminders.AWAY_SECONDS
+	var back := _ring_was_away and not away
+	_ring_was_away = away
+	if not away and (back or now >= _ring_at):
+		_ring(now)
+
+
+## How many times the note that is open has played its sound (0 with no note).
+func rings() -> int:
+	return _rings if not showing.is_empty() and str(showing["key"]) == _rang_for else 0
 
 
 # ---- Who says it, and how -----------------------------------------------------------------------
@@ -352,7 +432,8 @@ func _open_prompt(what: Dictionary, stage: MateStage, now: int) -> void:
 	_stage_is = stage.character.id
 	_asked_teller = _teller()
 	prompt = ReminderPrompt.new()
-	prompt.fill(what, stage.character.display_name, now, _due.size() - 1, int(book.options["snooze"]))
+	prompt.fill(what, stage.character.display_name, now, _due.size() - 1, int(book.options["snooze"]),
+			ReminderColours.colour(book.colour_of(what)))
 	prompt.answered.connect(answer)
 	if app.room != null or stage.inside:
 		var layer := CanvasLayer.new()
@@ -380,6 +461,8 @@ func _open_prompt(what: Dictionary, stage: MateStage, now: int) -> void:
 	_place_prompt()
 	set_process(true)
 	stage.brain.remind(_act())
+	if str(what["key"]) != _rang_for:
+		_ring(now)
 	# (What it says is the user's own business: only the kind goes in the log.)
 	Log.info("A reminder is showing (%s)" % what["kind"])
 	prompt_changed.emit()
@@ -393,7 +476,12 @@ func _close_prompt(tell: bool = true) -> void:
 	if _holder != null and is_instance_valid(_holder):
 		_holder.queue_free()
 	_holder = null
+	_tell_mates(Rect2i())
 	set_process(false)
+	if tell and app != null and app.sounds != null and _ringing != 0:
+		# (Put away for good, not only moved to another mate: its sound stops with it.)
+		app.sounds.stop(_ringing)
+		_ringing = 0
 	if was_open and tell:
 		prompt_changed.emit()
 
@@ -423,6 +511,7 @@ func _place_prompt() -> void:
 		if at != _placed:
 			_placed = at
 			window.position = at
+		_tell_mates(Rect2i(at, size))
 	else:
 		var size := Vector2i(prompt.get_combined_minimum_size().ceil())
 		var room := Rect2i(Vector2i.ZERO, Vector2i(_stage.get_viewport_rect().size)) if _stage.is_inside_tree() \
@@ -438,6 +527,18 @@ func _place_prompt() -> void:
 		if at != _placed:
 			_placed = at
 			prompt.position = Vector2(at)
+
+
+# Tells every mate on the desktop where the note is on the screen ([param where]; no area when it
+# has gone). A mate's window lets clicks through there ([member MateStage.note_on_screen]): the
+# note is held up where the window of the mate holding it is too, and another mate's may pass in
+# front of it, and nothing says which window is in front. So its buttons keep their clicks.
+func _tell_mates(where: Rect2i) -> void:
+	if app == null:
+		return
+	for stage: MateStage in app.stages:
+		if is_instance_valid(stage) and stage.note_on_screen != where:
+			stage.note_on_screen = where
 
 
 ## Where a note of [param size] goes for a mate whose body is [param body], on a screen whose
@@ -466,6 +567,10 @@ func answer(what: String, at_time: int = -1) -> void:
 	var now := at_time if at_time >= 0 else ReminderBook.now()
 	var about := showing
 	_close_prompt(false)
+	if app != null and app.sounds != null and _ringing != 0:
+		app.sounds.stop(_ringing)
+	_ringing = 0
+	_rang_for = ""  # (said again later, after "remind me again", it rings afresh)
 	match what:
 		"open":
 			open_link(str(about["link"]))

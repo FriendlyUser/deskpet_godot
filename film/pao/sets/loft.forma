@@ -1,0 +1,222 @@
+# The loft: the highest cabin of the treehouse, right under the dome's steel crown, where the
+# last keepers lived. Lengths are metres; x is to our right, y away from us, z up. The origin is
+# the middle of the loft's floor, which is z = 0 here and z = 43 in the dome (pao/world.py).
+# The dome's shell, the iris hatch, the lantern, the helmet and the seed capsule are brought by
+# sets/loft.py from files of their own: what holds them is made here.
+#
+# A crooked plank cabin, 5 m by 6 m inside, its door and round window on the -y side and the
+# drawings' wall on +x. Half its roof is gone. Over the middle, 2.4 m up and right under
+# Airlock 00, a deck stands on posts, and broad steps climb the -x wall to it.
+W = 5.0; D = 6.0          # the room inside: how wide (x) and how deep (y)
+HW = 2.6; RISE = 1.25     # how high its walls are, and its ridge above them
+KX = 0.03; KY = -0.015    # its lean: how far it drifts for each metre up, in x and in y
+P = 0.215                 # a board and the gap beside it: the gaps let the dome's light in
+DZ = 2.4                  # the deck's floor
+HZ = 4.32                 # the face of the hatch's plate, under the crown (sets/loft.py mounts the hatch there)
+
+def shear_xz(m, k) = m | rot(0, 45 + deg(atan(k / 2)) / 2, 0) | scale(sqrt(1 + k * k / 4) + k / 2, 1, sqrt(1 + k * k / 4) - k / 2) | rot(0, -45 + deg(atan(k / 2)) / 2, 0)
+def shear_yz(m, k) = m | rot(-45 - deg(atan(k / 2)) / 2, 0, 0) | scale(1, sqrt(1 + k * k / 4) + k / 2, sqrt(1 + k * k / 4) - k / 2) | rot(45 - deg(atan(k / 2)) / 2, 0, 0)
+def crook(m) = shear_yz(shear_xz(m, KX), KY)
+
+def board(m)  = m | mat("loft_board", color=(0.45, 0.35, 0.25), roughness=0.92)
+def wood(m)   = m | mat("loft_wood", color=(0.50, 0.37, 0.25), roughness=0.85)
+def plank(m)  = m | mat("loft_plank", color=(0.42, 0.31, 0.21), roughness=0.85)
+def beam(m)   = m | mat("loft_beam", color=(0.27, 0.20, 0.14), roughness=0.9)
+def iron(m)   = m | mat("loft_iron", color=(0.09, 0.085, 0.08), metallic=0.85, roughness=0.55)
+def steel(m)  = m | mat("loft_steel", color=(0.43, 0.45, 0.49), metallic=0.85, roughness=0.45)
+def dark(m)   = m | mat("loft_dark", color=(0.13, 0.135, 0.15), metallic=0.6, roughness=0.6)
+def bark(m)   = m | mat("loft_bark", color=(0.36, 0.29, 0.24), roughness=0.95)
+def cloth(m)  = m | mat("loft_cloth", color=(0.42, 0.45, 0.50), roughness=1.0)
+def linen(m)  = m | mat("loft_linen", color=(0.78, 0.74, 0.64), roughness=0.95)
+def glassy(m) = m | mat("loft_jar", color=(0.86, 0.93, 0.90), roughness=0.05, transmission=1.0, ior=1.45)
+def tin(m)    = m | mat("loft_tin", color=(0.56, 0.57, 0.58), metallic=0.7, roughness=0.5)
+def clay(m)   = m | mat("loft_clay", color=(0.56, 0.40, 0.30), roughness=0.9)
+def soil(m)   = m | mat("loft_soil", color=(0.17, 0.14, 0.12), roughness=1.0)
+def dry(m)    = m | mat("loft_dry", color=(0.81, 0.78, 0.71), roughness=0.9)
+def paint(m)  = m | mat("loft_paint", color=(0.74, 0.71, 0.62), roughness=0.7)
+def yellow(m) = m | mat("loft_yellow", color=(0.90, 0.68, 0.05), roughness=0.6)
+def black(m)  = m | mat("loft_black", color=(0.03, 0.03, 0.035), roughness=0.7)
+def white(m)  = m | mat("loft_white", color=(0.93, 0.93, 0.91), roughness=0.5)
+def brass(m)  = m | mat("loft_brass", color=(0.72, 0.55, 0.25), metallic=1.0, roughness=0.35)
+
+# ---- the floor: boards running out through the door to the porch, on joists and two beams
+loft_floor = plank(box(0.19, 8.5, 0.05, at=[(-3.3 + 0.2 * i, -0.65, -0.025) for i in range(34)]))
+loft_joists = beam(box(7.0, 0.12, 0.16, at=[(0, -4.75, -0.13), (0, -3.0, -0.13), (0, -1.0, -0.13), (0, 1.0, -0.13), (0, 3.0, -0.13)]) \
+  | add(box(0.24, 9.2, 0.3, at=[(-2.0, -0.65, -0.36), (2.0, -0.65, -0.36)])))
+
+# ---- the walls: boards side by side, three widths in turn, so that no two gaps are alike
+def house(w, hw, rise, d) = extrude2d([(-w / 2, 0), (w / 2, 0), (w / 2, hw), (0, hw + rise), (-w / 2, hw)], -d / 2, d / 2) | rot(90, 0, 0)
+def row(n, x0, high, w, a) = box(w, 0.035, high, z0=0, at=[(x0 + P * (3 * i + a), 0, 0) for i in range(n)])
+def rows(n, x0, high) = row(n, x0, high, P - 0.012, 0) | add(row(n, x0, high, P - 0.034, 1)) | add(row(n, x0, high, P - 0.02, 2))
+def col(n, y0, high, w, a) = box(0.035, w, high, z0=0, at=[(0, y0 + P * (3 * i + a), 0) for i in range(n)])
+def cols(n, y0, high) = col(n, y0, high, P - 0.012, 0) | add(col(n, y0, high, P - 0.034, 1)) | add(col(n, y0, high, P - 0.02, 2))
+# The back corner on +x is broken away, down to a ragged edge: the dome comes in over it, and
+# the pane that fails is seen through it from the capsule's table, low behind Pao's head.
+_broken_y = extrude2d([(0.55, 3.0), (0.62, 2.55), (0.8, 2.62), (1.0, 2.2), (1.2, 2.3), (1.42, 1.85), (1.65, 1.92), (1.9, 1.48), (2.12, 1.55), (2.4, 1.22), (2.65, 1.3), (2.9, 1.08), (3.4, 1.12), (3.4, 3.0)], -1, 1) | rot(90, 0, 90)
+_broken_x = extrude2d([(0.85, 4.0), (0.95, 2.75), (1.15, 2.8), (1.35, 2.42), (1.6, 2.5), (1.82, 2.04), (2.05, 2.1), (2.3, 1.6), (2.5, 1.66), (2.9, 1.08), (2.9, 4.0)], -1, 1) | rot(90, 0, 0)
+# The front wall has the door (x 0.7 to 1.7) and the round window, under the lantern.
+loft_wall_front = crook(board(rows(9, -2.79, HW + RISE + 0.1) | intersect(house(W + 0.24, HW, RISE, 1)) \
+  | cut(box(1.0, 1, 2.0, z0=-0.01, at=(1.2, 0, 0))) | cut(cyl(0.46, 1, axis=y, at=(0, 0, 1.45))) | move(0, -D / 2 - 0.02, 0)))
+# The back wall is whole but for a split board, high up, that lets a blade of light in.
+loft_wall_back = crook(board(rows(9, -2.79, HW + RISE + 0.1) | intersect(house(W + 0.24, HW, RISE, 1)) \
+  | cut(box(0.07, 1, 1.4, at=(-0.62, 0, 1.6))) | cut(_broken_x) | move(0, D / 2 + 0.02, 0)))
+loft_wall_left = crook(board(cols(10, -3.1175, HW) | cut(box(1, 0.06, 1.1, at=(0, 1.36, 1.0))) | move(-W / 2 - 0.02, 0, 0)))
+loft_wall_right = crook(board(cols(10, -3.1175, HW) | cut(box(1, 0.06, 1.3, at=(0, -2.33, 1.1))) | cut(_broken_y) | move(W / 2 + 0.02, 0, 0)))
+loft_frame = crook(beam(box(0.12, 0.12, HW + 0.05, z0=0, at=[(-W / 2 - 0.06, -D / 2 - 0.06, 0), (W / 2 + 0.06, -D / 2 - 0.06, 0), (-W / 2 - 0.06, D / 2 + 0.06, 0)]) \
+  | add(box(0.12, 0.12, 1.3, z0=0, at=(W / 2 + 0.06, D / 2 + 0.06, 0))) \
+  | add(box(0.14, D + 0.3, 0.1, at=(-W / 2 - 0.02, 0, HW + 0.03))) | add(box(0.14, 3.6, 0.1, at=(W / 2 + 0.02, -1.35, HW + 0.03))) \
+  | add(box(W + 0.3, 0.1, 0.12, at=(0, -D / 2 + 0.04, HW - 0.04))) | add(box(3.4, 0.1, 0.12, at=(-0.9, D / 2 - 0.04, HW - 0.04))) \
+  | add(box(0.08, 0.08, 2.08, z0=0, at=[(0.66, -D / 2 - 0.02, 0), (1.74, -D / 2 - 0.02, 0)])) | add(box(1.16, 0.08, 0.09, at=(1.2, -D / 2 - 0.02, 2.04))) \
+  | add(pipe(0.53, 0.45, 0.1, axis=y, at=(0, -D / 2 - 0.02, 1.45))) | add(box(0.92, 0.05, 0.045, at=(0, -D / 2 - 0.02, 1.45))) | add(box(0.045, 0.05, 0.92, at=(0, -D / 2 - 0.02, 1.45)))))
+
+# The door: three planks, a Z brace on the inside, an iron knob. It is modelled with its hinge
+# (the +x edge of the doorway) on the z axis, so that it turns about it; it stands open, inwards.
+_door = wood(box(0.31, 0.04, 1.93, z0=0.02, at=[(-0.17, 0, 0), (-0.5, 0, 0), (-0.83, 0, 0)])) \
+  | add(beam(box(0.92, 0.03, 0.09, at=(-0.5, 0.035, 0.35)) | add(box(0.92, 0.03, 0.09, at=(-0.5, 0.035, 1.6))) | add(box(1.4, 0.03, 0.09, rot=(0, 57, 0), at=(-0.5, 0.035, 0.97))))) \
+  | add(iron(sphere(0.04, segs=12, at=(-0.86, 0.075, 1.0))))
+inst(_door, at=(1.7, -D / 2 - 0.02, 0), rot=(0, 0, -100), name="loft_door")
+
+# ---- the roof, what is left of it: the ridge at each end, rafters, and boards over two corners
+PITCH = deg(atan(RISE / (W / 2 + 0.02)))
+SL = 3.3                  # a rafter, from the ridge to past the eaves
+def slope_l(m) = m | move(-SL / 2, 0, 0) | rot(0, -PITCH, 0) | move(0, 0, HW + RISE + 0.04)
+def slope_r(m) = m | move(SL / 2, 0, 0) | rot(0, PITCH, 0) | move(0, 0, HW + RISE + 0.04)
+loft_rafters = crook(beam(slope_l(box(SL, 0.07, 0.12, at=[(0, -3.15, 0), (0, -2.55, 0), (0, -1.95, 0), (0, 2.35, 0), (0, 2.95, 0)])) \
+  | add(slope_l(box(SL * 0.45, 0.07, 0.12, at=[(-SL * 0.275, -1.35, 0)]))) | add(slope_l(box(SL * 0.3, 0.07, 0.12, at=[(-SL * 0.35, 1.75, 0)]))) \
+  | add(slope_r(box(SL, 0.07, 0.12, at=[(0, -3.15, 0), (0, -2.55, 0), (0, -1.95, 0)]))) \
+  | add(box(SL * 0.42, 0.07, 0.12, at=(SL * 0.21, 2.95, 0)) | rot(0, 58, 0) | move(0, 0, HW + RISE)) \
+  | add(slope_r(box(SL * 0.55, 0.07, 0.12, at=[(SL * 0.225, -1.35, 0)]))) | add(slope_r(box(SL * 0.25, 0.07, 0.12, at=[(SL * 0.375, 1.15, 0)]))) \
+  | add(slope_r(box(SL * 0.4, 0.07, 0.12, at=[(SL * 0.3, 1.75, 0)]))) \
+  | add(box(0.14, 1.85, 0.16, at=(0, -2.425, HW + RISE + 0.02))) | add(box(0.14, 1.3, 0.16, at=(0, 2.7, HW + RISE + 0.02))) \
+  | add(box(2.6, 0.06, 0.12, at=[(0, -2.55, 3.28), (0, -1.95, 3.28)]))))
+loft_roof = crook(plank(slope_l(box(SL, 0.2, 0.035, at=[(0, -3.21 + 0.212 * j, 0.08) for j in range(7)])) \
+  | add(slope_l(box(SL * 0.62, 0.2, 0.035, at=(-SL * 0.19, -3.21 + 0.212 * 7, 0.08)))) | add(slope_l(box(SL * 0.36, 0.2, 0.035, at=(-SL * 0.32, -3.21 + 0.212 * 8, 0.08)))) \
+  | add(slope_l(box(SL, 0.2, 0.035, at=[(0, 3.21 - 0.212 * j, 0.08) for j in range(4)]))) | add(slope_l(box(SL * 0.5, 0.2, 0.035, at=(-SL * 0.25, 3.21 - 0.212 * 4, 0.08))))))
+# Bundles of dried stalks hang from the tie beams: the last of the harvest.
+def bundle(px, py, n) = dry(cyl(0.006, 0.55, segs=5, at=[(px + 0.05 * sin(i * 2.4), py + 0.05 * cos(i * 2.4), 2.85 - 0.04 * sin(i * 1.7)) for i in range(n)]) | add(cyl(0.035, 0.05, segs=10, at=(px, py, 3.08))))
+loft_bundles = bundle(-0.7, -2.55, 9) | add(bundle(0.45, -2.55, 7)) | add(bundle(-0.2, -1.95, 8)) | add(iron(cyl(0.004, 0.18, segs=4, at=[(-0.7, -2.55, 3.17), (0.45, -2.55, 3.17), (-0.2, -1.95, 3.17)])))
+
+# ---- the deck, 2.4 m up under the hatch: on two posts on the -x side, and hung from the crown by
+# two iron rods on the other, so that nothing stands in front of the drawings; a landing over the
+# top of the steps
+loft_deck = plank(box(2.8, 0.18, 0.045, at=[(-0.15, -0.104 + 0.192 * j, DZ - 0.0225) for j in range(11)]) \
+  | add(box(0.92, 0.18, 0.045, at=[(-2.01, -0.104 + 0.192 * j, DZ - 0.0225) for j in range(5)])))
+loft_deck_frame = beam(box(0.11, 0.11, DZ - 0.045, z0=0, at=[(-1.5, -0.15, 0), (-1.5, 1.85, 0)]) \
+  | add(box(0.1, 2.15, 0.16, at=[(-1.5, 0.85, DZ - 0.125), (-0.15, 0.85, DZ - 0.125), (1.2, 0.85, DZ - 0.125)])) | add(box(0.1, 0.96, 0.16, at=(-2.42, 0.28, DZ - 0.125))) \
+  | add(box(3.75, 0.1, 0.16, at=(-0.61, -0.15, DZ - 0.125))) | add(box(2.8, 0.1, 0.16, at=(-0.15, 1.85, DZ - 0.125))) \
+  | add(box(0.07, 0.07, 0.62, rot=(0, 45, 0), at=(-1.29, -0.15, 2.03))) | add(box(0.07, 0.07, 0.62, rot=(0, 45, 0), at=(-1.29, 1.85, 2.03))) \
+  | add(box(0.07, 0.07, 0.86, z0=DZ, at=[(1.2, -0.15, 0), (1.2, 0.85, 0), (1.2, 1.85, 0), (-0.15, 1.85, 0), (-1.5, 1.85, 0)])) \
+  | add(box(0.06, 2.05, 0.06, at=[(1.2, 0.85, DZ + 0.83), (1.2, 0.85, DZ + 0.45)])) | add(box(2.75, 0.06, 0.06, at=[(-0.15, 1.85, DZ + 0.83), (-0.15, 1.85, DZ + 0.45)])))
+loft_hangers = iron(cyl(0.02, HZ - DZ + 0.2, segs=10, z0=DZ - 0.2, at=[(1.2, -0.15, 0), (1.2, 1.85, 0)]) \
+  | add(cyl(0.045, 0.05, segs=12, at=[(1.2, -0.15, DZ - 0.22), (1.2, 1.85, DZ - 0.22)])) \
+  | add(cyl(0.032, 0.2, segs=10, at=[(1.2, -0.15, 3.45), (1.2, 1.85, 3.3)])) | add(box(0.16, 0.16, 0.025, at=[(1.2, -0.15, HZ - 0.0125), (1.2, 1.85, HZ - 0.0125)])))
+# Where he stands to jump: a steel plate on the deck, ringed in yellow, right under the hatch.
+loft_spot = steel(cyl(0.56, 0.012, segs=48, at=(0, 0, DZ + 0.006))) | add(yellow(pipe(0.56, 0.47, 0.016, segs=48, at=(0, 0, DZ + 0.008))))
+
+# ---- the steps up the -x wall: eleven treads on two stringers, and a rail on the open side
+loft_steps = wood(box(0.9, 0.24, 0.045, at=[(-2.02, -0.2 - 0.2 * (12 - k) + 0.1, 0.2 * k - 0.0225) for k in range(1, 12)])) \
+  | add(beam(box(0.06, 3.35, 0.22, rot=(47.5, 0, 0), at=[(-2.44, -1.23, 1.12), (-1.6, -1.23, 1.12)]))) \
+  | add(beam(box(0.07, 0.07, 1.0, z0=0, at=(-1.55, -2.35, 0)) | add(box(0.07, 0.07, 0.9, z0=DZ - 0.1, at=(-1.5, -0.15, 0))))) \
+  | add(wood(tube([(-1.55, -2.35, 0.98), (-1.5, -0.15, 3.24)], r=0.025, segs=8)))
+
+# ---- shelves of empty jars beside the window, and one over the cot
+def jar(r, h) = cyl(r, h, segs=20, z0=0) | cut(cyl(r - 0.004, h, segs=20, z0=0.006))
+loft_shelves = wood(box(0.88, 0.18, 0.025, at=[(-1.06, -2.89, 0.95), (-1.06, -2.89, 1.35), (-1.06, -2.89, 1.75), (-1.55, 2.89, 1.35)]) \
+  | add(box(0.025, 0.16, 0.12, at=[(-1.42, -2.9, 0.89), (-0.7, -2.9, 0.89), (-1.42, -2.9, 1.29), (-0.7, -2.9, 1.29), (-1.42, -2.9, 1.69), (-0.7, -2.9, 1.69), (-1.9, 2.9, 1.29), (-1.2, 2.9, 1.29)])))
+inst(glassy(jar(0.05, 0.15)), at=[(-1.38, -2.88, 0.9625), (-1.12, -2.86, 0.9625), (-0.75, -2.89, 1.3625), (-1.32, -2.87, 1.7625), (-1.85, 2.88, 1.3625), (-1.3, 2.86, 1.3625)], name="loft_jar")
+inst(glassy(jar(0.04, 0.11)), at=[(-0.9, -2.9, 0.9625), (-1.3, -2.89, 1.3625), (-1.08, -2.86, 1.3625), (-0.88, -2.9, 1.7625), (-0.72, -2.88, 1.7625), (-1.62, 2.9, 1.3625)], name="loft_jar_small")
+loft_lids = tin(cyl(0.053, 0.014, segs=20, at=[(-1.38, -2.88, 1.12), (-0.75, -2.89, 1.52), (-1.85, 2.88, 1.52)]) | add(cyl(0.043, 0.012, segs=20, at=[(-1.3, -2.89, 1.48), (-0.88, -2.9, 1.88)])))
+loft_pots = clay(cone(0.07, 0.09, 0.12, segs=16, at=[(-0.72, -2.88, 1.022), (-1.05, -2.88, 1.822), (-2.12, 2.88, 1.422)])) \
+  | add(soil(cyl(0.082, 0.02, segs=16, at=[(-0.72, -2.88, 1.07), (-1.05, -2.88, 1.87), (-2.12, 2.88, 1.47)]))) \
+  | add(dry(cyl(0.004, 0.22, segs=4, rot=(8, -6, 0), at=[(-0.72, -2.88, 1.18), (-1.05, -2.87, 1.98), (-2.12, 2.89, 1.58)]) | add(cyl(0.004, 0.18, segs=4, rot=(-9, 10, 0), at=[(-0.7, -2.9, 1.16), (-1.07, -2.89, 1.96), (-2.1, 2.86, 1.56)]))))
+
+# ---- the cot, against the back wall, its blanket thrown back
+loft_cot = wood(box(0.06, 0.06, 0.42, z0=0, at=[(-2.38, 2.16, 0), (-0.66, 2.16, 0), (-2.38, 2.9, 0), (-0.66, 2.9, 0)]) \
+  | add(box(1.78, 0.05, 0.12, at=[(-1.52, 2.14, 0.33), (-1.52, 2.92, 0.33)])) | add(box(0.05, 0.84, 0.72, z0=0, at=(-2.42, 2.53, 0))) | add(box(0.05, 0.84, 0.52, z0=0, at=(-0.62, 2.53, 0)))) \
+  | add(linen(box(1.72, 0.76, 0.13, at=(-1.52, 2.53, 0.455)) | bevel(vertical, 0.04, segs=3)) | add(sphere(0.2, segs=16) | scale(1.0, 1.35, 0.32) | move(-2.12, 2.53, 0.55))) \
+  | add(cloth(box(1.05, 0.82, 0.045, at=(-1.12, 2.53, 0.54)) | add(box(1.05, 0.04, 0.36, rot=(-6, 0, 0), at=(-1.12, 2.115, 0.4))) | add(box(0.3, 0.84, 0.07, at=(-1.72, 2.53, 0.55)))))
+
+# ---- the desk in the back corner, a child's chair at it, and what the keepers left on it
+loft_desk = wood(box(1.2, 0.62, 0.04, at=(1.85, 2.63, 0.74)) | add(box(0.05, 0.05, 0.72, z0=0, at=[(1.28, 2.35, 0), (2.42, 2.35, 0), (1.28, 2.91, 0), (2.42, 2.91, 0)])) \
+  | add(box(0.5, 0.56, 0.13, at=(2.1, 2.63, 0.655)))) | add(iron(sphere(0.018, segs=8, at=(2.1, 2.34, 0.655)))) \
+  | add(cloth(box(0.24, 0.17, 0.035, at=[(2.3, 2.78, 0.778), (2.29, 2.79, 0.813)]) | add(box(0.22, 0.16, 0.03, rot=(0, 0, 14), at=(2.3, 2.78, 0.845))))) \
+  | add(tin(cyl(0.035, 0.1, segs=16, z0=0.76, at=(1.42, 2.82, 0)))) | add(beam(cyl(0.004, 0.16, segs=4, rot=(10, 8, 0), at=[(1.42, 2.82, 0.86), (1.43, 2.83, 0.85)])))
+_chair = paint(box(0.32, 0.3, 0.03, at=(0, 0, 0.3)) | add(box(0.03, 0.03, 0.3, z0=0, at=[(-0.14, -0.13, 0), (0.14, -0.13, 0), (-0.14, 0.13, 0), (0.14, 0.13, 0)])) \
+  | add(box(0.03, 0.03, 0.34, z0=0.3, at=[(-0.14, 0.13, 0), (0.14, 0.13, 0)])) | add(box(0.3, 0.025, 0.07, at=[(0, 0.13, 0.48), (0, 0.13, 0.6)])))
+loft_chair = _chair | rot(0, 0, 160) | move(1.4, 2.12, 0)
+
+# ---- the potting bench between them: trays, pots, a trowel; tools against the wall; the can
+loft_bench = wood(box(1.4, 0.5, 0.05, at=(0.25, 2.7, 0.78)) | add(box(0.05, 0.05, 0.76, z0=0, at=[(-0.42, 2.48, 0), (0.92, 2.48, 0), (-0.42, 2.92, 0), (0.92, 2.92, 0)])) \
+  | add(box(1.4, 0.45, 0.03, at=(0.25, 2.7, 0.22)))) \
+  | add(tin(box(0.42, 0.3, 0.06, at=[(-0.12, 2.68, 0.835), (0.36, 2.72, 0.835)]) | cut(box(0.39, 0.27, 0.06, at=[(-0.12, 2.68, 0.86), (0.36, 2.72, 0.86)])))) \
+  | add(soil(box(0.39, 0.27, 0.035, at=[(-0.12, 2.68, 0.825), (0.36, 2.72, 0.825)]))) \
+  | add(clay(cone(0.08, 0.1, 0.14, segs=16, at=[(0.78, 2.66, 0.875), (0.1, 2.7, 0.305), (0.42, 2.68, 0.305), (0.62, 2.64, 0.075)]))) \
+  | add(dry(cyl(0.004, 0.3, segs=4, rot=(12, -8, 0), at=[(0.78, 2.66, 1.0), (0.79, 2.68, 1.0)]) | add(cyl(0.004, 0.26, segs=4, rot=(-14, 10, 0), at=(0.76, 2.64, 0.98))))) \
+  | add(tin(box(0.05, 0.1, 0.008, rot=(0, 0, 25), at=(0.62, 2.55, 0.81))) | add(wood(cyl(0.012, 0.1, axis=y, segs=8, rot=(0, 0, 25), at=(0.58, 2.46, 0.815)))))
+loft_tools = wood(cyl(0.015, 1.5, segs=8, rot=(-9, 4, 0), at=[(1.04, 2.83, 0.75), (1.16, 2.86, 0.74)])) \
+  | add(iron(box(0.3, 0.03, 0.03, at=(1.1, 2.95, 1.49)) | add(box(0.014, 0.01, 0.09, at=[(0.98 + 0.04 * i, 2.94, 1.44) for i in range(7)])) | add(box(0.16, 0.012, 0.12, rot=(-60, 0, 0), at=(1.22, 2.98, 1.47)))))
+loft_can = tin(cyl(0.11, 0.24, segs=24, z0=0, at=(-0.28, 2.2, 0)) | add(tube([(-0.19, 2.2, 0.06), (-0.04, 2.2, 0.18), (0.06, 2.2, 0.32)], r=0.014, segs=8)) \
+  | add(cone(0.016, 0.04, 0.05, segs=12, rot=(0, 40, 0), at=(0.075, 2.2, 0.34))) | add(arc_tube(center=(-0.28, 2.2, 0.24), rx=0.09, rz=0.1, start=0, end=180, r=0.012)))
+
+# ---- a little round table of its own before the drawing of the seed: the capsule stands on it.
+# It stands out from the wall, on the line from the room's middle to the broken corner, so that
+# Pao, behind it, has the failing pane behind him.
+# It is low, a child's table: the capsule stands below Pao's eyes, and his face rises behind it.
+TX = 1.55; TY = 1.2; TH = 0.45      # the middle of the table, and how high its top is
+loft_stand = wood(cyl(0.2, 0.03, segs=32, z0=TH - 0.03, at=(TX, TY, 0)) | add(cyl(0.03, TH - 0.03, segs=12, z0=0, at=(TX, TY, 0))) \
+  | add(box(0.42, 0.05, 0.03, at=(TX, TY, 0.015))) | add(box(0.05, 0.42, 0.03, at=(TX, TY, 0.015))))
+
+# ---- the emergency locker, on the deck in its back corner: steel, a band of hazard stripes with
+# "EVA" in it, and a helmet drawn on its door and again on its side (the door hides one or the
+# other once it is open), so that anyone can tell what it holds
+LX = 0.6; LY = 1.36       # the middle of its floor
+LW = 1.05; LD = 0.92; LH = 1.6    # how wide, deep and tall it is: the helmet sits on its shelf, the pack under it; its top just clears the hatch's bolts
+SH = DZ + 0.62            # the top of its shelf
+_stripes = black(box(0.06, 0.03, 0.5, rot=(0, 45, 0), at=[(-0.6 + 0.12 * i, 0, 0) for i in range(5)]) | intersect(box(0.3, 0.1, 0.15, at=(-0.355, 0, 0)))) \
+  | add(black(box(0.06, 0.03, 0.5, rot=(0, 45, 0), at=[(0.12 + 0.12 * i, 0, 0) for i in range(5)]) | intersect(box(0.3, 0.1, 0.15, at=(0.355, 0, 0))))) \
+  | add(black(text3d("EVA", height=0.1, depth=0.01) | rot(90, 0, 0) | move(0, -0.005, 0)))
+# the helmet, drawn, and "EVA" under it: facing -y, its foot at z = 0
+_emblem = white(pipe(0.2, 0.165, 0.012, axis=y, segs=40, at=(0, 0, 0.55)) | add(box(0.3, 0.012, 0.045, at=(0, 0, 0.31))) | add(box(0.03, 0.012, 0.06, at=[(-0.135, 0, 0.345), (0.135, 0, 0.345)]))) \
+  | add(black(box(0.25, 0.14, 0.012) | bevel(vertical, 0.05, segs=4) | rot(90, 0, 0) | move(0, -0.002, 0.56))) \
+  | add(yellow(text3d("EVA", height=0.16, depth=0.012) | rot(90, 0, 0) | move(0, 0.005, 0)))
+loft_locker = steel(box(LW, LD, LH, z0=DZ, at=(LX, LY, 0)) | cut(box(LW - 0.06, LD, LH - 0.22, z0=DZ + 0.06, at=(LX, LY - 0.05, 0))) \
+  | add(box(LW - 0.06, LD - 0.06, 0.03, at=(LX, LY + 0.02, SH - 0.015)))) \
+  | add(yellow(box(LW - 0.02, 0.02, 0.15, at=(LX, LY - LD / 2 - 0.005, DZ + LH - 0.085)))) | add(_stripes | move(LX, LY - LD / 2 - 0.02, DZ + LH - 0.085)) \
+  | add(dark(box(0.12, 0.12, HZ - DZ - LH + 0.05, z0=DZ + LH, at=(LX, LY + 0.3, 0)))) \
+  | add(_emblem | rot(0, 0, -90) | move(LX - LW / 2 - 0.008, LY, DZ + 0.465))
+# The door hangs on the locker's +x edge (its hinge on the z axis here) and opens towards us.
+DW = LW - 0.05            # how wide the door is
+_ldoor = steel(box(DW, 0.03, LH - 0.23, z0=0, at=(-DW / 2, 0, 0))) | add(_emblem | move(-DW / 2, -0.02, 0.4)) \
+  | add(dark(box(0.04, 0.05, 0.22, at=(-DW + 0.08, -0.04, 0.72))))
+inst(_ldoor, at=(LX + LW / 2 - 0.025, LY - LD / 2 - 0.005, DZ + 0.065), rot=(0, 0, 0), name="loft_locker_door")
+
+# ---- under the crown: the airlock's throat up through it, and four alarm beacons round the hatch
+loft_throat = steel(pipe(1.07, 1.0, 0.82, segs=48, at=(0, 0, HZ + 0.44)) | add(pipe(1.32, 1.02, 0.06, segs=48, at=(0, 0, 4.66))))
+loft_beacon_bases = dark(cyl(0.1, 0.06, segs=20, at=[(1.175, 2.035, HZ - 0.03), (-2.035, 1.175, HZ - 0.03), (-1.175, -2.035, HZ - 0.03), (2.035, -1.175, HZ - 0.03)]) \
+  | add(torus(0.085, 0.006, segs=16, at=[(1.175, 2.035, HZ - 0.1), (-2.035, 1.175, HZ - 0.1), (-1.175, -2.035, HZ - 0.1), (2.035, -1.175, HZ - 0.1)])))
+def dome(px, py) = sphere(0.075, segs=20, at=(px, py, HZ - 0.06)) | cut(box(0.2, 0.2, 0.1, at=(px, py, HZ - 0.01)))
+loft_beacon_0 = dome(1.175, 2.035) | mat("loft_beacon_0", color=(0.5, 0.06, 0.04), emissive=(1.0, 0.12, 0.06), roughness=0.3)
+loft_beacon_1 = dome(-2.035, 1.175) | mat("loft_beacon_1", color=(0.5, 0.06, 0.04), emissive=(1.0, 0.12, 0.06), roughness=0.3)
+loft_beacon_2 = dome(-1.175, -2.035) | mat("loft_beacon_2", color=(0.5, 0.06, 0.04), emissive=(1.0, 0.12, 0.06), roughness=0.3)
+loft_beacon_3 = dome(2.035, -1.175) | mat("loft_beacon_3", color=(0.5, 0.06, 0.04), emissive=(1.0, 0.12, 0.06), roughness=0.3)
+
+# ---- the lantern's bracket, over the window outside (sets/loft.py hangs the lantern from it)
+HOOK = 2.555              # how high its hook is; it reaches out to y = -3.6, where the lantern hangs
+loft_bracket = iron(box(0.12, 0.025, 0.38, at=(0.075, -3.085, 2.5)) \
+  | add(tube(bezier([(0.07, -3.1, 2.42), (0.05, -3.3, 2.43), (0.02, -3.52, 2.52), (0.0, -3.6, HOOK + 0.02)], segs=14), r=0.016, segs=8)) \
+  | add(tube(bezier([(0.07, -3.1, 2.66), (0.05, -3.28, 2.68), (0.03, -3.4, 2.62), (0.02, -3.44, 2.5)], segs=12), r=0.011, segs=8)))
+
+# ---- the porch outside the door: a rail along each side, and the top of the ramp he climbed
+loft_porch = beam(box(0.09, 0.09, 1.0, z0=0, at=[(-3.25, -4.82, 0), (-3.25, -3.15, 0), (3.25, -4.82, 0), (3.25, -3.15, 0), (-0.95, -4.82, 0), (0.95, -4.82, 0)]) \
+  | add(box(0.06, 1.7, 0.07, at=[(-3.25, -3.98, 0.95), (3.25, -3.98, 0.95), (-3.25, -3.98, 0.5), (3.25, -3.98, 0.5)])) \
+  | add(box(2.3, 0.06, 0.07, at=[(-2.1, -4.82, 0.95), (2.1, -4.82, 0.95)]))) \
+  | add(plank(box(1.7, 0.19, 0.04, at=[(0, -5.0 - 0.2 * j, -0.09 - 0.09 * j) for j in range(8)])))
+
+# ---- the tree: its top limbs climb past the cabin and brace against the crown
+def prof(r) = [(r * (1 + 0.14 * sin(3 * 2 * pi * t / 10 + 0.5)) * cos(2 * pi * t / 10), r * (1 + 0.14 * sin(3 * 2 * pi * t / 10 + 0.5)) * sin(2 * pi * t / 10)) for t in range(10)]
+def limb(r, path, thin) = sweep(prof(r), path, scale_end=thin, twist=60)
+loft_limbs = bark(limb(0.55, bezier([(-3.9, 4.3, -5.0), (-4.0, 4.5, -1.0), (-4.3, 4.7, 1.5), (-4.6, 4.9, 3.0), (-4.8, 5.0, 4.25)], segs=24), 0.55) \
+  | add(limb(0.48, bezier([(4.1, -4.2, -5.0), (4.3, -4.5, -0.5), (4.5, -4.8, 2.0), (4.7, -5.0, 3.3), (4.8, -5.05, 4.25)], segs=24), 0.55)) \
+  | add(limb(0.42, bezier([(-4.3, -0.9, -5.0), (-4.6, -1.0, 0.5), (-5.4, -1.3, 2.6), (-6.2, -1.5, 3.7), (-6.6, -1.55, 4.3)], segs=24), 0.6)) \
+  | add(limb(0.2, bezier([(-4.2, 4.6, 1.2), (-3.4, 4.9, 2.2), (-2.8, 5.6, 2.8), (-2.4, 6.0, 3.1)], segs=14), 0.3)) \
+  | add(limb(0.18, bezier([(4.4, -4.7, 1.6), (3.5, -5.6, 2.3), (2.6, -6.0, 2.6), (2.0, -6.2, 2.7)], segs=14), 0.3)))

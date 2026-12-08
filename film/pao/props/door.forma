@@ -1,0 +1,58 @@
+# RECIPE (i): heavy blast door in a bunker wall, with a maintenance ramp.
+#   wall front face = plane y=0, wall body behind it (+Y). Everything "outside" is at -Y. Door sill at z=SILL.
+#   door  = modelled with its HINGE on the z axis (x from 0 to DW, front face at y=-DT) and placed with inst():
+#           the object 'blast_door' gets its origin on the hinge, so rotating it about Z in Blender swings it.
+#   ramp  = side profile (distance from wall, height) extruded and stood up with rot(90,0,0) | rot(0,0,-90)
+DW = 3.0; DH = 3.2; DT = 0.36       # door leaf width / height / thickness
+SILL = 1.0                          # floor level behind the door = top of the ramp
+RUN = 5.5; LAND = 1.4; RW = 3.4     # ramp run, landing depth, ramp width
+OPEN = 22                           # how far the door stands open (deg)
+def concrete(m) = m | mat("bunker_concrete", color=(0.46, 0.46, 0.44), roughness=0.95)
+def steel(m)    = m | mat("door_steel", color=(0.30, 0.33, 0.36), metallic=0.85, roughness=0.45)
+def dark(m)     = m | mat("door_dark", color=(0.07, 0.07, 0.08), metallic=0.5, roughness=0.6)
+def yellow(m)   = m | mat("hazard_yellow", color=(0.92, 0.70, 0.05), roughness=0.6)
+
+# --- wall: slab with the doorway cut out, panel grooves (batch cut), dark interior behind
+wall = concrete(box(10, 1.0, 6.0, z0=0, at=(0, 0.5, 0)) \
+  | cut(box(DW, 1.4, DH, z0=SILL, at=(0, 0.5, 0))) \
+  | cut(box(10.2, 0.05, 0.04, at=[(0, 0, 1.0 + 1.25 * i) for i in range(4)])) \
+  | cut(box(0.04, 0.05, 6.2, at=[(-4 + 2 * i, 0, 3) for i in range(5)])))
+_interior = box(DW + 2, 0.2, DH + 1, z0=SILL - 0.5, at=(0, 1.2, 0)) | mat("void_black", color=(0.01, 0.01, 0.012), roughness=1.0)
+# --- steel frame around the opening, two hinge barrels on the left jamb
+door_frame = steel(box(DW + 0.6, 0.3, DH + 0.6, at=(0, -0.05, SILL + DH / 2)) | cut(box(DW, 0.5, DH, at=(0, -0.05, SILL + DH / 2))) | bevel(sharp, 0.02) \
+  | add(cyl(0.11, 0.6, segs=16, at=[(-DW / 2 - 0.02, -0.26, SILL + 0.6), (-DW / 2 - 0.02, -0.26, SILL + DH - 0.6)])))
+# --- the door leaf, hinge on the z axis
+_slab   = steel(box(DW, DT, DH, at=(DW / 2, -DT / 2, DH / 2)) | bevel(all, 0.03))
+_border = steel(box(DW - 0.2, 0.06, 0.16, at=[(DW / 2, -DT - 0.02, 0.2), (DW / 2, -DT - 0.02, DH - 0.2)]) | add(box(0.16, 0.06, DH - 0.2, at=[(0.18, -DT - 0.02, DH / 2), (DW - 0.18, -DT - 0.02, DH / 2)])))
+_ribs   = steel(box(DW - 0.5, 0.08, 0.12, at=[(DW / 2, -DT - 0.03, 1.05), (DW / 2, -DT - 0.03, 2.3)]))
+_bars   = dark(box(DW - 0.3, 0.05, 0.08, at=(DW / 2, -DT - 0.03, 1.68)) | add(box(0.08, 0.05, DH - 0.5, at=(DW / 2, -DT - 0.03, DH / 2))))
+# hand wheel: torus stood up to face -Y, three spokes, hub
+_wheel  = yellow(torus(0.34, 0.035, segs=32) | add(cyl(0.022, 0.68, axis=x, segs=8)) | add(cyl(0.022, 0.68, axis=x, segs=8) | rot(0, 0, 60)) | add(cyl(0.022, 0.68, axis=x, segs=8) | rot(0, 0, 120)) \
+  | rot(90, 0, 0) | move(DW / 2, -DT - 0.16, 1.68)) | add(dark(cyl(0.07, 0.2, axis=y, segs=16, at=(DW / 2, -DT - 0.1, 1.68))))
+# rivets: one batch add
+_rivets = steel(sphere(0.028, segs=8, at=[(0.18 + (DW - 0.36) * i / 9, -DT - 0.05, 0.2) for i in range(10)]) \
+  | add(sphere(0.028, segs=8, at=[(0.18 + (DW - 0.36) * i / 9, -DT - 0.05, DH - 0.2) for i in range(10)])) \
+  | add(sphere(0.028, segs=8, at=[(0.18, -DT - 0.05, 0.5 + (DH - 1.0) * i / 7) for i in range(8)])) \
+  | add(sphere(0.028, segs=8, at=[(DW - 0.18, -DT - 0.05, 0.5 + (DH - 1.0) * i / 7) for i in range(8)])))
+# hazard band: diagonal slats clipped to a strip (stripes are geometry: there are no textures here)
+_band   = dark(box(DW - 0.5, 0.012, 0.3, at=(DW / 2, -DT - 0.006, 0.55)))
+_stripes = yellow(box(0.13, 0.016, 0.7, rot=(0, 45, 0), at=[(0.3 + 0.27 * i, -DT - 0.012, 0.55) for i in range(10)]) | intersect(box(DW - 0.5, 0.1, 0.3, at=(DW / 2, -DT, 0.55))))
+_door = _slab | add(_border) | add(_ribs) | add(_bars) | add(_wheel) | add(_rivets) | add(_band) | add(_stripes)
+inst(_door, at=(-DW / 2, -0.06, SILL), rot=(0, 0, -OPEN), group="bunker", name="blast_door")
+# --- sign and warning lamp over the door
+door_sign = yellow(text3d("CRYO VAULT 3", height=0.34, depth=0.03) | rot(90, 0, 0) | move(0, 0, SILL + DH + 0.75))
+door_lamp = sphere(0.14, segs=16, at=(0, -0.12, SILL + DH + 1.45)) | intersect(box(1, 0.5, 1, at=(0, -0.25, SILL + DH + 1.45))) \
+  | mat("warning_lamp", color=(0.3, 0.02, 0.02), emissive=(1.0, 0.12, 0.05), emissive_strength=12)
+door_lamp_base = dark(cyl(0.2, 0.06, axis=y, segs=20, at=(0, -0.03, SILL + DH + 1.45)))
+# --- ramp: wedge + landing, kerbs, anti-slip ribs (instanced), handrail
+def side(m) = m | rot(90, 0, 0) | rot(0, 0, -90)          # profile x -> world -Y (away from the wall), profile y -> world Z
+ramp = concrete(side(extrude2d([(0, 0), (LAND + RUN, 0), (LAND, SILL), (0, SILL)], -RW / 2, RW / 2)) \
+  | add(side(extrude2d([(0, 0), (LAND + RUN, 0), (LAND + RUN, 0.12), (LAND, SILL + 0.12), (0, SILL + 0.12)], -0.09, 0.09)) | move(RW / 2 - 0.09, 0, 0)) \
+  | add(side(extrude2d([(0, 0), (LAND + RUN, 0), (LAND + RUN, 0.12), (LAND, SILL + 0.12), (0, SILL + 0.12)], -0.09, 0.09)) | move(-RW / 2 + 0.09, 0, 0)))
+SLOPE = deg(atan(SILL / RUN))
+_rib = dark(box(RW - 0.5, 0.05, 0.02))
+inst(_rib, at=[(0, -LAND - RUN * (i + 0.5) / 18, SILL * (1 - (i + 0.5) / 18) + 0.008) for i in range(18)], rot=[(SLOPE, 0, 0) for i in range(18)], group="bunker/ramp", name="ramp_rib")
+ramp_rail = yellow(tube([(RW / 2 - 0.09, -0.15, SILL + 1.0), (RW / 2 - 0.09, -LAND, SILL + 1.0), (RW / 2 - 0.09, -LAND - RUN, 1.0), (RW / 2 - 0.09, -LAND - RUN, 0.05)], r=0.03, segs=10) \
+  | add(cyl(0.025, 1.0, segs=8, z0=0, at=[(RW / 2 - 0.09, -LAND - RUN * i / 4, SILL * (1 - i / 4)) for i in range(4)])) \
+  | add(cyl(0.025, 1.0, segs=8, z0=SILL, at=(RW / 2 - 0.09, -0.15, 0))))
+_ground = concrete(box(12, 9, 0.2, z0=-0.2, at=(0, -3.5, 0)))

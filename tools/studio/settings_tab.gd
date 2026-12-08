@@ -21,6 +21,11 @@ extends ScrollContainer
 ## [br]- [b]Reminders and calendar[/b]: the one switch for every reminder ([Reminders]), and a
 ##   button that opens the window with the calendar ([RemindersView]). Not there when the build
 ##   leaves reminders out.
+## [br]- [b]Sounds[/b]: the switch for the sounds ([Sounds]), how loud they are, the usual sound
+##   of a reminder, of a timer and of a break, each with a "Play" button, and the player's own
+##   sound files: the folder they are read from (choose another, go back to the usual one, scan
+##   it again, open it) and the files in it (add, play, and in the usual folder remove). Only
+##   where sounds are offered ([method Sounds.offered]).
 ## [br]- [b]On the desktop[/b]: always on top, click-through, the floor's height, the taskbar,
 ##   starting when the user logs in (computers only).
 ## [br]- [b]Language[/b]: the language the app is shown in ([Labels]).
@@ -73,6 +78,22 @@ var _break_status: Label
 # The Timers card's choices: how long a stretch of focus is, and a break (null without the card).
 var _focus: OptionButton
 var _rest: OptionButton
+# The Sounds card (all null or empty without it): how loud, the usual sound of each kind of thing
+# (see Sounds.KINDS), and the user's own sounds.
+var _volume: OptionButton
+var _usual_sounds := {}  # kind -> its OptionButton
+var _usual_ids := {}  # kind -> what each of that list's items stands for
+var _shown_usual := {}  # kind -> what that list was last filled with
+var _own_sound_list: ItemList
+var _own_sound_files := PackedStringArray()  # the file each of _own_sound_list's items stands for
+var _sound_status: Label
+var _sound_folder: Label  # the folder the user's own sounds are read from
+var _sound_folder_gone: Label  # says so while a folder they chose is not there
+var _choose_sound_folder: Button  # (null on a phone and on the web)
+var _usual_sound_folder: Button  # (shown only while another folder is chosen)
+var _remove_sound: Button  # (not shown in a folder the user chose: nothing is deleted from it)
+var _sound_chosen_note: Label  # says whose the files are, while a folder the user chose is in use
+var _own_player: Sounds  # this page's own player of sounds, where no mates are about
 var _own_moves := {}  # buddy id -> its own dances and actions, as [id, name] pairs (see _own_moves_of)
 var _achievement_count: Label
 var _achievement_list: VBoxContainer
@@ -175,6 +196,8 @@ func _build() -> void:
 		_build_reminders(left)
 	if not desktop:
 		_build_phone(left)
+	if Sounds.offered():
+		_build_sounds(left)
 
 	if desktop:
 		var window := StudioUI.card(left, Labels.text("settings.window"))
@@ -187,9 +210,6 @@ func _build() -> void:
 		_floor.value_changed.connect(_on_floor_changed)
 		StudioUI.field(window, Labels.text("settings.floor_height"), _floor, 150, 110)
 		window.add_child(StudioUI.note(Labels.text("settings.floor_note")))
-		if TrayIcon.shown:
-			_add_switch(window, "ghost", "menu.ghost")
-			window.add_child(StudioUI.note(Labels.text("settings.ghost_note")))
 		if FullscreenWatch.supported():
 			_add_switch(window, "pause_for_fullscreen", "settings.pause_for_fullscreen")
 			window.add_child(StudioUI.note(Labels.text("settings.pause_note")))
@@ -273,6 +293,11 @@ func _build() -> void:
 	_status = StudioUI.note("")
 	saving.add_child(_status)
 
+	if not desktop:
+		# On a phone the page is scrolled with a finger, which its cards, switches and drop-downs
+		# used to keep to themselves. (On a computer the mouse wheel scrolls it, as before.)
+		StudioUI.let_fingers_scroll(self)
+
 
 ## The Petting and treats card: a switch for each of the features the player can switch off that
 ## this build has (see [method Features.player_switches]), each with a note on how it is used.
@@ -307,6 +332,8 @@ static func _group_of(id: String) -> String:
 		return "toys"
 	if id == "reminders":
 		return "reminders"  # (a card of its own: see _build_reminders)
+	if id == "sounds":
+		return "sounds"  # (and so have the sounds: see _build_sounds)
 	if DESKTOP.has(id):
 		return "desktop"
 	return ""
@@ -365,6 +392,213 @@ func _quit() -> void:
 		app.quit()
 	elif _studio.has_signal("close_requested"):
 		_studio.close_requested.emit()
+
+
+## The Sounds card: the switch, how loud, the usual sound of each kind of thing the build has
+## that plays one, and the user's own sound files ([Sounds]): the folder they are read from,
+## with buttons to choose another one ([method set_sounds_folder]), to go back to the usual one,
+## to read the folder again ([method scan_sounds]) and to open it; the files in it; and buttons
+## to add one, to play the one picked and (in the usual folder only) to remove it.
+func _build_sounds(column: Container) -> void:
+	var card := StudioUI.card(column, Labels.text("settings.sounds_title"))
+	_add_switch(card, "sounds", "settings.sounds")
+	card.add_child(StudioUI.note(Labels.text("settings.sounds_note")))
+	_volume = OptionButton.new()
+	for percent: int in Sounds.VOLUMES:
+		_volume.add_item(Labels.text("settings.sound_volume_value", {"percent": percent}))
+	_volume.item_selected.connect(func(index: int) -> void:
+		if not _loading and index >= 0 and index < Sounds.VOLUMES.size():
+			_settings.sound_volume = Sounds.VOLUMES[index]
+			_changed("sound_volume"))
+	StudioUI.field(card, Labels.text("settings.sound_volume"), _volume, 190, 110)
+	for kind in Sounds.kinds_in_build():
+		var list := OptionButton.new()
+		list.fit_to_longest_item = false
+		list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.item_selected.connect(_on_usual_sound_selected.bind(kind))
+		var row := HBoxContainer.new()
+		row.add_child(list)
+		row.add_child(StudioUI.button(Labels.text("settings.sound_play"), func() -> void: try_sound(Sounds.USUAL, kind)))
+		StudioUI.field(card, Labels.text("settings.sound_%s" % kind), row, 190, 110)
+		_usual_sounds[kind] = list
+
+	card.add_child(StudioUI.heading(Labels.text("settings.sound_own")))
+	card.add_child(StudioUI.label(Labels.text("settings.sound_folder"), true))
+	_sound_folder = StudioUI.path_label(card)
+	_sound_folder_gone = StudioUI.note("")
+	card.add_child(_sound_folder_gone)
+	var folder_buttons := StudioUI.button_row(card)
+	if Platform.can_pick_files() and not Platform.is_mobile() and not Platform.in_browser():
+		# (Only where there are folders of the user's own to choose from: not on a phone or the web.)
+		_choose_sound_folder = StudioUI.button(Labels.text("settings.sound_choose_folder"), func() -> void:
+			StudioUI.pick(self, Labels.text("settings.sound_choose_folder_title"), FileDialog.FILE_MODE_OPEN_DIR,
+				PackedStringArray(), func(paths: PackedStringArray) -> void:
+					if not paths.is_empty():
+						set_sounds_folder(paths[0])))
+		folder_buttons.add_child(_choose_sound_folder)
+	_usual_sound_folder = StudioUI.button(Labels.text("settings.usual_folder"), func() -> void: set_sounds_folder(""))
+	folder_buttons.add_child(_usual_sound_folder)
+	folder_buttons.add_child(StudioUI.button(Labels.text("settings.sound_scan"), scan_sounds))
+	if Platform.can_open_folders():
+		folder_buttons.add_child(StudioUI.button(Labels.text("settings.open_folder"), func() -> void:
+			_say_problem(Platform.open_folder(Sounds.folder_in_use()))))
+	_own_sound_list = ItemList.new()
+	_own_sound_list.custom_minimum_size = Vector2(0, 80)
+	_own_sound_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.add_child(_own_sound_list)
+	var buttons := StudioUI.button_row(card)
+	if Platform.can_pick_files():
+		buttons.add_child(StudioUI.button(Labels.text("settings.sound_add"), func() -> void:
+			StudioUI.pick(self, Labels.text("settings.sound_add_title"), FileDialog.FILE_MODE_OPEN_FILE,
+				PackedStringArray(["*.wav, *.ogg, *.mp3 ; %s ; audio/*" % Labels.text("settings.sound_file_kind")]),
+				func(paths: PackedStringArray) -> void:
+					if not paths.is_empty():
+						add_sound(paths[0]))))
+	buttons.add_child(StudioUI.button(Labels.text("settings.sound_play"), func() -> void:
+		if _picked_sound() != "":
+			try_sound(Sounds.OWN + _picked_sound())))
+	_remove_sound = StudioUI.button(Labels.text("remind.remove"), func() -> void:
+		if _picked_sound() != "":
+			remove_sound(_picked_sound()))
+	buttons.add_child(_remove_sound)
+	_sound_status = StudioUI.note("")
+	card.add_child(_sound_status)
+	_sound_chosen_note = StudioUI.note(Labels.text("settings.sound_chosen_note"))
+	card.add_child(_sound_chosen_note)
+	@warning_ignore("integer_division")
+	card.add_child(StudioUI.note(Labels.text("settings.sound_own_note",
+		{"megabytes": Sounds.MOST_FILE_BYTES / (1024 * 1024), "seconds": roundi(SoundHelper.MOST_SECONDS)})))
+
+
+## What plays the page's sounds: the app's own player, or one of the page's own where Buddy
+## Studio runs without the mates.
+func sound_player() -> Sounds:
+	var app := _app()
+	if app != null:
+		return app.sound_player()
+	if _own_player == null:
+		_own_player = Sounds.new()
+		add_child(_own_player)
+	_own_player.settings = _settings
+	return _own_player
+
+
+## A "Play" button: plays [param choice] as a thing of the kind [param kind] would, whether sounds
+## are switched on or not.
+func try_sound(choice: String, kind: String = "reminder") -> void:
+	sound_player().try_out(choice, kind)
+
+
+## Reads the user's own sounds from [param folder] from now on ("" = the usual folder, beside
+## the settings), and says how many are in it. A folder that is not there, or a path that cannot
+## be one, is not taken: the page says so, and nothing changes. Nothing is copied or moved: the
+## sounds in the folder that was in use stay where they are.
+func set_sounds_folder(folder: String) -> void:
+	var wanted := Sounds.checked_folder(folder)
+	if folder != "" and (wanted == "" or not DirAccess.dir_exists_absolute(wanted)):
+		_sound_status.text = Labels.text("settings.sound_folder_problem")
+		return
+	_settings.sounds_folder = wanted
+	Sounds.chosen = wanted
+	Log.info("The user's own sounds are now read from %s" % ("a folder they chose" if wanted != "" else "the usual folder"))
+	_say_problem(_settings.save())  # (and the lists of sounds elsewhere show what is in it)
+	_studio.settings_changed.emit("sounds_folder")
+	_show_saving()
+	_show_sounds()
+	_sound_status.text = Labels.text("settings.sound_scanned", {"count": Sounds.own_files().size()})
+
+
+## "Scan again": reads the folder of the user's own sounds again, so that a file put into it by
+## hand (or taken out of it) shows here and in every list of sounds, and says how many are in it.
+func scan_sounds() -> void:
+	_show_sounds()
+	_settings.changed.emit()  # (the lists of sounds elsewhere are filled in again)
+	_sound_status.text = Labels.text("settings.sound_scanned", {"count": Sounds.own_files().size()})
+
+
+## Adds the sound file at [param path] to the user's own, and says how it went. (In a folder the
+## user chose, a different file of the same name is never replaced: see [method Sounds.add_file].)
+func add_sound(path: String) -> void:
+	var result := Sounds.add_file(path, Platform.content_name(path) if path.begins_with("content://") else "")
+	if result["problem"] != "":
+		@warning_ignore("integer_division")
+		_sound_status.text = Labels.text("settings.sound_problem_%s" % result["problem"],
+			{"megabytes": Sounds.MOST_FILE_BYTES / (1024 * 1024)})
+	else:
+		_sound_status.text = Labels.text("settings.sound_added", {"name": Sounds.shown_name(result["choice"])})
+		Log.info("A sound was added")
+	_show_sounds()
+	if result["problem"] == "":
+		_settings.changed.emit()  # (the lists of sounds elsewhere offer it from now on)
+		_own_sound_list.select(maxi(0, _own_sound_files.find(str(result["choice"]).substr(Sounds.OWN.length()))))
+
+
+## Removes the user's own sound in the file called [param name]. What played it plays the usual
+## sound from now on. (Not in a folder the user chose: nothing is ever deleted from it.)
+func remove_sound(name: String) -> void:
+	if Sounds.remove_file(name):
+		_sound_status.text = Labels.text("settings.sound_removed", {"name": name.get_basename()})
+		Log.info("A sound was removed")
+		_settings.changed.emit()  # (the lists of sounds elsewhere no longer offer it)
+	_show_sounds()
+
+
+func _picked_sound() -> String:
+	var picked := _own_sound_list.get_selected_items()
+	return _own_sound_files[picked[0]] if not picked.is_empty() and picked[0] < _own_sound_files.size() else ""
+
+
+func _on_usual_sound_selected(index: int, kind: String) -> void:
+	var ids: PackedStringArray = _usual_ids.get(kind, PackedStringArray())
+	if _loading or index < 0 or index >= ids.size():
+		return
+	_settings.set("%s_sound" % kind, ids[index])
+	_changed("%s_sound" % kind)
+
+
+## Fills in the Sounds card: how loud, each usual sound, the folder the user's own are read
+## from, and the user's own. (A list is only filled in again when what it offers or what is
+## chosen has changed: one that is open would close under the pointer.)
+func _show_sounds() -> void:
+	if _volume == null:
+		return  # (there is no card)
+	var was_loading := _loading
+	_loading = true
+	# (Where Buddy Studio runs without the mates, nothing else keeps this in step.)
+	Sounds.chosen = _settings.sounds_folder
+	StudioUI.show_path(_sound_folder, ProjectSettings.globalize_path(Sounds.folder_in_use()))
+	_sound_folder_gone.visible = Sounds.chosen_gone()
+	_sound_folder_gone.text = Labels.text("settings.sound_folder_gone", {"path": Sounds.chosen}) if Sounds.chosen_gone() else ""
+	_usual_sound_folder.visible = _settings.sounds_folder != ""
+	_remove_sound.visible = not Sounds.in_chosen_folder()
+	_sound_chosen_note.visible = Sounds.in_chosen_folder()
+	_volume.select(_nearest(Sounds.VOLUMES, _settings.sound_volume))
+	var files := Sounds.own_files()
+	for kind: String in _usual_sounds.keys():
+		var chosen := str(_settings.get("%s_sound" % kind))
+		var choices := Sounds.choices(chosen)
+		if _shown_usual.get(kind) == [choices, chosen]:
+			continue
+		_shown_usual[kind] = [choices, chosen]
+		var list: OptionButton = _usual_sounds[kind]
+		var ids := PackedStringArray()
+		list.clear()
+		for choice: Array in choices:
+			ids.append(choice[0])
+			list.add_item(choice[1])
+		list.select(maxi(0, ids.find(chosen)))
+		_usual_ids[kind] = ids
+	if files != _own_sound_files or _own_sound_list.item_count != files.size():
+		var picked := _picked_sound()
+		_own_sound_files = files
+		_own_sound_list.clear()
+		for file in files:
+			_own_sound_list.add_item(file.get_basename())
+			_own_sound_list.set_item_tooltip(_own_sound_list.item_count - 1, file)
+		if files.has(picked):
+			_own_sound_list.select(files.find(picked))
+	_loading = was_loading
 
 
 ## The Break reminders card: one buddy's reminder at a time, picked at the top.
@@ -482,6 +716,7 @@ func _show_settings() -> void:
 		_floor.value = _settings.floor_height
 	_language.select(maxi(0, _language_codes.find(_settings.language)))
 	_refresh_breaks()
+	_show_sounds()
 	if _focus != null:
 		_focus.select(maxi(0, Timers.FOCUS_MINUTES.find(_settings.focus_minutes)))
 		_rest.select(maxi(0, Timers.BREAK_MINUTES.find(_settings.focus_break_minutes)))

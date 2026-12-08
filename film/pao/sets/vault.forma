@@ -1,0 +1,130 @@
+# The vault: a concrete and steel bunker under the dome's valley, where the cryo-pods stand.
+# Lengths are metres; x is to our right, y away from us, z up. The floor is z = 0 and its middle
+# is the origin. The blast door (props/door.forma) is set into the far wall by sets/vault.py, and
+# the pods (props/cryopod.forma) are stood on the floor by it too: neither is in this file.
+# The pods stand in two columns, at x = -PX and x = PX, with an aisle between them that runs from
+# Pao's pod, at its head by the near wall, to the ramp up to the door.
+HX = 8.0; HY = 6.0; HZ = 4.5        # half as wide, half as deep, and how high the room is
+DW = 3.0; DH = 3.2; SILL = 1.0      # the doorway in the far wall: as wide and as high as the door, its sill this far up
+RW = 3.2; LAND = 1.0; RUN = 3.2     # the ramp up to it: how wide, how deep its landing, how long its slope
+PX = 3.4                            # the columns of pods, and the mains that feed them, either side of the aisle
+MZ = HZ - 0.5                       # how high the mains run
+SLOPE = deg(atan(SILL / RUN))
+def concrete(m) = m | mat("vault_concrete", color=(0.40, 0.41, 0.40), roughness=0.95)
+def floor_(m)   = m | mat("vault_floor", color=(0.30, 0.31, 0.32), roughness=0.85)
+def steel(m)    = m | mat("vault_steel", color=(0.36, 0.39, 0.43), metallic=0.8, roughness=0.5)
+def dark(m)     = m | mat("vault_dark", color=(0.06, 0.065, 0.075), metallic=0.5, roughness=0.6)
+def rust(m)     = m | mat("vault_rust", color=(0.42, 0.27, 0.17), metallic=0.4, roughness=0.8)
+def bark(m)     = m | mat("vault_root", color=(0.36, 0.30, 0.25), roughness=0.95)
+def soil(m)     = m | mat("vault_soil", color=(0.13, 0.11, 0.10), roughness=1.0)
+def ice(m)      = m | mat("vault_ice", color=(0.78, 0.88, 0.95), roughness=0.08)
+
+# ---- the room: floor, walls, ceiling
+# The floor is cast in slabs (the joints are one batch cut each way) and has a drain down the left of the aisle.
+vault_floor = floor_(box(2 * HX + 2, 2 * HY + 3, 0.5, at=(0, 0.5, -0.25)) \
+  | cut(box(2 * HX, 0.035, 0.03, at=[(0, -4 + 2 * i, 0) for i in range(5)])) \
+  | cut(box(0.035, 2 * HY, 0.03, at=[(-6 + 2 * i, 0, 0) for i in range(7)]))) \
+  | cut(dark(box(0.5, 7.2, 0.6, at=(-1.75, -2.0, 0))))
+# The far wall is as thick as the door's own wall, and has the doorway in it, lined with steel.
+# The walls keep the lines of the boards they were cast against. The near wall is a part of its own.
+vault_walls = concrete(box(0.6, 2 * HY + 2, HZ + 0.6, z0=-0.1, at=[(-HX - 0.3, 0.2, 0), (HX + 0.3, 0.2, 0)]) \
+  | add(box(2 * HX + 1.2, 1.0, HZ + 0.6, z0=-0.1, at=(0, HY + 0.5, 0)) | cut(steel(box(DW, 1.4, DH, z0=SILL, at=(0, HY + 0.5, 0))))) \
+  | cut(box(0.04, 2 * HY, 0.03, at=[(-HX, 0, 1.5), (-HX, 0, 3.0), (HX, 0, 1.5), (HX, 0, 3.0)])) \
+  | cut(box(2 * HX, 0.04, 0.03, at=[(0, HY, 3.0), (-5.8, HY, 1.5), (5.8, HY, 1.5)])))
+vault_wall_near = concrete(box(2 * HX + 1.2, 0.6, HZ + 0.6, z0=-0.1, at=(0, -HY - 0.3, 0)) | cut(box(2 * HX, 0.04, 0.03, at=[(0, -HY, 1.5), (0, -HY, 3.0)])))
+# Ribs: a pilaster every two metres, and a beam across the ceiling from each pair of them.
+_hole = extrude2d([(-8.2, 6.2), (-8.2, 3.6), (-7.1, 3.3), (-6.1, 3.8), (-5.4, 4.9), (-5.7, 6.2)], HZ - 0.6, HZ + 0.7)
+vault_ribs = concrete(box(0.3, 0.5, HZ, z0=0, at=[(-HX + 0.15, -5 + 2 * i, 0) for i in range(6)]) \
+  | add(box(0.3, 0.5, HZ, z0=0, at=[(HX - 0.15, -5 + 2 * i, 0) for i in range(6)])) \
+  | add(box(0.5, 0.3, HZ, z0=0, at=[(-7, HY - 0.15, 0), (-5, HY - 0.15, 0), (-3, HY - 0.15, 0), (3, HY - 0.15, 0), (5, HY - 0.15, 0), (7, HY - 0.15, 0)])))
+vault_ribs_near = concrete(box(0.5, 0.3, HZ, z0=0, at=[(-7 + 2 * i, -HY + 0.15, 0) for i in range(8)]))
+vault_beams = concrete(box(2 * HX, 0.5, 0.4, at=[(0, -5 + 2 * i, HZ - 0.2) for i in range(6)]) | cut(_hole))
+vault_ceiling = concrete(box(2 * HX + 1.2, 2 * HY + 3, 0.5, z0=HZ, at=(0, 0.5, 0)) | cut(_hole))
+
+# ---- the corner the tree broke into: earth above the hole, rubble under it, and dead roots
+vault_earth = soil(box(4.4, 4.2, 1.2, z0=HZ + 0.3, at=(-6.6, 4.8, 0)) \
+  | add(sphere(0.9, segs=16) | scale(1.3, 1.0, 0.5) | move(-6.8, 4.9, HZ + 0.25)))
+vault_rubble = concrete(box(0.9, 0.6, 0.3, rot=(12, 8, 30), at=(-6.6, 4.2, 0.22)) \
+  | add(box(0.6, 0.5, 0.25, rot=(-20, 14, 70), at=(-5.7, 4.9, 0.2))) \
+  | add(box(1.1, 0.7, 0.3, rot=(30, -10, 15), at=(-7.0, 5.2, 0.4))) \
+  | add(box(0.4, 0.35, 0.2, rot=(40, 25, 50), at=(-5.3, 3.9, 0.12))) \
+  | add(box(0.5, 0.3, 0.22, rot=(-15, 35, 110), at=(-6.2, 3.4, 0.14))) \
+  | add(box(0.3, 0.3, 0.18, rot=(25, 40, 20), at=(-4.9, 4.7, 0.1))) \
+  | add(box(0.7, 0.45, 0.28, rot=(8, -22, 140), at=(-7.4, 3.9, 0.2))))
+vault_heap = soil(sphere(1.5, segs=20) | scale(1.15, 1.0, 0.33) | move(-6.8, 4.9, 0) | intersect(box(6, 6, 2, z0=0, at=(-6.4, 5, 0))))
+# A root is a lumpy round shape swept along a curve, thinning and twisting as it goes. They come
+# down through the hole, and crawl along the floor and the walls, round the pods and not into them.
+def prof(r) = [(r * (1 + 0.16 * sin(3 * 2 * pi * t / 10 + 0.5)) * cos(2 * pi * t / 10), r * (1 + 0.16 * sin(3 * 2 * pi * t / 10 + 0.5)) * sin(2 * pi * t / 10)) for t in range(10)]
+def root(r, path, thin) = sweep(prof(r), path, scale_end=thin, twist=70)
+vault_roots = bark(root(0.30, bezier([(-7.0, 5.1, 5.3), (-6.9, 4.9, 3.6), (-7.3, 4.2, 2.0), (-6.8, 3.4, 0.5), (-5.9, 1.6, 0.12), (-6.2, -0.4, 0.1)], segs=22), 0.22) \
+  | add(root(0.22, bezier([(-6.3, 5.3, 5.3), (-6.1, 5.5, 3.4), (-5.6, 5.4, 1.6), (-4.8, 5.4, 0.4), (-3.4, 5.5, 0.1), (-2.2, 5.6, 0.08)], segs=20), 0.2)) \
+  | add(root(0.18, bezier([(-7.3, 4.4, 5.3), (-7.6, 3.9, 3.8), (-7.6, 2.6, 2.6), (-7.65, 1.2, 2.2), (-7.6, -0.4, 1.4)], segs=18), 0.15)) \
+  | add(root(0.14, bezier([(-6.4, 4.3, 5.2), (-6.0, 3.9, 4.0), (-5.5, 3.6, 3.4), (-5.0, 3.4, 2.4), (-4.9, 3.3, 1.9)], segs=14), 0.12)) \
+  | add(root(0.10, bezier([(-6.8, 5.6, 5.2), (-6.5, 5.7, 4.1), (-6.0, 5.8, 3.3), (-4.8, 5.85, 3.0), (-3.6, 5.8, 2.5)], segs=14), 0.12)) \
+  | add(root(0.07, bezier([(-6.0, 4.6, 5.2), (-5.8, 4.5, 4.2), (-5.9, 4.4, 3.4), (-5.7, 4.3, 2.7)], segs=10), 0.1)) \
+  | add(root(0.06, bezier([(-7.2, 5.5, 5.2), (-7.3, 5.4, 4.3), (-7.1, 5.5, 3.6), (-7.2, 5.3, 3.0)], segs=10), 0.1)) \
+  | add(root(0.05, bezier([(-6.5, 3.8, 5.1), (-6.4, 3.7, 4.4), (-6.6, 3.8, 3.9)], segs=8), 0.1)))
+# Water came in with the roots, ran down the wall and froze: a sheet of ice on the floor, and drips.
+vault_ice = ice(extrude2d([((1 + 0.25 * sin(3 * 2 * pi * t / 36 + 0.4) + 0.12 * sin(7 * 2 * pi * t / 36 + 1.9)) * cos(2 * pi * t / 36) * 1.3 - 5.6, (1 + 0.25 * sin(3 * 2 * pi * t / 36 + 0.4) + 0.12 * sin(7 * 2 * pi * t / 36 + 1.9)) * sin(2 * pi * t / 36) * 2.2 + 2.0) for t in range(36)], 0.0, 0.012) \
+  | add(cone(0.004, 0.03, 0.5, segs=6, at=[(-7.62, 0.9, HZ - 0.6), (-7.6, 2.3, HZ - 0.55), (-7.65, -0.1, 2.05)], rot=(180, 0, 0))))
+
+# ---- pipes, a cable tray, tanks and a dead cabinet along the walls; the mains over the pods
+QX = -HX + 0.55                     # the pipes on the left wall
+vault_pipes = steel(cyl(0.13, 9.4, axis=y, segs=20, at=(QX, -1.3, 3.3)) | add(cyl(0.08, 9.6, axis=y, segs=16, at=(QX - 0.05, -1.2, 3.72))) \
+  | add(cyl(0.17, 0.07, axis=y, segs=20, at=[(QX, -5 + 2 * i, 3.3) for i in range(5)])) \
+  | add(cyl(0.10, 3.3, segs=16, z0=0, at=(QX, -2.0, 0))) | add(cyl(0.14, 0.06, segs=16, at=[(QX, -2.0, 0.5), (QX, -2.0, 2.2)])) \
+  | add(cyl(0.07, 3.3, segs=12, z0=0, at=(QX, 0.9, 0))))
+vault_valve = rust(torus(0.2, 0.025, segs=20) | add(cyl(0.016, 0.4, axis=x, segs=8)) | add(cyl(0.016, 0.4, axis=y, segs=8)) | rot(0, 90, 0) | move(QX + 0.22, -2.0, 1.25)) \
+  | add(dark(cyl(0.035, 0.24, axis=x, segs=10, at=(QX + 0.11, -2.0, 1.25))))
+vault_tanks = steel(cyl(0.55, 2.4, segs=28, z0=0.12, at=[(QX + 0.35, -5.0, 0), (QX + 0.35, -3.7, 0)]) \
+  | add(sphere(0.55, segs=28, at=[(QX + 0.35, -5.0, 2.52), (QX + 0.35, -3.7, 2.52)]))) \
+  | add(dark(cyl(0.57, 0.08, segs=28, at=[(QX + 0.35, -5.0, 0.7), (QX + 0.35, -5.0, 2.0), (QX + 0.35, -3.7, 0.7), (QX + 0.35, -3.7, 2.0)])))
+TX = HX - 0.5                       # the tray on the right wall
+vault_tray = steel(box(0.5, 2 * HY - 0.2, 0.03, at=(TX, 0, 3.55)) | add(box(0.03, 2 * HY - 0.2, 0.1, at=[(TX - 0.25, 0, 3.6), (TX + 0.22, 0, 3.6)])) \
+  | add(box(0.5, 0.06, 0.3, at=[(TX, -5 + 2 * i, 3.4) for i in range(6)])))
+vault_cables = dark(tube(bezier([(TX - 0.1, -5.9, 3.62), (TX - 0.1, -2, 3.6), (TX - 0.05, 2, 3.63), (TX - 0.1, 5.9, 3.6)], segs=12), r=0.03, segs=8) \
+  | add(tube(bezier([(TX + 0.05, -5.9, 3.62), (TX + 0.08, -1, 3.61), (TX + 0.05, 3, 3.6), (TX + 0.06, 5.9, 3.62)], segs=12), r=0.04, segs=8)) \
+  | add(tube(bezier([(TX - 0.18, -5.9, 3.6), (TX - 0.2, -3.2, 3.6), (TX - 0.3, -2.2, 3.3), (TX - 0.32, -1.6, 2.1), (TX - 0.5, -1.4, 1.2)], segs=16), r=0.025, segs=8)) \
+  | add(tube(bezier([(TX - 0.2, 5.9, 3.6), (TX - 0.22, 3.4, 3.55), (TX - 0.36, 2.6, 2.9), (TX - 0.3, 2.3, 2.2)], segs=14), r=0.022, segs=8)))
+vault_cabinet = steel(box(0.55, 1.5, 1.9, z0=0, at=(HX - 0.6, -3.4, 0)) | bevel(vertical, 0.03) | cut(dark(box(0.06, 1.1, 0.5, at=(HX - 0.87, -3.4, 1.45))))) \
+  | add(dark(box(0.04, 1.3, 0.05, at=(HX - 0.88, -3.4, 1.05))))
+# The mains run under the beams, over each column of pods and over the aisle; each pod's feed rises to one.
+vault_mains = steel(cyl(0.09, 11.6, axis=y, segs=16, at=[(-PX, 0, MZ), (PX, 0, MZ), (0, 0, MZ)]) \
+  | add(cyl(0.125, 0.07, axis=y, segs=16, at=[(-PX, -4 + 2 * i, MZ) for i in range(5)])) | add(cyl(0.125, 0.07, axis=y, segs=16, at=[(PX, -4 + 2 * i, MZ) for i in range(5)])) \
+  | add(cyl(0.125, 0.07, axis=y, segs=16, at=[(0, -4 + 2 * i, MZ) for i in range(5)])) \
+  | add(box(PX * 2 + 0.3, 0.06, 0.06, at=[(0, -5.3, MZ + 0.1), (0, 5.3, MZ + 0.1)])))
+
+# ---- the lamps: six dead ones hung over the aisles (one has come down at one end), and the emergency lamp by the door
+_lamp = dark(box(0.34, 1.4, 0.1) | add(cyl(0.012, 0.62, segs=6, at=[(0, -0.5, 0.36), (0, 0.5, 0.36)]))) \
+  | add(box(0.26, 1.3, 0.03, at=(0, 0, -0.06)) | mat("vault_lamp_dead", color=(0.50, 0.53, 0.56), roughness=0.4))
+inst(_lamp, at=[(-1.7, -4, 3.42), (1.7, -4, 3.42), (-1.7, 0, 3.42), (-1.7, 4, 3.42), (1.7, 4, 3.42)], name="vault_lamp")
+_fallen = dark(box(0.34, 1.4, 0.1, at=(0, -0.7, 0)) | add(cyl(0.012, 0.62, segs=6, at=(0, -0.2, 0.36)))) \
+  | add(box(0.26, 1.3, 0.03, at=(0, -0.7, -0.06)) | mat("vault_lamp_dead", color=(0.50, 0.53, 0.56), roughness=0.4))
+inst(_fallen, at=(1.7, 0.5, 3.42), rot=(-38, 0, 6), name="vault_lamp_fallen")
+EX = 2.55; EZ = 3.25                # where the emergency lamp is on the far wall
+vault_emergency = dark(box(0.34, 0.1, 0.42, at=(EX, HY - 0.05, EZ)) | bevel(vertical, 0.03) \
+  | add(box(0.3, 0.2, 0.02, at=[(EX, HY - 0.16, EZ - 0.14), (EX, HY - 0.16, EZ), (EX, HY - 0.16, EZ + 0.14)])) \
+  | add(box(0.02, 0.2, 0.34, at=[(EX - 0.14, HY - 0.16, EZ), (EX + 0.14, HY - 0.16, EZ)])))
+vault_amber = sphere(0.12, segs=16) | scale(1, 0.9, 1.25) | move(EX, HY - 0.13, EZ) | mat("vault_amber", color=(0.3, 0.12, 0.02), emissive=(1.0, 0.55, 0.15), emissive_strength=6)
+
+# ---- the ramp up to the door: rusted plate, kerbs, ribs against slipping, a handrail (the left one has gone)
+def side(m) = m | rot(90, 0, 0) | rot(0, 0, -90)          # a side view stood up: its x runs towards us from the wall, its y is up
+vault_ramp = rust(side(extrude2d([(0, 0), (LAND + RUN, 0), (LAND, SILL), (0, SILL)], -RW / 2, RW / 2)) \
+  | add(side(extrude2d([(0, 0), (LAND + RUN + 0.05, 0), (LAND + RUN + 0.05, 0.1), (LAND, SILL + 0.1), (0, SILL + 0.1)], -0.05, 0.05)) | move(RW / 2 - 0.05, 0, 0)) \
+  | add(side(extrude2d([(0, 0), (LAND + RUN + 0.05, 0), (LAND + RUN + 0.05, 0.1), (LAND, SILL + 0.1), (0, SILL + 0.1)], -0.05, 0.05)) | move(-RW / 2 + 0.05, 0, 0)) | move(0, HY, 0))
+_rib = dark(box(RW - 0.3, 0.05, 0.022))
+inst(_rib, at=[(0, HY - LAND - RUN * (i + 0.5) / 14, SILL * (1 - (i + 0.5) / 14) + 0.009) for i in range(14)], rot=[(SLOPE, 0, 0) for i in range(14)], name="vault_ramp_rib")
+vault_rail = rust(tube([(RW / 2 - 0.05, HY - 0.1, SILL + 1.0), (RW / 2 - 0.05, HY - LAND, SILL + 1.0), (RW / 2 - 0.05, HY - LAND - RUN, 1.0), (RW / 2 - 0.05, HY - LAND - RUN - 0.25, 0.75), (RW / 2 - 0.05, HY - LAND - RUN - 0.25, 0.05)], r=0.03, segs=8) \
+  | add(tube([(RW / 2 - 0.05, HY - 0.1, SILL + 0.5), (RW / 2 - 0.05, HY - LAND, SILL + 0.5), (RW / 2 - 0.05, HY - LAND - RUN, 0.5)], r=0.02, segs=8)) \
+  | add(cyl(0.025, 1.0, segs=8, z0=0, at=[(RW / 2 - 0.05, HY - LAND - RUN * i / 3, SILL * (1 - i / 3)) for i in range(4)])) \
+  | add(cyl(0.025, 1.0, segs=8, z0=SILL, at=(RW / 2 - 0.05, HY - 0.1, 0))))
+vault_rail_stub = rust(cyl(0.025, 1.0, segs=8, z0=SILL, at=(-RW / 2 + 0.05, HY - 0.1, 0)) | add(cyl(0.025, 0.62, segs=8, z0=SILL, at=(-RW / 2 + 0.05, HY - LAND, 0))) \
+  | add(tube([(-RW / 2 + 0.05, HY - 0.1, SILL + 1.0), (-RW / 2 + 0.05, HY - LAND + 0.2, SILL + 1.0), (-RW / 2 + 0.02, HY - LAND - 0.25, SILL + 0.7)], r=0.03, segs=8)))
+# A steel casing round the doorway, on the room's side.
+vault_portal = steel(box(DW + 0.7, 0.18, DH + 0.35, at=(0, HY - 0.09, SILL + DH / 2 + 0.175)) | cut(box(DW, 0.5, DH + 0.01, at=(0, HY - 0.09, SILL + DH / 2 - 0.005))) \
+  | add(sphere(0.035, segs=8, at=[(-DW / 2 - 0.18, HY - 0.19, SILL + 0.3 + 0.52 * i) for i in range(6)])) | add(sphere(0.035, segs=8, at=[(DW / 2 + 0.18, HY - 0.19, SILL + 0.3 + 0.52 * i) for i in range(6)])) \
+  | add(sphere(0.035, segs=8, at=[(-1.4 + 0.56 * i, HY - 0.19, SILL + DH + 0.18) for i in range(6)])))
+
+# ---- the drain's grating
+vault_grate = dark(box(0.5, 0.03, 0.022, at=[(-1.75, -5.52 + 0.1 * i, -0.012) for i in range(72)]) | add(box(0.03, 7.2, 0.03, at=[(-2.0, -2.0, -0.015), (-1.5, -2.0, -0.015)])))
+vault_drain_pipe = steel(cyl(0.1, 7.2, axis=y, segs=12, at=(-1.75, -2.0, -0.17)))

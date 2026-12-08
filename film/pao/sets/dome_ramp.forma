@@ -1,0 +1,53 @@
+# Sanctuary Dome-04: the spiral plank ramp round the great tree, from the valley floor to the fork,
+# and the platform round the trunk where it arrives.
+# The ramp's middle runs along a helix: up from Z0 to Z1 in TURNS turns, starting at the azimuth TH0
+# (towards the grove and the door), its inner edge just clear of the bark, round the trunk's own
+# middle (which leans: dome_tree.forma). This file has what runs the whole way (the stringers under
+# the planks and the rope handrails) and the shapes of the planks, posts and brackets, which dome.py
+# lays evenly along the same helix (its RAMP numbers). KEEP H, THE RADIUS LAW AND THESE NUMBERS THE
+# SAME AS IN dome_tree.forma AND dome.py.
+# Lengths are metres; the origin is the foot of the tree, on the valley floor.
+H = 42            # the trunk's height (dome_tree.forma)
+Z0 = 0.55         # the height of the first plank's middle
+Z1 = 24.3         # and of the last, where the platform is
+TURNS = 2.5       # how many times it goes round the trunk
+TH0 = -120        # the azimuth it starts at, in degrees from +x (anticlockwise seen from above)
+W = 2.0           # how wide it is
+# The helix: s from 0 to 1 along it, d metres out from its inner edge, dz above the planks' middles.
+# The inner edge is 1.38 times the trunk's radius (dome_tree.forma's rf) and 0.2 m more, which clears
+# its buttresses; the middle of the trunk leans as dome_tree.forma's lx and ly say. One flat macro
+# (each macro called in a list costs one call an element, of 2048).
+def hp(s, d, dz) = (1.3 * sin(pi * (Z0 + (Z1 - Z0) * s) / H) + (1.38 * (1.7 + 1.9 * (1 - (Z0 + (Z1 - Z0) * s) / H) + 4.2 / (1 + ((Z0 + (Z1 - Z0) * s) / 2.6) * ((Z0 + (Z1 - Z0) * s) / 2.6))) + 0.2 + d) * cos(rad(TH0 + 360 * TURNS * s)), -0.9 * sin(2 * pi * (Z0 + (Z1 - Z0) * s) / H) + (1.38 * (1.7 + 1.9 * (1 - (Z0 + (Z1 - Z0) * s) / H) + 4.2 / (1 + ((Z0 + (Z1 - Z0) * s) / 2.6) * ((Z0 + (Z1 - Z0) * s) / 2.6))) + 0.2 + d) * sin(rad(TH0 + 360 * TURNS * s)), Z0 + (Z1 - Z0) * s + dz)
+
+def wood(m)  = m | mat("ramp_beam", color=(0.33, 0.25, 0.17), roughness=0.92)
+def plank(m) = m | mat("ramp_plank", color=(0.50, 0.40, 0.29), roughness=0.9)
+def rope(m)  = m | mat("ramp_rope", color=(0.55, 0.47, 0.34), roughness=1.0)
+def iron(m)  = m | mat("ramp_iron", color=(0.16, 0.14, 0.13), metallic=0.8, roughness=0.6)
+
+# What runs the whole way: two beams under the planks, a rope handrail on the outer edge, and a
+# lower rope. 200 places each (a path may have 256).
+ramp_stringers = wood(sweep([(-0.07, -0.1), (0.07, -0.1), (0.07, 0.1), (-0.07, 0.1)], [hp(i / 199, 0.3, -0.15) for i in range(200)])
+  | add(sweep([(-0.07, -0.1), (0.07, -0.1), (0.07, 0.1), (-0.07, 0.1)], [hp(i / 199, W - 0.3, -0.15) for i in range(200)])))
+ramp_ropes = rope(tube([hp(i / 199, W - 0.06, 1.0) for i in range(200)], r=0.035, segs=8)
+  | add(tube([hp(i / 199, W - 0.06, 0.5) for i in range(200)], r=0.022, segs=6)))
+
+# The shapes dome.py lays along the helix, each about its own middle (a plank's long side runs out
+# from the trunk), and the posts and brackets with their foot at the origin.
+ramp_plank = plank(box(W, 0.4, 0.07) | bevel(vertical, 0.02))
+ramp_post = wood(cyl(0.05, 1.18, segs=8, z0=-0.12))
+ramp_bracket = wood(box(W + 0.7, 0.14, 0.16, at=(-0.25, 0, -0.3)) | add(box(W * 1.05, 0.1, 0.1, rot=(0, -34, 0), at=(-0.3, 0, -0.95))))
+
+# The fork platform: where the ramp arrives (at the azimuth 60), a deck round the trunk on its +y
+# side, round to where the hero bridge leaves (at 100: dome.py's BRIDGES) and to the cabin on it
+# (dome_cabins.forma). Its boards are wedges, laid round the trunk's middle at that height. Its rail
+# has a gap for the bridge, and stops where the ramp comes up.
+PX = 1.3 * sin(pi * Z1 / H); PY = -0.9 * sin(2 * pi * Z1 / H)       # the trunk's middle at Z1
+PR0 = 3.0; PR1 = 7.0                                               # the deck, from the bark out to its edge
+_board = plank(extrude2d([(PR0, -0.1), (PR1, -0.23), (PR1, 0.23), (PR0, 0.1)], -0.07, 0) | flat())
+inst(_board, at=[(PX, PY, Z1 + 0.035) for k in range(33)], rot=[(0, 0, 61 + 4.0 * k + 0.6 * sin(k * 3.7)) for k in range(33)], group="fork", name="fork_board")
+_joist = wood(box(PR1 - PR0 + 0.6, 0.16, 0.22, at=((PR0 + PR1) / 2, 0, -0.15)) | add(box(4.4, 0.12, 0.12, rot=(0, -38, 0), at=(PR0 + 1.7, 0, -1.45))))
+inst(_joist, at=[(PX, PY, Z1) for k in range(6)], rot=[(0, 0, 66 + 23.5 * k) for k in range(6)], group="fork", name="fork_joist")
+def rim(a) = (PX + (PR1 - 0.1) * cos(rad(a)), PY + (PR1 - 0.1) * sin(rad(a)), Z1 + 1.0)
+fork_rail = rope(tube([rim(66 + 26 * i / 15) for i in range(16)], r=0.035, segs=8) | add(tube([rim(108 + 82 * i / 39) for i in range(40)], r=0.035, segs=8)))
+def post_at(a) = (PX + (PR1 - 0.1) * cos(rad(a)), PY + (PR1 - 0.1) * sin(rad(a)), 0)
+fork_posts = wood(cyl(0.06, 1.2, segs=8, z0=Z1 - 0.1, at=[post_at(66 + 13 * k) for k in range(3)]) | add(cyl(0.06, 1.2, segs=8, z0=Z1 - 0.1, at=[post_at(108 + 13 * k) for k in range(7)])))

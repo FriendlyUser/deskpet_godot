@@ -15,6 +15,9 @@ var _passed := 0
 var _failed := 0
 var _frames_run := 0
 var _fit_form: Control  # see _start_text_fit()
+var _phone_screen: SubViewport  # see _start_swiping_settings()
+var _reminders_screen: SubViewport  # see _start_swiping_reminders()
+var _pinch_screen: SubViewport  # see _start_pinching_reminders()
 ## Counts the script errors while the checks run (see the last check, in _end_run).
 var _script_errors := ScriptErrorCounter.new()
 # The time the perching checks' clock reads (see _perch_run).
@@ -161,7 +164,9 @@ func _initialize() -> void:
 	_test_user_files()
 	_test_hardening()
 	_test_frame_rate()
-	_test_sound()
+	_test_sounds()
+	_test_custom_colours()
+	_test_sounds_folder()
 	_test_godot_48()
 	_test_mobile_builds()
 	_test_achievements()
@@ -169,7 +174,9 @@ func _initialize() -> void:
 	_test_petting_and_treats()
 	_test_toys()
 	_test_hats_and_colours()
+	_test_hat_sway()
 	_test_gestures()
+	_test_menu_layout()
 	_test_steam()
 	_test_autostart()
 	_test_desktop()
@@ -178,6 +185,7 @@ func _initialize() -> void:
 	_test_resting_stage()
 	_test_desktop_stage()
 	_test_aside_for_games()
+	_test_note_keeps_its_clicks()
 	_test_drawing_in_one_go()
 	_test_drawing_on_the_canvas()
 	_test_drawn_in_place()
@@ -222,14 +230,25 @@ func _process(_delta: float) -> bool:
 		_test_settings_page_fixes()
 		_test_settings_options()
 		_test_race_in_the_app()
+		_test_reminders_on_a_phone()
 		_test_features_on_the_settings_page()
 		_test_reminders()
+		_test_sounds_in_the_app()
+		_test_colour_picker_in_the_app()
+		_test_sounds_folder_in_the_app()
+		_test_phone_notifications()
 		_test_looks_on_the_settings_page()
 		_start_text_fit()
+		_start_swiping_settings()
+		_start_swiping_reminders()
+		_start_pinching_reminders()
 		_watch_what_is_left()
 	if _frames_run < 4:
 		return false
 	_finish_text_fit()
+	_finish_swiping_settings()
+	_finish_swiping_reminders()
+	_finish_pinching_reminders()
 	_leave_nothing_behind()
 	_end_run()
 	return true
@@ -3073,10 +3092,10 @@ func _test_timers() -> void:
 	_check(timers.of(brain) == null and stage.view.timer == null and not stage.view.shows_timer(), "Cancel the timer: it goes, and its chip")
 	var texts := _menu_texts(stage)
 	var idle := _submenu_texts(stage, Labels.text("menu.timer"))
-	_check(texts.find("Timer") == texts.find("Remind me to take breaks") + 1 and idle == PackedStringArray(["1 minute",
+	_check(texts.find("Timer") == texts.find("Reminders and calendar...") + 1 and idle == PackedStringArray(["1 minute",
 		"3 minutes", "5 minutes", "10 minutes", "15 minutes", "20 minutes", "25 minutes", "30 minutes", "45 minutes", "60 minutes",
 		"", "Tea (4 minutes)", "Pasta (10 minutes)", "Power nap (20 minutes)", "", "Focus session (25 + 5 minutes)"]),
-		"Timer comes after Remind me to take breaks, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
+		"Timer comes with the reminders, at the top of the menu, with 1 minute to an hour, three timers for something and a focus session: %s" % [idle])
 
 	# Counting is resting: a minute with a timer costs no more drawing than one without, as the chip
 	# is drawn along with the mate's own frames. (The mate is woken before the second minute: awake for
@@ -3969,7 +3988,7 @@ func _test_reminder_book() -> void:
 		and ReminderBook.checked({"id": "../x", "kind": "timer", "title": "x", "minutes": 5, "due": 1}) == null
 		and ReminderBook.checked({"id": "r1", "kind": "song", "title": "x"}) == null
 		and ReminderBook.checked({"id": "r1", "kind": "date", "title": " A\nB ", "at": 5.0, "repeat": "hourly", "link": "file:///x"})
-			== {"id": "r1", "kind": "date", "title": "A B", "on": true, "link": "", "at": 5, "repeat": "none", "made": 5},
+			== {"id": "r1", "kind": "date", "title": "A B", "on": true, "link": "", "colour": "gold", "sound": "", "at": 5, "repeat": "none", "made": 5},
 		"what is read back from the file is made safe")
 
 	# A timer that rings once.
@@ -4177,6 +4196,234 @@ func _test_reminder_book() -> void:
 	Labels.use_language("en")
 	_check(japanese == "12月14日（月）" and ReminderText.day(IcsReader.at(2026, 12, 14, 9, 0), now) == "Mon 14 December", "and in the language the app is shown in: %s" % japanese)
 	ReminderText.forget()
+
+
+## A pretend phone for [PhoneNotifications]: it keeps what it is handed, and counts what it is asked.
+class PretendPhone:
+	extends RefCounted
+	## Whether notifications may be shown, and what [method schedule] answers ("" for done).
+	var may := true
+	var refuses := ""
+	## What is waiting to be shown: the notification's number -> [when, title, text, channel].
+	var waiting := {}
+	var asks := 0
+	var cancels := 0
+	var cleared := 0
+
+	func allowed() -> bool:
+		return may
+
+	func ask() -> void:
+		asks += 1
+
+	func schedule(id: int, when: Dictionary, title: String, text: String, channel: String) -> String:
+		if refuses != "":
+			return refuses
+		waiting[id] = [when, title, text, channel]
+		return ""
+
+	func cancel_all() -> int:
+		var count := waiting.size()
+		waiting.clear()
+		cancels += 1
+		return count
+
+	func clear_shown() -> void:
+		cleared += 1
+
+
+## Reminders as notifications on a phone ([PhoneNotifications]): what is handed to the phone as the
+## app goes out of sight, what is taken back as it returns, what a mate says then, and when the
+## user is asked for their leave. With a pretend phone: the real one is tried on an emulated
+## phone by the everyday build (.github/android/smoke.sh).
+func _test_phone_notifications() -> void:
+	print("Reminders as notifications on a phone")
+	# ---- What is handed over ----------------------------------------------------------------------
+	var day := IcsReader.DAY
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	var book := ReminderBook.new()
+	book.persist = false
+	book.clock_bias = 3600
+	book.add_timer("Tea", 10, false, noon)
+	book.add_timer("Water", 30, true, noon)
+	book.add_date("Dentist", noon + day + 3600, "none", noon)
+	book.add_date("Pills", noon + 7200, "daily", noon)
+	book.add_date("Far off", noon + 8 * day, "none", noon)
+	var off: Dictionary = book.add_date("Switched off", noon + 5000, "none", noon)
+	book.set_on(off["id"], false, noon)
+	book.add_date("Due already", noon - 600, "none", noon - 3600)
+	var plan := PhoneNotifications.plan(book, noon)
+	var titles := PackedStringArray()
+	var ids := {}
+	var in_order := true
+	for i in range(plan.size()):
+		titles.append(str(plan[i]["title"]))
+		ids[int(plan[i]["id"])] = true
+		in_order = in_order and (i == 0 or int(plan[i - 1]["due"]) <= int(plan[i]["due"]))
+	_check(plan.size() == 10 and titles.count("Pills") == 7 and titles.slice(0, 3) == PackedStringArray(["Tea", "Water", "Pills"])
+		and titles.has("Dentist") and not titles.has("Far off") and not titles.has("Switched off") and not titles.has("Due already")
+		and in_order and ids.size() == 10 and int(plan[0]["due"]) == noon + 600 and plan[0]["kind"] == ReminderBook.KIND_TIMER,
+		"what comes due in the next %d days is handed to the phone, earliest first, each with a number of its own: not what is due already, switched off, or further off (%s)"
+			% [PhoneNotifications.DAYS, titles])
+	var same := PhoneNotifications.plan(book, noon + 60)
+	_check(same.size() == 10 and int(same[0]["id"]) == int(plan[0]["id"]) and int(same[9]["id"]) == int(plan[9]["id"])
+		and int(plan[0]["id"]) > 0 and int(plan[0]["id"]) < (1 << 31),
+		"a reminder has the same number every time, one Android can keep")
+	# What was answered is not; what was put off is, at the time it was put off to.
+	var pills: Dictionary = {}
+	var dentist: Dictionary = {}
+	for one in book.occurrences(noon, noon + 8 * day):
+		if one["title"] == "Pills" and pills.is_empty():
+			pills = one
+		elif one["title"] == "Dentist":
+			dentist = one
+	book.handled[pills["key"]] = int(pills["due"])
+	book.snooze(dentist, noon, 15)
+	plan = PhoneNotifications.plan(book, noon)
+	var put_off := -1
+	for entry: Dictionary in plan:
+		if entry["title"] == "Dentist":
+			put_off = int(entry["due"])
+	_check(plan.size() == 9 and put_off == noon + 900,
+		"what was answered is left out, and what was put off comes at the time it was put off to (%d of 9, %d s on)" % [plan.size(), put_off - noon])
+	for i in range(60):
+		book.add_date("Many %d" % i, noon + 100 + i, "none", noon)
+	var many := PhoneNotifications.plan(book, noon)
+	_check(many.size() == PhoneNotifications.MOST and many[0]["title"] == "Many 0" and PhoneNotifications.plan(null, noon).is_empty(),
+		"the nearest %d at most" % PhoneNotifications.MOST)
+
+	# ---- Out of sight, and back -----------------------------------------------------------------
+	var app := BuddyDesktopApp.new()
+	app.library.scan()
+	app.conductor = Conductor.new(app.clock)
+	app.settings.persist = false
+	app.settings.wander = false
+	app.settings.auto_dance = false
+	app.settings.auto_actions = false
+	app.achievements = Achievements.new()
+	app.achievements.persist = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(200.0, stage.brain.floor_y)
+	var keeper := app.reminders()
+	var now := ReminderBook.now()
+	var phone := PretendPhone.new()
+	var notes := PhoneNotifications.new()
+	notes.app = app
+	notes.file = ""
+	_check(notes.backend == null, "on a computer there is nothing to show notifications with")
+	notes.gone()
+	notes.back()
+	notes.look()
+	_check(notes.planned.is_empty() and not notes.asked, "and going out of sight and coming back do nothing")
+	notes.backend = phone
+	keeper.book.add_timer("Stretch", 20, true, now)
+	keeper.book.add_date("Call home", now + 3 * 3600, "none", now)
+	notes.gone()
+	var stretch: Array = []
+	for id: int in phone.waiting:
+		if phone.waiting[id][1] == "Stretch":
+			stretch = phone.waiting[id]
+	var at := IcsReader.parts(now + 1200)
+	_check(phone.waiting.size() == 2 and notes.planned.size() == 2 and phone.cancels == 1 and stretch.size() == 4
+		and stretch[0]["hour"] == at["hour"] and stretch[0]["minute"] == at["minute"] and stretch[0]["day"] == at["day"]
+		and stretch[2] == "Tap, and a buddy tells you." and stretch[3] == "Reminders",
+		"as the app goes out of sight, each is handed to the phone with its time on the phone's clock, its title, and a line to tap (%s)" % [stretch])
+	notes.gone()
+	_check(phone.waiting.size() == 2 and phone.cancels == 2, "handed over again, they take the place of the last lot")
+	notes.back()
+	_check(phone.waiting.is_empty() and phone.cancels == 3 and phone.cleared == 1 and notes.planned.is_empty(),
+		"as it comes back, they are taken back and the notifications that are up are taken down: a mate says them from here")
+	notes.look()
+	_check(stage.get("_waiting_notes").is_empty() and keeper.showing.is_empty(), "with nothing come due meanwhile, nothing is said")
+	app.settings.reminders = false
+	notes.gone()
+	_check(phone.waiting.is_empty() and notes.planned.is_empty(), "with reminders switched off, nothing is handed over")
+	app.settings.reminders = true
+	phone.refuses = "no alarms"
+	notes.gone()
+	_check(notes.planned.is_empty(), "nor is what the phone refuses counted as handed over")
+	phone.refuses = ""
+
+	# ---- What a mate says after a tap -------------------------------------------------------------
+	# An hour passed out of sight, and the app was closed meanwhile: it starts afresh. The date is
+	# due and the book says so; the timer that repeats starts counting again, and would not be said.
+	notes.gone()
+	var handed := notes.planned.duplicate(true)
+	keeper.book.reminders[0]["due"] = now - keeper.book.clock_bias - 600      # (the timer came due ten minutes ago)
+	keeper.book.reminders[1]["at"] = now - 300                                # (and the date five minutes ago)
+	for entry: Dictionary in handed:
+		entry["due"] = now - (600 if entry["kind"] == ReminderBook.KIND_TIMER else 300)
+		if entry["kind"] == ReminderBook.KIND_TIMER:
+			entry["key"] = "%s@%d" % [keeper.book.reminders[0]["id"], int(keeper.book.reminders[0]["due"])]
+		else:
+			entry["key"] = "%s@%d" % [keeper.book.reminders[1]["id"], int(keeper.book.reminders[1]["at"])]
+	notes.planned = handed
+	keeper.set("_was_on", false)  # (as when the app has just started: see Reminders.tick)
+	notes.back()
+	notes.look()
+	var waiting_notes: Array = stage.get("_waiting_notes")
+	_check(not keeper.showing.is_empty() and keeper.showing["title"] == "Call home" and waiting_notes.size() == 1
+		and waiting_notes[0][0] == "While you were away" and str(waiting_notes[0][1]).begins_with("Stretch (")
+		and int(keeper.book.reminders[0]["due"]) > now - keeper.book.clock_bias,
+		"back after a tap with the app closed meanwhile: the date that came due is held up as ever, and the timer that repeats, which starts counting afresh, is said in a note all the same (%s)"
+			% [waiting_notes])
+	notes.look()
+	_check((stage.get("_waiting_notes") as Array).size() == 1, "once")
+	keeper.answer("done")
+	(stage.get("_waiting_notes") as Array).clear()
+
+	# ---- Asking the user's leave ----------------------------------------------------------------
+	for reminder in keeper.book.reminders.duplicate():
+		keeper.book.remove(reminder["id"])
+	phone.may = false
+	notes.look()
+	_check(phone.asks == 0 and not notes.asked, "with no reminder to notify of, the user is not asked for leave to show notifications")
+	keeper.book.add_timer("Soon", 5, false, ReminderBook.now())
+	notes.look()
+	notes.look()
+	keeper.book.add_timer("Later", 50, false, ReminderBook.now())
+	notes.look()
+	_check(phone.asks == 1 and notes.asked, "with the first one there is, they are asked: once")
+	var allowed := PretendPhone.new()
+	var fresh := PhoneNotifications.new()
+	fresh.app = app
+	fresh.file = ""
+	fresh.backend = allowed
+	fresh.look()
+	_check(allowed.asks == 0 and not fresh.asked, "and not at all where notifications are allowed already")
+	fresh.free()
+	notes.free()
+	keeper.answer("done")
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+	# ---- The build ------------------------------------------------------------------------------
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	var android := ""
+	for section in presets.get_sections():
+		if presets.get_value(section, "platform", "") == "Android":
+			android = section
+	_check(android != "" and presets.get_value(android + ".options", "gradle_build/use_gradle_build", false) == true
+		and presets.get_value(android + ".options", "permissions/post_notifications", false) == true
+		and FileAccess.file_exists("res://addons/phone_notify.aar"),
+		"the Android app is built with Godot's Gradle build, which takes in the notification library, and asks leave to show notifications")
+	var manifest := FileAccess.get_file_as_string("res://native/phone_notify/AndroidManifest.xml")
+	var java := FileAccess.get_file_as_string("res://native/phone_notify/src/com/friendlyuser/buddynotify/Notify.java")
+	_check(manifest.contains("com.friendlyuser.buddynotify.NotifyReceiver") and manifest.count("android:exported=\"false\"") == 2
+		and not manifest.contains("uses-permission") and java.contains("package com.friendlyuser.buddynotify;")
+		and PhoneNotifications.AndroidBackend.LIBRARY == "com.friendlyuser.buddynotify.Notify" and java.contains("public static String schedule(int id, int year, int month, int day, int hour, int minute, int second,")
+		and java.contains("setAndAllowWhileIdle") and not java.contains("setExact"),
+		"the library is the one the app asks for by name, nothing of it can be reached by another app, and it asks for no permission of its own nor for exact alarms")
 
 
 func _test_reminders() -> void:
@@ -4447,21 +4694,67 @@ func _test_reminders() -> void:
 	keeper.tick(noon + 1846)
 	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SIT and not stage.brain.is_dancing() and not stage.brain.is_acting(),
 		"out of the box it hops")
+	var hops_repeated := keeper.moves_repeated
+	DesktopInfo.fake = {"input": 1.0}
+	for i in range(5):
+		keeper.tick(noon + 1846)
+	_check(keeper.moves_repeated == hops_repeated and not stage.brain.is_dancing() and not keeper.showing.is_empty(),
+		"once: a hop is not done over and over while the note is left unanswered")
+	DesktopInfo.fake = {}
 	keeper.answer("done", noon + 1846)
 	book.set_options({"act": MateBrain.ACT_DANCE})
 	book.add_timer("A dance", 1, false, noon + 1788)
 	DesktopInfo.fake = {"input": BreakReminders.AWAY_SECONDS + 1.0}
 	keeper.tick(noon + 1848)
 	_check(keeper._stage == stage and stage.brain.is_dancing(), "or dances, if that is chosen")
+	var repeated := keeper.moves_repeated
 	stage.brain.stop_dance()
 	keeper.tick(noon + 1849)
-	_check(not stage.brain.is_dancing(), "once, as the note opens")
+	_check(not stage.brain.is_dancing() and keeper.moves_repeated == repeated,
+		"once, as the note opens, while the user is away from the computer: it does not dance on to an empty room")
 	DesktopInfo.fake = {"input": 1.0}
 	keeper.tick(noon + 1850)
-	_check(stage.brain.is_dancing(), "and again when the user is back from being away")
-	DesktopInfo.fake = {}
+	_check(stage.brain.is_dancing() and keeper.moves_repeated == repeated + 1, "and again when the user is back from being away")
+	# Left unanswered, it dances again each time its dance is over, and is left alone while it dances.
+	keeper.tick(noon + 1850)
+	keeper.tick(noon + 1851)
+	var while_dancing := keeper.moves_repeated
+	var rounds := 0
+	for i in range(3):
+		stage.brain.stop_dance()  # (its dance is over)
+		keeper.tick(noon + 1852 + i)
+		rounds += 1 if stage.brain.is_dancing() and keeper.moves_repeated == repeated + 2 + i else 0
+	_check(while_dancing == repeated + 1 and rounds == 3 and not keeper.showing.is_empty(),
+		"left unanswered, it dances again each time its dance is over (3 times here), and is not asked again while it dances")
+	# Where the system cannot say whether the user is there, it dances on all the same.
+	DesktopInfo.fake = {"input": -1.0}
 	stage.brain.stop_dance()
-	keeper.answer("done", noon + 1850)
+	keeper.tick(noon + 1856)
+	_check(stage.brain.is_dancing() and keeper.moves_repeated == repeated + 5, "where nothing says whether the user is away, it dances on")
+	# A mate sent to nap, or picked up, is left to it; back on its feet it dances again.
+	DesktopInfo.fake = {"input": 1.0}
+	stage.brain.stop_dance()
+	stage.brain.sleep(30.0)
+	keeper.tick(noon + 1857)
+	var napping := stage.brain.state == MateBrain.State.SLEEP and keeper.moves_repeated == repeated + 5
+	stage.brain.wake()
+	stage.brain.begin_drag()
+	keeper.tick(noon + 1858)
+	var carried := stage.brain.state == MateBrain.State.DRAG and keeper.moves_repeated == repeated + 5
+	stage.brain.place(200.0, stage.brain.floor_y)
+	stage.brain.wake()
+	keeper.tick(noon + 1859)
+	_check(napping and carried and stage.brain.is_dancing() and keeper.moves_repeated == repeated + 6,
+		"a mate sent to nap or picked up meanwhile is left to it, and dances again once it is standing (%s, %s, %s)"
+			% [napping, carried, MateBrain.State.keys()[stage.brain.state]])
+	# Answered: no more.
+	stage.brain.stop_dance()
+	keeper.answer("done", noon + 1860)
+	keeper.tick(noon + 1861)
+	keeper.tick(noon + 1862)
+	_check(keeper.showing.is_empty() and not stage.brain.is_dancing() and keeper.moves_repeated == repeated + 6,
+		"once the note is answered, the mate dances no more")
+	DesktopInfo.fake = {}
 	var own_names := {}
 	for choice: Array in keeper.act_choices():
 		own_names[choice[0]] = choice[1]
@@ -4483,6 +4776,13 @@ func _test_reminders() -> void:
 	_check(keeper._stage == stage and stage.brain.state != MateBrain.State.SIT and not stage.brain.is_dancing() and not stage.brain.is_acting()
 		and last_choice == ["action_skate_off", "Another buddy's own (a hop instead)"],
 		"a buddy that does not have the move chosen hops instead, and the list says so: %s" % [last_choice])
+	var cannot := keeper.moves_repeated
+	DesktopInfo.fake = {"input": 1.0}
+	for i in range(5):
+		keeper.tick(noon + 1854)
+	_check(keeper.moves_repeated == cannot and not stage.brain.is_dancing() and not stage.brain.is_acting() and not keeper.showing.is_empty(),
+		"and hops once: not over and over, for a move it does not have")
+	DesktopInfo.fake = {}
 	keeper.answer("done", noon + 1854)
 	book.set_options({"teller": "kori"})
 	var kori_acts := keeper.act_choices()
@@ -4762,13 +5062,11 @@ class FakeAndroidPlugin:
 	var notifications := true
 	var running := false
 	var visible := true
-	var in_front := false
 	var moved := false
 	var finished := false
 	var labels := ""
 	var config := ""
 	var calls: Array = []
-	var scheduled := {}
 
 	func has_overlay_permission() -> bool: return overlay
 	func request_overlay_permission() -> void:
@@ -4779,7 +5077,6 @@ class FakeAndroidPlugin:
 		calls.append("asked for notifications")
 		notifications = true
 	func toast(text: String) -> void: calls.append("toast: " + text)
-	func set_app_in_front(front: bool) -> void: in_front = front
 	func set_notification_labels(json: String) -> void: labels = json
 	func start_background_mate(json: String) -> bool:
 		if not overlay:
@@ -4795,24 +5092,15 @@ class FakeAndroidPlugin:
 	func set_overlay_visible(shown: bool) -> void:
 		visible = shown
 		calls.append("visible %s" % shown)
-	func show_overlay_reminder(title: String, body: String) -> bool:
-		calls.append("reminder: %s / %s" % [title, body])
-		return true
-	func schedule_reminder(id: String, at: int, title: String, body: String) -> bool:
-		scheduled[id] = [at, title, body]
-		return true
-	func cancel_reminder(id: String) -> void: scheduled.erase(id)
-	func cancel_all_reminders() -> void: scheduled.clear()
 	func move_to_background() -> void: moved = true
 	func finish_app() -> void: finished = true
 
 
 func _test_android_background() -> void:
-	print("Android: the floating mate and the phone's reminders")
+	print("Android: the floating mate")
 	AndroidBackground.fake = null
 	AndroidBackground.running = false
 	AndroidBackground.showing = false
-	AndroidBackground.scheduled.clear()
 	AndroidBackground.went_back = false
 	_check(not AndroidBackground.available() and not AndroidBackground.start_mate({"name": "Kori"})
 		and not AndroidBackground.has_overlay_permission() and not AndroidBackground.is_mate_running(),
@@ -4840,29 +5128,9 @@ func _test_android_background() -> void:
 	_check(not AndroidBackground.showing and not phone.visible, "the floating mate is hidden while the app is in front")
 	AndroidBackground.set_overlay_visible(true)
 	_check(AndroidBackground.showing and phone.visible, "and shown again when the app goes to the background")
-	_check(AndroidBackground.show_reminder("Tea", "The time is up") and phone.calls.has("reminder: Tea / The time is up"),
-		"a reminder can be given to the floating mate to hold up")
 	AndroidBackground.move_to_background()
 	_check(phone.moved and AndroidBackground.went_back, "going to the background is asked of Android")
 	AndroidBackground.went_back = false
-
-	# The phone's list of notifications: only what changed is put on or taken off.
-	var entries: Array[Dictionary] = [
-		{"id": "a", "at": 1000, "title": "One", "body": "Now"},
-		{"id": "b", "at": 2000, "title": "Two", "body": "Later"},
-	]
-	var did := AndroidBackground.sync_reminders(entries)
-	_check(did["added"] == PackedStringArray(["a", "b"]) and int(did["kept"]) == 0 and phone.scheduled.size() == 2,
-		"the phone's list gets what is coming up")
-	did = AndroidBackground.sync_reminders(entries)
-	_check((did["added"] as PackedStringArray).is_empty() and int(did["kept"]) == 2, "syncing again changes nothing")
-	entries[1]["at"] = 3000
-	did = AndroidBackground.sync_reminders([entries[0], entries[1]])
-	_check(did["added"] == PackedStringArray(["b"]) and int(phone.scheduled["b"][0]) == 3000, "a changed reminder is put on again")
-	did = AndroidBackground.sync_reminders([entries[0]])
-	_check(did["removed"] == PackedStringArray(["b"]) and not phone.scheduled.has("b"), "and one that is gone is taken off")
-	AndroidBackground.cancel_all_reminders()
-	_check(phone.scheduled.is_empty() and AndroidBackground.scheduled.is_empty(), "all of them can be taken off at once")
 
 	# Back with Float over apps on leaves the app in the background, not closed.
 	var app := BuddyDesktopApp.new()
@@ -4880,19 +5148,6 @@ func _test_android_background() -> void:
 	_check(AppSettings.SWITCHES.has("background_mate") and read_back.background_mate,
 		"Float over apps is a remembered setting")
 
-	# What the reminder book has coming up becomes the phone's notifications, at their time.
-	var book := ReminderBook.new()
-	book.persist = false
-	book.clock_bias = 0
-	var noon := IcsReader.at(2031, 3, 3, 12, 0)
-	book.add_timer("Tea", 4, false, noon)
-	var due := AndroidBackground.reminder_entries(book, noon)
-	_check(due.size() == 1 and str(due[0]["id"]).begins_with("r") and int(due[0]["at"]) == (noon + 240) * 1000
-		and due[0]["title"] == "Tea" and str(due[0]["body"]).contains("12:04"),
-		"what is coming up in the book becomes the phone's notifications, at their time: %s" % [due])
-	_check(AndroidBackground.reminder_entries(book, noon + 240).is_empty(),
-		"a reminder that is due is left to the app itself, which says it")
-	_check(AndroidBackground.break_entries(null, noon).is_empty(), "with no app there are no break reminders to hand over")
 	_check(Features.works_here("reminders") and Features.works_here("break_reminders"),
 		"reminders are not limited to any one system: they work on Android as on a computer")
 
@@ -4926,7 +5181,6 @@ func _test_android_background() -> void:
 	AndroidBackground.fake = null
 	AndroidBackground.running = false
 	AndroidBackground.showing = false
-	AndroidBackground.scheduled.clear()
 
 
 func _test_mate_room() -> void:
@@ -5270,7 +5524,7 @@ func _test_labels() -> void:
 	var known := {}
 	for entry: Array in Labels.entries():
 		known[entry[0]] = true
-	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish|timer|hat|colour)\\.[a-z0-9_]+)\"")
+	var pattern := RegEx.create_from_string("\"((?:app|menu|routine|studio|settings|editor|preview|help|break|remind|seek|race|fish|timer|hat|colour|sound)\\.[a-z0-9_]+)\"")
 	var missing := PackedStringArray()
 	for path in _scripts("res://"):
 		for m in pattern.search_all(FileAccess.get_file_as_string(path)):
@@ -5342,6 +5596,8 @@ func _test_help() -> void:
 		"bold, code and links")
 	_check(HelpPages.to_bbcode("a point [x, y]") == "a point [lb]x, y[rb]", "stray brackets are shown, not read as tags")
 	_check(HelpPages.to_bbcode("| A | B |\n| --- | --- |\n| 1 | 2 |").begins_with("[table=2][cell][b]A[/b]"), "tables, with a bold header")
+	_check(HelpPages.to_bbcode("- **Play**\n  - **Pet**") == "[indent]•  [b]Play[/b][/indent]\n[indent][indent]◦  [b]Pet[/b][/indent][/indent]",
+		"a point under another (what is in a submenu) is set in further, with a hollow bullet")
 	_check(Credits.line().contains(Credits.EMAIL), "--help names the author and their e-mail address")
 	var licenses: Dictionary = pages[pages.size() - 2]
 	var license_text := str(licenses["text"])
@@ -5889,6 +6145,21 @@ func _test_platform() -> void:
 	OS.set_environment("XDG_CURRENT_DESKTOP", "gamescope")
 	_check(Platform.inside_window() == (OS.get_name() == "Linux"), "a Steam Deck's gaming mode keeps the mates in the app's window")
 	OS.set_environment("XDG_CURRENT_DESKTOP", desktop)
+	# A web page has no windows at all: the mates live in a room that fills the page, drawn at the
+	# size the browser's screen asks for (the page's canvas has as many pixels as the screen).
+	_check(not Platform.in_browser() and not Platform.stops_out_of_sight() and Platform.can_pick_files(), "a computer is not a web page")
+	Platform.browser_for_tests = true
+	_check(Platform.in_browser() and Platform.inside_window(), "on a web page the mates live inside the page")
+	_check(not Platform.can_open_folders() and not Platform.can_pick_files() and Platform.stops_out_of_sight(),
+		"where there are no folders to open and no files to pick, and the app stops while another tab is in front")
+	_check(is_equal_approx(Platform.ui_scale(), clampf(DisplayServer.screen_get_scale(), 1.0, 4.0)),
+		"and everything is as big as the browser's screen wants it: %.2f" % Platform.ui_scale())
+	Platform.browser_for_tests = null
+	_check(not Platform.in_browser() and not Platform.inside_window() and is_equal_approx(Platform.ui_scale(), 1.0), "and off a web page, none of that")
+	var main_text := FileAccess.get_file_as_string("res://app/main.gd")
+	var room_text := main_text.substr(main_text.find("func _set_up_room"), 1200)
+	_check(room_text.contains("if Platform.in_browser():") and room_text.find("if Platform.in_browser():") < room_text.find("make_window_ordinary"),
+		"the page is not made the shape of a phone, as the window of --inside is")
 
 	# A job on a background thread hands its result back on the main one.
 	var jobs := BackgroundJobs.new()
@@ -5926,6 +6197,15 @@ func _test_studio() -> void:
 		"nine tabs, Settings first and Help last")
 	var settings_tab: Control = studio.call("tab", "settings")
 	_check(tabs.get_child(1).get_child_count() == 0, "the other tabs are not built until they are shown")
+	# A phone's page passes a finger's touches on to the page (see _finish_swiping_settings); on a
+	# computer it is left as it was for the mouse.
+	var for_fingers := PackedStringArray()
+	for control in _controls_on(settings_tab):
+		if ((control is PanelContainer or control is BaseButton or control is ItemList) and control.mouse_filter != Control.MOUSE_FILTER_STOP) \
+				or (control is OptionButton and (control as OptionButton).action_mode != BaseButton.ACTION_MODE_BUTTON_PRESS):
+			for_fingers.append(control.get_class())
+	_check(for_fingers.is_empty() and (settings_tab as ScrollContainer).scroll_deadzone == 0,
+		"on a computer the Settings page is as it was: its cards, buttons and lists keep a click, and a drop-down opens as the button goes down: %s" % [for_fingers])
 
 	# The Break reminders card lists the buddy's own dances and actions from its files: loading the
 	# buddy to list them made the page slow to open on a phone.
@@ -6279,6 +6559,423 @@ func _finish_text_fit() -> void:
 	_fit_form.free()
 
 
+## The Settings page as a phone shows it, on a screen of its own the size of a phone's (in the
+## page's units), to be swiped with a finger once Godot has laid it out (see
+## _finish_swiping_settings).
+func _start_swiping_settings() -> void:
+	_phone_screen = SubViewport.new()
+	_phone_screen.size = Vector2i(400, 800)
+	root.add_child(_phone_screen)
+	var settings := AppSettings.new()
+	settings.persist = false
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("compact", true)
+	studio.set("settings", settings)
+	studio.set_meta("changes", [])
+	studio.connect("settings_changed", func(what: String) -> void: (studio.get_meta("changes") as Array).append(what))
+	Platform.force_inside = true  # (the page is built the way a phone's is)
+	_phone_screen.add_child(studio)
+	Platform.force_inside = false
+
+
+## A finger on the phone's Settings page scrolls it, wherever it lands: on a card, a switch, a
+## drop-down or the list of sounds. Those used to keep the touch to themselves (a Godot panel,
+## button or list "stops" it), so the page moved only from the thin gaps between cards and from
+## its scroll bar. A swipe flips no switch, opens no drop-down and picks no other sound, and a tap
+## still does what it did.
+func _finish_swiping_settings() -> void:
+	print("Swiping the phone's Settings page with a finger")
+	var studio := _phone_screen.get_child(0) as Control
+	var page: ScrollContainer = studio.call("tab", "settings")
+	var settings: AppSettings = studio.get("settings")
+	var changes: Array = studio.get_meta("changes")
+	var switches: Dictionary = page.get("_switches")
+	var wander: CheckButton = switches["wander"]
+	var tempo: OptionButton = page.get("_tempo")
+	var sounds: ItemList = page.get("_own_sound_list")
+	var heading := wander.get_parent().get_child(0) as Label  # (the title of the card the switch is on)
+	_check(page.get_v_scroll_bar().max_value > page.size.y * 3 and page.get_v_scroll_bar().visible and sounds != null,
+		"the page is several screens long: %d of %d in sight" % [page.size.y, page.get_v_scroll_bar().max_value])
+
+	var keeps := PackedStringArray()
+	for control in _controls_on(page):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			keeps.append(control.get_class())
+	_check(keeps == PackedStringArray(["LineEdit"]) and page.scroll_deadzone == StudioUI.TOUCH_SLOP,
+		"every card, switch, button, drop-down and list on it passes a touch on to the page, and only its text box keeps one: %s" % [keeps])
+
+	var wander_was := settings.wander
+	var tempo_was := tempo.selected
+	for i in 6:
+		sounds.add_item("Sound %d" % (i + 1))
+	sounds.select(0)
+	var scrolled := PackedStringArray()
+	for target: Control in [wander, heading, tempo, sounds]:
+		_bring_into_sight(page, target)
+		var from := page.scroll_vertical
+		var at := target.get_global_rect().get_center()
+		_finger(_phone_screen, at, true)
+		_finger(_phone_screen, _finger_moves(_phone_screen, at, Vector2(0, -150), 10), false)
+		scrolled.append("%s %d" % [target.get_class(), page.scroll_vertical - from])
+	_check(scrolled == PackedStringArray(["CheckButton 150", "Label 150", "OptionButton 150", "ItemList 150"]),
+		"a swipe up of 150 scrolls the page by 150, whether it starts on a switch, the blank part of a card, a drop-down or the list of sounds: %s" % [scrolled])
+	_check(settings.wander == wander_was and wander.button_pressed == wander_was and tempo.selected == tempo_was
+		and not tempo.get_popup().visible and sounds.get_selected_items() == PackedInt32Array([0]) and changes.is_empty(),
+		"and changes nothing: the switch is not flipped, the drop-down does not open and the sound picked stays picked (%s)" % [changes])
+
+	_bring_into_sight(page, wander)
+	var at := wander.get_global_rect().get_center()
+	_finger(_phone_screen, at, true)
+	_finger(_phone_screen, at, false)
+	var flipped := settings.wander != wander_was
+	_finger(_phone_screen, at, true)
+	_finger(_phone_screen, _finger_moves(_phone_screen, at, Vector2(0, StudioUI.TOUCH_SLOP - 2), 2), false)
+	_check(flipped and settings.wander == wander_was and changes == ["wander", "wander"],
+		"a tap still flips a switch, and so does one that wanders a little: %s" % [changes])
+	_bring_into_sight(page, tempo)
+	at = tempo.get_global_rect().get_center()
+	_finger(_phone_screen, at, true)
+	_finger(_phone_screen, at, false)
+	_check(tempo.get_popup().visible, "and a tap on a drop-down opens it, when the finger is lifted")
+	tempo.get_popup().hide()
+
+	_bring_into_sight(page, heading)
+	var top := page.scroll_vertical
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 1.0
+	wheel.position = heading.get_global_rect().get_center()
+	wheel.global_position = wheel.position
+	_phone_screen.push_input(wheel)
+	_check(page.scroll_vertical > top, "a mouse wheel over a card still scrolls the page (%d to %d)" % [top, page.scroll_vertical])
+	_phone_screen.free()
+
+
+## The Reminders window as a phone shows it, on a phone's screen of its own (412 by 892, as in
+## _test_reminders_on_a_phone) and with three reminders of the user's own, to be swiped with a
+## finger once Godot has laid it out and fitted it to the screen (see _finish_swiping_reminders).
+func _start_swiping_reminders() -> void:
+	_reminders_screen = _phone_reminders()
+
+
+## Another, to be pinched with two fingers (see _finish_pinching_reminders).
+func _start_pinching_reminders() -> void:
+	_pinch_screen = _phone_reminders()
+
+
+# The phone's screen with the Reminders window on it (and the app it belongs to as its "app").
+func _phone_reminders() -> SubViewport:
+	var app := _quiet_app()
+	for colour: String in ["teal", "pink", "gold"]:
+		app.reminders().book.add_timer("Stretch (%s)" % colour, 25, true, ReminderBook.now(), "", {"colour": colour})
+	var screen := SubViewport.new()
+	screen.size = Vector2i(412, 892)
+	root.add_child(screen)
+	var view := RemindersView.new()
+	view.setup(app)
+	view.set_meta("app", app)
+	Platform.force_inside = true  # (the window is built the way a phone's is)
+	screen.add_child(view)
+	Platform.force_inside = false
+	return screen
+
+
+## A finger on the phone's Reminders window scrolls it from wherever it lands: a card, the switch,
+## a button, a day of the calendar, a drop-down or a list. As on the Settings page (see
+## _finish_swiping_settings), those kept the touch to themselves, so the window moved only from
+## the gaps between its cards. A swipe flips, presses, picks and opens nothing; a tap still does
+## what it did; and the window still zooms with a pinch and scrolls sideways when zoomed in.
+func _finish_swiping_reminders() -> void:
+	print("Swiping the phone's Reminders window with a finger")
+	var screen := _reminders_screen
+	var view := screen.get_child(0) as RemindersView
+	var app: BuddyDesktopApp = view.get_meta("app")
+	var page: ScrollContainer = view.get("_scroll")
+	_check(view.fitting() and view.zoom < 1.0 and page.get_v_scroll_bar().max_value > page.size.y * 2,
+		"the window is fitted to the phone (%d%%) and is more than two screens long" % roundi(view.zoom * 100.0))
+
+	var keeps := PackedStringArray()
+	for control in _controls_on(page):
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			keeps.append(control.get_class())
+	keeps.sort()
+	_check(keeps == PackedStringArray(["LineEdit", "LineEdit", "SpinBox", "SpinBox", "SpinBox"]),
+		"every card, switch, button, drop-down and list on it passes a touch on to the window; only its text and number boxes keep one: %s" % [keeps])
+	_check(page.scroll_deadzone == roundi(StudioUI.TOUCH_SLOP / view.zoom),
+		"a finger may wander %d units on the screen before it scrolls: %d of the window's own, zoomed out as it is" % [
+			StudioUI.TOUCH_SLOP, page.scroll_deadzone])
+
+	var switch_was := app.settings.reminders
+	var options_were := view.book.options.duplicate()
+	var zoom_was := view.zoom
+	view.own_list.select(0)
+	view.own_list.item_selected.emit(0)  # (as a tap on it does: its colour and sound are shown)
+	var bigger: Button = null  # (the + of the zoom)
+	for control in _controls_on(page):
+		if control is Button and (control as Button).text == "+":
+			bigger = control as Button
+	var day := view.day_buttons[17]  # (in the third week: always in the month shown)
+	var heading := view.lead_option.get_parent().get_parent().get_child(0) as Label  # (the title of its card)
+	var scrolled := PackedStringArray()
+	var as_far := true
+	for target: Control in [view.master_switch, bigger, day, heading, view.lead_option, view.own_list]:
+		_bring_into_sight(page, target)
+		var from := page.scroll_vertical
+		var at := target.get_global_rect().get_center()
+		if target == view.own_list:  # (on another reminder than the one picked)
+			at = view.own_list.get_global_transform() * view.own_list.get_item_rect(1).get_center()
+		_finger(screen, at, true)
+		_finger(screen, _finger_moves(screen, at, Vector2(0, -150), 10), false)
+		scrolled.append("%s %d" % [target.get_class(), page.scroll_vertical - from])
+		as_far = as_far and absf(page.scroll_vertical - from - 150.0 / view.zoom) <= 1.0
+	_check(as_far, "a swipe up of 150 on the screen scrolls the window as far (%d of its own units), whether it starts on the switch, the + button, a day of the calendar, the blank part of a card, a drop-down or a list: %s" % [
+		roundi(150.0 / view.zoom), scrolled])
+	_check(app.settings.reminders == switch_was and view.master_switch.button_pressed == switch_was
+		and view.picked_day == -1 and not day.button_pressed and is_equal_approx(view.zoom, zoom_was)
+		and not view.lead_option.get_popup().visible and view.book.options == options_were
+		and view.own_list.get_selected_items() == PackedInt32Array([0]) and view.colour_picked_in(view.own_colour_option) == "teal",
+		"and changes nothing: the switch is not flipped, no day is picked, the window does not zoom, the drop-down does not open, and the reminder picked stays picked, with its own colour shown (%s)" % [
+			view.colour_picked_in(view.own_colour_option)])
+
+	# A tap still does what it did, and so does one that wanders a little less than the slop on the
+	# screen (which is more than that many of the window's own units, zoomed out as it is).
+	_bring_into_sight(page, view.master_switch)
+	var at := view.master_switch.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, _finger_moves(screen, at, Vector2(0, StudioUI.TOUCH_SLOP - 1), 2), false)
+	var flipped := app.settings.reminders != switch_was and view.master_switch.button_pressed != switch_was
+	_bring_into_sight(page, day)
+	at = day.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, at, false)
+	var picked := view.picked_day == view.day_numbers[17]
+	_bring_into_sight(page, view.lead_option)
+	at = view.lead_option.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, at, false)
+	_check(flipped and picked and view.lead_option.get_popup().visible,
+		"a tap still flips the switch (even one that wanders %d on the screen), picks a day and opens a drop-down: %s" % [
+			StudioUI.TOUCH_SLOP - 1, [flipped, picked, view.lead_option.get_popup().visible]])
+	view.lead_option.get_popup().hide()
+
+	# Zoomed in by hand, the window is wider than the screen, and a finger scrolls it sideways too.
+	view.set_zoom(1.3)
+	_bring_into_sight(page, heading)
+	var left := page.scroll_horizontal
+	var top := page.scroll_vertical
+	at = heading.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, _finger_moves(screen, at, Vector2(-100, 0), 10), false)
+	_check(absf(page.scroll_horizontal - left - 100.0 / view.zoom) <= 1.0 and page.scroll_vertical == top
+		and page.scroll_deadzone == roundi(StudioUI.TOUCH_SLOP / view.zoom),
+		"zoomed in to 130%%, a swipe to the left from a card scrolls the window sideways (%d to %d), and the slop is still %d on the screen (%d of the window's units)" % [
+			left, page.scroll_horizontal, StudioUI.TOUCH_SLOP, page.scroll_deadzone])
+	# A pinch zooms as before, wherever the fingers are: the window sees it before any card does.
+	var pinch := InputEventMagnifyGesture.new()
+	pinch.factor = 1.1
+	pinch.position = heading.get_global_rect().get_center()
+	screen.push_input(pinch)
+	_check(is_equal_approx(view.zoom, 1.3 * 1.1), "a pinch on a card zooms the window, as before (130%% to %d%%)" % roundi(view.zoom * 100.0))
+
+	view.fit()
+	_bring_into_sight(page, heading)
+	top = page.scroll_vertical
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 1.0
+	wheel.position = heading.get_global_rect().get_center()
+	wheel.global_position = wheel.position
+	screen.push_input(wheel)
+	_check(page.scroll_vertical > top, "a mouse wheel over a card still scrolls the window (%d to %d)" % [top, page.scroll_vertical])
+	screen.free()
+	app.free()
+
+
+## Two fingers on the phone's Reminders window zoom it. Android hands them to Godot as touches and
+## moves alone (see _two_fingers), so before, a pinch scrolled the window by the two fingers'
+## moves added together, and never zoomed it. Now the window zooms by how much farther apart or
+## closer together the fingers end up, about the point between them, and it does not scroll by
+## their moves; nothing under them is pressed, opened or picked. Moved together, they change
+## nothing. Afterwards one finger scrolls the window, and a tap works, as before.
+func _finish_pinching_reminders() -> void:
+	print("Pinching the phone's Reminders window with two fingers")
+	var screen := _pinch_screen
+	var view := screen.get_child(0) as RemindersView
+	var app: BuddyDesktopApp = view.get_meta("app")
+	var page: ScrollContainer = view.get("_scroll")
+	var on_screen := Rect2(Vector2.ZERO, Vector2(screen.size))
+	var fitted := view.zoom
+	var switch_was := app.settings.reminders
+	var options_were := view.book.options.duplicate()
+	view.own_list.select(0)
+	view.own_list.item_selected.emit(0)  # (as a tap on it does: its colour and sound are shown)
+	var bigger: Button = null  # (the + of the zoom)
+	for control in _controls_on(page):
+		if control is Button and (control as Button).text == "+":
+			bigger = control as Button
+	var day := view.day_buttons[17]  # (in the third week: always in the month shown)
+
+	# Moved apart a little, from the + button and a day of the calendar, and lifted still on them:
+	# the window zooms in by as much as they moved apart, and what was between them stays there,
+	# so the day moves away from that point by as much too.
+	page.scroll_vertical = 0
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	var a := bigger.get_global_rect().get_center()
+	var b := day.get_global_rect().get_center()
+	var middle := (a + b) / 2.0
+	var day_was := day.get_global_rect().get_center() - middle
+	var apart := (b - a).normalized() * 12.0
+	var grown := (a.distance_to(b) + 24.0) / a.distance_to(b)
+	var still_on := bigger.get_global_rect().has_point(a - apart) and day.get_global_rect().has_point(b + apart)
+	_two_fingers(screen, a, b, -apart, apart, 6)
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)  # (what the page does at the end of the frame)
+	var day_now := day.get_global_rect().get_center() - middle
+	_check(on_screen.has_point(a) and on_screen.has_point(b) and still_on and absf(view.zoom - fitted * grown) < 0.001
+			and not view.fitting() and day_now.distance_to(day_was * grown) <= 1.0,
+		"two fingers moved apart (by 24 on the screen) zoom the window in by as much (%d%% to %d%%), about the point between them (the day %s from it, now %s)" % [
+			roundi(fitted * 100.0), roundi(view.zoom * 100.0), day_was.round(), day_now.round()])
+	_check(view.picked_day == -1 and not day.button_pressed and app.settings.reminders == switch_was,
+		"and press nothing under them: the + button does not zoom the window a step further, and no day is picked")
+
+	# Moved together a little, the first finger from a reminder in the list (not the one picked)
+	# and the second from a drop-down, and lifted the other way round, still on them.
+	_bring_into_sight(page, view.own_list)
+	var line := view.own_list.get_item_rect(1)
+	a = view.own_list.get_global_transform() * line.get_center()
+	b = view.kind_option.get_global_rect().get_center()
+	var zoom_was := view.zoom
+	var closer := (b - a).normalized() * 7.0
+	var shrunk := (a.distance_to(b) - 14.0) / a.distance_to(b)
+	still_on = line.has_point(view.own_list.get_global_transform().affine_inverse() * (a + closer)) 			and view.kind_option.get_global_rect().has_point(b - closer)
+	_two_fingers(screen, a, b, closer, -closer, 7, true)
+	_check(on_screen.has_point(a) and on_screen.has_point(b) and still_on and absf(view.zoom - zoom_was * shrunk) < 0.001,
+		"two fingers moved together (by 14 on the screen) zoom it out by as much (%d%% to %d%%)" % [roundi(zoom_was * 100.0), roundi(view.zoom * 100.0)])
+	_check(not view.kind_option.get_popup().visible and view.book.options == options_were
+			and view.own_list.get_selected_items() == PackedInt32Array([0]) and view.colour_picked_in(view.own_colour_option) == "teal",
+		"and open and pick nothing: the drop-down stays shut, and the reminder picked stays picked, with its own colour shown (%s)" % [
+			view.colour_picked_in(view.own_colour_option)])
+
+	# Fitted again, and moved up the screen side by side, from the switch and the + button.
+	view.fit()
+	page.scroll_horizontal = 0
+	page.scroll_vertical = 0
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	a = view.master_switch.get_global_rect().get_center()
+	b = bigger.get_global_rect().get_center()
+	_two_fingers(screen, a, b, Vector2(0, -150), Vector2(0, -150), 10)
+	_check(page.scroll_vertical == 0 and page.scroll_horizontal == 0 and view.zoom == fitted and view.fitting()
+			and app.settings.reminders == switch_was and view.master_switch.button_pressed == switch_was,
+		"two fingers moved up the screen side by side neither scroll the window nor zoom it (it stays fitted), and flip and press nothing (scrolled to %d, %d%%)" % [
+			page.scroll_vertical, roundi(view.zoom * 100.0)])
+
+	# Afterwards one finger scrolls the window, and a tap flips the switch.
+	var heading := view.lead_option.get_parent().get_parent().get_child(0) as Label  # (the title of its card)
+	_bring_into_sight(page, heading)
+	var top := page.scroll_vertical
+	var at := heading.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, _finger_moves(screen, at, Vector2(0, -150), 10), false)
+	var scrolled := page.scroll_vertical - top
+	_bring_into_sight(page, view.master_switch)
+	at = view.master_switch.get_global_rect().get_center()
+	_finger(screen, at, true)
+	_finger(screen, at, false)
+	_check(absf(scrolled - 150.0 / view.zoom) <= 1.0 and app.settings.reminders != switch_was,
+		"afterwards a swipe of one finger scrolls the window as before (150 on the screen: %d of its units), and a tap flips the switch" % scrolled)
+	screen.free()
+	app.free()
+
+
+# Every control on [param page], however deep, but not those Godot keeps inside a control (the
+# page's own scroll bars, a drop-down's list).
+func _controls_on(page: Control) -> Array[Control]:
+	var found: Array[Control] = []
+	var todo: Array[Node] = [page]
+	while not todo.is_empty():
+		for child in todo.pop_back().get_children():
+			todo.append(child)
+			if child is Control:
+				found.append(child as Control)
+	return found
+
+
+# Scrolls [param page] so that [param control] is in the middle of what is in sight, and moves
+# what is on it there straight away (the page itself would do that at the end of the frame).
+# (Measured in the page's own units, which a zoomed page draws bigger or smaller.)
+func _bring_into_sight(page: ScrollContainer, control: Control) -> void:
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)  # (first, where they are now)
+	var middle := (page.get_global_transform().affine_inverse() * control.get_global_rect().get_center()).y - page.size.y / 2.0
+	page.scroll_vertical = maxi(0, page.scroll_vertical + int(middle))
+	page.notification(Container.NOTIFICATION_SORT_CHILDREN)
+
+
+# A finger landing at [param at] on a phone's [param screen] (see _start_swiping_settings), or
+# lifted there, as Android hands it to Godot: a copy of it as the left mouse button first, then
+# the touch itself. Only the first finger down ([param index] 0) gets that copy: a second one,
+# landing while the first is down, is its touch alone.
+func _finger(screen: SubViewport, at: Vector2, down: bool, index: int = 0) -> void:
+	if index == 0:
+		var button := InputEventMouseButton.new()
+		button.device = InputEvent.DEVICE_ID_EMULATION
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		button.pressed = down
+		button.position = at
+		button.global_position = at
+		screen.push_input(button)
+	var touch := InputEventScreenTouch.new()
+	touch.index = index
+	touch.pressed = down
+	touch.position = at
+	screen.push_input(touch)
+
+
+# The finger moves on [param screen] from [param at] by [param by], in [param steps] even steps,
+# as a copy of the move for the mouse (the first finger's only, as in _finger) and the move
+# itself. Returns where it ends up.
+func _finger_moves(screen: SubViewport, at: Vector2, by: Vector2, steps: int, index: int = 0) -> Vector2:
+	for i in steps:
+		at += by / steps
+		if index == 0:
+			var motion := InputEventMouseMotion.new()
+			motion.device = InputEvent.DEVICE_ID_EMULATION
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+			motion.position = at
+			motion.global_position = at
+			motion.relative = by / steps
+			screen.push_input(motion)
+		var drag := InputEventScreenDrag.new()
+		drag.index = index
+		drag.position = at
+		drag.relative = by / steps
+		drag.velocity = by / steps * 60.0
+		screen.push_input(drag)
+	return at
+
+
+# Two fingers on a phone's [param screen], as Android hands them to Godot when the project leaves
+# input_devices/pointing/android/enable_pan_and_scale_gestures off (as this one does): the first
+# lands at [param a], the second at [param b], they move by [param move_a] and [param move_b] in
+# [param steps] steps, a step of each in turn, and are lifted, the second first unless
+# [param first_lifted_first]. Godot makes no magnify gesture of them, only touches and moves.
+func _two_fingers(screen: SubViewport, a: Vector2, b: Vector2, move_a: Vector2, move_b: Vector2, steps: int,
+		first_lifted_first: bool = false) -> void:
+	_finger(screen, a, true, 0)
+	_finger(screen, b, true, 1)
+	for i in steps:
+		a = _finger_moves(screen, a, move_a / steps, 1, 0)
+		b = _finger_moves(screen, b, move_b / steps, 1, 1)
+	if first_lifted_first:
+		_finger(screen, a, false, 0)
+		_finger(screen, b, false, 1)
+	else:
+		_finger(screen, b, false, 1)
+		_finger(screen, a, false, 0)
+
+
 ## The builds for phones: the iOS export preset beside the Android one, and the workflow that
 ## builds both apps (.github/workflows/mobile.yml, "Mobile apps"), which is run by hand.
 func _test_mobile_builds() -> void:
@@ -6304,21 +7001,22 @@ func _test_mobile_builds() -> void:
 	_check(presets.get_value(ios + ".options", "application/export_project_only", false) == true
 		and str(presets.get_value(ios + ".options", "application/app_store_team_id", "")) != "",
 		"the iOS preset makes the Xcode project for a Mac to build, and names a team, which Godot will not export without")
-	# The Gradle build is the one Android build now: it is what takes the app's Android plugin
-	# in (the floating mate and the phone's reminders). The workflow only switches the bundle
-	# format for Google Play.
+	# The Android app is built with Godot's Gradle build, which is what takes in the app's Android
+	# plugin and the reminders' notification library (see _test_phone_notifications). The workflow
+	# turns the same preset into a bundle for Google Play by adding one line after that one: there
+	# is one Android preset.
 	var mobile := FileAccess.get_file_as_string("res://.github/workflows/mobile.yml")
+	var to_bundle := "s|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\\ngradle_build/export_format=1|"
+	_check(presets.get_value(android + ".options", "gradle_build/use_gradle_build", false) == true and mobile.contains(to_bundle)
+		and FileAccess.get_file_as_string("res://export_presets.cfg").count("gradle_build/use_gradle_build=true") == 1,
+		"the Android preset is the Gradle build, and has the one line the workflow adds to for the Google Play bundle")
 	var build := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
-	var switch_on := "s|^gradle_build/export_format=0|"
-	_check(presets.get_value(android + ".options", "gradle_build/use_gradle_build", false) == true and mobile.contains(switch_on)
-		and FileAccess.get_file_as_string("res://export_presets.cfg").count("gradle_build/export_format=0") == 1,
-		"the Android preset is the Gradle build (the one that takes the Android plugin in), and the workflow only switches it to a bundle for Google Play")
 	_check(presets.get_value(android + ".options", "screen/immersive_mode", true) == false,
 		"the Android app leaves the navigation bars (Back, Home, Recents) on screen, so it is easy to leave")
 	_check(presets.get_value(android + ".options", "plugins/PocketBuddiesAndroid/enabled", false) == true
 		and FileAccess.file_exists("res://addons/pocket_buddies_android/plugin.cfg")
 		and FileAccess.file_exists("res://addons/pocket_buddies_android/export_plugin.gd"),
-		"the app's Android plugin (the floating mate and the phone's reminders) is enabled in the Android preset")
+		"the app's Android plugin (the floating mate) is enabled in the Android preset")
 	_check(mobile.contains("tools/android/build_plugin.sh") and build.contains("tools/android/build_plugin.sh")
 		and FileAccess.file_exists("res://tools/android/build_plugin.sh")
 		and FileAccess.file_exists("res://android_plugin/build.gradle.kts"),
@@ -6447,22 +7145,1124 @@ func _test_frame_rate() -> void:
 	AppSettings.file_path = "user://settings.json"
 
 
-## The app plays no sound, so its audio driver is Godot's "Dummy": no sound output is kept open,
-## and no mixing thread wakes up every millisecond all day. The driver has to follow the sounds:
-## under "Dummy" nothing is heard (in the editor either), and the real driver costs CPU all day
-## when nothing plays. So the day something plays sound, this fails until audio/driver/driver is
-## set back to its default (Project Settings > Audio > Driver, with Advanced Settings on).
+## The app keeps Godot's "Dummy" audio driver: with it no sound output is kept open, and no mixing
+## thread wakes up every millisecond all day (about 3% of a processor core on Windows, for a buddy
+## that plays a sound a few times a day). So a sound is played by a second copy of the app, started
+## for that one sound with the system's real driver and gone when it is over ([Sounds],
+## [SoundHelper]), and only those two scripts may touch Godot's audio classes: anything else that
+## played a sound would be silent, and the driver must not be changed to make it heard.
 ## Android keeps its own driver either way (audio/driver/driver.android): with "Dummy", the app on
-## the automatic build's emulated phone stopped answering touches.
-func _test_sound() -> void:
-	print("Sound")
+## the automatic build's emulated phone stopped answering touches. There the app plays its sounds
+## itself.
+func _test_sounds() -> void:
+	print("Sounds")
 	var driver := str(ProjectSettings.get_setting("audio/driver/driver"))
-	var sounds := _sound_users("res://")
-	if sounds.is_empty():
-		_check(driver == "Dummy", "nothing plays sound, so the audio driver is \"Dummy\" (it is \"%s\")" % driver)
-	else:
-		var named := ", ".join(sounds.slice(0, 3)) + ("" if sounds.size() <= 3 else " and %d more" % (sounds.size() - 3))
-		_check(driver != "Dummy", "something plays sound (%s), so the audio driver is a real one, not \"Dummy\" (it is \"%s\")" % [named, driver])
+	var scripts := PackedStringArray()
+	var files := PackedStringArray()
+	for path in _sound_users("res://"):
+		if path.get_extension().to_lower() in ["gd", "tscn", "tres"]:
+			scripts.append(path)
+		else:
+			files.append(path)
+	scripts.sort()
+	files.sort()
+	_check(driver == "Dummy" and str(ProjectSettings.get_setting("audio/driver/driver.android")) == "Android",
+		"the app itself keeps the \"Dummy\" audio driver, which costs nothing while nothing plays (it is \"%s\"), and Android its own" % driver)
+	_check(scripts == PackedStringArray(["res://app/sound_helper.gd", "res://app/sounds.gd"]),
+		"only Sounds and SoundHelper use Godot's audio classes, so every sound goes through them: %s" % [scripts])
+	var wanted_files := PackedStringArray()
+	for id: String in Sounds.BUILT_IN:
+		wanted_files.append("res://sounds/%s.wav" % id)
+	wanted_files.sort()
+	_check(files == wanted_files and Sounds.BUILT_IN == ["chime", "alarm", "eating", "sleeping"], "four sounds come with the app: %s" % [files])
+	var lengths := PackedStringArray()
+	var all_short := true
+	for id: String in Sounds.BUILT_IN:
+		var stream := SoundHelper.load_stream(Sounds.path_of(id))
+		var length := stream.get_length() if stream != null else 0.0
+		lengths.append("%s %.1f s" % [id, length])
+		all_short = all_short and stream is AudioStreamWAV and length >= 1.0 and length <= 4.0 and Labels.DEFAULTS.has("sound.%s" % id)
+	_check(all_short and SoundHelper.load_stream("res://sounds/gong.wav") == null and SoundHelper.load_stream(SCRATCH.path_join("no_such.ogg")) == null,
+		"each is a short sound with a name of its own: %s" % [lengths])
+
+	# How a sound is played: by a copy of the app, started through a scene that reads little.
+	var command := Sounds.helper_command("res://sounds/chime.wav", 0.5)
+	var dashes := command.find("--")
+	var driver_at := command.find("--audio-driver")
+	_check(dashes > 0 and command[0] == OS.get_executable_path() and command.find("--headless") in range(1, dashes)
+		and driver_at in range(1, dashes) and command[driver_at + 1] == str(Sounds.DRIVERS.get(OS.get_name(), "?"))
+		and command.has("--path") == OS.has_feature("editor")
+		and command.slice(dashes) == PackedStringArray(["--", "--play-sound", "res://sounds/chime.wav", "--volume", "0.500"]),
+		"a sound is played by a copy of the app with no window and the system's own audio driver, told which sound and how loud: %s" % [command.slice(1)])
+	var boot := FileAccess.get_file_as_string("res://app/boot.gd")
+	var helper_source := FileAccess.get_file_as_string("res://app/sound_helper.gd")
+	var heavy := RegEx.create_from_string("(?m)^[^#\\n]*\\b(Sounds|AppSettings|Labels|Features|BuddyDesktopApp|BuddyConfig|Log|Platform)\\b")
+	var boot_scene := (load("res://boot.tscn") as PackedScene).instantiate()
+	_check(str(ProjectSettings.get_setting("application/run/main_scene")) == "res://boot.tscn"
+		and (boot_scene.get_script() as Script).resource_path == "res://app/boot.gd" and boot.contains("\"res://main.tscn\"")
+		and boot.contains("SoundHelper.new()") and heavy.search(boot) == null and heavy.search(helper_source) == null,
+		"Godot starts with a little scene that either starts the app or plays one sound, and that copy reads none of the app's other scripts")
+	boot_scene.free()
+	_check(is_zero_approx(SoundHelper.decibels(1.0)) and absf(SoundHelper.decibels(0.5) + 6.02) < 0.01 and is_finite(SoundHelper.decibels(0.0))
+		and SoundHelper.decibels(0.0) < -60.0 and is_zero_approx(SoundHelper.decibels(7.0)),
+		"a volume from 0 to 1 is a loudness: half is 6 decibels down, and nothing is very quiet, not an error")
+	var o := CommandLine.parse(PackedStringArray(["--play-sound", "ding.ogg", "--volume", "0.4"]))
+	var loud := CommandLine.parse(PackedStringArray(["--play-sound", "ding.ogg", "--volume", "eleven"]))
+	_check(o.play_sound == "ding.ogg" and is_equal_approx(o.volume, 0.4) and is_equal_approx(loud.volume, 1.0)
+		and CommandLine.parse(PackedStringArray(["--studio"])).play_sound == "" and CommandLine.HELP_TEXT.contains("--play-sound <file>")
+		and CommandLine.help_text().contains("--play-sound") and not CommandLine.help_text(_build_without(["sounds"])).contains("--play-sound")
+		and not CommandLine.help_text(_build_without(["sounds"])).contains("--volume"),
+		"--play-sound and --volume are read, and listed by --help in a build that has sounds")
+
+	# Which sound: the choices.
+	_check(Sounds.is_choice("") and Sounds.is_choice("none") and Sounds.is_choice("eating") and Sounds.is_choice("file:Gong.ogg")
+		and Sounds.is_choice("file:My song (1).MP3") and not Sounds.is_choice("gong") and not Sounds.is_choice("file:")
+		and not Sounds.is_choice("file:../secret.wav") and not Sounds.is_choice("file:a/b.wav") and not Sounds.is_choice("file:..\\b.wav")
+		and not Sounds.is_choice("file:.hidden.wav") and not Sounds.is_choice("file:notes.txt") and not Sounds.is_choice("file:.wav")
+		and not Sounds.is_choice(5) and not Sounds.is_choice(null) and not Sounds.is_choice("file:" + "x".repeat(200) + ".wav")
+		and Sounds.checked("gong") == "" and Sounds.checked("alarm") == "alarm",
+		"a choice of sound is the usual one, none, one that comes with the app, or the plain name of a sound file")
+	var real_folder := Sounds.folder
+	Sounds.folder = SCRATCH.path_join("sounds")
+	var from := SCRATCH.path_join("sounds_from")
+	DirAccess.make_dir_recursive_absolute(from)
+	for file in Sounds.own_files():
+		Sounds.remove_file(file)  # (left by a run that was stopped half way)
+	var tone := _wav_bytes(0.5)
+	_write_bytes(from.path_join("Gong.wav"), tone)
+	_write_bytes(from.path_join("notes.txt"), "do re mi".to_utf8_buffer())
+	_check(Sounds.own_files().is_empty() and Sounds.path_of("file:Gong.wav") == "" and Sounds.shown_name("file:Gong.wav") == "Gong (file missing)",
+		"to begin with there are none of the user's own")
+	var added := Sounds.add_file(from.path_join("Gong.wav"))
+	_check(added == {"problem": "", "choice": "file:Gong.wav"} and Sounds.own_files() == PackedStringArray(["Gong.wav"])
+		and Sounds.path_of("file:Gong.wav") == Sounds.folder.path_join("Gong.wav") and Sounds.shown_name("file:Gong.wav") == "Gong"
+		and FileAccess.get_file_as_bytes(Sounds.folder.path_join("Gong.wav")) == tone and SoundHelper.load_stream(Sounds.path_of("file:Gong.wav")) != null,
+		"a sound file that is added is copied into the sounds folder, and can be chosen and played: %s" % [added])
+	print("  (An ERROR about a file that is not a WAV file follows: one is refused, on purpose.)")
+	_write_bytes(from.path_join("broken.wav"), "do re mi fa so la ti do, and round again".to_utf8_buffer())
+	var problems := PackedStringArray()
+	for name: String in ["notes.txt", "broken.wav", "not_there.ogg"]:
+		problems.append(str(Sounds.add_file(from.path_join(name))["problem"]))
+	var big := PackedByteArray()
+	big.resize(Sounds.MOST_FILE_BYTES + 1)
+	_write_bytes(from.path_join("big.wav"), big)
+	problems.append(str(Sounds.add_file(from.path_join("big.wav"))["problem"]))
+	DirAccess.remove_absolute(from.path_join("big.wav"))
+	var unlabelled := PackedStringArray()
+	for problem: String in ["kind", "too_big", "unreadable", "too_many", "not_saved"]:
+		if not Labels.DEFAULTS.has("settings.sound_problem_%s" % problem):
+			unlabelled.append(problem)
+	_check(problems == PackedStringArray(["kind", "unreadable", "unreadable", "too_big"]) and Sounds.own_files().size() == 1 and unlabelled.is_empty(),
+		"what is not a sound file, cannot be read as one, or is too big is refused, and the page can say why: %s" % [problems])
+	var named := Sounds.add_file(from.path_join("Gong.wav"), "Dinner bell.wav")
+	var cleaned := Sounds.add_file(from.path_join("Gong.wav"), "a:b?.WAV")
+	_check(named["choice"] == "file:Dinner bell.wav" and cleaned["problem"] == "" and Sounds.is_choice(cleaned["choice"])
+		and Sounds.own_files() == PackedStringArray([str(cleaned["choice"]).substr(5), "Dinner bell.wav", "Gong.wav"]),
+		"a file can be given its name (a phone's file picker hands back a number), and a name is made safe: %s" % [Sounds.own_files()])
+	var offered := Sounds.choices("file:Gone.ogg", "alarm")
+	var names := PackedStringArray()
+	for entry: Array in offered:
+		names.append(entry[1])
+	_check(names == PackedStringArray(["The usual sound (Alarm)", "No sound", "Chime", "Alarm", "Eating", "Sleeping",
+			str(cleaned["choice"]).substr(5).get_basename(), "Dinner bell", "Gong", "Gone (file missing)"])
+		and offered[0][0] == "" and offered[1][0] == "none" and offered[8][0] == "file:Gong.wav" and Sounds.choices("chime").size() == 8
+		and Sounds.choices("chime")[0][0] == "none",
+		"a list of sounds offers the usual one, none, the app's four, the user's own, and what is chosen even if its file has gone: %s" % [names])
+	_check(Sounds.remove_file("Gong.wav") and not Sounds.remove_file("Gong.wav") and not Sounds.remove_file("../settings.json")
+		and Sounds.own_files().size() == 2 and Sounds.path_of("file:Gong.wav") == "", "a sound of the user's own can be removed, and nothing else can")
+
+	# Playing: only while sounds are on, at the volume set, and what was chosen.
+	var settings := AppSettings.new()
+	settings.persist = false
+	var player := Sounds.new()
+	player.settings = settings
+	var heard: Array = []
+	player.player = func(path: String, volume: float) -> void: heard.append([path, roundi(volume * 100.0)])
+	_check(settings.sounds and settings.sound_volume == 70 and settings.reminder_sound == "chime" and settings.timer_sound == "alarm"
+		and settings.break_sound == "chime" and player.is_on() and AppSettings.SWITCHES.has("sounds"),
+		"a new copy of the app has sounds on at 70%: a chime for reminders and breaks, an alarm for timers")
+	var first := player.play(Sounds.USUAL, "reminder")
+	var second := player.play(Sounds.USUAL, "timer")
+	_check(first > 0 and second > first and heard == [["res://sounds/chime.wav", 70], ["res://sounds/alarm.wav", 70]] and player.playing()
+		and player.played == 2 and player.last["kind"] == "timer" and player.last["choice"] == "alarm",
+		"each kind of thing plays its usual sound: %s" % [heard])
+	player.stop(first)
+	var still := player.playing()
+	player.stop(second)
+	_check(still and not player.playing(), "a sound is stopped by what started it, and not by what started the one before")
+	settings.reminder_sound = "file:Dinner bell.wav"
+	settings.timer_sound = "none"
+	settings.sound_volume = 30
+	_check(player.resolve("", "reminder") == "file:Dinner bell.wav" and player.resolve("", "timer") == "none" and player.resolve("eating", "timer") == "eating"
+		and player.resolve("none", "reminder") == "none" and player.resolve("file:Gong.wav", "break") == "chime"
+		and player.resolve("", "nonsense") == "file:Dinner bell.wav",
+		"the usual sound is the one chosen for that kind of thing, and a sound whose file has gone is played as the usual one")
+	heard.clear()
+	_check(player.play("", "timer") == 0 and player.play("none", "reminder") == 0 and heard.is_empty() and player.play("", "reminder") > 0
+		and heard == [[Sounds.folder.path_join("Dinner bell.wav"), 30]], "\"No sound\" plays nothing, and one of the user's own plays at the volume set: %s" % [heard])
+	settings.reminder_sound = "file:Gong.wav"
+	_check(player.resolve("", "reminder") == "chime" and player.resolve("file:Gong.wav", "timer") == "none" and player.usual_of("reminder") == "file:Gong.wav",
+		"if the usual sound's own file has gone, a reminder plays the chime the app starts with")
+	heard.clear()
+	settings.sounds = false
+	var off := [player.is_on(), player.play("alarm", "reminder"), player.try_out("alarm", "reminder") > 0, heard.size()]
+	settings.sounds = true
+	settings.sound_volume = 0
+	var at_nothing := [player.is_on(), player.play("alarm", "reminder"), player.try_out("alarm", "reminder") > 0, heard[-1]]
+	_check(off == [false, 0, true, 1] and at_nothing == [false, 0, true, ["res://sounds/alarm.wav", 70]],
+		"switched off, or at no volume, nothing is played; the \"Play\" button plays all the same, to hear what is chosen: %s, %s" % [off, at_nothing])
+	settings.sound_volume = 70
+	var usual_build := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["sounds"]))
+	var without := [player.is_on(), Sounds.offered(), player.play("alarm")]
+	BuddyConfig.use(_build_without(["timers"]))
+	var no_timers := Sounds.kinds_in_build()
+	BuddyConfig.use(_build_without(["timers", "break_reminders"]))
+	var only_reminders := Sounds.kinds_in_build()
+	BuddyConfig.use(_build_without(["timers", "break_reminders", "reminders"]))
+	var nothing := [Sounds.kinds_in_build().size(), Sounds.offered()]
+	BuddyConfig.use(usual_build)
+	_check(without == [false, false, 0] and no_timers == PackedStringArray(["reminder", "break"]) and only_reminders == PackedStringArray(["reminder"])
+		and nothing == [0, false] and Sounds.offered() and Sounds.kinds_in_build() == PackedStringArray(Sounds.KINDS),
+		"a build without sounds plays none, and one with nothing that plays a sound offers none: %s, %s, %s" % [without, no_timers, nothing])
+	player.player = Callable()
+	var pretend := player.play("chime")
+	_check(not Sounds.heard() and pretend > 0 and player.get("_helper") == -1 and player.playing(),
+		"without a screen (as here) a sound is not really played: no copy of the app is started")
+	player.stop()
+	player.free()
+
+	# The settings: kept, made safe as they are read back, and reset.
+	var kept := AppSettings.new()
+	kept.persist = false
+	kept.apply({"sounds": false, "sound_volume": 40.0, "reminder_sound": "eating", "timer_sound": "none", "break_sound": "file:Gong.wav"})
+	var read := [kept.sounds, kept.sound_volume, kept.reminder_sound, kept.timer_sound, kept.break_sound]
+	kept.apply({"sound_volume": 900, "reminder_sound": "", "timer_sound": "file:../x.wav", "break_sound": 7})
+	kept.apply({"sound_volume": "loud"})
+	var safe := [kept.sound_volume, kept.reminder_sound, kept.timer_sound, kept.break_sound]
+	var again := AppSettings.new()
+	again.persist = false
+	again.apply(JSON.parse_string(JSON.stringify(kept.to_dict())))
+	var round_trip := [again.sounds, again.sound_volume, again.reminder_sound, again.timer_sound, again.break_sound]
+	kept.reset_to_defaults()
+	_check(read == [false, 40, "eating", "none", "file:Gong.wav"] and safe == [100, "eating", "none", "file:Gong.wav"]
+		and round_trip == [false, 100, "eating", "none", "file:Gong.wav"] and kept.sound_volume == 70 and kept.reminder_sound == "chime"
+		and kept.timer_sound == "alarm" and kept.break_sound == "chime",
+		"the switch, the volume and the usual sounds are saved with the settings, made safe as they are read back, and reset: %s, %s" % [read, safe])
+
+	# The colours a reminder can have.
+	var dim := PackedStringArray()
+	for id in ReminderColours.ids():
+		if ReminderColours.colour(id).get_luminance() < 0.35 or not Labels.DEFAULTS.has("remind.colour_%s" % id):
+			dim.append(id)
+	var dot := ReminderColours.dot("teal")
+	_check(ReminderColours.ids().size() == 8 and ReminderColours.ids()[0] == "gold" and ReminderColours.DEFAULT == "gold" and dim.is_empty()
+		and ReminderColours.checked("teal") == "teal" and ReminderColours.checked("octarine") == "gold" and ReminderColours.checked(null) == "gold"
+		and ReminderColours.colour("nope") == ReminderColours.colour("gold") and ReminderColours.shown_name("teal") == "Teal"
+		and dot.get_width() == 14 and dot == ReminderColours.dot("teal") and dot != ReminderColours.dot("red")
+		and dot.get_image().get_pixel(7, 7).is_equal_approx(ReminderColours.colour("teal")) and is_zero_approx(dot.get_image().get_pixel(0, 0).a),
+		"a reminder has one of eight colours, gold unless another is chosen, each light enough for the dark note and with a round dot of its own: %s" % [dim])
+
+	# The book: every reminder and every calendar keeps a colour and a sound.
+	var saturday := IcsReader.at(2026, 12, 5, 12, 0)
+	var book := _scratch_book()
+	var plain_id := str(book.add_timer("Tea", 4, false, saturday)["id"])
+	var meal_id := str(book.add_date("Lunch", saturday + 3600, "daily", saturday, "", {"colour": "green", "sound": "eating"})["id"])
+	var odd_id := str(book.add_timer("Odd", 5, false, saturday, "", {"colour": "octarine", "sound": "file:../x.wav"})["id"])
+	_check(book.find(plain_id)["colour"] == "gold" and book.find(plain_id)["sound"] == "" and book.find(meal_id)["colour"] == "green"
+		and book.find(meal_id)["sound"] == "eating" and book.find(odd_id)["colour"] == "gold" and book.find(odd_id)["sound"] == "",
+		"a new reminder is gold and plays the usual sound, unless it is given a colour and a sound; what cannot be one is not kept")
+	var lunch := {}
+	for what in book.occurrences(saturday, saturday + 2 * 3600):
+		if what["id"] == meal_id:
+			lunch = what
+	_check(not lunch.is_empty() and book.colour_of(lunch) == "green" and book.sound_of(lunch) == "eating" and not lunch.has("colour")
+		and book.colour_of({"id": "gone"}) == "gold" and book.sound_of({}) == "", "what is due has its reminder's colour and sound, looked up as it is shown")
+	var version := book.version
+	var changed: bool = book.set_look(plain_id, "red") and book.find(plain_id)["colour"] == "red" and book.find(plain_id)["sound"] == "" and book.version == version + 1
+	var same: bool = book.set_look(plain_id, "red") and book.version == version + 1
+	_check(changed and same and book.set_look(plain_id, null, "none") and book.find(plain_id)["sound"] == "none" and book.find(plain_id)["colour"] == "red"
+		and not book.set_look(plain_id, "octarine") and not book.set_look(plain_id, null, "file:../x.wav") and not book.set_look(plain_id, 3)
+		and not book.set_look("r999", "red") and book.find(plain_id)["colour"] == "red" and book.find(plain_id)["sound"] == "none",
+		"a reminder can be given another colour or another sound, each by itself, and nothing that is not one")
+	var calendar_id := str(book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", saturday)["id"])
+	var fresh_look := [book.find_calendar(calendar_id)["colour"], book.find_calendar(calendar_id)["sound"]]
+	var event := {}
+	for what in book.upcoming(saturday, 30):
+		if what["id"] == calendar_id and event.is_empty():
+			event = what
+	_check(fresh_look == ["gold", ""] and book.set_look(calendar_id, "blue", "sleeping") and not event.is_empty() and book.colour_of(event) == "blue"
+		and book.sound_of(event) == "sleeping", "a calendar has a colour and a sound too, for all its events")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(book.to_dict()))
+	var copy := _scratch_book()
+	copy.apply(saved)
+	for list: String in ["reminders", "calendars"]:
+		for entry: Dictionary in saved[list]:
+			entry.erase("colour")
+			entry["sound"] = 12
+	var older := _scratch_book()
+	older.apply(saved)
+	_check(copy.find(plain_id)["colour"] == "red" and copy.find(plain_id)["sound"] == "none" and copy.find(meal_id)["sound"] == "eating"
+		and copy.find_calendar(calendar_id)["colour"] == "blue" and copy.find_calendar(calendar_id)["sound"] == "sleeping"
+		and older.find(plain_id)["colour"] == "gold" and older.find(plain_id)["sound"] == "" and older.find_calendar(calendar_id)["colour"] == "gold"
+		and older.find_calendar(calendar_id)["sound"] == "",
+		"they are saved with the reminders and read back; a file from before there were any gives gold and the usual sound")
+
+	for file in Sounds.own_files():
+		Sounds.remove_file(file)
+	for file: String in ["Gong.wav", "notes.txt", "broken.wav"]:
+		DirAccess.remove_absolute(from.path_join(file))
+	DirAccess.remove_absolute(from)
+	DirAccess.remove_absolute(Sounds.folder)
+	Sounds.folder = real_folder
+
+
+## A colour of the user's own for a reminder or a calendar: "#" and six hex digits.
+func _test_custom_colours() -> void:
+	print("Colours of the user's own")
+	_check(ReminderColours.is_custom("#12abef") and ReminderColours.is_custom("#12ABEF") and ReminderColours.is_custom("#000000")
+		and not ReminderColours.is_custom("12abef") and not ReminderColours.is_custom("#12abe") and not ReminderColours.is_custom("#12abefa")
+		and not ReminderColours.is_custom("#12abeg") and not ReminderColours.is_custom("#-12abe") and not ReminderColours.is_custom("#12 abe")
+		and not ReminderColours.is_custom("red") and not ReminderColours.is_custom("") and not ReminderColours.is_custom(5)
+		and not ReminderColours.is_custom(null),
+		"a colour of the user's own is \"#\" and six hex digits, and nothing else is")
+	_check(ReminderColours.checked("#12ABEF") == "#12abef" and ReminderColours.checked("#12abef") == "#12abef"
+		and ReminderColours.checked("#12abe") == "gold" and ReminderColours.checked("#12abeg") == "gold" and ReminderColours.checked("teal") == "teal"
+		and ReminderColours.checked("Teal") == "gold" and ReminderColours.checked(0x12abef) == "gold"
+		and ReminderColours.is_choice("#12ABEF") and ReminderColours.is_choice("pink") and not ReminderColours.is_choice("octarine")
+		and not ReminderColours.is_choice("#12abe") and not ReminderColours.is_choice(null),
+		"it is kept in lower case, whichever way it was written; what is neither one of the eight nor one of the user's own is still gold")
+	_check(ReminderColours.checked("#ffd166") == "#ffd166" and ReminderColours.checked("#FFD166") == "#ffd166"
+		and ReminderColours.shown_name("#ffd166") == "Custom (#ffd166)" and ReminderColours.colour("#ffd166") == ReminderColours.colour("gold"),
+		"one that is the very colour of one of the eight stays the user's own: it is not turned into the name")
+	var picked := ReminderColours.custom(Color(0.2, 0.4, 0.6, 0.25))
+	_check(picked == "#336699" and ReminderColours.custom(Color("12ABEF")) == "#12abef" and ReminderColours.custom(Color.BLACK) == "#000000"
+		and ReminderColours.colour("#12abef") == Color.html("#12abef") and ReminderColours.colour("#12ABEF") == Color.html("#12abef")
+		and is_equal_approx(ReminderColours.colour(picked).a, 1.0) and ReminderColours.colour("#12abe") == ReminderColours.colour("gold"),
+		"what the colour picker gives is kept as \"#rrggbb\", with nothing see-through about it, and read back as that colour: %s" % picked)
+	var dot := ReminderColours.dot("#12ABEF")
+	_check(ReminderColours.shown_name("#12ABEF") == "Custom (#12abef)" and ReminderColours.shown_name("teal") == "Teal"
+		and dot == ReminderColours.dot("#12abef") and dot != ReminderColours.dot("blue")
+		and dot.get_image().get_pixel(7, 7).is_equal_approx(Color.html("#12abef")) and is_zero_approx(dot.get_image().get_pixel(0, 0).a),
+		"it is named \"Custom (#12abef)\", and its dot is in that colour")
+
+	# The words on the note: a dark colour is made lighter for them, and only as far as it must be.
+	var changed := PackedStringArray()
+	for id in ReminderColours.ids():
+		if ReminderColours.text_colour(id) != ReminderColours.colour(id) or _luma(ReminderColours.colour(id)) < ReminderColours.TEXT_LUMA:
+			changed.append(id)
+	_check(changed.is_empty() and ReminderColours.TEXT_LUMA == 140.0, "each of the eight is light enough for the words of a note as it is: %s" % [changed])
+	var lumas := []
+	var kept_hue := true
+	for dark: String in ["#000000", "#0000ff", "#400000", "#123456", "#7f0000", "#004000"]:
+		var words := ReminderColours.text_colour(dark)
+		var as_chosen := ReminderColours.colour(dark)
+		lumas.append(_luma(words))
+		# (Mixed with white: every part goes up, and the strongest part is still the strongest.)
+		if words.r < as_chosen.r or words.g < as_chosen.g or words.b < as_chosen.b \
+				or (as_chosen.b > as_chosen.r and words.b <= words.r) or (as_chosen.r > as_chosen.b and words.r <= words.b):
+			kept_hue = false
+	_check(lumas.all(func(luma: float) -> bool: return luma >= 140.0 and luma < 142.0) and kept_hue
+		and ReminderColours.text_colour("#000000").is_equal_approx(Color8(140, 140, 140)),
+		"a dark colour of the user's own has the words in it mixed with white, just far enough to be read (luma 140): %s" % [lumas])
+	_check(ReminderColours.text_colour("#ffffff") == Color.WHITE and ReminderColours.text_colour("#7fd4ff") == Color.html("#7fd4ff")
+		and ReminderColours.readable(Color8(140, 140, 140)) == Color8(140, 140, 140)
+		and ReminderColours.text_colour("nope") == ReminderColours.colour("gold"),
+		"and one that is light enough already is left as it is")
+
+	# The book keeps one, for a reminder and for a calendar.
+	var saturday := IcsReader.at(2026, 12, 5, 12, 0)
+	var book := _scratch_book()
+	var tea := str(book.add_timer("Tea", 4, false, saturday, "", {"colour": "#12ABEF"})["id"])
+	var odd := str(book.add_timer("Odd", 5, false, saturday, "", {"colour": "#12abe"})["id"])
+	var plain := str(book.add_timer("Plain", 6, false, saturday)["id"])
+	var version := book.version
+	var set_it: bool = book.set_look(plain, "#FF8800") and book.find(plain)["colour"] == "#ff8800" and book.version == version + 1
+	var same: bool = book.set_look(plain, "#ff8800") and book.version == version + 1
+	var refused: bool = not book.set_look(plain, "#ff880") and not book.set_look(plain, "ff8800") and not book.set_look(plain, "#gg8800") \
+			and book.find(plain)["colour"] == "#ff8800"
+	_check(book.find(tea)["colour"] == "#12abef" and book.find(odd)["colour"] == "gold" and set_it and same and refused
+		and book.set_look(plain, "blue") and book.find(plain)["colour"] == "blue" and book.set_look(plain, "#ff8800"),
+		"a reminder can be made with a colour of the user's own, and given one or one of the eight later; what is not a colour is refused")
+	var calendar := str(book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", saturday)["id"])
+	var due := {}
+	for what in book.occurrences(saturday, saturday + 3600):
+		if what["id"] == tea:
+			due = what
+	var event := {}
+	for what in book.upcoming(saturday, 30):
+		if what["id"] == calendar and event.is_empty():
+			event = what
+	_check(book.set_look(calendar, "#0A0B0C") and book.find_calendar(calendar)["colour"] == "#0a0b0c" and not event.is_empty()
+		and book.colour_of(event) == "#0a0b0c" and not due.is_empty() and book.colour_of(due) == "#12abef",
+		"a calendar too, for all its events; what is due has the colour of its reminder or its calendar")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(book.to_dict()))
+	var copy := _scratch_book()
+	copy.apply(saved)
+	for entry: Dictionary in saved["reminders"]:
+		if entry["id"] == tea:
+			entry["colour"] = "#ABCDEF"
+		elif entry["id"] == plain:
+			entry["colour"] = "#ff88"
+	var by_hand := _scratch_book()
+	by_hand.apply(saved)
+	_check(copy.find(tea)["colour"] == "#12abef" and copy.find(plain)["colour"] == "#ff8800" and copy.find_calendar(calendar)["colour"] == "#0a0b0c"
+		and by_hand.find(tea)["colour"] == "#abcdef" and by_hand.find(plain)["colour"] == "gold",
+		"they are saved with the reminders and read back; one typed into the file in capitals is taken, and half a colour is gold")
+
+
+## The luma of [param colour] as [ReminderColours] reckons it: 0.299 red + 0.587 green +
+## 0.114 blue, each from 0 to 255.
+static func _luma(colour: Color) -> float:
+	return 255.0 * (0.299 * colour.r + 0.587 * colour.g + 0.114 * colour.b)
+
+
+## The folder the user's own sounds are read from: the usual one, or one they chose.
+func _test_sounds_folder() -> void:
+	print("The folder of the user's own sounds")
+	var real_folder := Sounds.folder
+	var real_chosen := Sounds.chosen
+	Sounds.folder = SCRATCH.path_join("sounds")
+	Sounds.chosen = ""
+	var chosen := ProjectSettings.globalize_path(SCRATCH.path_join("chosen sounds"))
+	var from := SCRATCH.path_join("sounds_from")
+	for folder: String in [Sounds.folder, chosen, chosen.path_join("deeper"), from]:
+		DirAccess.make_dir_recursive_absolute(folder)
+	var tone := _wav_bytes(0.5)
+	var other := _wav_bytes(0.25)
+	_write_bytes(Sounds.folder.path_join("Gong.wav"), tone)
+	_write_bytes(chosen.path_join("Bell.wav"), tone)
+	_write_bytes(chosen.path_join("Chirp.OGG"), tone)  # (listed by its ending, whatever is in it)
+	_write_bytes(chosen.path_join("notes.txt"), "do re mi".to_utf8_buffer())
+	_write_bytes(chosen.path_join("deeper").path_join("Deep.wav"), tone)
+	_write_bytes(from.path_join("Bell.wav"), other)
+	_write_bytes(from.path_join("Drum.wav"), other)
+
+	# The path that is kept.
+	_check(Sounds.checked_folder(chosen) == chosen and Sounds.checked_folder("  /home/me/My sounds \n") == "/home/me/My sounds"
+		and Sounds.checked_folder("C:/Users/me/Sounds") == "C:/Users/me/Sounds" and Sounds.checked_folder("") == ""
+		and Sounds.checked_folder("Sounds") == "" and Sounds.checked_folder("../Sounds") == "" and Sounds.checked_folder("/a\nb") == ""
+		and Sounds.checked_folder("/" + "x".repeat(Sounds.MOST_FOLDER)) == "" and Sounds.checked_folder(7) == ""
+		and Sounds.checked_folder(null) == "",
+		"a folder of the user's choice is kept as a whole path; anything else is the usual folder")
+	var settings := AppSettings.new()
+	settings.persist = false
+	var fresh := settings.sounds_folder
+	settings.apply({"sounds_folder": chosen})
+	var taken := settings.sounds_folder
+	settings.apply({"sounds_folder": 7})
+	settings.apply({})
+	var left := settings.sounds_folder
+	var again := AppSettings.new()
+	again.persist = false
+	again.apply(JSON.parse_string(JSON.stringify(settings.to_dict())))
+	settings.apply({"sounds_folder": "Sounds"})
+	var relative := settings.sounds_folder
+	settings.sounds_folder = chosen
+	settings.reset_to_defaults()
+	_check(fresh == "" and taken == chosen and left == chosen and again.sounds_folder == chosen and again.to_dict()["sounds_folder"] == chosen
+		and relative == "" and settings.sounds_folder == "",
+		"the setting: none in a new copy of the app, saved with the settings and read back, a path that cannot be one is the usual folder, and reset")
+
+	# The usual folder, as before.
+	_check(not Sounds.in_chosen_folder() and not Sounds.chosen_gone() and Sounds.folder_in_use() == Sounds.folder
+		and Sounds.own_files() == PackedStringArray(["Gong.wav"]) and Sounds.path_of("file:Gong.wav") == Sounds.folder.path_join("Gong.wav")
+		and Sounds.path_of("file:Bell.wav") == "",
+		"with no folder chosen, the user's own sounds are those in the usual folder")
+
+	# A folder the user chose.
+	Sounds.chosen = chosen
+	var player := Sounds.new()
+	player.settings = AppSettings.new()
+	player.settings.persist = false
+	_check(Sounds.in_chosen_folder() and not Sounds.chosen_gone() and Sounds.folder_in_use() == chosen
+		and Sounds.own_files() == PackedStringArray(["Bell.wav", "Chirp.OGG"]) and Sounds.path_of("file:Bell.wav") == chosen.path_join("Bell.wav")
+		and Sounds.shown_name("file:Bell.wav") == "Bell" and SoundHelper.load_stream(Sounds.path_of("file:Bell.wav")) != null
+		and Sounds.choices().any(func(entry: Array) -> bool: return entry[0] == "file:Bell.wav")
+		and not Sounds.choices().any(func(entry: Array) -> bool: return entry[0] == "file:Gong.wav" or entry[0] == "file:Deep.wav"),
+		"with one chosen, they are the sound files at the top of that folder instead: %s" % [Sounds.own_files()])
+	_check(Sounds.path_of("file:Gong.wav") == "" and Sounds.shown_name("file:Gong.wav") == "Gong (file missing)"
+		and player.resolve("file:Gong.wav", "reminder") == "chime" and player.resolve("file:Gong.wav", "timer") == "alarm"
+		and player.resolve("file:Bell.wav", "timer") == "file:Bell.wav" and FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")),
+		"a sound that is in the usual folder only is not offered then, and what was set to play it plays the usual sound; its file stays")
+	_check(not Sounds.remove_file("Bell.wav") and FileAccess.file_exists(chosen.path_join("Bell.wav")) and not Sounds.remove_file("Gong.wav")
+		and FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")),
+		"nothing is ever deleted from a folder the user chose (nor, meanwhile, from the usual one)")
+	var different := Sounds.add_file(from.path_join("Bell.wav"))
+	var kept: bool = FileAccess.get_file_as_bytes(chosen.path_join("Bell.wav")) == tone
+	var itself := Sounds.add_file(chosen.path_join("Bell.wav"))
+	_write_bytes(from.path_join("Bell.wav"), tone)
+	var same_again := Sounds.add_file(from.path_join("Bell.wav"))
+	var new_one := Sounds.add_file(from.path_join("Drum.wav"))
+	_check(different == {"problem": "exists", "choice": ""} and kept and itself == {"problem": "", "choice": "file:Bell.wav"}
+		and same_again == {"problem": "", "choice": "file:Bell.wav"} and FileAccess.get_file_as_bytes(chosen.path_join("Bell.wav")) == tone
+		and new_one == {"problem": "", "choice": "file:Drum.wav"} and FileAccess.get_file_as_bytes(chosen.path_join("Drum.wav")) == other
+		and not FileAccess.file_exists(Sounds.folder.path_join("Drum.wav")) and Sounds.own_files().has("Drum.wav"),
+		"a sound added is copied into that folder, and never over a different file of the same name: %s" % [different])
+	var refused := [Sounds.add_file(chosen.path_join("notes.txt"))["problem"], Sounds.add_file(from.path_join("Nope.wav"))["problem"]]
+	_check(refused == ["kind", "unreadable"], "what is not a sound is refused there as in the usual folder: %s" % [refused])
+
+	# The folder has gone (a drive unplugged, a folder moved), and is back.
+	var aside := chosen + " aside"
+	DirAccess.rename_absolute(chosen, aside)
+	_check(Sounds.chosen_gone() and not Sounds.in_chosen_folder() and Sounds.folder_in_use() == Sounds.folder
+		and Sounds.own_files() == PackedStringArray(["Gong.wav"]) and Sounds.path_of("file:Bell.wav") == ""
+		and Sounds.path_of("file:Gong.wav") == Sounds.folder.path_join("Gong.wav") and player.resolve("file:Bell.wav") == "chime"
+		and not DirAccess.dir_exists_absolute(chosen),
+		"a chosen folder that has gone is not used (nor made): the usual folder is, and a sound from the one that has gone plays the usual sound")
+	DirAccess.rename_absolute(aside, chosen)
+	_check(Sounds.in_chosen_folder() and Sounds.folder_in_use() == chosen and Sounds.path_of("file:Bell.wav") == chosen.path_join("Bell.wav"),
+		"and it is used again as soon as it is back")
+
+	# Back to the usual folder: its sounds can be removed and replaced as ever.
+	Sounds.chosen = ""
+	_write_bytes(from.path_join("Gong.wav"), other)
+	var replaced := Sounds.add_file(from.path_join("Gong.wav"))
+	_check(Sounds.folder_in_use() == Sounds.folder and replaced == {"problem": "", "choice": "file:Gong.wav"}
+		and FileAccess.get_file_as_bytes(Sounds.folder.path_join("Gong.wav")) == other and Sounds.remove_file("Gong.wav")
+		and Sounds.own_files().is_empty() and FileAccess.file_exists(chosen.path_join("Bell.wav")),
+		"in the usual folder a sound of the same name is replaced and a sound can be removed, as before; the chosen folder is left alone")
+
+	player.free()
+	for path: String in [chosen.path_join("deeper").path_join("Deep.wav"), chosen.path_join("deeper"), chosen.path_join("Bell.wav"),
+			chosen.path_join("Chirp.OGG"), chosen.path_join("notes.txt"), chosen.path_join("Drum.wav"), chosen,
+			from.path_join("Bell.wav"), from.path_join("Drum.wav"), from.path_join("Gong.wav"), from, Sounds.folder]:
+		DirAccess.remove_absolute(path)
+	Sounds.folder = real_folder
+	Sounds.chosen = real_chosen
+
+
+## The bytes of a WAV file: [param seconds] of a quiet tone (8000 samples a second, one channel,
+## 16 bits).
+static func _wav_bytes(seconds: float) -> PackedByteArray:
+	var count := int(seconds * 8000.0)
+	var data := PackedByteArray()
+	data.resize(44 + count * 2)
+	data.encode_u32(0, 0x46464952)  # "RIFF"
+	data.encode_u32(4, 36 + count * 2)
+	data.encode_u32(8, 0x45564157)  # "WAVE"
+	data.encode_u32(12, 0x20746d66)  # "fmt "
+	data.encode_u32(16, 16)
+	data.encode_u16(20, 1)  # (plain samples)
+	data.encode_u16(22, 1)  # (one channel)
+	data.encode_u32(24, 8000)
+	data.encode_u32(28, 16000)
+	data.encode_u16(32, 2)
+	data.encode_u16(34, 16)
+	data.encode_u32(36, 0x61746164)  # "data"
+	data.encode_u32(40, count * 2)
+	for i in range(count):
+		data.encode_s16(44 + i * 2, int(3000.0 * sin(i * TAU * 440.0 / 8000.0)))
+	return data
+
+
+static func _write_bytes(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()
+
+
+## Sounds and colours where they are used: the note of a reminder, a timer's ring, a call to take
+## a break, the Reminders window, the Settings page and a mate's menu. (A stand-in is played
+## instead of a sound: it remembers which.)
+func _test_sounds_in_the_app() -> void:
+	print("Sounds and colours in the app")
+	var real_folder := Sounds.folder
+	Sounds.folder = SCRATCH.path_join("sounds")
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"input": 0.0}
+	var sounds := app.sound_player()
+	var heard := PackedStringArray()
+	var stand_in := func(path: String, _volume: float) -> void: heard.append(path.get_file().get_basename())
+	sounds.player = stand_in
+	_check(sounds == app.sound_player() and sounds.get_parent() == app and sounds.settings == app.settings and app.sounds == sounds,
+		"the app has one player of sounds, with its settings")
+
+	# A reminder's note: its sound as it opens, again while it is left unanswered, and its colour.
+	var keeper := app.reminders()
+	var book := keeper.book
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	keeper.tick(noon)
+	book.add_timer("Tea", 4, false, noon)
+	keeper.tick(noon + 240)
+	var prompt := keeper.prompt
+	var gold := ReminderColours.colour("gold")
+	_check(prompt != null and heard == PackedStringArray(["chime"]) and keeper.rings() == 1 and sounds.playing() and sounds.last["kind"] == "reminder"
+		and prompt.colour == gold and (prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == gold
+		and prompt.name_label.get_theme_color("font_color") == gold,
+		"as a reminder's note opens, the usual sound for reminders plays, and the note is gold: %s" % [heard])
+	keeper.call("_open_prompt", keeper.showing, stage, noon + 250)
+	_check(heard.size() == 1 and keeper.rings() == 1, "a note that only moves to another mate does not ring afresh")
+	var later := noon + 240 + Reminders.RING_EVERY
+	keeper.tick(later - 1)
+	var early := heard.size()
+	keeper.tick(later)
+	_check(early == 1 and heard.size() == 2 and keeper.rings() == 2 and Reminders.RING_EVERY == 180,
+		"left unanswered, it rings again after three minutes, and not before")
+	DesktopInfo.fake = {"input": 400.0}
+	keeper.tick(later + Reminders.RING_EVERY)
+	keeper.tick(later + 2 * Reminders.RING_EVERY)
+	var while_away := heard.size()
+	DesktopInfo.fake = {"input": 1.0}
+	keeper.tick(later + 2 * Reminders.RING_EVERY + 5)
+	_check(while_away == 2 and heard.size() == 3 and keeper.rings() == 3, "not to an empty room: it waits, and rings as the user comes back")
+	later += 2 * Reminders.RING_EVERY + 5
+	for i in range(1, 8):
+		keeper.tick(later + i * Reminders.RING_EVERY)
+	later += 8 * Reminders.RING_EVERY
+	_check(heard.size() == Reminders.MOST_RINGS and Reminders.MOST_RINGS == 5 and keeper.rings() == 5 and keeper.prompt != null and not keeper.showing.is_empty() and sounds.playing(),
+		"five times in all, and then it keeps quiet; the note stays: rang %d times" % heard.size())
+	keeper.answer("snooze", later)
+	var stopped: bool = not sounds.playing() and keeper.prompt == null and keeper.rings() == 0
+	keeper.tick(later + int(book.options["snooze"]) * 60)
+	_check(stopped and keeper.prompt != null and heard.size() == 6 and keeper.rings() == 1,
+		"answering the note stops its sound; put off, it rings afresh when it comes back")
+	later += int(book.options["snooze"]) * 60
+	keeper.answer("done", later)
+
+	book.add_timer("Lunch", 1, false, later, "", {"colour": "green", "sound": "eating"})
+	keeper.tick(later + 60)
+	var green := ReminderColours.colour("green")
+	var lunch := [heard[-1], keeper.prompt != null and keeper.prompt.colour == green
+		and (keeper.prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == green
+		and keeper.prompt.name_label.get_theme_color("font_color") == green]
+	keeper.answer("done", later + 60)
+	book.add_timer("Quiet", 1, false, later + 60, "", {"colour": "pink", "sound": "none"})
+	keeper.tick(later + 120)
+	var quiet := [heard.size(), keeper.prompt != null and keeper.prompt.colour == ReminderColours.colour("pink")]
+	keeper.answer("done", later + 120)
+	_check(lunch == ["eating", true] and quiet == [7, true],
+		"a reminder with a sound and a colour of its own plays that and shows that; one with no sound is silent: %s, %s" % [lunch, quiet])
+	later += 120
+	app.settings.sounds = false
+	book.add_timer("Off", 1, false, later)
+	keeper.tick(later + 60)
+	var off: bool = keeper.prompt != null and heard.size() == 7 and not sounds.playing()
+	keeper.answer("done", later + 60)
+	app.settings.sounds = true
+	book.add_timer("Loud", 1, false, later + 60)
+	keeper.tick(later + 120)
+	var playing: bool = sounds.playing() and heard.size() == 8
+	app.settings.sounds = false
+	app.apply_settings()
+	_check(off and playing and not sounds.playing(), "with sounds switched off a note opens silently, and switching them off stops a sound that is playing")
+	app.settings.sounds = true
+	keeper.answer("done", later + 120)
+	later += 120
+
+	# A timer's ring, a focus session, and a break reminder.
+	var timers := app.mate_timers()
+	var brain := stage.brain
+	heard.clear()
+	timers.start(brain, 1)
+	for i in range(12):
+		timers.tick(5.0)
+	var rang: bool = timers.ringing(brain) and heard == PackedStringArray(["alarm"]) and sounds.playing() and sounds.last["kind"] == "timer"
+	stage.view._process(Timers.NOTE_SECONDS + 1.0)
+	timers.tick(Timers.RING_EVERY)
+	var again: bool = heard == PackedStringArray(["alarm", "alarm"])
+	timers.stop(brain)
+	_check(rang and again and not sounds.playing(), "a timer that rings plays the usual sound for timers, each time it rings, until it is stopped: %s" % [heard])
+	heard.clear()
+	app.settings.break_sound = "sleeping"
+	timers.start_focus(brain)
+	for i in range(app.settings.focus_minutes * 12):
+		timers.tick(5.0)
+	var called: bool = heard == PackedStringArray(["sleeping"]) and sounds.last["kind"] == "break"
+	stage.hush()
+	var hushed: bool = not sounds.playing()
+	for i in range(app.settings.focus_break_minutes * 12):
+		timers.tick(5.0)
+	_check(called and hushed and heard == PackedStringArray(["sleeping", "alarm"]) and timers.of(brain).phase == Timers.Phase.READY,
+		"a focus session calls its break with the usual sound for breaks (which a click on the mate stops), and calls back with the timers': %s" % [heard])
+	timers.stop(brain)
+	heard.clear()
+	var breaks := app.break_reminders()
+	BreakReminders.change(app.settings, "kori", {"on": true})
+	_check(breaks != null and breaks.remind("kori") and heard == PackedStringArray(["sleeping"]) and sounds.playing(),
+		"a buddy calling a break plays the usual sound for breaks")
+	stage.hush()
+	app.settings.break_sound = "chime"
+
+	# The Reminders window: a colour and a sound for a new reminder, and for the one picked.
+	heard.clear()
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = later
+	root.add_child(view)
+	_check(view.has_sounds() and view.colour_option.item_count == 9 and view.colour_option.get_item_text(0) == "Gold"
+		and view.colour_option.get_item_text(8) == "Custom colour..."
+		and view.colour_option.get_item_icon(4) == ReminderColours.dot("teal") and view.sound_option != null
+		and view.sound_option.get_item_text(0) == "The usual sound (Chime)" and view.sound_option.get_item_text(1) == "No sound"
+		and view.sound_play_button.text == "Play" and view.own_colour_option.disabled and view.own_sound_option.disabled
+		and view.calendar_colour_option.disabled and view.calendar_sound_option.disabled,
+		"the window offers a colour and a sound for a new reminder; those of the one picked wait until one is")
+	view.title_edit.text = "Feed the cat"
+	view.colour_option.select(3)
+	var eating := _item_named(view.sound_option, "Eating")
+	view.sound_option.select(eating)
+	view.sound_option.item_selected.emit(eating)
+	view.play_sound_of(view.sound_option)
+	app.settings.sounds = false
+	view.play_sound_of(view.sound_option)
+	app.settings.sounds = true
+	var problem := view.add_from_form()
+	var made: Dictionary = book.reminders[-1] if not book.reminders.is_empty() else {}
+	var row := view.own_list.item_count - 1
+	_check(problem == "" and made.get("title") == "Feed the cat" and made.get("colour") == "green" and made.get("sound") == "eating"
+		and heard == PackedStringArray(["eating", "eating"]) and view.own_list.get_item_icon(row) == ReminderColours.dot("green")
+		and view.coming_list.item_count > 0 and view.coming_list.get_item_icon(0) != null,
+		"a reminder made there has the colour and the sound picked, \"Play\" plays the sound (with sounds off too), and a dot of its colour marks its line: %s" % [made])
+	view.own_list.select(row)
+	view.own_list.item_selected.emit(row)
+	var shown := [view.own_colour_option.disabled, view.own_colour_option.selected, view.sound_picked_in(view.own_sound_option)]
+	view.own_colour_option.select(1)
+	view.own_colour_option.item_selected.emit(1)
+	var silent := _item_named(view.own_sound_option, "No sound")
+	view.own_sound_option.select(silent)
+	view.own_sound_option.item_selected.emit(silent)
+	_check(shown == [false, 3, "eating"] and made["colour"] == "red" and made["sound"] == "none" and view.own_list.is_selected(row)
+		and view.own_list.get_item_icon(row) == ReminderColours.dot("red") and view.own_colour_option.selected == 1
+		and view.sound_picked_in(view.own_sound_option) == "none",
+		"picking a reminder shows its colour and its sound, and both can be changed there: %s" % [shown])
+	app.settings.reminder_sound = "alarm"
+	app.settings.save()
+	_check(view.sound_option.get_item_text(0) == "The usual sound (Alarm)" and view.sound_picked_in(view.sound_option) == "eating",
+		"the lists name the usual sound as it is chosen on the Settings page, and keep what was picked")
+	app.settings.reminder_sound = "chime"
+	var usual_build := BuddyConfig.current()
+	BuddyConfig.use(_build_without(["sounds"]))
+	var bare := RemindersView.new()
+	bare.setup(app)
+	root.add_child(bare)
+	var bare_texts := _menu_texts(stage)
+	_check(not bare.has_sounds() and bare.sound_option == null and bare.own_sound_option == null and bare.calendar_sound_option == null
+		and bare.colour_option.item_count == 9 and not bare_texts.has("Sounds"),
+		"a build without sounds offers no sound there, and no Sounds in a mate's menu; the colours stay")
+	bare.free()
+	BuddyConfig.use(usual_build)
+	var texts := _menu_texts(stage)
+	_check(texts.has("Sounds") and texts.find("Sounds") == texts.find(Labels.text("menu.effects")) + 1,
+		"a mate's menu has Sounds among its options, after Notes and sparkles")
+	view.free()
+
+	# The Settings page: the Sounds card.
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", app.settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	var switch: CheckButton = (page.get("_switches") as Dictionary).get("sounds")
+	var volume: OptionButton = page.get("_volume")
+	var usual: Dictionary = page.get("_usual_sounds")
+	var own_list: ItemList = page.get("_own_sound_list")
+	var status: Label = page.get("_sound_status")
+	var page_player: Sounds = page.call("sound_player")
+	page_player.player = stand_in
+	_check(switch != null and switch.text == "Play sounds" and switch.button_pressed and volume != null
+		and volume.get_item_text(volume.selected) == "70%" and usual.keys() == ["reminder", "timer", "break"]
+		and (usual["timer"] as OptionButton).get_item_text((usual["timer"] as OptionButton).selected) == "Alarm"
+		and (usual["reminder"] as OptionButton).get_item_text(0) == "No sound" and own_list.item_count == 0,
+		"the Settings page has a Sounds card: the switch, the volume, and the usual sound of a reminder, a timer and a break")
+	volume.select(2)
+	volume.item_selected.emit(2)
+	var timer_list: OptionButton = usual["timer"]
+	var meal := _item_named(timer_list, "Eating")
+	timer_list.select(meal)
+	timer_list.item_selected.emit(meal)
+	heard.clear()
+	page.call("try_sound", "", "timer")
+	if switch != null:
+		switch.button_pressed = false
+	var switched: bool = not app.settings.sounds
+	if switch != null:
+		switch.button_pressed = true
+	_check(app.settings.sound_volume == 30 and app.settings.timer_sound == "eating" and heard == PackedStringArray(["eating"])
+		and is_equal_approx(page_player.last["volume"], 0.3) and switched and app.settings.sounds,
+		"each choice there is kept at once, \"Play\" plays what is chosen, and the switch switches the sounds off and on")
+	var from := SCRATCH.path_join("sounds_from")
+	DirAccess.make_dir_recursive_absolute(from)
+	_write_bytes(from.path_join("Gong.wav"), _wav_bytes(0.5))
+	_write_bytes(from.path_join("notes.txt"), "do re mi".to_utf8_buffer())
+	page.call("add_sound", from.path_join("Gong.wav"))
+	var added := [own_list.item_count, own_list.get_item_text(0) if own_list.item_count > 0 else "", status.text,
+		_item_named(usual["reminder"], "Gong") >= 0, own_list.is_selected(0) if own_list.item_count > 0 else false]
+	page.call("add_sound", from.path_join("notes.txt"))
+	var refused := status.text
+	page.call("try_sound", "file:Gong.wav")
+	page.call("remove_sound", "Gong.wav")
+	_check(added == [1, "Gong", "Added Gong.", true, true] and refused == "That is not a WAV, OGG or MP3 file." and heard[-1] == "Gong"
+		and own_list.item_count == 0 and status.text == "Removed Gong." and _item_named(usual["reminder"], "Gong") < 0 and Sounds.own_files().is_empty(),
+		"a sound file of the user's own can be added there, played and removed, and the page says what happened: %s, \"%s\"" % [added, refused])
+	studio.free()
+	app.settings.sound_volume = 70
+	app.settings.timer_sound = "alarm"
+	BuddyConfig.use(_build_without(["sounds"]))
+	var plain: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	plain.set("hosted", true)
+	plain.set("settings", app.settings)
+	root.add_child(plain)
+	var plain_page: Control = plain.call("tab", "settings")
+	_check(not (plain_page.get("_switches") as Dictionary).has("sounds") and plain_page.get("_volume") == null,
+		"a build without sounds has no Sounds card")
+	plain.free()
+	BuddyConfig.use(usual_build)
+
+	DirAccess.remove_absolute(from.path_join("Gong.wav"))
+	DirAccess.remove_absolute(from.path_join("notes.txt"))
+	DirAccess.remove_absolute(from)
+	DirAccess.remove_absolute(Sounds.folder)
+	Sounds.folder = real_folder
+	DesktopInfo.fake = seen_before
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## "Custom colour..." in the Reminders window, and the note of a reminder in a colour of the
+## user's own.
+func _test_colour_picker_in_the_app() -> void:
+	print("The colour picker in the app")
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"input": 0.0}
+	app.sound_player().player = func(_path: String, _volume: float) -> void: pass
+	var keeper := app.reminders()
+	var book := keeper.book
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	keeper.tick(noon)
+
+	# The note: the border as chosen, the words of the top line light enough to read.
+	book.add_timer("Night", 1, false, noon, "", {"colour": "#101080"})
+	keeper.tick(noon + 60)
+	var navy := Color.html("#101080")
+	var prompt := keeper.prompt
+	var dark := [prompt != null and prompt.colour == navy, prompt != null and (prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == navy,
+		prompt != null and prompt.name_label.get_theme_color("font_color") == ReminderColours.text_colour("#101080"),
+		prompt != null and prompt.text_colour != navy and _luma(prompt.text_colour) >= 140.0]
+	keeper.answer("done", noon + 60)
+	book.add_timer("Sky", 1, false, noon + 60, "", {"colour": "#7FD4FF"})
+	keeper.tick(noon + 120)
+	var sky := Color.html("#7fd4ff")
+	var light: bool = keeper.prompt != null and keeper.prompt.colour == sky and keeper.prompt.name_label.get_theme_color("font_color") == sky \
+			and (keeper.prompt.get_theme_stylebox("panel") as StyleBoxFlat).border_color == sky
+	keeper.answer("done", noon + 120)
+	_check(dark == [true, true, true, true] and light,
+		"a note in a dark colour of the user's own has its border in that colour and its top line in a lighter shade of it; a light one is all as chosen: %s" % [dark])
+
+	# The form for a new reminder.
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = noon + 120
+	root.add_child(view)
+	var form := view.colour_option
+	_check(form.item_count == 9 and form.get_item_text(7) == "Pink" and form.get_item_text(8) == "Custom colour..." and form.selected == 0
+		and view.colour_picked_in(form) == "gold" and view.own_colour_option.item_count == 9 and view.calendar_colour_option.item_count == 9
+		and view.calendar_colour_option.get_item_text(8) == "Custom colour..." and view.colour_picker == null,
+		"each list of colours has the eight and then \"Custom colour...\"")
+	var reminders_before := book.reminders.size()
+	form.select(8)
+	form.item_selected.emit(8)
+	var picker := view.colour_picker
+	var dialog := picker.get_parent() as ConfirmationDialog if picker != null else null
+	var opened := [dialog != null and dialog.visible, dialog.title if dialog != null else "", picker != null and picker.edit_alpha,
+		picker != null and picker.color.is_equal_approx(ReminderColours.colour("gold")), form.selected, form.item_count, view.colour_picked_in(form)]
+	_check(opened == [true, "Custom colour", false, true, 0, 9, "gold"] and book.reminders.size() == reminders_before,
+		"choosing it opens Godot's colour picker, with nothing see-through to set, starting at the colour there was; nothing is chosen yet: %s" % [opened])
+	form.select(8)
+	form.item_selected.emit(8)
+	_check(view.colour_picker == picker and form.selected == 0, "only one colour picker is open at a time")
+	if dialog != null:
+		dialog.canceled.emit()
+	_check(form.selected == 0 and form.item_count == 9 and view.colour_picked_in(form) == "gold", "Cancel leaves the colour as it was")
+	if dialog != null:
+		dialog.free()
+	form.select(8)
+	form.item_selected.emit(8)
+	picker = view.colour_picker
+	dialog = picker.get_parent() as ConfirmationDialog if picker != null else null
+	if picker != null:
+		picker.color = Color(0.2, 0.4, 0.6, 0.5)
+		dialog.confirmed.emit()
+	_check(picker != null and form.item_count == 10 and form.get_item_text(8) == "Custom (#336699)" and form.get_item_text(9) == "Custom colour..."
+		and form.selected == 8 and form.get_item_icon(8) == ReminderColours.dot("#336699") and form.get_item_icon(0) == ReminderColours.dot("gold")
+		and view.colour_picked_in(form) == "#336699",
+		"OK chooses the colour picked: it is listed as \"Custom (#336699)\", with a dot of it, and is the one chosen")
+	if dialog != null:
+		dialog.free()
+	view.title_edit.text = "Water the plants"
+	var problem := view.add_from_form()
+	var made: Dictionary = book.reminders[-1] if not book.reminders.is_empty() else {}
+	var row := view.own_list.item_count - 1
+	_check(problem == "" and made.get("title") == "Water the plants" and made.get("colour") == "#336699"
+		and view.own_list.get_item_icon(row) == ReminderColours.dot("#336699") and form.selected == 8,
+		"a reminder made then has that colour, and a dot of it marks its line: %s" % [made.get("colour")])
+	form.select(9)
+	form.item_selected.emit(9)
+	var back_at := form.selected  # (the list goes back to the colour chosen, as the picker opens)
+	var starts_at := view.colour_picker.color if view.colour_picker != null else Color.BLACK
+	if view.colour_picker != null:
+		view.colour_picker.get_parent().free()
+	form.select(2)
+	form.item_selected.emit(2)
+	var asked_again := [back_at, starts_at.to_html(false), view.colour_picker == null, form.item_count, form.selected, view.colour_picked_in(form)]
+	_check(asked_again == [8, "336699", true, 9, 2, "orange"],
+		"asked again, the picker starts at the colour of the user's own; with one of the eight chosen instead, that one is no longer listed: %s" % [asked_again])
+
+	# "Its colour", for the reminder picked and for the calendar picked.
+	view.own_list.select(row)
+	view.own_list.item_selected.emit(row)
+	var own := view.own_colour_option
+	var shown := [own.disabled, own.item_count, own.get_item_text(8), own.selected, view.colour_picked_in(own)]
+	view.take_custom_colour(own, Color("AA0044"))
+	var given := [made.get("colour"), own.get_item_text(8), own.selected, view.own_list.get_item_icon(row) == ReminderColours.dot("#aa0044"),
+		view.own_list.is_selected(row)]
+	own.select(1)
+	own.item_selected.emit(1)
+	_check(shown == [false, 10, "Custom (#336699)", 8, "#336699"] and given == ["#aa0044", "Custom (#aa0044)", 8, true, true]
+		and made.get("colour") == "red" and own.item_count == 9 and own.selected == 1,
+		"picking a reminder shows its colour, of the user's own or not, and it can be given another of either kind: %s, %s" % [shown, given])
+	own.select(8)
+	own.item_selected.emit(8)
+	var asked: bool = view.colour_picker != null and view.colour_picker.color.is_equal_approx(ReminderColours.colour("red")) and own.selected == 1 \
+			and made.get("colour") == "red"
+	if view.colour_picker != null:
+		view.colour_picker.color = Color("00CC88")
+		(view.colour_picker.get_parent() as ConfirmationDialog).confirmed.emit()
+		if view.colour_picker != null:
+			view.colour_picker.get_parent().free()
+	_check(asked and made.get("colour") == "#00cc88" and own.get_item_text(8) == "Custom (#00cc88)" and own.selected == 8,
+		"\"Custom colour...\" under the list of reminders asks, starting at the reminder's colour, and gives the reminder the colour picked")
+	var calendar_id := str(book.add_calendar(CALENDAR_FILE, "work", ReminderBook.FROM_FILE, "", noon)["id"])
+	var calendars := view.calendar_colour_option
+	var before_pick := calendars.disabled
+	view.take_custom_colour(calendars, Color("123456"))  # (none is picked: nothing to give it to)
+	var untouched: bool = book.find_calendar(calendar_id)["colour"] == "gold"
+	view.calendar_list.select(0)
+	view.calendar_list.item_selected.emit(0)
+	view.take_custom_colour(calendars, Color("123456"))
+	_check(before_pick and untouched and not calendars.disabled and book.find_calendar(calendar_id)["colour"] == "#123456"
+		and calendars.get_item_text(8) == "Custom (#123456)" and calendars.selected == 8
+		and view.calendar_list.get_item_icon(0) == ReminderColours.dot("#123456"),
+		"a calendar can be given a colour of the user's own too, once one is picked")
+	view.free()
+
+	DesktopInfo.fake = seen_before
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## The folder of the user's own sounds on the Settings page, and what the rest of the app makes
+## of it. (A stand-in is played instead of a sound: it remembers which.)
+func _test_sounds_folder_in_the_app() -> void:
+	print("The folder of the user's own sounds in the app")
+	var real_folder := Sounds.folder
+	var real_chosen := Sounds.chosen
+	Sounds.folder = SCRATCH.path_join("sounds")
+	Sounds.chosen = ""
+	var usual_path := ProjectSettings.globalize_path(Sounds.folder)
+	var chosen := ProjectSettings.globalize_path(SCRATCH.path_join("chosen sounds"))
+	var from := SCRATCH.path_join("sounds_from")
+	for folder: String in [Sounds.folder, chosen, from]:
+		DirAccess.make_dir_recursive_absolute(folder)
+	var tone := _wav_bytes(0.5)
+	var other := _wav_bytes(0.25)
+	_write_bytes(Sounds.folder.path_join("Gong.wav"), tone)
+	_write_bytes(chosen.path_join("Bell.wav"), tone)
+	_write_bytes(from.path_join("Bell.wav"), other)
+	_write_bytes(from.path_join("Flute.wav"), other)
+	var app := _quiet_app()
+	app.settings.auto_actions = false
+	app.room = MateRoom.new()
+	var window := Window.new()
+	var stage := MateStage.new()
+	stage.setup(app, window, MateSettings.new("kori"))
+	app.stages.append(stage)
+	stage._update_world()
+	stage.brain.place(300.0, stage.brain.floor_y)
+	stage.brain.wake()
+	var seen_before := DesktopInfo.fake
+	DesktopInfo.fake = {"input": 0.0}
+	var heard := PackedStringArray()
+	var stand_in := func(path: String, _volume: float) -> void: heard.append(path)
+	app.sound_player().player = stand_in
+	var keeper := app.reminders()
+	var book := keeper.book
+	var noon := IcsReader.at(2031, 3, 3, 12, 0)
+	keeper.tick(noon)
+	var view := RemindersView.new()
+	view.setup(app)
+	view.now_override = noon
+	root.add_child(view)
+	var studio: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	studio.set("hosted", true)
+	studio.set("settings", app.settings)
+	root.add_child(studio)
+	var page: Control = studio.call("tab", "settings")
+	(page.call("sound_player") as Sounds).player = stand_in
+	var own_list: ItemList = page.get("_own_sound_list")
+	var status: Label = page.get("_sound_status")
+	var path_label: Label = page.get("_sound_folder")
+	var gone_note: Label = page.get("_sound_folder_gone")
+	var chosen_note: Label = page.get("_sound_chosen_note")
+	var choose: Button = page.get("_choose_sound_folder")
+	var back: Button = page.get("_usual_sound_folder")
+	var remove: Button = page.get("_remove_sound")
+	var usual_lists: Dictionary = page.get("_usual_sounds")
+	var card_buttons := PackedStringArray()
+	for button in own_list.get_parent().find_children("*", "Button", true, false):
+		if (button as Button).visible:
+			card_buttons.append((button as Button).text)
+	_check(StudioUI.shown_path(path_label) == usual_path and choose != null and choose.text == "Choose a folder..." and back.text == "Use the usual folder"
+		and not back.visible and remove.visible and remove.text == "Remove" and not gone_note.visible and not chosen_note.visible
+		and card_buttons.has("Scan again") and card_buttons.has("Add a sound...") and card_buttons.has("Open folder")
+		and not card_buttons.has("Use the usual folder") and own_list.item_count == 1 and own_list.get_item_text(0) == "Gong",
+		"the Sounds card shows the folder the user's own sounds are read from, with Choose a folder..., Scan again, Add a sound... and Open folder: %s" % [card_buttons])
+
+	# Choosing a folder.
+	page.call("set_sounds_folder", chosen.path_join("nowhere"))
+	var no_such := [status.text, app.settings.sounds_folder, Sounds.chosen]
+	page.call("set_sounds_folder", "sounds")
+	_check(no_such == ["That folder cannot be used.", "", ""] and status.text == "That folder cannot be used." and app.settings.sounds_folder == ""
+		and not DirAccess.dir_exists_absolute(chosen.path_join("nowhere")),
+		"a folder that is not there, or half a path, is not taken, and the page says so")
+	page.call("set_sounds_folder", chosen)
+	_check(app.settings.sounds_folder == chosen and Sounds.chosen == chosen and StudioUI.shown_path(path_label) == chosen and back.visible
+		and not remove.visible and chosen_note.visible and not gone_note.visible and own_list.item_count == 1 and own_list.get_item_text(0) == "Bell"
+		and status.text == "Sounds in the folder: 1." and _item_named(usual_lists["reminder"], "Bell") >= 0
+		and _item_named(usual_lists["reminder"], "Gong") < 0 and _item_named(view.sound_option, "Bell") >= 0
+		and _item_named(view.sound_option, "Gong") < 0 and FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")),
+		"a folder that is chosen is kept in the settings and read at once: the card and every list of sounds offer what is in it, and Remove is not offered")
+	app.settings.sounds_folder = ""
+	app.apply_settings()
+	var unset := Sounds.chosen
+	app.settings.sounds_folder = chosen
+	app.apply_settings()
+	_check(unset == "" and Sounds.chosen == chosen, "the app passes the setting on to the sounds, whoever changed it")
+
+	# Scan again: a file put into the folder by hand.
+	_write_bytes(chosen.path_join("Drum.wav"), tone)
+	var before_scan := [own_list.item_count, _item_named(view.sound_option, "Drum") >= 0]
+	page.call("scan_sounds")
+	_check(before_scan == [1, false] and own_list.item_count == 2 and own_list.get_item_text(1) == "Drum" and status.text == "Sounds in the folder: 2."
+		and _item_named(usual_lists["timer"], "Drum") >= 0 and _item_named(view.sound_option, "Drum") >= 0,
+		"\"Scan again\" reads the folder again: a file put into it by hand shows on the card and in every list of sounds")
+
+	# The files there are the user's: none is removed, none is replaced.
+	page.call("remove_sound", "Bell.wav")
+	var still_there: bool = FileAccess.file_exists(chosen.path_join("Bell.wav")) and own_list.item_count == 2 and status.text == "Sounds in the folder: 2."
+	page.call("add_sound", from.path_join("Bell.wav"))
+	var not_replaced := [status.text, FileAccess.get_file_as_bytes(chosen.path_join("Bell.wav")) == tone, own_list.item_count]
+	page.call("add_sound", from.path_join("Flute.wav"))
+	_check(still_there and not_replaced == ["There is already a sound of that name in the folder: it was left as it is.", true, 2]
+		and status.text == "Added Flute." and own_list.item_count == 3 and FileAccess.get_file_as_bytes(chosen.path_join("Flute.wav")) == other
+		and not FileAccess.file_exists(Sounds.folder.path_join("Flute.wav")) and _item_named(view.sound_option, "Flute") >= 0,
+		"there nothing is removed, and \"Add a sound...\" copies a file in but never over a different one of the same name: %s" % [not_replaced])
+
+	# What plays: a sound in the folder in use, and the usual sound for one that is not in it.
+	heard.clear()
+	page.call("try_sound", "file:Bell.wav")
+	book.add_timer("Ring", 1, false, noon, "", {"sound": "file:Drum.wav"})
+	keeper.tick(noon + 60)
+	keeper.answer("done", noon + 60)
+	book.add_timer("Old", 1, false, noon + 60, "", {"sound": "file:Gong.wav"})
+	var old_row := view.own_list.item_count - 1
+	view.own_list.select(old_row)
+	view.own_list.item_selected.emit(old_row)
+	var named := view.own_sound_option.get_item_text(view.own_sound_option.selected)
+	keeper.tick(noon + 120)
+	keeper.answer("done", noon + 120)
+	_check(heard == PackedStringArray([chosen.path_join("Bell.wav"), chosen.path_join("Drum.wav"), "res://sounds/chime.wav"])
+		and named == "Gong (file missing)",
+		"a sound in the chosen folder plays from there; a reminder set to a file that is not in it plays the usual sound, and its list says the file is missing: %s" % [heard])
+
+	# The folder has gone, and the way back to the usual one.
+	var aside := chosen + " aside"
+	DirAccess.rename_absolute(chosen, aside)
+	page.call("scan_sounds")
+	heard.clear()
+	book.add_timer("Away", 1, false, noon + 120, "", {"sound": "file:Drum.wav"})
+	keeper.tick(noon + 180)
+	keeper.answer("done", noon + 180)
+	_check(gone_note.visible and gone_note.text == "The folder you chose is not there: %s. The usual folder is used until it is back." % chosen
+		and StudioUI.shown_path(path_label) == usual_path and own_list.item_count == 1 and own_list.get_item_text(0) == "Gong" and remove.visible
+		and back.visible and not chosen_note.visible and app.settings.sounds_folder == chosen and status.text == "Sounds in the folder: 1."
+		and heard == PackedStringArray(["res://sounds/chime.wav"]) and not DirAccess.dir_exists_absolute(chosen),
+		"a chosen folder that has gone: the card says so and shows the usual folder, which is used meanwhile; the choice is kept: \"%s\"" % gone_note.text)
+	DirAccess.rename_absolute(aside, chosen)
+	page.call("scan_sounds")
+	var is_back: bool = not gone_note.visible and StudioUI.shown_path(path_label) == chosen and own_list.item_count == 3 and not remove.visible
+	page.call("set_sounds_folder", "")
+	page.call("remove_sound", "Gong.wav")
+	_check(is_back and app.settings.sounds_folder == "" and Sounds.chosen == "" and StudioUI.shown_path(path_label) == usual_path and not back.visible
+		and remove.visible and not chosen_note.visible and own_list.item_count == 0 and status.text == "Removed Gong."
+		and not FileAccess.file_exists(Sounds.folder.path_join("Gong.wav")) and FileAccess.file_exists(chosen.path_join("Bell.wav"))
+		and _item_named(view.sound_option, "Bell") < 0,
+		"back, it is used again; \"Use the usual folder\" goes back to the usual one, where a sound can be removed as ever, and leaves the chosen one as it is")
+
+	# Where there are no folders to choose from.
+	studio.free()
+	Platform.browser_for_tests = true
+	var web: Node = load("res://tools/buddy_studio.tscn").instantiate()
+	web.set("hosted", true)
+	web.set("settings", app.settings)
+	root.add_child(web)
+	var web_page: Control = web.call("tab", "settings")
+	_check(web_page.get("_volume") == null or web_page.get("_choose_sound_folder") == null,
+		"in a browser no folder can be chosen")
+	web.free()
+	Platform.browser_for_tests = null
+
+	view.free()
+	for path: String in [chosen.path_join("Bell.wav"), chosen.path_join("Drum.wav"), chosen.path_join("Flute.wav"), chosen,
+			from.path_join("Bell.wav"), from.path_join("Flute.wav"), from, Sounds.folder]:
+		DirAccess.remove_absolute(path)
+	Sounds.folder = real_folder
+	Sounds.chosen = real_chosen
+	DesktopInfo.fake = seen_before
+	ReminderText.forget()
+	stage.character.close()
+	stage.free()
+	window.free()
+	app.room.free()
+	app.library.close_all()
+	app.free()
+
+
+## The first item of [param list] called [param name], or -1.
+static func _item_named(list: OptionButton, name: String) -> int:
+	for i in range(list.item_count):
+		if list.get_item_text(i) == name:
+			return i
+	return -1
 
 
 ## The sound files under [param dir], and the scripts and scenes that use Godot's audio classes
@@ -6914,7 +8714,7 @@ func _test_features() -> void:
 	var shown := PackedStringArray()
 	for f in Features.player_switches(no_treats):
 		shown.append(f.id)
-	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
+	_check(shown == PackedStringArray(["petting", "moods", "stick", "bed", "trampoline", "reminders", "sounds", "hide_and_seek",
 		"hide_and_seek_mates", "racing", "fishing", "perching"]), "and offers the player no switch for them: %s" % [shown])
 	# The player's layer, inside what the build allows.
 	settings.feeding = false
@@ -6922,7 +8722,7 @@ func _test_features() -> void:
 	for f in Features.player_switches(plain):
 		shown.append(f.id)
 	_check(Features.in_build("feeding", plain) and not Features.on("feeding", settings, plain)
-		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "reminders", "hide_and_seek",
+		and shown == PackedStringArray(["petting", "feeding", "moods", "stick", "bed", "trampoline", "reminders", "sounds", "hide_and_seek",
 			"hide_and_seek_mates", "racing", "fishing", "perching"]),
 		"the player can switch treats off, and the switch stays on the page to switch them on again")
 	settings.reset_to_defaults()
@@ -7015,6 +8815,7 @@ func _test_features() -> void:
 		"break_reminders": ["Remind me to take breaks", "Break reminders", "Remind me again"],
 		"timers": ["Focus session", "Cancel the timer", "Ring again in", "--timer", "Power nap"],
 		"reminders": ["Reminders and calendar", "calendar file", ".ics", "Turn reminders off", "reminders.json", "webcal"],
+		"sounds": ["Play sounds", "Your own sounds", "Add a sound...", "[b]Its sound[/b]", "No sound", "lullaby", "sound files", "--play-sound"],
 		"hide_and_seek": ["[b]Play hide and seek[/b]", "Between 3 and 6 bushes"],
 		"hide_and_seek_mates": ["Play hide and seek with...", "counts with its eyes shut"],
 		"achievements": ["chievement"],
@@ -7859,6 +9660,10 @@ func _test_hats_and_colours() -> void:
 	var redraws := []
 	for look: Array in [["", ""], ["top_hat", "lilac"]]:
 		for character: CharacterBase in [remix, kori]:
+			# (Every picture of a picture buddy read first: which clips a thread has loaded
+			# yet must not decide how often the mate is drawn again.)
+			if character is SpriteCharacter:
+				(character as SpriteCharacter).load_now(true)
 			var resting := _standing_brain(character, settings, clock, conductor, 800.0)
 			var still := MateView.new()
 			still.brain = resting
@@ -7958,6 +9763,8 @@ func _test_hats_and_colours() -> void:
 	# same. Without a hat, the window is as it was.
 	var spilt := PackedStringArray()
 	var as_ever := PackedStringArray()
+	var swayed_out := PackedStringArray()
+	var unkept := 0
 	for id: String in ["kori", "mochi", "biscuit", "remix", "twiga", "pebble", "scarecrow", "ember"]:
 		stage.set_hat("")
 		stage.set_character(id)
@@ -7972,7 +9779,20 @@ func _test_hats_and_colours() -> void:
 			var out := _hat_outside(stage, poses)
 			if out != "":
 				spilt.append("%s's %s, %s" % [id, hat, out])
+			# And as far from its place as it ever sways (HatSway), every way: kept inside too. Left
+			# to sway as it likes, it would not be.
+			out = _hat_outside(stage, poses, true)
+			if out != "":
+				swayed_out.append("%s's %s, %s" % [id, hat, out])
+			var limits := stage.view.hat_limits
+			stage.view.hat_limits = Rect2()
+			if _hat_outside(stage, poses, true) != "":
+				unkept += 1
+			stage.view.hat_limits = limits
 	stage.set_character("kori")
+	_check(swayed_out.is_empty() and unkept > 0,
+		"and swaying as far as it ever does, any way, in every one of those poses, each hat still stays inside the window (%d of the 80 would not, swaying as they liked): %s"
+			% [unkept, swayed_out])
 	_check(spilt.is_empty() and as_ever.is_empty(),
 		"every hat stays inside the window as the mate dances, cartwheels, flips, somersaults off the trampoline, is poked, carried and thrown, and climbs, while a mate without one has the window it always had: %s %s"
 			% [spilt, as_ever])
@@ -8275,7 +10095,9 @@ func _hat_poses(character: CharacterBase, h: float, settings: AppSettings, clock
 ## How far [param stage]'s hat goes out of its window, and in which pose, in the worst of [param poses]
 ## (see [method _hat_poses]), drawn as the mate's view draws it; "" if it never goes further out than
 ## its smooth rim.
-func _hat_outside(stage: MateStage, poses: Array) -> String:
+## With [param swaying], the hat is as far from its place as it ever sways ([HatSway]), to the left,
+## to the right, up and down in turn, placed as the view places it ([method MateView._hat_placed]).
+func _hat_outside(stage: MateStage, poses: Array, swaying: bool = false) -> String:
 	stage.call("_apply_position")
 	var view := stage.view
 	var h := view.character_height
@@ -8284,6 +10106,8 @@ func _hat_outside(stage: MateStage, poses: Array) -> String:
 	var outlines := {}  # the hat's width in whole pixels -> the outline round all its shapes
 	var worst := 0.0
 	var where := ""
+	var ways := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN] if swaying else [Vector2.ZERO]
+	var sway := view.hat_sway()
 	for pose: Array in poses:
 		var spot: Vector4 = pose[2]
 		if not spot.is_finite() or spot.z <= 0.0:
@@ -8293,14 +10117,279 @@ func _hat_outside(stage: MateStage, poses: Array) -> String:
 			var shapes := ShapeBatch.new()
 			HatArt.add(shapes, view.hat, pixels, Transform2D.IDENTITY)
 			outlines[pixels] = Geometry2D.convex_hull(shapes.vertices)
-		var xform := MateRenderer.character_transform(stage.character, h, feet, pose[0], pose[1]) \
-				* HatArt.place(spot, h, stage.character.natural_facing, pose[3])
-		for corner: Vector2 in xform * (outlines[pixels] as PackedVector2Array):
-			var out := maxf(maxf(room.position.x - corner.x, corner.x - room.end.x), maxf(room.position.y - corner.y, corner.y - room.end.y))
-			if out > worst:
-				worst = out
-				where = "%.0f pixels out in %s, spun %.0f degrees" % [out, pose[4], (pose[0] as BodyPose).spin]
+		var body := MateRenderer.character_transform(stage.character, h, feet, pose[0], pose[1])
+		for way: Vector2 in ways:
+			var xform := body * HatArt.place(spot, h, stage.character.natural_facing, pose[3])
+			if swaying:
+				sway.lag = way * HatSway.FURTHEST
+				sway.slip = Vector2(way.x * HatSway.SLIPS, way.y * (HatSway.SLIPS if way.y > 0.0 else HatSway.SLIPS_UP))
+				xform = view._hat_placed(body, spot, pose[3], h)
+			for corner: Vector2 in xform * (outlines[pixels] as PackedVector2Array):
+				var out := maxf(maxf(room.position.x - corner.x, corner.x - room.end.x), maxf(room.position.y - corner.y, corner.y - room.end.y))
+				if out > worst:
+					worst = out
+					where = "%.0f pixels out in %s, spun %.0f degrees" % [out, pose[4], (pose[0] as BodyPose).spin]
+	sway.settle()
 	return where
+
+
+## A hat sways as its mate moves ([HatSway]): it glides from where one picture has the head to where
+## the next has it, follows the head a moment late, tips, and settles; and a mate at rest wears it
+## exactly as before.
+func _test_hat_sway() -> void:
+	print("A hat sways as its mate moves")
+	var frame := 1.0 / 60.0
+	# ---- The spring by itself --------------------------------------------------------------------
+	var sway := HatSway.new()
+	var upright := Transform2D(0.0, Vector2(300.0, 200.0))
+	for _i in range(120):
+		sway.slip_by(frame, Vector2.ZERO)
+		sway.step(frame, Vector2.ZERO)
+	_check(not sway.swaying() and sway.lag == Vector2.ZERO and sway.slip == Vector2.ZERO and sway.placed(upright, 150.0, 0.3) == upright,
+		"a hat on a head that keeps still is settled: exactly where the head has it")
+	# Two heights a second to the right for a second and a half, then still.
+	var behind := 0.0
+	var ahead := 0.0
+	for _i in range(90):
+		sway.step(frame, Vector2(2.0 * frame, 0.0))
+		behind = minf(behind, sway.lag.x)
+	var at_pace := sway.swaying()
+	var stopped_in := -1
+	for i in range(90):
+		sway.step(frame, Vector2.ZERO)
+		ahead = maxf(ahead, sway.lag.x)
+		if stopped_in < 0 and not sway.swaying():
+			stopped_in = i
+	_check(behind < -0.01 and not at_pace and ahead > 0.01 and stopped_in > 5 and stopped_in < 60 and sway.lag == Vector2.ZERO,
+		"it is left behind as its mate sets off (%.3f heights), upright again at an even pace, carried on as the mate stops (%.3f), and settled %d frames later: exactly in place"
+			% [-behind, ahead, stopped_in])
+	# However the head is thrown about, the hat is never far from it; put elsewhere, or after a
+	# pause, it is simply there.
+	var furthest := 0.0
+	for i in range(240):
+		sway.step(frame, Vector2(0.3 * sin(i * 1.7), 0.25 * cos(i * 2.9)))
+		furthest = maxf(furthest, sway.lag.length())
+	var thrown := sway.swaying()
+	sway.step(frame, Vector2(3.0, 0.0))
+	var put := sway.lag
+	sway.step(frame, Vector2(0.3, 0.0))
+	sway.step(0.5, Vector2(0.3, 0.0))
+	_check(thrown and furthest <= HatSway.FURTHEST + 0.00001 and furthest > 0.9 * HatSway.FURTHEST and put == Vector2.ZERO
+		and sway.lag == Vector2.ZERO,
+		"thrown about, it is never further from its place than %.2f heights (%.4f); and a mate put somewhere else, or back after a pause, has it on its head"
+			% [HatSway.FURTHEST, furthest])
+	# The same journey at 30 and at 144 frames a second: the same sway.
+	var at_rate := {}
+	for rate: int in [30, 144]:
+		var one := HatSway.new()
+		for i in range(rate / 2):
+			var t := (i + 1.0) / rate
+			# (Speeding up to 3 heights a second over 0.3 s.)
+			one.step(1.0 / rate, Vector2(3.0 * minf(1.0, (t - 0.5 / rate) / 0.3) / rate, 0.0))
+			if i + 1 == rate / 4:
+				at_rate[rate] = one.lag.x
+	_check(at_rate[30] < -0.01 and absf(at_rate[30] - at_rate[144]) < 0.25 * absf(at_rate[144]),
+		"and it sways alike whatever the frame rate: %.4f heights behind a quarter of a second into the same start at 30 frames a second, %.4f at 144"
+			% [-at_rate[30], -at_rate[144]])
+	# How it shows: moved part of the way, tipped over the rest, the top behind by more than the base.
+	var tall := 0.34
+	var h := 150.0
+	var top := Vector2(0.0, -tall * h)
+	sway.settle()
+	sway.lag = Vector2(-0.03, 0.0)
+	var left := sway.placed(upright, h, tall)
+	var mirrored := upright * Transform2D(Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
+	var left_mirrored := sway.placed(mirrored, h, tall)
+	var base_by := (left * Vector2.ZERO).x - (upright * Vector2.ZERO).x
+	var top_by := (left * top).x - (upright * top).x
+	_check(base_by < -0.01 * h and top_by < base_by - 0.01 * h and top_by > -1.6 * 0.03 * h and left.get_rotation() < 0.0
+		and absf(rad_to_deg(left.get_rotation())) <= HatSway.TIPS + 0.001
+		and (left_mirrored * top).is_equal_approx(left * top) and sway.placed(upright, h, tall, 0.0) == upright,
+		"a hat behind its place is moved part of the way and tipped over the rest, its top behind by more than its brim (%.1f and %.1f pixels, tipped %.1f degrees), the same on a mate facing the other way"
+			% [-top_by, -base_by, -rad_to_deg(left.get_rotation())])
+	sway.lag = Vector2(0.0, 0.03)
+	var pressed := sway.placed(upright, h, tall)
+	sway.lag = Vector2(0.0, -0.03)
+	var lifted := sway.placed(upright, h, tall)
+	var down_by := (pressed * Vector2.ZERO).y - 200.0
+	var up_by := 200.0 - (lifted * Vector2.ZERO).y
+	var upside_down := sway.placed(Transform2D(PI, Vector2(300.0, 200.0)), h, tall)
+	_check(down_by > 0.0 and up_by > 0.0 and up_by < down_by and up_by < HatArt.SINK * 0.4 * h
+		and (pressed * top - pressed * Vector2.ZERO).length() < tall * h - 1.0
+		and (lifted * top - lifted * Vector2.ZERO).length() > tall * h + 1.0
+		and (upside_down * top - upside_down * Vector2.ZERO).length() < tall * h - 1.0,
+		"pressed down it sinks a little and squashes, lifted it rises less (%.1f against %.1f pixels: it never leaves the head) and stretches, whichever way up the mate is"
+			% [up_by, down_by])
+	# From one picture's place for the head to the next's: it stays where it was, and glides there.
+	sway.settle()
+	sway.slip_by(frame, Vector2(0.03, 0.0))
+	var stayed := sway.slip.x
+	var overshot := false
+	var glided_in := -1
+	var half_way_in := -1
+	for i in range(60):
+		sway.slip_by(frame, Vector2.ZERO)
+		overshot = overshot or sway.slip.x > 0.0
+		if half_way_in < 0 and sway.slip.x > -0.015:
+			half_way_in = i
+		if glided_in < 0 and sway.slip == Vector2.ZERO:
+			glided_in = i
+	sway.slip_by(frame, Vector2(0.0, 0.3))
+	var above := sway.slip
+	sway.settle()
+	sway.slip_by(frame, Vector2(0.3, -0.3))
+	var beside := sway.slip
+	_check(stayed < -0.02 and stayed > -0.03 and not overshot and half_way_in >= 1 and half_way_in < 6 and glided_in > 6 and glided_in < 40
+		and is_equal_approx(above.y, -HatSway.SLIPS_UP) and beside.length() <= HatSway.SLIPS + 0.00001 and beside.length() > 0.9 * HatSway.SLIPS,
+		"where a new picture has the head 0.03 heights to the side, the hat stays where it was and glides there: half way in %d frames, there in %d, never past it; and never more than %.2f heights from there (%.2f above it)"
+			% [half_way_in, glided_in, HatSway.SLIPS, HatSway.SLIPS_UP])
+
+	# ---- On a mate ------------------------------------------------------------------------------
+	var clock := BeatClock.new()
+	var conductor := Conductor.new(clock)
+	var library := CharacterLibrary.new()
+	library.scan()
+	var settings := _quiet_settings()
+	var now := [0.0]
+	clock.time_source = func() -> float: return now[0]
+	var mochi := library.load_character("mochi")
+	(mochi as SpriteCharacter).load_now(true)
+	var brain := _standing_brain(mochi, settings, clock, conductor, 300.0)
+	brain.right_x = 4000.0
+	var view := MateView.new()
+	view.brain = brain
+	view.use_character(mochi)
+	view.character_height = 150.0
+	view.set_look("top_hat", "")
+	var hat := view.hat_sway()
+	# What a run of frames shows: [frames it swayed in, the biggest jump of the pictures' place for the
+	# hat from one frame to the next, the biggest of the hat's own place on the head, the furthest it
+	# was behind, the highest it was above its place, the last four of the picture's parts at their
+	# biggest, the highest and lowest its lag went], while keep (given the frame) says to go on.
+	var watch := func(frames: int, keep: Callable = Callable()) -> Array:
+		var seen := [0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0]
+		var was := Vector4(NAN, NAN, NAN, NAN)
+		var was_on := Vector2.ZERO
+		for i in range(frames):
+			now[0] += frame
+			brain.update(frame)
+			var picture := view.picture()
+			var spot := mochi.hat_spot(view.current_frame())
+			var on := Vector2(spot.x, spot.y) + hat.slip
+			if was.is_finite() and spot.is_finite():
+				seen[1] = maxf(seen[1], Vector2(spot.x - was.x, spot.y - was.y).length())
+				seen[2] = maxf(seen[2], (on - was_on).length())
+			was = spot
+			was_on = on
+			seen[0] += 1 if view.hat_swaying() else 0
+			seen[3] = maxf(seen[3], hat.lag.length())
+			seen[4] = maxf(seen[4], -hat.slip.y)
+			for part in picture.parts.slice(picture.parts.size() - 4):
+				seen[5] = maxf(seen[5], absf(part))
+			seen[6] = minf(seen[6], hat.lag.y)
+			seen[7] = maxf(seen[7], hat.lag.y)
+			seen[8] = i + 1
+			if keep.is_valid() and not keep.call(i):
+				break
+		return seen
+	var standing: Array = watch.call(600)
+	_check(standing[0] == 0 and standing[1] > 0.02 and standing[5] == 0.0
+		and (brain.state == MateBrain.State.IDLE or brain.state == MateBrain.State.SIT),
+		"Mochi standing about and sitting down in a top hat for 10 s: the hat never stirs, though her pictures have her head up to %.3f heights from one to the next, and nothing of it is in her picture to be drawn again"
+			% standing[1])
+	brain.stand_up()
+	watch.call(60)
+	brain.walk_to(3000.0)
+	var walking: Array = watch.call(240)
+	_check(brain.state == MateBrain.State.WALK and walking[0] > 200 and walking[1] > 0.03 and walking[2] < 0.5 * walking[1]
+		and walking[3] > 0.005 and walking[3] <= HatSway.FURTHEST + 0.00001 and walking[4] <= HatSway.SLIPS_UP + 0.00001 and walking[5] > 0.5,
+		"walking, it sways (%d of 240 frames): her pictures have her head jump up to %.3f heights from one frame to the next, the hat moves on it by %.3f at most; it rocks up to %.3f heights from its place, and is drawn as it does"
+			% [walking[0], walking[1], walking[2], walking[3]])
+	# She stops: the hat settles, and stays so.
+	brain.walk_to(brain.foot_x + 60.0)
+	watch.call(600, func(_i: int) -> bool: return brain.state == MateBrain.State.WALK)
+	var stopping: Array = watch.call(120, func(_i: int) -> bool: return view.hat_swaying())
+	var after: Array = watch.call(300)
+	_check(brain.state == MateBrain.State.IDLE and stopping[8] > 3 and stopping[8] < 60 and after[0] == 0 and after[5] == 0.0,
+		"she stops, and %d frames later the hat has settled; it stays so" % stopping[8])
+	# Dropped: lifted as she falls, pressed down as she lands.
+	brain.place(brain.foot_x, 300.0)
+	brain.drop()
+	var falling: Array = watch.call(600, func(_i: int) -> bool: return brain.state == MateBrain.State.FALL)
+	var landing: Array = watch.call(20)
+	var landed: Array = watch.call(120, func(_i: int) -> bool: return view.hat_swaying())
+	_check(falling[8] > 10 and falling[6] < -0.02 and landing[7] > 0.02 and landed[8] < 90 and not view.hat_swaying(),
+		"dropped, the hat lifts as she falls (%.3f heights) and is pressed down as she lands (%.3f), and has settled %d frames after that"
+			% [-falling[6], landing[7], 20 + landed[8]])
+	# Another hat, another buddy, another mate in the view, or the mate put somewhere else: settled.
+	var fresh := PackedStringArray()
+	var stir := func() -> void:
+		brain.walk_to(brain.foot_x + 600.0)
+		watch.call(40)
+	stir.call()
+	var stirred := view.hat_swaying()
+	view.set_look("crown", "")
+	if view.hat_swaying():
+		fresh.append("another hat")
+	stir.call()
+	view.use_character(mochi)
+	if view.hat_swaying():
+		fresh.append("another buddy")
+	stir.call()
+	brain.place(brain.foot_x + 900.0, brain.floor_y)
+	watch.call(1)
+	if hat.lag != Vector2.ZERO:
+		fresh.append("put elsewhere (%s)" % hat.lag)
+	stir.call()
+	var other := _standing_brain(mochi, settings, clock, conductor, 1400.0)
+	view.brain = other
+	view.picture()
+	if view.hat_swaying():
+		fresh.append("another mate")
+	view.brain = brain
+	view.set_look("", "")
+	stir.call()
+	if view.hat_swaying() or view.picture().parts.slice(view.picture().parts.size() - 4) != PackedFloat32Array([0.0, 0.0, 0.0, 0.0]):
+		fresh.append("no hat")
+	_check(stirred and fresh.is_empty(),
+		"given another hat or buddy, put somewhere else, or with another mate in its view, the hat starts on the head, settled; and with no hat nothing sways: %s" % [fresh])
+	view.free()
+
+	# ---- On the desktop: still settling counts as moving, then the mate rests ----------------------
+	var app := _quiet_app()
+	app.settings.auto_actions = false  # (a mate that did something of its own would not be at rest)
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	stage.set_hat("witch")
+	_run_stage(stage, 2.0)
+	var rested := stage.activity()
+	stage.brain.walk_to(stage.brain.foot_x + 80.0)
+	var settling := 0
+	var came_to_rest := false
+	for _i in range(600):
+		_run_stage(stage, 1.0 / 30.0)
+		if stage.brain.state == MateBrain.State.IDLE and stage.view.hat_swaying():
+			settling += 1
+			came_to_rest = stage.activity() == 2
+		elif stage.brain.state == MateBrain.State.IDLE:
+			break
+	# Standing about from then on: the hat never stirs, and the mate rests. (How often it is drawn
+	# in those 5 s is up to its own pictures and the blinks it happens to make, with a hat or without:
+	# nothing of a settled hat is in its picture, as above.)
+	var stirred_at_rest := 0
+	var busiest := 0
+	for _i in range(150):
+		_run_stage(stage, 1.0 / 30.0)
+		stirred_at_rest += 1 if stage.view.hat_swaying() else 0
+		busiest = maxi(busiest, stage.activity())
+	_check(rested == 1 and settling > 0 and came_to_rest and stirred_at_rest == 0 and busiest <= 1 and stage.view.hat_limits.has_area(),
+		"a mate that stops with its hat still settling stays at the full frame rate for those %d frames, then rests: standing about for 5 s more, the hat never stirs and the mate is never busier than resting"
+			% settling)
+	app.stages.erase(stage)
+	stage.window.free()
+	app.library.close_all()
+	app.free()
+	library.close_all()
 
 
 func _test_petting_and_treats() -> void:
@@ -8704,6 +10793,94 @@ class ReactingCharacter extends CharacterBase:
 
 	func prepare(clip: String) -> void:
 		prepared.append(clip)
+
+
+## The right-click menu is short, and grouped: what the buddy does for its user (reminders, the
+## timer) first, then playing, then the buddy itself, then the app; everything else in submenus no
+## more than two deep, and every switch in Options rather than loose in the menu.
+func _test_menu_layout() -> void:
+	print("The right-click menu: short, grouped, reminders first")
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 800.0)
+	app.stages.append(stage)
+	var keeper := app.reminders()
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var top := PackedStringArray()
+	var loose := PackedStringArray()
+	for i in range(popup.item_count):
+		if not popup.is_item_separator(i):
+			top.append(popup.get_item_text(i))
+			if popup.is_item_checkable(i):
+				loose.append(popup.get_item_text(i))
+	var wanted := []
+	for key: String in ["menu.reminders_new", "menu.reminders_open", "menu.timer", "menu.dance", "menu.group_dance", "menu.group_play",
+			"menu.group_games", "menu.character", "menu.group_look", "menu.group_mates", "menu.group_options", "menu.settings",
+			"menu.group_help", "menu.quit"]:
+		wanted.append(Labels.text(key))
+	_check(top == PackedStringArray(wanted), "the menu has these, in this order, and nothing else: %s" % [top])
+	_check(loose.is_empty() and top.size() <= 16, "%d items in all (it had over 40), and no switch among them: %s" % [top.size(), loose])
+	# No deeper than two submenus, and every submenu with something in it.
+	var deepest := [0]
+	var empty := PackedStringArray()
+	var walk := func(each: PopupMenu, depth: int, self_call: Callable) -> void:
+		deepest[0] = maxi(deepest[0], depth)
+		for i in range(each.item_count):
+			var sub := each.get_item_submenu_node(i)
+			if sub != null:
+				if sub.item_count == 0:
+					empty.append(each.get_item_text(i))
+				self_call.call(sub, depth + 1, self_call)
+	walk.call(popup, 0, walk)
+	_check(deepest[0] <= 2 and empty.is_empty(), "submenus go %d deep at most (two is the most), and none is empty: %s" % [deepest[0], empty])
+	# Where things went: each in the group it belongs to.
+	var in_group := {"menu.group_play": ["menu.pet", "menu.treat", "menu.sit", "menu.nap"],
+		"menu.group_dance": ["menu.dance_move", "menu.routine", "menu.moves_to_use", "menu.party", "menu.tempo"],
+		"menu.group_look": ["menu.size"], "menu.group_mates": ["menu.add_mate"],
+		"menu.group_options": ["menu.wander", "menu.reminders", "menu.break_reminder", "menu.always_on_top", "menu.click_through"],
+		"menu.group_help": ["menu.help", "menu.about"]}
+	var astray := PackedStringArray()
+	for group: String in in_group:
+		var inside := _submenu_texts(stage, Labels.text(group))
+		for item: String in in_group[group]:
+			if not inside.has(Labels.text(item)):
+				astray.append("%s not in %s (%s)" % [item, group, inside])
+	_check(astray.is_empty(), "each thing is in its group: %s" % [astray])
+	menu.forget()
+	popup.free()
+	# A web page is left by closing it: Quit there would stop the app and leave its last picture up.
+	Platform.browser_for_tests = true
+	var on_a_page := _menu_texts(stage)
+	Platform.browser_for_tests = null
+	_check(not on_a_page.has(Labels.text("menu.quit")) and on_a_page.has(Labels.text("menu.settings")) and on_a_page.has(Labels.text("menu.help")),
+		"on a web page the menu has no Quit, and still Settings and Help")
+	# What is next comes first, greyed: it only tells.
+	var dentist := str(keeper.book.add_timer("Dentist", 25, false, ReminderBook.now())["id"])
+	var first := _menu_first(stage)
+	keeper.book.remove(dentist)
+	_check(first[0] == "Next: Dentist, in 25 min" and first[1], "with a reminder coming up, the menu starts with it, greyed: %s" % [first])
+	# "New reminder..." opens the Reminders window (that it is at its form, with the cursor in the
+	# title, the desktop tour sees in the real app).
+	app.new_reminder()
+	_check(app.reminders_view != null, "New reminder... opens the Reminders window")
+	app.close_reminders()
+	app.stages.erase(stage)
+	stage.window.free()
+	app.free()
+
+
+## The first item of [param stage]'s menu, and whether it is greyed out: [text, disabled].
+func _menu_first(stage: MateStage) -> Array:
+	var menu := MateMenu.new(stage)
+	var popup: PopupMenu = menu.call("_new_menu")
+	menu.set("_popup", popup)
+	menu.call("_build")
+	var first := [popup.get_item_text(0), popup.is_item_disabled(0)]
+	menu.forget()
+	popup.free()
+	return first
 
 
 func _test_gestures() -> void:
@@ -9342,13 +11519,19 @@ func _test_desktop() -> void:
 	# The settings that go with it.
 	AppSettings.file_path = SCRATCH.path_join("desktop_settings.json")
 	var s := AppSettings.new()
-	_check(not s.ghost and s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
-		"ghost mode off, the full-screen pause and battery saver on, the interface like the screen")
-	s.ghost = true
+	_check(s.pause_for_fullscreen and s.battery_saver and s.ui_scale == 0.0,
+		"the full-screen pause and battery saver on, the interface like the screen")
+	s.pause_for_fullscreen = false
 	s.ui_scale = 1.5
 	s.save(true)
 	var back := AppSettings.load_from_disk()
-	_check(back.ghost and back.ui_scale == 1.5, "and they are saved")
+	_check(not back.pause_for_fullscreen and back.ui_scale == 1.5, "and they are saved")
+	# "Let every click through" (ghost mode) is gone: no setting (and so no menu item or switch). A
+	# settings file from before still says "ghost": true, and is read as ever, that left out.
+	BuddyConfig.write_json(AppSettings.file_path, {"ghost": true, "wander": false})
+	var older := AppSettings.load_from_disk()
+	_check(not AppSettings.SWITCHES.has("ghost") and not "ghost" in older and not older.wander,
+		"there is no \"Let every click through\" any more, and a settings file that still has it is read as ever")
 	BuddyConfig.write_json(AppSettings.file_path, {"ui_scale": 3.3})
 	_check(AppSettings.load_from_disk().ui_scale == 0.0, "an interface size that is not offered is ignored")
 	AppSettings.file_path = "user://settings.json"
@@ -10077,6 +12260,89 @@ class CountingBatch extends ShapeBatch:
 		for i in one.indices:
 			indices.append(base + i)
 		shapes += one.shapes
+
+
+## A reminder's note is a window of its own, held up just above the mate, where the mate's window
+## is too. Wherever the note is, the mate's window lets clicks through to it, so the note's buttons
+## keep them whichever window is in front: with "Click through empty space" on and off, at sizes
+## from half to three times, the Windows way and the other. With no note, and once it has gone,
+## the window takes clicks exactly where it did.
+func _test_note_keeps_its_clicks() -> void:
+	print("A reminder's note keeps its clicks")
+	var app := _quiet_app()
+	var stage := _stage_on_two_screens(app, 600.0)
+	app.stages.append(stage)
+	var wrong := PackedStringArray()
+	var looked := 0
+	var far := Vector2(-3000.0, -3000.0)
+	var note_size := Vector2i(roundi(ReminderPrompt.WIDTH), 150)
+	for windows: bool in [false, true]:
+		Platform.clips_drawing_for_tests = windows
+		for through: bool in [true, false]:
+			app.settings.click_through = through
+			for size: float in [0.5, 1.0, 2.0, 3.0]:
+				stage.set_scale(size)
+				stage.call("_apply_position")
+				var which := "x%.1f, click-through %s, the %s way" % [size, "on" if through else "off", "Windows" if windows else "other"]
+				stage.note_on_screen = Rect2i()
+				stage.pointer_at = far
+				stage.call("_update_click_through", false)
+				var before := stage.window.mouse_passthrough_polygon
+				# The note where Reminders holds it up: just above the mate.
+				var note := Rect2i(Reminders.place_for(stage.body_and_above_on_screen(), note_size, Rect2i(-9000, -9000, 30000, 30000), 8), note_size)
+				var under := Rect2i(note.position - stage.window.position, note.size).intersection(Rect2i(Vector2i.ZERO, stage.window.size))
+				if under.size.x < 8 or under.size.y < 8:
+					wrong.append("%s: the note (%s) is not over the mate's window (%s)" % [which, note, Rect2i(stage.window.position, stage.window.size)])
+					continue
+				stage.note_on_screen = note
+				# The pointer on the note, at its middle and near two corners of the part the window
+				# lies over: no click there is the window's.
+				for at: Vector2 in [Vector2(under.position) + 0.5 * Vector2(under.size), Vector2(under.position) + Vector2(3, 3), Vector2(under.end) - Vector2(4, 4)]:
+					stage.pointer_at = Vector2(stage.window.position) + at
+					stage.call("_update_click_through", false)
+					looked += 1
+					if _takes_click(stage.window.mouse_passthrough_polygon, at):
+						wrong.append("%s: the window takes a click on the note at %s (the note lies over %s of it)" % [which, at, under])
+				# The pointer on the mate's belly: that click is still the mate's.
+				var belly := stage.view.feet_in_window() - Vector2(0.0, 0.5 * stage.brain.height)
+				stage.pointer_at = Vector2(stage.window.position) + belly
+				stage.call("_update_click_through", false)
+				if not _takes_click(stage.window.mouse_passthrough_polygon, belly):
+					wrong.append("%s: with a note up, a click on the mate's belly is let through" % which)
+				# And with the note gone, the window takes clicks where it did.
+				stage.note_on_screen = Rect2i()
+				stage.pointer_at = far
+				stage.call("_update_click_through", false)
+				if stage.window.mouse_passthrough_polygon != before:
+					wrong.append("%s: with the note gone, what takes clicks is not as it was" % which)
+	Platform.clips_drawing_for_tests = null
+	_check(wrong.is_empty() and looked == 48,
+		"wherever a reminder's note is, a mate's window lets clicks through to it, and takes them on the mate as ever (%d places looked at): %s" % [looked, wrong])
+	# A rectangle with a hole, as one polygon: the hole is out, the rest is in; a hole that reaches
+	# the edge is kept a pixel inside; and one that misses the rectangle leaves it whole.
+	var holed := MateStage.keyhole_in(Rect2i(10, 20, 100, 80), Rect2i(40, 0, 30, 50))
+	_check(not _takes_click(holed, Vector2(50, 30)) and _takes_click(holed, Vector2(50, 60)) and _takes_click(holed, Vector2(20, 30))
+		and _takes_click(holed, Vector2(80, 30)) and not _takes_click(holed, Vector2(5, 30)) and _takes_click(holed, Vector2(50, 20))
+		and MateStage.keyhole_in(Rect2i(10, 20, 100, 80), Rect2i(200, 0, 30, 50)) == MateStage.rect_polygon(Rect2i(10, 20, 100, 80)),
+		"a rectangle with a hole in it, as one polygon, leaves out the hole and nothing else")
+	stage.window.free()
+	app.free()
+
+
+# Whether a click at [param at] (a pixel of a window) is the window's, given its
+# mouse_passthrough_polygon: all of the window with none; otherwise the pixels inside it, counted
+# by the even-odd rule, as the systems fill it.
+func _takes_click(polygon: PackedVector2Array, at: Vector2) -> bool:
+	if polygon.is_empty():
+		return true
+	var p := at.floor() + Vector2(0.5, 0.5)
+	var inside := false
+	for i in range(polygon.size()):
+		var a := polygon[i]
+		var b := polygon[(i + 1) % polygon.size()]
+		if (a.y > p.y) != (b.y > p.y) and p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y):
+			inside = not inside
+	return inside
 
 
 ## Drawing in one go: the shapes of a mate's drawing (its shadow, a character drawn in code, the
@@ -18806,3 +21072,66 @@ class SlowClipStandIn extends CharacterBase:
 		display_name = "Slow stand-in"
 	func readiness(_clip: String) -> Readiness:
 		return Readiness.READY if ready else Readiness.COMING
+
+
+
+## The Reminders window on a screen as narrow as a phone's: it fits, zooms and scrolls sideways.
+func _test_reminders_on_a_phone() -> void:
+	print("The Reminders window on a phone-sized screen")
+	var app := _quiet_app()
+	var phone := SubViewport.new()
+	phone.size = Vector2i(412, 892)
+	root.add_child(phone)
+	var view := RemindersView.new()
+	view.setup(app)
+	phone.add_child(view)
+	view.fit()
+	var needed: float = (view.get("_content") as Control).get_combined_minimum_size().x
+	_check(needed > 412.0, "its widest card wants more than a phone's 412 points across (%d)" % needed)
+	_check(view.fitting() and view.zoom < 1.0 and needed * view.zoom <= 412.5 and view.zoom_label.text == "%d%%" % roundi(view.zoom * 100.0),
+		"so it opens zoomed out just enough for everything to fit across the screen (%d%%)" % roundi(view.zoom * 100.0))
+	_check(is_equal_approx(view.size.x * view.zoom, 412.0) and is_equal_approx(view.size.y * view.zoom, 892.0),
+		"and still fills the screen, zoomed out")
+	var fitted := view.zoom
+	var scroll: ScrollContainer = view.get("_scroll")
+	_check(scroll.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED, "what is still too wide scrolls left and right")
+	view.set_zoom(fitted * RemindersView.ZOOM_STEP)
+	_check(not view.fitting() and view.zoom > fitted and view.size.x * view.zoom > 411.5, "the + button zooms in, by hand")
+	phone.size = Vector2i(892, 412)
+	view._on_area_changed()
+	_check(not view.fitting() and view.zoom > fitted, "turned sideways, a zoom chosen by hand stays")
+	view.fit()
+	_check(view.fitting() and is_equal_approx(view.zoom, 1.0), "Fit, on the wider screen, needs no zooming out")
+	var gesture := InputEventMagnifyGesture.new()
+	gesture.factor = 0.5
+	view._input(gesture)
+	_check(is_equal_approx(view.zoom, 0.5) and not view.fitting(), "a pinch zooms too (and never below %d%%)" % roundi(RemindersView.ZOOM_LEAST * 100.0))
+	view.set_zoom(10.0)
+	_check(is_equal_approx(view.zoom, RemindersView.ZOOM_MOST), "and it never grows past %d%%" % roundi(RemindersView.ZOOM_MOST * 100.0))
+	# Built as a computer builds it (narrow as the window is here), it is left as it was for the
+	# mouse: only a phone's lets a finger scroll it from anywhere (see _finish_swiping_reminders).
+	var for_fingers := PackedStringArray()
+	for control in _controls_on(scroll):
+		if ((control is PanelContainer or control is BaseButton or control is ItemList) and control.mouse_filter != Control.MOUSE_FILTER_STOP) \
+				or (control is OptionButton and (control as OptionButton).action_mode != BaseButton.ACTION_MODE_BUTTON_PRESS):
+			for_fingers.append(control.get_class())
+	_check(for_fingers.is_empty() and scroll.scroll_deadzone == 0,
+		"on a computer it is as it was, at any zoom: its cards, buttons and lists keep a click, a drop-down opens as the button goes down, and there is no slop: %s" % [for_fingers])
+	# Nor does it follow two fingers there, as before: only a phone's window zooms by them (see
+	# _finish_pinching_reminders).
+	var zoom_now := view.zoom
+	for index in 2:
+		var touch := InputEventScreenTouch.new()
+		touch.index = index
+		touch.pressed = true
+		touch.position = Vector2(200, 150 + 100 * index)
+		view._input(touch)
+	for index in 2:
+		var drag := InputEventScreenDrag.new()
+		drag.index = index
+		drag.relative = Vector2(0, 60 if index == 1 else -60)
+		drag.position = Vector2(200, 150 + 100 * index) + drag.relative
+		view._input(drag)
+	_check(view.zoom == zoom_now, "and two fingers moved apart on it zoom nothing (%d%%)" % roundi(view.zoom * 100.0))
+	phone.free()
+	app.free()

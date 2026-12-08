@@ -1,7 +1,7 @@
 # Pocket Buddies Android
 
-The Android plugin of the app: a mate that walks over the user's other apps, and the phone's
-own reminder notifications.
+The Android plugin of the app: a mate that walks over the user's other apps, and the bubble it
+holds up when a reminder rings.
 
 - `plugin.cfg` and `export_plugin.gd`: the editor plugin that hands Godot's Android export the
   library.

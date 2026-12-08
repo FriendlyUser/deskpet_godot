@@ -1177,6 +1177,35 @@ func remind(act: String) -> void:
 	_hop()  # the hop it does when it is clicked
 
 
+## True if [method remind] with [param act] would have the mate dance or do one of its actions,
+## were it free to: [constant ACT_DANCE] with a dance on the spot switched on, or the id of a
+## dance or an action its character has. False for a hop, and for what it would only hop for.
+func has_reminder_move(act: String) -> bool:
+	if act == ACT_HOP or act == "":
+		return false
+	if act == ACT_DANCE:
+		for move in available_moves():
+			if not move.travels:
+				return true
+		return false
+	if _find_action(act) != null:
+		return true
+	for move in all_moves():
+		if move.clip != "" and move.clip == act:
+			return true
+	return false
+
+
+## True while the mate could start a reminder's dance or action now and is not at one: standing,
+## walking or sitting on the floor, with no dance party on. (Not dancing or in the middle of an
+## action already; not carried, falling, fishing, climbing or hiding; and not napping, in bed, on
+## the trampoline, being petted or eating, which it is left to.) [Reminders] then has it do the
+## move again while its note is unanswered.
+func free_for_reminder_move() -> bool:
+	return (state == State.IDLE or state == State.WALK or state == State.SIT) and not _conductor.party_on \
+			and not hidden and not climbing_up() and not is_fishing()
+
+
 # ---- Games (called by [HideAndSeek]) ------------------------------------------------------
 
 ## Sits down to count, eyes shut, for [param seconds] at most (the game stands it up when it is

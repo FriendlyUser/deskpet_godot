@@ -1,0 +1,92 @@
+# The cryo-pod: a steel tub with a bed in it, under a glass lid. Made for one giant panda.
+# Lengths are metres. The pod's middle is the origin, on the floor; its long axis is y, with the
+# head at +y and the feet at -y, towards a camera in front of the set. Pao lies in it on his back
+# with his back on the bed (z = BED) and room to spare all round: he is 1.16 m from his feet to
+# the tips of his ears, 0.97 m across his arms and 0.76 m deep, and the lid is 0.86 m above the bed.
+#   pod_lid      the lid: glass, the frost inside it, a frame and two hoops, modelled about its
+#                hinge at the head end and placed with inst(): the object's own origin is on the
+#                hinge, so turning it about its x (negative is up) lifts the foot end
+#   pod_glow     the strips that are alight while the pod works (the stage gives the light itself)
+#   pod_screen   the readout's screen, at the pod's right, facing the camera side; it is blank
+#                here, as the stage writes on it (see sets/vault.py)
+#   pod_crust, pod_snow    ice on the lid and snow in the bed: for the pods that died (hidden on Pao's)
+L = 2.1; W = 1.5          # how long and how wide the tub is, outside
+ZR = 0.66                 # the height of its rim, where the lid sits
+BED = 0.40                # the top of the mattress
+LH = 0.62                 # how high the lid rises above the rim
+GT = 0.02                 # how thick its glass is
+HY = L / 2 + 0.02         # the hinge: how far from the middle, and
+HZ = ZR + 0.04            # how high
+CX = W / 2 + 0.44; CY = 0.40; CZ = 1.04      # the middle of the readout's screen
+# A stadium's outline, long in y. The half step keeps sin() away from 0, so s / abs(s) is a safe sign().
+def stad(l, w, n) = [((w / 2) * cos(2 * pi * (i + 0.5) / n), (w / 2) * sin(2 * pi * (i + 0.5) / n) + (l / 2 - w / 2) * sin(2 * pi * (i + 0.5) / n) / abs(sin(2 * pi * (i + 0.5) / n))) for i in range(n)]
+# A point just outside the rim, `s` of the way round it (0 to 1), and `drop` below it: where an icicle hangs.
+def edge(s, drop) = ((W / 2 + 0.035) * cos(2 * pi * s), (W / 2 + 0.035) * sin(2 * pi * s) + (L / 2 - W / 2) * sin(2 * pi * s) / abs(sin(2 * pi * s)), ZR - 0.035 - drop)
+def steel(m) = m | mat("pod_steel", color=(0.58, 0.61, 0.65), metallic=0.85, roughness=0.42)
+def dark(m)  = m | mat("pod_dark", color=(0.09, 0.10, 0.12), metallic=0.6, roughness=0.5)
+def ice(m)   = m | mat("pod_ice", color=(0.80, 0.92, 1.0), roughness=0.15)
+def frost(m) = m | mat("pod_frost", color=(0.88, 0.95, 1.0), roughness=0.6)
+
+# The tub: narrower at the foot than at the rim. A cut's faces take the cutter's material, which lines the bed.
+pod_hull = steel(extrude2d(stad(L / 1.16, W / 1.16, 48), 0.20, ZR) | deform("taper", axis=z, factor=0.16)) \
+  | cut(extrude2d(stad(L - 0.16, W - 0.16, 48), BED - 0.07, ZR + 0.1) | mat("pod_liner", color=(0.80, 0.83, 0.86), roughness=0.8))
+pod_bed = extrude2d(stad(L - 0.2, W - 0.2, 48), BED - 0.07, BED) | bevel(top_rim, 0.04, segs=3) | mat("pod_mattress", color=(0.84, 0.86, 0.90), roughness=0.9)
+pod_rim = dark(extrude2d(stad(L + 0.05, W + 0.05, 48), ZR - 0.04, ZR + 0.02, holes=[stad(L - 0.14, W - 0.14, 48)]))
+# Three strips: under the rim outside, under the rim inside (it lights whoever lies there), and round the foot of the tub.
+pod_glow = extrude2d(stad(L * 0.975 + 0.02, W * 0.975 + 0.02, 48), ZR - 0.115, ZR - 0.075, holes=[stad(L - 0.3, W - 0.3, 48)]) \
+  | add(extrude2d(stad(L - 0.10, W - 0.10, 48), ZR - 0.105, ZR - 0.065, holes=[stad(L - 0.18, W - 0.18, 48)])) \
+  | add(extrude2d(stad(L / 1.16 + 0.06, W / 1.16 + 0.06, 48), 0.20, 0.235, holes=[stad(L / 1.16 - 0.1, W / 1.16 - 0.1, 48)])) \
+  | mat("pod_glow", color=(0.02, 0.05, 0.06), emissive=(0.22, 0.90, 1.0), emissive_strength=6)
+# The cold unit at the head end, with a row of vents (one batch cut), and the hinge on top of it.
+pod_unit = steel(box(0.92, 0.52, 0.46, z0=0.20, at=(0, L / 2 + 0.2, 0)) | bevel(vertical, 0.08, segs=4)) \
+  | cut(dark(box(0.05, 0.1, 0.26, at=[(-0.3 + 0.1 * i, L / 2 + 0.46, 0.44) for i in range(7)])))
+pod_hinge = dark(cyl(0.032, 0.62, axis=x, segs=12, at=(0, HY, HZ)) | add(box(0.09, 0.12, 0.09, at=[(-0.24, HY + 0.035, ZR + 0.03), (0.24, HY + 0.035, ZR + 0.03)])))
+pod_plinth = dark(box(W - 0.5, L - 0.7, 0.2, z0=0.02) | bevel(vertical, 0.08, segs=3) | add(box(W + 0.06, 0.12, 0.07, z0=0, at=[(0, -0.55, 0), (0, 0.55, 0)])) \
+  | add(box(0.84, 0.3, 0.05, z0=0, at=(-0.025, L / 2 + 0.8, 0))))
+
+# The lid: half a capsule of glass (a capsule less a smaller one), frost on the inside of the
+# glass (its own part of the lid, so that the stage can let it grow and clear), a frame round its
+# edge with a handle at the foot, and two hoops over it that leave the glass above the face clear.
+def capsule(l, w, h) = cyl(w / 2, l - w, axis=y, segs=48) | add(sphere(w / 2, segs=48, at=[(0, -(l - w) / 2, 0), (0, (l - w) / 2, 0)])) | scale(1, 1, h / (w / 2))
+_glass = capsule(L, W, LH) | cut(capsule(L - 2 * GT, W - 2 * GT, LH - GT)) | intersect(box(W + 1, L + 1, 1, z0=0)) \
+  | mat("pod_glass", color=(0.85, 0.95, 1.0), transmission=1.0, roughness=0.05, ior=1.45)
+_rime = capsule(L - 2 * GT - 0.003, W - 2 * GT - 0.003, LH - GT - 0.002) | cut(capsule(L - 2 * GT - 0.011, W - 2 * GT - 0.011, LH - GT - 0.006)) \
+  | intersect(box(W + 1, L + 1, 1, z0=0.004)) | mat("pod_rime", color=(0.89, 0.95, 1.0), roughness=0.5)
+_frame = dark(extrude2d(stad(L + 0.03, W + 0.03, 48), -0.02, 0.035, holes=[stad(L - 0.1, W - 0.1, 48)]) \
+  | add(box(0.5, 0.05, 0.04, at=(0, -L / 2 - 0.03, 0.01))) | add(box(0.07, 0.1, 0.035, at=[(-0.24, L / 2 - 0.02, 0.01), (0.24, L / 2 - 0.02, 0.01)])))
+_hoops = dark(arc_tube(center=(0, 0, 0), rx=W / 2 + 0.004, rz=LH + 0.004, start=0, end=180, r=0.014, segs=24) | move(0, -0.1, 0) \
+  | add(arc_tube(center=(0, 0, 0), rx=0.705, rz=LH * 0.94, start=0, end=180, r=0.014, segs=24) | move(0, -0.56, 0)))
+_lid = _glass | add(_rime) | add(_frame) | add(_hoops) | move(0, -HY, 0)
+inst(_lid, at=(0, HY, HZ), rot=(0, 0, 0), name="pod_lid")
+
+# The readout: built upright facing -y, then tipped back, turned a little to our right and put in its place.
+def placed(m) = m | rot(-12, 0, 0) | rot(0, 0, 20) | move(CX, CY, CZ)
+pod_readout = placed(dark(box(0.66, 0.07, 0.42) | inset(front, 0.03, depth=-0.01)) \
+  | mat("pod_screen", color=(0.01, 0.03, 0.04), emissive=(0.08, 0.5, 0.6), emissive_strength=1.0, faces="inner"))
+pod_readout_hood = placed(dark(box(0.70, 0.13, 0.03, at=(0, -0.03, 0.225)) | add(box(0.03, 0.10, 0.44, at=[(-0.345, -0.02, 0), (0.345, -0.02, 0)]))))
+pod_leds = placed(cyl(0.011, 0.012, axis=y, segs=10, at=[(-0.26, -0.04, -0.245), (-0.21, -0.04, -0.245), (-0.16, -0.04, -0.245)]) \
+  | mat("pod_led", color=(0.02, 0.08, 0.1), emissive=(0.22, 0.90, 1.0), emissive_strength=8))
+pod_readout_chin = placed(dark(box(0.66, 0.06, 0.07, at=(0, 0, -0.245))))
+pod_readout_arm = dark(tube(bezier([(W / 2 - 0.06, CY - 0.1, 0.5), (W / 2 + 0.3, CY - 0.05, 0.42), (CX + 0.02, CY + 0.12, 0.62), (CX, CY + 0.07, CZ - 0.1)], segs=16), r=0.028, segs=10))
+# Hoses from the cold unit down into a plate in the floor behind it: the pod is fed from under the floor.
+# (A feed that rose to the mains overhead was tried: seen down the rows, seven of them were dark tentacles.)
+pod_hoses = tube(bezier([(-0.25, L / 2 + 0.44, 0.5), (-0.3, L / 2 + 0.74, 0.52), (-0.3, L / 2 + 0.8, 0.3), (-0.3, L / 2 + 0.8, 0.03)], segs=14), r=0.045, segs=10) \
+  | add(tube(bezier([(0.2, L / 2 + 0.44, 0.5), (0.25, L / 2 + 0.74, 0.52), (0.25, L / 2 + 0.8, 0.3), (0.25, L / 2 + 0.8, 0.03)], segs=14), r=0.045, segs=10)) \
+  | mat("pod_hose", color=(0.07, 0.07, 0.08), roughness=0.7)
+pod_feed_clamp = dark(cyl(0.075, 0.1, segs=14, at=[(-0.3, L / 2 + 0.8, 0.08), (0.25, L / 2 + 0.8, 0.08)]))
+
+# Ice. Icicles hang from the rim: three lengths, each at every third place round it, some left out.
+pod_icicles = ice(cone(0.002, 0.016, 0.07, segs=6, at=[edge((i + 0.37) / 33 + 0.004 * sin(i * 7.3), 0.035) for i in range(0, 33, 3)]) \
+  | add(cone(0.002, 0.02, 0.13, segs=6, at=[edge((i + 0.41) / 33 + 0.006 * sin(i * 5.1), 0.065) for i in range(1, 33, 6)])) \
+  | add(cone(0.003, 0.024, 0.21, segs=6, at=[edge((i + 0.45) / 33 + 0.005 * sin(i * 3.7), 0.105) for i in range(2, 33, 9)])))
+# Frost on the floor round the pod: a thin sheet, larger than the frost will be. Its own material
+# lets the stage give it a ragged edge that fades out, which no outline could.
+pod_floor_frost = extrude2d([(1.9 * cos(2 * pi * t / 40), 2.45 * sin(2 * pi * t / 40)) for t in range(40)], 0.0, 0.004) | mat("pod_floor_frost", color=(0.88, 0.95, 1.0), roughness=0.5)
+# What only a dead pod has: a crust of ice over the lid (the lid's shape a little larger, all of
+# it: the stage keeps the crust over the top and lets it run down the sides to a ragged edge), and
+# snow in the bed of one left open. (Kept only where a few balls reached it, the crust was a white
+# cap with holes in it, and seen from above, a mask.)
+pod_crust = frost(capsule(L + 0.035, W + 0.035, LH + 0.02) | cut(capsule(L - 0.01, W - 0.01, LH - 0.006)) \
+  | intersect(box(W + 1, L + 1, 1, z0=0.0)) | move(0, 0, HZ))
+pod_snow = frost(sphere(0.5, segs=24) | scale(1.0, 1.5, 0.22) | move(-0.08, 0.12, BED - 0.02) \
+  | add(sphere(0.3, segs=20) | scale(1.2, 1.0, 0.3) | move(0.25, -0.5, BED - 0.01)) | add(sphere(0.22, segs=16) | scale(1.0, 1.3, 0.4) | move(-0.3, 0.62, BED)))

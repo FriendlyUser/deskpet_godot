@@ -21,6 +21,12 @@ const TEXT_SIZE := 15
 const TOUCH_TEXT_SIZE := 16
 ## The smallest text shrinks to when it is too long for its place (see [method fit_text]).
 const SMALLEST_TEXT_SIZE := 11
+## How far a finger may move on a page made for fingers (see [method let_fingers_scroll]) before
+## it is a swipe rather than a tap, in the page's own units. On a phone one unit is about one of
+## Android's "dp", and 8 dp is how far Android itself lets a tap wander. (A page drawn bigger or
+## smaller than usual, such as the zoomed Reminders window, scales it to match: see
+## [RemindersView].)
+const TOUCH_SLOP := 8
 
 
 ## The Studio's look: dark panels, rounded buttons, a bright accent. Applied to the Studio's
@@ -298,6 +304,78 @@ static func shown_path(l: Label) -> String:
 	return l.get_meta("path", "")
 
 
+## Lets a finger scroll [param page] from wherever it lands on it, for a page shown on a touch
+## screen. Call it once the page is built.
+## [br][br]
+## A [ScrollContainer] scrolls when a touch and the drag after it reach it. Godot hands a touch
+## to the control under the finger and then to that control's parents, but it stops at the first
+## one whose [member Control.mouse_filter] is "stop". Cards ([method card]), the boxes of
+## [method path_label], buttons, switches, drop-downs and lists all start as "stop". On the phone's
+## Settings page they cover 98% of the page, and 93% of the Reminders window, so on either a
+## swipe moved the page only from the thin gaps between cards or from the scroll bar. Here they
+## let touches go on up to the page ("pass") instead.
+## [br][br]
+## A switch or a button still gets the touch first. Once the finger has moved more than
+## [constant TOUCH_SLOP] up, down or sideways (on a page that scrolls that way: by default a
+## [ScrollContainer] scrolls sideways too, when there is something to scroll to), the page
+## starts to scroll and tells every control on it
+## ([constant Control.NOTIFICATION_SCROLL_BEGIN]). A button or switch then forgets that it was
+## being pressed, so lifting the finger does nothing. A tap that wanders less than that is still
+## a tap. Drop-downs open when the finger is lifted rather than when it lands, so that a swipe
+## that starts on one scrolls the page instead of opening its list. A list ([ItemList]) picks the
+## line under the finger as soon as it lands, so it is given back the line it had once the page
+## starts to scroll.
+## [br][br]
+## Text boxes and number boxes ([SpinBox]) are left as they are: Godot gives one the keyboard as
+## soon as a finger lands on it, whatever the finger does next (and a number box's arrows count
+## up or down then too). The mouse wheel scrolls the page as before, and a click does
+## what it did, except that a drop-down opens as the button comes up rather than as it goes down.
+static func let_fingers_scroll(page: ScrollContainer) -> void:
+	page.scroll_deadzone = TOUCH_SLOP
+	_pass_touches(page, page)
+
+
+# The controls under [param node] that would keep a touch from [param page] (see
+# let_fingers_scroll) pass it on instead. Only the page's own controls: get_children() leaves out
+# what Godot keeps inside a control, such as the page's own scroll bars and a drop-down's list.
+static func _pass_touches(node: Node, page: ScrollContainer) -> void:
+	for child in node.get_children():
+		var control := child as Control
+		if control == null:
+			continue
+		if (control is PanelContainer or control is BaseButton or control is ItemList) \
+				and control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			control.mouse_filter = Control.MOUSE_FILTER_PASS
+		if control is OptionButton:
+			(control as OptionButton).action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+		if control is ItemList:
+			_keep_pick_when_scrolled(control as ItemList, page)
+		_pass_touches(control, page)
+
+
+# Gives [param list] back the lines it had picked when a finger landed on it, if that finger then
+# scrolls [param page] rather than tapping. Otherwise a swipe that started on the list of the
+# user's own sounds would quietly pick another sound, and "Remove" (which does not ask first)
+# would delete that one. On a phone, Godot sends a copy of each touch as a mouse button just
+# before the touch itself, and the list picks a line on that copy. The list's gui_input signal
+# comes before the list's own handling, so the lines picked before it are noted there.
+static func _keep_pick_when_scrolled(list: ItemList, page: ScrollContainer) -> void:
+	var before := []  # (holds the picked lines while a finger or the mouse is down on the list)
+	list.gui_input.connect(func(event: InputEvent) -> void:
+		var button := event as InputEventMouseButton
+		if button != null and button.button_index == MOUSE_BUTTON_LEFT:
+			before.clear()
+			if button.pressed:
+				before.append(list.get_selected_items()))
+	page.scroll_started.connect(func() -> void:
+		if before.is_empty() or not is_instance_valid(list):
+			return
+		var picked: PackedInt32Array = before.pop_back()
+		list.deselect_all()
+		for line in picked:
+			list.select(line, false))
+
+
 ## A read-only text box with a fixed-width font, for reports.
 static func report_box() -> TextEdit:
 	var t := TextEdit.new()
@@ -382,6 +460,34 @@ static func ask_text(parent: Node, title: String, caption: String, start: String
 	popup_scaled(parent, dialog, Vector2i(420, 140))
 	edit.grab_focus()
 	edit.select_all()
+
+
+## Asks for a colour, with Godot's own colour picker starting at [param start]. [param done]
+## gets the colour (only if OK was pressed). The colour has no see-through part: the picker does
+## not offer one. Returns the picker, which is in the dialog.
+static func ask_colour(parent: Node, title: String, start: Color, done: Callable) -> ColorPicker:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = title
+	dialog.ok_button_text = Labels.text("studio.ok")
+	dialog.cancel_button_text = Labels.text("studio.cancel")
+	var picker := ColorPicker.new()
+	picker.edit_alpha = false
+	picker.edit_intensity = false  # (nor brighter than the screen's white)
+	# (No list of kept colours, which would be forgotten with the dialog, and no picking a colour
+	# off the screen, which not every desktop allows.)
+	picker.can_add_swatches = false
+	picker.presets_visible = false
+	picker.sampler_visible = false
+	picker.color = Color(start.r, start.g, start.b)
+	dialog.add_child(picker)
+	dialog.confirmed.connect(func() -> void:
+		var picked := Color(picker.color.r, picker.color.g, picker.color.b)
+		dialog.queue_free()
+		done.call(picked))
+	dialog.canceled.connect(dialog.queue_free)
+	parent.add_child(dialog)
+	popup_scaled(parent, dialog, Vector2i(340, 460))
+	return picker
 
 
 ## Asks a yes/no question; [param done] is called only for yes.

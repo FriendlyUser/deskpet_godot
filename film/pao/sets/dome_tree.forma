@@ -1,0 +1,70 @@
+# Sanctuary Dome-04: the great tree, dead for five thousand years. A gnarled trunk 42 m high with
+# buttressed roots, a fork at about 24 m where the big limbs leave it, and four top limbs that
+# reach up round the loft and brace themselves against the dome's steel crown (48 m up).
+# Lengths are metres; x is to our right, y away from us (from the door towards the tree), z up. The
+# origin is the foot of the tree, on the valley floor; the trunk's top, under the loft's deck, is
+# right under the crown. The spiral ramp (dome_ramp.forma) uses the same radius law RF: keep them
+# the same.
+H = 42            # the height of the trunk, to its top under the loft's deck
+NP = 40           # points round each section of the trunk
+NSEC = 18         # sections up it
+VOX = 0.34        # the remesh: how fine the bark's skin is
+# A section of the trunk: radius r, lobes a deep (five buttresses), turned by ph, its middle at (cx, cy).
+def sec(z, r, a, ph, cx, cy) = (z, [(cx + r * (1 + a * sin(5 * 2 * pi * t / NP + ph) + 0.09 * sin(3 * 2 * pi * t / NP - 2 * ph + 1.7) + 0.05 * sin(8 * 2 * pi * t / NP + 4 * ph)) * cos(2 * pi * t / NP), cy + r * (1 + a * sin(5 * 2 * pi * t / NP + ph) + 0.09 * sin(3 * 2 * pi * t / NP - 2 * ph + 1.7) + 0.05 * sin(8 * 2 * pi * t / NP + 4 * ph)) * sin(2 * pi * t / NP)) for t in range(NP)])
+def zf(i) = H * (i / (NSEC - 1)) * (i / (NSEC - 1)) * 0.55 + H * (i / (NSEC - 1)) * 0.45     # sections closer together near the foot
+def rf(z) = 1.7 + 1.9 * (1 - z / H) + 4.2 / (1 + (z / 2.6) * (z / 2.6))                     # RF: the radius, flared at the foot
+def af(z) = 0.08 + 0.22 / (1 + z / 2.5)                                                     # how deep the buttresses are
+def lx(z) = 1.3 * sin(pi * z / H)                                                           # the trunk leans, and comes back:
+def ly(z) = -0.9 * sin(2 * pi * z / H)                                                      # its top is right over its foot
+def tsec(i) = sec(zf(i), rf(zf(i)), af(zf(i)), 0.16 * zf(i), lx(zf(i)), ly(zf(i)))
+_trunk = loft([tsec(i) for i in range(NSEC)], segs=64)
+# The top of the trunk: broken off long ago, a little lower on one side.
+_top = loft([sec(H - 0.4, rf(H) * 1.0, 0.10, 0.16 * H, 0, 0), sec(H + 0.3, rf(H) * 0.9, 0.08, 0.16 * H, 0, 0), sec(H + 0.7, rf(H) * 0.6, 0.05, 0.16 * H, 0.2, 0)], segs=64)
+
+# A lumpy round profile for roots and limbs: a 12-gon with three lobes.
+def prof(r) = [(r * (1 + 0.14 * sin(3 * 2 * pi * t / 12 + 0.5)) * cos(2 * pi * t / 12), r * (1 + 0.14 * sin(3 * 2 * pi * t / 12 + 0.5)) * sin(2 * pi * t / 12)) for t in range(12)]
+# A root: from inside the foot out along azimuth az (degrees), ln long, r thick, bending sideways.
+def root(az, ln, r, bend) = sweep(prof(r), bezier([(1.5 * cos(rad(az)), 1.5 * sin(rad(az)), 3.4), (0.45 * ln * cos(rad(az)), 0.45 * ln * sin(rad(az)), 2.0), (0.75 * ln * cos(rad(az + bend)), 0.75 * ln * sin(rad(az + bend)), 0.1), (ln * cos(rad(az + 1.6 * bend)), ln * sin(rad(az + 1.6 * bend)), -1.2)], segs=14), scale_end=0.2, twist=60)
+# A limb along five places, r thick where it leaves the trunk and thinning to its end.
+def limb(p0, p1, p2, p3, p4, r, thin) = sweep(prof(r), bezier([p0, p1, p2, p3, p4], segs=20), scale_end=thin, twist=70)
+def bough(p0, p1, p2, p3, r) = sweep(prof(r), bezier([p0, p1, p2, p3], segs=12), scale_end=0.3, twist=40)
+def burl(az, z, r) = sphere(r, segs=16) | scale(1, 1, 0.8) | move(rf(z) * 0.92 * cos(rad(az)) + lx(z), rf(z) * 0.92 * sin(rad(az)) + ly(z), z)
+
+# The big limbs, from the fork. B carries the cabin at the far end of the hero bridge, C reaches
+# out towards the door and carries the cabin under the loft's porch, and the four top limbs rise
+# round the loft to the crown, clear of its walls and porch (three of them end where the loft
+# set's own limbs do: sets/loft.forma).
+_limbs = limb((0.4, 0, 21), (5, 1.5, 22.5), (9, 3, 26.5), (13, 2, 30.5), (16.5, 4.5, 36), 2.0, 0.3)
+  | add(bough((10.2, 2.7, 27.8), (11.5, 5, 31), (11, 7.5, 35), (12, 9.5, 40.5), 1.0))
+  | add(limb((-0.4, 0, 19.5), (-4, -2, 20.5), (-9, -0.5, 22.5), (-13, 3.5, 23.2), (-17, 7.5, 24.2), 2.1, 0.45))
+  | add(bough((-10.5, 0.8, 22.8), (-13, -1, 26), (-15.5, -2.5, 31), (-18.5, -1.5, 36.5), 0.9))
+  | add(limb((0.3, -0.6, 27.5), (2.2, -4.5, 29), (3.2, -9, 31.5), (2.4, -13.5, 34.5), (0.8, -17.5, 36.3), 1.5, 0.35))
+  | add(limb((-0.5, -0.3, 23.5), (-3, -4, 25.5), (-6, -9, 29.5), (-7.5, -12.5, 33.5), (-10, -15.5, 38.5), 1.6, 0.3))
+  | add(limb((0, 0.5, 29.5), (1, 4, 31.5), (2, 8, 34.5), (1.5, 11, 37.5), (3, 14.5, 42), 1.3, 0.3))
+  | add(limb((0.3, 0.3, 37), (2.5, 1, 40), (4, 2.5, 43.5), (5, 3, 45.5), (5.6, 3.2, 47.1), 0.95, 0.5))
+  | add(limb((-0.3, 0.3, 36), (-2.5, 1.5, 39), (-4, 3.5, 43), (-4.5, 4.5, 45.5), (-4.8, 5.0, 47.1), 0.95, 0.5))
+  | add(limb((0.4, -0.3, 38), (3.0, -1.2, 40.5), (5.2, -2.6, 43.5), (5.3, -4.4, 45.5), (4.8, -5.05, 47.25), 0.85, 0.5))
+  | add(limb((-0.3, -0.2, 37), (-2.2, -0.8, 40), (-4.6, -1.2, 43), (-6.0, -1.5, 45.5), (-6.6, -1.55, 47.3), 0.9, 0.5))
+# Dead stubs lower down, where branches broke off long ago.
+_stubs = bough((0, 0, 9), (3, -2, 10.2), (5, -3.6, 11.5), (6.2, -4.5, 12.6), 0.7)
+  | add(bough((0, 0, 13), (-2, 3, 14.5), (-3.6, 5.6, 16.5), (-4.4, 6.8, 18), 0.6))
+  | add(bough((0, 0, 16.5), (3, 1.5, 17.5), (5.4, 2.4, 19.2), (6.6, 2.5, 20.6), 0.55))
+  | add(bough((0, 0, 11), (-3, -1, 12), (-5, -1.2, 13.6), (-6.1, -0.8, 15.2), 0.55))
+_roots = root(0, 15, 1.9, 12) | add(root(60, 13, 1.7, -16)) | add(root(118, 16, 2.0, 10)) | add(root(178, 12, 1.6, 20)) | add(root(232, 14, 1.8, -10))
+_burls = burl(70, 8, 1.4) | add(burl(200, 12, 1.2)) | add(burl(300, 6, 1.6)) | add(burl(120, 17, 1.0)) | add(burl(15, 14, 0.9)) | add(burl(250, 20, 1.1))
+great_tree = _trunk | add(_top) | add(_roots) | add(_limbs) | add(_stubs) | add(_burls)
+  | remesh(VOX) | smooth(60) | mat("tree_bark", color=(0.36, 0.29, 0.235), roughness=0.95)
+
+# Dead vines hanging from the limbs: thin ropes of old creeper that sag between two places, and a few
+# loose ends that hang down. They are not part of the trunk's skin, so they stay thin.
+def sag(ax, ay, az, bx, by, bz, d) = bezier([(ax, ay, az), ((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2 - d), (bx, by, bz)], segs=16)
+def vine(m) = m | mat("tree_vine", color=(0.30, 0.26, 0.21), roughness=1.0)
+tree_vines = vine(tube(sag(5, 1.5, 22.8, 9.5, 3, 27.2, 2.2), r=0.06, segs=6)
+  | add(tube(sag(-4, -2, 21.8, -9, -0.5, 23.8, 2.5), r=0.07, segs=6))
+  | add(tube(sag(-3, -4, 26.6, 2, -4, 29.6, 3.0), r=0.05, segs=6))
+  | add(tube(sag(1, 4, 32.6, -2.5, 1.5, 39.6, 3.5), r=0.05, segs=6))
+  | add(tube(bezier([(13, 2, 30.2), (13.3, 2.2, 27), (12.9, 2.5, 24), (13.2, 2.4, 21.5)], segs=12), r=0.05, segs=6))
+  | add(tube(bezier([(-13, 3.5, 22.9), (-13.2, 3.4, 20.5), (-12.8, 3.8, 18.5), (-13.1, 3.6, 16.8)], segs=12), r=0.06, segs=6))
+  | add(tube(bezier([(3.1, -8.6, 30.5), (3.3, -8.7, 28), (3.0, -8.5, 25.5), (3.2, -8.8, 23.6)], segs=12), r=0.045, segs=6))
+  | add(tube(bezier([(-6, -9, 29.1), (-6.1, -9.2, 26.5), (-5.8, -9, 24.6), (-6.2, -9.1, 22.8)], segs=12), r=0.05, segs=6))
+  | add(tube(bezier([(2, 8, 34.1), (2.1, 8.1, 31.5), (1.9, 7.9, 29.5), (2.2, 8.2, 28)], segs=12), r=0.04, segs=6)))

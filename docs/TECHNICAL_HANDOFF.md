@@ -19,7 +19,8 @@ and bumps into and meets up with other mates. On top of that:
 
 - **Games and toys**: hide and seek, a race, fishing, petting and treats, a stick, a bed, a
   trampoline.
-- **Looks**: ten hats and seven colour variants, all drawn in code.
+- **Looks**: ten hats and seven colour variants, all drawn in code. A hat sways as its mate
+  moves and is exactly in place at rest (`ui/hat_sway.gd`).
 - **Desktop life**: timers and focus sessions, break reminders, reminders of the player's own with
   calendar files (.ics), and perching on other programs' title bars.
 - **Buddy Studio**: an ordinary window with the Settings page and the tools for making and editing
@@ -42,7 +43,7 @@ The user-facing feature list is the top of `README.md`. Version: `config/version
 | macOS (universal) | one window per mate | no DesktopWatch build, so no full-screen pause or perching; excluded in `export_presets.cfg` |
 | Android | all mates in one "room" in the app's window (`ui/mate_room.gd`) | smaller feature set (`app/platform.gd`); CI tries it on an emulator; a mate can also float over other apps (`android_plugin/`, `app/android_background.gd`), and reminders ring on the phone |
 | iOS | room, as on Android (`OS.has_feature("mobile")`) | built by hand only (`mobile.yml`); started on a simulated iPhone there, **never run on a real device** |
-| Web | room | DesktopWatch and GodotSteam excluded; no system fonts, so CJK languages show as boxes |
+| Web | room, filling the page (`Platform.in_browser()`) | DesktopWatch and GodotSteam excluded; no system fonts, so CJK languages show as boxes; no sounds, no file picker, no Quit; exported without threads, so any static host serves it; CI opens it in Chrome (`tests/web/browser_check.js`) |
 | Steam (Windows, Linux, macOS) | as desktop | same exports with `steam_app_id` set; uploaded by CI on `v*` tags |
 | Steam Deck, gaming mode | room (`Platform.in_gaming_mode()`) | desktop mode behaves like any Linux PC |
 
@@ -67,6 +68,10 @@ Keep to this when adding code.
 
 ### 2.2 Start-up and the app object
 
+- **`boot.tscn` is the main scene** (`app/boot.gd`). It changes to `main.tscn` at once, unless
+  this copy of the app was started with `--play-sound <file>`: then it only adds a `SoundHelper`,
+  which plays that file and quits (section 2.14). Neither script names anything else of the app,
+  so that copy never loads the app's scripts.
 - `main.tscn` is a single `Node` with the script `app/main.gd`. Its class is **`BuddyDesktopApp`**,
   not `App`.
 - `_ready()` in `app/main.gd` runs in this order:
@@ -148,8 +153,9 @@ A mate is on screen all day, so the app draws as little as it can.
   - `window/energy_saving/keep_screen_on=false` (true on mobile);
   - `enable_toggle_fullscreen_shortcut=false`;
   - `gl_compatibility/item_buffer_size=1024`;
-  - `audio/driver/driver="Dummy"` on desktop. A test checks that it stays Dummy while the app
-    has no sound;
+  - `audio/driver/driver="Dummy"` on desktop: the app opens no sound output, and a sound is
+    played by a copy of the app (section 2.14). A test checks that it stays Dummy and that only
+    that copy's scripts use Godot's audio classes;
   - `embed_subwindows=false`;
   - `per_pixel_transparency/allowed=true`.
 
@@ -279,7 +285,8 @@ A mate is on screen all day, so the app draws as little as it can.
 ### 2.12 Source tree map
 
 ```
-project.godot, main.tscn       engine settings; main scene = app/main.gd
+project.godot                  engine settings; main scene = boot.tscn
+boot.tscn, main.tscn           app/boot.gd starts main.tscn (app/main.gd), or plays one sound
 export_presets.cfg             Windows Desktop, Linux, macOS, Web, Android presets
 config/                        build config: buddy_config.json, labels.json, translations/,
                                help/*.txt, achievements.json, ai_prompts.json
@@ -287,7 +294,8 @@ app/                           BuddyDesktopApp (main.gd), AppSettings, MateSetti
                                Labels, Features, Platform, DesktopInfo, FullscreenWatch, Perches,
                                BackgroundWork/BackgroundJobs/Parallel, CommandLine/BatchCommands,
                                Achievements, SteamService, Timers, BreakReminders, Reminders,
-                               ReminderBook, IcsReader, ReminderText, TrayIcon, Autostart,
+                               ReminderBook, IcsReader, ReminderText, PhoneNotifications,
+                               Sounds, SoundHelper (+ boot.gd), TrayIcon, Autostart,
                                UserFiles, Log, Credits
 engine/                        MateBrain, MateCrowd, MeetUps, Gathering, BeatClock, Conductor,
                                DanceSession, DanceMove + moves/ (15), Routine, poses, particles,
@@ -299,8 +307,8 @@ toolkit/                       BuddyImporter, GifDecoder/GifEncoder, FrameExport
                                AiKeys/AiClient (user's own key only), HelpPages
 ui/                            MateStage, MateView, MateRenderer, MatePicture, MateMenu, MateRoom,
                                DrawWhenChanged, RaceView, HideAndSeekView, FishingView, TimerChip,
-                               ReminderPrompt, RemindersView, HatArt, ToyArt, BushArt, FishingArt,
-                               ColourVariants
+                               ReminderPrompt, RemindersView, ReminderColours, HatArt, HatSway,
+                               ToyArt, BushArt, FishingArt, ColourVariants
 tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation_editor,
                                character_preview, new_character.gd, benchmark.gd, showcase.gd,
                                write_notices.gd, choose_characters.py, chibi_art.py,
@@ -309,6 +317,7 @@ tools/                         buddy_studio.tscn/.gd + studio/ (tabs), animation
 characters/                    18 shipped buddies + _templates/ (each picture buddy has _source/
                                with the script that draws it; remix/ is character.gd)
 art/                           bushes and fishing pictures (+ _source)
+sounds/                        chime, alarm, eating and sleeping (.wav), and _source/make_sounds.py
 native/desktop_watch/          C++ GDExtension source, SConstruct, get_godot_cpp.sh
 addons/                        desktop_watch (built), godotsteam (built), calendar_library
                                (GDScript, MIT, with one fix: see its README)
@@ -400,9 +409,91 @@ The feature id is `reminders` (in `Features` and `buddy_config.json`); the playe
   month. It is plain GDScript, not an editor plugin, so nothing in `project.godot` enables it.
   The copy has one fix: weekdays use `posmod(..., 7)`, because `% 7` went negative for the first
   years of each century. Its README says so; keep that note if the library is updated.
+- **Colours.** A reminder and a calendar each have a `"colour"`: one of the eight ids of
+  **`ReminderColours`** (`ui/reminder_colours.gd`; gold when none or unknown), or a colour of
+  the user's own, `"#rrggbb"` in lower case. An occurrence
+  does not carry it: `ReminderBook.colour_of(what)` looks it up as the note is shown, so a
+  change shows at once. `ReminderBook.set_look(id, colour, sound)` changes either.
+  - `ReminderColours.checked(value)` is what is kept: the id, `"#RRGGBB"` in lower case, or
+    gold. `"#ffd166"` stays `"#ffd166"`: it is not turned into `"gold"`.
+  - Each list of colours in `RemindersView` ends with **Custom colour...**
+    (`ask_custom_colour`), which opens `StudioUI.ask_colour`: a `ColorPicker` with no alpha, no
+    intensity, no swatches and no screen sampler. The list goes back to the colour it had, and
+    only **OK** chooses (`take_custom_colour`). A custom colour is listed only while it is the
+    one chosen.
+  - `ReminderPrompt` draws the border in the colour as chosen, and the top line's words in
+    `ReminderColours.readable(colour)`: mixed with white until its luma is `TEXT_LUMA` (140).
+    The eight are above that and unchanged.
 - **Checks.** `_test_calendar_files`, `_test_reminder_book` and `_test_reminders` in
   `tests/run_tests.gd`, and an inline block in the tour (a real note above a mate, answered with
   the mouse). Calendar files for the checks are written by the tests themselves.
+
+### 2.14 Sounds
+
+A reminder's note, a timer that is up and a break each play a sound. The feature id is `sounds`
+and the player's switch is `AppSettings.sounds`, with `sound_volume` (10 to 100, 70 to begin
+with). `Sounds.offered()` is what the menu, the Settings card and the Reminders window ask: the
+feature is in the build, the system can play, and the build has something to play a sound for.
+
+- **Why a second copy of the app plays it.** With a real audio driver Godot keeps the system's
+  sound output open and a mixing thread awake about a thousand times a second, all day
+  (PR #11 measured it). So `audio/driver/driver` stays "Dummy" on computers, and **`Sounds`**
+  (`app/sounds.gd`, one `Node` held by the app as `sounds`) starts the app's own executable
+  again for each sound: `--headless --audio-driver <WASAPI|CoreAudio|PulseAudio>`, then
+  `-- --play-sound <file> --volume <0..1>` (`Sounds.helper_command()`; in the editor, `--path`
+  too). `boot.gd` gives that copy a **`SoundHelper`** (`app/sound_helper.gd`) and nothing else.
+  It is up in about 0.3 s, quits a quarter of a second after the sound ends, and cuts a sound
+  off at 30 s. Exit code 1 for a file it cannot play, 2 for none given. With no sound server,
+  Godot falls back to no output and the copy still exits 0.
+  - Where the driver is not "Dummy" (Android), `Sounds` plays the file itself
+    (`plays_itself()`). In a browser and on iOS `can_play()` is false and nothing is offered.
+  - One sound at a time: a new one takes the place of the last. `stop(which)` ends it (the
+    copy is killed), and `playing()` asks after it; a timer asks after stopped copies until
+    the system has let go of them.
+- **Which sound.** A choice is `""` (`Sounds.USUAL`: the usual sound of its kind), `"none"`,
+  one of `BUILT_IN` (`chime`, `alarm`, `eating`, `sleeping`: `res://sounds/<id>.wav`) or
+  `"file:<name>"`, a file in the folder in use (`OWN`). The kinds are `reminder`, `timer` and
+  `break`, each with a usual sound in `AppSettings` (`reminder_sound`, `timer_sound`,
+  `break_sound`). A reminder or a calendar has a `"sound"` of its own in the book
+  (`ReminderBook.sound_of`); timers and breaks always play the usual one. A choice whose file
+  is gone falls back to the usual sound.
+- **The player's own files**: WAV, Ogg Vorbis or MP3, 10 MB at most, 50 listed.
+  `Sounds.add_file()` reads the file as a sound first (`SoundHelper.stream_from`) and refuses
+  one that is not, then copies it. They are data: nothing is loaded from them but audio.
+- **Which folder.** `Sounds.folder_in_use()` is where they are read from, at its top level
+  only, each time a list is filled (nothing is cached).
+  - `Sounds.folder` is the usual one, `user://sounds`. `Sounds.chosen` is a folder the user
+    chose, or `""`. It is the setting `AppSettings.sounds_folder` (a whole path,
+    `Sounds.checked_folder`), which `BuddyDesktopApp` passes on as it starts and in
+    `apply_settings()`, and the Settings page when it is changed there (`set_sounds_folder`).
+  - A chosen folder that is not there is not used and not made: `chosen_gone()` is true, the
+    usual folder is used, and the setting is kept.
+  - In a chosen folder the files are the user's: `remove_file()` always returns false, and
+    `add_file()` never writes over a file. A different file of the same name gives the
+    problem `"exists"`; the same file gives the choice and writes nothing. The usual folder
+    works as before (a file of the same name is replaced).
+  - **Scan again** (`SettingsTab.scan_sounds`) fills the card again and emits
+    `AppSettings.changed`, which is what the other lists of sounds listen to.
+  - The copy that plays a sound is handed the file's path, so a chosen folder needs nothing
+    from it.
+- **Who rings.**
+  - `Reminders._ring()` as a note opens, and `_ring_again()` every `RING_EVERY` (180 s) while
+    it is unanswered, `MOST_RINGS` (5) in all: not while the player is away, and at once when
+    they are back. An answer stops the sound.
+  - `MateStage.ring()` and `remind_break()` take the kind to play; `Timers` passes `"timer"`
+    for a timer that is up and a call back to focus, `"break"` for a break. `hush()` stops it
+    (a click on the mate, **Stop**, a snooze).
+- **The four sounds** are written by `sounds/_source/make_sounds.py` (sine waves and noise;
+  the same files every run). Godot imports them as `AudioStreamWAV`.
+- **Checks.** `_test_sounds`, `_test_sounds_folder`, `_test_custom_colours`,
+  `_test_sounds_in_the_app`, `_test_sounds_folder_in_the_app` and
+  `_test_colour_picker_in_the_app` in `tests/run_tests.gd`. They never
+  play anything: `Sounds.heard()` is false without a screen, and `Sounds.player` is a hook that
+  is handed the file and the volume instead. The tour (which has a screen) lets a timer ring
+  and checks that a copy starts, is gone when the mate is clicked, and that one left alone quits
+  by itself; it also plays a file from a chosen folder, and opens the colour picker in a real
+  window. `command_line_check.sh` runs the copy for each of the four sounds, for a file in a
+  folder of the user's, and its bad inputs.
 
 ---
 
@@ -560,13 +651,13 @@ Triggers: push to `main`, tags `v*`, pull requests, and manual dispatch (with an
 | `test` (Tests), 20 min limit | none | Import, headless suite (+ leak grep), desktop tour, X11 windows check, quit check (`ROUNDS=3`), command-line check. |
 | `native` (matrix linux/windows) | none | Builds DesktopWatch from source (scons; zig for Linux; mingw for Windows). Linux: needs glibc 2.28 at most and exports only `desktop_watch_library_init`. Checks the **committed** binary contains `DESKTOP_WATCH_VERSION` from `src/desktop_watch.cpp`. |
 | `windows-check` | none | On `windows-latest`: imports and runs `tests/check_native.gd`. |
-| `export` (matrix Windows, Linux, macOS, Web) | test | Exports the release builds, adds `THIRD_PARTY_NOTICES.txt` (`tools/write_notices.gd`) and the Studio launcher, packages, uploads artifacts (14 days). Optional upload to GitHub Pages. |
+| `export` (matrix Windows, Linux, macOS, Web) | test | Exports the release builds, adds `THIRD_PARTY_NOTICES.txt` (`tools/write_notices.gd`) and the Studio launcher, packages, uploads artifacts (14 days). The Web build is opened in the runner's Chrome right after its export (`tests/web/browser_check.js` with `playwright-core`; pictures in the `web-check` artifact), and the page for GitHub Pages is put together on every run (`build/pages`: the web build and `privacy.html`; with the variable `PAGES_CHARACTERS`, exported again with those buddies only and tried in the browser too). It is uploaded for Pages only when `DEPLOY_WEB_TO_PAGES == 'true'` and on `main`. |
 | `cpu` (windows, ubuntu) | test, export | Runs the exported build with `measure_cpu.py`. Fails on a crash, more than 50% of a core, or mates not visible in screenshots. Software rendering, so the numbers are an upper bound. |
 | `character-packs` | test | Zips each `characters/<id>` (not `_*` or `remix`) without `_source`. |
 | `android` | test | Exports and signs the APK (a throwaway key unless secrets are set). Exports a `--verbose` copy and runs `.github/android/smoke.sh` on an API 34 emulator. |
 | `release` | export, android, character-packs | **Only on `refs/tags/v*`**: a GitHub Release with every artifact. |
 | `steam` | test | **Only on `v*` tags and when the variable `STEAM_APP_ID` is set.** Writes the App ID (and optional `STEAM_ALLOW_API_KEYS`, `STEAM_FEATURES_OFF`, `STEAM_CHARACTERS`) into config, exports Windows, Linux and macOS, uploads with `game-ci/steam-deploy` to a non-default branch (`beta` or `STEAM_BRANCH`), in the `steam` environment. |
-| `pages` | export | Only if `DEPLOY_WEB_TO_PAGES == 'true'` and on `main`. |
+| `pages` | export | Only if `DEPLOY_WEB_TO_PAGES == 'true'` and on `main`, and it needs Settings > Pages > Source set to "GitHub Actions". **It has never run**: the variable is not set on this repository. |
 
 #### The phones workflow (`.github/workflows/mobile.yml`, "Mobile apps")
 
@@ -785,9 +876,16 @@ From README "Known limitations":
   a core and cannot be fixed by the project.
 - Translations are AI-made and unchecked by native speakers.
 - CJK uses system fonts (boxes where there are none; the web build never auto-picks CJK).
+- The web build (README, "In a browser"): every buddy's pictures are fetched before the app
+  starts (about 180 MB in all); what is saved lives in the browser's storage for the page's
+  address; tried in Chromium only (CI, and by hand at a phone's size with touch), never in
+  Firefox, Safari or a real phone's browser.
 - Drawn characters only from `res://`. GIF and animated WebP are not read by Godot itself.
 - Per-monitor DPI on Windows is set by DesktopWatch; the app resizes its own windows across
   screens.
+- Sounds (section 2.14): none in a browser or on iOS; a timer or a break cannot be given a
+  sound of its own (only the usual one for its kind); Android's notification for a reminder
+  that comes due with the app out of sight uses the phone's own sound.
 - Reminders (section 2.13):
   - a calendar's own alarms are not used;
   - a repeat rule the reader does not know shows on its first date only;
@@ -913,8 +1011,8 @@ Doc drift noticed while writing this:
   without it leaves no trace; the tests cover menus, help and achievements.
 - **Platform questions** go through `Platform` and `DesktopInfo`. Do not branch on
   `OS.get_name()` elsewhere.
-- **Audio.** The audio driver is deliberately `Dummy` on desktop, and a test enforces it. Adding
-  sound means changing that setting and the test (EXTENDING section 3).
+- **Audio.** The audio driver is deliberately `Dummy` on desktop, and a test enforces it. Play a
+  sound through `Sounds` (section 2.14), never with an `AudioStreamPlayer` in the app itself.
 - **User content is data only.** Never load scripts, scenes or resources from user or Workshop
   folders.
 - **DesktopWatch.**
@@ -934,6 +1032,9 @@ Doc drift noticed while writing this:
   - `windows-check` (the native libraries load);
   - `cpu` (the exported build runs and its mates are visible in screenshots, under WARP).
 - macOS is only exported, never run.
+- Whether a sound is heard. CI has no sound output: the copy that plays a sound is run there
+  and must end well, but the WASAPI and CoreAudio paths have not been run at all, and nobody
+  has listened to the result on any system.
 - iOS is built by Xcode and started on a simulated iPhone (by hand, `mobile.yml`): it has to stay
   running and draw the room. No taps, no real device, and the signing steps have never run.
 - For logic that differs by OS, add a **test seam** and test both paths headless:

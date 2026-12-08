@@ -1,0 +1,44 @@
+# What lies on the plain between the domes, each modelled once at the origin: moon.py copies
+# them along the pipelines and round the ruins (sets/moon_terrain.py says where).
+#   pipe_run     one length of pipeline, RUN metres along +x from the origin, its axis HIGH above
+#                the ground, on two saddles
+#   pipe_stub    a length torn open at its far end (+x): where a pipeline vents
+#   pipe_piece   a torn piece lying in the dust
+#   mast_*       a beacon mast, MH metres tall, standing on the origin; its red lamp is made
+#                by moon.py, so that each can flicker in its own rhythm
+# The pipes are drawn fatter than real ones would be, so that a line of them reads from the
+# dome's crown, half a kilometre away, by itself and by its long shadow.
+PR = 0.75         # the pipe's radius
+RUN = 12          # one length of it
+HIGH = 1.5        # its axis above the ground
+def steel(m) = m | mat("things_pipe", color=(0.46, 0.47, 0.48), metallic=0.5, roughness=0.55)
+def dark(m) = m | mat("things_dark", color=(0.12, 0.12, 0.13), metallic=0.4, roughness=0.7)
+def white(m) = m | mat("things_white", color=(0.72, 0.72, 0.70), roughness=0.7)
+
+# One length along z first (pipe() stands up), then laid along +x: rot(0, 90, 0) turns +z into +x.
+# A whole length is seen only from outside, so it is solid, with few sides; a torn one is a
+# tube, so that its open end shows a wall.
+_flanges = cyl(PR + 0.14, 0.16, segs=12, at=[(0, 0, 0.08), (0, 0, RUN - 0.08)])
+_whole = cyl(PR, RUN, segs=12, z0=0) | add(_flanges)
+_pipe = pipe(PR, PR - 0.05, RUN, segs=14, z0=0) | add(_flanges)
+_saddle = box(0.6, 1.8, HIGH + 0.2, z0=0) | cut(cyl(PR + 0.02, 1, axis=x, segs=12, at=(0, 0, HIGH))) | add(box(1.0, 2.2, 0.12, z0=0))
+pipe_run = steel(_whole | rot(0, 90, 0) | move(0, 0, HIGH)) | add(dark(_saddle | move(2, 0, 0) | add(_saddle | move(RUN - 2, 0, 0)))) | group("things")
+# A torn end: cut away what lies beyond three steep planes through the pipe, so its rim ends in spikes.
+def hs(h, tilt, az, s) = box(6, 6, 3, rot=(tilt, 0, az), at=(s * 1.5 * sin(rad(tilt)) * sin(rad(az)), -s * 1.5 * sin(rad(tilt)) * cos(rad(az)), h + s * 1.5 * cos(rad(tilt))))
+def above(h) = hs(h, 62, 0, 1) | intersect(hs(h + 0.5, 55, 130, 1)) | intersect(hs(h - 0.4, 66, 250, 1))
+def below(h) = hs(h, 62, 0, -1) | intersect(hs(h + 0.5, 55, 130, -1)) | intersect(hs(h - 0.4, 66, 250, -1))
+pipe_stub = steel(_pipe | cut(above(7.5)) | rot(0, 90, 0) | move(0, 0, HIGH)) | add(dark(_saddle | move(2, 0, 0))) | group("things")
+pipe_piece = steel(_pipe | cut(below(8.6)) | move(0, 0, -8.6) | rot(0, 90, 0) | rot(0, 0, 18) | move(0, 0, PR)) | group("things")
+
+# The beacon mast: three legs leaning in, braced by two zigzags (each its own part: tubes that
+# meet at one point will not join), a solar panel, guy wires, and a cap for the lamp.
+MH = 16; MR0 = 1.2; MR1 = 0.3; NZ = 16
+def leg_pt(i, h) = ((MR0 + (MR1 - MR0) * h / MH) * cos(rad(120 * i)), (MR0 + (MR1 - MR0) * h / MH) * sin(rad(120 * i)), h)
+mast_legs = steel(tube([leg_pt(0, 0), leg_pt(0, MH)], r=0.07, segs=6) | add(tube([leg_pt(1, 0), leg_pt(1, MH)], r=0.07, segs=6)) | add(tube([leg_pt(2, 0), leg_pt(2, MH)], r=0.07, segs=6)) \
+  | add(cyl(0.45, 0.08, segs=12, at=(0, 0, MH + 0.04)))) | group("things")
+mast_brace_a = steel(tube([leg_pt(i, MH * i / NZ) for i in range(NZ + 1)], r=0.035, segs=6)) | group("things")
+mast_brace_b = steel(tube([leg_pt(i + 1, MH * i / NZ) for i in range(NZ + 1)], r=0.035, segs=6)) | group("things")
+mast_panel = box(2.2, 0.05, 1.3, rot=(35, 0, 0), at=(0, -0.9, 6.5)) | mat("things_panel", color=(0.04, 0.06, 0.14), metallic=0.4, roughness=0.25) | group("things")
+def guy(k) = tube([(0.42 * cos(rad(120 * k + 60)), 0.42 * sin(rad(120 * k + 60)), MH - 2), (9 * cos(rad(120 * k + 60)), 9 * sin(rad(120 * k + 60)), 0)], r=0.02, segs=6)
+mast_guys = dark(guy(0) | add(guy(1)) | add(guy(2))) | group("things")
+mast_foot = white(cyl(1.6, 0.3, segs=12, z0=-0.1)) | group("things")

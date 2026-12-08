@@ -1,0 +1,26 @@
+# A stalk of dead bamboo, 1.6 m long and 0.08 m thick (as a radius), bone-white and ringed,
+# that Pao holds in both paws and bites, and that crumbles. It is made of twelve pieces, each
+# from the middle of one ring to the middle of the next, so that whole it is one stalk and
+# broken it is a dozen ringed pieces: stalk_piece_0 (the foot) to stalk_piece_11 (the broken top).
+# Each is an instance, so that its object turns about its own middle as it falls.
+# The stalk stands on the origin and runs up +z.
+L = 0.14          # how long a piece is as modelled: each is stretched to its own length below
+def bone(m) = m | mat("stalk_bone", color=(0.81, 0.78, 0.71), roughness=0.9)
+# A piece: a hollow cane closed at each end by the wall inside a ring, and half a ring at each
+# end, so that two pieces end to end make a whole ring where they meet.
+def cane(l) = revolve([(0.0, -l / 2), (0.084, -l / 2), (0.089, -l / 2 + 0.005), (0.085, -l / 2 + 0.014), (0.0795, -l / 2 + 0.028), (0.0785, 0.0), (0.0795, l / 2 - 0.028), (0.085, l / 2 - 0.014), (0.089, l / 2 - 0.005), (0.084, l / 2), (0.0, l / 2)], segs=28)
+# Cracks down its length, where it will come apart: three shallow slits, not evenly round it.
+def slit(a, h, l) = box(0.012, 0.006, l, rot=(0, 0, a), at=(0.08 * cos(rad(a)), 0.08 * sin(rad(a)), h))
+_piece = bone(cane(L) | cut(slit(20, 0.012, 0.07)) | cut(slit(150, -0.02, 0.05)) | cut(slit(260, 0.006, 0.09)))
+# The top piece was snapped off long ago: its upper end is splintered (what is left of a cut
+# through three steep planes reaches up to the highest of them, in spikes) and hollow.
+def hs(h, tilt, az, s) = box(1, 1, 0.5, rot=(tilt, 0, az), at=(s * 0.25 * sin(rad(tilt)) * sin(rad(az)), -s * 0.25 * sin(rad(tilt)) * cos(rad(az)), h + s * 0.25 * cos(rad(tilt))))
+def above(h) = hs(h, 52, 0, 1) | intersect(hs(h + 0.03, 48, 140, 1)) | intersect(hs(h - 0.02, 56, 250, 1))
+_top = bone(cane(L) | cut(above(-0.035)) | cut(cyl(0.066, 0.2, segs=20, at=(0, 0, 0.115))) | cut(slit(80, -0.01, 0.06)))
+# Twelve pieces from the foot up, each its own length (they add up to 1.6 m), a little thinner
+# towards the top, and each turned so that the cracks do not line up.
+inst(_piece, at=[(0, 0, 0.055), (0, 0, 0.185), (0, 0, 0.32), (0, 0, 0.46), (0, 0, 0.605), (0, 0, 0.74), (0, 0, 0.87), (0, 0, 1.005), (0, 0, 1.145), (0, 0, 1.27), (0, 0, 1.4)],
+     rot=[(0, 0, 47 * i) for i in range(11)],
+     scale=[(1.0, 1.0, 0.11 / L), (0.99, 0.99, 0.15 / L), (0.975, 0.975, 0.12 / L), (0.96, 0.96, 0.16 / L), (0.945, 0.945, 0.13 / L), (0.93, 0.93, 0.14 / L), (0.915, 0.915, 0.12 / L), (0.9, 0.9, 0.15 / L), (0.885, 0.885, 0.13 / L), (0.87, 0.87, 0.12 / L), (0.86, 0.86, 0.14 / L)],
+     group="stalk", name="stalk_piece")
+inst(_top, at=(0, 0, 1.535), rot=(0, 0, 30), scale=(0.85, 0.85, 0.13 / L), group="stalk", name="stalk_piece_11")

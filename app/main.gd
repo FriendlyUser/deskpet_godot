@@ -2,7 +2,8 @@ class_name BuddyDesktopApp
 extends Node
 ## The app: owns everything the mates share (settings, characters, the beat clock and the
 ## dance party) and every mate on the desktop. This script is on the root node of
-## [code]main.tscn[/code], the scene Godot starts with.
+## [code]main.tscn[/code], the scene [code]boot.tscn[/code] goes on to as Godot starts (see
+## [code]app/boot.gd[/code] for why there are two).
 ##
 ## How the pieces fit together:
 ## [br]- [BuddyConfig] and [Labels]: the build's settings (where buddies live, the inbox...) and
@@ -21,6 +22,8 @@ extends Node
 ## [br]- [Timers]: a timer or a focus session on a mate, counting down above it, ringing when it is up.
 ## [br]- [Reminders]: the user's own timers and dates, and the calendars they added: a mate holds
 ##   up a note when one is due ([ReminderPrompt]); [RemindersView] is the window with the calendar.
+## [br]- [Sounds]: the short sound a reminder, a timer or a break plays, each in a copy of the app
+##   started for it alone ([SoundHelper], through [code]boot.tscn[/code]).
 ## [br]- [Platform]: what this device can do. On a phone the mates live inside the app's own
 ##   window, in a [MateRoom], and the Settings page fills the screen.
 ## [br]- [Achievements] and [SteamService]: goals reached by living with the buddies, and, on
@@ -53,6 +56,11 @@ var timers: Timers
 ## The user's reminders and calendars, and the mate that says them (null in a build without
 ## them: see [method reminders]).
 var remind: Reminders
+## What plays the sound of a reminder, a timer or a break ([Sounds]). Always there: whether
+## anything is heard is its own business ([method Sounds.is_on]).
+var sounds: Sounds
+## The reminders' notifications on a phone ([PhoneNotifications]); null until the app has started.
+var phone_notifications: PhoneNotifications
 ## The Reminders window ([RemindersView]) while it is open, and the window or layer it is in.
 var reminders_view: RemindersView
 var _reminders_holder: Node
@@ -141,6 +149,16 @@ func _ready() -> void:
 	# (An exported game given --verbose directly never sees it: Godot keeps that one for
 	# itself. Asking Godot whether it is being verbose covers both.)
 	Log.verbose = options.verbose or OS.is_stdout_verbose()
+	if options.play_sound != "":
+		# A copy of the app started to play one sound and quit (see SoundHelper, and Sounds, which
+		# starts it): nothing else of the app is started in it.
+		set_process(false)
+		var helper := SoundHelper.new()
+		helper.name = "SoundHelper"
+		helper.path = options.play_sound
+		helper.volume = options.volume
+		add_child(helper)
+		return
 	Platform.force_inside = options.inside
 	if options.help:
 		# (Only the options for what the build has: --fish in a build without fishing does nothing.)
@@ -183,6 +201,7 @@ func _ready() -> void:
 	# Android try-out in CI, Godot 4.8), and the frame-rate cap already keeps the room calm.
 	OS.low_processor_usage_mode = not Platform.is_mobile()
 	Platform.interface_scale = settings.ui_scale
+	Sounds.chosen = settings.sounds_folder
 	_watch_settings()
 	if _start_steam():
 		return  # Steam is starting the game again; this copy quits
@@ -227,6 +246,12 @@ func _ready() -> void:
 	mate_timers()
 	# Reminders and the calendar, the same way.
 	reminders()
+	# On a phone, the reminders that come due while the app is out of sight are shown as
+	# notifications (see PhoneNotifications: it does nothing where there is nothing to show them).
+	phone_notifications = PhoneNotifications.new()
+	phone_notifications.name = "PhoneNotifications"
+	phone_notifications.app = self
+	add_child(phone_notifications)
 
 	# The app's own _process (the mates bumping into each other) comes after every mate has moved.
 	process_priority = 100
@@ -419,19 +444,7 @@ func _count_together(stats: PackedStringArray) -> void:
 	_told_together = null
 
 
-# ---- Ghost mode, full-screen games, and the frame rate ---------------------------------------
-
-## True when every click goes through the mates ("Let every click through"). Only where there
-## is a tray icon: with the mates letting every click through, its menu is the way back.
-func ghost_mode() -> bool:
-	return settings.ghost and tray != null
-
-
-## Turns "Let every click through" on or off.
-func set_ghost(on: bool) -> void:
-	settings.ghost = on
-	settings.save()
-
+# ---- Full-screen games, and the frame rate ---------------------------------------------------
 
 ## Starts looking at the other programs' windows for the mates to perch on ([member perches]), or
 ## stops, as the build, the player's switch and the system say. (Stopped, the mates up on a window
@@ -635,22 +648,24 @@ func _notification(what: int) -> void:
 			# A phone may close an app that is out of sight without telling it again.
 			if conductor != null:
 				settings.save()
-			AndroidBackground.set_app_in_front(false)
-			_sync_phone_reminders()
 			if settings.background_mate:
 				if AndroidBackground.is_mate_running():
 					AndroidBackground.set_overlay_visible(true)
 				elif AndroidBackground.has_overlay_permission():
 					start_background_mate(false, false)
+			# (And does not run it meanwhile: the reminders that come due are left with the phone.)
+			if phone_notifications != null:
+				phone_notifications.gone()
 		NOTIFICATION_APPLICATION_RESUMED:
 			# The app is in front again: the floating mate hides (the room has one already), and
 			# one that could not start before, for want of a permission, starts now.
-			AndroidBackground.set_app_in_front(true)
 			if AndroidBackground.is_mate_running():
 				AndroidBackground.set_overlay_visible(false)
 			if settings.background_mate and AndroidBackground.has_overlay_permission() \
 					and not AndroidBackground.is_mate_running():
 				start_background_mate(false, false)
+			if phone_notifications != null:
+				phone_notifications.back()
 
 
 ## What a phone's Back button does: closes whatever is on top, one thing at a time (a menu or a
@@ -709,11 +724,19 @@ func _set_up_main_window() -> void:
 
 
 ## The app's own window becomes a room that every mate lives in (see [Platform]). On a
-## computer (--inside) it is an ordinary window the shape of a phone.
+## computer (--inside) it is an ordinary window the shape of a phone; in a browser it is the
+## page, whatever size that is.
 func _set_up_room() -> void:
 	var root := get_window()
 	root.transparent_bg = false
-	if not Platform.is_mobile():
+	if Platform.in_browser():
+		# The browser's zoom, and a move to another screen, change how many pixels make one of
+		# the page's: the page changes size then, which is when to ask again.
+		root.size_changed.connect(func() -> void:
+			var scale := Platform.ui_scale()
+			if not is_equal_approx(root.content_scale_factor, scale):
+				root.content_scale_factor = scale)
+	elif not Platform.is_mobile():
 		# Phone-shaped with --inside; the shape of the screen in a Steam Deck's gaming mode.
 		var shape := Vector2i(1280, 800) if Platform.in_gaming_mode() else Vector2i(412, 892)
 		StudioUI.make_window_ordinary(root, Labels.app_name(), shape, false)
@@ -1302,7 +1325,6 @@ func set_break_reminder(id: String, on: bool) -> void:
 	settings.save()
 	if breaks != null:
 		breaks.restart(id)
-	_sync_phone_reminders()
 
 
 ## The timers and focus sessions ([Timers]), made or taken away to follow the build as
@@ -1321,6 +1343,16 @@ func mate_timers() -> Timers:
 	return timers
 
 
+## What plays the sounds ([Sounds]), made the first time it is asked for.
+func sound_player() -> Sounds:
+	if sounds == null:
+		sounds = Sounds.new()
+		sounds.name = "Sounds"
+		add_child(sounds)
+	sounds.settings = settings
+	return sounds
+
+
 ## The reminders ([Reminders]), made or taken away to follow the build (see [Features]), or null
 ## while the build has none. Asked each time a mate's menu or the Settings page is built, as
 ## [method break_reminders] is.
@@ -1333,9 +1365,6 @@ func reminders() -> Reminders:
 		add_child(remind)
 		if not remind.is_inside_tree():
 			remind.open_book()  # (the app is not on the scene: the tests' own)
-		if remind.book != null and not remind.book.changed.is_connected(_sync_phone_reminders):
-			# What is coming up changed: the phone's own list follows (Android).
-			remind.book.changed.connect(_sync_phone_reminders)
 	elif not wanted and remind != null:
 		close_reminders()
 		remind.queue_free()
@@ -1347,7 +1376,14 @@ func reminders() -> Reminders:
 func set_reminders(on: bool) -> void:
 	settings.reminders = on
 	settings.save()
-	_sync_phone_reminders()
+
+
+## Opens the Reminders window ready for a new reminder ("New reminder..." in a mate's menu): the
+## cursor is in the title of the form that adds one.
+func new_reminder() -> void:
+	open_reminders()
+	if reminders_view != null and reminders_view.title_edit != null:
+		reminders_view.title_edit.grab_focus.call_deferred()
 
 
 ## Opens the Reminders window ([RemindersView]): the calendar, what is coming up, the user's own
@@ -1398,11 +1434,12 @@ func close_reminders() -> void:
 
 ## Passes on the settings that something other than [AppSettings] has to know about: the
 ## tempo to the clock, the frame rate and the interface size, "always on top" and the taskbar to
-## the windows, and the language to [Labels]. (The rest are read from [member settings] as they
+## the windows, the folder of the user's own sounds to [Sounds], and the language to [Labels]. (The rest are read from [member settings] as they
 ## are needed.) Called after any setting changed ([signal AppSettings.changed]).
 func apply_settings() -> void:
 	if not is_equal_approx(clock.get_bpm(), clampf(settings.bpm, 40.0, 240.0)):
 		clock.set_bpm(settings.bpm)
+	Sounds.chosen = settings.sounds_folder
 	_update_frame_rate()
 	if not is_equal_approx(Platform.interface_scale, settings.ui_scale):
 		Platform.interface_scale = settings.ui_scale
@@ -1415,6 +1452,8 @@ func apply_settings() -> void:
 		close_race()
 	if remind != null:
 		remind.tick()  # (switched off: the note a mate holds up goes at once)
+	if sounds != null and not Features.on("sounds", settings):
+		sounds.stop()  # (and a sound that is playing stops at once)
 	# A toy switched off on the Settings page goes: the mate gets out of bed, or off the trampoline.
 	for stage in stages:
 		var brain := stage.brain
@@ -1507,7 +1546,6 @@ func start_background_mate(leave: bool = false, ask: bool = true) -> bool:
 	var config := AndroidBackground.mate_config(stages[0]) if not stages.is_empty() else {}
 	if not AndroidBackground.start_mate(config):
 		return false
-	_sync_phone_reminders()
 	if leave:
 		AndroidBackground.move_to_background()
 	return true
@@ -1519,13 +1557,6 @@ func _tell_in_app(text: String) -> void:
 	AndroidBackground.toast(text)
 	if not stages.is_empty() and stages[0].brain != null:
 		stages[0].view.announce(Labels.app_name(), text, 5.0)
-
-
-## Hands the phone the reminders it should ring for (Android only): called when they change, when
-## the app goes to the background, and when the floating mate starts.
-func _sync_phone_reminders() -> void:
-	if AndroidBackground.available():
-		AndroidBackground.sync_from_app(self)
 
 
 ## The window Buddy Studio is in while it is open in one: a window of its own, or with
@@ -1787,6 +1818,8 @@ func quit_now() -> void:
 		steam.shut_down()
 	if tray != null:
 		tray.queue_free()
+	if sounds != null:
+		sounds.stop()  # (a sound still playing would go on after the app has gone)
 	ReminderText.forget()
 	# Imports still running are left to finish, so no buddy is left half-written.
 	if jobs != null:

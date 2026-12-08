@@ -1,0 +1,41 @@
+# RECIPE (j): iris hatch "AIRLOCK 00". Hatch axis = Z, seen from +Z (text reads from above; flip notes at the end).
+#   blade  = circular segment (chord = the straight edge you see) extruded thin, tilted 2.5 deg about its radial
+#            axis so the 8 blades overlap like a pinwheel; modelled about its PIVOT PIN and placed with inst():
+#            objects iris_blade_0..7 each have their origin on their pin -> rotate about local Z to open/close
+#   frame  = stacked pipe() rings + bolts by radial()
+#   text   = one text3d per letter placed on an arc (strings cannot be indexed) + a straight nameplate
+N = 8             # blades
+RA = 1.0          # clear aperture radius of the frame
+RB = 1.16         # blade outer radius (hidden under the top ring)
+RO = 0.30         # inradius of the opening as modelled (0 = shut, RA = fully open look)
+TILT = 2.5
+TH0 = asin(RO / RB)                                   # half-angle where the chord meets the blade arc (rad)
+PA = TH0 + 0.13                                       # pivot pin: just inside the blade near one chord end
+PX = (RB - 0.07) * cos(PA); PY = (RB - 0.07) * sin(PA)
+def steel(m)  = m | mat("hatch_steel", color=(0.55, 0.57, 0.60), metallic=0.9, roughness=0.4)
+def dark(m)   = m | mat("hatch_dark", color=(0.12, 0.13, 0.15), metallic=0.7, roughness=0.5)
+def paint(m)  = m | mat("hatch_paint_yellow", color=(0.90, 0.68, 0.05), roughness=0.6)
+
+_blade = extrude2d([(RB * cos(TH0 + (pi - 2 * TH0) * i / 24), RB * sin(TH0 + (pi - 2 * TH0) * i / 24)) for i in range(25)], 0, 0.028) \
+  | rot(0, TILT, 0) | move(-PX, -PY, 0) | add(cyl(0.045, 0.07, segs=12, at=(0, 0, 0.01))) \
+  | mat("iris_blade", color=(0.36, 0.38, 0.42), metallic=0.95, roughness=0.3)
+inst(_blade, at=[(PX * cos(2 * pi * k / N) - PY * sin(2 * pi * k / N), PX * sin(2 * pi * k / N) + PY * cos(2 * pi * k / N), 0.135) for k in range(N)], rot=[(0, 0, 360 * k / N) for k in range(N)], group="iris_hatch/blades", name="iris_blade")
+
+# frame: seat ring (z 0..0.1), spacer wall (0.1..0.21), top ring (0.21..0.28) with 16 hex bolts
+hatch_frame = steel(pipe(1.62, RA, 0.1, at=(0, 0, 0.05)) | add(pipe(1.62, 1.22, 0.11, at=(0, 0, 0.155))) | add(pipe(1.62, RA + 0.02, 0.07, at=(0, 0, 0.245))) \
+  | bevel(sharp, 0.012)) | group("iris_hatch")
+hatch_bolts = dark(cyl(0.035, 0.03, segs=6, at=(0, 0, 0.295)) | radial(16, r=1.53)) | group("iris_hatch")
+# crown plate around the hatch: 12-gon with ribs
+crown_plate = steel(cyl(2.7, 0.06, segs=12, at=(0, 0, -0.03)) | cut(cyl(RA, 0.2, segs=48)) | add(box(0.95, 0.07, 0.09, at=(0, 0, 0.04)) | radial(12, r=2.15))) | group("iris_hatch")
+# lettering on an arc: letter k of 10 sits at angle 90 + (4.5 - k) * STEP, turned so its top points outward
+STEP = 11.5; RT = 1.215
+def ch(c, k) = text3d(c, height=0.2, depth=0.02) | rot(0, 0, (4.5 - k) * STEP) | move(RT * cos(rad(90 + (4.5 - k) * STEP)), RT * sin(rad(90 + (4.5 - k) * STEP)), 0.28)
+hatch_label = paint(ch("A", 0) | add(ch("I", 1)) | add(ch("R", 2)) | add(ch("L", 3)) | add(ch("O", 4)) | add(ch("C", 5)) | add(ch("K", 6)) | add(ch("0", 8)) | add(ch("0", 9))) | group("iris_hatch")
+# straight nameplate version on the crown plate
+hatch_plate = dark(box(1.5, 0.3, 0.1, at=(0, -2.1, 0.05))) | group("iris_hatch")
+hatch_plate_text = paint(text3d("AIRLOCK 00", height=0.16, depth=0.012) | move(0, -2.1, 0.1)) | group("iris_hatch")
+# status lamps and the drive housing
+hatch_lamps = sphere(0.05, segs=12, at=[(-1.42, 0, 0.29), (1.42, 0, 0.29)]) | mat("hatch_lamp_red", color=(0.3, 0.02, 0.02), emissive=(1.0, 0.1, 0.05), emissive_strength=10) | group("iris_hatch")
+hatch_drive = dark(box(0.55, 0.36, 0.22, at=(0, 0, 0.11)) | bevel(vertical, 0.05, segs=3) | add(cyl(0.1, 0.3, segs=20, at=(0.12, 0, 0.2))) | rot(0, 0, -40) | move(1.92 * cos(rad(-40)), 1.92 * sin(rad(-40)), 0)) | group("iris_hatch")
+# To mount it in a vertical wall facing -Y (verified in recipe_j_iris_hatch_wall.forma): parts get "| rot(90, 0, 0)";
+# instance positions become (x, -z, y) and instance rot=(0, 0, a) becomes rot=(90, -a, 0).

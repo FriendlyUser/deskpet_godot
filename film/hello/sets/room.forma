@@ -1,0 +1,7 @@
+# A small round room: a floor, a wall round the back of it, a step, and a lamp on a post.
+# Lengths are metres; x is to our right, y away from us, z up.
+floor = cyl(4.0, 0.2, segs=64, z0=-0.2) | mat("floor", color=(0.36, 0.38, 0.44), roughness=0.85)
+wall = pipe(4.0, 3.8, 3.0, segs=64, z0=0) | cut(box(9, 5, 4, at=(0, -2.5, 1.5))) | mat("wall", color=(0.55, 0.58, 0.66), roughness=0.9)
+step = box(1.6, 0.8, 0.18, at=(1.6, 1.4, 0.09)) | bevel(vertical, 0.05) | mat("step", color=(0.62, 0.52, 0.40), roughness=0.7)
+post = cyl(0.04, 1.5, at=(-1.5, 1.2, 0.75)) | mat("post", color=(0.2, 0.2, 0.22), metallic=1, roughness=0.4)
+lamp = sphere(0.14, at=(-1.5, 1.2, 1.6)) | mat("lamp", color=(1, 0.8, 0.5), emissive=(1, 0.7, 0.35))

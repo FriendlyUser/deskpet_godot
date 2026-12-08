@@ -30,10 +30,12 @@
 #  (tools/perf/measure_cpu.py, which also runs on any PC: python3 tools/perf/measure_cpu.py --help).
 #
 #  Android: the APK is then installed on an emulated phone and tried with a "finger"
-#  (.github/android/smoke.sh): the room, the Settings page, a switch, adding a character with
-#  the phone's file picker, the Back button. Its screenshots are in the "smoke-android"
-#  artifact. The APK is signed with a key made up for that build, so a newer one has to
-#  replace it by hand; to sign with your own key, add the repository secrets
+#  (.github/android/smoke.sh): the room, the Settings page, a switch, a swipe of the page that
+#  starts on a switch, adding a character with the phone's file picker, the Back button; then a
+#  reminder that comes due with the app in the background, its notification, and a tap on
+#  that. Its screenshots are in the "smoke-android" artifact. The APK is signed with a key
+#  made up for that build, so a newer one has to replace it by hand; to sign with your own
+#  key, add the repository secrets
 #  ANDROID_KEYSTORE_BASE64 (the keystore file, base64), ANDROID_KEY_ALIAS and
 #  ANDROID_KEYSTORE_PASSWORD (Godot uses the one password for the keystore and the key).
 #
@@ -55,9 +57,17 @@
 #  job runs in the "steam" environment, so the secrets can be kept there, and the environment
 #  can ask for your approval before each upload. See docs/STEAM.md and steam/README.md.
 #
+#  The web build is opened in a real browser after it is exported (tests/web/browser_check.js),
+#  served under a path of its own with nothing a plain web host does not send, as GitHub Pages
+#  would. The pictures it takes are the "web-check" artifact.
+#
 #  Web on GitHub Pages (optional): set Settings > Pages > Source to "GitHub Actions", and add
 #  a repository variable DEPLOY_WEB_TO_PAGES = true (Settings > Secrets and variables >
-#  Actions > Variables). Pushes to main then publish the web build.
+#  Actions > Variables). Pushes to main then publish the web build, with privacy.html beside
+#  it, at https://<owner>.github.io/<repository>/. A visitor's browser fetches the whole build
+#  before it starts (about 180 MB with every buddy; GitHub asks a site to stay under 100 GB a
+#  month). To put fewer buddies on the page than in the downloads, add a variable
+#  PAGES_CHARACTERS with their folder names, such as "panda hana mochi".
 #
 #  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
 #  such as rc2) below. It must match the version the project is made with (project.godot,
@@ -96,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -191,7 +201,7 @@ jobs:
       matrix:
         platform: [linux, windows]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tools
         run: |
@@ -251,7 +261,7 @@ jobs:
           fi
           echo "$lib (committed): version $v"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-watch-${{ matrix.platform }}
           path: addons/desktop_watch/bin
@@ -263,7 +273,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download Godot for Windows
         shell: bash
@@ -312,9 +322,9 @@ jobs:
             folder: linux
             program: BuddyStudioDesktop.x86_64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -322,7 +332,7 @@ jobs:
         run: python -m pip install --quiet psutil pillow
 
       # The package the export job made for this system, unpacked as a user would.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ env.GAME_NAME }}-${{ matrix.folder }}
           path: package
@@ -379,6 +389,38 @@ jobs:
             --max-percent 50 --screenshots --label "the release build (what users run)" \
             --logs cpu-logs/release --json cpu-logs/release/results.json --summary "$GITHUB_STEP_SUMMARY"
 
+      # A sound, the way the release build plays one: by a copy of itself with no window and the
+      # system's audio driver, which plays the file and quits (app/sounds.gd, app/sound_helper.gd).
+      # The runners have no loudspeaker, so nothing is heard: the copy must still start, get to the
+      # end of the sound and exit with 0, and with 1 for a file that is not there. (With no sound
+      # output at all a copy may wait the 30 seconds a sound is cut off at, and no longer.)
+      - name: Play a sound with the release build
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          driver=PulseAudio
+          [ "$RUNNER_OS" = Windows ] && driver=WASAPI
+          for sound in chime alarm eating sleeping; do
+            code=0
+            SECONDS=0
+            "$GAME" --headless --audio-driver "$driver" -- --play-sound "res://sounds/$sound.wav" --volume 0.3 > sound.log 2>&1 || code=$?
+            cat sound.log
+            echo "$sound: exit $code after $SECONDS s ($driver)"
+            if [ "$code" != 0 ] || [ "$SECONDS" -gt 45 ] || grep -qE "SCRIPT ERROR|leaked at exit|still in use at exit" sound.log; then
+              echo "::error::The release build did not play the $sound sound (exit $code after $SECONDS s)"
+              exit 1
+            fi
+          done
+          code=0
+          "$GAME" --headless --audio-driver "$driver" -- --play-sound "res://sounds/no-such-sound.wav" > sound.log 2>&1 || code=$?
+          cat sound.log
+          if [ "$code" != 1 ]; then
+            echo "::error::A sound that is not there gave exit $code, not 1"
+            exit 1
+          fi
+          echo "A sound that is not there: exit 1"
+
       # The same app in the editor program, on two scenarios, to see what the release build saves.
       # (Only a comparison: it does not fail the job.)
       - name: Measure the editor program, to compare
@@ -391,7 +433,7 @@ jobs:
             --seconds 20 --warmup 25 --label "the editor program, to compare" \
             --logs cpu-logs/editor --json cpu-logs/editor/results.json --summary "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: cpu-use-${{ runner.os }}
@@ -429,7 +471,7 @@ jobs:
             file: index.html
             package: web.zip
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -462,6 +504,17 @@ jobs:
             exit 1
           fi
           ls -la "$(dirname "$OUT")"
+
+      # The web build in a real browser (the runner's own Chrome), served as GitHub Pages serves
+      # a project: under a path of its own, by a plain web host. It has to start, show the room
+      # with a buddy in it, open the menu and the Settings page, and keep a setting.
+      - name: Try the web build in a browser
+        if: matrix.folder == 'web'
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser-check" --no-audit --no-fund --silent playwright-core@1
+          NODE_PATH="$RUNNER_TEMP/browser-check/node_modules" BROWSER_CHANNEL=chrome \
+            node tests/web/browser_check.js build/web web-check
 
       # The open-source licenses of everything in the build, next to the program (the same as
       # the app's Help > Open-source licenses page). The macOS package gets it beside the app.
@@ -514,19 +567,67 @@ jobs:
           echo "file=dist/$PACKAGE" >> "$GITHUB_OUTPUT"
 
       - name: Upload ${{ matrix.name }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-${{ matrix.folder }}
           path: ${{ steps.package.outputs.file }}
           if-no-files-found: error
           retention-days: 14
 
-      # The unpacked web build, for GitHub Pages (only used when that is switched on).
-      - name: Upload the web build for GitHub Pages
-        if: matrix.folder == 'web' && vars.DEPLOY_WEB_TO_PAGES == 'true' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+      # What GitHub Pages would serve: the web build, unpacked, and privacy.html beside it (the
+      # page was at <owner>.github.io/<repository>/privacy.html before the web build was). With
+      # the variable PAGES_CHARACTERS, the page has only those buddies: every visitor's browser
+      # fetches all of the build before it starts, and the downloads keep every buddy. Put
+      # together on every run, so that it is tried before it is published.
+      - name: Put the page for GitHub Pages together
+        if: matrix.folder == 'web'
+        env:
+          PAGES_CHARACTERS: ${{ vars.PAGES_CHARACTERS }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/pages
+          if [ -n "$PAGES_CHARACTERS" ]; then
+            # (Godot is not to take the web build made above for part of the project.)
+            touch build/.gdignore
+            python3 tools/choose_characters.py $PAGES_CHARACTERS
+            godot --headless --export-release Web build/pages/index.html 2>&1 | tail -n 5
+            cp build/web/THIRD_PARTY_NOTICES.txt build/pages/
+            NODE_PATH="$RUNNER_TEMP/browser-check/node_modules" BROWSER_CHANNEL=chrome \
+              node tests/web/browser_check.js build/pages web-check-pages
+          else
+            cp -r build/web/. build/pages/
+          fi
+          cp privacy.html build/pages/
+          for file in index.html index.js index.wasm index.pck privacy.html; do
+            if [ ! -s "build/pages/$file" ]; then
+              echo "::error::The page for GitHub Pages has no $file"
+              exit 1
+            fi
+          done
+          # (GitHub Pages takes a site of up to 1 GB.)
+          du -sh build/pages
+          ls -la build/pages
+
+      # What the browser showed, step by step: of the web build, and of the page if it was made
+      # with other buddies.
+      - name: Upload the pictures of the web build in a browser
+        if: always() && matrix.folder == 'web'
+        uses: actions/upload-artifact@v7
         with:
-          path: build/web
+          name: web-check
+          path: |
+            web-check
+            web-check-pages
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # (upload-pages-artifact leaves out any file or folder whose name starts with a dot. The
+      # page has none.)
+      - name: Upload the page for GitHub Pages
+        if: matrix.folder == 'web' && vars.DEPLOY_WEB_TO_PAGES == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/pages
 
   # Every character as a zip of its own, to add to a build that was made without it. The zip
   # is the character's folder as it is in the project, less its working files.
@@ -536,7 +637,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Zip each character
         run: |
@@ -550,7 +651,7 @@ jobs:
           done
 
       - name: Upload the character packs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-character-packs
           path: dist/*.zip
@@ -561,11 +662,11 @@ jobs:
     name: Android (build, then try it on an emulated phone)
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -630,26 +731,47 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
-      # The app's Android plugin (android_plugin/: the floating mate and the phone's reminder
-      # notifications) is compiled into the Gradle build, so the template comes first and the
-      # library is built before the export that takes it in.
+      # The app's Android plugin (android_plugin/: the floating mate) is compiled into the
+      # Gradle build, so the template comes first and the library is built before the export
+      # that takes it in.
       - name: Install the Android build template
         run: godot --headless --install-android-build-template
 
       - name: Build the Android plugin
         run: bash tools/android/build_plugin.sh
 
+      # The reminders' notifications are put up by a little library of the app's own
+      # (native/phone_notify), which is committed as it is built so that an export from the
+      # editor needs no more. Here it is built again from its source, and the two must agree.
+      - name: Check the notification library is what its source gives
+        run: bash native/phone_notify/build.sh --check
+
+      # The app is built with Godot's Gradle build (the preset says so): that is what takes the
+      # notification library into the app, with what its manifest declares. The build's own
+      # files are put in android/build first, from Godot's templates.
       - name: Export the APK
         env:
           OUT: build/android/BuddyStudioDesktop.apk
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$OUT")" dist
-          godot --headless --export-release "Android" "$OUT" 2>&1 | grep -v "^ADDING: " | tee export.log
+          godot --headless --install-android-build-template --export-release "Android" "$OUT" > export.log 2>&1 \
+            || { tail -120 export.log; echo "::error::The Android app could not be built"; exit 1; }
+          grep -v "^ADDING: " export.log | tail -25
           if [ ! -s "$OUT" ]; then
             echo "::error::The Android export did not produce $OUT"
             exit 1
           fi
+          # The library is in the app: its classes, and what its manifest declares.
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump xmltree "$OUT" --file AndroidManifest.xml > manifest.txt
+          grep -E "NotifyReceiver|NotifyStart|POST_NOTIFICATIONS|buddynotify" manifest.txt
+          for wanted in com.friendlyuser.buddynotify.NotifyReceiver com.friendlyuser.buddynotify.NotifyStart android.permission.POST_NOTIFICATIONS; do
+            if ! grep -q -F "$wanted" manifest.txt; then
+              echo "::error::The app's manifest does not have $wanted"
+              exit 1
+            fi
+          done
           cp "$OUT" "dist/$GAME_NAME-android.apk"
           ls -la dist
 
@@ -663,12 +785,12 @@ jobs:
           set -euo pipefail
           sed -i 's|^command_line/extra_args=""|command_line/extra_args="--verbose"|' export_presets.cfg
           grep -n '^command_line/extra_args' export_presets.cfg
-          godot --headless --export-release "Android" "$OUT" > export-talkative.log 2>&1 || (tail -30 export-talkative.log; exit 1)
+          godot --headless --export-release "Android" "$OUT" > export-talkative.log 2>&1 || (tail -80 export-talkative.log; exit 1)
           git checkout export_presets.cfg
           ls -la "$OUT"
 
       - name: Upload Android
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.GAME_NAME }}-android
           path: dist/${{ env.GAME_NAME }}-android.apk
@@ -713,7 +835,7 @@ jobs:
           script: bash .github/android/smoke.sh build/android/BuddyStudioDesktop-talkative.apk smoke-android
 
       - name: Upload the emulator's screenshots and log
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-android
@@ -730,14 +852,16 @@ jobs:
       contents: write
     steps:
       # (Only the builds: the emulator's screenshots are not part of a release.)
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: ${{ env.GAME_NAME }}-*
           path: dist
           merge-multiple: true
 
+      # (Run again for a tag that already has a release, this writes the release's notes afresh,
+      # over anything typed into them by hand on the release page.)
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
@@ -754,7 +878,7 @@ jobs:
     # repository's, and "Required reviewers" there makes every upload wait for your go-ahead.
     environment: steam
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-godot
         with:
@@ -862,5 +986,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      # (deploy-pages publishes what upload-pages-artifact uploaded in the export job. The two go
+      # together: move both to a new version at once.)
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

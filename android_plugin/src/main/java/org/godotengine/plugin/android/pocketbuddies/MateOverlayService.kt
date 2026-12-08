@@ -64,10 +64,16 @@ class MateOverlayService : Service() {
 			instance?.setShown(shown)
 		}
 
-		/** Has the mate hop and hold up [title] and [body]. False when the service is not running. */
+		/**
+		 * Has the mate hop and hold up [title] and [body]. False when the service is not running,
+		 * or the mate is hidden (the app itself is in front, and its room says the reminder).
+		 */
 		@JvmStatic
 		fun showReminder(title: String, body: String): Boolean {
 			val service = instance ?: return false
+			if (!service.shown) {
+				return false
+			}
 			service.mate?.hop()
 			service.showBubble(title, body)
 			return true

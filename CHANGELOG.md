@@ -11,25 +11,24 @@
   dropped on a red X at the bottom to close both it and the app. Its notification has a **Stop**
   button. `app/android_background.gd` is the bridge GDScript uses; on a computer, the web or an
   iPhone it does nothing, and the app runs as before.
-- **Android's own reminders.** The next few reminders and calendar events (and break reminders
-  while the mate floats) are handed to Android's alarm clock, so they ring after the app is
-  closed too: a high-visibility notification with **Snooze** and **Dismiss**, put back after a
-  restart. While the mate floats, a reminder also makes it hop and hold up a note.
+- **The floating mate holds up a reminder.** When one rings while the mate floats over other
+  apps, it hops and shows the same words above its head. It rings no alarm of its own: the
+  phone's notification is the one the app already puts up while it is out of sight
+  ([PhoneNotifications](app/phone_notifications.gd)), so nothing is said twice.
 - **An easy way out of the Android app.** The room's top bar has **Close**, **Float over apps**,
   **Reminders** and **Settings** buttons, on as many rows as a narrow screen needs, clear of the
   system's bars and camera cut-out; the Settings page on a phone has a **Quit** button and the
   floating mate's switch. Android's Back button closes menus, the race, the reminders and the
   Settings page first, then leaves the app (or the floating mate, when it is on).
-- The Android app's notification permission, overlay permission and exact-alarm permission are
-  asked for where they are needed, with Android's own settings for them.
-- 21 new labels (`app.close`, `app.background`, ..., `settings.quit_note`), translated into all
+- The Android app's notification and overlay permissions are asked for where they are needed,
+  with Android's own settings for them.
+- 16 new labels (`app.close`, `app.background`, ..., `settings.quit_note`), translated into all
   seven languages: the translations are AI-written like the rest, and not yet checked by a
   native speaker.
-- Checks: `_test_android_background` (the bridge's state changes, reminder syncing, the mate's
-  picture export, with a stand-in for the Android code), `_test_mate_room` (the room's buttons,
-  their signals and their wrapping on a narrow screen), the phone page in
-  `_test_settings_page_fixes`, and the Android preset, plugin and workflows in
-  `_test_mobile_builds`.
+- Checks: `_test_android_background` (the bridge's state changes, the mate's picture export,
+  with a stand-in for the Android code), `_test_mate_room` (the room's buttons, their signals
+  and their wrapping on a narrow screen), the phone page in `_test_settings_page_fixes`, and the
+  Android preset, plugin and workflows in `_test_mobile_builds`.
 
 ### Changed
 - **The Android app is no longer immersive**: `screen/immersive_mode` is false, so Android's
@@ -38,22 +37,760 @@
   everyday APK and the Google Play bundle are both made from it; `mobile.yml` now only switches
   the bundle format. Both Android workflows install Godot's Android build template and build the
   plugin (`tools/android/build_plugin.sh`) before exporting.
-- **The Android app asks for new permissions**, for the floating mate and the phone's own
-  reminders: drawing over other apps, a foreground service, notifications, exact alarms and
-  running at boot (to put reminders back). None of them sends anything off the phone by itself.
+- **The Android app asks for new permissions**, for the floating mate: drawing over other apps,
+  a foreground service and notifications. None of them sends anything off the phone by itself.
 
 ### Checked
-- On Godot 4.8 RC 2 (Windows): the headless suite, **2074 checks, 0 failed**, with nothing left at
-  exit (it was 2045 before this change; the new checks are the floating mate's bridge, the room's
-  top bar, the phone's Settings page and the Android preset and workflows). The hat-and-colour
-  redraw check, which is timing-sensitive (the handoff already notes one such check), was one
-  redraw out in two of six runs; it passed in the run above.
-- The Android plugin (Kotlin, `android_plugin/`) was compiled with Gradle 8.9 against this
-  machine's Android SDK, and against Godot 4.8 RC 2's own Android library: `BUILD SUCCESSFUL`.
+- Merged with `origin/main` and run again on Godot 4.8 RC 2 (Windows): the headless suite,
+  **2250 checks, 0 failed**, with nothing left at exit (main alone has 2219; the new checks are
+  the floating mate's bridge, the room's top bar, the phone's Settings page and the Android
+  preset and workflows).
+- The hat-and-colour redraw check now reads every clip of a picture buddy before it counts, so
+  how much a background thread has loaded no longer decides the count; it was failing on main
+  alone (Kori 95 and 86 redraws) and passes now.
+- The Android plugin (Kotlin, `android_plugin/`) was compiled with `gradlew.bat assembleRelease`
+  (Gradle 8.9, JDK 21) against this machine's Android SDK: `BUILD SUCCESSFUL`.
+- `addons/phone_notify.aar` was built again from `native/phone_notify` and checked against it:
+  the committed library is what the source gives.
 - Not run here: the Android export and the emulated phone (Godot 4.8 RC 2's export templates were
   not installed), the desktop tour (it drives a real mouse through X11, so it needs Linux under
   Xvfb), the quit check and the command-line check. Run them, and the Android job, before
   merging. macOS was not tried.
+
+## Unreleased: the film kit is free software
+
+### Changed
+- **The film kit and *PAO*'s scripts, in `film/`, are under the GNU GPL, version 3 or any later
+  version** (GPL-3.0-or-later), as they are in
+  [FriendlyUser/panda_movie](https://github.com/FriendlyUser/panda_movie). `film/LICENSE` holds
+  the licence's text, and the manual (`film/README.md`) has a new "Licence" that says what it
+  covers: the kit, `make.py`, the checks, the manual and the films' scripts. Not under it, and
+  all rights reserved: the films as they are rendered, *PAO*'s story and cut
+  (`film/pao/STORY.md`) and its text for YouTube (`film/pao/upload.md`), Panda, and the
+  characters the film draws, their names and their designs.
+- **The licence stops at `film/`.** The app and everything else in this repository are not under
+  it, and stay as they were. The README's "Open-source licenses" says so.
+
+### Checked
+- **`film/` is the same here and in panda_movie**, file for file.
+- **No shot's stamp changed**, so the frames that panda_movie's "Make the movie" keeps are still
+  good: nothing is rendered again for this.
+- **The kit's own checks** (`film/test_kit.py`): all 37 pass. **The film's own check**
+  (`make.py pao check`): nothing wrong.
+
+## Unreleased: the Android test really adds a character from a file again
+
+### Fixed
+- **The emulated-phone test reaches "Add a character from a file..." again.** The Settings page
+  has grown to about seven screens, with the button near its end (at y = 12354 on a
+  2400-pixel screen in build number 5's run). The test "scrolled" by swiping three
+  times, but only the first swipe moved the page, and only because it started on the page's
+  scroll bar, which jumps one screen when touched below its handle. The other two started on
+  cards, which keep a touch to themselves, so the page did not move. The test then pressed at
+  y = 10270, far below the screen, the picker never opened, and the step printed `SKIP` while
+  the job passed. No run since the end of November has tried adding a character on Android.
+- **The page is now moved by dragging its scroll bar's handle, as far as the button needs**, and
+  the app says again where everything is once the page comes to rest. This repeats, up to
+  eight drags, until the button is well inside the part of the page in sight; it is never
+  pressed off the screen. With `--verbose` the app now also says which part of the Settings page
+  is in sight, how long the page is, and where its scroll bar's handle is
+  (`Settings page shows ... of ...; the handle of its scroll bar at x,y`).
+- **That step now fails instead of skipping**: when the button cannot be brought into sight,
+  when the phone's file picker does not open, or when the GIF is not found in it. The test
+  prints an `ok` line for each part: the button in sight and pressed, the picker open (and which
+  app it is), the file chosen, the character added and the mate turned into it.
+
+## Unreleased: a short film, PAO, and the kit that makes films from Panda
+
+### Added
+- **PAO: 5,000 Years Above Earth**, a 50-second animated short with no words, for YouTube
+  (`film/pao`). A giant panda wakes on the Moon after 5,000 years asleep, starving in a dome
+  that is losing its air; he finds one living bamboo seed, does not eat it, and carries it out
+  into the vacuum towards a ship home. Pao is the app's Panda: the same model in three
+  dimensions, posed by the same code. Thirteen shots on four sets (the cryo vault, the dome and
+  its grove, the treehouse loft under the crown, the Moon outside), sound made by code with no
+  recording in it, and the titles. `film/pao/STORY.md` is the story, the cut shot by shot, and
+  why it is told this way; `film/pao/upload.md` is the title, description, tags and settings
+  for YouTube.
+- **The film kit** (`film/kit`, `film/make.py`): the tools that make a film from Panda.
+  `make.py <film> <step>` lists the cut, checks it before anything is rendered, builds the sets
+  with Forma, renders tours of the sets, stills, rough cuts, drafts and the final frames with
+  Blender's Cycles on the processor, lays the sound, and joins it all into an MP4 that YouTube
+  takes as it is (H.264, yuv420p, AAC at 48 kHz, -14 LUFS, the index at the front), with its
+  thumbnail. Frames are kept, and rendered again only when something they are made from
+  changes, so any step can be stopped and started again. `film/hello` is the smallest film
+  there can be, to copy. `film/README.md` is the manual, and `film/requirements.txt` pins the
+  versions the film was made with.
+- **The film in the app's documents.** `docs/AI_DISCLOSURE.md` has a section on the film, and
+  the README's **Made with AI** says how it was made.
+- **The film's own repository.** The kit, the film and Panda's folder are also in
+  [FriendlyUser/panda_movie](https://github.com/FriendlyUser/panda_movie), where the film is
+  worked on from now on. Its `HANDOFF.md` says where the work stands and how to carry it on,
+  and its workflows check the kit and make the film on GitHub's runners: a test cut, or the
+  real film.
+
+### Changed
+- Nothing in the app. `film/` has its own `.gdignore`, so Godot imports nothing from it and the
+  builds leave it out. Everything the kit makes goes into `film/.build/`, which git does not
+  keep and whose name starts with a dot, so the app's checks, which look for sound files, never
+  find the film's.
+
+### Checked
+- **The app's own tests**, run as CI runs them (Godot 4.8 rc2, headless, after an import):
+  2,198 pass, 0 fail. Nothing in the app changed; this shows that `film/` does not get in its
+  way. CI's builds and tests pass too.
+- **The kit's own checks** (`film/test_kit.py`): all 37 pass, none skipped, here and on GitHub's
+  runners. The checks were put to the test by breaking, in a copy of the kit, the part each one
+  guards: each failed, and passed again once the copy was restored. For example, the check of
+  the title's fade fails when a title that should hold to the last frame is faded out, and the
+  check of the render sizes fails when a look the kit does not know is given the film's own
+  size (a real bug, found that way and fixed).
+- **The film's own check** (`make.py pao check`): nothing wrong. It checks that the cut adds up
+  to 1,200 frames, that every camera is a camera, that Pao never jumps further than he can in a
+  frame, that no arm is bent past what the model can draw, that he is in the picture in every
+  shot he acts in, that every Forma script builds, that the titles fit, and that the sound is
+  as long as the film and not silent.
+- **Every shot**, in rounds of review on its stills, contact sheets and rough cut, until what
+  was wrong was small. The faults let stand are listed in panda_movie's `HANDOFF.md`.
+- **The rough cut, as GitHub's runners made it**: 640 x 360, H.264 High, yuv420p, 24 frames a
+  second, 1,200 frames, 50.0 s, AAC at 48 kHz, -14.0 LUFS integrated, true peak -1.2 dBTP, the
+  index at the front. The sound is silent where it should be, after the airlock opens: from
+  35.88 s to 36.35 s, under -120 dBFS.
+
+### Not checked
+- **The finished film.** When this was written, GitHub was still rendering its final frames
+  (panda_movie, "Make the movie", real); the file it makes has not been looked at here.
+- **Nobody has listened to the film's sound**, nor watched the film on a phone.
+- **The upload itself**: the film has not been put on YouTube.
+
+## Unreleased: two fingers zoom the phone's Reminders window
+
+### Fixed
+- **On a phone, a pinch zooms the Reminders window.** Godot for Android reports a pinch as a
+  zoom gesture only when the project setting
+  `input_devices/pointing/android/enable_pan_and_scale_gestures` is on, and this project leaves
+  it off. So the pinch the window has listened for since it learnt to zoom never came in the
+  app: a pinch reached it only as two fingers' touches and moves, and since the change below it
+  scrolled the window by the two moves added together. Now the window follows two fingers
+  itself. Moved apart, they zoom it in; moved together, out; by as much as the distance between
+  them changes, from 50% to 200% as with − and +. What was between the fingers when the second
+  one landed stays there on the screen. After a pinch the zoom stays as the fingers left it, as
+  after − or +, until Fit.
+- **While two fingers are down, nothing else happens.** The window does not scroll with them,
+  and nothing under either finger is pressed, flipped, opened or picked. The button, switch,
+  day of the calendar, drop-down or list under the first finger lets go of it as when the window
+  scrolls (a list gets back the line it had), and the second finger's touch reaches nothing at
+  all. Two fingers moved side by side, or put down and lifted, do nothing: the zoom follows them
+  only once they have moved more than 8 apart or together on the screen, as far as a tap may
+  wander.
+
+### Not changed
+- **One finger** scrolls the window from wherever it lands, up, down and sideways, and a tap
+  does what it did.
+- **The project setting stays off.** Turned on, it would have changed the whole app, not just
+  this window: Godot would make every two-finger drag a pan gesture instead of two fingers' moves
+  (in the room, one over a mate could pet it, as a Mac's touchpad does), would not start a pinch
+  once one finger had begun to drag, and would still hand the second finger's touch to whatever
+  is under it.
+- **On a computer**, where the Reminders window is a window of its own, it does not follow
+  fingers. −, +, Fit, Ctrl with the mouse wheel, and a pinch on a trackpad zoom it as before.
+
+### Checked
+- Godot 4.8 RC 2. Seven new checks in the headless suite. Six are on the phone's window (412 by
+  892, fitted to 80%), with two fingers sent the way Android sends them with the setting off:
+  touches and moves for each finger, the first finger's copied as the mouse first. Two fingers
+  moved apart by 24 on the screen, from the + button and a day of the calendar, zoom the window
+  in from 80% to 88% about the point between them, and press neither. Moved together by 14,
+  from a line of the list of reminders and a drop-down, they zoom it out by as much; the
+  drop-down stays shut and the list keeps the line it had. Moved up the screen side by side,
+  from the switch and the + button, they neither scroll nor zoom it, and it stays fitted.
+  Afterwards one finger scrolls it as before and a tap flips the switch. The seventh checks that
+  on a computer the window does not zoom with two fingers. Without the fix five of the six phone
+  checks fail: neither pinch zooms, the + button is pressed (one step of zoom) and the day
+  picked, the drop-down opens, and the swipe side by side scrolls the window 377 of its units,
+  both fingers' 150 on the screen added together.
+
+### Not checked
+- **On a real phone, or the emulated one.** Android passes on the moves of two fingers each time
+  the point between them moves by a pixel or more (its `GestureDetector`), which a pinch does
+  nearly all the time, so the zoom should follow it smoothly; a perfectly even pinch would be
+  followed in steps. The emulated phone's test does not open the Reminders window.
+
+## Unreleased: a finger scrolls the phone's Reminders window from anywhere on it
+
+### Fixed
+- **On a phone, a finger scrolls the Reminders window wherever it lands.** It had the Settings
+  page's problem (below): the window is mostly cards, and its cards, the Reminders switch, its
+  buttons (the zoom's − and +, Fit, Close, each day of the calendar), drop-downs and lists all
+  kept a touch to themselves. So a swipe moved the window only from the gaps between the cards,
+  or from its scroll bar: in a phone-sized test (412 by 892, the window fitted to 80%), a touch
+  reached the window at 7% of it. Now those controls pass a touch on, as on the Settings page
+  (`StudioUI.let_fingers_scroll`), and it reaches the window at 96.5% of it. Only the form's two
+  text boxes and three number boxes still keep it.
+- **A swipe changes nothing.** It flips no switch, presses no button, picks no day in the
+  calendar and opens no drop-down. A list (Coming up, Your reminders, Calendars) keeps the line
+  it had picked, and the colour and sound shown under it stay those of that line, not of the
+  line the finger landed on.
+- **A tap may wander as far at any zoom.** Godot counts how far a finger has moved in the
+  window's own units, and the window is zoomed out to fit a phone (and can be zoomed from 50%
+  to 200%). The 8 units a finger may move before a tap becomes a swipe are now 8 on the screen
+  whatever the zoom (10 of the window's units at 80%, 4 at 200%), so a tap that wobbles a
+  little is still a tap when zoomed out.
+
+### Not changed
+- **On a computer**, where the Reminders window is a window of its own, it is built as before:
+  clicks, the mouse wheel, and Ctrl with the wheel do what they did.
+- **Zooming and scrolling sideways.** −, + and Fit zoom as before, and so does a pinch wherever
+  Godot reports one (see "Not fixed"). Zoomed in, the window still scrolls left and right, now
+  from wherever a finger lands.
+- **Text and number boxes.** Godot gives one the keyboard as soon as a finger lands on it (and
+  a number box's arrows count up or down then too), so a swipe that starts on one still does
+  not scroll the window.
+
+### Checked
+- Godot 4.8 RC 2. Ten new checks in the headless suite. Nine are on the phone's window, laid out
+  at 412 by 892 and touched the way Android touches it: a swipe of 150 on the screen that starts
+  on the switch, the + button, a day of the calendar, the blank part of a card, a drop-down or
+  the list of reminders scrolls the window as far each time, and flips, presses, picks and
+  opens nothing; a tap (and one that wanders 7 on the screen) still flips the switch, and a tap
+  picks a day and opens a drop-down; zoomed in to 130%, a swipe to the left from a card scrolls
+  the window sideways; a pinch on a card zooms it; the mouse wheel still scrolls it. The tenth
+  checks that on a computer the window's cards, buttons and lists still keep a click. Without
+  the fix six of the nine fail.
+
+### Not fixed
+- **A pinch does not zoom in the Android app, before or after this change.** Godot for Android
+  reports a pinch as one only when the project setting
+  `input_devices/pointing/android/enable_pan_and_scale_gestures` is on, and this project leaves
+  it off. So on a phone a pinch is just two fingers moving. Since this change both reach the
+  window, which scrolls by their two moves added together: not at all for an even pinch, and
+  following the moving finger when the other is still. −, + and Fit zoom on a phone.
+
+### Not checked
+- **On a real phone, or the emulated one.** The emulated phone's test does not open the
+  Reminders window.
+
+## Unreleased: a finger scrolls the phone's Settings page from anywhere on it
+
+### Fixed
+- **On a phone, a finger scrolls the Settings page wherever it lands.** The page is about seven
+  screens long and nearly all cards. Godot hands a touch to the control under the finger and
+  then on up to the page, but stops at the first control set to keep it, and cards, switches,
+  buttons, drop-downs and lists all start that way. So a swipe moved the page only from the
+  thin gaps between cards, or from the scroll bar: in a phone-sized test, a touch reached the
+  page at 2% of it. The automatic test on the emulated phone showed the same: its swipes on
+  cards did nothing, and it had been skipping the step that adds a character since late
+  November. Now those controls pass a touch on to the page (`StudioUI.let_fingers_scroll`), and
+  it reaches the page at 99% of it. The one thing left that keeps it is the text box of the
+  break reminder's message.
+- **A swipe changes nothing.** Once the finger has moved 8 units (about 8 dp, how far Android
+  itself lets a tap wander), the page scrolls, and Godot tells a switch or button under the
+  finger that it is no longer being pressed: lifting the finger flips no switch and presses no
+  button. A drop-down now opens when the finger is lifted, not when it lands, so a swipe that
+  starts on one scrolls the page instead of opening its list. The list of your own sounds picks
+  the line under a finger as soon as it lands, so it is given back the line it had once the
+  page starts to scroll (otherwise **Remove**, which does not ask, would delete another sound).
+- **A tap does what it did**, even one that wanders a few units: it flips the switch, presses
+  the button, or opens the drop-down.
+
+### Not changed
+- **On a computer.** The Studio's Settings tab, and the small Settings window, are built as
+  before: the mouse clicks and the wheel do what they did. Only a page made for fingers (a
+  phone, the web build, a Steam Deck in gaming mode, or `--inside`) gets the change. There, a
+  drop-down clicked with a mouse opens as the button comes up.
+- **The text box of a break reminder's message.** Godot gives it the keyboard as soon as a
+  finger lands on it, whatever the finger does next, so a swipe that starts there still does
+  not scroll the page.
+
+### Checked
+- Godot 4.8 RC 2. Eight new checks in the headless suite. Seven are on the phone's page, laid
+  out at 400 by 800 and touched the way Android touches it (a copy of the touch as the mouse
+  button first, then the touch and the drags): a swipe of 150 that starts on a switch, on the
+  blank part of a card, on a drop-down and on the list of sounds scrolls the page by 150 each
+  time, and flips, opens and picks nothing; a tap (and one that wanders 6 units) still flips a
+  switch; a tap opens a drop-down; the mouse wheel still scrolls the page. The eighth checks
+  that on a computer the page's cards, buttons and lists still keep a click, and its drop-downs
+  open as the button goes down. Without the fix, four of the seven fail: the page's controls
+  keep the touch, all four swipes scroll the page by 0, and the one on the drop-down opens it.
+- The automatic test on the emulated phone swipes up from **Wander around**, and fails unless
+  the page moves by more than 400 pixels and the switch stays as it was.
+
+### Not checked
+- **On a real phone.** This is known from Godot's source, the headless suite and the emulated
+  phone's swipe, not yet from a real finger.
+
+## Unreleased: the Reminders window fits a phone's screen
+
+### Fixed
+- **On a phone the calendar was cut off**: its Sunday column and the **Today** button were past
+  the right-hand edge of the screen, and so was the right side of every card. The widest card
+  needs about 520 points across, and a phone has 360 to 412; the window could only scroll up
+  and down, so the rest was lost.
+
+### New
+- **The Reminders window fits the screen.** It opens zoomed out just enough for every card to fit
+  across (80% on a 412-point phone; never zoomed out on a computer's window, where it fits as it
+  is), and stays fitted when the phone is turned.
+- **Zoom and scroll.** **−** and **+** at the top of the window zoom out and in (from 50% to 200%),
+  with the zoom shown between them; a pinch does the same on a touch screen, and so do Ctrl and
+  the mouse wheel. **Fit** fits it to the screen again. A zoom chosen by hand stays when the
+  screen turns. What is still wider than the screen now scrolls left and right as well as up
+  and down. The new labels are in all eight languages (the translations written with an AI
+  model, like the rest of them).
+
+### Checked
+- On Godot 4.8 RC 1: the headless checks (8 new: the window on a 412 by 892 screen wants 518 points across and fits at 80%,
+  fills the screen, scrolls sideways, zooms in by hand, keeps that zoom when turned, needs no
+  zooming out when it is wide enough, and zooms by a pinch within 50% to 200%), with every label
+  listed and translated.
+- The app inside a phone-sized room (`--inside`), with screenshots: the calendar cut off before,
+  whole after at 80%, and at 130% scrolled to the right.
+## Unreleased: the automatic builds use the current versions of GitHub's actions
+
+### Changed
+- **The workflows' actions are on their current major versions** (`build.yml`, `mobile.yml`
+  and `.github/actions/setup-godot`). The old ones were written for Node.js 20, which GitHub is
+  taking off its runners: every run warned that they were being made to run on Node.js 24, and
+  that `setup-java` v4 gets no more updates. Nothing about the app changes.
+
+  | Action | Was | Now |
+  | --- | --- | --- |
+  | `actions/checkout` | v4 | v7 |
+  | `actions/cache` | v4 | v6 |
+  | `actions/setup-java` | v4 | v6 |
+  | `actions/setup-python` | v5 | v7 |
+  | `actions/upload-artifact` | v4 | v7 |
+  | `actions/download-artifact` | v4 | v8 |
+  | `actions/upload-pages-artifact` | v3 | v5 |
+  | `actions/deploy-pages` | v4 | v5 |
+  | `softprops/action-gh-release` | v2 | v3 |
+
+  `reactivecircus/android-emulator-runner` v2 and `game-ci/steam-deploy` v3 were current already.
+- **No step had to change.** What the new versions do differently, and why it does not touch
+  these workflows:
+  - `checkout` keeps its login in a file of its own rather than in `.git/config` (v6), and
+    refuses a fork's pull request under `pull_request_target` or `workflow_run` (v7). No job
+    pushes, `git checkout export_presets.cfg` needs no login, and neither trigger is used here.
+  - `cache` keeps the same keys and paths, so Godot and its export templates come from the
+    cache as before.
+  - `download-artifact` puts a single artifact downloaded *by ID* straight into `path` (v5), and
+    fails the job when a download's checksum is wrong, where it used to warn (v8). The workflows
+    download by name, or by pattern with `merge-multiple`, which land where they did.
+  - `upload-artifact` can upload a lone file unzipped (v7), only when asked to, so every artifact
+    keeps its name and is still a zip. Files whose names start with a dot were already left out.
+  - `upload-pages-artifact` leaves out files whose names start with a dot (v4); the page for
+    GitHub Pages has none. It and `deploy-pages` go together and moved together.
+  - `setup-java` no longer turns Java compiler messages into annotations unless asked to
+    (v6.3), so the Android build's log stays the only place they appear.
+  - `action-gh-release`, run again for a tag that already has a release, writes the release's
+    notes afresh, over anything typed into them by hand. `build.yml` says so beside it.
+
+### Checked
+- The Build workflow on the pull request: the tests, the four desktop and web exports, the CPU
+  use on Windows and Linux (which downloads the packages the exports uploaded), the character
+  packs, and the Android build tried on an emulated phone. None of these actions warns any more.
+- The Mobile apps workflow, run by hand for Android: the artifact still holds
+  `BuddyStudioDesktop-android.apk` and `BuddyStudioDesktop-android.aab`.
+
+### Not checked
+- **The jobs a pull request skips**: the GitHub Release (only for a `v*` tag), the Steam upload
+  (only for a `v*` tag, with `STEAM_APP_ID` set) and the GitHub Pages deploy (only on `main`,
+  with `DEPLOY_WEB_TO_PAGES`). They use the new versions, but no run has tried them yet.
+- **The iOS half of the Mobile apps workflow**, which was not run.
+
+## Unreleased: the Android app's code is shrunk, and build number 5
+
+### Changed
+- **The Android app's Java code is shrunk by R8**, which Google Play recommends for every app:
+  the Android preset now has `gradle_build/minification=true`. Godot's Gradle build then leaves
+  out the classes the app never uses and shortens the names of the rest. The bundle's code goes
+  from 5.15 MB (3905 classes) to 0.59 MB (647 classes). The engine itself, the pictures and the
+  sounds are untouched, so the download is about a megabyte smaller and no more: nearly all of
+  it is the buddies' sprite sheets, which are already packed as small as they go without
+  looking worse.
+- **What the app reaches by name is kept by name.** Godot's own rules keep the engine's
+  classes, and the notification library's rules (`native/phone_notify/proguard.txt`, written
+  for this day) keep `com.friendlyuser.buddynotify`, which the app finds through
+  `JavaClassWrapper`. The library is not changed.
+- **The bundle carries its own mapping file** (`proguard.map`), so Google Play can turn the
+  shortened names in a crash report back into the real ones. Nothing has to be uploaded by hand.
+- **Build number 5** for the phone apps (`version/code` of the Android preset, and
+  `application/version` of the iOS one), still version 1.5.0. Build number 4 is the one Google
+  Play published on 6 December 2026.
+
+### Checked
+- In a bundle built by the Mobile apps workflow: the three notification classes and Godot's are
+  still in the code under their own names, the native libraries are the very files of build
+  number 4, and the bundle is signed with the upload key.
+- The automatic build tries the shrunk app on an emulated phone as before: the room, Settings,
+  adding a character, and a reminder's notification, which is the part that goes through the
+  kept classes.
+
+### Not checked
+- **On a real phone.** The emulated phone is an x86-64 one; nobody has run this build on an ARM
+  phone.
+
+## Unreleased: any colour for a reminder, and a folder of your own for your sounds
+
+### Added
+- **A colour of your own for a reminder or a calendar.** Wherever a colour is chosen (the form
+  for a new reminder, **Its colour** for the reminder picked and for the calendar picked), the
+  list now ends with **Custom colour...**, which opens Godot's colour picker. The colour picked
+  is then listed as **Custom (#12abef)**, with a dot of it. It is kept in `reminders.json` as
+  `"#rrggbb"`; the eight colours are kept by name as before, and a file from before reads the
+  same. A colour of your own that happens to be one of the eight stays a colour of your own.
+- **A folder of your own for your sounds.** The **Sounds** card of the Settings page shows the
+  folder your own sounds are read from, and on a computer **Choose a folder...** reads them from
+  any folder of yours instead: the WAV, OGG and MP3 files at its top, with the same limits as
+  before (10 MB each, 50 listed). **Use the usual folder** goes back to the one beside the
+  settings. Nothing is copied or moved when the folder changes. The choice is the new setting
+  `sounds_folder` in `settings.json` (`""` is the usual folder).
+- **Scan again**, on the same card, reads the folder again, so that a file put into it by hand
+  (or taken out) shows on the card and in every list of sounds at once.
+
+### Changed
+- **A dark colour of your own stays readable on the note.** The note's border, and the dots in
+  the lists, are in the colour as chosen. The words of its top line are in the colour mixed with
+  white, just far enough that its luma (0.299 red + 0.587 green + 0.114 blue, each 0 to 255) is
+  140. Each of the eight colours is lighter than that already, and looks as it did.
+- **In a folder you chose, the files are yours.** There is no **Remove** on the card (the app
+  never deletes a file from that folder), and **Add a sound...** copies the file in but never
+  over a different file of the same name: it says "There is already a sound of that name in the
+  folder: it was left as it is." In the usual folder both work as before.
+- **A chosen folder that is not there** (a drive that is unplugged, a folder that was moved) is
+  not used: the card says so, the usual folder is used meanwhile, and the choice is kept, so the
+  folder is used again when it is back.
+- **Open folder** on the Sounds card opens the folder in use.
+- A reminder set to play a file that is not in the folder in use plays the usual sound, as for
+  any file that has gone, and its list shows the name with "(file missing)".
+- **Reset to defaults** also goes back to the usual folder. No file is touched.
+
+### Not checked
+- **The system's folder dialog and the colour picker's own controls were not driven by hand.**
+  The checks call what the dialog's answer calls (`set_sounds_folder`) with a real folder, and
+  the tour opens the colour picker in a real window under Xvfb and presses its **OK** by signal,
+  not with a mouse click. Dragging in the picker was not tried.
+- **Windows and macOS**: a folder on another drive, a network folder and a path with characters
+  outside ASCII were tried on Linux only (a folder with a space in its name).
+- **Android**: there is no **Choose a folder...** on a phone, by design; the card's new lines
+  (the folder's path, **Scan again**) were not looked at on a real phone.
+- **The colour picker's own words** (RGB, HSV, Linear, Hex) are Godot's, and are shown as Godot
+  gives them: the app's translations cover the dialog's title and its two buttons only.
+
+## Unreleased: the web build is a room in a browser page, and can go on GitHub Pages
+
+### Changed
+- **In a browser, the mates live in a room that fills the page**, as they do on a phone
+  (`Platform.in_browser()`, which `Platform.inside_window()` now counts). Until now the web build
+  behaved as on a computer's desktop, where it has no desktop: one mate stood in the corner of a
+  black page, and Godot reported an error each time the app tried to let clicks through around
+  it. (`docs/TECHNICAL_HANDOFF.md` already said the web build used the room.) The mouse does what
+  it does on a computer, a right-click for the menu included; a finger does what it does on a
+  phone.
+- **Everything on the page is as big as the browser's screen wants it**: the page's canvas has as
+  many pixels as the screen, so the room is drawn at the browser's own scale (2 on a Retina
+  screen), and follows the page's zoom.
+- **No Quit in a mate's menu on a web page.** It stopped the app and left its last picture on the
+  page; a page is left by closing it.
+
+### Added
+- **The web build is tried in a real browser by the automatic build**
+  (`tests/web/browser_check.js`, with Chrome on GitHub's Linux machine): served by a plain web
+  server under a path of its own, as GitHub Pages serves a project. It has to start, show the
+  room with a buddy in it, open the menu on a right-click, open and close the Settings page,
+  follow the page to another size, and keep a switch that was turned off when the page is loaded
+  again; anything the browser reports as an error fails it. Its pictures are the `web-check`
+  artifact.
+- **GitHub Pages gets `privacy.html` beside the web build**, at the address it had. The page is
+  put together on every run (`build/pages`) and published when the repository has the variable
+  `DEPLOY_WEB_TO_PAGES` and Pages is set to take its site from GitHub Actions, as before.
+- **`PAGES_CHARACTERS`**, a repository variable: the buddies on the page, when they should be
+  fewer than in the downloads. A visitor's browser fetches the whole build before the app
+  starts, about 180 MB with every buddy.
+
+### Not checked
+- **The page on GitHub Pages itself.** Publishing needs two settings that only the repository's
+  owner can make (the README's "In a browser" names them), so the `pages` job has never run.
+- Firefox and Safari, and a real phone's browser. A phone-sized page with touch was tried by hand
+  in Chromium on a computer.
+- A page built with `PAGES_CHARACTERS` was made and tried on a developer's machine, not by the
+  automatic build, which has no such variable.
+
+## Unreleased: reminders, timers and breaks play a sound, and reminders have colours
+
+### Added
+- **A buddy plays a sound when it has something to tell you**: as a reminder's note opens, when
+  a timer is up, when a focus session calls a break or calls you back, and with a break
+  reminder. Four sounds come with the app:
+  - **Chime**: three bell notes going up. What a reminder plays unless told otherwise;
+  - **Alarm**: an alarm clock's beeps. What a timer plays;
+  - **Eating**: four crunchy bites and a gulp, for a meal or a snack;
+  - **Sleeping**: the first six notes of Brahms' lullaby on a music box, for bedtime.
+
+  All four are worked out by a script from sine waves and noise
+  (`sounds/_source/make_sounds.py`): nothing is recorded or sampled, and no AI sound generator
+  was used. The lullaby (Wiegenlied, 1868) is long out of copyright.
+- **Your own sounds.** Settings > **Sounds** > **Add a sound...** takes a WAV, OGG or MP3 file
+  of up to 10 MB and copies it into the `sounds` folder beside the settings; a file put there by
+  hand is found too (50 are listed). A file that is not a sound is refused. A long sound is cut
+  off after 30 seconds.
+- **Which sound, for what.** The new **Sounds** card of the Settings page has the usual sound
+  for reminders, for timers and for breaks, each with **Play** to hear it. A reminder or a
+  calendar can have a sound of its own, or **No sound**: chosen as it is made, and changed under
+  **Its sound** in the Reminders window.
+- **Sounds off, and how loud.** **Play sounds** on that card turns every sound off, and so does
+  **Sounds** under Options in a buddy's menu. **Volume** goes from 10% to 100% (70% to begin
+  with). Sounds are on to begin with.
+- **A reminder left unanswered rings again** every three minutes while you are at the computer,
+  and at once when you come back to it: five times in all. The sound stops when the note is
+  answered, and a timer's alarm when the buddy is clicked.
+- **Colours.** A reminder or a calendar has one of eight colours (gold to begin with, red,
+  orange, green, teal, blue, purple, pink): the border and the top line of its note, and a dot
+  beside it in the lists of the Reminders window. Chosen as it is made, and changed under **Its
+  colour**.
+- **`--play-sound <file>`**, with `--volume <0 to 1>`: plays a sound file and quits.
+- **A feature switch, `sounds`**, for builds (`config/buddy_config.json`): without it there is
+  no card, no menu item, no help about sounds and no `--play-sound`.
+
+### Changed
+- **The app still keeps no sound output open.** Its audio driver stays "Dummy" on computers
+  (what that saves is in the entry for the Dummy driver, below). A sound is played by a second
+  copy of the app, with no window and the system's own audio driver (WASAPI, CoreAudio or
+  PulseAudio), which is there in about 0.3 seconds and quits when the sound has ended
+  (`Sounds`, `app/sounds.gd`; `SoundHelper`, `app/sound_helper.gd`). On Android the app plays
+  the sound itself.
+- **`boot.tscn` is the scene Godot starts with**, not `main.tscn`: it starts the app, or, in a
+  copy started with `--play-sound`, plays the sound and quits without loading the app's scripts.
+- **The test about sound** used to fail as soon as anything played one. It now checks that the
+  driver is still "Dummy" and that only that copy's two scripts use Godot's audio classes.
+- The export presets leave `sounds/_source` out of every build.
+- **Build number 4** for the phone apps (`version/code` of the Android preset, and
+  `application/version` of the iOS one), still version 1.5.0. Google Play already has a bundle
+  numbered 3, from before the privacy link, the notifications and the sounds, and takes each
+  build number once.
+
+### Not checked
+- **Nobody has listened to the sounds, and nothing was played on Windows or a Mac.** On Linux
+  the copy that plays a sound was run against a PulseAudio server with a silent output, and
+  what arrived there was recorded and measured. The WASAPI (Windows) and CoreAudio (macOS)
+  drivers are Godot's own and were not run. Android's own playing, and adding a sound with a
+  phone's file picker, were not run on a phone either.
+- The seven translations of the new texts were made with an AI model, like the rest, and have
+  not been checked by a native speaker.
+
+### Not done
+- **No sounds in a browser or on iOS.**
+- A timer or a break plays the usual sound for its kind: neither can be given one of its own.
+- On Android, the notification for a reminder that comes due with the app out of sight plays
+  the phone's own notification sound, not the reminder's.
+
+## Unreleased: on Android, a reminder that comes due while the app is closed is a notification
+
+### Added
+- **Reminders reach you with the Android app out of sight.** A phone does not run an app that is
+  not in front, so a reminder that came due then was only said when the app was next opened. Now,
+  as the app goes out of sight, every reminder that comes due in the next 7 days (40 at most, the
+  nearest) is left with Android, which puts up a notification at its time: the reminder's name,
+  and "Tap, and a buddy tells you." A tap opens the app, the notification goes, and a mate holds
+  up the reminder as ever (`PhoneNotifications`, `app/phone_notifications.gd`). As the app comes
+  back, what was left with Android is taken back: the mates say reminders from there.
+- **A tap never opens onto nothing.** A timer that repeats starts counting afresh when the app
+  starts, and a date that repeats is dropped once it is an hour past: the book would not say
+  either after a late tap. A mate says those in a plain note, "While you were away".
+- **A small library of the app's own puts the notification up** (`native/phone_notify`, three
+  Java classes, about 6 KB as `addons/phone_notify.aar`): Android starts it when a reminder's
+  time comes, with the app not running.
+
+### Changed
+- **The Android app asks for one permission: to show notifications.** It asked for none. Android
+  13 and later ask the user, and the app has Android ask the first time there is a reminder to
+  notify of, not as it starts. Without it nothing is shown, and reminders are said when the app
+  is next opened, as before. `privacy.html` and the notes in `app/credits.gd` say so. **The copy
+  of the privacy policy that the app links to is hosted outside this repository and has to be
+  updated by hand**, and so have the Google Play listing's answers about permissions.
+- **The Android app is built with Godot's Gradle build** (`gradle_build/use_gradle_build=true`):
+  that is what takes the library into the app. The everyday build takes a minute or two longer
+  for it. The bundle for Google Play was built that way already.
+
+### Not done
+- **Notifications can be a few minutes late**, later on a phone that has lain idle: Android is
+  asked in the ordinary way, which needs no further permission. On the minute would need the
+  exact-alarm permission, which Google Play keeps for alarm clocks and calendars.
+- **After the phone is restarted** nothing is shown until the app has been opened once.
+- **iOS**: reminders are said when the app is next opened, as before. Notifications there are
+  the next piece of work.
+- Only reminders are notified of: not a mate's timers and focus sessions, nor the break
+  reminders, which count time with the app in front.
+- A calendar event more than an hour past is not said after a late tap.
+
+### Checked
+- On Godot 4.8 RC 2: the 2082 headless checks (19 new), none leaving anything behind at exit, and
+  the desktop tour (219).
+- New in the headless checks, with a pretend phone: what is handed over (what comes due in 7
+  days, not what is due, off, answered or further off; what was put off at its new time; the
+  nearest 40; the same number for the same reminder); going out of sight and coming back; with
+  reminders off; what the phone refuses; the note for a repeating timer after a tap with the app
+  closed meanwhile; asking for leave once, and only with a reminder to notify of; and that the
+  preset, the library and its manifest are what the app expects.
+- On an emulated phone (Android 14), in the everyday build (`.github/android/smoke.sh`): the
+  app's manifest has the library's receiver and the permission; a timer is put in the app's
+  reminders, the app is sent to the background and hands it to Android, Android has an alarm
+  waiting, the notification comes with the app out of sight, and a tap on it brings the app to
+  the front with a mate holding up the reminder and the notification gone. In the two runs so
+  far the notification came 44 and 189 seconds after the timer's time.
+- Not tried on a real phone.
+
+## Unreleased: a reminder's dance goes on until you answer
+
+### Changed
+- **A dance or an action chosen for reminders is repeated until the note is answered.** The buddy
+  that holds up a reminder's note did what was chosen under **Who tells you** once, as the note
+  opened. A dance is over in a few seconds, so a note left for a minute had a buddy standing
+  still beside it. Now it starts the dance or the action again each time it is through with it
+  (`Reminders._repeat_move`, looked at once a second), until the note is answered. That goes for
+  "a short dance", picked afresh each time, and for one of the buddy's own dances or actions.
+- **A hop is as it was**: once as the note opens, and again when you are back from being away.
+  So is a buddy that does not have the move that was chosen, which hops instead: over and over
+  it would be a hop a second.
+- **Not to an empty room.** With no key or mouse for five minutes the buddy stops after the
+  dance it is on, and starts again when you are back: it would otherwise dance all night with
+  the app at its full frame rate. Where the system cannot say whether you are there (a Mac,
+  Wayland), it dances on.
+- **A buddy that is busy is left to it**: one that is carried or falling, napping, in bed, on
+  the trampoline, fishing, climbing, hiding, being petted or eating, or at a dance party. It
+  dances again once it is standing.
+- The note under **Who tells you** says so, in English and the seven translations (AI-written
+  like the rest, and not yet checked by a native speaker).
+
+### Checked
+- On Godot 4.8 RC 2: the 2069 headless checks (6 new), none leaving anything behind at exit, and
+  the desktop tour (219).
+- New: a hop is not repeated; a dance is not repeated while the user is away, is when they are
+  back, again each time it is over (and not while it is still going), and where nothing says
+  whether the user is away; a mate sent to nap or picked up is left alone and dances once it
+  stands; nothing more once the note is answered; a move the buddy does not have is one hop.
+- Each fails with its part of the change undone (6 ways tried).
+- Not seen on a real screen.
+
+## Unreleased: a shorter right-click menu, with reminders first
+
+### Changed
+- **The right-click menu is a third of the height it was.** It had over 40 items, every switch
+  among them. Now it has 14, in four groups with a line between them, and everything else is in
+  submenus, never more than two deep:
+  - **Reminders first**, as what a buddy does for you: what comes up next, greyed as it only
+    tells ("Next: Dentist, in 25 min", while reminders are on and something comes up within a
+    week), **New reminder...** (new: the Reminders window opens with the cursor in a new
+    reminder's title), **Reminders and calendar...** and **Timer**.
+  - **Playing**: **Dance!**, then **Dance** (a move, a routine, the moves to use, the dance party,
+    the tempo), **Play** (pet, treats, the toys, sit, nap, actions, climbing onto a window) and
+    **Games** (the race, fishing, hide and seek). While a buddy fishes or a game of hide and seek
+    is on, **Stop fishing** or **Stop hide and seek** is in the menu itself.
+  - **The buddy**: **Character**, **Look** (size, hat, colour), **Mates** (adding one, removing
+    this one, bumping into each other and meeting up) and **Options**, where every switch now is,
+    under the headings **Behaviour**, **Reminders** and **On the desktop**.
+  - **Settings...**, **Help** (the guide, and About) and **Quit**.
+- Answers still come first while something waits for one (a reminder held up, a timer that rings,
+  a break reminder).
+- The help's page on the menu follows the new layout, with what is in each submenu set in under it
+  (the help can show a point under a point now), and the other pages give the new paths, such as
+  **Play > Give a treat**. The new names are in all eight languages.
+
+## Unreleased: no more "Let every click through"
+
+### Removed
+- **"Let every click through" is gone**, from a mate's menu, the tray icon's menu and the
+  Settings page: the option that let every click go past the mates, the mates too, and faded a mate
+  while the pointer was near it (ghost mode). The setting goes with it; a settings file that still
+  has `"ghost": true` is read as before, without it. A mate now always takes the clicks that land
+  on it, and a catch from fishing those that land on the catch.
+- **"Click through empty space" stays**: with it on, clicks on the empty space round a mate still
+  reach the window underneath.
+
+## Unreleased: a hat sways as its mate moves
+
+### Changed
+- **A hat no longer sits on a moving mate like a sticker.** It used to go exactly where the head
+  went, in the same frame, and never tipped. On a picture buddy the head's place is read from each
+  of its pictures, and it comes out a few pixels to one side or the other from one picture to the
+  next (up to 0.056 of Mochi's height between two frames of her walk), so the hat slid about on
+  the head as the buddy walked. Now the hat has a little weight (`HatSway`, `ui/hat_sway.gd`):
+  - **It glides from one picture's place to the next's** instead of jumping there, in about a
+    tenth of a second. On Mochi's walk the hat now moves on her head by less than half of what
+    her pictures jump by.
+  - **It follows the head a moment late, on a spring.** It is left behind as the mate sets off,
+    upright again at an even pace, and carried on a little as the mate stops. It rocks gently
+    with a walk or a dance, lifts and stretches as the mate falls, and is pressed down and
+    squashed as it lands. Being carried, thrown, poked or riding a window that is dragged does
+    the same. What it is behind by shows as the hat moved part of the way and tipped over the
+    rest, its top behind by more than its brim: never more than 0.05 of the mate's height, 11
+    degrees, or a tenth shorter or taller.
+  - **It settles in about half a second**, and is then exactly where it always was.
+- **A mate at rest wears its hat as before.** Standing, sitting, asleep or waiting for a bite, the
+  pictures it breathes in do not stir the hat, so it is drawn no more often than without this and
+  the app rests as it did. While a hat is still settling after its mate stops, the mate counts as
+  moving for the frame rate, so the hat settles smoothly; that is a few frames.
+- **A swaying hat stays inside its mate's window.** The window is as big as it was. Where all of
+  the sway would take the hat's box outside it (a hat pointing sideways as the mate climbs up a
+  window, say), the hat sways by half, a quarter or not at all.
+
+### Not changed
+- The racers' hats in the race are fixed to their heads as before.
+- A mate that walks in a hat is now drawn on every frame while it walks, as one that dances or is
+  carried always was; without a hat it is still drawn only when its walking picture changes.
+  Working out the sway takes about 20 microseconds a frame for each mate in a hat.
+- Where the head's place is read from the pictures is as it was: a mate at rest still shows the
+  odd jump there (Biscuit's hat as an ear flicks).
+
+### Checked
+- On Godot 4.8 RC 2: the 2063 headless checks (14 new), none leaving anything behind at exit, and
+  the desktop tour (219), which still finds the app resting with a mate standing in a hat.
+- New in the headless checks: the spring by itself (settled on a still head; left behind, upright
+  at an even pace, carried on, settled; never further than its limit however it is thrown about;
+  alike at 30 and 144 frames a second; the same on a mate facing either way; lifted less than
+  pressed; gliding without passing its place); Mochi in a top hat standing for 10 s (never stirs),
+  walking, stopping and dropped; another hat, buddy or mate, or the mate put elsewhere (settled at
+  once); a mate on the desktop that stops (full frame rate while the hat settles, then rest, the
+  hat never stirring); and every hat on eight buddies in every pose they strike, swayed as far as
+  it goes each way, inside the window (5 of the 80 would leave it without the limit).
+- Each of those fails with its part of the change undone: 12 ways of breaking it were tried.
+- Not seen on a real screen: I looked at frames drawn here under Xvfb, not at the app running.
+  Not tried on Windows or macOS.
+
+## Unreleased: a reminder's note keeps its clicks
+
+### Fixed
+- **The buttons on a reminder's note could be out of reach.** The note is a window of its own,
+  held up just above the mate. The mate's window is there too: it is far taller than the mate, to
+  leave it room to jump. Nothing says which of the two is in front. Whenever the mate's window
+  was (it comes forward when a mate is back from stepping aside for a full-screen game, or when
+  "Always on top" is switched), a click on the note could land on the mate's window: anywhere on
+  it with "Click through empty space" off, and where the mate hops up into the note with it on.
+  The bigger the mate, the more of the note its window covers. The same fault was found in
+  DeskDancer, where it showed beside big mates and not small ones.
+  Now every mate's window lets clicks through wherever a note is (`MateStage.note_on_screen`,
+  which `Reminders` sets while a note is up), with the switch on or off, at any size, and for
+  another mate's window that passes in front as well. Off Windows that part is left out of what
+  takes clicks. On Windows a hole follows the pointer while it is over the note, no bigger than
+  the note.
+
+### Not changed
+- A mate whose window is in front of a note is still drawn over the note where it hops into it.
+  Godot's way of tying one window to another does not fit here: on Windows it only does so for a
+  window that stops its parent taking clicks, and not for one that stays on top.
+
+### Checked
+- On Godot 4.8 RC 2: the 2047 headless checks (2 new), none leaving anything behind at exit, and
+  the desktop tour (219, 3 new).
+- New in the headless checks: the pointer on a note at 48 places (click-through on and off, four
+  sizes from half to three times, the Windows way and the other), where no click is the window's;
+  a click on the mate's belly still is; and with the note gone the window takes clicks where it
+  did.
+- New in the tour: with "Click through empty space" off, the mate's window is put in front of the
+  note (`x11_input.py raise`; no window manager runs there) and "In 10 min" is clicked with the
+  real mouse. With the fix undone that check fails: the click lands on the mate's window and the
+  note stays up.
+- Not tried on Windows or macOS, or under a real window manager.
 
 ## Unreleased: the Android app gets its Google Play name
 

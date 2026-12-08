@@ -1,116 +1,136 @@
 # The right-click menu
 
-Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. Everything you choose is remembered the next time {app} starts.
+Right-click a buddy (or, on a phone, hold a finger on it) to open its menu. It is kept short: what your buddy does for you comes first, then playing, then the buddy itself, and the rest is in submenus (a ▸ after a name). Everything you choose is remembered the next time {app} starts.
 
-## Dancing
-- **Dance!** / **Stop dancing**: starts a few random dances, or stops.
-- **Dance move**: picks one move. A buddy's own dances (drawn by its artist) come first, then the 15 built-in moves, from Bounce to Moonwalk and Backflip.
-- **Routine**: a named sequence of moves, such as Disco Fever or Acrobat.
-- **Moves to use**: tick the moves you like. Switched-off moves are left out of random dances, routines and the dance party. The list stays open, so you can change several at once.
-- **Dance party (everyone, non-stop)**: every buddy dances together until you switch it off.
-- **Tempo**: how fast the music's beat is, from 80 to 160 beats per minute. Every buddy dances on the beat.
-
-@if petting
-## Petting
-- **Pet**: your buddy stops, leans into your hand and throws out hearts. With a mouse you can also stroke it to and fro with the pointer, or roll the wheel over it (see *Using your buddy*).
+## Answers first
+While something is waiting for an answer, the menu starts with it.
+@if reminders
+- A reminder your buddy is holding up: **Done**, **Open the link** (when it has one), and one to hear of it again in a few minutes.
 @end
-@if feeding
-## Treats
-- **Give a treat**: pick a **Biscuit**, an **Apple**, a **Cupcake** or a **Carrot**. A middle-click gives one too.
+@if timers
+- A timer that goes off: **Stop the timer** and **Ring again in 5 minutes**. A focus session that calls your break: **5 more minutes of focus**; once the break is over, **Start the next focus session**.
 @end
-@if stick bed trampoline
-## Toys
-@if stick
-- **Poke with a stick**: a stick comes in from the side and pokes your buddy a few times.
-@end
-@if bed
-- **Go to bed**: a bed springs up, and your buddy sleeps in it until you click it.
-@end
-@if trampoline
-- **Bounce on the trampoline**: your buddy bounces on a trampoline for a while.
-@end
-@end
-@if racing
-## The race
-- **Race the mates...**: opens a window with an oval race track. Tick which buddies race and how many laps, then **Start the race** and watch them run round it. The winner cheers on the desktop.
-@end
-@if hide_and_seek hide_and_seek_mates
-## Hide and seek
-@if hide_and_seek
-- **Play hide and seek**: bushes spring up along the floor and your buddy hides behind one (see *Using your buddy*).
-@end
-@if hide_and_seek_mates
-- **Play hide and seek with...**: with another buddy on the same screen, the two play together.
-@end
-- **Stop hide and seek**: while a game is on, the bushes go and your buddy comes out.
+@if break_reminders
+- A break reminder: **Remind me again in 5 minutes**.
 @end
 @if fishing
-## Fishing
-- **Go fishing**: a pond appears beside your buddy, and it fishes there (see *Using your buddy*).
-- **Stop fishing**: while it fishes, it puts its rod away and the pond dries up.
+- While your buddy fishes: **Stop fishing**, so you need not look for it.
+@end
+@if hide_and_seek hide_and_seek_mates
+- While a game of hide and seek is on: **Stop hide and seek**.
 @end
 
-## What it does on its own
-- **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.
-- **Sit down** and **Take a nap**: right now.
-@if perching
-- **Climb onto a window** and **Get down**: up onto the title bar of one of your other windows, and back down to the floor (see *Using your buddy*; Windows, and Linux under X11).
-@end
-- **Wander around**: walks about by itself.
-- **Dance on its own**: breaks into a dance now and then.
-- **Do actions on its own**: does one of its actions now and then (for a buddy that has some).
-- **Bump into each other** and **Meet up and dance together** (with more than one buddy on the desktop): whether buddies bump into each other instead of passing through (see *Settings*), and whether a buddy that sees another walks over to it, says hello and dances in step with it.
-@if break_reminders
-- **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*). While a reminder is showing, the menu starts with **Remind me again in 5 minutes**.
-@end
 @if reminders
-- **Reminders**: the one switch for every reminder: the ones you made yourself, and the events of the calendars you added (see *Settings*). Without the tick, no buddy says any of them until you tick it again. **Reminders and calendar...** opens the window where they are made. While a buddy holds up a reminder, the menu starts with its answers: **Done**, **Open the link** (when it has one), and one to hear of it again in a few minutes.
-@end
-- **Fall to the floor when dropped**: without it, a buddy stays where you let go.
-@if feeding
-- **Notes and sparkles**: the music notes, sparkles, hearts, crumbs and confetti.
-@end
-@if not feeding
-- **Notes and sparkles**: the music notes, sparkles, hearts and confetti.
-@end
+## Reminders
+- **Next: ...**: what comes up next, and when ("Next: Dentist, in 25 min"), greyed, as it only tells you. It is there while reminders are on and something comes up within a week.
+- **New reminder...**: opens the Reminders window with the cursor in a new reminder's title, ready to type.
+- **Reminders and calendar...**: the window with the calendar, what is coming up, your own reminders and the calendars you added (see *Settings*).
 
+@end
 @if timers
-## Timer
+## Timer ▸
 - **1 minute** to **60 minutes**: a timer that counts down on a chip above your buddy, which goes off when the time is up (see *Using your buddy*).
 - **Tea**, **Pasta** and **Power nap**: a timer for something, which says what is ready when it goes off. Your buddy naps through a power nap too.
 - **Focus session**: stretches of focus, with a break after each, as long as the **Timers** card in *Settings* says.
 - While a timer counts: the time left, **Add 5 minutes** and **Cancel the timer**. In a focus session: the time left, **Take the break now** or **Start focusing now**, and **End the focus session**.
-- When a timer goes off, the menu starts with **Stop the timer** and **Ring again in 5 minutes**; when a focus session calls your break, with **5 more minutes of focus**; and once the break is over, with **Start the next focus session**.
 
 @end
-## Character
-- The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.
-- **Buddy Studio...**: everything for making and changing buddies (see *Buddy Studio*).
+## Playing
+- **Dance!** / **Stop dancing**: starts a few random dances, or stops.
+- **Dance ▸**
+  - **Dance move**: picks one move. A buddy's own dances (drawn by its artist) come first, then the 15 built-in moves, from Bounce to Moonwalk and Backflip.
+  - **Routine**: a named sequence of moves, such as Disco Fever or Acrobat.
+  - **Moves to use**: tick the moves you like. Switched-off moves are left out of random dances, routines and the dance party. The list stays open, so you can change several at once.
+  - **Dance party (everyone, non-stop)**: every buddy dances together until you switch it off.
+  - **Tempo**: how fast the music's beat is, from 80 to 160 beats per minute. Every buddy dances on the beat.
+- **Play ▸**
+@if petting
+  - **Pet**: your buddy stops, leans into your hand and throws out hearts. With a mouse you can also stroke it to and fro with the pointer, or roll the wheel over it (see *Using your buddy*).
+@end
+@if feeding
+  - **Give a treat**: pick a **Biscuit**, an **Apple**, a **Cupcake** or a **Carrot**. A middle-click gives one too.
+@end
+@if stick
+  - **Poke with a stick**: a stick comes in from the side and pokes your buddy a few times.
+@end
+@if bed
+  - **Go to bed**: a bed springs up, and your buddy sleeps in it until you click it.
+@end
+@if trampoline
+  - **Bounce on the trampoline**: your buddy bounces on a trampoline for a while.
+@end
+  - **Sit down** and **Take a nap**: right now.
+  - **Actions**: for a buddy that has some, such as Kori's Skate Off, things it does that are not dances. An action can take the buddy across the screen.
+@if perching
+  - **Climb onto a window** and **Get down**: up onto the title bar of one of your other windows, and back down to the floor (see *Using your buddy*; Windows, and Linux under X11).
+@end
+@if racing hide_and_seek hide_and_seek_mates fishing
+- **Games ▸**
+@if racing
+  - **Race the mates...**: opens a window with an oval race track. Tick which buddies race and how many laps, then **Start the race** and watch them run round it. The winner cheers on the desktop.
+@end
+@if fishing
+  - **Go fishing**: a pond appears beside your buddy, and it fishes there (see *Using your buddy*). **Stop fishing** puts its rod away and dries the pond up.
+@end
+@if hide_and_seek
+  - **Play hide and seek**: bushes spring up along the floor and your buddy hides behind one (see *Using your buddy*).
+@end
+@if hide_and_seek_mates
+  - **Play hide and seek with...**: with another buddy on the same screen, the two play together.
+@end
+@if hide_and_seek hide_and_seek_mates
+  - While a game is on, **Stop hide and seek** takes the bushes away and brings your buddy out.
+@end
+@end
+
+## Your buddy
+- **Character ▸**
+  - The list of characters: pick one to turn this buddy into it. A character that cannot be loaded says so; see *Troubleshooting*.
+  - **Buddy Studio...**: everything for making and changing buddies (see *Buddy Studio*).
 @if dropped_files
-- **Add a buddy from a file...**: pick pictures, GIFs or a .zip to make a new buddy.
+  - **Add a buddy from a file...**: pick pictures, GIFs or a .zip to make a new buddy.
 @end
 @if inbox
-- **Open characters folder** and **Open inbox folder**: open those folders (see *Where your files are*).
+  - **Open characters folder** and **Open inbox folder**: open those folders (see *Where your files are*).
 @end
 @if not inbox
-- **Open characters folder**: opens that folder (see *Where your files are*).
+  - **Open characters folder**: opens that folder (see *Where your files are*).
 @end
-- **Reload characters**: looks for new or changed characters.
-- **Check characters...**: a report on every character's files, and what is wrong with any of them.
-
-## The rest
-- **Size**: from 50% to 300%.
+  - **Reload characters**: looks for new or changed characters.
+  - **Check characters...**: a report on every character's files, and what is wrong with any of them.
+- **Look ▸**
+  - **Size**: from 50% to 300%.
 @if hats
-- **Hat**: a hat for this buddy to wear, or **No hat** (see *Using your buddy*).
+  - **Hat**: a hat for this buddy to wear, or **No hat** (see *Using your buddy*).
 @end
 @if colours
-- **Colour**: this buddy in other colours, or **Its own colours** (see *Using your buddy*).
+  - **Colour**: this buddy in other colours, or **Its own colours** (see *Using your buddy*).
 @end
-- **Add another mate** / **Remove this mate**.
-- **Always on top**: stays above other windows.
-- **Click through empty space**: clicks on the empty space round a buddy reach the window underneath.
-- **Let every click through**: clicks go past the buddies altogether, to whatever is underneath, and a buddy fades while the pointer is near it. Handy while you work around them. Only where {app} has an icon by the clock: that icon's menu is how you switch it off again.
-- **Settings...**, **Help...**, **About {app}...** and **Quit**.
+- **Mates ▸**
+  - **Add another mate**: pick a character for a new buddy.
+  - With more than one buddy on the desktop: **Remove this mate**, and **Bump into each other** and **Meet up and dance together**: whether buddies bump into each other instead of passing through (see *Settings*), and whether a buddy that sees another walks over to it, says hello and dances in step with it.
+- **Options ▸**: the switches, in groups.
+@if feeding
+  - **Behaviour**: **Wander around** (walks about by itself), **Dance on its own** (breaks into a dance now and then), **Do actions on its own** (for a buddy that has some), **Fall to the floor when dropped** (without it, a buddy stays where you let go) and **Notes and sparkles** (the music notes, sparkles, hearts, crumbs and confetti).
+@end
+@if not feeding
+  - **Behaviour**: **Wander around** (walks about by itself), **Dance on its own** (breaks into a dance now and then), **Do actions on its own** (for a buddy that has some), **Fall to the floor when dropped** (without it, a buddy stays where you let go) and **Notes and sparkles** (the music notes, sparkles, hearts and confetti).
+@end
+@if sounds
+@if reminders timers break_reminders
+  - **Sounds**, in the same group: whether a buddy plays a short sound when it has something to tell you. Which sound, and how loud, is on the *Settings* page.
+@end
+@end
+@if reminders
+  - **Reminders**: the one switch for every reminder: the ones you made yourself, and the events of the calendars you added. Without the tick, no buddy says any of them until you tick it again.
+@end
+@if break_reminders
+  - **Remind me to take breaks**: this buddy reminds you, every so often, to get up and stretch (see *Settings*).
+@end
+  - **On the desktop**: **Always on top** (stays above other windows) and **Click through empty space** (clicks on the empty space round a buddy reach the window underneath).
+
+## At the bottom
+- **Settings...**, **Help ▸** (**Help...** and **About {app}...**) and **Quit**.
 
 ## The icon by the clock
 On Windows (the notification area), on a Mac (the menu bar) and on Linux desktops that have a tray, {app} has an icon. Click it for this same menu, with **Call the mates back** at the top for a buddy that wandered off a screen.

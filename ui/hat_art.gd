@@ -10,7 +10,8 @@ class_name HatArt
 ## MateRenderer.character_transform]) times the spot's, so the hat leans, spins, squashes and turns
 ## round with the buddy, and a hat that is not the same on both sides (the bow, the witch's tip, the
 ## floppy Santa hat) is mirrored when the buddy turns to face the other way. Where a picture buddy
-## spins round like a coin, its hat narrows with it ([method CharacterBase.hat_turn]).
+## spins round like a coin, its hat narrows with it ([method CharacterBase.hat_turn]). On a mate that
+## is moving, the hat follows its head a moment late, tips and settles ([HatSway]).
 ##
 ## A hat looks the same in every frame but for where it is, so it is worked out once for a width
 ## and kept ([method add_kept]), as the toys' parts are: about 10 to 20 shapes, a few hundred
@@ -69,6 +70,8 @@ static var worked_out := 0
 # How big each hat is (see height_of and side_of), worked out the first time it is asked for: hat ->
 # Vector2(how far it reaches to its further side, how tall it is), as shares of its width.
 static var _sizes := {}
+# The box round each hat (see box_of), worked out along with its size: hat -> Rect2.
+static var _boxes := {}
 
 
 ## A hat kept to be drawn again and again ([method add_kept]): its shapes, worked out for the hat and
@@ -177,6 +180,15 @@ static func side_of(hat: String) -> float:
 	return _size_of(hat).x
 
 
+## The box round all of [param hat], as shares of its width, round the middle of its base (up is -y,
+## as it is drawn: see the class description): for keeping a hat that sways inside its mate's window
+## ([method MateView._add_hat]). Worked out with [method height_of]. Empty for "" or a hat it does
+## not know.
+static func box_of(hat: String) -> Rect2:
+	_size_of(hat)
+	return _boxes.get(hat, Rect2())
+
+
 # How far hat reaches to its further side and how tall it is, as shares of its width (see side_of and
 # height_of): from its shapes, MEASURED_WIDTH pixels wide, the first time it is asked for.
 static func _size_of(hat: String) -> Vector2:
@@ -188,9 +200,12 @@ static func _size_of(hat: String) -> Vector2:
 	var shapes := ShapeBatch.new()
 	add(shapes, hat, MEASURED_WIDTH, Transform2D.IDENTITY)
 	var size := Vector2.ZERO
+	var box := Rect2()
 	for corner in shapes.vertices:
 		size = Vector2(maxf(size.x, absf(corner.x)), maxf(size.y, -corner.y))
+		box = box.expand(corner)
 	_sizes[hat] = size / MEASURED_WIDTH
+	_boxes[hat] = Rect2(box.position / MEASURED_WIDTH, box.size / MEASURED_WIDTH)
 	return _sizes[hat]
 
 
