@@ -1,5 +1,82 @@
 # Changelog
 
+## Unreleased: the Android mate's battery use, measured, and a bridge that really reaches it
+
+### Fixed
+- **The floating mate's Java methods reach GDScript again.** A Java singleton does not list its
+  own Java methods in `Object.has_method` (it is always false for them), so every call from
+  `app/android_background.gd` quietly did nothing: Float over apps, hiding and showing the
+  overlay, Stop, and Quit. It now asks `has_java_method`, and takes Java's booleans as they come
+  (a whole number, 0 or 1, rather than true or false). Verified on the emulator: the permission
+  page opens, Back with it allowed starts the mate and leaves the app, and the mate hides and
+  shows as the app comes and goes.
+- **Android's UI is only touched on its own thread.** Showing or hiding the overlay,
+  `moveTaskToBack`, `finishAndRemoveTask`, the permission requests and the toast are called from
+  Godot's thread; they now run on the activity's or service's main thread. Without that the
+  overlay window stayed INVISIBLE once it had been hidden.
+- **The floating mate sleeps when it has nothing to do** (`MateOverlayService`): its step loop
+  stops while the mate is hidden (the app in front) or the screen is off (an `ACTION_SCREEN_OFF`
+  receiver, and `PowerManager` at the start), starts again cleanly, and slows from 30 steps a
+  second to 10 while it only rests. `updateViewLayout` is only called when the window has moved
+  a pixel, and the pictures are read with `inSampleSize` for the size drawn (`MateConfig.read`).
+- **The app itself stops out of sight on a phone** (`app/main.gd`): when it is paused it pauses
+  the scene tree and draws one frame a second, and it lets go when it is resumed. A foreground
+  service keeps Android from freezing the app, so without this it kept ticking and drawing
+  behind the overlay. The web is left to the browser's own throttling.
+- **Coming back from Android's overlay permission with it allowed carries on**: the mate starts
+  and the app leaves, as pressing Float over apps asked (`_asked_for_overlay`).
+- **The Android jobs cannot hang.** A step of its own ran `godot --headless
+  --install-android-build-template`, which opens the editor and never exits (the Android job on
+  `main` was cancelled after 70 minutes). It is gone: the template is installed by the first
+  export, which already passes the flag beside `--export-release`. The plugin is a Gradle
+  project of its own, built before the export. The export and plugin steps have
+  `timeout-minutes`, and a check in the suite fails if any workflow line runs the flag without
+  an `--export-`.
+- **The web check finds Settings again.** The room places Settings first from the right edge,
+  so it is back in the top right corner where `tests/web/browser_check.js` clicks it, and the
+  other buttons go to its left. On the web the Close button is hidden (a browser tab cannot be
+  closed by the app), and Float over apps is shown only where `AndroidBackground.available()`.
+- **The plugin's `@UsedByGodot` annotations are kept through the app's shrinking**
+  (`android_plugin/consumer-rules.pro`), as they are read by reflection at runtime.
+
+### Checked
+- The headless suite on Windows with Godot 4.8 RC 2: **2264 checks, 0 failed**, run twice, with
+  nothing left at exit.
+- `android_plugin\gradlew.bat assembleRelease`: BUILD SUCCESSFUL.
+- The web check against a local Web export, in Chrome: **19 passed, 0 failed**.
+- The Android app on the `llo_test` emulator (Android 16, API 36, x86_64, 1080 x 2400 at
+  420 dpi, 4 cores, 2 GB, software graphics, headless), with Kori's overlay pictures (32
+  frames, 277 x 289 each) started through the app's own service, 60 s in each state (the mean of
+  `adb shell top -b -n 10 -d 6 -p <pid>`, as a share of one core):
+
+  | State | `main` | This branch |
+  |---|---|---|
+  | Walking, floating, app in the background | 25.8% | 21.2% |
+  | The app in front | 116.1% (the mate could not be hidden) | 79.6% (the mate is hidden) |
+  | The screen off | 6.5% | 0.0% |
+
+- The drawings' memory, with pictures four times their natural size (the same buddy, so the
+  sampling shows): `dumpsys meminfo` gave a native heap of **303,792 KB** and a total PSS of
+  **405,356 KB** on `main`, and **197,288 KB** native and **304,061 KB** PSS on this branch:
+  about 106 MB less, as the pictures are read at the size drawn. Kori's 32 pictures take about
+  10 MiB as they are (277 x 289 x 4 bytes each; Lark's 32, 323 x 410, about 16 MiB), less than
+  the size they are drawn at (394 and 425 pixels tall), so for them `inSampleSize` is 1 and
+  nothing changes.
+- `dumpsys gfxinfo` over the same 60 s: 1210 frames, 44.38% janky, 90th percentile 19 ms, 99th
+  36 ms on this branch (on `main`: 1549 frames, 45.51%, 19 ms and 38 ms). An emulator without a
+  graphics card draws in software, so these are not what a phone shows.
+- A reminder that came due while the mate floated: the phone put up **exactly one**
+  notification (channel `reminders`, "Smoke tea"), from `native/phone_notify`; the app was paused
+  out of sight, so its own alarm did not ring again. (The mate's bubble shows for 8 s, and was
+  not caught in a picture.)
+- `dumpsys batterystats` could not be used here: after a reset it showed no per-UID CPU time
+  (`CPU : -1 (unsupported)`, and the emulator reports itself on AC power), so the power table
+  above is `top` only.
+- The desktop CPU check (`python tools/perf/measure_cpu.py kori-still remix-still`) in the
+  Godot editor program on Windows: Kori 4.1% of one core and Remix 8.0% on this branch (`main`:
+  4.4% and 8.0%), so the desktop app has not got slower.
+- Not run here: the iOS workflow (it needs a Mac).
+
 ## Unreleased: a mate floating over other apps on Android, and an easy way out
 
 ### New
