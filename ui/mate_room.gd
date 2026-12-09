@@ -38,8 +38,10 @@ const TOUCH_HEIGHT := 44.0
 var world := Rect2(0.0, 0.0, 400.0, 600.0)
 
 # The buttons, in the order they are placed from the right-hand edge (so the first is nearest
-# it). They are put by hand, not in a container, so that each one's place is known at once (the
-# Android try-out taps them where the app says they are).
+# it). Settings goes first, so it stays in the top right corner where it has always been (the
+# web check clicks it there), and the others are put to its left. They are put by hand, not in a
+# container, so that each one's place is known at once (the Android try-out taps them where the
+# app says they are).
 var _buttons: Array[Button] = []
 var _close: Button
 var _background: Button
@@ -61,10 +63,13 @@ func set_up() -> void:
 	# Touches meant for a mate must get past the backdrop (the buttons still take their own).
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = StudioUI.make_theme(true)
-	_close = _make_button("app.close", func() -> void: close_pressed.emit())
-	_background = _make_button("app.background", _on_background)
-	_reminders = _make_button("app.reminders", func() -> void: reminders_pressed.emit())
+	# (From the right: Settings, Reminders, Float over apps, Close: Settings stays in the corner.)
 	_settings = _make_button("studio.tab_settings", func() -> void: settings_pressed.emit())
+	_reminders = _make_button("app.reminders", func() -> void: reminders_pressed.emit())
+	_background = _make_button("app.background", _on_background)
+	_close = _make_button("app.close", func() -> void: close_pressed.emit())
+	# A browser tab cannot be closed by the app: on the web there is no Close button.
+	_close.visible = not Platform.in_browser()
 	resized.connect(_lay_out)
 	_lay_out()
 

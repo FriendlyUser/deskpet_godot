@@ -16,6 +16,9 @@ android {
 
 	defaultConfig {
 		minSdk = 24
+		// What the app's build must keep of this library: the methods GDScript calls by name,
+		// found by their @UsedByGodot annotation at runtime (see consumer-rules.pro).
+		consumerProguardFiles("consumer-rules.pro")
 	}
 
 	compileOptions {

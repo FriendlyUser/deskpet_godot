@@ -3,8 +3,10 @@ package org.godotengine.plugin.android.pocketbuddies
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -18,6 +20,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
@@ -58,9 +61,15 @@ class MateOverlayService : Service() {
 		@Volatile
 		private var instance: MateOverlayService? = null
 
+		// What the app last asked for: the service may not have been made yet when it asks
+		// (Android makes it a moment after it is started), and it starts the way it was asked.
+		@Volatile
+		private var wantedShown = true
+
 		/** Shows or hides the mate, without stopping the service. */
 		@JvmStatic
 		fun setVisible(shown: Boolean) {
+			wantedShown = shown
 			instance?.setShown(shown)
 		}
 
@@ -105,17 +114,35 @@ class MateOverlayService : Service() {
 	private var fromY = 0
 	private var screen = android.graphics.Rect()
 	private var floor = 0
+	// Whether the screen is on: nothing is drawn or moved while it is off (Android tells us when
+	// it changes; until then, what the power manager says).
+	private var screenOn = true
 
+	// One step of the mate, at the rate the view asks for: 30 a second while it walks or plays an
+	// animation, slower while it only rests, and not at all while it is hidden (the app is in
+	// front) or the screen is off, so a foreground service does not wake the phone for nothing.
 	private val step = object : Runnable {
 		override fun run() {
-			if (!running) {
+			if (!running || !shown || !screenOn) {
 				return
 			}
 			val now = SystemClock.uptimeMillis()
 			val dt = (now - lastStep).coerceIn(0L, 100L)
 			lastStep = now
 			move(dt)
-			handler.postDelayed(this, 33L)
+			handler.postDelayed(this, mate?.stepIntervalMs() ?: 33L)
+		}
+	}
+
+	// The screen going off and on again, while the service runs.
+	private val screenReceiver = object : BroadcastReceiver() {
+		override fun onReceive(context: Context?, intent: Intent?) {
+			when (intent?.action) {
+				Intent.ACTION_SCREEN_OFF -> screenOn = false
+				Intent.ACTION_SCREEN_ON -> screenOn = true
+				else -> return
+			}
+			updateStep()
 		}
 	}
 
@@ -127,11 +154,23 @@ class MateOverlayService : Service() {
 		running = true
 		windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 		measureScreen()
+		val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+		screenOn = power.isInteractive
+		val screenChanges = IntentFilter().apply {
+			addAction(Intent.ACTION_SCREEN_ON)
+			addAction(Intent.ACTION_SCREEN_OFF)
+		}
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			registerReceiver(screenReceiver, screenChanges, Context.RECEIVER_NOT_EXPORTED)
+		} else {
+			@Suppress("DEPRECATION")
+			registerReceiver(screenReceiver, screenChanges)
+		}
 		Notifications.ensureChannels(this)
 		startForegroundSafely(buildNotification())
 		addMate()
-		lastStep = SystemClock.uptimeMillis()
-		handler.post(step)
+		setShown(wantedShown)
+		updateStep()
 	}
 
 	override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -163,6 +202,11 @@ class MateOverlayService : Service() {
 
 	override fun onDestroy() {
 		handler.removeCallbacksAndMessages(null)
+		try {
+			unregisterReceiver(screenReceiver)
+		} catch (problem: IllegalArgumentException) {
+			// It was not registered any more.
+		}
 		removeBubble()
 		removeCloseMark()
 		mate?.let { view ->
@@ -235,7 +279,7 @@ class MateOverlayService : Service() {
 		val view = mate ?: return
 		val params = mateParams ?: return
 		val next = MateConfig()
-		next.read(json)
+		next.read(json, resources.displayMetrics.density)
 		config = next
 		view.config = next
 		val size = view.wantedSize(next)
@@ -247,9 +291,23 @@ class MateOverlayService : Service() {
 		manager?.notify(NOTIFICATION_ID, buildNotification())
 	}
 
-	/** Shows or hides the mate: hidden while the app itself is in front. */
+	/**
+	 * Shows or hides the mate: hidden while the app itself is in front. Called from the Godot
+	 * thread (GDScript, through the plugin), so the view and the window are only touched on the
+	 * main thread: this one keeps the state, and the handler does it.
+	 */
 	private fun setShown(on: Boolean) {
+		if (shown == on) {
+			return
+		}
 		shown = on
+		handler.post { showView(on) }
+		updateStep()
+	}
+
+	// Puts the mate's window on the screen, or takes it off, and lets touches through when it is
+	// off. On the main thread.
+	private fun showView(on: Boolean) {
 		val view = mate ?: return
 		val params = mateParams ?: return
 		val base = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -260,11 +318,24 @@ class MateOverlayService : Service() {
 		windowManager.updateViewLayout(view, params)
 	}
 
+	/**
+	 * Starts, stops or slows the step loop for what is going on now: it runs while the mate is
+	 * shown, the screen is on and it is not being carried, and not otherwise. Called whenever one
+	 * of those changes.
+	 */
+	private fun updateStep() {
+		handler.removeCallbacks(step)
+		if (!running || !shown || !screenOn || dragging) {
+			return
+		}
+		lastStep = SystemClock.uptimeMillis()
+		handler.post(step)
+	}
+
 	private fun move(dtMs: Long) {
 		val view = mate ?: return
 		val params = mateParams ?: return
 		if (dragging || !shown) {
-			view.invalidate()
 			return
 		}
 		val walked = view.step(dtMs)
@@ -278,9 +349,14 @@ class MateOverlayService : Service() {
 				middle = screen.width() - half
 				view.turn(-1)
 			}
-			params.x = (middle - half).toInt()
-			params.y = floor - params.height
-			windowManager.updateViewLayout(view, params)
+			// The window is only moved when it really moves (a pixel at least): each move is a
+			// call into the window manager, which another process does.
+			val left = (middle - half).toInt()
+			if (left != params.x || floor - params.height != params.y) {
+				params.x = left
+				params.y = floor - params.height
+				windowManager.updateViewLayout(view, params)
+			}
 		}
 		view.invalidate()
 	}
@@ -302,6 +378,7 @@ class MateOverlayService : Service() {
 			MotionEvent.ACTION_MOVE -> {
 				if (!dragging && hypot(event.rawX - downX, event.rawY - downY) > dp(8)) {
 					dragging = true
+					updateStep()  // (the mate does not walk while it is carried)
 					view.beginDrag()
 					showCloseMark()
 				}
@@ -323,6 +400,7 @@ class MateOverlayService : Service() {
 					} else {
 						params.y = floor - params.height
 						windowManager.updateViewLayout(view, params)
+						updateStep()
 					}
 				} else {
 					val now = SystemClock.uptimeMillis()
@@ -340,6 +418,7 @@ class MateOverlayService : Service() {
 					dragging = false
 					view.endDrag()
 					removeCloseMark()
+					updateStep()
 				}
 				return true
 			}

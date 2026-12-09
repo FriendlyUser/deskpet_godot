@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
@@ -37,8 +38,12 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 		@JvmStatic
 		fun finishActivity() {
 			val activity = activityRef?.get() ?: return
-			if (!activity.isFinishing && !activity.isDestroyed) {
-				activity.finishAndRemoveTask()
+			// The app's activity is only touched on its own thread (this may come from the
+			// floating mate's notification, or from GDScript).
+			activity.runOnUiThread {
+				if (!activity.isFinishing && !activity.isDestroyed) {
+					activity.finishAndRemoveTask()
+				}
 			}
 		}
 	}
@@ -67,7 +72,7 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 			return
 		}
 		val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.packageName))
-		activity.startActivity(intent)
+		activity.runOnUiThread { activity.startActivity(intent) }
 	}
 
 	@UsedByGodot
@@ -81,14 +86,16 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 	fun request_notification_permission() {
 		val activity = keepActivity() ?: return
 		if (Build.VERSION.SDK_INT >= 33 && !has_notification_permission()) {
-			activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x5042)
+			activity.runOnUiThread {
+				activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x5042)
+			}
 		}
 	}
 
 	@UsedByGodot
 	fun toast(text: String) {
 		val activity = keepActivity() ?: return
-		Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+		activity.runOnUiThread { Toast.makeText(activity, text, Toast.LENGTH_LONG).show() }
 	}
 
 	// ---- What the mate is doing -----------------------------------------------------------------
@@ -102,6 +109,7 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 	fun start_background_mate(configJson: String): Boolean {
 		val activity = keepActivity() ?: return false
 		if (!has_overlay_permission()) {
+			Log.i("PocketBuddies", "start_background_mate: no permission to draw over other apps")
 			return false
 		}
 		val intent = Intent(activity, MateOverlayService::class.java).apply {
@@ -114,12 +122,15 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 			} else {
 				activity.startService(intent)
 			}
+			Log.i("PocketBuddies", "start_background_mate: the service was started")
 			true
 		} catch (refused: IllegalStateException) {
 			// Android may refuse to start a foreground service from the background: the mate
 			// then stays in the room, and the button can be tried again in front.
+			Log.w("PocketBuddies", "start_background_mate refused: $refused")
 			false
 		} catch (refused: SecurityException) {
+			Log.w("PocketBuddies", "start_background_mate not allowed: $refused")
 			false
 		}
 	}
@@ -142,7 +153,8 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 
 	@UsedByGodot
 	fun move_to_background() {
-		keepActivity()?.moveTaskToBack(true)
+		val activity = keepActivity() ?: return
+		activity.runOnUiThread { activity.moveTaskToBack(true) }
 	}
 
 	@UsedByGodot

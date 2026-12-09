@@ -62,11 +62,28 @@ static func available() -> bool:
 	return plugin() != null
 
 
+## True for what Java gives back for a boolean: a bool, or a whole number (0 or 1).
+static func _yes(value: Variant) -> bool:
+	if value is bool:
+		return value
+	if value is int:
+		return int(value) != 0
+	return false
+
+
 ## Calls [param method] of the Android code with [param args], or gives [param fallback] when
 ## there is no code or it has no such method (an older plugin, say).
+## [br]A Java singleton does not list its own Java methods among the ones every object has
+## ([method Object.has_method] is false for them), so [code]has_java_method[/code] is asked
+## instead, where the Android code has it. Calling a method that is not there would be an error.
 static func _ask(method: String, args: Array = [], fallback: Variant = null) -> Variant:
 	var p := plugin()
-	if p == null or not p.has_method(method):
+	if p == null:
+		return fallback
+	if p.has_method("has_java_method"):
+		if not _yes(p.call("has_java_method", method)):
+			return fallback
+	elif not p.has_method(method):
 		return fallback
 	return p.callv(method, args)
 
@@ -77,7 +94,7 @@ static func _ask(method: String, args: Array = [], fallback: Variant = null) -> 
 ## False where there is no Android code: there is nothing to draw.
 static func has_overlay_permission() -> bool:
 	var said: Variant = _ask("has_overlay_permission", [], false)
-	return said == true
+	return _yes(said)
 
 
 ## Opens the Android settings where the user allows the app to draw over other apps. When they
@@ -89,7 +106,9 @@ static func request_overlay_permission() -> void:
 ## True if the app may post notifications (Android 13 and later asks).
 static func has_notification_permission() -> bool:
 	var said: Variant = _ask("has_notification_permission", [], true)
-	return said if said is bool else true
+	if said is bool or said is int:
+		return _yes(said)
+	return true
 
 
 ## Asks for the notification permission.
@@ -112,7 +131,7 @@ static func start_mate(config: Dictionary = {}) -> bool:
 	last_config = config.duplicate(true)
 	set_notification_labels(str(last_config.get("name", "")))
 	var took: Variant = _ask("start_background_mate", [JSON.stringify(last_config)], false)
-	running = took == true
+	running = _yes(took)
 	if running:
 		showing = true
 	return running
@@ -128,8 +147,8 @@ static func stop_mate() -> void:
 ## True while the floating mate runs: asked of the phone where it can say, else as last told.
 static func is_mate_running() -> bool:
 	var said: Variant = _ask("is_background_mate_running", [], null)
-	if said is bool:
-		return said
+	if said is bool or said is int:
+		return _yes(said)
 	return running
 
 
