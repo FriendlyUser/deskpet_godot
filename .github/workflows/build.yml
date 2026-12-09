@@ -731,13 +731,12 @@ jobs:
       - name: Import the project
         run: godot --headless --import
 
-      # The app's Android plugin (android_plugin/: the floating mate) is compiled into the
-      # Gradle build, so the template comes first and the library is built before the export
-      # that takes it in.
-      - name: Install the Android build template
-        run: godot --headless --install-android-build-template
-
+      # The app's Android plugin (android_plugin/: the floating mate) is a Gradle project of
+      # its own, built before the export that takes it in. Godot's Android build template is
+      # installed by the export itself (--install-android-build-template, next to
+      # --export-release): on its own, that option opens the editor, which never exits.
       - name: Build the Android plugin
+        timeout-minutes: 10
         run: bash tools/android/build_plugin.sh
 
       # The reminders' notifications are put up by a little library of the app's own
@@ -750,6 +749,7 @@ jobs:
       # notification library into the app, with what its manifest declares. The build's own
       # files are put in android/build first, from Godot's templates.
       - name: Export the APK
+        timeout-minutes: 25
         env:
           OUT: build/android/BuddyStudioDesktop.apk
         run: |
@@ -779,6 +779,7 @@ jobs:
       # phone's log what it is doing and where its buttons are, which is what the test goes by.
       # (Android does not let anything outside an app hand it options when starting it.)
       - name: Export a talkative APK for the test
+        timeout-minutes: 20
         env:
           OUT: build/android/BuddyStudioDesktop-talkative.apk
         run: |
@@ -819,6 +820,7 @@ jobs:
           nproc
 
       - name: Try it on an emulated phone (Android 14)
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

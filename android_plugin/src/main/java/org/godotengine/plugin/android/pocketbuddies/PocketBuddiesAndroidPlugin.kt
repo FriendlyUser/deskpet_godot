@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
+import android.view.View
 import android.widget.Toast
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
@@ -33,23 +35,71 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 		// close the app's task even while no plugin method is being called.
 		private var activityRef: WeakReference<Activity>? = null
 
+		// The place of the app's window on the screen, in screen pixels (read on the UI thread,
+		// see measureOrigin). With screen/immersive_mode off Android puts the window below the
+		// status bar, and a tap at a button must add that: adb works in screen pixels.
+		@Volatile
+		private var originX = 0
+		@Volatile
+		private var originY = 0
+
 		/** Closes the app's task for good, if the activity is still there (from the service). */
 		@JvmStatic
 		fun finishActivity() {
 			val activity = activityRef?.get() ?: return
-			if (!activity.isFinishing && !activity.isDestroyed) {
-				activity.finishAndRemoveTask()
+			// The app's activity is only touched on its own thread (this may come from the
+			// floating mate's notification, or from GDScript).
+			activity.runOnUiThread {
+				if (!activity.isFinishing && !activity.isDestroyed) {
+					activity.finishAndRemoveTask()
+				}
 			}
 		}
 	}
 
 	override fun getPluginName(): String = "PocketBuddiesAndroid"
 
+	// On the UI thread, whenever the app comes back: its window may have moved (the status bar
+	// shown or hidden, the screen turned round).
+	override fun onMainResume() {
+		super.onMainResume()
+		measureOrigin()
+	}
+
+	// Reads where the app draws, on the screen. Only on the UI thread: the view tree is its own.
+	private fun measureOrigin() {
+		val activity = activity ?: return
+		val content = activity.findViewById<View>(android.R.id.content) ?: return
+		val at = IntArray(2)
+		content.getLocationOnScreen(at)
+		originX = at[0]
+		originY = at[1]
+	}
+
 	// The activity, remembered for the service to close the app with. Null while Godot has none.
 	private fun keepActivity(): Activity? {
 		val activity = activity ?: return null
 		activityRef = WeakReference(activity)
 		return activity
+	}
+
+	// ---- Where the window is --------------------------------------------------------------------
+
+	/**
+	 * The top left of the app's window on the screen, as "x,y" in screen pixels: (0,0) when the
+	 * app fills the screen (immersive, or a computer), and (0, the status bar's height) when
+	 * Android puts the window below the status bar. The places of buttons are logged with it,
+	 * for the try-out on a phone, which taps them with adb (screen pixels).
+	 */
+	@UsedByGodot
+	fun content_origin(): String {
+		val activity = keepActivity()
+		if (activity != null && originX == 0 && originY == 0) {
+			// Not read yet: read it on the UI thread, and answer with what is known (the next
+			// call, a moment later, has it).
+			activity.runOnUiThread { measureOrigin() }
+		}
+		return "$originX,$originY"
 	}
 
 	// ---- The user's permission ------------------------------------------------------------------
@@ -67,7 +117,7 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 			return
 		}
 		val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.packageName))
-		activity.startActivity(intent)
+		activity.runOnUiThread { activity.startActivity(intent) }
 	}
 
 	@UsedByGodot
@@ -81,14 +131,16 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 	fun request_notification_permission() {
 		val activity = keepActivity() ?: return
 		if (Build.VERSION.SDK_INT >= 33 && !has_notification_permission()) {
-			activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x5042)
+			activity.runOnUiThread {
+				activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0x5042)
+			}
 		}
 	}
 
 	@UsedByGodot
 	fun toast(text: String) {
 		val activity = keepActivity() ?: return
-		Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+		activity.runOnUiThread { Toast.makeText(activity, text, Toast.LENGTH_LONG).show() }
 	}
 
 	// ---- What the mate is doing -----------------------------------------------------------------
@@ -102,6 +154,7 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 	fun start_background_mate(configJson: String): Boolean {
 		val activity = keepActivity() ?: return false
 		if (!has_overlay_permission()) {
+			Log.i("PocketBuddies", "start_background_mate: no permission to draw over other apps")
 			return false
 		}
 		val intent = Intent(activity, MateOverlayService::class.java).apply {
@@ -114,12 +167,15 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 			} else {
 				activity.startService(intent)
 			}
+			Log.i("PocketBuddies", "start_background_mate: the service was started")
 			true
 		} catch (refused: IllegalStateException) {
 			// Android may refuse to start a foreground service from the background: the mate
 			// then stays in the room, and the button can be tried again in front.
+			Log.w("PocketBuddies", "start_background_mate refused: $refused")
 			false
 		} catch (refused: SecurityException) {
+			Log.w("PocketBuddies", "start_background_mate not allowed: $refused")
 			false
 		}
 	}
@@ -142,7 +198,8 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 
 	@UsedByGodot
 	fun move_to_background() {
-		keepActivity()?.moveTaskToBack(true)
+		val activity = keepActivity() ?: return
+		activity.runOnUiThread { activity.moveTaskToBack(true) }
 	}
 
 	@UsedByGodot

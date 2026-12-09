@@ -65,9 +65,20 @@ class MateOverlayView(context: Context) : View(context) {
 	}
 
 	/** How tall the mate is drawn, in pixels: the height Godot sent (in points), or a usual one. */
-	private fun heightPx(config: MateConfig): Float {
+	fun heightPx(config: MateConfig): Float {
 		val points = if (config.height > 8f) config.height else 120f
 		return points * resources.displayMetrics.density
+	}
+
+	/**
+	 * How long the service may wait before its next step: 30 a second while the mate moves or
+	 * plays an animation, ten a second while it only rests (its picture changes every 130 ms at
+	 * most), and two a second asleep. Nothing here wakes the phone for a mate that does not move.
+	 */
+	fun stepIntervalMs(): Long = when (mood) {
+		Mood.SLEEP -> 500L
+		Mood.IDLE -> 100L
+		else -> 33L
 	}
 
 	/** Turns to walk [direction] (1 to the right, -1 to the left). */
@@ -226,8 +237,13 @@ class MateConfig {
 	var colour: Int = 0
 	var frames: Map<String, List<Bitmap>> = emptyMap()
 
-	/** Reads what Godot sent, as a JSON object (its pictures from [folder]), and takes them in. */
-	fun read(json: String) {
+	/**
+	 * Reads what Godot sent, as a JSON object (its pictures from [folder]), and takes them in.
+	 * [param density] is the screen's (as MateOverlayView draws with): each picture is read at the
+	 * smallest size that is still at least as tall as the mate is drawn, so a big picture does
+	 * not take its whole size in memory.
+	 */
+	fun read(json: String, density: Float = 0f) {
 		val object_ = try {
 			JSONObject(json)
 		} catch (problem: Exception) {
@@ -242,6 +258,7 @@ class MateConfig {
 		} catch (problem: Exception) {
 			0
 		}
+		val targetHeight = (if (height > 8f) height else 120f) * density
 		val read = mutableMapOf<String, List<Bitmap>>()
 		val listed = object_.optJSONObject("frames")
 		if (listed != null) {
@@ -250,7 +267,7 @@ class MateConfig {
 				val pictures = mutableListOf<Bitmap>()
 				for (i in 0 until names.length()) {
 					val file = File(folder, names.optString(i))
-					val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: continue
+					val bitmap = decode(file, targetHeight) ?: continue
 					pictures.add(bitmap)
 				}
 				if (pictures.isNotEmpty()) {
@@ -259,6 +276,27 @@ class MateConfig {
 			}
 		}
 		frames = read
+	}
+
+	// Reads one picture, sampled down to about [targetHeight] pixels tall: a picture of 1024
+	// pixels read for a mate drawn 412 tall takes a quarter of the memory, and so on.
+	private fun decode(file: File, targetHeight: Float): Bitmap? {
+		val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+		BitmapFactory.decodeFile(file.absolutePath, bounds)
+		if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+			return null
+		}
+		var sample = 1
+		if (targetHeight > 0f) {
+			while (bounds.outHeight / (sample * 2) >= targetHeight) {
+				sample *= 2
+			}
+		}
+		val options = BitmapFactory.Options().apply {
+			inSampleSize = sample
+			inPreferredConfig = Bitmap.Config.ARGB_8888
+		}
+		return BitmapFactory.decodeFile(file.absolutePath, options)
 	}
 
 	/** Lets go of the pictures (the view is done with them). */

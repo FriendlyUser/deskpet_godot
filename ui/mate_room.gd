@@ -38,8 +38,10 @@ const TOUCH_HEIGHT := 44.0
 var world := Rect2(0.0, 0.0, 400.0, 600.0)
 
 # The buttons, in the order they are placed from the right-hand edge (so the first is nearest
-# it). They are put by hand, not in a container, so that each one's place is known at once (the
-# Android try-out taps them where the app says they are).
+# it). Settings goes first, so it stays in the top right corner where it has always been (the
+# web check clicks it there), and the others are put to its left. They are put by hand, not in a
+# container, so that each one's place is known at once (the Android try-out taps them where the
+# app says they are).
 var _buttons: Array[Button] = []
 var _close: Button
 var _background: Button
@@ -61,10 +63,13 @@ func set_up() -> void:
 	# Touches meant for a mate must get past the backdrop (the buttons still take their own).
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = StudioUI.make_theme(true)
-	_close = _make_button("app.close", func() -> void: close_pressed.emit())
-	_background = _make_button("app.background", _on_background)
-	_reminders = _make_button("app.reminders", func() -> void: reminders_pressed.emit())
+	# (From the right: Settings, Reminders, Float over apps, Close: Settings stays in the corner.)
 	_settings = _make_button("studio.tab_settings", func() -> void: settings_pressed.emit())
+	_reminders = _make_button("app.reminders", func() -> void: reminders_pressed.emit())
+	_background = _make_button("app.background", _on_background)
+	_close = _make_button("app.close", func() -> void: close_pressed.emit())
+	# A browser tab cannot be closed by the app: on the web there is no Close button.
+	_close.visible = not Platform.in_browser()
 	resized.connect(_lay_out)
 	_lay_out()
 
@@ -148,6 +153,8 @@ func _lay_out() -> void:
 	var y := keep_clear[1] + GAP
 	var row := TOUCH_HEIGHT + GAP
 	var scale := window.content_scale_factor if window != null else 1.0
+	# (The window may not start at the screen's top left: below the status bar on Android.)
+	var origin := AndroidBackground.screen_origin()
 	for button in _buttons:
 		if not button.visible:
 			continue
@@ -161,9 +168,17 @@ func _lay_out() -> void:
 		button.position = Vector2(maxf(x, left), y)
 		x -= GAP
 		# (With --verbose, for the automatic test on a phone: where to press, in screen pixels.)
-		var press := (button.position + button.size / 2.0) * scale
+		var press := screen_place(button.position + button.size / 2.0, scale, origin)
 		Log.info("Room %d x %d at scale %.2f; button \"%s\" at %d,%d" % [size.x, size.y, scale, button.text, press.x, press.y])
 	queue_redraw()
+
+
+## Where something at [param place] in the window is on the screen, in screen pixels: scaled by
+## the window's scale, and moved by the window's own [param origin] (below the status bar on
+## Android, when the app is not immersive). The try-out on a phone taps these with adb, which
+## works in screen pixels.
+static func screen_place(place: Vector2, scale: float, origin: Vector2i) -> Vector2:
+	return Vector2(origin) + place * scale
 
 
 func _draw() -> void:

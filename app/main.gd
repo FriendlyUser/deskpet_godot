@@ -133,6 +133,9 @@ var _refresh := -1.0
 # What "Float over apps" was set to when the app last acted on it, so that saving another
 # setting does not start or stop the floating mate again (see apply_settings).
 var _background_was := false
+# True after Android's settings for drawing over other apps were opened for the user: coming
+# back with it allowed carries on what was asked for (the mate starts and the app leaves).
+var _asked_for_overlay := false
 
 
 func _ready() -> void:
@@ -656,16 +659,44 @@ func _notification(what: int) -> void:
 			# (And does not run it meanwhile: the reminders that come due are left with the phone.)
 			if phone_notifications != null:
 				phone_notifications.gone()
+			# Out of sight, the room stops moving and drawing. The floating mate is native and
+			# goes on by itself; the foreground service keeps Android from freezing this app,
+			# so without this it would keep ticking and drawing behind the overlay. (Only on a
+			# phone: a computer's app goes on behind other windows, and a web page is throttled
+			# by the browser itself.)
+			if Platform.is_mobile():
+				set_out_of_sight(get_tree(), true)
 		NOTIFICATION_APPLICATION_RESUMED:
 			# The app is in front again: the floating mate hides (the room has one already), and
 			# one that could not start before, for want of a permission, starts now.
+			set_out_of_sight(get_tree(), false)
+			_update_frame_rate()
 			if AndroidBackground.is_mate_running():
 				AndroidBackground.set_overlay_visible(false)
 			if settings.background_mate and AndroidBackground.has_overlay_permission() \
 					and not AndroidBackground.is_mate_running():
-				start_background_mate(false, false)
+				# Back from allowing it, after it was asked for: carry on, which leaves the app.
+				var leaving := _asked_for_overlay
+				start_background_mate(leaving, false)
+				if not leaving:
+					# (Started from here the app is in front: the floating mate waits until it is not.)
+					AndroidBackground.set_overlay_visible(false)
+			_asked_for_overlay = false
 			if phone_notifications != null:
 				phone_notifications.back()
+
+
+## Stops the app while it is out of sight on a phone ([param out]): the scene tree is paused and
+## it draws one frame a second, and both are let go when it is back. [param tree] is the scene
+## tree (the tests give theirs, as they have no app of their own running in it).
+static func set_out_of_sight(tree: SceneTree, out: bool) -> void:
+	if tree == null:
+		return
+	if out:
+		Engine.max_fps = 1
+		tree.paused = true
+	else:
+		tree.paused = false
 
 
 ## What a phone's Back button does: closes whatever is on top, one thing at a time (a menu or a
@@ -751,7 +782,8 @@ func _set_up_room() -> void:
 	room.background_pressed.connect(set_background_mate)
 	add_child(room)
 	room.set_background(settings.background_mate)
-	room.set_background_visible(AndroidBackground.available() or OS.has_feature("android"))
+	# (Only where the floating mate can really run: not on the web, where there is no Android code.)
+	room.set_background_visible(AndroidBackground.available())
 	room.set_reminders_visible(Features.on("reminders", settings))
 
 
@@ -1539,6 +1571,7 @@ func start_background_mate(leave: bool = false, ask: bool = true) -> bool:
 	if not AndroidBackground.has_overlay_permission():
 		if ask:
 			AndroidBackground.request_overlay_permission()
+			_asked_for_overlay = true
 			_tell_in_app(Labels.text("app.overlay_permission", {"app": Labels.app_name()}))
 		return false
 	if ask and not AndroidBackground.has_notification_permission():

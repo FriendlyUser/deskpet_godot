@@ -166,7 +166,9 @@ A mate is on screen all day, so the app draws as little as it can.
 - In a room, `_set_up_room()` makes the main window opaque and turns on
   `gui_embed_subwindows = true` (menus are drawn inside it). It also adds a `MateRoom`
   (`ui/mate_room.gd`) with a top bar: Close, Float over apps (Android), Reminders (when the build
-  has them) and Settings.
+  has them) and Settings. Settings is placed first from the right edge, so it stays in the top
+  right corner; on the web there is no Close (a browser tab cannot be closed by the app), and
+  Float over apps is there only where `AndroidBackground.available()`.
 - On a phone the Studio is "compact" and is only the Settings page, which has a Quit button and
   the floating mate's switch. Hold a finger on a mate for its menu. The Back button is handled in
   `_notification` (`NOTIFICATION_WM_GO_BACK_REQUEST`): it closes menus, the race, the reminders
@@ -176,7 +178,13 @@ A mate is on screen all day, so the app draws as little as it can.
   into the Android export through `addons/pocket_buddies_android/`. Its floating window is a
   foreground service, small and unfocusable, so the rest of the screen is click-through. The app
   tells it whether it is in front (`NOTIFICATION_APPLICATION_PAUSED` and `_RESUMED`), so the
-  mate is not there twice.
+  mate is not there twice. Out of sight on a phone the app pauses itself (one frame a second),
+  as the floating mate is native and goes on by itself. The plugin's Java methods are not in
+  `Object.has_method`; `AndroidBackground` asks `has_java_method` instead, and the AAR's
+  `consumer-rules.pro` keeps the `@UsedByGodot` annotations through the app's shrinking. With
+  `screen/immersive_mode` off the window starts below the status bar, so the plugin also gives
+  its place on the screen (`content_origin`), which the room and the Settings page add to the
+  button and scroll-bar places they log: `smoke.sh` taps those with adb, in screen pixels.
 - Desktop-only parts are created only when not inside: the tray icon, `FullscreenWatch`,
   `Perches` and the taskbar timer.
 
@@ -668,7 +676,7 @@ and uploads to no store. `GODOT_VERSION`, `GODOT_STATUS` and `GAME_NAME` must eq
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| `android` | ubuntu | Exports the APK as `build.yml` does. Then switches the Gradle build on for that one export (`sed` on the Android preset, put back with `git checkout`), installs Godot's Android build template (`/android`, ignored by git) and exports an `.aab`. Checks the bundle's manifest and its signature (`jarsigner -verify`). Signed with a throwaway key unless the `ANDROID_KEYSTORE_*` secrets are set. |
+| `android` | ubuntu | Exports the APK as `build.yml` does (the export installs Godot's Android build template, `/android`, ignored by git). Then switches the Gradle build on for that one export (`sed` on the Android preset, put back with `git checkout`) and exports an `.aab`. Checks the bundle's manifest and its signature (`jarsigner -verify`). Signed with a throwaway key unless the `ANDROID_KEYSTORE_*` secrets are set. |
 | `ios-project` | ubuntu | Exports the **iOS** preset. On Linux, Godot makes only the Xcode project. Uploads it as a `.tar.gz`. |
 | `ios` (needs `ios-project`) | macos-latest | `xcodebuild` builds the project for a real iPhone without signing and packs `…-ios-unsigned.ipa`. If `IOS_CERTIFICATE_P12_BASE64` and `IOS_PROVISIONING_PROFILE_BASE64` are set, it archives and exports a signed `.ipa` too (team, identifier and method come from the profile). Uploads the `.ipa` files, **then** tries the app on a simulated iPhone. |
 

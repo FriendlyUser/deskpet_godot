@@ -222,9 +222,11 @@ phone_report() {
 }
 
 # An emulated phone with no graphics card is slow, and Android sometimes offers to close an
-# app (often its own home screen) that is taking its time. Say "Wait", so the box is not in
-# the way of the next touch. There can be more than one box, one behind the other, and one can
-# take a moment to go, so this looks again until none is left.
+# app that is taking its time. For the app itself, say "Wait": the test needs it. For another
+# app (often the home screen), say "Close app": a wedged Pixel Launcher would otherwise put its
+# box up again every few seconds, over the file picker and the Back button. There can be more
+# than one box, one behind the other, and one can take a moment to go, so this looks again
+# until none is left.
 patience() {
   local round
   for round in 1 2 3 4; do
@@ -232,8 +234,13 @@ patience() {
     if ! adb shell cat /sdcard/ui.xml 2> /dev/null | grep -q "isn't responding"; then
       return 0
     fi
-    echo "(Android says something isn't responding: choosing Wait)"
-    tap_text "Wait" "wait-$1-$round" || true
+    if adb shell cat /sdcard/ui.xml 2> /dev/null | grep -q -F "Pocket Buddies"; then
+      echo "(Android says Pocket Buddies isn't responding: choosing Wait)"
+      tap_text "Wait" "wait-$1-$round" || true
+    else
+      echo "(Android says something isn't responding (not the app): choosing Close app)"
+      tap_text "Close app" "close-$1-$round" || true
+    fi
     sleep 3
   done
 }
@@ -363,12 +370,13 @@ in_front() {
   adb shell dumpsys window 2> /dev/null | tr -d '\r' | grep -m1 mCurrentFocus |
     sed -n -E 's/.*mCurrentFocus=Window\{[^ ]+ [^ ]+ ([^}]*)\}.*/\1/p'
 }
-# The window in front, if it is neither the app nor one of Android's "isn't responding" boxes:
+# The window in front, if it is neither the app, one of Android's "isn't responding" boxes, nor
+# the home screen (a launcher that comes back to the front is not the picker):
 # the file picker, which is Android's own.
 picker_in_front() {
   local window
   window=$(in_front)
-  if [ -n "$window" ] && ! echo "$window" | grep -q -F -e "$pkg" -e "Not Responding"; then
+  if [ -n "$window" ] && ! echo "$window" | grep -q -F -e "$pkg" -e "Not Responding" -e "launcher" -e "Launcher"; then
     echo "$window"
   fi
 }

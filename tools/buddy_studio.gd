@@ -120,9 +120,11 @@ func _log_buttons() -> void:
 		for scroller: ScrollContainer in find_children("*", "ScrollContainer", true, false):
 			scroller.get_v_scroll_bar().value_changed.connect(_log_buttons_soon)
 	var scale := get_window().content_scale_factor
+	# (The window may not start at the screen's top left: below the status bar on Android.)
+	var origin := AndroidBackground.screen_origin()
 	for button: Button in find_children("*", "Button", true, false):
 		if button.text != "" and button.is_visible_in_tree():
-			var press := (button.global_position + button.size / 2.0) * scale
+			var press := Vector2(origin) + (button.global_position + button.size / 2.0) * scale
 			Log.info("Settings button \"%s\" at %d,%d" % [button.text, press.x, press.y])
 	# Then (last, so the buttons above are all in the log by the time this is) the part of the
 	# page in sight, how long the whole page is, and the middle of its scroll bar's handle. The
@@ -133,12 +135,12 @@ func _log_buttons() -> void:
 			continue
 		var shown := scroller.get_global_rect()
 		var bar := scroller.get_v_scroll_bar()
-		var line := "Settings page shows %d to %d of %d" % [shown.position.y * scale, shown.end.y * scale, bar.max_value * scale]
+		var line := "Settings page shows %d to %d of %d" % [origin.y + shown.position.y * scale, origin.y + shown.end.y * scale, bar.max_value * scale]
 		if bar.visible and bar.max_value > bar.min_value:
 			# (The handle covers the part of the bar that the part in sight is of the whole page.)
 			var track := bar.get_global_rect()
 			var middle := (bar.value - bar.min_value + bar.page / 2.0) / (bar.max_value - bar.min_value)
-			var handle := Vector2(track.get_center().x, track.position.y + track.size.y * middle) * scale
+			var handle := Vector2(origin) + Vector2(track.get_center().x, track.position.y + track.size.y * middle) * scale
 			line += "; the handle of its scroll bar at %d,%d" % [handle.x, handle.y]
 		else:
 			line += "; no scroll bar"

@@ -5066,8 +5066,10 @@ class FakeAndroidPlugin:
 	var finished := false
 	var labels := ""
 	var config := ""
+	var origin := "0,0"
 	var calls: Array = []
 
+	func content_origin() -> String: return origin
 	func has_overlay_permission() -> bool: return overlay
 	func request_overlay_permission() -> void:
 		calls.append("asked for overlay")
@@ -5093,7 +5095,26 @@ class FakeAndroidPlugin:
 		visible = shown
 		calls.append("visible %s" % shown)
 	func move_to_background() -> void: moved = true
-	func finish_app() -> void: finished = true
+	func finish_app() -> void:
+		finished = true
+		running = false  # (the real one stops the overlay service too)
+
+
+## A stand-in that answers as Java does for a boolean: a whole number, 0 or 1 (see
+## [method AndroidBackground._yes]).
+class FakeNumberedAndroidPlugin:
+	var overlay := false
+	var notifications := false
+	var running := false
+
+	func has_overlay_permission() -> int: return 1 if overlay else 0
+	func has_notification_permission() -> int: return 1 if notifications else 0
+	func start_background_mate(_json: String) -> int:
+		if not overlay:
+			return 0
+		running = true
+		return 1
+	func is_background_mate_running() -> int: return 1 if running else 0
 
 
 func _test_android_background() -> void:
@@ -5113,6 +5134,15 @@ func _test_android_background() -> void:
 	AndroidBackground.fake = phone
 	_check(AndroidBackground.available() and not AndroidBackground.has_overlay_permission(),
 		"with the Android code, drawing over other apps is asked for first")
+	# The window starts below the status bar on Android (immersive mode off), so what is drawn
+	# in it is that much lower on the screen: where adb taps.
+	phone.origin = "0,136"
+	_check(AndroidBackground.screen_origin() == Vector2i(0, 136),
+		"the place of the window on the screen is asked of Android: below the status bar it is (0, 136)")
+	phone.origin = "not a place"
+	_check(AndroidBackground.screen_origin() == Vector2i.ZERO,
+		"and an answer that is no place gives (0, 0)")
+	phone.origin = "0,0"
 	_check(not AndroidBackground.start_mate({"name": "Kori"}) and not phone.running,
 		"the mate does not start without the user's permission")
 	AndroidBackground.request_overlay_permission()
@@ -5140,6 +5170,43 @@ func _test_android_background() -> void:
 		"Back with Float over apps on sends the app to the background, with the mate running")
 	phone.moved = false
 	app.free()
+	# Quitting for good on Android ends the app's task, and stops the floating mate with it.
+	phone.finished = false
+	AndroidBackground.start_mate(config)
+	_check(phone.running, "the floating mate runs before the app quits")
+	AndroidBackground.finish_app()
+	_check(phone.finished and not phone.running and not AndroidBackground.running,
+		"quitting for good ends the app's task on Android, and stops the floating mate")
+
+	# What Java gives back for a boolean is a whole number, 0 or 1, not true or false.
+	var numbered := FakeNumberedAndroidPlugin.new()
+	AndroidBackground.fake = numbered
+	_check(not AndroidBackground.has_overlay_permission() and not AndroidBackground.is_mate_running(),
+		"a boolean from Java, given as 0, is false")
+	numbered.overlay = true
+	numbered.notifications = true
+	_check(AndroidBackground.has_notification_permission() and AndroidBackground.start_mate({"name": "Kori"})
+		and AndroidBackground.running and AndroidBackground.is_mate_running(),
+		"and given as 1, it is true: the mate starts")
+	AndroidBackground.stop_mate()
+	AndroidBackground.fake = phone
+
+	# Coming back from Android's settings with the permission allowed carries on with what was
+	# asked for: the mate starts, and the app goes to the background.
+	var waiting := BuddyDesktopApp.new()
+	waiting.settings.persist = false
+	waiting.settings.background_mate = true
+	phone.overlay = false
+	phone.moved = false
+	var asked_before := phone.calls.count("asked for overlay")
+	_check(not waiting.start_background_mate(true, true) and waiting._asked_for_overlay
+		and phone.calls.count("asked for overlay") == asked_before + 1,
+		"without the permission, Float over apps opens Android's settings, and waits")
+	phone.overlay = true
+	waiting._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_check(phone.running and phone.moved and not waiting._asked_for_overlay,
+		"back with it allowed, the mate starts and the app goes to the background")
+	waiting.free()
 	# The switch is remembered between runs.
 	var remembered := AppSettings.new()
 	remembered.background_mate = true
@@ -5178,13 +5245,32 @@ func _test_android_background() -> void:
 	stage.free()
 	library.close_all()
 
+	# Out of sight the app stops ticking and drawing (the floating mate is native, and goes on
+	# by itself); in front again it starts. (The tree is paused and let go in this same call, so
+	# nothing of the tests waits in it.)
+	var fps_was := Engine.max_fps
+	BuddyDesktopApp.set_out_of_sight(self, true)
+	var slept: bool = paused and Engine.max_fps == 1
+	BuddyDesktopApp.set_out_of_sight(self, false)
+	Engine.max_fps = fps_was
+	_check(slept and not paused, "out of sight the app pauses, and comes back when it is in front again")
+	# And it is the phone's being out of sight that asks for it (a computer's app goes on).
+	var main_source := FileAccess.get_file_as_string("res://app/main.gd")
+	_check(main_source.contains("if Platform.is_mobile():\n\t\t\t\tset_out_of_sight(get_tree(), true)"),
+		"only on a phone is the app stopped when it goes out of sight")
+
 	AndroidBackground.fake = null
 	AndroidBackground.running = false
 	AndroidBackground.showing = false
+	_check(AndroidBackground.screen_origin() == Vector2i.ZERO,
+		"with no Android code, the window is taken to start at (0, 0)")
 
 
 func _test_mate_room() -> void:
 	print("The room's top bar")
+	_check(MateRoom.screen_place(Vector2(2, 3), 2.0, Vector2i(0, 136)) == Vector2(4, 142)
+		and MateRoom.screen_place(Vector2(2, 3), 2.0, Vector2i.ZERO) == Vector2(4, 6),
+		"a place on the screen is the window's own place, scaled, moved by the window's origin")
 	AndroidBackground.fake = FakeAndroidPlugin.new()  # (a phone's run, where Float over apps is there)
 	var room := MateRoom.new()
 	var root_window := Window.new()
@@ -5230,6 +5316,31 @@ func _test_mate_room() -> void:
 	for button: Button in [room._close, room._background, room._reminders, room._settings]:
 		rows[button.position.y] = true
 	_check(rows.size() == 1, "on a phone held the usual way they fit on one row")
+	# Settings stays in the top right corner, where the web check clicks it, whatever the window.
+	for shape: Vector2 in [Vector2(1280, 720), Vector2(412, 892)]:
+		room.size = shape
+		room._lay_out()
+		var rightmost := 0.0
+		for button: Button in room._buttons:
+			if button.visible:
+				rightmost = maxf(rightmost, button.position.x + button.size.x)
+		_check(is_equal_approx(room._settings.position.x + room._settings.size.x, rightmost),
+			"Settings is the right-most button of the room at %s" % shape)
+	# The place tests/web/browser_check.js clicks to open Settings (the top right corner).
+	room.size = Vector2(1280, 800)
+	room._lay_out()
+	_check(Rect2(room._settings.position, room._settings.size).has_point(Vector2(1280 - 53, 34)),
+		"the web check's click at 1227,34 lands on Settings: %s" % [Rect2(room._settings.position, room._settings.size)])
+	# On the web there is no Close button: a browser tab cannot be closed by the app.
+	Platform.browser_for_tests = true
+	var web_room := MateRoom.new()
+	root_window.add_child(web_room)
+	web_room.set_up()
+	web_room.size = Vector2(1280, 720)
+	web_room._lay_out()
+	_check(not web_room._close.visible, "on the web the room has no Close button")
+	Platform.browser_for_tests = null
+	web_room.free()
 	root_window.free()
 	AndroidBackground.fake = null
 
@@ -7021,6 +7132,23 @@ func _test_mobile_builds() -> void:
 		and FileAccess.file_exists("res://tools/android/build_plugin.sh")
 		and FileAccess.file_exists("res://android_plugin/build.gradle.kts"),
 		"and both Android workflows build it before exporting")
+	# Never --install-android-build-template on its own: Godot then opens the editor, which
+	# never exits (the Android job once hung until it was cancelled, 70 minutes later). It goes
+	# with the first export, which quits when it is done.
+	for workflow: String in ["res://.github/workflows/build.yml", "res://.github/workflows/mobile.yml"]:
+		var alone := PackedStringArray()
+		var together := 0
+		for line in FileAccess.get_file_as_string(workflow).split("\n"):
+			var command := line.strip_edges()
+			if command.begins_with("#"):
+				continue
+			if command.contains("--install-android-build-template"):
+				if command.contains("--export-"):
+					together += 1
+				else:
+					alone.append(command)
+		_check(alone.is_empty() and together > 0,
+			"%s installs the Android build template only with an export (never on its own, which would hang): %s" % [workflow.get_file(), alone])
 	var differing := PackedStringArray()
 	for key: String in ["GODOT_VERSION", "GODOT_STATUS", "GAME_NAME"]:
 		if _workflow_value(mobile, key) == "" or _workflow_value(mobile, key) != _workflow_value(build, key):
