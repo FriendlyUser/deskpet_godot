@@ -153,6 +153,8 @@ func _lay_out() -> void:
 	var y := keep_clear[1] + GAP
 	var row := TOUCH_HEIGHT + GAP
 	var scale := window.content_scale_factor if window != null else 1.0
+	# (The window may not start at the screen's top left: below the status bar on Android.)
+	var origin := AndroidBackground.screen_origin()
 	for button in _buttons:
 		if not button.visible:
 			continue
@@ -166,9 +168,17 @@ func _lay_out() -> void:
 		button.position = Vector2(maxf(x, left), y)
 		x -= GAP
 		# (With --verbose, for the automatic test on a phone: where to press, in screen pixels.)
-		var press := (button.position + button.size / 2.0) * scale
+		var press := screen_place(button.position + button.size / 2.0, scale, origin)
 		Log.info("Room %d x %d at scale %.2f; button \"%s\" at %d,%d" % [size.x, size.y, scale, button.text, press.x, press.y])
 	queue_redraw()
+
+
+## Where something at [param place] in the window is on the screen, in screen pixels: scaled by
+## the window's scale, and moved by the window's own [param origin] (below the status bar on
+## Android, when the app is not immersive). The try-out on a phone taps these with adb, which
+## works in screen pixels.
+static func screen_place(place: Vector2, scale: float, origin: Vector2i) -> Vector2:
+	return Vector2(origin) + place * scale
 
 
 func _draw() -> void:

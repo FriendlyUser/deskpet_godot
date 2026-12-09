@@ -181,7 +181,10 @@ A mate is on screen all day, so the app draws as little as it can.
   mate is not there twice. Out of sight on a phone the app pauses itself (one frame a second),
   as the floating mate is native and goes on by itself. The plugin's Java methods are not in
   `Object.has_method`; `AndroidBackground` asks `has_java_method` instead, and the AAR's
-  `consumer-rules.pro` keeps the `@UsedByGodot` annotations through the app's shrinking.
+  `consumer-rules.pro` keeps the `@UsedByGodot` annotations through the app's shrinking. With
+  `screen/immersive_mode` off the window starts below the status bar, so the plugin also gives
+  its place on the screen (`content_origin`), which the room and the Settings page add to the
+  button and scroll-bar places they log: `smoke.sh` taps those with adb, in screen pixels.
 - Desktop-only parts are created only when not inside: the tray icon, `FullscreenWatch`,
   `Perches` and the taskbar timer.
 

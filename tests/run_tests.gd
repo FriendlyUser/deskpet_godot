@@ -5066,8 +5066,10 @@ class FakeAndroidPlugin:
 	var finished := false
 	var labels := ""
 	var config := ""
+	var origin := "0,0"
 	var calls: Array = []
 
+	func content_origin() -> String: return origin
 	func has_overlay_permission() -> bool: return overlay
 	func request_overlay_permission() -> void:
 		calls.append("asked for overlay")
@@ -5132,6 +5134,15 @@ func _test_android_background() -> void:
 	AndroidBackground.fake = phone
 	_check(AndroidBackground.available() and not AndroidBackground.has_overlay_permission(),
 		"with the Android code, drawing over other apps is asked for first")
+	# The window starts below the status bar on Android (immersive mode off), so what is drawn
+	# in it is that much lower on the screen: where adb taps.
+	phone.origin = "0,136"
+	_check(AndroidBackground.screen_origin() == Vector2i(0, 136),
+		"the place of the window on the screen is asked of Android: below the status bar it is (0, 136)")
+	phone.origin = "not a place"
+	_check(AndroidBackground.screen_origin() == Vector2i.ZERO,
+		"and an answer that is no place gives (0, 0)")
+	phone.origin = "0,0"
 	_check(not AndroidBackground.start_mate({"name": "Kori"}) and not phone.running,
 		"the mate does not start without the user's permission")
 	AndroidBackground.request_overlay_permission()
@@ -5251,10 +5262,15 @@ func _test_android_background() -> void:
 	AndroidBackground.fake = null
 	AndroidBackground.running = false
 	AndroidBackground.showing = false
+	_check(AndroidBackground.screen_origin() == Vector2i.ZERO,
+		"with no Android code, the window is taken to start at (0, 0)")
 
 
 func _test_mate_room() -> void:
 	print("The room's top bar")
+	_check(MateRoom.screen_place(Vector2(2, 3), 2.0, Vector2i(0, 136)) == Vector2(4, 142)
+		and MateRoom.screen_place(Vector2(2, 3), 2.0, Vector2i.ZERO) == Vector2(4, 6),
+		"a place on the screen is the window's own place, scaled, moved by the window's origin")
 	AndroidBackground.fake = FakeAndroidPlugin.new()  # (a phone's run, where Float over apps is there)
 	var room := MateRoom.new()
 	var root_window := Window.new()

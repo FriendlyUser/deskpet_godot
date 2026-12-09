@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
@@ -34,6 +35,14 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 		// close the app's task even while no plugin method is being called.
 		private var activityRef: WeakReference<Activity>? = null
 
+		// The place of the app's window on the screen, in screen pixels (read on the UI thread,
+		// see measureOrigin). With screen/immersive_mode off Android puts the window below the
+		// status bar, and a tap at a button must add that: adb works in screen pixels.
+		@Volatile
+		private var originX = 0
+		@Volatile
+		private var originY = 0
+
 		/** Closes the app's task for good, if the activity is still there (from the service). */
 		@JvmStatic
 		fun finishActivity() {
@@ -50,11 +59,47 @@ class PocketBuddiesAndroidPlugin(godot: Godot?) : GodotPlugin(godot) {
 
 	override fun getPluginName(): String = "PocketBuddiesAndroid"
 
+	// On the UI thread, whenever the app comes back: its window may have moved (the status bar
+	// shown or hidden, the screen turned round).
+	override fun onMainResume() {
+		super.onMainResume()
+		measureOrigin()
+	}
+
+	// Reads where the app draws, on the screen. Only on the UI thread: the view tree is its own.
+	private fun measureOrigin() {
+		val activity = activity ?: return
+		val content = activity.findViewById<View>(android.R.id.content) ?: return
+		val at = IntArray(2)
+		content.getLocationOnScreen(at)
+		originX = at[0]
+		originY = at[1]
+	}
+
 	// The activity, remembered for the service to close the app with. Null while Godot has none.
 	private fun keepActivity(): Activity? {
 		val activity = activity ?: return null
 		activityRef = WeakReference(activity)
 		return activity
+	}
+
+	// ---- Where the window is --------------------------------------------------------------------
+
+	/**
+	 * The top left of the app's window on the screen, as "x,y" in screen pixels: (0,0) when the
+	 * app fills the screen (immersive, or a computer), and (0, the status bar's height) when
+	 * Android puts the window below the status bar. The places of buttons are logged with it,
+	 * for the try-out on a phone, which taps them with adb (screen pixels).
+	 */
+	@UsedByGodot
+	fun content_origin(): String {
+		val activity = keepActivity()
+		if (activity != null && originX == 0 && originY == 0) {
+			// Not read yet: read it on the UI thread, and answer with what is known (the next
+			// call, a moment later, has it).
+			activity.runOnUiThread { measureOrigin() }
+		}
+		return "$originX,$originY"
 	}
 
 	// ---- The user's permission ------------------------------------------------------------------

@@ -32,6 +32,12 @@
   project of its own, built before the export. The export and plugin steps have
   `timeout-minutes`, and a check in the suite fails if any workflow line runs the flag without
   an `--export-`.
+- **The Android try-out taps where the buttons really are.** With `screen/immersive_mode`
+  off, Android puts Godot's window below the status bar (136 pixels down on a 1080 x 2400
+  phone), but the room and the Settings page logged button and scroll-bar places from the
+  window's own top left, so `smoke.sh` tapped the status bar and every Settings step failed.
+  They now add the window's place on the screen, asked of the Android view
+  (`PocketBuddiesAndroid.content_origin`); it is (0, 0) on a computer or the web.
 - **The web check finds Settings again.** The room places Settings first from the right edge,
   so it is back in the top right corner where `tests/web/browser_check.js` clicks it, and the
   other buttons go to its left. On the web the Close button is hidden (a browser tab cannot be
@@ -40,10 +46,13 @@
   (`android_plugin/consumer-rules.pro`), as they are read by reflection at runtime.
 
 ### Checked
-- The headless suite on Windows with Godot 4.8 RC 2: **2264 checks, 0 failed**, run twice, with
+- The headless suite on Windows with Godot 4.8 RC 2: **2268 checks, 0 failed**, run twice, with
   nothing left at exit.
 - `android_plugin\gradlew.bat assembleRelease`: BUILD SUCCESSFUL.
 - The web check against a local Web export, in Chrome: **19 passed, 0 failed**.
+- On the emulator (1080 x 2400, the status bar 136 px), the room now logs Settings at 940,214
+  (it was 940,78) and the Settings page's Close at 971,218 (was 82), and a tap at 940,214 opens
+  Settings: the coordinates are screen pixels, as adb taps them.
 - The Android app on the `llo_test` emulator (Android 16, API 36, x86_64, 1080 x 2400 at
   420 dpi, 4 cores, 2 GB, software graphics, headless), with Kori's overlay pictures (32
   frames, 277 x 289 each) started through the app's own service, 60 s in each state (the mean of

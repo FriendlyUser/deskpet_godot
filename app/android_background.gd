@@ -62,6 +62,20 @@ static func available() -> bool:
 	return plugin() != null
 
 
+## Where the app's window is on the screen, in screen pixels: its top left. (0, 0) on a computer
+## and the web, and in an Android app that fills the screen (immersive). With
+## [code]screen/immersive_mode[/code] off, Android puts the window below the status bar (0, 136 on
+## a 1080 x 2400 phone), and what is drawn at a place in the window is that much lower on the
+## screen: what the try-out on a phone taps, as adb works in screen pixels.
+static func screen_origin() -> Vector2i:
+	var said: Variant = _ask("content_origin", [], "0,0")
+	if said is String:
+		var parts := (said as String).split(",")
+		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+			return Vector2i(parts[0].to_int(), parts[1].to_int())
+	return Vector2i.ZERO
+
+
 ## True for what Java gives back for a boolean: a bool, or a whole number (0 or 1).
 static func _yes(value: Variant) -> bool:
 	if value is bool:
