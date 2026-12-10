@@ -89,7 +89,7 @@ on:
 
 env:
   GODOT_VERSION: "4.8"
-  GODOT_STATUS: "rc2"
+  GODOT_STATUS: "rc3"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:
