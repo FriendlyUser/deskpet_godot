@@ -961,7 +961,10 @@ The iOS job then starts the app on a simulated iPhone, and fails if it does not 
 or does not show the room; the screenshot is in the run's `try-ios` artifact. The top of the
 workflow file says what each secret holds. Nothing is uploaded to a store from here. On Google
 Play the Android app is **Pocket Buddies: Virtual Pet**, `com.friendlyuser.pocketbuddies`; its
-name on the phone is "Pocket Buddies". Before the App Store takes the iOS app, change its
+name on the phone is "Pocket Buddies". To build, sign and publish it automatically to Google
+Play on a `v*` tag push or by hand (choosing a track and rollout), see
+`.github/workflows/google-play.yml` and [docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md). Before the
+App Store takes the iOS app, change its
 `com.example.buddystudiodesktop` to an identifier of your own, and the iOS preset's team
 (`XXXXXXXXXX`, a placeholder) to yours:
 [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md) > Builds.

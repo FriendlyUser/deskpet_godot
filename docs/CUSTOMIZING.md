@@ -300,6 +300,12 @@ templates (Editor > Manage Export Templates), then use Project > Export. Before 
   README's "Apps for phones, built by hand"). It signs with your Android key and your Apple
   certificate when the repository has them as secrets, and passes without them. If you rename
   the program, change `GAME_NAME` there too: the tests check that it matches `build.yml`.
+- **Google Play releases**: `.github/workflows/google-play.yml` tests, stamps a UTC `YYMMDDHH`
+  `versionCode`, builds and verifies the signed `.aab` and `.apk`, saves them in the run's
+  Artifacts, and uploads the bundle through `tools/android/publish_play.mjs` when
+  `PLAY_SERVICE_ACCOUNT_JSON` is set (automatic to `production` on `v*` tags, or any track and
+  staged rollout by hand; see [docs/GOOGLE_PLAY.md](GOOGLE_PLAY.md)). If you change the package
+  name or `GAME_NAME`, update `PACKAGE_NAME` and `GAME_NAME` there too.
 - **Automatic builds**: `.github/workflows/build.yml` tests and builds all five platforms on
   GitHub Actions on every push, and publishes a GitHub Release when you push a `v...` tag (see
   the README's "Automatic builds on GitHub"). If you rename the program, change `GAME_NAME` there
