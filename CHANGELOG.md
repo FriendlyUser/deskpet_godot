@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased: automated Google Play release pipeline
+
+### Added
+- **Google Play release workflow** (`.github/workflows/google-play.yml`, **Google Play release**):
+  on a `v*` tag push or by hand (**Actions > Google Play release > Run workflow**), runs the
+  headless test suite on Godot 4.8 stable, stamps `versionName` (from the input, tag or
+  `project.godot`) and a rising UTC `YYMMDDHH` `versionCode` (always above `export_presets.cfg`'s
+  baseline `version/code=5`, with an optional override), builds the Android plugin and signed
+  `.apk` and `.aab` with the repository's upload key (`ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), verifies the manifest (`aapt2`) and bundle
+  signature (`jarsigner -verify`), uploads the signed release artifact for 30 days, and publishes
+  `com.friendlyuser.pocketbuddies` to Google Play (`internal`, `alpha`, `beta` or `production`,
+  with optional staged rollout and "What's new" notes) when `PLAY_SERVICE_ACCOUNT_JSON` is set.
+  Without `PLAY_SERVICE_ACCOUNT_JSON` the run still passes and leaves the signed `.aab` ready in
+  the run's Artifacts.
+- **Zero-dependency Play Developer API v3 publisher** (`tools/android/publish_play.mjs`): signs
+  an RS256 service-account JWT with Node's built-in `node:crypto`, exchanges it for an OAuth2
+  token, uploads the `.aab` through `androidpublisher/v3` (`edits`, `bundles`, `tracks`,
+  `commit`, cleaning up the open edit on error), accepts raw or base64 `PLAY_SERVICE_ACCOUNT_JSON`
+  or `--service-account-file`, and has an offline `--dry-run` mode.
+- **Google Play release guide** (`docs/GOOGLE_PLAY.md`, linked from `README.md` and
+  `docs/CUSTOMIZING.md`), covering the one-time `PLAY_SERVICE_ACCOUNT_JSON` setup, tag and manual
+  releases, staged rollouts and command-line uploads, plus 8 new checks in `tests/run_tests.gd`.
+
+### Checked
+- On Windows with Godot 4.8 stable and Node 24:
+  - `godot --headless --import` and `godot --headless -s tests/run_tests.gd`: **2276 checks,
+    0 failed**, including the workflow invariant checks and live `publish_play.mjs --dry-run`
+    RS256 JWT signing and invalid-input checks, with nothing left at exit.
+
 ## Unreleased: the Android mate's battery use, measured, and a bridge that really reaches it
 
 ### Fixed

@@ -169,6 +169,7 @@ func _initialize() -> void:
 	_test_sounds_folder()
 	_test_godot_48()
 	_test_mobile_builds()
+	_test_google_play_release()
 	_test_achievements()
 	_test_features()
 	_test_petting_and_treats()
@@ -7135,7 +7136,7 @@ func _test_mobile_builds() -> void:
 	# Never --install-android-build-template on its own: Godot then opens the editor, which
 	# never exits (the Android job once hung until it was cancelled, 70 minutes later). It goes
 	# with the first export, which quits when it is done.
-	for workflow: String in ["res://.github/workflows/build.yml", "res://.github/workflows/mobile.yml"]:
+	for workflow: String in ["res://.github/workflows/build.yml", "res://.github/workflows/mobile.yml", "res://.github/workflows/google-play.yml"]:
 		var alone := PackedStringArray()
 		var together := 0
 		for line in FileAccess.get_file_as_string(workflow).split("\n"):
@@ -7181,6 +7182,133 @@ func _test_mobile_builds() -> void:
 		and try_script.contains("--need-room") and try_script.contains("FAIL  the app is not running")
 		and try_script.count("failed=1") == 2 and try_script.strip_edges().ends_with("exit $failed"),
 		"the iOS app is uploaded, and then that very build is tried on a simulated iPhone: it has to stay running, and to show the room")
+
+
+## Checks the Google Play release workflow (.github/workflows/google-play.yml), its guide
+## (docs/GOOGLE_PLAY.md) and the zero-dependency Play Developer API publisher
+## (tools/android/publish_play.mjs).
+func _test_google_play_release() -> void:
+	print("Google Play release")
+	var workflow_path := "res://.github/workflows/google-play.yml"
+	var script_path := "res://tools/android/publish_play.mjs"
+	var guide_path := "res://docs/GOOGLE_PLAY.md"
+	_check(FileAccess.file_exists(workflow_path) and FileAccess.file_exists(script_path) and FileAccess.file_exists(guide_path),
+		"the Google Play release workflow, its publisher script and its guide are all there")
+	var play := FileAccess.get_file_as_string(workflow_path)
+	var build := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	var android_package := ""
+	for section in presets.get_sections():
+		if str(presets.get_value(section, "name", "")) == "Android":
+			android_package = str(presets.get_value(section + ".options", "package/unique_name", ""))
+	var differing := PackedStringArray()
+	for key: String in ["GODOT_VERSION", "GODOT_STATUS", "GAME_NAME"]:
+		if _workflow_value(play, key) == "" or _workflow_value(play, key) != _workflow_value(build, key):
+			differing.append(key)
+	_check(differing.is_empty() and android_package != "" and _workflow_value(play, "PACKAGE_NAME") == android_package,
+		"uses the same Godot and game name as build.yml, and the Android preset's package (%s): %s"
+		% [android_package, differing])
+	_check(_workflow_triggers(play) == PackedStringArray(["push", "workflow_dispatch"])
+		and play.contains("tags: [\"v*\"]")
+		and play.contains("options: [internal, alpha, beta, production]")
+		and not play.contains("cancel-in-progress: true"),
+		"runs on v* tags and by hand (with internal, alpha, beta and production tracks), and never cancels an upload mid-commit")
+	var secret_ifs := PackedStringArray()
+	for line in play.split("\n"):
+		var text := line.strip_edges()
+		if text.begins_with("if:") and text.contains("secrets."):
+			secret_ifs.append(text)
+	var to_bundle := "s|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\\ngradle_build/export_format=1|"
+	var saved_artifact := play.find("- name: Upload the signed release")
+	var published := play.find("- name: Publish to Google Play")
+	_check(secret_ifs.is_empty()
+		and play.contains("godot --headless -s tests/run_tests.gd")
+		and play.contains("needs: check")
+		and play.contains("tools/android/build_plugin.sh")
+		and play.contains(to_bundle)
+		and play.contains("jarsigner -verify")
+		and saved_artifact != -1 and published > saved_artifact
+		and play.contains("node tools/android/publish_play.mjs"),
+		"runs the test suite first, builds the plugin and signed bundle, saves the artifact before talking to Google Play, and never puts secrets in if:")
+
+	# Exercise publish_play.mjs offline with a throwaway RSA-2048 key and a dummy ZIP-header bundle.
+	var node_out := []
+	var has_node := OS.execute("node", PackedStringArray(["--version"]), node_out, true) == 0
+	if has_node:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SCRATCH))
+		var aab_rel := SCRATCH.path_join("dummy_bundle.aab")
+		var key_rel := SCRATCH.path_join("dummy_service_account.json")
+		var aab_abs := ProjectSettings.globalize_path(aab_rel)
+		var key_abs := ProjectSettings.globalize_path(key_rel)
+		var script_abs := ProjectSettings.globalize_path(script_path)
+		var zip_bytes := PackedByteArray([0x50, 0x4b, 0x03, 0x04])
+		var padding := PackedByteArray()
+		padding.resize(2048)
+		zip_bytes.append_array(padding)
+		var f_aab := FileAccess.open(aab_rel, FileAccess.WRITE)
+		f_aab.store_buffer(zip_bytes)
+		f_aab.close()
+		var pem := Crypto.new().generate_rsa(2048).save_to_string()
+		var sa_json := JSON.stringify({
+			"client_email": "play-ci@pocket-buddies.iam.gserviceaccount.com",
+			"private_key": pem,
+			"token_uri": "https://oauth2.googleapis.com/token"
+		})
+		var f_key := FileAccess.open(key_rel, FileAccess.WRITE)
+		f_key.store_string(sa_json)
+		f_key.close()
+
+		var dry_out := []
+		var dry_code := OS.execute("node", PackedStringArray([
+			script_abs, aab_abs, "26122914", "production",
+			"--service-account-file", key_abs,
+			"--rollout", "0.25",
+			"--notes", "Faster floating mate and battery fixes.",
+			"--dry-run"
+		]), dry_out, true)
+		var dry_text := "\n".join(PackedStringArray(dry_out))
+		_check(dry_code == 0
+			and dry_text.contains(android_package)
+			and dry_text.contains("versionCode 26122914")
+			and dry_text.contains("\"production\" at 25% rollout")
+			and dry_text.contains("notes 39 chars"),
+			"publish_play.mjs --dry-run validates the bundle, signs an RS256 JWT and formats a staged production rollout: %s"
+			% [dry_text.strip_edges()])
+
+		OS.set_environment("PLAY_SERVICE_ACCOUNT_JSON", Marshalls.utf8_to_base64(sa_json))
+		var b64_out := []
+		var b64_code := OS.execute("node", PackedStringArray([
+			script_abs, aab_abs, "26122915", "internal", "--draft", "--dry-run"
+		]), b64_out, true)
+		OS.unset_environment("PLAY_SERVICE_ACCOUNT_JSON")
+		var b64_text := "\n".join(PackedStringArray(b64_out))
+		_check(b64_code == 0
+			and b64_text.contains("\"internal\" as draft")
+			and b64_text.contains("play-ci@pocket-buddies.iam.gserviceaccount.com"),
+			"publish_play.mjs also accepts base64 PLAY_SERVICE_ACCOUNT_JSON and --draft: %s"
+			% [b64_text.strip_edges()])
+
+		var bad_track_out := []
+		var bad_track_code := OS.execute("node", PackedStringArray([
+			script_abs, aab_abs, "26122914", "canary",
+			"--service-account-file", key_abs, "--dry-run"
+		]), bad_track_out, true)
+		var bad_rollout_out := []
+		var bad_rollout_code := OS.execute("node", PackedStringArray([
+			script_abs, aab_abs, "26122914", "production",
+			"--service-account-file", key_abs, "--rollout", "1.5", "--dry-run"
+		]), bad_rollout_out, true)
+		var bad_code_out := []
+		var bad_code_exit := OS.execute("node", PackedStringArray([
+			script_abs, aab_abs, "0", "production",
+			"--service-account-file", key_abs, "--dry-run"
+		]), bad_code_out, true)
+		_check(bad_track_code == 2 and bad_rollout_code == 2 and bad_code_exit == 2,
+			"publish_play.mjs refuses an unknown track (%d), a rollout above 1 (%d) and a zero versionCode (%d)"
+			% [bad_track_code, bad_rollout_code, bad_code_exit])
+		DirAccess.remove_absolute(aab_abs)
+		DirAccess.remove_absolute(key_abs)
 
 
 ## What a GitHub workflow's text gives [param key] (one of its "env" values), or "".

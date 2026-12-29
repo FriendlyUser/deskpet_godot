@@ -1,0 +1,365 @@
+# ============================================================================================
+#  GOOGLE PLAY RELEASE: builds, signs, verifies and publishes the Android App Bundle (.aab)
+#  for "Pocket Buddies: Virtual Pet" (com.friendlyuser.pocketbuddies) to Google Play.
+# ============================================================================================
+#
+#  Two ways to run it
+#    1. Push a version tag (for example v1.5.1): tests the project, builds and signs the
+#       bundle, saves it in the run's Artifacts, and publishes straight to Google Play's
+#       "production" track at 100% (alongside build.yml's GitHub Release).
+#    2. Actions tab > Google Play release > Run workflow: pick the Google Play track
+#       (internal, alpha, beta or production), an optional staged rollout (0..1), optional
+#       "What's new" release notes, an optional version override or character subset, or
+#       untick "publish" to build a signed bundle without uploading it.
+#
+#  Versioning
+#    - versionName: inputs.version_name, or the tag without its leading "v", or
+#      application/config/version from project.godot.
+#    - versionCode: inputs.version_code, or the UTC date and hour as YYMMDDHH (for example
+#      26122914), which increases every hour and is always higher than export_presets.cfg's
+#      baseline version/code. Google Play requires each upload's versionCode to exceed every
+#      earlier one.
+#
+#  Repository secrets (Settings > Secrets and variables > Actions)
+#    Required for signing (Google Play only accepts a bundle signed with your upload key):
+#      ANDROID_KEYSTORE_BASE64    your upload keystore (.jks or .p12), base64-encoded
+#      ANDROID_KEYSTORE_PASSWORD  the keystore / key password
+#      ANDROID_KEY_ALIAS          the key alias (defaults to "upload" if unset)
+#
+#    Optional, to enable automatic upload through the Google Play Developer API:
+#      PLAY_SERVICE_ACCOUNT_JSON  the Google Cloud service-account JSON key granted Release
+#                                 manager access in Google Play Console (raw JSON or base64)
+#    Without PLAY_SERVICE_ACCOUNT_JSON the workflow still passes and leaves the signed,
+#    verified .aab, .apk and version.txt in the run's Artifacts (kept for 30 days) for manual
+#    Play Console upload. See docs/GOOGLE_PLAY.md for the one-time setup.
+#
+#  GODOT_VERSION, GODOT_STATUS and GAME_NAME below are the same as in build.yml and
+#  mobile.yml, and the tests check that they stay so.
+# ============================================================================================
+name: Google Play release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Version people see, such as 1.5.1 (empty: the v-tag, or project.godot's version)"
+        required: false
+        default: ""
+      version_code:
+        description: "Build number; must exceed every earlier upload (empty: UTC date and hour YYMMDDHH)"
+        required: false
+        default: ""
+      track:
+        description: "Google Play track to publish to"
+        required: true
+        default: production
+        type: choice
+        options: [internal, alpha, beta, production]
+      rollout:
+        description: "Share of users for a staged rollout, 0..1 (1 = everyone)"
+        required: false
+        default: "1"
+      release_notes:
+        description: "What's new on Google Play (en-US, up to 500 characters; optional)"
+        required: false
+        default: ""
+      characters:
+        description: "Characters to ship, by folder name (for example: kori lark). Empty ships them all."
+        required: false
+        default: ""
+      publish:
+        description: "Upload the signed bundle to Google Play when PLAY_SERVICE_ACCOUNT_JSON is set"
+        required: false
+        default: true
+        type: boolean
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_STATUS: "stable"
+  GAME_NAME: "BuddyStudioDesktop"
+  PACKAGE_NAME: "com.friendlyuser.pocketbuddies"
+
+permissions:
+  contents: read
+
+# (No cancel-in-progress here: never cut off a Google Play upload mid-commit.)
+
+jobs:
+  check:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "false"
+
+      - name: Import the project
+        run: godot --headless --import
+
+      - name: Run the tests
+        shell: bash
+        run: |
+          godot --headless -s tests/run_tests.gd 2>&1 | tee tests.log
+          if grep -E "leaked at exit|still in use at exit" tests.log; then
+            echo "::error::The tests left something behind when Godot shut down (above); run them with --verbose to see what."
+            exit 1
+          fi
+
+  release:
+    name: Signed bundle and Google Play upload
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          status: ${{ env.GODOT_STATUS }}
+          templates: "true"
+
+      # Godot looks in its editor settings for the Android SDK and Java, which the runner has.
+      - name: Point Godot at the Android SDK
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.config/godot
+          {
+            echo '[gd_resource type="EditorSettings" format=3]'
+            echo
+            echo '[resource]'
+            echo "export/android/android_sdk_path = \"$ANDROID_HOME\""
+            echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+          } > ~/.config/godot/editor_settings-$(echo "$GODOT_VERSION" | cut -d. -f1,2).tres
+          ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms" | head -30
+
+      - name: Choose the version
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          NAME_INPUT: ${{ inputs.version_name }}
+          CODE_INPUT: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          project_version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot | head -1)
+          preset_floor=$(sed -n 's/^version\/code=\([0-9][0-9]*\)$/\1/p' export_presets.cfg | head -1)
+          tag_version="${TAG#v}"
+          name="${NAME_INPUT:-${tag_version:-$project_version}}"
+          code="${CODE_INPUT:-$(date -u +%y%m%d%H)}"
+          if [[ -z "$name" ]]; then
+            echo "::error::Could not work out a versionName"
+            exit 1
+          fi
+          if [[ ! "$code" =~ ^[1-9][0-9]*$ ]] || (( code > 2100000000 )); then
+            echo "::error::version_code must be a whole number up to 2100000000, got '$code'"
+            exit 1
+          fi
+          if [[ -n "$preset_floor" ]] && (( code <= preset_floor )); then
+            echo "::error::version_code ($code) must be higher than export_presets.cfg's baseline ($preset_floor)"
+            exit 1
+          fi
+          {
+            echo "name=$name"
+            echo "code=$code"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing $PACKAGE_NAME version $name (versionCode $code)"
+
+      # Google Play only accepts a bundle signed with the upload key registered in Play Console.
+      - name: Require the upload signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Set ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD in the repository's Actions secrets (see docs/GOOGLE_PLAY.md)."
+            exit 1
+          fi
+          alias_name="${KEY_ALIAS:-upload}"
+          keystore="$RUNNER_TEMP/pocketbuddies-upload.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$keystore"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$alias_name"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Signing with the repository's upload key (alias: $alias_name)"
+
+      - name: Choose the characters to ship
+        if: inputs.characters != ''
+        env:
+          CHARACTERS: ${{ inputs.characters }}
+        run: python3 tools/choose_characters.py $CHARACTERS
+
+      - name: Import the project
+        run: godot --headless --import
+
+      - name: Build the Android plugin
+        timeout-minutes: 10
+        run: bash tools/android/build_plugin.sh
+
+      - name: Check the notification library is what its source gives
+        run: bash native/phone_notify/build.sh --check
+
+      - name: Export and verify the signed APK and Google Play bundle
+        timeout-minutes: 30
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/android dist
+          apk_out="build/android/PocketBuddies.apk"
+          aab_out="build/android/PocketBuddies.aab"
+          release_apk="dist/PocketBuddies-$VERSION_NAME-$VERSION_CODE.apk"
+          release_aab="dist/PocketBuddies-$VERSION_NAME-$VERSION_CODE.aab"
+
+          # Stamp the chosen versionCode and versionName into the Android preset for both exports.
+          sed -i "s|^version/code=.*|version/code=$VERSION_CODE|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"$VERSION_NAME\"|" export_presets.cfg
+          grep -n '^version/' export_presets.cfg
+
+          # First export installs the Gradle Android build template alongside building the APK
+          # (never run --install-android-build-template on its own, which opens the editor and hangs).
+          godot --headless --install-android-build-template --export-release "Android" "$apk_out" > export-apk.log 2>&1 \
+            || { tail -120 export-apk.log; git checkout export_presets.cfg; echo "::error::The Android APK could not be built"; exit 1; }
+          grep -v "^ADDING: " export-apk.log | tail -25
+          if [[ ! -s "$apk_out" ]]; then
+            git checkout export_presets.cfg
+            echo "::error::The Android export did not produce $apk_out"
+            exit 1
+          fi
+
+          # Check the APK's package name, versionCode, versionName and notification declarations.
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          badging=$("$aapt2" dump badging "$apk_out" | head -5)
+          echo "$badging"
+          for wanted in "name='$PACKAGE_NAME'" "versionCode='$VERSION_CODE'" "versionName='$VERSION_NAME'"; do
+            if ! grep -q -F "$wanted" <<< "$badging"; then
+              git checkout export_presets.cfg
+              echo "::error::The exported manifest did not carry $wanted"
+              exit 1
+            fi
+          done
+          "$aapt2" dump xmltree "$apk_out" --file AndroidManifest.xml > manifest.txt
+          for wanted in com.friendlyuser.buddynotify.NotifyReceiver com.friendlyuser.buddynotify.NotifyStart android.permission.POST_NOTIFICATIONS; do
+            if ! grep -q -F "$wanted" manifest.txt; then
+              git checkout export_presets.cfg
+              echo "::error::The app's manifest does not have $wanted"
+              exit 1
+            fi
+          done
+
+          # Switch the same Android preset to export an App Bundle (.aab) for Google Play.
+          sed -i 's|^gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=true\ngradle_build/export_format=1|' export_presets.cfg
+          grep -n '^gradle_build/' export_presets.cfg
+          godot --headless --export-release "Android" "$aab_out" > export-aab.log 2>&1 \
+            || { tail -80 export-aab.log; git checkout export_presets.cfg; echo "::error::The Google Play bundle could not be built"; exit 1; }
+          grep -v "^ADDING: " export-aab.log | tail -25
+          git checkout export_presets.cfg
+
+          if [[ ! -s "$aab_out" ]]; then
+            echo "::error::The Gradle build did not produce $aab_out"
+            exit 1
+          fi
+          unzip -l "$aab_out" | grep -q "base/manifest/AndroidManifest.xml" \
+            || { echo "::error::$aab_out is not an Android App Bundle"; exit 1; }
+          jarsigner -verify "$aab_out" > jarsigner.log 2>&1 || true
+          grep -q "jar verified" jarsigner.log \
+            || { tail -40 jarsigner.log; echo "::error::The Google Play bundle is not signed"; exit 1; }
+
+          cp "$aab_out" "$release_aab"
+          cp "$apk_out" "$release_apk"
+          printf 'package=%s\nversionName=%s\nversionCode=%s\ncommit=%s\n' \
+            "$PACKAGE_NAME" "$VERSION_NAME" "$VERSION_CODE" "$GITHUB_SHA" > dist/version.txt
+          ls -la dist
+
+      # Uploaded before talking to Google Play so the signed bundle is kept even if a Play
+      # Console setting or track rule rejects the API call.
+      - name: Upload the signed release
+        uses: actions/upload-artifact@v7
+        with:
+          name: PocketBuddies-google-play-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish to Google Play
+        id: play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          TRACK: ${{ inputs.track || 'production' }}
+          ROLLOUT: ${{ inputs.rollout || '1' }}
+          RELEASE_NOTES: ${{ inputs.release_notes || '' }}
+          WANT_PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+        run: |
+          set -euo pipefail
+          aab="dist/PocketBuddies-$VERSION_NAME-$VERSION_CODE.aab"
+          if [[ "$WANT_PUBLISH" != "true" ]]; then
+            echo "Publishing was unticked for this run; the signed bundle is in the run's Artifacts."
+            echo "status=skipped_by_input" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "PLAY_SERVICE_ACCOUNT_JSON is not set: the signed bundle is in the run's Artifacts for manual Play Console upload (see docs/GOOGLE_PLAY.md)."
+            echo "status=no_service_account" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          extra=()
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            extra+=(--notes "$RELEASE_NOTES")
+          fi
+          node tools/android/publish_play.mjs "$aab" "$VERSION_CODE" "$TRACK" \
+            --package "$PACKAGE_NAME" --rollout "$ROLLOUT" "${extra[@]}"
+          echo "status=published" >> "$GITHUB_OUTPUT"
+
+      - name: Say what was made
+        if: always()
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          TRACK: ${{ inputs.track || 'production' }}
+          ROLLOUT: ${{ inputs.rollout || '1' }}
+          PLAY_STATUS: ${{ steps.play.outputs.status || 'not_run' }}
+        run: |
+          {
+            echo "### Google Play release (\`$PACKAGE_NAME\`)"
+            echo
+            echo "- **Version**: \`$VERSION_NAME\` (\`versionCode\` \`$VERSION_CODE\`)"
+            echo "- **Track**: \`$TRACK\` (rollout \`$ROLLOUT\`)"
+            echo
+            if [[ -d dist ]]; then
+              echo "| File | Size |"
+              echo "| --- | --- |"
+              for file in dist/*; do
+                [[ -e "$file" ]] || continue
+                echo "| \`$(basename "$file")\` | $(du -h "$file" | cut -f1) |"
+              done
+              echo
+            fi
+            case "$PLAY_STATUS" in
+              published)
+                echo "Published to Google Play on the **$TRACK** track." ;;
+              no_service_account)
+                echo "\`PLAY_SERVICE_ACCOUNT_JSON\` is not set yet. Download the signed \`.aab\` from this run's Artifacts to upload in Play Console, or add \`PLAY_SERVICE_ACCOUNT_JSON\` for automatic uploads (see \`docs/GOOGLE_PLAY.md\`)." ;;
+              skipped_by_input)
+                echo "Upload to Google Play was left unticked; the signed \`.aab\` and \`.apk\` are in this run's Artifacts." ;;
+              *)
+                echo "Google Play upload did not complete (status: \`$PLAY_STATUS\`). If the bundle step succeeded, the signed \`.aab\` is saved in this run's Artifacts." ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
