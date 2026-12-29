@@ -168,6 +168,7 @@ func _initialize() -> void:
 	_test_custom_colours()
 	_test_sounds_folder()
 	_test_godot_48()
+	_test_godot_49()
 	_test_mobile_builds()
 	_test_achievements()
 	_test_features()
@@ -7205,6 +7206,68 @@ func _workflow_triggers(text: String) -> PackedStringArray:
 				and line.strip_edges().ends_with(":"):
 			found.append(line.strip_edges().trim_suffix(":"))
 	return found
+
+
+## Catches any error Godot logs while a script is compiled afresh (see [method _test_godot_49]):
+## [ScriptErrorCounter] only counts run-time script errors, not engine errors from the GDScript
+## compiler itself (such as Godot 4.9 dev 1's "GDScript bug: Encountered nested Array type").
+class ScriptCompileWatcher extends Logger:
+	var current := ""
+	var problems := PackedStringArray()
+	var _lock := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		_lock.lock()
+		var detail := rationale if rationale != "" else code
+		var entry := "%s: %s" % [current, detail]
+		if not problems.has(entry):
+			problems.append(entry)
+		_lock.unlock()
+
+
+## Appends every `.gd` file under [param folder] to [param out], skipping hidden folders, folders
+## Godot ignores (`.gdignore`), and this test runner itself (which is already running).
+func _collect_project_scripts(folder: String, out: PackedStringArray) -> void:
+	for sub in DirAccess.get_directories_at(folder):
+		if sub.begins_with("."):
+			continue
+		var child := folder.path_join(sub)
+		if FileAccess.file_exists(child.path_join(".gdignore")):
+			continue
+		_collect_project_scripts(child, out)
+	for name in DirAccess.get_files_at(folder):
+		var path := folder.path_join(name)
+		if name.ends_with(".gd") and path != "res://tests/run_tests.gd":
+			out.append(path)
+
+
+## Godot 4.9 makes new projects draw on a thread of their own ("Separate"). The engine's default,
+## which this project keeps by leaving the setting out, is still "Safe" (1), and that is what the
+## app is tested with: its windows, click-through and Android overlay all draw from the main
+## thread. If a later Godot changes the default, this fails, and the change can be made on purpose.
+## Every script in the project is also compiled afresh with a logger attached, so an error in
+## Godot's GDScript compiler (such as 4.9 dev 1's nested-Array check on `for x: Array[T] in [...]`)
+## fails the suite instead of going past as a line in the log.
+func _test_godot_49() -> void:
+	print("Godot 4.9")
+	_check(int(ProjectSettings.get_setting("rendering/driver/threads/thread_model")) == 1,
+		"the app draws on the main thread (thread model Safe), not on a thread of its own: %s"
+		% [ProjectSettings.get_setting("rendering/driver/threads/thread_model")])
+	var scripts := PackedStringArray()
+	_collect_project_scripts("res://", scripts)
+	var watcher := ScriptCompileWatcher.new()
+	OS.add_logger(watcher)
+	for path in scripts:
+		watcher.current = path
+		if ResourceLoader.load(path, "GDScript", ResourceLoader.CACHE_MODE_IGNORE) == null:
+			watcher.problems.append("%s: could not load" % path)
+	OS.remove_logger(watcher)
+	_check(scripts.size() >= 100 and watcher.problems.is_empty(),
+		"every script in the project (%d) compiles cleanly with no GDScript error: %s"
+		% [scripts.size(), watcher.problems])
 
 
 func _test_godot_48() -> void:

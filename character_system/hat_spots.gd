@@ -427,8 +427,8 @@ class Rule:
 	func blanked(found: PackedVector3Array) -> PackedVector3Array:
 		var out := found.duplicate()
 		var n := found.size() >> 1
-		for ranges: Array[Vector2i] in [hide, hold, turn]:
-			for each in ranges:
+		for ranges: Array in [hide, hold, turn]:
+			for each: Vector2i in ranges:
 				for i in range(maxi(0, each.x), mini(n - 1, each.y) + 1):
 					out[2 * i] = Vector3(NAN, NAN, NAN)
 					out[2 * i + 1] = Vector3(NAN, NAN, NAN)

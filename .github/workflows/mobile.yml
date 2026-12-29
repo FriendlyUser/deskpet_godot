@@ -79,8 +79,8 @@ on:
         default: ""
 
 env:
-  GODOT_VERSION: "4.8"
-  GODOT_STATUS: "stable"
+  GODOT_VERSION: "4.9"
+  GODOT_STATUS: "dev1"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:

@@ -8,7 +8,7 @@
 Make your own desktop buddy. A buddy lives on the desktop: it stands on the taskbar, wanders
 about, sits, naps, can be picked up and thrown, and breaks into dance moves on its own or
 whenever it is asked. With more than one on the desktop they bump into each other and meet up
-to dance together, and each can remind you, now and then, to take a break. This toolkit is the whole thing, in plain GDScript for Godot 4.8, plus
+to dance together, and each can remind you, now and then, to take a break. This toolkit is the whole thing, in plain GDScript for Godot 4.9, plus
 everything needed to make, change, brand and ship buddies of your own:
 
 - **A clean Settings page**: the switches, where your characters are saved (with a button that
@@ -505,9 +505,11 @@ made without it. See "Which buddies a build ships with" in
 
 ## Running it
 
-1. Install [Godot 4.8](https://godotengine.org/download) (the standard version; the .NET
-   version is not needed). The project is written for Godot 4.8, for now its release candidate
-   (4.8 RC 2, from [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.8-rc2)).
+1. Install Godot 4.9 (the standard version; the .NET version is not needed). The project is
+   written for Godot 4.9, for now its first development snapshot (4.9 dev 1, from
+   [godot-builds](https://github.com/godotengine/godot-builds/releases/tag/4.9-dev1)). A dev
+   snapshot is not for releases: `main` stays on [Godot 4.8](https://godotengine.org/download)
+   stable until 4.9 is further along.
 2. In Godot's Project Manager choose **Import**, pick the `project.godot` file in this folder,
    and open the project. The first time, Godot spends a few seconds importing it.
 3. **Let the game out of the editor (once).** Godot normally shows a running game inside the

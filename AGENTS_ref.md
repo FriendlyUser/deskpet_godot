@@ -10,8 +10,8 @@ each change, with measurements, are in [CHANGELOG.md](CHANGELOG.md).
 
 The rules that matter most:
 
-- The project is made with Godot 4.8 RC 2. Run `godot --headless --import` once before anything
-  else.
+- The project is made with Godot 4.9 dev 1 (on this branch; `main` is on 4.8 stable). Run
+  `godot --headless --import` once before anything else.
 - Every fix and feature comes with checks, each shown to fail without the change. Before a
   change is done, run the headless suite (`godot --headless -s tests/run_tests.gd`) and the
   desktop tour under Xvfb, alone and with `--fresh`. Nothing may print "leaked at exit".

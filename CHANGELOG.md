@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased: Godot 4.9 dev 1
+
+### Changed
+- **Godot 4.9 dev 1** (`4.9.dev1.official.1d0a6fe97`), on the `godot-4.9-dev` branch ahead of
+  4.9 while `main` stays on 4.8 stable: `project.godot` (`config/features`), both GitHub
+  workflows (`GODOT_VERSION: "4.9"`, `GODOT_STATUS: "dev1"`), and the README and handoff notes.
+  Godot 4.9's separate drawing thread is written into new projects only; the engine's default
+  remains `Safe` (main-thread drawing), and a new check in `_test_godot_49` fails if a later
+  snapshot ever changes that.
+
+### Fixed
+- **No GDScript compiler error on Godot 4.9 dev 1** (`character_system/hat_spots.gd`). Godot 4.9
+  dev 1 passes a `for` loop variable's type into `update_array_literal_element_type` when the
+  loop walks an array literal; `for ranges: Array[Vector2i] in [hide, hold, turn]:` hit the
+  compiler's nested-Array guard (`ERROR: GDScript bug (please report): Encountered nested Array
+  type.`) on every import and start. Typing the outer loop as `Array` and the inner element as
+  `Vector2i` keeps the element type checked without triggering the compiler bug, and
+  `_test_godot_49` now compiles every script in the project with a logger attached so any future
+  compiler error fails the suite.
+
+### Checked
+- On Windows with Godot 4.9 dev 1 (`4.9.dev1.official.1d0a6fe97`):
+  - `godot --headless --import` and `godot --headless -s tests/run_tests.gd`: **2270 checks,
+    0 failed**, no script or GDScript compiler errors, and nothing left at exit.
+  - `godot --headless -s tests/check_native.gd`: `DesktopWatch` 1.2.0 (`win32`, per-monitor DPI)
+    and `GodotSteam` both load and answer (`OK`).
+  - Three rounds of `tests/desktop/quit_check.gd` (five mates switching across 18 buddies with
+    the dance party toggling, quitting mid-decode): every round closed cleanly with
+    `BACKGROUND WORK LEFT AT EXIT: 0` and nothing left behind.
+  - Eleven windowed OpenGL 3.3 Compatibility runs (`--fresh`, `--inside`, `--studio`,
+    `--hide-and-seek`, `--timer 25`, `--hat crown --colour mint`, `buddy_studio.tscn`,
+    `character_preview.tscn`, `animation_editor.tscn`, and early `--quit-after` 10 and 20 frames
+    mid-decode): all exited 0 with no script or shader errors and nothing leaked.
+- Checked against `4.9-dev1` upstream: `godotengine/godot-builds` ships the Linux, Windows and
+  export-template archives the workflows fetch, and Godot's Android template still targets Java
+  17, AGP 8.13.2 and SDK 36 (the same as 4.8 stable).
+- Not run here: the Linux X11 desktop tour and window check, and the Android/iOS/Web exports
+  (run in CI when pushed).
+
 ## Unreleased: the Android mate's battery use, measured, and a bridge that really reaches it
 
 ### Fixed

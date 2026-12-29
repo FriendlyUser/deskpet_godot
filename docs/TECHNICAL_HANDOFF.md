@@ -12,7 +12,7 @@ of earlier work. It summarises and points to the existing docs; it does not repl
 
 ## 1. What the app is
 
-Buddy Studio Desktop is a desktop pet written in GDScript for Godot 4.8 (2D, GL Compatibility
+Buddy Studio Desktop is a desktop pet written in GDScript for Godot 4.9 (2D, GL Compatibility
 renderer). Each "mate" (also called a "buddy") is a small see-through, borderless, always-on-top,
 unfocusable window that walks along the taskbar, sits, naps, dances, can be carried and thrown,
 and bumps into and meets up with other mates. On top of that:
@@ -575,23 +575,27 @@ Optional, and `// comments` are allowed. The fields are listed in MAKING_CHARACT
 
 ## 4. Build, run, test, release
 
-### 4.1 Getting Godot 4.8 RC 2
+### 4.1 Getting Godot 4.9 dev 1
 
-The project needs Godot **4.8 RC 2** (`config/features` says "4.8"). CI downloads it from
-`godotengine/godot-builds`, with `GODOT_VERSION: "4.8"` and `GODOT_STATUS: "rc2"` in
-`.github/workflows/build.yml`. The download logic is in `.github/actions/setup-godot/action.yml`.
+The project needs Godot **4.9 dev 1** (`config/features` says "4.9"). CI downloads it from
+`godotengine/godot-builds`, with `GODOT_VERSION: "4.9"` and `GODOT_STATUS: "dev1"` in
+`.github/workflows/build.yml` (and the same in `mobile.yml`; a check keeps them equal). The
+download logic is in `.github/actions/setup-godot/action.yml`.
 
 ```bash
 curl -fSL -o godot.zip \
-  https://github.com/godotengine/godot-builds/releases/download/4.8-rc2/Godot_v4.8-rc2_linux.x86_64.zip
-unzip godot.zip && mv Godot_v4.8-rc2_linux.x86_64 godot && chmod +x godot   # put it on PATH
+  https://github.com/godotengine/godot-builds/releases/download/4.9-dev1/Godot_v4.9-dev1_linux.x86_64.zip
+unzip godot.zip && mv Godot_v4.9-dev1_linux.x86_64 godot && chmod +x godot   # put it on PATH
 # Export templates (only for exports), about 1.3 GB:
-#   .../4.8-rc2/Godot_v4.8-rc2_export_templates.tpz
-#   unzip; move templates/* to ~/.local/share/godot/export_templates/4.8.rc2/
+#   .../4.9-dev1/Godot_v4.9-dev1_export_templates.tpz
+#   unzip; move templates/* to ~/.local/share/godot/export_templates/4.9.dev1/
 ```
 
-The standard build is enough; .NET is not needed. Windows CI uses `Godot_v4.8-rc2_win64.exe.zip`
+The standard build is enough; .NET is not needed. Windows CI uses `Godot_v4.9-dev1_win64.exe.zip`
 and its `*_console.exe`.
+
+On Windows, the suite writes to `user://`, which is under `%APPDATA%`. To keep a test run away
+from your own settings and buddies, set `APPDATA` to an empty folder for that shell first.
 
 ### 4.2 Import and run
 
@@ -853,19 +857,25 @@ native speaker; keep that.
 Use `git log --merges --format='%h %ad %s' --date=short | grep 'Merge pull request'` for the
 full list.
 
-### 6.2 Godot version, and why a release candidate
+### 6.2 Godot version, and why a dev snapshot
 
-- The project moved from 4.7.2 to 4.8 RC 1, then RC 2. See the changelog entries "Godot 4.8
-  (release candidate 1)" and "perching, hats and colours, timers, five more languages, and Godot
-  4.8 RC 2".
-- The reasoning: 4.8 was not final, and this is the work done ahead of it.
-- The code now uses 4.8-only APIs, so going back to 4.7 is not trivial:
+- The project moved from 4.7.2 to 4.8 RC 1, then RC 2, then 4.8 stable on `main`. The
+  `godot-4.9-dev` branch moves it on to 4.9 dev 1. See the changelog entries "Godot 4.8
+  (release candidate 1)", "perching, hats and colours, timers, five more languages, and Godot
+  4.8 RC 2" and "Godot 4.9 dev 1".
+- The reasoning: the work for 4.9 is done ahead of it, on a branch, while `main` ships 4.8.
+- 4.9's headline change, a thread of its own for drawing ("Separate"), is only for new
+  projects: the project manager writes it into them. The engine's default is still "Safe",
+  which this project keeps by leaving `rendering/driver/threads/thread_model` out of
+  `project.godot`. `_test_godot_49` fails if that ever changes.
+- The code uses 4.8-only APIs, so going back to 4.7 is not trivial:
   - `OS.get_preferred_locales()`;
   - `FuzzySearch` in the Studio's searches;
   - `Label` `resize_font_to_fit`;
   - the joypad focus setting.
-- **When 4.8 stable comes out**: change `GODOT_STATUS` to `stable` in the workflow, update the
-  README's link, re-run every check, and add a changelog entry.
+- **With each new 4.9 snapshot** (dev 2, beta, RC, stable): change `GODOT_STATUS` (both
+  workflows), update the README's link and this section, re-run every check, and add a
+  changelog entry.
   - Watch the Android step: it names Godot's editor-settings file after `major.minor`.
   - Watch the documented Godot bug in `BackgroundWork` (the pool hang at shutdown). Re-test
     `quit_check.sh` with `LOAD=1` before relying on any fix in Godot.

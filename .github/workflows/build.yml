@@ -70,7 +70,7 @@
 #  PAGES_CHARACTERS with their folder names, such as "panda hana mochi".
 #
 #  To use another Godot version, change GODOT_VERSION (and GODOT_STATUS for a pre-release,
-#  such as rc2) below. It must match the version the project is made with (project.godot,
+#  such as dev1 or rc2) below. It must match the version the project is made with (project.godot,
 #  "config/features"). Godot comes from github.com/godotengine/godot-builds, which has both.
 # ============================================================================================
 name: Build
@@ -88,8 +88,8 @@ on:
         default: ""
 
 env:
-  GODOT_VERSION: "4.8"
-  GODOT_STATUS: "stable"
+  GODOT_VERSION: "4.9"
+  GODOT_STATUS: "dev1"
   GAME_NAME: "BuddyStudioDesktop"
 
 permissions:
@@ -679,7 +679,7 @@ jobs:
 
       # Godot looks in its editor settings for the Android SDK and Java, which the runner has.
       # (The settings file is named after the first two parts of the version: 4.7.2 -> 4.7,
-      # and 4.8 -> 4.8.)
+      # and 4.9 -> 4.9, whatever the status, dev1 or stable.)
       - name: Point Godot at the Android SDK
         run: |
           set -euo pipefail
